@@ -1,6 +1,12 @@
 # 可执行契约基线
 
-本目录定义 DevFlow 的数据边界和纯校验函数，当前契约发布为 2.2.0，保留冻结的 1.0.0/2.0.0/2.1.0。HTTP 使用 OpenAPI 3.1，数据使用 JSON Schema Draft 2020-12；这里的 schema 校验不依赖 FastAPI、LangGraph、Electron 或供应商 SDK。业务实现位于 `backend/src/devflow`，契约通过不表示执行获准。
+本目录定义 DevFlow 的数据边界和纯校验函数，当前契约发布为 2.3.0，保留冻结的 1.0.0/2.0.0/2.1.0/2.2.0。HTTP 使用 OpenAPI 3.1，数据使用 JSON Schema Draft 2020-12；这里的 schema 校验不依赖 FastAPI、LangGraph、Electron 或供应商 SDK。业务实现位于 `backend/src/devflow`，契约通过不表示执行获准。
+
+## 2.3 有界重试提示
+
+新增 `schemas/model-retry-v1/retry.schema.json`，由 B 的 `retry_advice` codec 产生和验证，A ModelGateway 消费。429/5xx 的合法 Retry-After 以最多 4 KiB 的 canonical 原件绑定完整原请求摘要、Run/step/attempt/epoch/profile；提示限定 0..60 秒，接收时刻来自受信本机时钟。必须同时使用语义 codec、同 Run 原件登记和 hash/size 核验，schema 通过不能单独授权退避或重试。
+
+生产者 `7807b71` 与消费者 `bd9db41` 已通过真实双 Provider SDK 离线验证。A 只在原退休/来源/预算门允许时持久化退避时间，重建不重算。未修改旧模型 DTO、成功/partial 结果、HTTP/event/桌面契约；没有开放公共执行能力。
 
 ## 2.2 独立增量
 

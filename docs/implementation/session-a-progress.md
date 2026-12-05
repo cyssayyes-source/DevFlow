@@ -314,3 +314,5 @@ ModelGateway 消费 B7807b71 的独立有界重试原件。仅对明确 codec �
 首次结算固定 retry_at=max(结算时间+jitter,受信接收时间+delay)，清理已消耗的等待不重新计满，原有效剩余等待仍进入现有保守 active_seconds。重建读取同一时间/引用；暂停、来源、取消、健康、退休和预算门不变，unknown 晚清理不重开派发。
 
 18项新消费者51.507秒、52项旧Gateway/双Provider/codec/集成67.820秒通过，无skip。四个实际SDK用例初次从已停止driver直调被正确拒绝，改为真实GraphCoordinator/RunGraph路径后通过。A独立复核及四项关键复跑21.167秒通过，normal-import nonincremental strict通过。详情见retry-consumer-status.md。无付费请求、公共能力或全局计时扩展；新schema发布仍单独处理。
+
+随后冻结2.3.0，仅新增model-retry-v1独立域；B确认schema稳定，A已完成生产消费。contracts.check以bd9db41核旧基线不可变，26份schema/OpenAPI/5份基线及138项测试全部通过。共享manifest记录当前已提交业务版本27；在制0028不计入本次发布。旧桌面/HTTP/事件版本不变。
