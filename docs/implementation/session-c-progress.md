@@ -641,3 +641,16 @@ recovery evidence, validation and upgrade remain integration gates.
 The original success browser scenario also passed and its three screenshots
 were inspected again. All browser/server processes exited; no production files
 or installed distribution were changed in this round.
+
+## Round 37: stable rollback fault injection
+
+The success/cancellation consumer producers now inject terminal transaction
+failure at the real formal Message write, verifying the staged terminal status
+and Message before failure, then the absent Message and unchanged snapshot after
+rollback. This prevents A's shared terminal-writer extraction from silently
+moving the fault outside the consumer's old private _event hook.
+
+All six Node consumer cases pass in 63.262s without skips; diff checks pass.
+No production or browser code changed. Round 36 is 7888492. Actual failed-result
+consumption awaits A's stable RunFailureService; public controls, validation,
+active desktop shutdown and the remaining integration gates are unchanged.

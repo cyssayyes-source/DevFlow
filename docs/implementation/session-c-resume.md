@@ -272,3 +272,13 @@ discovery/creation/control when A advertises those actual capabilities.
   remain. The next production integration still depends on A's published
   discovery/create/control/lifecycle/recovery/validation/upgrade interfaces;
   fixture/internal-service evidence does not open those gates or complete G3.
+- Round 36 committed as `7888492` and handed to A/B.
+- Round 37 removes success/cancellation consumer dependence on the module-local
+  private _event fault hook. Both producers now call the real formal Message
+  write, verify its staged row and terminal Run status, then raise StorageError;
+  the subsequent read proves Message and full-snapshot rollback. Six shared
+  Node consumer tests pass in 63.262s without skips; diff checks pass. No UI/
+  production/distribution changes or new browser run. A's RunFailureService and
+  0026 terminal-only graph retirement remain under review; await stable handoff
+  before actual failed-result consumption. C's existing failed-state display/
+  codec requires no speculative change. All test sessions/relays have exited.

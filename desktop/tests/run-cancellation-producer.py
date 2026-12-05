@@ -8,9 +8,9 @@ from unittest.mock import patch
 
 from devflow.api.content import ProjectionContentService
 from devflow.api.observation import ObservationApi, parse_observation
+from devflow.conversations.messages import MessageRepository
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
-from devflow.runtime import cancellation
 from devflow.runtime.approval_display import ApprovalRedactionPolicy
 from devflow.runtime.cancellation import RunCancellationService
 from devflow.runtime.ports.artifacts import ArtifactAccessDenied
@@ -42,15 +42,22 @@ class CancellationExport(AgentRuntimeFixture, unittest.IsolatedAsyncioTestCase):
         version = before["run"]["version"]
         intent = service.request_cancel(self.identity, expected_run_version=version, idempotency_key="cancel-original")
         accepted = snapshot()
-        original_event = cancellation._event
+        original_create = MessageRepository.create
+        staged_results = []
 
-        def fail_terminal(tx, identifier, kind, payload, now):
-            if kind == "run.finished":
+        def fail_terminal(repository, tx, message):
+            created = original_create(repository, tx, message)
+            if message["run_id"] == run_id and message["usage_class"] == "run_result":
+                self.assertEqual(tx.execute("SELECT status FROM runs WHERE id=?", (run_id,)).fetchone()[0], "cancelled")
+                self.assertIsNotNone(tx.execute("SELECT id FROM messages WHERE id=?", (message["id"],)).fetchone())
+                staged_results.append(message["id"])
                 raise StorageError("test-only cancellation transaction rollback")
-            return original_event(tx, identifier, kind, payload, now)
+            return created
 
-        with patch.object(cancellation, "_event", side_effect=fail_terminal), self.assertRaises(StorageError):
+        with patch.object(MessageRepository, "create", fail_terminal), self.assertRaises(StorageError):
             await service.settle_cancel(self.identity, command_id=intent["command_id"])
+        self.assertEqual(len(staged_results), 1)
+        self.assertIsNone(MessageRepository(self.db).get(staged_results[0], session_id=self.run["session_id"]))
         rolled_back = snapshot()
         self.assertEqual(rolled_back, accepted)
         with self.db.snapshot() as connection:

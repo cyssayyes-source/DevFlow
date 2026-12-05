@@ -118,3 +118,25 @@ public cancel route or establish installed active-Run shutdown, old-owner recove
 machine validation or G3. The cancellation fixture stops before model dispatch;
 B's inflight SDK cancellation and A's process/graph drainage are separate
 evidence. No production UI/DTO/capability or distribution is changed.
+
+## Round 37: terminal transaction fault boundary
+
+A's pending shared terminal writer moves cancellation's final run.finished
+event outside cancellation.py. The consumer's earlier private _event patch
+would no longer inject a terminal failure after that refactor. Both actual
+success/cancellation producers now inject StorageError immediately after the
+real MessageRepository.create stages the current Run's formal result.
+
+The fault callback verifies that the expected terminal status and Message row
+are visible inside the original transaction, then raises. After rollback the
+new Message cannot be read and the entire authoritative snapshot matches its
+pre-terminal value. The existing retry/replay, claim, input-disposition, K6,
+codec and HTTP/SSE assertions remain unchanged. This uses the established
+message repository boundary and does not depend on a private event helper's
+module location.
+
+node --test tests/run-finalization.test.mjs passes all six cases in 63.262s,
+without skips. git diff --check passes. No renderer, transport, DTO or production
+implementation changed, so the previous browser evidence remains applicable;
+the browser was not rerun for this test-only fault-injection change. Actual
+failed-result consumption still awaits A's stable failure-service handoff.

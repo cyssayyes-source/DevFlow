@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from devflow.api.content import ProjectionContentService
 from devflow.api.observation import ObservationApi, parse_observation
+from devflow.conversations.messages import MessageRepository
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime.ports.artifacts import ArtifactAccessDenied
@@ -26,16 +27,22 @@ class FinalizationExport(FinalizationTests):
         before = json.loads(observation.response(request))
         with fixture.db.snapshot() as connection:
             before_claims = connection.execute("SELECT count(*) FROM workspace_claims WHERE run_id=?", (run_id,)).fetchone()[0]
-        from devflow.runtime import finalization
-        original_event = finalization._event
+        original_create = MessageRepository.create
+        staged_results = []
 
-        def fail_terminal(tx, identifier, kind, payload, now):
-            if kind == "run.finished":
+        def fail_terminal(repository, tx, message):
+            created = original_create(repository, tx, message)
+            if message["run_id"] == run_id and message["usage_class"] == "run_result":
+                self.assertEqual(tx.execute("SELECT status FROM runs WHERE id=?", (run_id,)).fetchone()[0], "succeeded")
+                self.assertIsNotNone(tx.execute("SELECT id FROM messages WHERE id=?", (message["id"],)).fetchone())
+                staged_results.append(message["id"])
                 raise StorageError("test-only terminal transaction rollback")
-            return original_event(tx, identifier, kind, payload, now)
+            return created
 
-        with patch.object(finalization, "_event", side_effect=fail_terminal), self.assertRaises(StorageError):
+        with patch.object(MessageRepository, "create", fail_terminal), self.assertRaises(StorageError):
             await self.finish()
+        self.assertEqual(len(staged_results), 1)
+        self.assertIsNone(MessageRepository(fixture.db).get(staged_results[0], session_id=fixture.run["session_id"]))
         rolled_back = json.loads(observation.response(request))
         self.assertEqual(rolled_back, before)
         receipt = await self.finish()
