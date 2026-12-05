@@ -292,3 +292,14 @@ Each new dispatch passes the active driver's checkpoint gate. Four role requests
 and four attempts reach one candidate with all graph segments settled and claim
 retained. Only SDK replies and composition setup are fixtures. This adds no A6
 takeover or machine-verification claim.
+
+## Registered Question Comparison
+
+Against A f8bd490, three actual root/facade consumers passed in 80.577s. They use
+real registered questions, original interrupt/resume, confirmed answers, fresh
+source snapshots and counter transactions. Two equal questions with distinct keys
+reach the content limit across input evolution; rebuilding preserves the limit
+and blocks another HTTP request. Changed prompt/schema permits the next prepared
+request. Replacing the facade's returned digest with another valid 64-hex value
+cannot fool the ledger's original-content recheck or publish a question.
+These checks preserve source/wait identity separately from content comparison.

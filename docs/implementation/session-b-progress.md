@@ -115,10 +115,10 @@ contracts/transactional ports are verified.
 | Package | Current state / next acceptance |
 | --- | --- |
 | B0/B1 | Durable driver and published graph-v1 verified; actual stopped-wait recovery proof and dual-store integration passed; graph-recovery-v1 frozen in 2.2.0; production recovery/lifecycle integration remains |
-| B2 | Both actual SDKs consume ModelGateway offline; all four provider/transport configurations pass facade checkpoint reconstruction; DeepSeek live protocol probes passed with failures retained; full task/live matrix remains |
+| B2 | Both SDKs pass offline Gateway/facade reconstruction; real DeepSeek native-read task reached a formal semantic result with failed first attempt retained; full task/live matrix remains |
 | B3 | Deterministic builder/meter, persisted dispatch, authoritative plan/evidence and replay sources integrated; complete native-read continuation passed in A's stable facade; capacity calibration and broader task coverage remain |
 | B4a | Real approval/question ledgers, nested interrupt consumption and approved patch composition passed; production Run orchestration and A6 takeover remain |
-| B4b/B5 | Stable facade reconstruction, native-read convergence, original mappings, adopted-model process loss and known/unknown patch reuse verified; content-based questions await A's matching ledger; machine acceptance, A6 and full fault matrix remain |
+| B4b/B5 | Stable facade reconstruction, native-read convergence, real repeated-question transactions, original mappings, adopted-model process loss and known/unknown patch reuse verified; machine acceptance, A6 and full fault matrix remain |
 | B6 | Disabled; requires summary contract, first closed loop, A's conditional publication transactions and replay evidence |
 | B7 | Disabled; requires explicit index job ports, fixed grammar/profile and retrieval baseline evaluation |
 | G3/T23 | Not accepted; no production Gateway/desktop task matrix has run; live OpenAI is deferred by user |
@@ -989,3 +989,25 @@ and report hashes are recorded in session-b-runtime-probe.md; no key entered Git
 This is an isolated synthetic semantic read task. Public execution, the full
 G3/T23 task matrix, machine acceptance and A6 remain unfinished. OpenAI live is
 still deferred and B6/B7 still wait for their agreed contracts and runtime gates.
+
+## Round 34: Question Limits Across Real Answers And Input Application
+
+`tests/agent/test_question_composition.py` consumes A f8bd490 and the actual
+facade/source/role/Human/Input/AgentLedger services. A fixed new graph version
+binds question-comparison semantics. The first planner question is answered,
+resumed at its original wait and confirmed as input before a second independently
+adopted question is asked. Different keys and source snapshots do not reset equal
+content comparison. Rebuilding the runtime preserves both counts; the second
+answer applies normally, but a third model request is blocked at the loop limit.
+
+A positive case changes the prompt/schema and reaches a third prepared checkpoint
+without sending a third HTTP request. A forged canonical-looking digest is rejected
+by the actual counter transaction with no loop event, proposal or question row.
+Both answered questions retain settled original intents and two applied input
+receipts; completed segments, attempts and the retained Run claim are checked.
+
+All three cases passed together in 80.577s without skips. Initial test development
+incorrectly expected a pre-control node pause; the graph intentionally interrupts
+after control_boundary at input_sync. The final test checks that actual position
+and the persisted control reason/limit, without changing production graph logic.
+SDK reply content remains a fixture. No new live request or A6 claim is made.
