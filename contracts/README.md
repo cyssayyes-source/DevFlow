@@ -1,6 +1,21 @@
 # 可执行契约基线
 
-本目录定义 DevFlow 的数据边界和纯校验函数，当前契约发布为 2.1.0，保留冻结的 1.0.0/2.0.0。HTTP 使用 OpenAPI 3.1，数据使用 JSON Schema Draft 2020-12；这里的 schema 校验不依赖 FastAPI、LangGraph、Electron 或供应商 SDK。业务实现位于 `backend/src/devflow`，契约通过不表示执行获准。
+本目录定义 DevFlow 的数据边界和纯校验函数，当前契约发布为 2.2.0，保留冻结的 1.0.0/2.0.0/2.1.0。HTTP 使用 OpenAPI 3.1，数据使用 JSON Schema Draft 2020-12；这里的 schema 校验不依赖 FastAPI、LangGraph、Electron 或供应商 SDK。业务实现位于 `backend/src/devflow`，契约通过不表示执行获准。
+
+## 2.2 独立增量
+
+本版新增六个领域文件，不改写旧 schema 或 HTTP/event/HITL 版本。
+
+| 域 | 正式 schema | 消费边界 |
+| --- | --- | --- |
+| 通用模型 | `schemas/model-v2/model.schema.json` | 显式 model.v2、完整 ToolRef/目录/暴露、原 Provider 调用与续接；A 发送配置与计量绑定 |
+| 通用上下文 | `schemas/context-v2/context.schema.json` | 通用装配/manifest、原文摘要与历史表示分离、正式历史 Run 终态 |
+| 通用角色 | `schemas/agent-v2/role-output.schema.json` | 保留完整 model.v2 工具候选；角色与来源由 A 固定 |
+| 等待恢复 | `schemas/graph-recovery-v1/recovery.schema.json` | marked 图原 task 的严格直接后继未进入证明；不是通用无 interrupt 推断 |
+| 桌面所有者 | `schemas/desktop-v2/desktop.schema.json` | 固定继承 fd3 管道，独立 HMAC，EOF/异常触发停止；进程退出不等于安全终态 |
+| 审批展示 | `schemas/approval-display-v1/display.schema.json` | 完整 typed 字段及容器，原参数摘要/策略绑定；语义 codec 校验结构与数值，展示不反解执行 |
+
+通用模型与上下文有真实双 Provider SDK 离线消费；桌面 owner 与审批展示有实际 Windows/Electron 消费证据。审批展示必须同时运行语义 codec，不能仅校验 schema。发布仅冻结这些边界；生产角色映射、计划/验证证据、模型工具续接来源、A6/A7 及完整闭环仍按进度交付。
 
 ## 2.1 独立领域
 
