@@ -1,7 +1,9 @@
-"""Candidate model ports; JSON payloads use the frozen modules v2 contract.
+"""Model capabilities with an explicitly selected request/result protocol.
 
-The artifact and credential capabilities below are narrow integration proposals
-until runtime owns their implementations. They grant no attempt or Run authority.
+The composition root pairs a Provider and Gateway using either frozen modules
+v2 or the independent model.v2 contract. This port does not infer or translate
+between them. Artifact and credential capabilities grant no attempt or Run
+authority.
 """
 
 from __future__ import annotations
@@ -65,7 +67,7 @@ class ModelToolSchemas(Protocol):
 
 class ModelProvider(Protocol):
     async def request(self, request: JsonObject) -> JsonObject:
-        """Return modules v2 ModelAttemptResult or raise ProviderCancelled."""
+        """Return ModelAttemptResult in the selected protocol or raise ProviderCancelled."""
         ...
 
     async def aclose(self) -> None: ...

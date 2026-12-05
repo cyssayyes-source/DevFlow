@@ -599,3 +599,24 @@ No paid call was made. This
 tests the adopted tool candidate boundary; A's production group/call publication,
 adopted model/tool continuation source registration, and complete Run loop remain
 unfinished. The graph wrapper is a test composition, not a production factory.
+
+## Round 18: Original Plan Assembly Across Role Reentry
+
+The model port documentation now states that the composition root selects either
+the frozen modules-v2 protocol or the independent model.v2 protocol explicitly;
+the port never infers or translates between them. The agent port documents that
+`PlanSnapshot.current_basis` is a fresh check of the immutable plan's original
+assembly. Each role still obtains its own current decision basis.
+
+Two durable RunGraph cases use distinct planner, actor, evaluator and reporter
+assemblies. They verify that the original PlanDocument bytes and source basis
+remain unchanged through tool/evaluator progress and checkpoint restart, while
+the reporter resumes only after the original plan is rechecked. A failed original
+plan recheck prevents another role request and leaves loop counters, acceptance
+and completion unchanged.
+
+Verification: the full `tests.agent.test_run_graph` suite passed 19 tests in
+91.676 seconds with no skips. The new cases use the real SQLite checkpoint store
+and restart boundary. A's in-progress AgentLedger still needs to separate
+original-plan structural validation from current-role evidence validation in
+`_active`/`_accepted`/`_complete`; this round changes no A-owned ledger file.

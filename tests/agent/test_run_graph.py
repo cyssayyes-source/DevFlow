@@ -273,6 +273,84 @@ class RunGraphTests(unittest.IsolatedAsyncioTestCase):
             loop, _ = await self.runtime.loop_snapshot(self.identity)
             self.assertEqual(sum(event.kind == "actor_round" for event in loop.events), self.runtime.policy.max_step_rounds)
 
+    def distinct_role_assemblies(self):
+        original = self.runtime.current_decision_basis
+
+        async def current(identity, step):
+            value = await original(identity, step)
+            if step.role == "planner":
+                return value
+            return replace(value, sources=replace(value.sources, assembly_id="assembly-" + step.model_step_id))
+
+        self.runtime.current_decision_basis = current
+
+    async def test_original_plan_survives_distinct_role_assemblies_and_reopen(self):
+        self.distinct_role_assemblies()
+        original_plan = encode_agent_document(self.runtime.plan)
+        async with open_checkpoint_store(self.path) as saver:
+            driver = self.driver(saver)
+            position = await driver.start(self.initial())
+            for _ in range(100):
+                if self.runtime.acceptances:
+                    break
+                position = await driver.advance(position)
+            else:
+                self.fail("Evaluation did not accept the step")
+            self.assertEqual(self.runtime.model_requests, ["planner", "actor", "actor", "evaluator"])
+            self.assertEqual(encode_agent_document(self.runtime.plan), original_plan)
+            decisions = tuple(self.runtime.decisions.values())
+            assemblies = {item.source.basis.sources.assembly_id for item in decisions}
+            self.assertEqual(len(assemblies), len(decisions))
+            self.assertEqual(len(decisions), 4)
+            saved_loop, _ = await self.runtime.loop_snapshot(self.identity)
+            self.assertTrue((await driver.stop_and_drain(timeout=1)).writers_stopped)
+        self.runtime.close()
+        self.runtime = AgentRuntimeFixture(Path(self.directory.name) / "ledger.db")
+        self.distinct_role_assemblies()
+        async with open_checkpoint_store(self.path) as saver:
+            driver = self.driver(saver)
+            self.assertEqual(await driver.inspect(), position)
+            snapshot = await self.runtime.plan_snapshot(self.identity)
+            self.assertEqual(snapshot.plan.basis, snapshot.current_basis)
+            self.assertEqual(encode_agent_document(snapshot.plan), original_plan)
+            self.assertIsNone(select_ready_step(snapshot))
+            complete = await self.drive(driver, position)
+            self.assertEqual(complete.kind, "completion_candidate")
+            self.assertEqual(self.runtime.model_requests, ["reporter"])
+            report = next(iter(self.runtime.decisions.values()))
+            self.assertNotEqual(report.source.basis.sources.assembly_id, snapshot.plan.basis.sources.assembly_id)
+            self.assertEqual(encode_agent_document(self.runtime.plan), original_plan)
+            self.assertEqual((await self.runtime.loop_snapshot(self.identity))[0], saved_loop)
+
+    async def test_original_plan_source_recheck_failure_stops_new_role(self):
+        self.distinct_role_assemblies()
+        async with open_checkpoint_store(self.path) as saver:
+            driver = self.driver(saver)
+            position = await driver.start(self.initial())
+            for _ in range(30):
+                if self.runtime.db.execute("SELECT 1 FROM receipts WHERE key='plan'").fetchone():
+                    break
+                position = await driver.advance(position)
+            else:
+                self.fail("Plan was not accepted")
+            original = await self.runtime.plan_snapshot(self.identity)
+            self.assertEqual(original.plan.basis, original.current_basis)
+            await driver.stop_and_drain(timeout=1)
+        async with open_checkpoint_store(self.path) as saver:
+            driver = self.driver(saver)
+            self.assertEqual(await driver.inspect(), position)
+            with patch.object(self.runtime, "plan_snapshot", new=AsyncMock(
+                side_effect=RunGraphError("Original plan source revoked"),
+            )), patch.object(self.runtime, "prepare_role_request", new=AsyncMock(
+                side_effect=AssertionError("Role prepared after failed plan source recheck"),
+            )):
+                with self.assertRaisesRegex(RunGraphError, "Original plan source revoked"):
+                    for _ in range(4):
+                        position = await driver.advance(position)
+            self.assertEqual(self.runtime.model_requests, ["planner"])
+            self.assertEqual((await self.runtime.loop_snapshot(self.identity))[0].events, ())
+            self.assertEqual(self.runtime.staged, 0)
+
     async def test_limit_survives_driver_and_runtime_restart_before_another_model_request(self):
         await self.assert_limit_survives_restart(max_step_rounds=1)
 

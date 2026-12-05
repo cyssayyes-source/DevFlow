@@ -302,6 +302,13 @@ class RunGraphError(ValueError):
 
 @dataclass(frozen=True, slots=True)
 class PlanSnapshot:
+    """Selection view of the immutable plan and its freshly rechecked basis.
+
+    When a plan exists, current_basis verifies its original assembly against
+    current runtime facts. It is not a replacement with the latest role's
+    assembly. Each role decision has its own current_decision_basis check.
+    """
+
     plan: PlanDocument | None
     requirements: PlanRequirements
     current_basis: DecisionBasis
