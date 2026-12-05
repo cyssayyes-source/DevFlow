@@ -334,3 +334,29 @@ The registered-dispatch-before-interrupt crash window remains an identified
 recovery gap: it blocks safely but cannot yet retire a withdrawn unentered
 dispatch. B is preparing real checkpoint evidence and A owns its recovery
 transaction. This round does not claim that recovery window, G2/G3, B6 or B7.
+
+## Round 9: Stopped Unentered Wait Evidence
+
+The actual subprocess regression reproduces the crash after a durable entry
+checkpoint and before await_human runs. The new graph-recovery.v1 proof binds
+the original dispatch/entry, exact ancestor task chain, same child namespace,
+direct predecessor checkpoint, pending writes and the human-wait.v2 marker.
+`inspect_unentered_wait` requires an already stopped adapter and no outstanding
+writer or failed write. Entered interrupts, resume/consumption records, altered
+task lineage and unmarked old graphs are rejected. Historical receipts for
+different waits do not falsely describe consumption of the current wait.
+
+The public independent schema/codec and framework-free port are now available.
+Frozen graph-v1 and inspect_wait semantics remain unchanged. A consumes the
+proof with its original settled segment and business dispatch, independently
+checks no resume was dispatched and persists append-only retirement. A then
+controls continuation, settlement and wait-slot release. The proof alone grants
+none of those operations. New graph/state configuration must be explicit before
+enabling recovery of the marked graphs.
+
+Verification: 6 recovery codec/process tests, 20 graph-driver/codec regression
+tests and 7 HumanGraph tests passed without skips, including real process kill,
+16 schema rejection fixtures and loaded-checkpoint corruption counterexamples.
+Four production modules passed strict mypy. A's new retirement/input integration
+is being developed concurrently and is not claimed as accepted by this package.
+See session-b-graph-recovery.md for the consumption order and exact API names.

@@ -11,19 +11,24 @@ import asyncio
 import hashlib
 import json
 import math
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import asdict
-from typing import Any, TypeVar
+from typing import Any, Literal, TypeVar
 
+from langchain_core.runnables import RunnableConfig
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command, StateSnapshot
 
+from devflow.agent.agent_documents import encode_agent_document
 from devflow.agent.dispatch import graph_dispatch
+from devflow.agent.graph_documents import encode_graph_document
 from devflow.infrastructure.checkpoints.sqlite import TrackedSqliteSaver
+from devflow.runtime.ports.agent import WaitConsumption, WaitEntry
 from devflow.runtime.ports.graph import (
     AppliedInputs, DrainEvidence, GraphIdentity, GraphPosition, InputBatch,
     ResumeIntent, TaskPosition, WaitBinding, WaitEvidence, WaitPosition,
 )
+from devflow.runtime.ports.graph_recovery import HUMAN_WAIT_MARKER, UnenteredWaitProof
 
 
 T = TypeVar("T")
@@ -34,7 +39,7 @@ class GraphConflict(ValueError):
 
 
 class DurableGraphAdapter:
-    def __init__(self, graph: CompiledStateGraph, saver: TrackedSqliteSaver, identity: GraphIdentity, *, recursion_limit: int = 64) -> None:
+    def __init__(self, graph: CompiledStateGraph[Any, Any, Any, Any], saver: TrackedSqliteSaver, identity: GraphIdentity, *, recursion_limit: int = 64) -> None:
         if type(recursion_limit) is not int or recursion_limit < 1:
             raise ValueError("Invalid recursion limit")
         if graph.checkpointer is not saver:
@@ -42,7 +47,7 @@ class DurableGraphAdapter:
         self.graph = graph
         self.saver = saver
         self.identity = identity
-        self.config = {"configurable": {"thread_id": identity.graph_thread_id}, "recursion_limit": recursion_limit}
+        self.config: RunnableConfig = {"configurable": {"thread_id": identity.graph_thread_id}, "recursion_limit": recursion_limit}
         self._active: asyncio.Task[Any] | None = None
         self._stopped = False
         self._checkpoint_id: str | None = None
@@ -122,7 +127,7 @@ class DurableGraphAdapter:
             raise GraphConflict("Serial RunGraph cannot have multiple blocking waits")
         if not snapshot.next:
             raise GraphConflict("Nonterminal RunGraph lost its resumable root position")
-        kind = "human_wait" if waits else "completion_candidate" if snapshot.values.get("boundary_kind") == "completion_candidate" else "boundary"
+        kind: Literal["human_wait", "completion_candidate", "boundary"] = "human_wait" if waits else "completion_candidate" if snapshot.values.get("boundary_kind") == "completion_candidate" else "boundary"
         return GraphPosition(self.identity, snapshot.config["configurable"]["checkpoint_id"], snapshot.next, tuple(tasks), tuple(waits), kind)
 
     async def _expected(self, expected: GraphPosition) -> StateSnapshot:
@@ -251,6 +256,124 @@ class DurableGraphAdapter:
             return WaitEvidence(binding, "unverified", position)
 
         return await self._owned(action, passive=True)
+
+    async def inspect_unentered_wait(self, origin: GraphPosition, entry: WaitEntry) -> UnenteredWaitProof:
+        thread = self.identity.graph_thread_id
+        if (not self._stopped or (self._active is not None and not self._active.done())
+            or self.saver.driver_active(thread) or self.saver.pending(thread) or self.saver.failures(thread)):
+            raise GraphConflict("Unentered proof requires a stopped driver and drained writers")
+        try:
+            encode_graph_document(origin)
+            encode_agent_document(entry)
+        except ValueError:
+            raise GraphConflict("Invalid original wait facts") from None
+        from devflow.agent.graph_recovery_documents import encode_graph_recovery_document
+
+        async def action() -> UnenteredWaitProof:
+            snapshot = await self._snapshot()
+            position = self._position(snapshot)
+            if not position.tasks or not origin.tasks:
+                raise GraphConflict("Unentered proof requires an original child task")
+            awaiting = position.tasks[-1]
+            original = origin.tasks[-1]
+            proof = UnenteredWaitProof(
+                "unentered_wait", HUMAN_WAIT_MARKER, entry, origin, position,
+                awaiting, original.checkpoint_id,
+            )
+            try:
+                encode_graph_recovery_document(proof)
+            except ValueError:
+                raise GraphConflict("Original wait task chain does not match recovery position") from None
+
+            current = snapshot
+            child_values: Mapping[str, Any] = {}
+            for expected in position.tasks:
+                if current.interrupts or any(task.interrupts or task.error is not None for task in current.tasks):
+                    raise GraphConflict("Interrupt or failed task cannot prove an unentered wait")
+                stored = await self.saver.aget_tuple(current.config)
+                if stored is None:
+                    raise GraphConflict("Recovery checkpoint is missing")
+                config = stored.config["configurable"]
+                if (config.get("thread_id") != thread
+                    or config.get("checkpoint_ns", "") != expected.checkpoint_namespace
+                    or config.get("checkpoint_id") != expected.checkpoint_id):
+                    raise GraphConflict("Recovery checkpoint identity changed")
+                self._check_unentered_writes(stored.pending_writes or (), awaiting.task_id)
+                values = stored.checkpoint["channel_values"]
+                if expected == awaiting:
+                    if values.get("wait_consumption") is not None:
+                        raise GraphConflict("Wait consumption cannot prove an unentered wait")
+                    parent = (stored.parent_config or {}).get("configurable", {})
+                    if (parent.get("thread_id") != thread
+                        or parent.get("checkpoint_ns", "") != awaiting.checkpoint_namespace
+                        or parent.get("checkpoint_id") != original.checkpoint_id
+                        or current.next != ("await_human",)
+                        or len(current.tasks) != 1 or current.tasks[0].state is not None
+                        or bool(stored.pending_writes)
+                        or values.get("wait_entry") != asdict(entry)):
+                        raise GraphConflict("Recovered wait is not the direct awaiting successor")
+                    child_values = values
+                else:
+                    self._check_previous_consumption(values.get("wait_consumption"), entry.binding)
+                    if len(current.tasks) != 1 or not isinstance(current.tasks[0].state, StateSnapshot):
+                        raise GraphConflict("Recovery ancestor task is unresolved")
+                    current = current.tasks[0].state
+
+            before = await self.saver.aget_tuple({"configurable": {
+                "thread_id": thread, "checkpoint_ns": original.checkpoint_namespace,
+                "checkpoint_id": original.checkpoint_id,
+            }})
+            if before is None:
+                raise GraphConflict("Original marked checkpoint is missing")
+            original_config = before.config["configurable"]
+            if (original_config.get("thread_id") != thread
+                or original_config.get("checkpoint_ns", "") != original.checkpoint_namespace
+                or original_config.get("checkpoint_id") != original.checkpoint_id):
+                raise GraphConflict("Original checkpoint identity changed")
+            self._check_unentered_writes(before.pending_writes or (), awaiting.task_id)
+            writes = before.pending_writes or ()
+            entry_writes = [(task_id, value) for task_id, channel, value in writes if channel == "wait_entry"]
+            branch_writes = [(task_id, value) for task_id, channel, value in writes if channel == "branch:to:await_human"]
+            if entry_writes != [(original.task_id, asdict(entry))] or branch_writes != [(original.task_id, None)]:
+                raise GraphConflict("Original recheck task did not persist the exact wait-entry transition")
+            original_values = before.checkpoint["channel_values"]
+            for checked_values in (original_values, child_values):
+                if (checked_values.get("wait_protocol_marker") != HUMAN_WAIT_MARKER
+                    or checked_values.get("identity") != asdict(self.identity)
+                    or checked_values.get("wait_binding") != asdict(entry.binding)
+                    or checked_values.get("wait_consumption") is not None):
+                    raise GraphConflict("Original and recovered wait markers or bindings differ")
+            if (original_values.get("wait_entry") is not None
+                or original_values.get("wait_request") != child_values.get("wait_request")
+                or "branch:to:recheck_wait_entry" not in original_values
+                or "branch:to:await_human" not in child_values):
+                raise GraphConflict("Marked child checkpoint transition is not an entry boundary")
+            if self.saver.pending(thread) or self.saver.failures(thread):
+                raise GraphConflict("Uncertain checkpoint writer invalidates recovery proof")
+            return proof
+
+        return await self._owned(action, passive=True)
+
+    @staticmethod
+    def _check_previous_consumption(value: Any, binding: WaitBinding) -> None:
+        if value is None:
+            return
+        try:
+            if not isinstance(value, dict):
+                raise ValueError()
+            receipt = WaitConsumption(**{**value, "binding": WaitBinding(**value["binding"])})
+            encode_agent_document(receipt)
+        except (ValueError, TypeError, KeyError):
+            raise GraphConflict("Malformed ancestor wait consumption prevents proof") from None
+        if receipt.binding == binding:
+            raise GraphConflict("Ancestor consumed the wait being recovered")
+
+    @staticmethod
+    def _check_unentered_writes(writes: Sequence[tuple[str, str, Any]], awaiting_task_id: str) -> None:
+        for task_id, channel, value in writes:
+            if (task_id == awaiting_task_id or channel in {"__interrupt__", "__resume__", "__error__"}
+                or (channel == "wait_consumption" and value is not None)):
+                raise GraphConflict("Pending wait, resume, error or consumption evidence prevents proof")
 
     async def stop_and_drain(self, *, timeout: float) -> DrainEvidence:
         if not math.isfinite(timeout) or timeout < 0:

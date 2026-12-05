@@ -1,0 +1,18 @@
+[
+  {"name": "wrong-version", "path": ["schema_version"], "value": 2},
+  {"name": "float-version", "path": ["schema_version"], "value": 1.0},
+  {"name": "legacy-evidence", "path": ["type"], "value": "WaitEvidence"},
+  {"name": "legacy-marker", "path": ["value", "marker"], "value": "human-wait.v1"},
+  {"name": "wrong-entry-outcome", "path": ["value", "entry", "outcome"], "value": "withdrawn_unentered"},
+  {"name": "float-binding-revision", "path": ["value", "entry", "binding", "revision"], "value": 1.0},
+  {"name": "wrong-run", "path": ["value", "position", "identity", "run_id"], "value": "other"},
+  {"name": "wrong-epoch", "path": ["value", "position", "identity", "execution_epoch"], "value": 2},
+  {"name": "wrong-parent", "path": ["value", "parent_checkpoint_id"], "value": "other"},
+  {"name": "wrong-root-task", "path": ["value", "position", "tasks", 0, "task_id"], "value": "other"},
+  {"name": "wrong-original-node", "path": ["value", "origin", "tasks", 1, "node"], "value": "await_human"},
+  {"name": "wrong-awaiting-task", "path": ["value", "awaiting_task", "task_id"], "value": "other"},
+  {"name": "wrong-original-namespace", "path": ["value", "origin", "tasks", 1, "checkpoint_namespace"], "value": "other"},
+  {"name": "missing-ancestor", "path": ["value", "origin", "tasks"], "value": []},
+  {"name": "inconsistent-wait-kind", "path": ["value", "position", "kind"], "value": "human_wait"},
+  {"name": "unknown-field", "path": ["value", "authorization"], "value": "secret-value"}
+]

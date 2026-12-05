@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.devflow.invalid/graph-recovery/v1/recovery.schema.json",
+  "title": "DevFlow stopped unentered human wait evidence v1",
+  "description": "Read-only graph facts. Runtime must independently verify the original dispatch, process stop, absence of dispatched resume and business ownership before retirement.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "type", "value"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "type": {"const": "UnenteredWaitProof"},
+    "value": {"$ref": "#/$defs/UnenteredWaitProof"}
+  },
+  "$defs": {
+    "UnenteredWaitProof": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "marker", "entry", "origin", "position", "awaiting_task", "parent_checkpoint_id"],
+      "properties": {
+        "kind": {"const": "unentered_wait"},
+        "marker": {"const": "human-wait.v2"},
+        "entry": {"$ref": "https://schemas.devflow.invalid/agent/v1/agent.schema.json#/$defs/WaitEntry"},
+        "origin": {"$ref": "https://schemas.devflow.invalid/graph/v1/graph.schema.json#/$defs/GraphPosition"},
+        "position": {"$ref": "https://schemas.devflow.invalid/graph/v1/graph.schema.json#/$defs/GraphPosition"},
+        "awaiting_task": {"$ref": "https://schemas.devflow.invalid/graph/v1/graph.schema.json#/$defs/TaskPosition"},
+        "parent_checkpoint_id": {"type": "string", "minLength": 1, "maxLength": 256, "pattern": "\\S"}
+      }
+    }
+  }
+}

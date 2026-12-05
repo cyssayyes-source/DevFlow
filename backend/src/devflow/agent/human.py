@@ -20,12 +20,14 @@ from devflow.runtime.ports.agent import (
     WaitRequest as WaitRequest, WaitRoute as WaitRoute,
 )
 from devflow.runtime.ports.graph import GraphIdentity, WaitBinding
+from devflow.runtime.ports.graph_recovery import HUMAN_WAIT_MARKER
 
 
 class HumanState(TypedDict, total=False):
     identity: dict[str, Any]
     wait_request: dict[str, Any]
     wait_binding: dict[str, Any]
+    wait_protocol_marker: str
     wait_entry: dict[str, Any]
     wait_consumption: dict[str, Any] | None
     wait_route: WaitRoute
@@ -63,7 +65,8 @@ def compile_human_graph(runtime: HumanRuntime) -> CompiledStateGraph[HumanState,
         binding = await runtime.prepare_wait(identity, request)
         if not isinstance(binding, WaitBinding) or binding.kind != request.kind:
             raise WaitProtocolError("Prepared wait does not match request")
-        return {"wait_binding": asdict(binding), "wait_consumption": None}
+        return {"wait_binding": asdict(binding), "wait_consumption": None,
+                "wait_protocol_marker": HUMAN_WAIT_MARKER}
 
     async def recheck(state: HumanState) -> dict[str, Any]:
         binding = WaitBinding(**state["wait_binding"])

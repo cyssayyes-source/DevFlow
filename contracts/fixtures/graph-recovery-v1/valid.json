@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "type": "UnenteredWaitProof",
+  "value": {
+    "kind": "unentered_wait",
+    "marker": "human-wait.v2",
+    "entry": {
+      "binding": {"kind": "approval", "wait_id": "approval", "revision": 1},
+      "dispatch_id": "dispatch", "outcome": "enter", "evidence_ref": "entry-artifact"
+    },
+    "origin": {
+      "identity": {"run_id": "run", "graph_thread_id": "thread", "execution_epoch": 1, "graph_version": "agent.v1", "state_schema_version": 1},
+      "checkpoint_id": "root-checkpoint", "next_nodes": ["human"],
+      "tasks": [
+        {"task_id": "root-task", "node": "human", "checkpoint_namespace": "", "checkpoint_id": "root-checkpoint"},
+        {"task_id": "recheck-task", "node": "recheck_wait_entry", "checkpoint_namespace": "human:root-task", "checkpoint_id": "prepared-checkpoint"}
+      ],
+      "waits": [], "kind": "boundary"
+    },
+    "position": {
+      "identity": {"run_id": "run", "graph_thread_id": "thread", "execution_epoch": 1, "graph_version": "agent.v1", "state_schema_version": 1},
+      "checkpoint_id": "root-checkpoint", "next_nodes": ["human"],
+      "tasks": [
+        {"task_id": "root-task", "node": "human", "checkpoint_namespace": "", "checkpoint_id": "root-checkpoint"},
+        {"task_id": "await-task", "node": "await_human", "checkpoint_namespace": "human:root-task", "checkpoint_id": "entry-checkpoint"}
+      ],
+      "waits": [], "kind": "boundary"
+    },
+    "awaiting_task": {"task_id": "await-task", "node": "await_human", "checkpoint_namespace": "human:root-task", "checkpoint_id": "entry-checkpoint"},
+    "parent_checkpoint_id": "prepared-checkpoint"
+  }
+}
