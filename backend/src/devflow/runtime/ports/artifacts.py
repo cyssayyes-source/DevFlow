@@ -1,0 +1,104 @@
+"""Immutable artifact references and trusted storage capabilities.
+
+References describe content, not permission. The runtime owns registrations and
+decides which narrowly scoped reader may be injected into each consumer.
+"""
+
+from dataclasses import dataclass
+import re
+from typing import Literal, Protocol
+
+
+ArtifactClassification = Literal["restricted_raw", "redacted_projection"]
+_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
+_SHA256 = re.compile(r"[a-f0-9]{64}")
+
+
+class ArtifactError(RuntimeError):
+    """Artifact storage cannot provide the requested evidence."""
+
+
+class ArtifactAccessDenied(ArtifactError):
+    """No matching trusted registration permits this read."""
+
+
+class ArtifactIntegrityError(ArtifactError):
+    """Registered content is absent, unsafe, or fails integrity verification."""
+
+
+class ArtifactLimitExceeded(ArtifactError):
+    """Artifact content exceeds the configured storage limit."""
+
+
+def validate_artifact_id(value: str) -> None:
+    if not isinstance(value, str) or _ID.fullmatch(value) is None:
+        raise ValueError("Invalid artifact or Run identity")
+
+
+@dataclass(frozen=True, slots=True)
+class ArtifactRef:
+    artifact_id: str
+    sha256: str
+    size_bytes: int
+    classification: ArtifactClassification
+
+    def __post_init__(self) -> None:
+        validate_artifact_id(self.artifact_id)
+        if not isinstance(self.sha256, str) or _SHA256.fullmatch(self.sha256) is None:
+            raise ValueError("Invalid artifact SHA256")
+        if type(self.size_bytes) is not int or not 0 <= self.size_bytes <= 9007199254740991:
+            raise ValueError("Invalid artifact size")
+        if self.classification not in ("restricted_raw", "redacted_projection"):
+            raise ValueError("Invalid artifact classification")
+
+
+@dataclass(frozen=True, slots=True)
+class ArtifactRecord:
+    run_id: str
+    reference: ArtifactRef
+    source_artifact_id: str | None = None
+    projection_rule_version: int | None = None
+
+    def __post_init__(self) -> None:
+        validate_artifact_id(self.run_id)
+        if not isinstance(self.reference, ArtifactRef):
+            raise ValueError("Artifact reference is required")
+        if self.reference.classification == "restricted_raw":
+            if self.source_artifact_id is not None or self.projection_rule_version is not None:
+                raise ValueError("Raw evidence cannot be a projection")
+        else:
+            rule = self.projection_rule_version
+            if type(rule) is not int or not 1 <= rule <= 9007199254740991:
+                raise ValueError("Projection rule version is required")
+            if self.source_artifact_id is None:
+                raise ValueError("Projection source is required")
+            validate_artifact_id(self.source_artifact_id)
+            if self.source_artifact_id == self.reference.artifact_id:
+                raise ValueError("Projection and source must have distinct identities")
+
+
+class ArtifactRegistry(Protocol):
+    def get_artifact(self, artifact_id: str) -> ArtifactRecord | None:
+        """Read committed metadata from the trusted runtime registration store."""
+        ...
+
+
+class ArtifactWriter(Protocol):
+    def publish_raw(self, run_id: str, content: bytes) -> ArtifactRecord: ...
+
+    def publish_projection(
+        self, run_id: str, content: bytes, *, projection_rule_version: int,
+        source_artifact_id: str,
+    ) -> ArtifactRecord: ...
+
+
+class InternalArtifactReader(Protocol):
+    def read_internal(self, reference: ArtifactRef, *, run_id: str) -> bytes:
+        """Trusted capability; runtime authorization must precede injection/use."""
+        ...
+
+
+class ProjectionReader(Protocol):
+    def read_projection(self, artifact_id: str, *, run_id: str) -> bytes:
+        """Read only a registered display projection within the authorized Run."""
+        ...

@@ -1,0 +1,40 @@
+# A0 SQLite Foundation
+
+Public construction: `SqliteDatabase(path: Path, *, migrations_dir: Path | None = None,
+busy_timeout_ms: int = 5000)`. The data directory must already exist and be owned
+by the application. `initialize() -> int` validates exact migration checksums
+and applies pending migrations in one transaction. `transaction()` returns an
+explicit-commit `SqliteUnitOfWork`; leaving its context without `commit()` rolls
+back. `snapshot()` returns a read-only connection inside one read transaction.
+
+`SqliteUnitOfWork.append_events(request)` accepts the frozen module v2
+`storage.append_events` request, including `transaction_id` obtained from the
+current UoW. Its `staged` result is not a publication acknowledgement. SSE may
+read only after commit. `find_receipt(scope, key, request)` returns a saved
+`CommandReceipt` or `None`; different request content raises
+`IdempotencyConflict`. `store_receipt(...)` returns the existing receipt on
+repetition and otherwise stages a receipt in the same transaction. Include the
+command name, resource identity, version preconditions, and complete body in the
+hashed request. JSON object key order is canonicalized; values are not coerced.
+
+The initial schema is an A0 concurrency foundation, not complete production Run
+creation or finalization. Trusted low-level fixtures insert the minimal rows.
+Real workspace identity and overlap inspection belong to C's workspace adapter;
+SQLite uniqueness only enforces already verified identity keys. This module does
+not acquire process locks, execute tools, manage checkpoints, or release claims
+on timeout. Application use cases still own authorization, state transitions,
+full configuration, terminal result messages, and all stop evidence.
+
+No connection or transaction is shared between threads. WAL and FULL synchronous
+mode are required. Busy waiting is bounded and does not retry external actions.
+The default migration directory is the bundled `backend.migrations` resource;
+`migrations_dir` can explicitly select an alternate verified migration set.
+
+Validated on Windows with Python 3.13.9 and SQLite 3.51.0: 15 tests passed via
+`PYTHONPATH=backend/src python -m unittest discover -s tests/storage -p test_sqlite.py -v`.
+The competition tests use separate actual connections and barriers, including
+Session creation, workspace claim acquisition, duplicate command delivery, and
+read-snapshot consistency while another connection commits. Migration tests
+cover SQL failure, attempts to commit outside the migration transaction, changed
+checksums, future versions and foreign databases. These are A0 storage facts,
+not end-to-end tool or Agent execution evidence.

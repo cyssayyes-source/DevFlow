@@ -2,13 +2,15 @@
 
 基于 LangGraph 的本地 Coding Agent 工作台，面向个人学习、工程实践和求职作品集。
 
-当前阶段：架构设计、可执行契约基线与桌面工作台。已实现 Electron 主进程与受限 preload、React + TypeScript 工作台、中英文 i18n、启动动画、目录选择、供应商连接探针和独立契约校验；后端运行时、工具执行器及安装包发布尚未实现。
+当前阶段：可执行契约、桌面工作台与后端 G0 基础实施。已实现 Electron 主进程与受限 preload、React + TypeScript 工作台、中英文 i18n、启动动画、目录选择、供应商连接探针和独立契约校验；后端组件正在独立验证，完整运行时、真实桌面执行闭环及安装包发布尚未完成。
 
 ## 已实现
 
 [可执行契约基线](contracts/README.md) 位于 `contracts/`，已新增 2.0.0 并保留冻结 v1，包含 OpenAPI、事件、问题、工具与模块接口 schema，配套请求/结果校验、契约测试和版本迁移预检。检查入口为 `python -m contracts.check`，依赖与运行方式见该目录说明；这些检查不等于后端或数据库已经实现。
 
 [桌面工作台与启动界面](desktop/README.md) 位于 `desktop/`，主进程、preload 与 renderer 分离，保留独立浏览器预览。工作台支持本地会话、草稿、文件查看、外观设置和中英文切换；任务发送尚未连接后端。客户端采用 Electron + React + TypeScript + Vite，取舍与 Vue 3 对比见系统架构文档；目录选择和连接探针不代表 Agent 执行链已经交付。
+
+[后端基础工程](backend/README.md) 已落地 A0 的 SQLite 事务/迁移与竞争原型、准入守卫、健康门、不可变 artifact 和可信凭据绑定。运行 `uv sync --locked --extra dev` 后使用 `uv run --no-sync python -m devflow.check` 检查；范围与未完成项见 [A 会话交接](docs/implementation/session-a-g0.md)。B/C 候选组件分别交接，不因基础测试通过开放任务执行或声明 G0/G1 已完成。
 
 ## 设计文档
 

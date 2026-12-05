@@ -1,0 +1,319 @@
+"""A0 concurrency evidence using actual SQLite connections and barriers."""
+
+import shutil
+import sqlite3
+import tempfile
+import threading
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+from pathlib import Path
+
+from devflow.infrastructure.sqlite import SqliteDatabase, request_digest
+from devflow.runtime.ports.storage import IdempotencyConflict, MigrationError, StorageError
+
+
+NOW = "2026-12-05T02:00:00Z"
+MIGRATIONS = Path(__file__).resolve().parents[2] / "backend" / "migrations"
+
+
+class SqliteTests(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.path = Path(self.directory.name) / "business.sqlite3"
+        self.db = SqliteDatabase(self.path)
+        self.db.initialize()
+        with self.db.transaction() as tx:
+            for suffix in ("one", "two"):
+                tx.execute("INSERT INTO workspaces VALUES (?, ?, ?, ?, ?)",
+                           (f"workspace_{suffix}", suffix, f"C:/{suffix}", f"volume:file_{suffix}", NOW))
+                tx.execute("INSERT INTO sessions VALUES (?, ?, ?, NULL, ?)",
+                           (f"session_{suffix}", f"workspace_{suffix}", suffix, NOW))
+            tx.commit()
+
+    def insert_run(self, tx, run_id="run_one", session="session_one", workspace="workspace_one"):
+        tx.execute("""INSERT INTO runs
+            (id, session_id, workspace_id, status, graph_thread_id, created_at)
+            VALUES (?, ?, ?, 'queued', ?, ?)""", (run_id, session, workspace, f"devflow:run:{run_id}", NOW))
+
+    def event(self, seq, run_version=1, run_id="run_one"):
+        return {"schema_version": 2, "type": "run.created", "run_id": run_id,
+                "seq": seq, "run_version": run_version, "occurred_at": NOW,
+                "payload": {"session_id": "session_one", "workspace_id": "workspace_one",
+                            "status": "queued", "execution_mode": "controlled_local", "provider_id": "openai",
+                            "model_id": "fixture-model", "api_profile": "openai.responses.v1"}}
+
+    def append(self, tx, seq, run_version=1):
+        return tx.append_events({"run_id": "run_one", "expected_run_version": run_version,
+                                 "transaction_id": tx.transaction_id, "events": [self.event(seq, run_version)]})
+
+    def count(self, table):
+        with self.db.snapshot() as connection:
+            return connection.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+
+    def test_pragmas_migrations_and_read_only_snapshot(self):
+        self.assertEqual(self.db.initialize(), 1)
+        with self.db.snapshot() as connection:
+            self.assertEqual(connection.execute("PRAGMA journal_mode").fetchone()[0], "wal")
+            self.assertEqual(connection.execute("PRAGMA foreign_keys").fetchone()[0], 1)
+            self.assertEqual(connection.execute("PRAGMA synchronous").fetchone()[0], 2)
+            self.assertEqual(connection.execute("PRAGMA busy_timeout").fetchone()[0], 5000)
+            with self.assertRaises(sqlite3.OperationalError):
+                connection.execute("DELETE FROM workspaces")
+
+    def test_explicit_commit_and_error_rollback(self):
+        with self.db.transaction() as tx:
+            self.insert_run(tx)
+        self.assertEqual(self.count("runs"), 0)
+        with self.assertRaises(RuntimeError):
+            with self.db.transaction() as tx:
+                self.insert_run(tx)
+                self.append(tx, 1)
+                tx.store_receipt("create", "key", {"body": 1}, 201, {"run_id": "run_one"}, NOW)
+                raise RuntimeError("injected failure before commit")
+        self.assertEqual(self.count("runs"), 0)
+        self.assertEqual(self.count("run_events"), 0)
+        self.assertEqual(self.count("command_receipts"), 0)
+
+    def test_constraint_error_cannot_be_caught_and_committed(self):
+        with self.db.transaction() as tx:
+            self.insert_run(tx)
+            with self.assertRaises(sqlite3.IntegrityError):
+                self.insert_run(tx, "run_other")
+            with self.assertRaises(StorageError):
+                tx.commit()
+        self.assertEqual(self.count("runs"), 0)
+
+    def test_composite_ownership_unique_identity_and_terminal_irreversibility(self):
+        with self.assertRaises(sqlite3.IntegrityError):
+            with self.db.transaction() as tx:
+                self.insert_run(tx, workspace="workspace_two")
+        with self.assertRaises(sqlite3.IntegrityError):
+            with self.db.transaction() as tx:
+                tx.execute("INSERT INTO workspaces VALUES (?, ?, ?, ?, ?)",
+                           ("workspace_alias", "alias", "C:/alias", "volume:file_one", NOW))
+        with self.db.transaction() as tx:
+            self.insert_run(tx)
+            tx.execute("UPDATE runs SET status='cancelled', finished_at=? WHERE id='run_one'", (NOW,))
+            self.insert_run(tx, "run_next")
+            tx.commit()
+        for sql in (
+            "UPDATE runs SET status='queued', finished_at=NULL WHERE id='run_one'",
+            "UPDATE runs SET graph_thread_id='other' WHERE id='run_next'",
+            "UPDATE runs SET received_input_seq=-1 WHERE id='run_next'",
+            "UPDATE runs SET applied_input_seq=1 WHERE id='run_next'",
+        ):
+            with self.subTest(sql=sql), self.assertRaises(sqlite3.IntegrityError):
+                with self.db.transaction() as tx:
+                    tx.execute(sql)
+
+    def test_same_session_creation_race_has_one_winner(self):
+        barrier = threading.Barrier(2)
+
+        def create(index):
+            barrier.wait(timeout=5)
+            try:
+                with self.db.transaction() as tx:
+                    self.insert_run(tx, f"run_{index}")
+                    tx.commit()
+                return "created"
+            except sqlite3.IntegrityError:
+                return "conflict"
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(create, range(2)))
+        self.assertCountEqual(results, ["created", "conflict"])
+        self.assertEqual(self.count("runs"), 1)
+
+    def test_workspace_claim_race_and_cross_workspace_rejection(self):
+        with self.db.transaction() as tx:
+            tx.execute("INSERT INTO sessions VALUES ('session_three', 'workspace_one', 'three', NULL, ?)", (NOW,))
+            self.insert_run(tx)
+            self.insert_run(tx, "run_three", "session_three")
+            self.insert_run(tx, "run_two", "session_two", "workspace_two")
+            tx.commit()
+        with self.assertRaises(sqlite3.IntegrityError):
+            with self.db.transaction() as tx:
+                tx.execute("INSERT INTO workspace_claims VALUES ('workspace_one', 'run_two', ?)", (NOW,))
+        barrier = threading.Barrier(2)
+
+        def claim(run_id):
+            barrier.wait(timeout=5)
+            try:
+                with self.db.transaction() as tx:
+                    tx.execute("INSERT INTO workspace_claims VALUES ('workspace_one', ?, ?)", (run_id, NOW))
+                    tx.commit()
+                return "claimed"
+            except sqlite3.IntegrityError:
+                return "conflict"
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(claim, ("run_one", "run_three")))
+        self.assertCountEqual(results, ["claimed", "conflict"])
+        self.assertEqual(self.count("workspace_claims"), 1)
+
+    def test_contiguous_events_receipt_and_run_fact_commit_together(self):
+        with self.db.transaction() as tx:
+            self.insert_run(tx)
+            result = self.append(tx, 1)
+            self.assertEqual(result["status"], "staged")
+            tx.store_receipt("create", "key", {"a": 1, "b": 2}, 201, {"id": "run_one"}, NOW)
+            tx.commit()
+        with self.db.snapshot() as connection:
+            self.assertEqual(connection.execute("SELECT last_event_seq FROM runs").fetchone()[0], 1)
+            self.assertEqual(connection.execute("SELECT seq FROM run_events").fetchone()[0], 1)
+            self.assertEqual(connection.execute("SELECT response_status FROM command_receipts").fetchone()[0], 201)
+        with self.db.transaction() as tx:
+            receipt = tx.find_receipt("create", "key", {"b": 2, "a": 1})
+            self.assertEqual(receipt.response_body, {"id": "run_one"})
+            self.assertEqual(tx.store_receipt("create", "key", {"b": 2, "a": 1}, 500, {"bad": True}, NOW), receipt)
+            with self.assertRaises(IdempotencyConflict):
+                tx.find_receipt("create", "key", {"a": 2, "b": 2})
+        for seq in (1, 3):
+            with self.subTest(seq=seq), self.assertRaises(StorageError):
+                with self.db.transaction() as tx:
+                    self.append(tx, seq)
+        self.assertEqual(self.count("run_events"), 1)
+
+    def test_same_idempotency_key_race_reuses_one_committed_result(self):
+        barrier = threading.Barrier(2)
+
+        def command(index):
+            barrier.wait(timeout=5)
+            with self.db.transaction() as tx:
+                receipt = tx.find_receipt("create", "same", {"session_id": "session_one"})
+                if receipt is None:
+                    self.insert_run(tx)
+                    self.append(tx, 1)
+                    receipt = tx.store_receipt("create", "same", {"session_id": "session_one"}, 201, {"winner": index}, NOW)
+                tx.commit()
+                return receipt.response_body
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(command, range(2)))
+        self.assertEqual(results[0], results[1])
+        self.assertEqual(self.count("runs"), 1)
+        self.assertEqual(self.count("run_events"), 1)
+        self.assertEqual(self.count("command_receipts"), 1)
+
+    def test_snapshot_keeps_fact_and_event_cursor_from_same_commit(self):
+        with self.db.transaction() as tx:
+            self.insert_run(tx)
+            self.append(tx, 1)
+            tx.commit()
+        read_started = threading.Barrier(2)
+        write_completed = threading.Barrier(2)
+
+        def writer():
+            read_started.wait(timeout=5)
+            with self.db.transaction() as tx:
+                tx.execute("UPDATE runs SET version=2, pause_generation=1, pause_status='requested' WHERE id='run_one'")
+                event = {**self.event(2, 2), "type": "run.pause_requested", "payload": {"pause_generation": 1, "pause_status": "requested"}}
+                tx.append_events({"run_id": "run_one", "expected_run_version": 1,
+                                  "transaction_id": tx.transaction_id, "events": [event]})
+                tx.commit()
+            write_completed.wait(timeout=5)
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            future = pool.submit(writer)
+            with self.db.snapshot() as connection:
+                self.assertEqual(connection.execute("SELECT version, last_event_seq FROM runs").fetchone()[:], (1, 1))
+                read_started.wait(timeout=5)
+                write_completed.wait(timeout=5)
+                self.assertEqual(connection.execute("SELECT version, last_event_seq FROM runs").fetchone()[:], (1, 1))
+                self.assertEqual(connection.execute("SELECT count(*) FROM run_events").fetchone()[0], 1)
+            future.result(timeout=5)
+        with self.db.snapshot() as connection:
+            self.assertEqual(connection.execute("SELECT version, last_event_seq FROM runs").fetchone()[:], (2, 2))
+
+    def test_bounded_busy_fails_without_partial_write(self):
+        competing = SqliteDatabase(self.path, busy_timeout_ms=20)
+        with self.db.transaction() as tx:
+            self.insert_run(tx)
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                future = pool.submit(lambda: self._competing_insert(competing))
+                with self.assertRaises(sqlite3.OperationalError):
+                    future.result(timeout=5)
+            tx.commit()
+        self.assertEqual(self.count("runs"), 1)
+
+    def _competing_insert(self, database):
+        with database.transaction() as tx:
+            self.insert_run(tx, "run_two", "session_two", "workspace_two")
+            tx.commit()
+
+    def test_migration_interruption_rolls_back_ddl_and_version(self):
+        migration_dir = Path(self.directory.name) / "migrations"
+        shutil.copytree(MIGRATIONS, migration_dir)
+        (migration_dir / "0002_fail.sql").write_text("CREATE TABLE must_rollback (id INTEGER);\nINVALID SQL;\n", encoding="utf-8")
+        database = SqliteDatabase(self.path, migrations_dir=migration_dir)
+        with self.assertRaises(sqlite3.OperationalError):
+            database.initialize()
+        with self.db.snapshot() as connection:
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 1)
+            self.assertIsNone(connection.execute("SELECT name FROM sqlite_master WHERE name='must_rollback'").fetchone())
+            self.assertEqual(connection.execute("SELECT count(*) FROM schema_migrations").fetchone()[0], 1)
+        self.assertEqual(self.db.initialize(), 1)
+
+    def test_rejects_checksum_changes_future_schema_and_foreign_database(self):
+        migration_dir = Path(self.directory.name) / "migrations"
+        shutil.copytree(MIGRATIONS, migration_dir)
+        migration = migration_dir / "0001_a0_business.sql"
+        migration.write_bytes(migration.read_bytes() + b"\n-- modified\n")
+        with self.assertRaises(MigrationError):
+            SqliteDatabase(self.path, migrations_dir=migration_dir).initialize()
+        with closing(sqlite3.connect(self.path, isolation_level=None)) as connection:
+            connection.execute("PRAGMA user_version=2")
+        with self.assertRaises(MigrationError):
+            self.db.initialize()
+        foreign = Path(self.directory.name) / "foreign.sqlite3"
+        with closing(sqlite3.connect(foreign, isolation_level=None)) as connection:
+            connection.execute("CREATE TABLE other (id INTEGER)")
+        with self.assertRaises(MigrationError):
+            SqliteDatabase(foreign).initialize()
+
+    def test_request_digest_uses_canonical_json_and_rejects_nonfinite(self):
+        self.assertEqual(request_digest({"a": 1, "b": [2, 3]}), request_digest({"b": [2, 3], "a": 1}))
+        self.assertNotEqual(request_digest({"a": 1}), request_digest({"a": "1"}))
+        with self.assertRaises(ValueError):
+            request_digest({"x": float("nan")})
+        with self.assertRaises(ValueError):
+            request_digest({1: "not a JSON key"})
+        with self.assertRaises(ValueError):
+            request_digest({"tuple": (1, 2)})
+
+    def test_migration_cannot_commit_outside_atomic_upgrade(self):
+        migration_dir = Path(self.directory.name) / "migrations"
+        shutil.copytree(MIGRATIONS, migration_dir)
+        (migration_dir / "0002_unsafe.sql").write_text("CREATE TABLE must_rollback (id INTEGER); COMMIT;", encoding="utf-8")
+        with self.assertRaises(sqlite3.DatabaseError):
+            SqliteDatabase(self.path, migrations_dir=migration_dir).initialize()
+        with self.db.snapshot() as connection:
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 1)
+            self.assertIsNone(connection.execute("SELECT name FROM sqlite_master WHERE name='must_rollback'").fetchone())
+
+    def test_event_validation_failure_prevents_committing_other_facts(self):
+        with self.db.transaction() as tx:
+            self.insert_run(tx)
+            with self.assertRaises(StorageError):
+                self.append(tx, 2)
+            with self.assertRaises(StorageError):
+                tx.commit()
+        self.assertEqual(self.count("runs"), 0)
+
+    def test_invalid_receipt_prevents_committing_other_facts(self):
+        with self.db.transaction() as tx:
+            self.insert_run(tx)
+            self.append(tx, 1)
+            with self.assertRaises(ValueError):
+                tx.store_receipt("create", "key", {}, 201, {"invalid": float("nan")}, NOW)
+            with self.assertRaises(StorageError):
+                tx.commit()
+        self.assertEqual(self.count("runs"), 0)
+        self.assertEqual(self.count("run_events"), 0)
+        self.assertEqual(self.count("command_receipts"), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,258 @@
+"""Short explicit SQLite transactions and checksum-verified migrations."""
+
+import hashlib
+from importlib.resources import files
+import json
+import re
+import sqlite3
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any
+from uuid import uuid4
+
+from contracts.modules_v2 import validate_module_request
+from contracts.validation import loads
+from devflow.runtime.ports.storage import (
+    CommandReceipt, IdempotencyConflict, MigrationError, StorageError,
+)
+
+
+def _canonical_json(value: Any) -> str:
+    encoded = json.dumps(value, sort_keys=True, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+    if loads(encoded) != value:
+        raise ValueError("Value is outside the JSON data model")
+    return encoded
+
+
+def request_digest(request: Any) -> str:
+    """Hash a parsed JSON request including its command and resource scope."""
+    return hashlib.sha256(_canonical_json(request).encode("utf-8")).hexdigest()
+
+
+def _statements(script: str) -> Iterator[str]:
+    pending = ""
+    for character in script:
+        pending += character
+        if character == ";" and sqlite3.complete_statement(pending):
+            yield pending
+            pending = ""
+    if pending.strip():
+        yield pending
+
+
+def _migration_authorizer(action: int, arg1: str | None, arg2: str | None,
+                          database: str | None, trigger: str | None) -> int:
+    if action in {sqlite3.SQLITE_TRANSACTION, sqlite3.SQLITE_SAVEPOINT,
+                  sqlite3.SQLITE_ATTACH, sqlite3.SQLITE_DETACH, sqlite3.SQLITE_PRAGMA}:
+        return sqlite3.SQLITE_DENY
+    return sqlite3.SQLITE_OK
+
+
+class SqliteDatabase:
+    def __init__(
+        self, path: Path, *, migrations_dir: Path | None = None,
+        busy_timeout_ms: int = 5000,
+    ) -> None:
+        if type(busy_timeout_ms) is not int or not 0 <= busy_timeout_ms <= 30000:
+            raise ValueError("busy_timeout_ms must be between 0 and 30000")
+        self.path = Path(path).absolute()
+        self.migrations_dir = migrations_dir or Path(str(files("backend.migrations")))
+        self.busy_timeout_ms = busy_timeout_ms
+
+    def _connect(self) -> sqlite3.Connection:
+        connection = sqlite3.connect(
+            self.path, timeout=self.busy_timeout_ms / 1000, isolation_level=None,
+        )
+        try:
+            connection.row_factory = sqlite3.Row
+            connection.execute("PRAGMA foreign_keys = ON")
+            connection.execute("PRAGMA synchronous = FULL")
+            connection.execute(f"PRAGMA busy_timeout = {self.busy_timeout_ms}")
+            return connection
+        except BaseException:
+            connection.close()
+            raise
+
+    def initialize(self) -> int:
+        """Apply all pending migrations atomically; never downgrade or repair history."""
+        migrations: list[tuple[int, str, str, str]] = []
+        for path in sorted(self.migrations_dir.glob("*.sql")):
+            match = re.fullmatch(r"([0-9]{4})_([a-z0-9_]+)\.sql", path.name)
+            if match is None:
+                raise MigrationError(f"Invalid migration filename: {path.name}")
+            raw = path.read_bytes()
+            migrations.append((int(match[1]), path.name, hashlib.sha256(raw).hexdigest(), raw.decode("utf-8")))
+        if not migrations or [m[0] for m in migrations] != list(range(1, len(migrations) + 1)):
+            raise MigrationError("Migrations must be nonempty, unique and contiguous from version 1")
+        connection = self._connect()
+        try:
+            mode = connection.execute("PRAGMA journal_mode = WAL").fetchone()[0]
+            if mode != "wal":
+                raise StorageError("Business database requires WAL mode")
+            connection.execute("BEGIN IMMEDIATE")
+            tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            version = connection.execute("PRAGMA user_version").fetchone()[0]
+            if "schema_migrations" not in tables and (tables or version):
+                raise MigrationError("Refusing an unversioned or foreign database")
+            connection.execute("""CREATE TABLE IF NOT EXISTS schema_migrations (
+                version INTEGER PRIMARY KEY, name TEXT NOT NULL, checksum TEXT NOT NULL
+            ) STRICT""")
+            applied = list(connection.execute("SELECT version, name, checksum FROM schema_migrations ORDER BY version"))
+            if version != len(applied) or version > len(migrations):
+                raise MigrationError("Database version is inconsistent or newer than this application")
+            for row, expected in zip(applied, migrations):
+                if tuple(row) != expected[:3]:
+                    raise MigrationError("Migration history or checksum does not match")
+            for number, name, checksum, script in migrations[version:]:
+                connection.set_authorizer(_migration_authorizer)
+                try:
+                    for statement in _statements(script):
+                        connection.execute(statement)
+                finally:
+                    connection.set_authorizer(None)
+                connection.execute("INSERT INTO schema_migrations VALUES (?, ?, ?)", (number, name, checksum))
+            connection.execute(f"PRAGMA user_version = {len(migrations)}")
+            if connection.execute("PRAGMA foreign_key_check").fetchone() is not None:
+                raise MigrationError("Migration violated foreign-key constraints")
+            connection.commit()
+            return len(migrations)
+        except BaseException:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()
+
+    def transaction(self) -> "SqliteUnitOfWork":
+        return SqliteUnitOfWork(self._connect())
+
+    @contextmanager
+    def snapshot(self) -> Iterator[sqlite3.Connection]:
+        """One read-only transaction for a consistent projection and event cursor."""
+        connection = self._connect()
+        try:
+            connection.execute("PRAGMA query_only = ON")
+            connection.execute("BEGIN")
+            yield connection
+        finally:
+            connection.rollback()
+            connection.close()
+
+
+class SqliteUnitOfWork:
+    """A connection belongs to one synchronous use case; no external await inside."""
+
+    def __init__(self, connection: sqlite3.Connection) -> None:
+        self._connection = connection
+        self.transaction_id = uuid4().hex
+        self._active = False
+        self._failed = False
+
+    def __enter__(self) -> "SqliteUnitOfWork":
+        if self._active:
+            raise StorageError("Unit of work cannot be entered twice")
+        try:
+            self._connection.execute("BEGIN IMMEDIATE")
+            self._active = True
+            return self
+        except BaseException:
+            self._connection.close()
+            raise
+
+    def __exit__(self, exc_type: Any, exc: Any, traceback: Any) -> None:
+        try:
+            self.rollback()
+        finally:
+            self._connection.close()
+
+    def execute(self, sql: str, parameters: Sequence[Any] = ()) -> sqlite3.Cursor:
+        """Internal repository access, never exposed to graphs or clients."""
+        if not self._active or self._failed:
+            raise StorageError("Unit of work is not writable")
+        try:
+            return self._connection.execute(sql, parameters)
+        except BaseException:
+            self._failed = True
+            raise
+
+    def commit(self) -> None:
+        if not self._active or self._failed:
+            raise StorageError("Unit of work is inactive or failed")
+        try:
+            self._connection.commit()
+            self._active = False
+        except BaseException:
+            self._failed = True
+            raise
+
+    def rollback(self) -> None:
+        if self._active:
+            self._connection.rollback()
+            self._active = False
+
+    def append_events(self, request: dict[str, Any]) -> dict[str, Any]:
+        try:
+            return self._append_events(request)
+        except BaseException:
+            self._failed = True
+            raise
+
+    def _append_events(self, request: dict[str, Any]) -> dict[str, Any]:
+        validate_module_request("storage.append_events", request)
+        if request["transaction_id"] != self.transaction_id:
+            raise StorageError("Event append belongs to another transaction")
+        row = self.execute("SELECT version, last_event_seq FROM runs WHERE id = ?", (request["run_id"],)).fetchone()
+        events = request["events"]
+        if row is None or row["version"] not in {request["expected_run_version"], request["expected_run_version"] + 1}:
+            raise StorageError("Event append has a stale Run version")
+        if events[0]["seq"] != row["last_event_seq"] + 1 or events[0]["run_version"] != row["version"]:
+            raise StorageError("Event append does not continue the current Run cursor/version")
+        for event in events:
+            self.execute(
+                "INSERT INTO run_events VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (event["run_id"], event["seq"], event["type"], event["schema_version"],
+                 event["run_version"], event["occurred_at"], _canonical_json(event["payload"])),
+            )
+        self.execute("UPDATE runs SET last_event_seq = ? WHERE id = ?", (events[-1]["seq"], request["run_id"]))
+        return {"status": "staged", "transaction_id": self.transaction_id, "run_id": request["run_id"],
+                "first_seq": events[0]["seq"], "last_seq": events[-1]["seq"], "run_version": row["version"]}
+
+    def find_receipt(self, scope: str, idempotency_key: str, request: Any) -> CommandReceipt | None:
+        try:
+            return self._find_receipt(scope, idempotency_key, request)
+        except BaseException:
+            self._failed = True
+            raise
+
+    def _find_receipt(self, scope: str, idempotency_key: str, request: Any) -> CommandReceipt | None:
+        digest = request_digest(request)
+        row = self.execute("SELECT * FROM command_receipts WHERE scope = ? AND idempotency_key = ?", (scope, idempotency_key)).fetchone()
+        if row is None:
+            return None
+        if row["request_hash"] != digest:
+            self._failed = True
+            raise IdempotencyConflict("Idempotency key is already bound to a different request")
+        return CommandReceipt(row["scope"], row["idempotency_key"], row["request_hash"], row["response_status"], loads(row["response_body"]), row["created_at"])
+
+    def store_receipt(
+        self, scope: str, idempotency_key: str, request: Any,
+        response_status: int, response_body: Any, created_at: str,
+    ) -> CommandReceipt:
+        try:
+            return self._store_receipt(scope, idempotency_key, request, response_status, response_body, created_at)
+        except BaseException:
+            self._failed = True
+            raise
+
+    def _store_receipt(
+        self, scope: str, idempotency_key: str, request: Any,
+        response_status: int, response_body: Any, created_at: str,
+    ) -> CommandReceipt:
+        existing = self.find_receipt(scope, idempotency_key, request)
+        if existing is not None:
+            return existing
+        body = _canonical_json(response_body)
+        receipt = CommandReceipt(scope, idempotency_key, request_digest(request), response_status, loads(body), created_at)
+        self.execute("INSERT INTO command_receipts VALUES (?, ?, ?, ?, ?, ?)",
+                     (scope, idempotency_key, receipt.request_hash, response_status, body, created_at))
+        return receipt

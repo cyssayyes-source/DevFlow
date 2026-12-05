@@ -1,0 +1,48 @@
+{
+  "manifest_version": 1,
+  "baseline_commit": "48448c1",
+  "status": "candidate_not_released",
+  "versions": {
+    "contract_release": "2.0.0",
+    "http": 2,
+    "event": 2,
+    "hitl": 1,
+    "question": 1,
+    "frozen_tools": 1,
+    "business_schema": 1,
+    "checkpoint_schema": null,
+    "graph": null
+  },
+  "ports": [
+    {"path": "backend/src/devflow/runtime/ports/admission.py", "owner": "A", "consumers": ["B", "C"], "status": "candidate"},
+    {"path": "backend/src/devflow/runtime/ports/control.py", "owner": "A", "consumers": ["B", "C"], "status": "candidate"},
+    {"path": "backend/src/devflow/runtime/ports/storage.py", "owner": "A", "consumers": ["A"], "status": "component_verified"},
+    {"path": "backend/src/devflow/runtime/ports/artifacts.py", "owner": "A", "consumers": ["B", "C"], "status": "component_verified_pending_consumers"},
+    {"path": "backend/src/devflow/runtime/ports/credentials.py", "owner": "A", "consumers": ["B"], "status": "component_verified_pending_consumers"},
+    {"path": "backend/src/devflow/runtime/ports/graph.py", "owner": "B", "consumers": ["A"], "status": "candidate"},
+    {"path": "backend/src/devflow/runtime/ports/model.py", "owner": "B", "consumers": ["A"], "status": "candidate"},
+    {"path": "backend/src/devflow/runtime/ports/context.py", "owner": "B", "consumers": ["A", "C"], "status": "candidate"},
+    {"path": "backend/src/devflow/runtime/ports/tools.py", "owner": "C", "consumers": ["A", "B"], "status": "candidate"},
+    {"path": "backend/src/devflow/runtime/ports/workspace.py", "owner": "C", "consumers": ["A"], "status": "candidate"},
+    {"path": "backend/src/devflow/runtime/ports/execution.py", "owner": "C", "consumers": ["A"], "status": "candidate"}
+  ],
+  "schema_mappings": [
+    {"python": "devflow.runtime.ports.artifacts.ArtifactRef", "schema": "contracts/schemas/tools.schema.json#/$defs/ArtifactRef"},
+    {"python": "devflow.runtime.ports.artifacts.ArtifactRecord", "schema": "contracts/schemas/v2/runtime.schema.json#/$defs/ArtifactMetadata", "mapping": "explicit metadata projection"},
+    {"python": "devflow.runtime.ports.storage.BusinessUnitOfWork.append_events", "schema": "contracts/modules.v2.json", "method": "storage.append_events"}
+  ],
+  "capability_gates": {
+    "K1": "partial",
+    "K2": "candidate_pending_review",
+    "K3": "candidate_pending_review",
+    "K4": "candidate_pending_review",
+    "K5": "pending",
+    "K6": "pending",
+    "K7": "proposal_pending_backend",
+    "K8": "partial",
+    "K9": "partial",
+    "K10": "documented_by_C",
+    "K11": "partial"
+  },
+  "production_execution_enabled": false
+}
