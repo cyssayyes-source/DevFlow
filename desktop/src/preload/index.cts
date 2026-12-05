@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { ProviderConnectionBinding, ProviderConnectionRequest, ProviderConnectionResult } from '../shared/providerConnection.js';
 import type { RunObservationBridge, RunObservationUpdate, ObservationResult } from '../shared/runObservation.js';
+import type { RunCommandResult, RunControlBridge } from '../shared/runControl.js';
 
 // Sandboxed Electron preloads cannot require local modules. Keep the small bridge inline.
 function runObservationBridge(): RunObservationBridge {
@@ -61,8 +62,23 @@ function runObservationBridge(): RunObservationBridge {
   });
 }
 
+const invokeControl = (channel: string, request: unknown): Promise<RunCommandResult> =>
+  ipcRenderer.invoke(channel, request).catch(() => ({ outcome: 'unknown', code: 'COMMAND_CHANNEL_UNAVAILABLE' }));
+
+const runControls = Object.freeze<RunControlBridge>({
+  pauseRun: (request) => invokeControl('backend:pause-run', request),
+  continueRun: (request) => invokeControl('backend:continue-run', request),
+  submitGuidance: (request) => invokeControl('backend:submit-guidance', request),
+  answerQuestion: (request) => invokeControl('backend:answer-question', request),
+  cancelRun: (request) => invokeControl('backend:cancel-run', request),
+  decideApproval: (request) => invokeControl('backend:decide-approval', request),
+  recoverRun: (request) => invokeControl('backend:recover-run', request),
+  retryRun: (request) => invokeControl('backend:retry-run', request),
+});
+
 contextBridge.exposeInMainWorld('devflowDesktop', Object.freeze({
   ...runObservationBridge(),
+  ...runControls,
   selectWorkspaceDirectory: (): Promise<{ path: string; name: string } | null> =>
     ipcRenderer.invoke('workspace:select-directory'),
   prepareProviderConnection: (request: ProviderConnectionRequest): Promise<ProviderConnectionBinding> =>

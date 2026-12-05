@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { isRendererPage, PRODUCTION_URL, registerRendererProtocol, rendererURL, secureSession } from './renderer.js';
 import { ProviderConnectionBroker, type ProviderBindingDetails } from './providerConnection.js';
 import { RunObservationBroker } from './backend/observationBroker.js';
+import { RunControlIpc } from './backend/controlIpc.js';
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'devflow', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
 app.setName('DevFlow');
@@ -19,6 +20,7 @@ let splashWindow: BrowserWindow | null = null;
 let choosingDirectory = false;
 const providerConnections = new ProviderConnectionBroker({ fetch: (url, options) => net.fetch(url, options) });
 const runObservations = new RunObservationBroker();
+const runControls = new RunControlIpc(ipcMain, validObservationSender);
 
 function showMainWindow() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
@@ -58,10 +60,10 @@ async function createMainWindow() {
   window.setMenu(null);
   restrictNavigation(window.webContents);
   window.webContents.on('did-start-navigation', (_event, _url, isInPlace, isMainFrame) => {
-    if (isMainFrame && !isInPlace) { providerConnections.cancel(); runObservations.resetRenderer(); }
+    if (isMainFrame && !isInPlace) { providerConnections.cancel(); runControls.resetRenderer(); runObservations.resetRenderer(); }
   });
-  window.webContents.on('render-process-gone', () => { providerConnections.cancel(); runObservations.resetRenderer(); });
-  window.on('closed', () => { providerConnections.cancel(); runObservations.resetRenderer(); mainWindow = null; if (splashWindow && !splashWindow.isDestroyed()) splashWindow.close(); });
+  window.webContents.on('render-process-gone', () => { providerConnections.cancel(); runControls.resetRenderer(); runObservations.resetRenderer(); });
+  window.on('closed', () => { providerConnections.cancel(); runControls.resetRenderer(); runObservations.resetRenderer(); mainWindow = null; if (splashWindow && !splashWindow.isDestroyed()) splashWindow.close(); });
   const startupURL = new URL(entryURL);
   startupURL.searchParams.set('startup', '1');
   await window.loadURL(startupURL.href);

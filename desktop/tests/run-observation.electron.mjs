@@ -34,13 +34,17 @@ try {
         stop?.();
       });
     });
-    return { observation, keys: Object.keys(api).sort(), nodeAvailable: typeof window.require !== 'undefined' };
+    const controls = await Promise.all(['pauseRun', 'continueRun', 'submitGuidance', 'answerQuestion', 'cancelRun',
+      'decideApproval', 'recoverRun', 'retryRun'].map((method) => api[method]({ runId: 'run_demo', idempotencyKey: 'one', body: {} })));
+    return { observation, controls, keys: Object.keys(api).sort(), nodeAvailable: typeof window.require !== 'undefined' };
   });
   const result = await inspect(page);
   assert.deepEqual(result.observation, { kind: 'error', code: 'BACKEND_UNAVAILABLE' });
   assert.equal(result.nodeAvailable, false);
-  assert.deepEqual(result.keys, ['cancelProviderConnection', 'observeRun', 'prepareProviderConnection',
-    'selectWorkspaceDirectory', 'testProviderConnection']);
+  assert.deepEqual(result.controls, Array.from({ length: 8 }, () => ({ outcome: 'not_sent', code: 'BACKEND_UNAVAILABLE' })));
+  assert.deepEqual(result.keys, ['answerQuestion', 'cancelProviderConnection', 'cancelRun', 'continueRun', 'decideApproval',
+    'observeRun', 'pauseRun', 'prepareProviderConnection', 'recoverRun', 'retryRun', 'selectWorkspaceDirectory',
+    'submitGuidance', 'testProviderConnection']);
 
   await application.evaluate(async ({ BrowserWindow }, preload) => {
     const other = new BrowserWindow({ show: false,
@@ -50,15 +54,19 @@ try {
   const other = application.windows().find((window) => window !== page);
   assert.ok(other);
   await other.waitForFunction(() => typeof window.devflowDesktop?.observeRun === 'function');
-  assert.deepEqual((await inspect(other)).observation, { kind: 'error', code: 'INVALID_OBSERVATION' });
+  const foreign = await inspect(other);
+  assert.deepEqual(foreign.observation, { kind: 'error', code: 'INVALID_OBSERVATION' });
+  assert.deepEqual(foreign.controls, Array.from({ length: 8 }, () => ({ outcome: 'not_sent', code: 'INVALID_COMMAND' })));
   await other.close();
   await page.reload();
   await page.waitForFunction(() => typeof window.devflowDesktop?.observeRun === 'function');
-  assert.deepEqual((await inspect(page)).observation, { kind: 'error', code: 'BACKEND_UNAVAILABLE' });
+  const reloaded = await inspect(page);
+  assert.deepEqual(reloaded.observation, { kind: 'error', code: 'BACKEND_UNAVAILABLE' });
+  assert.deepEqual(reloaded.controls, Array.from({ length: 8 }, () => ({ outcome: 'not_sent', code: 'BACKEND_UNAVAILABLE' })));
   await page.locator('.wb-shell').waitFor({ state: 'visible', timeout: 20_000 });
   await mkdir(output, { recursive: true });
   await page.screenshot({ path: path.join(output, 'run-observation-electron.png') });
-  console.log('Electron observation boundary passed: sandbox/preload, unavailable binding, foreign window, reload.');
+  console.log('Electron observation/control boundary passed: sandbox/preload, eight concrete commands, unavailable binding, foreign window, reload.');
 } finally {
   await application?.close();
   assert.equal(path.dirname(profile), path.resolve(tmpdir()));

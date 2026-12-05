@@ -251,3 +251,18 @@ Both the four-module check and the complete bootstrap mypy entry pass. The
 execution (30), workspace (23), tools (79 at the agent checkpoint) and shared
 ExecutionBackend (3) suites pass without skips; the later nullable tools run
 passes all 82. B separately corrected its checkpoint imports.
+
+## Round 14: restricted control IPC
+
+Eight concrete main/preload control methods now delegate to the bounded command
+owner with current window/frame/origin validation. Renderer replacement aborts
+only the old transport and keeps immutable command history for explicit retries;
+it does not infer Run cancellation. The shared observation owner supplies the
+same immutable snapshot and refresh operation. Main remains unbound until the
+actual backend advertises implemented control capabilities.
+
+Desktop build, 15 control IPC, 15 observation/preload and 23 command tests pass.
+Actual Electron verifies all eight methods, unbound/foreign-window rejection,
+reload and sandbox/context isolation; the temporary profile/process are cleaned.
+See desktop/docs/session-c-control-ipc.md. Workbench Run controls still await the
+real service routes.

@@ -104,6 +104,22 @@ test('same-Run observers share one stream and releasing the last aborts it', asy
   assert.equal(transport.requests.length, 1);
 });
 
+test('main-only command source reads the shared immutable snapshot and refreshes its stream', async (t) => {
+  const { owner, transport } = broker(t);
+  assert.equal(owner.state, undefined);
+  owner.refresh();
+  owner.observe(request(), () => {});
+  await until(() => transport.streams.length === 1);
+  assert.deepEqual(owner.state.snapshot, base);
+  assert.ok(Object.isFrozen(owner.state.snapshot));
+  owner.refresh();
+  await until(() => transport.streams.length === 2);
+  assert.equal(transport.requests.length, 2);
+  assert.equal(transport.streams[0].options.signal.aborted, true);
+  owner.resetRenderer();
+  assert.equal(owner.state, undefined);
+});
+
 test('navigation releases all state and late acknowledgements cannot acknowledge a new mount', async (t) => {
   const { owner, transport } = broker(t);
   const before = [];
@@ -159,8 +175,9 @@ function preload() {
 
 test('sandbox preload exposes concrete methods, strips Electron event objects and acknowledges state', async () => {
   const { bridge, ipc } = preload();
-  assert.deepEqual(Object.keys(bridge).sort(), ['cancelProviderConnection', 'observeRun', 'prepareProviderConnection',
-    'selectWorkspaceDirectory', 'testProviderConnection']);
+  assert.deepEqual(Object.keys(bridge).sort(), ['answerQuestion', 'cancelProviderConnection', 'cancelRun', 'continueRun',
+    'decideApproval', 'observeRun', 'pauseRun', 'prepareProviderConnection', 'recoverRun', 'retryRun',
+    'selectWorkspaceDirectory', 'submitGuidance', 'testProviderConnection']);
   const updates = [];
   const stop = bridge.observeRun(selection, (update) => updates.push(update));
   const id = ipc.requests[0][1].subscriptionId;
@@ -225,4 +242,21 @@ test('renderer callback failures detach observation and rejected IPC details sta
   bridge.observeRun(selection, (update) => updates.push(update));
   await until(() => updates.length === 1);
   assert.deepEqual(structuredClone(updates), [{ kind: 'error', code: 'OBSERVATION_FAILED' }]);
+});
+
+test('each control preload method uses one fixed channel and does not expose invoke or binding', async () => {
+  const { bridge, ipc } = preload();
+  const channels = { pauseRun: 'backend:pause-run', continueRun: 'backend:continue-run', submitGuidance: 'backend:submit-guidance',
+    answerQuestion: 'backend:answer-question', cancelRun: 'backend:cancel-run', decideApproval: 'backend:decide-approval',
+    recoverRun: 'backend:recover-run', retryRun: 'backend:retry-run' };
+  ipc.reply = Promise.resolve({ outcome: 'not_sent', code: 'BACKEND_UNAVAILABLE' });
+  const input = { runId: 'run_one', idempotencyKey: 'one', body: {} };
+  for (const [method, channel] of Object.entries(channels)) {
+    assert.deepEqual(await bridge[method](input, 'https://foreign'), { outcome: 'not_sent', code: 'BACKEND_UNAVAILABLE' });
+    assert.deepEqual(ipc.requests.at(-1), [channel, input]);
+  }
+  assert.equal(bridge.invoke, undefined);
+  assert.equal(bridge.bind, undefined);
+  ipc.reply = Promise.reject(new Error('private transport credential'));
+  assert.deepEqual(structuredClone(await bridge.cancelRun(input)), { outcome: 'unknown', code: 'COMMAND_CHANNEL_UNAVAILABLE' });
 });

@@ -40,6 +40,10 @@ export class RunObservationBroker {
     this.#transport = transport;
   }
 
+  get state(): RunStoreState | undefined { return this.#store?.state; }
+
+  refresh(): void { this.#store?.refresh(); }
+
   observe(request: unknown, send: (update: RunObservationUpdate) => void): ObservationResult {
     if (!record(request) || Object.keys(request).length !== 2 || !identifier(request.subscriptionId)
       || !record(request.selection) || Object.keys(request.selection).length !== 3
