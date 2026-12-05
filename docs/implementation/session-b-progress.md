@@ -1037,3 +1037,20 @@ checkpoint outcome and the absence of retry references. This round proves local
 same-process retirement only: Run remains nonterminal with its claim retained.
 Formal cancellation, old-process recovery and public control are separate gates.
 No live request or credential access occurred; HTTP and secrets are test fixtures.
+
+## Round 36: Fixed Capacity Refuses Before Any Provider I/O
+
+`tests/context/test_facade_capacity.py` fixes a small input allowance before the
+actual facade is configured. Both Provider profiles then refuse mandatory control
+context at the original root preparation boundary with CONTEXT_LIMIT_EXCEEDED.
+There is no assembly, model step, attempt, budget account, tool execution, credential
+resolution or HTTP transport. All role configuration bytes remain exact; widening
+the same Run's configuration is rejected before refusal, and reconstruction cannot
+reopen the recovery-blocked Run afterward. The real graph and writers stop.
+
+Two cases passed in 8.508s without skips against A 4d2918a. The current coordinator
+records the failed graph segment as unknown and retains the Workspace claim; no
+run.finished event or formal result exists. This is the local deterministic hard
+refusal, not E10's required failed/not_run terminal workflow. A was notified of
+that remaining error-finalization dependency. No live request was made, and the
+test policy does not calibrate a real model's capacity.
