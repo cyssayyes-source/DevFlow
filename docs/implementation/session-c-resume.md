@@ -11,8 +11,10 @@ round, and direct coordination with A/B. Preserve A/B changes in shared main.
 - `a8b8a3c`: six-tool native facts, patch preflight, read-only/process/Git tools.
 - `7da23aa`: bounded authenticated HTTP/SSE desktop transport.
 - `5b4b95a`: real Windows supervisor crash/Job kill-on-close evidence.
+- `0610872`: C domain schema/codec/fixtures and fixed provider exposure validation.
+- `d7d1af6`: complete desktop frozen HTTP/event codec.
 
-## Work prepared for review and commit
+## Committed component boundaries
 
 1. C tool/execution v2 schemas, codecs and fixtures under
    `contracts/schemas/tools-v2`, `contracts/{tools_v2,execution_v2}.py`,
@@ -45,27 +47,26 @@ reject unpublished new schemas until A completes the agreed 2.1.0 release.
 - A3a/A3b Gateway, reservation/journal/artifact mapping are still required for
   real tool integration. No fake authority or simulated runtime success.
 
-## Immediate user priority: Codex chat repair
+## Chat repair handoff
 
-User asked to protect current C first, then repair A/B and resume their work.
-Read-only diagnosis confirmed A/B each failed seconds after remote compaction.
-Their compacted replacement_history preserves synthetic function_call_output
-items without call_id (A: 8, B: 7); names are codex_app.send_message_to_thread
-and agent.goal_objective. Normal tool pairs have call_id. Current C also has
-these synthetic items but had not compacted at diagnosis time.
+The dedicated repair chat reported a local HTTP compatibility service installed
+outside the repository. It preserves injected context text while translating
+unpaired synthetic outputs before upstream requests; ordinary tool call IDs
+remain unchanged. Disabling remote compaction alone was insufficient. No C code
+change should alter that provider configuration or repeat the chat repair.
+C has continued tool execution after compaction; A and B both report active and
+have replied with implementation handoffs. The compatibility service's broader
+reliability belongs to the repair chat, not DevFlow product tests.
 
-The custom provider is YiAPI over Responses HTTP. Official Codex config supports
-model_providers.custom.capabilities.remote_compaction = "unsupported" for local
-compaction. Original config backed up at
-`C:/Users/24586/.codex/config.toml.before-compaction-repair-20261206`, and this
-setting was added. Its runtime effect still needs verification; A/B already
-persisted invalid compaction history is not automatically repaired by that edit.
-No chat records/database have been edited yet. Do not invent call IDs or delete
-history. Prefer supported app-server recovery if available; otherwise keep exact
-backups and narrowly convert synthetic unpaired items to ordinary context only
-after understanding loaded-session persistence. Global setting needs no further
-permission: user explicitly requested repair.
+## Current continuation
 
-After chat repair, resume C4 single-Run store/subscription/IPC, C5 views, C6
-lifecycle/package and gated C8/C9 per the main plan. Preserve the entire original
-goal; none of these remaining areas are declared complete.
+C4 now has a bounded single-Run store, validated snapshot ownership, shared SSE,
+immutable text reduction and snapshot refresh for all non-text events. Desktop
+build and 113 tests pass (27 new store/transport cases). See
+`desktop/docs/session-c-store.md`. Restricted IPC/workbench integration and
+managed startup/exit remain pending K6/K7; do not mark C4/C5/C6 complete.
+
+A is implementing `api/desktop.py`, `api/content.py` and `desktop-v1` schema;
+B is implementing `FixedToolProjection` for the trusted exposure verifier.
+Continue C4 IPC, C5 views, C6 lifecycle/package and gated C8/C9 per the main plan.
+Preserve the entire original goal and commit each verified C-only round.

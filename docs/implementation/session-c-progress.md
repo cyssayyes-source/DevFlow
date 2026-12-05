@@ -100,8 +100,8 @@ on startup authentication, resource ownership and snapshot/subscription control.
   real Windows component tests do not establish integrated recovery.
 - C3: A3a/A3b Gateway, artifact/wire mapping and per-file journal integration;
   reviewed release of candidate tool/execution ports; trusted shell profile.
-- C4: full frozen DTO codec, single-Run projection, HTTP/SSE recovery and restricted
-  IPC; authenticated content reads require K6 and trusted startup binding K7.
+- C4: restricted IPC and actual workbench wiring; authenticated content reads
+  require K6 and trusted startup binding K7. Codec/store components are verified.
 - C5/C6a: connect actual workbench commands/projections and managed close after
   A control/ready/shutdown protocols are available. Local drafts are not Runs.
 - C6b/C7: Windows packaging, installation and upgrade/recovery evidence, real
@@ -112,3 +112,25 @@ on startup authentication, resource ownership and snapshot/subscription control.
 
 Every completed round records its checks and is committed using explicit C-owned
 paths only; concurrent A/B files and staging are preserved.
+
+## Round 6: single-Run observation owner
+
+`desktop/src/main/backend/runStore.ts` owns one consistent bounded snapshot and
+one HTTP/SSE loop per fixed Run/Session/Workspace selection. Multiple observers
+share the loop; final unsubscribe, close and selection replacement abort it.
+Late snapshots and obsolete stream callbacks cannot overwrite a new mount.
+Snapshot ownership is checked after complete frozen codec validation.
+
+Text deltas require matching source facts, Run/message versions and Unicode
+offsets. All 26 other events refresh the authoritative atomic snapshot because
+event payloads do not include every related projection field. Sequence gaps and
+410 also refresh; an observed event establishes the minimum acceptable snapshot
+sequence/version. Unknown protocol events refresh once then block for capability
+review. EOF/network loss retain the last confirmed Run facts and independently
+mark the view stale; retry is bounded and never replays a command.
+
+`npm run build:desktop` passed. The five desktop Node suites passed 113 tests,
+including 27 new store/stream-open cases, real loopback HTTP/SSE integration,
+ownership, source mismatch, cursor expiry, reconnect exhaustion and teardown.
+No product backend, IPC, window lifecycle or end-to-end acceptance is claimed.
+See `desktop/docs/session-c-store.md` for construction and remaining integration.

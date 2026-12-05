@@ -263,7 +263,7 @@ export class BackendHttpTransport {
 
   /** The synchronous consumer is called in order with one fully validated event at a time. */
   async streamEvents(request: RunStreamRequest, onEvent: (frame: SseFrame, body: unknown) => void,
-    options: { signal?: AbortSignal } = {}): Promise<void> {
+    options: { signal?: AbortSignal; onOpen?: () => void } = {}): Promise<void> {
     const prepared = this.prepare(request, true);
     const runId = request.id;
     if (typeof onEvent !== 'function') invalidRequest();
@@ -281,6 +281,16 @@ export class BackendHttpTransport {
         throw new BackendTransportError('BACKEND_INVALID_RESPONSE', response.status);
       }
       transfer.touch(this.#limits.streamIdleTimeoutMs);
+      try {
+        const result: unknown = options.onOpen?.();
+        if (result !== undefined) {
+          void Promise.resolve(result).catch(() => undefined);
+          throw new Error();
+        }
+      } catch {
+        await response.body.cancel().catch(() => undefined);
+        throw new BackendTransportError('BACKEND_CONSUMER_FAILED');
+      }
       await this.readBody(response, transfer, (chunk) => {
         transfer.touch(this.#limits.streamIdleTimeoutMs);
         // Fetch may deliver arbitrarily sized chunks. Never pass those directly to the decoder.
