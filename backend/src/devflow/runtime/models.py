@@ -1,0 +1,667 @@
+"""Durable single-attempt model dispatch, adoption and conservative accounting."""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Awaitable, Callable
+from dataclasses import asdict
+from datetime import datetime, timedelta, timezone
+import hashlib
+import json
+import random
+import sqlite3
+import time
+from typing import Any, cast
+from uuid import uuid4
+
+from contracts.modules_v2 import validate_model_input, validate_model_output, validate_module_request, validate_module_response
+from contracts.validation import loads, validate
+from devflow.agent.agent_documents import decode_agent_document, encode_agent_document
+from devflow.agent.decisions import DecisionBasis, DecisionSource
+from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork, request_digest
+from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.runtime.ports.agent import ModelOutcome, PreparedModelStep
+from devflow.runtime.ports.artifacts import ArtifactRef, InternalArtifactReader
+from devflow.runtime.ports.context import Role
+from devflow.runtime.ports.graph import GraphIdentity
+from devflow.runtime.ports.model import ModelProvider, ProviderCancelled
+from devflow.runtime.ports.storage import IdempotencyConflict
+from devflow.runtime.scheduler import RunScheduler, _event, _stamp
+
+
+_RETRYABLE = frozenset({"MODEL_RATE_LIMITED", "MODEL_SERVICE_ERROR", "MODEL_CONNECTION_ERROR",
+                        "MODEL_TIMEOUT", "MODEL_RESPONSE_INCOMPLETE", "MODEL_STREAM_INTERRUPTED"})
+_MAX = 9007199254740991
+_ROLE_SCHEMAS = {
+    role: "https://schemas.devflow.invalid/agent/v1/role-output.schema.json#/$defs/" + definition
+    for role, definition in {"planner": "PlannerOutput", "actor": "ActorOutput",
+                             "evaluator": "EvaluatorOutput", "reporter": "ReporterOutput"}.items()
+}
+
+
+def _encode(value: Any) -> str:
+    result = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+    if len(result.encode("utf-8")) > 8 * 1024 * 1024:
+        raise ValueError("Model document is too large")
+    return result
+
+
+def _digest(value: str) -> str:
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _new(prefix: str) -> str:
+    return prefix + uuid4().hex
+
+
+def _validate(kind: str, value: dict[str, Any], *, request: dict[str, Any] | None = None) -> None:
+    if kind == "ModelStepRequest":
+        validate_module_request("model.generate", value)
+    elif kind == "ModelAttemptRequest":
+        validate_module_request("model.request", value)
+    elif kind == "ModelAttemptResult":
+        validate_module_response("model.request", value, request=request)
+    elif kind == "ModelInputBundle":
+        validate_model_input(value)
+    else:
+        validate_model_output(value, request=request)
+
+
+class ModelGateway:
+    """Trusted runtime capability; providers never receive a UoW or budget writer.
+
+    The factory must create a dedicated provider per attempt. Source checking is a
+    database-only capability; checkpoint checking must inspect durable graph state.
+    Neither capability is supplied by a renderer or by generated model content.
+    """
+
+    def __init__(
+        self, database: SqliteDatabase, scheduler: RunScheduler, artifacts: InternalArtifactReader,
+        provider_factory: Callable[[dict[str, Any]], ModelProvider], *,
+        source_check: Callable[[SqliteUnitOfWork, DecisionBasis, datetime], None],
+        checkpoint_check: Callable[[GraphIdentity, PreparedModelStep], Awaitable[None]],
+        tool_check: Callable[[SqliteUnitOfWork, dict[str, Any], dict[str, Any]], None] | None = None,
+        clock: Callable[[], datetime] = _now, jitter: Callable[[], float] = random.random,
+        retirement_timeout: float = 5.0,
+    ) -> None:
+        if database is not scheduler.database or not 0 < retirement_timeout <= 60:
+            raise ValueError("Gateway requires the scheduler database and bounded retirement timeout")
+        self.database, self.scheduler, self.artifacts = database, scheduler, artifacts
+        self._factory, self._sources, self._checkpoint = provider_factory, source_check, checkpoint_check
+        self._tools = tool_check
+        self.clock, self._jitter, self._timeout = clock, jitter, retirement_timeout
+        self._tasks: set[asyncio.Task[Any]] = set()
+
+    def _track(self, task: asyncio.Task[Any]) -> None:
+        self._tasks.add(task)
+
+        def done(item: asyncio.Task[Any]) -> None:
+            self._tasks.discard(item)
+            if not item.cancelled():
+                item.exception()
+
+        task.add_done_callback(done)
+
+    async def drain(self, timeout: float = 5.0) -> bool:
+        """A false result forbids local retirement/shutdown claims."""
+        deadline = asyncio.get_running_loop().time() + timeout
+        while pending := {task for task in self._tasks if not task.done()}:
+            remaining = deadline - asyncio.get_running_loop().time()
+            if remaining <= 0:
+                return False
+            await asyncio.wait(pending, timeout=remaining)
+        with self.database.snapshot() as connection:
+            unresolved = connection.execute("SELECT 1 FROM model_attempts WHERE worker_id=? "
+                                             "AND local_retirement_ref IS NULL LIMIT 1",
+                                             (self.scheduler.worker_id,)).fetchone()
+        return unresolved is None
+
+    @staticmethod
+    def _artifact(tx: SqliteUnitOfWork, run_id: str, reference: dict[str, Any]) -> None:
+        validate("tools.schema.json", reference, "ArtifactRef")
+        row = tx.execute("SELECT * FROM artifacts WHERE id=? AND run_id=?",
+                         (reference["artifact_id"], run_id)).fetchone()
+        if row is None or reference["classification"] != "restricted_raw" or (
+            row["content_hash"], row["size"], row["classification"],
+        ) != (reference["sha256"], reference["size_bytes"], reference["classification"]):
+            raise AdmissionDenied("MODEL_ARTIFACT_BINDING_MISMATCH")
+
+    @staticmethod
+    def _basis(row: sqlite3.Row) -> DecisionBasis:
+        return cast(DecisionBasis, decode_agent_document(row["basis"].encode(), expected_type=DecisionBasis))
+
+    @staticmethod
+    def _prepared(row: sqlite3.Row) -> PreparedModelStep:
+        return PreparedModelStep(row["request_id"], row["id"], cast(Role, row["role"]),
+                                 row["input_artifact_id"], row["input_hash"])
+
+    def _current(self, tx: SqliteUnitOfWork, identity: GraphIdentity, step: sqlite3.Row, *,
+                 starting: bool) -> sqlite3.Row:
+        self.scheduler.lease.require_held()
+        row = tx.execute("SELECT r.*,c.config_snapshot,c.budget_limits,c.deadline_at FROM runs r "
+                         "JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?", (identity.run_id,)).fetchone()
+        if row is None:
+            raise AdmissionDenied("RUN_CONFIGURATION_UNAVAILABLE")
+        config = loads(row["config_snapshot"])
+        basis = self._basis(step)
+        if (step["run_id"] != identity.run_id or basis.run_id != identity.run_id
+                or row["execution_epoch"] != identity.execution_epoch
+                or basis.execution_epoch != identity.execution_epoch
+                or row["worker_id"] != self.scheduler.worker_id
+                or row["graph_thread_id"] != identity.graph_thread_id
+                or config["graph_version"] != identity.graph_version
+                or config["state_schema_version"] != identity.state_schema_version):
+            raise AdmissionDenied("MODEL_IDENTITY_CONFLICT")
+        if starting:
+            self.scheduler._ready()
+            self.scheduler._admit(tx, identity)
+        else:
+            health = self.scheduler.health.snapshot()
+            if health.status != "healthy":
+                raise AdmissionDenied("BACKEND_NOT_READY")
+        if tx.execute("SELECT 1 FROM workspace_claims WHERE run_id=? AND workspace_id=?",
+                      (identity.run_id, row["workspace_id"])).fetchone() is None:
+            raise AdmissionDenied("WORKSPACE_CLAIM_CONFLICT")
+        if (row["status"] != "running" or row["cancel_requested_at"] is not None
+                or row["stop_reason"] is not None):
+            raise AdmissionDenied("RUN_STOPPING")
+        if (row["received_input_seq"] != row["applied_input_seq"]
+                or row["applied_input_seq"] != basis.applied_input_seq
+                or row["context_revision"] != basis.context_revision):
+            raise AdmissionDenied("MODEL_CONTEXT_SUPERSEDED")
+        if row["blocking_approval_id"] is not None or row["blocking_question_id"] is not None:
+            raise AdmissionDenied("RUN_WAIT_NOT_CONSUMED")
+        if self.clock() >= datetime.fromisoformat(row["deadline_at"].replace("Z", "+00:00")):
+            raise AdmissionDenied("RUN_DEADLINE_EXCEEDED")
+        binding = config["provider_binding"]
+        provider = tx.execute("SELECT p.* FROM provider_configurations p JOIN provider_configuration_heads h "
+                              "USING(config_id,config_version) WHERE p.config_id=? AND p.config_version=? "
+                              "AND h.revoked_at IS NULL", (binding["config_id"], binding["config_version"])).fetchone()
+        if provider is None or any(provider[key] != value for key, value in binding.items()):
+            raise AdmissionDenied("PROVIDER_BINDING_REVOKED")
+        self._sources(tx, basis, self.clock())
+        self._check_tools(tx, loads(step["request"]), config)
+        return cast(sqlite3.Row, row)
+
+    def _check_tools(self, tx: SqliteUnitOfWork, request: dict[str, Any], config: dict[str, Any]) -> None:
+        if request["tools"]:
+            if self._tools is None:
+                raise AdmissionDenied("MODEL_TOOL_CATALOG_BINDING_REQUIRED")
+            self._tools(tx, request, config)
+
+    def register_step(
+        self, identity: GraphIdentity, request_id: str, request: dict[str, Any], *,
+        role: Role, expected_output_schema: str, basis: DecisionBasis,
+        input_token_bound: int, counter_version: str,
+    ) -> PreparedModelStep:
+        """Persist a trusted ContextBuilder result before a checkpoint uses it."""
+        _validate("ModelStepRequest", request)
+        validate("common.schema.json", request_id, "Id", version=2)
+        validate("common.schema.json", counter_version, "Id", version=2)
+        if (role not in {"planner", "actor", "evaluator", "reporter"}
+                or type(input_token_bound) is not int or not 0 <= input_token_bound <= _MAX
+                or expected_output_schema != _ROLE_SCHEMAS.get(role)
+                or request["expected_step_version"] != 1):
+            raise ValueError("Invalid trusted model preparation")
+        if role != "actor" and request["tools"]:
+            raise AdmissionDenied("MODEL_ROLE_TOOL_EXPOSURE")
+        encoded, encoded_basis = _encode(request), encode_agent_document(basis).decode()
+        request = loads(encoded)
+        expected_context = {"run_id": basis.run_id, "execution_epoch": basis.execution_epoch,
+                            "based_input_seq": basis.applied_input_seq, "context_revision": basis.context_revision}
+        if (any(request["context"][key] != value for key, value in expected_context.items())
+                or request["input_hash"] != request["input_ref"]["sha256"]
+                or basis.sources.context_sha256 != _digest(_encode(request["context"]))):
+            raise AdmissionDenied("MODEL_CONTEXT_BINDING_MISMATCH")
+        content = self.artifacts.read_internal(ArtifactRef(**request["input_ref"]), run_id=identity.run_id)
+        bundle = loads(content)
+        _validate("ModelInputBundle", bundle)
+        if bundle["context"] != request["context"] or bundle["model_profile"] != request["model_profile"]:
+            raise AdmissionDenied("MODEL_INPUT_BINDING_MISMATCH")
+        fingerprint = request_digest({"request": request, "basis": loads(encoded_basis), "role": role,
+                                      "schema": expected_output_schema, "bound": input_token_bound,
+                                      "counter": counter_version})
+        with self.database.transaction() as tx:
+            existing = tx.execute("SELECT * FROM model_steps WHERE run_id=? AND request_id=?",
+                                  (identity.run_id, request_id)).fetchone()
+            if existing is not None:
+                if existing["request_hash"] != fingerprint:
+                    raise IdempotencyConflict("Model request already has different immutable input")
+                return self._prepared(existing)
+            self._artifact(tx, identity.run_id, request["input_ref"])
+            tx.execute("INSERT INTO model_steps(id,run_id,request_id,role,expected_output_schema,request,request_hash,"
+                       "basis,input_artifact_id,input_hash,input_bound,counter_version,status,created_at) "
+                       "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'prepared',?)", (
+                           request["model_step_id"], identity.run_id, request_id, role, expected_output_schema,
+                           encoded, fingerprint, encoded_basis, request["input_ref"]["artifact_id"],
+                           request["input_hash"], input_token_bound, counter_version, _stamp(self.clock())))
+            row = tx.execute("SELECT * FROM model_steps WHERE id=?", (request["model_step_id"],)).fetchone()
+            assert row is not None
+            run = self._current(tx, identity, row, starting=True)
+            config = loads(run["config_snapshot"])
+            profile = request["model_profile"]
+            if (request["context"]["workspace_id"] != run["workspace_id"] or
+                    any(profile[key] != config["model"][key] for key in ("provider_id", "model_id", "api_profile")) or
+                    profile["config_version"] != config["provider_binding"]["config_version"]):
+                raise AdmissionDenied("MODEL_PROFILE_BINDING_MISMATCH")
+            if request["max_output_tokens"] > config["budget"]["max_output_tokens_per_attempt"]:
+                raise AdmissionDenied("MODEL_OUTPUT_LIMIT")
+            tx.execute("INSERT INTO budget_accounts(run_id) VALUES(?) ON CONFLICT DO NOTHING", (identity.run_id,))
+            tx.commit()
+            return self._prepared(row)
+
+    def _read_step(self, tx: SqliteUnitOfWork, step: PreparedModelStep) -> sqlite3.Row:
+        row = tx.execute("SELECT * FROM model_steps WHERE id=?", (step.model_step_id,)).fetchone()
+        if row is None or self._prepared(row) != step:
+            raise AdmissionDenied("MODEL_STEP_BINDING_MISMATCH")
+        return cast(sqlite3.Row, row)
+
+    def _existing(self, tx: SqliteUnitOfWork, identity: GraphIdentity, row: sqlite3.Row) -> ModelOutcome | None:
+        if row["accepted_attempt_id"] is not None:
+            if row["status"] == "superseded":
+                return ModelOutcome(row["id"], "stale", row["accepted_attempt_id"], error_code="MODEL_CONTEXT_SUPERSEDED")
+            try:
+                self._current(tx, identity, row, starting=False)
+            except AdmissionDenied:
+                return ModelOutcome(row["id"], "stale", row["accepted_attempt_id"], error_code="MODEL_CONTEXT_SUPERSEDED")
+            return ModelOutcome(row["id"], "accepted", row["accepted_attempt_id"], row["response_ref"])
+        if row["status"] in {"failed", "cancelled", "superseded"}:
+            return ModelOutcome(row["id"], "stale" if row["status"] == "superseded" else "fault",
+                                error_code="MODEL_STEP_" + row["status"].upper())
+        if row["current_attempt_id"] is not None:
+            return ModelOutcome(row["id"], "unavailable", row["current_attempt_id"], error_code="MODEL_ATTEMPT_UNSETTLED")
+        return None
+
+    async def request_once(self, identity: GraphIdentity, step: PreparedModelStep) -> ModelOutcome:
+        with self.database.transaction() as tx:
+            row = self._read_step(tx, step)
+            known = self._existing(tx, identity, row)
+            if known is not None:
+                return known
+        await self._checkpoint(identity, step)
+        reservation = self._reserve(identity, step)
+        if isinstance(reservation, ModelOutcome):
+            return reservation
+        cancel = asyncio.Event()
+        runner = asyncio.create_task(self._owned_execute(identity, reservation, cancel))
+        self._track(runner)
+        try:
+            return await asyncio.shield(runner)
+        except asyncio.CancelledError:
+            cancel.set()
+            # The owned runner retains all cleanup and records it independently.
+            raise
+
+    async def _owned_execute(self, identity: GraphIdentity, request: dict[str, Any], cancel: asyncio.Event) -> ModelOutcome:
+        try:
+            return await self._execute(identity, request, cancel)
+        except BaseException:
+            self._unknown(request)
+            raise
+
+    def _reserve(self, identity: GraphIdentity, prepared: PreparedModelStep) -> dict[str, Any] | ModelOutcome:
+        with self.database.transaction() as tx:
+            step = self._read_step(tx, prepared)
+            known = self._existing(tx, identity, step)
+            if known is not None:
+                return known
+            run = self._current(tx, identity, step, starting=True)
+            previous = tx.execute("SELECT * FROM model_attempts WHERE model_step_id=? ORDER BY attempt_no DESC LIMIT 1",
+                                  (step["id"],)).fetchone()
+            attempt_no = 1 if previous is None else previous["attempt_no"] + 1
+            if previous is not None:
+                if (step["status"] != "retry_wait" or previous["local_retirement_ref"] is None
+                        or previous["retry_at"] is None or previous["error_code"] not in _RETRYABLE):
+                    raise AdmissionDenied("MODEL_RETRY_NOT_AUTHORIZED")
+                if self.clock() < datetime.fromisoformat(previous["retry_at"].replace("Z", "+00:00")):
+                    return ModelOutcome(step["id"], "retry_wait", previous["id"], retry_ref=previous["retry_ref"],
+                                        error_code=previous["error_code"])
+            if tx.execute("SELECT 1 FROM model_attempts WHERE run_id=? AND local_retirement_ref IS NULL",
+                          (identity.run_id,)).fetchone() is not None:
+                raise AdmissionDenied("MODEL_ATTEMPT_UNSETTLED")
+            limits = loads(run["budget_limits"])
+            account = tx.execute("SELECT * FROM budget_accounts WHERE run_id=?", (identity.run_id,)).fetchone()
+            assert account is not None
+            request = loads(step["request"])
+            tokens = step["input_bound"] + request["max_output_tokens"]
+            seconds = request["timeout_seconds"]
+            if (account["model_attempts"] >= limits["max_model_attempts"]
+                    or attempt_no > min(100, limits["max_attempts_per_step"])
+                    or tokens + account["consumed_tokens"] + account["reserved_tokens"] > limits["max_total_tokens"]
+                    or seconds + account["active_seconds"] + account["reserved_seconds"] > limits["max_active_seconds"]):
+                raise AdmissionDenied("MODEL_BUDGET_EXHAUSTED")
+            attempt_id = _new("attempt_")
+            config = loads(run["config_snapshot"])
+            actual = {"step": request, "attempt_id": attempt_id, "attempt_no": attempt_no,
+                      "execution_epoch": identity.execution_epoch, "request_id": _new("request_"),
+                      "budget_reservation_id": _new("reservation_"), "credential_ref": config["provider_binding"]["credential_ref"]}
+            actual["step"]["expected_step_version"] = step["version"]
+            _validate("ModelAttemptRequest", actual)
+            tx.execute("INSERT INTO model_attempts(id,run_id,model_step_id,attempt_no,execution_epoch,worker_id,"
+                       "request_id,request,status,reserved_tokens,reserved_seconds,reserved_at) "
+                       "VALUES(?,?,?,?,?,?,?,?,'reserved',?,?,?)", (
+                           attempt_id, identity.run_id, step["id"], attempt_no, identity.execution_epoch,
+                           self.scheduler.worker_id, actual["request_id"], _encode(actual), tokens, seconds, _stamp(self.clock())))
+            updated = tx.execute("UPDATE model_steps SET status='requesting',current_attempt_id=?,version=version+1 "
+                                 "WHERE id=? AND version=? AND current_attempt_id IS NULL AND accepted_attempt_id IS NULL",
+                                 (attempt_id, step["id"], step["version"]))
+            if updated.rowcount != 1:
+                raise AdmissionDenied("MODEL_STEP_VERSION_CONFLICT")
+            tx.execute("UPDATE budget_accounts SET version=version+1,model_attempts=model_attempts+1,"
+                       "reserved_tokens=reserved_tokens+?,reserved_seconds=reserved_seconds+? WHERE run_id=?",
+                       (tokens, seconds, identity.run_id))
+            self._budget_event(tx, identity.run_id)
+            tx.commit()
+            return actual
+
+    def _send(self, identity: GraphIdentity, request: dict[str, Any]) -> None:
+        # A reservation survives pause/new input; cancellation and authorization
+        # revocation still fence physical sending at this local coordination point.
+        with self.database.transaction() as tx:
+            self.scheduler._ready()
+            row = tx.execute("SELECT r.*,c.config_snapshot,c.deadline_at FROM runs r JOIN run_configurations c ON c.run_id=r.id "
+                             "WHERE r.id=?", (identity.run_id,)).fetchone()
+            if (row is None or row["status"] != "running" or row["cancel_requested_at"] is not None
+                    or row["stop_reason"] is not None or row["execution_epoch"] != identity.execution_epoch
+                    or row["worker_id"] != self.scheduler.worker_id):
+                raise AdmissionDenied("MODEL_SEND_FENCED")
+            if (self.clock() >= datetime.fromisoformat(row["deadline_at"].replace("Z", "+00:00"))
+                    or tx.execute("SELECT 1 FROM workspace_claims WHERE run_id=? AND workspace_id=?",
+                                  (identity.run_id, row["workspace_id"])).fetchone() is None):
+                raise AdmissionDenied("MODEL_SEND_FENCED")
+            binding = loads(row["config_snapshot"])["provider_binding"]
+            if tx.execute("SELECT 1 FROM provider_configuration_heads WHERE config_id=? AND config_version=? "
+                          "AND revoked_at IS NULL", (binding["config_id"], binding["config_version"])).fetchone() is None:
+                raise AdmissionDenied("PROVIDER_BINDING_REVOKED")
+            step = tx.execute("SELECT * FROM model_steps WHERE id=?", (request["step"]["model_step_id"],)).fetchone()
+            assert step is not None
+            self._sources(tx, self._basis(step), self.clock())
+            self._check_tools(tx, request["step"], loads(row["config_snapshot"]))
+            changed = tx.execute("UPDATE model_attempts SET status='requesting',started_at=? WHERE id=? AND status='reserved'",
+                                 (_stamp(self.clock()), request["attempt_id"]))
+            if changed.rowcount != 1:
+                raise AdmissionDenied("MODEL_ATTEMPT_ALREADY_DISPATCHED")
+            tx.commit()
+
+    def _fallback(self, request: dict[str, Any], code: str, *, cancelled: bool = False,
+                  unsent: bool = False) -> dict[str, Any]:
+        return {"status": "cancelled" if cancelled else "unknown", "context": request["step"]["context"],
+                "model_profile": request["step"]["model_profile"], "model_step_id": request["step"]["model_step_id"],
+                "attempt_id": request["attempt_id"], "attempt_no": request["attempt_no"],
+                "execution_epoch": request["execution_epoch"], "response_complete": False,
+                "local_finished_at": _stamp(self.clock()), "finish_reason": "cancelled" if cancelled else "unknown",
+                "response_ref": None, "continuation_ref": None, "usage": {
+                    "input_tokens": 0 if unsent else None, "output_tokens": 0 if unsent else None,
+                    "cached_input_tokens": 0 if unsent else None, "measurement_quality": "measured" if unsent else "unknown"},
+                "error_code": code}
+
+    async def _execute(self, identity: GraphIdentity, request: dict[str, Any], cancel: asyncio.Event) -> ModelOutcome:
+        provider: ModelProvider | None = None
+        started = time.monotonic()
+        if cancel.is_set():
+            return self._settle(identity, request, self._fallback(request, "MODEL_CANCELLED", cancelled=True, unsent=True),
+                                elapsed=0.0, allow_adoption=False)
+        try:
+            provider = self._factory(loads(_encode(request)))
+            self._send(identity, request)
+        except Exception:
+            if provider is not None:
+                closing = asyncio.create_task(provider.aclose())
+                _, pending = await asyncio.wait((closing,), timeout=self._timeout)
+                if pending or closing.cancelled() or closing.exception() is not None:
+                    self._unknown(request)
+                    if pending:
+                        late = asyncio.create_task(self._late_unsent(identity, request, closing))
+                        self._track(late)
+                    return ModelOutcome(request["step"]["model_step_id"], "unavailable", request["attempt_id"], error_code="MODEL_RETIREMENT_UNVERIFIED")
+            return self._settle(identity, request, self._fallback(request, "MODEL_SEND_FENCED", unsent=True),
+                                elapsed=0.0, allow_adoption=False)
+        task = asyncio.create_task(provider.request(loads(_encode(request))))
+        stop = asyncio.create_task(cancel.wait())
+        completed, _ = await asyncio.wait((task, stop), timeout=request["step"]["timeout_seconds"],
+                                          return_when=asyncio.FIRST_COMPLETED)
+        was_cancelled, timed_out = cancel.is_set(), not completed
+        if task not in completed:
+            task.cancel()
+        stop.cancel()
+        await asyncio.gather(stop, return_exceptions=True)
+        close = asyncio.create_task(provider.aclose())
+        cleanup_tasks: tuple[asyncio.Task[Any], ...] = (task, close)
+        _, pending = await asyncio.wait(cleanup_tasks, timeout=self._timeout)
+        if pending or close.cancelled() or close.exception() is not None:
+            self._unknown(request)
+            if pending:
+                late = asyncio.create_task(self._late_cleanup(identity, request, task, close, started))
+                self._track(late)
+            else:
+                self._task_result(task, request, was_cancelled, timed_out)
+            return ModelOutcome(request["step"]["model_step_id"], "unavailable", request["attempt_id"], error_code="MODEL_RETIREMENT_UNVERIFIED")
+        result = self._task_result(task, request, was_cancelled, timed_out)
+        try:
+            await asyncio.to_thread(self._verify_result, request, result)
+        except Exception:
+            result = self._fallback(request, "MODEL_RESULT_INVALID")
+        return self._settle(identity, request, result, elapsed=time.monotonic() - started,
+                            allow_adoption=not cancel.is_set() and not timed_out,
+                            allow_retry=not cancel.is_set())
+
+    async def _late_unsent(self, identity: GraphIdentity, request: dict[str, Any], close: asyncio.Task[None]) -> None:
+        await asyncio.gather(close, return_exceptions=True)
+        if not close.cancelled() and close.exception() is None:
+            self._settle(identity, request, self._fallback(request, "MODEL_SEND_FENCED", unsent=True),
+                         elapsed=0.0, allow_adoption=False)
+
+    def _task_result(self, task: asyncio.Task[dict[str, Any]], request: dict[str, Any],
+                     cancelled: bool, timed_out: bool) -> dict[str, Any]:
+        try:
+            result = task.result()
+        except ProviderCancelled as error:
+            result = error.result
+        except BaseException:
+            return self._fallback(request, "MODEL_CANCELLED" if cancelled else "MODEL_TIMEOUT" if timed_out else
+                                  "MODEL_REQUEST_FAILED", cancelled=cancelled)
+        if timed_out and not cancelled and result.get("error_code") == "MODEL_CANCELLED":
+            result = {**result, "status": "unknown", "error_code": "MODEL_TIMEOUT", "finish_reason": "unknown"}
+        return result
+
+    async def _late_cleanup(self, identity: GraphIdentity, request: dict[str, Any],
+                            task: asyncio.Task[dict[str, Any]], close: asyncio.Task[None], started: float) -> None:
+        await asyncio.gather(task, close, return_exceptions=True)
+        if close.cancelled() or close.exception() is not None:
+            return
+        result = self._task_result(task, request, True, False)
+        try:
+            await asyncio.to_thread(self._verify_result, request, result)
+        except Exception:
+            result = self._fallback(request, "MODEL_RESULT_INVALID")
+        self._settle(identity, request, result, elapsed=time.monotonic() - started, allow_adoption=False)
+
+    def _verify_result(self, request: dict[str, Any], result: dict[str, Any]) -> None:
+        _validate("ModelAttemptResult", result, request=request)
+        run_id = request["step"]["context"]["run_id"]
+        if result["response_ref"] is not None:
+            content = self.artifacts.read_internal(ArtifactRef(**result["response_ref"]), run_id=run_id)
+            if result["response_complete"]:
+                output = loads(content)
+                _validate("ModelOutput", output, request=request)
+                if output["message"]["continuation_ref"] != result["continuation_ref"]:
+                    raise AdmissionDenied("MODEL_CONTINUATION_MISMATCH")
+        if result["continuation_ref"] is not None:
+            self.artifacts.read_internal(ArtifactRef(**result["continuation_ref"]["artifact"]), run_id=run_id)
+
+    def _unknown(self, request: dict[str, Any]) -> None:
+        with self.database.transaction() as tx:
+            tx.execute("UPDATE model_attempts SET status='unknown',error_code='MODEL_RETIREMENT_UNVERIFIED' "
+                       "WHERE id=? AND status IN ('reserved','requesting')", (request["attempt_id"],))
+            tx.commit()
+
+    @staticmethod
+    def _charge(usage: dict[str, Any], reservation: int) -> int:
+        validate("modules.schema.json", usage, "ModelUsage", version=2)
+        if usage["cached_input_tokens"] is not None and usage["input_tokens"] is not None and usage["cached_input_tokens"] > usage["input_tokens"]:
+            raise ValueError("Cached tokens exceed total input tokens")
+        observed = (usage["input_tokens"] or 0) + (usage["output_tokens"] or 0)
+        amount = observed if usage["measurement_quality"] == "measured" else max(reservation, observed)
+        if amount > _MAX:
+            raise ValueError("Token accounting exceeds supported range")
+        return cast(int, amount)
+
+    def _settle(self, identity: GraphIdentity, request: dict[str, Any], result: dict[str, Any], *,
+                elapsed: float, allow_adoption: bool, allow_retry: bool = False) -> ModelOutcome:
+        _validate("ModelAttemptResult", result, request=request)
+        with self.database.transaction() as tx:
+            attempt = tx.execute("SELECT * FROM model_attempts WHERE id=?", (request["attempt_id"],)).fetchone()
+            step = tx.execute("SELECT * FROM model_steps WHERE id=?", (request["step"]["model_step_id"],)).fetchone()
+            assert attempt is not None and step is not None
+            if attempt["local_retirement_ref"] is not None:
+                known = self._existing(tx, identity, step)
+                return known or ModelOutcome(step["id"], "unavailable", attempt["id"], error_code="MODEL_ALREADY_RETIRED")
+            if loads(attempt["request"]) != request or attempt["worker_id"] != self.scheduler.worker_id:
+                raise AdmissionDenied("MODEL_ATTEMPT_BINDING_MISMATCH")
+            if result["response_ref"] is not None:
+                self._artifact(tx, identity.run_id, result["response_ref"])
+            if result["continuation_ref"] is not None:
+                self._artifact(tx, identity.run_id, result["continuation_ref"]["artifact"])
+            retirement = _new("retirement_")
+            now = _stamp(self.clock())
+            tx.execute("INSERT INTO model_retirements VALUES(?,?,?,?,1,1,?)",
+                       (retirement, attempt["id"], attempt["execution_epoch"], attempt["worker_id"], now))
+            amount = self._charge(result["usage"], attempt["reserved_tokens"])
+            # Late cleanup may settle fees, but never reopen its unknown status.
+            status = result["status"] if attempt["status"] in {"reserved", "requesting"} else attempt["status"]
+            current = False
+            try:
+                self._current(tx, identity, step, starting=False)
+                current = True
+            except AdmissionDenied:
+                pass
+            adopted = (allow_adoption and current and status == "completed" and result["response_complete"]
+                       and step["current_attempt_id"] == attempt["id"] and step["accepted_attempt_id"] is None)
+            retryable = (current and not adopted and status != "completed" and result["error_code"] in _RETRYABLE
+                         and attempt["status"] != "unknown" and allow_retry)
+            retry_ref, retry_at, delay = None, None, 0.0
+            if retryable:
+                jitter = self._jitter()
+                if not 0 <= jitter <= 1:
+                    raise ValueError("Retry jitter must be between zero and one")
+                delay = min(60.0, float(2 ** min(attempt["attempt_no"] - 1, 6))) * (0.5 + 0.5 * jitter)
+                retry_ref, retry_at = _new("retry_"), _stamp(self.clock() + timedelta(seconds=delay))
+            tx.execute("UPDATE model_attempts SET status=?,charged_tokens=?,measurement_quality=?,usage=?,response_ref=?,"
+                       "result=?,error_code=?,local_finished_at=?,local_retirement_ref=?,retry_at=?,retry_ref=? WHERE id=?", (
+                           status, amount, result["usage"]["measurement_quality"], _encode(result["usage"]),
+                           result["response_ref"]["artifact_id"] if result["response_ref"] else None,
+                           _encode(result), result["error_code"], now, retirement, retry_at, retry_ref, attempt["id"]))
+            tx.execute("INSERT INTO model_usage_evidence VALUES(?,?,1,?,?,?,?)", (
+                attempt["id"], "initial", _encode(result["usage"]), _digest(_encode(result["usage"])), amount, now))
+            tx.execute("UPDATE budget_accounts SET version=version+1,consumed_tokens=consumed_tokens+?,"
+                       "reserved_tokens=reserved_tokens-?,active_seconds=active_seconds+?,"
+                       "reserved_seconds=reserved_seconds-? WHERE run_id=?", (
+                           amount, attempt["reserved_tokens"], max(0.0, elapsed) + delay,
+                           attempt["reserved_seconds"], identity.run_id))
+            next_status = "completed" if adopted else "superseded" if not current else "retry_wait" if retryable else "failed"
+            if step["current_attempt_id"] == attempt["id"]:
+                tx.execute("UPDATE model_steps SET status=?,version=version+1,current_attempt_id=NULL,"
+                           "accepted_attempt_id=?,response_ref=? WHERE id=?", (
+                               next_status, attempt["id"] if adopted else step["accepted_attempt_id"],
+                               result["response_ref"]["artifact_id"] if adopted else step["response_ref"], step["id"]))
+            context = request["step"]["context"]
+            payload = {"model_step_id": step["id"], "attempt_id": attempt["id"], "status": status,
+                       "measurement_quality": result["usage"]["measurement_quality"],
+                       "context_revision": context["context_revision"], "based_input_seq": context["based_input_seq"]}
+            if result["response_ref"] is not None:
+                payload["response_ref"] = result["response_ref"]["artifact_id"]
+            _event(tx, identity.run_id, "model.attempt_completed", payload, now)
+            self._budget_event(tx, identity.run_id)
+            tx.commit()
+            if adopted:
+                return ModelOutcome(step["id"], "accepted", attempt["id"], result["response_ref"]["artifact_id"])
+            if retryable:
+                return ModelOutcome(step["id"], "retry_wait", attempt["id"], retry_ref=retry_ref, error_code=result["error_code"])
+            return ModelOutcome(step["id"], "stale" if not current else "fault", attempt["id"],
+                                error_code="MODEL_CONTEXT_SUPERSEDED" if not current else result["error_code"] or "MODEL_NOT_ADOPTED")
+
+    def record_usage(self, attempt_id: str, evidence_id: str, *, revision: int,
+                     usage: dict[str, Any]) -> None:
+        """Trusted billing adapter: monotonically revised evidence, delta only."""
+        validate("common.schema.json", evidence_id, "Id", version=2)
+        if type(revision) is not int or revision < 2:
+            raise ValueError("Usage correction revision must follow initial evidence")
+        document = _encode(usage)
+        with self.database.transaction() as tx:
+            attempt = tx.execute("SELECT * FROM model_attempts WHERE id=?", (attempt_id,)).fetchone()
+            if attempt is None or attempt["local_retirement_ref"] is None:
+                raise AdmissionDenied("MODEL_ATTEMPT_NOT_RETIRED")
+            existing = tx.execute("SELECT * FROM model_usage_evidence WHERE attempt_id=? AND evidence_id=?",
+                                  (attempt_id, evidence_id)).fetchone()
+            if existing is not None:
+                if existing["usage_hash"] != _digest(document) or existing["revision"] != revision:
+                    raise IdempotencyConflict("Usage evidence identity conflict")
+                return
+            previous = tx.execute("SELECT max(revision) FROM model_usage_evidence WHERE attempt_id=?", (attempt_id,)).fetchone()[0]
+            if revision != previous + 1:
+                raise AdmissionDenied("MODEL_USAGE_REVISION_CONFLICT")
+            if attempt["measurement_quality"] == "measured" and usage["measurement_quality"] != "measured":
+                raise AdmissionDenied("MODEL_USAGE_QUALITY_REGRESSION")
+            amount = self._charge(usage, attempt["reserved_tokens"])
+            tx.execute("INSERT INTO model_usage_evidence VALUES(?,?,?,?,?,?,?)", (
+                attempt_id, evidence_id, revision, document, _digest(document), amount, _stamp(self.clock())))
+            tx.execute("UPDATE budget_accounts SET version=version+1,consumed_tokens=consumed_tokens+? WHERE run_id=?",
+                       (amount - attempt["charged_tokens"], attempt["run_id"]))
+            tx.execute("UPDATE model_attempts SET charged_tokens=?,measurement_quality=?,usage=? WHERE id=?",
+                       (amount, usage["measurement_quality"], document, attempt_id))
+            self._budget_event(tx, attempt["run_id"])
+            tx.commit()
+
+    def _budget(self, tx: SqliteUnitOfWork, run_id: str) -> dict[str, Any]:
+        config = tx.execute("SELECT budget_limits,deadline_at FROM run_configurations WHERE run_id=?", (run_id,)).fetchone()
+        account = tx.execute("SELECT * FROM budget_accounts WHERE run_id=?", (run_id,)).fetchone()
+        if config is None or account is None:
+            raise AdmissionDenied("MODEL_BUDGET_UNAVAILABLE")
+        unknown = tx.execute("SELECT 1 FROM model_attempts WHERE run_id=? AND measurement_quality='unknown' LIMIT 1", (run_id,)).fetchone()
+        estimated = tx.execute("SELECT 1 FROM model_attempts WHERE run_id=? AND measurement_quality='estimated' LIMIT 1", (run_id,)).fetchone()
+        graphs = tx.execute("SELECT count(*) FROM graph_segments WHERE run_id=?", (run_id,)).fetchone()[0]
+        result = {"version": account["version"], "limits": loads(config["budget_limits"]),
+                  "consumed": {"model_attempts": account["model_attempts"], "tokens": account["consumed_tokens"],
+                               "graph_steps": graphs, "active_seconds": account["active_seconds"]},
+                  "reserved": {"model_attempts": 0, "tokens": account["reserved_tokens"], "graph_steps": 0,
+                               "active_seconds": account["reserved_seconds"]},
+                  "deadline_at": config["deadline_at"], "measurement_quality": "unknown" if unknown else "estimated" if estimated else "measured"}
+        validate("api.schema.json", result, "Budget", version=2)
+        return result
+
+    def _budget_event(self, tx: SqliteUnitOfWork, run_id: str) -> None:
+        _event(tx, run_id, "budget.updated", self._budget(tx, run_id), _stamp(self.clock()))
+
+    def budget(self, run_id: str) -> dict[str, Any]:
+        with self.database.transaction() as tx:
+            return self._budget(tx, run_id)
+
+    def retry_ready(self, identity: GraphIdentity, prepared: PreparedModelStep, outcome: ModelOutcome) -> bool:
+        """No sleeping: the scheduler retries only after a fresh complete check."""
+        with self.database.transaction() as tx:
+            step = self._read_step(tx, prepared)
+            self._current(tx, identity, step, starting=True)
+            attempt = tx.execute("SELECT * FROM model_attempts WHERE id=? AND model_step_id=?",
+                                 (outcome.attempt_id, prepared.model_step_id)).fetchone()
+            return bool(outcome.kind == "retry_wait" and step["status"] == "retry_wait"
+                        and step["current_attempt_id"] is None and step["accepted_attempt_id"] is None
+                        and attempt is not None and attempt["local_retirement_ref"] is not None
+                        and attempt["retry_ref"] == outcome.retry_ref and attempt["error_code"] == outcome.error_code
+                        and attempt["retry_at"] is not None and self.clock() >=
+                        datetime.fromisoformat(attempt["retry_at"].replace("Z", "+00:00")))
+
+    def decision_source(self, identity: GraphIdentity, outcome: ModelOutcome) -> tuple[Role, str, DecisionSource]:
+        """A-held source for B's role parser, only for a current adopted response."""
+        with self.database.transaction() as tx:
+            row = tx.execute("SELECT * FROM model_steps WHERE id=?", (outcome.model_step_id,)).fetchone()
+            if row is None or row["status"] != "completed" or outcome.kind != "accepted" or (row["accepted_attempt_id"], row["response_ref"]) != (
+                outcome.attempt_id, outcome.response_ref,
+            ):
+                raise AdmissionDenied("MODEL_RESPONSE_NOT_ADOPTED")
+            self._current(tx, identity, row, starting=False)
+            return cast(Role, row["role"]), row["expected_output_schema"], DecisionSource(
+                self._basis(row), row["id"], row["accepted_attempt_id"], row["response_ref"])

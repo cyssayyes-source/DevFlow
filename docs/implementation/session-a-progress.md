@@ -63,7 +63,7 @@ API 12 项（实际 SQLite/ArtifactStore 内容测试，生命周期使用注入
 | A2 | 纯准入守卫、健康门、Run 创建/固定快照、claim/epoch/图段预留与停止结算 | 本机启动协调、恢复接管、完整边界暂停、只读 API/SSE |
 | A3a | C 组件候选端口可供接入 | 统一 ToolGateway、固定调用与只读策略、Hooks/审计、启动预留、结果提交、G1 真实联调 |
 | A3b | 尚未交付 | 真实审批链之后接写入授权、逐文件 journal、变更归因与验证 |
-| A4 | 持久供应商配置和受限凭据端口可供接入 | 稳定 model step、attempt CAS、预算预留/结算、重试退避、唯一采纳、迟到计费 |
+| A4 | 稳定 step、单 attempt CAS、预算预留/结算、持久退避、唯一采纳和迟到 usage；真实 ContextBuilder/角色解析联调通过 | 生产来源/checkpoint/角色组装、共享 active-time 计量与故障恢复；B 两家实际适配器离线联调正在验证 |
 | A5a | 图/等待候选端口由 B 交付 | 业务等待名额、审批发布、决定 API、唯一 resume intent、真实双库消费核实 |
 | A5b | 暂停候选端口和纯守卫 | pause generation 用例、问题/到期、引导/答案、输入应用账本及竞态 |
 | A6 | 存储快照和健康门基础 | reconcile、停止证据、unknown 处置、安全终结、正式结果、19 个 API 和 G0 补充接口 |
@@ -86,3 +86,11 @@ API 12 项（实际 SQLite/ArtifactStore 内容测试，生命周期使用注入
 | K11 | C Registry/Executor 组件存在；A 管理 CAS、固定目录、Hooks 编排与审计待接入 |
 
 下一轮并行推进真实 K7 HTTP/管道、A3a 只读 Gateway 和 A4 attempt 账本，根会话接启动协调；随后 A5a、A3b/A5b/A6，最后完成 G3 与 A7/G4。G5 后续增强按原方案的独立启用门槛推进；当前不得声称已具备完整 Agent 闭环。
+
+### 第六轮：独立领域冻结与模型 attempt 账本
+
+`84b13cb` 冻结 2.1.0 的八个独立领域文件。发布检查验证 19 个 schema、三份基线和 132 项契约测试；另有 68 项领域 codec/角色测试通过。旧 v1/v2 未改写。后续 B 的 model-v2 已迁回公共独立目录，未发布检查继续阻断，等待下一版消费评审。
+
+`0009_model_ledger.sql` 与 `runtime/models.py` 保存稳定输入、单次请求预留、独立处置证据、唯一采纳、重试退避和迟到 usage。旧请求未核实本地关闭时保留预算及请求名额；重启不自动重发。手动暂停不丢弃已预留请求的结算，新输入或过期来源阻止旧结果采纳。凭据、来源、checkpoint 和工具目录必须由受信端口提供，未接生产组装的检查没有默认放行实现。
+
+消费评审修正了 canonical RunContext 摘要与整个 ModelInputBundle 摘要混用，并固定角色对应的正式输出 schema。真实 ContextBuilder -> A 采纳来源 -> B 角色解析及产物登记/绑定通过。模型 28 项在 Python 3.12/3.13 均通过，根 strict mypy 33 文件通过；本轮 A 默认检查通过，存储一项 Windows symlink 权限跳过仍如实保留。模型源码导入不加载供应商 SDK。本轮不发付费请求，不代表 G3 验收。
