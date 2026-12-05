@@ -1168,3 +1168,24 @@ The four Builder/meter suites passed 55 tests in 29.810s without skips. Both act
 root capacity cases passed in 5.009s, strict mypy passed for the changed module,
 and independent review found no concrete defect. The initial two-provider failure
 is retained in this record; no live request or additional model capability was used.
+
+## Round 42: Formal Capacity Failure With Original Graph Retirement
+
+`tests/context/test_facade_failure.py` consumes stable A 682018e for both fixed
+Provider profiles. The actual first root context exceeds its immutable capacity;
+the original coordinator captures that error, records the failure intent and
+drains the original graph. No replacement driver, request, credential, tool,
+assembly or budget account is created. One failed/not_run formal result and event
+commit with claim release and immutable terminal retirement tied to the exact
+unknown segment, worker, epoch, request hash and raw evidence.
+
+Original graph segment rows and role configuration bytes remain unchanged.
+Checkpoint/write counts do not increase during termination or receipt replay.
+Strict drain and graph continuation remain refused for that unknown history;
+terminal-only evidence does not manufacture a settled position. The failure has
+the actual CONTEXT_LIMIT_EXCEEDED stop reason and no cancellation intent, model
+source or fabricated usage. Both consumers passed in 5.446s without skips.
+
+This completes the internal two-profile mandatory-capacity refusal/termination
+composition. It is not the frozen G3/E10 production manifest or the full task
+matrix. Public execution, old-owner recovery and machine acceptance remain gated.
