@@ -10,21 +10,21 @@ from unittest.mock import patch
 
 from contracts.validation import loads
 from devflow.infrastructure.artifacts import LocalArtifactStore
-from devflow.infrastructure.artifacts.catalog import CatalogArtifactManagement, SqliteCatalogArtifactRegistry
+from devflow.infrastructure.artifacts.catalog import SqliteCatalogArtifactRegistry
 from devflow.infrastructure.credentials.persistent import SqliteProviderConfigurations
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.runtime.health import HealthGate
+from devflow.runtime.native_catalog import NativeReadCatalog
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.runtime.ports.credentials import ProviderBinding
 from devflow.runtime.runs import RunService
 from devflow.runtime.scheduler import RunScheduler
-from devflow.runtime.tools import NativeReadBinding, ReadOnlyToolGateway
+from devflow.runtime.tools import ReadOnlyToolGateway
 from devflow.tools.readonly import ReadOnlyTools
-from devflow.tools.validation import canonical_bytes, digest
 from devflow.workspaces.service import WorkspaceRoot, WorkspaceService
 from devflow.conversations.service import ConversationService
 
@@ -50,31 +50,15 @@ class GatewayFixture:
         self.artifacts = SqliteArtifactRegistry(self.db)
         self.store = LocalArtifactStore(self.data / "artifacts", self.artifacts,
                                         catalog_registry=SqliteCatalogArtifactRegistry(self.db))
-        self.manager = CatalogArtifactManagement(self.db, self.store, owner_id="catalog")
-        self.evidence = self.catalog_put({"configured": True})
-        self.tools, bindings = {}, []
-        for operation in ("list_files", "read_file", "search_text"):
-            arguments, output = self.schemas(operation)
-            input_ref, output_ref = self.schema_ref(arguments), self.schema_ref(output)
-            definition = {"tool_id": "native." + operation, "version": 1,
-                          "origin": {"kind": "native", "handler_key": operation, "implementation_digest": "a" * 64},
-                          "description_ref": self.evidence, "input_schema": input_ref, "output_schema": output_ref,
-                          "required_capabilities": ["workspace_read"], "effect_profile_ref": self.evidence, "permission_profile_ref": self.evidence,
-                          "recovery_class": "read_only", "verifier_profile_ref": None,
-                          "execution_modes": ["controlled_local"], "cancellation": "cooperative",
-                          "limits": {"timeout_ms": 5000, "max_argument_bytes": 4096, "max_result_bytes": 220000,
-                                     "max_artifact_bytes": 1048576, "max_items": 100}}
-            tool = {"tool_id": definition["tool_id"], "version": 1, "definition_digest": digest(definition),
-                    "definition_ref": self.catalog_put(definition)}
-            proof = self.manager.metadata.prepare_registration(tool)
+        self.manager = NativeReadCatalog(self.db, self.store)
+        installed = self.manager.install(created_at=NOW)
+        self.tools, self.bindings = installed.tools, installed.bindings
+        catalog = installed.snapshot
+        self.evidence = catalog["manifest_ref"]
+        for tool in self.tools.values():
             with self.db.transaction() as tx:
-                self.manager.metadata.register(tx, proof, evidence_ref=self.evidence, created_at=NOW)
                 self.manager.metadata.set_availability(tx, tool, expected_revision=1, status="enabled", evidence_ref=self.evidence, occurred_at=NOW)
                 tx.commit()
-            self.tools[operation] = tool
-            bindings.append(NativeReadBinding(canonical_bytes(tool), operation, operation, "a" * 64))
-        manifest = {"catalog_id": "native", "version": 1, "tools": list(self.tools.values())}
-        catalog = {"catalog_id": "native", "version": 1, "catalog_digest": digest(manifest), "manifest_ref": self.catalog_put(manifest)}
         observe = lambda path: WorkspaceRoot(str(Path(path).absolute()), WindowsWorkspace(path).root_identity)
         workspace = WorkspaceService(self.db, observe_root=observe).create(name="workspace", root=str(self.repo))
         session = ConversationService(self.db).create_session(workspace_id=workspace["id"], title="session")
@@ -96,38 +80,8 @@ class GatewayFixture:
         with self.db.transaction() as tx:
             self.artifacts.register(tx, self.source, kind="fixed_plan", created_at=NOW)
             tx.commit()
-        self.bindings = tuple(bindings)
         self.gateway = ReadOnlyToolGateway(self.scheduler, self.runs, self.manager.metadata, self.store,
                                            bindings=self.bindings, hooks=hooks)
-
-    def catalog_put(self, value):
-        prepared = self.manager.prepare(canonical_bytes(value))
-        with self.db.transaction() as tx:
-            ref = self.manager.register(tx, prepared, created_at=NOW)
-            tx.commit()
-        return ref
-
-    def schema_ref(self, value):
-        ref = self.catalog_put(value)
-        return {"schema_id": value["$id"], "sha256": ref["sha256"], "document_ref": ref}
-
-    @staticmethod
-    def schemas(operation):
-        text = {"type": "string", "maxLength": 65536}
-        count = {"type": "integer", "minimum": 1, "maximum": 100}
-        obj = lambda fields: {"type": "object", "additionalProperties": False, "required": list(fields), "properties": fields}
-        if operation == "read_file":
-            arguments = obj({"path": text, "start_line": count, "max_lines": count})
-            output = obj({"path": text, "start_line": count, "lines": {"type": "array", "maxItems": 100, "items": text}, "sha256": text, "encoding": text})
-        elif operation == "list_files":
-            arguments = obj({"path": text, "recursive": {"type": "boolean"}, "max_entries": count})
-            arguments["properties"]["cursor"] = text
-            output = obj({"entries": {"type": "array", "maxItems": 100, "items": obj({"path": text, "kind": text})}, "next_cursor": {"type": ["string", "null"], "maxLength": 65536}})
-        else:
-            arguments = obj({"path": text, "query": text, "case_sensitive": {"type": "boolean"}, "max_matches": count})
-            output = obj({"matches": {"type": "array", "maxItems": 100, "items": obj({"path": text, "line": count, "text": text, "sha256": text})}})
-        arguments["$id"], output["$id"] = "urn:test:" + operation + ":input", "urn:test:" + operation + ":output"
-        return arguments, output
 
     def prepare(self, call_id="read", operation="read_file", arguments=None):
         return self.gateway.prepare(self.identity, call_id, self.tools[operation], arguments or {
@@ -163,7 +117,8 @@ class ReadonlyGatewayIntegrationTests(GatewayFixture, unittest.IsolatedAsyncioTe
             self.assertEqual(await self.gateway.execute(prepared), result)
         self.assertEqual(len(visits), 1)
         data = loads(self.store.read_internal(ArtifactRef(**result.result["data_ref"]), run_id=self.run["id"]))
-        self.assertEqual(data["lines"], ["first", "needle second"])
+        self.assertIsNone(data["error_code"])
+        self.assertEqual(data["data"]["lines"], ["first", "needle second"])
         with self.db.snapshot() as connection:
             events = [row[0] for row in connection.execute("SELECT type FROM run_events ORDER BY seq")]
         self.assertEqual(events[-3:], ["tool.planned", "tool.started", "tool.completed"])
@@ -177,11 +132,11 @@ class ReadonlyGatewayIntegrationTests(GatewayFixture, unittest.IsolatedAsyncioTe
         arguments = {"path": ".", "recursive": True, "max_entries": 1}
         first = await self.gateway.execute(self.prepare("list_one", "list_files", arguments))
         self.assertEqual(first.status, "succeeded")
-        page = loads(self.store.read_internal(ArtifactRef(**first.result["data_ref"]), run_id=self.run["id"]))
+        page = loads(self.store.read_internal(ArtifactRef(**first.result["data_ref"]), run_id=self.run["id"]))["data"]
         self.assertIsInstance(page["next_cursor"], str)
         second = await self.gateway.execute(self.prepare("list_two", "list_files", {**arguments, "cursor": page["next_cursor"]}))
         self.assertEqual(second.status, "succeeded")
-        last = loads(self.store.read_internal(ArtifactRef(**second.result["data_ref"]), run_id=self.run["id"]))
+        last = loads(self.store.read_internal(ArtifactRef(**second.result["data_ref"]), run_id=self.run["id"]))["data"]
         self.assertIsNone(last["next_cursor"])
         self.assertEqual({entry["path"] for entry in page["entries"] + last["entries"]}, {"hello.txt", "second.txt"})
 
@@ -193,6 +148,27 @@ class ReadonlyGatewayIntegrationTests(GatewayFixture, unittest.IsolatedAsyncioTe
             self.assertNotIn("TOP_SECRET", str(result))
         with self.assertRaisesRegex(AdmissionDenied, "FILE_ACCESS_DENIED"):
             self.prepare("secret", arguments={"path": ".env", "start_line": 1, "max_lines": 20})
+
+    async def test_large_line_numbers_and_multibyte_result_limits(self):
+        (self.repo / "hello.txt").write_text("plain\n" * 200 + "needle\n", encoding="utf-8")
+        read = await self.gateway.execute(self.prepare("later_lines", arguments={
+            "path": "hello.txt", "start_line": 201, "max_lines": 1}))
+        self.assertEqual(read.status, "succeeded")
+        body = loads(self.store.read_internal(ArtifactRef(**read.result["data_ref"]), run_id=self.run["id"]))
+        self.assertEqual((body["data"]["start_line"], body["data"]["lines"]), (201, ["needle"]))
+        searched = await self.gateway.execute(self.prepare("later_match", "search_text", {
+            "path": "hello.txt", "query": "needle", "case_sensitive": True, "max_matches": 1}))
+        self.assertEqual(searched.status, "succeeded")
+        body = loads(self.store.read_internal(ArtifactRef(**searched.result["data_ref"]), run_id=self.run["id"]))
+        self.assertEqual(body["data"]["matches"][0]["line"], 201)
+        (self.repo / "hello.txt").write_text(("\u6d4b" * 65536 + "\n") * 2, encoding="utf-8")
+        large = await self.gateway.execute(self.prepare("large"))
+        self.assertEqual(large.status, "succeeded")
+        self.assertTrue(large.result["truncated"])
+        encoded = self.store.read_internal(ArtifactRef(**large.result["data_ref"]), run_id=self.run["id"])
+        self.assertEqual(len(loads(encoded)["data"]["lines"]), 1)
+        limit = self.manager.metadata.definition(self.tools["read_file"])["limits"]["max_result_bytes"]
+        self.assertLessEqual(len(encoded), limit)
 
     async def test_revoke_after_prepare_denies_before_any_file_read(self):
         prepared = self.prepare()
@@ -249,7 +225,10 @@ class ReadonlyGatewayIntegrationTests(GatewayFixture, unittest.IsolatedAsyncioTe
                 release.set()
                 await asyncio.gather(task, return_exceptions=True)
         with self.db.snapshot() as connection:
-            self.assertNotIn(connection.execute("SELECT status FROM tool_calls").fetchone()[0], ("planned", "started"))
+            self.assertEqual(connection.execute("SELECT status FROM tool_calls").fetchone()[0], "cancelled")
+        result = self.gateway.result(self.identity, "read")
+        data = loads(self.store.read_internal(ArtifactRef(**result.result["data_ref"]), run_id=self.run["id"]))
+        self.assertEqual(data, {"data": None, "error_code": "TOOL_CANCELLED"})
 
 
 if __name__ == "__main__":

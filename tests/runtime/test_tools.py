@@ -6,7 +6,7 @@ import os
 import unittest
 from unittest.mock import patch
 
-from contracts.validation import ContractError
+from contracts.validation import ContractError, loads
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.runtime.ports.control import PauseCommand
@@ -54,6 +54,55 @@ class ToolGatewayTests(GatewayFixture, unittest.IsolatedAsyncioTestCase):
                          ("denied", "not_started", "TOOL_CALL_UNSETTLED"))
         with self.db.snapshot() as connection:
             self.assertEqual(connection.execute("SELECT count(*) FROM tool_calls WHERE status='unknown'").fetchone()[0], 1)
+
+    async def test_missing_file_records_verified_failure_and_releases_call_slot(self):
+        prepared = self.prepare(arguments={"path": "missing.txt", "start_line": 1, "max_lines": 20})
+        result = await self.gateway.execute(prepared)
+        self.assertEqual((result.status, result.result["kind"], result.result["error_code"]),
+                         ("failed", "completed", "FILE_NOT_FOUND"))
+        data = loads(self.store.read_internal(ArtifactRef(**result.result["data_ref"]), run_id=self.run["id"]))
+        self.assertEqual(data, {"data": None, "error_code": "FILE_NOT_FOUND"})
+        with patch.object(ReadOnlyTools, "read_file", side_effect=AssertionError("must reuse failure")):
+            self.assertEqual(await self.gateway.execute(prepared), result)
+        self.assertEqual((await self.gateway.execute(self.prepare("next"))).status, "succeeded")
+        with self.db.snapshot() as connection:
+            self.assertEqual(connection.execute("SELECT count(*) FROM tool_calls WHERE status IN ('started','unknown')").fetchone()[0], 0)
+
+    async def test_file_hash_precondition_failure_uses_registered_error_envelope(self):
+        prepared = self.prepare(arguments={"path": "hello.txt", "start_line": 1, "max_lines": 20,
+                                           "expected_sha256": "a" * 64})
+        result = await self.gateway.execute(prepared)
+        self.assertEqual((result.status, result.result["error_code"]), ("failed", "FILE_PRECONDITION_CHANGED"))
+        data = loads(self.store.read_internal(ArtifactRef(**result.result["data_ref"]), run_id=self.run["id"]))
+        self.assertEqual(data, {"data": None, "error_code": "FILE_PRECONDITION_CHANGED"})
+
+    async def test_corrupt_success_cannot_exploit_nullable_data(self):
+        original = ReadOnlyTools.read_file
+
+        def corrupt(native, arguments):
+            return replace(original(native, arguments), data=None)
+
+        with patch.object(ReadOnlyTools, "read_file", corrupt):
+            result = await self.gateway.execute(self.prepare())
+        self.assertEqual((result.status, result.adopted), ("unknown", False))
+        self.assertEqual(result.result["reason_code"], "TOOL_RESULT_UNVERIFIED")
+
+    async def test_executor_rejects_corrupt_error_body_and_retains_unknown_slot(self):
+        original = self.gateway._failure
+
+        def corrupt(request, outcome, code, *, put):
+            def write(content, kind):
+                if kind == "tool_data":
+                    content = b'{"error_code":"FILE_NOT_FOUND"}'
+                return put(content, kind)
+            return original(request, outcome, code, put=write)
+
+        with patch.object(self.gateway, "_failure", corrupt):
+            result = await self.gateway.execute(self.prepare(arguments={"path": "missing.txt", "start_line": 1, "max_lines": 20}))
+        self.assertEqual((result.status, result.adopted), ("unknown", False))
+        self.assertEqual(result.result["reason_code"], "TOOL_RESULT_UNVERIFIED")
+        blocked = await self.gateway.execute(self.prepare("next"))
+        self.assertEqual(blocked.result["reason_code"], "TOOL_CALL_UNSETTLED")
 
     async def test_before_hook_veto_is_audited_and_never_dispatches(self):
         outer = self

@@ -521,13 +521,19 @@ class ReadOnlyToolGateway:
                 except asyncio.CancelledError:
                     cancelled = True
                     stop.set()
+                except (WorkspaceError, ContractError):
+                    break
             try:
                 observation = work.result()
             except (WorkspaceError, ContractError) as error:
                 return self._failure(request, "cancelled" if error.code == "TOOL_CANCELLED" else "failed", error.code, put=put)
             if cancelled:
                 return self._failure(request, "cancelled", "TOOL_CANCELLED", put=put)
-            data = await asyncio.to_thread(put, canonical_bytes(observation.data), "tool_data")
+            if type(observation.data) is not dict:
+                raise ContractError("Successful native observation requires data")
+            native_schema = {"list_files": "ListFilesData", "read_file": "ReadFileData", "search_text": "SearchTextData"}
+            validate("tools.schema.json", observation.data, native_schema[request["operation"]])
+            data = await asyncio.to_thread(put, canonical_bytes({"data": observation.data, "error_code": None}), "tool_data")
             evidence = await asyncio.to_thread(put, canonical_bytes(observation.evidence), "tool_evidence")
             return {"kind": "completed", "call_id": call_id, "tool": request["tool"], "outcome": "succeeded",
                     "data_ref": data, "evidence_ref": evidence, "error_code": None, "truncated": observation.truncated}
@@ -567,7 +573,7 @@ class ReadOnlyToolGateway:
     def _failure(self, request: dict[str, Any], outcome: str, code: str, *,
                  put: Callable[[bytes, str], WireRef]) -> AdapterResult:
         evidence = put(canonical_bytes({"call_id": request["call_id"], "error_code": code, "read_only": True}), "tool_evidence")
-        data = put(canonical_bytes({"error_code": code}), "tool_data")
+        data = put(canonical_bytes({"data": None, "error_code": code}), "tool_data")
         return cast(AdapterResult, {"kind": "completed", "call_id": request["call_id"], "tool": request["tool"],
                     "outcome": outcome, "data_ref": data, "evidence_ref": evidence, "error_code": code, "truncated": False})
 

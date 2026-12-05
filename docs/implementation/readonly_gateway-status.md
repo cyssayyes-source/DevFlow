@@ -1,121 +1,128 @@
 # Read-only Gateway status
 
-## Parent Review Follow-up
+## Round 10: native catalog and output envelope
 
-2026-12-06 implementation and verification are complete, ready for parent review.
-No commit made.
-Root's two-page cursor fixture/test retained. A-owned `NotStartedResult` is now
-explicit (`kind:not_started`, call_id, exact tool, status denied/cancelled,
-reason_code, evidence_ref), not a forged C CompletedResult. It proves this local
-owner never entered the native handler and binds the exact nullable reservation
-ID. This allows pre-start pause/new-input/cancel disposition without bypassing C
-output validation. It is an internal A ledger value; not a new public wire type.
-Only real adapter results use AdapterResult validation. Unknown adapter execution
-keeps the active slot. Result adoption now also gates the held data lease, healthy
-backend, absolute deadline and no pending business wait. Completed evidence remains
-durable even when adoption fails. After reservation, stop/health/environment/
-identity/current hard policy can still block physical start; later pause, new
-input or maintenance does not revoke the reserved call. A new input prevents
-adoption of its stale observation. Manual pause and maintenance alone preserve
-completion and adoption.
+Implementation and verification are complete in the assigned six paths only.
+No commit made. Ready for parent review and integration.
 
-These rules follow design/02-runtime-state.md section 4.1, design/08-human-in-the-loop.md
-section 3.1 and design/07-reliability-lifecycle.md section 5: a reservation is the
-current operation, and backup's first phase must allow in-flight result settlement.
-Recovered matching planned calls can be disposed after pause without running the
-adapter; arbitrary storage/commit failures still leave conservative unresolved facts.
+Composition API:
 
-Concrete native output examples for C schema discussion:
-
-```json
-{"path":"hello.txt","start_line":1,"lines":["first"],"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","encoding":"utf-8"}
+```python
+catalog = NativeReadCatalog(database, shared_store)
+installed = catalog.install(created_at=timestamp)
+# installed.snapshot: ToolCatalogSnapshot; installed.tools: exact ToolRefs
+# installed.bindings: tuple[NativeReadBinding, ...]
+metadata = catalog.metadata
 ```
 
-Above is successful `read_file` data. A deterministic missing-file or cooperative
-cancel produces a CompletedResult with outcome failed/cancelled, evidence_ref and
-error_code, but its data_ref currently contains:
+The caller holds the data-directory lease. The shared store needs the actual
+SqliteCatalogArtifactRegistry, as in the existing composition. Catalog owner and
+catalog ID are devflow_native_readonly; initial catalog/tool version is 1.
+Only native.list_files, native.read_file and native.search_text are installed.
+Installation uses CatalogArtifactManagement, SqliteToolMetadata, C ToolRegistry
+and the shared LocalArtifactStore. Definitions and schemas compile before their
+registration UoW. File publication and content verification remain outside UoWs.
+Definition registration is immutable and defaults to disabled revision 1.
+There is no implicit execution grant or auto-enable method. Explicit trusted
+management can use existing metadata.set_availability with CAS and evidence.
+Reinstall preserves existing enabled/revoked state and audit history.
+
+Content-hash/size/owner lookup reuses the exact committed artifact reference,
+followed by actual byte/hash verification. The publication transaction rechecks
+the lookup before inserting. Interrupted installations may leave harmless
+committed catalog material or unpublished blobs; retry reuses committed content.
+Exact ToolRefs and catalog snapshots remain stable across manager/SQLite restart.
+Returned dictionary references are copies; bindings and stored snapshot are immutable.
+
+Handler keys are fixed devflow_native_<operation>_v1. Implementation digest
+binds declared native/envelope versions and SHA256 of the trusted packaged
+runtime/tools.py, tools/readonly.py and infrastructure/workspace/windows.py.
+There is no configurable import or filesystem path. Changed implementation bytes
+cannot replace an already registered same-version definition; a later release
+must deliberately introduce a new version. This is conservative: unrelated edits
+within these implementation files also require a version change for deployed catalogs.
+
+Every completed native call now publishes this fixed, closed data_ref document:
 
 ```json
-{"error_code":"FILE_NOT_FOUND"}
+{"data":{"path":"hello.txt","start_line":1,"lines":["first"],"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","encoding":"utf-8"},"error_code":null}
 ```
 
-This is not allowed by read_file's exact successful data schema. ToolExecutor
-validates data_ref for every completed outcome, so it conservatively produces
-unknown. Bounded nullable fields alone do not express this union without either
-a new fixed envelope (`data: object|null, error_code: string|null`) per definition
-or a narrow error schema on ToolDefinition. A is not selecting a wire change or
-skipping validation. C/root must choose the versioned output design. Until then,
-actual incompatible failures remain unknown with real stop evidence; successful
-output and proven not-started A dispositions are both usable.
+```json
+{"data":null,"error_code":"FILE_NOT_FOUND"}
+```
 
-Files owned: 0010_tool_ledger.sql, runtime/tools.py,
-tests/runtime/test_tools.py, tests/integration/test_readonly_gateway.py and this
-status document. Parent's nullable fixture and two-page cursor test are preserved.
+The trusted handler enforces successful data is an object and validates the
+frozen native data schema before wrapping it; failed/cancelled results always
+contain null data and the same error_code as the CompletedResult. Actual C
+ToolExecutor still validates all completed data_ref bytes against the immutable
+registered output_schema. Nullable schema fields do not permit null successful
+observations. Unexpected native errors, corrupted data or invalid results remain
+unknown and retain the active slot. C NativeObservation/ToolDefinition unchanged.
+The handler's shielded worker-await now catches known native errors before
+reading the completed task result. Previously the await itself could raise and
+bypass the intended failure conversion, even with a compatible output schema.
 
-Latest verification: 26 real SQLite/ArtifactStore/Windows native tests pass on
-both Python 3.12 and 3.13 (20 runtime, 6 integration), without skips. Both isolated and normal
-dependency-following strict mypy pass for runtime/tools.py. Earlier C typing
-diagnostics are resolved in the shared tree.
-Tests cover actual reads/list/search, secret exclusion, committed start-before-read,
-no UoW across external work, stable/restarted reuse, changed-call conflict, exact
-preparation HMAC, stale epoch/input, revocation before/after dispatch, before-veto,
-actual integrity hook, after failure, unknown retention, result transaction failure,
-and repeated cancellation retaining the real worker until drain. Added parent-review
-regressions cover pre-reservation pause/input disposition, recovered planned call
-disposition, post-reservation pause/input/cancel/maintenance ordering, and late
-health/deadline/wait-slot adoption rejection.
+Inline schemas follow native argument/output bounds (path 1024, cursor 2048,
+list 1000, lines 2000, matches 500; line number supports safe JSON integers).
+The generic schema subset cannot express path/hash regex; the existing frozen
+native validator and actual Windows path guard continue to enforce those rules.
+Result cap is 262144, while native observations keep C's 220000 cap, leaving
+envelope headroom. Argument cap 16384, artifact cap 1048576; cooperative timeout
+30 seconds for list/read and 60 for search. No process/write authority added.
 
-ToolPlanned frozen v2 permits string tool_name, so exact generic tool_id/version
-is carried; full immutable ToolRef resides in tool_calls. No event schema changed.
+## Existing Gateway behavior retained
 
-C's bounded nullable schema support is now implemented. The parent's actual
-two-page list test passes: the first page supplies a valid authenticated string
-cursor, the second page accepts it and returns null. The gateway retains the same
-Run native instance for C's cursor key. No production catalog is automatically
-registered or enabled. Native failure-data shape remains the separate open issue
-described above.
+ReadOnlyToolGateway uses exact composition bindings and real C adapters.
+prepare checks Run policy, fixed catalog, schema, source artifact, root identity,
+current input/context and allowed paths. execute commits planned/reserved/started
+facts before I/O and publishes verified result/evidence/observation/events atomically.
+There is no UoW across native work. The application loop does not run C's
+synchronous artifact/schema operations. Repeated cancellation retains the worker
+until it has stopped. result reuses persisted facts even after tool revocation.
 
-## API
+NotStartedResult is A's internal disposition for proven non-entry. It is separate
+from C's AdapterResult, carries exact ToolRef and nullable reservation evidence,
+and does not bypass C output validation. Pause/input/maintenance after reservation
+allow the current operation to settle; current stop/health/identity/policy still
+gate physical entry. Late input prevents adoption. Adoption requires the lease,
+healthy backend, deadline, current context/epoch and no pending business wait.
+Unknown execution keeps the active slot and never auto-replays.
 
-`NativeReadBinding(canonical_bytes(exact_tool_ref), operation, handler_key,
-implementation_digest)` is supplied by composition; operation is only list_files,
-read_file or search_text. Definition origin must exactly match. No tool-name-based
-authorization or arbitrary handler code registration is accepted by this Gateway.
+## Remaining integration
 
-`ReadOnlyToolGateway(scheduler, runs, metadata, store, bindings=..., hooks=...)`
-uses real existing C Registry/ToolExecutor/ReadOnlyTools. `prepare(identity,
-call_id, tool, arguments, based_input_seq=..., context_revision=..., source_ref=...)`
-does bounded schema/path/root/source artifact I/O before transactional facts.
-`await execute(prepared)` returns ToolCallResult with `result: CallResult`, an
-adoption flag, redacted summary projection ID and nullable observation ID. CallResult
-is `AdapterResult | NotStartedResult`; the trusted caller must branch on `kind`.
-`not_started` is an A-owned internal disposition, not a published C adapter schema.
-`result(identity, call_id)` reuses persisted facts without needing currently enabled
-tools. `stop_all()` signals real cooperative workers; `await drain()` awaits them.
+- Root composes the catalog into bootstrap; installation alone grants no tool access.
+- Run public projection/generic ToolCall wire mapping remains root's ownership.
+- Provider-call/group/role/plan business provenance must be established by A/B
+  before this Gateway receives its immutable same-Run source artifact.
+- Sensitive/system paths remain deny-only; no sensitive-path approval exists here.
+- C authenticated list cursors are per live Run native adapter and expire on restart.
+  A stale cursor produces a validated failed observation and must restart pagination.
 
-Migration 0010 creates tool_calls, tool_hook_audit and tool_observations. Stable
-binding/terminal rows immutable; active/unknown tool single slot per Run;
-same-Run artifact/projection/observation bindings enforced. Result data/evidence,
-observation, call outcome and tool.completed event commit atomically. A raw result
-envelope is registered earlier only to derive its projection through existing
-ArtifactStore API; if final transaction fails it remains unadopted orphan evidence,
-while call stays started and never auto-replays.
+## Verification
 
-## Remaining Integration
+Existing runtime/integration fixtures now install the real
+production catalog and explicitly enable it for those tests. Added tests cover
+default-disabled install, exact references/manifest, restart idempotency and
+availability preservation, defensive copies, implementation conflict, corrupt
+catalog bytes, schema bounds, missing file/precondition failure, corrupt success
+and error body, actual cooperative cancellation and released/retained slots.
+The existing Windows two-page cursor and all earlier gateway regressions remain.
+Python 3.12 and 3.13: 38 tests each pass without skips (7 catalog, 24 runtime,
+7 integration), through actual SQLite/ArtifactStore and Windows native handles.
+The strengthened corrupt-body test also passes in isolation, proving rejection
+of an integrity-valid body that violates the registered output schema.
+Strict no-incremental mypy passes both production modules. git diff --check passes.
 
-- Bootstrap must install actual native catalog schemas/definitions/bindings.
-  No automatic enabling or user-facing direct invocation route is added.
-- Frozen ToolPlanned can carry generic tool_id string/version but public ToolCall
-  list DTO still needs A's version mapping when generic catalog is exposed.
-- Failed native results need a legitimate output-schema variant. Until supplied, unexpected
-  or schema-incompatible errors become explicit unknown, retain slot, and never
-  masquerade as a successful read. No false data is manufactured to pass schema.
-- Fixed-plan integration provides a same-Run immutable source artifact; A/B role
-  adoption and provider_call/group/plan semantic mapping must be checked by the
-  trusted caller before preparation. Gateway rechecks source metadata and current
-  input/context/epoch but does not invent missing plan/decision business tables.
-- Sensitive/system path rules are deliberately deny-only (no sensitive approvals
-  yet); root/data-directory overlap rejected. A3b may replace with published exact
-  policy scope after its real approval chain exists.
-- Root can add runtime/tools.py to the shared mypy list. No modifications to
-  pyproject, frozen schemas or C code here.
+Commands:
+
+```powershell
+.venv/Scripts/python.exe -m unittest tests.runtime.test_native_catalog tests.runtime.test_tools tests.integration.test_readonly_gateway -q
+.venv/Scripts/python.exe -m mypy --no-incremental backend/src/devflow/runtime/native_catalog.py backend/src/devflow/runtime/tools.py
+.venv-contracts/Scripts/python.exe -c "import sys,unittest; sys.path.insert(0,'backend/src'); unittest.main(module=None,argv=['unittest','tests.runtime.test_native_catalog','tests.runtime.test_tools','tests.integration.test_readonly_gateway','-q'])"
+```
+
+Owned files: runtime/native_catalog.py (new), runtime/tools.py,
+tests/runtime/test_native_catalog.py (new), tests/runtime/test_tools.py,
+tests/integration/test_readonly_gateway.py, and this status document. No public
+schema, C/B implementation, migration, bootstrap, dependency or CI files edited.

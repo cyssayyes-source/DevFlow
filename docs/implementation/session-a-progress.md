@@ -114,3 +114,9 @@ API 12 项（实际 SQLite/ArtifactStore 内容测试，生命周期使用注入
 `0012_human_wait.sql`、`HumanWaitService` 与 `GraphCoordinator` 接通真实业务 prepare/entry/confirm/decision/consume 协议。审批发布必须核实实际 interrupt 的根/子 checkpoint、namespace/task 和停止证据；decision 与原始 resume 意图同事务，暂停期间可保存决定但不派发。消费确认失败保留已结算图段，重试只检查原 checkpoint，不重跑节点；确认完成前禁止下一次 advance。新输入失效和未进入路径保留等待槽直至有确切核实。
 
 11 项事务用例与 6 项真实 LangGraph/SQLite 双库集成通过，和只读/调度合并的 52 项无跳过通过；根 strict mypy 34 文件通过，正常跟随 contracts 导入，不使用 skip/ignore。未将审批决定当作工具执行授权；A5b 问题/输入、A3b 写入和 A6 跨 epoch 恢复仍待后续实现。
+
+### 第十轮：生产只读目录与可确认失败结算
+
+`NativeReadCatalog.install` 经共享 CatalogArtifactManagement/ArtifactStore 和 C Registry 登记三个精确原生工具定义，初始均为 disabled；重复安装复用全部已提交引用并保留 availability/CAS 审计。处理器版本和受信实现摘要固定在不可变定义中，安装不赋予执行权限。
+
+原生读取统一发布闭合 `data/error_code` envelope，缺失文件、前提变化及可证明取消通过真实 Executor 的 output_schema 验证后正常结算；未知/损坏输出保留名额且不重跑。Python 3.12/3.13 各 38 项（目录 7、Gateway 24、真实 Windows 集成 7）无跳过通过，两生产模块 strict mypy 通过。生产 bootstrap/角色调用来源仍须后续组装。
