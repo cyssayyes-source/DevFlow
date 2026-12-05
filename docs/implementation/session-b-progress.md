@@ -967,3 +967,25 @@ and is preserving the same authority boundary. A's question-comparison consumer
 is now stable in f8bd490, with its own 16 runtime/question and 22 B graph regressions
 reported passing; the b-runtime-probe-v2 composition explicitly uses the new
 question-content and group-observation algorithms.
+
+## Round 33: Real DeepSeek Native Read And Formal Result
+
+The second isolated live task with ee6d662 instruction v2 passed through actual
+planner/actor/Windows read/actor/evaluator/reporter and RunFinalizer. Five physical
+requests and five completed locally retired attempts produced one adopted native
+read and its original continuation. The final formal result contains the exact
+random marker independently verified from the read data. Saved database checks
+confirm one formal result, one run.finished event, zero unsettled graph segments,
+succeeded Run and claim release. All three drain checks passed. Machine validation
+remains not_run in the actual terminal event.
+
+DeepSeek-flash ran on its official endpoint without streaming, thinking or SDK
+retries. It used 17,488 native input and 696 output tokens (18,184 total; cached
+input already included). Including the preserved failed first task, this resumed
+runtime experiment used eight physical requests and 26,862 tokens, with one failed
+task and one successful task. Monetary cost remains unknown. Locations, timestamps
+and report hashes are recorded in session-b-runtime-probe.md; no key entered Git.
+
+This is an isolated synthetic semantic read task. Public execution, the full
+G3/T23 task matrix, machine acceptance and A6 remain unfinished. OpenAI live is
+still deferred and B6/B7 still wait for their agreed contracts and runtime gates.

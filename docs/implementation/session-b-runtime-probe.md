@@ -75,3 +75,36 @@ ROLE_OUTPUT_INVALID. No response bytes or authority were rewritten. The next
 instruction version explicitly names the eligible evidence_id array and empty
 citation behavior; the parser and source authorization remain unchanged. This
 failed task is not counted as a successful runtime loop or G3 evidence.
+
+## Live Attempt 2
+
+2026-12-06 06:17:47-06:22:39 Asia/Shanghai, same official model/profile, with
+trusted instruction v2 from ee6d662. A question comparison consumer f8bd490 and
+graph version b-runtime-probe-v2 fix the new comparison semantics explicitly.
+Evidence directory:
+`C:/Users/24586/AppData/Local/Temp/devflow-b-runtime-probe-eem153sk`.
+
+The actual planner/actor/read/actor/evaluator/reporter sequence succeeded. Five
+physical requests correspond to five completed, locally retired attempts. One
+Windows read succeeded and was adopted; its exact original call/continuation fed
+the next actor request. The independently checked random marker appears in the
+actual read data and formal result. RunFinalizer committed succeeded, exactly one
+formal result and one run.finished event, then released the claim. All graph
+segments settled and graph/model/tool drains returned true. A read-only check of
+the saved event confirms validation_status=not_run.
+
+Native usage was 17,488 input + 696 output = 18,184 tokens. The 1,664 cached input
+tokens are included in input usage. Monetary cost remains unknown. Across both
+live attempts there were eight requests, two physical reads and 26,862 tokens;
+one task failed and one passed. The failed task was not retried or relabeled.
+
+Report SHA-256 values:
+
+| Attempt | report.json SHA-256 |
+| --- | --- |
+| Failed 1 | f4320779b882c25eb8d5f4e88a56534edc4e7c335a3c04064ebc6f28f3b03809 |
+| Passed 2 | a5fc2e2ed45649cc35fd6d6f452b43f6f7bba3a26124e00ec15ababe984ff64e |
+
+This establishes one bounded real DeepSeek semantic read task over the actual
+services. It is not the full G3 task matrix, API/desktop execution, machine-test
+acceptance or cancellation/recovery admission. OpenAI live remains deferred.
