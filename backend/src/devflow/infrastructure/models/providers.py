@@ -301,6 +301,20 @@ class _Provider:
                 history.append({"role": message["role"], "content": message["content"]})
         return history
 
+    def project_request(
+        self, bundle: JsonObject, *, artifacts: Mapping[str, bytes],
+        tools: tuple[JsonObject, ...], max_output_tokens: int,
+    ) -> JsonObject:
+        """Project a bounded request using the same binding and schema checks."""
+        if type(tools) is not tuple:
+            raise ProviderProtocolError("MODEL_TOOL_EXPOSURE_INVALID")
+        step = {"tools": deepcopy(list(tools)), "max_output_tokens": max_output_tokens}
+        for field in ("tools", "max_output_tokens"):
+            validate(SCHEMA + "#/$defs/ModelStepRequest/properties/" + field, step[field])
+        history = self.project_history(bundle, artifacts=artifacts)
+        schemas, _ = self._schemas({"step": step})
+        return self._payload(history, schemas, {"step": step})
+
     async def request(self, request: JsonObject) -> JsonObject:
         if self._closed:
             raise ProviderProtocolError("MODEL_PROVIDER_CLOSED")

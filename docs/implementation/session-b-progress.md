@@ -50,13 +50,32 @@ No secret is copied into source, reports or Git. Official OpenAI model discovery
 returned HTTP 401; the user then explicitly deferred live OpenAI testing.
 OpenAI offline protocol coverage remains enabled.
 
+## Round 2: Exact Request Bytes And Conservative Capacity Estimates
+
+`FrozenV2RequestMeter` consumes preloaded authorized artifacts and the same
+Provider request projection used by dispatch. It measures the exact serialized
+HTTP JSON body including tool schemas, raw continuation and stream options.
+Its token estimate uses an explicit profile-bound byte/framing policy, is always
+marked estimated, and is not presented as an exact tokenizer or vendor guarantee.
+No source reads, credential resolution or network I/O occur during measurement.
+
+Non-actor tools, changed profiles, missing/corrupt continuation and incompatible
+generic exposure are rejected. Optional whole units are dropped deterministically;
+mandatory overflow stops before request dispatch. A must fix the same schema
+resolver, profile and parameters between measurement and request reservation.
+
+Verification: all 34 context tests passed, including exact SDK body parity for
+both profiles and transport modes. Meter strict type checks and compilation
+passed. Real-model estimate calibration and model capacity configuration remain
+required before a production limit guarantee.
+
 ## Remaining Work
 
 | Package | Current state / next acceptance |
 | --- | --- |
 | B0/B1 | Durable graph foundations exist; candidate graph-document codec and additional wait checks are in progress |
 | B2 | Round 1 component/live DeepSeek protocol evidence complete; generic exposure contract and A ModelGateway integration remain |
-| B3 | Deterministic builder exists; production request meter and candidate context schema remain in progress |
+| B3 | Deterministic builder and fixed-profile request meter verified; context schema, calibrated capacity and A persistence/admission remain |
 | B4a | Persistent human graph and nested receipt inspection in progress; A's wait ledger/confirmation ports are required for integration |
 | B4b/B5 | Bounded model/tool orchestration and recovery checks in progress; production Agent Loop and A/C integration still required |
 | B6 | Disabled; requires summary contract, first closed loop, A's conditional publication transactions and replay evidence |

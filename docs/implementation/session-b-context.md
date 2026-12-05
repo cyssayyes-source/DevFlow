@@ -10,7 +10,10 @@ not a published cross-domain release or integrated RunManager capability.
 - `backend/src/devflow/context/builder.py`: source checks, canonical assembly,
   bounded selection and whole-unit omission, frozen tool exposure, and Session
   history selection.
-- `tests/context/test_builder.py`: focused component tests.
+- `backend/src/devflow/context/meter.py`: fixed-profile request byte measurement
+  and explicit conservative token estimates for the frozen v2 Provider boundary.
+- `tests/context/test_builder.py`, `tests/context/test_meter.py`: component and
+  actual SDK serialization parity tests.
 
 Existing v2 ModelInputBundle/ModelMessage/ModelProfile documents are reused and
 validated through `contracts.modules_v2`; no frozen schema or release baseline
@@ -50,12 +53,30 @@ its immutable ArtifactStore before a model step can use them. The frozen v2
 Provider boundary currently consumes only its existing six-tool format; the
 candidate generic exposure is deliberately not injected into that old shape.
 
-RequestMeter is mandatory and has no production default. It must deterministically
-measure the final provider request, including tool definitions, raw continuation,
-and provider framing, using already supplied data. Estimated counts must be
-conservative, bound to the fixed profile, and labeled estimated. Both measured
-tokens and actual projected request bytes are checked. Unit tests use an explicit
-fixture meter; they do not prove tokenizer or real model capacity compatibility.
+RequestMeter is mandatory and has no implicit production policy. The
+`FrozenV2RequestMeter` uses the same Provider `project_request` and wire projection
+as dispatch. Already authorized continuation and raw SSE artifacts are preloaded
+by the caller; the Provider checks hashes, profile/source binding and replay
+integrity without artifact reads or credential resolution during measurement.
+SDK framing, streaming options, full tool definitions and opaque continuation
+are included in the exact projected HTTP JSON byte count.
+
+Its explicit `ByteEstimatePolicy` binds the complete profile hash, counts at
+least one token per transmitted UTF-8 byte, and adds positive per-request,
+per-message and per-tool overhead allowances. The estimate is always labeled
+`estimated`; policy and request configuration hashes enter the counter version.
+There is no character-divisor shortcut or model-name capacity inference. The
+trusted configuration owner must validate the model's capacity/output semantics
+and calibrate allowances. These offline tests do not establish a tokenizer bound,
+an actual provider capacity guarantee, or a strict cumulative token budget.
+
+This meter accepts only the frozen v2 six-tool identities, supplied separately
+from the candidate generic exposure document. A non-actor role cannot carry
+execution tools even when that exposure is empty. A populated generic exposure
+is explicitly rejected until the corresponding Provider contract is published.
+Use the same immutable Provider/schema resolver, output limit and streaming mode
+for measurement and dispatch. A must persist the manifest and fixed step inputs;
+the meter does not reserve budgets or authorize requests.
 
 Cross-Run history includes only authoritative result_message_id assistant
 messages marked run_result and explicitly persistent user constraints. Applied
@@ -70,17 +91,21 @@ From the repository root:
 
 ```powershell
 $env:PYTHONPATH='backend/src'
-.\.venv-contracts\Scripts\python.exe -m unittest discover -s tests/context -v
+.\.venv-b\Scripts\python.exe -m unittest discover -s tests/context -v
 ```
 
-Result: 23 tests passed on Python 3.13 in the existing contracts environment.
+Result: 34 tests passed on Python 3.13 in the existing agent environment.
 The suite covers source invalidation without a revision change, expiry,
 mandatory overflow, complete tool groups, chronology/deduplication, measured
 bytes, frozen role exposure, old-version resolution, formal-result history,
-and no continuation across Runs.
+and no continuation across Runs. Request-meter tests capture the actual pinned
+OpenAI SDK HTTP body for both profiles, in streaming and non-streaming modes,
+including a second request with opaque continuation. They also verify no artifact
+or credential I/O during measurement, source tampering rejection, tool/role
+restrictions, immutable configuration and mandatory-capacity refusal.
 
 Pending: A/C interface review and machine-schema publication, real artifact
-publication and admission races, profile-aware production request meters,
-raw continuation sizing, Provider exposure integration, and G1/G2/G3 evidence.
+publication and admission races, calibrated real-model capacity profiles,
+generic Provider exposure integration, and G1/G2/G3 evidence.
 No real model requests or paid calls were executed. Model compaction remains
 disabled; no B6/B7 capability is claimed.
