@@ -134,3 +134,30 @@ including 27 new store/stream-open cases, real loopback HTTP/SSE integration,
 ownership, source mismatch, cursor expiry, reconnect exhaustion and teardown.
 No product backend, IPC, window lifecycle or end-to-end acceptance is claimed.
 See `desktop/docs/session-c-store.md` for construction and remaining integration.
+
+## Round 7: restricted observation IPC
+
+`RunObservationBroker` shares a store for the current renderer's fixed selection.
+The main/preload bridge exposes only `observeRun` and its disposer; there is no
+URL/header/token/path proxy or command dispatch. Main checks the current window,
+main frame and renderer origin on registration, acknowledgements and delivery.
+Navigation, renderer loss and window close dispose all observations.
+
+At most eight observers share one stream. Each has one unacknowledged IPC update
+and one coalesced latest state. Wrong/late acknowledgements cannot release a new
+delivery. A 15-second timeout sends one failure then releases the observation.
+No verified K7 binding exists in main yet, so the actual app explicitly reports
+BACKEND_UNAVAILABLE; local drafts remain local and business cancellation is not
+implied by closing a subscription.
+
+Desktop build and 126 Node tests passed (13 new IPC/broker/preload cases).
+`tests/run-observation.electron.mjs` also passed on actual Electron 45.6.1 with
+Playwright 1.66.0-alpha-2026-11-18: sandbox preload loads, Node integration stays
+off, missing binding is explicit, an auxiliary same-origin window is rejected,
+and reload preserves the boundary. The test runs with a temporary user profile,
+closes all owned processes and captures `output/playwright/run-observation-electron.png`.
+Initial automation failures (Windows trailing path, auxiliary preload path and
+incorrect test selector) were corrected; they were not counted as passes.
+
+Separately, `fc9840d` preserves ArtifactRef typing through its defensive copy,
+unblocking A's mypy integration. Focused mypy and all 79 tool tests passed.

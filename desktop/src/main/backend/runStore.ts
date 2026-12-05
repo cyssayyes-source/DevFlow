@@ -2,50 +2,11 @@ import { FrozenV2BackendContractCodec } from './contractCodec.js';
 import { BackendHttpError, BackendTransportError, type BackendHttpTransport } from './httpTransport.js';
 import { appendMessageText, RunEventCursor, type EventIdentity, type MessageTextDelta } from './runProjection.js';
 
-// These are read projections of fully validated DTOs; unlisted wire fields are retained.
-export interface RunSnapshotView {
-  readonly [key: string]: unknown;
-  readonly run: {
-    readonly [key: string]: unknown;
-    readonly id: string;
-    readonly session_id: string;
-    readonly workspace_id: string;
-    readonly version: number;
-    readonly last_event_seq: number;
-    readonly status: string;
-  };
-  readonly messages: {
-    readonly [key: string]: unknown;
-    readonly items: readonly MessageView[];
-  };
-}
-
-interface MessageView {
-  readonly [key: string]: unknown;
-  readonly id: string;
-  readonly run_id: string | null;
-  readonly version: number;
-  readonly content?: string;
-  readonly content_offset: number;
-  readonly status: 'draft' | 'final' | 'partial';
-}
+import type { RunSelection, RunSnapshotView, RunStoreState } from '../../shared/runProjection.js';
+export type { RunSelection, RunSnapshotView, RunStoreState } from '../../shared/runProjection.js';
 
 interface RunEvent extends EventIdentity {
   readonly payload: MessageTextDelta & Readonly<Record<string, unknown>>;
-}
-
-export interface RunSelection {
-  readonly runId: string;
-  readonly sessionId: string;
-  readonly workspaceId: string;
-}
-
-export interface RunStoreState {
-  readonly selection: RunSelection;
-  readonly snapshot: RunSnapshotView | null;
-  readonly connection: 'idle' | 'loading' | 'connecting' | 'streaming' | 'refreshing' | 'reconnecting' | 'blocked' | 'closed';
-  readonly stale: boolean;
-  readonly error: string | null;
 }
 
 interface StoreOptions {

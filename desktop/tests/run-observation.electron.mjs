@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const { _electron: electron } = require(process.env.DEVFLOW_PLAYWRIGHT_MODULE || 'playwright');
+const desktop = path.resolve(fileURLToPath(new URL('../', import.meta.url)));
+const profile = await mkdtemp(path.join(tmpdir(), 'devflow-observation-'));
+const output = path.resolve(desktop, '../output/playwright');
+const environment = { ...process.env };
+delete environment.ELECTRON_RUN_AS_NODE;
+delete environment.DEVFLOW_RENDERER_URL;
+let application;
+try {
+  application = await electron.launch({ executablePath: require('electron'),
+    args: [desktop, `--user-data-dir=${profile}`], cwd: desktop, env: environment, timeout: 30_000 });
+  const page = await application.firstWindow();
+  await page.waitForFunction(() => typeof window.devflowDesktop?.observeRun === 'function');
+  const security = await application.evaluate(({ BrowserWindow }) => {
+    const window = BrowserWindow.getAllWindows()[0];
+    const settings = window.webContents.getLastWebPreferences();
+    return { sandbox: settings.sandbox, contextIsolation: settings.contextIsolation, nodeIntegration: settings.nodeIntegration };
+  });
+  assert.deepEqual(security, { sandbox: true, contextIsolation: true, nodeIntegration: false });
+  const inspect = async (target) => target.evaluate(async () => {
+    const api = window.devflowDesktop;
+    const observation = await new Promise((resolve) => {
+      let stop;
+      stop = api.observeRun({ runId: 'run_demo', sessionId: 'session_demo', workspaceId: 'workspace_demo' }, (update) => {
+        resolve(update);
+        stop?.();
+      });
+    });
+    return { observation, keys: Object.keys(api).sort(), nodeAvailable: typeof window.require !== 'undefined' };
+  });
+  const result = await inspect(page);
+  assert.deepEqual(result.observation, { kind: 'error', code: 'BACKEND_UNAVAILABLE' });
+  assert.equal(result.nodeAvailable, false);
+  assert.deepEqual(result.keys, ['cancelProviderConnection', 'observeRun', 'prepareProviderConnection',
+    'selectWorkspaceDirectory', 'testProviderConnection']);
+
+  await application.evaluate(async ({ BrowserWindow }, preload) => {
+    const other = new BrowserWindow({ show: false,
+      webPreferences: { preload, sandbox: true, contextIsolation: true, nodeIntegration: false } });
+    await other.loadURL('devflow://app/');
+  }, path.join(desktop, 'dist/electron/preload/index.cjs'));
+  const other = application.windows().find((window) => window !== page);
+  assert.ok(other);
+  await other.waitForFunction(() => typeof window.devflowDesktop?.observeRun === 'function');
+  assert.deepEqual((await inspect(other)).observation, { kind: 'error', code: 'INVALID_OBSERVATION' });
+  await other.close();
+  await page.reload();
+  await page.waitForFunction(() => typeof window.devflowDesktop?.observeRun === 'function');
+  assert.deepEqual((await inspect(page)).observation, { kind: 'error', code: 'BACKEND_UNAVAILABLE' });
+  await page.locator('.wb-shell').waitFor({ state: 'visible', timeout: 20_000 });
+  await mkdir(output, { recursive: true });
+  await page.screenshot({ path: path.join(output, 'run-observation-electron.png') });
+  console.log('Electron observation boundary passed: sandbox/preload, unavailable binding, foreign window, reload.');
+} finally {
+  await application?.close();
+  assert.equal(path.dirname(profile), path.resolve(tmpdir()));
+  assert.ok(path.basename(profile).startsWith('devflow-observation-'));
+  await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+}

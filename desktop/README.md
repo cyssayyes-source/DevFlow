@@ -55,6 +55,8 @@ npm run start:desktop
 
 桌面 renderer 关闭 Node 集成，开启 context isolation 和 sandbox。preload 仅暴露 `selectWorkspaceDirectory()`、`prepareProviderConnection(config)`、`testProviderConnection(bindingId)` 和 `cancelProviderConnection()`，主进程校验窗口、frame 和来源；生产资源使用受限 `devflow://app/` 协议与 CSP。候选配置不是凭据读取授权，实际绑定仅存在主进程内存，不写入 renderer 的 localStorage；凭据不会返回 renderer。原生确认只授权本次连接探针，不成为未来 Run 的供应商授权或长期凭据绑定。
 
+另提供受限的 `observeRun(selection, listener)` 只读订阅及退订函数。主进程核对窗口、主 frame、来源和完整 Run/Session/Workspace 归属；每个观察者只允许一条待确认更新。K7 启动绑定尚未接入时返回 `BACKEND_UNAVAILABLE`，现有工作台仍保留本地草稿，不能据此宣称已连接业务后端。边界与检查见 [Run observation IPC](docs/session-c-observation.md)。
+
 客户端窗口、任务栏与浏览器使用已提交的 `public/assets/devflow.ico`（16–256px）和 PNG。根目录 `logo_code.txt` 是忽略跟踪的本地设计源；存在时 `npm run icons` 按其原始 SVG 重新生成图标并保留背景和配色，不存在时使用已提交图标。桌面开发与构建均可在全新克隆中运行。
 
 ## 接入

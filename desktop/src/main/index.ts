@@ -4,6 +4,7 @@ import { basename, isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isRendererPage, PRODUCTION_URL, registerRendererProtocol, rendererURL, secureSession } from './renderer.js';
 import { ProviderConnectionBroker, type ProviderBindingDetails } from './providerConnection.js';
+import { RunObservationBroker } from './backend/observationBroker.js';
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'devflow', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
 app.setName('DevFlow');
@@ -17,6 +18,7 @@ let mainWindow: BrowserWindow | null = null;
 let splashWindow: BrowserWindow | null = null;
 let choosingDirectory = false;
 const providerConnections = new ProviderConnectionBroker({ fetch: (url, options) => net.fetch(url, options) });
+const runObservations = new RunObservationBroker();
 
 function showMainWindow() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
@@ -56,10 +58,10 @@ async function createMainWindow() {
   window.setMenu(null);
   restrictNavigation(window.webContents);
   window.webContents.on('did-start-navigation', (_event, _url, isInPlace, isMainFrame) => {
-    if (isMainFrame && !isInPlace) providerConnections.cancel();
+    if (isMainFrame && !isInPlace) { providerConnections.cancel(); runObservations.resetRenderer(); }
   });
-  window.webContents.on('render-process-gone', () => providerConnections.cancel());
-  window.on('closed', () => { providerConnections.cancel(); mainWindow = null; if (splashWindow && !splashWindow.isDestroyed()) splashWindow.close(); });
+  window.webContents.on('render-process-gone', () => { providerConnections.cancel(); runObservations.resetRenderer(); });
+  window.on('closed', () => { providerConnections.cancel(); runObservations.resetRenderer(); mainWindow = null; if (splashWindow && !splashWindow.isDestroyed()) splashWindow.close(); });
   const startupURL = new URL(entryURL);
   startupURL.searchParams.set('startup', '1');
   await window.loadURL(startupURL.href);
@@ -124,6 +126,25 @@ ipcMain.handle('provider:cancel-connection', (event, ...args: unknown[]) => {
   validateProviderSender(event);
   if (args.length) throw new Error('PROVIDER_CONNECTION_FAILED');
   providerConnections.cancel();
+});
+
+function validObservationSender(event: Pick<IpcMainInvokeEvent, 'sender' | 'senderFrame'>): boolean {
+  return Boolean(mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents
+    && event.senderFrame === mainWindow.webContents.mainFrame && isRendererPage(event.senderFrame.url, entryURL));
+}
+
+ipcMain.handle('backend:observe-run', (event, ...args: unknown[]) => {
+  if (!validObservationSender(event) || args.length !== 1) return { ok: false, code: 'INVALID_OBSERVATION' };
+  return runObservations.observe(args[0], (update) => {
+    if (!validObservationSender(event)) throw new Error('INVALID_OBSERVATION');
+    event.sender.send('backend:run-state', update);
+  });
+});
+ipcMain.on('backend:ack-run-state', (event, ...args: unknown[]) => {
+  if (validObservationSender(event) && args.length === 1) runObservations.acknowledge(args[0]);
+});
+ipcMain.on('backend:unobserve-run', (event, ...args: unknown[]) => {
+  if (validObservationSender(event) && args.length === 1) runObservations.unobserve(args[0]);
 });
 
 if (!app.requestSingleInstanceLock()) {

@@ -1,7 +1,68 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { ProviderConnectionBinding, ProviderConnectionRequest, ProviderConnectionResult } from '../shared/providerConnection.js';
+import type { RunObservationBridge, RunObservationUpdate, ObservationResult } from '../shared/runObservation.js';
+
+// Sandboxed Electron preloads cannot require local modules. Keep the small bridge inline.
+function runObservationBridge(): RunObservationBridge {
+  let nextId = 0;
+  let active = 0;
+  return Object.freeze<RunObservationBridge>({
+    observeRun(selection, listener) {
+      if (typeof listener !== 'function' || active >= 8 || nextId >= Number.MAX_SAFE_INTEGER) {
+        throw new Error('INVALID_OBSERVATION');
+      }
+      const subscriptionId = `run_observer_${++nextId}`;
+      let disposed = false;
+      let lastDelivery = 0;
+      let deadline: ReturnType<typeof setTimeout> | undefined;
+      const dispose = () => {
+        if (disposed) return;
+        disposed = true;
+        active -= 1;
+        clearTimeout(deadline);
+        ipcRenderer.removeListener('backend:run-state', onState);
+        ipcRenderer.send('backend:unobserve-run', subscriptionId);
+      };
+      const notify: Parameters<RunObservationBridge['observeRun']>[1] = (update) => {
+        if (!disposed) {
+          try { listener(update); }
+          catch { dispose(); }
+        }
+      };
+      const onState = (_event: unknown, update: RunObservationUpdate) => {
+        if (disposed || update?.subscriptionId !== subscriptionId
+          || !Number.isSafeInteger(update.delivery) || update.delivery <= lastDelivery) return;
+        lastDelivery = update.delivery;
+        if (update.kind === 'error') {
+          notify({ kind: 'error', code: update.code });
+          dispose();
+          return;
+        }
+        notify({ kind: 'state', state: update.state });
+        if (!disposed) ipcRenderer.send('backend:ack-run-state', { subscriptionId, delivery: update.delivery });
+      };
+      active += 1;
+      ipcRenderer.on('backend:run-state', onState);
+      deadline = setTimeout(() => { notify({ kind: 'error', code: 'OBSERVATION_TIMEOUT' }); dispose(); }, 15_000);
+      void ipcRenderer.invoke('backend:observe-run', { subscriptionId, selection }).then((value: unknown) => {
+        clearTimeout(deadline);
+        if (disposed) { ipcRenderer.send('backend:unobserve-run', subscriptionId); return; }
+        const result = value as ObservationResult;
+        if (!result || result.ok !== true) {
+          notify({ kind: 'error', code: result?.ok === false ? result.code : 'INVALID_OBSERVATION' });
+          dispose();
+        }
+      }).catch(() => {
+        notify({ kind: 'error', code: 'OBSERVATION_FAILED' });
+        dispose();
+      });
+      return dispose;
+    },
+  });
+}
 
 contextBridge.exposeInMainWorld('devflowDesktop', Object.freeze({
+  ...runObservationBridge(),
   selectWorkspaceDirectory: (): Promise<{ path: string; name: string } | null> =>
     ipcRenderer.invoke('workspace:select-directory'),
   prepareProviderConnection: (request: ProviderConnectionRequest): Promise<ProviderConnectionBinding> =>
