@@ -72,7 +72,7 @@ def read_artifact(reader: ArtifactReader, reference: ArtifactRef, maximum: int) 
     validate("tools.schema.json", reference, "ArtifactRef")
     if reference["size_bytes"] > maximum:
         raise ContractError("Artifact exceeds limit", "TOOL_PAYLOAD_TOO_LARGE")
-    data = reader(dict(reference), maximum)
+    data = reader(reference.copy(), maximum)
     if type(data) is not bytes or len(data) != reference["size_bytes"] or len(data) > maximum:
         raise ContractError("Artifact length mismatch", "ARTIFACT_INTEGRITY_FAILED")
     if hashlib.sha256(data).hexdigest() != reference["sha256"]:
