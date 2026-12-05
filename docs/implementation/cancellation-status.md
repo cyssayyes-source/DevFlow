@@ -23,7 +23,7 @@ settlement task or creates one, boundedly drains actual graph/model/tool objects
 and disposes original unreserved tool plans. Cancelling the caller cannot cancel
 this retained settlement or its underlying cleanup. A retry joins original work.
 
-Before finalization, `coordinator.confirm_retired` completes exact captured
+Before finalization, `coordinator.confirm_for_termination` completes exact captured
 WaitEvidence/AppliedInputs business confirmations whose checkpoint/segment already
 succeeded. No advance, resume, apply_inputs, new driver, or provider is used.
 
@@ -31,7 +31,10 @@ succeeded. No advance, resume, apply_inputs, new driver, or provider is used.
 
 The business barrier checks the exact owner, full graph/attempt/call retirement,
 Workspace claim, model budget holds, process disposal and per-file outcome. Unknown
-or incomplete execution refuses terminal settlement. Local stop gates remain closed.
+tool/file/process effects and incomplete execution refuse terminal settlement.
+An unknown graph operation can now use original stopped-driver/writer proof via
+the terminal-only extension described in [failure-status.md](failure-status.md).
+Its unknown status remains retained and cannot authorize replay. Local stop gates remain closed.
 
 Raw evidence is published and registered before creating its projection, as required
 by ArtifactStore. This registration is not a terminal receipt. An interrupted attempt
@@ -71,6 +74,10 @@ Scheduled-before-first-segment cancellation is accepted only when the exact
 closed owner has no active driver/operation and the complete persistent graph
 history is empty; no driver is constructed to manufacture evidence. Old-owner/
 epoch recovery, unknown side-effect disposition,
-failure/deadline finalization, managed-shutdown composition and public control remain
+deadline finalization, managed-shutdown composition and public control remain
 separate work. Existing never-started queued desktop shutdown remains its own verified
 path. No validation producer is installed; finished validation status is not_run.
+
+Determinate capacity failure is now a separate internal RunFailureService, sharing
+the terminal commit helper without inventing user cancellation. Cancellation can win
+at the final failure barrier and use the same exact graph retirement records.

@@ -13,6 +13,7 @@ from devflow.agent.graph_documents import decode_graph_document, encode_graph_do
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork, request_digest
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
 from devflow.runtime.health import HealthGate
+from devflow.runtime.graph_retirement import UNRETIRED_GRAPH_SEGMENTS
 from devflow.runtime.ports.admission import (
     AdmissionDenied, AdmissionRequest, PauseStatus, RunAdmission, RunStatus,
     WorkspaceClaim, check_admission,
@@ -153,7 +154,7 @@ class RunScheduler:
             if tx.execute("SELECT 1 FROM graph_segments WHERE run_id=? AND status IN ('reserved','unknown')",
                           (identity.run_id,)).fetchone():
                 raise AdmissionDenied("GRAPH_SEGMENT_UNSETTLED")
-            if tx.execute("SELECT count(*) FROM graph_segments WHERE status IN ('reserved','unknown')").fetchone()[0] >= self.capacity:
+            if tx.execute("SELECT count(*) FROM (" + UNRETIRED_GRAPH_SEGMENTS + ")").fetchone()[0] >= self.capacity:
                 raise AdmissionDenied("EXECUTION_CAPACITY")
             if operation == "start" and tx.execute("SELECT 1 FROM graph_segments WHERE run_id=?", (identity.run_id,)).fetchone():
                 raise AdmissionDenied("GRAPH_ALREADY_STARTED")

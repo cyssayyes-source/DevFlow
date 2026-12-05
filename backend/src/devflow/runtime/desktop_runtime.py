@@ -16,6 +16,7 @@ from devflow.conversations.messages import MessageRepository
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
 from devflow.runtime.health import HealthGate
+from devflow.runtime.graph_retirement import UNRETIRED_GRAPH_SEGMENTS
 from devflow.runtime.ports.storage import StorageError
 from devflow.runtime.scheduler import _event, _stamp
 
@@ -159,7 +160,7 @@ class DesktopLifecycle:
         evidence_id = "shutdown_" + uuid4().hex
         with self.database.transaction() as tx:
             self.lease.require_held()
-            unresolved = tx.execute("SELECT 1 FROM graph_segments WHERE status<>'settled' LIMIT 1").fetchone()
+            unresolved = tx.execute(UNRETIRED_GRAPH_SEGMENTS + " LIMIT 1").fetchone()
             unresolved = unresolved or tx.execute("SELECT 1 FROM model_attempts WHERE local_retirement_ref IS NULL LIMIT 1").fetchone()
             unresolved = unresolved or tx.execute("SELECT 1 FROM tool_calls WHERE status IN ('planned','started','unknown') LIMIT 1").fetchone()
             active = tx.execute(f"SELECT 1 FROM runs WHERE {_ACTIVE} LIMIT 1").fetchone()

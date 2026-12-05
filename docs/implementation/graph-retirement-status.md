@@ -77,3 +77,13 @@ barriers. There is no restart/epoch-takeover recovery or independent review clai
 in this increment. Original unknown drivers remain retained for that separate
 recovery path. Historical stopped segment proofs are held as hashes of the
 immutable persisted documents, while safely completed driver objects are freed.
+
+## Terminal-Only Extension
+
+The later extension in [failure-status.md](failure-status.md) adds
+drain_for_termination/terminal_retirement_check and confirm_for_termination.
+Original stopped writers can now support failed/cancelled finalization while their
+unknown graph segment remains non-replayable. Strict retirement above is unchanged.
+record_terminal_retirement stores the original proof in migration 0026 in the same
+transaction as a formal failed/cancelled result. Only that immutable terminal
+association releases global graph capacity or the desktop ledger shutdown barrier.

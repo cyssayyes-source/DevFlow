@@ -274,3 +274,13 @@ RunCancellationService以当前实际coordinator/Gateway接受版本化取消意
 关闭的原coordinator在本机无operation/driver/segment，且同事务核实持久完整图段历史也为空时，可提供明确零driver/零segment事实。取消无需构造图驱动即可释放已取得但尚未执行的claim；存在任何历史/预留/unknown图段时仍按原owner规则核实，空实例不能替代历史退休证明。
 
 新增实际service反例/正例及首段停止、历史他属、reserve到factory窗口4项定向通过，strict dispatch通过。首次新测试传入非法初始state，被既有identity校验先拒绝；改为合法identity后核实永久本机停止门。没有放宽任何执行或旧图恢复权限。
+
+### 第三十轮：确定容量失败与终结专用图退场
+
+RunFailureService仅接受原coordinator从实际图操作捕获的CONTEXT_LIMIT_EXCEEDED，先持久stop_reason并关闭原执行门；不接受调用者错误字符串，不写用户cancel_requested_at。原owner排空、费用/工具/文件/进程证据和两次basis校验后，原子提交failed、唯一正式结果、输入等待处置、事件和claim释放。取消与失败共用终结屏障/提交实现，晚到取消优先阻断failed。
+
+GraphCoordinator新增terminal-only drain/事务核验/原回执确认。unknown图段保持原状；0026追加绑定原epoch/worker/segment/request和正式终态消息的不可变退场证明，释放全局图容量及生命周期账本屏障。严格退休和重放仍拒绝unknown，未知工具/文件/进程效果仍保留claim。checkpoint已保存但图回执丢失的输入保留APPLICATION_UNCONFIRMED，不伪造应用或新增图写入。
+
+7项真实图退场通过；39项扩大回归中37通过、2项首段前取消旧消费者暴露strict标记兼容问题，修复后原2断言与7图边界共9项13.721秒通过。8项失败/23项SQLite/2架构共33项30.727秒通过，另晚到取消和真实input丢回执2项5.852秒通过；root strict60入口通过。独立review复现补偿事务存储失败未关health，现真实SQL反例及独立复验均通过，无剩余具体发现。详细边界和初始失败记录见failure-status.md。
+
+仍未开放public控制/生产Agent调度；quiescent暂停确认、旧owner/epoch恢复、截止时间/预算等失败原因、验证采集与A7继续实施。本轮不计完整A6/G3或active desktop shutdown。

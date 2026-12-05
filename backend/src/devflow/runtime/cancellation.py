@@ -4,19 +4,15 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import asdict
-import hashlib
 import math
 import sqlite3
 from typing import Any, cast
-from uuid import uuid4
 
 from contracts.validation import loads, validate
 from devflow.conversations.messages import MessageRepository
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
-from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime.approval_display import ApprovalRedactionPolicy
-from devflow.runtime.cancellation_dispositions import apply_dispositions, snapshot_dispositions
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.models import ModelGateway
 from devflow.runtime.ports.admission import AdmissionDenied
@@ -25,7 +21,7 @@ from devflow.runtime.ports.graph import GraphIdentity
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
 from devflow.runtime.scheduler import RunScheduler, _event, _stamp
 from devflow.runtime.tools import ReadOnlyToolGateway
-from devflow.tools.validation import canonical_bytes
+from devflow.runtime.termination import commit_terminal, execution_basis
 
 
 _TERMINAL = frozenset({"succeeded", "failed", "cancelled"})
@@ -47,7 +43,7 @@ class RunCancellationService:
             raise ValueError("Cancellation requires the actual shared execution owners")
         self.scheduler, self.store = scheduler, store
         self.coordinator, self.models, self.tools = coordinator, models, tools
-        self.database, self.registry = scheduler.database, SqliteArtifactRegistry(scheduler.database)
+        self.database = scheduler.database
         self.messages, self.policy = MessageRepository(self.database), projection_policy
         self._settlements: dict[GraphIdentity, asyncio.Task[dict[str, Any]]] = {}
 
@@ -128,31 +124,8 @@ class RunCancellationService:
         row = self._run(tx, identity)
         if row["status"] in _TERMINAL or row["cancel_requested_at"] is None:
             raise AdmissionDenied("CANCELLATION_INTENT_REQUIRED")
-        claim = tx.execute("SELECT * FROM workspace_claims WHERE run_id=? AND workspace_id=?",
-                            (identity.run_id, row["workspace_id"])).fetchone()
-        if claim is None:
-            raise AdmissionDenied("WORKSPACE_CLAIM_REQUIRED")
-        facts: dict[str, Any] = {"identity": asdict(identity), "worker_id": self.scheduler.worker_id,
-            "run": dict(row), "claim": dict(claim), "graph": self.coordinator.retirement_check(tx, identity),
-            "models": self.models.retirement_check(tx, identity), "tools": self.tools.retirement_check(tx, identity)}
-        processes = tx.execute("SELECT p.call_id,c.reservation_id,c.status,r.* FROM process_plans p "
-            "JOIN tool_calls c ON c.id=p.call_id LEFT JOIN process_results r ON r.call_id=p.call_id "
-            "WHERE p.run_id=? ORDER BY p.call_id", (identity.run_id,)).fetchall()
-        for process in processes:
-            if process["reservation_id"] is not None and (process["disposed"] != 1 or process["outcome"] in {None, "unknown"}):
-                raise AdmissionDenied("CANCELLATION_PROCESS_UNSETTLED")
-        files = tx.execute("SELECT f.* FROM file_changes f JOIN change_sets c ON c.id=f.change_set_id "
-            "WHERE c.run_id=? ORDER BY f.id", (identity.run_id,)).fetchall()
-        if any(row["status"] in {"planned", "started", "unknown"} for row in files):
-            raise AdmissionDenied("CANCELLATION_FILE_UNSETTLED")
-        account = tx.execute("SELECT * FROM budget_accounts WHERE run_id=?", (identity.run_id,)).fetchone()
-        if account is not None and (account["reserved_tokens"] != 0 or account["reserved_seconds"] != 0):
-            raise AdmissionDenied("CANCELLATION_BUDGET_UNSETTLED")
-        facts.update(processes=[dict(row) for row in processes], files=[dict(row) for row in files],
-            budget=None if account is None else dict(account), dispositions=snapshot_dispositions(tx, identity))
-        if len(canonical_bytes(facts)) > 8 * 1024 * 1024:
-            raise AdmissionDenied("CANCELLATION_EVIDENCE_TOO_LARGE")
-        return facts
+        return execution_basis(tx, identity, row, coordinator=self.coordinator,
+            models=self.models, tools=self.tools, reason="RUN_CANCELLED", terminal_graph=True)
 
     def _uncertain(self, identity: GraphIdentity, code: str) -> None:
         with self.database.transaction() as tx:
@@ -197,14 +170,14 @@ class RunCancellationService:
         try:
             # Start all passive drains before waiting so the original graph can finish.
             drains = await asyncio.gather(self.models.drain_run(identity, remaining()),
-                self.tools.drain_run(identity, remaining()), self.coordinator.drain_run(identity, remaining()),
+                self.tools.drain_run(identity, remaining()), self.coordinator.drain_for_termination(identity, remaining()),
                 return_exceptions=True)
             for drained in drains:
                 if isinstance(drained, BaseException):
                     raise drained
             if not drains[0] or not drains[2]:
                 raise AdmissionDenied("CANCELLATION_DRAIN_UNVERIFIED")
-            self.coordinator.confirm_retired(identity)
+            self.coordinator.confirm_for_termination(identity)
             with self.database.snapshot() as connection:
                 planned = connection.execute("SELECT c.id FROM tool_calls c LEFT JOIN process_plans p ON p.call_id=c.id "
                     "WHERE c.run_id=? AND c.reservation_id IS NULL AND (c.status='planned' OR "
@@ -220,52 +193,15 @@ class RunCancellationService:
             with self.database.transaction() as tx:
                 self._intent(tx, identity, command_id)
                 basis = self._barrier(tx, identity)
-            evidence = await asyncio.to_thread(self.store.publish_raw, identity.run_id, canonical_bytes({
-                "kind": "owned_cancellation.v1", "command_id": command_id, "basis": basis,
-                "projection_policy": self.policy.version}))
-            with self.database.transaction() as tx:
-                if self._barrier(tx, identity) != basis:
-                    raise AdmissionDenied("CANCELLATION_BASIS_CHANGED")
-                self.registry.register(tx, evidence, kind="run_terminal_evidence", created_at=_stamp(self.scheduler.clock()))
-                tx.commit()
-            summary = "Run cancelled. Execution has stopped; recorded work and usage are retained."
-            projection = await asyncio.to_thread(self.store.publish_projection, identity.run_id, summary.encode(),
-                projection_rule_version=self.policy.projection_rule_version, source_artifact_id=evidence.reference.artifact_id)
-            with self.database.transaction() as tx:
-                prior = self._prior(tx, identity)
-                if prior is not None:
-                    return prior
+            def checked(tx: SqliteUnitOfWork) -> dict[str, Any]:
                 self._intent(tx, identity, command_id)
-                if self._barrier(tx, identity) != basis:
-                    raise AdmissionDenied("CANCELLATION_BASIS_CHANGED")
-                now, message_id = _stamp(self.scheduler.clock()), "message_" + uuid4().hex
-                self.registry.register(tx, evidence, kind="run_terminal_evidence", created_at=now)
-                self.registry.register(tx, projection, kind="run_result", created_at=now)
-                tx.execute("UPDATE runs SET version=version+1 WHERE id=?", (identity.run_id,))
-                run = basis["run"]
-                if run["status"] != "cancelling":
-                    tx.execute("UPDATE runs SET status='cancelling' WHERE id=?", (identity.run_id,))
-                    _event(tx, identity.run_id, "run.status_changed", {"from": run["status"], "to": "cancelling"}, now)
-                apply_dispositions(tx, identity, basis["dispositions"], evidence.reference.artifact_id, now)
-                tx.execute("UPDATE runs SET status='cancelled',finished_at=?,recovery_reason=NULL WHERE id=?", (now, identity.run_id))
-                self.messages.create(tx, {"id": message_id, "session_id": run["session_id"], "run_id": identity.run_id,
-                    "role": "assistant", "status": "final", "version": 1, "content_ref": projection.reference.artifact_id,
-                    "content_hash": hashlib.sha256(summary.encode()).hexdigest(), "content_offset": len(summary),
-                    "created_at": now, "source_model_step_id": None, "source_attempt_id": None,
-                    "source_input_entry_id": None, "based_input_seq": run["applied_input_seq"],
-                    "context_revision": run["context_revision"], "usage_class": "run_result", "superseded_reason": None})
-                tx.execute("UPDATE runs SET result_message_id=? WHERE id=?", (message_id, identity.run_id))
-                _event(tx, identity.run_id, "run.status_changed", {"from": "cancelling", "to": "cancelled"}, now)
-                _event(tx, identity.run_id, "run.finished", {"status": "cancelled", "validation_status": "not_run",
-                    "finished_at": now, "result_message_id": message_id}, now)
-                if tx.execute("DELETE FROM workspace_claims WHERE run_id=? AND workspace_id=?",
-                               (identity.run_id, run["workspace_id"])).rowcount != 1:
-                    raise AdmissionDenied("WORKSPACE_CLAIM_CONFLICT")
-                response = {"run_id": identity.run_id, "status": "cancelled", "result_message_id": message_id,
-                            "evidence_ref": evidence.reference.artifact_id}
-                tx.store_receipt("cancelled:" + identity.run_id, identity.run_id, {"identity": asdict(identity)}, 200, response, now)
-                tx.commit()
-            return response
+                return self._barrier(tx, identity)
+            return await commit_terminal(self.scheduler, self.store, coordinator=self.coordinator,
+                messages=self.messages, policy=self.policy, identity=identity, basis=basis,
+                evidence_document={"kind": "owned_cancellation.v1", "command_id": command_id,
+                    "basis": basis, "projection_policy": self.policy.version},
+                summary="Run cancelled. Execution has stopped; recorded work and usage are retained.",
+                outcome="cancelled", barrier=checked, prior=lambda tx: self._prior(tx, identity), terminal_graph=True)
         except (StorageError, sqlite3.DatabaseError, ArtifactError):
             self.scheduler.health.storage_fault("CANCELLATION_STORAGE_UNAVAILABLE")
             raise

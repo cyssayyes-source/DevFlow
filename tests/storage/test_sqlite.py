@@ -63,6 +63,32 @@ class SqliteTests(unittest.TestCase):
             with self.assertRaises(sqlite3.OperationalError):
                 connection.execute("DELETE FROM workspaces")
 
+    def test_terminal_retirement_migration_preserves_prior_unknown_history(self):
+        previous = Path(self.directory.name) / "previous-migrations"
+        previous.mkdir()
+        for source in sorted(MIGRATIONS.glob("*.sql")):
+            if int(source.name[:4]) <= 25:
+                shutil.copy2(source, previous / source.name)
+        path = Path(self.directory.name) / "upgrade.sqlite3"
+        old = SqliteDatabase(path, migrations_dir=previous)
+        self.assertEqual(old.initialize(), 25)
+        with old.transaction() as tx:
+            tx.execute("INSERT INTO workspaces VALUES ('workspace_one','one','C:/one','1:1',?)", (NOW,))
+            tx.execute("INSERT INTO sessions VALUES ('session_one','workspace_one','one',NULL,?)", (NOW,))
+            self.insert_run(tx)
+            tx.execute("UPDATE runs SET status='recovering',execution_epoch=1,worker_id='worker' WHERE id='run_one'")
+            tx.execute("INSERT INTO graph_segments VALUES ('old','run_one',1,'worker','start',?,'{}',"
+                       "'unknown',NULL,NULL,'GRAPH_OPERATION_UNVERIFIED',?,?)", ("0" * 64, NOW, NOW))
+            tx.commit()
+        with old.snapshot() as connection:
+            before = tuple(connection.execute("SELECT * FROM graph_segments").fetchone())
+        upgraded = SqliteDatabase(path)
+        self.assertEqual(upgraded.initialize(), self.version)
+        with upgraded.snapshot() as connection:
+            self.assertEqual(tuple(connection.execute("SELECT * FROM graph_segments").fetchone()), before)
+            self.assertEqual(connection.execute("SELECT count(*) FROM graph_terminal_retirements").fetchone()[0], 0)
+            self.assertEqual(connection.execute("PRAGMA foreign_key_check").fetchall(), [])
+
     def test_explicit_commit_and_error_rollback(self):
         with self.db.transaction() as tx:
             self.insert_run(tx)
