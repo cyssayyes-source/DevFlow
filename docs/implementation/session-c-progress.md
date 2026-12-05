@@ -182,3 +182,20 @@ pipes, and loopback HTTP. A confirmed `python -m devflow --desktop --data-dir
 <trusted-app-dir>` with stdin/stdout single-frame/EOF and stderr-only logs; the
 actual server entry and HTTP error mapping remain in implementation. These
 components do not establish product readiness, managed exit or packaged launch.
+
+## Round 9: bounded control command owner
+
+`controlBroker.ts` and shared individual command signatures cover pause, continue,
+guidance, answer, cancel, approval, recovery and retry. Full frozen validation,
+selected-resource checks, original conflict versions and actual readiness precede
+dispatch. Identical pending submissions share a request; explicit retry after an
+unknown outcome retains the exact key/body. Four concurrent requests and 64
+retained command outcomes bound memory and outstanding work.
+
+Receipts, rejection, not-sent and unknown results are separate from authoritative
+Run state. The component requests snapshot refresh after each dispatch and never
+rewrites lifecycle or silently sends a new intent. Input and reply ownership,
+selection/version changes during readiness, bounded history and preservation of
+earlier uncertainty all have counterexamples. Electron compilation and 21 scoped
+tests passed. Real IPC controls and UI remain pending K7 main ownership; see
+`desktop/docs/session-c-controls.md`.

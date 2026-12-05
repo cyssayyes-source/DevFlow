@@ -1,0 +1,229 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { test } from 'node:test';
+import { RunControlBroker } from '../dist/electron/main/backend/controlBroker.js';
+import { BackendHttpError, BackendTransportError } from '../dist/electron/main/backend/httpTransport.js';
+
+const root = fileURLToPath(new URL('../../', import.meta.url));
+const candidate = path.join(root, '.venv-contracts', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
+const { http } = JSON.parse(execFileSync(process.env.DEVFLOW_CONTRACT_PYTHON ?? (existsSync(candidate) ? candidate : 'python'),
+  [path.join(root, 'desktop/tests/backend-codec-reference.py'), '--fixtures'], {
+    cwd: root, encoding: 'utf8', env: { ...process.env, PYTHONPATH: root, PYTHONUTF8: '1' }, maxBuffer: 16 * 1024 * 1024,
+  }));
+const operations = ['pauseRun', 'continueRun', 'submitGuidance', 'answerQuestion', 'cancelRun', 'decideApproval', 'recoverRun', 'retryRun'];
+const clone = (value) => structuredClone(value);
+const ready = { phase: 'ready', compatible: true, admission_open: true };
+function fixture(operation) {
+  const sample = http[operation];
+  const snapshot = clone(http.getRun.response);
+  const body = clone(sample.body);
+  if ('expected_run_version' in body) snapshot.run.version = body.expected_run_version;
+  if ('expected_pause_generation' in body) snapshot.run.pause_generation = body.expected_pause_generation;
+  if (operation === 'answerQuestion') Object.assign(snapshot.question, {
+    question_revision: body.question_revision, version: body.expected_question_version, status: 'pending', question_id: sample.id,
+  });
+  if (operation === 'decideApproval') {
+    snapshot.approval = clone(sample.response.approval);
+    Object.assign(snapshot.approval, { status: 'pending', version: body.expected_approval_version, approval_revision: body.approval_revision });
+    snapshot.run.blocking_approval_id = sample.id;
+  }
+  return {
+    selection: { runId: snapshot.run.id, sessionId: snapshot.run.session_id, workspaceId: snapshot.run.workspace_id },
+    snapshot, connection: 'streaming', stale: false, error: null,
+  };
+}
+function command(operation, changes = {}) {
+  const sample = http[operation];
+  return { runId: http.getRun.response.run.id, idempotencyKey: 'command_one', body: clone(sample.body),
+    ...(['answerQuestion', 'decideApproval'].includes(operation) ? { targetId: sample.id } : {}), ...changes };
+}
+function setup(t, operation = 'pauseRun') {
+  const context = { state: fixture(operation), calls: [], refreshes: 0,
+    readiness: async () => ready, respond: async () => ({ status: http[operation].status, body: clone(http[operation].response) }) };
+  const broker = new RunControlBroker({ request: async (request, options) => {
+    context.calls.push({ request: clone(request), signal: options.signal });
+    return context.respond(options.signal);
+  } }, { state: () => context.state, readiness: (signal) => context.readiness(signal), refresh: () => { context.refreshes += 1; } });
+  t.after(() => broker.close());
+  return { context, broker };
+}
+async function until(predicate) {
+  const end = Date.now() + 1500;
+  while (!predicate()) {
+    assert.ok(Date.now() < end, 'condition timed out');
+    await new Promise((resolve) => setTimeout(resolve, 1));
+  }
+}
+function deferred() {
+  let resolve;
+  const promise = new Promise((done) => { resolve = done; });
+  return { promise, resolve };
+}
+
+for (const operation of operations) {
+  test(`${operation} consumes its frozen request and returns a bound receipt without rewriting lifecycle`, async (t) => {
+    const { context, broker } = setup(t, operation);
+    const before = clone(context.state);
+    const result = await broker.execute(operation, command(operation));
+    assert.equal(result.outcome, 'accepted');
+    assert.deepEqual(context.calls[0].request, { operation, id: http[operation].id, idempotencyKey: 'command_one', body: http[operation].body });
+    assert.deepEqual(context.state, before);
+    assert.equal(context.refreshes, 1);
+    assert.ok(Object.isFrozen(result.receipt));
+  });
+}
+
+test('invalid operations, foreign targets and privilege fields never reach readiness or transport', async (t) => {
+  const { context, broker } = setup(t);
+  for (const [operation, input] of [['execute', command('pauseRun')], ['pauseRun', command('pauseRun', { token: 'secret' })],
+    ['pauseRun', command('pauseRun', { runId: 'foreign' })], ['pauseRun', command('pauseRun', { targetId: 'other' })],
+    ['pauseRun', command('pauseRun', { body: { expected_pause_generation: -1 } })]]) {
+    assert.equal((await broker.execute(operation, input)).outcome, 'not_sent');
+  }
+  assert.equal(context.calls.length, 0);
+});
+
+test('duplicate submissions share the in-flight request and committed receipt', async (t) => {
+  const { context, broker } = setup(t);
+  const pending = deferred();
+  context.respond = () => pending.promise;
+  const first = broker.execute('pauseRun', command('pauseRun'));
+  const second = broker.execute('pauseRun', command('pauseRun'));
+  await until(() => context.calls.length === 1);
+  pending.resolve({ status: http.pauseRun.status, body: clone(http.pauseRun.response) });
+  assert.deepEqual(await first, await second);
+  context.state.stale = true;
+  assert.equal((await broker.execute('pauseRun', command('pauseRun'))).outcome, 'accepted');
+  assert.equal(context.calls.length, 1);
+});
+
+test('changed body under an existing key is rejected even when both requests are valid', async (t) => {
+  const { context, broker } = setup(t, 'submitGuidance');
+  await broker.execute('submitGuidance', command('submitGuidance'));
+  assert.equal((await broker.execute('submitGuidance', command('submitGuidance', { body: { kind: 'guidance', text: 'changed' } }))).code,
+    'IDEMPOTENCY_KEY_REUSED');
+  assert.equal(context.calls.length, 1);
+});
+
+test('unknown acceptance retries only the exact original key/body despite newer versions', async (t) => {
+  const { context, broker } = setup(t);
+  context.respond = () => { throw new BackendTransportError('BACKEND_NETWORK_ERROR'); };
+  assert.equal((await broker.execute('pauseRun', command('pauseRun'))).outcome, 'unknown');
+  context.state.stale = true;
+  context.state.snapshot.run.pause_generation += 1;
+  context.respond = async () => ({ status: http.pauseRun.status, body: clone(http.pauseRun.response) });
+  assert.equal((await broker.execute('pauseRun', command('pauseRun'))).outcome, 'accepted');
+  assert.deepEqual(context.calls[0].request, context.calls[1].request);
+  assert.equal(context.refreshes, 2);
+});
+
+test('a stale snapshot or changed version blocks new intent without silently substituting current versions', async (t) => {
+  const { context, broker } = setup(t);
+  context.state.stale = true;
+  assert.equal((await broker.execute('pauseRun', command('pauseRun'))).code, 'RUN_SNAPSHOT_STALE');
+  context.state.stale = false;
+  context.state.snapshot.run.pause_generation += 1;
+  assert.equal((await broker.execute('pauseRun', command('pauseRun'))).code, 'COMMAND_VERSION_CHANGED');
+  assert.equal(context.calls.length, 0);
+});
+
+test('a local failure while retrying unknown acceptance does not erase the earlier uncertainty', async (t) => {
+  const { context, broker } = setup(t);
+  context.respond = () => { throw new BackendTransportError('BACKEND_NETWORK_ERROR'); };
+  assert.equal((await broker.execute('pauseRun', command('pauseRun'))).outcome, 'unknown');
+  context.readiness = async () => ({ ...ready, admission_open: false });
+  assert.equal((await broker.execute('pauseRun', command('pauseRun'))).outcome, 'not_sent');
+  context.readiness = async () => ready;
+  context.respond = async () => ({ status: http.pauseRun.status, body: clone(http.pauseRun.response) });
+  assert.equal((await broker.execute('pauseRun', command('pauseRun'))).outcome, 'accepted');
+  assert.equal(context.calls.length, 2);
+});
+
+test('in-flight commands and unresolved command history have explicit capacity limits', async (t) => {
+  const { context, broker } = setup(t);
+  const pending = deferred();
+  context.readiness = () => pending.promise;
+  const attempts = Array.from({ length: 4 }, (_, index) => broker.execute('pauseRun', command('pauseRun', { idempotencyKey: `key_${index}` })));
+  assert.equal((await broker.execute('pauseRun', command('pauseRun', { idempotencyKey: 'extra' }))).code, 'COMMAND_BUSY');
+  context.respond = () => { throw new BackendTransportError('BACKEND_NETWORK_ERROR'); };
+  pending.resolve(ready);
+  await Promise.all(attempts);
+  for (let index = 4; index < 64; index += 1) {
+    assert.equal((await broker.execute('pauseRun', command('pauseRun', { idempotencyKey: `key_${index}` }))).outcome, 'unknown');
+  }
+  assert.equal((await broker.execute('pauseRun', command('pauseRun', { idempotencyKey: 'over_capacity' }))).code, 'COMMAND_HISTORY_FULL');
+  assert.equal(context.calls.length, 64);
+});
+
+test('selection/version changes while readiness is in flight prevent dispatch', async (t) => {
+  const { context, broker } = setup(t);
+  const pending = deferred();
+  context.readiness = () => pending.promise;
+  const attempt = broker.execute('pauseRun', command('pauseRun'));
+  context.state = fixture('pauseRun');
+  context.state.snapshot.run.pause_generation += 1;
+  pending.resolve(ready);
+  assert.equal((await attempt).code, 'COMMAND_VERSION_CHANGED');
+  assert.equal(context.calls.length, 0);
+});
+
+test('new intent cannot approve or answer a resource outside the selected snapshot', async (t) => {
+  for (const operation of ['answerQuestion', 'decideApproval']) {
+    const { context, broker } = setup(t, operation);
+    assert.equal((await broker.execute(operation, command(operation, { targetId: 'foreign' }))).code, 'COMMAND_VERSION_CHANGED');
+    assert.equal(context.calls.length, 0);
+  }
+});
+
+test('unready startup never dispatches and does not consume a command key', async (t) => {
+  const { context, broker } = setup(t);
+  context.readiness = async () => ({ ...ready, phase: 'reconciling', admission_open: false });
+  assert.equal((await broker.execute('pauseRun', command('pauseRun'))).code, 'BACKEND_NOT_READY');
+  context.readiness = async () => ready;
+  assert.equal((await broker.execute('pauseRun', command('pauseRun'))).outcome, 'accepted');
+  assert.equal(context.calls.length, 1);
+});
+
+test('server rejection exposes only a validated code; uncertain and malformed results remain unknown', async (t) => {
+  const { context, broker } = setup(t);
+  const body = { request_id: 'req', error: { code: 'UNAUTHENTICATED', message: 'private diagnostic', retryable: false, details: {} } };
+  context.respond = () => { throw new BackendHttpError(401, body); };
+  assert.deepEqual(await broker.execute('pauseRun', command('pauseRun')), { outcome: 'rejected', code: 'UNAUTHENTICATED' });
+  context.respond = () => { throw new BackendHttpError(503, body); };
+  assert.equal((await broker.execute('pauseRun', command('pauseRun', { idempotencyKey: 'two' }))).outcome, 'unknown');
+  context.respond = async () => ({ status: 202, body: {} });
+  assert.equal((await broker.execute('pauseRun', command('pauseRun', { idempotencyKey: 'three' }))).outcome, 'unknown');
+});
+
+test('foreign response Run is never accepted and mutable renderer input cannot retarget an in-flight request', async (t) => {
+  const { context, broker } = setup(t);
+  const pending = deferred();
+  context.readiness = () => pending.promise;
+  const input = command('pauseRun');
+  const attempt = broker.execute('pauseRun', input);
+  input.body.expected_pause_generation += 100;
+  input.runId = 'foreign';
+  context.respond = async () => {
+    const body = clone(http.pauseRun.response);
+    body.run.session_id = 'foreign';
+    return { status: http.pauseRun.status, body };
+  };
+  pending.resolve(ready);
+  assert.equal((await attempt).outcome, 'unknown');
+  assert.equal(context.calls[0].request.body.expected_pause_generation, http.pauseRun.body.expected_pause_generation);
+  assert.equal(context.calls[0].request.id, http.pauseRun.id);
+});
+
+test('navigation aborts pending command transport and preserves uncertainty instead of cancelling the Run locally', async (t) => {
+  const { context, broker } = setup(t);
+  context.respond = (signal) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(new BackendTransportError('BACKEND_CANCELLED')), { once: true }));
+  const attempt = broker.execute('pauseRun', command('pauseRun'));
+  await until(() => context.calls.length === 1);
+  await broker.close();
+  assert.equal((await attempt).outcome, 'unknown');
+  assert.equal(context.state.snapshot.run.status, http.getRun.response.run.status);
+  assert.equal((await broker.execute('pauseRun', command('pauseRun'))).code, 'BACKEND_UNAVAILABLE');
+});

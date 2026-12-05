@@ -1,0 +1,157 @@
+import { createHash } from 'node:crypto';
+import { FrozenV2BackendContractCodec } from './contractCodec.js';
+import { checkContractJson } from './contractJson.js';
+import { BackendHttpError, BackendTransportError, type BackendHttpTransport, type BackendRequest } from './httpTransport.js';
+import { canonicalLifecycleJson, freezeLifecycle, type Readiness } from './lifecycleCodec.js';
+import type { RunStoreState } from '../../shared/runProjection.js';
+import type { RunControlBridge, RunCommandResult } from '../../shared/runControl.js';
+
+export type RunControlOperation = keyof RunControlBridge;
+const operations: readonly RunControlOperation[] = ['pauseRun', 'continueRun', 'submitGuidance', 'answerQuestion',
+  'cancelRun', 'decideApproval', 'recoverRun', 'retryRun'];
+interface Command {
+  readonly runId: string;
+  readonly idempotencyKey: string;
+  readonly targetId?: string;
+  readonly body: Readonly<Record<string, unknown>>;
+}
+interface Entry {
+  readonly fingerprint: string;
+  task?: Promise<RunCommandResult>;
+  result?: RunCommandResult;
+}
+export interface RunControlSource {
+  state(): RunStoreState | undefined;
+  readiness(signal: AbortSignal): Promise<Readiness>;
+  refresh(): void;
+}
+const fail = (code: string): RunCommandResult => Object.freeze({ outcome: 'not_sent', code });
+
+/** Main-only command owner. A receipt is not a Run transition or evidence of completed work. */
+export class RunControlBroker {
+  readonly #transport: Pick<BackendHttpTransport, 'request'>;
+  readonly #source: RunControlSource;
+  readonly #codec = new FrozenV2BackendContractCodec();
+  readonly #entries = new Map<string, Entry>();
+  readonly #active = new Set<AbortController>();
+  #closed = false;
+
+  constructor(transport: Pick<BackendHttpTransport, 'request'>, source: RunControlSource) {
+    this.#transport = transport;
+    this.#source = source;
+  }
+
+  async execute(operation: RunControlOperation, input: unknown): Promise<RunCommandResult> {
+    if (this.#closed) return fail('BACKEND_UNAVAILABLE');
+    if (!operations.includes(operation)) return fail('INVALID_COMMAND');
+    let command: Command;
+    let request: BackendRequest;
+    let fingerprint: string;
+    try {
+      // Validate before cloning/hashing; schema/JSON limits also reject getters and cyclic objects.
+      checkContractJson(input);
+      if (!input || typeof input !== 'object' || Array.isArray(input)) return fail('INVALID_COMMAND');
+      if (Object.keys(input).some((key) => !['runId', 'idempotencyKey', 'targetId', 'body'].includes(key))) return fail('INVALID_COMMAND');
+      command = input as Command;
+      if (typeof command.runId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(command.runId)) return fail('INVALID_COMMAND');
+      const targeted = operation === 'answerQuestion' || operation === 'decideApproval';
+      if (targeted !== Object.hasOwn(command, 'targetId')) return fail('INVALID_COMMAND');
+      request = { operation, id: targeted ? command.targetId! : command.runId,
+        idempotencyKey: command.idempotencyKey, body: command.body };
+      this.#codec.validateRequest(request);
+      command = structuredClone(command);
+      request = structuredClone(request);
+      fingerprint = createHash('sha256').update(canonicalLifecycleJson({ runId: command.runId, request })).digest('hex');
+    } catch { return fail('INVALID_COMMAND'); }
+    const state = this.#source.state();
+    if (!state?.snapshot || state.selection.runId !== command.runId || state.snapshot.run.id !== command.runId) return fail('RUN_NOT_SELECTED');
+    const previous = this.#entries.get(command.idempotencyKey);
+    if (previous && previous.fingerprint !== fingerprint) return fail('IDEMPOTENCY_KEY_REUSED');
+    if (previous?.task) return previous.task;
+    if (previous?.result && previous.result.outcome !== 'unknown') return previous.result;
+    if (!previous && (state.stale || state.connection === 'blocked')) return fail('RUN_SNAPSHOT_STALE');
+    if (!previous && !this.matchesSnapshot(operation, command, state)) return fail('COMMAND_VERSION_CHANGED');
+    if (this.#active.size >= 4) return fail('COMMAND_BUSY');
+    if (!previous && this.#entries.size >= 64) {
+      const disposable = [...this.#entries].find(([, entry]) => entry.result && entry.result.outcome !== 'unknown');
+      if (!disposable) return fail('COMMAND_HISTORY_FULL');
+      this.#entries.delete(disposable[0]);
+    }
+    const entry = previous ?? { fingerprint };
+    const priorResult = entry.result;
+    this.#entries.set(command.idempotencyKey, entry);
+    const controller = new AbortController();
+    this.#active.add(controller);
+    entry.task = this.dispatch(request, command, operation, state, previous !== undefined, controller.signal)
+      .then((result) => {
+        entry.result = result.outcome === 'not_sent' && priorResult?.outcome === 'unknown' ? priorResult : freezeLifecycle(result);
+        // Local failures made no request and do not consume the idempotency key.
+        if (result.outcome === 'not_sent' && !previous) this.#entries.delete(command.idempotencyKey);
+        return freezeLifecycle(result);
+      }).finally(() => { entry.task = undefined; this.#active.delete(controller); });
+    return entry.task;
+  }
+
+  /** Abort pending requests on navigation. Their outcomes may still be unknown on the server. */
+  async close(): Promise<void> {
+    this.#closed = true;
+    for (const controller of this.#active) controller.abort();
+    await Promise.all([...this.#entries.values()].map((entry) => entry.task));
+  }
+
+  private matchesSnapshot(operation: RunControlOperation, command: Command, state: RunStoreState): boolean {
+    const snapshot = state.snapshot!;
+    const body = command.body;
+    if ('expected_run_version' in body && body.expected_run_version !== snapshot.run.version) return false;
+    if ('expected_pause_generation' in body && body.expected_pause_generation !== snapshot.run.pause_generation) return false;
+    if (operation === 'answerQuestion') {
+      const question = snapshot.question as { question_id: string; question_revision: number; version: number; status: string } | null;
+      return Boolean(question && question.question_id === command.targetId && snapshot.run.blocking_question_id === command.targetId
+        && question.status === 'pending' && question.question_revision === body.question_revision && question.version === body.expected_question_version);
+    }
+    if (operation === 'decideApproval') {
+      const approval = snapshot.approval as { id: string; approval_revision: number; version: number; status: string } | null;
+      return Boolean(approval && approval.id === command.targetId && snapshot.run.blocking_approval_id === command.targetId
+        && approval.status === 'pending' && approval.approval_revision === body.approval_revision && approval.version === body.expected_approval_version);
+    }
+    return true;
+  }
+
+  private async dispatch(request: BackendRequest, command: Command, operation: RunControlOperation,
+    initial: RunStoreState, retryUnknown: boolean, signal: AbortSignal): Promise<RunCommandResult> {
+    let sent = false;
+    try {
+      const ready = await this.#source.readiness(signal);
+      if (signal.aborted || this.#closed) return fail('COMMAND_CANCELLED');
+      if (!ready.compatible || !ready.admission_open || ready.phase !== 'ready') return fail('BACKEND_NOT_READY');
+      const current = this.#source.state();
+      if (!current?.snapshot || current.selection.runId !== command.runId
+        || current.selection.sessionId !== initial.selection.sessionId || current.selection.workspaceId !== initial.selection.workspaceId) return fail('RUN_NOT_SELECTED');
+      if (!retryUnknown && (current.stale || !this.matchesSnapshot(operation, command, current))) return fail('COMMAND_VERSION_CHANGED');
+      sent = true;
+      const response = await this.#transport.request(request, { signal });
+      this.#codec.validateResponse(operation, response.status, response.body);
+      const receipt = response.body as Record<string, unknown>;
+      const run = (receipt.run ?? receipt) as Record<string, unknown>;
+      if (run.session_id !== initial.selection.sessionId || run.workspace_id !== initial.selection.workspaceId
+        || (operation === 'retryRun' ? run.retry_of_run_id !== command.runId || run.id === command.runId : run.id !== command.runId)) {
+        throw new BackendTransportError('BACKEND_INVALID_RESPONSE');
+      }
+      return { outcome: 'accepted', status: response.status, receipt: structuredClone(response.body) };
+    } catch (error) {
+      if (!sent) return fail('BACKEND_NOT_READY');
+      if (error instanceof BackendHttpError && error.status < 500) {
+        try { this.#codec.validateResponse(operation, error.status, error.body); }
+        catch { return { outcome: 'unknown', code: 'BACKEND_INVALID_RESPONSE' }; }
+        const code = (error.body as { error?: { code?: string } })?.error?.code;
+        return { outcome: 'rejected', code: code ?? `BACKEND_HTTP_${error.status}` };
+      }
+      return { outcome: 'unknown', code: error instanceof BackendTransportError ? error.code : 'COMMAND_OUTCOME_UNKNOWN' };
+    } finally {
+      if (sent) {
+        try { this.#source.refresh(); }
+        catch { /* Refresh failure must not rewrite the result of an already dispatched command. */ }
+      }
+    }
+  }
+}
