@@ -169,3 +169,68 @@ and reservation refusing a new execution. A received all four paths and owns the
 business/runtime fixes. B's plain ToolCycleRuntime documentation now makes the
 original-read and existing-outcome ordering explicit. No new DTO or frozen schema
 is needed for this documentation clarification.
+
+## Production Composition Consumer Evidence
+
+RoleCandidateService in `086a05c` separates original registered fact reads from
+fresh decision/group checks. ToolCycleService recovers existing results before
+preparation and installs its exact original mapping/source verifier inside the
+Gateway transactions. AgentSourceService supplies a real measured control
+context before the first RunGraph segment and after confirmed input changes;
+original lineage checks preserve the accepted plan's initial assembly.
+
+B's `tests.agent.test_run_source_composition` runs the complete semantic-only
+RunGraph through GraphCoordinator, actual source and role services, AgentLedger,
+ModelGateway, SDK MockTransport and both SQLite stores. It reaches planner,
+actor, evaluator and reporter with four distinct role assemblies, then stops at
+the completion candidate. The initial control context creates no model attempt.
+The original plan basis remains unchanged, exactly one step acceptance and one
+completion candidate exist, all graph segments settle, and Run/claim stay live.
+The assembly root and response text are explicit fixtures. This evidence does
+not enable a production bootstrap, machine acceptance, or terminal Run success.
+
+B's `tests.agent.test_mapped_tool_recovery` stops the actual nested ToolCycle at
+its original execute checkpoint. Actual mapped read/approved patch results are
+committed outside that stopped graph, then the saver, services and driver are
+reopened to consume them. Recovery forbids prepare, Gateway execution and physical
+operations while comparing the full original mapping and tool ledger records.
+Success reuses the result. Unknown after a real first file write leaves the
+second file unchanged and publishes no group evidence.
+
+This composition exposed a further stale-routing gap: source invalidation between
+inspect and execute raised a business exception instead of returning the stale
+observation consumed by the graph. A corrected execute reentry and reservation
+races with an explicit set of source/input/plan/evidence invalidation codes;
+invalid mapping and unclassified failures are not relabeled stale. The consumer
+test now closes the original unreserved call and returns needs_sync. Separate
+cases invalidate only source validity during a reserved read, or after a result
+was already adopted. They preserve the physical result and original adoption
+record while returning needs_sync, without changing any input watermark or
+redispatching the operation. The during-read case also persists the unadopted
+tool observation, exercising settlement after a caught source-check denial.
+
+The seven mapped cases and single-step root consumer passed together in161.462s
+after A's `3f0c9f3` group-expiry/closed-call transaction protections. Against
+`f9bfa5c`, the final one-step and dependent two-step root consumers passed in
+151.090s without skips using `29b3d5c` active-model/stopped-completion gates.
+The two-step run retains both acceptances and the original plan basis as evidence
+grows, with six role attempts, seven measured assemblies, two actor count events
+and no acceptance invalidation. These are same-epoch consumption checks, not
+process-kill recovery admission or A6 takeover. Native model/tool continuation
+source registration, production role instruction binding, machine evidence and
+full task acceptance remain distinct integration work.
+
+## Derived Replay Lineage Revocation
+
+The current candidate ReplaySourceService was exercised after a real planner
+acceptance and an adopted actor candidate, using two offline SDK requests. Only
+the planner's unique agent_context_bindings source was invalidated. The actor's
+direct SourceGuard does not include it. AgentSourceService.ledger_source_check
+correctly rejects the actor's derived basis; replay's original binding check
+still accepts it because it checks only direct source snapshots.
+
+A owns the fix and received the precise reproduction in
+`tests/agent/test_agent_replay_lineage.py`. Original replay lineage must be
+validated recursively without replacing it with current plan/input watermarks.
+This failing regression is kept separate from the passing root consumer round;
+the candidate replay service is not production acceptance evidence.

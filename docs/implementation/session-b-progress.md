@@ -116,9 +116,9 @@ contracts/transactional ports are verified.
 | --- | --- |
 | B0/B1 | Durable driver and published graph-v1 verified; actual stopped-wait recovery proof and dual-store integration passed; graph-recovery-v1 frozen in 2.2.0; production recovery/lifecycle integration remains |
 | B2 | Both actual SDKs consume ModelGateway offline; DeepSeek frozen/generic native protocol probes passed with failures retained; model-v2 frozen in 2.2.0; production task loop remains |
-| B3 | Deterministic builder/meter and authoritative sources integrated; generic persisted dispatch tested; adopted model/tool continuation sources, plan/evidence sources and capacity calibration remain |
+| B3 | Deterministic builder/meter, persisted dispatch and authoritative plan/evidence sources integrated; one/two-step root consumers passed; adopted model/tool continuation sources and capacity calibration remain |
 | B4a | Real approval/question ledgers, nested interrupt consumption and approved patch composition passed; production Run orchestration and A6 takeover remain |
-| B4b/B5 | Bounded graph/loop limits, adopted-model process loss and known/unknown patch result reuse verified; production AgentRuntime publication/mapping and full fault matrix remain |
+| B4b/B5 | Bounded graph/loop limits, original provider/call mapping, adopted-model process loss and known/unknown patch result reuse verified; production AgentRuntime facade, machine acceptance and full fault matrix remain |
 | B6 | Disabled; requires summary contract, first closed loop, A's conditional publication transactions and replay evidence |
 | B7 | Disabled; requires explicit index job ports, fixed grammar/profile and retrieval baseline evaluation |
 | G3/T23 | Not accepted; no production Gateway/desktop task matrix has run; live OpenAI is deferred by user |
@@ -762,3 +762,28 @@ with normal imports passed. The actual source/Gateway RunGraph consumer also
 passed both one-step and dependent two-step flows using these checks before the
 last additional pending-write/stop hardening. Its separate dependency review is
 still pending; this round does not claim terminal Run or A6 acceptance.
+
+## Round 24: Authoritative Sources Across Complete Semantic Root Flows
+
+`tests/agent/test_run_source_composition.py` consumes the stable source service
+in `f9bfa5c`, original role mapping in `086a05c`, and checkpoint gates in
+`29b3d5c`. The complete RunGraph uses GraphCoordinator, AgentSourceService,
+RoleCandidateService, AgentLedger, ModelGateway, actual SDK serialization and
+both SQLite stores. Model dispatch verifies the active request_once position;
+the stopped completion candidate is checked against its exact root checkpoint.
+
+The one-step flow uses four role attempts and five measured assemblies including
+its initial control context. Two dependent steps use six attempts and seven
+assemblies. Both preserve the original planner basis, keep distinct role
+assemblies, settle all graph segments, and stage exactly one completion candidate.
+The two-step case keeps the first acceptance valid as the second step adds
+evidence. Actor counters are exact and no acceptance invalidation is appended.
+
+Final verification: both cases passed in 151.090s without skips after the final
+pending-write and concurrent-stop checkpoint hardening. The HTTP response bodies
+and composition root remain fixtures. Source authorization, registration and
+semantic acceptance use actual services; Run remains running and its workspace
+claim is retained. This round does not enable production bootstrap, tool/model
+continuation, machine acceptance, terminal Run success or A6 recovery admission.
+No live model request was made. The separate derived replay-lineage revocation
+regression remains open with A and is not included in this passing round.
