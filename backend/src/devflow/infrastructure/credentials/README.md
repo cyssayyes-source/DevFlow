@@ -35,3 +35,16 @@ authorization workflow. The caller must restore trusted configuration and
 revocation facts before admitting requests after restart. No real secrets are
 read by tests. Async callers must move a potentially blocking secret reader off
 the event loop. No credentials or other resources need closing here.
+
+For durable management, `SqliteProviderConfigurations(database)` stores immutable
+non-secret versions, the current version/revocation pointer, and append-only
+audit. `register(binding, expected_version=None)` creates a configuration;
+replacement requires the current expected version and a newer binding version.
+`revoke(config_id, expected_version=...)` retains history. Explicit historical
+`get(config_id, version=...)` does not authorize execution.
+
+`PersistentCredentialResolver(configurations, secret_reader=...)` rechecks the
+entire current binding before and after secret I/O. It holds no database
+transaction across that I/O. Use it when durable revocation is required; OS-vault
+integration and Run configuration snapshots still belong to later composition
+and runtime work. The in-process resolver remains available for isolated callers.
