@@ -128,3 +128,44 @@ and nested model checkpoints. The original 14 Gateway integration cases also
 passed after the fixture refactor. These are offline transport checks. A's
 production Run factory, generic contexts, plan/evidence sources and complete
 task acceptance remain separate work.
+
+## Agent Source Composition Review
+
+Date: 2026-12-06. This section reviews the in-progress AgentSourceService and
+RoleCandidateService after B commit `6f919c9`. It is static consumer analysis,
+not a passing production integration or a database reproduction. At review time
+migration 0021 was held in backend/candidates pending its reserved predecessors;
+B did not bypass migration initialization or edit A-owned files.
+
+1. RunGraph calls `plan_snapshot` before `prepare_role_request`. AgentLedger's
+   `_basis` calls AgentSourceService.current_basis, which requires a registered
+   role assembly. A zero-assembly root therefore has no initial selection basis.
+   After input application, the old assembly can also fail the source input
+   check before the ledger reaches its old-plan invalidation path. Directly
+   preparing a new planner is not sufficient while prepare_role_state first
+   rechecks the old plan lineage. The production composition must establish an
+   authoritative initial/current selection basis without fabricating an assembly.
+2. Reading an exact registered role decision must remain possible after its own
+   effect advances the plan head. Fresh eligibility belongs to a separate check.
+   Fixing registered reads alone does not resolve a current_decision_basis adapter
+   that calls AgentSourceService.basis_for and throws AGENT_PLAN_SUPERSEDED before
+   RunGraph can compare bases and route to input_sync. The original planner commit
+   window must cover both candidate reading and the current-basis adapter.
+3. Original group reading must recover fixed call identities before fresh policy
+   checks. ToolCycle can resume execute_tool_once directly from a checkpoint, so
+   that method must query existing outcomes even when inspect_tool_call did not
+   run again. Unknown effects remain unknown and cannot become new execution.
+4. The current ToolGateway._basis checks artifact metadata, input/configuration
+   and tool availability, but does not yet bind its invocation to the original
+   RoleCandidateService mapping and source validity. A separate group_check before
+   prepare/execute cannot close the revocation window before reservation. Runtime
+   must bind original call, ToolRef, arguments and source in the reservation and
+   applicable action guards before enabling this production composition.
+
+Required follow-up evidence: zero-assembly root startup; real apply_inputs followed
+by replanning; original registered planner reentry after its committed effect;
+existing tool outcome reuse after source revocation; revocation between preflight
+and reservation refusing a new execution. A received all four paths and owns the
+business/runtime fixes. B's plain ToolCycleRuntime documentation now makes the
+original-read and existing-outcome ordering explicit. No new DTO or frozen schema
+is needed for this documentation clarification.

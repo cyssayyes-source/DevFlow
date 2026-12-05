@@ -664,3 +664,19 @@ passed for the changed RunGraph module.
 A's `313f97a` froze the four B additions in release 2.2.0 after all 32 B domain
 consumer tests passed: model-v2, context-v2, agent-v2 and graph-recovery-v1.
 No frozen schema changed in rounds 18 or 19.
+
+## Round 20: Original Tool Facts And Source Composition Handoff
+
+ToolCycleRuntime now explicitly documents that loading the immutable original
+group does not grant new execution permission. Both inspection and direct execute
+node reentry must recover existing outcomes before preparing new work; unknown
+effects cannot become a fresh execute disposition.
+
+The in-progress source/role composition review is recorded in
+`session-b-source-review.md`: initial and post-input selection basis, registered
+planner reentry, original group recovery, and same-transaction mapping/source
+checks before tool reservation. Independent static review confirmed the initial
+basis and planner reentry call paths. No application behavior or frozen schema
+changed; diff whitespace checks passed. This documentation-only round adds no
+runtime test or production acceptance claim. A's 0018 and AgentSourceService
+remain dependencies for the next integrated B round.

@@ -269,11 +269,15 @@ class ToolObservation:
 
 class ToolCycleRuntime(HumanRuntime, Protocol):
     async def load_tool_group(self, identity: GraphIdentity, group_ref: str) -> ToolGroup:
-        """Resolve the original adopted call group, including exact tool definitions."""
+        """Read the immutable adopted group without granting execution permission.
+
+        Read original identities even if their sources no longer permit new work,
+        so inspection can recover existing outcomes before considering new calls.
+        """
         ...
 
     async def inspect_tool_call(self, identity: GraphIdentity, group: ToolGroup, call_id: str) -> ToolCallState:
-        """Check current basis/policy or return the already persisted result.
+        """Resolve existing outcomes before checking basis/policy for new work.
 
         A denied revision remains denied. Unknown side effects remain unknown;
         neither is translated to a fresh execute disposition on graph reentry.
@@ -285,6 +289,8 @@ class ToolCycleRuntime(HumanRuntime, Protocol):
 
         The Gateway rechecks policy, source validity and admission atomically.
         It must reconcile existing reservations and never blindly replay a call.
+        Reentry can resume this node without repeating inspect_tool_call, so this
+        method must also reuse an existing outcome before preparing execution.
         """
         ...
 
