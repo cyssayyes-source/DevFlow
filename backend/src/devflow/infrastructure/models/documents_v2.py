@@ -7,13 +7,9 @@ Providers separately load the exact authorized artifacts and verify projections.
 
 from __future__ import annotations
 
-from functools import lru_cache
 from typing import Any, NoReturn, cast
 
-from jsonschema import Draft202012Validator, FormatChecker
-from referencing import Resource
-
-from contracts.validation import ContractError, SCHEMA_ROOT, loads, read_json, registry
+from contracts.validation import ContractError, loads, validate
 
 from .documents import MAX_DOCUMENT_BYTES, _encode
 
@@ -25,19 +21,6 @@ _KINDS = frozenset({
     "ModelInputBundle", "ModelOutput", "ContinuationRef",
 })
 _BINDING_FIELDS = ("role", "tool_catalog", "tool_exposure_ref", "tool_exposure_digest")
-
-
-@lru_cache(maxsize=16)
-def _validator(kind: str) -> Draft202012Validator:
-    schema = read_json(SCHEMA_ROOT.parent / "candidates" / "model-v2" / "model.schema.json")
-    if schema["$id"] != MODEL_SCHEMA_URI:
-        raise RuntimeError("Unexpected native model schema identity")
-    Draft202012Validator.check_schema(schema)
-    resources = registry().with_resource(MODEL_SCHEMA_URI, Resource.from_contents(schema))
-    return Draft202012Validator(
-        {"$ref": f"{MODEL_SCHEMA_URI}#/$defs/{kind}"},
-        registry=resources, format_checker=FormatChecker(),
-    )
 
 
 def _reject() -> NoReturn:
@@ -68,7 +51,7 @@ def _shape(kind: str, value: Any) -> None:
     if type(kind) is not str or kind not in _KINDS:
         _reject()
     loads(_encode(value))
-    _require(next(_validator(kind).iter_errors(value), None) is None)
+    validate(MODEL_SCHEMA_URI, value, kind)
     _exact_counts(value)
 
 

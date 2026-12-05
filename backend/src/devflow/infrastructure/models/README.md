@@ -132,9 +132,10 @@ the current frozen-v2 adapters continue to accept only their six-tool contract.
 `generic_providers.GenericOpenAIProvider` and `GenericDeepSeekProvider` consume
 the independent `model.v2` marker, never frozen six-tool request documents.
 `documents_v2` validates the corresponding request, result, input, output and
-continuation. The schema is temporarily under `contracts/candidates/model-v2/`
-while A freezes 2.1.0; it is loaded only into that codec's offline registry and
-is not a published contract or enabled runtime capability.
+continuation. Following A's 2.1.0 freeze, the authoritative schema lives under
+`contracts/schemas/model-v2/` and uses the shared offline registry. It remains
+unpublished: the complete-contract release check intentionally blocks until A
+reviews and publishes the new domain. It is not an enabled runtime capability.
 
 Every step and input binds its role, full catalog, exposure artifact and digest.
 The constructor receives an authorized immutable `tool_artifacts` byte map;

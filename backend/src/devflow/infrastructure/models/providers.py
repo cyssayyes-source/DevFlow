@@ -100,7 +100,8 @@ def _usage(response: JsonObject, profile: str) -> JsonObject:
     else:
         input_tokens, output_tokens = raw.get("prompt_tokens"), raw.get("completion_tokens")
         cached = raw.get("prompt_cache_hit_tokens", 0)
-    if not all(type(value) is int and value >= 0 for value in (input_tokens, output_tokens, cached)):
+    if (type(input_tokens) is not int or type(output_tokens) is not int or type(cached) is not int
+            or min(input_tokens, output_tokens, cached) < 0):
         return _unknown_usage()
     if cached > input_tokens:
         raise ProviderProtocolError("MODEL_USAGE_INVALID")

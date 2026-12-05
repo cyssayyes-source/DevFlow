@@ -5,13 +5,12 @@ import json
 from pathlib import Path
 import unittest
 
-from contracts.validation import ContractError, SCHEMA_ROOT, read_json
+from contracts.validation import ContractError, SCHEMA_ROOT, read_json, validate
 from devflow.infrastructure.models.documents import validate_model_document as validate_frozen
 from devflow.infrastructure.models.documents_v2 import (
     MODEL_SCHEMA_URI, decode_model_document, encode_model_document,
     validate_attempt_request, validate_attempt_result, validate_model_document,
     validate_model_input, validate_model_output,
-    _validator,
 )
 
 
@@ -43,11 +42,11 @@ class NativeModelDocumentTests(unittest.TestCase):
         self.request = self.documents["ModelAttemptRequest"]
 
     def test_every_domain_fixture_round_trips_and_matches_authoritative_schema(self):
-        schema = read_json(SCHEMA_ROOT.parent / "candidates" / "model-v2" / "model.schema.json")
+        schema = read_json(SCHEMA_ROOT / "model-v2" / "model.schema.json")
         self.assertEqual(schema["$id"], MODEL_SCHEMA_URI)
         for kind, value in self.documents.items():
             with self.subTest(kind=kind):
-                _validator(kind).validate(value)
+                validate(MODEL_SCHEMA_URI, value, kind)
                 encoded = encode_model_document(kind, value)
                 self.assertEqual(decode_model_document(kind, encoded), value)
                 self.assertEqual(encode_model_document(kind, decode_model_document(kind, encoded)), encoded)
@@ -225,7 +224,7 @@ class NativeModelDocumentTests(unittest.TestCase):
                 for key in path[:-1]:
                     target = target[key]
                 target[path[-1]] = float(target[path[-1]])
-                _validator(kind).validate(value)
+                validate(MODEL_SCHEMA_URI, value, kind)
                 with self.subTest(kind=kind, path=path), self.assertRaises(ContractError):
                     validate_model_document(kind, value)
 

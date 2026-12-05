@@ -260,3 +260,38 @@ registry, so unfinished model-v2 cannot enter the concurrent 2.1.0 freeze. It mu
 move to the independent public domain after A's freeze signal and undergo its
 own release review. Global require_all is unchanged. Generic context assembly,
 A4 adoption, full HITL integration, B6/B7 and G3 acceptance remain unfinished.
+
+## Round 7: Actual Provider / ModelGateway Composition
+
+After A froze release 2.1.0 at `84b13cb`, the model-v2 schema moved to
+`contracts/schemas/model-v2/model.schema.json`. The codec now consumes the shared
+offline registry. The complete release check correctly reports that the new
+public domain needs a baseline; no old release or require_all rule was changed.
+
+`tests/models/test_gateway_integration.py` runs one common assertion mixin against
+OpenAIProvider and DeepSeekProvider with actual SDK MockTransport, ModelGateway,
+business SQLite, checkpoint SQLite, ModelCallGraph, DurableGraphAdapter,
+SqliteArtifactRegistry, LocalArtifactStore, PersistentCredentialResolver and B's
+artifact/credential bridges. The checkpoint callback inspects the real persisted
+child state, and source checks compare the authoritative Run context through
+SourceGuard. Synthetic HTTP and a test root/publication adapter remain explicit.
+This is subsystem integration, not production bootstrap, tool execution or G3.
+
+All 14 integration cases passed: accepted output survives same-epoch driver and
+Gateway reconstruction without another request; missing durable preparation and
+revoked credentials prevent dispatch; unknown usage consumes the conservative
+reservation; a rate limit retains persisted backoff and requires a new attempt;
+cancellation joins SDK/artifact cleanup before retirement; input change keeps
+fees but prevents adoption; pause lets the in-flight attempt settle and blocks
+new preparation. The input-change case injects the race directly in the test DB
+and does not claim the production input API is implemented. The role parser
+consumes A's accepted source and fixed schema, and candidate registration uses
+the real artifact registry. These runs make no paid network requests.
+
+The SDK transport now has precise stream/client/response/cleanup types and usage
+checks explicitly narrow integer counts. Root strict mypy with import following
+and `--no-incremental` passed all 33 configured files. The 32 targeted SDK/stream/
+generic-meter tests and 13 relocated model-v2 codec tests passed. A stale test
+reference to the removed candidate-only validator was corrected and its complete
+13-case codec suite rerun. B6/B7 and the full real task matrix remain disabled or
+unaccepted under their existing prerequisites.
