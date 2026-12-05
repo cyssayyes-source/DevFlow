@@ -1,0 +1,75 @@
+.wb-composer-area {
+  container-type: inline-size;
+}
+
+.wb-composer-area .wb-permission,
+.wb-composer-area .wb-model {
+  min-height: 30px;
+  border-radius: 5px;
+  color: var(--wb-muted, var(--muted));
+}
+
+.wb-composer-area .wb-permission:hover,
+.wb-composer-area .wb-model:hover,
+.wb-composer-area .wb-permission[aria-expanded='true'],
+.wb-composer-area .wb-model[aria-expanded='true'] {
+  color: var(--wb-text, var(--text));
+  background: var(--wb-hover, var(--hover));
+}
+
+.wb-composer-area .wb-permission > svg {
+  display: block;
+  flex: 0 0 auto;
+}
+
+.wb-composer-area .wb-composer-options:last-child {
+  flex: 1;
+  justify-content: flex-end;
+}
+
+.wb-composer-area .wb-model {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.wb-composer-menu {
+  color: var(--wb-text, var(--text));
+  background: var(--wb-surface, var(--surface));
+  border-color: var(--wb-border, var(--border));
+}
+
+.wb-model-menu {
+  display: flex;
+  flex-direction: column;
+}
+
+.wb-model-menu .wb-floating-search,
+.wb-model-menu .wb-floating-footer {
+  flex: 0 0 auto;
+}
+
+.wb-model-menu .wb-model-results {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.wb-composer-menu .wb-floating-heading {
+  overflow-wrap: anywhere;
+}
+
+.wb-model-menu .wb-floating-option {
+  align-items: flex-start;
+}
+
+.wb-model-menu .wb-floating-option > svg {
+  margin-top: 2px;
+}
+
+@container (max-width: 400px) {
+  .wb-composer-area .wb-permission-label {
+    display: none;
+  }
+}

@@ -1,0 +1,299 @@
+{
+  "schema_version": 2,
+  "contracts": [
+    {
+      "id": "interaction.propose_question",
+      "producer": "GraphAdapter",
+      "consumer": "HumanInteraction",
+      "method": "prepare_question",
+      "request_schema": "https://schemas.devflow.invalid/v1/modules.schema.json#/$defs/QuestionProposal",
+      "response_schema": "https://schemas.devflow.invalid/v1/modules.schema.json#/$defs/QuestionProposalResponse",
+      "failure": "QUESTION_SCHEMA_UNSUPPORTED or WAIT_SLOT_OCCUPIED rejects the proposal before interrupt registration.",
+      "side_effect_owner": "HumanInteraction uses RunManager's business transaction to reserve the one wait slot and create a preparing record.",
+      "invariants": [
+        "Runtime assigns request ID, revision, version and expiry policy; the model only proposes bounded display fields.",
+        "The preparing record becomes pending only after checkpoint/interrupt and current input basis are verified.",
+        "Validate response_schema with the restricted question-schema validator."
+      ]
+    },
+    {
+      "id": "policy.evaluate",
+      "producer": "ToolGateway",
+      "consumer": "ApprovalService",
+      "method": "evaluate_policy",
+      "request_schema": "https://schemas.devflow.invalid/v1/modules.schema.json#/$defs/ToolPlan",
+      "response_schema": "https://schemas.devflow.invalid/v1/modules.schema.json#/$defs/PolicyResponse",
+      "failure": "Unsupported capability or forbidden scope returns deny; malformed bindings are ModuleError.",
+      "side_effect_owner": "Policy evaluation is deterministic and has no external side effects; RunManager owns approval records and execution admission.",
+      "invariants": [
+        "Bind normalized arguments, workspace identity, policy, tool version, input basis and preconditions.",
+        "allow describes policy, not a reusable execution reservation; begin_tool still checks every current gate."
+      ]
+    },
+    {
+      "id": "conversations.snapshot",
+      "producer": "RunManager",
+      "consumer": "Conversations",
+      "method": "capture_context",
+      "request_schema": "https://schemas.devflow.invalid/v1/modules.schema.json#/$defs/ContextSnapshotRequest",
+      "response_schema": "https://schemas.devflow.invalid/v1/modules.schema.json#/$defs/ContextSnapshotResponse",
+      "failure": "MESSAGE_OWNERSHIP_MISMATCH or CONTEXT_INCOMPLETE rejects a snapshot.",
+      "side_effect_owner": "Conversations captures immutable source-message identity and content using the shared business UnitOfWork and artifact store.",
+      "invariants": [
+        "All selected messages belong to the named session; only explicitly selected marked partial history is permitted.",
+        "Initial context is immutable; runtime guidance and answers are applied through their ordered input log."
+      ]
+    },
+    {
+      "id": "runtime.begin_tool",
+      "producer": "ToolGateway",
+      "consumer": "RunManager",
+      "method": "begin_tool",
+      "request_schema": "https://schemas.devflow.invalid/v1/modules.schema.json#/$defs/BeginToolRequest",
+      "response_schema": "https://schemas.devflow.invalid/v1/modules.schema.json#/$defs/BeginToolResponse",
+      "failure": "VERSION_CONFLICT, EXECUTION_NOT_ADMITTED or STORAGE_UNAVAILABLE; an uncertain commit must be reconciled before execution.",
+      "side_effect_owner": "RunManager atomically reserves execution, updates the tool ledger and stages durable events in the business UnitOfWork.",
+      "invariants": [
+        "Check run, epoch, workspace claim, pause, pending inputs, cancellation, health, budget, current context, policy, preconditions and approval in the admission transaction.",
+        "Reservation identity cannot be minted or supplied by the model."
+      ]
+    },
+    {
+      "id": "tools.execute",
+      "producer": "ToolGateway",
+      "consumer": "ToolExecutor",
+      "method": "execute_tool",
+      "request_schema": "https://schemas.devflow.invalid/v1/modules.schema.json#/$defs/ToolExecuteRequest",
+      "response_schema": "https://schemas.devflow.invalid/v1/modules.schema.json#/$defs/ToolExecuteResponse",
+      "failure": "Known failures retain partial results; unknown effects return unknown with evidence, never automatic replay.",
+      "side_effect_owner": "Executor performs only the reserved operation; RunManager owns the ledger, journal and result commit.",
+      "invariants": [
+        "Plan and reservation must match context, call and policy digest.",
+        "Revalidate concrete environment, path identity and stop signal before physical launch.",
+        "Validate the registered tool arguments and result, not only the outer envelope."
+      ]
+    },
+    {
+      "id": "graph.advance",
+      "producer": "RunManager",
+      "consumer": "GraphAdapter",
+      "method": "advance_to_boundary",
+      "request_schema": "https://schemas.devflow.invalid/v1/modules.schema.json#/$defs/GraphAdvanceRequest",
+      "response_schema": "https://schemas.devflow.invalid/v1/modules.schema.json#/$defs/GraphResponse",
+      "failure": "CHECKPOINT_INCOMPATIBLE or GRAPH_POSITION_UNKNOWN preserves original data and enters recovery coordination.",
+      "side_effect_owner": "GraphAdapter persists graph state; RunManager alone commits business status and grants each tool/model operation.",
+      "invariants": [
+        "initial is only for the new thread; boundary resumes durable pending work; completion_continuation uses a stable continuation ID in the same thread.",
+        "Never implement ordinary continuation using a fabricated interrupt resume.",
+        "GraphBoundary reports a saved position, not permission to declare paused or succeeded."
+      ]
+    },
+    {
+      "id": "graph.resume",
+      "producer": "RunManager",
+      "consumer": "GraphAdapter",
+      "method": "resume_wait",
+      "request_schema": "https://schemas.devflow.invalid/v1/modules.schema.json#/$defs/GraphResumeRequest",
+      "response_schema": "https://schemas.devflow.invalid/v1/modules.schema.json#/$defs/GraphResponse",
+      "failure": "WAIT_BINDING_MISMATCH or CHECKPOINT_INCOMPATIBLE; do not submit a second value for the same wait revision.",
+      "side_effect_owner": "GraphAdapter consumes the exact durable intent; runtime verifies consumption and owns intent lifecycle.",
+      "invariants": [
+        "Approval/question ownership, revision, checkpoint and interrupt must all match the stored intent.",
+        "Question answer payload_ref identifies the stable answer entry; answer text is appended only by apply_inputs.",
+        "Pause, cancellation, recovery and input-priority routing apply after consumption; the resume value is not authorization."
+      ]
+    },
+    {
+      "id": "graph.apply_inputs",
+      "producer": "RunManager",
+      "consumer": "GraphAdapter",
+      "method": "apply_inputs",
+      "request_schema": "https://schemas.devflow.invalid/v2/modules.schema.json#/$defs/ApplyInputsRequest",
+      "response_schema": "https://schemas.devflow.invalid/v2/modules.schema.json#/$defs/ApplyInputsResponse",
+      "failure": "INPUT_BATCH_MISMATCH or CHECKPOINT_WRITE_FAILED; retry only the identical prepared batch after reconciliation.",
+      "side_effect_owner": "GraphAdapter saves the batch ID, input identity hash and new watermarks in checkpoint; RunManager subsequently confirms the business watermark.",
+      "invariants": [
+        "from_seq equals prior applied sequence plus one; to_seq is fixed and ordered; new context revision is previous plus one.",
+        "Checkpoint already containing the exact batch permits confirmation, not repeated input appending.",
+        "No model call or summarization occurs inside input application.",
+        "The immutable batch echoes execution_epoch, expected_applied_input_seq and previous_context_revision; persistence confirmation does not itself commit the business watermark."
+      ]
+    },
+    {
+      "id": "model.generate",
+      "producer": "GraphAdapter",
+      "consumer": "ModelGateway",
+      "method": "generate",
+      "request_schema": "https://schemas.devflow.invalid/v2/modules.schema.json#/$defs/ModelStepRequest",
+      "response_schema": "https://schemas.devflow.invalid/v2/modules.schema.json#/$defs/ModelResponse",
+      "failure": "MODEL_NOT_ADMITTED or BUDGET_EXHAUSTED prevents an attempt; partial/unknown responses never create executable calls.",
+      "side_effect_owner": "ModelGateway owns attempt identity, budget reservation/settlement, retries and persisted response references through RunManager.",
+      "invariants": [
+        "Prepare stable step/input identity in business storage and checkpoint before actual requests.",
+        "Keep provider credentials outside graph state and tool environments.",
+        "A stale context response is historical evidence, not an executable plan or successful final result.",
+        "Bind the immutable model profile, input artifact hash and expected step version; response completion is independent of usage measurement quality."
+      ]
+    },
+    {
+      "id": "model.request",
+      "producer": "ModelGateway",
+      "consumer": "ModelProvider",
+      "method": "request_once",
+      "request_schema": "https://schemas.devflow.invalid/v2/modules.schema.json#/$defs/ModelAttemptRequest",
+      "response_schema": "https://schemas.devflow.invalid/v2/modules.schema.json#/$defs/ModelResponse",
+      "failure": "Normalize provider failure and unknown usage; do not substitute zero usage when unavailable.",
+      "side_effect_owner": "ModelProvider makes one actual provider request; ModelGateway owns all retries and accounting.",
+      "invariants": [
+        "SDK transparent retries must be disabled or individually surfaced and accounted before adapter acceptance.",
+        "input_ref resolves a validated immutable domain message bundle with complete tool-call/result groups and tool registry versions.",
+        "credential_ref is a control-plane reference; secrets are resolved only into the designated provider request.",
+        "Bind attempt_no and execution_epoch to the step context. Continuation metadata identifies its source attempt and immutable restricted raw artifact under the exact model profile.",
+        "local_finished_at is not release authority. Runtime validates independently verified local_retirement_ref evidence against the Run, step, current attempt and epoch before releasing current_attempt_id."
+      ]
+    },
+    {
+      "id": "execution.capabilities",
+      "producer": "RunManager",
+      "consumer": "ExecutionBackend",
+      "method": "capabilities",
+      "request_schema": "https://schemas.devflow.invalid/v1/modules.schema.json#/$defs/CapabilitiesRequest",
+      "response_schema": "https://schemas.devflow.invalid/v1/modules.schema.json#/$defs/CapabilitiesResponse",
+      "failure": "EXECUTION_CAPABILITY_UNAVAILABLE rejects a requested guarantee.",
+      "side_effect_owner": "ExecutionBackend performs bounded read-only capability probes.",
+      "invariants": [
+        "supported and unsupported cannot intersect; claims must be verified for the current environment digest.",
+        "Capabilities describe enforceability, never user approval; isolated requests do not downgrade to controlled_local."
+      ]
+    },
+    {
+      "id": "execution.prepare",
+      "producer": "RunManager",
+      "consumer": "ExecutionBackend",
+      "method": "prepare",
+      "request_schema": "https://schemas.devflow.invalid/v1/modules.schema.json#/$defs/PrepareExecutionRequest",
+      "response_schema": "https://schemas.devflow.invalid/v1/modules.schema.json#/$defs/PrepareExecutionResponse",
+      "failure": "CAPABILITY or WORKSPACE_PREPARATION failure closes execution admission.",
+      "side_effect_owner": "ExecutionBackend prepares only trusted directories, approved configuration and bounded copies.",
+      "invariants": [
+        "No repository scripts, package installation or arbitrary image entrypoint execution during prepare.",
+        "The returned mode and policy must match the request; workspace bytes and identities are verified independently of JSON shape."
+      ]
+    },
+    {
+      "id": "execution.start",
+      "producer": "ToolExecutor",
+      "consumer": "ExecutionBackend",
+      "method": "start",
+      "request_schema": "https://schemas.devflow.invalid/v1/modules.schema.json#/$defs/ExecutionSpec",
+      "response_schema": "https://schemas.devflow.invalid/v1/modules.schema.json#/$defs/ProcessResponse",
+      "failure": "Launch uncertainty returns unknown evidence and retains workspace claim.",
+      "side_effect_owner": "ExecutionBackend starts a supervised process only for a verified RunManager reservation.",
+      "invariants": [
+        "Resolve environment_profile_ref from a trusted allowlist, never inherit the backend environment.",
+        "Check exact argv/interpreter, cwd, policy, environment and reservation before physical launch.",
+        "A running start response is allowed; a final ToolResult must wait for stopped or unknown evidence."
+      ]
+    },
+    {
+      "id": "execution.stop",
+      "producer": "RunManager",
+      "consumer": "ExecutionBackend",
+      "method": "stop",
+      "request_schema": "https://schemas.devflow.invalid/v1/modules.schema.json#/$defs/ProcessRequest",
+      "response_schema": "https://schemas.devflow.invalid/v1/modules.schema.json#/$defs/ProcessResponse",
+      "failure": "PROCESS_STOP_UNCONFIRMED returns unknown; an API acknowledgment is not stop evidence.",
+      "side_effect_owner": "ExecutionBackend supervises the bound process tree; RunManager decides safe termination and claim release.",
+      "invariants": [
+        "PID alone is insufficient; validate backend identity and process creation identity.",
+        "Stopping is permitted during pause, cancellation and storage fault handling."
+      ]
+    },
+    {
+      "id": "execution.inspect",
+      "producer": "RunManager",
+      "consumer": "ExecutionBackend",
+      "method": "inspect",
+      "request_schema": "https://schemas.devflow.invalid/v1/modules.schema.json#/$defs/ProcessRequest",
+      "response_schema": "https://schemas.devflow.invalid/v1/modules.schema.json#/$defs/ProcessResponse",
+      "failure": "Unknown identity or inaccessible process remains unknown.",
+      "side_effect_owner": "ExecutionBackend observes process identity and tree state without replaying the command.",
+      "invariants": [
+        "Lease expiry or a missing PID is not proof that all side effects stopped."
+      ]
+    },
+    {
+      "id": "execution.collect",
+      "producer": "RunManager",
+      "consumer": "ExecutionBackend",
+      "method": "collect",
+      "request_schema": "https://schemas.devflow.invalid/v1/modules.schema.json#/$defs/WorkspaceLifecycleRequest",
+      "response_schema": "https://schemas.devflow.invalid/v1/modules.schema.json#/$defs/CollectResponse",
+      "failure": "ARTIFACT_INTEGRITY_FAILED retains uncertainty and does not synthesize complete results.",
+      "side_effect_owner": "ExecutionBackend exports bounded verified ordinary files into immutable artifact storage.",
+      "invariants": [
+        "Reject links, traversal, special files and unapproved paths; never trust archive member names.",
+        "Raw evidence and redacted display projections have distinct IDs and hashes."
+      ]
+    },
+    {
+      "id": "execution.dispose",
+      "producer": "RunManager",
+      "consumer": "ExecutionBackend",
+      "method": "dispose",
+      "request_schema": "https://schemas.devflow.invalid/v1/modules.schema.json#/$defs/WorkspaceLifecycleRequest",
+      "response_schema": "https://schemas.devflow.invalid/v1/modules.schema.json#/$defs/DisposeResponse",
+      "failure": "CLEANUP_INCOMPLETE reports the retained workspace; do not infer cleanup from process exit.",
+      "side_effect_owner": "ExecutionBackend disposes only its bound managed execution workspace after runtime authorizes cleanup.",
+      "invariants": [
+        "Stopped evidence and all required artifact copies must be verified before disposal.",
+        "This method never deletes the user's registered source workspace."
+      ]
+    },
+    {
+      "id": "workspace.inspect",
+      "producer": "ToolGateway",
+      "consumer": "WorkspaceAdapter",
+      "method": "inspect_file",
+      "request_schema": "https://schemas.devflow.invalid/v1/modules.schema.json#/$defs/InspectFileRequest",
+      "response_schema": "https://schemas.devflow.invalid/v1/modules.schema.json#/$defs/InspectFileResponse",
+      "failure": "PATH_IDENTITY_CHANGED, PATH_NOT_ALLOWED or FILE_OBSERVATION_FAILED prevents use of old preconditions.",
+      "side_effect_owner": "WorkspaceAdapter captures byte and filesystem identity evidence, not business state.",
+      "invariants": [
+        "Resolve actual root, parents and target; lexical containment does not prove filesystem containment.",
+        "Absent file differs from empty file; do not use text re-encoding to calculate original-byte hashes."
+      ]
+    },
+    {
+      "id": "workspace.write",
+      "producer": "ToolGateway",
+      "consumer": "WorkspaceAdapter",
+      "method": "write_file",
+      "request_schema": "https://schemas.devflow.invalid/v1/modules.schema.json#/$defs/WriteFileRequest",
+      "response_schema": "https://schemas.devflow.invalid/v1/modules.schema.json#/$defs/FileWriteResponse",
+      "failure": "Precondition conflict performs no intentional write; uncertain write returns unknown with retained journal evidence.",
+      "side_effect_owner": "WorkspaceAdapter performs one planned file operation; runtime persists each journal step before and after it.",
+      "invariants": [
+        "Verify root, parent, target identity, prior hash and operation authorization immediately before write.",
+        "After-image bytes must match the bound raw artifact and expected hash; actual write is verified afterward.",
+        "Multi-file pause occurs at the complete tool boundary; cancellation/fault may stop remaining writes."
+      ]
+    },
+    {
+      "id": "storage.append_events",
+      "producer": "RunManager",
+      "consumer": "BusinessUnitOfWork",
+      "method": "append_events",
+      "request_schema": "https://schemas.devflow.invalid/v2/modules.schema.json#/$defs/EventAppendRequest",
+      "response_schema": "https://schemas.devflow.invalid/v2/modules.schema.json#/$defs/EventAppendResponse",
+      "failure": "STORAGE_UNAVAILABLE or VERSION_CONFLICT rolls back the entire business transaction.",
+      "side_effect_owner": "BusinessUnitOfWork stages event rows on the same transaction as facts and command receipt; it does not independently commit.",
+      "invariants": [
+        "Every event belongs to the same run with a continuous sequence and the version of the staged durable facts.",
+        "staged is not committed; publish SSE only after commit is confirmed.",
+        "Business transaction cannot atomically include the independent graph checkpoint database.",
+        "Every event uses the v2 envelope; legacy or mixed-version batches are rejected before staging."
+      ]
+    }
+  ]
+}

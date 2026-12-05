@@ -1,0 +1,116 @@
+# 可执行契约基线
+
+本目录定义 DevFlow v1/v2 的数据边界和纯校验函数，当前契约发布为 2.0.0，保留冻结的 1.0.0。HTTP 使用 OpenAPI 3.1，数据使用 JSON Schema Draft 2020-12；校验不依赖 FastAPI、LangGraph、Electron 或供应商 SDK。这里没有实现后端业务、数据库、工具执行器或图恢复。
+
+## v2 的范围与入口
+
+| 版本化文件 | 本轮新增约束 |
+| --- | --- |
+| [openapi.v2.json](openapi.v2.json)、[common](schemas/v2/common.schema.json)、[api](schemas/v2/api.schema.json) | `/api/v2` 的 19 个操作；固定供应商/model_id/profile、消息来源与用途、全部终态的正式结果引用、受限 artifact 展示投影 |
+| [events v2](schemas/v2/events.schema.json) | 27 类事件；消息来源、`message.usage_changed` 和终态结果引用，拒绝泄露原始续接字段 |
+| [modules.v2.json](modules.v2.json)、[modules v2](schemas/v2/modules.schema.json) | 保留 20 个模块边界；升级模型、输入应用和事件追加载荷；未变化方法显式复用 v1 |
+| [runtime v2](schemas/v2/runtime.schema.json)、[runtime_v2.py](runtime_v2.py) | 输入批次准备/确认、attempt 启动/处置/采纳、问题发布时刻、原件/投影关联的纯快照守卫 |
+| [modules_v2.py](modules_v2.py) | profile、模型输入/输出来源、原始 continuation 引用、完整工具消息组和请求结果绑定 |
+
+公共 API/event 校验通过显式 `version=2` 选择；默认仍是 v1，不根据载荷自动猜版本。模块 v2 使用独立入口：
+
+```python
+from contracts.api import validate_http_request, validate_http_response
+from contracts.events import validate_event
+from contracts.modules_v2 import validate_module_request, validate_module_response
+
+validate_http_request(operation_id, body, headers=headers, path_params=path_params, version=2)
+validate_http_response(operation_id, status_code, response, version=2)
+validate_event(event, version=2)
+validate_module_request(method_id, request)
+validate_module_response(method_id, result, request=request)
+```
+
+HTTP v2 和 event schema v2 不要求 HITL/question/tool 同步升级：当前 `X-DevFlow-HITL-Version: 1`、问题 schema v1、工具 v1 继续有效。健康响应和 OpenAPI 明确各自版本；不支持版本时拒绝消费或只读展示，不静默降级。
+
+内部 `ModelProfile` 在 modules v2 唯一定义完整配置绑定。供应商续接元数据含来源 Run/step/attempt、profile 和受限原件引用；它自己的 `schema_version=1` 是续接格式版本，与 API v2 无关。原始字节读取、hash 核实和协议重放仍由受信适配器实现，不能以 ID 格式正确替代完整性证据。
+
+`runtime_v2.preflight_v1_run` 只给出旧 Run 的只读/恢复阻断预检，不转换旧记录、不猜来源和执行证据，也不自动恢复图。v2 新字段不能发送给 v1 的闭合对象。没有真实业务数据库，因此本轮没有 SQL 迁移，也没有声称验证数据库升级。
+
+尚未纳入本次发布：类型化 AgentDecision 主动提问分支、图位置核实/写者排空接口、完整图状态、容器 ImportResult 的执行接口、记忆/上下文构建/压缩生命周期。它们按 [10](../docs/design/10-runtime-dag.md)、[11](../docs/design/11-memory-context-compaction.md) 及所属协议继续演进，不能把任意 JSON 塞进引用字符串视为已覆盖。
+
+## 保留的 v1 文件与权威来源
+
+| 文件 | 约束范围 |
+| --- | --- |
+| [openapi.json](openapi.json) | `/api/v1` 的 19 个 HTTP 操作，参数、请求、响应、鉴权、幂等与能力声明 |
+| [common.schema.json](schemas/common.schema.json) | 稳定 ID、版本、时间、生命周期、暂停、计量和 Run 公共投影 |
+| [api.schema.json](schemas/api.schema.json) | 命令、分页、快照、审批、预算与脱敏错误 |
+| [events.schema.json](schemas/events.schema.json) | 26 类持久事件、版本化 envelope 和逐类 payload |
+| [question.schema.json](schemas/question.schema.json) | 问题、受限回答 schema、提交与跳过 |
+| [tools.json](tools.json) / [tools.schema.json](schemas/tools.schema.json) | 工具注册定义、参数、结果、能力、权限、限额及恢复类别 |
+| [modules.json](modules.json) / [modules.schema.json](schemas/modules.schema.json) | 模块间请求、响应、调用方、接收方、事务与副作用所有权 |
+| [baselines](baselines) | 已冻结契约的规范 JSON SHA-256 指纹；字段顺序及排版不影响指纹 |
+
+字段类型、必填项、枚举、大小上限和未知字段规则以这些 schema 为准。状态与副作用规则仍由 [02](../docs/design/02-runtime-state.md)、[04](../docs/design/04-tool-file-protocol.md)、[05](../docs/design/05-model-protocol.md)、[06](../docs/design/06-sandbox-security.md)、[07](../docs/design/07-reliability-lifecycle.md)、[08](../docs/design/08-human-in-the-loop.md) 拥有；文字与机器契约不一致时先修复并通过检查，再接入实现。
+
+## 模块交互
+
+| 边界 | 请求和结果的责任 |
+| --- | --- |
+| Desktop → HTTP → workspaces / conversations / runtime | OpenAPI 命令携带用户意图；服务端分配身份、序号与版本，客户端不能写入执行事实 |
+| ToolGateway → RunManager | `runtime.begin_tool` 在同一业务事务内检查准入并取得启动预留 |
+| ToolGateway → ToolExecutor | `tools.execute` 绑定原调用、epoch、上下文、参数摘要、策略和预留；返回事实而非 Run 终态 |
+| RunManager → GraphAdapter | `graph.advance`、`graph.resume`、`graph.apply_inputs` 分别表达边界继续、等待点消费、固定输入批次应用 |
+| GraphAdapter → ModelGateway → ModelProvider | `model.generate`、`model.request` 分离逻辑步骤和单次实际请求；重试与预算由 Gateway 负责 |
+| RunManager / ToolExecutor → ExecutionBackend | capabilities、prepare、start、stop、inspect、collect、dispose；能力与停止证据不能替代授权 |
+| ToolGateway → WorkspaceAdapter | 单文件观察和写入的身份、字节前提、after-image 与结果证据；journal 属于 runtime |
+| RunManager → BusinessUnitOfWork | `storage.append_events` 只在已有业务事务中登记连续事件；提交确认后才可发布 SSE |
+
+`modules.json` 是逐方法映射，测试会校验其 request/response 引用。内部方法不是新增 HTTP 路由。问题校验与审批判定是 runtime 用例；它们共用 RunManager 的事务入口，不建立第二套执行权。检索索引、遥测等尚未进入首版执行闭环的适配接口，后续出现真实实现时再注册，不能通过未声明载荷进入当前边界。
+
+20 个模块方法的完整映射、六个工具的参数与恢复说明见[模块交互与工具机器契约](../docs/design/09-module-contracts.md)。模型消息体使用所选版本的 `ModelInputBundle/ModelOutput`，引用读取后也必须校验正文，不能仅检查 artifact ID。v2 的来源、续接与输入确认不回写 v1。
+
+## 校验层次
+
+1. 解码：`validation.loads` 拒绝重复键、非有限数、未配对 surrogate 和超深结构；传输层还须在读取正文前限制字节数。
+2. 结构：`validate("api.schema.json", body, "PauseRequest")` 使用离线注册表解析 `$ref`，校验格式、类型、枚举、必填、上限及未知字段。不联网下载 schema，不转换类型，不填默认值，不修改输入。
+3. 语义：使用 `api.py`、`events.py`、`questions.py`、`tools.py` 及所选版本的 `modules.py/modules_v2.py/runtime_v2.py` 检查跨字段关系、请求响应绑定、问题的动态答案、Unicode code point 偏移等。
+4. 运行时：在业务事务内重新检查当前身份、版本、幂等回执、claim、epoch、暂停、取消、等待点、输入水位、预算与权限。实际路径、进程、hash 和 artifact 内容由适配器核实。
+
+结构通过不代表已获准执行。纯校验函数只检查传入快照，不能证明数据库中的当前状态，也不能证明文件系统中的真实路径或进程已停止。未来所有适配器必须对请求和返回值分别校验，不能只校验模型输入。
+
+### HTTP 与事件
+
+命令的 `Idempotency-Key`、`X-DevFlow-HITL-Version: 1` 和资源版本按 OpenAPI 提交；`Authorization` 的真实有效性由后端鉴权。收到 202 只证明接受，不代表已暂停、已执行或已应用。
+
+持久事件 `data` 同时包含 `type` 和 `schema_version`，SSE 的 `event` 必须与 `type` 一致，`id` 必须等于 `<run_id>:<seq>`。心跳使用无 ID 的 SSE comment。事件类型或主版本未知时，当前严格验证器拒绝消费；客户端应刷新快照并协商能力，不能丢弃未知控制事件后继续执行。API v2 流使用 event schema v2，存储追加使用匹配的模块 v2 入口，不能向 v1 追加接口投递 v2 envelope。历史游标保留期限和慢连接背压由未来 SSE 服务实现。
+
+字符串长度按 Unicode code point 计算；字节上限另行检查。版本与序号不超过 JavaScript 安全整数上限。时间必须包含时区。对象默认闭合，只有问题值映射等明确声明的动态键可扩展。
+
+### 问题与工具
+
+问题 `response_schema` 是受限的 JSON Schema 子集：最多 16 个字段，支持文本、单选、多选、布尔、整数或数值；不接受任意 `$ref`、递归、脚本、正则或 UI 代码。先校验 schema 本身，再按持久化 schema 校验 `values`。`skipped` 不得携带 `values`，并要求 `allow_skip=true`。
+
+工具第一版包括 `list_files`、`read_file`、`search_text`、`apply_patch`、`execute_process`、`git_observe`。注册表规定参数与结果 schema、版本、限额、能力、权限与恢复类别。模型不能覆写这些属性。工具校验必须使用名称和版本选择定义，并把结果与原 call_id、原参数绑定。
+
+路径采用工作区相对路径；词法检查后仍须核实真实根目录、链接、父目录与目标身份。进程工具明确区分 argv 与解释器模式。Git 观察仅在受信 profile 通过实际能力验收时可按只读处理。补丁按逐文件前提执行，由 runtime 持久登记 journal；schema 不负责执行或解析补丁。
+
+## 运行检查
+
+在仓库根目录，Python 3.12 或更新版本：
+
+```powershell
+python -m venv .venv-contracts
+.\.venv-contracts\Scripts\python.exe -m pip install -r contracts/requirements-dev.txt
+.\.venv-contracts\Scripts\python.exe -m contracts.check
+```
+
+Linux 激活相应虚拟环境后运行 `python -m contracts.check`。检查会验证全部 schema 与离线引用、OpenAPI、冻结基线及契约测试；失败返回非零退出码。[CI](../.github/workflows/contracts.yml) 在 Windows / Linux 执行同一入口。测试包含合法样例和非法反例，不启动模型、Shell 工具、后端或数据库。
+
+## 版本和迁移
+
+API、事件、问题 schema、工具定义、模块接口、业务库、图版本、图状态 schema 各有独立版本，不能用一个版本号推断所有兼容性。
+
+- 已冻结文件不可原地改变语义，包括增加闭合对象字段或枚举。新增版本使用新的文件和 `$id`，保留旧版本读取能力；显式评审客户端、事件消费者与历史记录影响。
+- `python -m contracts.freeze <新发布号>` 只创建新基线，拒绝覆盖或绕过已有基线。2.0.0 的清单同时覆盖保留的 v1 和新增 v2；正常检查绝不自动更新指纹。新版本必须先补旧数据读取及迁移反例测试，再冻结。
+- 在 Git 仓库中使用 `python -m contracts.check --base-ref <基准提交>`，额外禁止修改或删除基准提交中已有的 release baseline。CI 自动选取 PR 基准或 push 前提交；首次引入本目录不要求不存在的旧基线。
+- `migrations.plan_storage_upgrade` 检查独立数据库迁移的连续性、唯一性及校验和描述，拒绝版本降级与缺失步骤。它不执行 SQL，也不证明迁移脚本正确。
+- `migrations.checkpoint_disposition` 分别比对 graph_version、state_schema_version 和完整 tool_versions。未知组合返回 `recovery_required`；终态返回 `read_only`。`compatible` 只表示版本匹配，仍须恢复协调和执行准入。
+
+当前没有业务数据库或 LangGraph 运行时，因此没有虚构初始 SQL 迁移或声称通过数据库升级测试。接入数据库时必须补：空库建库、受支持旧库逐级升级、外键与 CHECK 检查、迁移中断恢复、备份恢复、旧 checkpoint 不自动执行，以及暂停、输入、审批、预算和未确认副作用的完整保留测试。业务 SQLite 与 checkpoint SQLite 分别迁移，不能假设跨库原子提交。

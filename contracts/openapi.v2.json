@@ -1,0 +1,1128 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "DevFlow API v2",
+    "version": "2.0.0",
+    "description": "Executable v2 HTTP design contract. Fixed model profile and message provenance are required. No backend is implemented. Authentication, immutable source checks and transactional authorization remain runtime responsibilities. Raw provider continuation is never exposed."
+  },
+  "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
+  "servers": [
+    {
+      "url": "/api/v2"
+    }
+  ],
+  "security": [
+    {
+      "StartupBearer": []
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "getHealth",
+        "summary": "Read redacted health and protocol capabilities",
+        "responses": {
+          "200": {
+            "description": "Healthy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/Health"
+                    },
+                    {
+                      "properties": {
+                        "status": {
+                          "const": "healthy"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "description": "Storage fault or reconciling; may be non-durable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/Health"
+                    },
+                    {
+                      "properties": {
+                        "status": {
+                          "enum": [
+                            "storage_fault",
+                            "reconciling"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workspaces": {
+      "post": {
+        "operationId": "createWorkspace",
+        "summary": "Register a non-overlapping backend workspace root",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/CreateWorkspaceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Registered workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/Workspace"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/sessions": {
+      "post": {
+        "operationId": "createSession",
+        "summary": "Create a session in one workspace",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/CreateSessionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/Session"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "get": {
+        "operationId": "listSessions",
+        "summary": "List bounded session summaries",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Session page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/SessionPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/sessions/{id}/messages": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ResourceId"
+        }
+      ],
+      "get": {
+        "operationId": "listMessages",
+        "summary": "List persisted user and assistant messages",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Message page with Unicode code point offsets",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/MessagePage"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/sessions/{id}/runs": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ResourceId"
+        }
+      ],
+      "post": {
+        "operationId": "createRun",
+        "summary": "Create a queued run with explicit model, budget and execution mode",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/HitlVersion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/CreateRunRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Queued run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Run"
+                    },
+                    {
+                      "properties": {
+                        "status": {
+                          "const": "queued"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/runs/{id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ResourceId"
+        }
+      ],
+      "get": {
+        "operationId": "getRun",
+        "summary": "Read a consistent bounded business snapshot",
+        "parameters": [
+          {
+            "name": "tools_cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            }
+          },
+          {
+            "name": "changes_cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            }
+          },
+          {
+            "name": "validation_cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Snapshot and last_event_seq from one read transaction; cursors bind to that snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/RunSnapshot"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/runs/{id}/events": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ResourceId"
+        }
+      ],
+      "get": {
+        "operationId": "streamRunEvents",
+        "summary": "Stream committed ordered events and unnumbered heartbeats",
+        "parameters": [
+          {
+            "name": "after_seq",
+            "in": "query",
+            "schema": {
+              "$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/NonNegativeInteger"
+            }
+          },
+          {
+            "name": "Last-Event-ID",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 145,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*:[0-9]+$"
+            },
+            "description": "Must belong to the requested run and agree with after_seq when both are present."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Each data payload follows events.schema.json. SSE event equals its type and id equals run_id:seq. A heartbeat is a comment with no id. Disconnect is not completion.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "410": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Uses independently versioned durable event schema v2. The SSE cursor format is unchanged; clients read /health before connecting."
+      }
+    },
+    "/runs/{id}/pause": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ResourceId"
+        }
+      ],
+      "post": {
+        "operationId": "pauseRun",
+        "summary": "Request safe-boundary pause using the pause generation",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/HitlVersion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/PauseRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Already verified paused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/ControlResponse"
+                    },
+                    {
+                      "properties": {
+                        "run": {
+                          "properties": {
+                            "pause_status": {
+                              "const": "paused"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Pause requested; the current operation may still run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/ControlResponse"
+                    },
+                    {
+                      "properties": {
+                        "run": {
+                          "properties": {
+                            "pause_status": {
+                              "enum": [
+                                "requested",
+                                "paused"
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/runs/{id}/continue": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ResourceId"
+        }
+      ],
+      "post": {
+        "operationId": "continueRun",
+        "summary": "Clear one pause generation without approving or answering",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/HitlVersion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/PauseRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Continued"
+          },
+          "202": {
+            "$ref": "#/components/responses/Continued"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/runs/{id}/inputs": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ResourceId"
+        }
+      ],
+      "post": {
+        "operationId": "submitGuidance",
+        "summary": "Append guidance without granting execution permission",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/HitlVersion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/GuidanceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Persisted guidance entry and latest control state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/InputResponse"
+                    },
+                    {
+                      "properties": {
+                        "input": {
+                          "properties": {
+                            "kind": {
+                              "const": "guidance"
+                            },
+                            "status": {
+                              "const": "received"
+                            }
+                          }
+                        }
+                      },
+                      "not": {
+                        "required": [
+                          "resume_intent_id"
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "get": {
+        "operationId": "listInputs",
+        "summary": "Read durable ordered input entries and watermarks",
+        "parameters": [
+          {
+            "name": "after_input_seq",
+            "in": "query",
+            "schema": {
+              "$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/NonNegativeInteger"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Input page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/InputPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/questions/{id}/answer": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ResourceId"
+        }
+      ],
+      "post": {
+        "operationId": "answerQuestion",
+        "summary": "Submit one schema-validated answer or explicit allowed skip",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/HitlVersion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "https://schemas.devflow.invalid/v1/question.schema.json#/$defs/AnswerCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Persisted answer and unique resume intent; manual pause is preserved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/InputResponse"
+                    },
+                    {
+                      "required": [
+                        "resume_intent_id"
+                      ],
+                      "properties": {
+                        "input": {
+                          "properties": {
+                            "kind": {
+                              "const": "answer"
+                            },
+                            "status": {
+                              "const": "received"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/runs/{id}/cancel": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ResourceId"
+        }
+      ],
+      "post": {
+        "operationId": "cancelRun",
+        "summary": "Persist cancellation or return an existing terminal result",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/HitlVersion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/VersionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Existing terminal run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Run"
+                    },
+                    {
+                      "properties": {
+                        "status": {
+                          "enum": [
+                            "succeeded",
+                            "failed",
+                            "cancelled"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Cancellation accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Run"
+                    },
+                    {
+                      "properties": {
+                        "status": {
+                          "enum": [
+                            "cancelling",
+                            "cancelled"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/approvals/{id}/decision": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ResourceId"
+        }
+      ],
+      "post": {
+        "operationId": "decideApproval",
+        "summary": "Persist an explicit decision bound to a run and approval revision",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/HitlVersion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/ApprovalDecisionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Decision and unique resume intent persisted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/ApprovalResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/runs/{id}/recovery": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ResourceId"
+        }
+      ],
+      "post": {
+        "operationId": "recoverRun",
+        "summary": "Request reconciliation or submit attributed recovery evidence",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/HitlVersion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/RecoveryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Recovery coordination underway; no unchecked status override",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Run"
+                    },
+                    {
+                      "properties": {
+                        "status": {
+                          "const": "recovering"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/runs/{id}/retry": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ResourceId"
+        }
+      ],
+      "post": {
+        "operationId": "retryRun",
+        "summary": "Create a new run from a failed or cancelled source without reverting files",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/HitlVersion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/VersionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "New queued run with a fresh identity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Run"
+                    },
+                    {
+                      "properties": {
+                        "status": {
+                          "const": "queued"
+                        },
+                        "retry_of_run_id": {
+                          "$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Id"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/runs/{id}/artifacts": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ResourceId"
+        }
+      ],
+      "get": {
+        "operationId": "listArtifacts",
+        "summary": "List managed artifact metadata; content requires separate authorization",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Artifact page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/ArtifactPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/runs/{id}/validation": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ResourceId"
+        }
+      ],
+      "get": {
+        "operationId": "getCurrentValidation",
+        "summary": "Check current applicability independently of historical execution success",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current applicability at as_of; filesystem inspection is not atomic with SQLite",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/CurrentValidation"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "StartupBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Per-backend startup credential supplied through the desktop main process. Never included in URLs, schema examples or persisted run configuration."
+      }
+    },
+    "parameters": {
+      "ResourceId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Id"
+        }
+      },
+      "IdempotencyKey": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+        },
+        "description": "The same key and request replay the original receipt before version checks. Same key with a different request returns 409 IDEMPOTENCY_CONFLICT."
+      },
+      "HitlVersion": {
+        "name": "X-DevFlow-HITL-Version",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "const": "1"
+        },
+        "description": "Mutation clients explicitly support HITL v1. Missing/unsupported capability leaves the client read-only; query /health before enabling commands."
+      },
+      "Cursor": {
+        "name": "cursor",
+        "in": "query",
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        }
+      },
+      "Limit": {
+        "name": "limit",
+        "in": "query",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 50
+        }
+      }
+    },
+    "responses": {
+      "Error": {
+        "description": "Redacted error with request_id. 401/403 authentication; 404 missing resource; 409 state/version conflict; 410 event cursor expired; 413 input bytes limit; 422 invalid parameters/capability; 429 input backlog; 503 unavailable storage. retryable never authorizes tool re-execution.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/ErrorResponse"
+            }
+          }
+        }
+      },
+      "Continued": {
+        "description": "Manual pause cleared or already active; remaining execution blockers are unchanged",
+        "content": {
+          "application/json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/ControlResponse"
+                },
+                {
+                  "properties": {
+                    "run": {
+                      "properties": {
+                        "pause_status": {
+                          "const": "active"
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
+  "x-devflow-contract-versions": {
+    "api": 2,
+    "events": 2,
+    "questions": 1,
+    "hitl": 1,
+    "tools": 1
+  }
+}

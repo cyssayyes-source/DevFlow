@@ -1,0 +1,880 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.devflow.invalid/v2/api.schema.json",
+  "title": "DevFlow public HTTP bodies v2",
+  "$defs": {
+    "Health": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "durable",
+        "admission_open",
+        "api_version",
+        "event_schema_version",
+        "question_schema_version",
+        "capabilities"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "healthy",
+            "storage_fault",
+            "reconciling"
+          ]
+        },
+        "durable": {
+          "type": "boolean"
+        },
+        "admission_open": {
+          "type": "boolean"
+        },
+        "api_version": {
+          "const": 2
+        },
+        "event_schema_version": {
+          "const": 2
+        },
+        "question_schema_version": {
+          "const": 1
+        },
+        "capabilities": {
+          "type": "array",
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+          }
+        },
+        "reason_code": {
+          "$ref": "common.schema.json#/$defs/ErrorCode"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "storage_fault",
+                  "reconciling"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "admission_open": {
+                "const": false
+              }
+            }
+          }
+        }
+      ]
+    },
+    "CreateWorkspaceRequest": {
+      "$ref": "https://schemas.devflow.invalid/v1/api.schema.json#/$defs/CreateWorkspaceRequest"
+    },
+    "Workspace": {
+      "$ref": "https://schemas.devflow.invalid/v1/api.schema.json#/$defs/Workspace"
+    },
+    "CreateSessionRequest": {
+      "$ref": "https://schemas.devflow.invalid/v1/api.schema.json#/$defs/CreateSessionRequest"
+    },
+    "Session": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "workspace_id",
+        "title",
+        "created_at",
+        "archived_at",
+        "current_run"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/Id"
+        },
+        "workspace_id": {
+          "$ref": "common.schema.json#/$defs/Id"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "created_at": {
+          "$ref": "common.schema.json#/$defs/Timestamp"
+        },
+        "archived_at": {
+          "$ref": "common.schema.json#/$defs/NullableTimestamp"
+        },
+        "current_run": {
+          "oneOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Run"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "SessionPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "items",
+        "next_cursor"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/Session"
+          }
+        },
+        "next_cursor": {
+          "$ref": "common.schema.json#/$defs/Cursor"
+        }
+      }
+    },
+    "Message": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "session_id",
+        "run_id",
+        "role",
+        "status",
+        "version",
+        "content_offset",
+        "created_at",
+        "source_model_step_id",
+        "source_attempt_id",
+        "source_input_entry_id",
+        "based_input_seq",
+        "context_revision",
+        "usage_class",
+        "superseded_reason"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/Id"
+        },
+        "session_id": {
+          "$ref": "common.schema.json#/$defs/Id"
+        },
+        "run_id": {
+          "$ref": "common.schema.json#/$defs/NullableId"
+        },
+        "role": {
+          "enum": [
+            "user",
+            "assistant"
+          ]
+        },
+        "status": {
+          "enum": [
+            "draft",
+            "final",
+            "partial"
+          ]
+        },
+        "version": {
+          "$ref": "common.schema.json#/$defs/PositiveInteger"
+        },
+        "content": {
+          "type": "string",
+          "maxLength": 65536
+        },
+        "content_ref": {
+          "$ref": "common.schema.json#/$defs/Id"
+        },
+        "content_hash": {
+          "$ref": "common.schema.json#/$defs/Hash"
+        },
+        "content_offset": {
+          "$ref": "common.schema.json#/$defs/NonNegativeInteger"
+        },
+        "partial_reason": {
+          "$ref": "common.schema.json#/$defs/Summary"
+        },
+        "created_at": {
+          "$ref": "common.schema.json#/$defs/Timestamp"
+        },
+        "source_model_step_id": {
+          "$ref": "common.schema.json#/$defs/MessageProvenance/properties/source_model_step_id"
+        },
+        "source_attempt_id": {
+          "$ref": "common.schema.json#/$defs/MessageProvenance/properties/source_attempt_id"
+        },
+        "source_input_entry_id": {
+          "$ref": "common.schema.json#/$defs/MessageProvenance/properties/source_input_entry_id"
+        },
+        "based_input_seq": {
+          "$ref": "common.schema.json#/$defs/MessageProvenance/properties/based_input_seq"
+        },
+        "context_revision": {
+          "$ref": "common.schema.json#/$defs/MessageProvenance/properties/context_revision"
+        },
+        "usage_class": {
+          "$ref": "common.schema.json#/$defs/MessageProvenance/properties/usage_class"
+        },
+        "superseded_reason": {
+          "$ref": "common.schema.json#/$defs/MessageProvenance/properties/superseded_reason"
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "content"
+          ],
+          "not": {
+            "required": [
+              "content_ref"
+            ]
+          }
+        },
+        {
+          "required": [
+            "content_ref",
+            "content_hash"
+          ],
+          "not": {
+            "required": [
+              "content"
+            ]
+          }
+        }
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "partial"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "partial_reason"
+            ]
+          }
+        },
+        {
+          "$ref": "common.schema.json#/$defs/MessageProvenance"
+        },
+        {
+          "if": {
+            "properties": {
+              "source_model_step_id": {
+                "type": "string"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "role": {
+                "const": "assistant"
+              },
+              "run_id": {
+                "$ref": "common.schema.json#/$defs/Id"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "source_input_entry_id": {
+                "type": "string"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "role": {
+                "const": "user"
+              },
+              "run_id": {
+                "$ref": "common.schema.json#/$defs/Id"
+              },
+              "usage_class": {
+                "const": "process"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "run_id": {
+                "type": "string"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "based_input_seq": {
+                "$ref": "common.schema.json#/$defs/Counter"
+              },
+              "context_revision": {
+                "$ref": "common.schema.json#/$defs/Counter"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "role": {
+                "const": "user"
+              },
+              "source_model_step_id": {
+                "type": "null"
+              },
+              "source_attempt_id": {
+                "type": "null"
+              },
+              "source_input_entry_id": {
+                "type": "null"
+              },
+              "usage_class": {
+                "const": "process"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "usage_class": {
+                "const": "run_result"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "role": {
+                "const": "assistant"
+              },
+              "status": {
+                "const": "final"
+              },
+              "run_id": {
+                "$ref": "common.schema.json#/$defs/Id"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "usage_class": {
+                "const": "superseded"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "role": {
+                "const": "assistant"
+              },
+              "run_id": {
+                "$ref": "common.schema.json#/$defs/Id"
+              }
+            }
+          }
+        }
+      ],
+      "description": "Visible message projection only. Source IDs/context never change; usage_class changes with a new message version and durable event. Raw continuation, SDK objects and reasoning fields are not public properties."
+    },
+    "MessagePage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "items",
+        "next_cursor"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/Message"
+          }
+        },
+        "next_cursor": {
+          "$ref": "common.schema.json#/$defs/Cursor"
+        }
+      }
+    },
+    "ModelConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "provider_id",
+        "model_id",
+        "api_profile"
+      ],
+      "properties": {
+        "provider_id": {
+          "$ref": "common.schema.json#/$defs/ProviderId"
+        },
+        "model_id": {
+          "$ref": "common.schema.json#/$defs/ModelId"
+        },
+        "configuration_ref": {
+          "$ref": "common.schema.json#/$defs/Id"
+        },
+        "api_profile": {
+          "$ref": "common.schema.json#/$defs/ApiProfile"
+        }
+      },
+      "description": "Non-secret provider/model selection. Credentials are resolved by the backend, never supplied in run bodies.",
+      "allOf": [
+        {
+          "$ref": "common.schema.json#/$defs/ProviderProfilePair"
+        }
+      ]
+    },
+    "BudgetLimits": {
+      "$ref": "https://schemas.devflow.invalid/v1/api.schema.json#/$defs/BudgetLimits"
+    },
+    "CreateRunRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text",
+        "execution_mode",
+        "model",
+        "budget"
+      ],
+      "properties": {
+        "text": {
+          "$ref": "common.schema.json#/$defs/Text"
+        },
+        "execution_mode": {
+          "$ref": "common.schema.json#/$defs/ExecutionMode"
+        },
+        "model": {
+          "$ref": "#/$defs/ModelConfig"
+        },
+        "budget": {
+          "$ref": "#/$defs/BudgetLimits"
+        },
+        "source_message_ids": {
+          "type": "array",
+          "maxItems": 100,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "common.schema.json#/$defs/Id"
+          }
+        }
+      }
+    },
+    "PauseRequest": {
+      "$ref": "https://schemas.devflow.invalid/v1/api.schema.json#/$defs/PauseRequest"
+    },
+    "VersionRequest": {
+      "$ref": "https://schemas.devflow.invalid/v1/api.schema.json#/$defs/VersionRequest"
+    },
+    "GuidanceRequest": {
+      "$ref": "https://schemas.devflow.invalid/v1/api.schema.json#/$defs/GuidanceRequest"
+    },
+    "ApprovalDecisionRequest": {
+      "$ref": "https://schemas.devflow.invalid/v1/api.schema.json#/$defs/ApprovalDecisionRequest"
+    },
+    "RecoveryRequest": {
+      "$ref": "https://schemas.devflow.invalid/v1/api.schema.json#/$defs/RecoveryRequest"
+    },
+    "AnswerValues": {
+      "$ref": "https://schemas.devflow.invalid/v1/api.schema.json#/$defs/AnswerValues"
+    },
+    "InputEntry": {
+      "$ref": "https://schemas.devflow.invalid/v1/api.schema.json#/$defs/InputEntry"
+    },
+    "InputPage": {
+      "$ref": "https://schemas.devflow.invalid/v1/api.schema.json#/$defs/InputPage"
+    },
+    "ControlResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "run",
+        "blocking_reasons"
+      ],
+      "properties": {
+        "run": {
+          "$ref": "common.schema.json#/$defs/Run"
+        },
+        "blocking_reasons": {
+          "type": "array",
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "manual_pause",
+              "waiting_approval",
+              "waiting_input",
+              "pending_inputs",
+              "recovering",
+              "recovery_required",
+              "cancelling",
+              "terminal",
+              "storage_unavailable",
+              "budget_exhausted",
+              "workspace_busy",
+              "capacity",
+              "maintenance"
+            ]
+          }
+        }
+      }
+    },
+    "InputResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "input",
+        "run"
+      ],
+      "properties": {
+        "input": {
+          "$ref": "#/$defs/InputEntry"
+        },
+        "run": {
+          "$ref": "common.schema.json#/$defs/Run"
+        },
+        "resume_intent_id": {
+          "$ref": "common.schema.json#/$defs/Id"
+        }
+      }
+    },
+    "ReviewValue": {
+      "$ref": "https://schemas.devflow.invalid/v1/api.schema.json#/$defs/ReviewValue"
+    },
+    "ReviewContentRef": {
+      "$ref": "https://schemas.devflow.invalid/v1/api.schema.json#/$defs/ReviewContentRef"
+    },
+    "ArgumentReview": {
+      "$ref": "https://schemas.devflow.invalid/v1/api.schema.json#/$defs/ArgumentReview"
+    },
+    "PermissionScope": {
+      "$ref": "https://schemas.devflow.invalid/v1/api.schema.json#/$defs/PermissionScope"
+    },
+    "ApprovalReview": {
+      "$ref": "https://schemas.devflow.invalid/v1/api.schema.json#/$defs/ApprovalReview"
+    },
+    "Approval": {
+      "$ref": "https://schemas.devflow.invalid/v1/api.schema.json#/$defs/Approval"
+    },
+    "ApprovalResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "approval",
+        "run",
+        "resume_intent_id"
+      ],
+      "properties": {
+        "approval": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/Approval"
+            },
+            {
+              "properties": {
+                "status": {
+                  "enum": [
+                    "approved",
+                    "denied"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "run": {
+          "$ref": "common.schema.json#/$defs/Run"
+        },
+        "resume_intent_id": {
+          "$ref": "common.schema.json#/$defs/Id"
+        }
+      }
+    },
+    "BudgetUsage": {
+      "$ref": "https://schemas.devflow.invalid/v1/api.schema.json#/$defs/BudgetUsage"
+    },
+    "Budget": {
+      "$ref": "https://schemas.devflow.invalid/v1/api.schema.json#/$defs/Budget"
+    },
+    "ToolSummary": {
+      "$ref": "https://schemas.devflow.invalid/v1/api.schema.json#/$defs/ToolSummary"
+    },
+    "ChangeSummary": {
+      "$ref": "https://schemas.devflow.invalid/v1/api.schema.json#/$defs/ChangeSummary"
+    },
+    "ValidationRecord": {
+      "$ref": "https://schemas.devflow.invalid/v1/api.schema.json#/$defs/ValidationRecord"
+    },
+    "RunSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "run",
+        "question",
+        "approval",
+        "inputs",
+        "messages",
+        "tools",
+        "changes",
+        "validation_records",
+        "budget",
+        "next_tools_cursor",
+        "next_changes_cursor",
+        "next_validation_cursor"
+      ],
+      "properties": {
+        "run": {
+          "$ref": "common.schema.json#/$defs/Run"
+        },
+        "question": {
+          "oneOf": [
+            {
+              "$ref": "https://schemas.devflow.invalid/v1/question.schema.json#/$defs/QuestionRequest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "approval": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Approval"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "inputs": {
+          "$ref": "#/$defs/InputPage"
+        },
+        "messages": {
+          "$ref": "#/$defs/MessagePage"
+        },
+        "budget": {
+          "$ref": "#/$defs/Budget"
+        },
+        "tools": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/ToolSummary"
+          }
+        },
+        "changes": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/ChangeSummary"
+          }
+        },
+        "validation_records": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/ValidationRecord"
+          }
+        },
+        "next_tools_cursor": {
+          "$ref": "common.schema.json#/$defs/Cursor"
+        },
+        "next_changes_cursor": {
+          "$ref": "common.schema.json#/$defs/Cursor"
+        },
+        "next_validation_cursor": {
+          "$ref": "common.schema.json#/$defs/Cursor"
+        }
+      }
+    },
+    "Artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "run_id",
+        "kind",
+        "content_hash",
+        "size",
+        "created_at",
+        "classification",
+        "source_artifact_id",
+        "projection_rule_version"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/Id"
+        },
+        "run_id": {
+          "$ref": "common.schema.json#/$defs/Id"
+        },
+        "kind": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "content_hash": {
+          "$ref": "common.schema.json#/$defs/Hash"
+        },
+        "size": {
+          "$ref": "common.schema.json#/$defs/NonNegativeInteger"
+        },
+        "created_at": {
+          "$ref": "common.schema.json#/$defs/Timestamp"
+        },
+        "media_type": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "display_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "classification": {
+          "const": "redacted_projection"
+        },
+        "source_artifact_id": {
+          "$ref": "common.schema.json#/$defs/Id"
+        },
+        "projection_rule_version": {
+          "$ref": "common.schema.json#/$defs/Version"
+        }
+      },
+      "description": "Public display projection only. Raw artifacts require a separate authorized capability and are not returned by this endpoint. Projection hash and identity differ from the source."
+    },
+    "ArtifactPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "items",
+        "next_cursor"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/Artifact"
+          }
+        },
+        "next_cursor": {
+          "$ref": "common.schema.json#/$defs/Cursor"
+        }
+      }
+    },
+    "CurrentValidation": {
+      "$ref": "https://schemas.devflow.invalid/v1/api.schema.json#/$defs/CurrentValidation"
+    },
+    "ErrorDetails": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "resource_id": {
+          "$ref": "common.schema.json#/$defs/Id"
+        },
+        "current_run": {
+          "$ref": "common.schema.json#/$defs/Run"
+        },
+        "current_version": {
+          "$ref": "common.schema.json#/$defs/PositiveInteger"
+        },
+        "current_pause_generation": {
+          "$ref": "common.schema.json#/$defs/NonNegativeInteger"
+        },
+        "question_revision": {
+          "$ref": "common.schema.json#/$defs/PositiveInteger"
+        },
+        "approval_revision": {
+          "$ref": "common.schema.json#/$defs/PositiveInteger"
+        },
+        "earliest_event_seq": {
+          "$ref": "common.schema.json#/$defs/PositiveInteger"
+        },
+        "limit": {
+          "$ref": "common.schema.json#/$defs/PositiveInteger"
+        },
+        "retry_after_seconds": {
+          "$ref": "common.schema.json#/$defs/NonNegativeInteger"
+        },
+        "violations": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "code"
+            ],
+            "properties": {
+              "path": {
+                "type": "string",
+                "maxLength": 512
+              },
+              "code": {
+                "$ref": "common.schema.json#/$defs/ErrorCode"
+              }
+            }
+          }
+        }
+      }
+    },
+    "ErrorResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "request_id",
+        "error"
+      ],
+      "properties": {
+        "request_id": {
+          "$ref": "common.schema.json#/$defs/Id"
+        },
+        "error": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "message",
+            "retryable",
+            "details"
+          ],
+          "properties": {
+            "code": {
+              "$ref": "common.schema.json#/$defs/ErrorCode"
+            },
+            "message": {
+              "$ref": "common.schema.json#/$defs/Summary"
+            },
+            "retryable": {
+              "type": "boolean"
+            },
+            "details": {
+              "$ref": "#/$defs/ErrorDetails"
+            }
+          }
+        }
+      }
+    }
+  }
+}

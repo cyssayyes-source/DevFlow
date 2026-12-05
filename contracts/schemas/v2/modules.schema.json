@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.devflow.invalid/v2/modules.schema.json",
+  "title": "DevFlow module boundary contracts v2",
+  "$defs": {
+    "RunContext": {"$ref": "https://schemas.devflow.invalid/v1/modules.schema.json#/$defs/RunContext"},
+    "ModuleError": {"$ref": "https://schemas.devflow.invalid/v1/modules.schema.json#/$defs/ModuleError"},
+    "ModelProfile": {
+      "type": "object", "additionalProperties": false,
+      "required": ["provider_id", "model_id", "api_profile", "config_version", "adapter_version", "capability_version"],
+      "properties": {
+        "provider_id": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/ProviderId"},
+        "model_id": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/ModelId"},
+        "api_profile": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/ApiProfile"},
+        "config_version": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Version"},
+        "adapter_version": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Id"},
+        "capability_version": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Id"}
+      },
+      "allOf": [{"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/ProviderProfilePair"}]
+    },
+    "ContinuationRef": {
+      "description": "Immutable metadata for exact provider replay. Artifact bytes are restricted raw evidence, never a redacted display projection. Consumers verify hash, existence and compatible codec before replay; this schema does not open artifacts.",
+      "type": "object", "additionalProperties": false,
+      "required": ["schema_version", "model_profile", "source_run_id", "source_model_step_id", "source_attempt_id", "artifact"],
+      "properties": {
+        "schema_version": {"const": 1}, "model_profile": {"$ref": "#/$defs/ModelProfile"},
+        "source_run_id": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Id"},
+        "source_model_step_id": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Id"},
+        "source_attempt_id": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Id"},
+        "artifact": {"allOf": [{"$ref": "https://schemas.devflow.invalid/v1/tools.schema.json#/$defs/ArtifactRef"}, {"properties": {"classification": {"const": "restricted_raw"}}}]}
+      }
+    },
+    "NullableContinuationRef": {"oneOf": [{"$ref": "#/$defs/ContinuationRef"}, {"type": "null"}]},
+    "ModelMessage": {
+      "type": "object", "additionalProperties": false, "required": ["message", "provenance", "continuation_ref"],
+      "properties": {
+        "message": {"$ref": "https://schemas.devflow.invalid/v1/modules.schema.json#/$defs/ModelMessage"},
+        "provenance": {"allOf": [{"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/MessageProvenance"}], "unevaluatedProperties": false},
+        "continuation_ref": {"$ref": "#/$defs/NullableContinuationRef"}
+      },
+      "allOf": [{"if": {"properties": {"message": {"properties": {"role": {"const": "assistant"}}}}}, "then": {}, "else": {"properties": {"continuation_ref": {"type": "null"}}}}]
+    },
+    "ModelInputBundle": {
+      "description": "Ordered domain messages with replay metadata attached to its exact assistant message. The adapter retains the ordered opaque output unit in the referenced artifact rather than reconstructing it from visible text.",
+      "type": "object", "additionalProperties": false, "required": ["schema_version", "context", "model_profile", "messages"],
+      "properties": {
+        "schema_version": {"const": 2}, "context": {"$ref": "#/$defs/RunContext"}, "model_profile": {"$ref": "#/$defs/ModelProfile"},
+        "messages": {"type": "array", "minItems": 1, "maxItems": 256, "items": {"$ref": "#/$defs/ModelMessage"}}
+      }
+    },
+    "ModelOutput": {
+      "type": "object", "additionalProperties": false, "required": ["schema_version", "context", "model_profile", "model_step_id", "attempt_id", "message", "finish_reason"],
+      "properties": {
+        "schema_version": {"const": 2}, "context": {"$ref": "#/$defs/RunContext"}, "model_profile": {"$ref": "#/$defs/ModelProfile"},
+        "model_step_id": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Id"}, "attempt_id": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Id"},
+        "message": {"allOf": [{"$ref": "#/$defs/ModelMessage"}, {"properties": {"message": {"properties": {"role": {"const": "assistant"}}}}}]},
+        "finish_reason": {"enum": ["stop", "tool_calls"]}
+      },
+      "allOf": [{"if": {"properties": {"finish_reason": {"const": "tool_calls"}}}, "then": {"properties": {"message": {"properties": {"message": {"properties": {"tool_calls": {"minItems": 1}}}}}}}, "else": {"properties": {"message": {"properties": {"message": {"properties": {"tool_calls": {"maxItems": 0}}}}}}}}]
+    },
+    "ModelStepRequest": {
+      "type": "object", "additionalProperties": false,
+      "required": ["context", "model_step_id", "expected_step_version", "input_ref", "input_hash", "model_profile", "max_output_tokens", "timeout_seconds", "tools"],
+      "properties": {
+        "context": {"$ref": "#/$defs/RunContext"}, "model_step_id": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Id"},
+        "expected_step_version": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Version"},
+        "input_ref": {"$ref": "https://schemas.devflow.invalid/v1/tools.schema.json#/$defs/ArtifactRef"}, "input_hash": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Hash"},
+        "model_profile": {"$ref": "#/$defs/ModelProfile"},
+        "max_output_tokens": {"$ref": "https://schemas.devflow.invalid/v1/modules.schema.json#/$defs/ModelStepRequest/properties/max_output_tokens"},
+        "timeout_seconds": {"$ref": "https://schemas.devflow.invalid/v1/modules.schema.json#/$defs/ModelStepRequest/properties/timeout_seconds"},
+        "tools": {"$ref": "https://schemas.devflow.invalid/v1/modules.schema.json#/$defs/ModelStepRequest/properties/tools"}
+      }
+    },
+    "ModelAttemptRequest": {
+      "type": "object", "additionalProperties": false,
+      "required": ["step", "attempt_id", "attempt_no", "execution_epoch", "request_id", "budget_reservation_id", "credential_ref"],
+      "properties": {
+        "step": {"$ref": "#/$defs/ModelStepRequest"}, "attempt_id": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Id"},
+        "attempt_no": {"type": "integer", "minimum": 1, "maximum": 100}, "execution_epoch": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Version"},
+        "request_id": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Id"}, "budget_reservation_id": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Id"},
+        "credential_ref": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/OpaqueReference"}
+      }
+    },
+    "ModelUsage": {"$ref": "https://schemas.devflow.invalid/v1/modules.schema.json#/$defs/ModelUsage"},
+    "ModelAttemptResult": {
+      "description": "Provider-call outcome only, not authority to retire or release an attempt. Runtime binds independently verified local_retirement_ref evidence to the Run, step, attempt and epoch and validates model retirement before releasing current_attempt_id.",
+      "type": "object", "additionalProperties": false,
+      "required": ["status", "context", "model_profile", "model_step_id", "attempt_id", "attempt_no", "execution_epoch", "response_complete", "local_finished_at", "finish_reason", "response_ref", "continuation_ref", "usage", "error_code"],
+      "properties": {
+        "status": {"enum": ["completed", "failed", "cancelled", "unknown"]}, "context": {"$ref": "#/$defs/RunContext"}, "model_profile": {"$ref": "#/$defs/ModelProfile"},
+        "model_step_id": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Id"}, "attempt_id": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Id"},
+        "attempt_no": {"type": "integer", "minimum": 1, "maximum": 100}, "execution_epoch": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Version"},
+        "response_complete": {"type": "boolean"}, "local_finished_at": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Timestamp", "description": "Reported local completion time; not local-stop evidence and insufficient to release attempt ownership."},
+        "finish_reason": {"enum": ["stop", "tool_calls", "length", "content_filter", "error", "cancelled", "unknown"]},
+        "response_ref": {"oneOf": [{"$ref": "https://schemas.devflow.invalid/v1/tools.schema.json#/$defs/ArtifactRef"}, {"type": "null"}]}, "continuation_ref": {"$ref": "#/$defs/NullableContinuationRef"},
+        "usage": {"$ref": "#/$defs/ModelUsage"}, "error_code": {"oneOf": [{"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/ErrorCode"}, {"type": "null"}]}
+      },
+      "allOf": [
+        {"if": {"properties": {"status": {"const": "completed"}}}, "then": {"properties": {"response_complete": {"const": true}, "response_ref": {"type": "object"}, "finish_reason": {"enum": ["stop", "tool_calls"]}, "error_code": {"type": "null"}}}, "else": {"properties": {"error_code": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/ErrorCode"}}}},
+        {"if": {"properties": {"response_complete": {"const": true}}}, "then": {"properties": {"response_ref": {"type": "object"}}}, "else": {"properties": {"continuation_ref": {"type": "null"}}}}
+      ]
+    },
+    "ModelResponse": {"oneOf": [{"$ref": "#/$defs/ModelAttemptResult"}, {"$ref": "#/$defs/ModuleError"}]},
+    "ApplyInputsRequest": {
+      "type": "object", "additionalProperties": false,
+      "required": ["context", "position", "batch_id", "from_seq", "to_seq", "previous_context_revision", "context_revision", "input_ids_hash", "inputs_ref", "execution_epoch", "expected_applied_input_seq"],
+      "properties": {
+        "context": {"$ref": "#/$defs/RunContext"}, "position": {"$ref": "https://schemas.devflow.invalid/v1/modules.schema.json#/$defs/GraphPosition"},
+        "batch_id": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Id"}, "from_seq": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Version"}, "to_seq": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Version"},
+        "previous_context_revision": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Counter"}, "context_revision": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Version"},
+        "input_ids_hash": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Hash"}, "inputs_ref": {"$ref": "https://schemas.devflow.invalid/v1/tools.schema.json#/$defs/ArtifactRef"},
+        "execution_epoch": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Version"}, "expected_applied_input_seq": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Counter"}
+      }
+    },
+    "AppliedInputs": {
+      "type": "object", "additionalProperties": false,
+      "required": ["status", "context", "batch_id", "from_seq", "to_seq", "input_ids_hash", "checkpoint_ref", "execution_epoch", "expected_applied_input_seq", "previous_context_revision"],
+      "properties": {
+        "status": {"const": "checkpoint_saved"}, "context": {"$ref": "#/$defs/RunContext"}, "batch_id": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Id"},
+        "from_seq": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Version"}, "to_seq": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Version"},
+        "input_ids_hash": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Hash"}, "checkpoint_ref": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/OpaqueReference"},
+        "execution_epoch": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Version"}, "expected_applied_input_seq": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Counter"},
+        "previous_context_revision": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Counter"}
+      }
+    },
+    "ApplyInputsResponse": {"oneOf": [{"$ref": "#/$defs/AppliedInputs"}, {"$ref": "#/$defs/ModuleError"}]},
+    "EventAppendRequest": {
+      "type": "object", "additionalProperties": false,
+      "required": ["run_id", "expected_run_version", "transaction_id", "events"],
+      "properties": {
+        "run_id": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Id"},
+        "expected_run_version": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Version"},
+        "transaction_id": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Id"},
+        "events": {"type": "array", "minItems": 1, "maxItems": 100, "items": {"$ref": "https://schemas.devflow.invalid/v2/events.schema.json"}}
+      }
+    },
+    "EventAppendResult": {"$ref": "https://schemas.devflow.invalid/v1/modules.schema.json#/$defs/EventAppendResult"},
+    "EventAppendResponse": {"oneOf": [{"$ref": "#/$defs/EventAppendResult"}, {"$ref": "#/$defs/ModuleError"}]},
+    "ModuleContract": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "producer", "consumer", "method", "request_schema", "response_schema", "failure", "side_effect_owner", "invariants"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z][a-z0-9_.]+$"}, "producer": {"type": "string", "minLength": 1, "maxLength": 128}, "consumer": {"type": "string", "minLength": 1, "maxLength": 128}, "method": {"type": "string", "minLength": 1, "maxLength": 128},
+        "request_schema": {"type": "string", "pattern": "^https://schemas\\.devflow\\.invalid/v[12]/modules\\.schema\\.json#/\\$defs/[A-Za-z0-9]+$"},
+        "response_schema": {"type": "string", "pattern": "^https://schemas\\.devflow\\.invalid/v[12]/modules\\.schema\\.json#/\\$defs/[A-Za-z0-9]+$"},
+        "failure": {"type": "string", "minLength": 1, "maxLength": 2048}, "side_effect_owner": {"type": "string", "minLength": 1, "maxLength": 2048},
+        "invariants": {"type": "array", "minItems": 1, "maxItems": 12, "items": {"type": "string", "minLength": 1, "maxLength": 2048}}
+      }
+    },
+    "ModuleRegistry": {
+      "type": "object", "additionalProperties": false, "required": ["schema_version", "contracts"],
+      "properties": {"schema_version": {"const": 2}, "contracts": {"type": "array", "minItems": 20, "maxItems": 20, "items": {"$ref": "#/$defs/ModuleContract"}}}
+    }
+  },
+  "$ref": "#/$defs/ModuleRegistry"
+}

@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.devflow.invalid/v2/runtime.schema.json",
+  "title": "DevFlow runtime snapshot records v2",
+  "description": "Internal records and evidence snapshots. Validation does not prove database isolation, checkpoint durability, process retirement or authorization.",
+  "$defs": {
+    "Id": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Id"},
+    "Counter": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Counter"},
+    "Version": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Version"},
+    "Hash": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Hash"},
+    "Reference": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/OpaqueReference"},
+    "NullableId": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/NullableId"},
+    "NullableTimestamp": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/NullableTimestamp"},
+    "NullableReference": {"oneOf": [{"$ref": "#/$defs/Reference"}, {"type": "null"}]},
+    "RuntimeSnapshot": {
+      "type": "object", "additionalProperties": false,
+      "required": ["run_id", "status", "pause_status", "execution_epoch", "received_input_seq", "applied_input_seq", "context_revision", "cancel_requested_at", "graph_thread_id", "graph_version", "state_schema_version", "blocking_approval_id", "blocking_question_id"],
+      "properties": {
+        "run_id": {"$ref": "#/$defs/Id"},
+        "status": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/RunStatus"},
+        "pause_status": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/PauseStatus"},
+        "execution_epoch": {"$ref": "#/$defs/Counter"},
+        "received_input_seq": {"$ref": "#/$defs/Counter"}, "applied_input_seq": {"$ref": "#/$defs/Counter"},
+        "context_revision": {"$ref": "#/$defs/Counter"}, "cancel_requested_at": {"$ref": "#/$defs/NullableTimestamp"},
+        "graph_thread_id": {"$ref": "#/$defs/Reference"}, "graph_version": {"$ref": "#/$defs/Id"},
+        "state_schema_version": {"$ref": "#/$defs/Version"},
+        "blocking_approval_id": {"$ref": "#/$defs/NullableId"}, "blocking_question_id": {"$ref": "#/$defs/NullableId"}
+      },
+      "not": {"properties": {"blocking_approval_id": {"type": "string"}, "blocking_question_id": {"type": "string"}}}
+    },
+    "InputApplication": {
+      "type": "object", "additionalProperties": false,
+      "required": ["batch_id", "run_id", "execution_epoch", "expected_applied_input_seq", "from_seq", "to_seq", "input_ids_hash", "previous_context_revision", "context_revision", "status", "checkpoint_ref", "confirmed_at", "abandonment_reason"],
+      "properties": {
+        "batch_id": {"$ref": "#/$defs/Id"}, "run_id": {"$ref": "#/$defs/Id"}, "execution_epoch": {"$ref": "#/$defs/Version"},
+        "expected_applied_input_seq": {"$ref": "#/$defs/Counter"}, "from_seq": {"$ref": "#/$defs/Version"}, "to_seq": {"$ref": "#/$defs/Version"},
+        "input_ids_hash": {"$ref": "#/$defs/Hash"}, "previous_context_revision": {"$ref": "#/$defs/Counter"}, "context_revision": {"$ref": "#/$defs/Version"},
+        "status": {"enum": ["prepared", "confirmed", "abandoned"]}, "checkpoint_ref": {"$ref": "#/$defs/NullableReference"},
+        "confirmed_at": {"$ref": "#/$defs/NullableTimestamp"},
+        "abandonment_reason": {"oneOf": [{"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/ErrorCode"}, {"type": "null"}]}
+      },
+      "allOf": [
+        {"if": {"properties": {"status": {"const": "confirmed"}}}, "then": {"properties": {"checkpoint_ref": {"$ref": "#/$defs/Reference"}, "confirmed_at": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Timestamp"}}}, "else": {"properties": {"confirmed_at": {"type": "null"}}}},
+        {"if": {"properties": {"status": {"const": "abandoned"}}}, "then": {"properties": {"abandonment_reason": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/ErrorCode"}}}, "else": {"properties": {"abandonment_reason": {"type": "null"}}}}
+      ]
+    },
+    "InputCheckpointEvidence": {
+      "type": "object", "additionalProperties": false,
+      "required": ["run_id", "graph_thread_id", "graph_version", "state_schema_version", "execution_epoch", "batch_id", "from_seq", "to_seq", "input_ids_hash", "previous_context_revision", "context_revision", "applied_input_seq", "checkpoint_ref"],
+      "properties": {
+        "run_id": {"$ref": "#/$defs/Id"}, "graph_thread_id": {"$ref": "#/$defs/Reference"}, "graph_version": {"$ref": "#/$defs/Id"}, "state_schema_version": {"$ref": "#/$defs/Version"},
+        "execution_epoch": {"$ref": "#/$defs/Version"}, "batch_id": {"$ref": "#/$defs/Id"}, "from_seq": {"$ref": "#/$defs/Version"}, "to_seq": {"$ref": "#/$defs/Version"},
+        "input_ids_hash": {"$ref": "#/$defs/Hash"}, "previous_context_revision": {"$ref": "#/$defs/Counter"}, "context_revision": {"$ref": "#/$defs/Version"}, "applied_input_seq": {"$ref": "#/$defs/Version"}, "checkpoint_ref": {"$ref": "#/$defs/Reference"}
+      }
+    },
+    "ModelStep": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "run_id", "version", "status", "based_input_seq", "context_revision", "input_ref", "input_hash", "current_attempt_id", "accepted_attempt_id", "response_ref"],
+      "properties": {
+        "id": {"$ref": "#/$defs/Id"}, "run_id": {"$ref": "#/$defs/Id"}, "version": {"$ref": "#/$defs/Version"},
+        "status": {"enum": ["prepared", "requesting", "retry_wait", "completed", "failed", "cancelled", "superseded"]},
+        "based_input_seq": {"$ref": "#/$defs/Counter"}, "context_revision": {"$ref": "#/$defs/Counter"},
+        "input_ref": {"$ref": "#/$defs/Reference"}, "input_hash": {"$ref": "#/$defs/Hash"},
+        "current_attempt_id": {"$ref": "#/$defs/NullableId"}, "accepted_attempt_id": {"$ref": "#/$defs/NullableId"}, "response_ref": {"$ref": "#/$defs/NullableReference"}
+      },
+      "allOf": [
+        {"if": {"properties": {"status": {"const": "requesting"}}}, "then": {"properties": {"current_attempt_id": {"$ref": "#/$defs/Id"}}}},
+        {"if": {"properties": {"status": {"const": "completed"}}}, "then": {"properties": {"accepted_attempt_id": {"$ref": "#/$defs/Id"}, "response_ref": {"$ref": "#/$defs/Reference"}}}},
+        {"if": {"properties": {"status": {"not": {"enum": ["completed", "superseded"]}}}}, "then": {"properties": {"accepted_attempt_id": {"type": "null"}, "response_ref": {"type": "null"}}}},
+        {"if": {"properties": {"accepted_attempt_id": {"type": "null"}}}, "then": {"properties": {"response_ref": {"type": "null"}}}, "else": {"properties": {"response_ref": {"$ref": "#/$defs/Reference"}}}}
+      ],
+      "description": "Decision-ownership projection of a model step; provider configuration and budget records are separately bound by the execution layer."
+    },
+    "ModelAttempt": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "run_id", "model_step_id", "attempt_no", "execution_epoch", "status", "local_finished_at", "local_retirement_ref", "response_complete", "response_ref"],
+      "properties": {
+        "id": {"$ref": "#/$defs/Id"}, "run_id": {"$ref": "#/$defs/Id"}, "model_step_id": {"$ref": "#/$defs/Id"},
+        "attempt_no": {"$ref": "#/$defs/Version"}, "execution_epoch": {"$ref": "#/$defs/Version"},
+        "status": {"enum": ["reserved", "requesting", "completed", "failed", "cancelled", "unknown"]},
+        "local_finished_at": {"$ref": "#/$defs/NullableTimestamp"}, "local_retirement_ref": {"$ref": "#/$defs/NullableReference"},
+        "response_complete": {"type": "boolean"}, "response_ref": {"$ref": "#/$defs/NullableReference"}
+      },
+      "allOf": [
+        {"if": {"properties": {"local_finished_at": {"type": "string"}}}, "then": {"properties": {"local_retirement_ref": {"$ref": "#/$defs/Reference"}, "status": {"enum": ["completed", "failed", "cancelled", "unknown"]}}}, "else": {"properties": {"local_retirement_ref": {"type": "null"}}}},
+        {"if": {"properties": {"status": {"const": "completed"}}}, "then": {"properties": {"response_complete": {"const": true}, "response_ref": {"$ref": "#/$defs/Reference"}}}},
+        {"if": {"properties": {"response_complete": {"const": true}}}, "then": {"properties": {"response_ref": {"$ref": "#/$defs/Reference"}}}}
+      ]
+    },
+    "QuestionWaitEvidence": {
+      "type": "object", "additionalProperties": false,
+      "required": ["run_id", "graph_thread_id", "graph_version", "state_schema_version", "execution_epoch", "question_id", "question_revision", "context_revision", "based_input_seq", "interrupt_ref", "checkpoint_ref"],
+      "properties": {
+        "run_id": {"$ref": "#/$defs/Id"}, "graph_thread_id": {"$ref": "#/$defs/Reference"}, "graph_version": {"$ref": "#/$defs/Id"}, "state_schema_version": {"$ref": "#/$defs/Version"}, "execution_epoch": {"$ref": "#/$defs/Version"},
+        "question_id": {"$ref": "#/$defs/Id"}, "question_revision": {"$ref": "#/$defs/Version"}, "context_revision": {"$ref": "#/$defs/Counter"}, "based_input_seq": {"$ref": "#/$defs/Counter"}, "interrupt_ref": {"$ref": "#/$defs/Reference"}, "checkpoint_ref": {"$ref": "#/$defs/Reference"}
+      }
+    },
+    "ArtifactMetadata": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "run_id", "content_hash", "size", "classification", "source_artifact_id", "projection_rule_version"],
+      "properties": {
+        "id": {"$ref": "#/$defs/Id"}, "run_id": {"$ref": "#/$defs/Id"}, "content_hash": {"$ref": "#/$defs/Hash"}, "size": {"$ref": "#/$defs/Counter"},
+        "classification": {"enum": ["restricted_raw", "redacted_projection"]}, "source_artifact_id": {"$ref": "#/$defs/NullableId"}, "projection_rule_version": {"oneOf": [{"$ref": "#/$defs/Version"}, {"type": "null"}]}
+      },
+      "if": {"properties": {"classification": {"const": "restricted_raw"}}},
+      "then": {"properties": {"source_artifact_id": {"type": "null"}, "projection_rule_version": {"type": "null"}}},
+      "else": {"properties": {"source_artifact_id": {"$ref": "#/$defs/Id"}, "projection_rule_version": {"$ref": "#/$defs/Version"}}}
+    }
+  }
+}

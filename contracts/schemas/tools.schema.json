@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.devflow.invalid/v1/tools.schema.json",
+  "title": "DevFlow tool contracts v1",
+  "$defs": {
+    "RelativePath": {"type": "string", "minLength": 1, "maxLength": 1024, "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[^\\\\:\\u0000-\\u001f]+$", "description": "Workspace-relative slash-separated path; lexical validation does not establish real filesystem containment."},
+    "FilePath": {"allOf": [{"$ref": "#/$defs/RelativePath"}, {"not": {"const": "."}}]},
+    "BoundedText": {"type": "string", "maxLength": 65536},
+    "ArtifactRef": {
+      "type": "object", "additionalProperties": false, "required": ["artifact_id", "sha256", "size_bytes", "classification"],
+      "properties": {
+        "artifact_id": {"$ref": "common.schema.json#/$defs/Id"}, "sha256": {"$ref": "common.schema.json#/$defs/Hash"},
+        "size_bytes": {"$ref": "common.schema.json#/$defs/Counter"}, "classification": {"enum": ["restricted_raw", "redacted_projection"]}
+      }
+    },
+    "Evidence": {
+      "type": "object", "additionalProperties": false, "required": ["kind", "observed_at", "reference"],
+      "properties": {"kind": {"enum": ["file_observation", "process_observation", "journal", "adapter_failure"]}, "observed_at": {"$ref": "common.schema.json#/$defs/Timestamp"}, "reference": {"$ref": "#/$defs/ArtifactRef"}}
+    },
+    "ListFilesArguments": {
+      "type": "object", "additionalProperties": false, "required": ["path", "recursive", "max_entries"],
+      "properties": {"path": {"$ref": "#/$defs/RelativePath"}, "recursive": {"type": "boolean"}, "max_entries": {"type": "integer", "minimum": 1, "maximum": 1000}, "cursor": {"type": "string", "minLength": 1, "maxLength": 2048}}
+    },
+    "ReadFileArguments": {
+      "type": "object", "additionalProperties": false, "required": ["path", "start_line", "max_lines"],
+      "properties": {"path": {"$ref": "#/$defs/FilePath"}, "start_line": {"type": "integer", "minimum": 1, "maximum": 9007199254740991}, "max_lines": {"type": "integer", "minimum": 1, "maximum": 2000}, "expected_sha256": {"$ref": "common.schema.json#/$defs/Hash"}}
+    },
+    "SearchTextArguments": {
+      "type": "object", "additionalProperties": false, "required": ["path", "query", "case_sensitive", "max_matches"],
+      "properties": {"path": {"$ref": "#/$defs/RelativePath"}, "query": {"type": "string", "minLength": 1, "maxLength": 4096}, "case_sensitive": {"type": "boolean"}, "max_matches": {"type": "integer", "minimum": 1, "maximum": 500}}
+    },
+    "FilePrecondition": {
+      "type": "object", "additionalProperties": false, "required": ["exists", "sha256"],
+      "properties": {"exists": {"type": "boolean"}, "sha256": {"oneOf": [{"$ref": "common.schema.json#/$defs/Hash"}, {"type": "null"}]}},
+      "allOf": [{"if": {"properties": {"exists": {"const": true}}}, "then": {"properties": {"sha256": {"$ref": "common.schema.json#/$defs/Hash"}}}, "else": {"properties": {"sha256": {"type": "null"}}}}]
+    },
+    "PatchOperation": {
+      "type": "object", "additionalProperties": false, "required": ["path", "operation", "before"],
+      "properties": {"path": {"$ref": "#/$defs/FilePath"}, "operation": {"enum": ["create", "modify", "delete"]}, "before": {"$ref": "#/$defs/FilePrecondition"}, "patch": {"type": "string", "minLength": 1, "maxLength": 65536}},
+      "allOf": [
+        {"if": {"properties": {"operation": {"const": "create"}}}, "then": {"properties": {"before": {"properties": {"exists": {"const": false}}}}}, "else": {"properties": {"before": {"properties": {"exists": {"const": true}}}}}},
+        {"if": {"properties": {"operation": {"const": "delete"}}}, "then": {"not": {"required": ["patch"]}}, "else": {"required": ["patch"]}}
+      ],
+      "description": "One-file unified diff for create/modify, explicit delete otherwise; parser must verify header paths match path and reject unsupported encodings or binary patches."
+    },
+    "ApplyPatchArguments": {
+      "type": "object", "additionalProperties": false, "required": ["operations"],
+      "properties": {"operations": {"type": "array", "minItems": 1, "maxItems": 100, "items": {"$ref": "#/$defs/PatchOperation"}}, "reverts_change_set_id": {"$ref": "common.schema.json#/$defs/Id"}}
+    },
+    "ProcessCommand": {
+      "oneOf": [
+        {"type": "object", "additionalProperties": false, "required": ["mode", "executable", "argv"], "properties": {"mode": {"const": "direct"}, "executable": {"type": "string", "minLength": 1, "maxLength": 1024, "pattern": "^[^\\u0000-\\u001f]+$"}, "argv": {"type": "array", "maxItems": 128, "items": {"type": "string", "maxLength": 8192, "pattern": "^[^\\u0000]*$"}}}},
+        {"type": "object", "additionalProperties": false, "required": ["mode", "interpreter", "interpreter_version", "command_text"], "properties": {"mode": {"const": "shell"}, "interpreter": {"enum": ["powershell", "pwsh", "cmd", "bash", "sh"]}, "interpreter_version": {"type": "string", "minLength": 1, "maxLength": 128}, "command_text": {"type": "string", "minLength": 1, "maxLength": 16384, "pattern": "^[^\\u0000]*$"}}}
+      ]
+    },
+    "ExecuteProcessArguments": {
+      "type": "object", "additionalProperties": false, "required": ["command", "cwd", "timeout_seconds", "max_output_bytes"],
+      "properties": {"command": {"$ref": "#/$defs/ProcessCommand"}, "cwd": {"$ref": "#/$defs/RelativePath"}, "timeout_seconds": {"type": "integer", "minimum": 1, "maximum": 3600}, "max_output_bytes": {"type": "integer", "minimum": 1, "maximum": 1048576}}
+    },
+    "GitObserveArguments": {
+      "type": "object", "additionalProperties": false, "required": ["observation", "paths", "max_output_bytes"],
+      "properties": {"observation": {"enum": ["status", "diff_worktree", "diff_index", "head"]}, "paths": {"type": "array", "maxItems": 100, "uniqueItems": true, "items": {"$ref": "#/$defs/FilePath"}}, "max_output_bytes": {"type": "integer", "minimum": 1, "maximum": 1048576}},
+      "allOf": [{"if": {"properties": {"observation": {"const": "head"}}}, "then": {"properties": {"paths": {"maxItems": 0}}}}]
+    },
+    "ListFilesData": {
+      "type": "object", "additionalProperties": false, "required": ["entries", "next_cursor"],
+      "properties": {"entries": {"type": "array", "maxItems": 1000, "items": {"type": "object", "additionalProperties": false, "required": ["path", "kind"], "properties": {"path": {"$ref": "#/$defs/FilePath"}, "kind": {"enum": ["file", "directory", "link", "unsupported"]}}}}, "next_cursor": {"type": ["string", "null"], "minLength": 1, "maxLength": 2048}}
+    },
+    "ReadFileData": {
+      "type": "object", "additionalProperties": false, "required": ["path", "start_line", "lines", "sha256", "encoding"],
+      "properties": {"path": {"$ref": "#/$defs/FilePath"}, "start_line": {"$ref": "common.schema.json#/$defs/Version"}, "lines": {"type": "array", "maxItems": 2000, "items": {"type": "string", "maxLength": 65536}}, "sha256": {"$ref": "common.schema.json#/$defs/Hash"}, "encoding": {"enum": ["utf-8", "utf-8-sig", "utf-16-le", "utf-16-be"]}}
+    },
+    "SearchTextData": {
+      "type": "object", "additionalProperties": false, "required": ["matches"],
+      "properties": {"matches": {"type": "array", "maxItems": 500, "items": {"type": "object", "additionalProperties": false, "required": ["path", "line", "text", "sha256"], "properties": {"path": {"$ref": "#/$defs/FilePath"}, "line": {"$ref": "common.schema.json#/$defs/Version"}, "text": {"type": "string", "maxLength": 4096}, "sha256": {"$ref": "common.schema.json#/$defs/Hash"}}}}}
+    },
+    "PatchFileResult": {
+      "type": "object", "additionalProperties": false, "required": ["path", "status", "observed_after"],
+      "properties": {"path": {"$ref": "#/$defs/FilePath"}, "status": {"enum": ["applied", "failed", "not_applied", "unknown"]}, "observed_after": {"oneOf": [{"$ref": "#/$defs/FilePrecondition"}, {"type": "null"}]}},
+      "allOf": [{"if": {"properties": {"status": {"const": "applied"}}}, "then": {"properties": {"observed_after": {"$ref": "#/$defs/FilePrecondition"}}}}]
+    },
+    "ApplyPatchData": {
+      "type": "object", "additionalProperties": false, "required": ["change_set_id", "status", "files"],
+      "properties": {"change_set_id": {"$ref": "common.schema.json#/$defs/Id"}, "status": {"enum": ["applied", "partial", "failed", "unknown"]}, "files": {"type": "array", "minItems": 1, "maxItems": 100, "items": {"$ref": "#/$defs/PatchFileResult"}}}
+    },
+    "ProcessIdentity": {
+      "type": "object", "additionalProperties": false, "required": ["backend_id", "pid", "created_at", "identity_ref"],
+      "properties": {"backend_id": {"$ref": "common.schema.json#/$defs/Id"}, "pid": {"$ref": "common.schema.json#/$defs/Version"}, "created_at": {"$ref": "common.schema.json#/$defs/Timestamp"}, "identity_ref": {"$ref": "common.schema.json#/$defs/OpaqueReference"}}
+    },
+    "ProcessObservation": {
+      "type": "object", "additionalProperties": false, "required": ["state", "identity", "exit_code", "observed_at", "evidence_ref"],
+      "properties": {"state": {"enum": ["not_started", "running", "stopped", "unknown"]}, "identity": {"oneOf": [{"$ref": "#/$defs/ProcessIdentity"}, {"type": "null"}]}, "exit_code": {"type": ["integer", "null"], "minimum": -2147483648, "maximum": 4294967295}, "observed_at": {"$ref": "common.schema.json#/$defs/Timestamp"}, "evidence_ref": {"$ref": "#/$defs/ArtifactRef"}},
+      "allOf": [
+        {"if": {"properties": {"state": {"enum": ["not_started", "running", "unknown"]}}}, "then": {"properties": {"exit_code": {"type": "null"}}}},
+        {"if": {"properties": {"state": {"const": "not_started"}}}, "then": {"properties": {"identity": {"type": "null"}}}},
+        {"if": {"properties": {"state": {"enum": ["running", "stopped"]}}}, "then": {"properties": {"identity": {"$ref": "#/$defs/ProcessIdentity"}}}}
+      ]
+    },
+    "ExecuteProcessData": {
+      "type": "object", "additionalProperties": false, "required": ["stdout", "stderr", "observation"],
+      "properties": {"stdout": {"$ref": "#/$defs/BoundedText"}, "stderr": {"$ref": "#/$defs/BoundedText"}, "observation": {"$ref": "#/$defs/ProcessObservation"}}
+    },
+    "GitObserveData": {
+      "type": "object", "additionalProperties": false, "required": ["observation", "profile_version", "git_version", "output", "head"],
+      "properties": {"observation": {"enum": ["status", "diff_worktree", "diff_index", "head"]}, "profile_version": {"const": 1}, "git_version": {"type": "string", "minLength": 1, "maxLength": 128}, "output": {"$ref": "#/$defs/BoundedText"}, "head": {"type": ["string", "null"], "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"}}
+    },
+    "ToolResult": {
+      "type": "object", "additionalProperties": false,
+      "required": ["call_id", "tool_version", "outcome", "summary", "data", "artifact_refs", "error_code", "evidence", "truncated"],
+      "properties": {
+        "call_id": {"$ref": "common.schema.json#/$defs/Id"}, "tool_version": {"$ref": "common.schema.json#/$defs/Version"}, "outcome": {"enum": ["succeeded", "failed", "cancelled", "unknown"]}, "summary": {"type": "string", "maxLength": 4096},
+        "data": {"oneOf": [{"$ref": "#/$defs/ListFilesData"}, {"$ref": "#/$defs/ReadFileData"}, {"$ref": "#/$defs/SearchTextData"}, {"$ref": "#/$defs/ApplyPatchData"}, {"$ref": "#/$defs/ExecuteProcessData"}, {"$ref": "#/$defs/GitObserveData"}, {"type": "null"}]},
+        "artifact_refs": {"type": "array", "maxItems": 100, "items": {"$ref": "#/$defs/ArtifactRef"}}, "error_code": {"oneOf": [{"$ref": "common.schema.json#/$defs/ErrorCode"}, {"type": "null"}]}, "evidence": {"type": "array", "maxItems": 100, "items": {"$ref": "#/$defs/Evidence"}}, "truncated": {"type": "boolean"}
+      },
+      "allOf": [{"if": {"properties": {"outcome": {"const": "succeeded"}}}, "then": {"properties": {"error_code": {"type": "null"}, "data": {"type": "object"}}}, "else": {"properties": {"error_code": {"$ref": "common.schema.json#/$defs/ErrorCode"}}}}]
+    },
+    "ToolDefinition": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name", "version", "description", "arguments_schema", "result_schema", "data_schema", "capabilities", "execution_modes", "permission", "limits", "recovery_class", "verifier", "profile"],
+      "properties": {
+        "name": {"enum": ["list_files", "read_file", "search_text", "apply_patch", "execute_process", "git_observe"]}, "version": {"const": 1}, "description": {"type": "string", "minLength": 1, "maxLength": 1024},
+        "arguments_schema": {"type": "string", "pattern": "^tools\\.schema\\.json#/\\$defs/[A-Za-z]+Arguments$"}, "result_schema": {"const": "tools.schema.json#/$defs/ToolResult"}, "data_schema": {"type": "string", "pattern": "^tools\\.schema\\.json#/\\$defs/[A-Za-z]+Data$"},
+        "capabilities": {"type": "array", "minItems": 1, "maxItems": 4, "uniqueItems": true, "items": {"enum": ["filesystem_read", "filesystem_write", "process_execute", "git_observation"]}},
+        "execution_modes": {"type": "array", "minItems": 1, "maxItems": 2, "uniqueItems": true, "items": {"$ref": "common.schema.json#/$defs/ExecutionMode"}},
+        "permission": {"enum": ["policy_read", "approval_required", "verified_git_profile"]}, "recovery_class": {"enum": ["read_only", "verifiable_write", "non_replayable"]}, "verifier": {"type": ["string", "null"], "minLength": 1, "maxLength": 128}, "profile": {"enum": [null, "git_observation_v1"]},
+        "limits": {"type": "object", "additionalProperties": false, "required": ["max_argument_bytes", "max_result_bytes", "timeout_seconds", "cancellation"], "properties": {"max_argument_bytes": {"type": "integer", "minimum": 1, "maximum": 1048576}, "max_result_bytes": {"type": "integer", "minimum": 1, "maximum": 1048576}, "timeout_seconds": {"type": "integer", "minimum": 1, "maximum": 3600}, "cancellation": {"enum": ["cooperative", "process_tree"]}}}
+      }
+    },
+    "ToolRegistry": {"type": "object", "additionalProperties": false, "required": ["schema_version", "tools"], "properties": {"schema_version": {"const": 1}, "tools": {"type": "array", "minItems": 6, "maxItems": 6, "items": {"$ref": "#/$defs/ToolDefinition"}}}}
+  },
+  "$ref": "#/$defs/ToolRegistry"
+}

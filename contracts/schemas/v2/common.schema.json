@@ -1,0 +1,516 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.devflow.invalid/v2/common.schema.json",
+  "title": "DevFlow shared wire types v2",
+  "$defs": {
+    "Id": {
+      "$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Id"
+    },
+    "NonNegativeInteger": {
+      "$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/NonNegativeInteger"
+    },
+    "PositiveInteger": {
+      "$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/PositiveInteger"
+    },
+    "Counter": {
+      "$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Counter"
+    },
+    "Version": {
+      "$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Version"
+    },
+    "Timestamp": {
+      "$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Timestamp"
+    },
+    "Hash": {
+      "$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Hash"
+    },
+    "Summary": {
+      "$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Summary"
+    },
+    "Text": {
+      "$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Text"
+    },
+    "OpaqueReference": {
+      "$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/OpaqueReference"
+    },
+    "NullableId": {
+      "$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/NullableId"
+    },
+    "NullableTimestamp": {
+      "$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/NullableTimestamp"
+    },
+    "Cursor": {
+      "$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Cursor"
+    },
+    "RunStatus": {
+      "$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/RunStatus"
+    },
+    "PauseStatus": {
+      "$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/PauseStatus"
+    },
+    "ValidationStatus": {
+      "$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/ValidationStatus"
+    },
+    "MeasurementQuality": {
+      "$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/MeasurementQuality"
+    },
+    "ExecutionMode": {
+      "$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/ExecutionMode"
+    },
+    "ErrorCode": {
+      "$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/ErrorCode"
+    },
+    "Run": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "session_id",
+        "workspace_id",
+        "status",
+        "version",
+        "execution_mode",
+        "pause_status",
+        "pause_generation",
+        "received_input_seq",
+        "applied_input_seq",
+        "context_revision",
+        "blocking_approval_id",
+        "blocking_question_id",
+        "last_event_seq",
+        "validation_status",
+        "retry_of_run_id",
+        "created_at",
+        "finished_at",
+        "provider_id",
+        "model_id",
+        "api_profile"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "session_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "workspace_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "status": {
+          "$ref": "#/$defs/RunStatus"
+        },
+        "version": {
+          "$ref": "#/$defs/PositiveInteger"
+        },
+        "execution_mode": {
+          "$ref": "#/$defs/ExecutionMode"
+        },
+        "pause_status": {
+          "$ref": "#/$defs/PauseStatus"
+        },
+        "pause_generation": {
+          "$ref": "#/$defs/NonNegativeInteger"
+        },
+        "received_input_seq": {
+          "$ref": "#/$defs/NonNegativeInteger"
+        },
+        "applied_input_seq": {
+          "$ref": "#/$defs/NonNegativeInteger"
+        },
+        "context_revision": {
+          "$ref": "#/$defs/NonNegativeInteger"
+        },
+        "blocking_approval_id": {
+          "$ref": "#/$defs/NullableId"
+        },
+        "blocking_question_id": {
+          "$ref": "#/$defs/NullableId"
+        },
+        "last_event_seq": {
+          "$ref": "#/$defs/NonNegativeInteger"
+        },
+        "validation_status": {
+          "$ref": "#/$defs/ValidationStatus"
+        },
+        "retry_of_run_id": {
+          "$ref": "#/$defs/NullableId"
+        },
+        "result_message_id": {
+          "$ref": "#/$defs/NullableId"
+        },
+        "created_at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "started_at": {
+          "$ref": "#/$defs/NullableTimestamp"
+        },
+        "finished_at": {
+          "$ref": "#/$defs/NullableTimestamp"
+        },
+        "cancel_requested_at": {
+          "$ref": "#/$defs/NullableTimestamp"
+        },
+        "pause_requested_at": {
+          "$ref": "#/$defs/NullableTimestamp"
+        },
+        "paused_at": {
+          "$ref": "#/$defs/NullableTimestamp"
+        },
+        "error_code": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ErrorCode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error_summary": {
+          "$ref": "#/$defs/Summary"
+        },
+        "recovery_reason": {
+          "$ref": "#/$defs/Summary"
+        },
+        "provider_id": {
+          "$ref": "#/$defs/ProviderId"
+        },
+        "model_id": {
+          "$ref": "#/$defs/ModelId"
+        },
+        "api_profile": {
+          "$ref": "#/$defs/ApiProfile"
+        }
+      },
+      "allOf": [
+        {
+          "not": {
+            "properties": {
+              "blocking_approval_id": {
+                "type": "string"
+              },
+              "blocking_question_id": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "waiting_input"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "blocking_question_id": {
+                "$ref": "#/$defs/Id"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "waiting_approval"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "blocking_approval_id": {
+                "$ref": "#/$defs/Id"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "succeeded",
+                  "failed",
+                  "cancelled"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "finished_at": {
+                "$ref": "#/$defs/Timestamp"
+              },
+              "blocking_approval_id": {
+                "type": "null"
+              },
+              "blocking_question_id": {
+                "type": "null"
+              },
+              "result_message_id": {
+                "$ref": "#/$defs/Id"
+              }
+            },
+            "required": [
+              "result_message_id"
+            ]
+          },
+          "else": {
+            "properties": {
+              "finished_at": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "succeeded"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "result_message_id"
+            ],
+            "properties": {
+              "pause_status": {
+                "const": "active"
+              },
+              "result_message_id": {
+                "$ref": "#/$defs/Id"
+              }
+            }
+          }
+        },
+        {
+          "$ref": "#/$defs/ProviderProfilePair"
+        }
+      ],
+      "description": "Public Run projection. Provider, model and API profile are fixed at creation; credentials and provider continuation are never exposed. Immutability across updates is enforced transactionally."
+    },
+    "ModelId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "ApiProfile": {
+      "enum": [
+        "openai.responses.v1",
+        "deepseek.chat-completions.v1"
+      ]
+    },
+    "MessageUsageClass": {
+      "enum": [
+        "process",
+        "run_result",
+        "superseded"
+      ]
+    },
+    "NullableCounter": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/Counter"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "SupersededReason": {
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "MessageProvenance": {
+      "type": "object",
+      "required": [
+        "source_model_step_id",
+        "source_attempt_id",
+        "source_input_entry_id",
+        "based_input_seq",
+        "context_revision",
+        "usage_class",
+        "superseded_reason"
+      ],
+      "properties": {
+        "source_model_step_id": {
+          "$ref": "#/$defs/NullableId"
+        },
+        "source_attempt_id": {
+          "$ref": "#/$defs/NullableId"
+        },
+        "source_input_entry_id": {
+          "$ref": "#/$defs/NullableId"
+        },
+        "based_input_seq": {
+          "$ref": "#/$defs/NullableCounter"
+        },
+        "context_revision": {
+          "$ref": "#/$defs/NullableCounter"
+        },
+        "usage_class": {
+          "$ref": "#/$defs/MessageUsageClass"
+        },
+        "superseded_reason": {
+          "$ref": "#/$defs/SupersededReason"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "source_model_step_id": {
+                "type": "string"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "source_attempt_id": {
+                "$ref": "#/$defs/Id"
+              },
+              "source_input_entry_id": {
+                "type": "null"
+              },
+              "based_input_seq": {
+                "$ref": "#/$defs/Counter"
+              },
+              "context_revision": {
+                "$ref": "#/$defs/Counter"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "source_attempt_id": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "source_input_entry_id": {
+                "type": "string"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "source_model_step_id": {
+                "type": "null"
+              },
+              "source_attempt_id": {
+                "type": "null"
+              },
+              "based_input_seq": {
+                "$ref": "#/$defs/Counter"
+              },
+              "context_revision": {
+                "$ref": "#/$defs/Counter"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "usage_class": {
+                "const": "superseded"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "superseded_reason": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "superseded_reason": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "based_input_seq": {
+                "type": "null"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "context_revision": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "context_revision": {
+                "$ref": "#/$defs/Counter"
+              }
+            }
+          }
+        }
+      ],
+      "description": "Immutable source identity and context; nullable sources permit initial user messages and runtime-authored summaries. Usage is independent of text completeness."
+    },
+    "ProviderId": {
+      "enum": [
+        "openai",
+        "deepseek"
+      ]
+    },
+    "ProviderProfilePair": {
+      "type": "object",
+      "required": [
+        "provider_id",
+        "api_profile"
+      ],
+      "oneOf": [
+        {
+          "properties": {
+            "provider_id": {
+              "const": "openai"
+            },
+            "api_profile": {
+              "const": "openai.responses.v1"
+            }
+          }
+        },
+        {
+          "properties": {
+            "provider_id": {
+              "const": "deepseek"
+            },
+            "api_profile": {
+              "const": "deepseek.chat-completions.v1"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

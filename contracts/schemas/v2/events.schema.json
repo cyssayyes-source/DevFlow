@@ -1,0 +1,756 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.devflow.invalid/v2/events.schema.json",
+  "title": "DevFlow durable Run event envelope v2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "type",
+    "run_id",
+    "seq",
+    "run_version",
+    "occurred_at",
+    "payload"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 2
+    },
+    "type": {
+      "type": "string"
+    },
+    "run_id": {
+      "$ref": "common.schema.json#/$defs/Id"
+    },
+    "seq": {
+      "$ref": "common.schema.json#/$defs/PositiveInteger"
+    },
+    "run_version": {
+      "$ref": "common.schema.json#/$defs/Version"
+    },
+    "occurred_at": {
+      "$ref": "common.schema.json#/$defs/Timestamp"
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "type": {
+          "const": "run.created"
+        },
+        "payload": {
+          "$ref": "#/$defs/RunCreated"
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "run.status_changed"
+        },
+        "payload": {
+          "$ref": "#/$defs/RunStatusChanged"
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "message.delta"
+        },
+        "payload": {
+          "$ref": "#/$defs/MessageDelta"
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "message.finalized"
+        },
+        "payload": {
+          "$ref": "#/$defs/MessageFinalized"
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "tool.planned"
+        },
+        "payload": {
+          "$ref": "#/$defs/ToolPlanned"
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "tool.started"
+        },
+        "payload": {
+          "$ref": "#/$defs/ToolStarted"
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "tool.completed"
+        },
+        "payload": {
+          "$ref": "#/$defs/ToolCompleted"
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "approval.requested"
+        },
+        "payload": {
+          "$ref": "#/$defs/ApprovalRequested"
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "approval.decided"
+        },
+        "payload": {
+          "$ref": "#/$defs/ApprovalDecided"
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "approval.invalidated"
+        },
+        "payload": {
+          "$ref": "#/$defs/ApprovalInvalidated"
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "run.finished"
+        },
+        "payload": {
+          "$ref": "#/$defs/RunFinished"
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "file_change.updated"
+        },
+        "payload": {
+          "$ref": "#/$defs/FileChangeUpdated"
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "change_set.updated"
+        },
+        "payload": {
+          "$ref": "#/$defs/ChangeSetUpdated"
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "validation.recorded"
+        },
+        "payload": {
+          "$ref": "#/$defs/ValidationRecorded"
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "model.attempt_completed"
+        },
+        "payload": {
+          "$ref": "#/$defs/ModelAttemptCompleted"
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "budget.updated"
+        },
+        "payload": {
+          "$ref": "#/$defs/BudgetUpdated"
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "run.pause_requested"
+        },
+        "payload": {
+          "$ref": "#/$defs/PauseRequested"
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "run.paused"
+        },
+        "payload": {
+          "$ref": "#/$defs/Paused"
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "run.continued"
+        },
+        "payload": {
+          "$ref": "#/$defs/Continued"
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "input.received"
+        },
+        "payload": {
+          "$ref": "#/$defs/InputReceived"
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "input.applied"
+        },
+        "payload": {
+          "$ref": "#/$defs/InputApplied"
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "input.not_applied"
+        },
+        "payload": {
+          "$ref": "#/$defs/InputNotApplied"
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "question.requested"
+        },
+        "payload": {
+          "allOf": [
+            {
+              "$ref": "https://schemas.devflow.invalid/v1/question.schema.json#/$defs/QuestionRequest"
+            },
+            {
+              "properties": {
+                "status": {
+                  "const": "pending"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "question.answered"
+        },
+        "payload": {
+          "$ref": "#/$defs/QuestionAnswered"
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "question.withdrawn"
+        },
+        "payload": {
+          "$ref": "#/$defs/QuestionWithdrawn"
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "question.expired"
+        },
+        "payload": {
+          "$ref": "#/$defs/QuestionExpired"
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "message.usage_changed"
+        },
+        "payload": {
+          "$ref": "#/$defs/MessageUsageChanged"
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "Id": {
+      "$ref": "https://schemas.devflow.invalid/v1/events.schema.json#/$defs/Id"
+    },
+    "Version": {
+      "$ref": "https://schemas.devflow.invalid/v1/events.schema.json#/$defs/Version"
+    },
+    "Counter": {
+      "$ref": "https://schemas.devflow.invalid/v1/events.schema.json#/$defs/Counter"
+    },
+    "Sequence": {
+      "$ref": "https://schemas.devflow.invalid/v1/events.schema.json#/$defs/Sequence"
+    },
+    "Reason": {
+      "$ref": "https://schemas.devflow.invalid/v1/events.schema.json#/$defs/Reason"
+    },
+    "RunCreated": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "session_id",
+        "workspace_id",
+        "status",
+        "execution_mode",
+        "provider_id",
+        "model_id",
+        "api_profile"
+      ],
+      "properties": {
+        "session_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "workspace_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "status": {
+          "const": "queued"
+        },
+        "execution_mode": {
+          "$ref": "common.schema.json#/$defs/ExecutionMode"
+        },
+        "provider_id": {
+          "$ref": "common.schema.json#/$defs/Run/properties/provider_id"
+        },
+        "model_id": {
+          "$ref": "common.schema.json#/$defs/Run/properties/model_id"
+        },
+        "api_profile": {
+          "$ref": "common.schema.json#/$defs/Run/properties/api_profile"
+        }
+      },
+      "allOf": [
+        {
+          "$ref": "common.schema.json#/$defs/ProviderProfilePair"
+        }
+      ]
+    },
+    "RunStatusChanged": {
+      "$ref": "https://schemas.devflow.invalid/v1/events.schema.json#/$defs/RunStatusChanged"
+    },
+    "MessageDelta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "message_id",
+        "message_version",
+        "start_offset",
+        "end_offset",
+        "text",
+        "context_revision",
+        "based_input_seq",
+        "source_model_step_id",
+        "source_attempt_id",
+        "source_input_entry_id",
+        "usage_class",
+        "superseded_reason"
+      ],
+      "properties": {
+        "message_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "message_version": {
+          "$ref": "#/$defs/Version"
+        },
+        "start_offset": {
+          "$ref": "#/$defs/Counter"
+        },
+        "end_offset": {
+          "$ref": "#/$defs/Counter"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384
+        },
+        "context_revision": {
+          "$ref": "common.schema.json#/$defs/Counter"
+        },
+        "based_input_seq": {
+          "$ref": "common.schema.json#/$defs/Counter"
+        },
+        "source_model_step_id": {
+          "$ref": "common.schema.json#/$defs/MessageProvenance/properties/source_model_step_id"
+        },
+        "source_attempt_id": {
+          "$ref": "common.schema.json#/$defs/MessageProvenance/properties/source_attempt_id"
+        },
+        "source_input_entry_id": {
+          "$ref": "common.schema.json#/$defs/MessageProvenance/properties/source_input_entry_id"
+        },
+        "usage_class": {
+          "$ref": "common.schema.json#/$defs/MessageProvenance/properties/usage_class"
+        },
+        "superseded_reason": {
+          "$ref": "common.schema.json#/$defs/MessageProvenance/properties/superseded_reason"
+        }
+      },
+      "allOf": [
+        {
+          "$ref": "common.schema.json#/$defs/MessageProvenance"
+        },
+        {
+          "properties": {
+            "usage_class": {
+              "enum": [
+                "process",
+                "superseded"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "MessageFinalized": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "message_id",
+        "message_version",
+        "status",
+        "content_offset",
+        "context_revision",
+        "based_input_seq",
+        "source_model_step_id",
+        "source_attempt_id",
+        "source_input_entry_id",
+        "usage_class",
+        "superseded_reason"
+      ],
+      "properties": {
+        "message_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "message_version": {
+          "$ref": "#/$defs/Version"
+        },
+        "status": {
+          "enum": [
+            "final",
+            "partial"
+          ]
+        },
+        "content_offset": {
+          "$ref": "#/$defs/Counter"
+        },
+        "content": {
+          "type": "string",
+          "maxLength": 16384
+        },
+        "content_ref": {
+          "$ref": "#/$defs/Id"
+        },
+        "content_hash": {
+          "$ref": "common.schema.json#/$defs/Hash"
+        },
+        "partial_reason": {
+          "$ref": "#/$defs/Reason"
+        },
+        "context_revision": {
+          "$ref": "common.schema.json#/$defs/Counter"
+        },
+        "based_input_seq": {
+          "$ref": "common.schema.json#/$defs/Counter"
+        },
+        "source_model_step_id": {
+          "$ref": "common.schema.json#/$defs/MessageProvenance/properties/source_model_step_id"
+        },
+        "source_attempt_id": {
+          "$ref": "common.schema.json#/$defs/MessageProvenance/properties/source_attempt_id"
+        },
+        "source_input_entry_id": {
+          "$ref": "common.schema.json#/$defs/MessageProvenance/properties/source_input_entry_id"
+        },
+        "usage_class": {
+          "$ref": "common.schema.json#/$defs/MessageProvenance/properties/usage_class"
+        },
+        "superseded_reason": {
+          "$ref": "common.schema.json#/$defs/MessageProvenance/properties/superseded_reason"
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "content"
+          ],
+          "not": {
+            "required": [
+              "content_ref"
+            ]
+          }
+        },
+        {
+          "required": [
+            "content_ref",
+            "content_hash"
+          ],
+          "not": {
+            "required": [
+              "content"
+            ]
+          }
+        }
+      ],
+      "if": {
+        "properties": {
+          "status": {
+            "const": "partial"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "partial_reason"
+        ]
+      },
+      "allOf": [
+        {
+          "$ref": "common.schema.json#/$defs/MessageProvenance"
+        },
+        {
+          "if": {
+            "properties": {
+              "usage_class": {
+                "const": "run_result"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "status": {
+                "const": "final"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "ToolPlanned": {
+      "$ref": "https://schemas.devflow.invalid/v1/events.schema.json#/$defs/ToolPlanned"
+    },
+    "ToolStarted": {
+      "$ref": "https://schemas.devflow.invalid/v1/events.schema.json#/$defs/ToolStarted"
+    },
+    "ToolCompleted": {
+      "$ref": "https://schemas.devflow.invalid/v1/events.schema.json#/$defs/ToolCompleted"
+    },
+    "ApprovalRequested": {
+      "$ref": "https://schemas.devflow.invalid/v1/events.schema.json#/$defs/ApprovalRequested"
+    },
+    "ApprovalDecided": {
+      "$ref": "https://schemas.devflow.invalid/v1/events.schema.json#/$defs/ApprovalDecided"
+    },
+    "ApprovalInvalidated": {
+      "$ref": "https://schemas.devflow.invalid/v1/events.schema.json#/$defs/ApprovalInvalidated"
+    },
+    "RunFinished": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "validation_status",
+        "finished_at",
+        "result_message_id"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "succeeded",
+            "failed",
+            "cancelled"
+          ]
+        },
+        "validation_status": {
+          "$ref": "common.schema.json#/$defs/ValidationStatus"
+        },
+        "finished_at": {
+          "$ref": "common.schema.json#/$defs/Timestamp"
+        },
+        "result_message_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "error_code": {
+          "$ref": "common.schema.json#/$defs/ErrorCode"
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "succeeded"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "result_message_id"
+        ]
+      },
+      "description": "All terminal Runs publish a complete formal result; failures/cancellations include a runtime-authored summary with known limitations."
+    },
+    "FileChangeUpdated": {
+      "$ref": "https://schemas.devflow.invalid/v1/events.schema.json#/$defs/FileChangeUpdated"
+    },
+    "ChangeSetUpdated": {
+      "$ref": "https://schemas.devflow.invalid/v1/events.schema.json#/$defs/ChangeSetUpdated"
+    },
+    "ValidationRecorded": {
+      "$ref": "https://schemas.devflow.invalid/v1/events.schema.json#/$defs/ValidationRecorded"
+    },
+    "ModelAttemptCompleted": {
+      "$ref": "https://schemas.devflow.invalid/v1/events.schema.json#/$defs/ModelAttemptCompleted"
+    },
+    "BudgetUpdated": {
+      "$ref": "https://schemas.devflow.invalid/v1/events.schema.json#/$defs/BudgetUpdated"
+    },
+    "PauseRequested": {
+      "$ref": "https://schemas.devflow.invalid/v1/events.schema.json#/$defs/PauseRequested"
+    },
+    "Paused": {
+      "$ref": "https://schemas.devflow.invalid/v1/events.schema.json#/$defs/Paused"
+    },
+    "Continued": {
+      "$ref": "https://schemas.devflow.invalid/v1/events.schema.json#/$defs/Continued"
+    },
+    "InputReceived": {
+      "$ref": "https://schemas.devflow.invalid/v1/events.schema.json#/$defs/InputReceived"
+    },
+    "InputApplied": {
+      "$ref": "https://schemas.devflow.invalid/v1/events.schema.json#/$defs/InputApplied"
+    },
+    "InputNotApplied": {
+      "$ref": "https://schemas.devflow.invalid/v1/events.schema.json#/$defs/InputNotApplied"
+    },
+    "QuestionAnswered": {
+      "$ref": "https://schemas.devflow.invalid/v1/events.schema.json#/$defs/QuestionAnswered"
+    },
+    "QuestionWithdrawn": {
+      "$ref": "https://schemas.devflow.invalid/v1/events.schema.json#/$defs/QuestionWithdrawn"
+    },
+    "QuestionExpired": {
+      "$ref": "https://schemas.devflow.invalid/v1/events.schema.json#/$defs/QuestionExpired"
+    },
+    "MessageUsageChanged": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "message_id",
+        "message_version",
+        "status",
+        "source_model_step_id",
+        "source_attempt_id",
+        "source_input_entry_id",
+        "based_input_seq",
+        "context_revision",
+        "usage_class",
+        "superseded_reason"
+      ],
+      "properties": {
+        "message_id": {
+          "$ref": "common.schema.json#/$defs/Id"
+        },
+        "message_version": {
+          "$ref": "common.schema.json#/$defs/Version"
+        },
+        "status": {
+          "enum": [
+            "draft",
+            "final",
+            "partial"
+          ]
+        },
+        "source_model_step_id": {
+          "$ref": "common.schema.json#/$defs/MessageProvenance/properties/source_model_step_id"
+        },
+        "source_attempt_id": {
+          "$ref": "common.schema.json#/$defs/MessageProvenance/properties/source_attempt_id"
+        },
+        "source_input_entry_id": {
+          "$ref": "common.schema.json#/$defs/MessageProvenance/properties/source_input_entry_id"
+        },
+        "based_input_seq": {
+          "$ref": "common.schema.json#/$defs/Counter"
+        },
+        "context_revision": {
+          "$ref": "common.schema.json#/$defs/Counter"
+        },
+        "usage_class": {
+          "$ref": "common.schema.json#/$defs/MessageProvenance/properties/usage_class"
+        },
+        "superseded_reason": {
+          "$ref": "common.schema.json#/$defs/MessageProvenance/properties/superseded_reason"
+        }
+      },
+      "description": "Update usage metadata without replacing historical visible text or immutable source identity. Consumers verify the existing source and monotonically increasing message version.",
+      "allOf": [
+        {
+          "$ref": "common.schema.json#/$defs/MessageProvenance"
+        },
+        {
+          "properties": {
+            "usage_class": {
+              "const": "superseded"
+            }
+          }
+        },
+        {
+          "properties": {
+            "source_input_entry_id": {
+              "type": "null"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

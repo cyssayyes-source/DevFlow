@@ -1,0 +1,220 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.devflow.invalid/v1/modules.schema.json",
+  "title": "DevFlow module boundary contracts v1",
+  "$defs": {
+    "RunContext": {
+      "type": "object", "additionalProperties": false, "required": ["run_id", "workspace_id", "execution_epoch", "context_revision", "based_input_seq"],
+      "properties": {"run_id": {"$ref": "common.schema.json#/$defs/Id"}, "workspace_id": {"$ref": "common.schema.json#/$defs/Id"}, "execution_epoch": {"$ref": "common.schema.json#/$defs/Version"}, "context_revision": {"$ref": "common.schema.json#/$defs/Counter"}, "based_input_seq": {"$ref": "common.schema.json#/$defs/Counter"}}
+    },
+    "ModuleError": {
+      "type": "object", "additionalProperties": false, "required": ["status", "error_code", "summary", "retryable", "evidence_ref"],
+      "properties": {"status": {"const": "error"}, "error_code": {"$ref": "common.schema.json#/$defs/ErrorCode"}, "summary": {"$ref": "common.schema.json#/$defs/Summary"}, "retryable": {"type": "boolean"}, "evidence_ref": {"oneOf": [{"$ref": "tools.schema.json#/$defs/ArtifactRef"}, {"type": "null"}]}}
+    },
+    "ToolInvocation": {
+      "type": "object", "additionalProperties": false, "required": ["name", "version", "arguments"],
+      "properties": {"name": {"enum": ["list_files", "read_file", "search_text", "apply_patch", "execute_process", "git_observe"]}, "version": {"const": 1}, "arguments": {"type": "object"}},
+      "allOf": [
+        {"if": {"properties": {"name": {"const": "list_files"}}}, "then": {"properties": {"arguments": {"$ref": "tools.schema.json#/$defs/ListFilesArguments"}}}},
+        {"if": {"properties": {"name": {"const": "read_file"}}}, "then": {"properties": {"arguments": {"$ref": "tools.schema.json#/$defs/ReadFileArguments"}}}},
+        {"if": {"properties": {"name": {"const": "search_text"}}}, "then": {"properties": {"arguments": {"$ref": "tools.schema.json#/$defs/SearchTextArguments"}}}},
+        {"if": {"properties": {"name": {"const": "apply_patch"}}}, "then": {"properties": {"arguments": {"$ref": "tools.schema.json#/$defs/ApplyPatchArguments"}}}},
+        {"if": {"properties": {"name": {"const": "execute_process"}}}, "then": {"properties": {"arguments": {"$ref": "tools.schema.json#/$defs/ExecuteProcessArguments"}}}},
+        {"if": {"properties": {"name": {"const": "git_observe"}}}, "then": {"properties": {"arguments": {"$ref": "tools.schema.json#/$defs/GitObserveArguments"}}}}
+      ]
+    },
+    "ToolPlan": {
+      "type": "object", "additionalProperties": false, "required": ["context", "call_id", "invocation", "arguments_hash", "execution_policy_digest", "cwd", "preconditions_ref"],
+      "properties": {"context": {"$ref": "#/$defs/RunContext"}, "call_id": {"$ref": "common.schema.json#/$defs/Id"}, "invocation": {"$ref": "#/$defs/ToolInvocation"}, "arguments_hash": {"$ref": "common.schema.json#/$defs/Hash"}, "execution_policy_digest": {"$ref": "common.schema.json#/$defs/Hash"}, "cwd": {"$ref": "tools.schema.json#/$defs/RelativePath"}, "preconditions_ref": {"$ref": "tools.schema.json#/$defs/ArtifactRef"}}
+    },
+    "BeginToolRequest": {
+      "type": "object", "additionalProperties": false, "required": ["context", "call_id", "expected_run_version", "arguments_hash", "execution_policy_digest"],
+      "properties": {"context": {"$ref": "#/$defs/RunContext"}, "call_id": {"$ref": "common.schema.json#/$defs/Id"}, "expected_run_version": {"$ref": "common.schema.json#/$defs/Version"}, "arguments_hash": {"$ref": "common.schema.json#/$defs/Hash"}, "execution_policy_digest": {"$ref": "common.schema.json#/$defs/Hash"}}
+    },
+    "StartReservation": {
+      "type": "object", "additionalProperties": false, "required": ["status", "context", "call_id", "reservation_id", "run_version", "execution_policy_digest"],
+      "properties": {"status": {"const": "reserved"}, "context": {"$ref": "#/$defs/RunContext"}, "call_id": {"$ref": "common.schema.json#/$defs/Id"}, "reservation_id": {"$ref": "common.schema.json#/$defs/Id"}, "run_version": {"$ref": "common.schema.json#/$defs/Version"}, "execution_policy_digest": {"$ref": "common.schema.json#/$defs/Hash"}}
+    },
+    "BeginToolResponse": {"oneOf": [{"$ref": "#/$defs/StartReservation"}, {"$ref": "#/$defs/ModuleError"}]},
+    "ToolExecuteRequest": {
+      "type": "object", "additionalProperties": false, "required": ["plan", "reservation"],
+      "properties": {"plan": {"$ref": "#/$defs/ToolPlan"}, "reservation": {"$ref": "#/$defs/StartReservation"}}
+    },
+    "ToolExecuteResponse": {"oneOf": [{"$ref": "tools.schema.json#/$defs/ToolResult"}, {"$ref": "#/$defs/ModuleError"}]},
+    "GraphPosition": {
+      "type": "object", "additionalProperties": false, "required": ["graph_thread_id", "graph_version", "state_schema_version", "checkpoint_ref"],
+      "properties": {"graph_thread_id": {"type": "string", "minLength": 1, "maxLength": 256, "pattern": "^devflow:run:[A-Za-z0-9][A-Za-z0-9_-]*$"}, "graph_version": {"$ref": "common.schema.json#/$defs/Id"}, "state_schema_version": {"$ref": "common.schema.json#/$defs/Version"}, "checkpoint_ref": {"oneOf": [{"$ref": "common.schema.json#/$defs/OpaqueReference"}, {"type": "null"}]}}
+    },
+    "GraphAdvanceRequest": {
+      "type": "object", "additionalProperties": false, "required": ["context", "position", "continuation_id", "mode", "pause_generation"],
+      "properties": {"context": {"$ref": "#/$defs/RunContext"}, "position": {"$ref": "#/$defs/GraphPosition"}, "continuation_id": {"$ref": "common.schema.json#/$defs/Id"}, "mode": {"enum": ["initial", "boundary", "completion_continuation"]}, "pause_generation": {"$ref": "common.schema.json#/$defs/Counter"}},
+      "allOf": [{"if": {"properties": {"mode": {"const": "initial"}}}, "then": {"properties": {"position": {"properties": {"checkpoint_ref": {"type": "null"}}}}}, "else": {"properties": {"position": {"properties": {"checkpoint_ref": {"$ref": "common.schema.json#/$defs/OpaqueReference"}}}}}}]
+    },
+    "ResumeIntent": {
+      "type": "object", "additionalProperties": false, "required": ["intent_id", "wait_kind", "approval_id", "question_id", "wait_revision", "kind", "expected_interrupt_ref", "expected_checkpoint_ref", "payload_ref"],
+      "properties": {"intent_id": {"$ref": "common.schema.json#/$defs/Id"}, "wait_kind": {"enum": ["approval", "question"]}, "approval_id": {"$ref": "common.schema.json#/$defs/NullableId"}, "question_id": {"$ref": "common.schema.json#/$defs/NullableId"}, "wait_revision": {"$ref": "common.schema.json#/$defs/Version"}, "kind": {"enum": ["decision", "answer", "refresh", "withdraw"]}, "expected_interrupt_ref": {"$ref": "common.schema.json#/$defs/OpaqueReference"}, "expected_checkpoint_ref": {"$ref": "common.schema.json#/$defs/OpaqueReference"}, "payload_ref": {"$ref": "common.schema.json#/$defs/Id"}},
+      "allOf": [{"if": {"properties": {"wait_kind": {"const": "question"}}}, "then": {"properties": {"kind": {"enum": ["answer", "withdraw"]}, "question_id": {"type": "string"}, "approval_id": {"type": "null"}}}, "else": {"properties": {"kind": {"enum": ["decision", "refresh", "withdraw"]}, "approval_id": {"type": "string"}, "question_id": {"type": "null"}}}}]
+    },
+    "GraphResumeRequest": {
+      "type": "object", "additionalProperties": false, "required": ["context", "position", "intent", "dispatch_epoch"],
+      "properties": {"context": {"$ref": "#/$defs/RunContext"}, "position": {"$ref": "#/$defs/GraphPosition"}, "intent": {"$ref": "#/$defs/ResumeIntent"}, "dispatch_epoch": {"$ref": "common.schema.json#/$defs/Version"}}
+    },
+    "GraphBoundary": {
+      "type": "object", "additionalProperties": false, "required": ["status", "context", "position", "boundary_ref", "pause_generation", "wait", "completion_ref"],
+      "properties": {"status": {"enum": ["boundary", "waiting", "completion_candidate"]}, "context": {"$ref": "#/$defs/RunContext"}, "position": {"$ref": "#/$defs/GraphPosition"}, "boundary_ref": {"$ref": "common.schema.json#/$defs/OpaqueReference"}, "pause_generation": {"$ref": "common.schema.json#/$defs/Counter"}, "wait": {"oneOf": [{"type": "object", "additionalProperties": false, "required": ["kind", "id", "revision", "interrupt_ref"], "properties": {"kind": {"enum": ["approval", "question"]}, "id": {"$ref": "common.schema.json#/$defs/Id"}, "revision": {"$ref": "common.schema.json#/$defs/Version"}, "interrupt_ref": {"$ref": "common.schema.json#/$defs/OpaqueReference"}}}, {"type": "null"}]}, "completion_ref": {"oneOf": [{"$ref": "tools.schema.json#/$defs/ArtifactRef"}, {"type": "null"}]}},
+      "allOf": [
+        {"if": {"properties": {"status": {"const": "waiting"}}}, "then": {"properties": {"wait": {"type": "object"}}}, "else": {"properties": {"wait": {"type": "null"}}}},
+        {"if": {"properties": {"status": {"const": "completion_candidate"}}}, "then": {"properties": {"completion_ref": {"type": "object"}}}, "else": {"properties": {"completion_ref": {"type": "null"}}}},
+        {"properties": {"position": {"properties": {"checkpoint_ref": {"$ref": "common.schema.json#/$defs/OpaqueReference"}}}}}
+      ]
+    },
+    "GraphResponse": {"oneOf": [{"$ref": "#/$defs/GraphBoundary"}, {"$ref": "#/$defs/ModuleError"}]},
+    "ApplyInputsRequest": {
+      "type": "object", "additionalProperties": false, "required": ["context", "position", "batch_id", "from_seq", "to_seq", "previous_context_revision", "context_revision", "input_ids_hash", "inputs_ref"],
+      "properties": {"context": {"$ref": "#/$defs/RunContext"}, "position": {"$ref": "#/$defs/GraphPosition"}, "batch_id": {"$ref": "common.schema.json#/$defs/Id"}, "from_seq": {"$ref": "common.schema.json#/$defs/Version"}, "to_seq": {"$ref": "common.schema.json#/$defs/Version"}, "previous_context_revision": {"$ref": "common.schema.json#/$defs/Counter"}, "context_revision": {"$ref": "common.schema.json#/$defs/Version"}, "input_ids_hash": {"$ref": "common.schema.json#/$defs/Hash"}, "inputs_ref": {"$ref": "tools.schema.json#/$defs/ArtifactRef"}}
+    },
+    "AppliedInputs": {
+      "type": "object", "additionalProperties": false, "required": ["status", "context", "batch_id", "from_seq", "to_seq", "input_ids_hash", "checkpoint_ref"],
+      "properties": {"status": {"const": "checkpoint_saved"}, "context": {"$ref": "#/$defs/RunContext"}, "batch_id": {"$ref": "common.schema.json#/$defs/Id"}, "from_seq": {"$ref": "common.schema.json#/$defs/Version"}, "to_seq": {"$ref": "common.schema.json#/$defs/Version"}, "input_ids_hash": {"$ref": "common.schema.json#/$defs/Hash"}, "checkpoint_ref": {"$ref": "common.schema.json#/$defs/OpaqueReference"}}
+    },
+    "ApplyInputsResponse": {"oneOf": [{"$ref": "#/$defs/AppliedInputs"}, {"$ref": "#/$defs/ModuleError"}]},
+    "ModelStepRequest": {
+      "type": "object", "additionalProperties": false, "required": ["context", "model_step_id", "input_ref", "input_hash", "provider_id", "model_id", "config_version", "max_output_tokens", "timeout_seconds", "tools"],
+      "properties": {"context": {"$ref": "#/$defs/RunContext"}, "model_step_id": {"$ref": "common.schema.json#/$defs/Id"}, "input_ref": {"$ref": "tools.schema.json#/$defs/ArtifactRef"}, "input_hash": {"$ref": "common.schema.json#/$defs/Hash"}, "provider_id": {"$ref": "common.schema.json#/$defs/Id"}, "model_id": {"type": "string", "minLength": 1, "maxLength": 256}, "config_version": {"$ref": "common.schema.json#/$defs/Version"}, "max_output_tokens": {"type": "integer", "minimum": 1, "maximum": 1048576}, "timeout_seconds": {"type": "integer", "minimum": 1, "maximum": 3600}, "tools": {"type": "array", "maxItems": 6, "uniqueItems": true, "items": {"type": "object", "additionalProperties": false, "required": ["name", "version"], "properties": {"name": {"enum": ["list_files", "read_file", "search_text", "apply_patch", "execute_process", "git_observe"]}, "version": {"const": 1}}}}}
+    },
+    "ModelAttemptRequest": {
+      "type": "object", "additionalProperties": false, "required": ["step", "attempt_id", "attempt_number", "request_id", "budget_reservation_id", "credential_ref"],
+      "properties": {"step": {"$ref": "#/$defs/ModelStepRequest"}, "attempt_id": {"$ref": "common.schema.json#/$defs/Id"}, "attempt_number": {"type": "integer", "minimum": 1, "maximum": 100}, "request_id": {"$ref": "common.schema.json#/$defs/Id"}, "budget_reservation_id": {"$ref": "common.schema.json#/$defs/Id"}, "credential_ref": {"$ref": "common.schema.json#/$defs/OpaqueReference"}}
+    },
+    "ModelUsage": {
+      "type": "object", "additionalProperties": false, "required": ["input_tokens", "output_tokens", "cached_input_tokens", "measurement_quality"],
+      "properties": {"input_tokens": {"oneOf": [{"$ref": "common.schema.json#/$defs/Counter"}, {"type": "null"}]}, "output_tokens": {"oneOf": [{"$ref": "common.schema.json#/$defs/Counter"}, {"type": "null"}]}, "cached_input_tokens": {"oneOf": [{"$ref": "common.schema.json#/$defs/Counter"}, {"type": "null"}]}, "measurement_quality": {"$ref": "common.schema.json#/$defs/MeasurementQuality"}},
+      "allOf": [{"if": {"properties": {"measurement_quality": {"const": "measured"}}}, "then": {"properties": {"input_tokens": {"type": "integer"}, "output_tokens": {"type": "integer"}, "cached_input_tokens": {"type": "integer"}}}}]
+    },
+    "ModelAttemptResult": {
+      "type": "object", "additionalProperties": false, "required": ["status", "context", "model_step_id", "attempt_id", "finish_reason", "response_ref", "usage", "error_code"],
+      "properties": {"status": {"enum": ["completed", "failed", "cancelled", "unknown"]}, "context": {"$ref": "#/$defs/RunContext"}, "model_step_id": {"$ref": "common.schema.json#/$defs/Id"}, "attempt_id": {"$ref": "common.schema.json#/$defs/Id"}, "finish_reason": {"enum": ["stop", "tool_calls", "length", "content_filter", "error", "cancelled", "unknown"]}, "response_ref": {"oneOf": [{"$ref": "tools.schema.json#/$defs/ArtifactRef"}, {"type": "null"}]}, "usage": {"$ref": "#/$defs/ModelUsage"}, "error_code": {"oneOf": [{"$ref": "common.schema.json#/$defs/ErrorCode"}, {"type": "null"}]}},
+      "allOf": [{"if": {"properties": {"status": {"const": "completed"}}}, "then": {"properties": {"response_ref": {"type": "object"}, "error_code": {"type": "null"}, "finish_reason": {"enum": ["stop", "tool_calls"]}}}, "else": {"properties": {"error_code": {"$ref": "common.schema.json#/$defs/ErrorCode"}}}}]
+    },
+    "ModelResponse": {"oneOf": [{"$ref": "#/$defs/ModelAttemptResult"}, {"$ref": "#/$defs/ModuleError"}]},
+    "CapabilitiesRequest": {
+      "type": "object", "additionalProperties": false, "required": ["backend_id", "execution_mode"],
+      "properties": {"backend_id": {"$ref": "common.schema.json#/$defs/Id"}, "execution_mode": {"$ref": "common.schema.json#/$defs/ExecutionMode"}}
+    },
+    "Capabilities": {
+      "type": "object", "additionalProperties": false, "required": ["status", "backend_id", "execution_mode", "supported", "unsupported", "environment_digest", "checked_at"],
+      "properties": {"status": {"const": "verified"}, "backend_id": {"$ref": "common.schema.json#/$defs/Id"}, "execution_mode": {"$ref": "common.schema.json#/$defs/ExecutionMode"}, "supported": {"type": "array", "maxItems": 10, "uniqueItems": true, "items": {"$ref": "#/$defs/Capability"}}, "unsupported": {"type": "array", "maxItems": 10, "uniqueItems": true, "items": {"$ref": "#/$defs/Capability"}}, "environment_digest": {"$ref": "common.schema.json#/$defs/Hash"}, "checked_at": {"$ref": "common.schema.json#/$defs/Timestamp"}}
+    },
+    "Capability": {"enum": ["filesystem_read", "filesystem_write", "process_execute", "process_tree_stop", "git_observation", "filesystem_isolation", "network_isolation", "resource_limits", "credential_isolation", "artifact_collection"]},
+    "CapabilitiesResponse": {"oneOf": [{"$ref": "#/$defs/Capabilities"}, {"$ref": "#/$defs/ModuleError"}]},
+    "PrepareExecutionRequest": {
+      "type": "object", "additionalProperties": false, "required": ["context", "backend_id", "execution_mode", "execution_policy_digest", "required_capabilities", "workspace_manifest_ref"],
+      "properties": {"context": {"$ref": "#/$defs/RunContext"}, "backend_id": {"$ref": "common.schema.json#/$defs/Id"}, "execution_mode": {"$ref": "common.schema.json#/$defs/ExecutionMode"}, "execution_policy_digest": {"$ref": "common.schema.json#/$defs/Hash"}, "required_capabilities": {"type": "array", "minItems": 1, "maxItems": 10, "uniqueItems": true, "items": {"$ref": "#/$defs/Capability"}}, "workspace_manifest_ref": {"$ref": "tools.schema.json#/$defs/ArtifactRef"}}
+    },
+    "ExecutionWorkspace": {
+      "type": "object", "additionalProperties": false, "required": ["status", "context", "backend_id", "execution_mode", "execution_workspace_ref", "environment_digest", "execution_policy_digest"],
+      "properties": {"status": {"const": "prepared"}, "context": {"$ref": "#/$defs/RunContext"}, "backend_id": {"$ref": "common.schema.json#/$defs/Id"}, "execution_mode": {"$ref": "common.schema.json#/$defs/ExecutionMode"}, "execution_workspace_ref": {"$ref": "common.schema.json#/$defs/OpaqueReference"}, "environment_digest": {"$ref": "common.schema.json#/$defs/Hash"}, "execution_policy_digest": {"$ref": "common.schema.json#/$defs/Hash"}}
+    },
+    "PrepareExecutionResponse": {"oneOf": [{"$ref": "#/$defs/ExecutionWorkspace"}, {"$ref": "#/$defs/ModuleError"}]},
+    "ExecutionSpec": {
+      "type": "object", "additionalProperties": false, "required": ["context", "call_id", "reservation_id", "execution_workspace_ref", "execution_policy_digest", "environment_profile_ref", "command", "cwd", "timeout_seconds", "max_output_bytes"],
+      "properties": {"context": {"$ref": "#/$defs/RunContext"}, "call_id": {"$ref": "common.schema.json#/$defs/Id"}, "reservation_id": {"$ref": "common.schema.json#/$defs/Id"}, "execution_workspace_ref": {"$ref": "common.schema.json#/$defs/OpaqueReference"}, "execution_policy_digest": {"$ref": "common.schema.json#/$defs/Hash"}, "environment_profile_ref": {"$ref": "common.schema.json#/$defs/OpaqueReference"}, "command": {"$ref": "tools.schema.json#/$defs/ProcessCommand"}, "cwd": {"$ref": "tools.schema.json#/$defs/RelativePath"}, "timeout_seconds": {"type": "integer", "minimum": 1, "maximum": 3600}, "max_output_bytes": {"type": "integer", "minimum": 1, "maximum": 1048576}}
+    },
+    "ProcessRequest": {
+      "type": "object", "additionalProperties": false, "required": ["context", "call_id", "identity"],
+      "properties": {"context": {"$ref": "#/$defs/RunContext"}, "call_id": {"$ref": "common.schema.json#/$defs/Id"}, "identity": {"$ref": "tools.schema.json#/$defs/ProcessIdentity"}}
+    },
+    "ProcessResponse": {"oneOf": [{"$ref": "tools.schema.json#/$defs/ProcessObservation"}, {"$ref": "#/$defs/ModuleError"}]},
+    "WorkspaceLifecycleRequest": {
+      "type": "object", "additionalProperties": false, "required": ["context", "execution_workspace_ref", "stopped_evidence_ref"],
+      "properties": {"context": {"$ref": "#/$defs/RunContext"}, "execution_workspace_ref": {"$ref": "common.schema.json#/$defs/OpaqueReference"}, "stopped_evidence_ref": {"$ref": "tools.schema.json#/$defs/ArtifactRef"}}
+    },
+    "CollectedArtifacts": {
+      "type": "object", "additionalProperties": false, "required": ["status", "context", "artifacts", "manifest_ref"],
+      "properties": {"status": {"const": "collected"}, "context": {"$ref": "#/$defs/RunContext"}, "artifacts": {"type": "array", "maxItems": 100, "items": {"$ref": "tools.schema.json#/$defs/ArtifactRef"}}, "manifest_ref": {"$ref": "tools.schema.json#/$defs/ArtifactRef"}}
+    },
+    "CollectResponse": {"oneOf": [{"$ref": "#/$defs/CollectedArtifacts"}, {"$ref": "#/$defs/ModuleError"}]},
+    "DisposedWorkspace": {
+      "type": "object", "additionalProperties": false, "required": ["status", "execution_workspace_ref", "evidence_ref"],
+      "properties": {"status": {"const": "disposed"}, "execution_workspace_ref": {"$ref": "common.schema.json#/$defs/OpaqueReference"}, "evidence_ref": {"$ref": "tools.schema.json#/$defs/ArtifactRef"}}
+    },
+    "DisposeResponse": {"oneOf": [{"$ref": "#/$defs/DisposedWorkspace"}, {"$ref": "#/$defs/ModuleError"}]},
+    "InspectFileRequest": {
+      "type": "object", "additionalProperties": false, "required": ["context", "execution_workspace_ref", "root_identity", "path"],
+      "properties": {"context": {"$ref": "#/$defs/RunContext"}, "execution_workspace_ref": {"$ref": "common.schema.json#/$defs/OpaqueReference"}, "root_identity": {"$ref": "common.schema.json#/$defs/OpaqueReference"}, "path": {"$ref": "tools.schema.json#/$defs/FilePath"}}
+    },
+    "FileObservation": {
+      "type": "object", "additionalProperties": false, "required": ["status", "path", "root_identity", "parent_identity", "target_identity", "observed", "evidence_ref"],
+      "properties": {"status": {"const": "observed"}, "path": {"$ref": "tools.schema.json#/$defs/FilePath"}, "root_identity": {"$ref": "common.schema.json#/$defs/OpaqueReference"}, "parent_identity": {"$ref": "common.schema.json#/$defs/OpaqueReference"}, "target_identity": {"oneOf": [{"$ref": "common.schema.json#/$defs/OpaqueReference"}, {"type": "null"}]}, "observed": {"$ref": "tools.schema.json#/$defs/FilePrecondition"}, "evidence_ref": {"$ref": "tools.schema.json#/$defs/ArtifactRef"}},
+      "allOf": [{"if": {"properties": {"observed": {"properties": {"exists": {"const": true}}}}}, "then": {"properties": {"target_identity": {"type": "string"}}}, "else": {"properties": {"target_identity": {"type": "null"}}}}]
+    },
+    "InspectFileResponse": {"oneOf": [{"$ref": "#/$defs/FileObservation"}, {"$ref": "#/$defs/ModuleError"}]},
+    "WriteFileRequest": {
+      "type": "object", "additionalProperties": false, "required": ["context", "call_id", "reservation_id", "file_change_id", "expected", "operation", "after_image_ref", "expected_after_hash"],
+      "properties": {"context": {"$ref": "#/$defs/RunContext"}, "call_id": {"$ref": "common.schema.json#/$defs/Id"}, "reservation_id": {"$ref": "common.schema.json#/$defs/Id"}, "file_change_id": {"$ref": "common.schema.json#/$defs/Id"}, "expected": {"$ref": "#/$defs/FileObservation"}, "operation": {"enum": ["create", "modify", "delete"]}, "after_image_ref": {"oneOf": [{"$ref": "tools.schema.json#/$defs/ArtifactRef"}, {"type": "null"}]}, "expected_after_hash": {"oneOf": [{"$ref": "common.schema.json#/$defs/Hash"}, {"type": "null"}]}},
+      "allOf": [
+        {"if": {"properties": {"operation": {"const": "delete"}}}, "then": {"properties": {"after_image_ref": {"type": "null"}, "expected_after_hash": {"type": "null"}}}, "else": {"properties": {"after_image_ref": {"type": "object", "properties": {"classification": {"const": "restricted_raw"}}}, "expected_after_hash": {"type": "string"}}}},
+        {"if": {"properties": {"operation": {"const": "create"}}}, "then": {"properties": {"expected": {"properties": {"observed": {"properties": {"exists": {"const": false}}}}}}}, "else": {"properties": {"expected": {"properties": {"observed": {"properties": {"exists": {"const": true}}}}}}}}
+      ]
+    },
+    "FileWriteResult": {
+      "type": "object", "additionalProperties": false, "required": ["status", "file_change_id", "observation", "error_code", "evidence_ref"],
+      "properties": {"status": {"enum": ["applied", "not_applied", "unknown"]}, "file_change_id": {"$ref": "common.schema.json#/$defs/Id"}, "observation": {"oneOf": [{"$ref": "#/$defs/FileObservation"}, {"type": "null"}]}, "error_code": {"oneOf": [{"$ref": "common.schema.json#/$defs/ErrorCode"}, {"type": "null"}]}, "evidence_ref": {"$ref": "tools.schema.json#/$defs/ArtifactRef"}},
+      "allOf": [{"if": {"properties": {"status": {"const": "applied"}}}, "then": {"properties": {"observation": {"type": "object"}, "error_code": {"type": "null"}}}, "else": {"properties": {"error_code": {"type": "string"}}}}]
+    },
+    "FileWriteResponse": {"oneOf": [{"$ref": "#/$defs/FileWriteResult"}, {"$ref": "#/$defs/ModuleError"}]},
+    "EventAppendRequest": {
+      "type": "object", "additionalProperties": false, "required": ["run_id", "expected_run_version", "transaction_id", "events"],
+      "properties": {"run_id": {"$ref": "common.schema.json#/$defs/Id"}, "expected_run_version": {"$ref": "common.schema.json#/$defs/Version"}, "transaction_id": {"$ref": "common.schema.json#/$defs/Id"}, "events": {"type": "array", "minItems": 1, "maxItems": 100, "items": {"$ref": "events.schema.json"}}}
+    },
+    "EventAppendResult": {
+      "type": "object", "additionalProperties": false, "required": ["status", "transaction_id", "run_id", "first_seq", "last_seq", "run_version"],
+      "properties": {"status": {"const": "staged"}, "transaction_id": {"$ref": "common.schema.json#/$defs/Id"}, "run_id": {"$ref": "common.schema.json#/$defs/Id"}, "first_seq": {"$ref": "common.schema.json#/$defs/Version"}, "last_seq": {"$ref": "common.schema.json#/$defs/Version"}, "run_version": {"$ref": "common.schema.json#/$defs/Version"}}
+    },
+    "EventAppendResponse": {"oneOf": [{"$ref": "#/$defs/EventAppendResult"}, {"$ref": "#/$defs/ModuleError"}]},
+    "QuestionProposal": {
+      "type": "object", "additionalProperties": false, "required": ["context", "question_key", "prompt", "response_schema", "allow_skip"],
+      "properties": {"context": {"$ref": "#/$defs/RunContext"}, "question_key": {"$ref": "common.schema.json#/$defs/Id"}, "prompt": {"type": "string", "minLength": 1, "maxLength": 8192}, "response_schema": {"$ref": "question.schema.json#/$defs/ResponseSchema"}, "allow_skip": {"type": "boolean"}}
+    },
+    "RegisteredQuestion": {"allOf": [{"$ref": "question.schema.json#/$defs/QuestionRequest"}, {"properties": {"status": {"const": "preparing"}}}]},
+    "QuestionProposalResponse": {"oneOf": [{"$ref": "#/$defs/RegisteredQuestion"}, {"$ref": "#/$defs/ModuleError"}]},
+    "PolicyDecision": {
+      "type": "object", "additionalProperties": false, "required": ["status", "call_id", "execution_policy_digest", "binding_hash", "reason_code"],
+      "properties": {"status": {"enum": ["allow", "require_approval", "deny"]}, "call_id": {"$ref": "common.schema.json#/$defs/Id"}, "execution_policy_digest": {"$ref": "common.schema.json#/$defs/Hash"}, "binding_hash": {"$ref": "common.schema.json#/$defs/Hash"}, "reason_code": {"$ref": "common.schema.json#/$defs/ErrorCode"}}
+    },
+    "PolicyResponse": {"oneOf": [{"$ref": "#/$defs/PolicyDecision"}, {"$ref": "#/$defs/ModuleError"}]},
+    "ContextSnapshotRequest": {
+      "type": "object", "additionalProperties": false, "required": ["run_id", "session_id", "trigger_message_id", "source_message_ids"],
+      "properties": {"run_id": {"$ref": "common.schema.json#/$defs/Id"}, "session_id": {"$ref": "common.schema.json#/$defs/Id"}, "trigger_message_id": {"$ref": "common.schema.json#/$defs/Id"}, "source_message_ids": {"type": "array", "maxItems": 256, "uniqueItems": true, "items": {"$ref": "common.schema.json#/$defs/Id"}}}
+    },
+    "ContextSnapshot": {
+      "type": "object", "additionalProperties": false, "required": ["status", "run_id", "session_id", "source_message_ids", "context_snapshot_ref", "input_hash"],
+      "properties": {"status": {"const": "captured"}, "run_id": {"$ref": "common.schema.json#/$defs/Id"}, "session_id": {"$ref": "common.schema.json#/$defs/Id"}, "source_message_ids": {"type": "array", "maxItems": 256, "uniqueItems": true, "items": {"$ref": "common.schema.json#/$defs/Id"}}, "context_snapshot_ref": {"$ref": "tools.schema.json#/$defs/ArtifactRef"}, "input_hash": {"$ref": "common.schema.json#/$defs/Hash"}}
+    },
+    "ContextSnapshotResponse": {"oneOf": [{"$ref": "#/$defs/ContextSnapshot"}, {"$ref": "#/$defs/ModuleError"}]},
+    "ModelMessage": {
+      "type": "object", "additionalProperties": false, "required": ["role", "content", "tool_calls", "tool_call_id", "tool_outcome"],
+      "properties": {"role": {"enum": ["system", "user", "assistant", "tool"]}, "content": {"type": "string", "maxLength": 65536}, "tool_calls": {"type": "array", "maxItems": 6, "items": {"type": "object", "additionalProperties": false, "required": ["provider_call_id", "invocation"], "properties": {"provider_call_id": {"type": "string", "minLength": 1, "maxLength": 256}, "invocation": {"$ref": "#/$defs/ToolInvocation"}}}}, "tool_call_id": {"type": ["string", "null"], "minLength": 1, "maxLength": 256}, "tool_outcome": {"enum": [null, "succeeded", "failed", "cancelled", "unknown", "not_executed"]}},
+      "allOf": [
+        {"if": {"properties": {"role": {"const": "tool"}}}, "then": {"properties": {"tool_call_id": {"type": "string"}, "tool_outcome": {"type": "string"}}}, "else": {"properties": {"tool_call_id": {"type": "null"}, "tool_outcome": {"type": "null"}}}},
+        {"if": {"properties": {"role": {"const": "assistant"}}}, "then": {}, "else": {"properties": {"tool_calls": {"maxItems": 0}}}}
+      ]
+    },
+    "ModelMessageBundle": {
+      "type": "object", "additionalProperties": false, "required": ["schema_version", "messages"],
+      "properties": {"schema_version": {"const": 1}, "messages": {"type": "array", "minItems": 1, "maxItems": 256, "items": {"$ref": "#/$defs/ModelMessage"}}}
+    },
+    "ModelInputBundle": {"$ref": "#/$defs/ModelMessageBundle"},
+    "ModelOutput": {
+      "type": "object", "additionalProperties": false, "required": ["schema_version", "message", "finish_reason"],
+      "properties": {"schema_version": {"const": 1}, "message": {"allOf": [{"$ref": "#/$defs/ModelMessage"}, {"properties": {"role": {"const": "assistant"}}}]}, "finish_reason": {"enum": ["stop", "tool_calls"]}},
+      "allOf": [{"if": {"properties": {"finish_reason": {"const": "tool_calls"}}}, "then": {"properties": {"message": {"properties": {"tool_calls": {"minItems": 1}}}}}, "else": {"properties": {"message": {"properties": {"tool_calls": {"maxItems": 0}}}}}}]
+    },
+    "ModuleContract": {
+      "type": "object", "additionalProperties": false, "required": ["id", "producer", "consumer", "method", "request_schema", "response_schema", "failure", "side_effect_owner", "invariants"],
+      "properties": {"id": {"type": "string", "pattern": "^[a-z][a-z0-9_.]+$"}, "producer": {"type": "string", "minLength": 1, "maxLength": 128}, "consumer": {"type": "string", "minLength": 1, "maxLength": 128}, "method": {"type": "string", "minLength": 1, "maxLength": 128}, "request_schema": {"type": "string", "pattern": "^modules\\.schema\\.json#/\\$defs/[A-Za-z]+$"}, "response_schema": {"type": "string", "pattern": "^modules\\.schema\\.json#/\\$defs/[A-Za-z]+$"}, "failure": {"type": "string", "minLength": 1, "maxLength": 2048}, "side_effect_owner": {"type": "string", "minLength": 1, "maxLength": 2048}, "invariants": {"type": "array", "minItems": 1, "maxItems": 12, "items": {"type": "string", "minLength": 1, "maxLength": 2048}}}
+    },
+    "ModuleRegistry": {"type": "object", "additionalProperties": false, "required": ["schema_version", "contracts"], "properties": {"schema_version": {"const": 1}, "contracts": {"type": "array", "minItems": 1, "maxItems": 100, "items": {"$ref": "#/$defs/ModuleContract"}}}}
+  },
+  "$ref": "#/$defs/ModuleRegistry"
+}

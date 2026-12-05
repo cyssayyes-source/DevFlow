@@ -1,0 +1,12 @@
+[
+  {"name": "bounded_file_listing", "schema": "tools.schema.json", "definition": "ListFilesArguments", "valid": true, "value": {"path": ".", "recursive": false, "max_entries": 100}},
+  {"name": "bounded_file_read", "schema": "tools.schema.json", "definition": "ReadFileArguments", "valid": true, "value": {"path": "src/main.py", "start_line": 1, "max_lines": 200}},
+  {"name": "literal_search", "schema": "tools.schema.json", "definition": "SearchTextArguments", "valid": true, "value": {"path": "src", "query": "run_id", "case_sensitive": true, "max_matches": 50}},
+  {"name": "patch_new_file", "schema": "tools.schema.json", "definition": "ApplyPatchArguments", "valid": true, "value": {"operations": [{"path": "example.txt", "operation": "create", "before": {"exists": false, "sha256": null}, "patch": "--- /dev/null\n+++ example.txt\n@@ -0,0 +1 @@\n+example\n"}]}},
+  {"name": "process_argv", "schema": "tools.schema.json", "definition": "ExecuteProcessArguments", "valid": true, "value": {"command": {"mode": "direct", "executable": "python", "argv": ["-m", "unittest"]}, "cwd": ".", "timeout_seconds": 60, "max_output_bytes": 65536}},
+  {"name": "fixed_git_observation", "schema": "tools.schema.json", "definition": "GitObserveArguments", "valid": true, "value": {"observation": "diff_worktree", "paths": ["src/main.py"], "max_output_bytes": 65536}},
+  {"name": "no_model_environment_override", "schema": "tools.schema.json", "definition": "ExecuteProcessArguments", "valid": false, "value": {"command": {"mode": "direct", "executable": "python", "argv": []}, "cwd": ".", "timeout_seconds": 60, "max_output_bytes": 65536, "env": {"TOKEN": "forbidden"}}},
+  {"name": "no_git_flags", "schema": "tools.schema.json", "definition": "GitObserveArguments", "valid": false, "value": {"observation": "status", "paths": [], "max_output_bytes": 65536, "argv": ["-c", "core.fsmonitor=untrusted"]}},
+  {"name": "no_path_escape", "schema": "tools.schema.json", "definition": "ReadFileArguments", "valid": false, "value": {"path": "../private.txt", "start_line": 1, "max_lines": 200}},
+  {"name": "no_implicit_shell_parsing", "schema": "tools.schema.json", "definition": "ExecuteProcessArguments", "valid": false, "value": {"command": "python -m unittest", "cwd": ".", "timeout_seconds": 60, "max_output_bytes": 65536}}
+]

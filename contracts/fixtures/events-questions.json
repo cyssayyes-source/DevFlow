@@ -1,0 +1,41 @@
+{
+  "question": {
+    "question_id": "question_demo", "run_id": "run_demo", "question_key": "target_behavior", "question_revision": 1, "version": 2,
+    "status": "pending", "prompt": "Which behavior should the fix preserve?", "allow_skip": false, "context_revision": 0, "based_input_seq": 0,
+    "response_schema": {"type": "object", "additionalProperties": false, "required": ["target_behavior"], "properties": {"target_behavior": {"type": "string", "title": "Target behavior", "enum": ["preserve_compatibility", "correct_output"]}}}
+  },
+  "answer": {"question_revision": 1, "expected_question_version": 2, "disposition": "submitted", "values": {"target_behavior": "preserve_compatibility"}},
+  "envelope": {"schema_version": 1, "run_id": "run_demo", "seq": 18, "run_version": 8, "occurred_at": "2026-12-05T02:00:00Z"},
+  "event_payloads": {
+    "run.created": {"session_id": "session_demo", "workspace_id": "workspace_demo", "status": "queued", "execution_mode": "controlled_local"},
+    "run.status_changed": {"from": "running", "to": "waiting_approval", "approval_id": "approval_demo"},
+    "message.delta": {"message_id": "message_demo", "message_version": 2, "start_offset": 0, "end_offset": 2, "text": "A\ud83d\ude00", "context_revision": 0, "based_input_seq": 0},
+    "message.finalized": {"message_id": "message_demo", "message_version": 3, "status": "final", "content_offset": 2, "content": "A\ud83d\ude00", "context_revision": 0, "based_input_seq": 0},
+    "tool.planned": {"call_id": "call_demo", "tool_name": "read_file", "tool_version": 1, "arguments_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "context_revision": 0, "based_input_seq": 0},
+    "tool.started": {"call_id": "call_demo", "execution_epoch": 1},
+    "tool.completed": {"call_id": "call_demo", "status": "succeeded", "result_ref": "artifact_result"},
+    "approval.requested": {"approval_id": "approval_demo", "call_id": "call_demo", "approval_revision": 1, "version": 1, "status": "pending", "context_revision": 0, "based_input_seq": 0},
+    "approval.decided": {"approval_id": "approval_demo", "approval_revision": 1, "version": 2, "decision": "approve"},
+    "approval.invalidated": {"approval_id": "approval_demo", "approval_revision": 1, "version": 3, "reason": "superseded_by_input"},
+    "run.finished": {"status": "succeeded", "validation_status": "not_run", "finished_at": "2026-12-05T02:00:00Z", "result_message_id": "message_demo"},
+    "file_change.updated": {"file_change_id": "file_change_demo", "change_set_id": "change_set_demo", "status": "applied", "evidence_ref": "artifact_evidence"},
+    "change_set.updated": {"change_set_id": "change_set_demo", "call_id": "call_demo", "status": "partial"},
+    "validation.recorded": {"validation_id": "validation_demo", "call_id": "call_demo", "observed_result": "passed", "result_ref": "artifact_validation"},
+    "model.attempt_completed": {"model_step_id": "step_demo", "attempt_id": "attempt_demo", "status": "completed", "measurement_quality": "measured", "response_ref": "artifact_response", "context_revision": 0, "based_input_seq": 0},
+    "budget.updated": {"version": 2, "limits": {"max_model_attempts": 8, "max_attempts_per_step": 2, "max_total_tokens": 32000, "max_output_tokens_per_attempt": 4096, "max_active_seconds": 1200, "deadline_seconds": 3600, "max_graph_steps": 80}, "consumed": {"model_attempts": 1, "tokens": 120, "graph_steps": 1, "active_seconds": 1.5}, "reserved": {"model_attempts": 0, "tokens": 0, "graph_steps": 0, "active_seconds": 0}, "deadline_at": "2026-12-05T03:00:00Z", "measurement_quality": "measured"},
+    "run.pause_requested": {"pause_generation": 1, "pause_status": "requested"},
+    "run.paused": {"pause_generation": 1, "pause_status": "paused", "paused_at": "2026-12-05T02:00:00Z"},
+    "run.continued": {"pause_generation": 2, "pause_status": "active"},
+    "input.received": {"input_id": "input_demo", "input_seq": 1, "kind": "guidance", "status": "received"},
+    "input.applied": {"batch_id": "batch_demo", "from_seq": 1, "to_seq": 2, "previous_context_revision": 0, "context_revision": 1, "status": "applied"},
+    "input.not_applied": {"input_id": "input_demo", "input_seq": 3, "status": "not_applied", "reason": "application_unconfirmed"},
+    "question.requested": {
+      "question_id": "question_demo", "run_id": "run_demo", "question_key": "target_behavior", "question_revision": 1, "version": 2,
+      "status": "pending", "prompt": "Which behavior should the fix preserve?", "allow_skip": false, "context_revision": 0, "based_input_seq": 0,
+      "response_schema": {"type": "object", "additionalProperties": false, "required": ["target_behavior"], "properties": {"target_behavior": {"type": "string", "title": "Target behavior", "enum": ["preserve_compatibility", "correct_output"]}}}
+    },
+    "question.answered": {"question_id": "question_demo", "question_revision": 1, "version": 3, "status": "answered", "disposition": "submitted", "input_id": "input_answer", "input_seq": 2},
+    "question.withdrawn": {"question_id": "question_demo", "question_revision": 1, "version": 3, "status": "withdrawn", "reason": "superseded_by_input"},
+    "question.expired": {"question_id": "question_demo", "question_revision": 1, "version": 3, "status": "expired", "expiry_action": "replan"}
+  }
+}

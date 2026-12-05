@@ -1,0 +1,22 @@
+{
+  "format_version": 1,
+  "release": "2.0.0",
+  "files": {
+    "modules.json": "8ca347a38ef56bcb3e45ec51e397689f77fa891ffc3241e479391bb9aa470f5a",
+    "modules.v2.json": "0765f4a9163def98d166bb96ff1447e2bc1aff75dce04feb4cdb34a52e50365a",
+    "openapi.json": "d2db1bb2fba17a2d301da77331083bf959bcb1fe6756fd0f00a463bb43d507d8",
+    "openapi.v2.json": "cdf4d7acfc0a1f28381919a8e594301fb75b162b7ef08c22cd015686c3ca7c9d",
+    "schemas/api.schema.json": "4f431713d4a2540a10e161f9cd1d22ce2390896afac59676472d99f9117cbd89",
+    "schemas/common.schema.json": "84b8265d163b159933948411497826b4872d734894c5ab6d96ce145f63638d76",
+    "schemas/events.schema.json": "512b7437b7b4fa5e1de4eda1481b1c18766d0c33220a6d2f25893effb52ca54c",
+    "schemas/modules.schema.json": "85789e7e05024ab6a674805fd5e8fcad161c4b2bb3934b686df12ed28f6e2573",
+    "schemas/question.schema.json": "5add433f48703f1b60012e28a7e85215c0356bdc5c4fd4034b527d1baae354fa",
+    "schemas/tools.schema.json": "b1697c131fc5fbd1bbb5acac1527d18a963ac1fb462b241e5439696f270ca9f9",
+    "schemas/v2/api.schema.json": "c3cd869bfbea9515f379e59a8c2cae3745d2c0e7377b0897b6acacd44084c5ad",
+    "schemas/v2/common.schema.json": "1ec8f66d3ec10750fa65c48383969b6f59a49636c119194244d305a74b7e0ba9",
+    "schemas/v2/events.schema.json": "cc8b10a29842e12b1503c7a71657b8806bf4ff838cf25f2c92f72e1662b4f33e",
+    "schemas/v2/modules.schema.json": "853da6297d9839a6b81cbf2b971bf56b4014e2bfbf594b5612a4ac6e603d84e6",
+    "schemas/v2/runtime.schema.json": "51cb214afed0492024217636fbe9bf2837d1a249442905fd8cc7a301ef6b2262",
+    "tools.json": "1ea8faeea1d79fd2c8aa83d336b39776837350245d34ed9b3bfa04164d24a1e2"
+  }
+}

@@ -1,0 +1,251 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.devflow.invalid/v1/api.schema.json",
+  "title": "DevFlow HTTP request and response bodies v1",
+  "$defs": {
+    "Health": {
+      "type": "object", "additionalProperties": false,
+      "required": ["status", "durable", "admission_open", "api_version", "event_schema_version", "question_schema_version", "capabilities"],
+      "properties": {
+        "status": {"enum": ["healthy", "storage_fault", "reconciling"]}, "durable": {"type": "boolean"}, "admission_open": {"type": "boolean"},
+        "api_version": {"const": 1}, "event_schema_version": {"const": 1}, "question_schema_version": {"const": 1},
+        "capabilities": {"type": "array", "maxItems": 32, "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-z][a-z0-9_.-]{0,63}$"}},
+        "reason_code": {"$ref": "common.schema.json#/$defs/ErrorCode"}
+      },
+      "allOf": [{"if": {"properties": {"status": {"enum": ["storage_fault", "reconciling"]}}}, "then": {"properties": {"admission_open": {"const": false}}}}]
+    },
+    "CreateWorkspaceRequest": {
+      "type": "object", "additionalProperties": false, "required": ["name", "root"],
+      "properties": {"name": {"type": "string", "minLength": 1, "maxLength": 256}, "root": {"type": "string", "minLength": 1, "maxLength": 4096}}
+    },
+    "Workspace": {
+      "type": "object", "additionalProperties": false, "required": ["id", "name", "canonical_root", "created_at"],
+      "properties": {"id": {"$ref": "common.schema.json#/$defs/Id"}, "name": {"type": "string", "minLength": 1, "maxLength": 256}, "canonical_root": {"type": "string", "minLength": 1, "maxLength": 4096}, "created_at": {"$ref": "common.schema.json#/$defs/Timestamp"}}
+    },
+    "CreateSessionRequest": {
+      "type": "object", "additionalProperties": false, "required": ["workspace_id", "title"],
+      "properties": {"workspace_id": {"$ref": "common.schema.json#/$defs/Id"}, "title": {"type": "string", "minLength": 1, "maxLength": 256}}
+    },
+    "Session": {
+      "type": "object", "additionalProperties": false, "required": ["id", "workspace_id", "title", "created_at", "archived_at", "current_run"],
+      "properties": {
+        "id": {"$ref": "common.schema.json#/$defs/Id"}, "workspace_id": {"$ref": "common.schema.json#/$defs/Id"}, "title": {"type": "string", "minLength": 1, "maxLength": 256},
+        "created_at": {"$ref": "common.schema.json#/$defs/Timestamp"}, "archived_at": {"$ref": "common.schema.json#/$defs/NullableTimestamp"},
+        "current_run": {"oneOf": [{"$ref": "common.schema.json#/$defs/Run"}, {"type": "null"}]}
+      }
+    },
+    "SessionPage": {
+      "type": "object", "additionalProperties": false, "required": ["items", "next_cursor"],
+      "properties": {"items": {"type": "array", "maxItems": 100, "items": {"$ref": "#/$defs/Session"}}, "next_cursor": {"$ref": "common.schema.json#/$defs/Cursor"}}
+    },
+    "Message": {
+      "type": "object", "additionalProperties": false, "required": ["id", "session_id", "run_id", "role", "status", "version", "content_offset", "created_at"],
+      "properties": {
+        "id": {"$ref": "common.schema.json#/$defs/Id"}, "session_id": {"$ref": "common.schema.json#/$defs/Id"}, "run_id": {"$ref": "common.schema.json#/$defs/NullableId"},
+        "role": {"enum": ["user", "assistant"]}, "status": {"enum": ["draft", "final", "partial"]}, "version": {"$ref": "common.schema.json#/$defs/PositiveInteger"},
+        "content": {"type": "string", "maxLength": 65536}, "content_ref": {"$ref": "common.schema.json#/$defs/Id"}, "content_hash": {"$ref": "common.schema.json#/$defs/Hash"},
+        "content_offset": {"$ref": "common.schema.json#/$defs/NonNegativeInteger"}, "partial_reason": {"$ref": "common.schema.json#/$defs/Summary"}, "created_at": {"$ref": "common.schema.json#/$defs/Timestamp"}
+      },
+      "oneOf": [{"required": ["content"], "not": {"required": ["content_ref"]}}, {"required": ["content_ref", "content_hash"], "not": {"required": ["content"]}}],
+      "allOf": [{"if": {"properties": {"status": {"const": "partial"}}}, "then": {"required": ["partial_reason"]}}]
+    },
+    "MessagePage": {
+      "type": "object", "additionalProperties": false, "required": ["items", "next_cursor"],
+      "properties": {"items": {"type": "array", "maxItems": 100, "items": {"$ref": "#/$defs/Message"}}, "next_cursor": {"$ref": "common.schema.json#/$defs/Cursor"}}
+    },
+    "ModelConfig": {
+      "type": "object", "additionalProperties": false, "required": ["provider_id", "model_id"],
+      "properties": {"provider_id": {"$ref": "common.schema.json#/$defs/Id"}, "model_id": {"type": "string", "minLength": 1, "maxLength": 256}, "configuration_ref": {"$ref": "common.schema.json#/$defs/Id"}},
+      "description": "Non-secret provider/model selection. Credentials are resolved by the backend, never supplied in run bodies."
+    },
+    "BudgetLimits": {
+      "type": "object", "additionalProperties": false,
+      "required": ["max_model_attempts", "max_attempts_per_step", "max_total_tokens", "max_output_tokens_per_attempt", "max_active_seconds", "deadline_seconds", "max_graph_steps"],
+      "properties": {
+        "max_model_attempts": {"$ref": "common.schema.json#/$defs/PositiveInteger"}, "max_attempts_per_step": {"$ref": "common.schema.json#/$defs/PositiveInteger"},
+        "max_total_tokens": {"$ref": "common.schema.json#/$defs/PositiveInteger"}, "max_output_tokens_per_attempt": {"$ref": "common.schema.json#/$defs/PositiveInteger"},
+        "max_active_seconds": {"$ref": "common.schema.json#/$defs/PositiveInteger"}, "deadline_seconds": {"$ref": "common.schema.json#/$defs/PositiveInteger"}, "max_graph_steps": {"$ref": "common.schema.json#/$defs/PositiveInteger"}
+      }
+    },
+    "CreateRunRequest": {
+      "type": "object", "additionalProperties": false, "required": ["text", "execution_mode", "model", "budget"],
+      "properties": {
+        "text": {"$ref": "common.schema.json#/$defs/Text"}, "execution_mode": {"$ref": "common.schema.json#/$defs/ExecutionMode"}, "model": {"$ref": "#/$defs/ModelConfig"}, "budget": {"$ref": "#/$defs/BudgetLimits"},
+        "source_message_ids": {"type": "array", "maxItems": 100, "uniqueItems": true, "items": {"$ref": "common.schema.json#/$defs/Id"}}
+      }
+    },
+    "PauseRequest": {"type": "object", "additionalProperties": false, "required": ["expected_pause_generation"], "properties": {"expected_pause_generation": {"$ref": "common.schema.json#/$defs/NonNegativeInteger"}}},
+    "VersionRequest": {"type": "object", "additionalProperties": false, "required": ["expected_run_version"], "properties": {"expected_run_version": {"$ref": "common.schema.json#/$defs/PositiveInteger"}}},
+    "GuidanceRequest": {"type": "object", "additionalProperties": false, "required": ["kind", "text"], "properties": {"kind": {"const": "guidance"}, "text": {"$ref": "common.schema.json#/$defs/Text"}}},
+    "ApprovalDecisionRequest": {
+      "type": "object", "additionalProperties": false, "required": ["decision", "approval_revision", "expected_run_version", "expected_approval_version"],
+      "properties": {"decision": {"enum": ["approve", "deny"]}, "approval_revision": {"$ref": "common.schema.json#/$defs/PositiveInteger"}, "expected_run_version": {"$ref": "common.schema.json#/$defs/PositiveInteger"}, "expected_approval_version": {"$ref": "common.schema.json#/$defs/PositiveInteger"}}
+    },
+    "RecoveryRequest": {
+      "type": "object", "additionalProperties": false, "required": ["action", "expected_run_version"],
+      "properties": {
+        "action": {"enum": ["recheck", "resolve_call", "finish_failed"]}, "expected_run_version": {"$ref": "common.schema.json#/$defs/PositiveInteger"}, "call_id": {"$ref": "common.schema.json#/$defs/Id"},
+        "judgment": {"enum": ["not_started", "completed", "stopped", "unknown"]}, "evidence_refs": {"type": "array", "minItems": 1, "maxItems": 32, "uniqueItems": true, "items": {"$ref": "common.schema.json#/$defs/Id"}}, "explanation": {"$ref": "common.schema.json#/$defs/Text"}
+      },
+      "allOf": [{"if": {"properties": {"action": {"const": "resolve_call"}}}, "then": {"required": ["call_id", "judgment", "evidence_refs", "explanation"]}, "else": {"not": {"anyOf": [{"required": ["call_id"]}, {"required": ["judgment"]}, {"required": ["evidence_refs"]}]}}}]
+    },
+    "AnswerValues": {
+      "$ref": "question.schema.json#/$defs/AnswerValues",
+      "description": "Transport bounds only; submitted values must additionally validate against the immutable question response_schema."
+    },
+    "InputEntry": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "run_id", "input_seq", "kind", "message_id", "received_at", "status", "payload_hash"],
+      "properties": {
+        "id": {"$ref": "common.schema.json#/$defs/Id"}, "run_id": {"$ref": "common.schema.json#/$defs/Id"}, "input_seq": {"$ref": "common.schema.json#/$defs/PositiveInteger"},
+        "kind": {"enum": ["guidance", "answer"]}, "message_id": {"$ref": "common.schema.json#/$defs/Id"}, "received_at": {"$ref": "common.schema.json#/$defs/Timestamp"},
+        "status": {"enum": ["received", "applied", "not_applied"]}, "payload_hash": {"$ref": "common.schema.json#/$defs/Hash"}, "not_applied_reason": {"type": "string", "minLength": 1, "maxLength": 4096},
+        "text": {"$ref": "common.schema.json#/$defs/Text"}, "question_id": {"$ref": "common.schema.json#/$defs/Id"}, "question_revision": {"$ref": "common.schema.json#/$defs/PositiveInteger"},
+        "disposition": {"enum": ["submitted", "skipped"]}, "values": {"$ref": "#/$defs/AnswerValues"}
+      },
+      "allOf": [
+        {"if": {"properties": {"kind": {"const": "guidance"}}}, "then": {"required": ["text"], "not": {"anyOf": [{"required": ["question_id"]}, {"required": ["question_revision"]}, {"required": ["disposition"]}, {"required": ["values"]}]}}, "else": {"required": ["question_id", "question_revision", "disposition"], "not": {"required": ["text"]}}},
+        {"if": {"required": ["disposition"], "properties": {"disposition": {"const": "submitted"}}}, "then": {"required": ["values"]}},
+        {"if": {"required": ["disposition"], "properties": {"disposition": {"const": "skipped"}}}, "then": {"not": {"required": ["values"]}}},
+        {"if": {"properties": {"status": {"const": "not_applied"}}}, "then": {"required": ["not_applied_reason"]}, "else": {"not": {"required": ["not_applied_reason"]}}}
+      ]
+    },
+    "InputPage": {
+      "type": "object", "additionalProperties": false, "required": ["items", "next_after_input_seq", "received_input_seq", "applied_input_seq", "context_revision"],
+      "properties": {
+        "items": {"type": "array", "maxItems": 100, "items": {"$ref": "#/$defs/InputEntry"}}, "next_after_input_seq": {"oneOf": [{"$ref": "common.schema.json#/$defs/PositiveInteger"}, {"type": "null"}]},
+        "received_input_seq": {"$ref": "common.schema.json#/$defs/NonNegativeInteger"}, "applied_input_seq": {"$ref": "common.schema.json#/$defs/NonNegativeInteger"}, "context_revision": {"$ref": "common.schema.json#/$defs/NonNegativeInteger"}
+      }
+    },
+    "ControlResponse": {
+      "type": "object", "additionalProperties": false, "required": ["run", "blocking_reasons"],
+      "properties": {"run": {"$ref": "common.schema.json#/$defs/Run"}, "blocking_reasons": {"type": "array", "maxItems": 16, "uniqueItems": true, "items": {"enum": ["manual_pause", "waiting_approval", "waiting_input", "pending_inputs", "recovering", "recovery_required", "cancelling", "terminal", "storage_unavailable", "budget_exhausted", "workspace_busy", "capacity", "maintenance"]}}}
+    },
+    "InputResponse": {
+      "type": "object", "additionalProperties": false, "required": ["input", "run"],
+      "properties": {"input": {"$ref": "#/$defs/InputEntry"}, "run": {"$ref": "common.schema.json#/$defs/Run"}, "resume_intent_id": {"$ref": "common.schema.json#/$defs/Id"}}
+    },
+    "ReviewValue": {
+      "oneOf": [
+        {"type": "object", "additionalProperties": false, "required": ["type", "value"], "properties": {"type": {"const": "text"}, "value": {"type": "string", "maxLength": 4096}}},
+        {"type": "object", "additionalProperties": false, "required": ["type", "value"], "properties": {"type": {"const": "number"}, "value": {"type": "number", "minimum": -9007199254740991, "maximum": 9007199254740991}}},
+        {"type": "object", "additionalProperties": false, "required": ["type", "value"], "properties": {"type": {"const": "boolean"}, "value": {"type": "boolean"}}},
+        {"type": "object", "additionalProperties": false, "required": ["type"], "properties": {"type": {"const": "null"}}},
+        {"type": "object", "additionalProperties": false, "required": ["type", "reason"], "properties": {"type": {"const": "redacted"}, "reason": {"enum": ["credential", "project_secret", "sensitive_content"]}}}
+      ]
+    },
+    "ReviewContentRef": {
+      "allOf": [{"$ref": "tools.schema.json#/$defs/ArtifactRef"}, {"properties": {"classification": {"const": "redacted_projection"}}}],
+      "description": "Immutable redacted review content. Authenticated content access must verify run ownership, classification, hash and redaction policy before returning bytes. Never expose restricted_raw through this reference."
+    },
+    "ArgumentReview": {
+      "oneOf": [
+        {"type": "object", "additionalProperties": false, "required": ["mode", "fields"], "properties": {
+          "mode": {"const": "inline"},
+          "fields": {"type": "array", "minItems": 1, "maxItems": 128, "items": {"type": "object", "additionalProperties": false, "required": ["path", "value"], "properties": {"path": {"type": "string", "minLength": 1, "maxLength": 1024, "pattern": "^(?:/(?:[^~/]|~[01])*)+$"}, "value": {"$ref": "#/$defs/ReviewValue"}}}}
+        }},
+        {"type": "object", "additionalProperties": false, "required": ["mode", "content_ref"], "properties": {"mode": {"const": "reference"}, "content_ref": {"$ref": "#/$defs/ReviewContentRef"}}}
+      ],
+      "description": "Display-only typed leaf fields addressed by JSON Pointer, or complete managed redacted content. This projection is never parsed back into executable arguments; omitted content must use reference mode, not silent truncation."
+    },
+    "PermissionScope": {
+      "type": "object", "additionalProperties": false, "required": ["capability", "scope", "description"],
+      "properties": {
+        "capability": {"$ref": "tools.schema.json#/$defs/ToolDefinition/properties/capabilities/items"}, "scope": {"enum": ["workspace", "paths", "process"]},
+        "paths": {"type": "array", "minItems": 1, "maxItems": 100, "uniqueItems": true, "items": {"$ref": "tools.schema.json#/$defs/RelativePath"}}, "description": {"type": "string", "minLength": 1, "maxLength": 4096}
+      },
+      "allOf": [{"if": {"properties": {"scope": {"const": "paths"}}}, "then": {"required": ["paths"]}, "else": {"not": {"required": ["paths"]}}}]
+    },
+    "ApprovalReview": {
+      "type": "object", "additionalProperties": false,
+      "required": ["tool_name", "tool_version", "arguments_hash", "arguments_display", "cwd", "execution_policy_digest", "policy_summary", "permissions", "redaction_policy_version"],
+      "properties": {
+        "tool_name": {"$ref": "tools.schema.json#/$defs/ToolDefinition/properties/name"}, "tool_version": {"$ref": "tools.schema.json#/$defs/ToolDefinition/properties/version"},
+        "arguments_hash": {"$ref": "common.schema.json#/$defs/Hash"}, "arguments_display": {"$ref": "#/$defs/ArgumentReview"}, "cwd": {"$ref": "tools.schema.json#/$defs/RelativePath"},
+        "execution_policy_digest": {"$ref": "common.schema.json#/$defs/Hash"}, "policy_summary": {"type": "string", "minLength": 1, "maxLength": 4096},
+        "permissions": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"$ref": "#/$defs/PermissionScope"}}, "redaction_policy_version": {"$ref": "common.schema.json#/$defs/Id"}
+      },
+      "description": "Producer must redact secrets before validation. Shape validation can require classified references and typed redaction markers, but cannot detect arbitrary secrets in text. Approval binding covers original immutable arguments; review values cannot authorize a different plan."
+    },
+    "Approval": {
+      "type": "object", "additionalProperties": false, "required": ["id", "run_id", "call_id", "approval_revision", "version", "status", "decision", "context_revision", "based_input_seq", "binding_hash", "expires_at", "review"],
+      "properties": {
+        "id": {"$ref": "common.schema.json#/$defs/Id"}, "run_id": {"$ref": "common.schema.json#/$defs/Id"}, "call_id": {"$ref": "common.schema.json#/$defs/Id"},
+        "approval_revision": {"$ref": "common.schema.json#/$defs/PositiveInteger"}, "version": {"$ref": "common.schema.json#/$defs/PositiveInteger"}, "status": {"enum": ["preparing", "pending", "approved", "denied", "invalidated", "expired"]},
+        "decision": {"enum": ["approve", "deny", null]}, "context_revision": {"$ref": "common.schema.json#/$defs/NonNegativeInteger"}, "based_input_seq": {"$ref": "common.schema.json#/$defs/NonNegativeInteger"},
+        "binding_hash": {"$ref": "common.schema.json#/$defs/Hash"}, "expires_at": {"$ref": "common.schema.json#/$defs/NullableTimestamp"}, "decided_at": {"$ref": "common.schema.json#/$defs/NullableTimestamp"},
+        "invalidation_reason": {"$ref": "common.schema.json#/$defs/Summary"}, "summary": {"$ref": "common.schema.json#/$defs/Summary"}, "review": {"$ref": "#/$defs/ApprovalReview"}
+      },
+      "allOf": [
+        {"if": {"properties": {"status": {"enum": ["approved", "denied"]}}}, "then": {"required": ["decided_at"], "properties": {"decided_at": {"$ref": "common.schema.json#/$defs/Timestamp"}}}},
+        {"if": {"properties": {"status": {"const": "approved"}}}, "then": {"properties": {"decision": {"const": "approve"}}}},
+        {"if": {"properties": {"status": {"const": "denied"}}}, "then": {"properties": {"decision": {"const": "deny"}}}},
+        {"if": {"properties": {"status": {"enum": ["preparing", "pending"]}}}, "then": {"properties": {"decision": {"type": "null"}, "decided_at": {"type": "null"}}}}
+      ]
+    },
+    "ApprovalResponse": {
+      "type": "object", "additionalProperties": false, "required": ["approval", "run", "resume_intent_id"],
+      "properties": {"approval": {"allOf": [{"$ref": "#/$defs/Approval"}, {"properties": {"status": {"enum": ["approved", "denied"]}}}]}, "run": {"$ref": "common.schema.json#/$defs/Run"}, "resume_intent_id": {"$ref": "common.schema.json#/$defs/Id"}}
+    },
+    "BudgetUsage": {
+      "type": "object", "additionalProperties": false, "required": ["model_attempts", "tokens", "graph_steps", "active_seconds"],
+      "properties": {"model_attempts": {"$ref": "common.schema.json#/$defs/NonNegativeInteger"}, "tokens": {"$ref": "common.schema.json#/$defs/NonNegativeInteger"}, "graph_steps": {"$ref": "common.schema.json#/$defs/NonNegativeInteger"}, "active_seconds": {"type": "number", "minimum": 0, "maximum": 9007199254740991}}
+    },
+    "Budget": {
+      "type": "object", "additionalProperties": false, "required": ["version", "limits", "consumed", "reserved", "deadline_at", "measurement_quality"],
+      "properties": {"version": {"$ref": "common.schema.json#/$defs/PositiveInteger"}, "limits": {"$ref": "#/$defs/BudgetLimits"}, "consumed": {"$ref": "#/$defs/BudgetUsage"}, "reserved": {"$ref": "#/$defs/BudgetUsage"}, "deadline_at": {"$ref": "common.schema.json#/$defs/Timestamp"}, "measurement_quality": {"$ref": "common.schema.json#/$defs/MeasurementQuality"}}
+    },
+    "ToolSummary": {
+      "type": "object", "additionalProperties": false, "required": ["call_id", "tool_name", "tool_version", "status", "context_revision", "based_input_seq"],
+      "properties": {"call_id": {"$ref": "common.schema.json#/$defs/Id"}, "tool_name": {"type": "string", "minLength": 1, "maxLength": 128}, "tool_version": {"$ref": "common.schema.json#/$defs/PositiveInteger"}, "status": {"enum": ["planned", "started", "succeeded", "failed", "denied", "cancelled", "unknown"]}, "context_revision": {"$ref": "common.schema.json#/$defs/NonNegativeInteger"}, "based_input_seq": {"$ref": "common.schema.json#/$defs/NonNegativeInteger"}, "summary": {"$ref": "common.schema.json#/$defs/Summary"}, "result_ref": {"$ref": "common.schema.json#/$defs/Id"}}
+    },
+    "ChangeSummary": {
+      "type": "object", "additionalProperties": false, "required": ["change_set_id", "call_id", "status", "file_count"],
+      "properties": {"change_set_id": {"$ref": "common.schema.json#/$defs/Id"}, "call_id": {"$ref": "common.schema.json#/$defs/Id"}, "status": {"enum": ["planned", "applying", "applied", "partial", "failed", "unknown"]}, "file_count": {"$ref": "common.schema.json#/$defs/NonNegativeInteger"}, "summary": {"$ref": "common.schema.json#/$defs/Summary"}}
+    },
+    "ValidationRecord": {
+      "type": "object", "additionalProperties": false, "required": ["id", "run_id", "call_id", "observed_result", "scope_hash", "environment_hash", "recorded_at"],
+      "properties": {"id": {"$ref": "common.schema.json#/$defs/Id"}, "run_id": {"$ref": "common.schema.json#/$defs/Id"}, "call_id": {"$ref": "common.schema.json#/$defs/NullableId"}, "observed_result": {"$ref": "common.schema.json#/$defs/ValidationStatus"}, "scope_hash": {"$ref": "common.schema.json#/$defs/Hash"}, "environment_hash": {"$ref": "common.schema.json#/$defs/Hash"}, "recorded_at": {"$ref": "common.schema.json#/$defs/Timestamp"}, "result_ref": {"$ref": "common.schema.json#/$defs/Id"}}
+    },
+    "RunSnapshot": {
+      "type": "object", "additionalProperties": false,
+      "required": ["run", "question", "approval", "inputs", "messages", "tools", "changes", "validation_records", "budget", "next_tools_cursor", "next_changes_cursor", "next_validation_cursor"],
+      "properties": {
+        "run": {"$ref": "common.schema.json#/$defs/Run"}, "question": {"oneOf": [{"$ref": "question.schema.json#/$defs/QuestionRequest"}, {"type": "null"}]}, "approval": {"oneOf": [{"$ref": "#/$defs/Approval"}, {"type": "null"}]},
+        "inputs": {"$ref": "#/$defs/InputPage"}, "messages": {"$ref": "#/$defs/MessagePage"}, "budget": {"$ref": "#/$defs/Budget"},
+        "tools": {"type": "array", "maxItems": 100, "items": {"$ref": "#/$defs/ToolSummary"}}, "changes": {"type": "array", "maxItems": 100, "items": {"$ref": "#/$defs/ChangeSummary"}}, "validation_records": {"type": "array", "maxItems": 100, "items": {"$ref": "#/$defs/ValidationRecord"}},
+        "next_tools_cursor": {"$ref": "common.schema.json#/$defs/Cursor"}, "next_changes_cursor": {"$ref": "common.schema.json#/$defs/Cursor"}, "next_validation_cursor": {"$ref": "common.schema.json#/$defs/Cursor"}
+      }
+    },
+    "Artifact": {
+      "type": "object", "additionalProperties": false, "required": ["id", "run_id", "kind", "content_hash", "size", "created_at"],
+      "properties": {"id": {"$ref": "common.schema.json#/$defs/Id"}, "run_id": {"$ref": "common.schema.json#/$defs/Id"}, "kind": {"type": "string", "minLength": 1, "maxLength": 64}, "content_hash": {"$ref": "common.schema.json#/$defs/Hash"}, "size": {"$ref": "common.schema.json#/$defs/NonNegativeInteger"}, "created_at": {"$ref": "common.schema.json#/$defs/Timestamp"}, "media_type": {"type": "string", "minLength": 1, "maxLength": 128}, "display_name": {"type": "string", "minLength": 1, "maxLength": 256}}
+    },
+    "ArtifactPage": {"type": "object", "additionalProperties": false, "required": ["items", "next_cursor"], "properties": {"items": {"type": "array", "maxItems": 100, "items": {"$ref": "#/$defs/Artifact"}}, "next_cursor": {"$ref": "common.schema.json#/$defs/Cursor"}}},
+    "CurrentValidation": {
+      "type": "object", "additionalProperties": false, "required": ["run_id", "current_validation_status", "as_of", "scope_hash", "environment_hash", "reasons", "records", "next_cursor"],
+      "properties": {
+        "run_id": {"$ref": "common.schema.json#/$defs/Id"}, "current_validation_status": {"$ref": "common.schema.json#/$defs/ValidationStatus"}, "as_of": {"$ref": "common.schema.json#/$defs/Timestamp"},
+        "scope_hash": {"oneOf": [{"$ref": "common.schema.json#/$defs/Hash"}, {"type": "null"}]}, "environment_hash": {"oneOf": [{"$ref": "common.schema.json#/$defs/Hash"}, {"type": "null"}]},
+        "reasons": {"type": "array", "maxItems": 32, "items": {"$ref": "common.schema.json#/$defs/Summary"}}, "records": {"type": "array", "maxItems": 100, "items": {"$ref": "#/$defs/ValidationRecord"}}, "next_cursor": {"$ref": "common.schema.json#/$defs/Cursor"}
+      },
+      "allOf": [{"if": {"properties": {"current_validation_status": {"enum": ["passed", "failed"]}}}, "then": {"properties": {"scope_hash": {"$ref": "common.schema.json#/$defs/Hash"}, "environment_hash": {"$ref": "common.schema.json#/$defs/Hash"}, "records": {"minItems": 1}}}}]
+    },
+    "ErrorDetails": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "resource_id": {"$ref": "common.schema.json#/$defs/Id"}, "current_run": {"$ref": "common.schema.json#/$defs/Run"}, "current_version": {"$ref": "common.schema.json#/$defs/PositiveInteger"},
+        "current_pause_generation": {"$ref": "common.schema.json#/$defs/NonNegativeInteger"}, "question_revision": {"$ref": "common.schema.json#/$defs/PositiveInteger"}, "approval_revision": {"$ref": "common.schema.json#/$defs/PositiveInteger"},
+        "earliest_event_seq": {"$ref": "common.schema.json#/$defs/PositiveInteger"}, "limit": {"$ref": "common.schema.json#/$defs/PositiveInteger"}, "retry_after_seconds": {"$ref": "common.schema.json#/$defs/NonNegativeInteger"},
+        "violations": {"type": "array", "maxItems": 32, "items": {"type": "object", "additionalProperties": false, "required": ["path", "code"], "properties": {"path": {"type": "string", "maxLength": 512}, "code": {"$ref": "common.schema.json#/$defs/ErrorCode"}}}}
+      }
+    },
+    "ErrorResponse": {
+      "type": "object", "additionalProperties": false, "required": ["request_id", "error"],
+      "properties": {
+        "request_id": {"$ref": "common.schema.json#/$defs/Id"},
+        "error": {"type": "object", "additionalProperties": false, "required": ["code", "message", "retryable", "details"], "properties": {"code": {"$ref": "common.schema.json#/$defs/ErrorCode"}, "message": {"$ref": "common.schema.json#/$defs/Summary"}, "retryable": {"type": "boolean"}, "details": {"$ref": "#/$defs/ErrorDetails"}}}
+      }
+    }
+  }
+}
