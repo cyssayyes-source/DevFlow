@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.devflow.invalid/desktop/v2/desktop.schema.json",
+  "title": "DevFlow trusted desktop owner pipe handshake v2",
+  "x-devflow-http": {
+    "contract": "https://schemas.devflow.invalid/desktop/v1/desktop.schema.json",
+    "protocol_version": 1
+  },
+  "x-devflow-owner": {
+    "argument": "--owner-fd 3",
+    "transport": "inherited CRT fd 3, verified Windows FILE_TYPE_PIPE, noninheritable after adoption",
+    "payload": "forbidden",
+    "lifetime": "parent retains original writer until child has exited",
+    "loss": "EOF, unexpected data or read failure closes admission and attempts cancellation and local stop; started Runs require reconciliation",
+    "hmac_domain": "devflow-desktop-listening-v2\u0000"
+  },
+  "$defs": {
+    "OwnerWatchRequirement": {
+      "type": "object", "additionalProperties": false,
+      "required": ["transport", "descriptor"],
+      "properties": {
+        "transport": {"const": "inherited_pipe"},
+        "descriptor": {"type": "integer", "const": 3}
+      }
+    },
+    "OwnerWatchEvidence": {
+      "type": "object", "additionalProperties": false,
+      "required": ["transport", "descriptor", "verified"],
+      "properties": {
+        "transport": {"const": "inherited_pipe"},
+        "descriptor": {"type": "integer", "const": 3},
+        "verified": {"type": "boolean", "const": true}
+      }
+    },
+    "StartupRequest": {
+      "type": "object", "additionalProperties": false,
+      "required": ["protocol_version", "launch_id", "token", "supported_versions", "required_capabilities", "owner_watch"],
+      "properties": {
+        "protocol_version": {"type": "integer", "const": 2},
+        "launch_id": {"$ref": "https://schemas.devflow.invalid/desktop/v1/desktop.schema.json#/$defs/Id"},
+        "token": {"$ref": "https://schemas.devflow.invalid/desktop/v1/desktop.schema.json#/$defs/Digest"},
+        "supported_versions": {"$ref": "https://schemas.devflow.invalid/desktop/v1/desktop.schema.json#/$defs/SupportedVersions"},
+        "required_capabilities": {
+          "allOf": [{"$ref": "https://schemas.devflow.invalid/desktop/v1/desktop.schema.json#/$defs/Capabilities"}],
+          "contains": {"const": "desktop.owner_watch"}
+        },
+        "owner_watch": {"$ref": "#/$defs/OwnerWatchRequirement"}
+      }
+    },
+    "Listening": {
+      "type": "object", "additionalProperties": false,
+      "required": ["protocol_version", "launch_id", "instance_id", "host", "port", "phase", "versions", "capabilities", "compatible", "proof", "owner_watch"],
+      "properties": {
+        "protocol_version": {"type": "integer", "const": 2},
+        "launch_id": {"$ref": "https://schemas.devflow.invalid/desktop/v1/desktop.schema.json#/$defs/Id"},
+        "instance_id": {"$ref": "https://schemas.devflow.invalid/desktop/v1/desktop.schema.json#/$defs/Id"},
+        "host": {"enum": ["127.0.0.1", "[::1]"]},
+        "port": {"type": "integer", "minimum": 1, "maximum": 65535},
+        "phase": {"const": "listening"},
+        "versions": {"$ref": "https://schemas.devflow.invalid/desktop/v1/desktop.schema.json#/$defs/Versions"},
+        "capabilities": {
+          "allOf": [{"$ref": "https://schemas.devflow.invalid/desktop/v1/desktop.schema.json#/$defs/Capabilities"}],
+          "contains": {"const": "desktop.owner_watch"}
+        },
+        "compatible": {"type": "boolean"},
+        "proof": {"$ref": "https://schemas.devflow.invalid/desktop/v1/desktop.schema.json#/$defs/Digest"},
+        "owner_watch": {"$ref": "#/$defs/OwnerWatchEvidence"}
+      }
+    }
+  }
+}

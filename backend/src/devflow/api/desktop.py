@@ -11,7 +11,9 @@ from threading import RLock
 from typing import Any, Literal, Protocol, cast
 from uuid import uuid4
 
-from contracts.desktop_v1 import desktop_from_json, desktop_to_json, validate_desktop
+from contracts.desktop_v1 import desktop_from_json, validate_desktop
+from contracts import desktop_v2
+from devflow.api.owner import OwnerWatch
 from devflow.runtime.health import HealthGate
 
 
@@ -66,17 +68,33 @@ class HandshakeDecoder:
             raise DesktopProtocolError("INCOMPLETE_HANDSHAKE")
 
 
-def encode_handshake(kind: Literal["StartupRequest", "Listening"], value: Any) -> bytes:
-    payload = desktop_to_json(kind, value)
+def encode_handshake(kind: Literal["StartupRequest", "Listening"], value: Any, *, protocol_version: int = 1) -> bytes:
+    payload = handshake_codec(protocol_version).desktop_to_json(kind, value)
     if len(payload) > MAX_HANDSHAKE_BYTES:
         raise DesktopProtocolError("HANDSHAKE_TOO_LARGE")
     return len(payload).to_bytes(4, "big") + payload
 
 
-def _proof(token: bytes, response: dict[str, Any]) -> str:
+class _HandshakeCodec(Protocol):
+    def desktop_to_json(self, kind: str, value: Any) -> bytes: ...
+    def desktop_from_json(self, kind: str, document: bytes) -> Any: ...
+    def validate_desktop(self, kind: str, value: Any) -> None: ...
+
+
+def handshake_codec(protocol_version: int) -> _HandshakeCodec:
+    if type(protocol_version) is not int or protocol_version not in (1, 2):
+        raise DesktopProtocolError("UNSUPPORTED_HANDSHAKE_VERSION")
+    if protocol_version == 2:
+        return desktop_v2
+    from contracts import desktop_v1
+    return desktop_v1
+
+
+def _proof(token: bytes, response: dict[str, Any], *, protocol_version: int = 1) -> str:
     unsigned = {key: value for key, value in response.items() if key != "proof"}
     encoded = json.dumps(unsigned, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-    return hmac.new(token, _PROOF_DOMAIN + encoded, hashlib.sha256).hexdigest()
+    domain = _PROOF_DOMAIN if protocol_version == 1 else b"devflow-desktop-listening-v2\0"
+    return hmac.new(token, domain + encoded, hashlib.sha256).hexdigest()
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,14 +106,15 @@ class BackendBinding:
     token: str = field(repr=False)
 
 
-def verify_listening(request_document: bytes, response_document: bytes) -> BackendBinding:
+def verify_listening(request_document: bytes, response_document: bytes, *, protocol_version: int = 1) -> BackendBinding:
     """Consumer reference: also verify the inherited pipe's process in main."""
-    request = desktop_from_json("StartupRequest", request_document)
-    response = desktop_from_json("Listening", response_document)
+    codec = handshake_codec(protocol_version)
+    request = codec.desktop_from_json("StartupRequest", request_document)
+    response = codec.desktop_from_json("Listening", response_document)
     compatible = all(response["versions"][key] in values for key, values in request["supported_versions"].items())
     compatible = compatible and set(request["required_capabilities"]).issubset(response["capabilities"])
     if (request["launch_id"] != response["launch_id"] or response["compatible"] != compatible
-            or not hmac.compare_digest(response["proof"], _proof(bytes.fromhex(request["token"]), response))):
+            or not hmac.compare_digest(response["proof"], _proof(bytes.fromhex(request["token"]), response, protocol_version=protocol_version))):
         raise DesktopProtocolError("HANDSHAKE_BINDING_MISMATCH")
     return BackendBinding(response["host"], response["port"], response["instance_id"], compatible, request["token"])
 
@@ -159,11 +178,18 @@ class DesktopSession:
     def __init__(
         self, health: HealthGate, runtime: DesktopRuntime, *,
         versions: dict[str, int], capabilities: tuple[str, ...],
+        owner_watch: OwnerWatch | None = None,
     ) -> None:
         validate_desktop("Versions", versions)
         validate_desktop("Capabilities", list(capabilities))
         self._versions = dict(versions)
         self._capabilities = tuple(capabilities)
+        self._owner_watch = owner_watch
+        self._protocol_version = 2 if owner_watch is not None else 1
+        if owner_watch is None and "desktop.owner_watch" in capabilities:
+            raise DesktopProtocolError("OWNER_PIPE_REQUIRED")
+        if owner_watch is not None and "desktop.owner_watch" not in capabilities:
+            raise DesktopProtocolError("OWNER_PIPE_CAPABILITY_REQUIRED")
         self._health, self._runtime = health, runtime
         self._instance_id = "instance_" + uuid4().hex
         self._lock = RLock()
@@ -180,17 +206,22 @@ class DesktopSession:
             self._startup_consumed = True
             if type(document) is not bytes or len(document) > MAX_HANDSHAKE_BYTES:
                 raise DesktopProtocolError("HANDSHAKE_TOO_LARGE")
-            request = desktop_from_json("StartupRequest", document)
+            codec = handshake_codec(self._protocol_version)
+            request = codec.desktop_from_json("StartupRequest", document)
+            if self._owner_watch is not None:
+                self._owner_watch.require_alive()
             compatible = all(self._versions[key] in values for key, values in request["supported_versions"].items())
             compatible = compatible and set(request["required_capabilities"]).issubset(self._capabilities)
             token = bytes.fromhex(request["token"])
             response: dict[str, Any] = {
-                "protocol_version": 1, "launch_id": request["launch_id"], "instance_id": self._instance_id,
+                "protocol_version": self._protocol_version, "launch_id": request["launch_id"], "instance_id": self._instance_id,
                 "host": host, "port": port, "phase": "listening", "versions": dict(self._versions),
                 "capabilities": list(self._capabilities), "compatible": compatible, "proof": "0" * 64,
             }
-            validate_desktop("Listening", response)
-            response["proof"] = _proof(token, response)
+            if self._owner_watch is not None:
+                response["owner_watch"] = {"transport": "inherited_pipe", "descriptor": 3, "verified": True}
+            codec.validate_desktop("Listening", response)
+            response["proof"] = _proof(token, response, protocol_version=self._protocol_version)
             self._token = token
             self._compatible = compatible
             return response
@@ -208,6 +239,14 @@ class DesktopSession:
     def revoke(self) -> None:
         with self._lock:
             self._token = None
+
+    def owner_lost(self) -> None:
+        """Trusted composition signal; preserve any already-issued shutdown ID."""
+        with self._lock:
+            self._health.hold("desktop_owner_lost")
+            if self._shutdown_id is None:
+                self._shutdown_id = "owner_" + uuid4().hex
+            self._runtime.request_shutdown(self._shutdown_id)
 
     def readiness(self, authorization: str | None) -> dict[str, Any]:
         with self._lock:

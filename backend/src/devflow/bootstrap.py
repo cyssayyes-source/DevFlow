@@ -12,6 +12,7 @@ from uuid import uuid4
 
 from devflow.api.content import ProjectionContentService
 from devflow.api.desktop import DesktopSession, DrainFacts
+from devflow.api.owner import OwnerWatch
 from devflow.api.pipe import write_listening_pipe
 from devflow.api.server import DesktopHttpServer
 from devflow.infrastructure.artifacts import LocalArtifactStore
@@ -126,7 +127,7 @@ class _ProjectionAccess:
                 raise ArtifactAccessDenied("Run is unavailable in this application profile")
 
 
-async def run_desktop(data_directory: Path, startup_document: bytes) -> None:
+async def run_desktop(data_directory: Path, startup_document: bytes, *, owner_watch: OwnerWatch | None = None) -> None:
     """The main process supplies the trusted directory and exclusive pipe request.
 
     This composition exposes lifecycle/projection capabilities. Execution APIs
@@ -136,6 +137,21 @@ async def run_desktop(data_directory: Path, startup_document: bytes) -> None:
     exit_requested = asyncio.Event()
     async with AsyncExitStack() as stack:
         lease = stack.enter_context(DataDirectoryLease(data_directory))
+        owner_task: asyncio.Task[str] | None = None
+        if owner_watch is not None:
+            owner_watch.require_alive()
+            owner_task = asyncio.create_task(owner_watch.wait_lost(lambda: health.hold("desktop_owner_lost")))
+
+            async def close_owner() -> None:
+                owner_task.cancel()
+                try:
+                    await owner_task
+                except asyncio.CancelledError:
+                    pass
+                finally:
+                    owner_watch.close()
+
+            stack.push_async_callback(close_owner)
         for name in ("business.sqlite3", "business.sqlite3-wal", "business.sqlite3-shm",
                      "checkpoints.sqlite3", "checkpoints.sqlite3-wal", "checkpoints.sqlite3-shm",
                      "checkpoints.sqlite3.driver.lock"):
@@ -163,14 +179,29 @@ async def run_desktop(data_directory: Path, startup_document: bytes) -> None:
 
         lifecycle = DesktopLifecycle(database, health, lease, stop_local, instance_id="backend_" + uuid4().hex)
         lifecycle.reconcile()
-        session = DesktopSession(health, lifecycle, versions=VERSIONS, capabilities=CAPABILITIES)
+        capabilities = CAPABILITIES + (("desktop.owner_watch",) if owner_watch is not None else ())
+        session = DesktopSession(health, lifecycle, versions=VERSIONS, capabilities=capabilities, owner_watch=owner_watch)
         content = ProjectionContentService(_ProjectionAccess(session, database), registry, store)
         server = await DesktopHttpServer(session, content, on_safe_response=exit_requested.set).start()
         stack.push_async_callback(server.close)
         response = session.accept_startup(startup_document, host=server.host, port=server.port)
-        write_listening_pipe(sys.stdout.buffer, response)
+        write_listening_pipe(sys.stdout.buffer, response, protocol_version=2 if owner_watch is not None else 1)
         try:
-            await exit_requested.wait()
+            if owner_task is None:
+                await exit_requested.wait()
+            else:
+                exit_task = asyncio.create_task(exit_requested.wait())
+                try:
+                    await asyncio.wait((exit_task, owner_task), return_when=asyncio.FIRST_COMPLETED)
+                    if owner_task.done():
+                        owner_task.result()
+                        session.owner_lost()
+                finally:
+                    exit_task.cancel()
+                    try:
+                        await exit_task
+                    except asyncio.CancelledError:
+                        pass
         finally:
             health.hold("backend_exit")
             await lifecycle.wait_shutdown()

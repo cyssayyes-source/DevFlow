@@ -120,3 +120,11 @@ API 12 项（实际 SQLite/ArtifactStore 内容测试，生命周期使用注入
 `NativeReadCatalog.install` 经共享 CatalogArtifactManagement/ArtifactStore 和 C Registry 登记三个精确原生工具定义，初始均为 disabled；重复安装复用全部已提交引用并保留 availability/CAS 审计。处理器版本和受信实现摘要固定在不可变定义中，安装不赋予执行权限。
 
 原生读取统一发布闭合 `data/error_code` envelope，缺失文件、前提变化及可证明取消通过真实 Executor 的 output_schema 验证后正常结算；未知/损坏输出保留名额且不重跑。Python 3.12/3.13 各 38 项（目录 7、Gateway 24、真实 Windows 集成 7）无跳过通过，两生产模块 strict mypy 通过。生产 bootstrap/角色调用来源仍须后续组装。
+
+### 第十一轮：桌面 owner 管道与崩溃监管接入
+
+独立 desktop-v2 启动协议固定 `--owner-fd 3`，验证真实 Windows PIPE、与标准句柄无别名、禁止后续继承；整个后端生命周期轮询原管道，EOF、意外数据或读取失败关闭准入并尝试取消/排空。stdin/stdout 的单帧及 EOF 规则保持不变，v2 HMAC 独立域绑定 owner 证据；HTTP 继续使用 desktop-v1。
+
+提交前 42 项协议、管道、HTTP、真实 CPython 启动回归无跳过通过，6 个生产模块 strict mypy 通过。含 owner 失联时数据库写锁、已开始 Run 保留 claim 和下次启动核实。C 消费提交 `38280fd` 已通过安装 wheel、Node/Electron 原进程强杀及创建时间绑定 HANDLE 核实；强杀后的进程退出仍不构成安全终态证据。已核实原后端异常退出且无 safe 响应时，桌面可明确显示崩溃后关闭，保留业务事实供下次 reconcile，不能宣称安全完成。
+
+此轮不声明 Run 观察/控制能力；新 desktop-v2 与 B 的新领域等待统一消费评审和下一版冻结。

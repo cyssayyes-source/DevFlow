@@ -7,8 +7,7 @@ import stat
 import time
 from typing import Any, BinaryIO
 
-from contracts.desktop_v1 import desktop_from_json
-from devflow.api.desktop import DesktopProtocolError, HandshakeDecoder, encode_handshake
+from devflow.api.desktop import DesktopProtocolError, HandshakeDecoder, encode_handshake, handshake_codec
 
 
 def _deadline(stream: BinaryIO, timeout: float) -> tuple[int, float]:
@@ -41,7 +40,7 @@ def _close_owned(stream: BinaryIO) -> None:
             os.close(descriptor)
 
 
-def read_startup_pipe(stream: BinaryIO, *, timeout: float = 10.0) -> bytes:
+def read_startup_pipe(stream: BinaryIO, *, timeout: float = 10.0, protocol_version: int = 1) -> bytes:
     """Consume and close an owned pipe; require one valid frame followed by EOF.
 
     Call before the event loop starts, or from its bounded startup worker. The
@@ -63,7 +62,7 @@ def read_startup_pipe(stream: BinaryIO, *, timeout: float = 10.0) -> bytes:
                 decoder.finish()
                 if document is None:
                     raise DesktopProtocolError("INCOMPLETE_HANDSHAKE")
-                desktop_from_json("StartupRequest", document)
+                handshake_codec(protocol_version).desktop_from_json("StartupRequest", document)
                 return document
             completed = decoder.feed(chunk)
             if completed is not None:
@@ -74,10 +73,10 @@ def read_startup_pipe(stream: BinaryIO, *, timeout: float = 10.0) -> bytes:
         _close_owned(stream)
 
 
-def write_listening_pipe(stream: BinaryIO, response: dict[str, Any], *, timeout: float = 10.0) -> None:
+def write_listening_pipe(stream: BinaryIO, response: dict[str, Any], *, timeout: float = 10.0, protocol_version: int = 1) -> None:
     """Write the single signed response and close stdout while HTTP remains live."""
     try:
-        frame = encode_handshake("Listening", response)
+        frame = encode_handshake("Listening", response, protocol_version=protocol_version)
         descriptor, deadline = _deadline(stream, timeout)
         offset = 0
         while offset < len(frame):
