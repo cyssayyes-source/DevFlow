@@ -2,15 +2,12 @@
 
 Updated: 2026-12-06 (Asia/Shanghai).
 
-Latest verified round: 26, complete approval-display-v1 consumer; see
-desktop/docs/session-c-approval-review.md. A committed the producer/schema/codec
-as 19c3482 and included the domain in release 2.2.0. Main verifies full K6 bytes,
-schema/semantic structure and original arguments hash/policy before retaining a
-current-approval proof; renderer displays the complete paged tree. Build, 96
-focused tests, real A producer/K6 consumption, Edge and Electron boundary checks
-pass. Actual run.control remains unpublished/unbound. Do not enable commands or
-wire fabricated Run data into Workbench; continue the remaining C scope and keep
-the earlier package/runtime evidence distinct from this consumer-only round.
+Latest verified round: 29, exact type narrowing for A's foreground-process
+consumer. Strict mypy on runtime/processes.py and all 23 real Windows process/Git
+tests pass without skips. Round 28 is committed as 9a1384a; its on-demand message
+reader preserves the existing approval integrity gate. Actual run.control remains
+unpublished/unbound. Do not enable commands or wire fabricated Run data into
+Workbench; keep prior package/runtime evidence distinct from consumer-only work.
 
 Current C chat: `01a246c6-161b-75d0-95b2-9d6607bfff4e`.
 User authorized completing all C responsibilities, committing every verified
@@ -186,3 +183,7 @@ discovery/creation/control when A advertises those actual capabilities.
 - No dev server or test child remains running. Continue C duties using actual
   published capabilities. Product discovery/creation/control, detailed Diff,
   active execution drainage, installer/upgrade and gated C8/C9 remain open.
+- Round 28 committed as `9a1384a`.
+- Round 29 fixes Git argument tuple inference and explicit non-null process
+  observation narrowing. Strict mypy and 23 actual Windows regressions pass.
+  Only C-owned helper paths and these handoff notes belong to this round.

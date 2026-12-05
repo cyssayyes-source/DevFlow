@@ -500,3 +500,19 @@ Actual installed Electron observes a real registered referenced Message, reads
 both pages through preload/K6, verifies original digest/length, rejects raw/
 foreign/hash/path substitution and reloads. See desktop/docs/session-c-message-content.md.
 No new business mutation, capability or distribution rebuild is introduced.
+
+## Round 29: foreground process consumer types
+
+A's real foreground-process assembly exposed five strict type errors in C's
+Git and process helpers. Git command arguments now explicitly use a variable
+length string tuple. The process result branch explicitly excludes an absent
+observation before inspecting stop/exit facts; unverified facts still return
+unknown. No type ignore or change to execution admission was added.
+
+`python -m mypy backend/src/devflow/runtime/processes.py` passes. The repository
+unittest command for tests.tools.test_process and tests.workspace.test_git_observer
+passes all 23 actual Windows tests without skips, including cancellation, unknown
+stop, forged identities, both Diff modes and preservation of dirty files/index.
+An initial pytest command could not run because pytest is not installed; the
+existing unittest runner is the verified command. This round does not publish
+run.control or imply completion of A's foreground-process assembly.

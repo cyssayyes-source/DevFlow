@@ -188,7 +188,7 @@ class GitObserver:
                 elif observation == "status":
                     result = self._run(("status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignore-submodules=all", "--", *paths), max_output_bytes)
                 else:
-                    args = ("diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--ignore-submodules=all", "--no-color")
+                    args: tuple[str, ...] = ("diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--ignore-submodules=all", "--no-color")
                     if observation == "diff_index":
                         args += ("--cached",)
                     result = self._run((*args, "--", *paths), max_output_bytes)

@@ -190,7 +190,7 @@ class ForegroundProcessTool:
                 output = None
         verified = identity is not None and observed is not None and self._verified(observed, identity)
         outcome: Literal["succeeded", "failed", "cancelled", "unknown"]
-        if not verified or output is None:
+        if not verified or output is None or observed is None:
             outcome = "unknown"
             reason = reason or "EXECUTION_STOP_UNVERIFIED"
         elif reason == "TOOL_CANCELLED" or (reason is None and observed.stop_reason == "cancelled"):
