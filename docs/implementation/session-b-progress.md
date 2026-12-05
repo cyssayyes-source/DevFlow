@@ -838,3 +838,23 @@ semantic RunFinalizer, now committed as `6df41b6`. No concrete checkpoint-gate
 defect was found. A addressed the review's isolated input-race coverage gap.
 Production facade recovery and comparable tool-progress consumers remain separate
 rounds pending their stable runtime implementations.
+
+## Round 27: Validated Question Content Comparison
+
+`role_output.question_comparison_digest` validates the complete original proposal
+with the existing module contract and publishability checks before computing a
+versioned digest of prompt, response schema and allow_skip. Assigned question
+keys and context do not reset comparison; wording, constraints and array order
+remain exact. The helper neither publishes a question nor authorizes its source.
+
+Verification: 24 question-comparison, legacy role-output and generic role-output
+tests passed in 7.103s without skips. Nonincremental strict mypy with normal
+imports passed for role_output. Independent events with different question keys
+reach the repeated-question limit under the same content digest; exact replay is
+idempotent. Malformed and unpublishable proposals cannot produce a digest.
+
+RunGraph still uses its existing comparison behavior while A finishes the current
+facade validation. The subsequent coordinated change must bind original candidate
+content in the facade and ledger transaction, preserve model-step event identity,
+and explicitly choose a new graph version. No frozen schema or public capability
+changed, and no live request was made in this round.

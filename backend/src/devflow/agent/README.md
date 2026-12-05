@@ -201,3 +201,17 @@ again in the counter transaction. Reentering the same group cannot create a
 second event by changing its evidence reference; conflicting progress digests
 are rejected. Composition must use a distinct graph version when upgrading from
 the earlier evidence-reference event algorithm. Existing frozen DTOs are unchanged.
+
+## Question Comparison
+
+`role_output.question_comparison_digest(proposal)` validates the complete
+registered question proposal, including publishability, then hashes its prompt,
+response schema and allow-skip flag under `devflow.question-comparison.v1`.
+Assigned question keys and source context are excluded from comparison. Wording,
+schema constraints and array order remain exact; only object key order is
+canonicalized. The original proposal and its source binding remain authoritative.
+
+This pure function does not change RunGraph counters yet. The coordinated runtime
+integration must read the registered content and recheck it in the ledger
+transaction, retaining `model_step_id + ':question'` as the event identity and
+fixing a new graph version before using the content digest for comparison.

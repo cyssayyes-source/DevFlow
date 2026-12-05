@@ -137,6 +137,22 @@ def _question(proposal: dict[str, Any]) -> None:
         _integers(field, *(key for key in ("minLength", "maxLength", "minItems", "maxItems") if key in field))
 
 
+def question_comparison_digest(proposal: Mapping[str, Any]) -> str:
+    """Compare validated question content independently of its assigned identity.
+
+    Preserve wording, choice order and schema constraints exactly. Only object
+    key order is canonicalized; this does not infer semantic paraphrase equality.
+    Runtime must still bind these bytes to the original adopted candidate.
+    """
+    try:
+        value = loads(_json(dict(proposal)))
+        _question(value)
+        return _hash(_json({"version": "devflow.question-comparison.v1",
+            **{key: value[key] for key in ("prompt", "response_schema", "allow_skip")}}))
+    except (ContractError, KeyError, TypeError, ValueError, RecursionError):
+        raise RoleOutputError() from None
+
+
 def _context_matches(source: DecisionSource, context: Mapping[str, Any]) -> None:
     _integers(context, "execution_epoch", "based_input_seq", "context_revision")
     basis = source.basis
