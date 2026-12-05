@@ -151,6 +151,11 @@ class SchemaCatalog:
             if "additionalProperties" in node and node["additionalProperties"] is not False:
                 raise ContractError("Tool objects must be closed", "TOOL_SCHEMA_UNSUPPORTED")
             kind = node.get("type")
+            if type(kind) is list:
+                if (len(kind) != 2 or not all(type(item) is str for item in kind)
+                        or kind.count("null") != 1):
+                    raise ContractError("Unsupported nullable tool schema", "TOOL_SCHEMA_UNSUPPORTED")
+                kind = next(item for item in kind if item != "null")
             if kind == "object":
                 if node.get("additionalProperties") is not False:
                     raise ContractError("Tool objects must be bounded and closed", "TOOL_SCHEMA_UNSUPPORTED")

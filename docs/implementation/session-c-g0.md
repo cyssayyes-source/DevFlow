@@ -28,9 +28,10 @@ K7 handshake/exit proposal and K10 feature mapping are in
 
 ## Tool Harness Integration
 
-`harness.schema.json` uses an explicit **candidate** identifier. It is a local
-G0 proposal adapted from the design reference, not a frozen contract release;
-no v1/v2 schemas, manifests or baselines were modified. Candidate generic tools
+The original `harness.schema.json` candidate was moved to the single authoritative
+`contracts/schemas/tools-v2/tools.schema.json` resource in `0610872`; validator
+and codec explicitly consume that resource. A owns the coordinated release freeze.
+Candidate generic tools
 must not be inserted into the frozen six-tool wire DTOs. Shared ArtifactRef
 mapping and execution `run_epoch` to invocation `execution_epoch` mapping require
 consumer review; these adapters do not infer either from untrusted requests.
@@ -47,7 +48,11 @@ Registration/enabling/revocation/CAS, audit and catalog publication remain A-own
 transactions. This Registry neither persists availability nor grants authorization.
 Its bounded cache is not the durable definition ledger. The inline tool schema
 subset rejects references, regex and other unverified constructs instead of
-loosening constraints. The existing six tools still use `contracts.tools`.
+loosening constraints. A nullable type may contain exactly one non-null base type
+and null, in either order. Its string/array/object limits remain mandatory;
+multi-type unions and oneOf stay unsupported. This supports real list_files
+continuation and terminal cursors without changing SchemaRef or digest rules.
+The existing six tools still use `contracts.tools`.
 
 `ToolExecutor(registry, reader, gate, record_unknown, execution_mode=...,
 capabilities=...)` accepts a fixed catalog plus ReservedInvocation. Trusted

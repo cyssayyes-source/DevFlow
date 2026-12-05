@@ -169,6 +169,50 @@ class RegistryTests(unittest.TestCase):
                 self.assertEqual(raised.exception.code, "TOOL_SCHEMA_UNSUPPORTED")
                 network.assert_not_called()
 
+    def test_nullable_types_keep_every_non_null_constraint(self):
+        for kind, constraints, valid, invalid in (
+            ("string", {"maxLength": 2}, "ok", "long"),
+            ("integer", {"minimum": 1}, 1, 0),
+            ("number", {"maximum": 2}, 1.5, 3),
+            ("boolean", {}, False, 0),
+            ("array", {"items": {"type": "integer"}, "maxItems": 1}, [1], [1, 2]),
+            ("object", {"properties": {"x": {"type": "integer"}}, "required": ["x"],
+                        "additionalProperties": False}, {"x": 1}, {"x": 1, "y": 2}),
+        ):
+            for types in ([kind, "null"], ["null", kind]):
+                with self.subTest(types=types):
+                    schema = {"$id": "urn:test:nullable", "type": types, **constraints}
+                    artifact = self.f.artifacts.put(schema)
+                    ref = {"schema_id": schema["$id"], "sha256": artifact["sha256"], "document_ref": artifact}
+                    catalog = SchemaCatalog(self.f.artifacts.read)
+                    for cached in (False, True):
+                        with self.subTest(cached=cached):
+                            catalog.validate(ref, None, 1024)
+                            catalog.validate(ref, valid, 1024)
+                            with self.assertRaises(ContractError):
+                                catalog.validate(ref, invalid, 1024)
+
+    def test_nullable_schemas_do_not_enable_unions_unbounded_values_or_references(self):
+        rejected = [
+            {"type": []}, {"type": ["null"]}, {"type": ["null", "null"]},
+            {"type": ["string", "integer"], "maxLength": 2},
+            {"type": ["string", "integer", "null"], "maxLength": 2},
+            {"type": [{"type": "string"}, "null"]}, {"type": ["invalid", "null"]},
+            {"type": ["string", "null"]}, {"type": ["array", "null"], "items": {"type": "integer"}},
+            {"type": ["object", "null"]},
+            {"type": ["string", "null"], "maxLength": 2, "oneOf": [{"type": "null"}]},
+            {"type": ["object", "null"], "additionalProperties": False,
+             "properties": {"hidden": {"$ref": "https://example.invalid/schema"}}},
+        ]
+        for schema in rejected:
+            with self.subTest(schema=schema):
+                schema = {"$id": "urn:test:bad-nullable", **schema}
+                artifact = self.f.artifacts.put(schema)
+                with self.assertRaises(ContractError) as raised:
+                    SchemaCatalog(self.f.artifacts.read).compile({"schema_id": schema["$id"],
+                        "sha256": artifact["sha256"], "document_ref": artifact})
+                self.assertEqual(raised.exception.code, "TOOL_SCHEMA_UNSUPPORTED")
+
     def test_cold_and_cached_validators_cannot_retrieve_remote_schemas(self):
         f = self.f
         catalog = SchemaCatalog(f.artifacts.read)

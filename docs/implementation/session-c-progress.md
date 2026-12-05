@@ -223,3 +223,18 @@ numeric coercion can erase the distinction, matching A's exact-int codec. The
 frozen-v2 decoder keeps its existing numeric semantics. Build:electron and all
 20 lifecycle tests passed, with 28 Python/JS lexical cases and every published
 HTTP error mapping. Actual A CLI integration remains pending.
+
+## Round 12: bounded nullable tool schemas
+
+A's real read-only Gateway found that list_files continuation cursors are strings
+while final-page cursors are null. SchemaCatalog now accepts exactly one base
+type plus null, preserving string/array limits and closed-object constraints.
+Multi-type unions, oneOf, references and unbounded nullable branches still fail.
+No tools-v2 public schema or digest change is needed: SchemaRef already references
+the immutable JSON Schema artifact. Failed outputs still require their declared
+schema; this change does not invent an error variant.
+
+All 82 tools tests pass, including both real Windows pages through SchemaCatalog;
+focused validation mypy and B's four projection tests pass. An initial named-module
+exposure invocation failed on its test-only import layout; the standard discovery
+run above includes all exposure cases successfully.

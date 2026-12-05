@@ -13,6 +13,7 @@ from contracts.validation import ContractError
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.runtime.ports.workspace import WorkspaceError
 from devflow.tools.readonly import ReadOnlyLimits, ReadOnlyTools
+from devflow.tools.validation import SchemaCatalog, canonical_bytes
 
 
 @unittest.skipUnless(os.name == "nt", "Real Windows handle tests")
@@ -81,6 +82,32 @@ class ReadOnlyTests(unittest.TestCase):
         other = ReadOnlyTools(self.workspace, access_guard=self.guard, checkpoint=self.checkpoint)
         with self.assertRaises(WorkspaceError):
             other.list_files({**args, "cursor": cursor})
+
+    def test_two_real_listing_pages_validate_against_nullable_catalog_schema(self):
+        schema = {"$id": "urn:test:list-files-output", "type": "object", "additionalProperties": False,
+                  "required": ["entries", "next_cursor"], "properties": {
+                      "entries": {"type": "array", "maxItems": 2, "items": {
+                          "type": "object", "additionalProperties": False, "required": ["path", "kind"],
+                          "properties": {"path": {"type": "string", "maxLength": 4096},
+                                         "kind": {"type": "string", "enum": ["file", "directory"], "maxLength": 9}}}},
+                      "next_cursor": {"type": ["string", "null"], "maxLength": 2048}}}
+        data = canonical_bytes(schema)
+        sha = hashlib.sha256(data).hexdigest()
+        artifact = {"artifact_id": "listing_schema", "sha256": sha, "size_bytes": len(data), "classification": "restricted_raw"}
+        ref = {"schema_id": schema["$id"], "sha256": sha, "document_ref": artifact}
+        catalog = SchemaCatalog(lambda reference, maximum: data)
+        self.write("a.txt", b"a")
+        self.write("b.txt", b"b")
+        args = {"path": ".", "recursive": False, "max_entries": 1}
+        first = self.tools.list_files(args)
+        self.assertIsInstance(first.data["next_cursor"], str)
+        catalog.validate(ref, first.data, 8192)
+        second = self.tools.list_files({**args, "cursor": first.data["next_cursor"]})
+        self.assertIsNone(second.data["next_cursor"])
+        catalog.validate(ref, second.data, 8192)
+        self.assertEqual([item["path"] for page in (first, second) for item in page.data["entries"]], ["a.txt", "b.txt"])
+        with self.assertRaises(ContractError):
+            catalog.validate(ref, {**second.data, "next_cursor": False}, 8192)
 
     def test_read_original_hash_unicode_encodings_and_line_range(self):
         fixtures = [(b"\xef\xbb\xbfalpha\r\nbeta\r\ngamma\n", "utf-8-sig"),
