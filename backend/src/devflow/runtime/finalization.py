@@ -1,0 +1,173 @@
+"""Commit a verified completion boundary and its formal result atomically."""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
+from dataclasses import asdict
+import hashlib
+import sqlite3
+from typing import Any, cast
+from uuid import uuid4
+
+from contracts.validation import loads, validate
+from devflow.agent.agent_documents import decode_agent_document
+from devflow.agent.decisions import DecisionBasis, FinalReport
+from devflow.agent.graph_documents import decode_graph_document
+from devflow.conversations.messages import MessageRepository
+from devflow.infrastructure.artifacts import LocalArtifactStore
+from devflow.infrastructure.sqlite import SqliteUnitOfWork
+from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
+from devflow.runtime.agent_ledger import AgentLedger
+from devflow.runtime.approval_display import ApprovalRedactionPolicy
+from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.runtime.ports.artifacts import ArtifactRef
+from devflow.runtime.ports.graph import DrainEvidence, GraphIdentity, GraphPosition
+from devflow.runtime.scheduler import RunScheduler, _event, _stamp
+from devflow.tools.validation import canonical_bytes
+
+
+class RunFinalizer:
+    """Only trusted composition supplies the stopped-checkpoint verifier.
+
+    This first path completes a current, successful semantic plan. Unknown effects,
+    recovery takeover and forced failure require their own verified dispositions.
+    """
+
+    def __init__(self, scheduler: RunScheduler, ledger: AgentLedger, store: LocalArtifactStore, *,
+                 verify_completion: Callable[[GraphPosition, str], Awaitable[None]],
+                 projection_policy: ApprovalRedactionPolicy) -> None:
+        if ledger.scheduler is not scheduler or not isinstance(projection_policy, ApprovalRedactionPolicy):
+            raise ValueError("Finalization requires the same scheduler and trusted projection policy")
+        self.scheduler, self.ledger, self.store = scheduler, ledger, store
+        self.database, self.registry = scheduler.database, SqliteArtifactRegistry(scheduler.database)
+        self.messages = MessageRepository(self.database)
+        self._verify, self._policy = verify_completion, projection_policy
+
+    def _barrier(self, tx: SqliteUnitOfWork, identity: GraphIdentity, segment_id: str,
+                 candidate_id: str) -> tuple[sqlite3.Row, sqlite3.Row, GraphPosition]:
+        self.scheduler._ready()
+        self.scheduler._admit(tx, identity)
+        run = self.ledger._identity(tx, identity)
+        if run["received_input_seq"] != run["applied_input_seq"]:
+            raise AdmissionDenied("COMPLETION_INPUT_PENDING")
+        segment = tx.execute("SELECT * FROM graph_segments WHERE run_id=? ORDER BY rowid DESC LIMIT 1",
+                             (identity.run_id,)).fetchone()
+        if (segment is None or segment["id"] != segment_id or segment["status"] != "settled"
+                or segment["execution_epoch"] != identity.execution_epoch
+                or segment["worker_id"] != self.scheduler.worker_id):
+            raise AdmissionDenied("COMPLETION_BOUNDARY_REQUIRED")
+        position = decode_graph_document(segment["position"].encode(), expected_type=GraphPosition)
+        drain = decode_graph_document(segment["drain"].encode(), expected_type=DrainEvidence)
+        if (position.identity != identity or position.kind != "completion_candidate" or position.waits
+                or drain.identity != identity or drain.checkpoint_id != position.checkpoint_id
+                or not drain.driver_stopped or not drain.writers_stopped
+                or drain.pending_writes != 0 or drain.write_failures != 0):
+            raise AdmissionDenied("COMPLETION_DRAIN_UNVERIFIED")
+        for query in (
+            "SELECT 1 FROM graph_segments WHERE run_id=? AND status<>'settled'",
+            "SELECT 1 FROM model_attempts WHERE run_id=? AND local_retirement_ref IS NULL",
+            "SELECT 1 FROM tool_calls WHERE run_id=? AND status IN ('planned','started','unknown')",
+            "SELECT 1 FROM input_applications WHERE run_id=? AND status NOT IN ('confirmed','abandoned')",
+            "SELECT 1 FROM approvals WHERE run_id=? AND settled=0",
+            "SELECT 1 FROM questions WHERE run_id=? AND settled=0",
+        ):
+            if tx.execute(query + " LIMIT 1", (identity.run_id,)).fetchone():
+                raise AdmissionDenied("COMPLETION_EXECUTION_UNSETTLED")
+        if tx.execute("SELECT 1 FROM process_plans p JOIN tool_calls c ON c.id=p.call_id "
+            "LEFT JOIN process_results r USING(call_id) WHERE p.run_id=? AND c.reservation_id IS NOT NULL "
+            "AND (r.call_id IS NULL OR r.disposed<>1 OR r.outcome='unknown') LIMIT 1", (identity.run_id,)).fetchone():
+            raise AdmissionDenied("COMPLETION_PROCESS_UNSETTLED")
+        if tx.execute("SELECT 1 FROM file_changes f JOIN change_sets s ON s.id=f.change_set_id "
+            "WHERE s.run_id=? AND f.status IN ('planned','started','unknown') LIMIT 1", (identity.run_id,)).fetchone():
+            raise AdmissionDenied("COMPLETION_FILE_UNSETTLED")
+        candidate = tx.execute("SELECT c.*,d.document,d.candidate_hash FROM agent_completion_candidates c "
+            "JOIN agent_decisions d ON d.model_step_id=c.model_step_id WHERE c.id=? AND c.run_id=?",
+            (candidate_id, identity.run_id)).fetchone()
+        if candidate is None:
+            raise AdmissionDenied("COMPLETION_CANDIDATE_REQUIRED")
+        decision = decode_agent_document(candidate["document"].encode(), expected_type=FinalReport)
+        basis = decode_agent_document(candidate["basis"].encode(), expected_type=DecisionBasis)
+        if (decision.source.basis != basis or decision.report_ref != candidate["report_ref"]
+                or basis.run_id != identity.run_id or basis.execution_epoch != identity.execution_epoch):
+            raise AdmissionDenied("COMPLETION_CANDIDATE_MISMATCH")
+        current = self.ledger._basis(tx, identity)
+        self.ledger._decision(tx, identity, decision, current)
+        plan = self.ledger._complete(tx, identity, current)
+        if plan is None or (plan.pointer.plan_id, plan.pointer.version) != (candidate["plan_id"], candidate["plan_version"]):
+            raise AdmissionDenied("AGENT_COMPLETION_NOT_READY")
+        return run, candidate, position
+
+    def _prior(self, tx: SqliteUnitOfWork, identity: GraphIdentity, request: dict[str, Any]) -> dict[str, Any] | None:
+        receipt = tx.find_receipt("run_completion:" + identity.run_id, request["candidate_id"], request)
+        if receipt is None:
+            return None
+        row = tx.execute("SELECT status,result_message_id FROM runs WHERE id=?", (identity.run_id,)).fetchone()
+        response = cast(dict[str, Any], receipt.response_body)
+        if row is None or tuple(row) != ("succeeded", response["result_message_id"]):
+            raise AdmissionDenied("COMPLETION_RECEIPT_MISMATCH")
+        return response
+
+    async def complete(self, identity: GraphIdentity, *, segment_id: str, candidate_id: str) -> dict[str, Any]:
+        validate("common.schema.json", candidate_id, "Id", version=2)
+        validate("common.schema.json", segment_id, "Id", version=2)
+        request = {"identity": asdict(identity), "segment_id": segment_id, "candidate_id": candidate_id}
+        with self.database.transaction() as tx:
+            self.scheduler.lease.require_held()
+            prior = self._prior(tx, identity, request)
+            if prior is not None:
+                return prior
+            run, candidate, position = self._barrier(tx, identity, segment_id, candidate_id)
+            version = run["version"]
+            artifact = self.registry.get_artifact(candidate["report_ref"])
+        if (artifact is None or artifact.run_id != identity.run_id or artifact.reference.classification != "restricted_raw"
+                or artifact.reference.sha256 != candidate["candidate_hash"]):
+            raise AdmissionDenied("COMPLETION_REPORT_MISMATCH")
+        await self._verify(position, candidate_id)
+        report = loads(self.store.read_internal(artifact.reference, run_id=identity.run_id))
+        validate("https://schemas.devflow.invalid/agent/v1/role-output.schema.json", report, "FinalReport")
+        text = cast(str, report["report"])
+        # Classified structured fields cannot safely be mapped into free text.
+        if self._policy.classified_pointers:
+            text = "[redacted]"
+        else:
+            for secret in sorted(self._policy.known_secrets, key=len, reverse=True):
+                text = text.replace(secret, "[redacted]")
+        projection = self.store.publish_projection(identity.run_id, text.encode(),
+            projection_rule_version=self._policy.projection_rule_version, source_artifact_id=artifact.reference.artifact_id)
+        evidence = self.store.publish_raw(identity.run_id, canonical_bytes({
+            **request, "run_version": version, "checkpoint_id": position.checkpoint_id,
+            "report_ref": asdict(artifact.reference), "projection_ref": asdict(projection.reference),
+            "projection_policy": self._policy.version,
+        }))
+        with self.database.transaction() as tx:
+            prior = self._prior(tx, identity, request)
+            if prior is not None:
+                return prior
+            current_run, current_candidate, current_position = self._barrier(tx, identity, segment_id, candidate_id)
+            if (current_run["version"] != version or dict(candidate) != dict(current_candidate) or current_position != position):
+                raise AdmissionDenied("COMPLETION_BASIS_CHANGED")
+            now, message_id = _stamp(self.scheduler.clock()), "message_" + uuid4().hex
+            self.registry.register(tx, projection, kind="run_result", created_at=now)
+            self.registry.register(tx, evidence, kind="run_terminal_evidence", created_at=now)
+            tx.execute("UPDATE runs SET status='succeeded',finished_at=?,version=version+1 "
+                       "WHERE id=?", (now, identity.run_id))
+            self.messages.create(tx, {"id": message_id, "session_id": current_run["session_id"], "run_id": identity.run_id,
+                "role": "assistant", "status": "final", "version": 1,
+                "content_ref": projection.reference.artifact_id, "content_hash": hashlib.sha256(text.encode()).hexdigest(),
+                "content_offset": len(text), "created_at": now, "source_model_step_id": None,
+                "source_attempt_id": None, "source_input_entry_id": None,
+                "based_input_seq": current_run["applied_input_seq"], "context_revision": current_run["context_revision"],
+                "usage_class": "run_result", "superseded_reason": None})
+            tx.execute("UPDATE runs SET result_message_id=? WHERE id=?", (message_id, identity.run_id))
+            _event(tx, identity.run_id, "run.status_changed", {"from": current_run["status"], "to": "succeeded"}, now)
+            _event(tx, identity.run_id, "run.finished", {"status": "succeeded", "validation_status": "not_run",
+                "finished_at": now, "result_message_id": message_id}, now)
+            removed = tx.execute("DELETE FROM workspace_claims WHERE run_id=? AND workspace_id=?",
+                                 (identity.run_id, current_run["workspace_id"])).rowcount
+            if removed != 1:
+                raise AdmissionDenied("WORKSPACE_CLAIM_CONFLICT")
+            response = {"run_id": identity.run_id, "status": "succeeded", "result_message_id": message_id,
+                        "evidence_ref": evidence.reference.artifact_id}
+            tx.store_receipt("run_completion:" + identity.run_id, candidate_id, request, 200, response, now)
+            tx.commit()
+        return response
