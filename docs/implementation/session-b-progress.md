@@ -118,7 +118,7 @@ contracts/transactional ports are verified.
 | B2 | Component/live DeepSeek protocol evidence and C projection verification complete; generic request version and A ModelGateway integration remain |
 | B3 | Builder, fixed-profile meter and context schema verified; calibrated capacity and A persistence/admission remain |
 | B4a | Persistent human graph, exact entry origin and child consumption verified; A's real wait ledger/confirmation integration remains |
-| B4b/B5 | Bounded RunGraph/ModelCall/ToolCycle and component recovery verified; role-output publication, A/C Gateway integration and fault matrix remain |
+| B4b/B5 | Bounded graphs, role candidate preparation and component recovery verified; A's conditional publication, Gateway integration and fault matrix remain |
 | B6 | Disabled; requires summary contract, first closed loop, A's conditional publication transactions and replay evidence |
 | B7 | Disabled; requires explicit index job ports, fixed grammar/profile and retrieval baseline evaluation |
 | G3/T23 | Not accepted; no production Gateway/desktop task matrix has run; live OpenAI is deferred by user |
@@ -127,7 +127,7 @@ The overall B objective is unfinished; component tests do not mark it complete.
 
 ## Round 4: Independent Contracts And Projection Verification
 
-Date: 2026-12-06. The independent `graph-v1`, `model-v1`, `context-v1` and
+Commit: `dc9e8cf`. Date: 2026-12-06. The independent `graph-v1`, `model-v1`, `context-v1` and
 `agent-v1` schema files use corresponding `/graph/v1/`, `/model/v1/`,
 `/context/v1/` and `/agent/v1/` identifiers. Codecs consume these authoritative
 files; graph no longer keeps an embedded hand-maintained schema. Frozen v1/v2
@@ -171,3 +171,41 @@ checkpoint retains its seven pre-existing third-party typing diagnostics.
 `contracts.check` correctly blocks unbaselined new public contracts pending A's
 review and release freeze. No test gate was relaxed and no new live request was
 made. OpenAI live testing and B6/B7 remain deferred under the user's decisions.
+
+## Round 5: Adopted Role Output Preparation And Scheduled Segments
+
+`agent/role_output.py` consumes the runtime-fixed role/schema, original attempt
+request, adopted immutable response and independently refreshed `DecisionBasis`.
+It verifies response artifact identity/bytes, complete output, context/profile,
+source and current evidence IDs. Model text cannot assign source, permissions,
+budget, artifact references, plan identity or question keys. Plans retain the
+original goal/criterion/constraint/capability requirements. Question schemas must
+admit a bounded valid answer. Acceptance claims do not establish acceptance facts.
+
+`prepare_role_output` returns immutable candidate bytes and digests without I/O.
+A registers exact bytes after its checks, then `bind_role_output` constructs the
+existing typed decision using that reference. Native tool calls only select the
+actor branch; accompanying text remains in the original response and cannot
+become another action. A must assign and persist internal call IDs, bind each to
+the original provider invocation and supply its `ToolGroup`. B only checks group
+cardinality; it does not claim mapping, authorization or registration evidence.
+Non-actors reject execution tools. The standalone `role-output.schema.json`
+does not change the already submitted agent schema. Compactor remains rejected.
+
+A confirmed the original source/expected-schema/publication responsibilities.
+A also exercised real business/checkpoint SQLite with its new GraphCoordinator.
+B added an explicit real LangGraph/SQLite test for stopping each bounded segment,
+then re-creating a same-epoch adapter on the same saver, verifying the original
+position and continuing through operations, human resume, completion continuation
+and input-batch replay. Old stopped adapters reject active work. A still owns
+serialized ownership and fresh admission; epoch takeover is not implied.
+
+Consumer strict checking exposed three Optional-narrowing diagnostics in the
+graph codec. Explicit null branches fix them without ignores or schema changes.
+Verification: all 86 Agent tests passed without skips, including 12 role-output
+cases and both actual Provider adapters feeding synthetic text/tool responses
+into preparation/binding. The 12 shared Provider contract tests also passed.
+The root configured strict mypy passed 26 files at the consumer check; the new
+role-output module also passed strict mypy with normal import following, beyond
+its isolated check. No paid model request was made. A's release freeze and
+production ModelGateway/HITL/candidate registration remain pending.

@@ -93,11 +93,13 @@ def _construct(name: str, document: dict[str, Any]) -> Any:
         _require(not value.writers_stopped or (value.driver_stopped and value.pending_writes == 0))
     elif isinstance(value, ports.WaitEvidence):
         if value.status == "entered":
-            _require(value.position is not None and value.target is not None)
+            if value.position is None or value.target is None:
+                raise GraphDocumentError()
             _require(value.target.binding == value.binding and value.target in value.position.waits)
             _require(value.intent_id is None)
         elif value.status == "consumed":
-            _require(value.position is not None and value.intent_id is not None)
+            if value.position is None or value.intent_id is None:
+                raise GraphDocumentError()
             _require(value.target is None and all(wait.binding != value.binding for wait in value.position.waits))
         else:
             _require(value.target is None and value.intent_id is None)

@@ -25,6 +25,30 @@ plan goal/constraint/capability checks. These documents do not establish artifac
 ownership, source freshness, wait-entry authorization or business acceptance.
 The shared release is frozen separately by A after consumer review.
 
+## Adopted Role Outputs
+
+`role_output.prepare_role_output` consumes A's original attempt request, adopted
+response bytes/reference, fixed role/schema, `DecisionSource` and refreshed
+basis. The separate `agent-v1/role-output.schema.json` defines only model-proposed
+content. A supplies plan identity/requirements, current criterion IDs, the
+known-evidence set and stable question key. Source, permission, budget and
+artifact reference fields cannot be supplied by model text.
+
+The result contains immutable candidate bytes and their digest, with hashes of
+the source, request and response. A publishes/registers those exact bytes in the
+appropriate Run, rechecks source/adoption and then calls `bind_role_output` with
+the registered reference. This creates an existing typed `RoleDecision`; it
+does not accept a plan/step, publish a question, execute a tool or finalize a Run.
+
+Native function calls select only the actor tool branch. Accompanying text stays
+in the original response and is not interpreted as a second action. A assigns
+and persists internal call/group IDs, proves their mapping to each original
+provider call and supplies that `ToolGroup` when binding. The parser checks group
+cardinality, not the business mapping or authorization. Text-only outputs cannot
+invent calls. Non-actors cannot carry execution tool exposure. Question schemas
+must admit a bounded valid answer; evaluator claims still need independently
+verified acceptance facts. Compactor remains disabled.
+
 ## Coordinator obligations
 
 1. Compile the graph with the tracked saver and fixed graph/state versions.
@@ -66,6 +90,22 @@ even when a graph boundary was admitted earlier. Static graph boundaries are
 safe scheduling positions, not permission tokens. A control result such as
 pause, stop, recovery or a loop limit is handed to the coordinator; it must not
 blindly keep calling advance while the authoritative gate is closed.
+
+### One Owner Per Scheduled Segment
+
+`stop_and_drain` permanently stops that adapter's active methods. After each
+bounded segment, A may stop/drain the adapter, persist and check the returned
+evidence, then construct a new adapter using the same compiled graph, saver and
+exact `GraphIdentity`. The new owner calls `inspect()` and compares the entire
+position against A's persisted cursor before `advance`, `resume` or
+`apply_inputs`. A must serialize ownership and recheck admission each time.
+
+Do not close the shared saver between segments. Its file lock spans the backend
+lifetime. A returned position alone is not a writer-stop receipt; require
+`driver_stopped`, `writers_stopped`, zero pending writes and no write failures,
+bound to the original identity/checkpoint. A drain timeout or failure retains
+the previous ownership obligation. A different epoch cannot silently replace
+the persisted identity and requires the separate recovery protocol.
 
 ## Verified scope
 

@@ -1,0 +1,10 @@
+[
+  {"role": "planner", "payload": {"kind": "plan_proposal", "steps": [{"step_id": "fix", "ordinal": 0, "objective": "Fix and verify the regression", "goal_ids": ["goal-fix"], "depends_on": [], "required": true, "acceptance": [{"criterion_id": "regression", "kind": "machine", "requirement_ref": "requirement-regression"}], "constraints": ["preserve-user-files"], "capabilities": ["read", "test"]}]}},
+  {"role": "planner", "payload": {"kind": "ask_question", "prompt": "Which supported behavior should be retained?", "response_schema": {"type": "object", "properties": {"choice": {"type": "string", "title": "Behavior", "enum": ["Current", "Documented"]}}, "required": ["choice"], "additionalProperties": false}, "allow_skip": false}},
+  {"role": "actor", "payload": {"kind": "step_candidate", "rationale": "The implementation is ready for independent verification.", "evidence_ids": ["observation-1"]}},
+  {"role": "actor", "payload": {"kind": "replan_request", "rationale": "The current dependency prevents the planned operation.", "evidence_ids": ["observation-1"]}},
+  {"role": "evaluator", "payload": {"kind": "accept_step", "rationale": "The cited observation supports this criterion; runtime must independently verify it.", "evidence_ids": ["observation-1"], "criterion_ids": ["regression"]}},
+  {"role": "evaluator", "payload": {"kind": "continue_step", "rationale": "The required regression evidence is incomplete.", "evidence_ids": ["observation-1"]}},
+  {"role": "evaluator", "payload": {"kind": "replan", "rationale": "The current plan cannot satisfy the original requirement.", "evidence_ids": ["observation-1"]}},
+  {"role": "reporter", "payload": {"kind": "final_report", "report": "The requested change is supported by the cited verification result.", "evidence_ids": ["observation-1"]}}
+]

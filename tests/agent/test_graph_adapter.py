@@ -154,6 +154,53 @@ class GraphAdapterTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(GraphConflict):
                 await other.inspect()
 
+    async def test_each_bounded_segment_can_stop_and_reopen_same_epoch_owner(self):
+        async with open_checkpoint_store(self.path) as saver:
+            graph = compile_fixture(saver, self.visits)
+            driver = DurableGraphAdapter(graph, saver, self.identity)
+            position = await driver.start(self.initial())
+
+            async def retire_and_reopen(previous, expected):
+                evidence = await previous.stop_and_drain(timeout=1)
+                self.assertTrue(evidence.driver_stopped and evidence.writers_stopped)
+                self.assertEqual(evidence.pending_writes, 0)
+                self.assertEqual(evidence.write_failures, 0)
+                self.assertEqual(evidence.identity, self.identity)
+                self.assertEqual(evidence.checkpoint_id, expected.checkpoint_id)
+                with self.assertRaises(GraphConflict):
+                    await previous.advance(expected)
+                reopened = DurableGraphAdapter(graph, saver, self.identity)
+                self.assertEqual(await reopened.inspect(), expected)
+                return reopened
+
+            driver = await retire_and_reopen(driver, position)
+            position = await driver.advance(position)
+            self.assertEqual(self.visits, ["operation"])
+            driver = await retire_and_reopen(driver, position)
+            position = await driver.advance(position)
+            driver = await retire_and_reopen(driver, position)
+            position = await driver.advance(position)
+            self.assertEqual(position.kind, "human_wait")
+            driver = await retire_and_reopen(driver, position)
+            wait = await driver.inspect_wait(self.binding)
+            self.assertEqual(wait.target, position.waits[0])
+            intent = ResumeIntent("segment-intent", position.waits[0], "decision", "decision-ref")
+            position = await driver.resume(position, intent)
+            self.assertEqual(position.kind, "completion_candidate")
+            driver = await retire_and_reopen(driver, position)
+            self.assertEqual((await driver.inspect_wait(self.binding)).intent_id, intent.intent_id)
+            position = await driver.advance(position, continuation_id="segment-continue")
+            self.assertEqual(position.next_nodes, ("input_sync",))
+            driver = await retire_and_reopen(driver, position)
+            batch = InputBatch("segment-batch", 1, 0, 1, 1, 0, 1, ("input-b0",),
+                               hashlib.sha256(b'["input-b0"]').hexdigest(), "inputs-ref")
+            applied = await driver.apply_inputs(position, batch)
+            driver = await retire_and_reopen(driver, applied.position)
+            self.assertEqual(await driver.apply_inputs(applied.position, batch), applied)
+            position = await driver.advance(applied.position)
+            self.assertEqual(self.visits.count("operation"), 2)
+            await retire_and_reopen(driver, position)
+
     async def test_resume_requires_exact_nested_position_and_wait_kind(self):
         async with open_checkpoint_store(self.path) as saver:
             driver = DurableGraphAdapter(compile_fixture(saver, self.visits), saver, self.identity)
