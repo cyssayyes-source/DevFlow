@@ -65,6 +65,22 @@ try {
   assert.equal(latest.snapshot.run.status, 'queued');
   const controls = await page.evaluate((runId) => window.devflowDesktop.cancelRun({ runId, idempotencyKey: 'unavailable', body: {} }), selection.runId);
   assert.deepEqual(controls, { outcome: 'not_sent', code: 'BACKEND_UNAVAILABLE' });
+  const batch = seed('append', selection.runId, '55');
+  await page.waitForFunction((sequence) => window.observations.at(-1)?.state?.snapshot?.run.last_event_seq === sequence, batch.sequence);
+  const nextPage = await page.evaluate(async () => {
+    const run = window.observations.at(-1).state.snapshot.run;
+    const request = { runId: run.id, version: run.version, sequence: run.last_event_seq, collection: 'messages', direction: 'next', page: 0 };
+    const result = await window.devflowDesktop.readRunPage(request);
+    const repeated = await window.devflowDesktop.readRunPage(request);
+    const injected = await window.devflowDesktop.readRunPage({ ...request, cursor: 'foreign' });
+    return { result, repeated, injected };
+  });
+  assert.equal(nextPage.result.ok, true, JSON.stringify(nextPage));
+  assert.equal(nextPage.result.value.page, 1);
+  assert.equal(nextPage.result.value.hasMore, false);
+  assert.ok(nextPage.result.value.items.some((message) => message.content === batch.last_text));
+  assert.equal(nextPage.repeated.code, 'RUN_PAGE_CHANGED');
+  assert.equal(nextPage.injected.code, 'RUN_PAGE_INVALID');
   await page.reload();
   await page.waitForFunction(() => Boolean(window.devflowDesktop?.observeRun));
   await observe(page, selection);
@@ -77,13 +93,17 @@ try {
     && event.state.snapshot?.run.status === 'cancelled' && event.state.connection === 'idle'));
   const terminal = await page.evaluate(() => window.observations.at(-1).state.snapshot);
   assert.ok(terminal.run.result_message_id);
-  assert.ok(terminal.messages.items.some((message) => message.id === terminal.run.result_message_id));
+  assert.ok(!terminal.messages.items.some((message) => message.id === terminal.run.result_message_id));
+  const resultPage = await page.evaluate((run) => window.devflowDesktop.readRunPage({ runId: run.id, version: run.version,
+    sequence: run.last_event_seq, collection: 'messages', direction: 'next', page: 0 }), terminal.run);
+  assert.equal(resultPage.ok, true, JSON.stringify(resultPage));
+  assert.ok(resultPage.value.items.some((message) => message.id === terminal.run.result_message_id && message.usage_class === 'run_result'));
   await page.evaluate(() => window.stopObservation());
   await observe(page, { ...selection, runId: 'run_missing' });
   await page.waitForFunction(() => window.observations.some((event) => event.kind === 'state' && event.state.connection === 'blocked'));
   assert.equal(await page.evaluate(() => window.observations.at(-1).state.error), 'BACKEND_HTTP_404');
   await close();
-  console.log('Installed Electron Run observation passed: real creation fixture, snapshot/SSE durable refresh, Unicode message, reload, lifecycle cancellation, restart terminal facts, missing Run and closed command capability.');
+  console.log('Installed Electron Run observation passed: real creation fixture, snapshot/SSE durable refresh, Unicode messages, bound message pagination, reload, lifecycle cancellation, restart terminal result beyond first page, missing Run and closed command capability.');
 } finally {
   if (application) await close();
   assert.equal(path.dirname(profile), path.resolve(tmpdir()));

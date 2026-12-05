@@ -36,6 +36,8 @@ Object.assign(reference.snapshot.messages.items[0], { content_ref: 'projection_m
 delete reference.snapshot.messages.items[0].content;
 const fixtures = { active, terminal, outsidePage, reference };
 for (const state of Object.values(fixtures)) codec.validateResponse('getRun', 200, state.snapshot);
+fixtures.lastTools = [{ ...active.snapshot.tools[0], call_id: 'last_call', tool_name: 'last_tool' }];
+codec.validateResponse('getRun', 200, { ...active.snapshot, tools: fixtures.lastTools, next_tools_cursor: null });
 const server = await createServer({ root: desktop, server: { host: '127.0.0.1', port: 0, strictPort: false },
   plugins: [{ name: 'run-facts-fixtures', configureServer(instance) {
     instance.middlewares.use('/__run-facts', (_request, response) => {
@@ -76,6 +78,12 @@ try {
     await page.getByRole('tab', { name: 'Tool calls' }).click();
     await page.getByText('Succeeded', { exact: true }).waitFor();
     await page.getByText('More records exist beyond this snapshot page', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Next page' }).click();
+    await page.getByText('last_tool v1', { exact: true }).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Next page' }).isDisabled(), true);
+    assert.deepEqual(await page.evaluate(() => window.runFactsPreview.requests.map((request) => [request.direction, request.page])), [['first', 0], ['next', 0]]);
+    await page.getByRole('button', { name: 'Back to first page' }).click();
+    await page.getByText('process v1', { exact: true }).waitFor();
     await page.getByRole('tab', { name: 'Changes' }).click();
     await page.getByText('Partial', { exact: true }).waitFor();
     await page.getByText('Files: 2', { exact: true }).waitFor();

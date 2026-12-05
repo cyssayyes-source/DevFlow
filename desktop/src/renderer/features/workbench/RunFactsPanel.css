@@ -27,5 +27,8 @@
 .run-fact-message pre { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 360px; overflow-y: auto; line-height: 1.6; }
 .run-fact-message details { margin-top: 12px; }
 .run-fact-message summary { color: var(--muted); font-size: 12px; cursor: pointer; }
+.run-facts-pagination { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; margin-top: 18px; font-size: 12px; color: var(--muted); }
+.run-facts-pagination button { display: grid; place-items: center; width: 32px; height: 32px; flex: 0 0 32px; background: transparent; color: var(--text); border: 1px solid var(--border); border-radius: 4px; cursor: pointer; }
+.run-facts-pagination button:disabled { opacity: .45; cursor: default; }
 :root[data-theme='dark'] .run-facts-stale { color: #e0bd80; }
 @media (max-width: 480px) { .run-fact-details { grid-template-columns: minmax(70px, 1fr) minmax(0, 2fr); gap: 8px; } .run-facts-tabs button { padding: 10px 8px; } }

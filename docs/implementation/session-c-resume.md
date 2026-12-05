@@ -146,3 +146,13 @@ discovery/creation/control when A advertises those actual capabilities.
   message-source fields and frozen-fixture browser validation. See
   desktop/docs/session-c-run-facts.md. Complete paging and actual workbench binding
   remain open; A is preparing approval-display-v1 but reference approval stays gated.
+
+- Round 24 committed as `df2b632`.
+- Round 25 adds bound collection paging for messages/tools/changes/validation,
+  including actual installed message pages and terminal result beyond page one.
+  See desktop/docs/session-c-run-pages.md. The new fixed preload method is
+  readRunPage; it takes page intents and original snapshot identity, never cursors.
+- A approval-display-v1 is now available for consumer pre-review at
+  contracts/approval_display_v1.py and its independent schema. A says review is
+  still ongoing; preserve reference approval gate until committed producer and
+  C semantic/full-content integrity checks are validated together.

@@ -1,7 +1,9 @@
-import { useId, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useMemo, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Activity, FileCheck2, GitCompareArrows, MessagesSquare, Terminal } from 'lucide-react';
+import { Activity, ChevronFirst, ChevronRight, FileCheck2, GitCompareArrows, MessagesSquare, Terminal } from 'lucide-react';
 import type { MessageView, RunStoreState } from '../../../shared/runProjection';
+import type { RunCollection, RunPageBridge } from '../../../shared/runPages';
+import { emptyPageState, RunPageModel } from './runPageModel';
 import './RunFactsPanel.css';
 
 const labels: Readonly<Record<string, string>> = {
@@ -19,6 +21,8 @@ const tabs = [
   { id: 'validation', label: '验证记录', icon: FileCheck2 },
 ] as const;
 type Tab = typeof tabs[number]['id'];
+const emptySubscribe = () => () => {};
+const emptySnapshot = () => emptyPageState;
 
 function Message({ message }: { message: MessageView }) {
   const { t } = useTranslation();
@@ -40,17 +44,32 @@ function Message({ message }: { message: MessageView }) {
 }
 
 /** Read-only display of main-validated facts. A summary never proves execution or validation. */
-export function RunFactsPanel({ state }: { state: RunStoreState | null }) {
+export function RunFactsPanel({ state, pageBridge }: { state: RunStoreState | null; pageBridge?: RunPageBridge }) {
   const { t, i18n } = useTranslation();
   const id = useId();
   const [tab, setTab] = useState<Tab>('overview');
+  const source = state?.snapshot?.run;
+  const bridge = pageBridge ?? window.devflowDesktop;
+  const pages = useMemo(() => bridge && source && tab !== 'overview' && !state?.stale
+    ? new RunPageModel(bridge, { runId: source.id, version: source.version, sequence: source.last_event_seq, collection: tab }) : null,
+  [bridge, source?.id, source?.version, source?.last_event_seq, tab, state?.stale]);
+  const pageState = useSyncExternalStore(pages?.subscribe ?? emptySubscribe, pages?.snapshot ?? emptySnapshot, emptySnapshot);
+  useEffect(() => () => pages?.cancel(), [pages]);
   if (!state?.snapshot) return <div className="run-facts" role="status">{t(state?.connection === 'blocked' ? '任务记录暂不可用' : '等待任务快照')}</div>;
   const { snapshot } = state;
   const { run, budget } = snapshot;
+  const page = pageState.value;
+  const messages = page?.collection === 'messages' ? page.items : snapshot.messages.items;
+  const tools = page?.collection === 'tools' ? page.items : snapshot.tools;
+  const changes = page?.collection === 'changes' ? page.items : snapshot.changes;
+  const validation = page?.collection === 'validation' ? page.items : snapshot.validation_records;
   const format = (value: number) => new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 2 }).format(value);
   const label = (value: string) => t(labels[value] ?? value);
   const result = snapshot.messages.items.find((message) => message.id === run.result_message_id && message.usage_class === 'run_result');
-  const more = (cursor: string | null) => cursor !== null ? <p className="run-fact-muted">{t('当前快照之外还有记录')}</p> : null;
+  const cursors = { messages: snapshot.messages.next_cursor, tools: snapshot.next_tools_cursor,
+    changes: snapshot.next_changes_cursor, validation: snapshot.next_validation_cursor };
+  const hasMore = (collection: RunCollection) => page?.collection === collection ? page.hasMore : cursors[collection] !== null;
+  const more = (collection: RunCollection) => hasMore(collection) ? <p className="run-fact-muted">{t('当前快照之外还有记录')}</p> : null;
   const keyboard = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const next = event.key === 'ArrowRight' ? (index + 1) % tabs.length : event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length
       : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : null;
@@ -87,25 +106,34 @@ export function RunFactsPanel({ state }: { state: RunStoreState | null }) {
         <p className="run-fact-muted">{t('截止时间')}: <time dateTime={budget.deadline_at}>{budget.deadline_at}</time></p>
         <h3>{t('正式结果')}</h3>{result ? <Message message={result} /> : <p className="run-fact-muted">{t(run.result_message_id ? '正式结果未在当前消息页载入' : '尚无正式结果')}</p>}
       </>}
-      {tab === 'messages' && <>{snapshot.messages.items.map((message) => <Message key={message.id} message={message} />)}
-        {!snapshot.messages.items.length && <p>{t('暂无消息记录')}</p>}{more(snapshot.messages.next_cursor)}</>}
-      {tab === 'tools' && <>{snapshot.tools.map((tool) => <article className="run-fact-item" key={tool.call_id}>
+      {tab === 'messages' && <>{messages.map((message) => <Message key={message.id} message={message} />)}
+        {!messages.length && <p>{t('当前页无消息记录')}</p>}{more('messages')}</>}
+      {tab === 'tools' && <>{tools.map((tool) => <article className="run-fact-item" key={tool.call_id}>
         <header><strong>{tool.tool_name} v{tool.tool_version}</strong><span>{label(tool.status)}</span></header>
         {tool.summary && <p>{tool.summary}</p>}<dl className="run-fact-details"><dt>{t('调用')}</dt><dd><code>{tool.call_id}</code></dd>
           <dt>{t('上下文版本')}</dt><dd>{tool.context_revision}</dd><dt>{t('依据输入序号')}</dt><dd>{tool.based_input_seq}</dd></dl>
-      </article>)}{!snapshot.tools.length && <p>{t('暂无工具调用')}</p>}{more(snapshot.next_tools_cursor)}</>}
-      {tab === 'changes' && <>{snapshot.changes.map((change) => <article className="run-fact-item" key={change.change_set_id}>
+      </article>)}{!tools.length && <p>{t('暂无工具调用')}</p>}{more('tools')}</>}
+      {tab === 'changes' && <>{changes.map((change) => <article className="run-fact-item" key={change.change_set_id}>
         <header><strong>{t('文件数：{{count}}', { count: change.file_count })}</strong><span>{label(change.status)}</span></header>
         {change.summary && <p>{change.summary}</p>}<dl className="run-fact-details"><dt>{t('变更集')}</dt><dd><code>{change.change_set_id}</code></dd>
           <dt>{t('调用')}</dt><dd><code>{change.call_id}</code></dd></dl>
-      </article>)}{!snapshot.changes.length && <p>{t('暂无变更记录')}</p>}{more(snapshot.next_changes_cursor)}</>}
+      </article>)}{!changes.length && <p>{t('暂无变更记录')}</p>}{more('changes')}</>}
       {tab === 'validation' && <><p>{t('验证状态')}: {label(run.validation_status)}</p>
-        {snapshot.validation_records.map((record) => <article className="run-fact-item" key={record.id}>
+        {validation.map((record) => <article className="run-fact-item" key={record.id}>
           <header><strong>{label(record.observed_result)}</strong><time dateTime={record.recorded_at}>{record.recorded_at}</time></header>
           <dl className="run-fact-details"><dt>{t('验证记录')}</dt><dd><code>{record.id}</code></dd>
             <dt>{t('调用')}</dt><dd><code>{record.call_id ?? t('无')}</code></dd><dt>{t('验证范围摘要')}</dt><dd><code>{record.scope_hash}</code></dd>
             <dt>{t('验证环境摘要')}</dt><dd><code>{record.environment_hash}</code></dd></dl>
-        </article>)}{!snapshot.validation_records.length && <p className="run-fact-muted">{t('暂无验证记录')}</p>}{more(snapshot.next_validation_cursor)}</>}
+        </article>)}{!validation.length && <p className="run-fact-muted">{t('暂无验证记录')}</p>}{more('validation')}</>}
+      {tab !== 'overview' && <footer className="run-facts-pagination">
+        <button type="button" aria-label={t('返回第一页')} title={t('返回第一页')} disabled={!pages || pageState.loading || !page?.page}
+          onClick={() => void pages?.load('first')}><ChevronFirst size={17} /></button>
+        <span>{t('第 {{page}} 页', { page: (page?.page ?? 0) + 1 })}</span>
+        <button type="button" aria-label={t('下一页')} title={t('下一页')} disabled={!pages || pageState.loading || !hasMore(tab)}
+          onClick={() => void pages?.load('next')}><ChevronRight size={17} /></button>
+        {pageState.loading && <span role="status">{t('正在读取记录')}</span>}
+        {pageState.error && <span role="status">{t(pageState.error === 'RUN_PAGE_CHANGED' ? '记录已变化，等待最新快照' : '记录读取失败')}</span>}
+      </footer>}
     </div>
   </section>;
 }

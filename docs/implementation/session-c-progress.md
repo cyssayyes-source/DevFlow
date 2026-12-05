@@ -431,3 +431,19 @@ fixtures at desktop/mobile sizes and in English/Chinese/dark theme. Inspected
 screenshots contain no overflow or overlap. See desktop/docs/session-c-run-facts.md.
 Product discovery, complete pagination, detailed Diff and command workflow remain
 separate open items; this view is not connected to fabricated business data.
+
+## Round 25: bounded collection pages
+
+Main/preload now provide a fixed readRunPage capability for the currently observed
+Run's messages/tools/changes/validation. Main owns cursor advancement, validates
+original Run/Session/Workspace/version/event sequence and rejects stale/duplicate
+page intents. Session messages are filtered to the selected Run and followed by
+an authoritative revision check. Navigation aborts old reads; two-operation and
+one-per-collection bounds preserve transport capacity. React retains one page and
+resets it on snapshot/tab changes.
+
+Build and 54 focused regressions pass. Real installed Electron covers >50 messages,
+cursor-injection/replay rejection and the formal result on a later page after
+restart. Electron foreign-window and Edge next/first/theme/narrow checks pass.
+See desktop/docs/session-c-run-pages.md. Product discovery and actual command/HITL
+flows remain unpublished; reference approval awaits A's complete display producer.

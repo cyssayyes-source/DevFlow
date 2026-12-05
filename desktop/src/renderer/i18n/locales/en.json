@@ -362,5 +362,11 @@
   "暂无变更记录": "No change records",
   "验证范围摘要": "Validation scope digest",
   "验证环境摘要": "Validation environment digest",
-  "暂无验证记录": "No validation records"
+  "暂无验证记录": "No validation records",
+  "当前页无消息记录": "No messages on this page",
+  "返回第一页": "Back to first page",
+  "第 {{page}} 页": "Page {{page}}",
+  "正在读取记录": "Reading records",
+  "记录已变化，等待最新快照": "Records changed. Waiting for the latest snapshot",
+  "记录读取失败": "Records could not be read"
 }

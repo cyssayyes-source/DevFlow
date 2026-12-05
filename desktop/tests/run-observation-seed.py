@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 import sys
+from uuid import uuid4
 
 sys.path.insert(0, sys.argv[1])
 
@@ -24,21 +25,26 @@ root = Path(sys.argv[2])
 root.mkdir(parents=True, exist_ok=True)
 database = SqliteDatabase(root / "business.sqlite3")
 now = "2026-12-06T00:00:00Z"
-if len(sys.argv) == 5 and sys.argv[3] == "append":
+if len(sys.argv) in (5, 6) and sys.argv[3] == "append":
     run_id = sys.argv[4]
     text = "Observed committed note: \U0001f600\u4e2d"
+    count = int(sys.argv[5]) if len(sys.argv) == 6 else 1
+    assert 1 <= count <= 100
     with database.transaction() as tx:
         run = tx.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
-        MessageRepository(database).create(tx, {
-            "id": "message_observation_note", "session_id": run["session_id"], "run_id": run_id,
-            "role": "assistant", "status": "final", "version": 1, "content": text,
-            "content_offset": len(text), "content_hash": hashlib.sha256(text.encode()).hexdigest(), "created_at": now,
-            "source_model_step_id": None, "source_attempt_id": None, "source_input_entry_id": None,
-            "based_input_seq": run["applied_input_seq"], "context_revision": run["context_revision"],
-            "usage_class": "process", "superseded_reason": None,
-        })
+        for index in range(count):
+            content = text if count == 1 else f"{text} {index}"
+            MessageRepository(database).create(tx, {
+                "id": "message_observation_" + uuid4().hex, "session_id": run["session_id"], "run_id": run_id,
+                "role": "assistant", "status": "final", "version": 1, "content": content,
+                "content_offset": len(content), "content_hash": hashlib.sha256(content.encode()).hexdigest(), "created_at": now,
+                "source_model_step_id": None, "source_attempt_id": None, "source_input_entry_id": None,
+                "based_input_seq": run["applied_input_seq"], "context_revision": run["context_revision"],
+                "usage_class": "process", "superseded_reason": None,
+            })
+        sequence = tx.execute("SELECT last_event_seq FROM runs WHERE id=?", (run_id,)).fetchone()[0]
         tx.commit()
-    print(json.dumps({"text": text}, ensure_ascii=True))
+    print(json.dumps({"text": text, "last_text": content, "sequence": sequence}, ensure_ascii=True))
 else:
     database.initialize()
     workspace_path = root.parent / "workspace"

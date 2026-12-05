@@ -176,7 +176,7 @@ function preload() {
 test('sandbox preload exposes concrete methods, strips Electron event objects and acknowledges state', async () => {
   const { bridge, ipc } = preload();
   assert.deepEqual(Object.keys(bridge).sort(), ['answerQuestion', 'cancelProviderConnection', 'cancelRun', 'continueRun',
-    'decideApproval', 'getBackendStatus', 'observeRun', 'pauseRun', 'prepareProviderConnection', 'readProjection', 'recoverRun', 'retryRun',
+    'decideApproval', 'getBackendStatus', 'observeRun', 'pauseRun', 'prepareProviderConnection', 'readProjection', 'readRunPage', 'recoverRun', 'retryRun',
     'selectWorkspaceDirectory', 'submitGuidance', 'testProviderConnection']);
   const updates = [];
   const stop = bridge.observeRun(selection, (update) => updates.push(update));
@@ -217,6 +217,14 @@ test('projection preload exposes one fixed method and sanitizes rejected IPC', a
   const request = { run_id: 'one', artifact_id: 'two', sha256: 'a'.repeat(64), offset: 0, limit: 2 };
   assert.deepEqual(structuredClone(await bridge.readProjection(request)), { ok: false, code: 'PROJECTION_UNAVAILABLE' });
   assert.deepEqual(structuredClone(ipc.requests), [['backend:read-projection', request]]);
+});
+
+test('page preload exposes one fixed method and sanitizes rejected IPC', async () => {
+  const { bridge, ipc } = preload();
+  ipc.reply = Promise.reject(new Error('private cursor'));
+  const request = { runId: 'run_one', version: 1, sequence: 0, collection: 'tools', direction: 'next', page: 0 };
+  assert.deepEqual(structuredClone(await bridge.readRunPage(request)), { ok: false, code: 'RUN_PAGE_UNAVAILABLE' });
+  assert.deepEqual(structuredClone(ipc.requests), [['backend:read-run-page', request]]);
 });
 
 test('dispose before registration resolves cannot resurrect listeners and drops late state', async () => {
