@@ -1,0 +1,426 @@
+"""Frozen-v2 provider protocol mapping and opaque continuation verification.
+
+Only non-streaming requests are currently advertised. The SDK receives one
+request, while budgeting, retries, acceptance and local-retirement evidence stay
+with ModelGateway. Generic tool catalogs require the next published contract.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from copy import deepcopy
+from datetime import datetime, timezone
+import hashlib
+import json
+import re
+from typing import Any, Protocol
+from urllib.parse import urlsplit
+
+from jsonschema import Draft202012Validator
+from jsonschema.exceptions import SchemaError
+
+from contracts.modules_v2 import (
+    validate_model_input, validate_model_output, validate_module_request,
+    validate_module_response,
+)
+from contracts.validation import ContractError, loads, validate
+from devflow.runtime.ports.model import (
+    JsonObject, ModelArtifacts, ModelBinding, ModelCredentials, ModelToolSchemas,
+    ToolSchema,
+)
+
+from .sdk_transport import OpenAISDKTransport, ProviderTransportError
+
+
+MAX_ARTIFACT_BYTES = 8 * 1024 * 1024
+SCHEMA = "https://schemas.devflow.invalid/v2/modules.schema.json"
+
+
+class ProviderProtocolError(ContractError):
+    def __init__(self, code: str) -> None:
+        super().__init__("Provider boundary rejected", code)
+
+
+class ProviderTransport(Protocol):
+    async def send(
+        self, binding: ModelBinding, secret: str, payload: JsonObject, *, timeout: float
+    ) -> JsonObject: ...
+
+    async def aclose(self) -> None: ...
+
+
+def _encode(value: Any) -> bytes:
+    try:
+        encoded = json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
+    except (TypeError, ValueError, UnicodeError, RecursionError):
+        raise ProviderProtocolError("MODEL_RESPONSE_INVALID") from None
+    if len(encoded) > MAX_ARTIFACT_BYTES:
+        raise ProviderProtocolError("MODEL_PAYLOAD_TOO_LARGE")
+    loads(encoded)
+    return encoded
+
+
+def _hash(content: bytes) -> str:
+    return hashlib.sha256(content).hexdigest()
+
+
+def _contains_secret(value: Any, secret: str) -> bool:
+    if type(value) is str:
+        return secret in value
+    if type(value) is list:
+        return any(_contains_secret(item, secret) for item in value)
+    if type(value) is dict:
+        return any(secret in key or _contains_secret(item, secret) for key, item in value.items())
+    return False
+
+
+def _inline_schema(value: Any) -> bool:
+    if type(value) is dict:
+        return not ({"$ref", "$dynamicRef"} & value.keys()) and all(_inline_schema(item) for item in value.values())
+    if type(value) is list:
+        return all(_inline_schema(item) for item in value)
+    return True
+
+
+def _unknown_usage() -> JsonObject:
+    return {"input_tokens": None, "output_tokens": None, "cached_input_tokens": None, "measurement_quality": "unknown"}
+
+
+def _usage(response: JsonObject, profile: str) -> JsonObject:
+    raw = response.get("usage")
+    if not isinstance(raw, dict):
+        return _unknown_usage()
+    if profile == "openai.responses.v1":
+        input_tokens, output_tokens = raw.get("input_tokens"), raw.get("output_tokens")
+        details = raw.get("input_tokens_details")
+        cached = details.get("cached_tokens", 0) if isinstance(details, dict) else 0
+    else:
+        input_tokens, output_tokens = raw.get("prompt_tokens"), raw.get("completion_tokens")
+        cached = raw.get("prompt_cache_hit_tokens", 0)
+    if not all(type(value) is int and value >= 0 for value in (input_tokens, output_tokens, cached)):
+        return _unknown_usage()
+    if cached > input_tokens:
+        raise ProviderProtocolError("MODEL_USAGE_INVALID")
+    return {"input_tokens": input_tokens, "output_tokens": output_tokens, "cached_input_tokens": cached, "measurement_quality": "measured"}
+
+
+class _Provider:
+    api_profile: str
+    provider_id: str
+
+    def __init__(
+        self, binding: ModelBinding, *, artifacts: ModelArtifacts,
+        credentials: ModelCredentials, tool_schemas: ModelToolSchemas,
+        transport: ProviderTransport | None = None,
+    ) -> None:
+        validate(SCHEMA, binding.profile, "ModelProfile")
+        try:
+            endpoint = urlsplit(binding.endpoint)
+            port = endpoint.port
+        except ValueError:
+            raise ProviderProtocolError("MODEL_ENDPOINT_INVALID") from None
+        if (
+            binding.profile["api_profile"] != self.api_profile
+            or binding.profile["provider_id"] != self.provider_id
+            or endpoint.scheme != "https" or not endpoint.hostname
+            or endpoint.username is not None or endpoint.password is not None
+            or endpoint.query or endpoint.fragment or port == 0
+            or "\\" in binding.endpoint
+            or any(ord(char) < 33 or ord(char) > 126 for char in binding.endpoint)
+            or not binding.credential_ref
+            or (self.provider_id == "openai" and binding.thinking)
+        ):
+            raise ProviderProtocolError("MODEL_BINDING_INVALID")
+        self._binding = deepcopy(binding)
+        self._artifacts, self._credentials, self._tools = artifacts, credentials, tool_schemas
+        self._transport = transport if transport is not None else OpenAISDKTransport()
+        self._closed = False
+
+    async def aclose(self) -> None:
+        if not self._closed:
+            self._closed = True
+            await self._transport.aclose()
+
+    async def _read(self, reference: JsonObject) -> bytes:
+        validate("tools.schema.json", reference, "ArtifactRef")
+        if reference["classification"] != "restricted_raw" or reference["size_bytes"] > MAX_ARTIFACT_BYTES:
+            raise ProviderProtocolError("MODEL_ARTIFACT_INVALID")
+        content = await self._artifacts.read(deepcopy(reference))
+        if type(content) is not bytes or len(content) != reference["size_bytes"] or _hash(content) != reference["sha256"]:
+            raise ProviderProtocolError("MODEL_ARTIFACT_INVALID")
+        return content
+
+    async def _write(self, content: bytes) -> JsonObject:
+        reference = await self._artifacts.write(content, classification="restricted_raw")
+        validate("tools.schema.json", reference, "ArtifactRef")
+        if reference["classification"] != "restricted_raw" or reference["size_bytes"] != len(content) or reference["sha256"] != _hash(content):
+            raise ProviderProtocolError("MODEL_ARTIFACT_INVALID")
+        return deepcopy(reference)
+
+    def _schemas(self, request: JsonObject) -> tuple[list[ToolSchema], JsonObject]:
+        schemas = []
+        mapping: JsonObject = {}
+        for tool in request["step"]["tools"]:
+            schema = deepcopy(self._tools.resolve(tool["name"], tool["version"]))
+            if (schema.name, schema.version) != (tool["name"], tool["version"]) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", schema.provider_name):
+                raise ProviderProtocolError("MODEL_TOOL_EXPOSURE_INVALID")
+            if schema.provider_name in mapping:
+                raise ProviderProtocolError("MODEL_TOOL_EXPOSURE_INVALID")
+            encoded_schema = _encode(schema.parameters)
+            if (
+                type(schema.parameters) is not dict or schema.parameters.get("type") != "object"
+                or len(encoded_schema) > 65536 or not _inline_schema(schema.parameters)
+                or type(schema.description) is not str or len(schema.description) > 1024
+            ):
+                raise ProviderProtocolError("MODEL_TOOL_EXPOSURE_INVALID")
+            try:
+                Draft202012Validator.check_schema(schema.parameters)
+            except SchemaError:
+                raise ProviderProtocolError("MODEL_TOOL_EXPOSURE_INVALID") from None
+            schemas.append(schema)
+            mapping[schema.provider_name] = deepcopy(tool)
+        return schemas, mapping
+
+    def _calls(self, calls: list[JsonObject], mapping: JsonObject) -> list[JsonObject]:
+        output = []
+        seen: set[str] = set()
+        if len(calls) > 6:
+            raise ProviderProtocolError("MODEL_TOOL_CALL_LIMIT")
+        for call in calls:
+            identifier, name, raw_arguments = call.get("id"), call.get("name"), call.get("arguments")
+            if type(identifier) is not str or not identifier or len(identifier) > 256 or identifier in seen:
+                raise ProviderProtocolError("MODEL_TOOL_CALL_INVALID")
+            if type(name) is not str or name not in mapping or type(raw_arguments) is not str:
+                raise ProviderProtocolError("MODEL_TOOL_CALL_INVALID")
+            arguments = loads(raw_arguments)
+            if type(arguments) is not dict:
+                raise ProviderProtocolError("MODEL_TOOL_ARGUMENTS_INVALID")
+            tool = mapping[name]
+            self._tools.validate_arguments(tool["name"], tool["version"], arguments)
+            output.append({"provider_call_id": identifier, "invocation": {**tool, "arguments": arguments}})
+            seen.add(identifier)
+        return output
+
+    def _decode(self, response: JsonObject, mapping: JsonObject) -> tuple[str, list[JsonObject], str]:
+        raise NotImplementedError
+
+    async def _history(self, bundle: JsonObject) -> list[JsonObject]:
+        history: list[JsonObject] = []
+        for wrapper in bundle["messages"]:
+            message = wrapper["message"]
+            continuation = wrapper["continuation_ref"]
+            if continuation is not None:
+                envelope = loads(await self._read(continuation["artifact"]))
+                if type(envelope) is not dict or set(envelope) != {"codec", "source", "mapping", "response"}:
+                    raise ProviderProtocolError("MODEL_CONTINUATION_INVALID")
+                expected_source = {key: value for key, value in continuation.items() if key != "artifact"}
+                if envelope["codec"] != self.api_profile + ".continuation.1" or envelope["source"] != expected_source:
+                    raise ProviderProtocolError("MODEL_CONTINUATION_INVALID")
+                if type(envelope["response"]) is not dict or type(envelope["mapping"]) is not dict:
+                    raise ProviderProtocolError("MODEL_CONTINUATION_INVALID")
+                for name, tool in envelope["mapping"].items():
+                    if not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", name):
+                        raise ProviderProtocolError("MODEL_CONTINUATION_INVALID")
+                    if type(tool) is not dict or set(tool) != {"name", "version"} or type(tool["name"]) is not str or type(tool["version"]) is not int:
+                        raise ProviderProtocolError("MODEL_CONTINUATION_INVALID")
+                text, calls, finish = self._decode(envelope["response"], envelope["mapping"])
+                if finish not in {"stop", "tool_calls"} or text != message["content"] or calls != message["tool_calls"]:
+                    raise ProviderProtocolError("MODEL_CONTINUATION_INVALID")
+                if self.provider_id == "openai":
+                    history.extend(deepcopy(envelope["response"]["output"]))
+                else:
+                    history.append(deepcopy(envelope["response"]["choices"][0]["message"]))
+                continue
+            if message["role"] == "assistant" and (message["tool_calls"] or self._binding.thinking):
+                raise ProviderProtocolError("MODEL_CONTINUATION_REQUIRED")
+            if message["role"] == "tool":
+                result = json.dumps({"outcome": message["tool_outcome"], "content": message["content"]}, ensure_ascii=False, separators=(",", ":"))
+                history.append(
+                    {"type": "function_call_output", "call_id": message["tool_call_id"], "output": result}
+                    if self.provider_id == "openai" else
+                    {"role": "tool", "tool_call_id": message["tool_call_id"], "content": result}
+                )
+            else:
+                history.append({"role": message["role"], "content": message["content"]})
+        return history
+
+    async def request(self, request: JsonObject) -> JsonObject:
+        if self._closed:
+            raise ProviderProtocolError("MODEL_PROVIDER_CLOSED")
+        request = deepcopy(request)
+        validate_module_request("model.request", request)
+        step = request["step"]
+        if step["model_profile"] != self._binding.profile or request["credential_ref"] != self._binding.credential_ref:
+            raise ProviderProtocolError("MODEL_BINDING_MISMATCH")
+        bundle = loads(await self._read(step["input_ref"]))
+        validate_model_input(bundle, request=step)
+        schemas, mapping = self._schemas(request)
+        payload = self._payload(await self._history(bundle), schemas, request)
+        secret = await self._credentials.resolve(deepcopy(self._binding))
+        if type(secret) is not str or not secret or any(char in secret for char in "\r\n"):
+            raise ProviderProtocolError("MODEL_CREDENTIAL_INVALID")
+        if _contains_secret(payload, secret):
+            raise ProviderProtocolError("MODEL_SECRET_IN_INPUT")
+        result: JsonObject = {
+            "status": "failed", "context": deepcopy(step["context"]), "model_profile": deepcopy(step["model_profile"]),
+            "model_step_id": step["model_step_id"], "attempt_id": request["attempt_id"],
+            "attempt_no": request["attempt_no"], "execution_epoch": request["execution_epoch"],
+            "response_complete": False, "local_finished_at": "", "finish_reason": "error",
+            "response_ref": None, "continuation_ref": None, "usage": _unknown_usage(), "error_code": "MODEL_RESPONSE_INVALID",
+        }
+        try:
+            async with asyncio.timeout(step["timeout_seconds"]):
+                response = await self._transport.send(deepcopy(self._binding), secret, payload, timeout=step["timeout_seconds"])
+            if type(response) is not dict:
+                raise ProviderProtocolError("MODEL_RESPONSE_INVALID")
+            _encode(response)
+            if _contains_secret(response, secret):
+                raise ProviderProtocolError("MODEL_SECRET_IN_RESPONSE")
+            result["usage"] = _usage(response, self.api_profile)
+            result["response_ref"] = await self._write(_encode({"codec": self.api_profile + ".evidence.1", "response": response}))
+            text, calls, finish = self._decode(response, mapping)
+            if finish not in {"stop", "tool_calls"}:
+                result.update(finish_reason=finish, error_code="MODEL_RESPONSE_INCOMPLETE")
+            else:
+                source = {
+                    "schema_version": 1, "model_profile": deepcopy(step["model_profile"]),
+                    "source_run_id": step["context"]["run_id"], "source_model_step_id": step["model_step_id"],
+                    "source_attempt_id": request["attempt_id"],
+                }
+                continuation = {**source, "artifact": await self._write(_encode({"codec": self.api_profile + ".continuation.1", "source": source, "mapping": mapping, "response": response}))}
+                output = {
+                    "schema_version": 2, "context": deepcopy(step["context"]), "model_profile": deepcopy(step["model_profile"]),
+                    "model_step_id": step["model_step_id"], "attempt_id": request["attempt_id"], "finish_reason": finish,
+                    "message": {
+                        "message": {"role": "assistant", "content": text, "tool_calls": calls, "tool_call_id": None, "tool_outcome": None},
+                        "provenance": {
+                            "source_model_step_id": step["model_step_id"], "source_attempt_id": request["attempt_id"],
+                            "source_input_entry_id": None, "based_input_seq": step["context"]["based_input_seq"],
+                            "context_revision": step["context"]["context_revision"], "usage_class": "process", "superseded_reason": None,
+                        }, "continuation_ref": continuation,
+                    },
+                }
+                validate_model_output(output, request=request)
+                result.update(status="completed", response_complete=True, finish_reason=finish,
+                              response_ref=await self._write(_encode(output)), continuation_ref=continuation, error_code=None)
+        except (ProviderTransportError, ProviderProtocolError) as exc:
+            result["error_code"] = exc.code
+            if exc.code in {"MODEL_TIMEOUT", "MODEL_CONNECTION_ERROR"}:
+                result["status"] = "unknown"
+        except ContractError:
+            result["error_code"] = "MODEL_RESPONSE_INVALID"
+        except TimeoutError:
+            result.update(status="unknown", error_code="MODEL_TIMEOUT")
+        finally:
+            secret = ""
+        result["local_finished_at"] = datetime.now(timezone.utc).isoformat()
+        validate_module_response("model.request", result, request=request)
+        return result
+
+    def _payload(self, history: list[JsonObject], schemas: list[ToolSchema], request: JsonObject) -> JsonObject:
+        raise NotImplementedError
+
+
+class OpenAIProvider(_Provider):
+    api_profile, provider_id = "openai.responses.v1", "openai"
+
+    def _payload(self, history: list[JsonObject], schemas: list[ToolSchema], request: JsonObject) -> JsonObject:
+        payload = {"model": self._binding.profile["model_id"], "input": history,
+                   "max_output_tokens": request["step"]["max_output_tokens"], "store": False,
+                   "include": ["reasoning.encrypted_content"]}
+        if schemas:
+            payload.update(parallel_tool_calls=False, tools=[{
+                "type": "function", "name": schema.provider_name, "description": schema.description,
+                "parameters": deepcopy(schema.parameters), "strict": False,
+            } for schema in schemas])
+        return payload
+
+    def _decode(self, response: JsonObject, mapping: JsonObject) -> tuple[str, list[JsonObject], str]:
+        if response.get("status") != "completed":
+            reason = response.get("incomplete_details") or {}
+            if type(reason) is not dict:
+                raise ProviderProtocolError("MODEL_RESPONSE_INVALID")
+            return "", [], "length" if reason.get("reason") == "max_output_tokens" else "unknown"
+        output = response.get("output")
+        if type(output) is not list or not output:
+            raise ProviderProtocolError("MODEL_RESPONSE_INVALID")
+        text: list[str] = []
+        calls = []
+        for item in output:
+            if type(item) is not dict:
+                raise ProviderProtocolError("MODEL_RESPONSE_INVALID")
+            if item.get("type") == "function_call":
+                if item.get("status") not in (None, "completed"):
+                    return "", [], "unknown"
+                calls.append({"id": item.get("call_id"), "name": item.get("name"), "arguments": item.get("arguments")})
+            elif item.get("type") == "message":
+                if item.get("role") != "assistant" or item.get("status") not in (None, "completed") or type(item.get("content")) is not list:
+                    raise ProviderProtocolError("MODEL_RESPONSE_INVALID")
+                for content in item["content"]:
+                    if type(content) is not dict:
+                        raise ProviderProtocolError("MODEL_RESPONSE_INVALID")
+                    if content.get("type") == "output_text" and type(content.get("text")) is str:
+                        text.append(content["text"])
+                    elif content.get("type") == "refusal":
+                        return "", [], "content_filter"
+                    else:
+                        raise ProviderProtocolError("MODEL_CAPABILITY_UNAVAILABLE")
+            elif item.get("type") == "reasoning":
+                if type(item.get("encrypted_content")) is not str or not item["encrypted_content"]:
+                    raise ProviderProtocolError("MODEL_CONTINUATION_REQUIRED")
+            else:
+                raise ProviderProtocolError("MODEL_CAPABILITY_UNAVAILABLE")
+        parsed = self._calls(calls, mapping)
+        if not text and not parsed:
+            raise ProviderProtocolError("MODEL_RESPONSE_INVALID")
+        return "".join(text), parsed, "tool_calls" if parsed else "stop"
+
+
+class DeepSeekProvider(_Provider):
+    api_profile, provider_id = "deepseek.chat-completions.v1", "deepseek"
+
+    def _payload(self, history: list[JsonObject], schemas: list[ToolSchema], request: JsonObject) -> JsonObject:
+        payload = {"model": self._binding.profile["model_id"], "messages": history,
+                   "max_tokens": request["step"]["max_output_tokens"], "n": 1,
+                   "extra_body": {"thinking": {"type": "enabled" if self._binding.thinking else "disabled"}}}
+        if schemas:
+            payload["tools"] = [{"type": "function", "function": {
+                "name": schema.provider_name, "description": schema.description,
+                "parameters": deepcopy(schema.parameters),
+            }} for schema in schemas]
+        return payload
+
+    def _decode(self, response: JsonObject, mapping: JsonObject) -> tuple[str, list[JsonObject], str]:
+        choices = response.get("choices")
+        if type(choices) is not list or len(choices) != 1 or type(choices[0]) is not dict:
+            raise ProviderProtocolError("MODEL_RESPONSE_INVALID")
+        choice = choices[0]
+        finish = choice.get("finish_reason")
+        if type(finish) is not str:
+            return "", [], "unknown"
+        if finish not in {"stop", "tool_calls"}:
+            return "", [], finish if finish in {"length", "content_filter"} else "unknown"
+        message = choice.get("message")
+        if type(message) is not dict or message.get("role") != "assistant":
+            raise ProviderProtocolError("MODEL_RESPONSE_INVALID")
+        content = message.get("content")
+        if content is not None and type(content) is not str:
+            raise ProviderProtocolError("MODEL_RESPONSE_INVALID")
+        calls = message.get("tool_calls")
+        if calls is None:
+            calls = []
+        if type(calls) is not list:
+            raise ProviderProtocolError("MODEL_RESPONSE_INVALID")
+        normalized = []
+        for call in calls:
+            if type(call) is not dict or call.get("type") != "function" or type(call.get("function")) is not dict:
+                raise ProviderProtocolError("MODEL_CAPABILITY_UNAVAILABLE")
+            normalized.append({"id": call.get("id"), **call["function"]})
+        parsed = self._calls(normalized, mapping)
+        if (finish == "tool_calls") != bool(parsed):
+            raise ProviderProtocolError("MODEL_RESPONSE_INVALID")
+        if self._binding.thinking and "reasoning_content" not in message:
+            raise ProviderProtocolError("MODEL_CONTINUATION_REQUIRED")
+        if "reasoning_content" in message and message["reasoning_content"] is not None and type(message["reasoning_content"]) is not str:
+            raise ProviderProtocolError("MODEL_RESPONSE_INVALID")
+        return content or "", parsed, finish
