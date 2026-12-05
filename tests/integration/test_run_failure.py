@@ -195,20 +195,20 @@ class RunFailureTests(AgentRuntimeFixture, unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(connection.execute("SELECT result_message_id FROM runs").fetchone()[0])
         self.assertEqual((await self.failure.settle_failure(self.identity))["status"], "failed")
 
-    async def test_pause_race_changes_terminal_basis_without_releasing_claim(self):
+    async def test_manual_controls_after_failure_intent_are_refused(self):
         await self.refuse()
         self.failure.request_failure(self.identity)
         publish = self.store.publish_projection
         def changed(*args, **kwargs):
-            self.scheduler.set_pause(PauseCommand(self.run["id"], 0, "pause", "pause"))
+            for action in ("pause", "continue"):
+                with self.assertRaisesRegex(AdmissionDenied, "RUN_STOPPING"):
+                    self.scheduler.set_pause(PauseCommand(self.run["id"], 0, action, action))
             return publish(*args, **kwargs)
         with patch.object(self.store, "publish_projection", side_effect=changed):
-            with self.assertRaisesRegex(AdmissionDenied, "FAILURE_BASIS_CHANGED"):
-                await self.failure.settle_failure(self.identity)
+            self.assertEqual((await self.failure.settle_failure(self.identity))["status"], "failed")
         with self.db.snapshot() as connection:
-            self.assertEqual(connection.execute("SELECT count(*) FROM workspace_claims").fetchone()[0], 1)
-            self.assertEqual(connection.execute("SELECT count(*) FROM graph_terminal_retirements").fetchone()[0], 0)
-        self.assertEqual((await self.failure.settle_failure(self.identity))["status"], "failed")
+            self.assertEqual(connection.execute("SELECT count(*) FROM workspace_claims").fetchone()[0], 0)
+            self.assertEqual(connection.execute("SELECT count(*) FROM run_events WHERE type='run.pause_requested'").fetchone()[0], 0)
 
     async def test_cancel_wins_over_failure_without_fabricating_failed_result(self):
         await self.refuse()

@@ -173,6 +173,8 @@ class ReadOnlyToolGateway:
         if process is not None and (any(process.accepts(loads(key)) for key in self._bindings)
                 or patch is not None and process.accepts(loads(patch.binding.tool))):
             raise ValueError("Process bindings must be distinct")
+        self._closed = False
+        scheduler.health.register_fault_handler(self.stop_all)
 
     def _proof(self, document: bytes) -> bytes:
         return hmac.digest(self._key, document, "sha256")
@@ -377,7 +379,7 @@ class ReadOnlyToolGateway:
 
     def _require_open(self, identity: GraphIdentity) -> None:
         with self._ownership_lock:
-            if identity in self._stopped:
+            if self._closed or identity in self._stopped:
                 raise AdmissionDenied("TOOL_LOCAL_STOPPING")
 
     def signal_stop(self, identity: GraphIdentity) -> None:
@@ -389,12 +391,18 @@ class ReadOnlyToolGateway:
                     self._stops[call_id].set()
 
     async def drain_run(self, identity: GraphIdentity, timeout: float = 5.0) -> bool:
+        return await self._wait_run(identity, timeout, quiescent=False)
+
+    async def wait_quiescent(self, identity: GraphIdentity, timeout: float = 5.0) -> bool:
+        return await self._wait_run(identity, timeout, quiescent=True)
+
+    async def _wait_run(self, identity: GraphIdentity, timeout: float, *, quiescent: bool) -> bool:
         if isinstance(timeout, bool) or not math.isfinite(timeout) or timeout < 0:
             raise ValueError("Invalid tool drain timeout")
         deadline = asyncio.get_running_loop().time() + timeout
         while True:
             with self._ownership_lock:
-                if identity not in self._stopped:
+                if (identity in self._stopped) == quiescent:
                     return False
                 pending = {task for task, owner in self._task_owners.items() if owner == identity and not task.done()}
             if not pending:
@@ -403,11 +411,12 @@ class ReadOnlyToolGateway:
             if remaining <= 0:
                 return False
             await asyncio.wait(pending, timeout=remaining)
-        with self._ownership_lock:
-            self._drained.add(identity)
+        if not quiescent:
+            with self._ownership_lock:
+                self._drained.add(identity)
         try:
             with self._db.snapshot() as connection:
-                self._retirement_facts(connection, identity)
+                self._retirement_facts(connection, identity, quiescent=quiescent)
         except AdmissionDenied:
             with self._ownership_lock:
                 self._drained.discard(identity)
@@ -418,11 +427,15 @@ class ReadOnlyToolGateway:
         """Inspect this owner's closed gate and original terminal call evidence."""
         return self._retirement_facts(tx, identity)
 
+    def quiescence_check(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> dict[str, Any]:
+        return self._retirement_facts(tx, identity, quiescent=True)
+
     def _retirement_facts(self, tx: SqliteUnitOfWork | sqlite3.Connection,
-                          identity: GraphIdentity) -> dict[str, Any]:
+                          identity: GraphIdentity, *, quiescent: bool = False) -> dict[str, Any]:
         self._scheduler.lease.require_held()
         with self._ownership_lock:
-            if (identity not in self._stopped or identity not in self._drained
+            if ((quiescent and (self._closed or identity in self._stopped))
+                    or (not quiescent and (identity not in self._stopped or identity not in self._drained))
                     or any(owner == identity and not task.done() for task, owner in self._task_owners.items())):
                 raise AdmissionDenied("TOOL_RETIREMENT_UNVERIFIED")
             owned = frozenset(self._owned_calls.get(identity, ()))
@@ -436,12 +449,16 @@ class ReadOnlyToolGateway:
         rows = tx.execute("SELECT id,execution_epoch,worker_id,request_hash,reservation_id,status,result,result_projection_id,"
                           "adopted,finished_at FROM tool_calls WHERE run_id=? ORDER BY id", (identity.run_id,)).fetchall()
         for row in rows:
+            if (quiescent and row["id"] in owned and row["execution_epoch"] == identity.execution_epoch
+                    and row["worker_id"] == self._scheduler.worker_id and row["status"] == "planned"
+                    and row["reservation_id"] is None and row["result"] is None and row["finished_at"] is None):
+                continue
             if (row["id"] not in owned or row["execution_epoch"] != identity.execution_epoch
                     or row["worker_id"] != self._scheduler.worker_id or row["status"] not in _TERMINAL - {"unknown"}
                     or row["result"] is None or row["finished_at"] is None):
                 raise AdmissionDenied("TOOL_RETIREMENT_UNVERIFIED")
         return {"identity": asdict(identity), "worker_id": self._scheduler.worker_id,
-                "calls": [{**dict(row), "result": digest(loads(row["result"]))} for row in rows]}
+                "calls": [{**dict(row), "result": None if row["result"] is None else digest(loads(row["result"]))} for row in rows]}
 
     async def cancel_planned(self, identity: GraphIdentity, call_id: str) -> ToolCallResult:
         """Dispose an owned, unreserved original call without entering its adapter."""
@@ -504,6 +521,9 @@ class ReadOnlyToolGateway:
 
     def stop_all(self) -> None:
         with self._ownership_lock:
+            self._closed = True
+            self._stopped.update(self._owned_calls)
+            self._stopped.update(self._task_owners.values())
             for signal in self._stops.values():
                 signal.set()
 
@@ -889,7 +909,7 @@ class ReadOnlyToolGateway:
             adopted = bool(adopted and availability is not None and availability["status"] == "enabled"
                            and availability["revision"] == original["availability_revision"] and claim is not None)
             with self._ownership_lock:
-                adopted = adopted and GraphIdentity(**request["identity"]) not in self._stopped
+                adopted = adopted and not self._closed and GraphIdentity(**request["identity"]) not in self._stopped
             if adopted and self._call_check is not None:
                 try:
                     self._call_check(tx, doc, False)

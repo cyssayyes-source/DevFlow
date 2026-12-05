@@ -1,6 +1,8 @@
 from dataclasses import replace
 from datetime import datetime, timezone
+import gc
 import unittest
+import weakref
 
 from devflow.runtime.health import HealthGate
 from devflow.runtime.ports.admission import (
@@ -65,6 +67,48 @@ class AdmissionTests(unittest.TestCase):
 
 
 class HealthTests(unittest.TestCase):
+    def test_fault_broadcast_precedes_return_and_does_not_retain_owners(self):
+        gate = HealthGate()
+        calls = []
+
+        class Owner:
+            def stop(self):
+                self.assert_faulted = gate.snapshot().status
+                calls.append(self.assert_faulted)
+
+        first, released = Owner(), Owner()
+        gate.register_fault_handler(first.stop)
+        gate.register_fault_handler(released.stop)
+        reference = weakref.ref(released)
+        del released
+        gc.collect()
+        self.assertIsNone(reference())
+        gate.storage_fault("WRITE_FAILED")
+        self.assertEqual(calls, ["storage_fault"])
+        late = Owner()
+        gate.register_fault_handler(late.stop)
+        self.assertEqual(calls, ["storage_fault", "storage_fault"])
+
+    def test_one_fault_handler_failure_does_not_skip_other_owners(self):
+        gate = HealthGate()
+        calls = []
+
+        class Owner:
+            def fail(self):
+                raise RuntimeError("stop failed")
+
+            def stop(self):
+                calls.append("stopped")
+
+        owner = Owner()
+        gate.register_fault_handler(owner.fail)
+        gate.register_fault_handler(owner.stop)
+        with self.assertRaises(ExceptionGroup) as failure:
+            gate.storage_fault("WRITE_FAILED")
+        self.assertEqual(str(failure.exception.exceptions[0]), "stop failed")
+        self.assertEqual(calls, ["stopped"])
+        self.assertEqual(gate.snapshot().status, "storage_fault")
+
     def test_late_reconcile_cannot_clear_new_fault(self):
         gate = HealthGate()
         revision = gate.begin_reconcile()

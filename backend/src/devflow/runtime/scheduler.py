@@ -258,6 +258,8 @@ class RunScheduler:
             row = tx.execute("SELECT * FROM runs WHERE id=?", (command.run_id,)).fetchone()
             if row is None or row["status"] in ("succeeded", "failed", "cancelled"):
                 raise AdmissionDenied("RUN_TERMINAL_OR_MISSING")
+            if row["status"] == "cancelling" or row["cancel_requested_at"] is not None or row["stop_reason"] is not None:
+                raise AdmissionDenied("RUN_STOPPING")
             if row["pause_generation"] != command.expected_pause_generation:
                 raise AdmissionDenied("PAUSE_GENERATION_CONFLICT")
             changed = (row["pause_status"] == "active") == (command.action == "pause")

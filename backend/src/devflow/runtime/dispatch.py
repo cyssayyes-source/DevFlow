@@ -95,6 +95,13 @@ class GraphCoordinator:
         self._inputs = inputs
         self._cleanup: set[asyncio.Task[Any]] = set()
         self._runs: dict[GraphIdentity, _RunOwnership] = {}
+        self._closed = False
+        scheduler.health.register_fault_handler(self.stop_all)
+
+    def stop_all(self) -> None:
+        self._closed = True
+        for state in tuple(self._runs.values()):
+            state.closed = True
 
     def signal_stop(self, identity: GraphIdentity) -> None:
         """Close local dispatch even when persisting cancellation is unavailable."""
@@ -211,6 +218,32 @@ class GraphCoordinator:
         """Recheck local retirement and exact persisted evidence in the caller's UoW."""
         return self._retirement_facts(tx, identity)
 
+    async def wait_quiescent(self, identity: GraphIdentity, timeout: float = 5.0) -> bool:
+        """Wait for original bounded operations without stopping or dispatching work."""
+        if isinstance(timeout, bool) or not math.isfinite(timeout) or timeout < 0:
+            raise ValueError("Quiescence timeout must be finite and nonnegative")
+        state = self._runs.setdefault(identity, _RunOwnership())
+        deadline = asyncio.get_running_loop().time() + timeout
+        while True:
+            if self._closed or state.closed:
+                return False
+            pending = set(state.operations) | set(state.cleanup)
+            if not pending:
+                break
+            _, unfinished = await asyncio.wait(pending, timeout=max(0.0, deadline - asyncio.get_running_loop().time()))
+            if unfinished:
+                return False
+        self._compact(identity, state)
+        try:
+            with self._scheduler.database.snapshot() as connection:
+                self._retirement_facts(connection, identity, quiescent=True)
+        except AdmissionDenied:
+            return False
+        return True
+
+    def quiescence_check(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> dict[str, Any]:
+        return self._retirement_facts(tx, identity, quiescent=True)
+
     def terminal_retirement_check(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> dict[str, Any]:
         """Terminal-only evidence does not authorize replay or relabel unknown segments."""
         return self._retirement_facts(tx, identity, terminal=True)
@@ -233,9 +266,12 @@ class GraphCoordinator:
         raise AdmissionDenied("FAILURE_CAUSE_UNVERIFIED")
 
     def _retirement_facts(self, tx: SqliteUnitOfWork | sqlite3.Connection,
-                           identity: GraphIdentity, *, terminal: bool = False) -> dict[str, Any]:
+                           identity: GraphIdentity, *, terminal: bool = False, quiescent: bool = False) -> dict[str, Any]:
         state = self._runs.get(identity)
-        if (state is None or not state.closed or not (state.terminal_drained if terminal else state.drained)
+        if quiescent and (self._closed or state is None or state.closed or state.confirmations):
+            raise AdmissionDenied("GRAPH_QUIESCENCE_UNVERIFIED")
+        if (state is None or (not quiescent and (
+                not state.closed or not (state.terminal_drained if terminal else state.drained)))
                 or state.operations or state.cleanup or (state.drivers and not terminal)):
             raise AdmissionDenied("GRAPH_RETIREMENT_UNVERIFIED")
         if terminal and any(not owned.operation.done() or owned.cleanup is None or not owned.cleanup.done()
@@ -398,7 +434,7 @@ class GraphCoordinator:
                        expected: GraphPosition | None = None, intent: ResumeIntent | None = None,
                        batch: InputBatch | None = None) -> GraphPosition:
         state = self._runs.setdefault(identity, _RunOwnership())
-        if state.closed:
+        if self._closed or state.closed:
             raise AdmissionDenied("GRAPH_DISPATCH_STOPPED")
         state.drained = False
         state.terminal_drained = False
@@ -448,7 +484,7 @@ class GraphCoordinator:
             elif self._inputs is not None:
                 self._inputs.check_advance(tx, identity, expected)
 
-        if state.closed:
+        if self._closed or state.closed:
             raise AdmissionDenied("GRAPH_DISPATCH_STOPPED")
         reservation = self._scheduler.reserve(identity, segment_id=segment_id, operation=operation, request=request,
                                               reservation_check=check if expected is not None and (
@@ -457,7 +493,7 @@ class GraphCoordinator:
         state.segments[segment_id] = segment
         owned: _OwnedDriver | None = None
         try:
-            if state.closed:
+            if self._closed or state.closed:
                 segment.never_dispatched = True
                 raise AdmissionDenied("GRAPH_DISPATCH_STOPPED")
             owned = self._driver(identity, coordination, segment)

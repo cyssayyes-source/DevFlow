@@ -76,6 +76,7 @@ files = [
     "backend/src/devflow/runtime/cancellation_dispositions.py",
     "backend/src/devflow/runtime/termination.py",
     "backend/src/devflow/runtime/failure.py",
+    "backend/src/devflow/runtime/pause.py",
     "backend/src/devflow/runtime/graph_retirement.py",
     "backend/src/devflow/runtime/replay_sources.py",
     "backend/src/devflow/runtime/agent_runtime.py",

@@ -203,7 +203,10 @@ class RunCancellationTests(AgentRuntimeFixture, unittest.IsolatedAsyncioTestCase
         publish = self.store.publish_projection
 
         def change(*args, **kwargs):
-            self.scheduler.set_pause(PauseCommand(self.run["id"], 0, "late-pause", "pause"))
+            with self.assertRaisesRegex(AdmissionDenied, "RUN_STOPPING"):
+                self.scheduler.set_pause(PauseCommand(self.run["id"], 0, "late-pause", "pause"))
+            self.cancellation.request_cancel(self.identity,
+                expected_run_version=self.service.get(self.run["id"])["version"], idempotency_key="late-cancel")
             return publish(*args, **kwargs)
 
         with patch.object(self.store, "publish_projection", side_effect=change):

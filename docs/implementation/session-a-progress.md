@@ -284,3 +284,17 @@ GraphCoordinator新增terminal-only drain/事务核验/原回执确认。unknown
 7项真实图退场通过；39项扩大回归中37通过、2项首段前取消旧消费者暴露strict标记兼容问题，修复后原2断言与7图边界共9项13.721秒通过。8项失败/23项SQLite/2架构共33项30.727秒通过，另晚到取消和真实input丢回执2项5.852秒通过；root strict60入口通过。独立review复现补偿事务存储失败未关health，现真实SQL反例及独立复验均通过，无剩余具体发现。详细边界和初始失败记录见failure-status.md。
 
 仍未开放public控制/生产Agent调度；quiescent暂停确认、旧owner/epoch恢复、截止时间/预算等失败原因、验证采集与A7继续实施。本轮不计完整A6/G3或active desktop shutdown。
+
+### 第三十一轮：原执行边界的暂停确认
+
+RunPauseService复用原coordinator/model/tool owners，被动等待当前有界操作及其真实清理，不关闭永久执行门。最终事务重核原epoch/worker/generation、claim、完整settled图段和原模型退休/费用、工具/文件/进程事实及预算占用，0027共同提交不可变证明、paused和事件；确认不增加generation，旧确认不能覆盖continue或新暂停。
+
+未预留进程计划保持原准备环境与审批，不因暂停start/dispose；已进入问题可接收回答但不恢复图。timeout或取消等待者不取消实际请求。unknown图/外来owner/未完成业务确认拒绝宣告paused。取消及确定失败意图后拒绝新pause/continue，但原幂等回执仍可读。
+
+8项root/实际streaming SDK含继承回归66.465秒通过，实际Windows未预留进程1项3.151秒通过，新增unknown图/取消控制1项2.405秒通过。最后用例初次注入不存在的方法，修正为真实refresh_control后通过。扩大执行/图退休/失败/架构37项110.290秒、scheduler/SQLite29项11.235秒通过，root strict61入口通过。接点与限制见pause-status.md。
+
+B独立review发现首个存储错误等待其他wait超时、故障只停止当前Run两项P1。现FIRST_EXCEPTION立即处理，HealthGate弱登记实际执行方并同步广播全体停止；取消的仅是passive waits，原任务和清理仍受持有。一个停止回调失败仍通知其余执行方且保留异常；健康恢复不重开原owner永久门。8项health/admission加真实SDK首fault共9项9.135秒通过，B复审无剩余具体项。扩大52项中51通过，1项旧取消测试假定可提交新pause；现明确断言拒绝并改用合法第二cancel命令保留终态第二屏障竞争覆盖。
+
+修正的取消竞争与全部11项pause最终联合12项91.867秒通过；root strict61入口再次通过。B共享SQLite/HealthGate的OpenAI/DeepSeek双Run实际SDK两方向消费9.047秒通过，保留延迟close原任务、费用与双claim，healthy后原owner仍拒绝执行；来源/checkpoint为其明确fixture，不算完整root/G3。
+
+公共控制仍未开放；旧owner恢复、截止时间/预算失败、生产调度与受管退出、验证采集和A7继续实施。暂停确认不补充尚未实现的active-time计时，不计完整A6/G3。

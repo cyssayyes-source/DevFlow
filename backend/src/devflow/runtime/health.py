@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from collections.abc import Callable
 from threading import RLock
+from weakref import WeakMethod
 
 from devflow.runtime.ports.admission import AdmissionGate, HealthStatus
 
@@ -30,6 +32,17 @@ class HealthGate:
         self._revision = 0
         self._reason: str | None = "STARTUP_RECONCILE_REQUIRED"
         self._maintenance: set[str] = set()
+        self._fault_handlers: list[WeakMethod[Callable[[], None]]] = []
+
+    def register_fault_handler(self, handler: Callable[[], None]) -> None:
+        """Track actual owners without extending their lifetime after cleanup."""
+        reference = WeakMethod(handler)
+        with self._lock:
+            self._fault_handlers = [item for item in self._fault_handlers if item() is not None]
+            self._fault_handlers.append(reference)
+            faulted = self._status == "storage_fault"
+        if faulted:
+            handler()
 
     def snapshot(self) -> HealthSnapshot:
         with self._lock:
@@ -45,7 +58,17 @@ class HealthGate:
             self._status = "storage_fault"
             self._reason = reason_code
             self._revision += 1
-            return self.snapshot()
+            result = self.snapshot()
+            handlers = [handler for reference in self._fault_handlers if (handler := reference()) is not None]
+        failures = []
+        for handler in handlers:
+            try:
+                handler()
+            except Exception as error:
+                failures.append(error)
+        if failures:
+            raise ExceptionGroup("Storage fault emergency stop failed", failures)
+        return result
 
     def begin_reconcile(self) -> int:
         with self._lock:
