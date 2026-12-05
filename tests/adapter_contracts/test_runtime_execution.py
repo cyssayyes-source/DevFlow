@@ -5,8 +5,9 @@ execution evidence; neither factory's exit code is a business validation result.
 """
 
 import asyncio
-from dataclasses import replace
+from dataclasses import asdict, replace
 import os
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -78,6 +79,17 @@ class RuntimeExecutionAssertions(ProcessFixture):
             self.assertIsNone(connection.execute("SELECT result_message_id FROM runs WHERE id=?", (self.run["id"],)).fetchone()[0])
             self.assertEqual(connection.execute("PRAGMA foreign_key_check").fetchall(), [])
         self.assertEqual(self.runs.get(self.run["id"])["status"], "running")
+        self.assertFalse(await self.gateway.drain_run(self.identity))
+        with self.db.transaction() as tx:
+            with self.assertRaisesRegex(AdmissionDenied, "TOOL_RETIREMENT_UNVERIFIED"):
+                self.gateway.retirement_check(tx, self.identity)
+        self.gateway.signal_stop(self.identity)
+        self.assertTrue(await self.gateway.drain_run(self.identity))
+        with self.db.transaction() as tx:
+            retirement = self.gateway.retirement_check(tx, self.identity)
+            self.assertEqual(retirement["identity"], asdict(self.identity))
+            self.assertEqual([(call["id"], call["status"], call["reservation_id"]) for call in retirement["calls"]],
+                [("process", "succeeded", spec.reservation_id)])
         self.journal.close()
         self.journal = self.new_journal()
         self.gateway = ReadOnlyToolGateway(self.scheduler, self.runs, self.catalog.metadata, self.store,
@@ -86,6 +98,11 @@ class RuntimeExecutionAssertions(ProcessFixture):
             self.assertEqual(await self.gateway.execute(self.prepare(self.arguments("pass"))), result)
         with self.db.snapshot() as connection:
             self.assertEqual(connection.execute("SELECT count(*) FROM process_results").fetchone()[0], 1)
+        self.gateway.signal_stop(self.identity)
+        self.assertFalse(await self.gateway.drain_run(self.identity))
+        with self.db.transaction() as tx:
+            with self.assertRaisesRegex(AdmissionDenied, "TOOL_RETIREMENT_UNVERIFIED"):
+                self.gateway.retirement_check(tx, self.identity)
 
     async def test_unconsumed_approval_rejects_both_factories_before_start(self):
         prepared = self.prepare(self.arguments("pass"))
@@ -118,6 +135,118 @@ class RuntimeExecutionAssertions(ProcessFixture):
             self.assertEqual(await self.gateway.execute(prepared), result)
         with self.assertRaisesRegex(AdmissionDenied, "PROCESS_NOT_STARTED_UNVERIFIED"):
             self.journal.release_unstarted(self.identity, "process")
+        self.gateway.signal_stop(self.identity)
+        self.assertFalse(await self.gateway.drain_run(self.identity))
+        with self.db.transaction() as tx:
+            with self.assertRaisesRegex(AdmissionDenied, "TOOL_RETIREMENT_UNVERIFIED"):
+                self.gateway.retirement_check(tx, self.identity)
+        with self.assertRaisesRegex(AdmissionDenied, "TOOL_NOT_STARTED_UNVERIFIED"):
+            await self.gateway.cancel_planned(self.identity, "process")
+        self.assertEqual(self.runs.get(self.run["id"])["status"], "running")
+
+    async def test_stopped_owner_retains_collection_across_timeout_and_cancelled_waiter(self):
+        prepared = self.prepare(self.arguments("pass"))
+        await self.approve(prepared)
+        entered, release = threading.Event(), threading.Event()
+        original_collect = self.journal.backend.collect
+
+        def collect(identity):
+            output = original_collect(identity)
+            # Hold after physical completion so a later stop cannot rewrite the
+            # command's verified outcome, even though adoption must be refused.
+            entered.set()
+            if not release.wait(15):
+                raise AssertionError("collection barrier was not released")
+            return output
+
+        with patch.object(self.journal.backend, "collect", collect), \
+             patch.object(self.journal.backend, "start", wraps=self.journal.backend.start) as start:
+            execution = asyncio.create_task(self.gateway.execute(prepared))
+            try:
+                self.assertTrue(await asyncio.to_thread(entered.wait, 10))
+                wrong = replace(self.identity, execution_epoch=self.identity.execution_epoch + 1)
+                self.gateway.signal_stop(wrong)
+                self.assertFalse(await self.gateway.drain_run(wrong, timeout=0))
+                self.gateway.signal_stop(self.identity)
+                self.assertFalse(await self.gateway.drain_run(self.identity, timeout=0.01))
+                waiter = asyncio.create_task(self.gateway.drain_run(self.identity))
+                await asyncio.sleep(0)
+                waiter.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await waiter
+                self.assertFalse(execution.done())
+                with self.db.transaction() as tx:
+                    with self.assertRaisesRegex(AdmissionDenied, "TOOL_RETIREMENT_UNVERIFIED"):
+                        self.gateway.retirement_check(tx, self.identity)
+                    self.assertEqual(tx.execute("SELECT status FROM tool_calls").fetchone()[0], "started")
+                    self.assertEqual(tx.execute("SELECT count(*) FROM process_results").fetchone()[0], 0)
+            finally:
+                release.set()
+                self.gateway.signal_stop(self.identity)
+                drained = await self.gateway.drain_run(self.identity)
+                result = await execution
+            self.assertTrue(drained)
+            self.assertEqual(start.call_count, 1)
+        self.assertEqual((result.status, result.adopted), ("succeeded", False))
+        self.assertEqual(await self.gateway.execute(prepared), result)
+        with self.db.transaction() as tx:
+            facts = self.gateway.retirement_check(tx, self.identity)
+            self.assertEqual([(call["status"], call["adopted"]) for call in facts["calls"]], [("succeeded", 0)])
+            row = tx.execute("SELECT outcome,disposed,observation FROM process_results").fetchone()
+            self.assertEqual((row["outcome"], row["disposed"]), ("succeeded", 1))
+            observation = execution_from_wire("ProcessObservation", loads(row["observation"]))
+            self.assertEqual((observation["tree_stopped"], observation["writers_drained"],
+                observation["active_processes"], observation["exit_code"]), (True, True, 0, 0))
+            self.assertEqual(tx.execute("SELECT count(*) FROM workspace_claims").fetchone()[0], 1)
+            self.assertIsNone(tx.execute("SELECT result_message_id FROM runs").fetchone()[0])
+        self.assertEqual(self.runs.get(self.run["id"])["status"], "running")
+
+    async def test_unstarted_cleanup_retry_has_one_disposition_and_no_process_evidence(self):
+        prepared = self.prepare(self.arguments("pass"))
+        self.gateway.plan(prepared)
+        self.gateway.signal_stop(self.identity)
+        self.assertFalse(await self.gateway.drain_run(self.identity))
+        fresh = ReadOnlyToolGateway(self.scheduler, self.runs, self.catalog.metadata, self.store,
+            bindings=(), process=self.journal)
+        fresh.signal_stop(self.identity)
+        with self.assertRaisesRegex(AdmissionDenied, "TOOL_NOT_STARTED_UNVERIFIED"):
+            await fresh.cancel_planned(self.identity, "process")
+        with patch.object(self.journal.backend, "start", side_effect=AssertionError("unreserved call cannot start")):
+            with patch.object(self.journal.backend, "dispose", side_effect=ExecutionError("DISPOSAL_FAILED")):
+                with self.assertRaisesRegex(ExecutionError, "DISPOSAL_FAILED"):
+                    await self.gateway.cancel_planned(self.identity, "process")
+            self.assertFalse(await self.gateway.drain_run(self.identity))
+            with self.db.transaction() as tx:
+                with self.assertRaisesRegex(AdmissionDenied, "TOOL_RETIREMENT_UNVERIFIED"):
+                    self.gateway.retirement_check(tx, self.identity)
+                call = tx.execute("SELECT status,reservation_id,result FROM tool_calls").fetchone()
+                self.assertEqual((call["status"], call["reservation_id"]), ("cancelled", None))
+                original_result = call["result"]
+                artifact_count = tx.execute("SELECT count(*) FROM artifacts").fetchone()[0]
+                workspace = loads(tx.execute("SELECT workspace FROM process_plans").fetchone()[0])
+            with patch.object(self.journal.backend, "dispose", wraps=self.journal.backend.dispose) as dispose:
+                first, second = await asyncio.gather(self.gateway.cancel_planned(self.identity, "process"),
+                    self.gateway.cancel_planned(self.identity, "process"))
+                self.assertEqual(first, second)
+                self.assertEqual(await self.gateway.cancel_planned(self.identity, "process"), first)
+                dispose.assert_called_once_with(workspace["execution_workspace_ref"])
+            self.assertEqual(await self.gateway.execute(prepared), first)
+        self.assertEqual((first.status, first.result["kind"], first.result["reason_code"]),
+            ("cancelled", "not_started", "RUN_STOPPING"))
+        self.assertTrue(await self.gateway.drain_run(self.identity))
+        self.assertFalse(await fresh.drain_run(self.identity))
+        with self.db.transaction() as tx:
+            facts = self.gateway.retirement_check(tx, self.identity)
+            self.assertEqual([(call["id"], call["status"], call["reservation_id"]) for call in facts["calls"]],
+                [("process", "cancelled", None)])
+            self.assertEqual(tx.execute("SELECT result FROM tool_calls").fetchone()[0], original_result)
+            self.assertEqual(tx.execute("SELECT count(*) FROM artifacts").fetchone()[0], artifact_count)
+            self.assertEqual(tx.execute("SELECT count(*) FROM process_results").fetchone()[0], 0)
+            self.assertEqual(tx.execute("SELECT count(*) FROM process_authorizations").fetchone()[0], 0)
+            self.assertEqual(tx.execute("SELECT count(*) FROM run_events WHERE type='tool.completed'").fetchone()[0], 1)
+            self.assertEqual(tx.execute("SELECT count(*) FROM workspace_claims").fetchone()[0], 1)
+            self.assertIsNone(tx.execute("SELECT result_message_id FROM runs").fetchone()[0])
+            self.assertEqual(tx.execute("PRAGMA foreign_key_check").fetchall(), [])
         self.assertEqual(self.runs.get(self.run["id"])["status"], "running")
 
     async def test_missing_capability_is_rejected_by_runtime_before_plan_or_start(self):

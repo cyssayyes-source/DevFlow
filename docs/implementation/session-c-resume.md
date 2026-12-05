@@ -242,3 +242,16 @@ discovery/creation/control when A advertises those actual capabilities.
   valid equivalent spellings remain accepted. Build, all 55 focused tests and
   full Edge HITL pass; question desktop/mobile screenshots inspected, no
   overflow/overlap. Browser/server exited; no new public capability or package.
+- Round 34 committed as `7d4fc30` and handed to A/B.
+- Round 35 consumes A's stable 4d2918a stop/drain/retirement methods in the common
+  ProcessJournal/Gateway runtime suite. Both factories verify original ownership,
+  unknown refusal, late collector retention across timeout/cancelled waiter and
+  unstarted cleanup retry without duplicate events/artifacts/process evidence.
+  All 12 runtime tests pass in 74.406s without skips; git diff --check passes.
+  See docs/implementation/session-c-execution-runtime.md. Only C test/docs paths
+  belong to this round; A/B cancellation/facade work and pyproject are untouched.
+- A's internal RunCancellationService is stable as 43bbe37. Public run.control
+  and actual bootstrap cancellation are still unpublished. Next C consumption
+  can assess actual formal cancellation read-only facts, keeping capability
+  gates closed until A explicitly publishes the transport/composition. No
+  distribution was rebuilt or production state changed; all test sessions exited.

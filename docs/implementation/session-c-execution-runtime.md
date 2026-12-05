@@ -67,3 +67,44 @@ the public Agent/control composition is not enabled. Full G3 still requires
 the fixed candidate, repeated T24 matrix, real Agent workflow and C7/UI evidence;
 the other T01-T24/E01-E10 gates are not inferred from these assertions. No
 production capability, installation payload or installed runtime is changed.
+
+## Round 35: original-owner retirement
+
+A's stable ownership boundary 4d2918a is now consumed by the same runtime
+assertions with both execution factories. The successful-call case requires
+signal_stop and drain_run before retirement_check can certify its original
+call/reservation. A rebuilt Gateway may reuse a durable result but cannot
+certify ownership of that historical call. Unknown disposal retains the
+reservation and claim, refuses retirement and cannot use cancel_planned.
+
+Two additional common cases verify the new boundary:
+
+- A barrier holds collection after the backend verifies physical completion.
+  Wrong-epoch stop does not settle the original call. Original-owner drain times
+  out, cancellation of a drain waiter leaves execution intact, and retirement
+  remains refused until the original collector finishes. The real successful
+  outcome is retained with adoption refused, one start, disposed/drained facts,
+  a still-running Run and its original claim. This covers late observation, not
+  cancellation of a physically running process; A's Windows running-process
+  cancellation case remains separate evidence.
+- An unreserved process plan is cancelled without starting or manufacturing a
+  process result/authorization. Injected environment-disposal failure leaves
+  retirement blocked even after the not_started disposition commits. Concurrent
+  retries and later repeated calls dispose the original environment once,
+  preserve the original result/artifact count and emit one tool.completed event.
+  A fresh Gateway cannot perform that cleanup or certify retirement. The Run
+  remains running with its claim and no formal result Message.
+
+Verification:
+
+```powershell
+.venv/Scripts/python.exe -m unittest tests.adapter_contracts.test_runtime_execution -v
+```
+
+All 12 tests passed in 74.406 seconds, without skips or an initial failure.
+git diff --check passed. Only the Windows factory supplies actual process
+evidence; the controlled factory proves the port substitution. No production
+implementation, public control capability or distribution was changed. These
+checks do not establish terminal cancellation, active-Run desktop shutdown or
+the fixed-build G3 repetitions. A's subsequent internal cancellation service
+43bbe37 is stable but remains outside this round's tested boundary.

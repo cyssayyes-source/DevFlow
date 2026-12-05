@@ -606,3 +606,19 @@ correction, original-request retry, approval proofs and inspected desktop/mobile
 layouts. See desktop/docs/session-c-human-interaction.md. Round 33 was committed
 as 06f54ab. A's production node facade is stable as b324a73 but is not activated
 in bootstrap; no distribution, public control or machine-validation claim changes.
+
+## Round 35: shared execution retirement
+
+The C-owned common runtime assertions consume A's original-owner stop/drain/
+retirement boundary 4d2918a with both controlled and actual Windows factories.
+They verify stopped-gate admission, original ownership versus durable reuse,
+unknown refusal, retained collection across timeout/cancelled drain waiters, and
+unstarted-environment cleanup failure plus concurrent/repeated retry. Late
+collection preserves physical success while refusing adoption. Neither local
+retirement nor a not_started call changes the Run terminal state or claim.
+
+All 12 shared runtime tests pass in 74.406s without skips; git diff --check
+passes. See docs/implementation/session-c-execution-runtime.md. Round 34 is
+committed as 7d4fc30. A's internal cancellation service is now stable as 43bbe37,
+but bootstrap/public run.control remains unbound. No distribution was rebuilt;
+G3, actual desktop active shutdown, validation producer and A7 remain open.
