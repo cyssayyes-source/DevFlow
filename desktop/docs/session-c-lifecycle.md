@@ -44,6 +44,12 @@ seen, a regressed draining response is rejected. A network error, acceptance-onl
 status or disposal does not establish safety. `close()` only aborts requests,
 disconnects the derived transport and removes the retained token.
 
+`retire()` handles an observed root-process exit: it refuses new requests,
+disconnects business transport and removes the token while letting already
+started lifecycle responses finish within their original deadlines. A safe
+response can be flushed before process exit but delivered to Node afterwards.
+This bounded drain preserves that evidence without equating root exit to safety.
+
 `readProjection(request)` consumes K6's fixed Run/artifact/hash/offset/limit route
 and verifies the response against all requested identities and Unicode limits.
 The caller must obtain this exact projection reference through authorized backend
@@ -86,7 +92,7 @@ npm run build:electron
 node --test tests/lifecycle.test.mjs
 ```
 
-20 lifecycle tests pass after the HTTP/error and exact-integer update. They cover single-source freshness, Python
+21 lifecycle tests pass after the HTTP/error, exact-integer and response-drain updates. They cover single-source freshness, Python
 codec parity, real Python producer HMAC against the JavaScript consumer, frame
 bounds, peer-verification callbacks, token privacy, readiness and drain
 counterexamples, shutdown request stability, projection identity/Unicode,

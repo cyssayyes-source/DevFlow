@@ -29,6 +29,7 @@ export class DesktopLifecycleClient {
   readonly #timeoutMs: number;
   readonly #active = new Set<AbortController>();
   #backendTransport: BackendHttpTransport | undefined;
+  #retired = false;
   #closed = false;
   #healthRevision = -1;
   #shutdownId: string | undefined;
@@ -111,8 +112,14 @@ export class DesktopLifecycleClient {
   /** Transport disposal only. The caller must separately obtain safe shutdown evidence. */
   close(): void {
     this.#closed = true;
-    this.#token = '';
+    this.retire();
     for (const controller of this.#active) controller.abort();
+  }
+
+  /** Root exit revokes new requests; already received shutdown evidence may still be draining. */
+  retire(): void {
+    this.#retired = true;
+    this.#token = '';
     this.#backendTransport?.disconnect();
     this.#backendTransport = undefined;
   }
@@ -125,7 +132,7 @@ export class DesktopLifecycleClient {
   }
 
   private checkOpen(): void {
-    if (this.#closed) throw new LifecycleError('LIFECYCLE_CLOSED');
+    if (this.#closed || this.#retired) throw new LifecycleError('LIFECYCLE_CLOSED');
   }
 
   private async request(method: 'GET' | 'POST', path: string, kind: LifecycleKind, body?: Uint8Array,

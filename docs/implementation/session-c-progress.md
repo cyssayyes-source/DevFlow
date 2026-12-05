@@ -266,3 +266,17 @@ Actual Electron verifies all eight methods, unbound/foreign-window rejection,
 reload and sandbox/context isolation; the temporary profile/process are cleaned.
 See desktop/docs/session-c-control-ipc.md. Workbench Run controls still await the
 real service routes.
+
+## Round 15: owned backend process launch
+
+The main-only OwnedBackend fixes Python/packaged command arguments and retains
+the original child and pipes. A bounded isolated identity probe rejects Python
+venv redirectors before generating a startup token. Launch/cleanup deadlines,
+bounded stderr counters, removable observers and root-exit evidence are explicit.
+No established-backend kill method is exposed. A root exit retires the lifecycle
+client while allowing in-flight evidence to drain within its original deadline;
+root exit itself remains unverified runtime safety.
+
+Electron build, 14 real-Python launcher tests and 21 lifecycle tests pass. The
+launcher tests use a controlled temporary module; actual A entry consumption,
+managed application close and packaged installation remain separate gates.

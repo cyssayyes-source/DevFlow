@@ -384,6 +384,32 @@ test('request timeout and cancellation release readers/listeners; close invalida
   await assert.rejects(transport.request({ operation: 'getHealth' }), { code: 'BACKEND_DISCONNECTED' });
 });
 
+test('root exit revokes new requests but permits bounded in-flight safe evidence to finish', async () => {
+  let finish;
+  const { client: connection } = await client({ fetch: async () => new Response(new ReadableStream({
+    start(controller) { finish = () => { controller.enqueue(Buffer.from(JSON.stringify(stopping(true)))); controller.close(); }; },
+  }), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } }) });
+  const transport = connection.createBackendTransport();
+  const request = connection.requestShutdown('shutdown_one');
+  await new Promise((resolve) => setImmediate(resolve));
+  connection.retire();
+  await assert.rejects(connection.readiness(), { code: 'LIFECYCLE_CLOSED' });
+  await assert.rejects(transport.request({ operation: 'getHealth' }), { code: 'BACKEND_DISCONNECTED' });
+  finish();
+  assert.equal((await request).safe_to_exit, true);
+  connection.close();
+
+  let cancelled = 0;
+  const { client: stalled } = await client({ requestTimeoutMs: 5, fetch: async () => new Response(new ReadableStream({
+    cancel() { cancelled += 1; },
+  }), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } }) });
+  const pending = stalled.requestShutdown('shutdown_one');
+  stalled.retire();
+  await assert.rejects(pending, { code: 'LIFECYCLE_TIMEOUT' });
+  assert.equal(cancelled, 1);
+  stalled.close();
+});
+
 test('native loopback HTTP carries only main-held authentication and actual safe-exit facts', async (t) => {
   let requestDocument;
   let stopped = false;
