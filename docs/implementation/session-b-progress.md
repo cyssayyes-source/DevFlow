@@ -1216,3 +1216,30 @@ require_all correctly blocks this unpublished domain. No frozen file changed.
 A still owns persisted retry_at selection and will review/consume this candidate
 before release. This producer round alone does not change retry scheduling or
 complete that workflow. No live request or real credential was used.
+
+## Round 44: Shared Health Fault Stops Both Actual SDK Owners
+
+`tests/models/test_shared_health_stop.py` starts two separate ModelGateways for
+different Workspace Runs on one real business SQLite store and HealthGate. Each
+uses its actual SDK and a blocked partial HTTP stream. A storage exception in the
+pause target's tool quiescence check closes both owners immediately, in either
+OpenAI/DeepSeek target order. No graph is constructed; source/checkpoint callbacks
+are explicit fixture admission, so this is not the full production root workflow.
+
+The other Run's delayed transport close survives drain timeout and cancellation
+of a passive waiter. Its original attempt remains unknown and unretired until
+that exact close completes. Both original attempts then retire, each keeps its
+150-token conservative charge once, all holds clear and no response is adopted or
+retried. Both Workspace claims remain, and no paused/finished event is fabricated.
+Reopening health does not reopen either old owner: a separately prepared unsent
+step remains blocked. No duplicate request, credential lookup or retirement occurs.
+
+Both directions passed in 9.047s without skips. Initial test development fixed an
+incomplete OpenAI created-frame fixture and distinguished unavailable delayed
+retirement from a settled stale outcome. No production change was made by B.
+Independent test review tightened the exact per-Run cancelled/unknown assertion;
+both final cases passed in 7.949s with that binding before and after cleanup.
+The preceding independent pause review found two faults (delayed emergency stop
+and stopping only the current Run); A's HealthGate broadcast/FIRST_EXCEPTION fixes
+were re-reviewed with no remaining concrete issue. The stable implementation
+dependency is A 3049df2; this consumer does not use A's in-progress deadline path.
