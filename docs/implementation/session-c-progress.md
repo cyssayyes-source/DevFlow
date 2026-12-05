@@ -1,0 +1,86 @@
+# Session C implementation progress
+
+Date: 2026-12-05 (Asia/Shanghai). Scope and ownership remain defined by
+`three-session-plan.md`. Component verification does not establish G1-G5 release.
+
+## Round 1: native tool facts
+
+The frozen six-tool operations now have native building blocks:
+
+| Operation | Entry point | Required runtime integration |
+| --- | --- | --- |
+| list_files/read_file/search_text | `tools.readonly.ReadOnlyTools` | Per-invocation path guard and cancellation checkpoint; persist raw facts, publish authorized projections and commit result |
+| apply_patch | `tools.patch.PatchPreflight.prepare` plus `WorkspacePort.write_file` | Persist all before-images/plans; commit each journal intent before write and outcome before next file |
+| execute_process | `tools.process.ForegroundProcessTool.prepare/execute` | Commit the exact spec reservation, inject control, publish raw output and identity/stop artifacts |
+| git_observe | `tools.process.GitObserveTool`, `SupervisedGitRunner` | Commit reservations for the fixed-profile observer commands, preserve output and index fingerprints |
+
+`NativeObservation` is an internal facts type, not a replacement for frozen wire
+results. In particular, process facts contain native identity/stop fields; A must
+publish the identity and evidence artifacts before constructing the wire result.
+Generic ToolRef/catalog/epoch binding remains the responsibility of the existing
+executor and the A-owned invocation/reservation mapping. No component fabricates
+an authorization, journal, artifact reference, or Run success.
+
+Patch preflight accepts plain single-file unified diffs with exact header paths
+and exact hunk positions/content. It rejects ignored parser input, metadata,
+binary text, overlapping hunks, mixed line endings and changed before-images.
+UTF-8 and BOM-marked UTF-16 preserve their original BOM/encoding/newline style;
+new files use UTF-8/LF. It produces immutable before/after bytes and write plans,
+does not mutate files, and imposes per-image and aggregate limits. Runtime must
+retain these exact plans through approval and journaled writes. Missing parser
+support raises `EXECUTION_CAPABILITY_UNAVAILABLE` before mutation.
+
+**Dependency handoff to A:** add pinned `unidiff==0.7.5` to the backend dependency
+declaration/lock. This version was installed and exercised in `.venv-contracts`;
+shared dependency files are A-owned and were not changed by C. The parser is
+loaded lazily so installations without it explicitly reject patch preflight.
+
+Read-only directory traversal is bounded and never follows reparse points.
+Listing cursors are signed, instance-bound and tied to the observed inventory;
+new instances must restart pagination. Read and list grants are independent.
+Text uses strict decoding and raw byte hashes. Directory-wide search currently
+fails closed on unreadable or undecodable ordinary files; it cannot silently
+claim complete coverage after such failures.
+
+Process results retain the exact spec digest, observed identity, raw bounded
+stdout/stderr, exit code and tree/reader drain evidence. Async cancellation drains
+the owned worker; unknown evidence stays unknown. Direct executable mode is
+available. Shell remains explicitly unavailable on the current Windows backend;
+the dormant trusted profile type alone does not enable it. Background, isolated
+Linux and remote execution remain unavailable.
+
+Verified round 1: 64 tool tests (40 new), 18 Windows execution tests, 23 workspace
+tests and 3 shared execution-contract cases passed without skips. Frozen contract
+validation passed all 125 tests, 11 schemas, OpenAPI and two release baselines.
+Commands are the same scoped unittest/`contracts.check` entry points documented
+in `session-c-g0.md`. Tests used temporary Windows workspaces and supervised
+processes; no paid provider requests or real credentials were used.
+
+## Round 2: bounded authenticated desktop transport
+
+`desktop/src/main/backend/httpTransport.ts` now implements the 19 frozen v2
+routes with a private trusted loopback binding, bounded HTTP/SSE, cancellation,
+explicit error handling and no automatic mutation retry. It requires a complete
+contract codec and is not wired to UI/IPC before startup authentication is ready.
+See `desktop/docs/session-c-transport.md` for construction, limits and remaining
+integration gates. Desktop build passed; 24 new transport cases and 42 existing
+transport/probe cases passed (66 total, no skips), including real loopback HTTP.
+
+## Remaining delivery gates
+
+- C0/C1/C2: add lifecycle/crash and full T24 runtime integration evidence; current
+  real Windows component tests do not establish integrated recovery.
+- C3: A3a/A3b Gateway, artifact/wire mapping and per-file journal integration;
+  reviewed release of candidate tool/execution ports; trusted shell profile.
+- C4: full frozen DTO codec, single-Run projection, HTTP/SSE recovery and restricted
+  IPC; authenticated content reads require K6 and trusted startup binding K7.
+- C5/C6a: connect actual workbench commands/projections and managed close after
+  A control/ready/shutdown protocols are available. Local drafts are not Runs.
+- C6b/C7: Windows packaging, installation and upgrade/recovery evidence, real
+  Electron and browser checks, and joint G3/T14/T20/T24 acceptance.
+- C8/C9: new versioned native definitions and independent enhancement gates;
+  background resources require A ledger/B graph, indexing requires B7, Linux
+  isolation requires its environment, signing requires release identity.
+
+Every completed round records its checks and is committed using explicit C-owned
+paths only; concurrent A/B files and staging are preserved.
