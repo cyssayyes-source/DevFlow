@@ -1272,3 +1272,24 @@ A independently verifies old backend death, registered store identity and comple
 empty business execution history, then performs claim/epoch CAS within the hold.
 There is no checkpoint migration, automatic continuation or old-owner retirement
 claim in this round, and the serialized fact is not reusable after context exit.
+
+## Round 46: Both SDKs Reach Formal Deadline Failure After Original Cleanup
+
+`tests/models/test_facade_deadline.py` consumes stable A 3a5957f through the actual
+root/facade and both streaming SDK profiles. Immediately before the fixed deadline,
+failure intent is refused without stopping the active request. At the deadline,
+the original cause/observation is persisted and the original stream stops. A blocked
+transport close prevents terminal settlement and preserves the claim, attempt and
+absence of a formal result. Releasing that same cleanup permits one failed/not_run
+formal message and finished event, exact conservative fees and claim release.
+
+The original request/step/attempt and fixed deadline stay exact; no candidate,
+retry or continuation is adopted. The Run's failure cause is the deadline and its
+cancel field remains null, even though the local request correctly records a
+cancelled stream. After a clock rollback, intent/terminal receipts reuse the first
+observation without another drain, driver, request, fee or checkpoint write.
+
+Both cases first passed in 18.578s. Independent review added an exact Run-scoped
+single-formal-result assertion; both final cases passed in 20.231s without skips.
+This is current-process, same-epoch internal deadline settlement; it does not
+provide an automatic timer, old-owner recovery, public control or G3 acceptance.
