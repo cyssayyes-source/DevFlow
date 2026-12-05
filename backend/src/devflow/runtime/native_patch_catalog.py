@@ -18,7 +18,7 @@ from devflow.tools.validation import canonical_bytes, digest, validate_harness
 
 
 _OWNER = "devflow_native_patch"
-_VERSION = 1
+_VERSION = 2
 
 
 def _schemas() -> tuple[dict[str, Any], dict[str, Any]]:
@@ -85,7 +85,7 @@ class NativePatchCatalog(_NativeCatalogArtifacts):
             "required_capabilities": ["workspace_read", "workspace_write"],
             "effect_profile_ref": self._publish({"writes": True, "processes": False, "network": False,
                 "scope": "approved_paths", "rollback": "unsupported"}, created_at),
-            "permission_profile_ref": self._publish({"permission_preset": "ask", "execution_policy": "approved-patch-v1",
+            "permission_profile_ref": self._publish({"permission_preset": "ask", "execution_policies": ["approved-patch-v1", "approved-process-v1"],
                 "requires_runtime_reservation": True, "requires_consumed_approval": True,
                 "path_guard": "deny_sensitive_v1"}, created_at),
             "recovery_class": "verifiable_write",

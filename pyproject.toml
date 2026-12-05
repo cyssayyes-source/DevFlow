@@ -67,6 +67,8 @@ files = [
     "backend/src/devflow/runtime/approval_display.py",
     "backend/src/devflow/runtime/agent_ledger.py",
     "backend/src/devflow/runtime/role_candidates.py",
+    "backend/src/devflow/runtime/processes.py",
+    "backend/src/devflow/runtime/native_process_catalog.py",
     "backend/src/devflow/bootstrap.py",
     "backend/src/devflow/__main__.py",
     "backend/src/devflow/api",

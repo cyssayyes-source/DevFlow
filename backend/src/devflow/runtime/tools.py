@@ -40,6 +40,7 @@ from devflow.tools.validation import canonical_bytes, digest, validate_harness
 
 if TYPE_CHECKING:
     from devflow.runtime.patches import PatchJournal
+    from devflow.runtime.processes import ProcessJournal
 
 
 ReadOperation = Literal["list_files", "read_file", "search_text"]
@@ -136,7 +137,9 @@ class ReadOnlyToolGateway:
                  store: LocalArtifactStore, *, bindings: tuple[NativeReadBinding, ...],
                  hooks: tuple[tuple[str, ToolHookPort], ...] = (),
                  workspace_factory: Callable[[str], WindowsWorkspace] = WindowsWorkspace,
-                 patch: PatchJournal | None = None) -> None:
+                 patch: PatchJournal | None = None,
+                 process: ProcessJournal | None = None,
+                 call_check: Callable[[SqliteUnitOfWork, dict[str, Any], bool], None] | None = None) -> None:
         self._scheduler, self._runs, self._metadata, self._store = scheduler, runs, metadata, store
         self._db: SqliteDatabase = scheduler.database
         self._artifacts = SqliteArtifactRegistry(self._db)
@@ -151,10 +154,16 @@ class ReadOnlyToolGateway:
         self._hooks, self._workspace_factory = hooks, workspace_factory
         self._tasks: set[asyncio.Task[Any]] = set()
         self._stops: dict[str, threading.Event] = {}
+        self._active_request_hashes: dict[str, str] = {}
         self._native: dict[tuple[str, str], ReadOnlyTools] = {}
         self._patch = patch
+        self._process = process
+        self._call_check = call_check
         if patch is not None and any(patch.accepts(loads(key)) for key in self._bindings):
             raise ValueError("Read and patch bindings must be distinct")
+        if process is not None and (any(process.accepts(loads(key)) for key in self._bindings)
+                or patch is not None and process.accepts(loads(patch.binding.tool))):
+            raise ValueError("Process bindings must be distinct")
 
     def _proof(self, document: bytes) -> bytes:
         return hmac.digest(self._key, document, "sha256")
@@ -177,11 +186,15 @@ class ReadOnlyToolGateway:
             document = canonical_bytes(self._patch.prepare(identity, call_id, tool, arguments,
                 based_input_seq=based_input_seq, context_revision=context_revision, source_ref=source_ref))
             return PreparedToolCall(document, self._proof(document))
+        if self._process is not None and self._process.accepts(tool):
+            document = canonical_bytes(self._process.prepare(identity, call_id, tool, arguments,
+                based_input_seq=based_input_seq, context_revision=context_revision, source_ref=source_ref))
+            return PreparedToolCall(document, self._proof(document))
         binding = self._bindings.get(canonical_bytes(tool))
         if binding is None:
             raise AdmissionDenied("EXECUTION_CAPABILITY_UNAVAILABLE")
         config = self._runs.configuration(identity.run_id)
-        if config["permission_preset"] != "ask" or config["execution_policy"]["rule_version"] not in {"readonly-v1", "approved-patch-v1"}:
+        if config["permission_preset"] != "ask" or config["execution_policy"]["rule_version"] not in {"readonly-v1", "approved-patch-v1", "approved-process-v1"}:
             raise AdmissionDenied("POLICY_CHANGED")
         registry = ToolRegistry(self._metadata.read_artifact, self._metadata.availability)
         registry.register(tool)
@@ -261,6 +274,8 @@ class ReadOnlyToolGateway:
         if (entry is None or available is None or loads(available["tool_ref"]) != tool
                 or available["status"] != "enabled" or available["revision"] != entry["availability_revision"]):
             raise AdmissionDenied("TOOL_AVAILABILITY_CHANGED")
+        if self._call_check is not None:
+            self._call_check(tx, doc, reserved)
         return cast(sqlite3.Row, row)
 
     def _register(self, tx: SqliteUnitOfWork, records: list[tuple[ArtifactRecord, str]]) -> None:
@@ -296,14 +311,22 @@ class ReadOnlyToolGateway:
     async def execute(self, prepared: PreparedToolCall) -> ToolCallResult:
         doc = self._document(prepared)
         request = doc["request"]
-        known = self._known(request["call_id"], digest(request))
+        request_hash = digest(request)
+        try:
+            known = self._known(request["call_id"], request_hash)
+        except BaseException:
+            self._discard_unpublished_process(doc)
+            raise
         if known is not None:
             return known
         stop = threading.Event()
         call_id = request["call_id"]
         if call_id in self._stops:
+            if self._active_request_hashes[call_id] != request_hash:
+                self._discard_unpublished_process(doc)
             raise AdmissionDenied("TOOL_CALL_UNSETTLED")
         self._stops[call_id] = stop
+        self._active_request_hashes[call_id] = request_hash
         task = asyncio.create_task(self._execute(doc, stop))
         self._tasks.add(task)
         cancelled = False
@@ -325,6 +348,7 @@ class ReadOnlyToolGateway:
         finally:
             self._tasks.discard(task)
             self._stops.pop(call_id, None)
+            self._active_request_hashes.pop(call_id, None)
 
     def stop_all(self) -> None:
         for signal in tuple(self._stops.values()):
@@ -339,6 +363,16 @@ class ReadOnlyToolGateway:
         return self._plan(self._document(prepared))
 
     def _plan(self, doc: dict[str, Any]) -> ArtifactRecord:
+        if doc["request"]["operation"] == "execute_process" and self._process is not None:
+            with self._process.planning(doc):
+                return self._plan_document(doc)
+        return self._plan_document(doc)
+
+    def _discard_unpublished_process(self, doc: dict[str, Any]) -> None:
+        if doc["request"]["operation"] == "execute_process" and self._process is not None:
+            self._process.discard_unpublished(doc)
+
+    def _plan_document(self, doc: dict[str, Any]) -> ArtifactRecord:
         request = doc["request"]
         raw = self._store.publish_raw(request["identity"]["run_id"], canonical_bytes(request["arguments"]))
         now = _stamp(self._scheduler.clock())
@@ -368,6 +402,10 @@ class ReadOnlyToolGateway:
                 if self._patch is None or not self._patch.accepts(request["tool"]):
                     raise AdmissionDenied("EXECUTION_CAPABILITY_UNAVAILABLE")
                 self._patch.register_plan(tx, doc)
+            if request["operation"] == "execute_process":
+                if self._process is None or not self._process.accepts(request["tool"]):
+                    raise AdmissionDenied("EXECUTION_CAPABILITY_UNAVAILABLE")
+                self._process.register_plan(tx, doc)
             tx.commit()
         record = self._artifacts.get_artifact(raw_id)
         assert record is not None
@@ -396,6 +434,8 @@ class ReadOnlyToolGateway:
 
     async def _not_started(self, doc: dict[str, Any], dispatch: _Dispatch, code: str) -> ToolCallResult:
         request = doc["request"]
+        if request["operation"] == "execute_process" and self._process is not None:
+            await asyncio.to_thread(self._process.abandon_preparation, doc)
         status: Literal["denied", "cancelled"] = "cancelled" if dispatch.reservation_id is not None or code in {"TOOL_CANCELLED", "RUN_STOPPING"} else "denied"
         evidence = await asyncio.to_thread(self._store.publish_raw, request["identity"]["run_id"], canonical_bytes({
             "call_id": request["call_id"], "request_hash": digest(request), "reservation_id": dispatch.reservation_id,
@@ -452,7 +492,8 @@ class ReadOnlyToolGateway:
             raise AdmissionDenied("WORKSPACE_IDENTITY_CHANGED")
         workspace_record = await asyncio.to_thread(self._store.publish_raw, run_id, canonical_bytes({
             "workspace_id": config["workspace_id"], "root_identity": config["root_identity"], "execution_policy_digest": config["execution_policy_digest"]}))
-        reservation_id = "reservation_" + uuid4().hex
+        reservation_id = (doc["process_manifest"]["spec"]["reservation_id"] if request["operation"] == "execute_process"
+                          else "reservation_" + uuid4().hex)
         reservation_record = await asyncio.to_thread(self._store.publish_raw, run_id, canonical_bytes({
             "reservation_id": reservation_id, "call_id": call_id, "request_hash": digest(request), "identity": request["identity"]}))
         invocation: ReservedInvocation = {"run_id": run_id, "workspace_id": config["workspace_id"], "execution_epoch": request["identity"]["execution_epoch"],
@@ -466,6 +507,10 @@ class ReadOnlyToolGateway:
                 if self._patch is None:
                     raise AdmissionDenied("EXECUTION_CAPABILITY_UNAVAILABLE")
                 self._patch.require_approval(tx, doc)
+            if request["operation"] == "execute_process":
+                if self._process is None:
+                    raise AdmissionDenied("EXECUTION_CAPABILITY_UNAVAILABLE")
+                self._process.require_approval(tx, doc)
             if stop.is_set():
                 raise AdmissionDenied("TOOL_CANCELLED")
             if tx.execute("SELECT 1 FROM tool_calls WHERE run_id=? AND status IN ('started','unknown')", (run_id,)).fetchone():
@@ -551,6 +596,13 @@ class ReadOnlyToolGateway:
 
         async def handler(invocation: ReservedInvocation, arguments: Any, control: ExecutionControl) -> AdapterResult:
             dispatch.handler_entered = True
+            if request["operation"] == "execute_process":
+                if self._process is None or not self._process.accepts(request["tool"]):
+                    raise AdmissionDenied("EXECUTION_CAPABILITY_UNAVAILABLE")
+                def check_process(tx: SqliteUnitOfWork) -> None:
+                    self._basis(tx, doc, reserved=True)
+
+                return await self._process.execute(doc, control, put, check_process)
             if request["operation"] == "apply_patch":
                 if self._patch is None or not self._patch.accepts(request["tool"]):
                     raise AdmissionDenied("EXECUTION_CAPABILITY_UNAVAILABLE")
@@ -679,8 +731,15 @@ class ReadOnlyToolGateway:
                                (doc["config"]["workspace_id"], run_id)).fetchone()
             adopted = bool(adopted and availability is not None and availability["status"] == "enabled"
                            and availability["revision"] == original["availability_revision"] and claim is not None)
+            if adopted and self._call_check is not None:
+                try:
+                    self._call_check(tx, doc, False)
+                except AdmissionDenied:
+                    adopted = False
             status = result["status"] if result["kind"] == "not_started" else cast(str, result.get("outcome", "unknown"))
             self._register(tx, [*records, (projection, "tool_result_projection")])
+            if request["operation"] == "execute_process" and self._process is not None:
+                self._process.finish(tx, doc)
             tx.execute("UPDATE tool_calls SET status=?,result=?,result_projection_id=?,adopted=?,finished_at=? WHERE id=?",
                        (status, canonical_bytes(result).decode(), projection.reference.artifact_id, int(adopted), now, call_id))
             if request["operation"] == "apply_patch" and result["kind"] == "not_started":

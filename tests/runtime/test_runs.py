@@ -153,6 +153,54 @@ class RunCreationTests(unittest.TestCase):
         self.assertEqual(restarted.get(result["id"]), result)
         self.assertEqual(restarted.input_snapshot(result["id"]), inputs)
 
+    def process_catalog(self, **changes):
+        definition = loads(self.read(self.tool["definition_ref"], 1048576))
+        definition.update(tool_id="native.process", recovery_class="non_replayable",
+                          required_capabilities=["process_execute"])
+        definition.update(changes)
+        tool = {"tool_id": definition["tool_id"], "version": definition["version"],
+                "definition_digest": digest(definition), "definition_ref": self.put(definition)}
+        verified = self.metadata.prepare_registration(tool)
+        with self.db.transaction() as tx:
+            self.metadata.register(tx, verified, evidence_ref=self.evidence, created_at=NOW)
+            self.metadata.set_availability(tx, tool, expected_revision=1, status="enabled",
+                                           evidence_ref=self.evidence, occurred_at=NOW)
+            tx.commit()
+        manifest = {"catalog_id": "native", "version": 2, "tools": [tool]}
+        catalog = {"catalog_id": "native", "version": 2, "catalog_digest": digest(manifest),
+                   "manifest_ref": self.put(manifest)}
+        return tool, catalog
+
+    def test_process_capability_requires_exact_trusted_definition(self):
+        tool, catalog = self.process_catalog()
+        with self.assertRaisesRegex(RunCreationError, 'EXECUTION_CAPABILITY_UNAVAILABLE'):
+            self.prepare(catalog=catalog, capabilities=frozenset({'process_execute'}))
+        self.service = RunService(self.db, self.metadata, observe_root=self.observe, process_tools=(tool,))
+        with self.assertRaisesRegex(RunCreationError, 'EXECUTION_CAPABILITY_UNAVAILABLE'):
+            self.prepare(catalog=catalog)
+        prepared = self.prepare(catalog=catalog, capabilities=frozenset({'process_execute'}))
+        run = self.create(prepared=prepared)
+        configuration = self.service.configuration(run['id'])
+        self.assertEqual(configuration['process_tools'], [tool])
+        policy = configuration['execution_policy']
+        self.assertEqual((policy['rule_version'], policy['network'], policy['environment'],
+                          policy['sensitive_files'], policy['side_effects']),
+                         ('approved-process-v1', 'unrestricted_local', 'minimal.v1',
+                          'file_tools_denied_process_unisolated', 'approval_required'))
+        self.assertEqual(configuration['execution_policy_digest'], digest(policy))
+        self.assertEqual(self.count('tool_calls'), 0)
+
+    def test_process_allowlist_rejects_unsafe_definition_and_conflicting_binding(self):
+        tool, catalog = self.process_catalog(cancellation='unsupported')
+        self.service = RunService(self.db, self.metadata, observe_root=self.observe, process_tools=(tool,))
+        with self.assertRaisesRegex(RunCreationError, 'EXECUTION_CAPABILITY_UNAVAILABLE'):
+            self.prepare(catalog=catalog, capabilities=frozenset({'process_execute'}))
+        with self.assertRaises(ValueError):
+            RunService(self.db, self.metadata, observe_root=self.observe,
+                       process_tools=(tool,), patch_tools=(tool,))
+        with self.assertRaises(ValueError):
+            RunService(self.db, self.metadata, observe_root=self.observe, process_tools=(tool, tool))
+
     def test_replay_precedes_revoked_current_configuration_and_requires_no_preflight(self):
         result = self.create()
         self.configurations.revoke("provider", expected_version=1)

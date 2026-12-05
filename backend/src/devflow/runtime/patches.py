@@ -131,7 +131,7 @@ class PatchJournal:
         if any(not _permitted(item["path"]) for item in arguments["operations"]):
             raise AdmissionDenied("FILE_ACCESS_DENIED")
         config = self.runs.configuration(identity.run_id)
-        if (config["permission_preset"] != "ask" or config["execution_policy"]["rule_version"] != "approved-patch-v1"
+        if (config["permission_preset"] != "ask" or config["execution_policy"]["rule_version"] not in {"approved-patch-v1", "approved-process-v1"}
                 or config["execution_policy"]["side_effects"] != "approval_required"
                 or "workspace_write" not in config["capabilities"]):
             raise AdmissionDenied("POLICY_CHANGED")

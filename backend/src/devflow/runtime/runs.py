@@ -91,24 +91,35 @@ class RunService:
         self, database: SqliteDatabase, metadata: SqliteToolMetadata, *,
         observe_root: Callable[[str], WorkspaceRoot],
         patch_tools: tuple[ToolRef, ...] = (),
+        process_tools: tuple[ToolRef, ...] = (),
     ) -> None:
         self._database, self._metadata, self._observe_root = database, metadata, observe_root
         self._messages = MessageRepository(database)
         self._issuer = object()
-        for tool in patch_tools:
+        for tool in (*patch_tools, *process_tools):
             validate_tool_fact("ToolRef", tool)
         self._patch_tools = frozenset(_encode(tool) for tool in patch_tools)
         if len(self._patch_tools) != len(patch_tools) or len(patch_tools) > 128:
             raise ValueError("Duplicate or excessive reviewed patch bindings")
+        self._process_tools = frozenset(_encode(tool) for tool in process_tools)
+        if (len(self._process_tools) != len(process_tools) or len(process_tools) > 128
+                or self._process_tools & self._patch_tools):
+            raise ValueError("Duplicate, conflicting or excessive reviewed process bindings")
 
     def _supports_tool(self, tool: ToolRef, definition: ToolDefinition) -> bool:
         if definition["recovery_class"] == "read_only":
             return True
-        return (_encode(tool) in self._patch_tools
+        patch = (_encode(tool) in self._patch_tools
                 and definition["recovery_class"] == "verifiable_write"
                 and definition["origin"]["kind"] == "native"
                 and definition["cancellation"] == "cooperative"
                 and "workspace_write" in definition["required_capabilities"])
+        process = (_encode(tool) in self._process_tools
+                   and definition["recovery_class"] == "non_replayable"
+                   and definition["origin"]["kind"] == "native"
+                   and definition["cancellation"] == "cooperative"
+                   and "process_execute" in definition["required_capabilities"])
+        return patch or process
 
     def prepare(
         self, session_id: str, request: dict[str, Any], *, binding: ProviderBinding,
@@ -181,6 +192,9 @@ class RunService:
         approved_patch_tools = [entry["tool"] for entry in tools if _encode(entry["tool"]) in self._patch_tools]
         if approved_patch_tools:
             configuration["patch_tools"] = approved_patch_tools
+        approved_process_tools = [entry["tool"] for entry in tools if _encode(entry["tool"]) in self._process_tools]
+        if approved_process_tools:
+            configuration["process_tools"] = approved_process_tools
         return PreparedRun(session_id, request_json, binding, _encode(configuration), self._issuer)
 
     def create(
@@ -218,11 +232,15 @@ class RunService:
             policy = {
                 "schema_version": 1, "run_id": run_id, "workspace_id": configuration["workspace_id"],
                 "root_identity": configuration["root_identity"], "canonical_root": configuration["canonical_root"],
-                "preset": "ask", "rule_version": "approved-patch-v1" if configuration.get("patch_tools") else "readonly-v1",
+                "preset": "ask", "rule_version": ("approved-process-v1" if configuration.get("process_tools")
+                    else "approved-patch-v1" if configuration.get("patch_tools") else "readonly-v1"),
                 "execution_mode": "controlled_local",
                 "catalog": configuration["catalog"], "tools": configuration["tools"],
-                "capabilities": configuration["capabilities"], "network": "none", "environment": "none",
-                "sensitive_files": "denied", "side_effects": "approval_required" if configuration.get("patch_tools") else "unavailable",
+                "capabilities": configuration["capabilities"],
+                "network": "unrestricted_local" if configuration.get("process_tools") else "none",
+                "environment": "minimal.v1" if configuration.get("process_tools") else "none",
+                "sensitive_files": "file_tools_denied_process_unisolated" if configuration.get("process_tools") else "denied",
+                "side_effects": "approval_required" if configuration.get("patch_tools") or configuration.get("process_tools") else "unavailable",
                 "budget": configuration["budget"],
             }
             configuration["execution_policy"] = policy
