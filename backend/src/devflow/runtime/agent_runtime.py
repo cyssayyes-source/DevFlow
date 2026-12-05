@@ -1,0 +1,444 @@
+"""Trusted role preparation and explicit composition over the business services."""
+
+from __future__ import annotations
+
+from dataclasses import asdict
+from datetime import datetime
+from hashlib import sha256
+import sqlite3
+from typing import Any, Literal, Mapping, cast
+
+from contracts.validation import loads, validate
+from devflow.agent.decisions import (
+    AcceptStep, DecisionBasis, FinalReport, LoopPolicy,
+    LoopState, LoopUpdate, PlanDocument, PlanProposal, PlanRequirements,
+    QuestionProposal, ReplanDecision, ReplanRequest, RoleDecision,
+)
+from devflow.agent.graph_documents import decode_graph_document
+from devflow.agent.role_instructions import role_instruction
+from devflow.context.builder_v2 import GenericContextBuilder
+from devflow.context.documents_v2 import decode_context_document
+from devflow.infrastructure.artifacts import LocalArtifactStore
+from devflow.infrastructure.sqlite import SqliteUnitOfWork
+from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
+from devflow.runtime.agent_ledger import AgentLedger
+from devflow.runtime.agent_sources import AgentSourceService
+from devflow.runtime.inputs import InputService
+from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, measure_dispatch
+from devflow.runtime.models import ModelGateway, ModelProtocol
+from devflow.runtime.replay_sources import AcquiredReplay
+from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.runtime.ports.agent import (
+    AcceptanceEvidence, ModelOutcome, ModelRoleRequest, ObservationProgress,
+    PlanSnapshot, PreparedModelStep, ToolCallState, ToolGroup, ToolObservation,
+    WaitConsumption, WaitEntry, WaitRequest, WaitRoute,
+)
+from devflow.runtime.ports.artifacts import ArtifactRef
+from devflow.runtime.ports.context import CapacityPolicy, InputMeasurement, Role, ToolExposureSnapshot
+from devflow.runtime.ports.graph import GraphIdentity, GraphPosition, WaitBinding
+from devflow.runtime.ports.storage import IdempotencyConflict
+from devflow.runtime.scheduler import RunScheduler, _stamp
+from devflow.runtime.sources import AcquiredSource
+from devflow.runtime.tool_cycle import ToolCycleService
+from devflow.tools.validation import canonical_bytes
+
+
+_ROLES: tuple[Role, ...] = ("planner", "actor", "evaluator", "reporter")
+_REFRESH_CODES = frozenset({"AGENT_CONTEXT_REQUIRED", "CONTEXT_SOURCE_INVALIDATED",
+    "CONTEXT_SOURCE_CHANGED", "CONTEXT_SOURCE_EXPIRED", "CONTEXT_BASIS_SUPERSEDED",
+    "CONTEXT_SUPERSEDED", "AGENT_CONTEXT_SUPERSEDED"})
+
+
+class _Meter:
+    def __init__(self, spec: FrozenModelDispatchSpec, material: Mapping[str, bytes],
+                 replay: Mapping[str, bytes]) -> None:
+        self.spec, self.material, self.replay = spec, material, replay
+
+    def measure(self, bundle: Mapping[str, Any], exposure: ToolExposureSnapshot) -> InputMeasurement:
+        return measure_dispatch(self.spec, dict(bundle), self.material, replay_artifacts=self.replay)
+
+
+class AgentRuntimeService:
+    """One serial RunGraph uses one exact family of runtime services.
+
+    Graph scheduling and terminal safety remain outside this facade. The model
+    Gateway's checkpoint verifier must be supplied by the actual graph owner.
+    """
+
+    def __init__(self, scheduler: RunScheduler, store: LocalArtifactStore, *,
+                 sources: AgentSourceService, gateway: ModelGateway, tools: ToolCycleService) -> None:
+        roles = tools.roles
+        if (sources.scheduler is not scheduler or sources.store is not store
+                or gateway.scheduler is not scheduler or gateway.protocol is not ModelProtocol.GENERIC_V2
+                or gateway._sources != sources.source_check or gateway._tools != sources.tool_check
+                or tools.scheduler is not scheduler or tools.store is not store
+                or roles._context != sources.role_context or roles._sources != sources.source_check
+                or roles._question_sources != sources.question_source_check
+                or tools.verifier.source_check != sources.source_check
+                or tools.human.question_source_check != roles.question_check):
+            raise ValueError("Agent runtime requires the actual shared source, model and tool services")
+        self.scheduler, self.database, self.store = scheduler, scheduler.database, store
+        self.sources, self.gateway, self.tools, self.roles = sources, gateway, tools, roles
+        self.registry = SqliteArtifactRegistry(self.database)
+        self.inputs = InputService(scheduler, store, tools.human)
+        self.ledger = AgentLedger(scheduler, store, current_basis=sources.current_basis,
+            source_check=sources.ledger_source_check, decision_check=roles.decision_check,
+            acceptance_check=sources.acceptance_check, tool_progress_check=tools.progress_check,
+            tool_progress_prepare=tools.progress_prepare)
+
+    def configure(self, identity: GraphIdentity, *, requirements: PlanRequirements,
+                  loop_policy: LoopPolicy, dispatches: tuple[FrozenModelDispatchSpec, ...]) -> None:
+        specs = {cast(Role, item.document()["role"]): item for item in dispatches}
+        if len(dispatches) != 4 or set(specs) != set(_ROLES):
+            raise AdmissionDenied("AGENT_ROLE_CONFIGURATION_REQUIRED")
+        self.ledger.configure(identity, requirements, loop_policy)
+        with self.database.snapshot() as connection:
+            existing = {row["role"] for row in connection.execute(
+                "SELECT role FROM agent_role_configurations WHERE run_id=?", (identity.run_id,)).fetchall()}
+        publications = {role: self.store.publish_raw(identity.run_id, role_instruction(role).content)
+                        for role in _ROLES if role not in existing}
+        with self.database.transaction() as tx:
+            self.ledger._identity(tx, identity)
+            self.scheduler._ready()
+            self.scheduler._admit(tx, identity)
+            run = self.sources._run(tx, identity.run_id)
+            now = _stamp(self.scheduler.clock())
+            for role in _ROLES:
+                spec, instruction = specs[role], role_instruction(role)
+                self.sources._dispatch_facts(tx, run, spec)
+                exposure = self.sources._exposure(tx, run, spec.document()["tool_exposure_ref"])
+                if exposure["role"] != role or role != "actor" and exposure["entries"]:
+                    raise AdmissionDenied("AGENT_ROLE_TOOL_EXPOSURE")
+                values = (spec.content.decode(), spec.sha256, instruction.sha256, instruction.version, instruction.expected_schema)
+                prior = tx.execute("SELECT dispatch_spec,dispatch_hash,instruction_ref,instruction_hash,"
+                    "instruction_version,expected_output_schema FROM agent_role_configurations WHERE run_id=? AND role=?",
+                    (identity.run_id, role)).fetchone()
+                if prior is not None:
+                    if (prior["dispatch_spec"], prior["dispatch_hash"], prior["instruction_hash"],
+                            prior["instruction_version"], prior["expected_output_schema"]) != values:
+                        raise IdempotencyConflict("Run role configuration is already fixed")
+                    self._settings(tx, identity, role)
+                    continue
+                publication = publications[role]
+                self.registry.register(tx, publication, kind="context_instruction", created_at=now)
+                tx.execute("INSERT INTO agent_role_configurations VALUES (?,?,?,?,?,?,?,?,?)",
+                    (identity.run_id, role, *values[:2], publication.reference.artifact_id, *values[2:], now))
+            tx.commit()
+
+    def _settings(self, tx: SqliteUnitOfWork, identity: GraphIdentity, role: Role) -> tuple[FrozenModelDispatchSpec, ArtifactRef]:
+        self.ledger._identity(tx, identity)
+        row = tx.execute("SELECT * FROM agent_role_configurations WHERE run_id=? AND role=?", (identity.run_id, role)).fetchone()
+        if row is None:
+            raise AdmissionDenied("AGENT_ROLE_CONFIGURATION_REQUIRED")
+        spec = FrozenModelDispatchSpec(row["dispatch_spec"].encode())
+        instruction = role_instruction(role)
+        if (spec.sha256, instruction.sha256, instruction.version, instruction.expected_schema) != (
+                row["dispatch_hash"], row["instruction_hash"], row["instruction_version"], row["expected_output_schema"]):
+            raise AdmissionDenied("AGENT_ROLE_CONFIGURATION_CHANGED")
+        reference = self.sources._reference(tx, row["instruction_ref"], identity.run_id, "restricted_raw")
+        if reference.sha256 != instruction.sha256:
+            raise AdmissionDenied("AGENT_ROLE_INSTRUCTION_MISMATCH")
+        return spec, reference
+
+    def _origin(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> str:
+        rows = tx.execute("SELECT operation,request FROM graph_segments WHERE run_id=? AND execution_epoch=? "
+            "AND worker_id=? AND status='reserved'", (identity.run_id, identity.execution_epoch, self.scheduler.worker_id)).fetchall()
+        if len(rows) != 1 or rows[0]["operation"] != "advance":
+            raise AdmissionDenied("AGENT_ROLE_GRAPH_ORIGIN_REQUIRED")
+        request = loads(rows[0]["request"])
+        position = decode_graph_document(canonical_bytes(request["expected"]), expected_type=GraphPosition)
+        if (position.identity != identity or position.next_nodes != ("prepare_role",)
+                or position.kind != "boundary" or position.waits):
+            raise AdmissionDenied("AGENT_ROLE_GRAPH_ORIGIN_REQUIRED")
+        return canonical_bytes(request["expected"]).decode()
+
+    def _purpose(self, tx: SqliteUnitOfWork, identity: GraphIdentity, trigger_ref: str) -> None:
+        references = (
+            ("run_inputs", "trigger_message_id"), ("model_steps", "response_ref"),
+            ("agent_plans", "proposal_ref"), ("agent_replans", "reason_ref"),
+            ("agent_step_acceptances", "id"), ("tool_group_results", "evidence_ref"),
+        )
+        if not any(tx.execute(f"SELECT 1 FROM {table} WHERE run_id=? AND {column}=?",
+                   (identity.run_id, trigger_ref)).fetchone() for table, column in references):
+            raise AdmissionDenied("AGENT_ROLE_PURPOSE_REQUIRED")
+
+    async def prepare_role_request(self, identity: GraphIdentity, role: Role,
+                                   trigger_ref: str, step_id: str | None) -> ModelRoleRequest:
+        if role not in _ROLES:
+            raise AdmissionDenied("AGENT_ROLE_UNAVAILABLE")
+        validate("common.schema.json", trigger_ref, "Id", version=2)
+        if step_id is not None:
+            validate("common.schema.json", step_id, "Id", version=2)
+        with self.database.transaction() as tx:
+            self._settings(tx, identity, role)
+            origin = self._origin(tx, identity)
+            prior = tx.execute("SELECT * FROM agent_role_requests WHERE run_id=? AND origin=?",
+                               (identity.run_id, origin)).fetchone()
+            if prior is not None:
+                if (prior["role"], prior["purpose_ref"], prior["plan_step_id"], prior["identity"]) != (
+                        role, trigger_ref, step_id, canonical_bytes(asdict(identity)).decode()):
+                    raise IdempotencyConflict("Original graph position already has a different role request")
+                return ModelRoleRequest(prior["id"], role, trigger_ref)
+            self._purpose(tx, identity, trigger_ref)
+            run = self.sources._run(tx, identity.run_id)
+            document = {"identity": asdict(identity), "origin": loads(origin), "role": role,
+                "purpose_ref": trigger_ref, "step_id": step_id,
+                "based_input_seq": run["applied_input_seq"], "context_revision": run["context_revision"]}
+            request_id = "role_" + sha256(canonical_bytes(document)).hexdigest()
+            self.scheduler._ready()
+            self.scheduler._admit(tx, identity)
+            self.sources._state(tx, identity, request_id, role, step_id, self.scheduler.clock())
+            tx.execute("INSERT INTO agent_role_requests VALUES (?,?,?,?,?,?,?,?,?,?)", (
+                request_id, identity.run_id, role, canonical_bytes(asdict(identity)).decode(), origin,
+                trigger_ref, step_id, document["based_input_seq"], document["context_revision"], _stamp(self.scheduler.clock())))
+            tx.commit()
+            return ModelRoleRequest(request_id, role, trigger_ref)
+
+    def _request(self, tx: SqliteUnitOfWork, identity: GraphIdentity, request: ModelRoleRequest) -> sqlite3.Row:
+        self.ledger._identity(tx, identity)
+        row = tx.execute("SELECT * FROM agent_role_requests WHERE id=? AND run_id=?", (request.request_id, identity.run_id)).fetchone()
+        if row is None or (row["role"], row["purpose_ref"], row["identity"]) != (
+                request.role, request.purpose_ref, canonical_bytes(asdict(identity)).decode()):
+            raise AdmissionDenied("AGENT_ROLE_REQUEST_MISMATCH")
+        return cast(sqlite3.Row, row)
+
+    def _read_step(self, tx: SqliteUnitOfWork, identity: GraphIdentity, request: ModelRoleRequest,
+                   spec: FrozenModelDispatchSpec) -> PreparedModelStep | None:
+        row = tx.execute("SELECT * FROM model_steps WHERE run_id=? AND request_id=?", (identity.run_id, request.request_id)).fetchone()
+        if row is None:
+            return None
+        if row["id"] != request.request_id or row["role"] != request.role:
+            raise AdmissionDenied("AGENT_ROLE_MODEL_MISMATCH")
+        spec.check_step(loads(row["request"]))
+        return self.gateway._prepared(row)
+
+    def _acquired(self, identity: GraphIdentity, request: sqlite3.Row, instruction: ArtifactRef,
+                  now: datetime) -> tuple[AcquiredSource, ...]:
+        with self.database.transaction() as tx:
+            run = self.sources._run(tx, identity.run_id)
+            if (run["received_input_seq"], run["applied_input_seq"], run["context_revision"]) != (
+                    request["based_input_seq"], request["based_input_seq"], request["context_revision"]):
+                raise AdmissionDenied("AGENT_CONTEXT_SUPERSEDED")
+            trigger = tx.execute("SELECT trigger_message_id FROM run_inputs WHERE run_id=?", (identity.run_id,)).fetchone()
+            inputs = tx.execute("SELECT message_id FROM run_input_entries WHERE run_id=? AND status='applied' "
+                "AND input_seq<=? ORDER BY input_seq", (identity.run_id, request["based_input_seq"])).fetchall()
+            history = tx.execute("SELECT s.source_message_id,m.role FROM run_source_messages s JOIN messages m "
+                "ON m.id=s.source_message_id WHERE s.run_id=? ORDER BY s.ordinal",
+                (identity.run_id,)).fetchall()
+        if trigger is None or 3 + len(inputs) + len(history) > 128:
+            raise AdmissionDenied("AGENT_CONTEXT_SOURCE_LIMIT")
+        acquired = [self.sources.acquire(identity.run_id, instruction.artifact_id, kind="artifact", server_now=now)]
+        acquired.extend(self.sources.acquire(identity.run_id, row["source_message_id"],
+            kind="historical_user" if row["role"] == "user" else "formal_result", server_now=now) for row in history)
+        acquired.append(self.sources.acquire(identity.run_id, trigger[0], kind="trigger", server_now=now))
+        acquired.extend(self.sources.acquire(identity.run_id, row[0], kind="input", server_now=now) for row in inputs)
+        acquired.append(self.sources.prepare_role_state(identity, request["id"], role=request["role"], step_id=request["plan_step_id"]))
+        return tuple(acquired)
+
+    def _replays(self, identity: GraphIdentity, now: datetime) -> tuple[AcquiredReplay, ...]:
+        with self.database.transaction() as tx:
+            self.ledger._identity(tx, identity)
+            rows = tx.execute("SELECT s.id FROM model_steps s JOIN model_attempts a ON a.id=s.accepted_attempt_id "
+                "WHERE s.run_id=? AND a.execution_epoch=? ORDER BY a.rowid",
+                (identity.run_id, identity.execution_epoch)).fetchall()
+        if len(rows) > 128:
+            raise AdmissionDenied("AGENT_CONTEXT_SOURCE_LIMIT")
+        return tuple(self.sources.replay.acquire(identity, row["id"], server_now=now) for row in rows)
+
+    def _build(self, identity: GraphIdentity, request: sqlite3.Row, spec: FrozenModelDispatchSpec,
+               instruction: ArtifactRef) -> None:
+        now, value = self.scheduler.clock(), spec.document()
+        acquired = self._acquired(identity, request, instruction, now)
+        replays = self._replays(identity, now)
+        source_versions = tuple(item.source for item in acquired) + tuple(source for item in replays for source in item.sources)
+        if len(source_versions) > 128:
+            raise AdmissionDenied("AGENT_CONTEXT_SOURCE_LIMIT")
+        units = [self.sources.prepare_unit(item, unit_id="unit_" + str(index), ordinal=index,
+            mandatory=item.kind not in {"formal_result", "historical_user"}, server_now=now)
+            for index, item in enumerate(acquired[:-1])]
+        for item in replays:
+            mandatory = any(source.source_id == request["purpose_ref"] for source in item.sources)
+            units.append(item.unit(unit_id="unit_" + str(len(units)), ordinal=len(units), mandatory=mandatory))
+        units.append(self.sources.prepare_unit(acquired[-1], unit_id="unit_" + str(len(units)),
+            ordinal=len(units), mandatory=True, server_now=now))
+        history = self.sources.replay.material(identity.run_id, tuple(item.response_ref for item in replays), server_now=now)
+        material = dict(self.sources.load_tool_material(identity.run_id, ArtifactRef(**value["tool_exposure_ref"])))
+        for identifier, content in history.tool_artifacts.items():
+            if identifier in material and material[identifier] != content:
+                raise AdmissionDenied("CONTEXT_REPLAY_ARTIFACT_MISMATCH")
+            material[identifier] = content
+        if len(material) > 4096 or sum(map(len, material.values())) > 32 * 1024 * 1024:
+            raise AdmissionDenied("CONTEXT_TOOL_MATERIAL_TOO_LARGE")
+        with self.database.transaction() as tx:
+            run = self.sources._run(tx, identity.run_id)
+            exposure = self.sources._exposure(tx, run, value["tool_exposure_ref"])
+            context = {"run_id": identity.run_id, "workspace_id": run["workspace_id"],
+                "execution_epoch": identity.execution_epoch, "based_input_seq": request["based_input_seq"],
+                "context_revision": request["context_revision"]}
+        prepared = GenericContextBuilder(_Meter(spec, material, history.artifacts), tool_exposure_ref=value["tool_exposure_ref"]).build(
+            assembly_id=request["id"], context=context, model_profile=value["model_binding"]["profile"],
+            role=request["role"], units=tuple(units), sources=source_versions,
+            exposure=ToolExposureSnapshot(canonical_bytes(exposure), value["tool_exposure_ref"]["sha256"]),
+            capacity=CapacityPolicy(**value["capacity"]), server_now=now)
+        publication = self.sources.prepare_context(identity.run_id, prepared, dispatch=spec)
+        with self.database.transaction() as tx:
+            self.sources.register_context(tx, identity, publication, server_now=self.scheduler.clock())
+            tx.commit()
+
+    async def prepare_model_step(self, identity: GraphIdentity, request: ModelRoleRequest) -> PreparedModelStep:
+        with self.database.transaction() as tx:
+            original = self._request(tx, identity, request)
+            spec, instruction = self._settings(tx, identity, request.role)
+            known = self._read_step(tx, identity, request, spec)
+            if known is not None:
+                return known
+            assembly = tx.execute("SELECT 1 FROM generic_context_assemblies WHERE assembly_id=? AND run_id=?",
+                                  (request.request_id, identity.run_id)).fetchone()
+        if assembly is None:
+            self._build(identity, original, spec, instruction)
+        with self.database.transaction() as tx:
+            self._request(tx, identity, request)
+            basis = self.sources.basis_for(tx, request.request_id, identity)
+            row = tx.execute("SELECT * FROM generic_context_assemblies WHERE assembly_id=? AND run_id=?",
+                             (request.request_id, identity.run_id)).fetchone()
+            if row is None or row["dispatch_spec"].encode() != spec.content:
+                raise AdmissionDenied("AGENT_ROLE_ASSEMBLY_MISMATCH")
+            registered = self.sources._registered(tx, row)
+            manifest = decode_context_document("ContextManifest", row["manifest"].encode())
+            context = loads(row["context"])
+        value = spec.document()
+        step = {"contract_version": "model.v2", "context": context,
+            "model_profile": value["model_binding"]["profile"], "role": request.role,
+            "tool_catalog": value["tool_catalog"], "tool_exposure_ref": value["tool_exposure_ref"],
+            "tool_exposure_digest": value["tool_exposure_ref"]["sha256"],
+            "model_step_id": request.request_id, "expected_step_version": 1,
+            "input_ref": asdict(registered.input_ref), "input_hash": registered.input_ref.sha256,
+            "max_output_tokens": value["max_output_tokens"], "timeout_seconds": value["timeout_seconds"]}
+        measurement = manifest["measurement"]
+        return self.gateway.register_step(identity, request.request_id, step, role=request.role,
+            expected_output_schema=role_instruction(request.role).expected_schema, basis=basis,
+            input_token_bound=measurement["input_tokens"], counter_version=measurement["counter_version"])
+
+    async def request_model_once(self, identity: GraphIdentity, step: PreparedModelStep) -> ModelOutcome:
+        return await self.gateway.request_once(identity, step)
+
+    async def model_retry_ready(self, identity: GraphIdentity, step: PreparedModelStep, outcome: ModelOutcome) -> bool:
+        return self.gateway.retry_ready(identity, step, outcome)
+
+    async def load_role_decision(self, identity: GraphIdentity, outcome: ModelOutcome) -> RoleDecision:
+        decision = await self.roles.load_role_decision(identity, outcome)
+        with self.database.transaction() as tx:
+            row = tx.execute("SELECT role FROM model_steps WHERE id=? AND run_id=?", (outcome.model_step_id, identity.run_id)).fetchone()
+            if row is None:
+                raise AdmissionDenied("AGENT_ROLE_MODEL_MISMATCH")
+        self.ledger.register_decision(identity, decision, role=row["role"])
+        return decision
+
+    async def current_decision_basis(self, identity: GraphIdentity, step: PreparedModelStep) -> DecisionBasis:
+        return await self.sources.current_decision_basis(identity, step)
+
+    def refresh_control(self, identity: GraphIdentity) -> DecisionBasis:
+        with self.database.transaction() as tx:
+            spec, _ = self._settings(tx, identity, "planner")
+            try:
+                current = self.sources.current_basis(tx, identity)
+            except AdmissionDenied as error:
+                if error.code not in _REFRESH_CODES:
+                    raise
+            else:
+                return current
+            state = self.sources._state(tx, identity, "control_seed", "planner", None, self.scheduler.clock())
+            versions = [list(row) for row in tx.execute("SELECT v.source_id,v.validity_version,v.status,v.content_hash "
+                "FROM context_source_versions v LEFT JOIN artifacts a ON a.id=v.source_id "
+                "WHERE v.run_id=? AND (a.kind IS NULL OR a.kind<>'agent_context_snapshot') "
+                "ORDER BY v.source_id,v.validity_version", (identity.run_id,)).fetchall()]
+            request_id = "selection_" + sha256(canonical_bytes([state, versions])).hexdigest()
+        return self.sources.refresh_control_context(identity, request_id, dispatch=spec)
+
+    async def require_confirmed_inputs(self, identity: GraphIdentity, cursor: dict[str, int],
+                                       batch: dict[str, Any] | None) -> Literal["ready", "pending", "paused", "stopping", "recovery_required"]:
+        result = await self.inputs.require_confirmed_inputs(identity, cursor, batch)
+        if result == "ready":
+            self.refresh_control(identity)
+        return result
+
+    async def plan_snapshot(self, identity: GraphIdentity) -> PlanSnapshot:
+        self.refresh_control(identity)
+        return await self.ledger.plan_snapshot(identity)
+
+    async def load_plan_proposal(self, identity: GraphIdentity, decision: PlanProposal) -> PlanDocument:
+        return await self.ledger.load_plan_proposal(identity, decision)
+
+    async def accept_plan(self, identity: GraphIdentity, decision: PlanProposal, plan: PlanDocument) -> str:
+        return await self.ledger.accept_plan(identity, decision, plan)
+
+    async def prepare_question(self, identity: GraphIdentity, decision: QuestionProposal) -> WaitRequest:
+        with self.database.transaction() as tx:
+            content = self.roles.question_content(tx, identity, decision)
+        request_id = "question_request_" + sha256(canonical_bytes([asdict(identity),
+            decision.source.model_step_id, decision.source.attempt_id,
+            decision.proposal_ref, decision.question_key])).hexdigest()
+        return self.tools.human.stage_question(identity, request_id=request_id,
+            question_key=decision.question_key, prompt=content["prompt"],
+            response_schema=content["response_schema"], allow_skip=content["allow_skip"],
+            based_input_seq=decision.source.basis.applied_input_seq,
+            context_revision=decision.source.basis.context_revision, source=decision)
+
+    async def acceptance_evidence(self, identity: GraphIdentity, decision: AcceptStep) -> tuple[AcceptanceEvidence, ...]:
+        return await self.ledger.acceptance_evidence(identity, decision)
+
+    async def accept_step(self, identity: GraphIdentity, decision: AcceptStep) -> str:
+        return await self.ledger.accept_step(identity, decision)
+
+    async def record_replan(self, identity: GraphIdentity, decision: ReplanDecision | ReplanRequest) -> str:
+        return await self.ledger.record_replan(identity, decision)
+
+    async def completion_ready(self, identity: GraphIdentity) -> bool:
+        return await self.ledger.completion_ready(identity)
+
+    async def stage_completion(self, identity: GraphIdentity, decision: FinalReport) -> str:
+        return await self.ledger.stage_completion(identity, decision)
+
+    async def loop_snapshot(self, identity: GraphIdentity) -> tuple[LoopState, LoopPolicy]:
+        return await self.ledger.loop_snapshot(identity)
+
+    async def persist_loop_update(self, identity: GraphIdentity, previous: LoopState, update: LoopUpdate) -> None:
+        await self.ledger.persist_loop_update(identity, previous, update)
+
+    async def observation_progress(self, identity: GraphIdentity, group_ref: str, evidence_ref: str) -> ObservationProgress:
+        return await self.ledger.observation_progress(identity, group_ref, evidence_ref)
+
+    async def load_tool_group(self, identity: GraphIdentity, group_ref: str) -> ToolGroup:
+        return await self.tools.load_tool_group(identity, group_ref)
+
+    async def inspect_tool_call(self, identity: GraphIdentity, group: ToolGroup, call_id: str) -> ToolCallState:
+        return await self.tools.inspect_tool_call(identity, group, call_id)
+
+    async def execute_tool_once(self, identity: GraphIdentity, group: ToolGroup, call: ToolCallState) -> ToolObservation:
+        return await self.tools.execute_tool_once(identity, group, call)
+
+    async def record_tool_denied(self, identity: GraphIdentity, group: ToolGroup, call: ToolCallState) -> ToolObservation:
+        return await self.tools.record_tool_denied(identity, group, call)
+
+    async def close_tool_group(self, identity: GraphIdentity, group: ToolGroup) -> None:
+        await self.tools.close_tool_group(identity, group)
+
+    async def verify_tool_group(self, identity: GraphIdentity, group: ToolGroup) -> str:
+        return await self.tools.verify_tool_group(identity, group)
+
+    async def prepare_wait(self, identity: GraphIdentity, request: WaitRequest) -> WaitBinding:
+        return await self.tools.prepare_wait(identity, request)
+
+    async def recheck_wait_entry(self, identity: GraphIdentity, request: WaitRequest, binding: WaitBinding,
+                                 position: GraphPosition) -> WaitEntry:
+        return await self.tools.recheck_wait_entry(identity, request, binding, position)
+
+    async def inspect_wait_entry(self, identity: GraphIdentity, entry: WaitEntry, position: GraphPosition) -> WaitEntry:
+        return await self.tools.inspect_wait_entry(identity, entry, position)
+
+    async def settle_unentered_wait(self, identity: GraphIdentity, entry: WaitEntry) -> None:
+        await self.tools.settle_unentered_wait(identity, entry)
+
+    async def after_wait(self, identity: GraphIdentity, request: WaitRequest,
+                         consumption: WaitConsumption | None, entry: WaitEntry) -> WaitRoute:
+        return await self.tools.after_wait(identity, request, consumption, entry)

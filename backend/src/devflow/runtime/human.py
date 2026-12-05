@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import asdict
 from datetime import datetime
 import sqlite3
@@ -10,6 +11,7 @@ from uuid import uuid4
 
 from contracts.tools import validate_tool_arguments
 from contracts.validation import loads, validate
+from devflow.agent.decisions import QuestionProposal
 from devflow.agent.graph_documents import decode_graph_document, encode_graph_document
 from devflow.agent.graph_recovery_documents import encode_graph_recovery_document
 from devflow.infrastructure.artifacts import LocalArtifactStore
@@ -48,25 +50,28 @@ class HumanWaitService:
     intent_column = "approval_id"
     slot_column = "blocking_approval_id"
 
-    def __init__(self, scheduler: RunScheduler, store: LocalArtifactStore) -> None:
+    def __init__(self, scheduler: RunScheduler, store: LocalArtifactStore, *,
+                 question_source_check: Callable[[SqliteUnitOfWork, GraphIdentity, QuestionProposal, dict[str, Any]], None] | None = None) -> None:
         self.scheduler, self.store = scheduler, store
         self.database = scheduler.database
         self.registry = SqliteArtifactRegistry(self.database)
+        self.question_source_check = question_source_check
 
     def _questions(self) -> QuestionWaitService:
         from devflow.runtime.inputs import QuestionWaitService
         if self.wait_kind != "approval":
             raise AdmissionDenied("WAIT_BINDING_CONFLICT")
-        return QuestionWaitService(self.scheduler, self.store)
+        return QuestionWaitService(self.scheduler, self.store, question_source_check=self.question_source_check)
 
     def stage_question(self, identity: GraphIdentity, *, request_id: str, question_key: str,
                        prompt: str, response_schema: dict[str, Any], allow_skip: bool,
                        based_input_seq: int, context_revision: int, expires_at: str | None = None,
-                       expiry_action: Literal["replan", "fail_run"] | None = None) -> WaitRequest:
+                       expiry_action: Literal["replan", "fail_run"] | None = None,
+                       source: QuestionProposal | None = None) -> WaitRequest:
         return self._questions().stage_question(identity, request_id=request_id, question_key=question_key,
             prompt=prompt, response_schema=response_schema, allow_skip=allow_skip,
             based_input_seq=based_input_seq, context_revision=context_revision,
-            expires_at=expires_at, expiry_action=expiry_action)
+            expires_at=expires_at, expiry_action=expiry_action, source=source)
 
     def answer(self, identity: GraphIdentity, binding: WaitBinding, request: dict[str, Any], *,
                idempotency_key: str) -> dict[str, Any]:
@@ -163,7 +168,8 @@ class HumanWaitService:
             raise AdmissionDenied("WAIT_BINDING_CONFLICT")
         return cast(sqlite3.Row, row)
 
-    def _reason(self, run: sqlite3.Row, row: sqlite3.Row) -> str | None:
+    def _reason(self, tx: SqliteUnitOfWork, identity: GraphIdentity,
+                run: sqlite3.Row, row: sqlite3.Row) -> str | None:
         request = loads(row["request"])
         if run["cancel_requested_at"] is not None or run["stop_reason"] is not None or run["status"] == "cancelling":
             return "RUN_STOPPING"
@@ -194,7 +200,7 @@ class HumanWaitService:
             if run["blocking_approval_id"] is not None or run["blocking_question_id"] is not None:
                 raise AdmissionDenied("RUN_WAIT_SLOT_OCCUPIED")
             self.scheduler._admit(tx, identity)
-            reason = self._reason(run, proposal)
+            reason = self._reason(tx, identity, run, proposal)
             if reason:
                 raise AdmissionDenied(reason)
             revision = tx.execute("SELECT coalesce(max(revision),0)+1 FROM approvals WHERE run_id=? AND call_id=?",
@@ -239,7 +245,7 @@ class HumanWaitService:
             if position.waits or row["settled"]:
                 raise AdmissionDenied("WAIT_ENTRY_CONFLICT")
             run = self._run(tx, identity)
-            reason = self._reason(run, row)
+            reason = self._reason(tx, identity, run, row)
             if reason:
                 self._invalidate(tx, identity, row, reason)
             outcome = "withdrawn_unentered" if reason or row["status"] in ("invalidated", "withdrawn", "expired") else "enter"
@@ -313,7 +319,7 @@ class HumanWaitService:
                 return self._effective_entry(tx, row)
             if row["settled"]:
                 raise AdmissionDenied("WAIT_ALREADY_SETTLED")
-            reason = self._reason(self._run(tx, identity), row)
+            reason = self._reason(tx, identity, self._run(tx, identity), row)
             if reason:
                 self._invalidate(tx, identity, row, reason)
             elif row["status"] not in ("invalidated", "withdrawn", "expired"):
@@ -380,7 +386,7 @@ class HumanWaitService:
             return self._questions().reconcile_control(identity, binding)
         with self.database.transaction() as tx:
             row = self._approval(tx, identity, binding)
-            reason = self._reason(self._run(tx, identity), row)
+            reason = self._reason(tx, identity, self._run(tx, identity), row)
             if reason:
                 self._invalidate(tx, identity, row, reason)
             tx.commit()
@@ -417,7 +423,7 @@ class HumanWaitService:
                 tx.execute(f"UPDATE {self.wait_table} SET wait_position=?,confirmed_segment_id=? WHERE id=?",
                            (target, segment_id, binding.wait_id))
                 row = self._approval(tx, identity, binding)
-                reason = self._reason(run, row)
+                reason = self._reason(tx, identity, run, row)
                 if reason or row["status"] in ("invalidated", "withdrawn", "expired"):
                     self._invalidate(tx, identity, row, reason or row["invalidation_reason"])
                 elif row["status"] == "preparing":
@@ -426,7 +432,7 @@ class HumanWaitService:
                 intent = tx.execute(f"SELECT * FROM {self.intent_table} WHERE {self.intent_column}=?", (binding.wait_id,)).fetchone()
                 if intent is None or intent["id"] != evidence.intent_id or intent["status"] != "dispatched" or intent["dispatch_segment_id"] != segment_id or segment["operation"] != "resume":
                     raise AdmissionDenied("WAIT_CONSUMPTION_UNVERIFIED")
-                reason = self._reason(run, row)
+                reason = self._reason(tx, identity, run, row)
                 if reason:
                     self._invalidate(tx, identity, row, reason)
                 tx.execute(f"UPDATE {self.intent_table} SET status='settled',settled_at=? WHERE id=?",
@@ -556,7 +562,7 @@ class HumanWaitService:
             if (request["approval_revision"], request["expected_approval_version"], request["expected_run_version"]) != (
                     row["revision"], row["version"], run["version"]):
                 raise AdmissionDenied("APPROVAL_VERSION_CONFLICT")
-            reason = self._reason(run, row)
+            reason = self._reason(tx, identity, run, row)
             if reason:
                 raise AdmissionDenied(reason)
             decision = request["decision"]

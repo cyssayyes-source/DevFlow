@@ -11,6 +11,8 @@ from uuid import uuid4
 
 from contracts.questions import validate_answer, validate_question_publishability
 from contracts.validation import loads, validate
+from devflow.agent.agent_documents import decode_agent_document
+from devflow.agent.decisions import QuestionProposal
 from devflow.agent.graph_documents import decode_graph_document, encode_graph_document
 from devflow.conversations.messages import MessageRepository
 from devflow.infrastructure.artifacts import LocalArtifactStore
@@ -332,7 +334,8 @@ class QuestionWaitService(HumanWaitService):
     def stage_question(self, identity: GraphIdentity, *, request_id: str, question_key: str,
                        prompt: str, response_schema: dict[str, Any], allow_skip: bool,
                        based_input_seq: int, context_revision: int, expires_at: str | None = None,
-                       expiry_action: Literal['replan', 'fail_run'] | None = None) -> WaitRequest:
+                       expiry_action: Literal['replan', 'fail_run'] | None = None,
+                       source: QuestionProposal | None = None) -> WaitRequest:
         for value in (request_id, question_key):
             validate('common.schema.json', value, 'Id', version=2)
         if any(type(value) is not int for value in (based_input_seq, context_revision)):
@@ -345,6 +348,18 @@ class QuestionWaitService(HumanWaitService):
             question.update(expires_at=expires_at, expiry_action=expiry_action)
         validate_question_publishability(question)
         proposal = {'identity': asdict(identity), 'request_id': request_id, 'question': question}
+        source_document = None
+        if source is not None:
+            with self.database.snapshot() as connection:
+                candidate = connection.execute('SELECT decision FROM role_candidates WHERE model_step_id=? AND run_id=?',
+                    (source.source.model_step_id, identity.run_id)).fetchone()
+            if candidate is None or decode_agent_document(candidate['decision'].encode(), expected_type=QuestionProposal) != source:
+                raise AdmissionDenied('ROLE_CANDIDATE_BINDING_MISMATCH')
+            source_document = candidate['decision']
+        if source_document is not None:
+            proposal['source'] = loads(source_document)
+        elif self.question_source_check is not None:
+            raise AdmissionDenied('QUESTION_SOURCE_REQUIRED')
         binding_hash = request_digest(proposal)
         with self.database.snapshot() as connection:
             prior = connection.execute('SELECT * FROM question_proposals WHERE request_id=?', (request_id,)).fetchone()
@@ -363,6 +378,8 @@ class QuestionWaitService(HumanWaitService):
                 raise AdmissionDenied('CONTEXT_SUPERSEDED')
             if expires_at is not None and self.scheduler.clock() >= datetime.fromisoformat(expires_at.replace('Z', '+00:00')):
                 raise AdmissionDenied('QUESTION_EXPIRED')
+            if source is not None:
+                self._check_candidate(tx, identity, source, question)
             prior = tx.execute('SELECT * FROM question_proposals WHERE request_id=?', (request_id,)).fetchone()
             if prior is not None:
                 if prior['binding_hash'] != binding_hash:
@@ -373,6 +390,9 @@ class QuestionWaitService(HumanWaitService):
             tx.execute('INSERT INTO question_proposals VALUES (?,?,?,?,?,?,?,?,?)',
                        (request_id, identity.run_id, identity.execution_epoch, question_key, request.proposal_ref,
                         _json(asdict(request)), _json(question), binding_hash, now))
+            if source is not None:
+                tx.execute('INSERT INTO question_candidate_sources VALUES (?,?,?)',
+                           (request_id, source.source.model_step_id, source_document))
             tx.commit()
         return request
 
@@ -385,7 +405,23 @@ class QuestionWaitService(HumanWaitService):
             raise AdmissionDenied('WAIT_BINDING_CONFLICT')
         return cast(sqlite3.Row, row)
 
-    def _reason(self, run: sqlite3.Row, row: sqlite3.Row) -> str | None:
+    def _check_candidate(self, tx: SqliteUnitOfWork, identity: GraphIdentity,
+                         source: QuestionProposal, question: dict[str, Any]) -> None:
+        if self.question_source_check is None:
+            raise AdmissionDenied('QUESTION_SOURCE_VERIFIER_REQUIRED')
+        self.question_source_check(tx, identity, source, question)
+
+    def _source(self, tx: SqliteUnitOfWork, identity: GraphIdentity, row: sqlite3.Row) -> None:
+        source = tx.execute('SELECT decision FROM question_candidate_sources WHERE request_id=?',
+                            (row['request_id'],)).fetchone()
+        if source is not None:
+            decision = decode_agent_document(source['decision'].encode(), expected_type=QuestionProposal)
+            self._check_candidate(tx, identity, decision, loads(row['question']))
+        elif self.question_source_check is not None:
+            raise AdmissionDenied('QUESTION_SOURCE_REQUIRED')
+
+    def _reason(self, tx: SqliteUnitOfWork, identity: GraphIdentity,
+                run: sqlite3.Row, row: sqlite3.Row) -> str | None:
         if row['status'] in ('answered', 'skipped'):
             return None
         if run['cancel_requested_at'] is not None or run['stop_reason'] is not None or run['status'] == 'cancelling':
@@ -400,6 +436,10 @@ class QuestionWaitService(HumanWaitService):
         if (run['received_input_seq'], run['applied_input_seq'], run['context_revision']) != (
                 request['based_input_seq'], request['based_input_seq'], request['context_revision']):
             return 'CONTEXT_SUPERSEDED'
+        try:
+            self._source(tx, identity, row)
+        except AdmissionDenied as error:
+            return error.code
         return None
 
     async def prepare_wait(self, identity: GraphIdentity, request: WaitRequest) -> WaitBinding:
@@ -423,6 +463,7 @@ class QuestionWaitService(HumanWaitService):
             if (run['received_input_seq'], run['applied_input_seq'], run['context_revision']) != (
                     request.based_input_seq, request.based_input_seq, request.context_revision):
                 raise AdmissionDenied('CONTEXT_SUPERSEDED')
+            self._source(tx, identity, proposal)
             revision = tx.execute('SELECT coalesce(max(revision),0)+1 FROM questions WHERE run_id=? AND question_key=?',
                                   (identity.run_id, proposal['question_key'])).fetchone()[0]
             wait_id = 'question_' + uuid4().hex
@@ -432,7 +473,7 @@ class QuestionWaitService(HumanWaitService):
             tx.execute('UPDATE runs SET blocking_question_id=?,version=version+1 WHERE id=?', (wait_id, identity.run_id))
             binding = WaitBinding('question', wait_id, revision)
             row = self._approval(tx, identity, binding)
-            reason = self._reason(run, row)
+            reason = self._reason(tx, identity, run, row)
             if reason:
                 self._invalidate(tx, identity, row, reason)
             tx.commit()
@@ -516,7 +557,7 @@ class QuestionWaitService(HumanWaitService):
             if (request['question_revision'], request['expected_question_version']) != (row['revision'], row['version']):
                 raise AdmissionDenied('QUESTION_VERSION_CONFLICT')
             now = self.scheduler.clock()
-            reason = self._reason(run, row)
+            reason = self._reason(tx, identity, run, row)
             if reason:
                 self._invalidate(tx, identity, row, reason)
                 tx.store_receipt(scope, idempotency_key, request, 409, {'error_code': reason}, _stamp(now))

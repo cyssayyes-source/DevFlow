@@ -16,7 +16,7 @@ from contracts.validation import loads
 from devflow.agent.agent_documents import decode_agent_document, encode_agent_document
 from devflow.agent.decisions import (
     AcceptanceCriterion, DecisionBasis, DecisionSource, PlanPointer, PlanRequirements,
-    RoleDecision, require_current_basis,
+    QuestionProposal, RoleDecision, require_current_basis,
 )
 from devflow.agent.role_output import role_output_schema
 from devflow.agent.role_output_v2 import (
@@ -148,12 +148,14 @@ class RoleCandidateService:
 
     def __init__(self, scheduler: RunScheduler, store: LocalArtifactStore, *,
                  context: Callable[[SqliteUnitOfWork, GraphIdentity, DecisionSource], RoleCandidateContext],
-                 source_check: Callable[[SqliteUnitOfWork, DecisionBasis, datetime], None]) -> None:
+                 source_check: Callable[[SqliteUnitOfWork, DecisionBasis, datetime], None],
+                 question_source_check: Callable[[SqliteUnitOfWork, DecisionBasis, datetime], None] | None = None) -> None:
         if not callable(context) or not callable(source_check):
             raise TypeError("Trusted role context and source verifier are required")
         self.scheduler, self.database, self.store = scheduler, scheduler.database, store
         self.registry = SqliteArtifactRegistry(self.database)
         self._context, self._sources = context, source_check
+        self._question_sources = question_source_check
         self._issuer, self._key = object(), secrets.token_bytes(32)
 
     def _identity(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> sqlite3.Row:
@@ -438,6 +440,37 @@ class RoleCandidateService:
             prepared = self._stored(tx, identity, adopted, row)
             if encode_agent_document(decision, role=adopted.role) != prepared.decision_document:
                 raise AdmissionDenied("ROLE_CANDIDATE_BINDING_MISMATCH")
+
+    def question_content(self, tx: SqliteUnitOfWork, identity: GraphIdentity,
+                         decision: QuestionProposal) -> dict[str, Any]:
+        """Read the registered proposal without granting fresh publication authority."""
+        row = tx.execute("SELECT * FROM role_candidates WHERE model_step_id=?",
+                         (decision.source.model_step_id,)).fetchone()
+        if row is None or row["kind"] != "ask_question":
+            raise AdmissionDenied("ROLE_REGISTERED_CANDIDATE_REQUIRED")
+        prepared = self._original(tx, identity, row)
+        if encode_agent_document(decision, role=prepared.output.role) != prepared.decision_document:
+            raise AdmissionDenied("ROLE_CANDIDATE_BINDING_MISMATCH")
+        return cast(dict[str, Any], loads(prepared.output.content))
+
+    def question_check(self, tx: SqliteUnitOfWork, identity: GraphIdentity,
+                       decision: QuestionProposal, question: dict[str, Any]) -> None:
+        """Recheck sources in the question transaction, including while paused.
+
+        Semantic rejection must leave this UoW usable to withdraw an existing wait;
+        SQL failures still poison it through the normal UoW cursor protection.
+        """
+        content = self.question_content(tx, identity, decision)
+        basis = decision.source.basis
+        if (question["run_id"], question["based_input_seq"], question["context_revision"]) != (
+                basis.run_id, basis.applied_input_seq, basis.context_revision):
+            raise AdmissionDenied("QUESTION_SOURCE_MISMATCH")
+        if any(canonical_bytes(question[key]) != canonical_bytes(content[key])
+               for key in ("question_key", "prompt", "response_schema", "allow_skip")):
+            raise AdmissionDenied("QUESTION_SOURCE_MISMATCH")
+        if self._question_sources is None:
+            raise AdmissionDenied("QUESTION_SOURCE_VERIFIER_REQUIRED")
+        self._question_sources(tx, basis, self.scheduler.clock())
 
     def group_check(self, tx: SqliteUnitOfWork, identity: GraphIdentity, group: ToolGroup) -> tuple[ToolCallMapping, ...]:
         """Recheck current eligibility before using the original call mapping."""
