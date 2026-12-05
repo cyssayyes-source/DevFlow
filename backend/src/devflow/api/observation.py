@@ -1,0 +1,119 @@
+"""Frozen read routes; execution and control are separate runtime capabilities."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import re
+from typing import Any
+from urllib.parse import parse_qsl
+from uuid import uuid4
+
+from contracts.api import validate_http_request, validate_http_response
+from contracts.events import validate_cursor
+from contracts.validation import ContractError
+from devflow.infrastructure.sqlite.database import _canonical_json
+from devflow.runtime.queries import EventPage, QueryError, RunQueries
+
+
+_ROUTES = (
+    (re.compile(r"/runs/([A-Za-z0-9][A-Za-z0-9_-]{0,127})\Z"), "getRun"),
+    (re.compile(r"/runs/([A-Za-z0-9][A-Za-z0-9_-]{0,127})/inputs\Z"), "listInputs"),
+    (re.compile(r"/runs/([A-Za-z0-9][A-Za-z0-9_-]{0,127})/events\Z"), "streamRunEvents"),
+    (re.compile(r"/sessions/([A-Za-z0-9][A-Za-z0-9_-]{0,127})/messages\Z"), "listMessages"),
+)
+_NUMBERS = frozenset({"limit", "after_input_seq", "after_seq"})
+_DECIMAL = re.compile(r"(?:0|[1-9][0-9]{0,15})\Z")
+_STATUS = {"RUN_NOT_FOUND": 404, "INVALID_SNAPSHOT_CURSOR": 422, "INVALID_INPUT_CURSOR": 422,
+           "SESSION_NOT_FOUND": 404, "INVALID_MESSAGE_CURSOR": 422,
+           "INVALID_EVENT_CURSOR": 422, "INVALID_PAGE_LIMIT": 422, "SNAPSHOT_CHANGED": 409,
+           "EVENT_CURSOR_EXPIRED": 410, "EVENT_HISTORY_INCONSISTENT": 503,
+           "RUN_PROJECTION_INCONSISTENT": 503, "METHOD_NOT_ALLOWED": 405,
+           "INVALID_REQUEST": 422, "AUTHENTICATION_REQUIRED": 401, "ORIGIN_FORBIDDEN": 403,
+           "SERVICE_UNAVAILABLE": 503, "STREAM_CAPACITY_EXCEEDED": 429, "NOT_FOUND": 404,
+           "PAYLOAD_TOO_LARGE": 413, "INTERNAL_ERROR": 500, "REQUEST_TIMEOUT": 408,
+           "UNSUPPORTED_MEDIA_TYPE": 415, "HEADERS_TOO_LARGE": 431}
+
+
+@dataclass(frozen=True, slots=True)
+class ObservationRequest:
+    operation: str
+    identifier: str
+    query: dict[str, Any]
+
+
+def is_observation_path(path: str) -> bool:
+    return path.startswith(("/runs/", "/sessions/"))
+
+
+def parse_observation(method: str, path: str, query: str, last_event_id: str | None) -> ObservationRequest:
+    if method != "GET":
+        raise QueryError("METHOD_NOT_ALLOWED")
+    for pattern, operation in _ROUTES:
+        match = pattern.fullmatch(path)
+        if match is not None:
+            break
+    else:
+        raise QueryError("NOT_FOUND")
+    if "%" in query or "+" in query:
+        raise QueryError("INVALID_REQUEST")
+    try:
+        items = parse_qsl(query, keep_blank_values=True, strict_parsing=True, max_num_fields=4)
+        decoded: dict[str, Any] = dict(items)
+        if len(decoded) != len(items):
+            raise ValueError
+        for name in _NUMBERS & decoded.keys():
+            if not _DECIMAL.fullmatch(decoded[name]):
+                raise ValueError
+            decoded[name] = int(decoded[name])
+        headers = {} if last_event_id is None else {"Last-Event-ID": last_event_id}
+        validate_http_request(operation, path_params={"id": match[1]}, query=decoded, headers=headers, version=2)
+        if operation == "streamRunEvents":
+            decoded["after_seq"] = validate_cursor(match[1], decoded.get("after_seq"), last_event_id)
+        elif last_event_id is not None:
+            raise ValueError
+    except (ValueError, ContractError):
+        raise QueryError("INVALID_REQUEST") from None
+    return ObservationRequest(operation, match[1], decoded)
+
+
+def error_response(code: str) -> tuple[int, bytes]:
+    code = code if code in _STATUS else "INTERNAL_ERROR"
+    status = _STATUS[code]
+    body = {"request_id": "request_" + uuid4().hex, "error": {
+        "code": code, "message": code, "retryable": status in (409, 429, 503), "details": {}}}
+    validate_http_response("getRun", status, body, version=2)
+    return status, _canonical_json(body).encode()
+
+
+class ObservationApi:
+    def __init__(self, queries: RunQueries) -> None:
+        self.queries = queries
+
+    def response(self, request: ObservationRequest) -> bytes:
+        if request.operation == "getRun":
+            body = self.queries.snapshot(request.identifier, **request.query)
+        elif request.operation == "listInputs":
+            body = self.queries.inputs(request.identifier, **request.query)
+        elif request.operation == "listMessages":
+            body = self.queries.messages(request.identifier, **request.query)
+        else:
+            raise QueryError("INVALID_REQUEST")
+        document = _canonical_json(body).encode()
+        if len(document) > 4 * 1024 * 1024:
+            raise QueryError("PAYLOAD_TOO_LARGE")
+        return document
+
+    def event_page(self, request: ObservationRequest, after_seq: int) -> EventPage:
+        return self.queries.events(request.identifier, after_seq=after_seq, limit=32)
+
+    @staticmethod
+    def event_frame(event: dict[str, Any]) -> bytes:
+        # Persisted events are validated before framing; oversized events require
+        # snapshot recovery instead of exceeding the desktop decoder's bounds.
+        import json
+        document = json.dumps(event, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        prefix = f"id: {event['run_id']}:{event['seq']}\nevent: {event['type']}\n"
+        frame = (prefix + "data: " + document + "\n\n").encode()
+        if len(frame) > 1024 * 1024 or len(document.encode()) > 256 * 1024 - 6:
+            raise QueryError("PAYLOAD_TOO_LARGE")
+        return frame

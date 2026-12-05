@@ -1,0 +1,235 @@
+"""Bounded public Run projections and durable event pages from read snapshots."""
+
+from __future__ import annotations
+
+import base64
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+import hmac
+import secrets
+import sqlite3
+from typing import Any, cast
+
+from contracts.api import validate_http_response
+from contracts.events import validate_cursor, validate_event
+from contracts.validation import loads, validate
+from devflow.conversations.messages import _document
+from devflow.infrastructure.sqlite import SqliteDatabase
+from devflow.infrastructure.sqlite.database import _canonical_json
+from devflow.runtime.budgets import read_budget
+from devflow.runtime.ports.storage import StorageError
+from devflow.runtime.runs import run_projection
+
+
+class QueryError(StorageError):
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+def _limit(limit: int) -> None:
+    if type(limit) is not int or not 1 <= limit <= 100:
+        raise QueryError("INVALID_PAGE_LIMIT")
+
+
+def _page(rows: Iterable[sqlite3.Row], project: Callable[[sqlite3.Row], dict[str, Any]],
+          limit: int) -> tuple[list[dict[str, Any]], bool]:
+    items: list[dict[str, Any]] = []
+    size = 0
+    for row in rows:
+        item = project(row)
+        length = len(_canonical_json(item).encode()) + 1
+        if len(items) >= limit or size + length > 1024 * 1024:
+            if not items:
+                raise QueryError("RUN_PROJECTION_INCONSISTENT")
+            return items, True
+        size += length
+        items.append(item)
+    return items, False
+
+
+@dataclass(frozen=True, slots=True)
+class EventPage:
+    events: tuple[dict[str, Any], ...]
+    last_event_seq: int
+
+
+class RunQueries:
+    """No execution capability; callers authenticate before invoking these reads.
+
+    Snapshot cursors expire when any visible Run fact advances or this instance
+    restarts. A fresh snapshot is required then; pages never combine revisions.
+    """
+
+    def __init__(self, database: SqliteDatabase) -> None:
+        self.database = database
+        self._cursor_key = secrets.token_bytes(32)
+
+    @staticmethod
+    def _run(connection: sqlite3.Connection, run_id: str) -> sqlite3.Row:
+        validate("common.schema.json", run_id, "Id", version=2)
+        row = connection.execute("SELECT r.*,c.config_snapshot FROM runs r JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?",
+                                 (run_id,)).fetchone()
+        if row is None:
+            raise QueryError("RUN_NOT_FOUND")
+        return cast(sqlite3.Row, row)
+
+    def _cursor(self, row: sqlite3.Row, after: int) -> str:
+        raw = _canonical_json([row["id"], row["version"], row["last_event_seq"], "tools", after]).encode()
+        signature = hmac.digest(self._cursor_key, raw, "sha256")
+        return base64.urlsafe_b64encode(signature + raw).decode().rstrip("=")
+
+    def _after(self, row: sqlite3.Row, cursor: str | None) -> int:
+        if cursor is None:
+            return 0
+        try:
+            if type(cursor) is not str or not 1 <= len(cursor) <= 2048:
+                raise ValueError
+            raw = base64.b64decode(cursor + "=" * (-len(cursor) % 4), altchars=b"-_", validate=True)
+            if len(raw) <= 32 or not hmac.compare_digest(raw[:32], hmac.digest(self._cursor_key, raw[32:], "sha256")):
+                raise ValueError
+            value = loads(raw[32:])
+            if (type(value) is not list or len(value) != 5 or value[0] != row["id"] or value[3] != "tools"
+                    or any(type(value[index]) is not int or value[index] < 1 for index in (1, 2, 4))):
+                raise ValueError
+        except (ValueError, TypeError):
+            raise QueryError("INVALID_SNAPSHOT_CURSOR") from None
+        if value[1:3] != [row["version"], row["last_event_seq"]]:
+            raise QueryError("SNAPSHOT_CHANGED")
+        return cast(int, value[4])
+
+    @staticmethod
+    def _inputs(connection: sqlite3.Connection, run: sqlite3.Row, after: int, limit: int) -> dict[str, Any]:
+        from devflow.runtime.inputs import _input
+        rows = connection.execute("SELECT * FROM run_input_entries WHERE run_id=? AND input_seq>? ORDER BY input_seq LIMIT ?",
+                                  (run["id"], after, limit + 1))
+        items, more = _page(rows, _input, limit)
+        return {"items": items, "next_after_input_seq": items[-1]["input_seq"] if more else None,
+                **{key: run[key] for key in ("received_input_seq", "applied_input_seq", "context_revision")}}
+
+    @staticmethod
+    def _approval(connection: sqlite3.Connection, run: sqlite3.Row) -> dict[str, Any] | None:
+        if run["blocking_approval_id"] is None:
+            return None
+        row = connection.execute("SELECT a.*,p.request,p.binding_hash,p.expires_at,p.review FROM approvals a "
+                                 "JOIN human_proposals p USING(request_id) WHERE a.id=? AND a.run_id=?",
+                                 (run["blocking_approval_id"], run["id"])).fetchone()
+        if row is None:
+            raise QueryError("RUN_PROJECTION_INCONSISTENT")
+        request = loads(row["request"])
+        result = {"id": row["id"], "run_id": row["run_id"], "call_id": row["call_id"],
+                  "approval_revision": row["revision"], "version": row["version"], "status": row["status"],
+                  "decision": row["decision"], "decided_at": row["decided_at"],
+                  "context_revision": request["context_revision"], "based_input_seq": request["based_input_seq"],
+                  "binding_hash": row["binding_hash"], "expires_at": row["expires_at"], "review": loads(row["review"])}
+        if row["invalidation_reason"] is not None:
+            result["invalidation_reason"] = row["invalidation_reason"]
+        return result
+
+    @staticmethod
+    def _question(connection: sqlite3.Connection, run: sqlite3.Row) -> dict[str, Any] | None:
+        if run["blocking_question_id"] is None:
+            return None
+        row = connection.execute("SELECT q.*,p.question FROM questions q JOIN question_proposals p USING(request_id) "
+                                 "WHERE q.id=? AND q.run_id=?", (run["blocking_question_id"], run["id"])).fetchone()
+        if row is None:
+            raise QueryError("RUN_PROJECTION_INCONSISTENT")
+        result = cast(dict[str, Any], loads(row["question"]))
+        result.update(question_id=row["id"], question_revision=row["revision"], version=row["version"], status=row["status"])
+        if row["answer_input_id"] is not None:
+            result["answer_input_id"] = row["answer_input_id"]
+        if row["status"] == "withdrawn":
+            result["withdrawal_reason"] = row["invalidation_reason"]
+        return result
+
+    def snapshot(self, run_id: str, *, limit: int = 50, tools_cursor: str | None = None,
+                 changes_cursor: str | None = None, validation_cursor: str | None = None) -> dict[str, Any]:
+        _limit(limit)
+        # No write/validation use case is installed yet, so none can issue a cursor.
+        if changes_cursor is not None or validation_cursor is not None:
+            raise QueryError("INVALID_SNAPSHOT_CURSOR")
+        with self.database.snapshot() as connection:
+            row = self._run(connection, run_id)
+            after = self._after(row, tools_cursor)
+            tools = connection.execute("SELECT rowid AS ordinal,* FROM tool_calls WHERE run_id=? AND rowid>? ORDER BY rowid LIMIT ?",
+                                       (run_id, after, limit + 1)).fetchall()
+            summaries = []
+            for tool in tools[:limit]:
+                summary = {"call_id": tool["id"], "tool_name": tool["tool_id"], "tool_version": tool["tool_version"],
+                           "status": tool["status"], "context_revision": tool["context_revision"],
+                           "based_input_seq": tool["based_input_seq"]}
+                if tool["result_projection_id"] is not None:
+                    summary["result_ref"] = tool["result_projection_id"]
+                if tool["result"] is not None and loads(tool["result"]).get("kind") == "input_superseded":
+                    summary["summary"] = "superseded_by_input"
+                summaries.append(summary)
+            messages, more_messages = _page(connection.execute("SELECT * FROM messages WHERE run_id=? ORDER BY ordinal LIMIT ?",
+                                                                (run_id, limit + 1)), _document, limit)
+            result = {"run": run_projection(row, loads(row["config_snapshot"])),
+                      "question": self._question(connection, row), "approval": self._approval(connection, row),
+                      "inputs": self._inputs(connection, row, 0, limit),
+                      "messages": {"items": messages, "next_cursor": messages[-1]["id"] if more_messages else None},
+                      "tools": summaries, "changes": [], "validation_records": [], "budget": read_budget(connection, run_id),
+                      "next_tools_cursor": self._cursor(row, tools[limit - 1]["ordinal"]) if len(tools) > limit else None,
+                      "next_changes_cursor": None, "next_validation_cursor": None}
+            validate_http_response("getRun", 200, result, version=2)
+            return result
+
+    def inputs(self, run_id: str, *, after_input_seq: int = 0, limit: int = 50) -> dict[str, Any]:
+        _limit(limit)
+        if type(after_input_seq) is not int or not 0 <= after_input_seq <= 9007199254740991:
+            raise QueryError("INVALID_INPUT_CURSOR")
+        with self.database.snapshot() as connection:
+            row = self._run(connection, run_id)
+            if after_input_seq > row["received_input_seq"]:
+                raise QueryError("INVALID_INPUT_CURSOR")
+            result = self._inputs(connection, row, after_input_seq, limit)
+            validate_http_response("listInputs", 200, result, version=2)
+            return result
+
+    def messages(self, session_id: str, *, cursor: str | None = None, limit: int = 50) -> dict[str, Any]:
+        _limit(limit)
+        validate("common.schema.json", session_id, "Id", version=2)
+        with self.database.snapshot() as connection:
+            if connection.execute("SELECT 1 FROM sessions WHERE id=?", (session_id,)).fetchone() is None:
+                raise QueryError("SESSION_NOT_FOUND")
+            after = 0
+            if cursor is not None:
+                validate("common.schema.json", cursor, "Id", version=2)
+                anchor = connection.execute("SELECT ordinal FROM messages WHERE session_id=? AND id=?", (session_id, cursor)).fetchone()
+                if anchor is None:
+                    raise QueryError("INVALID_MESSAGE_CURSOR")
+                after = anchor["ordinal"]
+            items, more = _page(connection.execute("SELECT * FROM messages WHERE session_id=? AND ordinal>? ORDER BY ordinal LIMIT ?",
+                                                  (session_id, after, limit + 1)), _document, limit)
+            result = {"items": items, "next_cursor": items[-1]["id"] if more else None}
+            validate_http_response("listMessages", 200, result, version=2)
+            return result
+
+    def events(self, run_id: str, *, after_seq: int | None = None,
+               last_event_id: str | None = None, limit: int = 100) -> EventPage:
+        _limit(limit)
+        if after_seq is not None and type(after_seq) is not int:
+            raise QueryError("INVALID_EVENT_CURSOR")
+        after = validate_cursor(run_id, after_seq, last_event_id)
+        with self.database.snapshot() as connection:
+            row = self._run(connection, run_id)
+            end = row["last_event_seq"]
+            if after > end:
+                raise QueryError("INVALID_EVENT_CURSOR")
+            oldest = connection.execute("SELECT min(seq) FROM run_events WHERE run_id=?", (run_id,)).fetchone()[0]
+            if after < end and (oldest is None or after + 1 < oldest):
+                raise QueryError("EVENT_CURSOR_EXPIRED")
+            records = connection.execute("SELECT * FROM run_events WHERE run_id=? AND seq>? ORDER BY seq LIMIT ?",
+                                         (run_id, after, limit)).fetchall()
+            if len(records) != min(limit, end - after):
+                raise QueryError("EVENT_HISTORY_INCONSISTENT")
+            events = []
+            for sequence, record in enumerate(records, start=after + 1):
+                if record["seq"] != sequence:
+                    raise QueryError("EVENT_HISTORY_INCONSISTENT")
+                event = dict(record)
+                event["payload"] = loads(event["payload"])
+                validate_event(event, version=2)
+                events.append(event)
+            return EventPage(tuple(events), end)

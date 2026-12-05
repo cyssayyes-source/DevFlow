@@ -1,6 +1,6 @@
 """Visible messages staged with their durable events in a caller-owned UoW.
 
-Model/input sources remain disabled until A4/A5 provide their actual ledgers.
+Input sources bind the immutable A5 ledger; model sources await A4 integration.
 Runtime-authored summaries are internal inputs, never client-authored evidence.
 """
 
@@ -97,8 +97,16 @@ class MessageRepository:
             _validate_message(message)
             if message["version"] != 1 or message["usage_class"] == "superseded":
                 raise MessageConflict("New messages require version 1 and a current usage")
-            if any(message[key] is not None for key in _PROVENANCE[:3]):
+            if any(message[key] is not None for key in _PROVENANCE[:2]):
                 raise MessageSourceUnavailable("Message source ledger is not available")
+            if message["source_input_entry_id"] is not None:
+                origin = tx.execute("SELECT * FROM run_input_entries WHERE id=? AND run_id=?",
+                                    (message["source_input_entry_id"], message["run_id"])).fetchone()
+                if origin is None or (origin["message_id"], origin["message_text"], origin["message_hash"],
+                                      origin["based_input_seq"], origin["context_revision"]) != (
+                        message["id"], message.get("content"), message.get("content_hash"),
+                        message["based_input_seq"], message["context_revision"]):
+                    raise MessageSourceUnavailable("Message must match its real input origin")
             if message["role"] == "user" and message["status"] != "final":
                 raise MessageConflict("User messages must be complete when accepted")
             if message["status"] == "draft" and message.get("content") != "":

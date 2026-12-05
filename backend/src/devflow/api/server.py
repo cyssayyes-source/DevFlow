@@ -14,6 +14,8 @@ from contracts.desktop_v1 import desktop_to_json
 from contracts.validation import ContractError
 from devflow.api.content import ProjectionContentService
 from devflow.api.desktop import DesktopProtocolError, DesktopSession
+from devflow.api.observation import ObservationApi, error_response, is_observation_path, parse_observation
+from devflow.runtime.queries import QueryError
 from devflow.runtime.ports.artifacts import ArtifactAccessDenied, ArtifactIntegrityError, ArtifactLimitExceeded
 
 
@@ -31,8 +33,9 @@ _ERRORS = {
 
 
 class _Rejected(Exception):
-    def __init__(self, code: str) -> None:
+    def __init__(self, code: str, *, observation: bool = False) -> None:
         self.code = code
+        self.observation = observation
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,6 +66,7 @@ class _Request:
     query: str
     authorization: str | None
     body: bytes
+    last_event_id: str | None = None
 
 
 class DesktopHttpServer:
@@ -74,7 +78,10 @@ class DesktopHttpServer:
     """
 
     def __init__(self, session: DesktopSession, content: ProjectionContentService | None = None, *,
-                 limits: HttpLimits = HttpLimits(), on_safe_response: Callable[[], None] | None = None) -> None:
+                 limits: HttpLimits = HttpLimits(), on_safe_response: Callable[[], None] | None = None,
+                 observation: ObservationApi | None = None, heartbeat_seconds: float = 15.0) -> None:
+        if isinstance(heartbeat_seconds, bool) or not 0.05 <= heartbeat_seconds <= 60:
+            raise ValueError("Invalid SSE heartbeat interval")
         self._session, self._content, self._limits = session, content, limits
         self._on_safe_response = on_safe_response
         self._server: asyncio.Server | None = None
@@ -83,6 +90,10 @@ class DesktopHttpServer:
         self._safe_notified = False
         self._port: int | None = None
         self._projection_slot = asyncio.Semaphore(1)
+        self._observation = observation
+        self._heartbeat_seconds = heartbeat_seconds
+        self._streams = 0
+        self._close_event = asyncio.Event()
 
     @property
     def host(self) -> str:
@@ -104,6 +115,7 @@ class DesktopHttpServer:
 
     async def close(self) -> None:
         self._closing = True
+        self._close_event.set()
         if self._server is not None:
             self._server.close()
             await self._server.wait_closed()
@@ -147,51 +159,58 @@ class DesktopHttpServer:
         if len(fields) != 3 or fields[2] != "HTTP/1.1" or not re.fullmatch(r"[A-Z]+", fields[0]):
             raise _Rejected("INVALID_REQUEST")
         method, target, _ = fields
+        observation = is_observation_path(urlsplit(target).path)
         if (not target.startswith("/") or target.startswith("//") or "#" in target
                 or any(ord(value) <= 32 or ord(value) >= 127 for value in target)):
-            raise _Rejected("INVALID_REQUEST")
+            raise _Rejected("INVALID_REQUEST", observation=observation)
         if len(target) > self._limits.target_bytes:
-            raise _Rejected("PAYLOAD_TOO_LARGE")
+            raise _Rejected("PAYLOAD_TOO_LARGE", observation=observation)
         if len(lines) - 1 > self._limits.header_count:
-            raise _Rejected("HEADERS_TOO_LARGE")
+            raise _Rejected("HEADERS_TOO_LARGE", observation=observation)
         headers: dict[str, str] = {}
         for line in lines[1:]:
             name, separator, value = line.partition(":")
             if (not separator or not _HEADER_NAME.fullmatch(name)
                     or any(ord(character) < 32 or ord(character) >= 127 for character in value)):
-                raise _Rejected("INVALID_REQUEST")
+                raise _Rejected("INVALID_REQUEST", observation=observation)
             name = name.lower()
             if name in headers:
-                raise _Rejected("INVALID_REQUEST")
+                raise _Rejected("INVALID_REQUEST", observation=observation)
             headers[name] = value.strip(" ")
         if headers.get("host") != f"{self.host}:{self.port}":
-            raise _Rejected("INVALID_REQUEST")
+            raise _Rejected("INVALID_REQUEST", observation=observation)
         if "origin" in headers:
-            raise _Rejected("ORIGIN_FORBIDDEN")
+            raise _Rejected("ORIGIN_FORBIDDEN", observation=observation)
         if any(name in headers for name in ("transfer-encoding", "content-encoding", "expect", "upgrade", "trailer")):
-            raise _Rejected("INVALID_REQUEST")
+            raise _Rejected("INVALID_REQUEST", observation=observation)
         # Session callbacks can hold its lock while observing runtime state.
         # Authentication must not block the event loop behind such a callback.
-        await asyncio.to_thread(self._session.authenticate, headers.get("authorization"))
+        try:
+            await asyncio.to_thread(self._session.authenticate, headers.get("authorization"))
+        except DesktopProtocolError as error:
+            raise _Rejected(error.code, observation=observation) from None
         length = headers.get("content-length", "0")
         if not _DECIMAL.fullmatch(length):
-            raise _Rejected("INVALID_REQUEST")
+            raise _Rejected("INVALID_REQUEST", observation=observation)
         size = int(length)
         if size > self._limits.body_bytes:
-            raise _Rejected("PAYLOAD_TOO_LARGE")
+            raise _Rejected("PAYLOAD_TOO_LARGE", observation=observation)
         if method != "POST" and size:
-            raise _Rejected("INVALID_REQUEST")
+            raise _Rejected("INVALID_REQUEST", observation=observation)
         if method == "POST" and headers.get("content-type", "").lower() not in (
             "application/json", "application/json; charset=utf-8",
         ):
-            raise _Rejected("UNSUPPORTED_MEDIA_TYPE")
+            raise _Rejected("UNSUPPORTED_MEDIA_TYPE", observation=observation)
         try:
             async with asyncio.timeout(self._limits.read_timeout):
                 body = await reader.readexactly(size)
         except asyncio.IncompleteReadError:
-            raise _Rejected("INVALID_REQUEST") from None
+            raise _Rejected("INVALID_REQUEST", observation=observation) from None
+        except TimeoutError:
+            raise _Rejected("REQUEST_TIMEOUT", observation=observation) from None
         target_parts = urlsplit(target)
-        return _Request(method, target_parts.path, target_parts.query, headers.get("authorization"), body)
+        return _Request(method, target_parts.path, target_parts.query, headers.get("authorization"), body,
+                        headers.get("last-event-id"))
 
     def _dispatch(self, request: _Request) -> tuple[str, dict[str, Any]]:
         self._session.authenticate(request.authorization)
@@ -232,10 +251,14 @@ class DesktopHttpServer:
 
     async def _serve(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         safe = False
+        request: _Request | None = None
         try:
             try:
                 request = await self._request(reader)
-                if _PROJECTION.fullmatch(request.path):
+                if is_observation_path(request.path):
+                    await self._observe(request, writer)
+                    return
+                elif _PROJECTION.fullmatch(request.path):
                     # The artifact reader verifies a whole bounded file. Serialize
                     # these larger reads without delaying lifecycle observations.
                     async with self._projection_slot:
@@ -250,9 +273,14 @@ class DesktopHttpServer:
                 status = 200
                 safe = kind == "ShutdownStatus" and result["safe_to_exit"] is True
             except Exception as error:
-                code = self._error_code(error)
-                status = _ERRORS[code]
-                document = desktop_to_json("Error", {"protocol_version": 1, "error_code": code})
+                if ((request is not None and is_observation_path(request.path))
+                        or isinstance(error, _Rejected) and error.observation):
+                    status, document = error_response(error.code if isinstance(error, (QueryError, _Rejected))
+                                                      else self._error_code(error))
+                else:
+                    code = self._error_code(error)
+                    status = _ERRORS[code]
+                    document = desktop_to_json("Error", {"protocol_version": 1, "error_code": code})
             header = (f"HTTP/1.1 {status} {HTTPStatus(status).phrase}\r\n"
                       "Content-Type: application/json\r\nCache-Control: no-store\r\n"
                       "X-Content-Type-Options: nosniff\r\nConnection: close\r\n"
@@ -273,6 +301,60 @@ class DesktopHttpServer:
                     await writer.wait_closed()
             except (ConnectionError, OSError, TimeoutError):
                 pass
+
+    async def _observe(self, request: _Request, writer: asyncio.StreamWriter) -> None:
+        if self._observation is None or self._closing:
+            raise QueryError("SERVICE_UNAVAILABLE")
+        parsed = parse_observation(request.method, request.path, request.query, request.last_event_id)
+        if parsed.operation != "streamRunEvents":
+            document = await asyncio.to_thread(self._observation.response, parsed)
+            writer.write(("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nCache-Control: no-store\r\n"
+                          "X-Content-Type-Options: nosniff\r\nConnection: close\r\n"
+                          f"Content-Length: {len(document)}\r\n\r\n").encode() + document)
+            async with asyncio.timeout(self._limits.write_timeout):
+                await writer.drain()
+            return
+        # Reserve capacity before awaiting the first page; leave lifecycle slots.
+        if self._streams >= max(1, self._limits.connections // 2):
+            raise QueryError("STREAM_CAPACITY_EXCEEDED")
+        self._streams += 1
+        try:
+            after = parsed.query["after_seq"]
+            page = await asyncio.to_thread(self._observation.event_page, parsed, after)
+            frames = [self._observation.event_frame(event) for event in page.events]
+            heartbeat_at = asyncio.get_running_loop().time()
+            writer.write(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\n"
+                         b"X-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n")
+            try:
+                while not self._closing:
+                    await asyncio.to_thread(self._session.authenticate, request.authorization)
+                    for frame in frames:
+                        writer.write(frame)
+                        async with asyncio.timeout(self._limits.write_timeout):
+                            await writer.drain()
+                    if page.events:
+                        after = page.events[-1]["seq"]
+                    if after >= page.last_event_seq:
+                        now = asyncio.get_running_loop().time()
+                        if now >= heartbeat_at:
+                            writer.write(b": heartbeat\n\n")
+                            async with asyncio.timeout(self._limits.write_timeout):
+                                await writer.drain()
+                            heartbeat_at = now + self._heartbeat_seconds
+                        try:
+                            await asyncio.wait_for(self._close_event.wait(), min(0.25, self._heartbeat_seconds))
+                        except TimeoutError:
+                            pass
+                        if self._closing:
+                            break
+                    page = await asyncio.to_thread(self._observation.event_page, parsed, after)
+                    frames = [self._observation.event_frame(event) for event in page.events]
+            except Exception:
+                # Once headers are sent, failure ends this stream; never inject a
+                # second HTTP response or manufacture a durable completion event.
+                return
+        finally:
+            self._streams -= 1
 
     @staticmethod
     def _error_code(error: Exception) -> str:

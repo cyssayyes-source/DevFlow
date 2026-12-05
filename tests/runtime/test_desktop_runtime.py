@@ -4,7 +4,9 @@ import unittest
 
 from devflow.api.desktop import DrainFacts
 from devflow.runtime.desktop_runtime import DesktopLifecycle
+from devflow.runtime.inputs import InputService
 from devflow.runtime.ports.control import PauseCommand
+from devflow.runtime.queries import RunQueries
 from tests.runtime.support import RuntimeFixture
 
 
@@ -41,6 +43,8 @@ class DesktopRuntimeTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
 
     async def test_reconcile_and_shutdown_never_release_started_claim_or_clear_pause(self):
         identity = self.scheduler.schedule(self.new_run()["id"])
+        inputs = InputService(self.scheduler, self.store)
+        inputs.guidance(identity.run_id, {"kind": "guidance", "text": "Keep this input"}, idempotency_key="guidance")
         self.scheduler.set_pause(PauseCommand(identity.run_id, 0, "pause", "pause"))
         self.lifecycle.reconcile()
         self.lifecycle.reconcile()
@@ -54,6 +58,29 @@ class DesktopRuntimeTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
         with self.db.snapshot() as connection:
             self.assertEqual(connection.execute("SELECT count(*) FROM workspace_claims").fetchone()[0], 1)
             self.assertEqual(connection.execute("SELECT execution_epoch FROM runs").fetchone()[0], 1)
+            self.assertEqual(connection.execute("SELECT status FROM run_input_entries").fetchone()[0], "received")
+
+    async def test_queued_shutdown_disposes_inputs_atomically_without_losing_receipt(self):
+        run = self.new_run()
+        inputs = InputService(self.scheduler, self.store)
+        request = {"kind": "guidance", "text": "Retain the original user message"}
+        receipt = inputs.guidance(run["id"], request, idempotency_key="guidance")
+        self.lifecycle.reconcile()
+        self.lifecycle.request_shutdown("exit")
+        await self.lifecycle.wait_shutdown()
+        snapshot = RunQueries(self.db).snapshot(run["id"])
+        self.assertEqual(snapshot["run"]["status"], "cancelled")
+        self.assertEqual(snapshot["run"]["applied_input_seq"], 0)
+        self.assertEqual(snapshot["inputs"]["items"][0]["status"], "not_applied")
+        self.assertEqual(snapshot["inputs"]["items"][0]["not_applied_reason"], "RUN_CANCELLED_BEFORE_START")
+        self.assertEqual(inputs.guidance(run["id"], request, idempotency_key="guidance"), receipt)
+        self.lifecycle.request_shutdown("exit")
+        await self.lifecycle.wait_shutdown()
+        with self.db.snapshot() as connection:
+            message = connection.execute("SELECT content FROM messages WHERE source_input_entry_id=?",
+                                         (receipt["input"]["id"],)).fetchone()
+            self.assertEqual(message[0], request["text"])
+            self.assertEqual(connection.execute("SELECT count(*) FROM run_events WHERE type='input.not_applied'").fetchone()[0], 1)
 
     async def test_failed_intent_still_stops_without_claiming_durable_shutdown(self):
         def fail():

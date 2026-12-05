@@ -1,5 +1,101 @@
 # A5a Human Wait Implementation
 
+## Round 10 Complete: human_inputs
+
+Owned changes are ready for root review; no commit made. Files: migration 0013,
+runtime/inputs.py, runtime/human.py, conversations/messages.py, new runtime and
+integration input tests, and this status document. No B/C implementation, frozen
+schema, scheduler, dispatch, existing migration, or release file was edited here.
+
+Validation: existing 30 approval/real-HITL/message tests passed. Combined new plus
+existing run executed 50 tests; 49 passed and one native Gateway assertion expected
+an exception where the correct outcome was a durable not_started result. Corrected
+that assertion to require no native handler call plus its persisted disposition.
+The affected two native cases and strengthened real entry-crash regression then
+passed (3 tests); the added forged-message/rollback case also passed. All newly
+added cases have passed. Strict no-incremental mypy passes inputs.py, human.py,
+messages.py with normal imports. Root should include these suites in its combined
+round validation after the remaining shared changes settle.
+
+Root integration boundaries:
+
+- B graph_recovery_documents/port/schema are now runtime imports; include B's
+  finalized files and the actual recovery schema package data before distribution.
+- Existing root GraphCoordinator input hooks work in actual dual SQLite tests.
+  The test crash recovery explicitly performs same-epoch re-admission only as a
+  fixture step; A6 still owns production admission after recovery and epoch changes.
+- A6 also owns safe terminal abandonment/not_applied and claim release. This
+  ledger refuses late confirmation of terminal or abandoned batches and does
+  not silently rebind an old prepared batch to a new execution epoch.
+- No public routes or tool execution permissions were added. Trusted question
+  staging does not itself validate a future AgentRuntime role-decision adoption;
+  that caller must bind its actual adopted model decision before invoking it.
+
+Recovery port now consumed: `HumanWaitService.retire_unentered(identity, proof,
+segment_id) -> WaitEntry`, where proof is B's stopped
+`UnenteredWaitProof` from graph_recovery.py. Migration 0013 appends immutable
+human_entry_retirements and human_unentered_receipts. Original approval entry
+columns remain unchanged. Inspection returns retired `withdrawn_unentered` only
+at that exact proved parked position. Because B intentionally stops after
+await_human before settle_unentered_wait, confirm_wait recognizes that exact
+retired successor boundary, keeps the slot, and permits only the subsequent
+receipt-node segment; final release still requires its durable receipt.
+InputService.check_advance is implemented for root's new coordinator hook.
+The actual killed-process entry window, real question resume and input batch
+replay after interrupted confirmation all passed.
+
+Both real graph paths passed. `tool_call_input_invalidations(call_id,input_id,
+reason='superseded_by_input',recorded_at)` now records stale unreserved planned
+calls in the same input transaction. It never changes started/reserved results or
+invents a C adapter output. Root/native owner should make plan projection and
+Gateway admission consume this cancellation fact; watermark admission already
+rejects execution. A later Gateway not_started result can retain its genuine
+artifact publication outside this transaction. I cannot edit tools.py ownership.
+
+Background: B's real crash regression showed `WaitEvidence(status='unverified')`
+does not prove the child checkpoint parent lineage, stored original WaitEntry,
+absence of pending interrupt/resume writes, or that await_human is the next node.
+The implemented retirement additionally consumes B's verified proof DTO and
+checks the settled segment and absence of any original resume intent.
+
+Implemented input coordinator contract:
+
+- `InputService(scheduler, store, human)`.
+- `prepare_application(identity, expected) -> InputBatch | None`: outside graph
+  I/O, publish fixed payload and transactionally register one prepared batch.
+- `reserve_application(tx, identity, batch, expected, segment_id)`: reservation
+  hook verifies exact prepared batch, latest parked origin and no blocking wait.
+- `confirm_application(identity, applied: AppliedInputs, segment_id)`: only after
+  scheduler.settle with real drain; verifies the complete fixed batch and stopped
+  resulting position, then updates business watermarks once. Replay returns the
+  same confirmed batch without incrementing anything.
+- `require_confirmed_inputs(identity, cursor, batch)` implements B runtime route.
+
+Parent owns GraphCoordinator.apply_inputs and scheduler operation support.
+An already-settled apply segment must replay confirmation only. Preparing a new
+batch never expands an existing batch when more inputs arrive. Confirmation is
+allowed during pause/cancelling, while new preparation/reservation still needs
+normal control admission. Source input messages will be validated against the
+real new run_input_entries ledger, not the immutable initial run_inputs table.
+
+Round 10 implementation is now on disk: migration 0013, InputService, question
+ledger via HumanWaitService.stage_question/answer and shared evidence protocol,
+real input source guard. Strict mypy passes all three owned runtime/message files.
+Root can implement the coordinator hooks above now. Segment `request` must use
+`{"expected": loads(encode_graph_document(expected)),
+"batch": loads(encode_graph_document(batch))}`; confirmation verifies both.
+`confirm_application` currently returns None and is idempotent. Please retain the
+actual AppliedInputs from driver.apply_inputs; position alone has no cursor proof.
+
+Guidance API is `guidance(run_id, GuidanceRequest, idempotency_key=...)`, including
+queued Runs without a graph owner. Question answer API is
+`human.answer(identity,binding,AnswerCommand,idempotency_key=...)`.
+Question expiry discovered by answer commits expiry and a 409 receipt before
+raising AdmissionDenied; no answer/message/seq is committed in that path.
+Input supersession retains an append-only fact and the Gateway's genuine later
+not_started evidence; a database guard prevents such a call acquiring a future
+reservation. No AgentRuntime plan ledger exists in this owned slice.
+
 Owner: `/root/human_wait`. No commits from this agent.
 
 ## Root Coordinator Integration Required
@@ -34,7 +130,7 @@ Approvals are evidence only and do not enable A3b execution. Writable call ledge
 does not exist yet; trusted staging binds a real Run-owned proposal/arguments
 artifact and immutable call ID, but grants no execution reservation.
 
-Questions remain A5b; this implementation explicitly rejects question requests.
+Questions are implemented by the Round 10 additions above.
 
 ## Implementation Available
 
@@ -81,7 +177,7 @@ rejects a premature advance without allocating a segment or setting recovering.
 
 ## Remaining Work Outside This Agent
 
-- A5b questions/answers and input batches remain separate.
+- A5b question/answer and input application use cases are available above.
 - A3b must provide writable call/precondition/source guards and a fresh reservation;
   this approval implementation does not advertise those capabilities.
 - A6 owns cancellation retirement/terminal barriers and epoch recovery. This

@@ -92,7 +92,16 @@ class NotStartedResult(TypedDict):
     evidence_ref: WireRef
 
 
-CallResult = AdapterResult | NotStartedResult
+class InputSupersededResult(TypedDict):
+    """Never-started cancellation proved by the atomic input invalidation ledger."""
+
+    kind: Literal["input_superseded"]
+    call_id: str
+    input_id: str
+    reason_code: Literal["superseded_by_input"]
+
+
+CallResult = AdapterResult | NotStartedResult | InputSupersededResult
 
 
 @dataclass(slots=True)
@@ -108,7 +117,7 @@ class ToolCallResult:
     status: str
     result: CallResult
     adopted: bool
-    projection_ref: str
+    projection_ref: str | None
     observation_id: str | None
 
 
@@ -358,6 +367,9 @@ class ReadOnlyToolGateway:
         try:
             return await self._execute_call(doc, stop, dispatch)
         except (AdmissionDenied, WorkspaceError, ContractError) as error:
+            known = self._known(doc["request"]["call_id"], digest(doc["request"]))
+            if known is not None:
+                return known
             if not dispatch.planned or dispatch.handler_entered:
                 raise
             return await self._not_started(doc, dispatch, error.code)
@@ -379,7 +391,9 @@ class ReadOnlyToolGateway:
         dispatch.planned = True
         projection = await asyncio.to_thread(self._projection, raw, {"call_id": call_id, "operation": request["operation"], "arguments_sha256": raw.reference.sha256})
         with self._db.transaction() as tx:
-            row = tx.execute("SELECT arguments_projection_id FROM tool_calls WHERE id=?", (call_id,)).fetchone()
+            row = tx.execute("SELECT arguments_projection_id,status FROM tool_calls WHERE id=?", (call_id,)).fetchone()
+            if row is None or row["status"] != "planned":
+                raise AdmissionDenied("TOOL_CALL_UNSETTLED")
             if row[0] is None:
                 self._register(tx, [(projection, "tool_arguments_projection")])
                 tx.execute("UPDATE tool_calls SET arguments_projection_id=? WHERE id=?", (projection.reference.artifact_id, call_id))
@@ -556,6 +570,7 @@ class ReadOnlyToolGateway:
             evidence = await asyncio.to_thread(put, canonical_bytes({"call_id": call_id, "reason_code": "TOOL_DISPATCH_UNVERIFIED"}), "tool_unknown")
             result = {"kind": "unknown", "call_id": call_id, "tool": request["tool"], "evidence_ref": evidence, "reason_code": "TOOL_DISPATCH_UNVERIFIED"}
         finished = await self._finish(doc, result, [(item[0], item[2]) for item in pending.values()])
+        assert finished.projection_ref is not None
         projection_record = self._artifacts.get_artifact(finished.projection_ref)
         assert projection_record is not None
         for name, hook in self._hooks:
@@ -577,7 +592,7 @@ class ReadOnlyToolGateway:
         return cast(AdapterResult, {"kind": "completed", "call_id": request["call_id"], "tool": request["tool"],
                     "outcome": outcome, "data_ref": data, "evidence_ref": evidence, "error_code": code, "truncated": False})
 
-    async def _finish(self, doc: dict[str, Any], result: CallResult,
+    async def _finish(self, doc: dict[str, Any], result: AdapterResult | NotStartedResult,
                       records: list[tuple[ArtifactRecord, str]], *, not_started: _Dispatch | None = None) -> ToolCallResult:
         request = doc["request"]
         run_id, call_id = request["identity"]["run_id"], request["call_id"]
@@ -602,6 +617,10 @@ class ReadOnlyToolGateway:
             lease_held = False
         with self._db.transaction() as tx:
             row = tx.execute("SELECT * FROM tool_calls WHERE id=?", (call_id,)).fetchone()
+            if (not_started is not None and not_started.reservation_id is None and row is not None
+                    and row["request_hash"] == digest(request) and row["status"] == "cancelled"
+                    and loads(row["result"]).get("kind") == "input_superseded"):
+                return ToolCallResult(call_id, "cancelled", loads(row["result"]), False, None, None)
             if row is None or row["request_hash"] != digest(request) or row["status"] not in ("planned", "started"):
                 raise AdmissionDenied("TOOL_CALL_CONFLICT")
             if not_started is not None and (

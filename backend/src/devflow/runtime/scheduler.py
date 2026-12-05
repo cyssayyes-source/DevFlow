@@ -135,7 +135,8 @@ class RunScheduler:
                 request: dict[str, Any],
                 reservation_check: Callable[[SqliteUnitOfWork], None] | None = None) -> SegmentReservation:
         validate("common.schema.json", segment_id, "Id", version=2)
-        if operation not in ("start", "advance", "resume") or (operation == "resume" and reservation_check is None):
+        if operation not in ("start", "advance", "resume", "apply_inputs") or (
+                operation in ("resume", "apply_inputs") and reservation_check is None):
             raise AdmissionDenied("WAIT_OR_INPUT_LEDGER_REQUIRED")
         document = json.dumps(request, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
         if len(document.encode("utf-8")) > 1048576:
@@ -156,7 +157,7 @@ class RunScheduler:
                 raise AdmissionDenied("EXECUTION_CAPACITY")
             if operation == "start" and tx.execute("SELECT 1 FROM graph_segments WHERE run_id=?", (identity.run_id,)).fetchone():
                 raise AdmissionDenied("GRAPH_ALREADY_STARTED")
-            if operation in ("advance", "resume"):
+            if operation in ("advance", "resume", "apply_inputs"):
                 previous = tx.execute("SELECT position FROM graph_segments WHERE run_id=? AND status='settled' "
                                       "ORDER BY rowid DESC LIMIT 1", (identity.run_id,)).fetchone()
                 if previous is None or loads(previous["position"]) != request.get("expected"):

@@ -116,6 +116,14 @@ class DesktopLifecycle:
                 if row["status"] != target:
                     _event(tx, row["id"], "run.status_changed", {"from": row["status"], "to": target}, now)
                 if never_started:
+                    inputs = tx.execute("SELECT id,input_seq FROM run_input_entries WHERE run_id=? AND status='received' ORDER BY input_seq",
+                                        (row["id"],)).fetchall()
+                    for entry in inputs:
+                        reason = "RUN_CANCELLED_BEFORE_START"
+                        tx.execute("UPDATE run_input_entries SET status='not_applied',not_applied_reason=? WHERE id=?",
+                                   (reason, entry["id"]))
+                        _event(tx, row["id"], "input.not_applied", {"input_id": entry["id"],
+                               "input_seq": entry["input_seq"], "status": "not_applied", "reason": reason}, now)
                     content = "Cancelled before execution started."
                     message_id = "message_" + uuid4().hex
                     messages.create(tx, {

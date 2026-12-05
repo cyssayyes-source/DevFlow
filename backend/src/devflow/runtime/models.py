@@ -617,21 +617,8 @@ class ModelGateway:
             tx.commit()
 
     def _budget(self, tx: SqliteUnitOfWork, run_id: str) -> dict[str, Any]:
-        config = tx.execute("SELECT budget_limits,deadline_at FROM run_configurations WHERE run_id=?", (run_id,)).fetchone()
-        account = tx.execute("SELECT * FROM budget_accounts WHERE run_id=?", (run_id,)).fetchone()
-        if config is None or account is None:
-            raise AdmissionDenied("MODEL_BUDGET_UNAVAILABLE")
-        unknown = tx.execute("SELECT 1 FROM model_attempts WHERE run_id=? AND measurement_quality='unknown' LIMIT 1", (run_id,)).fetchone()
-        estimated = tx.execute("SELECT 1 FROM model_attempts WHERE run_id=? AND measurement_quality='estimated' LIMIT 1", (run_id,)).fetchone()
-        graphs = tx.execute("SELECT count(*) FROM graph_segments WHERE run_id=?", (run_id,)).fetchone()[0]
-        result = {"version": account["version"], "limits": loads(config["budget_limits"]),
-                  "consumed": {"model_attempts": account["model_attempts"], "tokens": account["consumed_tokens"],
-                               "graph_steps": graphs, "active_seconds": account["active_seconds"]},
-                  "reserved": {"model_attempts": 0, "tokens": account["reserved_tokens"], "graph_steps": 0,
-                               "active_seconds": account["reserved_seconds"]},
-                  "deadline_at": config["deadline_at"], "measurement_quality": "unknown" if unknown else "estimated" if estimated else "measured"}
-        validate("api.schema.json", result, "Budget", version=2)
-        return result
+        from devflow.runtime.budgets import read_budget
+        return read_budget(tx, run_id)
 
     def _budget_event(self, tx: SqliteUnitOfWork, run_id: str) -> None:
         _event(tx, run_id, "budget.updated", self._budget(tx, run_id), _stamp(self.clock()))

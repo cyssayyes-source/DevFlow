@@ -8,9 +8,10 @@ admission checks inside the command transaction.
 from __future__ import annotations
 
 from functools import lru_cache
+from typing import Any
 
 from jsonschema import Draft202012Validator, FormatChecker
-from referencing import Resource
+from referencing import Registry, Resource
 from referencing.jsonschema import DRAFT202012
 
 from .events import validate_cursor
@@ -22,7 +23,7 @@ _METHODS = {"get", "post", "put", "patch", "delete", "head", "options", "trace"}
 
 
 @lru_cache(maxsize=2)
-def _contract(version=1):
+def _contract(version: int = 1) -> tuple[str, Registry[Any], dict[str, tuple[str, str, dict[str, Any], dict[str, Any]]]]:
     contract_version(version)
     path = ROOT / ("openapi.json" if version == 1 else "openapi.v2.json")
     document = read_json(path)
@@ -40,13 +41,13 @@ def _contract(version=1):
     return path.as_uri(), resources, operations
 
 
-def _operation(operation_id, version=1):
+def _operation(operation_id: str, version: int = 1) -> tuple[str, str, dict[str, Any], dict[str, Any]]:
     if type(operation_id) is not str or operation_id not in _contract(version)[2]:
         raise ContractError("Unknown HTTP operation", "UNKNOWN_OPERATION")
     return _contract(version)[2][operation_id]
 
 
-def _resolve(node, version=1):
+def _resolve(node: dict[str, Any], version: int = 1) -> dict[str, Any]:
     base, resources, _ = _contract(version)
     resolver = resources.resolver(base)
     seen = set()
@@ -60,7 +61,7 @@ def _resolve(node, version=1):
     return node
 
 
-def _validate_schema(schema, value, version=1):
+def _validate_schema(schema: dict[str, Any], value: Any, version: int = 1) -> None:
     _check_json(value)
     base, resources, _ = _contract(version)
     # $id provides the OpenAPI file's resolution scope for nested external refs.
@@ -72,7 +73,7 @@ def _validate_schema(schema, value, version=1):
         raise ContractError(f"HTTP contract rejected by {error.validator}")
 
 
-def _mapping(value, name):
+def _mapping(value: Any, name: str) -> dict[str, Any]:
     if value is None:
         return {}
     if type(value) is not dict or any(type(key) is not str for key in value):
@@ -81,7 +82,7 @@ def _mapping(value, name):
     return value
 
 
-def _headers(value):
+def _headers(value: Any) -> dict[str, Any]:
     result = {}
     for key, item in _mapping(value, "headers").items():
         normalized = key.lower()
@@ -91,7 +92,8 @@ def _headers(value):
     return result
 
 
-def validate_http_request(operation_id, body=None, *, headers=None, path_params=None, query=None, version=1) -> None:
+def validate_http_request(operation_id: str, body: Any = None, *, headers: Any = None,
+                          path_params: Any = None, query: Any = None, version: int = 1) -> None:
     """Validate one operation's decoded parameters and JSON body using OpenAPI."""
     contract_version(version)
     _, _, path_item, operation = _operation(operation_id, version)
@@ -126,14 +128,15 @@ def validate_http_request(operation_id, body=None, *, headers=None, path_params=
         _validate_budget_limits(body["budget"])
 
 
-def _validate_budget_limits(limits):
+def _validate_budget_limits(limits: dict[str, Any]) -> None:
     if limits["max_attempts_per_step"] > limits["max_model_attempts"]:
         raise ContractError("Per-step model attempts exceed the run limit")
     if limits["max_output_tokens_per_attempt"] > limits["max_total_tokens"]:
         raise ContractError("Per-attempt output token budget exceeds the run limit")
 
 
-def _validate_messages(page, *, session_id=None, run_id=None, run=None, version=1):
+def _validate_messages(page: dict[str, Any], *, session_id: str | None = None, run_id: str | None = None,
+                       run: dict[str, Any] | None = None, version: int = 1) -> None:
     identifiers = set()
     for message in page["items"]:
         if message["id"] in identifiers:
@@ -161,7 +164,7 @@ def _validate_messages(page, *, session_id=None, run_id=None, run=None, version=
                     raise ContractError("Run result uses stale input context")
 
 
-def _validate_input_page(page, run=None):
+def _validate_input_page(page: dict[str, Any], run: dict[str, Any] | None = None) -> None:
     applied, received = page["applied_input_seq"], page["received_input_seq"]
     if applied > received:
         raise ContractError("Input page watermarks are inverted")
@@ -195,7 +198,7 @@ def _validate_input_page(page, run=None):
         raise ContractError("An incomplete input page must provide a continuation cursor")
 
 
-def _validate_approval(approval, run):
+def _validate_approval(approval: dict[str, Any], run: dict[str, Any]) -> None:
     if approval["run_id"] != run["id"]:
         raise ContractError("Approval belongs to another Run")
     if approval["context_revision"] > run["context_revision"] or approval["based_input_seq"] > run["received_input_seq"]:
@@ -207,7 +210,7 @@ def _validate_approval(approval, run):
             raise ContractError("Approval review contains duplicate argument paths")
 
 
-def _validate_snapshot(snapshot, version=1):
+def _validate_snapshot(snapshot: dict[str, Any], version: int = 1) -> None:
     run = snapshot["run"]
     validate_run_invariants(run, version=version)
     _validate_input_page(snapshot["inputs"], run)
@@ -252,7 +255,7 @@ def _validate_snapshot(snapshot, version=1):
     _validate_budget_limits(snapshot["budget"]["limits"])
 
 
-def _validate_session(session, version=1):
+def _validate_session(session: dict[str, Any], version: int = 1) -> None:
     run = session["current_run"]
     if run is not None:
         validate_run_invariants(run, version=version)
@@ -260,7 +263,7 @@ def _validate_session(session, version=1):
             raise ContractError("Session projection contains a foreign Run")
 
 
-def _validate_response_facts(operation_id, body, version=1):
+def _validate_response_facts(operation_id: str, body: dict[str, Any], version: int = 1) -> None:
     if "error" in body:
         run = body["error"]["details"].get("current_run")
         if run is not None:
@@ -303,7 +306,7 @@ def _validate_response_facts(operation_id, body, version=1):
                 raise ContractError("Projection must have a distinct artifact identity")
 
 
-def validate_http_response(operation_id, status_code, body, *, version=1) -> None:
+def validate_http_response(operation_id: str, status_code: int, body: Any, *, version: int = 1) -> None:
     """Validate JSON response bodies; SSE frames use events.validate_sse_event."""
     contract_version(version)
     _, _, _, operation = _operation(operation_id, version)

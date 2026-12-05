@@ -141,6 +141,35 @@ class HumanTests(HumanFixture, unittest.IsolatedAsyncioTestCase):
             self.reserve_resume_segment(waiting, intent, "resume")
         self.assertEqual(self.service.get(self.identity.run_id)["pause_status"], "requested")
 
+    async def test_decision_receipt_survives_ownership_changes_and_terminal_claim_release(self):
+        binding, _, _ = await self.pending()
+        request = self.decision(binding)
+        response = self.human.decide(self.identity, binding, request, idempotency_key="decision")
+        with self.db.transaction() as tx:
+            tx.execute("UPDATE runs SET status='recovering',execution_epoch=execution_epoch+1,worker_id='replacement' WHERE id=?",
+                       (self.identity.run_id,))
+            tx.commit()
+        self.assertEqual(self.human.decide(self.identity, binding, request, idempotency_key="decision"), response)
+        with self.db.transaction() as tx:
+            tx.execute("UPDATE runs SET status='cancelled',finished_at=? WHERE id=?",
+                       (_stamp(self.scheduler.clock()), self.identity.run_id))
+            tx.execute("DELETE FROM workspace_claims WHERE run_id=?", (self.identity.run_id,))
+            tx.commit()
+        self.health.storage_fault("TEST_STORAGE_FAULT")
+        self.assertEqual(self.human.decide(self.identity, binding, request, idempotency_key="decision"), response)
+        with self.assertRaises(IdempotencyConflict):
+            self.human.decide(self.identity, binding, {**request, "decision": "deny"}, idempotency_key="decision")
+        for identity, target in ((replace(self.identity, run_id="another"), binding),
+                                 (replace(self.identity, graph_thread_id="another"), binding),
+                                 (self.identity, replace(binding, kind="question")),
+                                 (self.identity, replace(binding, revision=binding.revision + 1))):
+            with self.subTest(identity=identity, binding=target), self.assertRaisesRegex(AdmissionDenied, "WAIT_BINDING_CONFLICT"):
+                self.human.decide(identity, target, request, idempotency_key="decision")
+        with self.assertRaises(AdmissionDenied):
+            self.human.decide(self.identity, binding, request, idempotency_key="new")
+        with self.db.snapshot() as connection:
+            self.assertEqual(connection.execute("SELECT count(*) FROM human_resume_intents").fetchone()[0], 1)
+
     async def test_guidance_after_approval_preserves_original_decision_intent(self):
         binding, _, _ = await self.pending()
         self.human.decide(self.identity, binding, self.decision(binding), idempotency_key="decision")
