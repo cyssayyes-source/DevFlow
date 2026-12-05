@@ -113,3 +113,18 @@ is under joint source/Gateway assembly review. B will run real source-ledger,
 ContextBuilder, SDK transport and accepted-output integration after the stable
 consumer boundary is available. Frozen context-v1/model-v1 schemas remain
 unchanged; any public contract evolution retains its independent release gate.
+
+## Resolution And Consumer Evidence
+
+A committed the revised source service in `34e453c`. `prepare_unit` binds
+artifact semantics to the permitted representation, and formal history uses
+the existing B helper with an independent original-content hash. The service
+explicitly refuses legacy tool-bearing requests until their measurement
+binding is persisted; this is a capability gate, not generic tool completion.
+
+B's `tests.models.test_source_gateway_integration` passed all 22 cases against
+the real source service, Provider meter, SDK serialization, SQLite ModelGateway
+and nested model checkpoints. The original 14 Gateway integration cases also
+passed after the fixture refactor. These are offline transport checks. A's
+production Run factory, generic contexts, plan/evidence sources and complete
+task acceptance remain separate work.

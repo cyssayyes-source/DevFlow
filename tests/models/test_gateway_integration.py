@@ -74,14 +74,7 @@ class GatewayProviderChecks(RuntimeFixture):
             self.binding, self.model, PersistentCredentialResolver(self.configurations, secret_reader=read_secret),
         )
         self.artifacts = RunModelArtifacts(self.run["id"], reader=self.store, writer=self.store, register=self.register)
-        bundle = {"schema_version": 2, "context": self.context, "model_profile": self.profile, "messages": [wrapper()]}
-        reference = await self.artifacts.write(canonical_bytes(bundle), classification="restricted_raw")
-        guard = SourceGuard("assembly-integration", hashlib.sha256(canonical_bytes(self.context)).hexdigest(),
-                            hashlib.sha256(canonical_bytes([])).hexdigest(), "a" * 64, ())
-        self.basis = DecisionBasis(self.run["id"], self.identity.execution_epoch, 0, 0, guard, "b" * 64)
-        self.step_request = {"context": self.context, "model_step_id": "model-step", "expected_step_version": 1,
-                             "input_ref": reference, "input_hash": reference["sha256"], "model_profile": self.profile,
-                             "max_output_tokens": 100, "timeout_seconds": 10, "tools": []}
+        await self.prepare_input()
         self.http_calls, self.providers = [], []
         self.http_entered, self.http_release = asyncio.Event(), asyncio.Event()
         self.http_release.set()
@@ -91,11 +84,23 @@ class GatewayProviderChecks(RuntimeFixture):
         self.prepared = self.gateway.register_step(
             self.identity, "request-model", self.step_request, role="actor",
             expected_output_schema=role_output_schema("actor"), basis=self.basis,
-            input_token_bound=50, counter_version="integration-byte-bound-v1",
+            input_token_bound=self.input_token_bound, counter_version=self.counter_version,
         )
         self.saver = await self.enterAsyncContext(open_checkpoint_store(self.root / "checkpoints.sqlite3"))
         self.driver = self.make_driver()
         self.addAsyncCleanup(self.stop_driver)
+
+    async def prepare_input(self):
+        bundle = {"schema_version": 2, "context": self.context, "model_profile": self.profile, "messages": [wrapper()]}
+        reference = await self.artifacts.write(canonical_bytes(bundle), classification="restricted_raw")
+        guard = SourceGuard("assembly-integration", hashlib.sha256(canonical_bytes(self.context)).hexdigest(),
+                            hashlib.sha256(canonical_bytes([])).hexdigest(), "a" * 64, ())
+        self.basis = DecisionBasis(self.run["id"], self.identity.execution_epoch, 0, 0, guard, "b" * 64)
+        self.step_request = {"context": self.context, "model_step_id": "model-step", "expected_step_version": 1,
+                             "input_ref": reference, "input_hash": reference["sha256"], "model_profile": self.profile,
+                             "max_output_tokens": 100, "timeout_seconds": 10, "tools": []}
+        self.input_token_bound = 50
+        self.counter_version = "integration-byte-bound-v1"
 
     async def register(self, record):
         with self.db.transaction() as tx:
@@ -242,7 +247,8 @@ class GatewayProviderChecks(RuntimeFixture):
         await self.complete(await self.before_request())
         outcome = await self.gateway.request_once(self.identity, self.prepared)
         self.assertEqual(outcome.kind, "accepted")
-        self.assertEqual(self.gateway.budget(self.run["id"])["consumed"]["tokens"], 150)
+        self.assertEqual(self.gateway.budget(self.run["id"])["consumed"]["tokens"],
+                         self.input_token_bound + self.step_request["max_output_tokens"])
         self.assertEqual(len(self.http_calls), 1)
 
     async def test_rate_limit_requires_new_admission_and_persisted_backoff(self):
@@ -259,7 +265,8 @@ class GatewayProviderChecks(RuntimeFixture):
         self.assertEqual(second.kind, "accepted")
         self.assertNotEqual(first.attempt_id, second.attempt_id)
         self.assertEqual((len(self.http_calls), len(self.providers)), (2, 2))
-        self.assertEqual(self.gateway.budget(self.run["id"])["consumed"]["tokens"], 177)
+        self.assertEqual(self.gateway.budget(self.run["id"])["consumed"]["tokens"],
+                         self.input_token_bound + self.step_request["max_output_tokens"] + 27)
 
     async def test_cancelled_gateway_joins_sdk_and_artifact_lifetime(self):
         await self.before_request()
@@ -309,7 +316,7 @@ class GatewayProviderChecks(RuntimeFixture):
         with self.assertRaises(AdmissionDenied):
             self.gateway.register_step(self.identity, "paused-request", next_request, role="actor",
                 expected_output_schema=role_output_schema("actor"), basis=self.basis,
-                input_token_bound=50, counter_version="integration-byte-bound-v1")
+                input_token_bound=self.input_token_bound, counter_version=self.counter_version)
         self.assertEqual(len(self.http_calls), 1)
 
 

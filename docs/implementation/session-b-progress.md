@@ -388,3 +388,34 @@ helper. An independent read-only review found no correctness or binding issue.
 The public agent-v2 schema awaits A's consumer review and release baseline;
 production ModelGateway still uses its old six-tool protocol until explicitly
 integrated. No paid request was made; B6/B7 and G3 are not accepted by this round.
+
+## Round 11: Actual Context Source And Provider Composition
+
+The source consumer review in `session-b-source-review.md` reproduced promotion
+of ordinary artifact text to system instructions and loss of historical Run
+status. A revised source representations to bind trusted artifact semantics and
+uses B's HistoricalRunResult helper for explicit history. Context-v1 now rejects
+tool-bearing requests while a persistent request/measurement binding is absent.
+This does not claim generic ToolRef integration or complete Run orchestration.
+
+The new `tests/models/test_source_gateway_integration.py` composes real source
+acquisition and prepare_unit, deterministic ContextBuilder, the actual Provider
+request meter, source publication/registration, SQLite ModelGateway, SDK HTTP
+serialization, nested model checkpoints and adopted role-output parsing. HTTP
+responses remain controlled fixtures. Both profiles check exact measured wire
+bytes and durable response reuse, source revocation before dispatch, revocation
+during HTTP, and real InputService.guidance during HTTP. Stale responses retain
+actual usage but cannot become decisions; pre-dispatch revocation resolves no
+credential and starts no attempt. Existing retry, unknown-usage, pause, cancel
+and checkpoint-reentry checks also run against this real source service.
+
+This composition exposed Gateway's use of the entity-ID validator for the
+meter's bounded counter-version string. A corrected that consumer to context-v1
+validation. The first joint run passed the original 14 cases but the 22 new cases
+failed preparation at that boundary. After A's fix, two new assertions needed
+the documented guidance state `received` instead of `pending`; the final source
+suite passed all 22 tests without skips. Original Gateway fixture assertions now
+derive conservative usage from the actual input reservation rather than a fixed
+test-only count. No paid requests were made. A published the source service and
+counter-version correction in `34e453c`, which is the prerequisite for these
+consumer tests.
