@@ -117,7 +117,8 @@ def _provider(spec: FrozenModelDispatchSpec, material: Mapping[str, bytes], *, a
 
 
 def measure_dispatch(spec: FrozenModelDispatchSpec, bundle: dict[str, Any], material: Mapping[str, bytes], *,
-                     provider: GenericProvider | None = None) -> InputMeasurement:
+                     provider: GenericProvider | None = None,
+                     replay_artifacts: Mapping[str, bytes] | None = None) -> InputMeasurement:
     value = spec.document()
     if (bundle["context"]["run_id"] != value["run_id"] or bundle["model_profile"] != value["model_binding"]["profile"]
             or any(bundle[key] != value[key] for key in ("role", "tool_catalog", "tool_exposure_ref"))):
@@ -131,16 +132,18 @@ def measure_dispatch(spec: FrozenModelDispatchSpec, bundle: dict[str, Any], mate
     meter = GenericRequestMeter(provider, model_profile=value["model_binding"]["profile"], role=value["role"],
         tool_catalog=value["tool_catalog"], tool_exposure_ref=reference, tool_exposure_digest=reference["sha256"],
         max_output_tokens=value["max_output_tokens"], thinking=value["model_binding"]["thinking"], streaming=value["streaming"],
-        artifacts={}, policy=ByteEstimatePolicy(**value["estimate_policy"]))
+        artifacts={} if replay_artifacts is None else replay_artifacts, policy=ByteEstimatePolicy(**value["estimate_policy"]))
     return meter.measure(bundle, exposure)
 
 
 class _OwnedProvider:
     def __init__(self, owner: GenericModelDispatch, provider: GenericProvider, request: bytes,
                  spec: FrozenModelDispatchSpec, bundle: dict[str, Any], material: Mapping[str, bytes],
-                 measurement: InputMeasurement, http_transport: _OwnedHttpTransport | None) -> None:
+                 replay_artifacts: Mapping[str, bytes], measurement: InputMeasurement,
+                 http_transport: _OwnedHttpTransport | None) -> None:
         self.owner, self.provider, self.original = owner, provider, request
         self.spec, self.bundle, self.material, self.measurement = spec, bundle, material, measurement
+        self.replay_artifacts = replay_artifacts
         self.transport = provider._transport
         self.http_transport = http_transport
         self.binding = canonical_bytes(asdict(provider._binding))
@@ -155,7 +158,8 @@ class _OwnedProvider:
                 or canonical_bytes(asdict(self.provider._binding)) != self.binding):
             raise AdmissionDenied("MODEL_DISPATCH_PROVIDER_MISMATCH")
         self.spec.check_step(request["step"])
-        if measure_dispatch(self.spec, self.bundle, self.material, provider=self.provider) != self.measurement:
+        if measure_dispatch(self.spec, self.bundle, self.material, provider=self.provider,
+                            replay_artifacts=self.replay_artifacts) != self.measurement:
             raise AdmissionDenied("MODEL_DISPATCH_MEASUREMENT_MISMATCH")
 
     async def request(self, request: dict[str, Any]) -> dict[str, Any]:
@@ -211,11 +215,11 @@ class GenericModelDispatch:
         self.http_transport_factory = http_transport_factory
 
     def factory(self, request: dict[str, Any]) -> ModelProvider:
-        spec, bundle, material, measurement = self.sources.load_dispatch(request)
+        spec, bundle, material, replay, measurement = self.sources.load_dispatch(request)
         transport = _OwnedHttpTransport() if self.http_transport_factory is not None else None
         provider = _provider(spec, material, artifacts=self.artifacts_factory(spec),
             credentials=self.credentials_factory(spec), http_transport=transport)
-        result = _OwnedProvider(self, provider, canonical_bytes(request), spec, bundle, material, measurement, transport)
+        result = _OwnedProvider(self, provider, canonical_bytes(request), spec, bundle, material, replay, measurement, transport)
         result.check(request)
         # Allocate external HTTP resources only after construction and every
         # pure check have succeeded; the returned wrapper owns their closure.

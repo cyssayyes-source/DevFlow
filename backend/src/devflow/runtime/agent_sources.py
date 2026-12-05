@@ -69,17 +69,21 @@ class AgentSourceService(GenericContextSourceService):
             "WHERE h.run_id=?", (run_id,)).fetchone()
         return None if row is None or row[0] is None else cast(PlanDocument, _decode(row[0], PlanDocument))
 
-    def _effective_plan(self, tx: SqliteUnitOfWork, run_id: str, now: datetime) -> PlanDocument | None:
+    def _effective_plan(self, tx: SqliteUnitOfWork, run_id: str, now: datetime, *,
+                        during_wait: bool = False) -> PlanDocument | None:
         plan = self._plan(tx, run_id)
         if plan is not None:
             try:
-                self.ledger_source_check(tx, plan.basis, now)
+                if during_wait:
+                    self._question_basis(tx, plan.basis, now)
+                else:
+                    self.ledger_source_check(tx, plan.basis, now)
             except AdmissionDenied:
                 return None
         return plan
 
     def _evidence(self, tx: SqliteUnitOfWork, run_id: str, plan: PlanDocument | None,
-                  *, excluding_assembly: str | None = None) -> list[dict[str, Any]]:
+                  *, excluding_assembly: str | None = None, during_wait: bool = False) -> list[dict[str, Any]]:
         if plan is None:
             return []
         rows = tx.execute("SELECT c.*,s.basis AS step_basis,s.accepted_attempt_id,s.status AS step_status,"
@@ -102,7 +106,10 @@ class AgentSourceService(GenericContextSourceService):
                     or sha256(row["candidate_document"].encode()).hexdigest() != row["candidate_hash"]):
                 raise AdmissionDenied("AGENT_EVIDENCE_ADOPTION_MISMATCH")
             try:
-                self.ledger_source_check(tx, basis, self.scheduler.clock())
+                if during_wait:
+                    self._question_basis(tx, basis, self.scheduler.clock())
+                else:
+                    self.ledger_source_check(tx, basis, self.scheduler.clock())
             except AdmissionDenied:
                 continue
             artifact = self._reference(tx, row["candidate_ref"], run_id, "restricted_raw")
@@ -270,18 +277,16 @@ class AgentSourceService(GenericContextSourceService):
 
     def _units(self, tx: SqliteUnitOfWork, run: sqlite3.Row, manifest: dict[str, Any],
                bundle: dict[str, Any], server_now: datetime) -> None:
-        selected = [unit for unit in manifest["units"] if unit["selected"]]
-        if len(selected) != len(bundle["messages"]):
-            raise AdmissionDenied("CONTEXT_SOURCE_UNIT_UNSUPPORTED")
-        for unit, wrapper in zip(selected, bundle["messages"], strict=True):
-            if len(unit["source_ids"]) != 1:
-                raise AdmissionDenied("CONTEXT_SOURCE_UNIT_UNSUPPORTED")
+        for unit, messages in self.replay.partition_units(tx, run, manifest, bundle, server_now):
             source_id = unit["source_ids"][0]
             row = tx.execute("SELECT document FROM agent_context_snapshots WHERE source_ref=? AND run_id=?",
                              (source_id, run["id"])).fetchone()
             if row is None:
-                super()._units(tx, run, {**manifest, "units": [unit]}, {**bundle, "messages": [wrapper]}, server_now)
+                super()._units(tx, run, {**manifest, "units": [unit]}, {**bundle, "messages": messages}, server_now)
                 continue
+            if len(unit["source_ids"]) != 1 or len(messages) != 1:
+                raise AdmissionDenied("CONTEXT_SOURCE_UNIT_UNSUPPORTED")
+            wrapper = messages[0]
             fact = self._fact(tx, run, source_id, "artifact")
             acquired = AcquiredSource(run["id"], "artifact", self._current(tx, run, source_id, server_now),
                                      row[0].encode(), fact.provenance)
@@ -350,6 +355,34 @@ class AgentSourceService(GenericContextSourceService):
         """Check original lineage, without treating its own later effects as revocation."""
         self._lineage(tx, basis, server_now, frozenset(), set())
 
+    def _question_basis(self, tx: SqliteUnitOfWork, basis: DecisionBasis, now: datetime) -> None:
+        run = self._run(tx, basis.run_id)
+        if ((run["execution_epoch"], run["received_input_seq"], run["applied_input_seq"], run["context_revision"]) != (
+                basis.execution_epoch, basis.applied_input_seq, basis.applied_input_seq, basis.context_revision)
+                or run["status"] not in ("running", "waiting_input")
+                or run["cancel_requested_at"] is not None or run["stop_reason"] is not None):
+            raise AdmissionDenied("AGENT_CONTEXT_SUPERSEDED")
+        if tx.execute("SELECT 1 FROM workspace_claims WHERE run_id=? AND workspace_id=?",
+                      (basis.run_id, run["workspace_id"])).fetchone() is None:
+            raise AdmissionDenied("CONTEXT_WORKSPACE_CLAIM_REQUIRED")
+        self.replay_source_check(tx, basis, now)
+
+    def question_source_check(self, tx: SqliteUnitOfWork, basis: DecisionBasis, server_now: datetime) -> None:
+        """Keep exact question scope current while allowing its own input wait."""
+        self._question_basis(tx, basis, server_now)
+        snapshot = self._bound(tx, basis)
+        plan = self._effective_plan(tx, basis.run_id, server_now, during_wait=True)
+        if snapshot["plan"] != (None if plan is None else loads(_encoded(plan))):
+            raise AdmissionDenied("AGENT_PLAN_SUPERSEDED")
+        evidence = self._evidence(tx, basis.run_id, plan,
+            excluding_assembly=basis.sources.assembly_id, during_wait=True)
+        if snapshot["evidence"] != evidence:
+            raise AdmissionDenied("AGENT_EVIDENCE_SUPERSEDED")
+
+    def replay_source_check(self, tx: SqliteUnitOfWork, basis: DecisionBasis, server_now: datetime) -> None:
+        """Retain original dependency validity when replaying historical input heads."""
+        self._lineage(tx, basis, server_now, frozenset(), set(), historical=True)
+
     def acceptance_check(self, tx: SqliteUnitOfWork, accepted: DecisionBasis,
                          current: DecisionBasis, server_now: datetime) -> None:
         """Permit other-step evidence growth while retaining this step's prerequisites."""
@@ -378,14 +411,17 @@ class AgentSourceService(GenericContextSourceService):
                 raise AdmissionDenied("AGENT_ACCEPTANCE_SUPERSEDED")
 
     def _lineage(self, tx: SqliteUnitOfWork, basis: DecisionBasis, now: datetime,
-                 visited: frozenset[str], verified: set[str]) -> None:
+                 visited: frozenset[str], verified: set[str], *, historical: bool = False) -> None:
         key = basis.sources.assembly_id
         if key in visited or len(visited) >= 128:
             raise AdmissionDenied("AGENT_CONTEXT_LINEAGE_INVALID")
         if key in verified:
             return
         snapshot = self._bound(tx, basis)
-        self._assembly_facts(tx, basis, now)
+        if historical:
+            super().replay_source_check(tx, basis, now)
+        else:
+            self._assembly_facts(tx, basis, now)
         parents = []
         if snapshot["plan"] is not None:
             plan = cast(PlanDocument, decode_agent_document(canonical_bytes(snapshot["plan"]), expected_type=PlanDocument))
@@ -394,7 +430,7 @@ class AgentSourceService(GenericContextSourceService):
             source = cast(DecisionSource, decode_agent_document(canonical_bytes(item["source"]), expected_type=DecisionSource))
             parents.append(source.basis)
         for parent in parents:
-            self._lineage(tx, parent, now, visited | {key}, verified)
+            self._lineage(tx, parent, now, visited | {key}, verified, historical=historical)
         verified.add(key)
 
     def current_basis(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> DecisionBasis:

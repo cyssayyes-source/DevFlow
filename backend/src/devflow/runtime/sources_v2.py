@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 from hashlib import sha256
 import hmac
 import sqlite3
@@ -30,8 +30,9 @@ from devflow.runtime.ports.tools import ToolRef
 from devflow.tools.registry import ToolRegistry
 from devflow.tools.validation import validate_harness
 
-from .sources import ContextPublication, ContextSourceService, EMPTY_EVIDENCE_DIGEST, RegisteredContext, _json, _time
+from .sources import ContextPublication, ContextSourceService, EMPTY_EVIDENCE_DIGEST, RegisteredContext, _Fact, _json, _time
 from .model_dispatch import FrozenModelDispatchSpec, measure_dispatch
+from .replay_sources import ReplaySourceService
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,6 +65,37 @@ class GenericContextSourceService(ContextSourceService):
                  writer: ArtifactWriter, *, catalog: SqliteToolMetadata) -> None:
         super().__init__(database, artifacts, writer)
         self.catalog = catalog
+        self.replay = ReplaySourceService(self)
+
+    def _fact(self, tx: SqliteUnitOfWork, run: sqlite3.Row, source_id: str, kind: str) -> _Fact:
+        fact = self.replay.fact(tx, run, source_id) if kind == "artifact" else None
+        return super()._fact(tx, run, source_id, kind) if fact is None else fact
+
+    def _current(self, tx: SqliteUnitOfWork, run: sqlite3.Row, source_id: str, now: datetime) -> SourceVersion:
+        self.replay.fact(tx, run, source_id, now)
+        return super()._current(tx, run, source_id, now)
+
+    def _units(self, tx: SqliteUnitOfWork, run: sqlite3.Row, manifest: dict[str, Any],
+               bundle: dict[str, Any], server_now: datetime) -> None:
+        for unit, messages in self.replay.partition_units(tx, run, manifest, bundle, server_now):
+            if self.replay.expected(tx, run, unit["source_ids"], server_now) is None:
+                super()._units(tx, run, {**manifest, "units": [unit]}, {**bundle, "messages": messages}, server_now)
+
+    def load_model_material(self, run_id: str, bundle: dict[str, Any], *, server_now: datetime | None = None
+                            ) -> tuple[Mapping[str, bytes], Mapping[str, bytes]]:
+        """Authorize exact selected history before reading pure projector inputs."""
+        now = server_now or datetime.now(timezone.utc)
+        current = self.load_tool_material(run_id, ArtifactRef(**bundle["tool_exposure_ref"]))
+        references = self.replay.bundle_sources(run_id, bundle, server_now=now)
+        history = self.replay.material(run_id, references, server_now=now)
+        merged = dict(current)
+        for identifier, content in history.tool_artifacts.items():
+            if identifier in merged and merged[identifier] != content:
+                raise AdmissionDenied("CONTEXT_REPLAY_ARTIFACT_MISMATCH")
+            merged[identifier] = content
+        if len(merged) > 4096 or sum(map(len, merged.values())) > 32 * 1024 * 1024:
+            raise AdmissionDenied("CONTEXT_TOOL_MATERIAL_TOO_LARGE")
+        return MappingProxyType(merged), history.artifacts
 
     @staticmethod
     def _identity(run: sqlite3.Row, identity: GraphIdentity) -> None:
@@ -271,8 +303,8 @@ class GenericContextSourceService(ContextSourceService):
             exposure = self._exposure(tx, run, reference)
         if canonical_bytes(exposure) != prepared.exposure.document_bytes:
             raise AdmissionDenied("CONTEXT_EXPOSURE_REFERENCE_MISMATCH")
-        material = self.load_tool_material(run_id, ArtifactRef(**reference))
-        measurement = measure_dispatch(dispatch, assembly["bundle"], material)
+        material, replay = self.load_model_material(run_id, assembly["bundle"])
+        measurement = measure_dispatch(dispatch, assembly["bundle"], material, replay_artifacts=replay)
         if measurement != prepared.measurement or dispatch.document()["capacity"] != manifest["capacity"]:
             raise AdmissionDenied("MODEL_DISPATCH_MEASUREMENT_MISMATCH")
         records = tuple(self.writer.publish_raw(run_id, raw) for raw in (
@@ -339,6 +371,14 @@ class GenericContextSourceService(ContextSourceService):
     def _assembly_facts(self, tx: SqliteUnitOfWork, basis: DecisionBasis,
                         server_now: datetime) -> tuple[RegisteredContext, dict[str, Any], FrozenModelDispatchSpec]:
         """Verify original assembly/source facts independently of execution scope."""
+        return self._verified_assembly(tx, basis, server_now, historical=False)
+
+    def replay_source_check(self, tx: SqliteUnitOfWork, basis: DecisionBasis, server_now: datetime) -> None:
+        """Verify original sources without granting authority under the old input head."""
+        self._verified_assembly(tx, basis, server_now, historical=True)
+
+    def _verified_assembly(self, tx: SqliteUnitOfWork, basis: DecisionBasis, server_now: datetime, *,
+                           historical: bool) -> tuple[RegisteredContext, dict[str, Any], FrozenModelDispatchSpec]:
         _time(server_now)
         row = tx.execute("SELECT * FROM generic_context_assemblies WHERE assembly_id=? AND run_id=?",
                          (basis.sources.assembly_id, basis.run_id)).fetchone()
@@ -353,7 +393,10 @@ class GenericContextSourceService(ContextSourceService):
             raise AdmissionDenied("CONTEXT_BASIS_SUPERSEDED")
         if sha256(row["manifest"].encode()).hexdigest() != registered.guard.manifest_sha256:
             raise AdmissionDenied("CONTEXT_REGISTRATION_CORRUPT")
-        run = self._context(tx, basis.run_id, context)
+        run = self._run(tx, basis.run_id) if historical else self._context(tx, basis.run_id, context)
+        if (context["run_id"], context["workspace_id"], context["execution_epoch"]) != (
+                run["id"], run["workspace_id"], run["execution_epoch"]):
+            raise AdmissionDenied("CONTEXT_IDENTITY_CONFLICT")
         self._guard(tx, run, context, registered.guard, server_now)
         self._exposure(tx, run, asdict(registered.exposure_ref))
         dispatch = FrozenModelDispatchSpec(row["dispatch_spec"].encode())
@@ -400,7 +443,7 @@ class GenericContextSourceService(ContextSourceService):
             self._request_binding(registered, manifest, request, role=step["role"],
                                   input_token_bound=step["input_bound"], counter_version=step["counter_version"], dispatch=dispatch)
 
-    def load_dispatch(self, request: dict[str, Any]) -> tuple[FrozenModelDispatchSpec, dict[str, Any], Mapping[str, bytes], InputMeasurement]:
+    def load_dispatch(self, request: dict[str, Any]) -> tuple[FrozenModelDispatchSpec, dict[str, Any], Mapping[str, bytes], Mapping[str, bytes], InputMeasurement]:
         """Load a registered original step, then read and remeasure outside UoW."""
         validate_model_document("ModelAttemptRequest", request)
         step = request["step"]
@@ -435,13 +478,13 @@ class GenericContextSourceService(ContextSourceService):
                 raise AdmissionDenied("MODEL_DISPATCH_SPEC_MISMATCH")
         content = self.artifacts.read_internal(registered.input_ref, run_id=basis.run_id)
         bundle = loads(content)
-        material = self.load_tool_material(basis.run_id, registered.exposure_ref)
-        measurement = measure_dispatch(dispatch, bundle, material)
+        material, replay = self.load_model_material(basis.run_id, bundle)
+        measurement = measure_dispatch(dispatch, bundle, material, replay_artifacts=replay)
         if asdict(measurement) != manifest["measurement"]:
             raise AdmissionDenied("MODEL_DISPATCH_MEASUREMENT_MISMATCH")
         with self.database.transaction() as tx:
             self._dispatch_facts(tx, self._run(tx, basis.run_id), dispatch)
-        return dispatch, bundle, material, measurement
+        return dispatch, bundle, material, replay, measurement
 
     def tool_check(self, tx: SqliteUnitOfWork, request: dict[str, Any], config: dict[str, Any]) -> None:
         try:

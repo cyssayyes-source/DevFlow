@@ -216,3 +216,11 @@ RunFinalizer消费B29b3d5c实际停止driver的completion核验。提交前两�
 三项实际RunGraph/双SQLite集成通过（172.193秒，无skip），包含提交失败全回滚、精确边界、来源撤销、暂停和输入竞争；B只读消费审阅未发现具体缺陷。其指出原输入反例可能被暂停遮蔽，已改为恢复active后在graph核验窗口单独收到guidance，定向通过（62.379秒）。五个相关生产模块strict通过，新增终结模块纳入根类型入口。
 
 本路径仅支持已验证的semantic完成；机器/人工验收、取消/失败终结、跨epoch恢复和公共执行装配继续实施，不据此宣称G3或完整A6完成。
+
+### 第二十三轮：原模型与完整工具组续接来源
+
+0022和ReplaySourceService把已采纳且已处置的响应、完整原provider-call映射和每个真实工具结果登记为不可拆分的上下文单元。unknown/未结算组拒绝；未执行和失去当前采纳资格的真实结果保留原处置事实，不获得新执行权限。原continuation及streaming raw材料仅从同Run已授权引用加载，有独立数量/总字节上限，并进入实际Provider计量、重建和派发检查。
+
+B公开API反例发现仅核直接来源会遗漏planner祖先撤销，现递归核实原plan/evidence lineage；真实guidance应用后仍可读取原历史，但旧basis不再具当前执行权限。来源服务同时增加供问题等待消费的独立当前范围检查，保持普通模型/工具派发门不变。
+
+22项既有generic来源、4项两家SDK streaming/非streaming实际续接、4项历史定向回归和B祖先撤销/输入正例均通过，无skip；四模块nonincremental strict通过。完整输出保留原字节和hash，过大组明确拒绝；嵌套stdout/stderr仍只作为引用元数据，不宣称已检查日志正文。未发付费请求，完整Agent根图工具循环另行验收。

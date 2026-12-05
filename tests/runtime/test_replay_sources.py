@@ -1,0 +1,287 @@
+"""Adopted SDK responses and real Windows reads form one authorized replay unit."""
+
+from copy import deepcopy
+from dataclasses import asdict
+from datetime import datetime, timezone
+from hashlib import sha256
+from pathlib import Path
+import os
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+
+from contracts.validation import loads
+from devflow.agent.graph_adapter import DurableGraphAdapter
+from devflow.context.meter import ByteEstimatePolicy
+from devflow.conversations.service import ConversationService
+from devflow.infrastructure.credentials.persistent import PersistentCredentialResolver, SqliteProviderConfigurations
+from devflow.infrastructure.models.runtime_bindings import BoundModelCredentials, RunModelArtifacts
+from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
+from devflow.infrastructure.workspace.windows import WindowsWorkspace
+from devflow.runtime.approval_display import ApprovalDisplayService, ApprovalRedactionPolicy
+from devflow.runtime.agent_sources import AgentSourceService
+from devflow.runtime.dispatch import GraphCoordinator
+from devflow.runtime.human import HumanWaitService
+from devflow.runtime.inputs import InputService
+from devflow.runtime.native_catalog import NativeReadCatalog
+from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.runtime.ports.context import CapacityPolicy
+from devflow.runtime.ports.credentials import ProviderBinding
+from devflow.runtime.ports.model import ModelBinding
+from devflow.runtime.runs import RunService
+from devflow.runtime.replay_sources import ReplaySourceService
+from devflow.runtime.sources_v2 import GenericContextSourceService
+from devflow.runtime.tool_cycle import ToolCallVerifier, ToolCycleService
+from devflow.runtime.tools import ReadOnlyToolGateway
+from devflow.tools.readonly import ReadOnlyTools
+from devflow.tools.validation import canonical_bytes
+from devflow.workspaces.service import WorkspaceRoot, WorkspaceService
+from tests.runtime.test_role_candidates import RoleCandidateChecks
+from tests.runtime import test_agent_sources as agent_source_support
+from tests.integration.test_input_application import application_graph
+
+
+def native_fixture(case, provider):
+    # Composition avoids inheriting the unrelated SDK/role test methods.
+    fixture_type = type("ReplaySDKFixture", (RoleCandidateChecks, unittest.IsolatedAsyncioTestCase), {})
+    f = fixture_type("test_native_mapping_is_exact_durable_and_never_executes_tools")
+    f.addCleanup, f.addAsyncCleanup, f.enterAsyncContext = case.addCleanup, case.addAsyncCleanup, case.enterAsyncContext
+    f.setup_runtime()
+    f.now = datetime.now(timezone.utc)
+    f.http_calls, f.secret_reads, f.http_transports = [], [], []
+    f.provider_id, f.streaming, f.read_file = provider, False, Mock()
+    repository = tempfile.TemporaryDirectory()
+    case.addCleanup(repository.cleanup)
+    f.repo = Path(repository.name)
+    (f.repo / "hello.txt").write_text("first\nneedle second\n", encoding="utf-8")
+    f.arguments = {"path": "hello.txt", "start_line": 1, "max_lines": 20}
+    observe = lambda path: WorkspaceRoot(str(Path(path).absolute()), WindowsWorkspace(path).root_identity)
+    workspace = WorkspaceService(f.db, observe_root=observe).create(name="actual", root=str(f.repo))
+    session = ConversationService(f.db).create_session(workspace_id=workspace["id"], title="actual")
+    f.native = NativeReadCatalog(f.db, f.store)
+    installed = f.native.install(created_at=f.now.isoformat())
+    f.catalog, f.tool, f.bindings = installed.snapshot, installed.tools["read_file"], installed.bindings
+    with f.db.transaction() as tx:
+        for tool in installed.tools.values():
+            f.native.metadata.set_availability(tx, tool, expected_revision=1, status="enabled",
+                evidence_ref=f.catalog["manifest_ref"], occurred_at=f.now.isoformat())
+        tx.commit()
+    f.profile = {"provider_id": provider, "model_id": "offline", "config_version": 1,
+        "adapter_version": "native-source-sdk-v1", "capability_version": "native-read-v1",
+        "api_profile": "openai.responses.v1" if provider == "openai" else "deepseek.chat-completions.v1"}
+    f.binding = ProviderBinding("replay-provider", 1, provider, f.profile["api_profile"],
+                               "https://provider.test/v1", "offline-secret-ref")
+    f.configurations = SqliteProviderConfigurations(f.db)
+    f.configurations.register(f.binding, expected_version=None)
+    f.service = RunService(f.db, f.native.metadata, observe_root=observe)
+    creation = {"text": "Inspect workspace", "execution_mode": "controlled_local",
+        "model": {key: f.profile[key] for key in ("provider_id", "model_id", "api_profile")},
+        "budget": {"max_model_attempts": 10, "max_attempts_per_step": 2, "max_total_tokens": 100000,
+            "max_output_tokens_per_attempt": 1000, "max_active_seconds": 120,
+            "deadline_seconds": 600, "max_graph_steps": 100}}
+    prepared = f.service.prepare(session["id"], creation, binding=f.binding, catalog=f.catalog,
+        graph_version="replay-test-v1", state_schema_version=1, capabilities=frozenset({"workspace_read"}))
+    f.run = f.service.create(session["id"], creation, idempotency_key="replay", prepared=prepared)
+    f.identity = f.scheduler.schedule(f.run["id"])
+    f.context = {"run_id": f.run["id"], "workspace_id": f.run["workspace_id"],
+        "execution_epoch": f.identity.execution_epoch, "based_input_seq": 0, "context_revision": 0}
+    f.sources = GenericContextSourceService(f.db, f.store, f.store, catalog=f.native.metadata)
+    f.model = ModelBinding(f.binding.endpoint, f.binding.credential_ref, f.profile, thinking=provider == "deepseek")
+    f.capacity = CapacityPolicy(30000, 29000, 1000, 0)
+    f.estimate_policy = ByteEstimatePolicy(sha256(canonical_bytes(f.profile)).hexdigest(), "replay-test-v1", 1, 1024, 32, 64)
+    f.resolver = PersistentCredentialResolver(f.configurations, secret_reader=lambda _: "offline-secret")
+    f.credentials = BoundModelCredentials(f.binding, f.model, f.resolver)
+    f.artifacts = RunModelArtifacts(f.run["id"], reader=f.store, writer=f.store, register=f.register_artifact)
+    return f
+
+
+class ReplayChecks:
+    provider_id = "openai"
+
+    def setUp(self):
+        self.f = native_fixture(self, self.provider_id)
+
+    async def asyncSetUp(self):
+        await self.f.asyncSetUp()
+
+    async def completed(self, *, execute=True):
+        f = self.f
+        self.outcome = await f.adopt()
+        roles = f.role_service()
+        self.decision = await roles.load_role_decision(f.identity, self.outcome)
+        verifier = ToolCallVerifier(roles, f.sources.source_check)
+        gateway = ReadOnlyToolGateway(f.scheduler, f.service, f.native.metadata, f.store,
+            bindings=f.bindings, call_check=verifier)
+        self.gateway = gateway
+        self.addAsyncCleanup(gateway.drain)
+        self.cycle = ToolCycleService(f.scheduler, roles, gateway, HumanWaitService(f.scheduler, f.store), f.store,
+            verifier=verifier, display=ApprovalDisplayService(f.db, f.store, f.store,
+                policy=ApprovalRedactionPolicy("replay-test-v1", 1)))
+        self.group = await self.cycle.load_tool_group(f.identity, self.decision.group_ref)
+        if execute:
+            call = await self.cycle.inspect_tool_call(f.identity, self.group, self.group.call_ids[0])
+            observed = await self.cycle.execute_tool_once(f.identity, self.group, call)
+            self.assertEqual(observed.kind, "known")
+            await self.cycle.verify_tool_group(f.identity, self.group)
+        return f
+
+    async def test_full_group_has_exact_original_sources_and_restarts(self):
+        f = await self.completed()
+        replay = f.sources.replay.acquire(f.identity, f.prepared_step.model_step_id, server_now=f.now)
+        self.assertEqual(len(replay.sources), 2)
+        unit = replay.unit(unit_id="original-read", ordinal=1)
+        self.assertEqual([message["message"]["role"] for message in unit.messages], ["assistant", "tool"])
+        self.assertIn("needle second", unit.messages[1]["message"]["content"])
+        self.assertEqual(unit.messages[1]["message"]["tool_call_id"], f.provider_call_id)
+        self.assertEqual(unit.messages[1]["message"]["tool_outcome"], "succeeded")
+        with f.db.transaction() as tx:
+            run = f.sources._run(tx, f.run["id"])
+            with self.assertRaisesRegex(AdmissionDenied, "CONTEXT_REPLAY_GROUP_SPLIT"):
+                f.sources.replay.expected(tx, run, [replay.response_ref], f.now)
+            self.assertEqual(tuple(unit.messages), f.sources.replay.expected(tx, run, list(unit.source_ids), f.now))
+            manifest = {"units": [{"selected": True, "source_ids": list(unit.source_ids),
+                                  "unit_sha256": sha256(canonical_bytes(list(unit.messages))).hexdigest()}]}
+            forged = deepcopy(list(unit.messages))
+            forged[1]["message"]["content"] = "invented success"
+            for messages in (forged, list(unit.messages)[:1], list(unit.messages)[1:]):
+                with self.assertRaisesRegex(AdmissionDenied, "CONTEXT_REPLAY_GROUP_MISMATCH"):
+                    list(f.sources.replay.partition_units(tx, run, manifest, {"messages": messages}, f.now))
+            self.assertEqual(list(f.sources.replay.partition_units(tx, run,
+                {"units": [{**manifest["units"][0], "selected": False}]}, {"messages": []}, f.now)), [])
+            tx.commit()
+        reopened = GenericContextSourceService(f.db, f.store, f.store, catalog=f.native.metadata)
+        self.assertEqual(reopened.replay.acquire(f.identity, f.prepared_step.model_step_id, server_now=f.now), replay)
+        self.assertEqual(len(f.http_calls), 1)
+
+    async def test_unexecuted_input_superseded_group_retains_reason(self):
+        f = await self.completed(execute=False)
+        InputService(f.scheduler, f.store).guidance(f.run["id"],
+            {"kind": "guidance", "text": "Do not read that file"}, idempotency_key="withdraw-read")
+        await self.cycle.close_tool_group(f.identity, self.group)
+        await self.cycle.verify_tool_group(f.identity, self.group)
+        replay = f.sources.replay.acquire(f.identity, f.prepared_step.model_step_id, server_now=f.now)
+        message = replay.unit(unit_id="not-executed", ordinal=1).messages[1]["message"]
+        self.assertEqual(message["tool_outcome"], "not_executed")
+        self.assertEqual(loads(message["content"])["facts"]["reason"], "superseded")
+        with f.db.snapshot() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM tool_calls").fetchone()[0], 0)
+
+    async def test_late_physical_result_preserves_nonadoption(self):
+        f = await self.completed(execute=False)
+        original = ReadOnlyTools.read_file
+        def read(native, arguments):
+            result = original(native, arguments)
+            InputService(f.scheduler, f.store).guidance(f.run["id"],
+                {"kind": "guidance", "text": "Reconsider the result"}, idempotency_key="during-read")
+            return result
+        call = await self.cycle.inspect_tool_call(f.identity, self.group, self.group.call_ids[0])
+        with patch.object(ReadOnlyTools, "read_file", read):
+            self.assertEqual((await self.cycle.execute_tool_once(f.identity, self.group, call)).kind, "stale")
+        await self.cycle.verify_tool_group(f.identity, self.group)
+        replay = f.sources.replay.acquire(f.identity, f.prepared_step.model_step_id, server_now=f.now)
+        message = replay.unit(unit_id="late", ordinal=1).messages[1]["message"]
+        self.assertEqual(message["tool_outcome"], "succeeded")
+        self.assertFalse(loads(message["content"])["facts"]["adopted"])
+
+    async def test_original_group_projection_preserves_actual_read_facts(self):
+        f = await self.completed()
+        service = ReplaySourceService(f.sources)
+        with f.db.transaction() as tx:
+            binding = service._binding(tx, f.sources._run(tx, f.run["id"]), f.prepared_step.model_step_id, f.now)
+        document = service._document(f.run["id"], binding)
+        self.assertEqual(document["messages"][0], document["output"]["message"])
+        tool = document["messages"][1]["message"]
+        self.assertEqual((tool["role"], tool["tool_outcome"], tool["tool_call_id"]),
+                         ("tool", "succeeded", f.provider_call_id))
+        self.assertEqual(loads(tool["content"])["facts"]["data"]["data"]["lines"], ["first", "needle second"])
+        self.assertEqual(len(f.http_calls), 1)
+
+    async def test_unknown_or_incomplete_groups_never_become_replay(self):
+        f = await self.completed(execute=False)
+        with self.assertRaisesRegex(AdmissionDenied, "CONTEXT_REPLAY_GROUP_INCOMPLETE"):
+            f.sources.replay.acquire(f.identity, f.prepared_step.model_step_id, server_now=f.now)
+        call = await self.cycle.inspect_tool_call(f.identity, self.group, self.group.call_ids[0])
+        with patch.object(ReadOnlyTools, "read_file", side_effect=RuntimeError("lost result")):
+            observed = await self.cycle.execute_tool_once(f.identity, self.group, call)
+        self.assertEqual(observed.kind, "unknown")
+        with self.assertRaisesRegex(AdmissionDenied, "CONTEXT_REPLAY_GROUP_INCOMPLETE"):
+            f.sources.replay.acquire(f.identity, f.prepared_step.model_step_id, server_now=f.now)
+        with f.db.snapshot() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM model_replay_sources").fetchone()[0], 0)
+
+    async def test_original_source_revocation_rejects_acquired_replay_without_poisoning(self):
+        f = await self.completed()
+        replay = f.sources.replay.acquire(f.identity, f.prepared_step.model_step_id, server_now=f.now)
+        source = f.basis.sources.sources[0]
+        with f.db.transaction() as tx:
+            f.sources.invalidate(tx, run_id=f.run["id"], source_id=source.source_id,
+                expected_validity_version=source.validity_version, status="stale", reason="revoked", actor="test", server_now=f.now)
+            tx.commit()
+        with f.db.transaction() as tx:
+            with self.assertRaisesRegex(AdmissionDenied, "CONTEXT_SOURCE_INVALIDATED"):
+                f.sources._current(tx, f.sources._run(tx, f.run["id"]), replay.response_ref, f.now)
+            tx.commit()
+        with self.assertRaisesRegex(AdmissionDenied, "CONTEXT_SOURCE_INVALIDATED"):
+            f.sources.replay.material(f.run["id"], (replay.response_ref,), server_now=f.now)
+        self.assertEqual(len(f.http_calls), 1)
+
+
+@unittest.skipUnless(os.name == "nt", "Actual Windows read required")
+class OpenAIReplayTests(ReplayChecks, unittest.IsolatedAsyncioTestCase):
+    provider_id = "openai"
+
+
+@unittest.skipUnless(os.name == "nt", "Actual Windows read required")
+class DeepSeekReplayTests(ReplayChecks, unittest.IsolatedAsyncioTestCase):
+    provider_id = "deepseek"
+
+
+class AgentHistoricalReplayTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        f = self.f = agent_source_support.AgentSourceTests("test_four_actual_roles_keep_original_plan_and_current_evidence")
+        f.addCleanup, f.addAsyncCleanup, f.enterAsyncContext = self.addCleanup, self.addAsyncCleanup, self.enterAsyncContext
+        f.setUp()
+
+    async def asyncSetUp(self):
+        await self.f.asyncSetUp()
+
+    async def test_applied_input_keeps_history_but_original_ancestor_remains_revocable(self):
+        f = self.f
+        _, plan = await f.plan()
+        actor = await f.adopt_role("actor", {"kind": "step_candidate", "rationale": "Prior explanation",
+            "evidence_ids": []}, "explain")
+        original = f.sources.replay.acquire(f.identity, actor.source.model_step_id, server_now=f.now)
+        inputs, human = InputService(f.scheduler, f.store), HumanWaitService(f.scheduler, f.store)
+        inputs.guidance(f.run["id"], {"kind": "guidance", "text": "Reconsider the earlier answer"},
+                        idempotency_key="replay-history-guidance")
+        async with open_checkpoint_store(f.root / "history-input.sqlite3") as saver:
+            coordinator = GraphCoordinator(f.scheduler, lambda identity: DurableGraphAdapter(
+                application_graph(saver, human, inputs), saver, identity), human=human, inputs=inputs)
+            origin = await coordinator.start(f.identity, "history-input-start", {"identity": asdict(f.identity),
+                "input_cursor": {"applied_input_seq": 0, "context_revision": 0}})
+            batch = inputs.prepare_application(f.identity, origin)
+            await coordinator.apply_inputs(origin, "history-input-apply", batch)
+        reopened = AgentSourceService(f.scheduler, f.store, catalog=f.native.metadata)
+        with f.db.transaction() as tx:
+            run = reopened._run(tx, f.run["id"])
+            self.assertEqual((run["applied_input_seq"], run["context_revision"]), (1, 1))
+            with self.assertRaises(AdmissionDenied):
+                reopened.ledger_source_check(tx, actor.source.basis, f.now)
+            reopened.replay_source_check(tx, actor.source.basis, f.now)
+            tx.commit()
+        self.assertEqual(reopened.replay.acquire(f.identity, actor.source.model_step_id, server_now=f.now), original)
+        self.assertTrue(reopened.replay.material(f.run["id"], (original.response_ref,), server_now=f.now).artifacts)
+        with f.db.transaction() as tx:
+            ancestor_id = tx.execute("SELECT source_ref FROM agent_context_bindings WHERE assembly_id=?",
+                (plan.basis.sources.assembly_id,)).fetchone()[0]
+            ancestor = next(source for source in plan.basis.sources.sources if source.source_id == ancestor_id)
+            self.assertNotIn(ancestor_id, {source.source_id for source in actor.source.basis.sources.sources})
+            reopened.invalidate(tx, run_id=f.run["id"], source_id=ancestor_id,
+                expected_validity_version=ancestor.validity_version, status="stale", reason="Original plan source revoked",
+                actor="runtime", server_now=f.now)
+            tx.commit()
+        with self.assertRaisesRegex(AdmissionDenied, "CONTEXT_SOURCE_INVALIDATED"):
+            reopened.replay.acquire(f.identity, actor.source.model_step_id, server_now=f.now)
+        with self.assertRaisesRegex(AdmissionDenied, "CONTEXT_SOURCE_INVALIDATED"):
+            reopened.replay.material(f.run["id"], (original.response_ref,), server_now=f.now)
+        self.assertEqual(len(f.http_calls), 2)
