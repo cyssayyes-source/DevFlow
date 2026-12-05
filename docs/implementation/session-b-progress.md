@@ -470,3 +470,43 @@ Both OpenAI and DeepSeek offline cases passed. Independent review and execution
 also passed. Only HTTP responses and the runtime/root composition are fixtures;
 the test makes no paid requests and does not claim production Run orchestration
 or A6 epoch takeover/recovery admission. No application code or A/C path changed.
+
+## Round 14: Live Generic Native Tool Protocol
+
+`tests/models/live_generic_probe.py` is an explicit opt-in model.v2 probe using
+the installed NativeReadCatalog read_file definition, FixedToolProjection,
+GenericRequestMeter, streaming SDK, immutable disk artifacts and the actual
+Windows ReadOnlyTools implementation. Each adapter is reconstructed before the
+next request and reloads both its original continuation and captured stream.
+The HTTP gate checks full canonical JSON equality and exact measured byte size.
+The file guard permits only read access to the synthetic probe.txt. Run/attempt
+allocation, artifact registration and model tool dispatch remain explicit probe
+orchestration, not ModelGateway/ToolGateway authorization or production AgentRuntime.
+
+Live runs used official DeepSeek `deepseek-flash`, profile
+`deepseek.chat-completions.v1`, on 2026-12-06 at 03:43-03:47 Asia/Shanghai.
+Only synthetic probe content and the native schema were sent. SDK retries were
+disabled. The original argument assertions remained strict throughout.
+
+| Run | Physical Requests | Input Tokens | Output Tokens | Result |
+| --- | ---: | ---: | ---: | --- |
+| Initial local wire guard | 0 | unknown | unknown | Field-order-sensitive guard rejected before HTTP; corrected to canonical content plus exact byte size |
+| Thinking disabled | 2 | 999 | 95 | Exact native read, reopened continuation, correct final marker |
+| Thinking enabled, original prompt | 1 | 430 | 380 | Model invented an optional all-zero expected hash; rejected with no tool read |
+| Thinking enabled, explicit omit-unknown-hash prompt | 2 | 1174 | 183 | Exact native read, reopened continuation, correct final marker |
+
+Total: 5 physical generation requests, 3261 native input/output tokens including
+the failed tool proposal. Cached input is included in input totals. Monetary cost
+is unknown. The failed report is preserved; it is not counted as a successful run.
+Evidence remains outside Git in app-local temporary directories:
+`devflow-b-generic-probe-ynvjczwa`, `devflow-b-generic-probe-oa9yz8p3`,
+`devflow-b-generic-probe-m8gt3hjt`, and `devflow-b-generic-probe-2b1jvmt1`.
+
+Offline preflight passes both profiles and both DeepSeek thinking modes with
+actual SDK SSE handling and Windows reads. An unexposed tool never executes or
+continues. Independent review found that a preparation failure left the probe's
+custom HTTP transport open; the probe now explicitly closes it idempotently,
+including constructor/measurement failures, with a no-dispatch regression.
+APIKEY.txt remains locally ignored; no credential was printed or
+committed. OpenAI live testing stays deferred. This is protocol evidence only;
+G2/G3, production generic source/dispatch integration, B6 and B7 remain incomplete.
