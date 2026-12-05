@@ -207,7 +207,12 @@ class ModelCallRuntime(Protocol):
         ...
 
     async def load_role_decision(self, identity: GraphIdentity, outcome: ModelOutcome) -> RoleDecision:
-        """Resolve the already adopted immutable response into its typed decision."""
+        """Resolve the already adopted immutable response into its typed decision.
+
+        Reading an existing registered decision does not reapply its effect.
+        A changed plan head must not prevent reading that original decision;
+        current_decision_basis separately checks whether it can act now.
+        """
         ...
 
     async def current_decision_basis(self, identity: GraphIdentity, step: PreparedModelStep) -> DecisionBasis:

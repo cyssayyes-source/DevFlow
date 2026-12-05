@@ -114,8 +114,8 @@ contracts/transactional ports are verified.
 
 | Package | Current state / next acceptance |
 | --- | --- |
-| B0/B1 | Durable driver and published graph-v1 verified; actual stopped-wait recovery proof and dual-store integration passed; new-domain release, production recovery/lifecycle integration remain |
-| B2 | Both actual SDKs consume ModelGateway offline; DeepSeek frozen/generic native protocol probes passed with failures retained; production task loop and new-domain release remain |
+| B0/B1 | Durable driver and published graph-v1 verified; actual stopped-wait recovery proof and dual-store integration passed; graph-recovery-v1 frozen in 2.2.0; production recovery/lifecycle integration remains |
+| B2 | Both actual SDKs consume ModelGateway offline; DeepSeek frozen/generic native protocol probes passed with failures retained; model-v2 frozen in 2.2.0; production task loop remains |
 | B3 | Deterministic builder/meter and authoritative sources integrated; generic persisted dispatch tested; adopted model/tool continuation sources, plan/evidence sources and capacity calibration remain |
 | B4a | Real approval/question ledgers, nested interrupt consumption and approved patch composition passed; production Run orchestration and A6 takeover remain |
 | B4b/B5 | Bounded graph/loop limits, adopted-model process loss and known/unknown patch result reuse verified; production AgentRuntime publication/mapping and full fault matrix remain |
@@ -620,3 +620,47 @@ Verification: the full `tests.agent.test_run_graph` suite passed 19 tests in
 and restart boundary. A's in-progress AgentLedger still needs to separate
 original-plan structural validation from current-role evidence validation in
 `_active`/`_accepted`/`_complete`; this round changes no A-owned ledger file.
+
+## Round 19: AgentLedger Consumption And Planner Commit Recovery
+
+`tests/agent/test_agent_ledger_composition.py` consumes actual ModelGateway
+adoption, role parsing, immutable artifacts and AgentLedger transactions from
+the RunGraph decision node. Planner, actor, evaluator and reporter use different
+assemblies; evaluator evidence also differs from the original plan's evidence.
+The original PlanDocument remains unchanged, while accepted-step selection and
+completion use the freshly checked acceptance facts.
+
+Reconstructing the ledger preserves the original acceptance and completion
+receipts. Replaying those decisions creates no extra acceptance or completion
+candidate, and the Run remains running with its workspace claim. A fault after
+the actor count commits but before the replan count causes reentry to append
+only the missing count and original replan; two adopted model attempts remain.
+
+The first two consumer tests passed in 5.952 seconds with no skips. Independent
+review confirmed the original-plan/current-evidence separation. A's subsequent
+review identified a second window: plan acceptance committed before the graph
+saved its result. The proposal loader needs an exact accepted-plan replay path;
+RunGraph must derive the plan-revision counter from the original decision basis,
+not from the plan head observed on retry. Both sides now use those boundaries.
+
+Two additional cases stop the actual graph at planner dispatch, start a child
+using the original business and checkpoint stores, commit the plan, and kill the
+child before the node returns. Reopening the original checkpoint preserves one
+plan and one model attempt with zero first-plan revision events. Both original
+decision-basis replay and refreshed-head input synchronization pass. Initial
+exception injection correctly left a failed graph task and was refused by the
+adapter; no failure/recovery guard was relaxed. A fifth case verifies that an
+actual second plan still records exactly one replan event across ledger restart.
+
+The first two cases invoke production nodes directly; the planner cases use the
+real graph driver and subprocess termination. The offline Provider, source and
+candidate callbacks remain explicit fixtures, and same-epoch fixture ownership
+does not prove A6 recovery admission. Production model.v2 role registration and
+complete Run orchestration remain separate work. Runtime dependency: `24dec59`.
+Final verification: all 24 RunGraph and ledger-composition tests passed in
+163.800 seconds without skips. Nonincremental strict mypy with normal imports
+passed for the changed RunGraph module.
+
+A's `313f97a` froze the four B additions in release 2.2.0 after all 32 B domain
+consumer tests passed: model-v2, context-v2, agent-v2 and graph-recovery-v1.
+No frozen schema changed in rounds 18 or 19.

@@ -194,7 +194,7 @@ def compile_run_graph(runtime: AgentRuntime, saver: TrackedSqliteSaver, *, max_t
             snapshot = await runtime.plan_snapshot(identity(state))
             plan = await runtime.load_plan_proposal(identity(state), decision)
             validate_plan(plan, snapshot.requirements, current)
-            if snapshot.plan is not None:
+            if decision.source.basis.plan is not None:
                 events.append(LoopEvent(
                     source.model_step_id + ":plan-revision", "replan", "run", digest,
                     current.sources.source_validity_digest, current.evidence_digest,
