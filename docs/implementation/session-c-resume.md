@@ -2,14 +2,15 @@
 
 Updated: 2026-12-06 (Asia/Shanghai).
 
-Latest verified round: 32, runtime execution-backend substitution over A's stable
-process commit 8988396. All 23 adapter-runner tests pass in 46.479s without skips,
-including eight identical runtime assertions for controlled-test and actual
-Windows factories. Six production modules pass strict mypy. Round 31 is committed
-as de0ea24; its build, 79 focused tests and real Edge checks pass. See
-docs/implementation/session-c-execution-runtime.md for scope and remaining G3 gates.
-Actual run.control remains unpublished/unbound. Continue remaining C scope and
-keep prior package/runtime evidence distinct from consumer/runtime-port checks.
+Latest verified round: 33, actual A finalization consumed through ObservationApi/
+K6 and C codec/transport/store/React. Build, 40 focused tests and Edge desktop/
+mobile/dark/i18n pass. Candidate and terminal rollback stay running; only the
+committed result is successful, with validation still not_run. See
+desktop/docs/session-c-run-finalization.md. Round 32 is committed as 1030ed7:
+23 execution adapter-runner tests and six strict production modules pass.
+Actual run.control remains unpublished/unbound. Keep installed package/runtime
+evidence distinct from these component tests; do not package A's in-progress
+0023/0024/0025 files. Continue all remaining C duties as stable interfaces arrive.
 
 Current C chat: `01a246c6-161b-75d0-95b2-9d6607bfff4e`.
 User authorized completing all C responsibilities, committing every verified
@@ -214,3 +215,17 @@ discovery/creation/control when A advertises those actual capabilities.
   Windows process Gateway tests pass in 73.064s. Actual production Agent/control,
   repeated G3/T24, detailed Diff and install/upgrade remain open. No command
   sessions or preview servers remain running.
+- Round 32 committed as `1030ed7` and handed to A/B.
+- Round 33 uses A-approved stable FinalizationTests.ready/finish (6df41b6),
+  actual graph/checkpoint/business/artifact stores and offline SDK HTTP. A Node
+  relay carries actual ObservationApi snapshots/SSE into C's HTTP transport and
+  RunStore; the React facts view reads actual K6 redacted pages. This is not a
+  public production Agent or installed finalizer test. Build, 40 Node tests and
+  the final complete Edge run pass. Three screenshots were inspected; no
+  overflow/overlap. Initial null-field, Vite startup and StrictMode assumptions
+  are preserved in the evidence. Test/server processes exited normally.
+- A confirmed validation_records has no trusted producer yet; it will provide
+  exact internal input-manifest/report/parser/command/environment/stop-evidence
+  signatures in its next validation round. Do not invent public schema or map
+  exit=0 to passed. A's tool-progress normalization is `da25580`; no new
+  discovery/creation/control/Diff/upgrade capability was published.

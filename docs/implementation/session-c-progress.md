@@ -1,6 +1,6 @@
 # Session C implementation progress
 
-Date: 2026-12-05 (Asia/Shanghai). Scope and ownership remain defined by
+Updated: 2026-12-06 (Asia/Shanghai). Scope and ownership remain defined by
 `three-session-plan.md`. Component verification does not establish G1-G5 release.
 
 ## Round 1: native tool facts
@@ -96,16 +96,21 @@ on startup authentication, resource ownership and snapshot/subscription control.
 
 ## Remaining delivery gates
 
-- C0/C1/C2: add lifecycle/crash and full T24 runtime integration evidence; current
-  real Windows component tests do not establish integrated recovery.
-- C3: A3a/A3b Gateway, artifact/wire mapping and per-file journal integration;
-  reviewed release of candidate tool/execution ports; trusted shell profile.
-- C4: restricted IPC and actual workbench wiring; authenticated content reads
-  require K6 and trusted startup binding K7. Codec/store components are verified.
-- C5/C6a: connect actual workbench commands/projections and managed close after
-  A control/ready/shutdown protocols are available. Local drafts are not Runs.
-- C6b/C7: Windows packaging, installation and upgrade/recovery evidence, real
-  Electron and browser checks, and joint G3/T14/T20/T24 acceptance.
+- C0-C3: real Windows adapters and actual ProcessJournal/Gateway/HumanWait
+  substitution are verified. Fixed-build G3/T24 repetitions, integrated recovery,
+  remaining six-tool production assembly, trusted shell and validation evidence
+  collection remain open. A has not yet fixed the validation producer interface.
+- C4: installed read-only observation, bounded content/paging and restricted IPC
+  are verified. Actual workbench discovery/creation, trusted provider management
+  and public control binding await published backend capabilities.
+- C5: question/approval/control/recovery components are verified on formal
+  contracts; actual command workflows, detailed Diff/log/validation body bindings
+  and server evidence validation still require their production interfaces.
+- C6a: installed idle/queued managed shutdown and original-child crash handling
+  are verified. Active/paused/waiting Run drainage remains a joint runtime gate.
+- C6b/C7: unpacked Windows distribution and relocated launch checks are verified.
+  Clean installation, A7 upgrade/failure recovery, integrated Electron workflows
+  and fixed-build G3/T14/T20/T24 acceptance remain open.
 - C8/C9: new versioned native definitions and independent enhancement gates;
   background resources require A ledger/B graph, indexing requires B7, Linux
   isolation requires its environment, signing requires release identity.
@@ -568,3 +573,23 @@ See docs/implementation/session-c-execution-runtime.md for exact commands,
 original failed test assumptions and evidence limits. The graph is a fixed test
 root, not the public production Agent; fixed-build G3 repetitions and the other
 joint gates remain open. No production capability or distribution changed.
+
+## Round 33: actual formal-result read-only consumption
+
+The consumer now verifies A's stable real graph/finalizer/dual-store result over
+ObservationApi and K6, with offline SDK responses. A completion candidate and a
+failed terminal transaction remain running without a result. Only the committed
+authoritative snapshot supplies the unique formal result; validation remains
+not_run. Repeated finalization and fresh queries preserve message/event/attempt/
+artifact counts and identity. Raw, foreign-Run and wrong-hash body reads fail.
+
+Build, 40 focused Node tests and actual Edge checks pass. C's transport/store
+consume actual persisted SSE frames through a controlled authenticated HTTP
+relay, then refresh the authoritative snapshot. React verifies result/message
+tabs, redacted content, remount/reopen and desktop/mobile/dark/i18n layouts; all
+three screenshots were inspected. The evidence records initial absent-vs-null,
+Vite cold-start and StrictMode test-assumption failures and their corrections.
+See desktop/docs/session-c-run-finalization.md. This is component consumption,
+not installed Agent/control or fixed-build G3 evidence; no package was rebuilt
+with A's in-progress 0023/0024/0025 work. A has confirmed the validation producer
+interface is still pending, so C does not add a public schema or infer passed.
