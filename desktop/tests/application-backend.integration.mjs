@@ -17,9 +17,11 @@ try {
   const first = backend.start();
   assert.equal(backend.start(), first);
   assert.equal(backend.state.phase, 'starting');
+  assert.equal(backend.observationTransport(), undefined);
   await first;
   assert.equal(backend.state.phase, 'ready', backend.state.code);
-  assert.deepEqual(backend.state.capabilities, ['desktop.lifecycle', 'projection.read', 'desktop.owner_watch']);
+  assert.deepEqual(backend.state.capabilities, ['desktop.lifecycle', 'projection.read', 'run.observe', 'desktop.owner_watch']);
+  assert.ok(backend.observationTransport());
   assert.ok(Object.isFrozen(backend.state));
   assert.ok(!JSON.stringify(backend.state).includes(directory));
   assert.equal((await backend.status()).health, 'healthy');
@@ -34,6 +36,7 @@ try {
   assert.equal(backend.cancelAndExit(), stopping);
   assert.equal(await stopping, false, 'storage contention cannot become safe exit');
   assert.equal(backend.state.code, 'SHUTDOWN_WAIT_TIMEOUT');
+  assert.equal(backend.observationTransport(), undefined);
   assert.ok(backend.state.shutdown.pendingDrain.length > 0);
   locker.stdin.end();
   assert.equal((await lockExit)[0], 0);

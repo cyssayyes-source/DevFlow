@@ -31,6 +31,15 @@ let managedExit: ManagedExit | undefined;
 let exitAllowed = false;
 let exitRequest: Promise<void> | undefined;
 let statusRequests = 0;
+let observationBound = false;
+
+function bindAvailableObservations(): void {
+  if (observationBound) return;
+  const transport = applicationBackend?.observationTransport();
+  if (!transport) return;
+  runObservations.bind(transport);
+  observationBound = true;
+}
 
 async function exitDialog(retry: boolean, state: BackendLifecycleState): Promise<boolean> {
   const owner = mainWindow;
@@ -198,6 +207,7 @@ ipcMain.handle('backend:status', async (event, ...args: unknown[]) => {
   try {
     const status: BackendLifecycleState = applicationBackend ? await applicationBackend.status()
       : { phase: 'unavailable', health: null, capabilities: [], code: 'BACKEND_NOT_STARTED', backendExit: null, shutdown: null };
+    bindAvailableObservations();
     if (!validObservationSender(event)) throw new Error('BACKEND_STATUS_UNAVAILABLE');
     return status;
   } finally { statusRequests -= 1; }
@@ -235,7 +245,7 @@ if (!app.requestSingleInstanceLock()) {
       retry: (state) => exitDialog(true, state), progress: (waiting) => {
         if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setProgressBar(waiting ? 2 : -1);
       } });
-    void applicationBackend.start();
+    void applicationBackend.start().then(bindAvailableObservations);
     app.on('activate', () => { if (!mainWindow) void createMainWindow(); });
   }).catch((error: unknown) => {
     console.error('DevFlow desktop startup failed:', error);

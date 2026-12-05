@@ -401,3 +401,18 @@ See desktop/docs/session-c-windows-package.md for artifact hashes, commands and
 limits. The output is unsigned and unpacked; installer/upgrade/clean-machine and
 active Run termination gates remain open. A published run.observe in b8337a7
 after this runtime was staged; consuming that capability is the next C round.
+
+## Round 23: installed Run observation
+
+Main now binds the read-only observation broker only after owned-backend readiness
+and negotiated run.observe. The real installed Electron consumer found A's HTTP
+prefix mismatch; A corrected routing to frozen /api/v2. Actual snapshots/SSE,
+Unicode durable-message refresh, foreign Workspace rejection, renderer reload,
+queued lifecycle cancellation and terminal result after restart now pass. Missing
+Runs retain frozen 404 and all control commands remain unavailable.
+
+The desktop build, 61 store/IPC/SSE cases, installed lifecycle and real Electron
+boundary checks pass. See desktop/docs/session-c-observation.md for exact runtime
+hashes and test-only fixture scope. Product Run discovery/creation/control and
+full active execution drainage remain open. The older distributed package was
+not silently replaced by this installed test runtime.

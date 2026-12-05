@@ -8,6 +8,7 @@ import type { DesktopLifecycleClient } from './lifecycleClient.js';
 import { BackendPythonProbeError, OwnedBackend } from './ownedBackend.js';
 import type { BackendLifecycleState } from '../../shared/backendLifecycle.js';
 import type { ProjectionPage, ProjectionReadRequest } from '../../shared/projectionContent.js';
+import type { BackendHttpTransport } from './httpTransport.js';
 
 /** Main-only installed backend. All paths come from Electron's trusted application/profile layout. */
 export class ApplicationBackend {
@@ -34,6 +35,13 @@ export class ApplicationBackend {
   }
 
   get state(): BackendLifecycleState { return this.#status; }
+
+  /** Main-only negotiated read capability, available after actual startup readiness. */
+  observationTransport(): BackendHttpTransport | undefined {
+    if (!this.#client || this.#status.phase !== 'ready' || this.#requestId || this.#child?.state.rootExit
+      || !this.#status.capabilities.includes('run.observe')) return undefined;
+    return this.#client.createBackendTransport();
+  }
 
   async readProjection(request: ProjectionReadRequest, signal: AbortSignal): Promise<ProjectionPage> {
     if (!this.#client || this.#requestId || this.#child?.state.rootExit

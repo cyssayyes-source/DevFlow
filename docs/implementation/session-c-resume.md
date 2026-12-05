@@ -132,3 +132,11 @@ read routes; see docs/implementation/session-a-observation.md. Next C round must
 rebuild the installed runtime and consume observation. run.control remains
 unpublished. The round-22 package predates that publication. A7 has no fixed
 backup/upgrade API yet; do not invent database upgrade writes in desktop.
+
+Round 23 completes installed run.observe main binding and actual Electron
+snapshot/SSE/reload/queued-stop/restart consumption. A fixed the frozen /api/v2
+prefix mismatch discovered by that test. Details and runtime hashes are in
+desktop/docs/session-c-observation.md. Earlier statements that observation is
+unbound are historical; run.control remains absent. Next C work is the read-only
+budget/tool/change/validation/source view and bounded paging, followed by product
+discovery/creation/control when A advertises those actual capabilities.

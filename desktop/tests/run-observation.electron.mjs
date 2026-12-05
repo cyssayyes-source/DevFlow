@@ -19,6 +19,13 @@ try {
     args: [desktop, `--user-data-dir=${profile}`], cwd: desktop, env: environment, timeout: 30_000 });
   const page = await application.firstWindow();
   await page.waitForFunction(() => typeof window.devflowDesktop?.observeRun === 'function');
+  const deadline = Date.now() + 30_000;
+  for (;;) {
+    const status = await page.evaluate(() => window.devflowDesktop.getBackendStatus());
+    if (status.phase === 'ready') { assert.ok(status.capabilities.includes('run.observe')); break; }
+    assert.ok(Date.now() < deadline, `Readiness timeout: ${JSON.stringify(status)}`);
+    await page.waitForTimeout(100);
+  }
   const security = await application.evaluate(({ BrowserWindow }) => {
     const window = BrowserWindow.getAllWindows()[0];
     const settings = window.webContents.getLastWebPreferences();
@@ -30,6 +37,7 @@ try {
     const observation = await new Promise((resolve) => {
       let stop;
       stop = api.observeRun({ runId: 'run_demo', sessionId: 'session_demo', workspaceId: 'workspace_demo' }, (update) => {
+        if (update.kind === 'state' && update.state.connection !== 'blocked') return;
         resolve(update);
         stop?.();
       });
@@ -40,7 +48,9 @@ try {
     return { observation, controls, content, status: await api.getBackendStatus(), keys: Object.keys(api).sort(), nodeAvailable: typeof window.require !== 'undefined' };
   });
   const result = await inspect(page);
-  assert.deepEqual(result.observation, { kind: 'error', code: 'BACKEND_UNAVAILABLE' });
+  assert.equal(result.observation.kind, 'state');
+  assert.equal(result.observation.state.connection, 'blocked');
+  assert.equal(result.observation.state.error, 'BACKEND_HTTP_404');
   assert.equal(result.nodeAvailable, false);
   assert.ok(!JSON.stringify(result.status).includes(profile));
   assert.equal(Object.hasOwn(result.status, 'token'), false);
@@ -67,12 +77,13 @@ try {
   await page.reload();
   await page.waitForFunction(() => typeof window.devflowDesktop?.observeRun === 'function');
   const reloaded = await inspect(page);
-  assert.deepEqual(reloaded.observation, { kind: 'error', code: 'BACKEND_UNAVAILABLE' });
+  assert.equal(reloaded.observation.kind, 'state');
+  assert.equal(reloaded.observation.state.error, 'BACKEND_HTTP_404');
   assert.deepEqual(reloaded.controls, Array.from({ length: 8 }, () => ({ outcome: 'not_sent', code: 'BACKEND_UNAVAILABLE' })));
   await page.locator('.wb-shell').waitFor({ state: 'visible', timeout: 20_000 });
   await mkdir(output, { recursive: true });
   await page.screenshot({ path: path.join(output, 'run-observation-electron.png') });
-  console.log('Electron observation/control boundary passed: sandbox/preload, eight concrete commands, unavailable binding, foreign window, reload.');
+  console.log('Electron observation/control boundary passed: sandbox/preload, real missing-Run error, eight unavailable commands, foreign window, reload.');
 } finally {
   await application?.evaluate(({ dialog }) => { dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false }); }).catch(() => undefined);
   await application?.close();
