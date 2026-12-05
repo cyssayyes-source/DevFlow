@@ -46,7 +46,8 @@ try {
       'decideApproval', 'recoverRun', 'retryRun'].map((method) => api[method]({ runId: 'run_demo', idempotencyKey: 'one', body: {} })));
     const content = await api.readProjection({ run_id: 'run_unknown', artifact_id: 'projection_unknown', sha256: 'a'.repeat(64), offset: 0, limit: 2 });
     const page = await api.readRunPage({ runId: 'run_demo', version: 1, sequence: 0, collection: 'tools', direction: 'first', page: 0 });
-    return { observation, controls, content, page, status: await api.getBackendStatus(), keys: Object.keys(api).sort(), nodeAvailable: typeof window.require !== 'undefined' };
+    const review = await api.readApprovalReview({ runId: 'run_demo', approvalId: 'approval_demo', revision: 1, version: 1, bindingHash: 'a'.repeat(64) });
+    return { observation, controls, content, page, review, status: await api.getBackendStatus(), keys: Object.keys(api).sort(), nodeAvailable: typeof window.require !== 'undefined' };
   });
   const result = await inspect(page);
   assert.equal(result.observation.kind, 'state');
@@ -58,7 +59,7 @@ try {
   assert.equal(Object.hasOwn(result.status, 'port'), false);
   assert.deepEqual(result.controls, Array.from({ length: 8 }, () => ({ outcome: 'not_sent', code: 'BACKEND_UNAVAILABLE' })));
   assert.deepEqual(result.keys, ['answerQuestion', 'cancelProviderConnection', 'cancelRun', 'continueRun', 'decideApproval',
-    'getBackendStatus', 'observeRun', 'pauseRun', 'prepareProviderConnection', 'readProjection', 'readRunPage', 'recoverRun', 'retryRun', 'selectWorkspaceDirectory',
+    'getBackendStatus', 'observeRun', 'pauseRun', 'prepareProviderConnection', 'readApprovalReview', 'readProjection', 'readRunPage', 'recoverRun', 'retryRun', 'selectWorkspaceDirectory',
     'submitGuidance', 'testProviderConnection']);
 
   await application.evaluate(async ({ BrowserWindow }, preload) => {
@@ -75,6 +76,8 @@ try {
   assert.equal(foreign.status.code, 'BACKEND_STATUS_UNAVAILABLE');
   assert.deepEqual(foreign.content, { ok: false, code: 'PROJECTION_INVALID_REQUEST' });
   assert.deepEqual(foreign.page, { ok: false, code: 'RUN_PAGE_INVALID' });
+  assert.deepEqual(foreign.review, { ok: false, code: 'APPROVAL_REVIEW_INVALID' });
+  assert.deepEqual(result.review, { ok: false, code: 'APPROVAL_REVIEW_CHANGED' });
   await other.close();
   await page.reload();
   await page.waitForFunction(() => typeof window.devflowDesktop?.observeRun === 'function');

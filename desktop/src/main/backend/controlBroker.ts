@@ -5,6 +5,7 @@ import { BackendHttpError, BackendTransportError, type BackendHttpTransport, typ
 import { canonicalLifecycleJson, freezeLifecycle, type Readiness } from './lifecycleCodec.js';
 import type { RunStoreState } from '../../shared/runProjection.js';
 import type { RunControlBridge, RunCommandResult } from '../../shared/runControl.js';
+import type { ApprovalView } from '../../shared/humanInteraction.js';
 
 export type RunControlOperation = keyof RunControlBridge;
 const operations: readonly RunControlOperation[] = ['pauseRun', 'continueRun', 'submitGuidance', 'answerQuestion',
@@ -24,6 +25,7 @@ export interface RunControlSource {
   state(): RunStoreState | undefined;
   readiness(signal: AbortSignal): Promise<Readiness>;
   refresh(): void;
+  referenceApprovalVerified?(approval: ApprovalView): boolean;
 }
 const fail = (code: string): RunCommandResult => Object.freeze({ outcome: 'not_sent', code });
 
@@ -131,6 +133,12 @@ export class RunControlBroker {
       if (!current?.snapshot || current.selection.runId !== command.runId
         || current.selection.sessionId !== initial.selection.sessionId || current.selection.workspaceId !== initial.selection.workspaceId) return fail('RUN_NOT_SELECTED');
       if (!retryUnknown && ((current.stale && operation !== 'cancelRun') || !this.matchesSnapshot(operation, command, current))) return fail('COMMAND_VERSION_CHANGED');
+      if (!retryUnknown && operation === 'decideApproval' && command.body.decision === 'approve') {
+        const approval = current.snapshot.approval;
+        if (approval?.review.arguments_display.mode === 'reference' && !this.#source.referenceApprovalVerified?.(approval)) {
+          return fail('APPROVAL_REVIEW_REQUIRED');
+        }
+      }
       sent = true;
       const response = await this.#transport.request(request, { signal });
       this.#codec.validateResponse(operation, response.status, response.body);

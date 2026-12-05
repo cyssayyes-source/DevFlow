@@ -447,3 +447,23 @@ cursor-injection/replay rejection and the formal result on a later page after
 restart. Electron foreign-window and Edge next/first/theme/narrow checks pass.
 See desktop/docs/session-c-run-pages.md. Product discovery and actual command/HITL
 flows remain unpublished; reference approval awaits A's complete display producer.
+
+## Round 26: complete trusted approval review
+
+C now consumes A's committed approval-display-v1 schema/semantic codec and
+trusted producer (19c3482, release 2.2.0). Main derives the reference from the
+fresh selected approval, reads every bounded K6 page, checks byte length/SHA-256,
+validates the complete tree and binds original arguments hash/policy identity.
+Navigation and approval changes invalidate the proof. New reference approve
+commands require the exact main-owned proof at dispatch; unknown original-command
+retries retain their immutable idempotency key/body.
+
+The React view preserves empty containers, numeric array order, every value and
+whole-value redaction markers, with 100-item pages and escaped paths/text. Build
+and 96 focused tests pass, including actual A producer/SQLite/artifact/K6 pages
+consumed by C. Real Edge validates failure/reload, remount, unavailable-control
+gates and desktop/mobile/dark layouts; real Electron validates preload isolation,
+foreign-window rejection and reload. See desktop/docs/session-c-approval-review.md.
+Main still leaves control unbound because run.control is unpublished. Workbench
+discovery/creation, production approval policy assembly, Diff, active shutdown
+and installer/upgrade gates remain open; earlier packages are unchanged.

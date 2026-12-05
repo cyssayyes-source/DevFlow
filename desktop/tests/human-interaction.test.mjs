@@ -164,6 +164,22 @@ test('in-flight duplicate clicks coalesce and draft retention is bounded without
   assert.equal(model.uncertain(state.selection.runId).length, 1);
 });
 
+test('reference approval renderer gate follows the exact displayed identity and is revoked on unmount', async () => {
+  const { model, state, target, calls } = setup(referenceApprovalState());
+  model.setApprovalVerified(target, true);
+  const changed = structuredClone(target);
+  changed.value.binding_hash = 'b'.repeat(64);
+  await model.submit(state, changed, true, 'approve');
+  assert.equal(calls.length, 0);
+  model.setApprovalVerified(target, false);
+  await model.submit(state, target, true, 'approve');
+  assert.equal(calls.length, 0);
+  model.setApprovalVerified(target, true);
+  await model.submit(state, target, true, 'approve');
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].body.decision, 'approve');
+});
+
 test('only accepted drafts are released after a fresh authoritative interaction change', async () => {
   const { model, state, target } = setup();
   await model.submit(state, target, true, 'submit');

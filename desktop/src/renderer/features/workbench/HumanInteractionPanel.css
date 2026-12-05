@@ -32,6 +32,9 @@
 .hitl-review dt { color: var(--muted); font-size: 12px; }
 .hitl-review dd { margin: 0 0 8px; min-width: 0; overflow-wrap: anywhere; }
 .hitl-value { white-space: pre-wrap; overflow-wrap: anywhere; }
+.approval-review { min-width: 0; margin: 12px 0; }
+.approval-review-tree { max-height: 480px; overflow: auto; scrollbar-gutter: stable; }
+.approval-review-tree dd { max-height: 320px; overflow: auto; }
 .hitl-redacted { color: #835a22; }
 .hitl-permissions { padding: 0; list-style: none; display: grid; gap: 12px; }
 .hitl-permissions li { display: grid; gap: 4px; overflow-wrap: anywhere; }

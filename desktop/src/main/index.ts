@@ -10,6 +10,7 @@ import { ApplicationBackend } from './backend/applicationBackend.js';
 import { ManagedExit } from './backend/managedExit.js';
 import { ProjectionContentIpc } from './backend/projectionContentIpc.js';
 import { RunPageIpc } from './backend/runPageIpc.js';
+import { ApprovalReviewIpc } from './backend/approvalReviewIpc.js';
 import type { BackendLifecycleState } from '../shared/backendLifecycle.js';
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'devflow', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
@@ -28,6 +29,7 @@ const runObservations = new RunObservationBroker();
 const runControls = new RunControlIpc(ipcMain, validObservationSender);
 const projectionContent = new ProjectionContentIpc(ipcMain, validObservationSender);
 const runPages = new RunPageIpc(ipcMain, validObservationSender, () => runObservations.state);
+const approvalReviews = new ApprovalReviewIpc(ipcMain, validObservationSender, () => runObservations.state);
 let applicationBackend: ApplicationBackend | undefined;
 let managedExit: ManagedExit | undefined;
 let exitAllowed = false;
@@ -41,6 +43,7 @@ function bindAvailableObservations(): void {
   if (!transport) return;
   runObservations.bind(transport);
   runPages.bind(transport);
+  if (applicationBackend) approvalReviews.bind(applicationBackend);
   observationBound = true;
 }
 
@@ -83,6 +86,7 @@ function requestApplicationExit(): void {
     if (managedExit && !await managedExit.request()) return;
     projectionContent.close();
     runPages.close();
+    approvalReviews.close();
     await runControls.close();
     await runObservations.close();
     exitAllowed = true;
@@ -130,10 +134,10 @@ async function createMainWindow() {
   window.setMenu(null);
   restrictNavigation(window.webContents);
   window.webContents.on('did-start-navigation', (_event, _url, isInPlace, isMainFrame) => {
-    if (isMainFrame && !isInPlace) { providerConnections.cancel(); runControls.resetRenderer(); runObservations.resetRenderer(); projectionContent.resetRenderer(); runPages.resetRenderer(); }
+    if (isMainFrame && !isInPlace) { providerConnections.cancel(); runControls.resetRenderer(); runObservations.resetRenderer(); projectionContent.resetRenderer(); runPages.resetRenderer(); approvalReviews.resetRenderer(); }
   });
-  window.webContents.on('render-process-gone', () => { providerConnections.cancel(); runControls.resetRenderer(); runObservations.resetRenderer(); projectionContent.resetRenderer(); runPages.resetRenderer(); });
-  window.on('closed', () => { providerConnections.cancel(); runControls.resetRenderer(); runObservations.resetRenderer(); projectionContent.resetRenderer(); runPages.resetRenderer(); mainWindow = null; if (splashWindow && !splashWindow.isDestroyed()) splashWindow.close(); });
+  window.webContents.on('render-process-gone', () => { providerConnections.cancel(); runControls.resetRenderer(); runObservations.resetRenderer(); projectionContent.resetRenderer(); runPages.resetRenderer(); approvalReviews.resetRenderer(); });
+  window.on('closed', () => { providerConnections.cancel(); runControls.resetRenderer(); runObservations.resetRenderer(); projectionContent.resetRenderer(); runPages.resetRenderer(); approvalReviews.resetRenderer(); mainWindow = null; if (splashWindow && !splashWindow.isDestroyed()) splashWindow.close(); });
   const startupURL = new URL(entryURL);
   startupURL.searchParams.set('startup', '1');
   await window.loadURL(startupURL.href);

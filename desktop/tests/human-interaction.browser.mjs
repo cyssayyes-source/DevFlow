@@ -12,6 +12,13 @@ const desktop = fileURLToPath(new URL('../', import.meta.url));
 const output = path.resolve(desktop, '../output/playwright');
 const projectionText = 'x'.repeat(16383) + '\u{1f600}' + '<img src=x onerror="window.injected=true">\n\u4e2d';
 const fixtures = { question: questionState(), approval: approvalState(), reference: referenceApprovalState(), projectionText };
+fixtures.completeDisplay = { format: 'devflow.approval-display.v1',
+  arguments_hash: fixtures.reference.snapshot.approval.review.arguments_hash,
+  redaction_policy_version: fixtures.reference.snapshot.approval.review.redaction_policy_version, complete: true,
+  containers: [{ path: '', type: 'object', size: 3 }, { path: '/empty', type: 'object', size: 0 }, { path: '/items', type: 'array', size: 105 }],
+  fields: [{ path: '/credential', value: { type: 'redacted', reason: 'credential' } },
+    ...Array.from({ length: 105 }, (_, index) => ({ path: `/items/${index}`, value: { type: 'text',
+      value: index === 0 ? '<img src=x onerror="window.injected=true">\n中文😀' : `complete-item-${index}` } }))] };
 Object.assign(fixtures.reference.snapshot.approval.review.arguments_display.content_ref,
   { size_bytes: Buffer.byteLength(projectionText), sha256: createHash('sha256').update(projectionText).digest('hex') });
 codec.validateResponse('getRun', 200, fixtures.reference.snapshot);
@@ -103,6 +110,32 @@ try {
   await page.getByRole('button', { name: 'Next page' }).click();
   await page.waitForFunction(() => document.querySelector('.projection-text')?.textContent?.startsWith('<img'));
   await page.screenshot({ path: path.join(output, 'projection-content-desktop.png'), fullPage: true });
+  await page.evaluate(() => window.hitlPreview.setReviewEnabled(true));
+  await page.getByText('Complete arguments could not be verified. Approval is unavailable', { exact: true }).waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Approve this call' }).isDisabled(), true);
+  assert.equal(await page.getByRole('button', { name: 'Deny', exact: true }).isEnabled(), true);
+  await page.evaluate(() => window.hitlPreview.setReviewFailure(false));
+  await page.getByRole('button', { name: 'Reload content' }).click();
+  await page.getByText('Argument items 1–100 / 109', { exact: true }).waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Approve this call' }).isEnabled(), true);
+  assert.equal(await page.evaluate(() => window.injected), undefined);
+  assert.equal(await page.locator('.approval-review-tree').getByText('{} (0)', { exact: true }).count(), 1);
+  assert.ok(await page.getByText('Redacted (Credential)', { exact: true }).isVisible());
+  assert.ok(await page.locator('.approval-review-tree').getByText('"/items/10"', { exact: true }).isVisible());
+  await page.screenshot({ path: path.join(output, 'approval-review-desktop.png'), fullPage: true });
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.getByRole('button', { name: 'Next page' }).click();
+  await page.getByText('complete-item-104', { exact: true }).waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Next page' }).isDisabled(), true);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  await page.screenshot({ path: path.join(output, 'approval-review-mobile.png'), fullPage: true });
+  await page.evaluate(() => window.hitlPreview.setAvailable(false));
+  assert.equal(await page.getByRole('button', { name: 'Approve this call' }).isDisabled(), true);
+  await page.evaluate(() => { window.hitlPreview.setAvailable(true); window.hitlPreview.setVisible(false); window.hitlPreview.setReviewFailure(true); });
+  await page.getByRole('heading', { name: 'Tool approval' }).waitFor({ state: 'hidden' });
+  await page.evaluate(() => window.hitlPreview.setVisible(true));
+  await page.getByText('Complete arguments could not be verified. Approval is unavailable', { exact: true }).waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Approve this call' }).isDisabled(), true);
   await page.evaluate(() => {
     document.documentElement.dataset.theme = 'dark';
     window.hitlPreview.setState(window.hitlPreview.fixtures.approval);
@@ -113,6 +146,6 @@ try {
   await page.screenshot({ path: path.join(output, 'human-interaction-approval-dark.png'), fullPage: true });
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   assert.deepEqual(failures, []);
-  console.log('HITL browser checks passed: all fields, invalid answers, unknown retry after remount, pause unchanged, reference/recovery gates, escaped content, English/Chinese and desktop/mobile/dark layouts.');
+  console.log('HITL browser checks passed: answers and original retries, reference complete-tree failure/reload, empty containers/array order/redactions, remount revocation, unavailable controls, escaped content and desktop/mobile/dark layouts.');
   }
 } finally { await browser?.close(); await server.close(); }

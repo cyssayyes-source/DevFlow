@@ -368,5 +368,10 @@
   "第 {{page}} 页": "Page {{page}}",
   "正在读取记录": "Reading records",
   "记录已变化，等待最新快照": "Records changed. Waiting for the latest snapshot",
-  "记录读取失败": "Records could not be read"
+  "记录读取失败": "Records could not be read",
+  "完整审批参数": "Complete approval arguments",
+  "参数项 {{start}}–{{end}} / {{total}}": "Argument items {{start}}–{{end}} / {{total}}",
+  "此审批已不可审阅": "This approval is no longer available for review",
+  "完整参数校验失败，暂不可批准": "Complete arguments could not be verified. Approval is unavailable",
+  "正在校验完整审批参数": "Verifying complete approval arguments"
 }

@@ -72,6 +72,7 @@ export class HumanInteractionModel {
   readonly #bridge: Pick<RunControlBridge, 'answerQuestion' | 'decideApproval'>;
   readonly #newKey: () => string;
   readonly #entries = new Map<string, Entry>();
+  readonly #verifiedApprovals = new Map<string, string>();
   readonly #listeners = new Set<() => void>();
   #revision = 0;
   constructor(bridge: Pick<RunControlBridge, 'answerQuestion' | 'decideApproval'>, newKey = () => crypto.randomUUID()) {
@@ -80,6 +81,16 @@ export class HumanInteractionModel {
   }
   subscribe = (listener: () => void): (() => void) => { this.#listeners.add(listener); return () => { this.#listeners.delete(listener); }; };
   revision = (): number => this.#revision;
+  setApprovalVerified(target: Interaction, verified: boolean): void {
+    if (target.kind !== 'approval') return;
+    const key = interactionKey(target);
+    const before = this.#verifiedApprovals.get(key);
+    if (verified && (this.#verifiedApprovals.has(key) || this.#verifiedApprovals.size < 32)) {
+      this.#verifiedApprovals.set(key, JSON.stringify(target.value));
+    }
+    else this.#verifiedApprovals.delete(key);
+    if (before !== this.#verifiedApprovals.get(key)) this.changed();
+  }
   view(target: Interaction): Readonly<Entry> {
     return this.#entries.get(interactionKey(target)) ?? { target, draft: {}, sending: false,
       errors: this.#entries.size >= 32 ? ['$capacity'] : [] };
@@ -100,6 +111,11 @@ export class HumanInteractionModel {
         this.#entries.delete(key);
         removed = true;
       }
+    }
+    const approval = state.snapshot.approval;
+    const currentApproval = approval ? interactionKey({ kind: 'approval', value: approval }) : null;
+    for (const key of this.#verifiedApprovals.keys()) {
+      if (key !== currentApproval) { this.#verifiedApprovals.delete(key); removed = true; }
     }
     if (removed) this.changed();
   }
@@ -133,7 +149,8 @@ export class HumanInteractionModel {
           expected_question_version: target.value.version, disposition: 'skipped' } : answer.body } };
     } else {
       if (action !== 'approve' && action !== 'deny') return;
-      if (action === 'approve' && target.value.review.arguments_display.mode !== 'inline') return;
+      if (action === 'approve' && target.value.review.arguments_display.mode !== 'inline'
+        && this.#verifiedApprovals.get(interactionKey(target)) !== JSON.stringify(target.value)) return;
       entry.attempt = { operation: 'decideApproval', request: { ...common, targetId: target.value.id,
         body: { decision: action, approval_revision: target.value.approval_revision,
           expected_approval_version: target.value.version, expected_run_version: state!.snapshot!.run.version } } };

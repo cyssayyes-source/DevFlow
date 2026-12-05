@@ -2,6 +2,16 @@
 
 Updated: 2026-12-06 (Asia/Shanghai).
 
+Latest verified round: 26, complete approval-display-v1 consumer; see
+desktop/docs/session-c-approval-review.md. A committed the producer/schema/codec
+as 19c3482 and included the domain in release 2.2.0. Main verifies full K6 bytes,
+schema/semantic structure and original arguments hash/policy before retaining a
+current-approval proof; renderer displays the complete paged tree. Build, 96
+focused tests, real A producer/K6 consumption, Edge and Electron boundary checks
+pass. Actual run.control remains unpublished/unbound. Do not enable commands or
+wire fabricated Run data into Workbench; continue the remaining C scope and keep
+the earlier package/runtime evidence distinct from this consumer-only round.
+
 Current C chat: `01a246c6-161b-75d0-95b2-9d6607bfff4e`.
 User authorized completing all C responsibilities, committing every verified
 round, and direct coordination with A/B. Preserve A/B changes in shared main.

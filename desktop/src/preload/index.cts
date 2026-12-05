@@ -5,6 +5,7 @@ import type { RunCommandResult, RunControlBridge } from '../shared/runControl.js
 import type { BackendLifecycleState } from '../shared/backendLifecycle.js';
 import type { ProjectionReadRequest, ProjectionReadResult } from '../shared/projectionContent.js';
 import type { RunPageRequest, RunPageResult } from '../shared/runPages.js';
+import type { ApprovalReviewBridge } from '../shared/approvalReview.js';
 
 // Sandboxed Electron preloads cannot require local modules. Keep the small bridge inline.
 function runObservationBridge(): RunObservationBridge {
@@ -86,6 +87,8 @@ contextBridge.exposeInMainWorld('devflowDesktop', Object.freeze({
     .catch(() => ({ ok: false, code: 'RUN_PAGE_UNAVAILABLE' })),
   readProjection: (request: ProjectionReadRequest): Promise<ProjectionReadResult> => ipcRenderer.invoke('backend:read-projection', request)
     .catch(() => ({ ok: false, code: 'PROJECTION_UNAVAILABLE' })),
+  readApprovalReview: (request: Parameters<ApprovalReviewBridge['readApprovalReview']>[0]): ReturnType<ApprovalReviewBridge['readApprovalReview']> =>
+    ipcRenderer.invoke('backend:read-approval-review', request).catch(() => ({ ok: false, code: 'APPROVAL_REVIEW_UNAVAILABLE' })),
   getBackendStatus: (): Promise<BackendLifecycleState> => ipcRenderer.invoke('backend:status')
     .catch(() => ({ phase: 'unavailable', health: null, capabilities: [], code: 'BACKEND_STATUS_UNAVAILABLE', backendExit: null, shutdown: null })),
   selectWorkspaceDirectory: (): Promise<{ path: string; name: string } | null> =>

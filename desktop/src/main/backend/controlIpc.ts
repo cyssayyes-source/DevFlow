@@ -50,6 +50,7 @@ export class RunControlIpc {
     } }, {
       state: () => source.state(),
       refresh: () => source.refresh(),
+      referenceApprovalVerified: (approval) => source.referenceApprovalVerified?.(approval) === true,
       readiness: async (command) => {
         const signal = rendererSignal(command);
         if (signal.aborted) throw new BackendTransportError('BACKEND_CANCELLED');

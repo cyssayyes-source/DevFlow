@@ -42,11 +42,13 @@ function command(operation, changes = {}) {
 }
 function setup(t, operation = 'pauseRun') {
   const context = { state: fixture(operation), calls: [], refreshes: 0,
-    readiness: async () => ready, respond: async () => ({ status: http[operation].status, body: clone(http[operation].response) }) };
+    referenceVerified: false, readiness: async () => ready,
+    respond: async () => ({ status: http[operation].status, body: clone(http[operation].response) }) };
   const broker = new RunControlBroker({ request: async (request, options) => {
     context.calls.push({ request: clone(request), signal: options.signal });
     return context.respond(options.signal);
-  } }, { state: () => context.state, readiness: (signal) => context.readiness(signal), refresh: () => { context.refreshes += 1; } });
+  } }, { state: () => context.state, readiness: (signal) => context.readiness(signal), refresh: () => { context.refreshes += 1; },
+    referenceApprovalVerified: () => context.referenceVerified });
   t.after(() => broker.close());
   return { context, broker };
 }
@@ -241,4 +243,40 @@ test('navigation aborts pending command transport and preserves uncertainty inst
   assert.equal((await attempt).outcome, 'unknown');
   assert.equal(context.state.snapshot.run.status, http.getRun.response.run.status);
   assert.equal((await broker.execute('pauseRun', command('pauseRun'))).code, 'BACKEND_UNAVAILABLE');
+});
+
+test('reference approvals require a main-owned verification fact at dispatch; denial remains available', async (t) => {
+  const { context, broker } = setup(t, 'decideApproval');
+  context.state.snapshot.approval.review.arguments_display = { mode: 'reference', content_ref: {
+    artifact_id: 'projection', sha256: 'a'.repeat(64), size_bytes: 100, classification: 'redacted_projection',
+  } };
+  const input = command('decideApproval', { body: { ...http.decideApproval.body, decision: 'approve' } });
+  assert.equal((await broker.execute('decideApproval', input)).code, 'APPROVAL_REVIEW_REQUIRED');
+  assert.equal(context.calls.length, 0);
+  context.referenceVerified = true;
+  const pending = deferred();
+  context.readiness = () => pending.promise;
+  const attempt = broker.execute('decideApproval', input);
+  context.referenceVerified = false;
+  pending.resolve(ready);
+  assert.equal((await attempt).code, 'APPROVAL_REVIEW_REQUIRED');
+  context.readiness = async () => ready;
+  assert.equal((await broker.execute('decideApproval', { ...input, body: { ...input.body, decision: 'deny' } })).outcome, 'accepted');
+  assert.equal(context.calls.length, 1);
+});
+
+test('verified reference approval is sent once and unknown retry preserves the original request after proof invalidation', async (t) => {
+  const { context, broker } = setup(t, 'decideApproval');
+  context.state.snapshot.approval.review.arguments_display = { mode: 'reference', content_ref: {
+    artifact_id: 'projection', sha256: 'a'.repeat(64), size_bytes: 100, classification: 'redacted_projection',
+  } };
+  context.referenceVerified = true;
+  const input = command('decideApproval', { body: { ...http.decideApproval.body, decision: 'approve' } });
+  context.respond = async () => { throw new BackendTransportError('BACKEND_NETWORK_ERROR'); };
+  assert.equal((await broker.execute('decideApproval', input)).outcome, 'unknown');
+  context.referenceVerified = false;
+  context.state.stale = true;
+  context.respond = async () => ({ status: http.decideApproval.status, body: clone(http.decideApproval.response) });
+  assert.equal((await broker.execute('decideApproval', input)).outcome, 'accepted');
+  assert.deepEqual(context.calls[0].request, context.calls[1].request);
 });

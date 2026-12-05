@@ -1,10 +1,13 @@
-import { useEffect, useId, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useId, useState, useSyncExternalStore } from 'react';
 import { Check, RotateCcw, Send, ShieldCheck, SkipForward, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import type { QuestionField, ReviewValue } from '../../../shared/humanInteraction';
+import type { QuestionField } from '../../../shared/humanInteraction';
 import type { RunStoreState } from '../../../shared/runProjection';
 import type { ProjectionContentBridge } from '../../../shared/projectionContent';
+import type { ApprovalReviewBridge } from '../../../shared/approvalReview';
 import { ProjectionContentPanel } from './ProjectionContentPanel';
+import { ApprovalReviewPanel } from './ApprovalReviewPanel';
+import { ReviewLeaf } from './ReviewLeaf';
 import { HumanInteractionModel, interactionBlock, interactionKey, type DraftValue, type Interaction } from './humanInteractionModel';
 import './HumanInteractionPanel.css';
 
@@ -52,18 +55,19 @@ function QuestionInput({ field, name, value, disabled, invalid, required, onChan
   </fieldset>;
 }
 
-function ReviewLeaf({ value }: { value: ReviewValue }) {
-  const { t } = useTranslation();
-  if (value.type === 'redacted') return <span className="hitl-redacted">{t('已脱敏')} ({t({ credential: '凭据', project_secret: '项目秘密', sensitive_content: '敏感内容' }[value.reason])})</span>;
-  if (value.type === 'null') return <code>null</code>;
-  if (value.type === 'boolean') return <code>{value.value ? 'true' : 'false'}</code>;
-  return <span className="hitl-value">{String(value.value)}</span>;
-}
-
-function InteractionBody({ target, state, model, available, contentBridge }: {
-  target: Interaction; state: RunStoreState; model: HumanInteractionModel; available: boolean; contentBridge?: ProjectionContentBridge;
+function InteractionBody({ target, state, model, available, contentBridge, reviewBridge }: {
+  target: Interaction; state: RunStoreState; model: HumanInteractionModel; available: boolean;
+  contentBridge?: ProjectionContentBridge; reviewBridge?: ApprovalReviewBridge;
 }) {
   const { t } = useTranslation();
+  const identity = JSON.stringify(target);
+  const [verifiedIdentity, setVerifiedIdentity] = useState<string | null>(null);
+  const onVerified = useCallback((verified: boolean) => {
+    const selected = JSON.parse(identity) as Interaction;
+    model.setApprovalVerified(selected, verified);
+    setVerifiedIdentity(verified ? identity : null);
+  }, [model, identity]);
+  const approvalBridge = reviewBridge ?? (window.devflowDesktop?.readApprovalReview ? window.devflowDesktop : undefined);
   const entry = model.view(target);
   const block = interactionBlock(state, target, available);
   const locked = Boolean(block || entry.sending || ['unknown', 'accepted'].includes(entry.result?.outcome ?? '') || entry.errors.includes('$capacity'));
@@ -91,8 +95,10 @@ function InteractionBody({ target, state, model, available, contentBridge }: {
       <h4>{t('调用参数')}</h4>{target.value.review.arguments_display.mode === 'inline'
         ? <dl className="hitl-review">{target.value.review.arguments_display.fields.map((field, index) => <div key={index}>
           <dt><code>{field.path}</code></dt><dd><ReviewLeaf value={field.value} /></dd></div>)}</dl>
-        : <><ProjectionContentPanel runId={target.value.run_id} reference={target.value.review.arguments_display.content_ref} bridge={contentBridge} />
-          <p className="hitl-warning">{t('引用参数审批暂不可用')}</p></>}
+        : approvalBridge ? <ApprovalReviewPanel approval={target.value} active={interactionBlock(state, target, true) === null}
+          bridge={approvalBridge} onVerified={onVerified} />
+          : <><ProjectionContentPanel runId={target.value.run_id} reference={target.value.review.arguments_display.content_ref} bridge={contentBridge} />
+            <p className="hitl-warning">{t('引用参数审批暂不可用')}</p></>}
       <details><summary>{t('绑定记录')}</summary><dl className="hitl-review">
         <dt>{t('调用')}</dt><dd><code>{target.value.call_id}</code></dd>
         <dt>{t('审批绑定')}</dt><dd><code>{target.value.binding_hash}</code></dd>
@@ -101,7 +107,7 @@ function InteractionBody({ target, state, model, available, contentBridge }: {
         <dt>{t('脱敏策略')}</dt><dd><code>{target.value.review.redaction_policy_version}</code></dd>
       </dl></details>
       <footer><button type="button" className="wb-button" disabled={locked} onClick={() => send('deny')}><X size={16} />{t('拒绝')}</button>
-        <button type="button" className="wb-button primary" disabled={locked || target.value.review.arguments_display.mode !== 'inline'}
+        <button type="button" className="wb-button primary" disabled={locked || (target.value.review.arguments_display.mode !== 'inline' && verifiedIdentity !== identity)}
           onClick={() => send('approve')}><Check size={16} />{t('批准此次调用')}</button></footer>
     </>}
     {target.value.expires_at && <p className="hitl-expiry">{t('截止时间')} <time dateTime={target.value.expires_at}>{target.value.expires_at}</time></p>}
@@ -120,8 +126,9 @@ function InteractionBody({ target, state, model, available, contentBridge }: {
 }
 
 /** Receives only main-validated projections; the caller owns model lifetime across panel navigation. */
-export function HumanInteractionPanel({ state, model, controlAvailable, contentBridge }: {
-  state: RunStoreState | null; model: HumanInteractionModel; controlAvailable: boolean; contentBridge?: ProjectionContentBridge;
+export function HumanInteractionPanel({ state, model, controlAvailable, contentBridge, reviewBridge }: {
+  state: RunStoreState | null; model: HumanInteractionModel; controlAvailable: boolean;
+  contentBridge?: ProjectionContentBridge; reviewBridge?: ApprovalReviewBridge;
 }) {
   const { t } = useTranslation();
   useSyncExternalStore(model.subscribe, model.revision, model.revision);
@@ -136,6 +143,7 @@ export function HumanInteractionPanel({ state, model, controlAvailable, contentB
   }
   if (!targets.length) return null;
   return <div className="hitl-panel"><div className="hitl-pause" role="status">{t(statusLabels[snapshot.run.pause_status])}</div>
-    {targets.map((target) => <InteractionBody key={interactionKey(target)} target={target} state={state} model={model} available={controlAvailable} contentBridge={contentBridge} />)}
+    {targets.map((target) => <InteractionBody key={interactionKey(target)} target={target} state={state} model={model}
+      available={controlAvailable} contentBridge={contentBridge} reviewBridge={reviewBridge} />)}
   </div>;
 }
