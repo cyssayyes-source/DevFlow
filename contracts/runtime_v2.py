@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from .questions import validate_question
+from .questions import validate_question_publishability
 from .validation import ContractError, validate, validate_run_invariants
 
 
@@ -223,7 +223,7 @@ def validate_question_publication(
 ) -> None:
     """Use transaction-time server_now; expiry timers are not publication authority."""
     _execution_ready(run, allow_pause=True)
-    validate_question(question)
+    validate_question_publishability(question)
     _record(evidence, "QuestionWaitEvidence")
     _version(question["version"], expected_question_version)
     _checkpoint_owner(run, evidence)

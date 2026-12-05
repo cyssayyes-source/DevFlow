@@ -28,6 +28,12 @@
 .settings-feedback { display: flex; align-items: center; gap: 6px; color: var(--success); font-size: 12px; line-height: 1.7; margin: 16px 0 0; overflow-wrap: anywhere; }
 .settings-save-row .settings-feedback { margin: 0; margin-right: auto; }
 .settings-feedback.is-error { color: #b34b40; }
+.settings-feedback > svg { flex-shrink: 0; }
+.settings-editor-modal .settings-test-connection { margin-right: auto; }
+.settings-editor-modal footer { flex-wrap: wrap; }
+.settings-test-spinner { animation: settings-test-spin 1s linear infinite; }
+@keyframes settings-test-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .settings-test-spinner { animation: none; } }
 .settings-list-toolbar { display: flex; gap: 16px; align-items: center; justify-content: space-between; margin-bottom: 18px; }
 .settings-list-toolbar > span { color: var(--muted); font-size: 12px; }
 .settings-list-row { display: flex; align-items: center; gap: 14px; padding: 22px 0; border-bottom: 1px solid var(--border); }

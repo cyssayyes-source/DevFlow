@@ -111,9 +111,12 @@ _SPECS = (
     GraphSpec(
         "HumanInteractionGraph", state.HumanState, state.HumanInput, state.HumanOutput,
         "validate_wait_basis",
-        ("validate_wait_basis", "prepare_wait", "settle_unentered_wait", "await_human", "record_wait_consumption", "post_wait_boundary"),
-        (("validate_wait_basis", "prepare_wait"), ("settle_unentered_wait", END), ("await_human", "record_wait_consumption"), ("record_wait_consumption", "post_wait_boundary"), ("post_wait_boundary", END)),
-        (Branch("prepare_wait", "before_wait", (("withdrawn_unentered", "settle_unentered_wait"), ("wait", "await_human"))),),
+        ("validate_wait_basis", "prepare_wait", "recheck_wait_entry", "settle_unentered_wait", "await_human", "record_wait_consumption", "post_wait_boundary"),
+        (("validate_wait_basis", "prepare_wait"), ("prepare_wait", "recheck_wait_entry"), ("settle_unentered_wait", END), ("record_wait_consumption", "post_wait_boundary"), ("post_wait_boundary", END)),
+        (
+            Branch("recheck_wait_entry", "before_wait", (("withdrawn_unentered", "settle_unentered_wait"), ("wait", "await_human"))),
+            Branch("await_human", "wait_entry_outcome", (("withdrawn_unentered", "settle_unentered_wait"), ("consumed", "record_wait_consumption"))),
+        ),
         before=("prepare_wait",), after=("prepare_wait", "record_wait_consumption"),
     ),
     GraphSpec(

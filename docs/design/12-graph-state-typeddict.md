@@ -1,6 +1,6 @@
 # 节点数据流、TypedDict 与 StateGraph 结构
 
-版本：设计草案 v2。日期：2026-12-05。状态：类型与拓扑参考可检查，业务节点、事务和持久 GraphAdapter 尚未实现。
+版本：设计草案 v3。日期：2026-12-05。状态：类型与拓扑参考可检查，业务节点、事务和持久 GraphAdapter 尚未实现。
 
 [10](10-runtime-dag.md) 拥有 Agent Loop 的业务流程，本文具体化节点读写、Python 类型和 StateGraph 连接；记忆与压缩继续遵循 [11](11-memory-context-compaction.md)。本设计不把 TypedDict 当作 JSON Schema，也不向已发布 v1/v2 载荷直接添加字段。
 
@@ -19,6 +19,7 @@
 | --- | --- |
 | [graph_state.py](reference/graph_state.py) | 根状态、共享值对象、互斥决策、11 种图的独立输入/输出/内部状态 |
 | [stategraph.py](reference/stategraph.py) | 11 种图的完整节点、普通边、条件边、子图调用点与静态边界；`build_run_graph` 使用真实 StateGraph 构造器 |
+| [tool_harness.py](reference/tool_harness.py) | 通用工具定义/来源、Registry/Executor 端口、模型曝光映射、Hook、追踪及受管进程结果类型；规则归属见 [13](13-tool-harness.md) |
 | [test_graph_design.py](reference/test_graph_design.py) | 类型引用、I/O 投影、拓扑、错误转移、操作边界及真实 LangGraph 编译检查 |
 
 这些文件是设计参考，位于 docs，不是新增后端。构图器要求调用方提供真实业务节点、纯路由和输入输出映射；没有默认成功节点、模拟审批或隐式模型/工具实现。未提供的绑定直接报错。引用中的 ArtifactRef 对齐现有工具契约，其余新类型仍须发布对应 schema 和迁移策略后才能进入真实运行时。
@@ -34,6 +35,7 @@
 | identity | RunIdentity | Run/Session/Workspace/thread、epoch、图版本和状态 schema 版本；来自可信启动/接管用例 |
 | initial_context_ref / policy_ref | ArtifactRef | 原始快照与版本化 Loop 策略；不随角色切换重新选择 |
 | execution_policy | ExecutionPolicySnapshot | Run 固定的权限预设、执行模式、策略版本/digest 和完整配置引用；与 Loop policy_ref 不同 |
+| tool_catalog | ToolCatalogSnapshot | Run 固定的已审查工具目录、版本和摘要；实际定义/启停通过 Registry 核实 |
 | frame | GraphFrame | 当前已确认输入、图水位、计划/步骤指针、消息/观察/验收快照及持久计数引用 |
 | plan_readiness | plan / execute / finalize / blocked / invalid 或 None | inspect_plan 核实当前计划和依赖后产出，plan_route 只读该标签 |
 | planning_result | PlanningResult 或 None | 已接受计划、问题提案或 needs_sync；规划 wrapper 写入，父图消费后清空 |
@@ -45,7 +47,7 @@
 | boundary | Boundary 或 None | 本次有界推进请求；具体 checkpoint 身份由图外存储完成后取得 |
 | fault | Fault 或 None | failure / recovery_required / storage_fault 的诊断，不是新的 Run 状态 |
 
-`GraphFrame` 是有界视图，不是完整业务数据库副本。它的 `identity`、`execution_policy` 必须与根输入一致；接管 epoch 只能由恢复用例协调更新，节点不能自己递增。plan、step、消息、观察和验收集合保存稳定版本引用，不能把所有历史塞进列表。
+`GraphFrame` 是有界视图，不是完整业务数据库副本。它的 `identity`、`execution_policy`、`tool_catalog` 必须与根输入一致；接管 epoch 只能由恢复用例协调更新，节点不能自己递增。plan、step、消息、观察和验收集合保存稳定版本引用，不能把所有历史塞进列表。
 
 ### 3.1 输入水位必须分开
 
@@ -63,11 +65,11 @@
 
 `DecisionBasis` 贯穿规划、actor、评估、报告与执行前提，包含 Run/epoch、ConfirmedInput、SourceGuard、plan/step 指针和 evidence_digest。`SourceGuard` 含 assembly_id、source_validity_digest 和 manifest_ref；即使 context_revision 没变，记忆纠正、删除、到期或证据失效也必须阻断旧结果。
 
-`ModelRequest` 固定 role、model_step_id、expected_step_version、input_ref/hash、profile、输出 schema 与输出上限。单次 attempt 身份由 Gateway 登记；失败重试不修改原 step 输入，格式反馈或重新组装产生新 step。`DecisionSource` 把采纳的角色结果绑定 model_step_id、attempt_id、response_ref 和完整 basis。
+`ModelRequest` 固定 role、model_step_id、expected_step_version、input_ref/hash、profile、输出 schema 与输出上限，以及 tool_catalog/tool_exposure_ref。曝光 artifact 绑定本次 provider_name 到 ToolRef 的映射和供应商 schema；工具描述/schema 和映射也参加输入 hash 与容量计算，不能独立热更新。单次 attempt 身份由 Gateway 登记；失败重试不修改原 step 输入，格式反馈或重新组装产生新 step。`DecisionSource` 把采纳的角色结果绑定 model_step_id、attempt_id、response_ref 和完整 basis。
 
 这些业务身份、hash 和来源绑定由受信运行时补齐并验证，模型不能自行声明可信的 call/step、已批准或已完成标记。内部 ModelCallOutput 也不是现有供应商线协议的 ModelOutput。
 
-`PlannedCall` 记录业务 call_id、provider_call_id、ordinal、工具名/版本、参数引用/hash、文件前提、策略摘要及 basis。`ToolGroup` 记录一组最多六个调用、原 assistant 消息、next_ordinal 和结果引用；provider_call_id 不能替代业务 call_id。任何结果引用都不能替代实际启动预留和审批绑定。
+`PlannedCall` 记录业务 call_id、provider_call_id、ordinal、ToolRef、参数引用/hash、文件前提、策略摘要及 basis。ToolRef 绑定开放命名空间的 tool_id、版本、定义摘要和引用，替代写死六种工具的 Literal；模型原始名字必须经该 model_step 固定曝光映射解析，不能让模型自报可信 ToolRef。`ToolGroup` 记录一组最多六个调用、原 assistant 消息、next_ordinal 和结果引用；provider_call_id 不能替代业务 call_id。目录工具总数与每组调用数是独立限额，任何结果引用都不能替代实际启动预留和审批绑定。
 
 ### 3.3 互斥输出用标签联合
 
@@ -118,6 +120,8 @@ ResumeIntent 另外拆成 QuestionResumeIntent 和 ApprovalResumeIntent：前者
 | reporter -> stage_completion | FinalReport 和实际全局验收事实 | 报告不能覆写验证状态；保存 CompletionCandidate |
 | completion_boundary -> 图外终结 | 候选、当前边界、待执行 completion_gate | 排空真实写者与预留后 CAS 提交；先收到引导则继续原 gate |
 | await_human -> record_wait_consumption | 原 interrupt 返回的 ResumeIntent | wait ID/revision、checkpoint/interrupt 及唯一 intent 匹配 |
+| recheck_wait_entry -> before_wait | 当前业务等待事实和 wait_route | 静态停靠后重新读取；按 08 仲裁进入派发与未进入撤回，路由不执行查询 |
+| await_human -> settle_unentered_wait | entry_outcome=withdrawn_unentered | 仅接受旧驱动/写者已停止且原等待从未进入的受信证据，不能跳过已有 interrupt |
 | CompactionGraph -> ContextGraph | ready/unavailable/needs_sync 与原 cursor | 恢复 return_role/return_request_ref；不把摘要当 actor 决策 |
 | link_compaction_adoption -> 图外确认 -> require_adopted | 固定任务/新输入/摘要关联的 checkpoint 证据 | ready 与图引用、adopted 分阶段；确认后才能返回 ModelRequest |
 
@@ -138,10 +142,11 @@ ResumeIntent 另外拆成 QuestionResumeIntent 和 ApprovalResumeIntent：前者
 | verify_context_basis / validate_and_bound_input | basis_status / capacity_result |
 | freeze_model_input | adoption_required |
 | validate_plan / validate_final_report | plan_validity / report_validity |
-| validate_call / recheck_after_wait | policy_result / wait_basis |
+| validate_call / recheck_after_wait | policy_result.kind / wait_basis |
 | validate_tool_result / persist_tool_observation | result_certainty / group_route |
 | record_observation | progress_result，同时更新 frame.loop 的已确认计数引用 |
-| prepare_wait | wait_route |
+| recheck_wait_entry | wait_route |
+| await_human | entry_outcome、resume_intent；真实消费与未进入撤回互斥 |
 | verify_run_completion / validate_summary | completion_basis / summary_validity |
 
 角色调用 wrapper 保留 model_outcome，并仅在 accepted 时投影相应 decision；stale/unavailable 不能依靠“decision 为空”猜测。
@@ -257,7 +262,56 @@ compiled = graph.compile(
 | replan_request | 返回父 RunGraph，记录原因并修订计划 |
 | stale/needs_sync | 返回父图先同步输入和计划 |
 
-EvaluationGraph 只产生提案，父图 accept_step 才做业务验收事务；reporter 不参与步骤验收。ToolCycleGraph 按 ordinal 串行，每个 call 单独审批/预留/执行；未执行余项闭合后才接新输入。模型、工具失败与 unknown 不能被 step_candidate 覆盖。
+EvaluationGraph 只产生提案，父图 accept_step 才做业务验收事务；reporter 不参与步骤验收。ToolCycleGraph 按 ordinal 串行，每个 call 单独判定权限，必要时审批，再预留/执行；未执行余项闭合后才接新输入。模型、工具失败与 unknown 不能被 step_candidate 覆盖。
+
+<a id="tool-permission-flow"></a>
+
+### 6.2.1 三档权限共用一个 ToolCycleGraph
+
+三档行为由 [06 权限规则](06-sandbox-security.md#permission-presets) 拥有，不为每个预设复制一套图。`PermissionPreset` 是用户配置，`ToolPolicyResult.kind` 是当前具体调用的判定；两者不能直接等同。例如 ask 下普通读取可 allow，allow 下硬限制仍 deny，专项操作仍 require_approval。
+
+```mermaid
+flowchart TD
+    CALL[select_call] --> CHECK[validate_call]
+    SNAP[frame.execution_policy 与当前可信事实] --> CHECK
+    CHECK --> ROUTE{policy_result.kind}
+    ROUTE -->|allow| RESERVE[reserve_tool_start / begin_tool]
+    ROUTE -->|require_approval| WAIT[[HumanInteractionGraph]]
+    ROUTE -->|deny| DENY[record_not_executed]
+    ROUTE -->|stale| CLOSE[close_unexecuted_calls]
+    ROUTE -->|fault| FAULT[report_control]
+    WAIT --> RECHECK[recheck_after_wait]
+    RECHECK -->|valid| CHECK
+    RECHECK -->|stale| CLOSE
+    RECHECK -->|fault| FAULT
+    RESERVE --> EXEC[execute_one_tool]
+    EXEC --> RESULT[validate_tool_result]
+    RESULT -->|known| SAVE[persist_tool_observation]
+    RESULT -->|unknown| FAULT
+    DENY --> SAVE
+    SAVE --> NEXT{group_route}
+    NEXT -->|next| CALL
+    NEXT -->|stale| CLOSE
+    NEXT -->|closed| VERIFY[verify_message_group]
+    CLOSE --> VERIFY
+```
+
+| 类型/通道 | 保存的内容与约束 |
+| --- | --- |
+| ExecutionPolicySnapshot | policy_id/version、preset、execution_mode、execution_policy_digest、snapshot_ref；正文保存范围、工具/规则版本和限额，创建时由可信 runtime 固化 |
+| ToolPermissionBinding | call/完整 ToolRef、arguments_hash、真实目标身份 hash、前提 hash、execution_policy_digest、DecisionBasis；各字段来自已核实调用，不信任模型自报 |
+| ToolPolicyResult | allow / require_approval / deny 的绑定与原因证据，或 stale / fault 控制结果；替换旧的裸标签，不另存一份可能冲突的 allowed 布尔值 |
+| ToolAllowed.authorization | PolicyAuthorization(kind=policy, decision_ref)，或 ApprovalAuthorization(kind=approval, approval_id/revision/binding_hash/decision_ref/expires_at)；两者互斥 |
+| ToolApprovalRequired.request_ref | 固定调用的审批请求引用；不是已经批准，具体等待 ID/revision 经原 prepare_wait 协议创建 |
+| ApprovalWait.permission_binding | 当前审批的调用绑定，必须与 wait.call_id、wait.basis、current_call 和请求正文一致 |
+
+`ToolPermissionBinding` 保存调用绑定的组成字段；人工审批的 `binding_hash` 另外覆盖 02 要求的审批 revision 和 expires_at，不能拿参数 hash 代替。自动授权不制造 ApprovalAuthorization；专项操作也不能用 PolicyAuthorization 替代人工批准。上述类型是图内部设计，不是将新增字段直接传入现有 `PolicyDecision` 闭合 schema。
+
+`tool_policy` 只读取已保存的 `policy_result.kind`，分支标签直接对齐 allow / require_approval / deny / stale / fault；未初始化结果不能默认 allow。审批的 decision/refresh/withdraw 消费后均回原调用核实，deny 决策不得因重新进入 validate_call 又创建同一 call 的新等待。处理 next call 前清空旧 policy_result、wait_result 和 reservation_ref，防止复用上一调用的授权。
+
+根 RunInput 和 GraphFrame 均携同一快照；InputSync、角色切换、压缩及恢复不得覆盖它。Context Builder 只能把权限的有界说明当作模型信息，实际执行仍从可信快照和业务库核实。预留前的静态边界之后，`begin_tool` 再次检查策略、授权、暂停/取消、输入水位和 epoch；checkpoint 中的 ToolAllowed 不是执行凭证。新增状态字段和分支标签需要新的 graph_version/state_schema_version，旧 checkpoint 不猜补权限，按恢复兼容协议处理。
+
+通用 Registry、schema、MCP 与处理器按 [13](13-tool-harness.md) 接入同一 ToolCycleGraph，不为十二个工具逐个增加节点。当前拓扑仅允许完整前台操作；后台资源存在时的新执行段/安全边界仍待扩展，不能直接把 process_started 当作现有完整工具成功结果。
 
 ### 6.3 ContextGraph 和压缩
 
@@ -280,13 +334,15 @@ static interrupt 用来结束一次有界推进，dynamic interrupt 用来取得
 | 模型退避 | interrupt_before retry_gate | 等 retry_at 后才派发，不在节点 sleep；重试原 step |
 | 工具准备执行 | interrupt_before reserve_tool_start | 允许推进后把预留、物理启动和收尾当作当前完整操作 |
 | 完整工具调用结果已存 | interrupt_after persist_tool_observation | 本次段结束，下一 call 另行准入；不在补丁文件之间暂停 |
-| 人工等待准备完成 | interrupt_after prepare_wait | 尚不是待回答，下一段才真正执行 await_human 的单一 interrupt |
+| 人工等待准备完成 | interrupt_after prepare_wait | 尚不是待回答；下一任务固定为 recheck_wait_entry，重读业务事实并仲裁后才决定进入 await_human |
 | 真实人工 interrupt | await_human 内动态 interrupt | 核实原位置后发布 pending；唯一 ResumeIntent 才能恢复消费 |
 | 输入已写图 | interrupt_after append_inputs_once | B CAS 确认原批次，再允许 require_confirmed_batch |
 | 压缩采用引用已写图 | interrupt_after link_compaction_adoption | 核实候选/输入/图关联并确认 adopted，再推进 require_adopted |
 | 完成候选 | interrupt_before completion_gate | 排空驱动器、写者、预留，仲裁终结和新输入；不先进入 root END |
 
 静态边界可以多停一次，不承诺“一次派发一定调用模型”。重复命中同一 before 边界时继续原 task，不能重新调用父 wrapper 来创建新实例。编译通过不证明这些跨子图静态/动态 interrupt 与真实驱动器的组合已经实现，仍需锁定版本后验证运行。
+
+等待进入的并发规则由 [08](08-human-in-the-loop.md#wait-protocol) 拥有。recheck_wait_entry 是读取业务事实并登记进入派发的受信节点，不是纯路由；它与 await_human 之间不再主动静态停靠。checkpoint 或崩溃仍可能分隔两节点，因此进入派发记录不能代替真实 interrupt 证据。await_human 的 entry_outcome 仅由原 interrupt 消费或受信未进入核实产生；已有 interrupt 的恢复路径保持原位调用，不能按最新问题状态短路。新增节点和通道必须更新 graph_version/state_schema_version，旧 checkpoint 不按节点名猜迁移。
 
 `report_control` 是控制故障通道：实际实现先保存证据，再抛出 GraphAdapter 可识别的控制异常；不能返回正常成功输出。拓扑另加静态停靠自边作为错误实现意外返回时的防线，RunManager 不自动派发这条边。即使旧图无法继续，仍可按 02 安全取消/失败。
 
@@ -304,6 +360,6 @@ TypedDict 只检查 Python 静态结构；Literal 不在运行时拒绝非法值
 
 真实 SDK 编译检查需另建临时环境并安装 LangGraph，不修改 contracts 的依赖。此次验证组合为 Python 3.13、LangGraph 1.0.4、langgraph-checkpoint 3.0.1、langchain-core 1.9.1；类型与构图参考均通过 mypy 1.18.2 的 strict 检查。这个组合是设计检查记录，不是生产依赖锁定；上线前固定完整依赖集合并完成兼容性和安全评审。
 
-检查证明类型引用、图 I/O 通道、边和条件映射合法，以及真实 SDK 能编译所有子图；不证明 CAS、SQLite/checkpointer 原子性、模型/工具执行或恢复已经实现。业务节点在编译测试中禁止执行。既有契约仍运行 `python -m contracts.check`，两种检查不能互相替代。
+检查证明类型引用、图 I/O 通道、边和条件映射合法，以及真实 SDK 能编译所有子图；不证明 CAS、SQLite/checkpointer 原子性、模型/工具执行或恢复已经实现。业务节点在编译测试中禁止执行。等待回归另用真实 SDK、内存 checkpointer 与受控节点桩验证：准备后停靠期间撤回/到期不进入 interrupt，正常回答和已进入后的撤回消费原位置，以及已核实未进入的恢复分支；这些桩不构成业务数据库并发验证。既有契约仍运行 `python -m contracts.check`，两种检查不能互相替代。
 
 接入 GraphAdapter 前必须补原型：父子图原位恢复、一次派发最多一个外部操作、静态边界与真实人工 interrupt 区分、预留后暂停/取消、输入 G 已写 B 未确认、摘要 ready/linked/adopted 崩溃窗口、完成候选与新输入竞争、错误路径不返回正常结果，以及进度计数重放不重复。

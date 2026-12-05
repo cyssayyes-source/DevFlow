@@ -2,31 +2,32 @@
 
 基于 LangGraph 的本地 Coding Agent 工作台，面向个人学习、工程实践和求职作品集。
 
-当前阶段：架构设计、可执行契约基线与独立前端工作台。已实现 React + TypeScript 工作台、中英文 i18n、启动动画和独立契约校验；Electron 客户端集成、后端运行时和工具执行器尚未实现。
+当前阶段：架构设计、可执行契约基线与桌面工作台。已实现 Electron 主进程与受限 preload、React + TypeScript 工作台、中英文 i18n、启动动画、目录选择、供应商连接探针和独立契约校验；后端运行时、工具执行器及安装包发布尚未实现。
 
 ## 已实现
 
 [可执行契约基线](contracts/README.md) 位于 `contracts/`，已新增 2.0.0 并保留冻结 v1，包含 OpenAPI、事件、问题、工具与模块接口 schema，配套请求/结果校验、契约测试和版本迁移预检。检查入口为 `python -m contracts.check`，依赖与运行方式见该目录说明；这些检查不等于后端或数据库已经实现。
 
-[前端工作台与启动界面](desktop/README.md) 位于 `desktop/src/renderer/`，遵循桌面客户端模块边界，可独立运行。工作台支持本地会话、草稿、文件查看、外观设置和中英文切换；任务发送尚未连接后端。完整客户端已选定 Electron + React + TypeScript + Vite，取舍与 Vue 3 对比见系统架构文档；当前前端不表示完整桌面客户端已经交付。
+[桌面工作台与启动界面](desktop/README.md) 位于 `desktop/`，主进程、preload 与 renderer 分离，保留独立浏览器预览。工作台支持本地会话、草稿、文件查看、外观设置和中英文切换；任务发送尚未连接后端。客户端采用 Electron + React + TypeScript + Vite，取舍与 Vue 3 对比见系统架构文档；目录选择和连接探针不代表 Agent 执行链已经交付。
 
 ## 设计文档
 
 | 文档 | 内容 |
 | --- | --- |
-| [规范归属与整改追踪](docs/design/00-design-governance.md) | 单一规则归属、八项整改、契约版本对齐与实现前验证门槛 |
+| [规范归属与整改追踪](docs/design/00-design-governance.md) | 单一规则归属、整改记录、契约版本对齐与实现前验证门槛 |
 | [系统架构与技术选型](docs/design/01-system-architecture.md) | 目标、模块职责、依赖规则、运行环境、选型与实施顺序 |
 | [Session、Run、Checkpoint 与状态机](docs/design/02-runtime-state.md) | 实体关系、执行状态、审批、恢复、取消和副作用处理 |
 | [数据、API、事件与界面契约](docs/design/03-data-api-contracts.md) | 逻辑数据模型、事务、HTTP、SSE、前端映射与验收场景 |
 | [工具、文件变更与验证协议](docs/design/04-tool-file-protocol.md) | 工具契约、脏工作区、逐文件 journal、撤销与测试证据 |
 | [模型调用、重试与预算协议](docs/design/05-model-protocol.md) | 模型适配、尝试记录、重试责任与恢复后计量 |
-| [执行边界、沙箱与权限策略](docs/design/06-sandbox-security.md) | Windows 受控本机、Linux 容器隔离、能力与凭据边界 |
+| [执行边界、沙箱与权限策略](docs/design/06-sandbox-security.md) | 默认拒绝/请求审批/完全放开、策略快照与逐调用授权、Windows 本机与 Linux 隔离边界 |
 | [故障处理、生命周期与备份](docs/design/07-reliability-lifecycle.md) | 存储故障、人工处置、退出升级、完整备份恢复 |
 | [人机协同、暂停与运行中引导](docs/design/08-human-in-the-loop.md) | 安全边界暂停、继续、主动提问、有序引导、交互竞态和验收 |
 | [模块交互与工具机器契约](docs/design/09-module-contracts.md) | 20 个模块边界、6 个工具、模型消息、schema 与请求结果校验 |
 | [分层 Agent Loop 与运行时图设计](docs/design/10-runtime-dag.md) | Plan-and-Execute 外层、ReAct 内层、节点类型、LangGraph 子图、上下文、验收与恢复 |
 | [记忆、上下文与压缩规则](docs/design/11-memory-context-compaction.md) | 记忆分层与失效、来源选择、必保内容、token 预算、摘要发布与恢复、验收场景 |
 | [节点数据流、TypedDict 与 StateGraph](docs/design/12-graph-state-typeddict.md) | 根/子图状态、逐节点输入输出、update 合并、完整构图参考与持久停靠 |
+| [通用工具框架与十二项原生工具](docs/design/13-tool-harness.md) | Registry/schema/Executor、权限接入、MCP、Hooks、Tracing、扩展目录与类型端口 |
 
 建议先读 00 的规范索引，再读 01-03 和 08，按关注的模块阅读 04-07；记忆管理与上下文容量处理见 11。核心设计为 v0.4；其余文档保留各自版本。设计已补齐、契约验证通过与运行时实现通过分别记录，不能互相替代。
 

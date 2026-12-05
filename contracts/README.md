@@ -87,6 +87,8 @@ HTTP v2 和 event schema v2 不要求 HITL/question/tool 同步升级：当前 `
 
 问题 `response_schema` 是受限的 JSON Schema 子集：最多 16 个字段，支持文本、单选、多选、布尔、整数或数值；不接受任意 `$ref`、递归、脚本、正则或 UI 代码。先校验 schema 本身，再按持久化 schema 校验 `values`。`skipped` 不得携带 `values`，并要求 `allow_skip=true`。
 
+新问题登记/发布还须调用 `questions.validate_question_publishability`；v2 的 `validate_question_publication` 已包含此检查。它拒绝无合法整数的区间，并构造满足必填字段的真实答案见证，按紧凑 UTF-8 JSON 核对完整 AnswerCommand 不超过 65536 字节，计入字段名、转义、外壳和版本增长余量。文本/选项采用最短编码，数值使用保守合法见证，不承诺求得所有小数表示的最小值。失败返回 QUESTION_UNANSWERABLE 或 QUESTION_ANSWER_TOO_LARGE，不能创建可回答等待，重新提案仍受预算约束。原 `validate_question`/`validate_answer` 保留历史读取与回答语义，冻结 v1/v2 JSON 和发布基线不变；该修正是发布准入实现，未新增线协议字段。
+
 工具第一版包括 `list_files`、`read_file`、`search_text`、`apply_patch`、`execute_process`、`git_observe`。注册表规定参数与结果 schema、版本、限额、能力、权限与恢复类别。模型不能覆写这些属性。工具校验必须使用名称和版本选择定义，并把结果与原 call_id、原参数绑定。
 
 路径采用工作区相对路径；词法检查后仍须核实真实根目录、链接、父目录与目标身份。进程工具明确区分 argv 与解释器模式。Git 观察仅在受信 profile 通过实际能力验收时可按只读处理。补丁按逐文件前提执行，由 runtime 持久登记 journal；schema 不负责执行或解析补丁。

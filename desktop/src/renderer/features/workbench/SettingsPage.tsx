@@ -1,8 +1,9 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Brain, Check, ChevronRight, Globe2, Laptop, Moon, Pencil, Plus, Settings2, Sun, Terminal, Trash2, Unplug, Wrench } from 'lucide-react';
+import { ArrowLeft, Brain, Check, ChevronRight, Globe2, Laptop, LoaderCircle, Moon, Pencil, PlugZap, Plus, Settings2, Sun, Terminal, Trash2, Unplug, Wrench } from 'lucide-react';
 import { Modal } from './Modal';
 import type { MemoryEntry, ProviderConfig, SettingsSection, ToolName, WorkbenchSettings, Workspace } from './types';
+import type { ProviderConnectionResult } from '../../../shared/providerConnection';
 import './SettingsPage.css';
 
 export interface SettingsPageProps {
@@ -168,12 +169,59 @@ export function SettingsPage({ settings, workspaces, section, onSectionChange, o
   </main>;
 }
 
+const CONNECTION_ERRORS: Record<Extract<ProviderConnectionResult, { ok: false }>['code'], string> = {
+  invalid_config: '请检查 API 地址、接口协议和凭据环境变量名称。',
+  binding_invalid: '连接授权已失效，请重新测试。',
+  confirmation_pending: '请先关闭正在等待确认的系统窗口。',
+  missing_credential: '未找到环境变量 {{name}}，请设置后重新启动桌面客户端。',
+  insecure_url: '携带凭据的远程连接须使用 HTTPS；本机服务可使用 HTTP。',
+  auth: '鉴权失败，请检查凭据是否正确。',
+  forbidden: '访问被拒绝，请检查凭据权限或供应商访问限制。',
+  not_found: '未找到模型列表接口，请检查 API 地址和接口协议。',
+  rate_limited: '请求过于频繁或额度不足，请稍后重试并检查供应商账户。',
+  timeout: '连接超时，请检查地址或网络后重试。',
+  network: '连接失败，请检查网络、代理和证书设置。',
+  invalid_response: '响应不是有效的模型列表，请检查 API 地址和接口协议。',
+  http_error: '供应商返回 HTTP {{status}}，请稍后重试。',
+  cancelled: '连接测试已取消。',
+};
+
 function ProviderEditor({ provider, isNew, onSave, onClose }: { provider: ProviderConfig; isNew: boolean; onSave: (provider: ProviderConfig) => void; onClose: () => void }) {
   const { t } = useTranslation();
   const [draft, setDraft] = useState(provider);
   const [modelsText, setModelsText] = useState(provider.models.join('\n'));
   const [template, setTemplate] = useState<keyof typeof PROVIDER_TEMPLATES>('custom');
   const [error, setError] = useState('');
+  const [testing, setTesting] = useState(false);
+  const [connection, setConnection] = useState<ProviderConnectionResult | 'desktop_required' | null>(null);
+  const testVersion = useRef(0);
+  useEffect(() => {
+    setConnection(null);
+    setTesting(false);
+    return () => {
+      // Discard stale replies and release the request when configuration changes or the editor closes.
+      testVersion.current += 1;
+      void window.devflowDesktop?.cancelProviderConnection().catch(() => {});
+    };
+  }, [draft.protocol, draft.baseUrl, draft.credentialEnv]);
+  const testConnection = async () => {
+    const bridge = window.devflowDesktop;
+    if (!bridge) { setConnection('desktop_required'); return; }
+    const version = ++testVersion.current;
+    setTesting(true);
+    setConnection(null);
+    try {
+      const binding = await bridge.prepareProviderConnection({ protocol: draft.protocol, baseUrl: draft.baseUrl.trim(), credentialEnv: draft.credentialEnv.trim() });
+      if (version !== testVersion.current) return;
+      const result = binding.ok ? await bridge.testProviderConnection(binding.bindingId) : binding;
+      if (version === testVersion.current) setConnection(result);
+    } catch {
+      if (version === testVersion.current) setConnection({ ok: false, code: 'network' });
+    } finally {
+      if (version === testVersion.current) setTesting(false);
+    }
+  };
+  const connectionFailed = connection === 'desktop_required' || (connection !== null && !connection.ok);
   return <Modal title={t(isNew ? '添加供应商' : '编辑供应商')} onClose={onClose} className="settings-editor-modal">
     <form onSubmit={(event) => {
       event.preventDefault();
@@ -199,7 +247,12 @@ function ProviderEditor({ provider, isNew, onSave, onClose }: { provider: Provid
       <label htmlFor="provider-models">{t('模型列表（每行一个）')}</label><textarea id="provider-models" rows={4} maxLength={13000} spellCheck={false} value={modelsText} onChange={(event) => setModelsText(event.target.value)} />
       <label className="settings-inline-checkbox"><input type="checkbox" checked={draft.enabled} onChange={(event) => setDraft({ ...draft, enabled: event.target.checked })} />{t('启用供应商')}</label>
       {error && <p className="wb-error" role="alert">{t(error)}</p>}
-      <footer><button type="button" className="wb-button" onClick={onClose}>{t('取消')}</button><button type="submit" className="wb-button primary">{t('保存')}</button></footer>
+      {connection && <p className={`settings-feedback ${connectionFailed ? 'is-error' : ''}`} role={connectionFailed ? 'alert' : 'status'}>
+        {connection === 'desktop_required' ? t('请在 DevFlow 桌面版中测试供应商连接。') : connection.ok
+          ? <><Check size={14} />{t('连接成功 · {{latency}} ms · {{count}} 个模型', { latency: connection.latencyMs, count: connection.modelCount })}</>
+          : t(CONNECTION_ERRORS[connection.code], { name: draft.credentialEnv.trim(), status: connection.status })}
+      </p>}
+      <footer><button type="button" className="wb-button settings-test-connection" disabled={testing} onClick={() => { void testConnection(); }}>{testing ? <LoaderCircle size={15} className="settings-test-spinner" /> : <PlugZap size={15} />}{t(testing ? '正在测试…' : '测试连接')}</button><button type="button" className="wb-button" onClick={onClose}>{t('取消')}</button><button type="submit" className="wb-button primary">{t('保存')}</button></footer>
     </form>
   </Modal>;
 }

@@ -286,7 +286,7 @@ Gateway 负责保存响应/usage、校验、计量与 CAS 唯一采纳；完整�
 flowchart TD
     T0([子图 START]) --> T1["STATE select_call<br/>固定调用组的下一个 ordinal"]
     T1 --> T2["CHECK validate_call<br/>版本 / 参数 / 路径 / 前提 / 策略"]
-    T2 --> T3{"ROUTE policy_result"}
+    T2 --> T3{"ROUTE policy_result.kind"}
     T3 -->|需审批| T4[["SUBGRAPH HumanInteractionGraph<br/>kind=approval"]]
     T4 --> T5["CONTROL recheck_after_wait<br/>停止 / 暂停 / 输入 / 批准绑定"]
     T5 -->|仍可处理原 call| T2
@@ -313,7 +313,7 @@ ToolGateway/ApprovalService 提供策略事实，路由只选择分支。无效�
 
 每个 call 独立准入并构成安全边界，调用组串行。多文件补丁的 journal 在一个 call 内，普通暂停不插进文件间。重入复用原 call 的已保存结果；结果未知不能因 retryable=true 自动重做。
 
-预留成功后、实际执行前还须复核停止信号和环境前提；不能执行时依据真实证据登记未启动或未知并收尾。暂停或停止不沿 T7 到 T8 的成功边继续，新输入导致余项失效则闭合调用组后返回输入同步。
+预留成功后、实际执行前还须复核取消、健康故障和环境前提；不能执行时依据真实证据登记未启动或未知并收尾。暂停与引导严格引用 [08 的提交顺序仲裁](08-human-in-the-loop.md#pause-protocol)：它们先提交则阻止新预留，预留先提交则当前完整调用可正常启动并收尾，不能仅因暂停将它取消。新输入使尚未预留余项失效时，闭合调用组后返回输入同步。
 
 未执行调用在模型消息里用 not_executed，账本保留真实 denied/cancelled 等状态；已执行结果不改写。新用户消息只能在旧工具组闭合后追加。调用结果 schema 不合法且执行可能已发生时，保留原始证据并恢复核实，不能按普通参数错误让模型重试。
 
@@ -390,11 +390,14 @@ flowchart TD
 flowchart TD
     H0([子图 START]) --> H1["CHECK validate_wait_basis"]
     H1 --> H2["STATE prepare_wait<br/>幂等 preparing 与稳定 revision"]
-    H2 --> H3{"ROUTE before_wait"}
+    H2 --> HB["CONTROL prepared_wait_boundary<br/>持久静态停靠"]
+    HB --> HC["CHECK recheck_wait_entry<br/>重读业务事实 / 仲裁进入派发"]
+    HC --> H3{"ROUTE before_wait"}
     H3 -->|已撤回且证实从未进入| H4["STATE settle_unentered_wait"]
     H4 --> H10([返回控制结果])
     H3 -->|仍需等待| H5["WAIT await_human<br/>单一固定 interrupt 调用"]
     H5 -->|仅匹配 resume 后| H6["STATE record_wait_consumption"]
+    H5 -->|旧驱动已停且证实从未进入的撤回| H4
     H6 --> H7["CONTROL post_wait_boundary<br/>持久收尾后重新检查准入"]
     H7 --> H10
     H5 -.->|持久 interrupt 已核实| H8["图外 RunManager<br/>事务发布 pending"]
@@ -402,9 +405,9 @@ flowchart TD
     H9 -.->|调度器派发唯一意图| H5
 ```
 
-prepare_wait 与 await_human 是独立步骤。首次 interrupt 挂起，pending 由驱动回调在图外发布，不能画成 interrupt 后自动执行的图节点；发布事务再次核对上下文、水位、expires_at，定时器延迟不延长有效期。
+prepare_wait 与 await_human 是独立步骤；静态停靠后必须先执行 recheck_wait_entry，重新读取当前等待事实并按 [08 等待进入协议](08-human-in-the-loop.md#wait-protocol) 仲裁，before_wait 只读取此次核实产出的标签。不能把条件路由放在 prepare_wait 的 interrupt_after 之前，因为 LangGraph 会先保存已选下一任务。首次 interrupt 挂起，pending 由驱动回调在图外发布，不能画成 interrupt 后自动执行的图节点；发布事务再次核对上下文、水位、expires_at，定时器延迟不延长有效期。
 
-恢复从 await_human 开头重入，节点内不得创建 ID、执行副作用或因“已回答”绕过原 interrupt。已进入的 answer/decision/refresh/withdraw 必须消费原位置的唯一 intent；未进入撤回只有证实原步骤停靠且从未进入才释放名额。位置不明先核实，不制造虚构等待再取消。
+恢复从 await_human 开头重入，节点内不得创建 ID、执行工具或因“已回答/已撤回”绕过原 interrupt。已进入的 answer/decision/refresh/withdraw 必须消费原位置的唯一 intent；只有 08 所定义的受信未进入证据才允许直接返回未进入撤回，经 settle_unentered_wait 结清。进入派发后到达的撤回不自动释放名额，位置不明先核实；节点本身不能从空 interrupt 引用推断未进入。
 
 消费后只返回控制结果。审批回工具子图重新准入，问题回输入同步；答案正文由输入应用追加一次。暂停中可接收回答/审批但不派发消费或新步骤，continue 只解除暂停。确定失败/取消可从图外安全终结，不要求先消费等待。
 

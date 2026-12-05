@@ -154,7 +154,7 @@ MVP 中一个 Run 内串行执行所有工具，跨工作区可并发；不启�
 `ToolGateway` 通过 RunManager 的 `begin_tool` 用例申请预留。它与暂停、输入接收、取消、审批失效和 Run 终结使用同一业务事务边界，原子完成：
 
 1. 确认 Run 为 `running`、没有取消意图，`pause_status=active`，`received_input_seq=applied_input_seq`，执行代次与当前执行器一致，且当前 Run 持有该 Workspace claim。
-2. 校验调用仍为 `planned`、图中计划与账本版本一致、计划来源 `context_revision` 为当前版本；所需批准绑定当前 call、revision、参数、目录、前提版本和未到期决定。无需人工审批的调用也必须通过权限策略。
+2. 校验调用仍为 `planned`、图中计划与账本版本一致、计划来源 `context_revision` 为当前版本；所需批准绑定当前 call、revision、参数、目录、前提版本和未到期决定。无需人工审批的调用也必须通过权限策略，并核实该 call 的策略授权证据；自动授权不能伪造人工批准。
 3. 校验 `execution_policy_digest` 与当前准入策略一致，包括执行模式及相关沙箱配置；策略变化必须重新评估，不能沿用旧批准。物理环境、文件版本与策略能力仍需各自适配器核实，数据库事务不把外部状态变成原子资源。
 4. 将调用条件更新为 `started`，绑定当前 epoch 并保存事件。重复调用不能获得第二个启动预留；已有结果通过恢复路径读取，不重新执行。
 
@@ -169,6 +169,8 @@ backend health 为准入门，不能以读过一次健康标记代替上述事�
 <a id="approval-protocol"></a>
 
 ### 4.2 审批与等待点
+
+仅权限判定为 `require_approval` 的调用进入本节；三档预设、硬限制及版本兼容由 [06 权限规则](06-sandbox-security.md#permission-presets) 定义。`allow` 仍经过 4.1 的逐调用准入，不创建虚假等待或通配人工批准。冻结工具的强制审批要求保持有效，支持自动写入/执行须先发布新工具和配置契约。
 
 审批状态为 `preparing/pending/approved/denied/invalidated/expired`。正常路径为 preparing -> pending -> approved/denied；尚未执行时，preparing/pending/approved 可因绑定变化转 invalidated，preparing/pending/approved 可因到期转 expired。已拒绝或失效的记录不重开；重新审批创建新 ID/revision。approved 后失效仍保留原 decision/decided_at，并追加失效原因，不删除用户的历史决定。调用已经取得启动预留后，后续变化按在途调用处置，不追溯改写其当时授权。
 

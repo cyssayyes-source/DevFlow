@@ -8,7 +8,7 @@ DevFlow 是单用户 Coding Agent 工作台。用户在工作区内提出任务�
 
 已确认约束：Windows 优先、LangGraph 编排、自行实现执行策略、每个 Run 独立 checkpoint、Session 管理多轮对话。需要 Linux 时使用现有云服务器。其余具体库、字段和策略是本轮提出的设计建议，可在编码前调整。
 
-执行边界已确认：Windows 首版采用 controlled_local；需要强制隔离时接云端 Linux isolated_container。完整客户端确定为 Electron + React + TypeScript，沿用现有 Vite 渲染端；Vue 3 方案由本轮评估替代，理由见第 5 节。现有启动界面仍只是预览，不代表 Electron 集成已完成。
+执行边界已确认：Windows 首版采用 controlled_local；需要强制隔离时接云端 Linux isolated_container。完整客户端确定为 Electron + React + TypeScript，沿用现有 Vite 渲染端；Vue 3 方案由本轮评估替代，理由见第 5 节。现有 Electron 壳、受限 preload、目录选择和连接探针已接入；后端生命周期、Agent 执行链、安装包和签名发布仍待实现。
 
 首版包括：OpenAI 与 DeepSeek 两家适配器、一个活跃桌面客户端、本地单后端进程、基础工具、审批、暂停/继续、结构化询问、运行中引导、持久化、取消、恢复和小规模评测。每 Run 固定一家供应商及一个模型，暂不建设多租户、分布式队列、多 Agent 协作、同仓多写者、通用插件市场或完整 IDE。
 
@@ -77,6 +77,8 @@ flowchart TB
 
 Tool Gateway 属于 runtime 的执行用例：调用 tools 完成参数标准化和执行，在 runtime 内统一判断权限、记录审批与调用结果。工具适配器返回类型化结果，不直接写业务表。
 
+工具扩展通过版本化 Registry、固定目录/模型曝光、schema 和处理器分派接入，新增工具不修改 Agent 名称分支。Permission Manager 复用现有 runtime 策略/审批/准入职责；MCP、Hooks 与 Tracing 也沿同一链路，具体边界见 [13 工具框架](13-tool-harness.md)。
+
 ### 3.2 依赖方向
 
 核心实体、状态转换和策略使用普通 Python 类型，不引用 FastAPI、Electron、LangGraph 或 Langfuse。应用用例依赖少量能力接口；外部适配器实现这些接口；启动入口负责组装实例。
@@ -94,7 +96,7 @@ HITL 增加 RunControl 与 HumanInteraction 用例，复用 RunManager 的事务
 建议目录形态如下，实际文件随实现创建：
 
 ```text
-desktop/                       Electron integration / existing React preview
+desktop/                       Electron main / preload / React renderer
 backend/src/devflow/
   api/                         HTTP / SSE transport
   workspaces/                  Workspace metadata
@@ -183,7 +185,7 @@ Electron 延续已选桌面方案，负责系统凭据、进程启动与受限 I
 - 一个 Run 投影层按 seq/version 合并 HTTP 快照与 SSE；不得在多个组件各自实现状态机。输入草稿、折叠和选中项是本地 UI 状态，独立于服务端事实。
 - 订阅、连接和事件归并集中在 transport 层；React effect 只建立/清理订阅。重复挂载不得重复提交运行命令，命令由显式事件处理触发并带幂等键。
 - 编辑器/Diff 等第三方组件通过薄适配层接入，避免其私有类型进入公共 DTO。流式文本批量更新，长日志采用有界缓存与虚拟化，验证大输出和重连行为。
-- 安全边界包括关闭 renderer Node 集成、受限 preload、IPC 参数验证、CSP 与不可信 Markdown/链接处理；不因代码显示组件支持 HTML 就允许任意脚本或任意系统 URL。
+- 安全边界包括关闭 renderer Node 集成、受限 preload、IPC 参数验证、CSP 与不可信 Markdown/链接处理；不因代码显示组件支持 HTML 就允许任意脚本或任意系统 URL。供应商配置提案不构成读取凭据的授权，可信绑定及连接探针遵循 [06 凭据边界](06-sandbox-security.md#credential-binding)。
 
 具体 UI 组件库、路由和本地状态库在纵向原型中按实际需求选择，不为选型表提前增加所有依赖。客户端验收要覆盖重复挂载、取消订阅、离线重连、旧响应、HITL 待办与大日志，而非只验证启动动画。
 

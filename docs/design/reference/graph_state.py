@@ -11,10 +11,6 @@ from typing import Literal, TypedDict
 
 Role = Literal["planner", "actor", "evaluator", "reporter", "compactor"]
 PermissionPreset = Literal["deny", "ask", "allow"]
-ToolName = Literal[
-    "list_files", "read_file", "search_text", "apply_patch",
-    "execute_process", "git_observe",
-]
 
 
 class ArtifactRef(TypedDict):
@@ -22,6 +18,23 @@ class ArtifactRef(TypedDict):
     sha256: str
     size_bytes: int
     classification: Literal["restricted_raw", "redacted_projection"]
+
+
+class ToolIdentity(TypedDict):
+    tool_id: str
+    version: int
+
+
+class ToolRef(ToolIdentity):
+    definition_digest: str
+    definition_ref: ArtifactRef
+
+
+class ToolCatalogSnapshot(TypedDict):
+    catalog_id: str
+    version: int
+    catalog_digest: str
+    manifest_ref: ArtifactRef
 
 
 class ExecutionPolicySnapshot(TypedDict):
@@ -126,8 +139,7 @@ class PlannedCall(TypedDict):
     call_id: str
     provider_call_id: str
     ordinal: int
-    tool_name: ToolName
-    tool_version: int
+    tool: ToolRef
     arguments_ref: ArtifactRef
     arguments_hash: str
     preconditions_ref: ArtifactRef
@@ -137,8 +149,7 @@ class PlannedCall(TypedDict):
 
 class ToolPermissionBinding(TypedDict):
     call_id: str
-    tool_name: ToolName
-    tool_version: int
+    tool: ToolRef
     arguments_hash: str
     target_identity_hash: str
     preconditions_hash: str
@@ -274,6 +285,8 @@ class ModelRequest(TypedDict):
     input_hash: str
     profile_ref: ArtifactRef
     output_schema_ref: ArtifactRef
+    tool_catalog: ToolCatalogSnapshot
+    tool_exposure_ref: ArtifactRef
     max_output_tokens: int
 
 
@@ -404,6 +417,7 @@ class Boundary(TypedDict):
 class GraphFrame(TypedDict):
     identity: RunIdentity
     execution_policy: ExecutionPolicySnapshot
+    tool_catalog: ToolCatalogSnapshot
     confirmed: ConfirmedInput
     graph_input: GraphInputCursor
     initial_context_ref: ArtifactRef
@@ -448,6 +462,7 @@ class RunInput(TypedDict):
     initial_context_ref: ArtifactRef
     policy_ref: ArtifactRef
     execution_policy: ExecutionPolicySnapshot
+    tool_catalog: ToolCatalogSnapshot
 
 
 class RunState(RunInput):
@@ -613,6 +628,7 @@ class HumanState(HumanInput, HumanOutput):
     wait_binding: WaitBinding | None
     resume_intent: ResumeIntent | None
     wait_route: Literal["withdrawn_unentered", "wait"] | None
+    entry_outcome: Literal["withdrawn_unentered", "consumed"] | None
 
 
 class EvaluationInput(TypedDict):

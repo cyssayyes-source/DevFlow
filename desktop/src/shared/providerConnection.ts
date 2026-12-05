@@ -4,12 +4,18 @@ export type ProviderConnectionRequest = {
   credentialEnv: string;
 };
 
+export type ProviderConnectionBinding =
+  | { ok: true; bindingId: string }
+  | Extract<ProviderConnectionResult, { ok: false }>;
+
 export type ProviderConnectionResult =
   | { ok: true; latencyMs: number; modelCount: number }
   | {
       ok: false;
       code:
         | 'invalid_config'
+        | 'binding_invalid'
+        | 'confirmation_pending'
         | 'missing_credential'
         | 'insecure_url'
         | 'auth'

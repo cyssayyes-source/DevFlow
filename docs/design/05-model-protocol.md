@@ -40,7 +40,7 @@ DeepSeek 核验日文档要求带 tools 的 thinking 请求保留历史 reasonin
 
 能力矩阵至少覆盖流式结束证据、工具/schema 子集、多个 call 的表示、usage、输出/上下文限额、续接字段、thinking 与不兼容参数、取消能力，由适配器版本和已测模型/profile 组合决定。配置缺失或不支持时明确拒绝；网络探针的成本可见，不强制每次 Run 额外调用模型。
 
-供应商支持时请求关闭并行工具调用；即使返回多个 call，也由 runtime 逐个准入执行。凭据仅发往配置中明确允许的 provider HTTPS endpoint，跨 host 重定向不得携带 Authorization，自定义代理必须显式配置；恢复不以当前默认模型覆盖原配置。
+供应商支持时请求关闭并行工具调用；即使返回多个 call，也由 runtime 逐个准入执行。凭据仅发往可信配置绑定的 provider HTTPS endpoint；凭据与目标的配置授权由 [06](06-sandbox-security.md#credential-binding) 定义，renderer 提案不构成授权。跨 host 重定向不得携带 Authorization，自定义代理必须显式配置；恢复不以当前默认模型覆盖原配置。
 
 <a id="model-attempts"></a>
 

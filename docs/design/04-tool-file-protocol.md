@@ -4,6 +4,8 @@
 
 本文定义工具边界、代码变更证据和测试结果的适用版本。Run 状态、审批 revision、取消与 `begin_tool` 原子启动预留以[运行状态设计](02-runtime-state.md)为准；数据库、API 与事件投影以[数据和 API 契约](03-data-api-contracts.md)为准。暂停、补充指导和回答协议见[人机协作](08-human-in-the-loop.md)。
 
+通用 Registry、schema 分派、Executor、MCP、Hooks、Tracing 与十二项原生工具目标见 [13 工具框架](13-tool-harness.md)。write_file/edit_file 复用本文的前像与 journal；新名称/正则/后台执行不改变已冻结六工具契约。
+
 首版使用 Windows `controlled_local` 受控本机执行，不称为沙箱。需要隔离时，后续使用云端 Linux `isolated_container`；工具不能因隔离能力不可用而静默降级到本机执行。本文不实现工作区自动回滚，也不保证任意外部编辑器与 Agent 并发修改时的文件隔离。
 
 ## 1. 职责与执行边界

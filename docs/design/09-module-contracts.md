@@ -30,7 +30,7 @@
 | RunManager → GraphAdapter | `advance_to_boundary` | `GraphAdvanceRequest` → `GraphResponse` | 区分新图、普通边界继续、完成候选后继续 |
 | RunManager → GraphAdapter | `resume_wait` | `GraphResumeRequest` → `GraphResponse` | 消费匹配 checkpoint/interrupt/revision 的唯一意图 |
 | RunManager → GraphAdapter | `apply_inputs` | `ApplyInputsRequest` → `ApplyInputsResponse` | 先固定批次写 checkpoint，再由 RunManager 确认水位 |
-| GraphAdapter → HumanInteraction | `prepare_question` | `QuestionProposal` → `QuestionProposalResponse` | 由运行时分配 ID、revision、到期策略并占据唯一等待名额 |
+| GraphAdapter → HumanInteraction | `prepare_question` | `QuestionProposal` → `QuestionProposalResponse` | 运行时先按 [08](08-human-in-the-loop.md#question-protocol) 检查可回答性，再登记 ID、revision、到期策略与唯一等待名额 |
 | ToolGateway → ApprovalService | `evaluate_policy` | `ToolPlan` → `PolicyResponse` | 策略判断不替代实际执行准入或用户决定 |
 | RunManager → Conversations | `capture_context` | `ContextSnapshotRequest` → `ContextSnapshotResponse` | 固定来源消息和初始快照；引导使用追加日志 |
 | GraphAdapter → ModelGateway | `generate` | `ModelStepRequest` → `ModelResponse` | Gateway 拥有预算和重试；图不执行供应商请求 |
@@ -53,6 +53,8 @@
 节点之间的内部 TypedDict、父子图 I/O 投影与 StateGraph 构造见 [12](12-graph-state-typeddict.md)。这些设计类型不自动满足当前 v1/v2 schema；图状态和角色决策接入前仍须独立版本化、验证与迁移。
 
 ## 3. 六个工具
+
+本节是已发布的六工具基线。十二项原生工具的目标目录和通用 Harness 见 [13](13-tool-harness.md#native-catalog)；工具重命名、regex、动态 MCP、通用 ToolRef 与后台资源尚未发布对应 schema，不能直接注入现有 v1/v2 模型或工具载荷。
 
 | 工具 | 参数边界 | 恢复类别 | 权限要求 |
 | --- | --- | --- | --- |

@@ -14,14 +14,14 @@
 | 数据关系、API、SSE、消息来源与界面投影 | [03 数据契约](03-data-api-contracts.md)、[消息来源](03-data-api-contracts.md#message-provenance) | 不另定义执行状态或授权条件 |
 | 工具完整操作、文件 journal 和验证证据 | [04 工具协议](04-tool-file-protocol.md#tool-boundary) | 平台适配器提供事实，runtime 持久登记 |
 | 供应商 profile、attempt 互斥、采纳和计量 | [05 模型协议](05-model-protocol.md#provider-profiles)、[attempt](05-model-protocol.md#model-attempts)、[预算](05-model-protocol.md#model-budget) | SDK 差异封装在 Provider；图不管理 HTTP 重试 |
-| Git 观察、执行隔离、原始证据与导入权限 | [06 Git](06-sandbox-security.md#git-observation)、[证据](06-sandbox-security.md#artifact-security)、[导入](06-sandbox-security.md#container-import) | 能力描述不替代授权，本机执行不宣称沙箱隔离 |
+| 三档权限、Git 观察、执行隔离、原始证据与导入权限 | [06 权限](06-sandbox-security.md#permission-presets)、[Git](06-sandbox-security.md#git-observation)、[证据](06-sandbox-security.md#artifact-security)、[导入](06-sandbox-security.md#container-import) | 预设不扩大范围或绕过硬限制；能力描述不替代授权，本机执行不宣称沙箱隔离 |
 | 存储故障、退出、升级及备份协调 | [07 生命周期](07-reliability-lifecycle.md#backup-barrier) | 共用停止与排空机制，保留各自停止原因 |
 | 暂停、问题、引导、输入批次和等待值 | [08 HITL](08-human-in-the-loop.md#pause-protocol)、[问题](08-human-in-the-loop.md#question-protocol)、[输入](08-human-in-the-loop.md#input-protocol)、[等待](08-human-in-the-loop.md#wait-protocol) | 02 只引用其控制维度，03 定义表示，前端不推测状态 |
 | 模块和工具 schema 的使用映射 | [09 模块契约](09-module-contracts.md) | 方法、版本与字段以对应机器 schema 为准 |
 | 执行段和节点组织 | [10 运行时 DAG](10-runtime-dag.md) | 编排引用上述行为，不创建另一套生命周期或授权 |
-| 记忆作用域、上下文组装、容量与压缩 | [11 记忆与上下文](11-memory-context-compaction.md) | 沿用 03 的消息来源和 05 的协议状态，新增构建与压缩契约独立演进 |
 | 记忆作用域与失效、上下文选择、容量与压缩发布 | [11 记忆与上下文](11-memory-context-compaction.md) | 消费固定来源与有效性版本，复用模型预算、输入水位和恢复边界 |
 | 图状态类型、节点数据流与 StateGraph 构图映射 | [12 图状态与类型](12-graph-state-typeddict.md) | 行为由 02/05/08/10/11 拥有；设计类型不冒充已发布机器契约 |
+| 工具注册/发现、schema 分派、MCP、Hooks 与 Tracing | [13 工具框架](13-tool-harness.md) | 复用 02 准入、04 文件协议和 06 权限；十二项工具是待实现目标，保留冻结六工具 |
 
 文档中的表格可用于阅读和场景解释，不能独立成为另一份规范。发现冲突时暂停依赖该冲突的接入，修正权威来源和引用后再验证。源文档应保留稳定锚点，避免用易变章节号复制规则。
 
@@ -42,6 +42,19 @@
 
 补充决策：Electron + React + TypeScript 的评估与 Vue 对比在 01；OpenAI/DeepSeek 的固定 profile、可配置 model_id 和不切换策略在 05；容器结果导入使用受限专用边界在 06。它们不改变上述八项编号。
 
+### 2.1 全局复核后的补充整改
+
+以下记录本次四项正确性问题及两项文档维护问题；不重定义协议，也不将局部回归通过标为完整后端验收。
+
+| 编号 | 修订结果与归属 | 验证边界 |
+| --- | --- | --- |
+| R9 | [06 凭据绑定](06-sandbox-security.md#credential-binding)：主进程建立端点/协议/凭据绑定，连接测试只接受一次性 ID | 桌面桥接和假网络回归；真实供应商能力与后端凭据管理仍待接入 |
+| R10 | [08 等待仲裁](08-human-in-the-loop.md#wait-protocol)：静态停靠后复核，进入派发与撤回分别核实；[图参考](reference/stategraph.py) 同步 | 真实 LangGraph + 内存桩覆盖撤回/到期、原位消费和未进入恢复；数据库竞争与写者核实仍待实现 |
+| R11 | [08 问题发布](08-human-in-the-loop.md#question-protocol)：发布前检查合法答案及完整字节预算；[发布守卫](../../contracts/questions.py) 与 v2 入口同步 | 纯校验和边界反例通过；保留历史读取，冻结线协议不变 |
+| R12 | [10 工具段](10-runtime-dag.md) 统一引用 08 暂停仲裁，预留已提交则允许当前完整操作收尾 | 消除规范冲突；实际启动/暂停/取消竞争仍须风险原型 |
+| R13 | 本索引的记忆规范归属合并为唯一条目 | 文档检查，不改变模块职责 |
+| R14 | [README](../../README.md) 与 [01](01-system-architecture.md) 区分已实现桌面壳和未实现 Agent 执行链 | 按实际目录/入口更新，不声称安装包或后端已经交付 |
+
 <a id="contract-alignment"></a>
 
 ## 3. 契约演进与证据等级
@@ -59,11 +72,23 @@ v2 的本轮范围为：Run 的固定供应商 profile、消息来源和用途�
 | 原型已验证 | 指定依赖/平台版本下的实验及故障注入有结果证据 | 所有版本、平台或生产负载均成立 |
 | 集成验收通过 | 实际执行链满足明确场景和约束 | 没有残余风险或所有任务都能完成 |
 
-### 3.1 本次验证记录
+### 3.1 v2 初次发布验证记录
 
 2026-12-05，在 Windows 项目虚拟环境执行 `python -m contracts.check`：11 份 schema、两版 OpenAPI、1.0.0/2.0.0 两份发布基线及 119 项测试全部通过。冻结 v1 指纹保持一致；新增 [2.0.0 基线](../../contracts/baselines/2.0.0.json)包含本轮 v2 文件。OpenAPI 和 JSON Schema 均使用本地离线引用解析，未知引用拒绝，不依赖外网下载。
 
 正反例覆盖旧版读取/混版拒绝、模型 profile/消息来源/续接绑定、缺 usage 的完整响应、输入确认的终态/代次/水位约束、模型 attempt 处置和采纳、问题到期及投影来源。另检查了文档链接、显式锚点、代码围栏与 JSON 示例。未执行实际模型请求、数据库迁移、Git profile、进程监管、容器或 LangGraph 集成验收；八项整改在本轮关闭的是设计缺口。
+
+### 3.2 全局复核整改验证记录
+
+2026-12-05，R9-R14 修订后完成以下检查：
+
+- `python -m contracts.check`：125 项测试、11 份 schema、两版 OpenAPI 和两份冻结基线通过，未修改发布 JSON。
+- `python -m unittest docs.design.reference.test_graph_design -v`：在 12 所记录的 LangGraph 1.0.4 临时环境中，13 项检查全部通过，包含真实 SDK 的等待路径回归；普通契约环境没有 SDK 时会跳过对应检查，不能将跳过计作通过。
+- 两份图参考源通过 mypy strict；`npm run build:desktop` 和 TypeScript 检查通过。
+- `node --test tests/provider-connection.test.mjs`：25 项通过，其中 8 项验证绑定、未授权读取、单次消费、过期和取消竞争；均使用假凭据/假网络。
+- Playwright 的 `desktop/tests/provider-connection.playwright.js` 通过，覆盖新桥接调用、重试、过时响应、取消及中英文/窄屏；文档链接、显式锚点、围栏和差异格式检查通过。
+
+本次没有调用真实供应商或读取真实凭据。原生确认窗口与真实 Electron IPC 的完整端到端联调、等待进入派发的数据库事务、checkpoint 写者核实、进程启动/停止竞争仍待验证。保留以下风险原型门槛，不用测试数量替代实际执行证据。
 
 ## 4. 实现前的风险原型
 

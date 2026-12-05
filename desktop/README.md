@@ -1,6 +1,6 @@
 # DevFlow 桌面客户端
 
-Electron + React + TypeScript 桌面客户端，沿用架构文档的 `desktop/` 模块边界。主进程位于 `src/main/`，受限桥接位于 `src/preload/`，渲染端位于 `src/renderer/`。首页为参照 Codex 布局的会话工作台，`/?view=splash` 保留启动动画。尚未接入 Agent 后端或模型执行。
+Electron + React + TypeScript 桌面客户端，沿用架构文档的 `desktop/` 模块边界。主进程位于 `src/main/`，受限桥接位于 `src/preload/`，渲染端位于 `src/renderer/`。桌面启动时播放一轮 7.3 秒动画，再进入参照 Codex 布局的会话工作台；`/?view=splash` 保留循环预览。尚未接入 Agent 后端或模型执行。
 
 ## 工作台
 
@@ -11,11 +11,14 @@ Electron + React + TypeScript 桌面客户端，沿用架构文档的 `desktop/`
 - 文件附件只在本次页面会话中保存，每个会话最多 5 个、单个不超过 512 KB；未上传或执行。源文件查看器读取真实源码，初始历史记录来自启动动画开发记录。
 - 发送任务时明确提示本地服务未连接并保留草稿，不生成模拟 Agent 回复，也不创建伪造的执行状态。当前服务地址和模型名称只作为待接入配置保存。
 - 设置支持浅色、深色、跟随系统，以及简体中文/英文。使用 `i18next` 和 `react-i18next`；翻译目录为 `src/renderer/i18n/`，中文原文作为稳定键，英文资源位于 `locales/en.json`。历史消息、文件路径和代码不自动翻译。
-- 输入框下方直接选择「默认拒绝 / 请求审批 / 完全放开」。模型菜单按启用的供应商分组，支持搜索；停用供应商或删除当前模型时清空对应选择。旧的只读权限迁移为默认拒绝。
+- 输入框下方直接选择「默认拒绝 / 请求审批 / 完全放开」，当前仅保存配置，尚未接入后端授权。三档行为、下一 Run 生效和执行版本门槛见[权限规范](../docs/design/06-sandbox-security.md#permission-presets)。模型菜单按启用的供应商分组，支持搜索；停用供应商或删除当前模型时清空对应选择。旧的只读权限迁移为默认拒绝。
 - 左侧头像展开本地账户信息、当前工作区和供应商余额区域。尚未接入供应商余额 API，金额显示 `--`，状态显示未连接或已停用。
 - 头像上方的设置按钮打开独立页面 `#/settings/general`。分类包含通用、供应商、工具、终端和记忆；支持供应商及记忆的增删改与启停、工具开关和终端限制。这些配置尚未连接后端执行逻辑。
 - 供应商配置只存储凭据的环境变量名称，不将 API Key 写入浏览器存储。模型列表由用户配置，不预设实际可用模型。
-- 主界面不挂载启动 Canvas；动画入口通过按需加载独立打开。
+- 供应商编辑窗口支持「测试连接」：先向主进程提交候选配置。携带凭据时，系统原生确认窗口显示规范化后的完整 GET 地址、接口协议和环境变量名，默认取消；确认前不读取变量。主进程随后创建 60 秒有效、仅可使用一次的绑定，测试 IPC 只接收绑定 ID，不能另传地址或变量名。空凭据配置也经过绑定校验，但无需凭据确认。
+- 测试调用 OpenAI Compatible 的 `/models` 或 Anthropic 的 `/v1/models`，显示耗时、模型数或明确失败原因；不发送生成请求，不自动保存配置或覆盖模型列表。修改字段、关闭编辑窗口、导航、renderer 退出或窗口关闭会撤销绑定并取消在途请求；迟到的原生确认不产生授权，同时只允许一个确认窗口。每次重试重新建立绑定。请求默认 10 秒超时；携带凭据的远程连接要求 HTTPS，不跟随重定向，响应最多读取 1 MiB。
+- 环境变量需在启动桌面客户端前设置，变更后关闭旧客户端并重新启动。浏览器预览会提示使用桌面版测试。
+- 动画通过按需加载挂载，结束后释放 Canvas、字形图集与动画帧。工作台不保留后台动画；完成后的页面刷新不重播，重新启动客户端会播放。
 
 前端浏览器检查：
 
@@ -25,6 +28,7 @@ npx --yes --package @playwright/cli playwright-cli -s=devflow-ui run-code --file
 npx --yes --package @playwright/cli playwright-cli -s=devflow-ui run-code --filename=desktop/tests/settings.playwright.js --raw
 npx --yes --package @playwright/cli playwright-cli -s=devflow-ui run-code --filename=desktop/tests/settings-state.playwright.js --raw
 npx --yes --package @playwright/cli playwright-cli -s=devflow-ui run-code --filename=desktop/tests/workspace-directory.playwright.js --raw
+npx --yes --package @playwright/cli playwright-cli -s=devflow-ui run-code --filename=desktop/tests/provider-connection.playwright.js --raw
 npx --yes --package @playwright/cli playwright-cli -s=devflow-ui close
 ```
 
@@ -49,13 +53,13 @@ npm run start:desktop
 
 `npm run dev` 和 `npm run preview` 保留浏览器预览。`npm run build` 只构建渲染端并清空 `dist/`，之后启动桌面版应先执行 `npm run build:desktop`。当前提供源码运行与构建产物，尚未配置安装包或签名发布。
 
-桌面 renderer 关闭 Node 集成，开启 context isolation 和 sandbox。preload 仅暴露无参数的 `selectWorkspaceDirectory()`，主进程校验窗口、frame 和来源；生产资源使用受限 `devflow://app/` 协议与 CSP。
+桌面 renderer 关闭 Node 集成，开启 context isolation 和 sandbox。preload 仅暴露 `selectWorkspaceDirectory()`、`prepareProviderConnection(config)`、`testProviderConnection(bindingId)` 和 `cancelProviderConnection()`，主进程校验窗口、frame 和来源；生产资源使用受限 `devflow://app/` 协议与 CSP。候选配置不是凭据读取授权，实际绑定仅存在主进程内存，不写入 renderer 的 localStorage；凭据不会返回 renderer。原生确认只授权本次连接探针，不成为未来 Run 的供应商授权或长期凭据绑定。
 
 客户端窗口、任务栏与浏览器使用已提交的 `public/assets/devflow.ico`（16–256px）和 PNG。根目录 `logo_code.txt` 是忽略跟踪的本地设计源；存在时 `npm run icons` 按其原始 SVG 重新生成图标并保留背景和配色，不存在时使用已提交图标。桌面开发与构建均可在全新克隆中运行。
 
 ## 接入
 
-组件占满父容器，父容器需要明确的宽高。应用准备就绪时卸载组件即可结束启动动画；卸载会清理动画帧、尺寸监听与媒体查询监听。
+组件占满父容器，父容器需要明确的宽高。传入 `onComplete` 时播放一轮并回调，由父组件卸载后进入工作台；省略时持续循环。卸载会清理动画帧、尺寸监听、媒体查询监听和像素缓冲。
 
 ```tsx
 import { DevFlowSplash } from './components/splash/DevFlowSplash';
@@ -65,7 +69,7 @@ export function StartupView() {
 }
 ```
 
-可选属性：`className` 用于布局样式，`label` 提供屏幕阅读器描述。系统启用减少动态效果时显示静态 Logo 和常亮光标；页面进入后台时暂停动画。
+可选属性：`className` 用于布局样式，`label` 提供屏幕阅读器描述，`onComplete` 用于单轮播放完成通知。系统启用减少动态效果时显示静态 Logo 和常亮光标，启动模式下 300ms 后进入工作台；页面进入后台时暂停动画。
 
 ## 参数
 
@@ -104,3 +108,5 @@ npx --yes --package @playwright/cli playwright-cli -s=devflow-check close
 检查覆盖四阶段时序、循环边界、七种语言的逐字母归属与源码保真、每轨道一条连续路径、字符顺序与单向行进、精确归位和轨道衔接、背景流的屏外离开与回归、终端标记排列及移动时段、光标状态、完整清屏、减少动态效果、后台暂停、卸载清理和 DPR 2/3 的窗口缩放。浏览器时钟先暂停再按测试进度推进，几何检查包含 280px 窄屏；HOLD 稳定性比较排除有意闪烁的光标区域。截图输出到 `output/playwright/`。
 
 `tests/splash.performance.playwright.js` 可通过相同的 `run-code --filename` 命令运行，在 1440×900、DPR 2 下测量两轮真实 RAF 的分阶段绘制耗时与帧间隔。使用新的浏览器会话运行，避免功能检查中暂停的模拟时钟影响结果；其数值受机器负载影响，不设置固定的跨机器通过阈值。
+
+`tests/startup.playwright.js` 在独立浏览器测试会话中验证启动时序、Canvas 非空、单轮完成、资源清理、刷新、减少动态效果与循环预览。`tests/provider-connection.playwright.js` 验证连接按钮状态、失败重试、旧响应丢弃、关闭取消、中英文和窄屏布局。网络模块的输入校验、协议、凭据、超时、取消与响应大小测试：先在 `desktop/` 执行 `npm run build:electron`，再执行 `node --test tests/provider-connection.test.mjs`。

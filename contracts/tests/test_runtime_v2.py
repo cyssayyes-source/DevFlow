@@ -258,6 +258,23 @@ class RuntimeV2Tests(unittest.TestCase):
             with self.subTest(evidence=updates), self.assertRaises(ContractError):
                 validate_question_publication(run, question(), question_evidence(**updates), expected_question_version=1, server_now=NOW)
 
+    def test_question_publication_rejects_unanswerable_generated_questions(self):
+        run = runtime_snapshot(received_input_seq=1, blocking_question_id="question_demo")
+        schemas = [
+            {
+                "type": "object", "additionalProperties": False, "required": ["count"],
+                "properties": {"count": {"type": "integer", "title": "Count", "minimum": 0.1, "maximum": 0.9}},
+            },
+            {
+                "type": "object", "additionalProperties": False, "required": [f"f{i}" for i in range(16)],
+                "properties": {f"f{i}": {"type": "string", "title": "Text", "minLength": 8192, "maxLength": 8192} for i in range(16)},
+            },
+        ]
+        for schema, code in zip(schemas, ("QUESTION_UNANSWERABLE", "QUESTION_ANSWER_TOO_LARGE")):
+            with self.subTest(code=code), self.assertRaises(ContractError) as error:
+                validate_question_publication(run, question(response_schema=schema), question_evidence(), expected_question_version=1, server_now=NOW)
+            self.assertEqual(error.exception.code, code)
+
     def test_raw_artifact_and_projection_are_distinct(self):
         raw = {"id": "raw", "run_id": "run_demo", "content_hash": "a" * 64, "size": 10, "classification": "restricted_raw", "source_artifact_id": None, "projection_rule_version": None}
         projection = {"id": "projection", "run_id": "run_demo", "content_hash": "b" * 64, "size": 8, "classification": "redacted_projection", "source_artifact_id": "raw", "projection_rule_version": 1}

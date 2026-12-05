@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from contracts.events import validate_cursor, validate_event, validate_sse_event
-from contracts.questions import validate_answer, validate_question, validate_response_schema
+from contracts.questions import validate_answer, validate_question, validate_question_publishability, validate_response_schema
 from contracts.validation import ContractError, validate
 
 
@@ -66,6 +66,101 @@ class QuestionContractTests(unittest.TestCase):
         schema["properties"] = {"text": {"type": "string", "title": "Text", "minLength": 10, "maxLength": 5}}
         with self.assertRaises(ValueError):
             validate_response_schema(schema)
+
+    def test_publication_rejects_empty_integer_domains_but_preserves_history(self):
+        self.question["response_schema"] = {
+            "type": "object", "additionalProperties": False, "required": ["count"],
+            "properties": {"count": {"type": "integer", "title": "Count", "minimum": 0.1, "maximum": 0.9}},
+        }
+        for allow_skip in (False, True):
+            self.question["allow_skip"] = allow_skip
+            validate_question(self.question)
+            with self.assertRaises(ContractError) as error:
+                validate_question_publishability(self.question)
+            self.assertEqual(error.exception.code, "QUESTION_UNANSWERABLE")
+        validate_answer(self.question, {
+            "question_revision": self.question["question_revision"],
+            "expected_question_version": self.question["version"], "disposition": "skipped",
+        }, "waiting_input")
+        self.question["status"] = "withdrawn"
+        self.question["withdrawal_reason"] = "Invalid generated question"
+        validate_question(self.question)
+
+    def test_publication_accepts_single_integer_and_fractional_number_answers(self):
+        for kind, lower, upper, answer in (
+            ("integer", 0.1, 1.0, 1), ("integer", -1.0, -0.1, -1),
+            ("number", 0.1, 0.9, 0.5), ("number", -0.9, -0.1, -0.5),
+            ("number", 0.1, 0.1, 0.1),
+        ):
+            with self.subTest(kind=kind, minimum=lower, maximum=upper):
+                self.question["response_schema"] = {
+                    "type": "object", "additionalProperties": False, "required": ["count"],
+                    "properties": {"count": {"type": kind, "title": "Count", "minimum": lower, "maximum": upper}},
+                }
+                validate_question_publishability(self.question)
+                self.answer["values"] = {"count": answer}
+                validate_answer(self.question, self.answer, "waiting_input")
+
+    def test_publication_counts_required_values_and_command_envelope(self):
+        names = [f"f{i}" for i in range(8)]
+        for target_size in (65536, 65537):
+            values = {name: "" for name in names}
+            command = {
+                "question_revision": self.question["question_revision"],
+                "expected_question_version": 9007199254740991,
+                "disposition": "submitted", "values": values,
+            }
+            remaining = target_size - len(json.dumps(command, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+            for name in names:
+                length = min(8192, remaining)
+                values[name] = "a" * length
+                remaining -= length
+            self.assertEqual(remaining, 0)
+            self.assertEqual(len(json.dumps(command, ensure_ascii=False, separators=(",", ":")).encode("utf-8")), target_size)
+            self.question["response_schema"] = {
+                "type": "object", "additionalProperties": False, "required": names,
+                "properties": {name: {"type": "string", "title": name, "minLength": len(value), "maxLength": 8192} for name, value in values.items()},
+            }
+            if target_size == 65536:
+                validate_question_publishability(self.question)
+                validate_answer({**self.question, "version": 9007199254740991}, command, "waiting_input")
+            else:
+                with self.assertRaises(ContractError) as error:
+                    validate_question_publishability(self.question)
+                self.assertEqual(error.exception.code, "QUESTION_ANSWER_TOO_LARGE")
+
+    def test_publication_counts_choice_utf8_and_json_escaping(self):
+        names = [f"f{i}" for i in range(16)]
+        for choice in ("\u4e2d" * 256, "\n" * 256):
+            self.question["response_schema"] = {
+                "type": "object", "additionalProperties": False, "required": names,
+                "properties": {
+                    name: {
+                        "type": "array", "title": name, "minItems": 32, "maxItems": 32,
+                        "uniqueItems": True, "items": {"type": "string", "enum": [choice[:-2] + str(i) for i in range(32)]},
+                    } for name in names
+                },
+            }
+            validate_question(self.question)
+            with self.assertRaises(ContractError) as error:
+                validate_question_publishability(self.question)
+            self.assertEqual(error.exception.code, "QUESTION_ANSWER_TOO_LARGE")
+
+    def test_publication_uses_optional_omission_and_available_short_choices(self):
+        fields = {
+            "note": {"type": "string", "title": "Note", "minLength": 8192, "maxLength": 8192},
+            "choice": {"type": "string", "title": "Choice", "enum": ["long" * 64, "x"]},
+            "many": {"type": "array", "title": "Many", "minItems": 2, "maxItems": 3, "uniqueItems": True, "items": {"type": "string", "enum": ["long" * 64, "x", "y"]}},
+            "enabled": {"type": "boolean", "title": "Enabled"},
+        }
+        self.question["response_schema"] = {
+            "type": "object", "additionalProperties": False, "required": ["choice", "many", "enabled"], "properties": fields,
+        }
+        original = copy.deepcopy(self.question)
+        validate_question_publishability(self.question)
+        self.assertEqual(self.question, original)
+        self.answer["values"] = {"choice": "x", "many": ["x", "y"], "enabled": True}
+        validate_answer(self.question, self.answer, "waiting_input")
 
     def test_unknown_answers_and_missing_required_rejected(self):
         for values in ({}, {"target_behavior": "something_else"}, {"target_behavior": "preserve_compatibility", "approve": True}):

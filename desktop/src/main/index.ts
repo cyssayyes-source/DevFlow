@@ -1,8 +1,9 @@
-import { app, BrowserWindow, dialog, ipcMain, protocol, session, type WebContents } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, net, protocol, session, type IpcMainInvokeEvent, type WebContents } from 'electron';
 import { realpath, stat } from 'node:fs/promises';
 import { basename, isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isRendererPage, PRODUCTION_URL, registerRendererProtocol, rendererURL, secureSession } from './renderer.js';
+import { ProviderConnectionBroker, type ProviderBindingDetails } from './providerConnection.js';
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'devflow', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
 app.setName('DevFlow');
@@ -15,6 +16,7 @@ const iconPath = resolve(entryURL === PRODUCTION_URL ? outputDirectory : resolve
 let mainWindow: BrowserWindow | null = null;
 let splashWindow: BrowserWindow | null = null;
 let choosingDirectory = false;
+const providerConnections = new ProviderConnectionBroker({ fetch: (url, options) => net.fetch(url, options) });
 
 function showMainWindow() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
@@ -53,7 +55,11 @@ async function createMainWindow() {
   mainWindow = window;
   window.setMenu(null);
   restrictNavigation(window.webContents);
-  window.on('closed', () => { mainWindow = null; if (splashWindow && !splashWindow.isDestroyed()) splashWindow.close(); });
+  window.webContents.on('did-start-navigation', (_event, _url, isInPlace, isMainFrame) => {
+    if (isMainFrame && !isInPlace) providerConnections.cancel();
+  });
+  window.webContents.on('render-process-gone', () => providerConnections.cancel());
+  window.on('closed', () => { providerConnections.cancel(); mainWindow = null; if (splashWindow && !splashWindow.isDestroyed()) splashWindow.close(); });
   const startupURL = new URL(entryURL);
   startupURL.searchParams.set('startup', '1');
   await window.loadURL(startupURL.href);
@@ -79,6 +85,45 @@ ipcMain.handle('workspace:select-directory', async (event, ...args: unknown[]) =
     return { path, name: basename(path) || path };
   } catch { throw new Error('DIRECTORY_SELECTION_FAILED'); }
   finally { choosingDirectory = false; }
+});
+
+function validateProviderSender(event: IpcMainInvokeEvent) {
+  if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents
+    || event.senderFrame !== mainWindow.webContents.mainFrame || !isRendererPage(event.senderFrame.url, entryURL)) {
+    throw new Error('PROVIDER_CONNECTION_FAILED');
+  }
+}
+
+async function confirmProviderBinding(owner: BrowserWindow, details: ProviderBindingDetails): Promise<boolean> {
+  const chinese = app.getLocale().toLowerCase().startsWith('zh');
+  const result = await dialog.showMessageBox(owner, {
+    type: 'question',
+    title: 'DevFlow',
+    message: chinese ? '允许将此凭据发送到下面的地址一次吗？' : 'Send this credential to the address below once?',
+    detail: `${details.protocol}\nGET ${details.endpoint}\n\n${chinese ? '凭据环境变量' : 'Credential environment variable'}: ${details.credentialEnv}`,
+    buttons: chinese ? ['取消', '允许一次'] : ['Cancel', 'Allow once'],
+    defaultId: 0, cancelId: 0, noLink: true,
+  });
+  return !owner.isDestroyed() && owner === mainWindow && result.response === 1;
+}
+
+ipcMain.handle('provider:prepare-connection', async (event, ...args: unknown[]) => {
+  validateProviderSender(event);
+  if (args.length !== 1) return { ok: false, code: 'invalid_config' };
+  const owner = mainWindow!;
+  return providerConnections.prepare(args[0], (details) => confirmProviderBinding(owner, details));
+});
+
+ipcMain.handle('provider:test-connection', async (event, ...args: unknown[]) => {
+  validateProviderSender(event);
+  if (args.length !== 1) return { ok: false, code: 'binding_invalid' };
+  return providerConnections.test(args[0]);
+});
+
+ipcMain.handle('provider:cancel-connection', (event, ...args: unknown[]) => {
+  validateProviderSender(event);
+  if (args.length) throw new Error('PROVIDER_CONNECTION_FAILED');
+  providerConnections.cancel();
 });
 
 if (!app.requestSingleInstanceLock()) {

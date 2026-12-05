@@ -1,11 +1,20 @@
 """Pure question contract checks; callers still need transactional admission checks."""
 
 import json
+import math
 from datetime import datetime, timezone
 
 from jsonschema import Draft202012Validator, SchemaError
 
 from .validation import ContractError, validate
+
+
+ANSWER_BYTE_LIMIT = 65536
+_MAX_VERSION = 9007199254740991
+
+
+def _json_size(value: object) -> int:
+    return len(json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8"))
 
 
 def validate_response_schema(response_schema: dict) -> None:
@@ -27,15 +36,61 @@ def validate_response_schema(response_schema: dict) -> None:
 
 
 def validate_question(question: dict) -> None:
+    """Validate stored shape without applying new-publication admission rules."""
     validate("question.schema.json", question, "QuestionRequest")
     validate_response_schema(question["response_schema"])
+
+
+def _answer_witness(field: dict) -> object:
+    kind = field["type"]
+    if kind == "string":
+        if "enum" in field:
+            return min(field["enum"], key=_json_size)
+        return "a" * field.get("minLength", 0)
+    if kind == "array":
+        return sorted(field["items"]["enum"], key=_json_size)[:field.get("minItems", 0)]
+    if kind == "boolean":
+        return True
+    lower, upper = field["minimum"], field["maximum"]
+    first, last = math.ceil(lower), math.floor(upper)
+    if kind == "integer":
+        if first > last:
+            raise ContractError("Question field has no legal integer", "QUESTION_UNANSWERABLE")
+        return min(max(0, first), last)
+    candidates = [lower, upper]
+    if first <= last:
+        candidates.append(min(max(0, first), last))
+    return min(candidates, key=_json_size)
+
+
+def validate_question_publishability(question: dict) -> None:
+    """Require a legal bounded answer before creating or publishing a new wait.
+
+    Text and choices use their shortest encoding; numeric witnesses are
+    conservative, not a search for the shortest possible decimal spelling.
+    Reserve the full version width so publishing cannot invalidate the budget.
+    """
+    validate_question(question)
+    schema = question["response_schema"]
+    witnesses = {name: _answer_witness(field) for name, field in schema["properties"].items()}
+    command = {
+        "question_revision": question["question_revision"],
+        "expected_question_version": _MAX_VERSION,
+        "disposition": "submitted",
+        "values": {name: witnesses[name] for name in schema["required"]},
+    }
+    validate("question.schema.json", command, "AnswerCommand")
+    if not Draft202012Validator(schema).is_valid(command["values"]):
+        raise ContractError("Question has no supported answer witness", "QUESTION_UNANSWERABLE")
+    if _json_size(command) > ANSWER_BYTE_LIMIT:
+        raise ContractError("Question answer exceeds publication budget", "QUESTION_ANSWER_TOO_LARGE")
 
 
 def validate_answer(question: dict, command: dict, run_status: str, *, now: datetime | None = None) -> None:
     """Check a snapshot; the backend must repeat these checks inside its write transaction."""
     validate_question(question)
     validate("question.schema.json", command, "AnswerCommand")
-    if len(json.dumps(command, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")) > 65536:
+    if _json_size(command) > ANSWER_BYTE_LIMIT:
         raise ContractError("INPUT_TOO_LARGE", "INPUT_TOO_LARGE")
     if run_status != "waiting_input":
         raise ContractError("RUN_NOT_READY", "RUN_NOT_READY")

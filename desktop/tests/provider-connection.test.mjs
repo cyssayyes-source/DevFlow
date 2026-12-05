@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { testProviderConnection } from '../dist/electron/main/providerConnection.js';
+import { ProviderConnectionBroker, testProviderConnection } from '../dist/electron/main/providerConnection.js';
 
 const configuration = { protocol: 'openai-compatible', baseUrl: 'https://provider.example/v1', credentialEnv: 'TEST_PROVIDER_KEY' };
 const environment = { TEST_PROVIDER_KEY: 'test-credential' };
@@ -53,6 +53,15 @@ test('missing named credentials fail before making a network request', async () 
   assert.deepEqual(result, { ok: false, code: 'missing_credential' });
 });
 
+test('inherited object properties are not treated as environment credentials', async () => {
+  for (const credentialEnv of ['__proto__', 'constructor', 'toString']) {
+    assert.deepEqual(await testProviderConnection({ ...configuration, credentialEnv }, {
+      env: {},
+      fetch: async () => { assert.fail('Inherited properties must not make a request'); },
+    }), { ok: false, code: 'missing_credential' });
+  }
+});
+
 test('credentialless local providers do not receive an authorization header', async () => {
   const result = await testProviderConnection({ ...configuration, credentialEnv: '', baseUrl: 'http://localhost:11434/v1' }, {
     env: environment,
@@ -63,6 +72,22 @@ test('credentialless local providers do not receive an authorization header', as
   });
   assert.equal(result.ok, true);
   assert.equal(result.modelCount, 0);
+});
+
+test('credentialless remote HTTP providers can be tested without sending credentials', async () => {
+  for (const protocol of ['openai-compatible', 'anthropic']) {
+    const result = await testProviderConnection({ protocol, credentialEnv: '', baseUrl: 'http://provider.example/v1' }, {
+      env: environment,
+      fetch: async (url, init) => {
+        assert.equal(url, 'http://provider.example/v1/models');
+        assert.equal(init.headers.Authorization, undefined);
+        assert.equal(init.headers['x-api-key'], undefined);
+        assert.equal(init.credentials, 'omit');
+        return modelList();
+      },
+    });
+    assert.equal(result.ok, true);
+  }
 });
 
 test('invalid configuration is rejected without a request', async () => {
@@ -200,4 +225,110 @@ test('a completed request releases its timeout and caller cancellation listener'
   controller.abort();
   await new Promise((resolve) => setTimeout(resolve, 25));
   assert.equal(requestSignal.aborted, false);
+});
+
+test('unknown IDs and unconfirmed arbitrary environment names never read credentials or send requests', async () => {
+  const env = Object.defineProperty({}, 'UNRELATED_CLOUD_SECRET', { get() { assert.fail('No credential read before confirmation'); } });
+  const broker = new ProviderConnectionBroker({ env, fetch: async () => assert.fail('No request before confirmation') });
+  assert.deepEqual(await broker.test('unknown'), { ok: false, code: 'binding_invalid' });
+  assert.deepEqual(await broker.test(configuration), { ok: false, code: 'binding_invalid' });
+  const denied = await broker.prepare({ ...configuration, credentialEnv: 'UNRELATED_CLOUD_SECRET', baseUrl: 'https://untrusted.example' }, async (details) => {
+    assert.deepEqual(details, { protocol: 'openai-compatible', endpoint: 'https://untrusted.example/models', credentialEnv: 'UNRELATED_CLOUD_SECRET' });
+    assert.ok(Object.isFrozen(details));
+    return false;
+  });
+  assert.deepEqual(denied, { ok: false, code: 'cancelled' });
+});
+
+test('confirmed binding fixes endpoint, protocol and credential and is consumed only once', async () => {
+  const draft = { ...configuration };
+  const calls = [];
+  const broker = new ProviderConnectionBroker({ env: environment, fetch: async (url, init) => { calls.push({ url, init }); return modelList(); } });
+  const binding = await broker.prepare(draft, async (details) => {
+    assert.equal(details.endpoint, 'https://provider.example/v1/models');
+    return true;
+  });
+  assert.equal(binding.ok, true);
+  Object.assign(draft, { baseUrl: 'https://other.example', protocol: 'anthropic', credentialEnv: 'OTHER_KEY' });
+  assert.deepEqual(await broker.test({ bindingId: binding.bindingId, ...draft }), { ok: false, code: 'binding_invalid' });
+  assert.equal((await broker.test(binding.bindingId)).ok, true);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, 'https://provider.example/v1/models');
+  assert.equal(calls[0].init.headers.Authorization, 'Bearer test-credential');
+  assert.equal(calls[0].init.headers['x-api-key'], undefined);
+  assert.deepEqual(await broker.test(binding.bindingId), { ok: false, code: 'binding_invalid' });
+});
+
+test('changing a provider binding requires a new confirmation and invalidates the old ID', async () => {
+  let confirmations = 0;
+  const broker = new ProviderConnectionBroker({ env: environment, fetch: async (url, init) => {
+    assert.equal(url, 'https://second.example/v1/models');
+    assert.equal(init.headers['x-api-key'], 'test-credential');
+    assert.equal(init.headers.Authorization, undefined);
+    return modelList();
+  } });
+  const confirm = async () => { confirmations++; return true; };
+  const first = await broker.prepare(configuration, confirm);
+  const second = await broker.prepare({ ...configuration, protocol: 'anthropic', baseUrl: 'https://second.example' }, confirm);
+  assert.equal(confirmations, 2);
+  assert.deepEqual(await broker.test(first.bindingId), { ok: false, code: 'binding_invalid' });
+  assert.equal((await broker.test(second.bindingId)).ok, true);
+});
+
+test('cancel and expiry revoke unused bindings before any environment access', async () => {
+  let now = 0;
+  const env = Object.defineProperty({}, 'TEST_PROVIDER_KEY', { get() { assert.fail('Revoked bindings cannot read credentials'); } });
+  const broker = new ProviderConnectionBroker({ env, fetch: async () => assert.fail('No request') }, () => now);
+  const first = await broker.prepare(configuration, async () => true);
+  broker.cancel();
+  assert.deepEqual(await broker.test(first.bindingId), { ok: false, code: 'binding_invalid' });
+  const second = await broker.prepare(configuration, async () => true);
+  now = 60_000;
+  assert.deepEqual(await broker.test(second.bindingId), { ok: false, code: 'binding_invalid' });
+});
+
+test('concurrent preparations cannot replace a native confirmation and late approval is discarded', async () => {
+  let approve;
+  const broker = new ProviderConnectionBroker({ env: environment, fetch: async () => assert.fail('No request') });
+  const pending = broker.prepare(configuration, () => new Promise((resolve) => { approve = resolve; }));
+  assert.deepEqual(await broker.prepare({ ...configuration, baseUrl: 'https://other.example' }, async () => assert.fail('Only one confirmation')), { ok: false, code: 'confirmation_pending' });
+  broker.cancel();
+  approve(true);
+  assert.deepEqual(await pending, { ok: false, code: 'cancelled' });
+  assert.equal((await broker.prepare(configuration, async () => true)).ok, true);
+});
+
+test('broker cancellation stops its in-flight probe', async () => {
+  let requested;
+  const started = new Promise((resolve) => { requested = resolve; });
+  const broker = new ProviderConnectionBroker({ env: environment, fetch: async (_url, init) => new Promise((_resolve, reject) => {
+    init.signal.addEventListener('abort', () => reject(init.signal.reason), { once: true });
+    requested();
+  }) });
+  const binding = await broker.prepare(configuration, async () => true);
+  const response = broker.test(binding.bindingId);
+  await started;
+  broker.cancel();
+  assert.deepEqual(await response, { ok: false, code: 'cancelled' });
+});
+
+test('credentialless binding does not request credential consent or inspect the environment', async () => {
+  const broker = new ProviderConnectionBroker({ env: new Proxy({}, { get() { assert.fail('No environment read'); } }), fetch: async (_url, init) => {
+    assert.equal(init.headers.Authorization, undefined);
+    return modelList();
+  } });
+  const binding = await broker.prepare({ ...configuration, credentialEnv: '' }, async () => assert.fail('No credential consent needed'));
+  assert.equal((await broker.test(binding.bindingId)).ok, true);
+});
+
+test('invalid or insecure candidates are rejected before native confirmation', async () => {
+  const broker = new ProviderConnectionBroker();
+  for (const candidate of [
+    { ...configuration, baseUrl: 'http://provider.example' },
+    { ...configuration, baseUrl: 'https://provider.example\n' },
+    { ...configuration, baseUrl: 'https://provider.example/\u202efake' },
+    { ...configuration, approved: true },
+  ]) {
+    assert.equal((await broker.prepare(candidate, async () => assert.fail('Invalid draft cannot prompt'))).ok, false);
+  }
 });
