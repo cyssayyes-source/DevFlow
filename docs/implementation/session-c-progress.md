@@ -671,3 +671,20 @@ K6/refusal, remount/fresh queries and desktop/mobile/dark/i18n; three screenshot
 were inspected. See desktop/docs/session-c-run-finalization.md. Round 37 is
 f1ede97. No production capability, schema, renderer behavior or distribution
 changed, and public controls/lifecycle/G3/validation/upgrade remain separate gates.
+
+## Round 39: trusted backend-root process observation
+
+A's next zero-dispatch takeover increment now has a separate internal plain
+BackendProcessIdentity/Probe and read-only Windows implementation. Capture is
+current-process only; A supplies previously registered identities for inspection.
+Same-HANDLE signaling, exact missing-PID error 87 and real PID reuse are separate
+root-exit bases. Permission/scope/other OS failures stay unknown. Bounded retained
+handles support original identity across exit; close cannot stop a process.
+
+All 44 execution component tests pass in 4.640s without skips; both production
+modules pass strict mypy. The bounded diagnostic observed actual capture-based
+absence and PID reuse after 36 CPython roots in 5.234s, with the replacement root
+still alive. See docs/implementation/session-c-backend-process.md for official
+guarantees, adapter deductions, actual evidence and A's remaining registration/
+zero-dispatch/CAS obligations. Round 38 is 3548826. No public schema/capability or
+distribution changed; root exit is not tool-tree, pipe or graph retirement.

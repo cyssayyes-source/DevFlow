@@ -299,3 +299,20 @@ discovery/creation/control when A advertises those actual capabilities.
   Preserve A/B's in-progress pause/context files and tests. Public discovery/
   creation/control, active desktop shutdown, recovery, validation, upgrade,
   fixed-build G3 and gated extensions remain unfinished integration work.
+- Round 38 committed as `3548826` and handed to A/B.
+- Round 39 adds internal runtime/ports/backend_process.py and the separate
+  infrastructure/execution/backend_process.py Windows probe at A's request.
+  A accepted capture_current/inspect/close and three root-only exit reasons:
+  handle_signaled, pid_not_found (exact OpenProcess 87), pid_reused (fresh HANDLE,
+  same PID, different FILETIME). Other errors/scope mismatch remain unknown.
+  This corrects the earlier audit's excessive root-only refusal; original tool
+  Job/pipe/whole-execution limits remain unchanged. No public schema was added.
+- All 44 execution tests pass in 4.640s without skips; strict mypy passes for
+  both production modules. A bounded real capture experiment observed absence
+  and actual PID reuse after 36 CPython children in 5.234s. Replacement remained
+  alive. Evidence and trusted-caller assumptions are documented in
+  docs/implementation/session-c-backend-process.md. All children were cleaned up.
+- A's pause confirmation is stable as 3049df2; no public run.control, bootstrap
+  scheduling or new distribution was authorized. A now owns root registration,
+  dual-store zero-dispatch proof/locks and epoch/claim CAS; do not infer them from
+  the new probe. Preserve A/B deadline/checkpoint-absence files and staging.
