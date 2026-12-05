@@ -109,3 +109,20 @@ Non-streaming artifacts serialize SDK-decoded objects;
 streaming artifacts preserve bounded SSE body bytes, not HTTP headers or a
 complete network archive. The reducer uses a private decoder API from the
 explicitly pinned SDK, so SDK upgrades require these protocol checks again.
+## Independent Model Domain
+
+`contracts/schemas/model-v1/model.schema.json` references frozen v2 provider
+payloads without changing their wire format. `documents.py` provides bounded
+encode/decode and optional original-attempt binding; Provider construction also
+uses its non-secret `ModelBinding` check. This is not credential authorization,
+budget admission or local/remote retirement evidence.
+
+`FixedToolProjection(profile, schemas)` in `tool_projection.py` provides the
+trusted `verify_projection` callback for C's `ToolRegistry.provider_exposures`.
+Use C's bounded `SchemaCatalog`, backed by already loaded authorized bytes when
+called during context preparation. The projection keeps every input constraint,
+rejects schema references through the catalog, and binds the exact profile and
+provider name. It omits optional descriptions. Publish returned projection bytes
+through A and bind their references to the original exposure before any request.
+Generic ToolRef calls still require a separately versioned Provider boundary;
+the current frozen-v2 adapters continue to accept only their six-tool contract.

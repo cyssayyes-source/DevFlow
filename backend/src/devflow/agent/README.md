@@ -16,6 +16,15 @@ execution identity, perform transactional admission and provide stable-key
 idempotency. No implementation here obtains a business database, SDK client or
 tool executor.
 
+The independent `contracts/schemas/graph-v1/graph.schema.json` and
+`contracts/schemas/agent-v1/agent.schema.json` files are the structural source
+for `graph_documents` and `agent_documents`. Their fixtures exercise typed
+round trips and semantic contradictions. `decode_agent_document` can bind the
+expected role and freshly verified basis; pass original `plan_requirements` for
+plan goal/constraint/capability checks. These documents do not establish artifact
+ownership, source freshness, wait-entry authorization or business acceptance.
+The shared release is frozen separately by A after consumer review.
+
 ## Coordinator obligations
 
 1. Compile the graph with the tracked saver and fixed graph/state versions.

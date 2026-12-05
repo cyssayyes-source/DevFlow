@@ -15,7 +15,6 @@ import hashlib
 import json
 import re
 from typing import Any, Protocol
-from urllib.parse import urlsplit
 
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
@@ -31,6 +30,7 @@ from devflow.runtime.ports.model import (
 )
 
 from .sdk_transport import OpenAISDKTransport, ProviderTransportError
+from .documents import validate_model_binding
 from .request_projection import build_request_payload
 from .streaming import StreamCancelled, StreamProtocolError, StreamResponse, verify_stream_replay
 
@@ -116,22 +116,13 @@ class _Provider:
         credentials: ModelCredentials, tool_schemas: ModelToolSchemas,
         transport: ProviderTransport | None = None,
     ) -> None:
-        validate(SCHEMA, binding.profile, "ModelProfile")
         try:
-            endpoint = urlsplit(binding.endpoint)
-            port = endpoint.port
-        except ValueError:
-            raise ProviderProtocolError("MODEL_ENDPOINT_INVALID") from None
+            validate_model_binding(binding)
+        except (ContractError, TypeError, ValueError):
+            raise ProviderProtocolError("MODEL_BINDING_INVALID") from None
         if (
             binding.profile["api_profile"] != self.api_profile
             or binding.profile["provider_id"] != self.provider_id
-            or endpoint.scheme != "https" or not endpoint.hostname
-            or endpoint.username is not None or endpoint.password is not None
-            or endpoint.query or endpoint.fragment or port == 0
-            or "\\" in binding.endpoint
-            or any(ord(char) < 33 or ord(char) > 126 for char in binding.endpoint)
-            or not binding.credential_ref
-            or (self.provider_id == "openai" and binding.thinking)
         ):
             raise ProviderProtocolError("MODEL_BINDING_INVALID")
         self._binding = deepcopy(binding)

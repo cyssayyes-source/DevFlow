@@ -1,15 +1,24 @@
 from dataclasses import replace
 import hashlib
 import json
+from pathlib import Path
 import unittest
 
+from jsonschema import Draft202012Validator
+from referencing import Registry
+
+from contracts.validation import SCHEMA_ROOT, read_json
 from devflow.agent.graph_documents import (
-    GraphDocumentError, decode_graph_document, encode_graph_document,
+    GRAPH_DOCUMENT_SCHEMA, GRAPH_SCHEMA_URI, GraphDocumentError,
+    decode_graph_document, encode_graph_document,
 )
 from devflow.runtime.ports.graph import (
     AppliedInputs, DrainEvidence, GraphIdentity, GraphPosition, InputBatch,
     ResumeIntent, TaskPosition, WaitBinding, WaitEvidence, WaitPosition,
 )
+
+
+FIXTURES = Path(__file__).with_name("fixtures") / "graph-v1"
 
 
 class GraphDocumentTests(unittest.TestCase):
@@ -21,6 +30,32 @@ class GraphDocumentTests(unittest.TestCase):
         self.waiting = GraphPosition(self.identity, "root-checkpoint", ("human",), (self.task,), (self.target,), "human_wait")
         self.boundary = GraphPosition(self.identity, "next-checkpoint", ("input_sync",), (), (), "boundary")
         self.batch = InputBatch("batch", 1, 0, 1, 1, 0, 1, ("input",), hashlib.sha256(b'["input"]').hexdigest(), "inputs-artifact")
+
+    def test_authoritative_file_validates_every_bidirectional_fixture(self):
+        schema = read_json(SCHEMA_ROOT / "graph-v1" / "graph.schema.json")
+        self.assertEqual(schema, GRAPH_DOCUMENT_SCHEMA)
+        self.assertEqual(schema["$id"], GRAPH_SCHEMA_URI)
+        Draft202012Validator.check_schema(schema)
+        validator = Draft202012Validator(schema, registry=Registry())
+        documents = read_json(FIXTURES / "documents.json")
+        self.assertEqual({document["type"] for document in documents}, set(schema["$defs"]))
+        for document in documents:
+            with self.subTest(kind=document["type"], value=document["value"]):
+                validator.validate(document)
+                typed = decode_graph_document(json.dumps(document).encode("utf-8"))
+                self.assertEqual(type(typed).__name__, document["type"])
+                self.assertEqual(json.loads(encode_graph_document(typed)), document)
+                self.assertEqual(decode_graph_document(encode_graph_document(typed)), typed)
+
+    def test_schema_and_semantic_rejection_fixtures(self):
+        schema = read_json(SCHEMA_ROOT / "graph-v1" / "graph.schema.json")
+        validator = Draft202012Validator(schema, registry=Registry())
+        for case in read_json(FIXTURES / "rejections.json"):
+            with self.subTest(case=case["name"]):
+                document = case["document"]
+                self.assertEqual(validator.is_valid(document), case["schema_accepts"])
+                with self.assertRaises(GraphDocumentError):
+                    decode_graph_document(json.dumps(document).encode("utf-8"))
 
     def test_every_port_value_round_trips_to_same_concrete_type(self):
         values = (

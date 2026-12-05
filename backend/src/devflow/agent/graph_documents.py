@@ -1,8 +1,7 @@
-"""Versioned, offline candidate graph documents for runtime integration.
+"""Versioned graph evidence using the authoritative offline domain schema.
 
-The schema is embedded so installed distributions use the same validation as
-source checkouts. A can publish GRAPH_DOCUMENT_SCHEMA after consumer review;
-this candidate codec does not alter the frozen public v1/v2 contracts.
+The standalone schema and this typed codec are reviewed together before public
+release. Decoding verifies consistency; runtime still verifies durable evidence.
 """
 
 from __future__ import annotations
@@ -15,91 +14,16 @@ from typing import Any
 from jsonschema import Draft202012Validator
 from referencing import Registry
 
-from contracts.validation import ContractError, loads
+from contracts.validation import ContractError, SCHEMA_ROOT, loads, read_json
 from devflow.runtime.ports import graph as ports
 
 
 MAX_DOCUMENT_BYTES = 262_144
-_ID = {"type": "string", "minLength": 1, "maxLength": 256, "pattern": r"\S"}
-_NAMESPACE = {"type": "string", "maxLength": 4096}
-_COUNT = {"type": "integer", "minimum": 0, "maximum": 9_007_199_254_740_991}
-_VERSION = {**_COUNT, "minimum": 1}
-_HASH = {"type": "string", "pattern": "^[0-9a-f]{64}$"}
-
-
-def _object(**properties: Any) -> dict[str, Any]:
-    return {"type": "object", "additionalProperties": False,
-            "required": list(properties), "properties": properties}
-
-
-def _ref(name: str) -> dict[str, str]:
-    return {"$ref": f"#/$defs/{name}"}
-
-
-def _nullable(value: dict[str, Any]) -> dict[str, Any]:
-    return {"anyOf": [value, {"type": "null"}]}
-
-
-_DEFINITIONS = {
-    "GraphIdentity": _object(
-        run_id=_ID, graph_thread_id=_ID, execution_epoch=_VERSION,
-        graph_version=_ID, state_schema_version=_VERSION,
-    ),
-    "WaitBinding": _object(
-        kind={"enum": ["approval", "question"]}, wait_id=_ID, revision=_VERSION,
-    ),
-    "WaitPosition": _object(
-        binding=_ref("WaitBinding"), interrupt_id=_ID, checkpoint_id=_ID,
-        checkpoint_namespace=_NAMESPACE, task_id=_ID,
-    ),
-    "TaskPosition": _object(
-        task_id=_ID, node=_ID, checkpoint_namespace=_NAMESPACE, checkpoint_id=_ID,
-    ),
-    "GraphPosition": _object(
-        identity=_ref("GraphIdentity"), checkpoint_id=_ID,
-        next_nodes={"type": "array", "items": _ID, "minItems": 1, "maxItems": 1},
-        tasks={"type": "array", "items": _ref("TaskPosition"), "maxItems": 32},
-        waits={"type": "array", "items": _ref("WaitPosition"), "maxItems": 1},
-        kind={"enum": ["boundary", "human_wait", "completion_candidate"]},
-    ),
-    "ResumeIntent": _object(
-        intent_id=_ID, target=_ref("WaitPosition"),
-        kind={"enum": ["decision", "answer", "refresh", "withdraw"]}, payload_ref=_ID,
-    ),
-    "InputBatch": _object(
-        batch_id=_ID, execution_epoch=_VERSION, expected_applied_input_seq=_COUNT,
-        from_seq=_VERSION, to_seq=_VERSION, previous_context_revision=_COUNT,
-        context_revision=_VERSION,
-        input_ids={"type": "array", "items": _ID, "minItems": 1,
-                   "maxItems": 4096, "uniqueItems": True},
-        input_ids_hash=_HASH, inputs_ref=_ID,
-    ),
-    "AppliedInputs": _object(
-        batch=_ref("InputBatch"), position=_ref("GraphPosition"),
-        checkpoint_saved={"const": True},
-    ),
-    "DrainEvidence": _object(
-        identity=_ref("GraphIdentity"), driver_stopped={"type": "boolean"},
-        writers_stopped={"type": "boolean"}, pending_writes=_COUNT,
-        write_failures=_COUNT, checkpoint_id=_nullable(_ID),
-    ),
-    "WaitEvidence": _object(
-        binding=_ref("WaitBinding"),
-        status={"enum": ["entered", "not_entered", "consumed", "unverified"]},
-        position=_nullable(_ref("GraphPosition")),
-        target=_nullable(_ref("WaitPosition")), intent_id=_nullable(_ID),
-    ),
-}
-
-GRAPH_DOCUMENT_SCHEMA = {
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://schemas.devflow.invalid/candidate/graph-v1.schema.json",
-    "$defs": _DEFINITIONS,
-    "oneOf": [
-        _object(schema_version={"const": 1}, type={"const": name}, value=_ref(name))
-        for name in _DEFINITIONS
-    ],
-}
+GRAPH_SCHEMA_URI = "https://schemas.devflow.invalid/graph/v1/graph.schema.json"
+GRAPH_DOCUMENT_SCHEMA = read_json(SCHEMA_ROOT / "graph-v1" / "graph.schema.json")
+if GRAPH_DOCUMENT_SCHEMA["$id"] != GRAPH_SCHEMA_URI:
+    raise RuntimeError("Unexpected graph schema identity")
+_DEFINITIONS = GRAPH_DOCUMENT_SCHEMA["$defs"]
 Draft202012Validator.check_schema(GRAPH_DOCUMENT_SCHEMA)
 _VALIDATOR = Draft202012Validator(GRAPH_DOCUMENT_SCHEMA, registry=Registry())
 _TYPES = {name: getattr(ports, name) for name in _DEFINITIONS}

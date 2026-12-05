@@ -114,13 +114,60 @@ contracts/transactional ports are verified.
 
 | Package | Current state / next acceptance |
 | --- | --- |
-| B0/B1 | Durable driver, candidate graph codec and wait checks verified; domain publication, compatibility/lifecycle integration remain |
-| B2 | Round 1 component/live DeepSeek protocol evidence complete; generic exposure contract and A ModelGateway integration remain |
-| B3 | Deterministic builder and fixed-profile request meter verified; context schema, calibrated capacity and A persistence/admission remain |
+| B0/B1 | Durable driver, independent graph/agent codecs and wait checks verified; A release freeze and compatibility/lifecycle integration remain |
+| B2 | Component/live DeepSeek protocol evidence and C projection verification complete; generic request version and A ModelGateway integration remain |
+| B3 | Builder, fixed-profile meter and context schema verified; calibrated capacity and A persistence/admission remain |
 | B4a | Persistent human graph, exact entry origin and child consumption verified; A's real wait ledger/confirmation integration remains |
 | B4b/B5 | Bounded RunGraph/ModelCall/ToolCycle and component recovery verified; role-output publication, A/C Gateway integration and fault matrix remain |
 | B6 | Disabled; requires summary contract, first closed loop, A's conditional publication transactions and replay evidence |
 | B7 | Disabled; requires explicit index job ports, fixed grammar/profile and retrieval baseline evaluation |
 | G3/T23 | Not accepted; no production Gateway/desktop task matrix has run; live OpenAI is deferred by user |
 
-The overall B goal is active and is not marked complete by component tests.
+The overall B objective is unfinished; component tests do not mark it complete.
+
+## Round 4: Independent Contracts And Projection Verification
+
+Date: 2026-12-06. The independent `graph-v1`, `model-v1`, `context-v1` and
+`agent-v1` schema files use corresponding `/graph/v1/`, `/model/v1/`,
+`/context/v1/` and `/agent/v1/` identifiers. Codecs consume these authoritative
+files; graph no longer keeps an embedded hand-maintained schema. Frozen v1/v2
+wire definitions and releases are unchanged. A owns publication and package data.
+
+Graph fixtures cover all ten DTOs and original checkpoint/epoch/wait bindings.
+Agent fixtures cover 33 DTOs with explicit role decisions, plan DAG/requirements,
+source guards and deterministic loop-update verification. Decoding establishes
+consistency only; authoritative source freshness and transactional adoption still
+belong to A. Plan decoding needs original `plan_requirements` to verify goal,
+constraint and capability coverage.
+
+Context schemas cover source guards, capacity, measurement, manifests, assembly
+and C's tool exposure. The builder consumes the same codec and verifies all
+prepared bytes/digests, selected sources and indivisible replay units. Canonical
+definition/catalog digests are no longer incorrectly equated with raw artifact
+byte hashes; C verifies each according to its defined meaning.
+
+Model domain facts explicitly reference existing v2 attempt/input/output and
+continuation definitions. `ModelBinding` validation is shared with Provider
+construction. `FixedToolProjection(profile, schemas)` supplies `project` and
+`verify_projection` for C's `ToolRegistry.provider_exposures`. It uses C's bounded
+offline SchemaCatalog and preserves input constraints in the existing Responses
+or ChatCompletions wrapper. All references are rejected by SchemaCatalog, so
+removing root `$id`/`$schema` cannot change reference resolution. Optional tool
+descriptions are not included in this projection; source description documents
+remain separately bound. Context callers must supply preloaded schema bytes.
+This verifier does not enable generic tools in the frozen six-tool Provider.
+
+A deterministic barrier also reproduced cancellation interrupting checkpoint
+connection closure before lease release. Concurrent close calls now join one
+cleanup task through repeated cancellation. New writes/drivers are refused while
+closing, and the file lease releases only after actual connection closure.
+Failure is retained and is not reported as successful closure or retried blindly.
+
+Verification: 169 B tests passed without skips (73 agent, 47 context, 41 models,
+8 checkpoints). Both architecture checks and 15 C exposure/contract tests passed;
+the exposure suite requires discovery from `tests/tools` because its existing
+fixture import is local. Six domain/model modules passed isolated strict mypy;
+checkpoint retains its seven pre-existing third-party typing diagnostics.
+`contracts.check` correctly blocks unbaselined new public contracts pending A's
+review and release freeze. No test gate was relaxed and no new live request was
+made. OpenAI live testing and B6/B7 remain deferred under the user's decisions.

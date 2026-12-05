@@ -1,0 +1,640 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.devflow.invalid/graph/v1/graph.schema.json",
+  "$defs": {
+    "GraphIdentity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "run_id",
+        "graph_thread_id",
+        "execution_epoch",
+        "graph_version",
+        "state_schema_version"
+      ],
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "\\S"
+        },
+        "graph_thread_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "\\S"
+        },
+        "execution_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "graph_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "\\S"
+        },
+        "state_schema_version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "WaitBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "wait_id",
+        "revision"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "approval",
+            "question"
+          ]
+        },
+        "wait_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "\\S"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "WaitPosition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "binding",
+        "interrupt_id",
+        "checkpoint_id",
+        "checkpoint_namespace",
+        "task_id"
+      ],
+      "properties": {
+        "binding": {
+          "$ref": "#/$defs/WaitBinding"
+        },
+        "interrupt_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "\\S"
+        },
+        "checkpoint_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "\\S"
+        },
+        "checkpoint_namespace": {
+          "type": "string",
+          "maxLength": 4096
+        },
+        "task_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "\\S"
+        }
+      }
+    },
+    "TaskPosition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "task_id",
+        "node",
+        "checkpoint_namespace",
+        "checkpoint_id"
+      ],
+      "properties": {
+        "task_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "\\S"
+        },
+        "node": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "\\S"
+        },
+        "checkpoint_namespace": {
+          "type": "string",
+          "maxLength": 4096
+        },
+        "checkpoint_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "\\S"
+        }
+      }
+    },
+    "GraphPosition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "identity",
+        "checkpoint_id",
+        "next_nodes",
+        "tasks",
+        "waits",
+        "kind"
+      ],
+      "properties": {
+        "identity": {
+          "$ref": "#/$defs/GraphIdentity"
+        },
+        "checkpoint_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "\\S"
+        },
+        "next_nodes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "pattern": "\\S"
+          },
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "tasks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TaskPosition"
+          },
+          "maxItems": 32
+        },
+        "waits": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WaitPosition"
+          },
+          "maxItems": 1
+        },
+        "kind": {
+          "enum": [
+            "boundary",
+            "human_wait",
+            "completion_candidate"
+          ]
+        }
+      }
+    },
+    "ResumeIntent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "intent_id",
+        "target",
+        "kind",
+        "payload_ref"
+      ],
+      "properties": {
+        "intent_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "\\S"
+        },
+        "target": {
+          "$ref": "#/$defs/WaitPosition"
+        },
+        "kind": {
+          "enum": [
+            "decision",
+            "answer",
+            "refresh",
+            "withdraw"
+          ]
+        },
+        "payload_ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "\\S"
+        }
+      }
+    },
+    "InputBatch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "batch_id",
+        "execution_epoch",
+        "expected_applied_input_seq",
+        "from_seq",
+        "to_seq",
+        "previous_context_revision",
+        "context_revision",
+        "input_ids",
+        "input_ids_hash",
+        "inputs_ref"
+      ],
+      "properties": {
+        "batch_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "\\S"
+        },
+        "execution_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "expected_applied_input_seq": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "from_seq": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "to_seq": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "previous_context_revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "context_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "input_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "pattern": "\\S"
+          },
+          "minItems": 1,
+          "maxItems": 4096,
+          "uniqueItems": true
+        },
+        "input_ids_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "inputs_ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "\\S"
+        }
+      }
+    },
+    "AppliedInputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "batch",
+        "position",
+        "checkpoint_saved"
+      ],
+      "properties": {
+        "batch": {
+          "$ref": "#/$defs/InputBatch"
+        },
+        "position": {
+          "$ref": "#/$defs/GraphPosition"
+        },
+        "checkpoint_saved": {
+          "const": true
+        }
+      }
+    },
+    "DrainEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "identity",
+        "driver_stopped",
+        "writers_stopped",
+        "pending_writes",
+        "write_failures",
+        "checkpoint_id"
+      ],
+      "properties": {
+        "identity": {
+          "$ref": "#/$defs/GraphIdentity"
+        },
+        "driver_stopped": {
+          "type": "boolean"
+        },
+        "writers_stopped": {
+          "type": "boolean"
+        },
+        "pending_writes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "write_failures": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "checkpoint_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "pattern": "\\S"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "WaitEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "binding",
+        "status",
+        "position",
+        "target",
+        "intent_id"
+      ],
+      "properties": {
+        "binding": {
+          "$ref": "#/$defs/WaitBinding"
+        },
+        "status": {
+          "enum": [
+            "entered",
+            "not_entered",
+            "consumed",
+            "unverified"
+          ]
+        },
+        "position": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GraphPosition"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "target": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WaitPosition"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "intent_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "pattern": "\\S"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "value"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "GraphIdentity"
+        },
+        "value": {
+          "$ref": "#/$defs/GraphIdentity"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "value"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "WaitBinding"
+        },
+        "value": {
+          "$ref": "#/$defs/WaitBinding"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "value"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "WaitPosition"
+        },
+        "value": {
+          "$ref": "#/$defs/WaitPosition"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "value"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "TaskPosition"
+        },
+        "value": {
+          "$ref": "#/$defs/TaskPosition"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "value"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "GraphPosition"
+        },
+        "value": {
+          "$ref": "#/$defs/GraphPosition"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "value"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "ResumeIntent"
+        },
+        "value": {
+          "$ref": "#/$defs/ResumeIntent"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "value"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "InputBatch"
+        },
+        "value": {
+          "$ref": "#/$defs/InputBatch"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "value"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "AppliedInputs"
+        },
+        "value": {
+          "$ref": "#/$defs/AppliedInputs"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "value"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "DrainEvidence"
+        },
+        "value": {
+          "$ref": "#/$defs/DrainEvidence"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "value"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "WaitEvidence"
+        },
+        "value": {
+          "$ref": "#/$defs/WaitEvidence"
+        }
+      }
+    }
+  ],
+  "title": "DevFlow graph evidence documents v1",
+  "description": "Graph positions, input receipts and local stop/wait facts. Structural validity does not establish business admission or authorization; producers and consumers must also verify semantic bindings and durable runtime evidence."
+}

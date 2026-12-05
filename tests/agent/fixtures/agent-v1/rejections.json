@@ -1,0 +1,560 @@
+[
+  {
+    "name": "mixed-domain-version",
+    "schema_accepts": false,
+    "document": {
+      "schema_version": 2,
+      "type": "ToolGroup",
+      "value": {
+        "group_ref": "group-1",
+        "call_ids": [
+          "call-1"
+        ]
+      }
+    }
+  },
+  {
+    "name": "unexpected-field",
+    "schema_accepts": false,
+    "document": {
+      "schema_version": 1,
+      "type": "ToolGroup",
+      "value": {
+        "group_ref": "group-1",
+        "call_ids": [
+          "call-1"
+        ],
+        "authorized": true
+      }
+    }
+  },
+  {
+    "name": "missing-field",
+    "schema_accepts": false,
+    "document": {
+      "schema_version": 1,
+      "type": "WaitRequest",
+      "value": {
+        "request_id": "wait-request-1",
+        "kind": "approval",
+        "based_input_seq": 0,
+        "context_revision": 0
+      }
+    }
+  },
+  {
+    "name": "role-cannot-call-tools",
+    "schema_accepts": false,
+    "document": {
+      "schema_version": 1,
+      "type": "ToolDecision",
+      "role": "evaluator",
+      "value": {
+        "source": {
+          "basis": {
+            "run_id": "run-1",
+            "execution_epoch": 1,
+            "applied_input_seq": 0,
+            "context_revision": 0,
+            "sources": {
+              "assembly_id": "assembly-1",
+              "context_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "source_validity_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+              "manifest_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "sources": []
+            },
+            "evidence_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "plan": null,
+            "step_id": null
+          },
+          "model_step_id": "model-step-1",
+          "attempt_id": "attempt-1",
+          "response_ref": "response-1"
+        },
+        "group_ref": "group-1",
+        "kind": "tool_calls"
+      }
+    }
+  },
+  {
+    "name": "changed-discriminator",
+    "schema_accepts": false,
+    "document": {
+      "schema_version": 1,
+      "type": "StepCandidate",
+      "role": "actor",
+      "value": {
+        "source": {
+          "basis": {
+            "run_id": "run-1",
+            "execution_epoch": 1,
+            "applied_input_seq": 0,
+            "context_revision": 0,
+            "sources": {
+              "assembly_id": "assembly-1",
+              "context_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "source_validity_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+              "manifest_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "sources": []
+            },
+            "evidence_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "plan": null,
+            "step_id": null
+          },
+          "model_step_id": "model-step-1",
+          "attempt_id": "attempt-1",
+          "response_ref": "response-1"
+        },
+        "candidate_ref": "candidate-1",
+        "kind": "tool_calls"
+      }
+    }
+  },
+  {
+    "name": "question-cannot-consume-decision",
+    "schema_accepts": true,
+    "document": {
+      "schema_version": 1,
+      "type": "WaitConsumption",
+      "value": {
+        "binding": {
+          "kind": "question",
+          "wait_id": "approval-1",
+          "revision": 1
+        },
+        "intent_id": "intent-1",
+        "kind": "decision",
+        "payload_ref": "decision-1"
+      }
+    }
+  },
+  {
+    "name": "accepted-outcome-with-retry",
+    "schema_accepts": true,
+    "document": {
+      "schema_version": 1,
+      "type": "ModelOutcome",
+      "value": {
+        "model_step_id": "model-step-1",
+        "kind": "accepted",
+        "attempt_id": "attempt-1",
+        "response_ref": "response-1",
+        "retry_ref": "retry-1",
+        "error_code": null
+      }
+    }
+  },
+  {
+    "name": "known-tool-cannot-await",
+    "schema_accepts": true,
+    "document": {
+      "schema_version": 1,
+      "type": "ToolCallState",
+      "value": {
+        "call_id": "call-1",
+        "kind": "known",
+        "evidence_ref": "call-evidence-1",
+        "wait_request": {
+          "request_id": "wait-request-1",
+          "kind": "approval",
+          "proposal_ref": "proposal-1",
+          "based_input_seq": 0,
+          "context_revision": 0
+        }
+      }
+    }
+  },
+  {
+    "name": "duplicate-counter-action",
+    "schema_accepts": true,
+    "document": {
+      "schema_version": 1,
+      "type": "LoopState",
+      "value": {
+        "run_id": "run-1",
+        "policy_id": "policy-1",
+        "policy_version": 1,
+        "events": [
+          {
+            "event_id": "action-1",
+            "kind": "actor_round",
+            "step_id": "fix",
+            "action_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "preconditions_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "evidence_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          {
+            "event_id": "action-1",
+            "kind": "actor_round",
+            "step_id": "fix",
+            "action_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "preconditions_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "evidence_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "step-without-plan",
+    "schema_accepts": true,
+    "document": {
+      "schema_version": 1,
+      "type": "DecisionBasis",
+      "value": {
+        "run_id": "run-1",
+        "execution_epoch": 1,
+        "applied_input_seq": 0,
+        "context_revision": 0,
+        "sources": {
+          "assembly_id": "assembly-1",
+          "context_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "source_validity_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "manifest_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sources": []
+        },
+        "evidence_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "plan": null,
+        "step_id": "fix"
+      }
+    }
+  },
+  {
+    "name": "cyclic-plan",
+    "schema_accepts": true,
+    "document": {
+      "schema_version": 1,
+      "type": "PlanDocument",
+      "value": {
+        "pointer": {
+          "plan_id": "plan-1",
+          "version": 1
+        },
+        "basis": {
+          "run_id": "run-1",
+          "execution_epoch": 1,
+          "applied_input_seq": 0,
+          "context_revision": 0,
+          "sources": {
+            "assembly_id": "assembly-1",
+            "context_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "source_validity_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "manifest_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "sources": []
+          },
+          "evidence_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "plan": null,
+          "step_id": null
+        },
+        "steps": [
+          {
+            "step_id": "fix",
+            "ordinal": 1,
+            "objective": "Fix and verify the regression",
+            "goal_ids": [
+              "goal-1"
+            ],
+            "depends_on": [
+              "verify"
+            ],
+            "required": true,
+            "acceptance": [
+              {
+                "criterion_id": "regression",
+                "kind": "machine",
+                "requirement_ref": "requirement-1"
+              }
+            ],
+            "constraints": [
+              "preserve-user-files"
+            ],
+            "capabilities": [
+              "read",
+              "write",
+              "test"
+            ]
+          },
+          {
+            "step_id": "verify",
+            "ordinal": 2,
+            "objective": "Fix and verify the regression",
+            "goal_ids": [
+              "goal-1"
+            ],
+            "depends_on": [
+              "fix"
+            ],
+            "required": true,
+            "acceptance": [
+              {
+                "criterion_id": "regression",
+                "kind": "machine",
+                "requirement_ref": "requirement-1"
+              }
+            ],
+            "constraints": [
+              "preserve-user-files"
+            ],
+            "capabilities": [
+              "read",
+              "write",
+              "test"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "weakened-required-criterion",
+    "schema_accepts": true,
+    "document": {
+      "schema_version": 1,
+      "type": "PlanSnapshot",
+      "value": {
+        "plan": {
+          "pointer": {
+            "plan_id": "plan-1",
+            "version": 1
+          },
+          "basis": {
+            "run_id": "run-1",
+            "execution_epoch": 1,
+            "applied_input_seq": 0,
+            "context_revision": 0,
+            "sources": {
+              "assembly_id": "assembly-1",
+              "context_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "source_validity_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+              "manifest_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "sources": []
+            },
+            "evidence_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "plan": null,
+            "step_id": null
+          },
+          "steps": [
+            {
+              "step_id": "fix",
+              "ordinal": 1,
+              "objective": "Fix and verify the regression",
+              "goal_ids": [
+                "goal-1"
+              ],
+              "depends_on": [],
+              "required": true,
+              "acceptance": [
+                {
+                  "criterion_id": "regression",
+                  "kind": "semantic",
+                  "requirement_ref": "requirement-1"
+                }
+              ],
+              "constraints": [
+                "preserve-user-files"
+              ],
+              "capabilities": [
+                "read",
+                "write",
+                "test"
+              ]
+            }
+          ]
+        },
+        "requirements": {
+          "goal_ids": [
+            "goal-1"
+          ],
+          "acceptance": [
+            {
+              "criterion_id": "regression",
+              "kind": "machine",
+              "requirement_ref": "requirement-1"
+            }
+          ],
+          "constraints": [
+            "preserve-user-files"
+          ],
+          "available_capabilities": [
+            "read",
+            "write",
+            "test"
+          ],
+          "max_steps": 8
+        },
+        "current_basis": {
+          "run_id": "run-1",
+          "execution_epoch": 1,
+          "applied_input_seq": 0,
+          "context_revision": 0,
+          "sources": {
+            "assembly_id": "assembly-1",
+            "context_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "source_validity_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "manifest_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "sources": []
+          },
+          "evidence_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "plan": null,
+          "step_id": null
+        },
+        "accepted_step_ids": [
+          "fix"
+        ]
+      }
+    }
+  },
+  {
+    "name": "accepted-unknown-step",
+    "schema_accepts": true,
+    "document": {
+      "schema_version": 1,
+      "type": "PlanSnapshot",
+      "value": {
+        "plan": {
+          "pointer": {
+            "plan_id": "plan-1",
+            "version": 1
+          },
+          "basis": {
+            "run_id": "run-1",
+            "execution_epoch": 1,
+            "applied_input_seq": 0,
+            "context_revision": 0,
+            "sources": {
+              "assembly_id": "assembly-1",
+              "context_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "source_validity_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+              "manifest_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "sources": []
+            },
+            "evidence_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "plan": null,
+            "step_id": null
+          },
+          "steps": [
+            {
+              "step_id": "fix",
+              "ordinal": 1,
+              "objective": "Fix and verify the regression",
+              "goal_ids": [
+                "goal-1"
+              ],
+              "depends_on": [],
+              "required": true,
+              "acceptance": [
+                {
+                  "criterion_id": "regression",
+                  "kind": "machine",
+                  "requirement_ref": "requirement-1"
+                }
+              ],
+              "constraints": [
+                "preserve-user-files"
+              ],
+              "capabilities": [
+                "read",
+                "write",
+                "test"
+              ]
+            }
+          ]
+        },
+        "requirements": {
+          "goal_ids": [
+            "goal-1"
+          ],
+          "acceptance": [
+            {
+              "criterion_id": "regression",
+              "kind": "machine",
+              "requirement_ref": "requirement-1"
+            }
+          ],
+          "constraints": [
+            "preserve-user-files"
+          ],
+          "available_capabilities": [
+            "read",
+            "write",
+            "test"
+          ],
+          "max_steps": 8
+        },
+        "current_basis": {
+          "run_id": "run-1",
+          "execution_epoch": 1,
+          "applied_input_seq": 0,
+          "context_revision": 0,
+          "sources": {
+            "assembly_id": "assembly-1",
+            "context_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "source_validity_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "manifest_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "sources": []
+          },
+          "evidence_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "plan": null,
+          "step_id": null
+        },
+        "accepted_step_ids": [
+          "missing"
+        ]
+      }
+    }
+  },
+  {
+    "name": "replayed-empty-counter",
+    "schema_accepts": true,
+    "document": {
+      "schema_version": 1,
+      "type": "LoopUpdate",
+      "value": {
+        "state": {
+          "run_id": "run-1",
+          "policy_id": "policy-1",
+          "policy_version": 1,
+          "events": []
+        },
+        "replayed": true,
+        "limits_reached": []
+      }
+    }
+  },
+  {
+    "name": "negative-epoch",
+    "schema_accepts": false,
+    "document": {
+      "schema_version": 1,
+      "type": "DecisionBasis",
+      "value": {
+        "run_id": "run-1",
+        "execution_epoch": -1,
+        "applied_input_seq": 0,
+        "context_revision": 0,
+        "sources": {
+          "assembly_id": "assembly-1",
+          "context_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "source_validity_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "manifest_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sources": []
+        },
+        "evidence_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "plan": null,
+        "step_id": null
+      }
+    }
+  },
+  {
+    "name": "boolean-version",
+    "schema_accepts": false,
+    "document": {
+      "schema_version": 1,
+      "type": "PlanPointer",
+      "value": {
+        "plan_id": "plan-1",
+        "version": true
+      }
+    }
+  }
+]

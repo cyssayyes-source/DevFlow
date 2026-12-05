@@ -1,0 +1,35 @@
+[
+  {"kind": "SourceVersion", "value": {"source_id": "source_goal", "workspace_id": "workspace_demo", "version": 1, "validity_version": 1, "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "status": "active", "expires_at": null}},
+  {"kind": "SourceGuard", "value": {"assembly_id": "assembly_empty", "context_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "source_validity_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945", "manifest_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "sources": []}},
+  {"kind": "CapacityPolicy", "value": {"context_tokens": 1000, "input_limit_tokens": 900, "max_output_tokens": 100, "margin_tokens": 100, "max_request_bytes": 1048576, "max_messages": 256}},
+  {"kind": "InputMeasurement", "value": {"input_tokens": 14, "quality": "estimated", "counter_version": "fixture-meter.v1", "profile_sha256": "2df5bda1c51729454f8b6bb9f3d8778aa1a04e03e7152ac6e2d917f7b423acbd", "request_bytes": 1105}},
+  {"kind": "ContextManifest", "value": {
+    "schema_version": 1, "policy_version": "deterministic-context.v1", "assembly_id": "assembly_demo", "role": "actor",
+    "context": {"run_id": "run_current", "workspace_id": "workspace_demo", "execution_epoch": 1, "context_revision": 0, "based_input_seq": 0},
+    "assembly_sha256": "bc812799546d36af78c7f9cf75c6cb0756141e1597b8f34fef999ddee40c1575",
+    "input_sha256": "e0bfbc6e415f71d8517f8abec12c89ebe94d2387ffc9f5c7731e8f85fcb5a9aa",
+    "model_profile_sha256": "2df5bda1c51729454f8b6bb9f3d8778aa1a04e03e7152ac6e2d917f7b423acbd",
+    "tool_exposure_sha256": "d10a639cc6cb0e7373bb59d08be206381d8acfb5bb99da47f98e673c881677cb",
+    "source_validity_digest": "1e78d158ff87150b652f5d8859e2f1ee623eef6b86d7a7ecbcb27a43ff0f5de6",
+    "sources": [{"expires_at": null, "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "source_id": "source_goal", "status": "active", "validity_version": 1, "version": 1, "workspace_id": "workspace_demo"}],
+    "candidate_sources": [{"expires_at": null, "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "source_id": "source_goal", "status": "active", "validity_version": 1, "version": 1, "workspace_id": "workspace_demo"}],
+    "units": [{"unit_id": "unit_goal", "ordinal": 0, "mandatory": true, "source_ids": ["source_goal"], "unit_sha256": "5056b1e313234d7070d59bfed5eb73eabdd3a9961a6e8ae42da73c8c6c5fbdee", "selected": true, "reason": "mandatory"}],
+    "measurement": {"counter_version": "fixture-meter.v1", "input_tokens": 14, "profile_sha256": "2df5bda1c51729454f8b6bb9f3d8778aa1a04e03e7152ac6e2d917f7b423acbd", "quality": "estimated", "request_bytes": 1105},
+    "input_budget_tokens": 800,
+    "capacity": {"context_tokens": 1000, "input_limit_tokens": 1000, "margin_tokens": 100, "max_messages": 256, "max_output_tokens": 100, "max_request_bytes": 1048576},
+    "model_compaction_enabled": false
+  }},
+  {"kind": "ContextAssembly", "value": {
+    "schema_version": 1,
+    "bundle": {
+      "schema_version": 2,
+      "context": {"run_id": "run_current", "workspace_id": "workspace_demo", "execution_epoch": 1, "context_revision": 0, "based_input_seq": 0},
+      "model_profile": {"adapter_version": "adapter_v1", "api_profile": "openai.responses.v1", "capability_version": "capability_v1", "config_version": 1, "model_id": "configured-model", "provider_id": "openai"},
+      "messages": [{"continuation_ref": null, "message": {"content": "Fix the defect", "role": "user", "tool_call_id": null, "tool_calls": [], "tool_outcome": null}, "provenance": {"based_input_seq": null, "context_revision": null, "source_attempt_id": null, "source_input_entry_id": null, "source_model_step_id": null, "superseded_reason": null, "usage_class": "process"}}]
+    },
+    "tool_exposure": {
+      "catalog": {"catalog_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "catalog_id": "catalog_demo", "manifest_ref": {"artifact_id": "artifact_demo", "classification": "restricted_raw", "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "size_bytes": 32}, "version": 1},
+      "entries": [], "profile_digest": "2df5bda1c51729454f8b6bb9f3d8778aa1a04e03e7152ac6e2d917f7b423acbd", "role": "actor"
+    }
+  }}
+]

@@ -11,6 +11,10 @@ from typing import Any, Iterable, Mapping
 
 from contracts.modules_v2 import SCHEMA, validate_model_input
 from contracts.validation import ContractError, loads, validate
+from devflow.context.documents import (
+    ContextDocumentError, encode_context_document, validate_context_document,
+    validate_prepared_context,
+)
 from devflow.runtime.ports.context import (
     CapacityPolicy, ContextUnit, HistoryMessage, InputMeasurement, PreparedContext,
     RequestMeter, Role, SourceGuard, SourceVersion, ToolExposureSnapshot,
@@ -24,7 +28,6 @@ class ContextError(ValueError):
 
 
 _HASH = re.compile(r"[0-9a-f]{64}\Z")
-_NAME = re.compile(r"[A-Za-z0-9_-]{1,64}\Z")
 _ROLES = frozenset({"planner", "actor", "evaluator", "reporter", "compactor"})
 _SOURCE_LIMIT = 1024
 _UNIT_LIMIT = 256
@@ -92,6 +95,10 @@ def verify_source_guard(
     transactional admission checks. The function never reads business storage.
     """
     _now(server_now)
+    try:
+        encode_context_document("SourceGuard", guard)
+    except ContextDocumentError as exc:
+        raise ContextError("CONTEXT_SOURCE_INVALID", "Invalid source guard") from exc
     validate(SCHEMA, dict(context), "RunContext")
     if _digest(context) != guard.context_sha256:
         raise ContextError("CONTEXT_SOURCE_STALE", "Context identity or input basis has changed")
@@ -113,61 +120,23 @@ def verify_source_guard(
         raise ContextError("CONTEXT_SOURCE_INVALID", "Source guard digest does not match its members")
 
 
-def _tool_ref(value: Mapping[str, Any]) -> None:
-    if set(value) != {"tool_id", "version", "definition_digest", "definition_ref"}:
-        raise ContextError("CONTEXT_EXPOSURE_INVALID", "ToolRef fields do not match candidate contract")
-    if (
-        not isinstance(value["tool_id"], str) or not value["tool_id"] or len(value["tool_id"]) > 256
-        or not _integer(value["version"], minimum=1)
-        or not isinstance(value["definition_digest"], str)
-        or not _HASH.fullmatch(value["definition_digest"])
-    ):
-        raise ContextError("CONTEXT_EXPOSURE_INVALID", "Invalid fixed tool identity")
-    validate("tools.schema.json", value["definition_ref"], "ArtifactRef")
-    if value["definition_ref"]["sha256"] != value["definition_digest"]:
-        raise ContextError("CONTEXT_EXPOSURE_INVALID", "Tool definition digest differs from its artifact")
-
-
 def freeze_tool_exposure(
     *, role: Role, catalog: Mapping[str, Any], profile_sha256: str,
     entries: tuple[Mapping[str, Any], ...],
 ) -> ToolExposureSnapshot:
     """Freeze an already projected schema map; no discovery or schema weakening."""
-    if role not in _ROLES or not isinstance(profile_sha256, str) or not _HASH.fullmatch(profile_sha256):
-        raise ContextError("CONTEXT_EXPOSURE_INVALID", "Unknown role or profile digest")
-    if set(catalog) != {"catalog_id", "version", "catalog_digest", "manifest_ref"}:
-        raise ContextError("CONTEXT_EXPOSURE_INVALID", "Invalid catalog snapshot fields")
-    if (
-        not isinstance(catalog["catalog_id"], str) or not catalog["catalog_id"]
-        or len(catalog["catalog_id"]) > 256 or not _integer(catalog["version"], minimum=1)
-        or not isinstance(catalog["catalog_digest"], str)
-        or not _HASH.fullmatch(catalog["catalog_digest"])
-    ):
-        raise ContextError("CONTEXT_EXPOSURE_INVALID", "Invalid catalog snapshot")
-    validate("tools.schema.json", catalog["manifest_ref"], "ArtifactRef")
-    if catalog["manifest_ref"]["sha256"] != catalog["catalog_digest"]:
-        raise ContextError("CONTEXT_EXPOSURE_INVALID", "Catalog digest differs from its manifest")
-    if len(entries) > 128 or (role != "actor" and entries):
-        raise ContextError("CONTEXT_EXPOSURE_INVALID", "Only actor may expose execution tools")
-    names: set[str] = set()
-    identities: set[tuple[str, int]] = set()
-    for entry in entries:
-        if set(entry) != {"provider_name", "tool", "provider_schema_ref"}:
-            raise ContextError("CONTEXT_EXPOSURE_INVALID", "Invalid exposure entry")
-        name = entry["provider_name"]
-        if not isinstance(name, str) or not _NAME.fullmatch(name) or name in names:
-            raise ContextError("CONTEXT_EXPOSURE_INVALID", "Invalid or colliding provider tool name")
-        _tool_ref(entry["tool"])
-        identity = (entry["tool"]["tool_id"], entry["tool"]["version"])
-        if identity in identities:
-            raise ContextError("CONTEXT_EXPOSURE_INVALID", "Tool exposed more than once")
-        validate("tools.schema.json", entry["provider_schema_ref"], "ArtifactRef")
-        names.add(name)
-        identities.add(identity)
-    data = canonical_bytes({
-        "catalog": dict(catalog), "role": role, "profile_digest": profile_sha256,
-        "entries": sorted((dict(entry) for entry in entries), key=lambda entry: entry["provider_name"]),
-    })
+    try:
+        if len(entries) > 128:
+            raise ContextDocumentError()
+        document: dict[str, Any] = {
+            "catalog": dict(catalog), "role": role, "profile_digest": profile_sha256,
+            "entries": [dict(entry) for entry in entries],
+        }
+        validate_context_document("ModelToolExposure", document)
+        document["entries"] = sorted(document["entries"], key=lambda entry: entry["provider_name"])
+        data = encode_context_document("ModelToolExposure", document)
+    except (ContextDocumentError, TypeError, ValueError) as exc:
+        raise ContextError("CONTEXT_EXPOSURE_INVALID", "Invalid fixed tool exposure") from exc
     if len(data) > 262_144:
         raise ContextError("CONTEXT_EXPOSURE_INVALID", "Exposure exceeds byte limit")
     return ToolExposureSnapshot(data, sha256(data).hexdigest())
@@ -178,7 +147,7 @@ def resolve_exposed_tool(snapshot: ToolExposureSnapshot, provider_name: str) -> 
     document = _exposure(snapshot)
     for entry in document["entries"]:
         if entry["provider_name"] == provider_name:
-            return entry["tool"]
+            return dict(entry["tool"])
     raise ContextError("MODEL_TOOL_NOT_EXPOSED", "Model requested an unexposed tool")
 
 
@@ -195,7 +164,7 @@ def _exposure(snapshot: ToolExposureSnapshot) -> dict[str, Any]:
         raise ContextError("CONTEXT_EXPOSURE_INVALID", "Malformed tool exposure snapshot") from exc
     if fixed != snapshot:
         raise ContextError("CONTEXT_EXPOSURE_INVALID", "Exposure snapshot is not canonical")
-    return document
+    return dict(document)
 
 
 class DeterministicContextBuilder:
@@ -280,7 +249,7 @@ class DeterministicContextBuilder:
         # Drop low-priority optional units, oldest first; retain original chronology.
         removable = sorted((unit for unit in selected if not unit.mandatory), key=lambda unit: (unit.priority, unit.ordinal, unit.unit_id))
         while True:
-            bundle = {
+            bundle: dict[str, Any] = {
                 "schema_version": 2, "context": dict(context), "model_profile": dict(model_profile),
                 "messages": [message for unit in selected for message in normalized[unit.unit_id]],
             }
@@ -331,7 +300,12 @@ class DeterministicContextBuilder:
             raise ContextError("CONTEXT_INVALID", "Context manifest exceeds byte limit")
         manifest_hash = sha256(manifest_bytes).hexdigest()
         guard = SourceGuard(assembly_id, _digest(context), source_digest, manifest_hash, selected_sources)
-        return PreparedContext(data, input_hash, manifest_bytes, manifest_hash, guard, measurement, exposure, assembly_bytes, assembly_hash)
+        prepared = PreparedContext(data, input_hash, manifest_bytes, manifest_hash, guard, measurement, exposure, assembly_bytes, assembly_hash)
+        try:
+            validate_prepared_context(prepared)
+        except ContextDocumentError as exc:
+            raise ContextError("CONTEXT_INVALID", "Prepared context violates the context contract") from exc
+        return prepared
 
     @staticmethod
     def _measurement(measurement: InputMeasurement, profile_hash: str) -> None:

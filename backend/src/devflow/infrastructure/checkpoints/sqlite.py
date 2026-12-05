@@ -59,10 +59,11 @@ class TrackedSqliteSaver(AsyncSqliteSaver):
         self._writes: dict[asyncio.Task[Any], str] = {}
         self._failures: dict[str, int] = {}
         self._owners: set[str] = set()
+        self._close_task: asyncio.Task[None] | None = None
         self._closed = False
 
     def acquire_driver(self, thread_id: str) -> None:
-        if self._closed or thread_id in self._owners:
+        if self._close_task is not None or self._closed or thread_id in self._owners:
             raise RuntimeError("Checkpoint store is closed or thread already has a driver")
         self._owners.add(thread_id)
 
@@ -83,7 +84,7 @@ class TrackedSqliteSaver(AsyncSqliteSaver):
             await asyncio.gather(*(asyncio.shield(task) for task in pending), return_exceptions=True)
 
     async def _write(self, thread_id: str, operation: Callable[[], Awaitable[T]]) -> T:
-        if self._closed:
+        if self._close_task is not None or self._closed:
             raise RuntimeError("Checkpoint store is closed")
         task = asyncio.create_task(operation())
         self._writes[task] = thread_id
@@ -105,11 +106,27 @@ class TrackedSqliteSaver(AsyncSqliteSaver):
         await self._write(str(config["configurable"]["thread_id"]), lambda: operation(config, writes, task_id, task_path))
 
     async def close(self) -> None:
-        if self._owners or self._writes:
-            raise RuntimeError("Stop all graph drivers and drain writes before closing")
-        self._closed = True
+        if self._close_task is None:
+            if self._owners or self._writes:
+                raise RuntimeError("Stop all graph drivers and drain writes before closing")
+            self._close_task = asyncio.create_task(self._close_once())
+        task = self._close_task
+        cancelled = False
+        # Callers share the same close; cancellation cannot detach it or unlock
+        # the store while the connection is still using the database.
+        while not task.done():
+            try:
+                await asyncio.shield(task)
+            except asyncio.CancelledError:
+                cancelled = True
+        task.result()
+        if cancelled:
+            raise asyncio.CancelledError
+
+    async def _close_once(self) -> None:
         await self.conn.close()
         self._lease.close()
+        self._closed = True
 
 
 @asynccontextmanager

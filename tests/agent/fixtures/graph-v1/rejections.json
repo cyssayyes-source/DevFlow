@@ -1,0 +1,320 @@
+[
+  {
+    "name": "new-envelope-version",
+    "schema_accepts": false,
+    "document": {
+      "schema_version": 2,
+      "type": "GraphIdentity",
+      "value": {
+        "execution_epoch": 1,
+        "graph_thread_id": "thread",
+        "graph_version": "agent.v1",
+        "run_id": "run",
+        "state_schema_version": 1
+      }
+    }
+  },
+  {
+    "name": "frozen-v2-identity-fields",
+    "schema_accepts": false,
+    "document": {
+      "schema_version": 1,
+      "type": "GraphIdentity",
+      "value": {
+        "execution_epoch": 1,
+        "graph_thread_id": "thread",
+        "graph_version": "agent.v1",
+        "run_id": "run",
+        "state_schema_version": 1,
+        "graph_id": "legacy-graph"
+      }
+    }
+  },
+  {
+    "name": "foreign-domain-type",
+    "schema_accepts": false,
+    "document": {
+      "schema_version": 1,
+      "type": "ToolRef",
+      "value": {
+        "execution_epoch": 1,
+        "graph_thread_id": "thread",
+        "graph_version": "agent.v1",
+        "run_id": "run",
+        "state_schema_version": 1
+      }
+    }
+  },
+  {
+    "name": "nested-envelope-instead-of-identity",
+    "schema_accepts": false,
+    "document": {
+      "schema_version": 1,
+      "type": "GraphPosition",
+      "value": {
+        "checkpoint_id": "root-checkpoint",
+        "identity": {
+          "schema_version": 1,
+          "type": "GraphIdentity",
+          "value": {
+            "execution_epoch": 1,
+            "graph_thread_id": "thread",
+            "graph_version": "agent.v1",
+            "run_id": "run",
+            "state_schema_version": 1
+          }
+        },
+        "kind": "human_wait",
+        "next_nodes": [
+          "human"
+        ],
+        "tasks": [
+          {
+            "checkpoint_id": "child-checkpoint",
+            "checkpoint_namespace": "human:task",
+            "node": "await_human",
+            "task_id": "task"
+          }
+        ],
+        "waits": [
+          {
+            "binding": {
+              "kind": "approval",
+              "revision": 1,
+              "wait_id": "approval"
+            },
+            "checkpoint_id": "child-checkpoint",
+            "checkpoint_namespace": "human:task",
+            "interrupt_id": "interrupt",
+            "task_id": "task"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "input-receipt-epoch-mismatch",
+    "schema_accepts": true,
+    "document": {
+      "schema_version": 1,
+      "type": "AppliedInputs",
+      "value": {
+        "batch": {
+          "batch_id": "batch",
+          "context_revision": 1,
+          "execution_epoch": 2,
+          "expected_applied_input_seq": 0,
+          "from_seq": 1,
+          "input_ids": [
+            "input"
+          ],
+          "input_ids_hash": "56273c6bdc83ad0d83062ecc762eb140c004b998e8e23d3f46cddd9a1b767289",
+          "inputs_ref": "inputs-artifact",
+          "previous_context_revision": 0,
+          "to_seq": 1
+        },
+        "checkpoint_saved": true,
+        "position": {
+          "checkpoint_id": "next-checkpoint",
+          "identity": {
+            "execution_epoch": 1,
+            "graph_thread_id": "thread",
+            "graph_version": "agent.v1",
+            "run_id": "run",
+            "state_schema_version": 1
+          },
+          "kind": "boundary",
+          "next_nodes": [
+            "input_sync"
+          ],
+          "tasks": [],
+          "waits": []
+        }
+      }
+    }
+  },
+  {
+    "name": "wait-child-checkpoint-mismatch",
+    "schema_accepts": true,
+    "document": {
+      "schema_version": 1,
+      "type": "WaitEvidence",
+      "value": {
+        "binding": {
+          "kind": "approval",
+          "revision": 1,
+          "wait_id": "approval"
+        },
+        "intent_id": null,
+        "position": {
+          "checkpoint_id": "root-checkpoint",
+          "identity": {
+            "execution_epoch": 1,
+            "graph_thread_id": "thread",
+            "graph_version": "agent.v1",
+            "run_id": "run",
+            "state_schema_version": 1
+          },
+          "kind": "human_wait",
+          "next_nodes": [
+            "human"
+          ],
+          "tasks": [
+            {
+              "checkpoint_id": "child-checkpoint",
+              "checkpoint_namespace": "human:task",
+              "node": "await_human",
+              "task_id": "task"
+            }
+          ],
+          "waits": [
+            {
+              "binding": {
+                "kind": "approval",
+                "revision": 1,
+                "wait_id": "approval"
+              },
+              "checkpoint_id": "child-checkpoint",
+              "checkpoint_namespace": "human:task",
+              "interrupt_id": "interrupt",
+              "task_id": "task"
+            }
+          ]
+        },
+        "status": "entered",
+        "target": {
+          "binding": {
+            "kind": "approval",
+            "revision": 1,
+            "wait_id": "approval"
+          },
+          "checkpoint_id": "other-checkpoint",
+          "checkpoint_namespace": "human:task",
+          "interrupt_id": "interrupt",
+          "task_id": "task"
+        }
+      }
+    }
+  },
+  {
+    "name": "consumed-still-waiting",
+    "schema_accepts": true,
+    "document": {
+      "schema_version": 1,
+      "type": "WaitEvidence",
+      "value": {
+        "binding": {
+          "kind": "approval",
+          "revision": 1,
+          "wait_id": "approval"
+        },
+        "intent_id": "intent",
+        "position": {
+          "checkpoint_id": "root-checkpoint",
+          "identity": {
+            "execution_epoch": 1,
+            "graph_thread_id": "thread",
+            "graph_version": "agent.v1",
+            "run_id": "run",
+            "state_schema_version": 1
+          },
+          "kind": "human_wait",
+          "next_nodes": [
+            "human"
+          ],
+          "tasks": [
+            {
+              "checkpoint_id": "child-checkpoint",
+              "checkpoint_namespace": "human:task",
+              "node": "await_human",
+              "task_id": "task"
+            }
+          ],
+          "waits": [
+            {
+              "binding": {
+                "kind": "approval",
+                "revision": 1,
+                "wait_id": "approval"
+              },
+              "checkpoint_id": "child-checkpoint",
+              "checkpoint_namespace": "human:task",
+              "interrupt_id": "interrupt",
+              "task_id": "task"
+            }
+          ]
+        },
+        "status": "consumed",
+        "target": null
+      }
+    }
+  },
+  {
+    "name": "writers-stopped-with-active-driver",
+    "schema_accepts": true,
+    "document": {
+      "schema_version": 1,
+      "type": "DrainEvidence",
+      "value": {
+        "checkpoint_id": "checkpoint",
+        "driver_stopped": false,
+        "identity": {
+          "execution_epoch": 1,
+          "graph_thread_id": "thread",
+          "graph_version": "agent.v1",
+          "run_id": "run",
+          "state_schema_version": 1
+        },
+        "pending_writes": 0,
+        "write_failures": 1,
+        "writers_stopped": true
+      }
+    }
+  },
+  {
+    "name": "input-list-digest-mismatch",
+    "schema_accepts": true,
+    "document": {
+      "schema_version": 1,
+      "type": "InputBatch",
+      "value": {
+        "batch_id": "batch",
+        "context_revision": 1,
+        "execution_epoch": 1,
+        "expected_applied_input_seq": 0,
+        "from_seq": 1,
+        "input_ids": [
+          "replacement"
+        ],
+        "input_ids_hash": "56273c6bdc83ad0d83062ecc762eb140c004b998e8e23d3f46cddd9a1b767289",
+        "inputs_ref": "inputs-artifact",
+        "previous_context_revision": 0,
+        "to_seq": 1
+      }
+    }
+  },
+  {
+    "name": "question-answer-for-approval",
+    "schema_accepts": true,
+    "document": {
+      "schema_version": 1,
+      "type": "ResumeIntent",
+      "value": {
+        "intent_id": "intent",
+        "kind": "answer",
+        "payload_ref": "decision-artifact",
+        "target": {
+          "binding": {
+            "kind": "approval",
+            "revision": 1,
+            "wait_id": "approval"
+          },
+          "checkpoint_id": "child-checkpoint",
+          "checkpoint_namespace": "human:task",
+          "interrupt_id": "interrupt",
+          "task_id": "task"
+        }
+      }
+    }
+  }
+]

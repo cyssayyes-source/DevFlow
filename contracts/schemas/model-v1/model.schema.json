@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.devflow.invalid/model/v1/model.schema.json",
+  "title": "DevFlow model protocol domain v1",
+  "description": "Single provider attempt boundaries. Existing wire payloads remain frozen v2. Validation grants neither generation authority nor attempt retirement.",
+  "$ref": "#/$defs/ModelAttemptRequest",
+  "$defs": {
+    "ModelProfile": {"$ref": "https://schemas.devflow.invalid/v2/modules.schema.json#/$defs/ModelProfile"},
+    "ModelStepRequest": {"$ref": "https://schemas.devflow.invalid/v2/modules.schema.json#/$defs/ModelStepRequest"},
+    "ModelAttemptRequest": {"$ref": "https://schemas.devflow.invalid/v2/modules.schema.json#/$defs/ModelAttemptRequest"},
+    "ModelAttemptResult": {"$ref": "https://schemas.devflow.invalid/v2/modules.schema.json#/$defs/ModelAttemptResult"},
+    "ModelInputBundle": {"$ref": "https://schemas.devflow.invalid/v2/modules.schema.json#/$defs/ModelInputBundle"},
+    "ModelOutput": {"$ref": "https://schemas.devflow.invalid/v2/modules.schema.json#/$defs/ModelOutput"},
+    "ContinuationRef": {"$ref": "https://schemas.devflow.invalid/v2/modules.schema.json#/$defs/ContinuationRef"},
+    "ModelBinding": {
+      "type": "object", "additionalProperties": false,
+      "required": ["endpoint", "credential_ref", "profile", "thinking"],
+      "properties": {
+        "endpoint": {"type": "string", "minLength": 9, "maxLength": 2048, "format": "uri", "pattern": "^https://"},
+        "credential_ref": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/OpaqueReference"},
+        "profile": {"$ref": "#/$defs/ModelProfile"},
+        "thinking": {"type": "boolean"}
+      }
+    },
+    "OpenAIFunctionProjection": {
+      "type": "object", "additionalProperties": false,
+      "required": ["type", "name", "parameters", "strict"],
+      "properties": {
+        "type": {"const": "function"},
+        "name": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$"},
+        "parameters": {"type": "object"},
+        "strict": {"const": false}
+      }
+    },
+    "DeepSeekFunctionProjection": {
+      "type": "object", "additionalProperties": false,
+      "required": ["type", "function"],
+      "properties": {
+        "type": {"const": "function"},
+        "function": {
+          "type": "object", "additionalProperties": false,
+          "required": ["name", "parameters"],
+          "properties": {
+            "name": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$"},
+            "parameters": {"type": "object"}
+          }
+        }
+      }
+    }
+  }
+}

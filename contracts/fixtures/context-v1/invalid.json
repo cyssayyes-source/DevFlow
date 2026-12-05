@@ -1,0 +1,8 @@
+[
+  {"kind": "SourceVersion", "value": {"source_id": "source_goal", "workspace_id": "workspace_demo", "version": 1.0, "validity_version": 1, "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "status": "active", "expires_at": null}},
+  {"kind": "SourceVersion", "value": {"source_id": "source_goal", "workspace_id": "workspace_demo", "version": 1, "validity_version": 1, "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "status": "active", "expires_at": "2026-12-06T01:00:00"}},
+  {"kind": "SourceGuard", "value": {"assembly_id": "assembly_empty", "context_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "source_validity_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "manifest_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "sources": []}},
+  {"kind": "CapacityPolicy", "value": {"context_tokens": 200, "input_limit_tokens": 900, "max_output_tokens": 100, "margin_tokens": 100, "max_request_bytes": 1048576, "max_messages": 256}},
+  {"kind": "InputMeasurement", "value": {"input_tokens": 14, "quality": "unknown", "counter_version": "fixture-meter.v1", "profile_sha256": "2df5bda1c51729454f8b6bb9f3d8778aa1a04e03e7152ac6e2d917f7b423acbd", "request_bytes": 1105}},
+  {"kind": "ManifestUnit", "value": {"unit_id": "unit_goal", "ordinal": 0, "mandatory": true, "source_ids": ["source_goal"], "unit_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "selected": false, "reason": "capacity"}}
+]

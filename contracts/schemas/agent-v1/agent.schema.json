@@ -1,0 +1,1826 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.devflow.invalid/agent/v1/agent.schema.json",
+  "title": "DevFlow agent documents v1",
+  "description": "Immutable agent values. Validation establishes consistency only; runtime owns current source verification, admission, durable effects and business acceptance.",
+  "$defs": {
+    "Id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "pattern": "\\S"
+    },
+    "Hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "Count": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "Version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "Role": {
+      "enum": [
+        "planner",
+        "actor",
+        "evaluator",
+        "reporter",
+        "compactor"
+      ]
+    },
+    "PlanPointer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "plan_id",
+        "version"
+      ],
+      "properties": {
+        "plan_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "version": {
+          "$ref": "#/$defs/Version"
+        }
+      }
+    },
+    "DecisionBasis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "run_id",
+        "execution_epoch",
+        "applied_input_seq",
+        "context_revision",
+        "sources",
+        "evidence_digest",
+        "plan",
+        "step_id"
+      ],
+      "properties": {
+        "run_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "execution_epoch": {
+          "$ref": "#/$defs/Version"
+        },
+        "applied_input_seq": {
+          "$ref": "#/$defs/Count"
+        },
+        "context_revision": {
+          "$ref": "#/$defs/Count"
+        },
+        "sources": {
+          "$ref": "https://schemas.devflow.invalid/context/v1/context.schema.json#/$defs/SourceGuard"
+        },
+        "evidence_digest": {
+          "$ref": "#/$defs/Hash"
+        },
+        "plan": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PlanPointer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "step_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "DecisionSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "basis",
+        "model_step_id",
+        "attempt_id",
+        "response_ref"
+      ],
+      "properties": {
+        "basis": {
+          "$ref": "#/$defs/DecisionBasis"
+        },
+        "model_step_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "attempt_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "response_ref": {
+          "$ref": "#/$defs/Id"
+        }
+      }
+    },
+    "AcceptanceCriterion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "criterion_id",
+        "kind",
+        "requirement_ref"
+      ],
+      "properties": {
+        "criterion_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "kind": {
+          "enum": [
+            "machine",
+            "human",
+            "semantic"
+          ]
+        },
+        "requirement_ref": {
+          "$ref": "#/$defs/Id"
+        }
+      }
+    },
+    "PlanStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step_id",
+        "ordinal",
+        "objective",
+        "goal_ids",
+        "depends_on",
+        "required",
+        "acceptance",
+        "constraints",
+        "capabilities"
+      ],
+      "properties": {
+        "step_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "ordinal": {
+          "$ref": "#/$defs/Count"
+        },
+        "objective": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384,
+          "pattern": "\\S"
+        },
+        "goal_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "minItems": 1,
+          "maxItems": 1024,
+          "uniqueItems": true
+        },
+        "depends_on": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "minItems": 0,
+          "maxItems": 1024,
+          "uniqueItems": true
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "acceptance": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AcceptanceCriterion"
+          },
+          "minItems": 1,
+          "maxItems": 1024
+        },
+        "constraints": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "minItems": 0,
+          "maxItems": 1024,
+          "uniqueItems": true
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "minItems": 0,
+          "maxItems": 1024,
+          "uniqueItems": true
+        }
+      }
+    },
+    "PlanDocument": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pointer",
+        "basis",
+        "steps"
+      ],
+      "properties": {
+        "pointer": {
+          "$ref": "#/$defs/PlanPointer"
+        },
+        "basis": {
+          "$ref": "#/$defs/DecisionBasis"
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PlanStep"
+          },
+          "minItems": 1,
+          "maxItems": 1024
+        }
+      }
+    },
+    "PlanRequirements": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "goal_ids",
+        "acceptance",
+        "constraints",
+        "available_capabilities",
+        "max_steps"
+      ],
+      "properties": {
+        "goal_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "minItems": 1,
+          "maxItems": 1024,
+          "uniqueItems": true
+        },
+        "acceptance": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AcceptanceCriterion"
+          },
+          "minItems": 0,
+          "maxItems": 1024
+        },
+        "constraints": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "minItems": 0,
+          "maxItems": 1024,
+          "uniqueItems": true
+        },
+        "available_capabilities": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "minItems": 0,
+          "maxItems": 1024,
+          "uniqueItems": true
+        },
+        "max_steps": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1024
+        }
+      }
+    },
+    "LoopPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "policy_id",
+        "version",
+        "max_events",
+        "max_step_rounds",
+        "max_no_progress",
+        "max_replans",
+        "max_repeated_questions",
+        "max_approval_refreshes",
+        "max_report_revisions"
+      ],
+      "properties": {
+        "policy_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "version": {
+          "$ref": "#/$defs/Version"
+        },
+        "max_events": {
+          "$ref": "#/$defs/Version"
+        },
+        "max_step_rounds": {
+          "$ref": "#/$defs/Version"
+        },
+        "max_no_progress": {
+          "$ref": "#/$defs/Version"
+        },
+        "max_replans": {
+          "$ref": "#/$defs/Version"
+        },
+        "max_repeated_questions": {
+          "$ref": "#/$defs/Version"
+        },
+        "max_approval_refreshes": {
+          "$ref": "#/$defs/Version"
+        },
+        "max_report_revisions": {
+          "$ref": "#/$defs/Version"
+        }
+      }
+    },
+    "LoopEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "event_id",
+        "kind",
+        "step_id",
+        "action_digest",
+        "preconditions_digest",
+        "evidence_digest"
+      ],
+      "properties": {
+        "event_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "kind": {
+          "enum": [
+            "actor_round",
+            "observation",
+            "replan",
+            "question",
+            "approval_refresh",
+            "report_revision"
+          ]
+        },
+        "step_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "action_digest": {
+          "$ref": "#/$defs/Hash"
+        },
+        "preconditions_digest": {
+          "$ref": "#/$defs/Hash"
+        },
+        "evidence_digest": {
+          "$ref": "#/$defs/Hash"
+        }
+      }
+    },
+    "LoopState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "run_id",
+        "policy_id",
+        "policy_version",
+        "events"
+      ],
+      "properties": {
+        "run_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "policy_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "policy_version": {
+          "$ref": "#/$defs/Version"
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LoopEvent"
+          },
+          "minItems": 0,
+          "maxItems": 10000
+        }
+      }
+    },
+    "LoopUpdate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "replayed",
+        "limits_reached"
+      ],
+      "properties": {
+        "state": {
+          "$ref": "#/$defs/LoopState"
+        },
+        "replayed": {
+          "type": "boolean"
+        },
+        "limits_reached": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "events",
+              "step_rounds",
+              "no_progress",
+              "replans",
+              "repeated_questions",
+              "approval_refreshes",
+              "report_revisions"
+            ]
+          },
+          "minItems": 0,
+          "maxItems": 7,
+          "uniqueItems": true
+        }
+      }
+    },
+    "WaitRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "request_id",
+        "kind",
+        "proposal_ref",
+        "based_input_seq",
+        "context_revision"
+      ],
+      "properties": {
+        "request_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "kind": {
+          "enum": [
+            "approval",
+            "question"
+          ]
+        },
+        "proposal_ref": {
+          "$ref": "#/$defs/Id"
+        },
+        "based_input_seq": {
+          "$ref": "#/$defs/Count"
+        },
+        "context_revision": {
+          "$ref": "#/$defs/Count"
+        }
+      }
+    },
+    "WaitEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "binding",
+        "dispatch_id",
+        "outcome",
+        "evidence_ref"
+      ],
+      "properties": {
+        "binding": {
+          "$ref": "https://schemas.devflow.invalid/graph/v1/graph.schema.json#/$defs/WaitBinding"
+        },
+        "dispatch_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "outcome": {
+          "enum": [
+            "enter",
+            "withdrawn_unentered"
+          ]
+        },
+        "evidence_ref": {
+          "$ref": "#/$defs/Id"
+        }
+      }
+    },
+    "WaitConsumption": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "binding",
+        "intent_id",
+        "kind",
+        "payload_ref"
+      ],
+      "properties": {
+        "binding": {
+          "$ref": "https://schemas.devflow.invalid/graph/v1/graph.schema.json#/$defs/WaitBinding"
+        },
+        "intent_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "kind": {
+          "enum": [
+            "decision",
+            "answer",
+            "refresh",
+            "withdraw"
+          ]
+        },
+        "payload_ref": {
+          "$ref": "#/$defs/Id"
+        }
+      }
+    },
+    "ModelRoleRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "request_id",
+        "role",
+        "purpose_ref"
+      ],
+      "properties": {
+        "request_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "role": {
+          "$ref": "#/$defs/Role"
+        },
+        "purpose_ref": {
+          "$ref": "#/$defs/Id"
+        }
+      }
+    },
+    "PreparedModelStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "request_id",
+        "model_step_id",
+        "role",
+        "input_ref",
+        "input_sha256"
+      ],
+      "properties": {
+        "request_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "model_step_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "role": {
+          "$ref": "#/$defs/Role"
+        },
+        "input_ref": {
+          "$ref": "#/$defs/Id"
+        },
+        "input_sha256": {
+          "$ref": "#/$defs/Hash"
+        }
+      }
+    },
+    "ModelOutcome": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "model_step_id",
+        "kind",
+        "attempt_id",
+        "response_ref",
+        "retry_ref",
+        "error_code"
+      ],
+      "properties": {
+        "model_step_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "kind": {
+          "enum": [
+            "accepted",
+            "stale",
+            "unavailable",
+            "retry_wait",
+            "fault"
+          ]
+        },
+        "attempt_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "response_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "retry_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error_code": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "ToolGroup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "group_ref",
+        "call_ids"
+      ],
+      "properties": {
+        "group_ref": {
+          "$ref": "#/$defs/Id"
+        },
+        "call_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "minItems": 1,
+          "maxItems": 128,
+          "uniqueItems": true
+        }
+      }
+    },
+    "ToolCallState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "call_id",
+        "kind",
+        "evidence_ref",
+        "wait_request"
+      ],
+      "properties": {
+        "call_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "kind": {
+          "enum": [
+            "execute",
+            "approval",
+            "known",
+            "denied",
+            "stale",
+            "unknown"
+          ]
+        },
+        "evidence_ref": {
+          "$ref": "#/$defs/Id"
+        },
+        "wait_request": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WaitRequest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "ToolObservation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "call_id",
+        "kind",
+        "evidence_ref"
+      ],
+      "properties": {
+        "call_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "kind": {
+          "enum": [
+            "known",
+            "stale",
+            "unknown"
+          ]
+        },
+        "evidence_ref": {
+          "$ref": "#/$defs/Id"
+        }
+      }
+    },
+    "PlanSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "plan",
+        "requirements",
+        "current_basis",
+        "accepted_step_ids"
+      ],
+      "properties": {
+        "plan": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PlanDocument"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "requirements": {
+          "$ref": "#/$defs/PlanRequirements"
+        },
+        "current_basis": {
+          "$ref": "#/$defs/DecisionBasis"
+        },
+        "accepted_step_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "minItems": 0,
+          "maxItems": 1024,
+          "uniqueItems": true
+        }
+      }
+    },
+    "AcceptanceEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "criterion_id",
+        "kind",
+        "status",
+        "current",
+        "evidence_ref"
+      ],
+      "properties": {
+        "criterion_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "kind": {
+          "enum": [
+            "machine",
+            "human",
+            "semantic"
+          ]
+        },
+        "status": {
+          "enum": [
+            "passed",
+            "failed",
+            "inconclusive",
+            "not_run"
+          ]
+        },
+        "current": {
+          "type": "boolean"
+        },
+        "evidence_ref": {
+          "$ref": "#/$defs/Id"
+        }
+      }
+    },
+    "ObservationProgress": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action_digest",
+        "preconditions_digest",
+        "evidence_digest"
+      ],
+      "properties": {
+        "action_digest": {
+          "$ref": "#/$defs/Hash"
+        },
+        "preconditions_digest": {
+          "$ref": "#/$defs/Hash"
+        },
+        "evidence_digest": {
+          "$ref": "#/$defs/Hash"
+        }
+      }
+    },
+    "PlanProposal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "proposal_ref",
+        "kind"
+      ],
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/DecisionSource"
+        },
+        "proposal_ref": {
+          "$ref": "#/$defs/Id"
+        },
+        "kind": {
+          "const": "plan_proposal"
+        }
+      }
+    },
+    "QuestionProposal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "question_key",
+        "proposal_ref",
+        "kind"
+      ],
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/DecisionSource"
+        },
+        "question_key": {
+          "$ref": "#/$defs/Id"
+        },
+        "proposal_ref": {
+          "$ref": "#/$defs/Id"
+        },
+        "kind": {
+          "const": "ask_question"
+        }
+      }
+    },
+    "ToolDecision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "group_ref",
+        "kind"
+      ],
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/DecisionSource"
+        },
+        "group_ref": {
+          "$ref": "#/$defs/Id"
+        },
+        "kind": {
+          "const": "tool_calls"
+        }
+      }
+    },
+    "StepCandidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "candidate_ref",
+        "kind"
+      ],
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/DecisionSource"
+        },
+        "candidate_ref": {
+          "$ref": "#/$defs/Id"
+        },
+        "kind": {
+          "const": "step_candidate"
+        }
+      }
+    },
+    "ReplanRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "reason_ref",
+        "kind"
+      ],
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/DecisionSource"
+        },
+        "reason_ref": {
+          "$ref": "#/$defs/Id"
+        },
+        "kind": {
+          "const": "replan_request"
+        }
+      }
+    },
+    "AcceptStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "acceptance_ref",
+        "kind"
+      ],
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/DecisionSource"
+        },
+        "acceptance_ref": {
+          "$ref": "#/$defs/Id"
+        },
+        "kind": {
+          "const": "accept_step"
+        }
+      }
+    },
+    "ContinueStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "gaps_ref",
+        "kind"
+      ],
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/DecisionSource"
+        },
+        "gaps_ref": {
+          "$ref": "#/$defs/Id"
+        },
+        "kind": {
+          "const": "continue_step"
+        }
+      }
+    },
+    "ReplanDecision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "reason_ref",
+        "kind"
+      ],
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/DecisionSource"
+        },
+        "reason_ref": {
+          "$ref": "#/$defs/Id"
+        },
+        "kind": {
+          "const": "replan"
+        }
+      }
+    },
+    "FinalReport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "report_ref",
+        "kind"
+      ],
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/DecisionSource"
+        },
+        "report_ref": {
+          "$ref": "#/$defs/Id"
+        },
+        "kind": {
+          "const": "final_report"
+        }
+      }
+    },
+    "SummaryCandidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "compaction_id",
+        "summary_ref",
+        "coverage_ref",
+        "kind"
+      ],
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/DecisionSource"
+        },
+        "compaction_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "summary_ref": {
+          "$ref": "#/$defs/Id"
+        },
+        "coverage_ref": {
+          "$ref": "#/$defs/Id"
+        },
+        "kind": {
+          "const": "summary_candidate"
+        }
+      }
+    },
+    "PlannerDecision": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/PlanProposal"
+        },
+        {
+          "$ref": "#/$defs/QuestionProposal"
+        }
+      ]
+    },
+    "ActorDecision": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/ToolDecision"
+        },
+        {
+          "$ref": "#/$defs/QuestionProposal"
+        },
+        {
+          "$ref": "#/$defs/StepCandidate"
+        },
+        {
+          "$ref": "#/$defs/ReplanRequest"
+        }
+      ]
+    },
+    "EvaluatorDecision": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/AcceptStep"
+        },
+        {
+          "$ref": "#/$defs/ContinueStep"
+        },
+        {
+          "$ref": "#/$defs/ReplanDecision"
+        },
+        {
+          "$ref": "#/$defs/QuestionProposal"
+        }
+      ]
+    },
+    "ReporterDecision": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/FinalReport"
+        }
+      ]
+    },
+    "CompactorDecision": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/SummaryCandidate"
+        }
+      ]
+    }
+  },
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "value"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "PlanPointer"
+        },
+        "value": {
+          "$ref": "#/$defs/PlanPointer"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "value"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "DecisionBasis"
+        },
+        "value": {
+          "$ref": "#/$defs/DecisionBasis"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "value"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "DecisionSource"
+        },
+        "value": {
+          "$ref": "#/$defs/DecisionSource"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "value"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "AcceptanceCriterion"
+        },
+        "value": {
+          "$ref": "#/$defs/AcceptanceCriterion"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "value"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "PlanStep"
+        },
+        "value": {
+          "$ref": "#/$defs/PlanStep"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "value"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "PlanDocument"
+        },
+        "value": {
+          "$ref": "#/$defs/PlanDocument"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "value"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "PlanRequirements"
+        },
+        "value": {
+          "$ref": "#/$defs/PlanRequirements"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "value"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "LoopPolicy"
+        },
+        "value": {
+          "$ref": "#/$defs/LoopPolicy"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "value"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "LoopEvent"
+        },
+        "value": {
+          "$ref": "#/$defs/LoopEvent"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "value"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "LoopState"
+        },
+        "value": {
+          "$ref": "#/$defs/LoopState"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "value"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "LoopUpdate"
+        },
+        "value": {
+          "$ref": "#/$defs/LoopUpdate"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "value"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "WaitRequest"
+        },
+        "value": {
+          "$ref": "#/$defs/WaitRequest"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "value"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "WaitEntry"
+        },
+        "value": {
+          "$ref": "#/$defs/WaitEntry"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "value"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "WaitConsumption"
+        },
+        "value": {
+          "$ref": "#/$defs/WaitConsumption"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "value"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "ModelRoleRequest"
+        },
+        "value": {
+          "$ref": "#/$defs/ModelRoleRequest"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "value"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "PreparedModelStep"
+        },
+        "value": {
+          "$ref": "#/$defs/PreparedModelStep"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "value"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "ModelOutcome"
+        },
+        "value": {
+          "$ref": "#/$defs/ModelOutcome"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "value"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "ToolGroup"
+        },
+        "value": {
+          "$ref": "#/$defs/ToolGroup"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "value"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "ToolCallState"
+        },
+        "value": {
+          "$ref": "#/$defs/ToolCallState"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "value"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "ToolObservation"
+        },
+        "value": {
+          "$ref": "#/$defs/ToolObservation"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "value"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "PlanSnapshot"
+        },
+        "value": {
+          "$ref": "#/$defs/PlanSnapshot"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "value"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "AcceptanceEvidence"
+        },
+        "value": {
+          "$ref": "#/$defs/AcceptanceEvidence"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "value"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "ObservationProgress"
+        },
+        "value": {
+          "$ref": "#/$defs/ObservationProgress"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "role",
+        "value"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "PlanProposal"
+        },
+        "role": {
+          "enum": [
+            "planner"
+          ]
+        },
+        "value": {
+          "$ref": "#/$defs/PlanProposal"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "role",
+        "value"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "QuestionProposal"
+        },
+        "role": {
+          "enum": [
+            "planner",
+            "actor",
+            "evaluator"
+          ]
+        },
+        "value": {
+          "$ref": "#/$defs/QuestionProposal"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "role",
+        "value"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "ToolDecision"
+        },
+        "role": {
+          "enum": [
+            "actor"
+          ]
+        },
+        "value": {
+          "$ref": "#/$defs/ToolDecision"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "role",
+        "value"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "StepCandidate"
+        },
+        "role": {
+          "enum": [
+            "actor"
+          ]
+        },
+        "value": {
+          "$ref": "#/$defs/StepCandidate"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "role",
+        "value"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "ReplanRequest"
+        },
+        "role": {
+          "enum": [
+            "actor"
+          ]
+        },
+        "value": {
+          "$ref": "#/$defs/ReplanRequest"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "role",
+        "value"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "AcceptStep"
+        },
+        "role": {
+          "enum": [
+            "evaluator"
+          ]
+        },
+        "value": {
+          "$ref": "#/$defs/AcceptStep"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "role",
+        "value"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "ContinueStep"
+        },
+        "role": {
+          "enum": [
+            "evaluator"
+          ]
+        },
+        "value": {
+          "$ref": "#/$defs/ContinueStep"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "role",
+        "value"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "ReplanDecision"
+        },
+        "role": {
+          "enum": [
+            "evaluator"
+          ]
+        },
+        "value": {
+          "$ref": "#/$defs/ReplanDecision"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "role",
+        "value"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "FinalReport"
+        },
+        "role": {
+          "enum": [
+            "reporter"
+          ]
+        },
+        "value": {
+          "$ref": "#/$defs/FinalReport"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "role",
+        "value"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "SummaryCandidate"
+        },
+        "role": {
+          "enum": [
+            "compactor"
+          ]
+        },
+        "value": {
+          "$ref": "#/$defs/SummaryCandidate"
+        }
+      }
+    }
+  ]
+}
