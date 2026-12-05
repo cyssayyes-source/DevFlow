@@ -2,12 +2,13 @@
 
 Updated: 2026-12-06 (Asia/Shanghai).
 
-Latest verified round: 29, exact type narrowing for A's foreground-process
-consumer. Strict mypy on runtime/processes.py and all 23 real Windows process/Git
-tests pass without skips. Round 28 is committed as 9a1384a; its on-demand message
-reader preserves the existing approval integrity gate. Actual run.control remains
-unpublished/unbound. Do not enable commands or wire fabricated Run data into
-Workbench; keep prior package/runtime evidence distinct from consumer-only work.
+Latest verified round: 30, ordinary Run controls and guidance component. Build,
+54 focused tests and real Edge checks pass; see desktop/docs/session-c-run-actions.md.
+The model retains original unknown commands and drafts across remounts, waits for
+fresh receipt revisions and preserves cancellation during stale/blocked snapshots.
+It is not mounted against local Workbench identities. Actual run.control remains
+unpublished/unbound. Continue recovery adjudication and the remaining C scope;
+keep prior package/runtime evidence distinct from consumer-only work.
 
 Current C chat: `01a246c6-161b-75d0-95b2-9d6607bfff4e`.
 User authorized completing all C responsibilities, committing every verified
@@ -187,3 +188,7 @@ discovery/creation/control when A advertises those actual capabilities.
 - Round 29 fixes Git argument tuple inference and explicit non-null process
   observation narrowing. Strict mypy and 23 actual Windows regressions pass.
   Only C-owned helper paths and these handoff notes belong to this round.
+- Round 29 committed as `b30c4e0`; A was notified immediately.
+- Round 30 adds the ordinary controls/guidance component with 54 passing focused
+  tests and real Edge fixture checks. resolve_call/finish_failed remain to be
+  implemented; production run.control and public Run creation stay gated.

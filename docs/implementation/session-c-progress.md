@@ -516,3 +516,19 @@ stop, forged identities, both Diff modes and preservation of dirty files/index.
 An initial pytest command could not run because pytest is not installed; the
 existing unittest runner is the verified command. This round does not publish
 run.control or imply completion of A's foreground-process assembly.
+
+## Round 30: ordinary controls and guidance view
+
+RunActionsPanel/RunActionsModel implement pause, continue, cancel, retry-as-new-Run,
+recovery recheck and guidance using the frozen control bridge. Unknown requests
+retain original keys/bodies across remounts and block replacement; accepted
+requests await a fresh receipt revision before clearing drafts. Guidance has
+Unicode and UTF-8-envelope bounds. Cancellation preserves the stale/blocked
+emergency path and does not use execution admission as its client gate.
+
+Build, 54 focused model/control/IPC tests and real Edge checks pass. The browser
+validates frozen bodies/receipts and inspected desktop/mobile/dark layouts.
+See desktop/docs/session-c-run-actions.md. No production run.control binding or
+local-to-server Run substitution is added. Recovery adjudication, product
+discovery/creation, detailed Diff, active shutdown and installer/upgrade remain
+open. Round 29's foreground-process type fix was committed as b30c4e0.
