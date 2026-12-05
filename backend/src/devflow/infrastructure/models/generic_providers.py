@@ -194,7 +194,8 @@ class _GenericProvider(_Provider):
                     raise ProviderProtocolError("MODEL_CONTINUATION_INVALID")
                 streaming = "transport" in envelope
                 source = {key: value for key, value in continuation.items() if key != "artifact"}
-                if envelope["codec"] != self._continuation_codec(streaming) or envelope["source"] != source:
+                if (envelope["codec"] != self._continuation_codec(streaming)
+                        or canonical_bytes(envelope["source"]) != canonical_bytes(source)):
                     raise ProviderProtocolError("MODEL_CONTINUATION_INVALID")
                 mapping = self._mapping(self._exposure(continuation))
                 if canonical_bytes(envelope["mapping"]) != canonical_bytes(mapping):

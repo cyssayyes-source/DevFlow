@@ -109,3 +109,42 @@ publication and admission races, calibrated real-model capacity profiles,
 generic Provider exposure integration, and G1/G2/G3 evidence.
 No real model requests or paid calls were executed. Model compaction remains
 disabled; no B6/B7 capability is claimed.
+
+## Generic Context V2
+
+The independent `context.v2` boundary uses `GenericContextBuilder` from
+`context/builder_v2.py` and the `context/documents_v2.py` codec. It accepts the
+same supplied ContextUnit, SourceVersion, capacity and meter inputs, plus a
+constructor-bound `tool_exposure_ref`. Its input bundle is model.v2; its assembly
+and manifest are context.v2. The fixed catalog, exposure reference and digest
+must agree across all three artifacts and the actual Provider. Do not pass these
+documents to the frozen context-v1 or six-tool model validators.
+
+Runtime must publish and authorize the exposure first, then preload its tool
+material and historical continuation bytes into the matching generic Provider
+and GenericRequestMeter. Construction, selection and measurement do not read
+artifacts, acquire credentials, publish results or make requests. Same-Run
+assistant history retains its original continuation and complete tool groups,
+including when the new role exposes no execution tools.
+
+For an authorized cross-Run result, use `runtime/ports/context_v2.py`:
+
+- `HistoricalRunResult` requires source_run_id/source_run_status, formal result
+  message ID, original message ID/version/hash, Session/Workspace, SourceVersion
+  and complete content. Status is succeeded, failed or cancelled; message status
+  must be final and usage class run_result.
+- formal_result_message_id equals message_id and source.source_id;
+  message_version equals source.version. message_sha256 and source.sha256 both
+  cover the exact UTF-8 content bytes. A confirmed this agrees with its existing
+  source projection and differs from the containing input snapshot hash.
+- `historical_result_unit(...)` checks scope, hash and current source validity,
+  then returns optional explicitly marked history data. It creates no assistant
+  continuation, source_input_entry_id, tool call or tool result. Runtime still
+  verifies formal-result ownership/terminal facts and supplies the unchanged
+  source in the builder's authoritative snapshot.
+
+`contracts/fixtures/context-v2/` contains codec examples and rejection cases.
+The 74 context tests cover old/new rejection, whole-group trimming, immutable
+exposure, source invalidation, historical failed/cancelled status and actual SDK
+byte parity after Provider reconstruction. New domains require A's consumer
+review and release baseline; model compaction and indexes remain disabled.

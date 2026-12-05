@@ -150,6 +150,24 @@ class GenericProviderTests(unittest.IsolatedAsyncioTestCase):
                     await adapter.request(next_request)
             self.assertEqual(len(transport.calls), 1)
 
+    async def test_continuation_source_rejects_numeric_type_aliases(self):
+        for provider in PROVIDERS:
+            adapter, request, artifacts, credentials, transport, _ = await make_generic_provider(provider)
+            result = await adapter.request(request)
+            for version in (True, 1.0):
+                next_request = await continue_generic(request, result, artifacts)
+                bundle = loads(await artifacts.read(next_request["step"]["input_ref"]))
+                continuation = bundle["messages"][1]["continuation_ref"]
+                envelope = loads(await artifacts.read(continuation["artifact"]))
+                envelope["source"]["tool_catalog"]["version"] = version
+                continuation["artifact"] = await artifacts.write(canonical_bytes(envelope), classification="restricted_raw")
+                ref = await artifacts.write(canonical_bytes(bundle), classification="restricted_raw")
+                next_request["step"].update(input_ref=ref, input_hash=ref["sha256"])
+                with self.assertRaises(ContractError):
+                    await adapter.request(next_request)
+            self.assertEqual(len(credentials.bindings), 1)
+            self.assertEqual(len(transport.calls), 1)
+
     async def test_error_cancel_usage_and_secret_boundaries_stay_single_request(self):
         for provider in PROVIDERS:
             adapter, request, _, _, transport, _ = await make_generic_provider(provider)

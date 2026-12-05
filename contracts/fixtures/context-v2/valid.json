@@ -1,0 +1,45 @@
+[
+  {"kind": "HistoricalRunResult", "value": {
+    "source_run_id": "run_previous", "source_run_status": "failed", "formal_result_message_id": "message_previous",
+    "message_id": "message_previous", "message_version": 3,
+    "message_sha256": "9472d4ac3e51409694513fcc6f265339da13e46aeffcd42de51bd23517daf7a9",
+    "message_status": "final", "usage_class": "run_result", "session_id": "session_fixture", "workspace_id": "workspace_fixture",
+    "source": {"source_id": "message_previous", "workspace_id": "workspace_fixture", "version": 3, "validity_version": 2,
+      "sha256": "9472d4ac3e51409694513fcc6f265339da13e46aeffcd42de51bd23517daf7a9", "status": "active", "expires_at": null},
+    "content": "Earlier run failed."
+  }},
+  {"kind": "ContextAssembly", "value": {
+    "contract_version": "context.v2", "schema_version": 2,
+    "bundle": {
+      "contract_version": "model.v2", "schema_version": 2,
+      "context": {"run_id": "run_fixture", "workspace_id": "workspace_fixture", "execution_epoch": 1, "context_revision": 0, "based_input_seq": 0},
+      "model_profile": {"provider_id": "openai", "model_id": "configured-model", "api_profile": "openai.responses.v1", "config_version": 1, "adapter_version": "b0_fixture_1", "capability_version": "nonstream_fixture_1"},
+      "role": "reporter",
+      "tool_catalog": {"catalog_id": "catalog_test", "version": 1, "catalog_digest": "de3afc07bcf697613a6176a423c3ede8fa4b1b9b3ed6a3e67078cf3ca4a8268b", "manifest_ref": {"artifact_id": "artifact_de3afc07bcf697613a6176a423c3ede8fa4b1b9b3ed6a3e67078cf3ca4a8268b", "sha256": "de3afc07bcf697613a6176a423c3ede8fa4b1b9b3ed6a3e67078cf3ca4a8268b", "size_bytes": 413, "classification": "restricted_raw"}},
+      "tool_exposure_ref": {"artifact_id": "artifact_baa5f1d722a79c18288e4e6315b81f9f976aa09e0cb2163ad97154fe3a38f68a", "sha256": "baa5f1d722a79c18288e4e6315b81f9f976aa09e0cb2163ad97154fe3a38f68a", "size_bytes": 486, "classification": "restricted_raw"},
+      "tool_exposure_digest": "baa5f1d722a79c18288e4e6315b81f9f976aa09e0cb2163ad97154fe3a38f68a",
+      "messages": [{"message": {"role": "user", "content": "Inspect README", "tool_calls": [], "tool_call_id": null, "tool_outcome": null}, "provenance": {"source_model_step_id": null, "source_attempt_id": null, "source_input_entry_id": null, "based_input_seq": null, "context_revision": null, "usage_class": "process", "superseded_reason": null}, "continuation_ref": null}]
+    },
+    "tool_exposure": {
+      "catalog": {"catalog_id": "catalog_test", "version": 1, "catalog_digest": "de3afc07bcf697613a6176a423c3ede8fa4b1b9b3ed6a3e67078cf3ca4a8268b", "manifest_ref": {"artifact_id": "artifact_de3afc07bcf697613a6176a423c3ede8fa4b1b9b3ed6a3e67078cf3ca4a8268b", "sha256": "de3afc07bcf697613a6176a423c3ede8fa4b1b9b3ed6a3e67078cf3ca4a8268b", "size_bytes": 413, "classification": "restricted_raw"}},
+      "entries": [], "role": "reporter", "profile_digest": "4bb0371749fd4c6762ed078596e0f1f153014c51f324dd07433fb19777ef2005"
+    }
+  }},
+  {"kind": "ContextManifest", "value": {
+    "contract_version": "context.v2", "schema_version": 2, "policy_version": "deterministic-context.v1", "assembly_id": "assembly_generic",
+    "context": {"run_id": "run_fixture", "workspace_id": "workspace_fixture", "execution_epoch": 1, "context_revision": 0, "based_input_seq": 0},
+    "role": "reporter", "model_profile_sha256": "4bb0371749fd4c6762ed078596e0f1f153014c51f324dd07433fb19777ef2005",
+    "input_sha256": "bd2fa8844deac787c7a733aa9bf93fcda8c26fd8dfc1b2e803f12d95550dfc0e",
+    "assembly_sha256": "e90cc0577466b12f9186a59f708d49ff351d2a5b108762dd16e59180ffe699a7",
+    "tool_exposure_sha256": "baa5f1d722a79c18288e4e6315b81f9f976aa09e0cb2163ad97154fe3a38f68a",
+    "tool_catalog": {"catalog_id": "catalog_test", "version": 1, "catalog_digest": "de3afc07bcf697613a6176a423c3ede8fa4b1b9b3ed6a3e67078cf3ca4a8268b", "manifest_ref": {"artifact_id": "artifact_de3afc07bcf697613a6176a423c3ede8fa4b1b9b3ed6a3e67078cf3ca4a8268b", "sha256": "de3afc07bcf697613a6176a423c3ede8fa4b1b9b3ed6a3e67078cf3ca4a8268b", "size_bytes": 413, "classification": "restricted_raw"}},
+    "tool_exposure_ref": {"artifact_id": "artifact_baa5f1d722a79c18288e4e6315b81f9f976aa09e0cb2163ad97154fe3a38f68a", "sha256": "baa5f1d722a79c18288e4e6315b81f9f976aa09e0cb2163ad97154fe3a38f68a", "size_bytes": 486, "classification": "restricted_raw"},
+    "tool_exposure_digest": "baa5f1d722a79c18288e4e6315b81f9f976aa09e0cb2163ad97154fe3a38f68a",
+    "source_validity_digest": "bfdd65fe7226eab3169b56269ce3ad08061078e42c5d4e05c801a7dd4caf3851",
+    "sources": [{"source_id": "source_goal", "workspace_id": "workspace_fixture", "version": 1, "validity_version": 1, "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "status": "active", "expires_at": null}],
+    "candidate_sources": [{"source_id": "source_goal", "workspace_id": "workspace_fixture", "version": 1, "validity_version": 1, "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "status": "active", "expires_at": null}],
+    "units": [{"unit_id": "goal", "ordinal": 0, "mandatory": true, "source_ids": ["source_goal"], "unit_sha256": "3f27d8610d2a6fb9c32e871ffa0fb14eb7bda0731dff352688503f27e4789ab6", "selected": true, "reason": "mandatory"}],
+    "measurement": {"input_tokens": 1233, "quality": "estimated", "counter_version": "utf8-request.model-v2:test-estimate.v1:d9404ce15c37e6545f7e8df2c36f6715c1411f57b167b4b125e6c22b6c150def", "profile_sha256": "4bb0371749fd4c6762ed078596e0f1f153014c51f324dd07433fb19777ef2005", "request_bytes": 177},
+    "input_budget_tokens": 24000, "capacity": {"context_tokens": 32768, "input_limit_tokens": 24000, "max_output_tokens": 4096, "margin_tokens": 1024, "max_request_bytes": 1048576, "max_messages": 256}, "model_compaction_enabled": false
+  }}
+]

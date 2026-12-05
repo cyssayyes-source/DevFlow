@@ -171,6 +171,24 @@ class DeterministicContextBuilder:
     def __init__(self, meter: RequestMeter) -> None:
         self._meter = meter
 
+    def _bundle_fields(
+        self, context: Mapping[str, Any], model_profile: Mapping[str, Any],
+        role: Role, projection: dict[str, Any], exposure: ToolExposureSnapshot,
+    ) -> dict[str, Any]:
+        return {"schema_version": 2, "context": dict(context), "model_profile": dict(model_profile)}
+
+    def _validate_bundle(self, bundle: dict[str, Any]) -> None:
+        validate_model_input(bundle)
+
+    def _assembly(self, bundle: dict[str, Any], projection: dict[str, Any]) -> dict[str, Any]:
+        return {"schema_version": 1, "bundle": bundle, "tool_exposure": projection}
+
+    def _manifest(self, manifest: dict[str, Any], bundle: dict[str, Any]) -> dict[str, Any]:
+        return manifest
+
+    def _validate_prepared(self, prepared: PreparedContext) -> None:
+        validate_prepared_context(prepared)
+
     def build(
         self, *, assembly_id: str, context: Mapping[str, Any],
         model_profile: Mapping[str, Any], role: Role,
@@ -199,6 +217,7 @@ class DeterministicContextBuilder:
         profile_hash = _digest(model_profile)
         if projection["role"] != role or projection["profile_digest"] != profile_hash:
             raise ContextError("CONTEXT_EXPOSURE_INVALID", "Exposure belongs to another role or profile")
+        bundle_fields = self._bundle_fields(context, model_profile, role, projection, exposure)
         if not units or len(units) > _UNIT_LIMIT or len(sources) > _SOURCE_LIMIT:
             raise ContextError("CONTEXT_INVALID", "Context unit or source count is out of bounds")
         source_map = {source.source_id: source for source in sources}
@@ -227,10 +246,7 @@ class DeterministicContextBuilder:
                 raise ContextError("CONTEXT_INVALID", "Candidate context exceeds byte limit")
             messages = loads(data.decode("utf-8"))
             # Every unit must replay on its own; a call/result pair cannot span units.
-            validate_model_input({
-                "schema_version": 2, "context": dict(context),
-                "model_profile": dict(model_profile), "messages": messages,
-            })
+            self._validate_bundle({**bundle_fields, "messages": messages})
             normalized[unit.unit_id] = messages
             unit_ids.add(unit.unit_id)
             ordinals.add(unit.ordinal)
@@ -250,11 +266,11 @@ class DeterministicContextBuilder:
         removable = sorted((unit for unit in selected if not unit.mandatory), key=lambda unit: (unit.priority, unit.ordinal, unit.unit_id))
         while True:
             bundle: dict[str, Any] = {
-                "schema_version": 2, "context": dict(context), "model_profile": dict(model_profile),
+                **bundle_fields,
                 "messages": [message for unit in selected for message in normalized[unit.unit_id]],
             }
             data = canonical_bytes(bundle)
-            assembly_bytes = canonical_bytes({"schema_version": 1, "bundle": bundle, "tool_exposure": projection})
+            assembly_bytes = canonical_bytes(self._assembly(bundle, projection))
             measurement = self._meter.measure(loads(data.decode("utf-8")), exposure)
             self._measurement(measurement, profile_hash)
             if (
@@ -269,7 +285,7 @@ class DeterministicContextBuilder:
             removed = removable.pop(0)
             selected.remove(removed)
             omitted[removed.unit_id] = "capacity"
-        validate_model_input(bundle)
+        self._validate_bundle(bundle)
         selected_sources = tuple(sorted(
             (source_map[source_id] for source_id in {source_id for unit in selected for source_id in unit.source_ids}),
             key=lambda source: source.source_id,
@@ -277,7 +293,7 @@ class DeterministicContextBuilder:
         source_digest = _source_digest(selected_sources)
         input_hash = sha256(data).hexdigest()
         assembly_hash = sha256(assembly_bytes).hexdigest()
-        manifest = {
+        manifest = self._manifest({
             "schema_version": 1, "policy_version": "deterministic-context.v1",
             "assembly_id": assembly_id, "context": dict(context), "role": role,
             "model_profile_sha256": profile_hash, "input_sha256": input_hash,
@@ -294,7 +310,7 @@ class DeterministicContextBuilder:
             } for unit in ordered],
             "measurement": asdict(measurement), "input_budget_tokens": budget,
             "capacity": asdict(capacity), "model_compaction_enabled": False,
-        }
+        }, bundle)
         manifest_bytes = canonical_bytes(manifest)
         if len(manifest_bytes) > 1_048_576:
             raise ContextError("CONTEXT_INVALID", "Context manifest exceeds byte limit")
@@ -302,7 +318,7 @@ class DeterministicContextBuilder:
         guard = SourceGuard(assembly_id, _digest(context), source_digest, manifest_hash, selected_sources)
         prepared = PreparedContext(data, input_hash, manifest_bytes, manifest_hash, guard, measurement, exposure, assembly_bytes, assembly_hash)
         try:
-            validate_prepared_context(prepared)
+            self._validate_prepared(prepared)
         except ContextDocumentError as exc:
             raise ContextError("CONTEXT_INVALID", "Prepared context violates the context contract") from exc
         return prepared

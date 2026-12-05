@@ -295,3 +295,42 @@ generic-meter tests and 13 relocated model-v2 codec tests passed. A stale test
 reference to the removed candidate-only validator was corrected and its complete
 13-case codec suite rerun. B6/B7 and the full real task matrix remain disabled or
 unaccepted under their existing prerequisites.
+
+## Round 8: Generic Context Assembly And Historical Result Facts
+
+`GenericContextBuilder` reuses the existing deterministic selection and atomic
+tool-group rules with independent context.v2/model.v2 documents. The manifest
+now binds the exact catalog, exposure artifact identity and digest used by the
+meter and Provider. Its bounded codec, fixtures and prepared-context validation
+reject mixed old/new documents, altered source/unit hashes and substituted
+artifact identities. The frozen context-v1 output remains unchanged.
+
+`HistoricalRunResult` is a framework-free input DTO for cross-Run formal results.
+It requires original terminal status, formal-result/message identity, version,
+Session/Workspace and SourceVersion. Both message_sha256 and source.sha256 cover
+the exact original content UTF-8 bytes, not the containing snapshot. A confirmed
+this matches RunService's source hashes. The runtime must independently verify
+terminal status, the formal-result pointer, authorization and current sources.
+`historical_result_unit` emits explicitly marked optional history data without
+inventing an assistant continuation or current input entry. Failed/cancelled
+results retain their status; no successful-task claim is inferred from text.
+
+The actual SDK composition test builds the first request, preserves a complete
+tool group in the second request, drops an optional unit under a fixed message
+limit, reconstructs the Provider and compares measured bytes with both actual
+SDK HTTP bodies. Both profiles and streaming modes pass. Assembly makes no
+artifact, credential or network capability calls. Source invalidation at the
+same context revision is still rejected. A continuation envelope also now uses
+canonical JSON equality so a forged true/1.0 version cannot alias integer 1.
+
+Verification: 74 context tests and 16 generic Provider/runtime-bridge tests
+passed without skips. Root strict mypy passed 34 configured files; the seven
+changed production modules passed an additional normal-import strict check.
+No paid requests were made. `contracts.check` still correctly blocks the new
+model-v2/context-v2 domains pending A's next reviewed release baseline.
+
+A5a consumer review ran the 17 actual human-ledger/nested-checkpoint tests.
+The registered-dispatch-before-interrupt crash window remains an identified
+recovery gap: it blocks safely but cannot yet retire a withdrawn unentered
+dispatch. B is preparing real checkpoint evidence and A owns its recovery
+transaction. This round does not claim that recovery window, G2/G3, B6 or B7.

@@ -29,7 +29,10 @@ T = TypeVar("T")
 
 async def _joined(operation: Awaitable[T]) -> T:
     """Cancellation must not abandon an OS thread or registration callback."""
-    task = asyncio.create_task(operation)
+    async def perform() -> T:
+        return await operation
+
+    task: asyncio.Task[T] = asyncio.create_task(perform())
     cancelled = False
     while not task.done():
         try:

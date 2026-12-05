@@ -6,6 +6,7 @@ and selections; they do not read artifacts or prove freshness or authorization.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import fields, is_dataclass
 from hashlib import sha256
 import json
@@ -203,7 +204,10 @@ def decode_context_document(kind: str, content: bytes) -> Any:
         raise ContextDocumentError() from None
 
 
-def _verify_units(manifest: dict[str, Any], bundle: dict[str, Any]) -> None:
+def _verify_units(
+    manifest: dict[str, Any], bundle: dict[str, Any], *,
+    validate_input: Callable[[dict[str, Any]], None] = validate_model_input,
+) -> None:
     messages = bundle["messages"]
     encoded = [_bytes(message) for message in messages]
     offset = 0
@@ -220,7 +224,7 @@ def _verify_units(manifest: dict[str, Any], bundle: dict[str, Any]) -> None:
             candidate = digest.copy()
             candidate.update(b"]")
             if candidate.hexdigest() == unit["unit_sha256"]:
-                validate_model_input({**bundle, "messages": messages[start:offset]})
+                validate_input({**bundle, "messages": messages[start:offset]})
                 break
         else:
             raise ContextDocumentError()
@@ -233,10 +237,18 @@ def validate_prepared_context(prepared: PreparedContext) -> None:
     This checks canonical bytes and digest relationships. It does not verify
     request-meter accuracy, source freshness, catalog contents or artifact ACLs.
     """
+    _validate_prepared_context(prepared, decode_document=decode_context_document, validate_input=validate_model_input)
+
+
+def _validate_prepared_context(
+    prepared: PreparedContext, *, decode_document: Callable[[str, bytes], Any],
+    validate_input: Callable[[dict[str, Any]], None],
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Bind shared context facts after the caller's explicit domain validation."""
     try:
         _require(type(prepared) is PreparedContext)
-        assembly = decode_context_document("ContextAssembly", prepared.assembly_bytes)
-        manifest = decode_context_document("ContextManifest", prepared.manifest_bytes)
+        assembly = decode_document("ContextAssembly", prepared.assembly_bytes)
+        manifest = decode_document("ContextManifest", prepared.manifest_bytes)
         exposure = decode_context_document("ModelToolExposure", prepared.exposure.document_bytes)
         guard_bytes = encode_context_document("SourceGuard", prepared.source_guard)
         measurement_bytes = encode_context_document("InputMeasurement", prepared.measurement)
@@ -262,6 +274,7 @@ def validate_prepared_context(prepared: PreparedContext) -> None:
         }))
         _require(len(prepared.assembly_bytes) <= manifest["capacity"]["max_request_bytes"])
         _require(len(assembly["bundle"]["messages"]) <= manifest["capacity"]["max_messages"])
-        _verify_units(manifest, assembly["bundle"])
+        _verify_units(manifest, assembly["bundle"], validate_input=validate_input)
+        return assembly, manifest
     except (ContractError, ValueError, TypeError, KeyError, AttributeError, RecursionError, UnicodeError):
         raise ContextDocumentError() from None
