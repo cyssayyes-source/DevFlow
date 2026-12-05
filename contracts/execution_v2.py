@@ -19,6 +19,7 @@ _FACTS = frozenset({"ExecutionCapabilities", "ExecutionWorkspace", "ExecutionSpe
                    "ProcessIdentity", "ProcessObservation", "ExecutionOutput", "FileIdentity", "FileSnapshot",
                    "FileObservation", "FileWritePlan", "FileWriteResult"})
 _UINT64_FIELDS = frozenset({"volume", "file_id", "creation_time_100ns"})
+_INTEGER_FIELDS = frozenset({"run_epoch", "max_output_bytes", "pid", "exit_code", "active_processes", "size", "after_size"})
 _BYTE_FIELDS = frozenset({"stdout", "stderr", "content"})
 _TUPLE_FIELDS = frozenset({"supported", "unsupported", "argv"})
 _RESERVED = re.compile(r"^(?:CON|PRN|AUX|NUL|COM[1-9\u00b9\u00b2\u00b3]|LPT[1-9\u00b9\u00b2\u00b3])(?:\.|$)", re.I)
@@ -56,6 +57,8 @@ def _semantics(value: Any) -> None:
             _semantics(item)
     elif isinstance(value, dict):
         for key, item in value.items():
+            if key in _INTEGER_FIELDS and item is not None and type(item) is not int:
+                raise ContractError("Execution integer fields require exact integers", "EXECUTION_INTEGER_INVALID")
             if key in _UINT64_FIELDS:
                 _uint64(item)
             elif key == "root_identity" and isinstance(item, list):

@@ -1,6 +1,7 @@
 from copy import deepcopy
 from dataclasses import asdict, fields, replace
 import socket
+import json
 import unittest
 from unittest.mock import patch
 
@@ -55,6 +56,41 @@ class ExecutionContractTests(unittest.TestCase):
         for timeout in (30, 30.0, 0.125):
             spec = replace(self.facts["ExecutionSpec"], timeout_seconds=timeout, argv=(r"C:\python.exe", "\u4e2d\u6587"))
             self.assertEqual(execution_spec_digest(spec), backend_spec_digest(spec))
+
+    def test_integer_fields_reject_float_and_boolean_at_every_codec_boundary(self):
+        def integers(value, prefix=()):
+            if isinstance(value, dict):
+                for name, item in value.items():
+                    if type(item) is int and name != "timeout_seconds":
+                        yield prefix + (name,), item
+                    else:
+                        yield from integers(item, prefix + (name,))
+            elif isinstance(value, list):
+                for index, item in enumerate(value):
+                    yield from integers(item, prefix + (index,))
+
+        for kind, fact in self.facts.items():
+            wire = execution_to_wire(kind, fact)
+            for path, number in integers(wire):
+                for invalid in (float(number), bool(number)):
+                    altered = deepcopy(wire)
+                    target = altered
+                    for key in path[:-1]:
+                        target = target[key]
+                    target[path[-1]] = invalid
+                    with self.subTest(kind=kind, path=path, value=invalid):
+                        with self.assertRaises(ContractError):
+                            execution_from_wire(kind, altered)
+                        with self.assertRaises(ContractError):
+                            execution_from_json(kind, json.dumps(altered))
+        for change in ({"run_epoch": 1.0}, {"max_output_bytes": 1024.0}):
+            altered = replace(self.facts["ExecutionSpec"], **change)
+            with self.subTest(change=change), self.assertRaises(ContractError):
+                execution_to_wire("ExecutionSpec", altered)
+            with self.assertRaises(ContractError):
+                execution_spec_digest(altered)
+        spec = replace(self.facts["ExecutionSpec"], timeout_seconds=0.125)
+        self.assertEqual(execution_from_json("ExecutionSpec", execution_to_json("ExecutionSpec", spec))["timeout_seconds"], 0.125)
 
     def test_invalid_epoch_command_and_relative_aliases_rejected(self):
         for change in ({"run_epoch": 0}, {"run_epoch": True}, {"timeout_seconds": float("nan")},

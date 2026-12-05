@@ -7,6 +7,9 @@ import threading
 import unittest
 from unittest.mock import patch
 
+from contracts.execution_v2 import execution_from_json, execution_to_json
+from contracts.validation import ContractError
+
 from devflow.infrastructure.execution.windows import WindowsExecutionBackend, execution_spec_digest
 from devflow.runtime.ports.execution import ExecutionError, ExecutionReservation, ExecutionSpec
 
@@ -58,6 +61,23 @@ class WindowsExecutionTests(unittest.TestCase):
         spec = self.spec("print('authorized')")
         with self.assertRaisesRegex(ExecutionError, "RESERVATION_MISMATCH"):
             self.backend.start(dataclasses.replace(spec, argv=(sys.executable, "-c", "print('different')")), self.reservation(spec))
+
+    def test_codec_integer_rules_match_real_backend_before_process_start(self):
+        for changes, code in (({"run_epoch": 1.0}, "INVALID_EXECUTION_BINDING"),
+                              ({"max_output_bytes": 1024.0}, "INVALID_EXECUTION_LIMIT")):
+            spec = self.spec("open('marker', 'w').write('bad')", **changes)
+            with self.subTest(changes=changes):
+                with self.assertRaises(ContractError):
+                    execution_to_json("ExecutionSpec", spec)
+                with self.assertRaisesRegex(ExecutionError, code):
+                    self.backend.start(spec, self.reservation(spec))
+        self.assertFalse((Path(self.temp.name) / "marker").exists())
+        valid = self.spec("print('decoded')", timeout_seconds=1.25, max_output_bytes=1024)
+        decoded = ExecutionSpec(**execution_from_json("ExecutionSpec", execution_to_json("ExecutionSpec", valid)))
+        self.assertIs(type(decoded.run_epoch), int)
+        self.assertIs(type(decoded.max_output_bytes), int)
+        _, output = self.execute(decoded)
+        self.assertEqual(output.stdout, b"decoded\r\n")
 
     def test_reservation_cannot_be_replayed(self):
         spec = self.spec("pass")
