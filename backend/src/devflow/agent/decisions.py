@@ -342,7 +342,7 @@ class LoopUpdate:
     limits_reached: frozenset[str]
 
 
-def _loop_counts(events: tuple[LoopEvent, ...]) -> dict[str, int]:
+def _loop_counts(events: tuple[LoopEvent, ...], *, step_id: str | None = None) -> dict[str, int]:
     rounds: Counter[str] = Counter()
     questions: Counter[str] = Counter()
     no_progress: Counter[str] = Counter()
@@ -360,13 +360,44 @@ def _loop_counts(events: tuple[LoopEvent, ...]) -> dict[str, int]:
             previous[event.step_id] = evidence
     return {
         "events": len(events),
-        "step_rounds": max(rounds.values(), default=0),
-        "no_progress": max(no_progress.values(), default=0),
+        "step_rounds": max(rounds.values(), default=0) if step_id is None else rounds[step_id],
+        "no_progress": max(no_progress.values(), default=0) if step_id is None else no_progress[step_id],
         "replans": kinds["replan"],
         "repeated_questions": max(questions.values(), default=0),
         "approval_refreshes": kinds["approval_refresh"],
         "report_revisions": kinds["report_revision"],
     }
+
+
+def _validate_loop_state(state: LoopState, policy: LoopPolicy) -> None:
+    _require(_text(state.run_id) and state.policy_id == policy.policy_id and _integer(state.policy_version, 1) and state.policy_version == policy.version, "LOOP_POLICY_MISMATCH")
+    _require(isinstance(state.events, tuple) and len(state.events) <= policy.max_events, "INVALID_LOOP_STATE")
+    _require(all(isinstance(item, LoopEvent) for item in state.events), "INVALID_LOOP_STATE")
+    _require(len({item.event_id for item in state.events}) == len(state.events), "DUPLICATE_COUNTER_EVENT")
+
+
+def _loop_limits(policy: LoopPolicy) -> dict[str, int]:
+    return {
+        "events": policy.max_events, "step_rounds": policy.max_step_rounds,
+        "no_progress": policy.max_no_progress, "replans": policy.max_replans,
+        "repeated_questions": policy.max_repeated_questions,
+        "approval_refreshes": policy.max_approval_refreshes,
+        "report_revisions": policy.max_report_revisions,
+    }
+
+
+def loop_limits_reached(state: LoopState, policy: LoopPolicy, *, step_id: str | None) -> frozenset[str]:
+    """Inspect persistent limits before work; local limits belong to one step."""
+    _validate_loop_state(state, policy)
+    _require(step_id is None or _text(step_id), "INVALID_COUNTER_STEP")
+    limits = _loop_limits(policy)
+    counts = _loop_counts(state.events)
+    _require(all(counts[key] <= limit for key, limit in limits.items()), "LOOP_LIMIT_EXCEEDED")
+    if step_id is not None:
+        counts = _loop_counts(state.events, step_id=step_id)
+    else:
+        counts = {key: value for key, value in counts.items() if key not in {"step_rounds", "no_progress"}}
+    return frozenset(key for key, value in counts.items() if value >= limits[key])
 
 
 def record_loop_event(state: LoopState, event: LoopEvent, policy: LoopPolicy) -> LoopUpdate:
@@ -376,21 +407,14 @@ def record_loop_event(state: LoopState, event: LoopEvent, policy: LoopPolicy) ->
     Replanning changes neither the policy nor prior events. Event IDs belong to
     runtime actions, never wrapper invocations or model-provided random IDs.
     """
-    _require(_text(state.run_id) and state.policy_id == policy.policy_id and _integer(state.policy_version, 1) and state.policy_version == policy.version, "LOOP_POLICY_MISMATCH")
-    _require(isinstance(state.events, tuple) and len(state.events) <= policy.max_events, "INVALID_LOOP_STATE")
-    _require(all(isinstance(item, LoopEvent) for item in state.events) and isinstance(event, LoopEvent), "INVALID_LOOP_STATE")
-    _require(len({item.event_id for item in state.events}) == len(state.events), "DUPLICATE_COUNTER_EVENT")
+    _validate_loop_state(state, policy)
+    _require(isinstance(event, LoopEvent), "INVALID_LOOP_STATE")
     prior = next((item for item in state.events if item.event_id == event.event_id), None)
     _require(prior is None or prior == event, "COUNTER_EVENT_CONFLICT")
     events = state.events if prior else (*state.events, event)
     counts = _loop_counts(events)
-    limits = {
-        "events": policy.max_events, "step_rounds": policy.max_step_rounds,
-        "no_progress": policy.max_no_progress, "replans": policy.max_replans,
-        "repeated_questions": policy.max_repeated_questions,
-        "approval_refreshes": policy.max_approval_refreshes,
-        "report_revisions": policy.max_report_revisions,
-    }
+    limits = _loop_limits(policy)
     _require(all(counts[key] <= limit for key, limit in limits.items()), "LOOP_LIMIT_EXCEEDED")
     updated = state if prior else LoopState(state.run_id, state.policy_id, state.policy_version, events)
-    return LoopUpdate(updated, prior is not None, frozenset(key for key, limit in limits.items() if counts[key] >= limit))
+    local_counts = _loop_counts(events, step_id=event.step_id)
+    return LoopUpdate(updated, prior is not None, frozenset(key for key, limit in limits.items() if local_counts[key] >= limit))

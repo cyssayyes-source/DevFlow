@@ -8,7 +8,7 @@ from devflow.agent.decisions import (
     DecisionError, DecisionSource, FinalReport, LoopEvent, LoopPolicy, LoopState,
     PlanDocument, PlanPointer, PlanProposal, PlanRequirements, PlanStep,
     QuestionProposal, ReplanDecision, ReplanRequest, StepCandidate,
-    SummaryCandidate, ToolDecision, record_loop_event, require_current_basis,
+    SummaryCandidate, ToolDecision, loop_limits_reached, record_loop_event, require_current_basis,
     validate_plan, validate_role_decision,
 )
 from devflow.runtime.ports.context import SourceGuard, SourceVersion
@@ -219,6 +219,28 @@ class LoopTests(unittest.TestCase):
         self.assertIn("events", result.limits_reached)
         with self.assertRaisesRegex(DecisionError, "LOOP_LIMIT_EXCEEDED"):
             record_loop_event(result.state, self.event(2), policy)
+
+    def test_local_limits_do_not_poison_another_step(self) -> None:
+        for number in range(3):
+            self.record(self.event(number, "observation"))
+        self.assertIn("no_progress", loop_limits_reached(self.state, self.policy, step_id="step-1"))
+        self.assertFalse(loop_limits_reached(self.state, self.policy, step_id="step-2"))
+        self.assertFalse(loop_limits_reached(self.state, self.policy, step_id=None))
+        update = self.record(self.event(4, step_id="step-2"))
+        self.assertNotIn("no_progress", update.limits_reached)
+        self.assertIn("no_progress", self.record(self.event(2, "observation")).limits_reached)
+
+    def test_rounds_remain_per_step_and_global_limits_survive_step_changes(self) -> None:
+        for number in range(3):
+            self.record(self.event(number))
+        self.assertIn("step_rounds", loop_limits_reached(self.state, self.policy, step_id="step-1"))
+        self.assertNotIn("step_rounds", self.record(self.event(4, step_id="step-2")).limits_reached)
+        self.record(self.event(5, "replan"))
+        self.record(self.event(6, "replan"))
+        self.assertIn("replans", loop_limits_reached(self.state, self.policy, step_id="step-2"))
+        self.assertIn("replans", loop_limits_reached(self.state, self.policy, step_id=None))
+        with self.assertRaisesRegex(DecisionError, "LOOP_LIMIT_EXCEEDED"):
+            self.record(self.event(7, step_id="step-1"))
 
 
 if __name__ == "__main__":

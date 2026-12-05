@@ -91,6 +91,22 @@ safe scheduling positions, not permission tokens. A control result such as
 pause, stop, recovery or a loop limit is handed to the coordinator; it must not
 blindly keep calling advance while the authoritative gate is closed.
 
+Before preparing each role request, the graph rereads the persistent loop
+snapshot. Step-round and no-progress limits apply to the selected step; global
+event, replan and repeated-question limits remain cumulative across steps.
+An evaluator may consume a no-progress boundary, but a reached hard round or
+global limit prevents another model request, including after driver restart.
+
+An adopted actor question or replan produces two stable events. The graph
+preflights their updates and persists them through the existing per-event CAS
+port. If the remaining allowance covers only the actor event, that event is
+retained because the model call already happened; the question/replan effect
+is not published, and the graph returns a loop-limit control result. A process
+loss after the first CAS must preserve that event. Reentry uses the same IDs to
+replay it without incrementing and then saves only the missing event before
+the idempotent branch effect. The runtime must not clear this prefix or treat
+the graph checkpoint as the counter authority.
+
 ### One Owner Per Scheduled Segment
 
 `stop_and_drain` permanently stops that adapter's active methods. After each

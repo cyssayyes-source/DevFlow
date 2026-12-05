@@ -3,26 +3,32 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
 from dataclasses import asdict, replace
 from pathlib import Path
+from unittest.mock import AsyncMock, patch
 
 from devflow.agent.decisions import (
-    AcceptanceCriterion, AcceptStep, DecisionSource, FinalReport, LoopEvent,
+    AcceptanceCriterion, AcceptStep, ContinueStep, DecisionSource, FinalReport, LoopEvent,
     LoopPolicy, LoopState, PlanDocument, PlanPointer, PlanProposal,
-    PlanRequirements, PlanStep, StepCandidate, ToolDecision,
+    PlanRequirements, PlanStep, QuestionProposal, ReplanDecision, ReplanRequest,
+    StepCandidate, ToolDecision, record_loop_event,
 )
+from devflow.agent.agent_documents import decode_agent_document, encode_agent_document
 from devflow.agent.graph_adapter import DurableGraphAdapter, GraphConflict
+from devflow.agent.graph_documents import decode_graph_document, encode_graph_document
+from devflow.agent.human import WaitRequest
 from devflow.agent.model_call import ModelOutcome, ModelRoleRequest, PreparedModelStep
 from devflow.agent.run_graph import (
     AcceptanceEvidence, ObservationProgress, PlanSnapshot, RunGraphError,
     compile_run_graph, select_ready_step,
 )
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
-from devflow.runtime.ports.graph import GraphIdentity, InputBatch
+from devflow.runtime.ports.graph import GraphIdentity, GraphPosition, InputBatch
 from tests.agent.test_decisions import basis
 from tests.agent.test_workflows import ToolRuntimeFixture
 
@@ -45,13 +51,17 @@ class AgentRuntimeFixture(ToolRuntimeFixture):
         self.acceptances = 0
         self.valid_evidence = True
         self.confirmed_cursor = {"applied_input_seq": 0, "context_revision": 0}
+        self.plan = replace(self.plan, basis=self.current_basis())
         self.staged = 0
+        self.actor_decision = None
 
     async def require_confirmed_inputs(self, identity, cursor, batch):
         return "ready" if cursor == self.confirmed_cursor else "pending"
 
     def current_basis(self):
-        return replace(basis(), **self.confirmed_cursor)
+        value = basis()
+        encoded = json.dumps([asdict(item) for item in value.sources.sources], ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        return replace(value, sources=replace(value.sources, source_validity_digest=hashlib.sha256(encoded).hexdigest()), **self.confirmed_cursor)
 
     async def plan_snapshot(self, identity):
         exists = self.db.execute("SELECT value FROM receipts WHERE key='plan'").fetchone()
@@ -83,11 +93,16 @@ class AgentRuntimeFixture(ToolRuntimeFixture):
         elif step.role == "actor":
             complete = self.db.execute("SELECT value FROM receipts WHERE key='call-two'").fetchone()
             decision = StepCandidate(source, "candidate-one") if complete else ToolDecision(source, "group-one")
+            if self.actor_decision == "question":
+                decision = QuestionProposal(source, "question-one", "proposal-question")
+            elif self.actor_decision == "replan":
+                decision = ReplanRequest(source, "replan-reason")
         elif step.role == "evaluator":
             decision = AcceptStep(source, "acceptance-one")
         else:
             decision = FinalReport(source, "report-one")
         self.decisions[outcome.response_ref] = decision
+        self.put("decision:" + outcome.response_ref, json.loads(encode_agent_document(decision, role=step.role)))
         self.put("model:" + step.model_step_id, asdict(outcome))
         return outcome
 
@@ -95,7 +110,10 @@ class AgentRuntimeFixture(ToolRuntimeFixture):
         raise AssertionError("No retry expected")
 
     async def load_role_decision(self, identity, outcome):
-        return self.decisions[outcome.response_ref]
+        if outcome.response_ref in self.decisions:
+            return self.decisions[outcome.response_ref]
+        row = self.db.execute("SELECT value FROM receipts WHERE key=?", ("decision:" + outcome.response_ref,)).fetchone()
+        return decode_agent_document(row[0].encode("utf-8"))
 
     async def load_plan_proposal(self, identity, decision):
         self.plan = replace(self.plan, basis=self.current_basis())
@@ -106,7 +124,10 @@ class AgentRuntimeFixture(ToolRuntimeFixture):
         return "accepted-plan-one"
 
     async def prepare_question(self, identity, decision):
-        raise AssertionError("No question expected")
+        if self.actor_decision != "question":
+            raise AssertionError("No question expected")
+        self.put("question:" + decision.source.response_ref, decision.question_key)
+        return WaitRequest("question-request", "question", decision.proposal_ref, 0, 0)
 
     async def acceptance_evidence(self, identity, decision):
         return (AcceptanceEvidence("regression", "machine", "passed" if self.valid_evidence else "failed", True, "evidence-test"),)
@@ -117,7 +138,10 @@ class AgentRuntimeFixture(ToolRuntimeFixture):
         return "accepted-step-one"
 
     async def record_replan(self, identity, decision):
-        raise AssertionError("No replan expected")
+        if self.actor_decision != "replan":
+            raise AssertionError("No replan expected")
+        self.put("replan:" + decision.source.response_ref, decision.reason_ref)
+        return "replan-one"
 
     async def completion_ready(self, identity):
         return self.db.execute("SELECT 1 FROM receipts WHERE key='accepted-step'").fetchone() is not None
@@ -143,6 +167,28 @@ class AgentRuntimeFixture(ToolRuntimeFixture):
 
     async def observation_progress(self, identity, group_ref, evidence_ref):
         return ObservationProgress("a" * 64, "b" * 64, "c" * 64)
+
+
+async def _count_prefix_worker(root, encoded_position, decision_kind):
+    origin = decode_graph_document(encoded_position, expected_type=GraphPosition)
+    runtime = AgentRuntimeFixture(root / "ledger.db")
+    runtime.actor_decision = decision_kind
+    runtime.policy = replace(runtime.policy, max_events=2)
+    persist = runtime.persist_loop_update
+
+    async def persisted_barrier(identity, previous, update):
+        await persist(identity, previous, update)
+        if len(update.state.events) == 1:
+            print(json.dumps({"phase": "first_count_saved"}), flush=True)
+            await asyncio.Event().wait()
+
+    runtime.persist_loop_update = persisted_barrier
+    try:
+        async with open_checkpoint_store(root / "graph.db") as saver:
+            driver = DurableGraphAdapter(compile_run_graph(runtime, saver, max_tool_calls=4), saver, origin.identity)
+            await driver.advance(origin)
+    finally:
+        runtime.close()
 
 
 class PlanSelectionTests(unittest.TestCase):
@@ -227,6 +273,166 @@ class RunGraphTests(unittest.IsolatedAsyncioTestCase):
             loop, _ = await self.runtime.loop_snapshot(self.identity)
             self.assertEqual(sum(event.kind == "actor_round" for event in loop.events), self.runtime.policy.max_step_rounds)
 
+    async def test_limit_survives_driver_and_runtime_restart_before_another_model_request(self):
+        await self.assert_limit_survives_restart(max_step_rounds=1)
+
+    async def test_question_batch_refusal_survives_restart_without_another_model_request(self):
+        await self.assert_limit_survives_restart(actor_decision="question", max_events=1)
+
+    async def test_replan_batch_refusal_survives_restart_without_another_model_request(self):
+        await self.assert_limit_survives_restart(actor_decision="replan", max_events=1)
+
+    async def assert_limit_survives_restart(self, *, actor_decision=None, **policy):
+        self.runtime.actor_decision = actor_decision
+        self.runtime.policy = replace(self.runtime.policy, **policy)
+        async with open_checkpoint_store(self.path) as saver:
+            driver = self.driver(saver)
+            parked = await self.drive(driver, await driver.start(self.initial()))
+            self.assertEqual(self.runtime.model_requests, ["planner", "actor"])
+            original_loop, _ = await self.runtime.loop_snapshot(self.identity)
+            await driver.stop_and_drain(timeout=1)
+        self.runtime.close()
+        self.runtime = AgentRuntimeFixture(Path(self.directory.name) / "ledger.db")
+        self.runtime.actor_decision = actor_decision
+        self.runtime.policy = replace(self.runtime.policy, **policy)
+        async with open_checkpoint_store(self.path) as saver:
+            driver = self.driver(saver)
+            self.assertEqual(await driver.inspect(), parked)
+            with patch.object(self.runtime, "request_model_once", new=AsyncMock(side_effect=AssertionError("Model called after limit"))), patch.object(
+                self.runtime, "prepare_role_request", new=AsyncMock(side_effect=AssertionError("Role prepared after limit")),
+            ):
+                for _ in range(12):
+                    parked = await driver.advance(parked)
+            self.assertEqual((await self.runtime.loop_snapshot(self.identity))[0], original_loop)
+            self.assertEqual(self.runtime.model_requests, [])
+
+    def dispatch_state(self, decision, role, *, selected_step="step-one"):
+        source = decision.source
+        self.runtime.decisions[source.response_ref] = decision
+
+        async def current(*args):
+            return source.basis
+
+        self.runtime.current_decision_basis = current
+        return {"identity": asdict(self.identity), "role": role, "step_id": selected_step,
+                "input_cursor": {"applied_input_seq": 0, "context_revision": 0},
+                "model_step": asdict(PreparedModelStep("request", source.model_step_id, role, "input", "a" * 64)),
+                "model_outcome": asdict(ModelOutcome(source.model_step_id, "accepted", source.attempt_id, source.response_ref))}
+
+    def decision_source(self, *, step_id="step-one"):
+        return DecisionSource(replace(basis(), plan=self.runtime.plan.pointer, step_id=step_id), "model-one", "attempt-one", "response-one")
+
+    async def test_multicounter_refusal_records_dispatched_actor_and_returns_control_without_effect(self):
+        self.runtime.policy = replace(self.runtime.policy, max_events=1)
+        async with open_checkpoint_store(self.path) as saver:
+            graph = compile_run_graph(self.runtime, saver, max_tool_calls=4)
+            for decision in (QuestionProposal(self.decision_source(), "key", "proposal"), ReplanRequest(self.decision_source(), "reason")):
+                with self.subTest(decision=decision.kind):
+                    state = self.dispatch_state(decision, "actor")
+                    result = await graph.builder.nodes["dispatch_decision"].runnable.ainvoke(state)
+                    self.assertEqual(result["route"], "control")
+                    self.assertEqual(result["control_reason"], "LOOP_LIMIT_REACHED")
+                    loop, _ = await self.runtime.loop_snapshot(self.identity)
+                    self.assertEqual([event.kind for event in loop.events], ["actor_round"])
+                    self.assertEqual(loop.events[0].event_id, "model-one:actor")
+
+    async def test_evaluator_decisions_reject_wrong_step_before_count_or_effect(self):
+        source = self.decision_source(step_id="step-other")
+        decisions = (AcceptStep(source, "acceptance"), ContinueStep(source, "gaps"),
+                     ReplanDecision(source, "reason"), QuestionProposal(source, "question-key", "proposal"))
+        async with open_checkpoint_store(self.path) as saver:
+            graph = compile_run_graph(self.runtime, saver, max_tool_calls=4)
+            for decision in decisions:
+                with self.subTest(decision=decision.kind):
+                    with self.assertRaisesRegex(RunGraphError, "plan step"):
+                        await graph.builder.nodes["dispatch_decision"].runnable.ainvoke(self.dispatch_state(decision, "evaluator"))
+                    self.assertEqual((await self.runtime.loop_snapshot(self.identity))[0].events, ())
+                    self.assertEqual(self.runtime.acceptances, 0)
+
+    async def test_previous_step_no_progress_does_not_block_new_step_decision(self):
+        previous, policy = await self.runtime.loop_snapshot(self.identity)
+        for number in range(3):
+            update = record_loop_event(previous, LoopEvent(str(number), "observation", "step-one", "a", "b", "c"), policy)
+            await self.runtime.persist_loop_update(self.identity, previous, update)
+            previous = update.state
+        async with open_checkpoint_store(self.path) as saver:
+            graph = compile_run_graph(self.runtime, saver, max_tool_calls=4)
+            state = self.dispatch_state(ToolDecision(self.decision_source(step_id="step-two"), "group-two"), "actor", selected_step="step-two")
+            state["trigger_ref"] = "new-step"
+            prepared = await graph.builder.nodes["prepare_role"].runnable.ainvoke(state)
+            self.assertEqual(prepared["route"], "model")
+            result = await graph.builder.nodes["dispatch_decision"].runnable.ainvoke(state)
+            self.assertEqual(result["route"], "tools")
+            self.assertNotIn("no_progress", result["loop_limits"])
+
+    async def test_no_progress_allows_evaluator_but_blocks_new_actor_request(self):
+        previous, policy = await self.runtime.loop_snapshot(self.identity)
+        for number in range(3):
+            update = record_loop_event(previous, LoopEvent(str(number), "observation", "step-one", "a", "b", "c"), policy)
+            await self.runtime.persist_loop_update(self.identity, previous, update)
+            previous = update.state
+        async with open_checkpoint_store(self.path) as saver:
+            graph = compile_run_graph(self.runtime, saver, max_tool_calls=4)
+            state = {**self.initial(), "step_id": "step-one", "role": "actor"}
+            actor = await graph.builder.nodes["prepare_role"].runnable.ainvoke(state)
+            self.assertEqual(actor["route"], "control")
+            evaluation = await graph.builder.nodes["prepare_role"].runnable.ainvoke({**state, "role": "evaluator"})
+            self.assertEqual(evaluation["route"], "model")
+
+    async def test_process_loss_between_actor_and_question_counters_replays_only_missing_count(self):
+        await self.assert_counter_prefix_recovered("question")
+
+    async def test_process_loss_between_actor_and_replan_counters_replays_only_missing_count(self):
+        await self.assert_counter_prefix_recovered("replan")
+
+    async def assert_counter_prefix_recovered(self, decision_kind):
+        self.runtime.actor_decision = decision_kind
+        self.runtime.policy = replace(self.runtime.policy, max_events=2)
+        async with open_checkpoint_store(self.path) as saver:
+            driver = self.driver(saver)
+            position = await driver.start(self.initial())
+            for _ in range(30):
+                state = (await driver.graph.aget_state(driver.config)).values
+                if position.next_nodes == ("dispatch_decision",) and state.get("role") == "actor":
+                    break
+                position = await driver.advance(position)
+            else:
+                self.fail("Actor dispatch boundary was not reached")
+            self.assertEqual(self.runtime.model_requests, ["planner", "actor"])
+            await driver.stop_and_drain(timeout=1)
+        self.runtime.close()
+        process = await asyncio.create_subprocess_exec(
+            sys.executable, "-m", "tests.agent.test_run_graph", "--count-prefix-worker", self.directory.name,
+            encode_graph_document(position).decode("utf-8"), decision_kind,
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+            creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+        )
+        try:
+            line = await asyncio.wait_for(process.stdout.readline(), 20)
+            if not line:
+                _, errors = await asyncio.wait_for(process.communicate(), 5)
+                self.fail("Count worker exited before its commit: " + errors.decode("utf-8", errors="replace"))
+            self.assertEqual(json.loads(line), {"phase": "first_count_saved"})
+        finally:
+            if process.returncode is None:
+                process.kill()
+            await asyncio.wait_for(process.communicate(), 10)
+            self.runtime = AgentRuntimeFixture(Path(self.directory.name) / "ledger.db")
+            self.runtime.actor_decision = decision_kind
+            self.runtime.policy = replace(self.runtime.policy, max_events=2)
+        self.assertNotEqual(process.returncode, 0)
+        self.assertEqual([event.kind for event in (await self.runtime.loop_snapshot(self.identity))[0].events], ["actor_round"])
+        async with open_checkpoint_store(self.path) as saver:
+            driver = self.driver(saver)
+            self.assertEqual(await driver.inspect(), position)
+            resumed = await driver.advance(position)
+            self.assertEqual(resumed.next_nodes, ("human",) if decision_kind == "question" else ("control_boundary",))
+            self.assertEqual(self.runtime.model_requests, [])
+            loop, _ = await self.runtime.loop_snapshot(self.identity)
+            self.assertEqual([event.kind for event in loop.events], ["actor_round", decision_kind])
+            self.assertEqual(len({event.event_id for event in loop.events}), 2)
+            self.assertEqual(self.runtime.db.execute("SELECT count(*) FROM receipts WHERE key LIKE ?", (decision_kind + ":%",)).fetchone()[0], 1)
+
     async def test_input_batch_must_be_confirmed_before_any_model_request(self):
         async with open_checkpoint_store(self.path) as saver:
             driver = self.driver(saver)
@@ -299,4 +505,7 @@ class RunGraphTests(unittest.IsolatedAsyncioTestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    if len(sys.argv) == 5 and sys.argv[1] == "--count-prefix-worker":
+        asyncio.run(_count_prefix_worker(Path(sys.argv[2]), sys.argv[3].encode("utf-8"), sys.argv[4]))
+    else:
+        unittest.main()

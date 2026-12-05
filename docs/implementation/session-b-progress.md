@@ -419,3 +419,31 @@ derive conservative usage from the actual input reservation rather than a fixed
 test-only count. No paid requests were made. A published the source service and
 counter-version correction in `34e453c`, which is the prerequisite for these
 consumer tests.
+
+## Round 12: Persistent Loop Boundaries
+
+RunGraph now checks the authoritative loop snapshot before preparing another
+role request. A stopped/recreated driver cannot request another actor response
+after a reached hard limit. Local step-round and no-progress limits are checked
+for the selected step; old steps retain their counts without blocking unrelated
+new steps. Global event/replan/question limits remain cumulative. All evaluator
+branches verify the selected step before counters or branch effects.
+
+An adopted actor question/replan first preflights its stable counter events. If
+the remaining event allowance only covers the already-dispatched actor, the
+graph persists that valid prefix and returns a control result without publishing
+the question/replan. If execution is interrupted between two valid per-event
+CAS writes, reentry recognizes the committed event and records only the missing
+one. A real subprocess is killed after the first durable write for both branch
+types; reopened runtime/checkpoint state resumes without another model request
+or duplicate branch effect. The counter/action ledger in these tests remains a
+durable fixture, not A's future production AgentRuntime implementation.
+
+Verification: 49 decision/RunGraph/workflow tests passed, including the process
+termination regressions; 20 agent/graph codec regressions also passed. Both
+changed production modules passed strict mypy. Independent read review found
+no remaining issue in this change and ran three key regressions separately.
+No port or frozen schema changed. A's next integration work is context-v2 with
+strict measurement binding, followed by production plan/evidence/counter and
+provider-call mapping; B continues to consume those ordinary runtime ports.
+G2/G3, B6 and B7 remain unaccepted under their existing prerequisites.

@@ -16,7 +16,7 @@ from langgraph.graph.state import CompiledStateGraph
 from devflow.agent.decisions import (
     AcceptStep, ContinueStep, DecisionError, FinalReport,
     LoopEvent, PlanProposal, QuestionProposal, ReplanDecision, ReplanRequest,
-    StepCandidate, ToolDecision, record_loop_event,
+    StepCandidate, ToolDecision, loop_limits_reached, record_loop_event,
     validate_plan, validate_role_decision,
 )
 from devflow.agent.human import WaitRequest, compile_human_graph
@@ -83,13 +83,35 @@ def compile_run_graph(runtime: AgentRuntime, saver: TrackedSqliteSaver, *, max_t
     def identity(state: RunState) -> GraphIdentity:
         return GraphIdentity(**state["identity"])
 
-    async def count(state: RunState, event: LoopEvent) -> frozenset[str]:
+    async def count(state: RunState, *events: LoopEvent) -> frozenset[str]:
         previous, policy = await runtime.loop_snapshot(identity(state))
         if previous.run_id != identity(state).run_id:
             raise RunGraphError("Loop counters belong to another Run")
-        update = record_loop_event(previous, event, policy)
-        await runtime.persist_loop_update(identity(state), previous, update)
-        return frozenset(update.limits_reached)
+        updates = []
+        limits: frozenset[str] = frozenset()
+        rejected = False
+        # Preflight before effects. If the branch exhausts the budget, retain
+        # the valid prefix for the actor call already made, then return control.
+        # A crash between CAS operations reuses the same immutable event IDs.
+        for event in events:
+            try:
+                update = record_loop_event(previous, event, policy)
+            except DecisionError as error:
+                if error.code != "LOOP_LIMIT_EXCEEDED":
+                    raise
+                rejected = True
+                break
+            updates.append((previous, update))
+            previous = update.state
+            limits |= update.limits_reached
+        for previous, update in updates:
+            await runtime.persist_loop_update(identity(state), previous, update)
+        if rejected:
+            raise DecisionError("LOOP_LIMIT_EXCEEDED")
+        return limits
+
+    def limited(limits: frozenset[str] = frozenset()) -> dict[str, Any]:
+        return {"route": "control", "control_reason": "LOOP_LIMIT_REACHED", "loop_limits": sorted(limits)}
 
     async def sync(state: RunState) -> dict[str, Any]:
         cursor = state["input_cursor"]
@@ -124,10 +146,17 @@ def compile_run_graph(runtime: AgentRuntime, saver: TrackedSqliteSaver, *, max_t
         return {"role": "reporter" if ready else "planner", "step_id": None, "route": "role"}
 
     async def prepare_role(state: RunState) -> dict[str, Any]:
+        previous, policy = await runtime.loop_snapshot(identity(state))
+        if previous.run_id != identity(state).run_id:
+            raise RunGraphError("Loop counters belong to another Run")
+        limits = loop_limits_reached(previous, policy, step_id=state.get("step_id"))
+        blocking = limits - ({"no_progress"} if state["role"] == "evaluator" else set())
+        if blocking:
+            return limited(frozenset(blocking))
         request = await runtime.prepare_role_request(identity(state), state["role"], state["trigger_ref"], state.get("step_id"))
         if not isinstance(request, ModelRoleRequest) or request.role != state["role"]:
             raise RunGraphError("Role request changed the selected role")
-        return {"model_request": asdict(request)}
+        return {"model_request": asdict(request), "route": "model"}
 
     async def model_wrapper(state: RunState) -> dict[str, Any]:
         result = await model.ainvoke({"identity": state["identity"], "model_request": state["model_request"]})
@@ -154,30 +183,40 @@ def compile_run_graph(runtime: AgentRuntime, saver: TrackedSqliteSaver, *, max_t
         source = decision.source
         if (source.model_step_id, source.attempt_id, source.response_ref) != (outcome.model_step_id, outcome.attempt_id, outcome.response_ref):
             raise RunGraphError("Decision changed its adopted response")
+        if state["role"] in {"actor", "evaluator"} and (current.step_id != state.get("step_id") or not current.step_id):
+            raise RunGraphError("Role decision changed its plan step")
         digest = hashlib.sha256(source.response_ref.encode()).hexdigest()
-        limits: frozenset[str] = frozenset()
+        events: list[LoopEvent] = []
         if state["role"] == "actor":
-            if current.step_id != state.get("step_id") or not current.step_id:
-                raise RunGraphError("Actor decision changed its plan step")
-            limits = await count(state, LoopEvent(source.model_step_id + ":actor", "actor_round", current.step_id, digest, current.sources.source_validity_digest, current.evidence_digest))
-        base: dict[str, Any] = {"trigger_ref": source.response_ref, "loop_limits": sorted(limits)}
+            assert current.step_id is not None
+            events.append(LoopEvent(source.model_step_id + ":actor", "actor_round", current.step_id, digest, current.sources.source_validity_digest, current.evidence_digest))
         if isinstance(decision, PlanProposal):
             snapshot = await runtime.plan_snapshot(identity(state))
             plan = await runtime.load_plan_proposal(identity(state), decision)
             validate_plan(plan, snapshot.requirements, current)
             if snapshot.plan is not None:
-                limits |= await count(state, LoopEvent(
+                events.append(LoopEvent(
                     source.model_step_id + ":plan-revision", "replan", "run", digest,
                     current.sources.source_validity_digest, current.evidence_digest,
                 ))
-            base.update(trigger_ref=await runtime.accept_plan(identity(state), decision, plan), route="input_sync")
-            base["loop_limits"] = sorted(limits)
         elif isinstance(decision, QuestionProposal):
-            question_limits = await count(state, LoopEvent(source.model_step_id + ":question", "question", current.step_id or "run", hashlib.sha256(decision.question_key.encode()).hexdigest(), current.sources.source_validity_digest, current.evidence_digest))
+            events.append(LoopEvent(source.model_step_id + ":question", "question", current.step_id or "run", hashlib.sha256(decision.question_key.encode()).hexdigest(), current.sources.source_validity_digest, current.evidence_digest))
+        elif isinstance(decision, (ReplanDecision, ReplanRequest)):
+            events.append(LoopEvent(source.model_step_id + ":replan", "replan", current.step_id or "run", digest, current.sources.source_validity_digest, current.evidence_digest))
+        try:
+            limits = await count(state, *events) if events else frozenset()
+        except DecisionError as error:
+            if error.code != "LOOP_LIMIT_EXCEEDED":
+                raise
+            return limited()
+        base: dict[str, Any] = {"trigger_ref": source.response_ref, "loop_limits": sorted(limits)}
+        if isinstance(decision, PlanProposal):
+            base.update(trigger_ref=await runtime.accept_plan(identity(state), decision, plan), route="input_sync")
+        elif isinstance(decision, QuestionProposal):
             request = await runtime.prepare_question(identity(state), decision)
             if not isinstance(request, WaitRequest) or request.kind != "question":
                 raise RunGraphError("Question decision changed its wait kind")
-            base.update(wait_request=asdict(request), route="human", loop_limits=sorted(limits | question_limits))
+            base.update(wait_request=asdict(request), route="human")
         elif isinstance(decision, ToolDecision):
             base.update(group_ref=decision.group_ref, route="tools")
         elif isinstance(decision, StepCandidate):
@@ -185,8 +224,7 @@ def compile_run_graph(runtime: AgentRuntime, saver: TrackedSqliteSaver, *, max_t
         elif isinstance(decision, ContinueStep):
             base.update(route="input_sync")
         elif isinstance(decision, (ReplanDecision, ReplanRequest)):
-            replan_limits = await count(state, LoopEvent(source.model_step_id + ":replan", "replan", current.step_id or "run", digest, current.sources.source_validity_digest, current.evidence_digest))
-            base.update(trigger_ref=await runtime.record_replan(identity(state), decision), route="input_sync", loop_limits=sorted(limits | replan_limits))
+            base.update(trigger_ref=await runtime.record_replan(identity(state), decision), route="input_sync")
         elif isinstance(decision, AcceptStep):
             snapshot = await runtime.plan_snapshot(identity(state))
             if snapshot.plan is None or current.plan != snapshot.plan.pointer or current.step_id != state.get("step_id"):
@@ -270,7 +308,7 @@ def compile_run_graph(runtime: AgentRuntime, saver: TrackedSqliteSaver, *, max_t
         "stopping": "control_boundary", "recovery_required": "control_boundary",
     })
     graph.add_conditional_edges("inspect_plan", lambda state: state["route"], {"role": "prepare_role", "input_sync": "input_sync"})
-    graph.add_edge("prepare_role", "model")
+    graph.add_conditional_edges("prepare_role", lambda state: state["route"], {"model": "model", "control": "control_boundary"})
     graph.add_edge("model", "dispatch_decision")
     graph.add_conditional_edges("dispatch_decision", lambda state: state["route"], {
         "role": "prepare_role", "tools": "tools", "human": "human", "input_sync": "input_sync",
