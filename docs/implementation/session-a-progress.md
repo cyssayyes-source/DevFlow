@@ -258,3 +258,13 @@ GraphCoordinator、ModelGateway、ReadOnlyToolGateway增加精确Run/epoch的永
 工具侧cancel_planned对原owned且无reservation的调用写真实not_started处置；补丁保留逐文件证据，进程准备环境处置失败保留本机清理门，同call重试仅处置不启动。原协调器另保留checkpoint已成功而业务确认尚未成功的WaitEvidence/AppliedInputs，停止后只补原确认，不新增图操作。
 
 Gateway新增16项和既有60项回归通过，无skip；图所有权/原派发12项及等待/输入14项通过。两个Gateway及图模块strict通过，根集成另核实真实已保存输入确认及9项图所有权回归。取消服务和原子终态正在独立下一轮集成；本轮不是跨进程恢复、A6完成或public run.control启用。
+
+### 第二十八轮：同一执行所有者的安全取消
+
+RunCancellationService以当前实际coordinator/Gateway接受版本化取消意图、立即关闭本机门，排空原对象并处置原未启动工具。业务库失败仍触发停止但不伪造accepted；暂停和待处理输入不阻止安全收尾。原graph已保存的输入/等待证据先补业务确认，不为清空等待而执行新图段。
+
+终结前核实完整owner/图段/模型退休和费用/工具/进程处置/逐文件/claim，准备受限原件及展示后再核实同一basis。最终事务共同提交等待与输入处置、唯一正式消息、cancelled/事件、claim释放及回执；未知或未退休对象保留claim。已回答/跳过问题和原审批决定保留，未消费intent不标settled；只有实际保存的原证据可以完成确认。
+
+14项实际取消集成和2项架构检查最终全部通过（69.396秒，无skip），包括实际streaming SDK在途取消、真实Windows未启动进程的审批和处置失败重试、原输入确认故障窗口、暂停/问答、事务回滚、第二屏障竞争、外来owner拒绝及回执幂等。根strict57入口通过。B只读review发现的已保存输入误abandon窗口已修复，其input/consumed-question两个实际消费者通过15.802秒；最终无其他具体发现。
+
+初次验证中projection源登记顺序和recovery_required直接到cancelled事件均被测试拒绝，修复后已完整复验。当前仍要求本进程保有原执行对象及图段；未派首段、旧owner/epoch、未知副作用处置、确定失败/截止时间、受管退出装配和public API继续下一轮，不宣称完整A6或G3。
