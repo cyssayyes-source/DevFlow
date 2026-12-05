@@ -919,3 +919,24 @@ role/plan/evidence logic and both SQLite stores are actual implementations. This
 is stopped same-epoch reconstruction, not process death or A6 epoch takeover.
 No live request was made. A's separate native-read terminal integration retains
 validation_status=not_run and is not machine-acceptance evidence.
+
+## Round 31: Isolated Runtime Task Probe Preflight
+
+The explicit DeepSeek runtime probe now uses actual Run creation, trusted role
+instructions, measured source dispatch, role/call registration, native Windows
+read, original tool continuation and semantic Finalizer. It preserves a private
+synthetic workspace and all business/checkpoint/artifact evidence. The independent
+success check requires the random file marker in both the adopted read result
+and the formal final message. Request/attempt/token and drain facts are reported
+without credentials; failed tasks retain their original state and claim.
+
+Two offline SDK preflight cases passed in 357.724s without skips. Success takes
+five requests and one physical read, then atomically publishes a formal result
+and releases the claim. The connection-failure case takes one request/attempt,
+records local retirement, retains the claim and drains all owned resources.
+A fake secret embedded in the transport exception is absent from the report.
+The response fixture now parses the actual Provider outcome/content wrapper.
+
+Dependencies and usage are recorded in session-b-runtime-probe.md. This round
+does not include a live request, public execution, machine passed status or G3
+acceptance. OpenAI live remains deferred; B6/B7 retain their original gates.
