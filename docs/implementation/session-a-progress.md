@@ -224,3 +224,11 @@ RunFinalizer消费B29b3d5c实际停止driver的completion核验。提交前两�
 B公开API反例发现仅核直接来源会遗漏planner祖先撤销，现递归核实原plan/evidence lineage；真实guidance应用后仍可读取原历史，但旧basis不再具当前执行权限。来源服务同时增加供问题等待消费的独立当前范围检查，保持普通模型/工具派发门不变。
 
 22项既有generic来源、4项两家SDK streaming/非streaming实际续接、4项历史定向回归和B祖先撤销/输入正例均通过，无skip；四模块nonincremental strict通过。完整输出保留原字节和hash，过大组明确拒绝；嵌套stdout/stderr仍只作为引用元数据，不宣称已检查日志正文。未发付费请求，完整Agent根图工具循环另行验收。
+
+### 第二十四轮：真实工具观察的稳定进展计数
+
+ToolCycleService为AgentLedger提供完整原映射、角色决定、当前来源和已登记组结果的事务内核验。进展比较另取原生语义摘要，排除新assembly、call/group/provider ID与明确时间字段，保留文件身份、内容、状态、错误、截断及执行安全事实。修复B已复现的相同文件重复读取始终被判为有进展的问题；文件内容实际变化仍重置无进展计数。
+
+progress_prepare在事务外有界读取不可变原件，progress_check在计数事务内重新核实原引用、字节摘要和完整账本，不在UoW内做文件I/O。固定group_ref加`:observation`作为事件身份，已提交事件先幂等读取；来源撤销后不能新计数，也不重写既有计数。生产图必须使用明确的新graph_version，旧图不能静默替换算法。
+
+12项真实SDK/Windows读取、审批补丁、受管进程及故障边界测试全部通过；14项Ledger回归通过，无skip。根strict55入口、两项架构测试及契约138项通过。本轮未发付费请求，不开放公共执行能力；完整facade/终结组装和A6接管仍分别验证。详情见tool-progress-status.md。

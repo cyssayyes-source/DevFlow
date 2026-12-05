@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import replace
 from datetime import datetime
 import hashlib
@@ -15,7 +16,7 @@ from devflow.agent.agent_documents import decode_agent_document, encode_agent_do
 from devflow.agent.decisions import (
     AcceptStep, DecisionBasis, FinalReport, LoopEvent, LoopPolicy,
     LoopState, LoopUpdate, PlanDocument, PlanPointer, PlanProposal, PlanRequirements,
-    QuestionProposal, ReplanDecision, ReplanRequest, RoleDecision, record_loop_event,
+    QuestionProposal, ReplanDecision, ReplanRequest, RoleDecision, ToolDecision, record_loop_event,
     validate_plan, validate_role_decision,
 )
 from devflow.infrastructure.artifacts import LocalArtifactStore
@@ -52,16 +53,24 @@ class AgentLedger:
                  current_basis: Callable[[SqliteUnitOfWork, GraphIdentity], DecisionBasis],
                  source_check: Callable[[SqliteUnitOfWork, DecisionBasis, datetime], None],
                  decision_check: Callable[[SqliteUnitOfWork, GraphIdentity, RoleDecision], None],
-                 acceptance_check: Callable[[SqliteUnitOfWork, DecisionBasis, DecisionBasis, datetime], None] | None = None) -> None:
+                 acceptance_check: Callable[[SqliteUnitOfWork, DecisionBasis, DecisionBasis, datetime], None] | None = None,
+                 tool_progress_check: Callable[[SqliteUnitOfWork, GraphIdentity, str, str], tuple[str, ObservationProgress]] | None = None,
+                 tool_progress_prepare: Callable[[GraphIdentity, str, str], AbstractContextManager[None]] | None = None) -> None:
         if not all(callable(item) for item in (current_basis, source_check, decision_check)):
             raise TypeError("Trusted source and decision verifiers are required")
         if acceptance_check is not None and not callable(acceptance_check):
             raise TypeError("Acceptance evidence verifier must be callable")
+        if tool_progress_check is not None and not callable(tool_progress_check):
+            raise TypeError("Tool progress verifier must be callable")
+        if tool_progress_prepare is not None and (not callable(tool_progress_prepare) or tool_progress_check is None):
+            raise TypeError("Tool progress preparation requires its verifier")
         self.scheduler, self.store = scheduler, store
         self.database = scheduler.database
         self.artifacts = SqliteArtifactRegistry(self.database)
         self._current, self._sources, self._decisions = current_basis, source_check, decision_check
         self._acceptances = acceptance_check
+        self._tool_progress = tool_progress_check
+        self._prepare_tool_progress = tool_progress_prepare
 
     def _identity(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> sqlite3.Row:
         self.scheduler.lease.require_held()
@@ -412,6 +421,17 @@ class AgentLedger:
 
     def _loop_source(self, tx: SqliteUnitOfWork, identity: GraphIdentity, event: LoopEvent) -> str:
         step_id, separator, suffix = event.event_id.rpartition(":")
+        if separator and suffix == "observation":
+            row = tx.execute("SELECT evidence_ref FROM tool_group_results WHERE group_ref=? AND run_id=?",
+                             (step_id, identity.run_id)).fetchone()
+            if row is None:
+                raise AdmissionDenied("AGENT_TOOL_GROUP_RESULT_REQUIRED")
+            model_step_id, step, progress = self._observation(tx, identity, step_id, row["evidence_ref"])
+            expected = LoopEvent(event.event_id, "observation", step, progress.action_digest,
+                                 progress.preconditions_digest, progress.evidence_digest)
+            if event != expected:
+                raise AdmissionDenied("AGENT_LOOP_EVENT_CONFLICT")
+            return model_step_id
         if not separator or suffix not in {"actor", "question", "replan", "plan-revision"}:
             raise AdmissionDenied("AGENT_LOOP_SOURCE_UNAVAILABLE")
         row = tx.execute("SELECT * FROM agent_decisions WHERE model_step_id=? AND run_id=?", (step_id, identity.run_id)).fetchone()
@@ -455,7 +475,17 @@ class AgentLedger:
             return
         else:
             raise AdmissionDenied("AGENT_LOOP_EVENT_REQUIRED")
-        with self.database.transaction() as tx:
+        progress_scope: AbstractContextManager[None] = nullcontext()
+        if event.kind == "observation" and event.event_id.endswith(":observation"):
+            group_ref = event.event_id.removesuffix(":observation")
+            with self.database.snapshot() as connection:
+                committed = connection.execute("SELECT 1 FROM agent_loop_events WHERE run_id=? AND event_id=?",
+                    (identity.run_id, event.event_id)).fetchone()
+                result = connection.execute("SELECT evidence_ref FROM tool_group_results WHERE group_ref=? AND run_id=?",
+                    (group_ref, identity.run_id)).fetchone()
+            if committed is None and result is not None:
+                progress_scope = self._progress_scope(identity, group_ref, result["evidence_ref"])
+        with progress_scope, self.database.transaction() as tx:
             state, policy, version = self._loop(tx, identity)
             verify_loop_update(update, previous=previous, event=event, policy=policy)
             prior = tx.execute("SELECT event,previous_state,update_document FROM agent_loop_events WHERE run_id=? AND event_id=?", (identity.run_id, event.event_id)).fetchone()
@@ -478,4 +508,27 @@ class AgentLedger:
             tx.commit()
 
     async def observation_progress(self, identity: GraphIdentity, group_ref: str, evidence_ref: str) -> ObservationProgress:
-        raise AdmissionDenied("AGENT_TOOL_GROUP_LEDGER_REQUIRED")
+        with self._progress_scope(identity, group_ref, evidence_ref), self.database.transaction() as tx:
+            return self._observation(tx, identity, group_ref, evidence_ref)[2]
+
+    def _progress_scope(self, identity: GraphIdentity, group_ref: str,
+                        evidence_ref: str) -> AbstractContextManager[None]:
+        return nullcontext() if self._prepare_tool_progress is None else self._prepare_tool_progress(identity, group_ref, evidence_ref)
+
+    def _observation(self, tx: SqliteUnitOfWork, identity: GraphIdentity, group_ref: str,
+                     evidence_ref: str) -> tuple[str, str, ObservationProgress]:
+        if self._tool_progress is None:
+            raise AdmissionDenied("AGENT_TOOL_GROUP_LEDGER_REQUIRED")
+        current = self._basis(tx, identity)
+        model_step_id, progress = self._tool_progress(tx, identity, group_ref, evidence_ref)
+        row = tx.execute("SELECT document FROM agent_decisions WHERE model_step_id=? AND run_id=?",
+                         (model_step_id, identity.run_id)).fetchone()
+        if row is None:
+            raise AdmissionDenied("AGENT_REGISTERED_DECISION_REQUIRED")
+        decision = decode_agent_document(row["document"].encode())
+        if not isinstance(decision, ToolDecision) or decision.group_ref != group_ref:
+            raise AdmissionDenied("AGENT_TOOL_GROUP_RESULT_CONFLICT")
+        self._decision(tx, identity, decision, current)
+        if current.step_id is None or not isinstance(progress, ObservationProgress):
+            raise AdmissionDenied("AGENT_TOOL_GROUP_RESULT_CONFLICT")
+        return model_step_id, current.step_id, progress

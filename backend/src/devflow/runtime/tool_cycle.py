@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import asdict
 from datetime import datetime
+import base64
+from hashlib import sha256
 from typing import Any, cast
 
 from contracts.validation import loads
-from devflow.agent.decisions import DecisionBasis
+from devflow.agent.agent_documents import decode_agent_document
+from devflow.agent.decisions import DecisionBasis, ToolDecision
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
@@ -16,7 +21,7 @@ from devflow.runtime.approval_display import ApprovalDisplayService
 from devflow.runtime.human import HumanWaitService
 from devflow.runtime.patches import PatchJournal, retire_patch_plan
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.agent import ToolCallState, ToolGroup, ToolObservation, WaitRequest
+from devflow.runtime.ports.agent import ObservationProgress, ToolCallState, ToolGroup, ToolObservation, WaitRequest
 from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.runtime.ports.graph import GraphIdentity, GraphPosition, WaitBinding
 from devflow.runtime.ports.agent import WaitConsumption, WaitEntry, WaitRoute
@@ -82,6 +87,7 @@ class ToolCycleService:
         self.gateway, self.human, self.store = gateway, human, store
         self.verifier, self.display, self.patch = verifier, display, patch
         self.registry = SqliteArtifactRegistry(self.database)
+        self._progress_material: ContextVar[dict[str, bytes] | None] = ContextVar("tool_progress_material", default=None)
 
     def _mapping(self, tx: SqliteUnitOfWork, identity: GraphIdentity, group: ToolGroup, call_id: str) -> ToolCallMapping:
         mapping = next((item for item in self.verifier.mappings(tx, identity, group) if item.call_id == call_id), None)
@@ -352,6 +358,222 @@ class ToolCycleService:
                        (group.group_ref, identity.run_id, evidence.reference.artifact_id, content.decode(), now))
             tx.commit()
         return evidence.reference.artifact_id
+
+    def progress_check(self, tx: SqliteUnitOfWork, identity: GraphIdentity, group_ref: str,
+                       evidence_ref: str) -> tuple[str, ObservationProgress]:
+        """Recheck original complete facts and current authority in the caller's UoW."""
+        row = tx.execute("SELECT g.model_step_id,g.document,d.document AS decision FROM role_tool_groups g "
+                         "JOIN agent_decisions d ON d.model_step_id=g.model_step_id AND d.run_id=g.run_id "
+                         "WHERE g.group_ref=? AND g.run_id=?", (group_ref, identity.run_id)).fetchone()
+        if row is None:
+            raise AdmissionDenied("AGENT_REGISTERED_DECISION_REQUIRED")
+        decision = decode_agent_document(row["decision"].encode())
+        if not isinstance(decision, ToolDecision) or decision.group_ref != group_ref:
+            raise AdmissionDenied("AGENT_TOOL_GROUP_RESULT_CONFLICT")
+        group = ToolGroup(group_ref, tuple(call["call_id"] for call in loads(row["document"])["calls"]))
+        mappings = self.verifier.mappings(tx, identity, group)
+        if not mappings or any(mapping.source != decision.source for mapping in mappings):
+            raise AdmissionDenied("TOOL_ORIGINAL_MAPPING_MISMATCH")
+        self.roles.decision_check(tx, identity, decision)
+        self._fresh(tx, mappings[0])
+        content = self._group_document(tx, identity, group)
+        registered = tx.execute("SELECT r.document,a.kind,a.content_hash,a.size,a.classification "
+            "FROM tool_group_results r JOIN artifacts a ON a.id=r.evidence_ref AND a.run_id=r.run_id "
+            "WHERE r.group_ref=? AND r.run_id=? AND r.evidence_ref=?",
+            (group_ref, identity.run_id, evidence_ref)).fetchone()
+        digest = sha256(content).hexdigest()
+        if registered is None:
+            raise AdmissionDenied("AGENT_TOOL_GROUP_RESULT_REQUIRED")
+        if tuple(registered) != (content.decode(), "tool_group_result", digest, len(content), "restricted_raw"):
+            raise AdmissionDenied("AGENT_TOOL_GROUP_RESULT_CONFLICT")
+        calls = loads(content)["calls"]
+        for call in calls:
+            value = call["value"]
+            if (value["kind"] == "not_executed" and value["reason"] != "denied"
+                    or value["kind"] == "result" and value["status"] == "succeeded" and not value["adopted"]):
+                raise AdmissionDenied("AGENT_TOOL_GROUP_NOT_CURRENT")
+        results = [self._semantic_result(tx, identity, mapping, call["value"])
+                   for mapping, call in zip(mappings, calls, strict=True)]
+        config = tx.execute("SELECT config_snapshot,execution_policy_digest FROM run_configurations WHERE run_id=?",
+                            (identity.run_id,)).fetchone()
+        if config is None:
+            raise AdmissionDenied("AGENT_TOOL_GROUP_RESULT_CONFLICT")
+        snapshot, basis = loads(config["config_snapshot"]), decision.source.basis
+        preconditions = {"workspace_id": snapshot["workspace_id"], "root_identity": snapshot["root_identity"],
+            "execution_policy_digest": config["execution_policy_digest"], "execution_epoch": basis.execution_epoch,
+            "applied_input_seq": basis.applied_input_seq, "context_revision": basis.context_revision}
+        actions = [self._semantic_action(tx, mapping) for mapping in mappings]
+        progress = ObservationProgress(sha256(canonical_bytes(actions)).hexdigest(),
+            sha256(canonical_bytes(preconditions)).hexdigest(), sha256(canonical_bytes(results)).hexdigest())
+        return cast(str, row["model_step_id"]), progress
+
+    @contextmanager
+    def progress_prepare(self, identity: GraphIdentity, group_ref: str, evidence_ref: str) -> Iterator[None]:
+        """Read bounded immutable bodies before the caller opens its counting UoW."""
+        references: dict[str, dict[str, Any]] = {}
+        with self.database.transaction() as tx:
+            row = tx.execute("SELECT document FROM role_tool_groups WHERE group_ref=? AND run_id=?",
+                             (group_ref, identity.run_id)).fetchone()
+            if row is None:
+                raise AdmissionDenied("ROLE_REGISTERED_GROUP_REQUIRED")
+            group = ToolGroup(group_ref, tuple(call["call_id"] for call in loads(row["document"])["calls"]))
+            content = loads(self._group_document(tx, identity, group))
+            for call in content["calls"]:
+                value = call["value"]
+                ids = [value["evidence_ref"]] if value["kind"] == "not_executed" else [
+                    value["result"][name]["artifact_id"] for name in ("data_ref", "evidence_ref") if name in value["result"]]
+                files = tx.execute("SELECT f.evidence_ref FROM file_changes f JOIN change_sets c ON c.id=f.change_set_id "
+                    "WHERE c.call_id=? AND f.evidence_ref IS NOT NULL", (call["call_id"],)).fetchall()
+                ids.extend(item[0] for item in files)
+                for reference_id in ids:
+                    artifact = tx.execute("SELECT id,content_hash,size,classification FROM artifacts WHERE id=? AND run_id=?",
+                                          (reference_id, identity.run_id)).fetchone()
+                    if artifact is None:
+                        raise AdmissionDenied("AGENT_TOOL_GROUP_RESULT_CONFLICT")
+                    references[reference_id] = dict(zip(("artifact_id", "sha256", "size_bytes", "classification"), artifact, strict=True))
+        if len(references) > 512 or sum(item["size_bytes"] for item in references.values()) > 32 * 1024 * 1024:
+            raise AdmissionDenied("AGENT_TOOL_PROGRESS_LIMIT")
+        material = {key: self.store.read_internal(ArtifactRef(**reference), run_id=identity.run_id)
+                    for key, reference in references.items()}
+        token = self._progress_material.set(material)
+        try:
+            yield
+        finally:
+            self._progress_material.reset(token)
+
+    def _body(self, tx: SqliteUnitOfWork, run_id: str, reference: dict[str, Any]) -> Any:
+        artifact = tx.execute("SELECT content_hash,size,classification FROM artifacts WHERE id=? AND run_id=?",
+                              (reference["artifact_id"], run_id)).fetchone()
+        material = self._progress_material.get()
+        raw = None if material is None else material.get(reference["artifact_id"])
+        if (artifact is None or tuple(artifact) != (reference["sha256"], reference["size_bytes"], "restricted_raw")
+                or reference["classification"] != "restricted_raw" or raw is None
+                or len(raw) != reference["size_bytes"] or sha256(raw).hexdigest() != reference["sha256"]):
+            raise AdmissionDenied("AGENT_TOOL_PROGRESS_MATERIAL_REQUIRED")
+        return loads(raw)
+
+    @staticmethod
+    def _descriptor(tx: SqliteUnitOfWork, run_id: str, reference_id: str) -> dict[str, Any]:
+        row = tx.execute("SELECT content_hash,size,classification FROM artifacts WHERE id=? AND run_id=?",
+                         (reference_id, run_id)).fetchone()
+        if row is None or row["classification"] != "restricted_raw":
+            raise AdmissionDenied("AGENT_TOOL_GROUP_RESULT_CONFLICT")
+        return {"sha256": row["content_hash"], "size_bytes": row["size"], "classification": row["classification"]}
+
+    @staticmethod
+    def _cursor_facts(cursor: str) -> dict[str, Any]:
+        try:
+            decoded = loads(base64.b64decode(cursor, altchars=b"-_", validate=True)[32:])
+            if (type(decoded) is not dict or set(decoded) != {"scope", "digest", "offset"}
+                    or type(decoded["offset"]) is not int or decoded["offset"] < 1
+                    or any(type(decoded[key]) is not str or len(decoded[key]) != 64
+                           or any(char not in "0123456789abcdef" for char in decoded[key]) for key in ("scope", "digest"))):
+                raise ValueError("Invalid cursor shape")
+        except (ValueError, TypeError) as error:
+            raise AdmissionDenied("AGENT_TOOL_GROUP_RESULT_CONFLICT") from error
+        return cast(dict[str, Any], decoded)
+
+    def _semantic_action(self, tx: SqliteUnitOfWork, mapping: ToolCallMapping) -> dict[str, Any]:
+        invocation = mapping.invocation
+        row = tx.execute("SELECT operation FROM tool_calls WHERE id=?", (mapping.call_id,)).fetchone()
+        arguments = invocation["arguments"]
+        if row is not None and row["operation"] == "list_files" and arguments.get("cursor") is not None:
+            arguments = {**arguments, "cursor": self._cursor_facts(arguments["cursor"])}
+        return {"tool_id": invocation["tool"]["tool_id"], "version": invocation["tool"]["version"],
+            "definition_digest": invocation["tool"]["definition_digest"], "arguments": arguments}
+
+    def _semantic_result(self, tx: SqliteUnitOfWork, identity: GraphIdentity,
+                         mapping: ToolCallMapping, value: dict[str, Any]) -> dict[str, Any]:
+        if value["kind"] == "not_executed":
+            return {"kind": "not_executed", "reason": value["reason"]}
+        result = value["result"]
+        common = {"kind": result["kind"], "status": value["status"], "adopted": value["adopted"]}
+        if result["kind"] == "not_started":
+            return {**common, "reason_code": result["reason_code"]}
+        if result["kind"] != "completed":
+            raise AdmissionDenied("AGENT_TOOL_GROUP_NOT_CURRENT")
+        row = tx.execute("SELECT operation FROM tool_calls WHERE id=? AND run_id=?",
+                         (mapping.call_id, identity.run_id)).fetchone()
+        if row is None:
+            raise AdmissionDenied("AGENT_TOOL_GROUP_RESULT_CONFLICT")
+        operation = row["operation"]
+        data = self._body(tx, identity.run_id, result["data_ref"])
+        evidence = self._body(tx, identity.run_id, result["evidence_ref"])
+        if operation in {"read_file", "search_text", "list_files"}:
+            if result["outcome"] != "succeeded":
+                if evidence != {"call_id": mapping.call_id, "error_code": result["error_code"], "read_only": True}:
+                    raise AdmissionDenied("AGENT_TOOL_GROUP_RESULT_CONFLICT")
+                evidence = {"error_code": result["error_code"], "read_only": True}
+            elif operation == "list_files" and data["data"]["next_cursor"] is not None:
+                data = {**data, "data": {**data["data"], "next_cursor": self._cursor_facts(data["data"]["next_cursor"])}}
+        elif operation == "apply_patch":
+            data, evidence = self._patch_progress(tx, identity, mapping.call_id, data, evidence)
+        elif operation == "execute_process":
+            data, evidence = self._process_progress(tx, identity, mapping.call_id, data, evidence)
+        else:
+            raise AdmissionDenied("AGENT_TOOL_PROGRESS_UNSUPPORTED")
+        return {**common, "outcome": result["outcome"], "error_code": result["error_code"],
+                "truncated": result["truncated"], "data": data, "evidence": evidence}
+
+    def _patch_progress(self, tx: SqliteUnitOfWork, identity: GraphIdentity, call_id: str,
+                        data: dict[str, Any], evidence: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+        change = tx.execute("SELECT id,status FROM change_sets WHERE call_id=? AND run_id=?", (call_id, identity.run_id)).fetchone()
+        if change is None:
+            raise AdmissionDenied("AGENT_TOOL_GROUP_RESULT_CONFLICT")
+        rows = tx.execute("SELECT * FROM file_changes WHERE change_set_id=? ORDER BY ordinal", (change["id"],)).fetchall()
+        expected = {"change_set_id": change["id"], "status": change["status"], "files": [
+            {key: row[key] for key in ("id", "path", "status", "evidence_ref", "error_code")} for row in rows]}
+        if data["data"] != expected or evidence != expected:
+            raise AdmissionDenied("AGENT_TOOL_GROUP_RESULT_CONFLICT")
+        files = []
+        for row in rows:
+            item = {key: row[key] for key in ("path", "operation", "status", "error_code")}
+            item["plan"] = loads(row["plan"])
+            item["content"] = {key: None if row[key] is None else self._descriptor(tx, identity.run_id, row[key])
+                               for key in ("before_ref", "after_ref")}
+            if row["evidence_ref"] is None:
+                raise AdmissionDenied("AGENT_TOOL_GROUP_RESULT_CONFLICT")
+            descriptor = self._descriptor(tx, identity.run_id, row["evidence_ref"])
+            original = self._body(tx, identity.run_id, {"artifact_id": row["evidence_ref"], **descriptor})
+            if set(original) != {"file_change_id", "status", "error_code", "result", "reason"} or original["file_change_id"] != row["id"]:
+                raise AdmissionDenied("AGENT_TOOL_GROUP_RESULT_CONFLICT")
+            item["evidence"] = {key: original[key] for key in ("status", "error_code", "result", "reason")}
+            files.append(item)
+        semantic = {"status": change["status"], "files": files}
+        return {**data, "data": semantic}, semantic
+
+    @classmethod
+    def _process_progress(cls, tx: SqliteUnitOfWork, identity: GraphIdentity, call_id: str,
+                          data: dict[str, Any], evidence: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+        row = tx.execute("SELECT p.spec,p.workspace,p.environment_digest,p.spec_digest,r.* FROM process_plans p "
+            "JOIN process_results r USING(call_id) WHERE p.call_id=? AND p.run_id=?", (call_id, identity.run_id)).fetchone()
+        if row is None or row["observation"] is None:
+            raise AdmissionDenied("AGENT_TOOL_GROUP_RESULT_CONFLICT")
+        observation, spec, workspace = loads(row["observation"]), loads(row["spec"]), loads(row["workspace"])
+        if (set(evidence) != {"outcome", "observation", "spec_digest", "environment_digest", "stdout_ref", "stderr_ref",
+                              "truncated", "error_code", "disposed", "observed_at"}
+                or evidence["observation"] != observation or evidence["outcome"] != row["outcome"]
+                or evidence["observed_at"] != row["observed_at"] or evidence["spec_digest"] != row["spec_digest"]
+                or evidence["environment_digest"] != row["environment_digest"] or evidence["disposed"] != bool(row["disposed"])
+                or evidence["stdout_ref"]["artifact_id"] != row["stdout_ref"]
+                or evidence["stderr_ref"]["artifact_id"] != row["stderr_ref"]
+                or set(data) != {"data", "error_code"} or set(data["data"]) != {"exit_code", "tree_stopped", "writers_drained",
+                    "disposed", "stdout_ref", "stderr_ref", "spec_digest", "environment_digest"}
+                or data["data"]["stdout_ref"] != evidence["stdout_ref"] or data["data"]["stderr_ref"] != evidence["stderr_ref"]
+                or data["data"]["spec_digest"] != row["spec_digest"] or data["data"]["environment_digest"] != row["environment_digest"]):
+            raise AdmissionDenied("AGENT_TOOL_GROUP_RESULT_CONFLICT")
+        output = {key: cls._descriptor(tx, identity.run_id, row[key]) for key in ("stdout_ref", "stderr_ref")}
+        semantic_spec = {key: spec[key] for key in ("argv", "cwd", "timeout_seconds", "max_output_bytes",
+                                                   "environment_profile_ref", "execution_policy_digest")}
+        semantic_observation = {key: observation[key] for key in ("state", "tree_stopped", "writers_drained",
+                                                                 "exit_code", "stop_reason", "active_processes")}
+        semantic_observation["backend_id"] = observation["identity"]["backend_id"]
+        environment = {key: workspace[key] for key in ("root", "root_identity", "execution_policy_digest", "environment_digest")}
+        return ({"error_code": data["error_code"], "data": {key: data["data"][key] for key in (
+                    "exit_code", "tree_stopped", "writers_drained", "disposed")}, "output": output,
+                    "spec": semantic_spec, "environment": environment},
+                {"outcome": evidence["outcome"], "observation": semantic_observation, "output": output,
+                 "truncated": evidence["truncated"], "error_code": evidence["error_code"], "disposed": evidence["disposed"]})
 
     async def prepare_wait(self, identity: GraphIdentity, request: WaitRequest) -> WaitBinding:
         return await self.human.prepare_wait(identity, request)
