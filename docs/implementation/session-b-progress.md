@@ -114,11 +114,11 @@ contracts/transactional ports are verified.
 
 | Package | Current state / next acceptance |
 | --- | --- |
-| B0/B1 | Durable driver, independent graph/agent codecs and wait checks verified; A release freeze and compatibility/lifecycle integration remain |
-| B2 | Component/live DeepSeek evidence and generic Provider candidate verified; domain release and A ModelGateway integration remain |
-| B3 | Builder, frozen/generic meters and context schema verified; generic assembly, calibrated capacity and A persistence/admission remain |
-| B4a | Persistent human graph, exact entry origin and child consumption verified; A's real wait ledger/confirmation integration remains |
-| B4b/B5 | Bounded graphs, role candidate preparation and component recovery verified; A's conditional publication, Gateway integration and fault matrix remain |
+| B0/B1 | Durable driver and published graph-v1 verified; actual stopped-wait recovery proof and dual-store integration passed; new-domain release, production recovery/lifecycle integration remain |
+| B2 | Both actual SDKs consume ModelGateway offline; DeepSeek frozen/generic native protocol probes passed with failures retained; production task loop and new-domain release remain |
+| B3 | Deterministic builder/meter and authoritative sources integrated; generic persisted dispatch tested; adopted model/tool continuation sources, plan/evidence sources and capacity calibration remain |
+| B4a | Real approval/question ledgers, nested interrupt consumption and approved patch composition passed; production Run orchestration and A6 takeover remain |
+| B4b/B5 | Bounded graph/loop limits, adopted-model process loss and known/unknown patch result reuse verified; production AgentRuntime publication/mapping and full fault matrix remain |
 | B6 | Disabled; requires summary contract, first closed loop, A's conditional publication transactions and replay evidence |
 | B7 | Disabled; requires explicit index job ports, fixed grammar/profile and retrieval baseline evaluation |
 | G3/T23 | Not accepted; no production Gateway/desktop task matrix has run; live OpenAI is deferred by user |
@@ -563,3 +563,39 @@ cleanup after success, concurrent close with repeated cancellation, and retained
 close failure. No paid request was made for this change. A is replacing its
 in-progress post-construction private transport assignment with constructor
 injection so the dispatch wrapper preserves the same ownership contract.
+
+## Round 17: Persisted Generic Dispatch And Actual SDK Adoption
+
+`tests/models/test_generic_source_sdk.py` now consumes A's immutable
+FrozenModelDispatchSpec and paired GenericModelDispatch factory/check through
+ModelGateway.GENERIC_V2. The actual source ledger, native catalog, exposure
+artifacts, deterministic builder/meter and model checkpoints precede reservation.
+Gateway allocates the real step/attempt, settles usage and adopts the response;
+its DecisionSource then drives B's pure generic role-candidate preparation.
+No attempt identity or adoption is fabricated by this test.
+
+Both SDKs send the exact measured native read_file schema via MockTransport in
+both streaming and non-streaming modes. Streaming retains verified terminal and
+raw evidence, including DeepSeek's required DONE marker.
+The full ToolRef, original provider name/call ID, catalog, exposure and opaque
+continuation remain bound in the adopted candidate. The test reconstructs source
+service, dispatch capability, Gateway and driver before the first send, then
+again after adoption: the original checkpoint and accepted response are reused
+without another HTTP request, credential read, attempt or charge. The charged
+fixture usage is 20 tokens for each provider. Tool execution is forbidden.
+
+Same-digit output replacement (100 to 101), timeout replacement and mismatched
+streaming/thinking dispatch settings are rejected before an attempt or HTTP
+transport is allocated. Non-actor native exposure is rejected. The initial
+integration run exposed A's private post-construction HTTP field assignment,
+which failed against the new SDK cleanup owner with zero sends; A replaced it
+with constructor injection before the passing rerun.
+
+Verification: all 8 initial consumer cases passed; the successful paths were
+extended with pre-send reconstruction and passed again. Two additional streaming
+paths also passed. The final 10-case suite passed without skips in 79.652 seconds
+using A's stable dependency `3adeca1`.
+No paid call was made. This
+tests the adopted tool candidate boundary; A's production group/call publication,
+adopted model/tool continuation source registration, and complete Run loop remain
+unfinished. The graph wrapper is a test composition, not a production factory.
