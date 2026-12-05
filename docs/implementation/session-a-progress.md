@@ -26,10 +26,22 @@
 
 ## 职责与剩余门槛
 
+### 第三轮：消息、工具管理与本机实例锁
+
+业务 schema 升至 6：`MessageRepository` 在调用方 UoW 内保存消息、Unicode 码点增量、CAS、收尾/用途事件与不可变来源；正式结果独立创建，不能提升旧响应。真实 model/input 来源账本未接入前显式拒绝，A4/A5 后续以真实归属约束替换临时拒绝守卫。
+
+`SqliteToolMetadata` 先在事务外使用 C Registry 验证定义及字节，再在事务内保存不可变定义、默认 disabled、availability CAS、不可逆撤销和审计。应用 catalog 使用独立归属，未伪造 Run；共享 ArtifactStore 的 catalog 读写和 Gateway 事务内可用性重核仍待接入。
+
+`DataDirectoryLease` 使用实际 OS 文件锁，覆盖同进程/跨进程排斥、异常/进程终止释放和硬链接拒绝。锁文件残留不表示占用；启动协调尚须将此锁包围双库及 worker 生命周期。加入 `unidiff==0.7.5`、开发期 `types-jsonschema==4.26.0.20261006`，wheel 收录独立领域 schema。
+
+验证：`python -m devflow.check` 共 111 项，110 通过、1 项主机 symlink 权限跳过；工具 79 项通过；根 strict mypy 20 文件通过；消息 13 项和工具管理 17 项分别在 Python 3.12/3.13 通过；`uv lock --check`、`uv build` 和 wheel 新 schema/迁移资源检查通过。C 的 `validation.py` 类型修复由 C 独立提交。
+
+G0 新领域契约尚在消费评审，完整 `contracts.check` 的未发布基线门槛保持，不将单域测试通过视为 2.1.0 已冻结。
+
 | 工作包 | 当前证据 | 尚须完成 |
 | --- | --- | --- |
 | A0 | 工程、依赖锁、A 端口、共享适配器测试入口、CI、SQLite 竞争测试 | G0 全部领域契约/schema 双向 fixture、消费方核对、冻结发布、风险原型 |
-| A1 | Workspace/Session 创建、UoW/事件/回执、ArtifactStore 与持久登记、供应商非秘密配置 | Message 来源与流更新、工具定义/availability 的事务管理、完整来源/引用关系 |
+| A1 | Workspace/Session、消息流/CAS/事件、工具定义/availability CAS/审计、ArtifactStore 与持久登记、供应商非秘密配置 | model/input 真实来源、catalog ArtifactStore 接入、完整来源/引用关系 |
 | A2 | 纯准入守卫和独立健康门 | Run 创建和固定快照、调度/claim/epoch/执行槽、本机启动协调、只读 API/SSE |
 | A3a | C 组件候选端口可供接入 | 统一 ToolGateway、固定调用与只读策略、Hooks/审计、启动预留、结果提交、G1 真实联调 |
 | A3b | 尚未交付 | 真实审批链之后接写入授权、逐文件 journal、变更归因与验证 |

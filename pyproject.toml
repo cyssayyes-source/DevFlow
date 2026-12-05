@@ -7,10 +7,15 @@ name = "devflow-backend"
 version = "0.1.0"
 description = "DevFlow runtime foundations"
 requires-python = ">=3.12,<3.14"
-dependencies = ["jsonschema[format]==4.26.0"]
+dependencies = ["jsonschema[format]==4.26.0", "unidiff==0.7.5"]
 
 [project.optional-dependencies]
-dev = ["mypy==1.19.0", "openapi-spec-validator==0.9.0", "jsonschema-path==0.5.0"]
+dev = [
+    "mypy==1.19.0",
+    "openapi-spec-validator==0.9.0",
+    "jsonschema-path==0.5.0",
+    "types-jsonschema==4.26.0.20261006",
+]
 agent = [
     "langgraph==1.2.25",
     "langgraph-checkpoint==4.3.2",
@@ -28,7 +33,7 @@ exclude = ["contracts.tests*"]
 namespaces = true
 
 [tool.setuptools.package-data]
-contracts = ["*.json", "schemas/*.json", "schemas/v2/*.json", "baselines/*.json"]
+contracts = ["*.json", "schemas/*.json", "schemas/*/*.json", "baselines/*.json"]
 "backend.migrations" = ["*.sql"]
 "devflow.tools" = ["*.json"]
 
