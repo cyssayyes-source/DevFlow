@@ -280,3 +280,18 @@ root exit itself remains unverified runtime safety.
 Electron build, 14 real-Python launcher tests and 21 lifecycle tests pass. The
 launcher tests use a controlled temporary module; actual A entry consumption,
 managed application close and packaged installation remain separate gates.
+
+## Round 16: actual packaged backend consumer
+
+The C launch/HTTP client now has an executable integration check against A's real
+CLI, migrations, dual stores and lifecycle server. A temporary installed project
+wheel plus hash-locked agent dependencies supplies the real fixed-command target,
+without a module/path shim. The check passes handshake/EOF, actual readiness,
+missing-projection authorization, duplicate-instance refusal, safe shutdown,
+restart and unsupported run.control negotiation. All owned children and temporary
+files were cleaned. The first offline attempt lacked cached binary wheels; an
+explicit download run fetched hash-locked dependencies and passed.
+
+See desktop/docs/session-c-bootstrap-consumer.md for wheel/lock hashes and the
+working-snapshot limitation. This establishes the current lifecycle consumer,
+not business API availability or full active-execution drain/desktop acceptance.
