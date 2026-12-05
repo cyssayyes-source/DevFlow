@@ -484,3 +484,19 @@ identities/text/hashes plus backend not-applied reasons after managed close and
 same-profile restart. Test fixture writes do not prove public input reception or
 graph application. See desktop/docs/session-c-input-history.md. The installed
 runtime/distribution are unchanged and run.control remains unpublished.
+
+## Round 28: referenced message bodies
+
+Message references now open a bounded plain-text reader on demand through the
+existing K6 capability. The model binds the original Run/artifact/digest and
+complete character count, adopting authenticated byte size only when the Message
+DTO omits it. Cross-page size/total/rule changes fail and clear displayed text.
+Approval references retain their required byte-size checks and independent
+complete-verification gate.
+
+Build and 41 focused regressions pass. Actual Edge verifies two Unicode pages,
+lazy mount, escaped markup, failure/reload and inspected desktop/mobile layouts.
+Actual installed Electron observes a real registered referenced Message, reads
+both pages through preload/K6, verifies original digest/length, rejects raw/
+foreign/hash/path substitution and reloads. See desktop/docs/session-c-message-content.md.
+No new business mutation, capability or distribution rebuild is introduced.

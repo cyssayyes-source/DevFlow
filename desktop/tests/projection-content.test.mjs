@@ -114,6 +114,23 @@ test('viewer holds one page, uses code-point offsets and rejects cross-page meta
   assert.equal(model.snapshot().page, null);
 });
 
+test('message references bind the known character count and adopt only stable authenticated byte metadata', async () => {
+  const ref = { artifact_id: reference.artifact_id, sha256: reference.sha256, classification: 'redacted_projection', total_code_points: 4 };
+  let size = 7;
+  const model = new ProjectionContentModel({ readProjection: async (req) => ({ ok: true, page: { ...page(req), size_bytes: size } }) }, 'run_one', ref);
+  await model.load();
+  assert.equal(model.snapshot().phase, 'ready');
+  assert.equal(model.snapshot().page.text, content);
+  size = 8;
+  await model.load();
+  assert.equal(model.snapshot().code, 'PROJECTION_CONTENT_CHANGED');
+  const mismatch = new ProjectionContentModel({ readProjection: async (req) => ({ ok: true, page: page(req) }) },
+    'run_one', { ...ref, total_code_points: 3 });
+  await mismatch.load();
+  assert.equal(mismatch.snapshot().page, null);
+  assert.equal(mismatch.snapshot().code, 'PROJECTION_CONTENT_CHANGED');
+});
+
 test('selection change and unmount invalidate pending content; failures do not leak exceptions', async () => {
   const responses = [];
   const model = new ProjectionContentModel({ readProjection: () => new Promise((resolve) => responses.push(resolve)) }, 'run_one', reference);

@@ -1,20 +1,20 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import type { ProjectionContentBridge, ProjectionReference } from '../../../shared/projectionContent';
+import type { ProjectionContentBridge, ProjectionContentReference } from '../../../shared/projectionContent';
 import { ProjectionContentModel } from './projectionContentModel';
 import './ProjectionContentPanel.css';
 
 const unavailable: ProjectionContentBridge = { readProjection: async () => ({ ok: false, code: 'PROJECTION_UNAVAILABLE' }) };
 
 export function ProjectionContentPanel({ runId, reference, bridge }: {
-  runId: string; reference: ProjectionReference; bridge?: ProjectionContentBridge;
+  runId: string; reference: ProjectionContentReference; bridge?: ProjectionContentBridge;
 }) {
   const { t } = useTranslation();
   const source = bridge ?? window.devflowDesktop ?? unavailable;
-  const { artifact_id, sha256, size_bytes, classification } = reference;
-  const model = useMemo(() => new ProjectionContentModel(source, runId, { artifact_id, sha256, size_bytes, classification }),
-    [source, runId, artifact_id, sha256, size_bytes, classification]);
+  const { artifact_id, sha256, size_bytes, classification, total_code_points } = reference;
+  const model = useMemo(() => new ProjectionContentModel(source, runId, { artifact_id, sha256, size_bytes, classification, total_code_points }),
+    [source, runId, artifact_id, sha256, size_bytes, classification, total_code_points]);
   const state = useSyncExternalStore(model.subscribe, model.snapshot, model.snapshot);
   useEffect(() => { void model.load(); return () => model.cancel(); }, [model]);
   const page = state.page;

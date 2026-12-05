@@ -59,6 +59,34 @@ if len(sys.argv) == 6 and sys.argv[3] == "inputs":
         sequence = tx.execute("SELECT last_event_seq FROM runs WHERE id=?", (run_id,)).fetchone()[0]
         tx.commit()
     print(json.dumps({"count": count, "last_text": text, "sequence": sequence}, ensure_ascii=True))
+elif len(sys.argv) == 5 and sys.argv[3] == "projection":
+    run_id = sys.argv[4]
+    registry = SqliteArtifactRegistry(database)
+    store = LocalArtifactStore(root / "artifacts", registry)
+    text = "a" * 16383 + "\U0001f600" + '<img src=x onerror="window.injected=true">\n\u4e2d'
+    raw = store.publish_raw(run_id, b"private-message-fixture-not-for-renderer")
+    with database.transaction() as tx:
+        registry.register(tx, raw, kind="message_source", created_at=now)
+        tx.commit()
+    projection = store.publish_projection(run_id, text.encode("utf-8"),
+                                         source_artifact_id=raw.reference.artifact_id, projection_rule_version=1)
+    message_id = "message_projection_" + uuid4().hex
+    with database.transaction() as tx:
+        run = tx.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
+        assert run is not None and run["status"] == "queued"
+        registry.register(tx, projection, kind="message_display", created_at=now)
+        MessageRepository(database).create(tx, {
+            "id": message_id, "session_id": run["session_id"], "run_id": run_id,
+            "role": "assistant", "status": "final", "version": 1,
+            "content_ref": projection.reference.artifact_id, "content_hash": projection.reference.sha256,
+            "content_offset": len(text), "created_at": now,
+            "source_model_step_id": None, "source_attempt_id": None, "source_input_entry_id": None,
+            "based_input_seq": run["applied_input_seq"], "context_revision": run["context_revision"],
+            "usage_class": "process", "superseded_reason": None,
+        })
+        tx.commit()
+    print(json.dumps({"messageId": message_id, "text": text, "rawId": raw.reference.artifact_id,
+                      "rawHash": raw.reference.sha256}, ensure_ascii=True))
 elif len(sys.argv) in (5, 6) and sys.argv[3] == "append":
     run_id = sys.argv[4]
     text = "Observed committed note: \U0001f600\u4e2d"

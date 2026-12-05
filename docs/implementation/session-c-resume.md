@@ -177,6 +177,12 @@ discovery/creation/control when A advertises those actual capabilities.
   reads 55 persisted fixtures, rejects replay/cursor injection and verifies their
   not-applied facts after managed close/restart. No public input mutation or
   graph consumption is claimed. See desktop/docs/session-c-input-history.md.
+- Round 27 committed as `9d63cb3`.
+- Round 28 adds on-demand referenced-message bodies over K6, binding original
+  digest and complete character count while retaining one bounded page. Build,
+  41 focused tests, actual Edge and installed Electron pass. See
+  desktop/docs/session-c-message-content.md. The shared reader preserves exact
+  declared sizes for approval references; reading a message grants no approval.
 - No dev server or test child remains running. Continue C duties using actual
   published capabilities. Product discovery/creation/control, detailed Diff,
   active execution drainage, installer/upgrade and gated C8/C9 remain open.

@@ -333,6 +333,8 @@
   "模型请求": "Model attempts",
   "输入记录": "Input entry",
   "正文引用": "Content reference",
+  "正文摘要": "Content digest",
+  "查看正文": "View content",
   "无": "None",
   "正文以引用保存，当前页面未载入": "Referenced content is not loaded on this page",
   "任务记录暂不可用": "Task records are unavailable",

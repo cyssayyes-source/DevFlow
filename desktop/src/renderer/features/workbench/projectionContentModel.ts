@@ -1,4 +1,4 @@
-import type { ProjectionContentBridge, ProjectionPage, ProjectionReference } from '../../../shared/projectionContent.js';
+import type { ProjectionContentBridge, ProjectionContentReference, ProjectionPage } from '../../../shared/projectionContent.js';
 
 interface ContentState {
   readonly phase: 'idle' | 'loading' | 'ready' | 'failed';
@@ -11,13 +11,13 @@ interface ContentState {
 export class ProjectionContentModel {
   readonly #bridge: ProjectionContentBridge;
   readonly #runId: string;
-  readonly #reference: ProjectionReference;
+  readonly #reference: ProjectionContentReference;
   readonly #listeners = new Set<() => void>();
   readonly limit = 16_384;
   #generation = 0;
-  #metadata: { total: number; rule: number } | undefined;
+  #metadata: { total: number; size: number; rule: number } | undefined;
   #state: ContentState = Object.freeze({ phase: 'idle', page: null, offset: 0, code: null });
-  constructor(bridge: ProjectionContentBridge, runId: string, reference: ProjectionReference) {
+  constructor(bridge: ProjectionContentBridge, runId: string, reference: ProjectionContentReference) {
     this.#bridge = bridge;
     this.#runId = runId;
     this.#reference = Object.freeze({ ...reference });
@@ -41,15 +41,18 @@ export class ProjectionContentModel {
       const points = [...page.text].length;
       const end = offset + points;
       if (page.run_id !== this.#runId || page.artifact_id !== this.#reference.artifact_id || page.sha256 !== this.#reference.sha256
-        || page.classification !== 'redacted_projection' || page.size_bytes !== this.#reference.size_bytes || page.offset !== offset
+        || page.classification !== 'redacted_projection' || page.offset !== offset
+        || !Number.isSafeInteger(page.size_bytes) || page.size_bytes < 0
+        || (this.#reference.size_bytes !== undefined && page.size_bytes !== this.#reference.size_bytes)
+        || (this.#reference.total_code_points !== undefined && page.total_code_points !== this.#reference.total_code_points)
         || points > this.limit || !Number.isSafeInteger(page.total_code_points) || end > page.total_code_points
         || page.total_code_points > page.size_bytes || new TextEncoder().encode(page.text).length > page.size_bytes
         || page.next_offset !== (end < page.total_code_points ? end : null) || page.truncated !== (end < page.total_code_points)
-        || (page.truncated && !points) || (this.#metadata && (page.total_code_points !== this.#metadata.total
+        || (page.truncated && !points) || (this.#metadata && (page.total_code_points !== this.#metadata.total || page.size_bytes !== this.#metadata.size
           || page.projection_rule_version !== this.#metadata.rule))) {
         this.update({ phase: 'failed', page: null, offset, code: 'PROJECTION_CONTENT_CHANGED' }); return;
       }
-      this.#metadata = { total: page.total_code_points, rule: page.projection_rule_version };
+      this.#metadata = { total: page.total_code_points, size: page.size_bytes, rule: page.projection_rule_version };
       this.update({ phase: 'ready', page: Object.freeze({ ...page }), offset, code: null });
     } catch {
       if (generation === this.#generation) this.update({ phase: 'failed', page: null, offset, code: 'PROJECTION_READ_FAILED' });

@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { Activity, ChevronFirst, ChevronRight, FileCheck2, GitCompareArrows, ListOrdered, MessagesSquare, Terminal } from 'lucide-react';
 import type { InputEntryView, MessageView, RunStoreState } from '../../../shared/runProjection';
 import type { RunCollection, RunPageBridge } from '../../../shared/runPages';
+import type { ProjectionContentBridge } from '../../../shared/projectionContent';
+import { ProjectionContentPanel } from './ProjectionContentPanel';
 import { emptyPageState, RunPageModel } from './runPageModel';
 import './RunFactsPanel.css';
 
@@ -26,11 +28,17 @@ type Tab = typeof tabs[number]['id'];
 const emptySubscribe = () => () => {};
 const emptySnapshot = () => emptyPageState;
 
-function Message({ message }: { message: MessageView }) {
+function Message({ message, contentBridge }: { message: MessageView; contentBridge?: ProjectionContentBridge }) {
   const { t } = useTranslation();
+  const [expanded, setExpanded] = useState(false);
   return <article className="run-fact-message" aria-label={t(labels[message.usage_class])}>
     <header><strong>{t(message.role === 'user' ? '用户' : labels[message.usage_class])}</strong><span>{t(labels[message.status])}</span></header>
-    {message.content !== undefined ? <pre tabIndex={0}>{message.content}</pre> : <p className="run-fact-muted">{t('正文以引用保存，当前页面未载入')}</p>}
+    {message.content !== undefined ? <pre tabIndex={0}>{message.content}</pre>
+      : message.run_id && message.content_ref && message.content_hash
+        ? <details onToggle={(event) => setExpanded(event.currentTarget.open)}><summary>{t('查看正文')}</summary>
+          {expanded && <ProjectionContentPanel runId={message.run_id} bridge={contentBridge} reference={{
+            artifact_id: message.content_ref, sha256: message.content_hash, classification: 'redacted_projection', total_code_points: message.content_offset }} />}
+        </details> : <p className="run-fact-muted">{t('正文以引用保存，当前页面未载入')}</p>}
     {message.partial_reason && <p>{message.partial_reason}</p>}
     {message.superseded_reason && <p>{message.superseded_reason}</p>}
     <details><summary>{t('消息来源')}</summary><dl className="run-fact-details">
@@ -41,6 +49,7 @@ function Message({ message }: { message: MessageView }) {
       <dt>{t('模型请求')}</dt><dd><code>{message.source_attempt_id ?? t('无')}</code></dd>
       <dt>{t('输入记录')}</dt><dd><code>{message.source_input_entry_id ?? t('无')}</code></dd>
       {message.content_ref && <><dt>{t('正文引用')}</dt><dd><code>{message.content_ref}</code></dd></>}
+      {message.content_hash && <><dt>{t('正文摘要')}</dt><dd><code>{message.content_hash}</code></dd></>}
     </dl></details>
   </article>;
 }
@@ -64,7 +73,9 @@ function InputEntry({ entry }: { entry: InputEntryView }) {
 }
 
 /** Read-only display of main-validated facts. A summary never proves execution or validation. */
-export function RunFactsPanel({ state, pageBridge }: { state: RunStoreState | null; pageBridge?: RunPageBridge }) {
+export function RunFactsPanel({ state, pageBridge, contentBridge }: {
+  state: RunStoreState | null; pageBridge?: RunPageBridge; contentBridge?: ProjectionContentBridge;
+}) {
   const { t, i18n } = useTranslation();
   const id = useId();
   const [tab, setTab] = useState<Tab>('overview');
@@ -125,9 +136,9 @@ export function RunFactsPanel({ state, pageBridge }: { state: RunStoreState | nu
             ['graph_steps', 'max_graph_steps', '图步骤'], ['active_seconds', 'max_active_seconds', '活跃秒数'],
           ] as const).map(([usage, limit, text]) => <tr key={usage}><th scope="row">{t(text)}</th><td>{format(budget.consumed[usage])}</td><td>{format(budget.reserved[usage])}</td><td>{format(budget.limits[limit])}</td></tr>)}</tbody></table></div>
         <p className="run-fact-muted">{t('截止时间')}: <time dateTime={budget.deadline_at}>{budget.deadline_at}</time></p>
-        <h3>{t('正式结果')}</h3>{result ? <Message message={result} /> : <p className="run-fact-muted">{t(run.result_message_id ? '正式结果未在当前消息页载入' : '尚无正式结果')}</p>}
+        <h3>{t('正式结果')}</h3>{result ? <Message key={result.id} message={result} contentBridge={contentBridge} /> : <p className="run-fact-muted">{t(run.result_message_id ? '正式结果未在当前消息页载入' : '尚无正式结果')}</p>}
       </>}
-      {tab === 'messages' && <>{messages.map((message) => <Message key={message.id} message={message} />)}
+      {tab === 'messages' && <>{messages.map((message) => <Message key={message.id} message={message} contentBridge={contentBridge} />)}
         {!messages.length && <p>{t('当前页无消息记录')}</p>}{more('messages')}</>}
       {tab === 'inputs' && <><p className="run-fact-muted">{t('已应用 / 已接收输入')}: {format(run.applied_input_seq)} / {format(run.received_input_seq)}</p>
         {inputs.map((entry) => <InputEntry key={entry.id} entry={entry} />)}

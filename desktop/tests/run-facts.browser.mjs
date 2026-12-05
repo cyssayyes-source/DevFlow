@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -32,7 +33,9 @@ const outsidePage = structuredClone(terminal);
 outsidePage.snapshot.messages.items.pop();
 outsidePage.snapshot.messages.next_cursor = 'message_demo';
 const reference = structuredClone(active);
-Object.assign(reference.snapshot.messages.items[0], { content_ref: 'projection_message', content_hash: 'c'.repeat(64) });
+const referenceText = 'a'.repeat(16_383) + '\u{1f600}' + content;
+Object.assign(reference.snapshot.messages.items[0], { content_ref: 'projection_message',
+  content_hash: createHash('sha256').update(referenceText).digest('hex'), content_offset: [...referenceText].length, status: 'final' });
 delete reference.snapshot.messages.items[0].content;
 const inputHistory = structuredClone(active);
 Object.assign(inputHistory.snapshot.run, { received_input_seq: 3, applied_input_seq: 1 });
@@ -44,6 +47,7 @@ inputHistory.snapshot.inputs = { received_input_seq: 3, applied_input_seq: 1, co
       question_id: 'question_prior', question_revision: 1, disposition: 'skipped', not_applied_reason: 'Cancelled before graph consumption.' }] };
 const fixtures = { active, terminal, outsidePage, reference, inputHistory };
 for (const state of Object.values(fixtures)) codec.validateResponse('getRun', 200, state.snapshot);
+fixtures.referenceText = referenceText;
 fixtures.lastTools = [{ ...active.snapshot.tools[0], call_id: 'last_call', tool_name: 'last_tool' }];
 fixtures.lastInputs = [{ ...inputBase, id: 'input_three', input_seq: 3, kind: 'answer', message_id: 'message_input_three', status: 'received',
   question_id: 'question_current', question_revision: 2, disposition: 'submitted', values: { confirmed: false, retries: 0, notes: '', suites: [] } }];
@@ -131,7 +135,35 @@ try {
     await page.getByText('The formal result is not loaded on the current message page', { exact: true }).waitFor();
     await page.evaluate(() => window.runFactsPreview.setState(window.runFactsPreview.fixtures.reference));
     await page.getByRole('tab', { name: 'Messages' }).click();
-    await page.getByText('Referenced content is not loaded on this page', { exact: true }).waitFor();
+    await page.getByText('View content', { exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => window.runFactsPreview.projectionRequests.length), 0);
+    await page.getByText('View content', { exact: true }).click();
+    const projection = page.getByRole('region', { name: 'Projection content' });
+    await projection.getByText(`Characters 1–16384 / ${[...referenceText].length}`, { exact: true }).waitFor();
+    assert.equal(await projection.locator('pre').innerText(), [...referenceText].slice(0, 16384).join(''));
+    await projection.getByRole('button', { name: 'Next page', exact: true }).click();
+    await projection.getByText(`Characters 16385–${[...referenceText].length} / ${[...referenceText].length}`, { exact: true }).waitFor();
+    assert.equal(await projection.locator('pre').innerText(), content);
+    assert.equal(await page.evaluate(() => window.injected), undefined);
+    assert.equal(await projection.getByRole('button', { name: 'Next page', exact: true }).isDisabled(), true);
+    await page.screenshot({ path: path.join(output, 'run-message-content-mobile.png'), fullPage: true });
+    await projection.getByRole('button', { name: 'Previous page', exact: true }).click();
+    await projection.getByText(`Characters 1–16384 / ${[...referenceText].length}`, { exact: true }).waitFor();
+    await page.evaluate(() => { window.runFactsPreview.failProjection = true; });
+    await projection.getByRole('button', { name: 'Reload content', exact: true }).click();
+    await projection.getByText('Content could not be read', { exact: true }).waitFor();
+    assert.equal(await projection.locator('pre').innerText(), '');
+    await page.evaluate(() => { window.runFactsPreview.failProjection = false; });
+    await projection.getByRole('button', { name: 'Reload content', exact: true }).click();
+    await projection.getByText(`Characters 1–16384 / ${[...referenceText].length}`, { exact: true }).waitFor();
+    await page.getByText('View content', { exact: true }).click();
+    assert.equal(await projection.count(), 0);
+    await page.getByText('View content', { exact: true }).click();
+    await projection.getByText(`Characters 1–16384 / ${[...referenceText].length}`, { exact: true }).waitFor();
+    await page.setViewportSize({ width: 1365, height: 1000 });
+    await page.screenshot({ path: path.join(output, 'run-message-content-desktop.png'), fullPage: true });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    await page.setViewportSize({ width: 375, height: 812 });
     await page.evaluate(() => {
       const state = structuredClone(window.runFactsPreview.fixtures.active);
       state.stale = true; state.connection = 'blocked';
