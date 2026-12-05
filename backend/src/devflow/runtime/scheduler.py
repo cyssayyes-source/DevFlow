@@ -132,9 +132,10 @@ class RunScheduler:
                         now=self.clock())
 
     def reserve(self, identity: GraphIdentity, *, segment_id: str, operation: Operation,
-                request: dict[str, Any]) -> SegmentReservation:
+                request: dict[str, Any],
+                reservation_check: Callable[[SqliteUnitOfWork], None] | None = None) -> SegmentReservation:
         validate("common.schema.json", segment_id, "Id", version=2)
-        if operation not in ("start", "advance"):
+        if operation not in ("start", "advance", "resume") or (operation == "resume" and reservation_check is None):
             raise AdmissionDenied("WAIT_OR_INPUT_LEDGER_REQUIRED")
         document = json.dumps(request, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
         if len(document.encode("utf-8")) > 1048576:
@@ -155,7 +156,7 @@ class RunScheduler:
                 raise AdmissionDenied("EXECUTION_CAPACITY")
             if operation == "start" and tx.execute("SELECT 1 FROM graph_segments WHERE run_id=?", (identity.run_id,)).fetchone():
                 raise AdmissionDenied("GRAPH_ALREADY_STARTED")
-            if operation == "advance":
+            if operation in ("advance", "resume"):
                 previous = tx.execute("SELECT position FROM graph_segments WHERE run_id=? AND status='settled' "
                                       "ORDER BY rowid DESC LIMIT 1", (identity.run_id,)).fetchone()
                 if previous is None or loads(previous["position"]) != request.get("expected"):
@@ -164,6 +165,8 @@ class RunScheduler:
             used = tx.execute("SELECT count(*) FROM graph_segments WHERE run_id=?", (identity.run_id,)).fetchone()[0]
             if budget is None or used >= loads(budget["budget_limits"])["max_graph_steps"]:
                 raise AdmissionDenied("GRAPH_BUDGET_EXHAUSTED")
+            if reservation_check is not None:
+                reservation_check(tx)
             tx.execute("INSERT INTO graph_segments (id,run_id,execution_epoch,worker_id,operation,request_hash,request,"
                        "status,reserved_at) VALUES (?,?,?,?,?,?,?,'reserved',?)",
                        (segment_id, identity.run_id, identity.execution_epoch, self.worker_id, operation,

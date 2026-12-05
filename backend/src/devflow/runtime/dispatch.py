@@ -6,27 +6,43 @@ import asyncio
 import json
 from collections.abc import Callable
 from dataclasses import asdict
-from typing import Any
+from typing import Any, Protocol
 
 from contracts.validation import loads
 from devflow.agent.graph_documents import encode_graph_document
+from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.graph import GraphIdentity, GraphPort, GraphPosition
+from devflow.runtime.ports.graph import (
+    GraphIdentity, GraphPort, GraphPosition, ResumeIntent, WaitBinding, WaitEvidence,
+)
 from devflow.runtime.scheduler import Operation, RunScheduler
+
+
+class HumanWaitLedger(Protocol):
+    def check_advance(self, tx: SqliteUnitOfWork, identity: GraphIdentity, expected: GraphPosition) -> None: ...
+
+    def pending_bindings(self, identity: GraphIdentity) -> tuple[WaitBinding, ...]: ...
+
+    def confirm_wait(self, identity: GraphIdentity, binding: WaitBinding,
+                     evidence: WaitEvidence, segment_id: str) -> None: ...
+
+    def reserve_resume(self, tx: SqliteUnitOfWork, identity: GraphIdentity,
+                       intent: ResumeIntent, expected: GraphPosition, segment_id: str) -> None: ...
 
 
 class GraphCoordinator:
     """Only the composition root supplies graph factories and initial state.
 
-    This capability is not exposed to HTTP or graph nodes. Human/input dispatch
-    is added only with its durable A5 ledger; ordinary advance never consumes it.
+    This capability is not exposed to HTTP or graph nodes. Human dispatch requires
+    the business wait ledger; ordinary advance never consumes a resume intent.
     """
 
     def __init__(self, scheduler: RunScheduler, factory: Callable[[GraphIdentity], GraphPort], *,
-                 drain_timeout: float = 10.0) -> None:
+                 drain_timeout: float = 10.0, human: HumanWaitLedger | None = None) -> None:
         if not 0 < drain_timeout <= 60:
             raise ValueError("Drain timeout must be in (0, 60]")
         self._scheduler, self._factory, self._timeout = scheduler, factory, drain_timeout
+        self._human = human
         self._cleanup: set[asyncio.Task[Any]] = set()
 
     def _retain_cleanup(self, task: asyncio.Task[Any]) -> None:
@@ -57,14 +73,61 @@ class GraphCoordinator:
             raise AdmissionDenied("WAIT_OR_COMPLETION_USE_CASE_REQUIRED")
         return await self._execute(expected.identity, segment_id, expected=expected)
 
+    async def resume(self, expected: GraphPosition, segment_id: str, intent: ResumeIntent) -> GraphPosition:
+        if self._human is None:
+            raise AdmissionDenied("WAIT_LEDGER_REQUIRED")
+        if expected.kind != "human_wait" or expected.waits != (intent.target,):
+            raise AdmissionDenied("WAIT_POSITION_CONFLICT")
+        return await self._execute(expected.identity, segment_id, expected=expected, intent=intent)
+
+    async def _wait_evidence(self, driver: GraphPort, identity: GraphIdentity) -> tuple[WaitEvidence, ...]:
+        if self._human is None:
+            return ()
+        return tuple([await driver.inspect_wait(binding) for binding in self._human.pending_bindings(identity)])
+
+    def _confirm_waits(self, identity: GraphIdentity, segment_id: str, evidence: tuple[WaitEvidence, ...]) -> None:
+        if self._human is not None:
+            for item in evidence:
+                self._human.confirm_wait(identity, item.binding, item, segment_id)
+
+    async def _reconcile_waits(self, position: GraphPosition, segment_id: str) -> None:
+        if self._human is None or not self._human.pending_bindings(position.identity):
+            return
+        driver = self._factory(position.identity)
+        try:
+            if await driver.inspect() != position:
+                raise AdmissionDenied("GRAPH_POSITION_CONFLICT")
+            evidence = await self._wait_evidence(driver, position.identity)
+        finally:
+            cleanup = asyncio.create_task(driver.stop_and_drain(timeout=self._timeout))
+            self._retain_cleanup(cleanup)
+            drain = await asyncio.shield(cleanup)
+        if (drain.identity != position.identity or drain.checkpoint_id != position.checkpoint_id
+                or not drain.driver_stopped or not drain.writers_stopped
+                or drain.pending_writes != 0 or drain.write_failures != 0):
+            raise AdmissionDenied("GRAPH_DRAIN_UNVERIFIED")
+        self._confirm_waits(position.identity, segment_id, evidence)
+
     async def _execute(self, identity: GraphIdentity, segment_id: str, *, initial: dict[str, Any] | None = None,
-                       expected: GraphPosition | None = None) -> GraphPosition:
-        operation: Operation = "start" if initial is not None else "advance"
+                       expected: GraphPosition | None = None, intent: ResumeIntent | None = None) -> GraphPosition:
+        operation: Operation = "start" if initial is not None else "resume" if intent is not None else "advance"
         request = {"initial": initial} if initial is not None else {"expected": loads(encode_graph_document(expected))}
+        if intent is not None:
+            request["intent"] = loads(encode_graph_document(intent))
         known = self._scheduler.completed(identity, segment_id=segment_id, operation=operation, request=request)
         if known is not None:
+            await self._reconcile_waits(known, segment_id)
             return known
-        reservation = self._scheduler.reserve(identity, segment_id=segment_id, operation=operation, request=request)
+
+        def check(tx: SqliteUnitOfWork) -> None:
+            assert self._human is not None and expected is not None
+            if intent is not None:
+                self._human.reserve_resume(tx, identity, intent, expected, segment_id)
+            else:
+                self._human.check_advance(tx, identity, expected)
+
+        reservation = self._scheduler.reserve(identity, segment_id=segment_id, operation=operation, request=request,
+                                              reservation_check=check if self._human is not None and expected is not None else None)
         driver: GraphPort | None = None
         try:
             driver = self._factory(identity)
@@ -76,10 +139,10 @@ class GraphCoordinator:
                 current = await driver.inspect()
                 if current != expected:
                     raise AdmissionDenied("GRAPH_POSITION_CONFLICT")
-                position = await driver.advance(expected)
+                position = await driver.resume(expected, intent) if intent is not None else await driver.advance(expected)
+            evidence = await self._wait_evidence(driver, identity)
             drain = await driver.stop_and_drain(timeout=self._timeout)
             self._scheduler.settle(reservation, position, drain)
-            return position
         except BaseException:
             # Shield cleanup from the caller's cancellation. A further cancellation
             # still leaves an unknown durable reservation retaining its slot.
@@ -92,3 +155,7 @@ class GraphCoordinator:
                     pass
             self._scheduler.mark_unknown(reservation, error_code="GRAPH_OPERATION_UNVERIFIED")
             raise
+        # A failed business confirmation leaves a settled graph segment that can
+        # be inspected and confirmed again without repeating advance or resume.
+        self._confirm_waits(identity, segment_id, evidence)
+        return position

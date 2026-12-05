@@ -61,10 +61,10 @@ API 12 项（实际 SQLite/ArtifactStore 内容测试，生命周期使用注入
 | A0 | 工程、依赖锁、A 端口、共享适配器测试入口、CI、SQLite 竞争测试 | G0 全部领域契约/schema 双向 fixture、消费方核对、冻结发布、风险原型 |
 | A1 | Workspace/Session、消息流/CAS/事件、工具定义/availability CAS/审计、Run/catalog ArtifactStore 与持久登记、供应商非秘密配置 | model/input 真实来源、完整来源/引用关系 |
 | A2 | 纯准入守卫、健康门、Run 创建/固定快照、claim/epoch/图段预留与停止结算 | 本机启动协调、恢复接管、完整边界暂停、只读 API/SSE |
-| A3a | C 组件候选端口可供接入 | 统一 ToolGateway、固定调用与只读策略、Hooks/审计、启动预留、结果提交、G1 真实联调 |
+| A3a | 真实只读 ToolGateway、目录绑定、Hooks/审计、启动预留和结果提交；双页目录及暂停/输入竞态通过 | 生产目录/结果 envelope、角色调用来源映射、G1 完整组装 |
 | A3b | 尚未交付 | 真实审批链之后接写入授权、逐文件 journal、变更归因与验证 |
 | A4 | 稳定 step、单 attempt CAS、预算预留/结算、持久退避、唯一采纳和迟到 usage；真实 ContextBuilder/角色解析联调通过 | 生产来源/checkpoint/角色组装、共享 active-time 计量与故障恢复；B 两家实际适配器离线联调正在验证 |
-| A5a | 图/等待候选端口由 B 交付 | 业务等待名额、审批发布、决定 API、唯一 resume intent、真实双库消费核实 |
+| A5a | 业务等待槽、审批发布/CAS 决定、唯一 resume intent、真实双库原位消费核实 | 写工具前提与权限接入、公开 API 装配和停止/恢复联调 |
 | A5b | 暂停候选端口和纯守卫 | pause generation 用例、问题/到期、引导/答案、输入应用账本及竞态 |
 | A6 | 存储快照和健康门基础 | reconcile、停止证据、unknown 处置、安全终结、正式结果、19 个 API 和 G0 补充接口 |
 | A7 | 尚未交付 | 双库/原件备份屏障、恢复校验、GC、升级协调、故障注入与 G4 证据 |
@@ -108,3 +108,9 @@ API 12 项（实际 SQLite/ArtifactStore 内容测试，生命周期使用注入
 消费评审修复：退出 intent/stop/evidence 任一首次失败后，同一 ID 可串行重试，成功保持幂等；checkpoint 初始化前核对锁定 saver 的完整 DDL、主键、类型/default/nullability/索引，拒绝同列无主键、附加 CHECK/冲突策略/trigger 等外来结构且不修改 WAL。API 28 项、生命周期/真实入口 7 项通过；锁校验与 wheel/sdist 构建通过。C 已用锁定 hash 依赖和实际 wheel 安装目录跑通真实 CPython 固定 argv、私有 pipe EOF、ready、404、重复实例、safe 后退出和重启，未借用测试 sys.path 注入。
 
 默认桌面主进程绑定继续等待父进程崩溃监管验收。C 的实际 Node/Electron 原型证明 fd3 私有 pipe 可映射 Windows CRT/PIPE，并发现 libuv Job 可直接结束子进程；进程退出不代表持久安全终态，A/C 正核对独立 owner-watch 与下次 reconcile 的协议。
+
+### 第九轮：持久审批与原位 resume
+
+`0012_human_wait.sql`、`HumanWaitService` 与 `GraphCoordinator` 接通真实业务 prepare/entry/confirm/decision/consume 协议。审批发布必须核实实际 interrupt 的根/子 checkpoint、namespace/task 和停止证据；decision 与原始 resume 意图同事务，暂停期间可保存决定但不派发。消费确认失败保留已结算图段，重试只检查原 checkpoint，不重跑节点；确认完成前禁止下一次 advance。新输入失效和未进入路径保留等待槽直至有确切核实。
+
+11 项事务用例与 6 项真实 LangGraph/SQLite 双库集成通过，和只读/调度合并的 52 项无跳过通过；根 strict mypy 34 文件通过，正常跟随 contracts 导入，不使用 skip/ignore。未将审批决定当作工具执行授权；A5b 问题/输入、A3b 写入和 A6 跨 epoch 恢复仍待后续实现。

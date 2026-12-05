@@ -50,6 +50,12 @@ files = [
     "backend/src/devflow/runtime/runs.py",
     "backend/src/devflow/runtime/scheduler.py",
     "backend/src/devflow/runtime/dispatch.py",
+    "backend/src/devflow/runtime/desktop_runtime.py",
+    "backend/src/devflow/runtime/models.py",
+    "backend/src/devflow/runtime/tools.py",
+    "backend/src/devflow/runtime/human.py",
+    "backend/src/devflow/bootstrap.py",
+    "backend/src/devflow/__main__.py",
     "backend/src/devflow/api",
     "backend/src/devflow/workspaces",
     "backend/src/devflow/conversations",
@@ -61,4 +67,4 @@ files = [
 
 [[tool.mypy.overrides]]
 module = ["contracts.*"]
-follow_imports = "skip"
+follow_imports = "normal"

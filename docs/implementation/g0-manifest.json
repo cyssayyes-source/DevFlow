@@ -9,7 +9,7 @@
     "hitl": 1,
     "question": 1,
     "frozen_tools": 1,
-    "business_schema": 8,
+    "business_schema": 12,
     "checkpoint_schema": "langgraph-checkpoint-sqlite-3.1.3",
     "graph": "graph-v1"
   },
@@ -48,7 +48,7 @@
     "K4": "schema_released_integration_partial",
     "K5": "pending",
     "K6": "schema_and_component_verified",
-    "K7": "schema_released_bootstrap_in_progress",
+    "K7": "bootstrap_verified_owner_watch_pending",
     "K8": "partial",
     "K9": "partial",
     "K10": "documented_by_C",
