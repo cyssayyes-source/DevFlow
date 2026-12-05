@@ -1148,3 +1148,23 @@ A confirmed that running pause currently records requested intent but does not y
 publish a quiescent paused confirmation. These tests explicitly require no
 run.paused event and do not claim that confirmation, E06/G3 or old-owner recovery.
 The terminal-only capacity failure service remains A's separate in-progress round.
+
+## Round 41: Trim Oversized Message Unions Before Provider Meter Validation
+
+Both actual Provider meters reproduced a Builder defect: individually valid units
+with 257 combined messages reached model schema validation before deterministic
+optional trimming. Even removable history raised maxItems, and mandatory overflow
+escaped as a contract error instead of CONTEXT_LIMIT_EXCEEDED.
+
+Builder now checks assembly bytes and message count before combined measurement.
+For an oversized union, it first verifies each complete unit with the original
+meter, preserving opaque continuation checks even for units subsequently omitted.
+It then removes optional units in the unchanged priority/order and measures the
+final selected request. Missing or corrupt continuation bytes still refuse both
+profiles; mandatory content is never truncated. Valid previously fitting inputs
+keep their existing selection/measurement path and frozen schemas are unchanged.
+
+The four Builder/meter suites passed 55 tests in 29.810s without skips. Both actual
+root capacity cases passed in 5.009s, strict mypy passed for the changed module,
+and independent review found no concrete defect. The initial two-provider failure
+is retained in this record; no live request or additional model capability was used.

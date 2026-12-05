@@ -264,6 +264,7 @@ class DeterministicContextBuilder:
                 duplicates[identity] = candidate
         # Drop low-priority optional units, oldest first; retain original chronology.
         removable = sorted((unit for unit in selected if not unit.mandatory), key=lambda unit: (unit.priority, unit.ordinal, unit.unit_id))
+        replay_checked = False
         while True:
             bundle: dict[str, Any] = {
                 **bundle_fields,
@@ -271,15 +272,20 @@ class DeterministicContextBuilder:
             }
             data = canonical_bytes(bundle)
             assembly_bytes = canonical_bytes(self._assembly(bundle, projection))
-            measurement = self._meter.measure(loads(data.decode("utf-8")), exposure)
-            self._measurement(measurement, profile_hash)
-            if (
-                measurement.input_tokens <= budget
-                and len(assembly_bytes) <= capacity.max_request_bytes
-                and measurement.request_bytes <= capacity.max_request_bytes
-                and len(bundle["messages"]) <= capacity.max_messages
-            ):
-                break
+            # Candidate unions may exceed the Provider's message contract even
+            # though each unit is valid. Trim whole units before that boundary.
+            if len(assembly_bytes) <= capacity.max_request_bytes and len(bundle["messages"]) <= capacity.max_messages:
+                measurement = self._meter.measure(loads(data.decode("utf-8")), exposure)
+                self._measurement(measurement, profile_hash)
+                replay_checked = True
+                if measurement.input_tokens <= budget and measurement.request_bytes <= capacity.max_request_bytes:
+                    break
+            elif not replay_checked:
+                # Omitted units still need their opaque continuation verified.
+                for unit in selected:
+                    unit_bundle = {**bundle_fields, "messages": normalized[unit.unit_id]}
+                    self._measurement(self._meter.measure(loads(canonical_bytes(unit_bundle)), exposure), profile_hash)
+                replay_checked = True
             if not removable:
                 raise ContextError("CONTEXT_LIMIT_EXCEEDED", "Mandatory context or replay units exceed the fixed capacity")
             removed = removable.pop(0)

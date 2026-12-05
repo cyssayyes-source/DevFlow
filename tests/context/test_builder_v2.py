@@ -126,6 +126,60 @@ class GenericContextBuilderTests(unittest.IsolatedAsyncioTestCase):
                 builder.build(**args)
             await adapter.aclose()
 
+    async def test_message_capacity_trims_whole_units_before_provider_meter_validation(self):
+        for provider in PROVIDERS:
+            with self.subTest(provider=provider):
+                adapter, request, artifacts, _, _, fixture = await make_generic_provider(provider)
+                self.addAsyncCleanup(adapter.aclose)
+                bundle = loads(await artifacts.read(request["step"]["input_ref"]))
+                builder = GenericContextBuilder(meter(adapter, request, artifacts),
+                    tool_exposure_ref=request["step"]["tool_exposure_ref"])
+                args = build_arguments(request, bundle, fixture)
+                baseline = builder.build(**args)
+                goal = args["units"][0]
+                history = ContextUnit("history", 1, tuple(wrapper(content="Historical item " + str(index))
+                    for index in range(256)), goal.source_ids, False, 0)
+                args["units"] = (goal, history)
+                prepared = builder.build(**args)
+                self.assertEqual(prepared.input_bytes, baseline.input_bytes)
+                self.assertEqual(loads(prepared.manifest_bytes)["units"][1]["reason"], "capacity")
+                args["units"] = (goal, replace(history, mandatory=True))
+                with self.assertRaises(ContextError) as refused:
+                    builder.build(**args)
+                self.assertEqual(refused.exception.code, "CONTEXT_LIMIT_EXCEEDED")
+
+    async def test_oversized_union_still_verifies_optional_continuation_before_omitting_it(self):
+        for provider in PROVIDERS:
+            with self.subTest(provider=provider):
+                adapter, request, artifacts, _, _, fixture = await make_generic_provider(provider)
+                self.addAsyncCleanup(adapter.aclose)
+                result = await adapter.request(request)
+                continued = await continue_generic(request, result, artifacts)
+                bundle = loads(await artifacts.read(continued["step"]["input_ref"]))
+                args = build_arguments(continued, bundle, fixture)
+                goal = replace(args["units"][0], messages=(bundle["messages"][0],))
+                history = ContextUnit("history", 1, tuple(bundle["messages"][1:]), goal.source_ids, False, 0)
+                padding = ContextUnit("padding", 2, tuple(wrapper(content="Optional item " + str(index))
+                    for index in range(256)), goal.source_ids, False, 1)
+                args["units"] = (goal, history, padding)
+                builder = GenericContextBuilder(meter(adapter, continued, artifacts),
+                    tool_exposure_ref=continued["step"]["tool_exposure_ref"])
+                prepared = builder.build(**args)
+                self.assertEqual(loads(prepared.input_bytes)["messages"], list(goal.messages))
+                self.assertEqual([unit["reason"] for unit in loads(prepared.manifest_bytes)["units"]],
+                    ["mandatory", "capacity", "capacity"])
+                reference = result["continuation_ref"]["artifact"]
+                for missing in (False, True):
+                    material = dict(artifacts.contents)
+                    if missing:
+                        material.pop(reference["artifact_id"])
+                    else:
+                        material[reference["artifact_id"]] += b" "
+                    broken = GenericContextBuilder(meter(adapter, continued, artifacts, artifacts=material),
+                        tool_exposure_ref=continued["step"]["tool_exposure_ref"])
+                    with self.subTest(missing=missing), self.assertRaises(ContractError):
+                        broken.build(**args)
+
     async def test_source_changes_invalidate_guard_without_input_revision_change(self):
         adapter, request, artifacts, _, _, fixture = await make_generic_provider("openai")
         bundle = loads(await artifacts.read(request["step"]["input_ref"]))
