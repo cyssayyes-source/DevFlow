@@ -18,6 +18,7 @@ from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.runtime.ports.credentials import ProviderBinding
 from devflow.runtime.runs import RunService
+from devflow.runtime.scheduler import _event
 from devflow.tools.validation import canonical_bytes, digest
 from devflow.workspaces.service import WorkspaceRoot, WorkspaceService
 
@@ -25,7 +26,40 @@ root = Path(sys.argv[2])
 root.mkdir(parents=True, exist_ok=True)
 database = SqliteDatabase(root / "business.sqlite3")
 now = "2026-12-06T00:00:00Z"
-if len(sys.argv) in (5, 6) and sys.argv[3] == "append":
+if len(sys.argv) == 6 and sys.argv[3] == "inputs":
+    # Persist consumer fixtures only; this is not a public input submission path.
+    run_id, count = sys.argv[4], int(sys.argv[5])
+    assert 1 <= count <= 100
+    with database.transaction() as tx:
+        run = tx.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
+        assert run is not None and run["status"] == "queued"
+        for index in range(count):
+            seq = run["received_input_seq"] + index + 1
+            text = f"Persisted guidance {seq}: \U0001f600\u4e2d <img src=x>"
+            payload = canonical_bytes({"text": text})
+            text_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()
+            input_id, message_id = "input_observation_" + uuid4().hex, "message_input_" + uuid4().hex
+            tx.execute("INSERT INTO run_input_entries (id,run_id,input_seq,kind,message_id,received_at,payload,"
+                       "payload_hash,payload_bytes,message_text,message_hash,based_input_seq,context_revision) "
+                       "VALUES (?,?,?,'guidance',?,?,?,?,?,?,?,?,?)",
+                       (input_id, run_id, seq, message_id, now, payload.decode("utf-8"),
+                        hashlib.sha256(payload).hexdigest(), len(payload), text, text_hash,
+                        run["applied_input_seq"], run["context_revision"]))
+            MessageRepository(database).create(tx, {
+                "id": message_id, "session_id": run["session_id"], "run_id": run_id,
+                "role": "user", "status": "final", "version": 1, "content": text,
+                "content_offset": len(text), "content_hash": text_hash, "created_at": now,
+                "source_model_step_id": None, "source_attempt_id": None, "source_input_entry_id": input_id,
+                "based_input_seq": run["applied_input_seq"], "context_revision": run["context_revision"],
+                "usage_class": "process", "superseded_reason": None,
+            })
+            tx.execute("UPDATE runs SET received_input_seq=?,version=version+1 WHERE id=?", (seq, run_id))
+            _event(tx, run_id, "input.received", {"input_id": input_id, "input_seq": seq,
+                   "kind": "guidance", "status": "received"}, now)
+        sequence = tx.execute("SELECT last_event_seq FROM runs WHERE id=?", (run_id,)).fetchone()[0]
+        tx.commit()
+    print(json.dumps({"count": count, "last_text": text, "sequence": sequence}, ensure_ascii=True))
+elif len(sys.argv) in (5, 6) and sys.argv[3] == "append":
     run_id = sys.argv[4]
     text = "Observed committed note: \U0001f600\u4e2d"
     count = int(sys.argv[5]) if len(sys.argv) == 6 else 1

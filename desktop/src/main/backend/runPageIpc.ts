@@ -1,5 +1,5 @@
 import type { IpcMain, IpcMainInvokeEvent } from 'electron';
-import type { RunSnapshotView, RunStoreState } from '../../shared/runProjection.js';
+import type { InputPageView, RunSnapshotView, RunStoreState } from '../../shared/runProjection.js';
 import type { RunCollection, RunPage, RunPageRequest, RunPageResult } from '../../shared/runPages.js';
 import { BackendHttpError, type BackendHttpTransport, type BackendRequest } from './httpTransport.js';
 import { FrozenV2BackendContractCodec } from './contractCodec.js';
@@ -14,11 +14,13 @@ function valid(value: unknown): value is RunPageRequest {
   return Object.keys(request).length === 6 && Object.keys(request).every((key) => ['runId', 'version', 'sequence', 'collection', 'direction', 'page'].includes(key))
     && typeof request.runId === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(request.runId)
     && ['version', 'sequence', 'page'].every((key) => Number.isSafeInteger(request[key]) && (request[key] as number) >= (key === 'version' ? 1 : 0))
-    && ['messages', 'tools', 'changes', 'validation'].includes(request.collection as string)
+    && ['messages', 'inputs', 'tools', 'changes', 'validation'].includes(request.collection as string)
     && ['first', 'next'].includes(request.direction as string) && (request.direction !== 'first' || request.page === 0);
 }
 function pageItems(snapshot: RunSnapshotView, collection: RunCollection): Pick<RunPage, 'items'> & { cursor: string | null } {
   if (collection === 'messages') return { items: snapshot.messages.items, cursor: snapshot.messages.next_cursor };
+  if (collection === 'inputs') return { items: snapshot.inputs.items,
+    cursor: snapshot.inputs.next_after_input_seq === null ? null : String(snapshot.inputs.next_after_input_seq) };
   if (collection === 'validation') return { items: snapshot.validation_records, cursor: snapshot.next_validation_cursor };
   return { items: snapshot[collection], cursor: collection === 'tools' ? snapshot.next_tools_cursor : snapshot.next_changes_cursor };
 }
@@ -78,19 +80,29 @@ export class RunPageIpc {
           : request.collection === 'changes' ? { changes_cursor: position.cursor! } : { validation_cursor: position.cursor! };
         const input: BackendRequest = request.collection === 'messages'
           ? { operation: 'listMessages', id: snapshot.run.session_id, query: { cursor: position.cursor!, limit: 50 } }
-          : { operation: 'getRun', id: request.runId, query: { ...query, limit: 50 } };
+          : request.collection === 'inputs'
+            ? { operation: 'listInputs', id: request.runId, query: { after_input_seq: Number(position.cursor), limit: 50 } }
+            : { operation: 'getRun', id: request.runId, query: { ...query, limit: 50 } };
         const response = await this.#transport.request(input, { signal });
         this.#codec.validateResponse(input.operation, response.status, response.body);
         let observed: RunSnapshotView;
-        if (request.collection === 'messages') {
-          const messages = response.body as RunSnapshotView['messages'];
-          if (messages.items.some((message) => message.session_id !== snapshot.run.session_id)) throw new Error('Invalid message owner');
-          // Session pages can contain other Runs. Keep only this Run, but advance the original session cursor.
-          result = { items: messages.items.filter((message) => message.run_id === request.runId), cursor: messages.next_cursor };
+        if (request.collection === 'messages' || request.collection === 'inputs') {
+          if (request.collection === 'messages') {
+            const messages = response.body as RunSnapshotView['messages'];
+            if (messages.items.some((message) => message.session_id !== snapshot.run.session_id)) throw new Error('Invalid message owner');
+            // Session pages can contain other Runs. Keep only this Run, but advance the original session cursor.
+            result = { items: messages.items.filter((message) => message.run_id === request.runId), cursor: messages.next_cursor };
+          } else {
+            const inputs = response.body as InputPageView;
+            this.validateInputRange(inputs, snapshot, Number(position.cursor));
+            result = { items: inputs.items, cursor: inputs.next_after_input_seq === null ? null : String(inputs.next_after_input_seq) };
+          }
           const check = await this.#transport.request({ operation: 'getRun', id: request.runId }, { signal });
           this.#codec.validateResponse('getRun', check.status, check.body);
           observed = check.body as RunSnapshotView;
-          this.#codec.validateResponse('getRun', 200, { ...observed, messages: { items: result.items, next_cursor: result.cursor } });
+          this.#codec.validateResponse('getRun', 200, request.collection === 'messages'
+            ? { ...observed, messages: { items: result.items, next_cursor: result.cursor } }
+            : { ...observed, inputs: response.body });
         } else {
           observed = response.body as RunSnapshotView;
           result = pageItems(observed, request.collection);
@@ -100,6 +112,7 @@ export class RunPageIpc {
           || observed.run.last_event_seq !== request.sequence) return { ok: false, code: 'RUN_PAGE_CHANGED' };
         if (result.cursor !== null && result.cursor === position.cursor) throw new Error('Repeated cursor');
       }
+      if (request.collection === 'inputs' && request.direction === 'first') this.validateInputRange(snapshot.inputs, snapshot, 0);
       if (signal.aborted || renderer !== this.#renderer || !this.validSender(event)) return { ok: false, code: 'RUN_PAGE_INTERRUPTED' };
       if (!this.matches(request)) return { ok: false, code: 'RUN_PAGE_CHANGED' };
       this.#positions.set(request.collection, { runId: request.runId, version: request.version, sequence: request.sequence, page: index, cursor: result.cursor });
@@ -109,5 +122,12 @@ export class RunPageIpc {
       return { ok: false, code: signal.aborted ? 'RUN_PAGE_INTERRUPTED'
         : error instanceof BackendHttpError && [409, 410].includes(error.status) ? 'RUN_PAGE_CHANGED' : 'RUN_PAGE_FAILED' };
     } finally { this.#pending.delete(request.collection); }
+  }
+  private validateInputRange(inputs: InputPageView, snapshot: RunSnapshotView, after: number): void {
+    if (['received_input_seq', 'applied_input_seq', 'context_revision'].some((key) =>
+      inputs[key as keyof InputPageView] !== snapshot.run[key]) || inputs.items.some((item) => item.run_id !== snapshot.run.id)
+      || (after < inputs.received_input_seq ? inputs.items[0]?.input_seq !== after + 1 : inputs.items.length !== 0)) {
+      throw new Error('Invalid input range');
+    }
   }
 }

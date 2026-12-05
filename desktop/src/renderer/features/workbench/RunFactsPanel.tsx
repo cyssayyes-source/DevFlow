@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Activity, ChevronFirst, ChevronRight, FileCheck2, GitCompareArrows, MessagesSquare, Terminal } from 'lucide-react';
-import type { MessageView, RunStoreState } from '../../../shared/runProjection';
+import { Activity, ChevronFirst, ChevronRight, FileCheck2, GitCompareArrows, ListOrdered, MessagesSquare, Terminal } from 'lucide-react';
+import type { InputEntryView, MessageView, RunStoreState } from '../../../shared/runProjection';
 import type { RunCollection, RunPageBridge } from '../../../shared/runPages';
 import { emptyPageState, RunPageModel } from './runPageModel';
 import './RunFactsPanel.css';
@@ -14,9 +14,11 @@ const labels: Readonly<Record<string, string>> = {
   denied: '已拒绝', unknown: '未知', applying: '应用中', applied: '已应用', partial: '部分完成',
   measured: '已测量', estimated: '估算', process: '过程记录', run_result: '正式结果', superseded: '已被替代',
   draft: '草稿', final: '已定稿', controlled_local: '受控本机', isolated: '隔离执行',
+  received: '已接收', not_applied: '未应用', guidance: '运行中引导', answer: '问题回答', submitted: '已提交', skipped: '已跳过',
 };
 const tabs = [
   { id: 'overview', label: '概览', icon: Activity }, { id: 'messages', label: '消息', icon: MessagesSquare },
+  { id: 'inputs', label: '输入历史', icon: ListOrdered },
   { id: 'tools', label: '工具调用', icon: Terminal }, { id: 'changes', label: '变更记录', icon: GitCompareArrows },
   { id: 'validation', label: '验证记录', icon: FileCheck2 },
 ] as const;
@@ -43,6 +45,24 @@ function Message({ message }: { message: MessageView }) {
   </article>;
 }
 
+function InputEntry({ entry }: { entry: InputEntryView }) {
+  const { t } = useTranslation();
+  return <article className="run-fact-message" aria-label={t(labels[entry.kind])}>
+    <header><strong>#{entry.input_seq} {t(labels[entry.kind])}</strong><span>{t(labels[entry.status])}</span></header>
+    {entry.kind === 'guidance' ? <pre tabIndex={0}>{entry.text}</pre>
+      : <><p>{t(labels[entry.disposition])}</p>{entry.disposition === 'submitted' && <pre tabIndex={0}>{JSON.stringify(entry.values, null, 2)}</pre>}</>}
+    {entry.status === 'not_applied' && <p>{entry.not_applied_reason}</p>}
+    <details><summary>{t('输入来源')}</summary><dl className="run-fact-details">
+      <dt>{t('输入记录')}</dt><dd><code>{entry.id}</code></dd>
+      <dt>{t('消息')}</dt><dd><code>{entry.message_id}</code></dd>
+      <dt>{t('接收时间')}</dt><dd><time dateTime={entry.received_at}>{entry.received_at}</time></dd>
+      <dt>{t('输入摘要')}</dt><dd><code>{entry.payload_hash}</code></dd>
+      {entry.kind === 'answer' && <><dt>{t('问题')}</dt><dd><code>{entry.question_id}</code></dd>
+        <dt>{t('问题版本')}</dt><dd>{entry.question_revision}</dd></>}
+    </dl></details>
+  </article>;
+}
+
 /** Read-only display of main-validated facts. A summary never proves execution or validation. */
 export function RunFactsPanel({ state, pageBridge }: { state: RunStoreState | null; pageBridge?: RunPageBridge }) {
   const { t, i18n } = useTranslation();
@@ -60,6 +80,7 @@ export function RunFactsPanel({ state, pageBridge }: { state: RunStoreState | nu
   const { run, budget } = snapshot;
   const page = pageState.value;
   const messages = page?.collection === 'messages' ? page.items : snapshot.messages.items;
+  const inputs = page?.collection === 'inputs' ? page.items : snapshot.inputs.items;
   const tools = page?.collection === 'tools' ? page.items : snapshot.tools;
   const changes = page?.collection === 'changes' ? page.items : snapshot.changes;
   const validation = page?.collection === 'validation' ? page.items : snapshot.validation_records;
@@ -67,7 +88,7 @@ export function RunFactsPanel({ state, pageBridge }: { state: RunStoreState | nu
   const label = (value: string) => t(labels[value] ?? value);
   const result = snapshot.messages.items.find((message) => message.id === run.result_message_id && message.usage_class === 'run_result');
   const cursors = { messages: snapshot.messages.next_cursor, tools: snapshot.next_tools_cursor,
-    changes: snapshot.next_changes_cursor, validation: snapshot.next_validation_cursor };
+    changes: snapshot.next_changes_cursor, validation: snapshot.next_validation_cursor, inputs: snapshot.inputs.next_after_input_seq };
   const hasMore = (collection: RunCollection) => page?.collection === collection ? page.hasMore : cursors[collection] !== null;
   const more = (collection: RunCollection) => hasMore(collection) ? <p className="run-fact-muted">{t('当前快照之外还有记录')}</p> : null;
   const keyboard = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
@@ -108,6 +129,9 @@ export function RunFactsPanel({ state, pageBridge }: { state: RunStoreState | nu
       </>}
       {tab === 'messages' && <>{messages.map((message) => <Message key={message.id} message={message} />)}
         {!messages.length && <p>{t('当前页无消息记录')}</p>}{more('messages')}</>}
+      {tab === 'inputs' && <><p className="run-fact-muted">{t('已应用 / 已接收输入')}: {format(run.applied_input_seq)} / {format(run.received_input_seq)}</p>
+        {inputs.map((entry) => <InputEntry key={entry.id} entry={entry} />)}
+        {!inputs.length && <p>{t('当前页无输入记录')}</p>}{more('inputs')}</>}
       {tab === 'tools' && <>{tools.map((tool) => <article className="run-fact-item" key={tool.call_id}>
         <header><strong>{tool.tool_name} v{tool.tool_version}</strong><span>{label(tool.status)}</span></header>
         {tool.summary && <p>{tool.summary}</p>}<dl className="run-fact-details"><dt>{t('调用')}</dt><dd><code>{tool.call_id}</code></dd>

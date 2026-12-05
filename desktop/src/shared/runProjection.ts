@@ -29,6 +29,7 @@ export interface RunSnapshotView {
   };
   readonly question: QuestionView | null;
   readonly approval: ApprovalView | null;
+  readonly inputs: InputPageView;
   readonly messages: {
     readonly [key: string]: unknown;
     readonly items: readonly MessageView[];
@@ -41,6 +42,19 @@ export interface RunSnapshotView {
   readonly next_tools_cursor: string | null;
   readonly next_changes_cursor: string | null;
   readonly next_validation_cursor: string | null;
+}
+
+export type InputEntryView = { readonly id: string; readonly run_id: string; readonly input_seq: number;
+  readonly message_id: string; readonly received_at: string; readonly payload_hash: string }
+  & ({ readonly status: 'received' | 'applied'; readonly not_applied_reason?: never }
+    | { readonly status: 'not_applied'; readonly not_applied_reason: string })
+  & ({ readonly kind: 'guidance'; readonly text: string }
+    | { readonly kind: 'answer'; readonly question_id: string; readonly question_revision: number }
+      & ({ readonly disposition: 'skipped'; readonly values?: never }
+        | { readonly disposition: 'submitted'; readonly values: Readonly<Record<string, unknown>> }));
+export interface InputPageView {
+  readonly items: readonly InputEntryView[]; readonly next_after_input_seq: number | null;
+  readonly received_input_seq: number; readonly applied_input_seq: number; readonly context_revision: number;
 }
 
 export interface MessageView {

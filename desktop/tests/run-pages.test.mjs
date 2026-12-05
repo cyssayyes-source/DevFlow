@@ -139,6 +139,57 @@ test('renderer retains one page and resets main position after remount', async (
   assert.equal(model.snapshot().value.page, 1);
 });
 
+function inputFacts(context) {
+  const snapshot = context.state.snapshot;
+  Object.assign(snapshot.run, { received_input_seq: 3, applied_input_seq: 1 });
+  snapshot.question.based_input_seq = 1;
+  const entry = (seq) => ({ id: `input_${seq}`, run_id: snapshot.run.id, input_seq: seq, kind: 'guidance',
+    message_id: `input_message_${seq}`, received_at: '2026-12-05T00:00:00Z', payload_hash: 'a'.repeat(64),
+    text: `Persisted input ${seq}`, status: seq === 1 ? 'applied' : 'received' });
+  const page = (seq) => ({ items: [entry(seq)], received_input_seq: 3, applied_input_seq: 1,
+    context_revision: snapshot.run.context_revision, next_after_input_seq: seq < 3 ? seq : null });
+  snapshot.inputs = page(1);
+  return { page, entry };
+}
+
+test('input pages start from the snapshot and derive exact sequence advancement in main', async (t) => {
+  const { context, request, invoke } = setup(t);
+  const { page } = inputFacts(context);
+  context.respond = async (input) => ({ status: 200, body: input.operation === 'listInputs'
+    ? page(input.query.after_input_seq + 1) : context.state.snapshot });
+  const inputRequest = { ...request, collection: 'inputs' };
+  const first = await invoke({ ...inputRequest, direction: 'first' });
+  assert.equal(first.value.items[0].input_seq, 1);
+  assert.equal(context.calls.length, 0);
+  const second = await invoke(inputRequest);
+  assert.equal(second.value.items[0].input_seq, 2);
+  assert.deepEqual(context.calls[0].request, { operation: 'listInputs', id: request.runId,
+    query: { after_input_seq: 1, limit: 50 } });
+  assert.deepEqual(context.calls.map((call) => call.request.operation), ['listInputs', 'getRun']);
+  assert.equal((await invoke(inputRequest)).code, 'RUN_PAGE_CHANGED');
+  const last = await invoke({ ...inputRequest, page: 1 });
+  assert.equal(last.value.items[0].input_seq, 3);
+  assert.equal(last.value.hasMore, false);
+  assert.equal((await invoke({ ...inputRequest, page: 2 })).code, 'RUN_PAGE_END');
+});
+
+test('input pages reject skipped, foreign, empty or changed ledger facts without advancing position', async (t) => {
+  const { context, request, invoke } = setup(t);
+  const { page } = inputFacts(context);
+  const inputRequest = { ...request, collection: 'inputs' };
+  for (const change of [(value) => { value.items[0].input_seq = 3; value.next_after_input_seq = null; },
+    (value) => { value.items[0].run_id = 'foreign'; }, (value) => { value.items = []; value.next_after_input_seq = null; },
+    (value) => { value.received_input_seq = 4; }, (value) => { value.applied_input_seq = 0; }]) {
+    context.respond = async () => { const body = page(2); change(body); return { status: 200, body }; };
+    assert.equal((await invoke(inputRequest)).code, 'RUN_PAGE_FAILED');
+  }
+  context.respond = async (input) => ({ status: 200, body: input.operation === 'listInputs' ? page(2)
+    : { ...context.state.snapshot, run: { ...context.state.snapshot.run, version: request.version + 1 } } });
+  assert.equal((await invoke(inputRequest)).code, 'RUN_PAGE_CHANGED');
+  context.respond = async (input) => ({ status: 200, body: input.operation === 'listInputs' ? page(2) : context.state.snapshot });
+  assert.equal((await invoke(inputRequest)).value.items[0].input_seq, 2);
+});
+
 test('renderer discards retired reads and rejects wrong bindings without exposing exception text', async () => {
   const binding = { runId: 'run_one', version: 2, sequence: 3, collection: 'tools' };
   let resolve;

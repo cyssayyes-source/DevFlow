@@ -81,6 +81,27 @@ try {
   assert.ok(nextPage.result.value.items.some((message) => message.content === batch.last_text));
   assert.equal(nextPage.repeated.code, 'RUN_PAGE_CHANGED');
   assert.equal(nextPage.injected.code, 'RUN_PAGE_INVALID');
+  const inputs = seed('inputs', selection.runId, '55');
+  await page.waitForFunction((sequence) => window.observations.at(-1)?.state?.snapshot?.run.last_event_seq === sequence, inputs.sequence);
+  const inputFirst = await page.evaluate(() => window.observations.at(-1).state.snapshot.inputs);
+  assert.equal(inputFirst.received_input_seq, 55);
+  assert.equal(inputFirst.applied_input_seq, 0);
+  assert.equal(inputFirst.items.length, 50);
+  assert.equal(inputFirst.items[0].input_seq, 1);
+  assert.equal(inputFirst.next_after_input_seq, 50);
+  assert.ok(inputFirst.items.every((entry) => entry.status === 'received'));
+  const inputNext = await page.evaluate(async () => {
+    const run = window.observations.at(-1).state.snapshot.run;
+    const request = { runId: run.id, version: run.version, sequence: run.last_event_seq, collection: 'inputs', direction: 'next', page: 0 };
+    return { result: await window.devflowDesktop.readRunPage(request), repeated: await window.devflowDesktop.readRunPage(request),
+      injected: await window.devflowDesktop.readRunPage({ ...request, after_input_seq: 0 }) };
+  });
+  assert.equal(inputNext.result.ok, true, JSON.stringify(inputNext));
+  assert.deepEqual(inputNext.result.value.items.map((entry) => entry.input_seq), [51, 52, 53, 54, 55]);
+  assert.equal(inputNext.result.value.items.at(-1).text, inputs.last_text);
+  assert.equal(inputNext.result.value.hasMore, false);
+  assert.equal(inputNext.repeated.code, 'RUN_PAGE_CHANGED');
+  assert.equal(inputNext.injected.code, 'RUN_PAGE_INVALID');
   await page.reload();
   await page.waitForFunction(() => Boolean(window.devflowDesktop?.observeRun));
   await observe(page, selection);
@@ -94,16 +115,34 @@ try {
   const terminal = await page.evaluate(() => window.observations.at(-1).state.snapshot);
   assert.ok(terminal.run.result_message_id);
   assert.ok(!terminal.messages.items.some((message) => message.id === terminal.run.result_message_id));
-  const resultPage = await page.evaluate((run) => window.devflowDesktop.readRunPage({ runId: run.id, version: run.version,
-    sequence: run.last_event_seq, collection: 'messages', direction: 'next', page: 0 }), terminal.run);
+  const resultPage = await page.evaluate(async (run) => {
+    for (let index = 0; index < 4; index += 1) {
+      const result = await window.devflowDesktop.readRunPage({ runId: run.id, version: run.version,
+        sequence: run.last_event_seq, collection: 'messages', direction: 'next', page: index });
+      if (!result.ok || !result.value.hasMore || result.value.items.some((message) => message.id === run.result_message_id)) return result;
+    }
+    throw new Error('Fixture result was not found within four pages');
+  }, terminal.run);
   assert.equal(resultPage.ok, true, JSON.stringify(resultPage));
   assert.ok(resultPage.value.items.some((message) => message.id === terminal.run.result_message_id && message.usage_class === 'run_result'));
+  assert.equal(terminal.inputs.received_input_seq, 55);
+  assert.equal(terminal.inputs.applied_input_seq, 0);
+  assert.deepEqual(terminal.inputs.items.map((entry) => [entry.id, entry.text, entry.payload_hash]),
+    inputFirst.items.map((entry) => [entry.id, entry.text, entry.payload_hash]));
+  const terminalInputPage = await page.evaluate((run) => window.devflowDesktop.readRunPage({ runId: run.id, version: run.version,
+    sequence: run.last_event_seq, collection: 'inputs', direction: 'next', page: 0 }), terminal.run);
+  assert.equal(terminalInputPage.ok, true, JSON.stringify(terminalInputPage));
+  const settled = [...terminal.inputs.items, ...terminalInputPage.value.items];
+  assert.equal(settled.length, 55);
+  assert.ok(settled.every((entry) => entry.status === 'not_applied' && entry.not_applied_reason === 'RUN_CANCELLED_BEFORE_START'));
+  assert.equal(terminalInputPage.value.items.at(-1).text, inputs.last_text);
+  assert.equal(terminalInputPage.value.hasMore, false);
   await page.evaluate(() => window.stopObservation());
   await observe(page, { ...selection, runId: 'run_missing' });
   await page.waitForFunction(() => window.observations.some((event) => event.kind === 'state' && event.state.connection === 'blocked'));
   assert.equal(await page.evaluate(() => window.observations.at(-1).state.error), 'BACKEND_HTTP_404');
   await close();
-  console.log('Installed Electron Run observation passed: real creation fixture, snapshot/SSE durable refresh, Unicode messages, bound message pagination, reload, lifecycle cancellation, restart terminal result beyond first page, missing Run and closed command capability.');
+  console.log('Installed Electron Run observation passed: persisted fixtures, snapshot/SSE durable refresh, Unicode messages, bound message/input pagination, replay/cursor injection rejection, reload, lifecycle cancellation, 55 inputs retained as not-applied after restart, terminal result beyond first page, missing Run and closed command capability.');
 } finally {
   if (application) await close();
   assert.equal(path.dirname(profile), path.resolve(tmpdir()));

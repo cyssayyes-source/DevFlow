@@ -166,3 +166,17 @@ discovery/creation/control when A advertises those actual capabilities.
   contracts/approval_display_v1.py and its independent schema. A says review is
   still ongoing; preserve reference approval gate until committed producer and
   C semantic/full-content integrity checks are validated together.
+
+- Round 26 committed as `12e6021`; A's producer `19c3482` and release 2.2.0
+  `313f97a` are now consumed. Main verifies every K6 page, complete display tree,
+  original arguments hash and policy, retaining only a current approval proof.
+  New reference approvals require that proof in both UI and main. Production
+  run.control remains unbound. See desktop/docs/session-c-approval-review.md.
+- Round 27 adds the input-history tab and bound listInputs paging. Build, 57
+  focused tests, actual Edge and installed Electron pass. The installed test
+  reads 55 persisted fixtures, rejects replay/cursor injection and verifies their
+  not-applied facts after managed close/restart. No public input mutation or
+  graph consumption is claimed. See desktop/docs/session-c-input-history.md.
+- No dev server or test child remains running. Continue C duties using actual
+  published capabilities. Product discovery/creation/control, detailed Diff,
+  active execution drainage, installer/upgrade and gated C8/C9 remain open.

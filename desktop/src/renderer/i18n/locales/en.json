@@ -373,5 +373,16 @@
   "参数项 {{start}}–{{end}} / {{total}}": "Argument items {{start}}–{{end}} / {{total}}",
   "此审批已不可审阅": "This approval is no longer available for review",
   "完整参数校验失败，暂不可批准": "Complete arguments could not be verified. Approval is unavailable",
-  "正在校验完整审批参数": "Verifying complete approval arguments"
+  "正在校验完整审批参数": "Verifying complete approval arguments",
+  "未应用": "Not applied",
+  "运行中引导": "Guidance",
+  "已提交": "Submitted",
+  "输入来源": "Input source",
+  "接收时间": "Received at",
+  "输入摘要": "Input digest",
+  "问题版本": "Question revision",
+  "当前页无输入记录": "No input records on this page",
+  "输入历史": "Input history",
+  "已接收": "Received",
+  "问题": "Question"
 }

@@ -467,3 +467,20 @@ foreign-window rejection and reload. See desktop/docs/session-c-approval-review.
 Main still leaves control unbound because run.control is unpublished. Workbench
 discovery/creation, production approval policy assembly, Diff, active shutdown
 and installer/upgrade gates remain open; earlier packages are unchanged.
+
+## Round 27: input history and exact ledger paging
+
+The read-only facts view now includes guidance and submitted/skipped answers,
+received/applied/not_applied outcomes, original source metadata and backend
+not-applied reasons. Main owns input sequence advancement and checks exact next
+sequence, original Run/counters and an authoritative snapshot revision before
+publishing each page. Renderer-provided cursors and duplicate advancement are
+rejected; initial task text stays in message history.
+
+Build and 57 focused tests pass. Actual Edge verifies escaped content, false/zero/
+empty values, source details and inspected desktop/mobile layouts. Real installed
+Electron reads 55 persisted inputs over two pages, reloads, and verifies all input
+identities/text/hashes plus backend not-applied reasons after managed close and
+same-profile restart. Test fixture writes do not prove public input reception or
+graph application. See desktop/docs/session-c-input-history.md. The installed
+runtime/distribution are unchanged and run.control remains unpublished.

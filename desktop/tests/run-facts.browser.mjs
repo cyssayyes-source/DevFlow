@@ -34,9 +34,20 @@ outsidePage.snapshot.messages.next_cursor = 'message_demo';
 const reference = structuredClone(active);
 Object.assign(reference.snapshot.messages.items[0], { content_ref: 'projection_message', content_hash: 'c'.repeat(64) });
 delete reference.snapshot.messages.items[0].content;
-const fixtures = { active, terminal, outsidePage, reference };
+const inputHistory = structuredClone(active);
+Object.assign(inputHistory.snapshot.run, { received_input_seq: 3, applied_input_seq: 1 });
+inputHistory.snapshot.question.based_input_seq = 1;
+const inputBase = { run_id: active.selection.runId, received_at: '2026-12-05T00:00:00Z', payload_hash: 'a'.repeat(64) };
+inputHistory.snapshot.inputs = { received_input_seq: 3, applied_input_seq: 1, context_revision: 0, next_after_input_seq: 2,
+  items: [{ ...inputBase, id: 'input_one', input_seq: 1, kind: 'guidance', message_id: 'message_input_one', status: 'applied', text: content },
+    { ...inputBase, id: 'input_two', input_seq: 2, kind: 'answer', message_id: 'message_input_two', status: 'not_applied',
+      question_id: 'question_prior', question_revision: 1, disposition: 'skipped', not_applied_reason: 'Cancelled before graph consumption.' }] };
+const fixtures = { active, terminal, outsidePage, reference, inputHistory };
 for (const state of Object.values(fixtures)) codec.validateResponse('getRun', 200, state.snapshot);
 fixtures.lastTools = [{ ...active.snapshot.tools[0], call_id: 'last_call', tool_name: 'last_tool' }];
+fixtures.lastInputs = [{ ...inputBase, id: 'input_three', input_seq: 3, kind: 'answer', message_id: 'message_input_three', status: 'received',
+  question_id: 'question_current', question_revision: 2, disposition: 'submitted', values: { confirmed: false, retries: 0, notes: '', suites: [] } }];
+codec.validateResponse('getRun', 200, { ...inputHistory.snapshot, inputs: { ...inputHistory.snapshot.inputs, items: fixtures.lastInputs, next_after_input_seq: null } });
 codec.validateResponse('getRun', 200, { ...active.snapshot, tools: fixtures.lastTools, next_tools_cursor: null });
 const server = await createServer({ root: desktop, server: { host: '127.0.0.1', port: 0, strictPort: false },
   plugins: [{ name: 'run-facts-fixtures', configureServer(instance) {
@@ -84,6 +95,25 @@ try {
     assert.deepEqual(await page.evaluate(() => window.runFactsPreview.requests.map((request) => [request.direction, request.page])), [['first', 0], ['next', 0]]);
     await page.getByRole('button', { name: 'Back to first page' }).click();
     await page.getByText('process v1', { exact: true }).waitFor();
+    await page.evaluate(() => window.runFactsPreview.setState(window.runFactsPreview.fixtures.inputHistory));
+    await page.getByRole('tab', { name: 'Input history' }).click();
+    await page.getByText('Applied / received inputs: 1 / 3', { exact: true }).waitFor();
+    await page.getByText('Cancelled before graph consumption.', { exact: true }).waitFor();
+    await page.getByText('Skipped', { exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => window.injected), undefined);
+    await page.screenshot({ path: path.join(output, 'run-inputs-desktop.png'), fullPage: true });
+    await page.getByRole('button', { name: 'Next page' }).click();
+    await page.getByText('#3 Answer question', { exact: true }).waitFor();
+    assert.match(await page.locator('.run-fact-message pre').innerText(), /"confirmed": false/);
+    assert.match(await page.locator('.run-fact-message pre').innerText(), /"retries": 0/);
+    await page.getByText('Input source', { exact: true }).click();
+    await page.getByText('question_current', { exact: true }).waitFor();
+    await page.setViewportSize({ width: 375, height: 812 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    await page.screenshot({ path: path.join(output, 'run-inputs-mobile.png'), fullPage: true });
+    assert.equal(await page.getByRole('button', { name: 'Next page' }).isDisabled(), true);
+    await page.evaluate(() => window.runFactsPreview.setState(window.runFactsPreview.fixtures.active));
+    await page.setViewportSize({ width: 1365, height: 1000 });
     await page.getByRole('tab', { name: 'Changes' }).click();
     await page.getByText('Partial', { exact: true }).waitFor();
     await page.getByText('Files: 2', { exact: true }).waitFor();

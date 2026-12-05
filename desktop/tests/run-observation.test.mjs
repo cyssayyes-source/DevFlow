@@ -176,7 +176,7 @@ function preload() {
 test('sandbox preload exposes concrete methods, strips Electron event objects and acknowledges state', async () => {
   const { bridge, ipc } = preload();
   assert.deepEqual(Object.keys(bridge).sort(), ['answerQuestion', 'cancelProviderConnection', 'cancelRun', 'continueRun',
-    'decideApproval', 'getBackendStatus', 'observeRun', 'pauseRun', 'prepareProviderConnection', 'readProjection', 'readRunPage', 'recoverRun', 'retryRun',
+    'decideApproval', 'getBackendStatus', 'observeRun', 'pauseRun', 'prepareProviderConnection', 'readApprovalReview', 'readProjection', 'readRunPage', 'recoverRun', 'retryRun',
     'selectWorkspaceDirectory', 'submitGuidance', 'testProviderConnection']);
   const updates = [];
   const stop = bridge.observeRun(selection, (update) => updates.push(update));
@@ -225,6 +225,14 @@ test('page preload exposes one fixed method and sanitizes rejected IPC', async (
   const request = { runId: 'run_one', version: 1, sequence: 0, collection: 'tools', direction: 'next', page: 0 };
   assert.deepEqual(structuredClone(await bridge.readRunPage(request)), { ok: false, code: 'RUN_PAGE_UNAVAILABLE' });
   assert.deepEqual(structuredClone(ipc.requests), [['backend:read-run-page', request]]);
+});
+
+test('approval preload exposes its fixed identity method and sanitizes rejected IPC', async () => {
+  const { bridge, ipc } = preload();
+  ipc.reply = Promise.reject(new Error('private approval content'));
+  const request = { runId: 'run_one', approvalId: 'approval_one', revision: 1, version: 1, bindingHash: 'a'.repeat(64) };
+  assert.deepEqual(structuredClone(await bridge.readApprovalReview(request)), { ok: false, code: 'APPROVAL_REVIEW_UNAVAILABLE' });
+  assert.deepEqual(structuredClone(ipc.requests), [['backend:read-approval-review', request]]);
 });
 
 test('dispose before registration resolves cannot resurrect listeners and drops late state', async () => {

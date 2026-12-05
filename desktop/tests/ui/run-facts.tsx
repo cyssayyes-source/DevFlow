@@ -13,6 +13,9 @@ const fixtures = await fetch('/__run-facts').then((response) => response.json())
 const requests: RunPageRequest[] = [];
 const pageBridge: RunPageBridge = { readRunPage: async (request) => {
   requests.push(request);
+  if (request.collection === 'inputs') return { ok: true, value: { runId: request.runId, version: request.version,
+    sequence: request.sequence, collection: 'inputs', page: request.direction === 'first' ? 0 : request.page + 1,
+    hasMore: request.direction === 'first', items: request.direction === 'first' ? fixtures.inputHistory.snapshot.inputs.items : fixtures.lastInputs } };
   if (request.collection !== 'tools') return { ok: false, code: 'RUN_PAGE_UNAVAILABLE' };
   return { ok: true, value: { runId: request.runId, version: request.version, sequence: request.sequence, collection: 'tools',
     page: request.direction === 'first' ? 0 : request.page + 1, hasMore: request.direction === 'first',
