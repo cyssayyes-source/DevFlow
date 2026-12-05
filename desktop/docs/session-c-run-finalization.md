@@ -140,3 +140,55 @@ without skips. git diff --check passes. No renderer, transport, DTO or productio
 implementation changed, so the previous browser evidence remains applicable;
 the browser was not rerun for this test-only fault-injection change. Actual
 failed-result consumption still awaits A's stable failure-service handoff.
+
+## Round 38: actual capacity-failure result consumption
+
+A's stable 682018e RunFailureService and RunFailureTests fixture now supply the
+third scenario in the same C consumer suite. The actual configured root reaches
+the mandatory-capacity refusal before credential, transport, model or tool I/O.
+The failure intent is obtained from the original coordinator's captured cause;
+the consumer does not pass an error code to authorize termination.
+
+The actual ObservationApi snapshot transitions from running to recovering with
+no formal result. A test-only fault after record_terminal_retirement has written
+the original transaction verifies that the failed Run status, Message and 0026
+retirement proof are staged together. Raising StorageError rolls all of them
+back: the snapshot remains recovering, the Message/proof are absent, the claim
+remains held and the guidance entry remains received.
+
+Successful settlement commits failed with stop_reason=CONTEXT_LIMIT_EXCEEDED,
+no cancel timestamp and validation=not_run. The original unknown graph segment
+is unchanged; exactly one terminal retirement row binds its evidence and formal
+Message. The pending guidance becomes not_applied/RUN_FAILED. Replaying the
+original intent and settling through a rebuilt service with the same owners
+adds no messages/events/artifacts/receipts/retirement rows or checkpoint writes.
+Fresh queries return the identical authoritative snapshot.
+
+The shared codec/HTTP/SSE/store consumer verifies recovering is not terminal,
+then loads the complete failed snapshot and closes its stream. K6 serves only
+the registered plain-text projection with the original Run/artifact/hash/length;
+raw retirement evidence, foreign-Run and wrong-hash reads are rejected. The
+renderer opens that same body from the result and Messages views and preserves
+it after remount and fresh queries. Unapplied input and not_run remain explicit.
+
+Verification from desktop, reusing the unchanged compiled C production modules:
+
+```powershell
+node --test tests/run-finalization.test.mjs
+$env:DEVFLOW_PLAYWRIGHT_MODULE='D:/CodexDownloads/npm-cache/_npx/31e32ef8478fbf80/node_modules/playwright'
+$env:DEVFLOW_BROWSER_CHANNEL='msedge'
+node tests/run-finalization.browser.mjs --failed
+```
+
+All nine Node cases across success/cancellation/capacity-failure pass in 62.632s
+without skips. Actual Edge failure checks pass at 1365x1050 and 375x812, including
+English/Chinese and dark theme. The three inspected screenshots are
+output/playwright/run-failure-{desktop,mobile,dark-mobile}.png; no overlap,
+document overflow or browser errors occurred. Node syntax and diff checks pass.
+The browser, temporary server and producer processes exited normally.
+
+This is actual internal-service and read-only consumer evidence for one local
+capacity-refusal fixture, with zero Provider I/O. It does not open public Run
+controls, establish installed lifecycle handling or satisfy the fixed G3/E10
+matrix. Production code, schemas, renderer behavior and distribution are
+unchanged; A/B's in-progress pause/context changes remain outside C's commit.

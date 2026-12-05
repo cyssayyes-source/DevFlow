@@ -282,3 +282,20 @@ discovery/creation/control when A advertises those actual capabilities.
   0026 terminal-only graph retirement remain under review; await stable handoff
   before actual failed-result consumption. C's existing failed-state display/
   codec requires no speculative change. All test sessions/relays have exited.
+- Round 37 committed as `f1ede97` and handed to A.
+- Round 38 consumes A's stable 682018e RunFailureService through its approved
+  RunFailureTests fixture. desktop/tests/run-failure-producer.py exports actual
+  running/recovering/rollback/failed facts and registered K6/SSE output. A fault
+  after actual 0026 retirement insertion rolls back proof/Message/status/input
+  disposition together. Unknown graph segments remain unchanged; intent/result
+  replay and fresh queries are unique with no extra checkpoint writes. No
+  credential/model/tool I/O occurs; stop_reason=CONTEXT_LIMIT_EXCEEDED, cancel
+  timestamp remains null and validation=not_run.
+- The common Node suite now has nine success/cancellation/failure cases, all
+  passing in 62.632s. Actual Edge --failed desktop/mobile/dark/i18n passes; its
+  three screenshots were inspected. No production/UI/schema/distribution change
+  or new build was needed. Node syntax/diff checks pass, all producer/relay/browser
+  processes exited. Evidence: desktop/docs/session-c-run-finalization.md.
+  Preserve A/B's in-progress pause/context files and tests. Public discovery/
+  creation/control, active desktop shutdown, recovery, validation, upgrade,
+  fixed-build G3 and gated extensions remain unfinished integration work.

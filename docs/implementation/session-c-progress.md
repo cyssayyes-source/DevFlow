@@ -654,3 +654,20 @@ All six Node consumer cases pass in 63.262s without skips; diff checks pass.
 No production or browser code changed. Round 36 is 7888492. Actual failed-result
 consumption awaits A's stable RunFailureService; public controls, validation,
 active desktop shutdown and the remaining integration gates are unchanged.
+
+## Round 38: actual capacity-failure projection
+
+The common formal-result consumer now includes A's stable 682018e internal
+failure service. The actual capacity-bound root refuses before credential/model/
+tool I/O. Recovering and terminal rollback remain nonterminal; only the committed
+failed snapshot carries the formal result. A fault after the actual 0026 proof
+write verifies atomic rollback with Message/status/input disposition, while the
+original unknown graph segment remains unchanged. Replays preserve all original
+facts and checkpoint writes; validation remains not_run with no cancel timestamp.
+
+Nine shared success/cancellation/failure Node cases pass in 62.632s without
+skips. Actual Edge failure consumption passes result/message/input views,
+K6/refusal, remount/fresh queries and desktop/mobile/dark/i18n; three screenshots
+were inspected. See desktop/docs/session-c-run-finalization.md. Round 37 is
+f1ede97. No production capability, schema, renderer behavior or distribution
+changed, and public controls/lifecycle/G3/validation/upgrade remain separate gates.

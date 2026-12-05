@@ -11,10 +11,14 @@ const require = createRequire(import.meta.url);
 const desktop = fileURLToPath(new URL('../', import.meta.url));
 const root = path.resolve(desktop, '..');
 const cancelled = process.argv.includes('--cancelled');
-const producer = cancelled ? 'run-cancellation-producer.py' : 'run-finalization-producer.py';
-const terminal = cancelled ? 'Cancelled' : 'Succeeded';
-const body = cancelled ? 'Run cancelled. Execution has stopped; recorded work and usage are retained.' : '[redacted] complete';
-const screenshotPrefix = cancelled ? 'run-cancellation' : 'run-finalization';
+const failed = process.argv.includes('--failed');
+assert.ok(!(cancelled && failed), 'Select only one terminal scenario');
+const producer = failed ? 'run-failure-producer.py' : cancelled ? 'run-cancellation-producer.py' : 'run-finalization-producer.py';
+const terminal = failed ? 'Failed' : cancelled ? 'Cancelled' : 'Succeeded';
+const intermediate = failed ? 'Recovering' : 'Cancelling';
+const body = failed ? 'Run failed: CONTEXT_LIMIT_EXCEEDED. Mandatory context exceeds the fixed capacity. Execution has stopped; recorded work and usage are retained.'
+  : cancelled ? 'Run cancelled. Execution has stopped; recorded work and usage are retained.' : '[redacted] complete';
+const screenshotPrefix = failed ? 'run-failure' : cancelled ? 'run-cancellation' : 'run-finalization';
 const facts = JSON.parse(execFileSync(path.join(root, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python'),
   [path.join(desktop, 'tests', producer)], { cwd: root, encoding: 'utf8', timeout: 180_000,
     env: { ...process.env, PYTHONPATH: `${path.join(root, 'backend/src')}${path.delimiter}${root}`, PYTHONUTF8: '1' }, maxBuffer: 16 * 1024 * 1024 }));
@@ -47,13 +51,13 @@ try {
     await page.getByText('Active', { exact: true }).waitFor();
     await page.getByText('No formal result yet', { exact: true }).waitFor();
     await page.getByText('Validation not run', { exact: true }).waitFor();
-    if (cancelled) {
+    if (facts.accepted) {
       await page.evaluate(() => window.finalizationPreview.show('accepted'));
-      await page.getByText('Cancelling', { exact: true }).waitFor();
+      await page.getByText(intermediate, { exact: true }).waitFor();
       await page.getByText('No formal result yet', { exact: true }).waitFor();
     }
     await page.evaluate(() => window.finalizationPreview.show('rolled_back'));
-    await page.getByText(cancelled ? 'Cancelling' : 'Active', { exact: true }).waitFor();
+    await page.getByText(facts.accepted ? intermediate : 'Active', { exact: true }).waitFor();
     await page.getByText('No formal result yet', { exact: true }).waitFor();
     await page.evaluate(() => window.finalizationPreview.show('after'));
     await page.getByText(terminal, { exact: true }).waitFor();
@@ -73,11 +77,11 @@ try {
     await formal.getByText('View content', { exact: true }).click();
     await formal.getByText(body, { exact: true }).waitFor();
     assert.equal(await formal.count(), 1);
-    if (cancelled) {
+    if (facts.accepted) {
       await page.getByRole('tab', { name: 'Input history', exact: true }).click();
       await page.getByText('Unapplied requirement', { exact: true }).waitFor();
       await page.getByText('Not applied', { exact: true }).waitFor();
-      await page.getByText('RUN_CANCELLED', { exact: true }).waitFor();
+      await page.getByText(failed ? 'RUN_FAILED' : 'RUN_CANCELLED', { exact: true }).waitFor();
     }
     await page.getByRole('tab', { name: 'Overview', exact: true }).click();
     await page.getByText('View content', { exact: true }).click();
@@ -95,7 +99,7 @@ try {
     await page.getByText('View content', { exact: true }).click();
     await page.getByText(body, { exact: true }).waitFor();
     await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; return window.finalizationPreview.language('zh-CN'); });
-    await page.getByText(cancelled ? '已取消' : '已成功', { exact: true }).waitFor();
+    await page.getByText(failed ? '失败' : cancelled ? '已取消' : '已成功', { exact: true }).waitFor();
     await page.getByText('未执行验证', { exact: true }).waitFor();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     await page.screenshot({ path: path.join(output, `${screenshotPrefix}-dark-mobile.png`), fullPage: true });

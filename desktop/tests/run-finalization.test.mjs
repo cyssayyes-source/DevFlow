@@ -14,10 +14,13 @@ import { ProjectionContentModel } from '../src/renderer/features/workbench/proje
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const codec = new FrozenV2BackendContractCodec();
 const options = { retryDelayMs: 1, maxRetryDelayMs: 4, maxFailures: 3, refreshDelayMs: 1 };
-for (const [scenario, producer, terminal, body, rawKind, requestCount] of [
+for (const [scenario, producer, terminal, body, rawKind, requestCount, intermediate, inputReason] of [
   ['semantic completion', 'run-finalization-producer.py', 'succeeded', '[redacted] complete', 'raw_report', 4],
   ['owned cancellation', 'run-cancellation-producer.py', 'cancelled',
-    'Run cancelled. Execution has stopped; recorded work and usage are retained.', 'raw_evidence', 0],
+    'Run cancelled. Execution has stopped; recorded work and usage are retained.', 'raw_evidence', 0, 'cancelling', 'RUN_CANCELLED'],
+  ['capacity failure', 'run-failure-producer.py', 'failed',
+    'Run failed: CONTEXT_LIMIT_EXCEEDED. Mandatory context exceeds the fixed capacity. Execution has stopped; recorded work and usage are retained.',
+    'raw_evidence', 0, 'recovering', 'RUN_FAILED'],
 ]) describe(scenario, () => {
   let facts;
   before(() => {
@@ -38,15 +41,22 @@ for (const [scenario, producer, terminal, body, rawKind, requestCount] of [
     for (const value of [facts.before, facts.rolled_back, facts.after, facts.reopened]) codec.validateResponse('getRun', 200, value);
     if (facts.accepted) {
       codec.validateResponse('getRun', 200, facts.accepted);
-      assert.equal(facts.accepted.run.status, 'cancelling');
+      assert.equal(facts.accepted.run.status, intermediate);
       assert.equal(Object.hasOwn(facts.accepted.run, 'result_message_id'), false);
       assert.equal(facts.accepted.inputs.items[0].status, 'received');
       assert.equal(facts.after.inputs.items[0].status, 'not_applied');
-      assert.equal(facts.after.inputs.items[0].not_applied_reason, 'RUN_CANCELLED');
+      assert.equal(facts.after.inputs.items[0].not_applied_reason, inputReason);
       assert.equal(facts.after.inputs.items[0].text, 'Unapplied requirement');
       assert.equal(facts.after.run.applied_input_seq, 0);
       assert.equal(facts.after.run.received_input_seq, 1);
     } else assert.equal(facts.evidence.graph_position, 'completion_candidate');
+    if (terminal === 'failed') {
+      assert.equal(facts.evidence.unknown_segments_preserved, 1);
+      assert.equal(facts.evidence.terminal_retirements, 1);
+      assert.equal(facts.evidence.stop_reason, 'CONTEXT_LIMIT_EXCEEDED');
+      assert.equal(facts.evidence.cancel_requested_at, null);
+      assert.equal(facts.after.run.cancel_requested_at, null);
+    }
     assert.equal(facts.before.run.status, 'running');
     assert.equal(Object.hasOwn(facts.before.run, 'result_message_id'), false);
     assert.deepEqual(facts.rolled_back, facts.accepted ?? facts.before);
@@ -97,7 +107,7 @@ for (const [scenario, producer, terminal, body, rawKind, requestCount] of [
     if (facts.accepted) {
       current = facts.accepted;
       stream.write(facts.accepted_frames.join(''));
-      await until(() => store.state.connection === 'streaming' && store.state.snapshot?.run.status === 'cancelling');
+      await until(() => store.state.connection === 'streaming' && store.state.snapshot?.run.status === intermediate);
       assert.deepEqual(store.state.snapshot, facts.accepted);
       assert.equal(Object.hasOwn(store.state.snapshot.run, 'result_message_id'), false);
       assert.equal(store.state.snapshot.inputs.items[0].status, 'received');
