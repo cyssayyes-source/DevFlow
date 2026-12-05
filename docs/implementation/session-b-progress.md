@@ -116,7 +116,7 @@ contracts/transactional ports are verified.
 | --- | --- |
 | B0/B1 | Durable driver and published graph-v1 verified; actual stopped-wait recovery proof and dual-store integration passed; graph-recovery-v1 frozen in 2.2.0; production recovery/lifecycle integration remains |
 | B2 | Both actual SDKs consume ModelGateway offline; DeepSeek frozen/generic native protocol probes passed with failures retained; model-v2 frozen in 2.2.0; production task loop remains |
-| B3 | Deterministic builder/meter, persisted dispatch and authoritative plan/evidence sources integrated; one/two-step root consumers passed; adopted model/tool continuation sources and capacity calibration remain |
+| B3 | Deterministic builder/meter, persisted dispatch and authoritative plan/evidence sources integrated; one/two-step root consumers and adopted replay source validity passed; production continuation selection and capacity calibration remain |
 | B4a | Real approval/question ledgers, nested interrupt consumption and approved patch composition passed; production Run orchestration and A6 takeover remain |
 | B4b/B5 | Bounded graph/loop limits, original provider/call mapping, adopted-model process loss and known/unknown patch result reuse verified; production AgentRuntime facade, machine acceptance and full fault matrix remain |
 | B6 | Disabled; requires summary contract, first closed loop, A's conditional publication transactions and replay evidence |
@@ -812,3 +812,29 @@ changed production modules. Independent review of the three new tests found no
 issue. A's in-progress progress normalization still needs repeated identical
 physical-read evidence: per-attempt IDs in progress hashes must not turn unchanged
 results into apparent progress. That production dependency remains open.
+
+## Round 26: Original Replay Ancestry And Confirmed Input Evolution
+
+`tests/agent/test_agent_replay_lineage.py` consumes A's stable `55f6750` replay
+source service. A real planner plan and adopted actor response establish the
+original chain. Revoking only the planner-exclusive source must reject actor
+history even though the actor's direct SourceGuard does not contain that source.
+All eight acquire/material/expected/binding checks reject across the original
+and rebuilt services, without changing original replay records or adding requests.
+
+The positive case applies actual guidance through GraphCoordinator and confirms
+both input watermarks and context revision from zero to one. Original history
+and continuation bytes remain exactly readable across service reconstruction;
+fresh execution-source checks still reject the old decision basis. This separates
+historical provenance from permission to act on the current input head.
+
+Verification: both cases passed in 67.956s without skips. Each uses two offline
+SDK calls and real source/model/plan ledgers and checkpoints. The failing
+reproduction before A's fix is recorded in session-b-source-review.md; no live
+request, full Actor continuation or terminal task acceptance is claimed.
+
+The same review document records B's independent read-only review of A's narrow
+semantic RunFinalizer, now committed as `6df41b6`. No concrete checkpoint-gate
+defect was found. A addressed the review's isolated input-race coverage gap.
+Production facade recovery and comparable tool-progress consumers remain separate
+rounds pending their stable runtime implementations.

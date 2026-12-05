@@ -233,4 +233,41 @@ A owns the fix and received the precise reproduction in
 `tests/agent/test_agent_replay_lineage.py`. Original replay lineage must be
 validated recursively without replacing it with current plan/input watermarks.
 This failing regression is kept separate from the passing root consumer round;
-the candidate replay service is not production acceptance evidence.
+the candidate replay service was not counted as production acceptance evidence.
+
+The working implementation now checks original plan/evidence ancestry through
+the historical source path. B's two consumer cases passed in 67.956s: all eight
+revocation checks reject across existing/rebuilt services, while real confirmed
+guidance advances the input watermarks and still permits exact original history
+reads. Fresh source authorization rejects that old basis. The original replay
+ledger stays unchanged on denial. Stable A dependency: `55f6750`. This verifies
+authorized historical material, not the full production Actor continuation loop.
+
+## Stopped Completion Consumer Review
+
+Read-only review of the candidate RunFinalizer found no concrete defect at the
+B checkpoint-verifier boundary. It requires the latest settled graph segment,
+exact identity/position and drain facts, then verifies the original completion
+candidate with an already stopped adapter. The committing transaction rechecks
+the same position, Run version, current source/plan/acceptance facts and unsettled
+operations before atomically publishing the formal result, terminal evidence
+and claim release. Exact receipt replay precedes new graph access. AgentLedger
+explicitly refuses nonsemantic acceptance requirements in this initial path.
+
+A initially reported three passing integration cases. The combined pause/input
+test left the pause active when adding guidance, so the review requested an
+independent input race. A added and verified that input-only case and committed
+the finalizer as `6df41b6`. Cancel and a concurrently reserved new segment remain
+part of the wider fault matrix. This review does not establish production
+activation, machine acceptance or A6 takeover.
+
+## Comparable Tool Progress
+
+B's actual three-read consumer reproduces a local-loop gap in the candidate
+ToolCycle progress checker: all independent actor requests read unchanged file
+bytes with equal arguments and equal native data, but each new source snapshot
+and group/call identity changes the progress digests. The third observation
+therefore routes to actor with no limit instead of evaluator at max_no_progress.
+Complete original identity/source/result verification must remain separate from
+the comparable content/precondition digests. A owns this fix; the failing B
+regression is `tests/agent/test_tool_progress_composition.py`.
