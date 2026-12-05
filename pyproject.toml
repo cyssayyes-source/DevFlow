@@ -50,6 +50,8 @@ files = [
     "backend/src/devflow/runtime/health.py",
     "backend/src/devflow/runtime/runs.py",
     "backend/src/devflow/runtime/scheduler.py",
+    "backend/src/devflow/runtime/owners.py",
+    "backend/src/devflow/runtime/unstarted_recovery.py",
     "backend/src/devflow/runtime/dispatch.py",
     "backend/src/devflow/runtime/desktop_runtime.py",
     "backend/src/devflow/runtime/models.py",

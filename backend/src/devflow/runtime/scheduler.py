@@ -13,6 +13,7 @@ from devflow.agent.graph_documents import decode_graph_document, encode_graph_do
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork, request_digest
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
 from devflow.runtime.health import HealthGate
+from devflow.runtime.owners import BackendOwner
 from devflow.runtime.graph_retirement import UNRETIRED_GRAPH_SEGMENTS
 from devflow.runtime.ports.admission import (
     AdmissionDenied, AdmissionRequest, PauseStatus, RunAdmission, RunStatus,
@@ -64,12 +65,16 @@ class RunScheduler:
     """
 
     def __init__(self, database: SqliteDatabase, health: HealthGate, lease: DataDirectoryLease,
-                 *, worker_id: str, capacity: int = 1, clock: Callable[[], datetime] = _utc) -> None:
+                 *, worker_id: str, capacity: int = 1, clock: Callable[[], datetime] = _utc,
+                 owner: BackendOwner | None = None) -> None:
         validate("common.schema.json", worker_id, "Id", version=2)
         if type(capacity) is not int or not 1 <= capacity <= 64:
             raise ValueError("Graph capacity must be between 1 and 64")
         self.database, self.health, self.lease = database, health, lease
         self.worker_id, self.capacity, self.clock = worker_id, capacity, clock
+        if owner is not None and (owner.database is not database or owner.lease is not lease or owner.worker_id != worker_id):
+            raise ValueError("Backend owner must match the actual scheduler stores and worker")
+        self.owner = owner
 
     def _ready(self) -> None:
         self.lease.require_held()
@@ -104,11 +109,15 @@ class RunScheduler:
             _event(tx, run_id, "run.status_changed", {"from": "queued", "to": "running"}, _stamp(now))
             identity = GraphIdentity(run_id, row["graph_thread_id"], row["execution_epoch"] + 1,
                                      row["graph_version"], row["state_schema_version"])
+            if self.owner is not None:
+                self.owner.bind_run(tx, identity, now=_stamp(now))
             self._ready()
             tx.commit()
             return identity
 
     def _admit(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> None:
+        if self.owner is not None:
+            self.owner.require_current(tx)
         row = tx.execute(
             "SELECT r.*, c.graph_version, c.state_schema_version, c.deadline_at FROM runs r "
             "JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?", (identity.run_id,),

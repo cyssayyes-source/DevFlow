@@ -316,3 +316,11 @@ ModelGateway 消费 B7807b71 的独立有界重试原件。仅对明确 codec �
 18项新消费者51.507秒、52项旧Gateway/双Provider/codec/集成67.820秒通过，无skip。四个实际SDK用例初次从已停止driver直调被正确拒绝，改为真实GraphCoordinator/RunGraph路径后通过。A独立复核及四项关键复跑21.167秒通过，normal-import nonincremental strict通过。详情见retry-consumer-status.md。无付费请求、公共能力或全局计时扩展；新schema发布仍单独处理。
 
 随后冻结2.3.0，仅新增model-retry-v1独立域；B确认schema稳定，A已完成生产消费。contracts.check以bd9db41核旧基线不可变，26份schema/OpenAPI/5份基线及138项测试全部通过。共享manifest记录当前已提交业务版本27；在制0028不计入本次发布。旧桌面/HTTP/事件版本不变。
+
+### 第三十四轮：零派发历史的原 owner 死亡后接管
+
+0028保存可信进程自捕获的不可变backend/worker身份及调度事务内的Run/epoch绑定。A消费C74ca5dd原root退出事实与B327bf0c实际图库路径和hold_absent_thread；持有同thread空历史门时重核真实数据目录/图库/业务库身份、原owner、claim、Run版本、控制及全部业务执行历史，CAS增加epoch并原子保存新绑定和回执。租约过期、空新实例或PID单独事实均不代替原身份核验；任何图/model/tool/wait/input-application历史、非零消费/预留及暂停/取消/截止仍拒绝该继续路径。
+
+真实CPython子进程完成capture/register/schedule后被kill/join，新进程取得实际两个锁并恢复，保留原Run/thread/claim/输入/预算；通过实际GraphCoordinator/LangGraph启动新epoch，旧回调拒绝。19项全矩阵53.350秒通过，根独立接管/引导竞争/回滚三项8.041秒通过；补第二进程真实接管后再崩溃，epoch1→2→3及两回执不改，联合三项10.277秒通过。严格拒绝bool/float身份2.458秒通过，SQLite/实例27项、调度6项、架构2项均通过，root63入口strict通过。初始fixture/命令错误与精确边界记录见unstarted-recovery-status.md。
+
+独立只读review无具体缺陷。旧未登记worker不能回填猜PID；复制/替换的数据文件、已有checkpoint的迁移、进程树未知效果、已暂停/取消旧Run收尾仍需后续协议。当前只是零派发内部恢复，不开放bootstrap执行/public控制，不计完整A6/G3/G4。预算计时、验证采集、受管退出和A7继续实施。
