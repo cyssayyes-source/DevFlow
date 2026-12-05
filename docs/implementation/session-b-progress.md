@@ -510,3 +510,32 @@ including constructor/measurement failures, with a no-dispatch regression.
 APIKEY.txt remains locally ignored; no credential was printed or
 committed. OpenAI live testing stays deferred. This is protocol evidence only;
 G2/G3, production generic source/dispatch integration, B6 and B7 remain incomplete.
+
+## Round 15: ToolCycle With Actual Approval And Patch Gateway
+
+`tests/agent/test_tool_gateway_composition.py` composes the bounded ToolCycle
+and nested HumanInteractionGraph with actual GraphCoordinator, HumanWaitService,
+ReadOnlyToolGateway, PatchJournal, immutable artifacts, dual SQLite stores and
+Windows file handles. The installed native patch catalog is used. The singleton
+group, source mapping and workflow wrapper are explicit fixture orchestration;
+production adopted-model-to-call mapping remains A's next integration boundary.
+
+Before each actual write the test checks the original resume intent is settled,
+the graph segment is settled with stopped driver/writers and no failed/pending
+checkpoint writes, and the exact patch authorization/journal entry exists.
+The successful path writes both files exactly once and verifies the real result.
+
+Two reopened-driver cases let the real Gateway complete while the graph remains
+at its original execute boundary without an observation. On same-epoch reentry,
+success is reused without target preparation or another execution. A lost
+observation after the first actual write produces unknown; reentry returns
+recovery_required without replay or claiming a complete group. Original tool,
+observation, authorization and file-change rows remain unchanged. A real in-flight
+unsettled call also blocks graph dispatch with TOOL_CALL_UNSETTLED and preserves
+A's recovering state and unknown segment until runtime recovery can reconcile it.
+
+Verification: all 4 new cases and 9 existing workflow regressions passed on real
+Windows without skips. Independent read review and a separate 4-case run passed;
+the parent reran the combined 13 cases successfully. These are actual service
+composition and stopped/rebuilt-driver checks, not process-kill or A6 epoch
+takeover evidence. No production code or A/C-owned file changed.
