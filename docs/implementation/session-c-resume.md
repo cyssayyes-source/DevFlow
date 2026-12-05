@@ -255,3 +255,20 @@ discovery/creation/control when A advertises those actual capabilities.
   can assess actual formal cancellation read-only facts, keeping capability
   gates closed until A explicitly publishes the transport/composition. No
   distribution was rebuilt or production state changed; all test sessions exited.
+- Round 35 committed as `d83d2c1` and handed to A/B.
+- Round 36 adds desktop/tests/run-cancellation-producer.py using A-approved stable
+  AgentRuntimeFixture and internal cancellation service 43bbe37. Actual root/
+  dual stores/artifacts yield intent/rollback/terminal/fresh-query facts; zero
+  model/credential reads. Shared Node/browser success/cancelled consumers verify
+  cancelling is not terminal, original guidance becomes not_applied, not_run
+  remains unchanged, bound K6 refuses raw/foreign/hash reads and replay is unique.
+  Build and six Node tests pass in 53.688s. Edge cancellation and inspected three
+  screenshots pass. See desktop/docs/session-c-run-finalization.md. Only desktop
+  test/evidence and C progress/resume paths belong to this round. Do not stage
+  A's in-progress terminal-only dispatch changes or unrelated status documents.
+- Round 36 final success-browser regression also passes; all six success/cancelled
+  screenshots were inspected without overflow/overlap. Node syntax and diff
+  whitespace checks pass. No command sessions, test servers or browser children
+  remain. The next production integration still depends on A's published
+  discovery/create/control/lifecycle/recovery/validation/upgrade interfaces;
+  fixture/internal-service evidence does not open those gates or complete G3.

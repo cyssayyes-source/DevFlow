@@ -19,13 +19,13 @@ const contentBridge: ProjectionContentBridge = { readProjection: async (request)
 } };
 const stateFor = (snapshot: RunSnapshotView): RunStoreState => ({ selection: { runId: snapshot.run.id,
   sessionId: snapshot.run.session_id, workspaceId: snapshot.run.workspace_id }, snapshot,
-  connection: snapshot.run.status === 'succeeded' ? 'idle' : 'streaming', stale: false, error: null });
+  connection: ['succeeded', 'failed', 'cancelled'].includes(snapshot.run.status) ? 'idle' : 'streaming', stale: false, error: null });
 await i18n.changeLanguage('en');
 function Preview() {
   const [state, setState] = useState(() => stateFor(facts.before));
   const [mounted, setMounted] = useState(true);
   Object.assign(window, { finalizationPreview: { facts, reads, setMounted,
-    show: (phase: 'before' | 'rolled_back' | 'after' | 'reopened') => setState(stateFor(facts[phase])),
+    show: (phase: 'before' | 'accepted' | 'rolled_back' | 'after' | 'reopened') => setState(stateFor(facts[phase])),
     language: (locale: string) => i18n.changeLanguage(locale) } });
   return <main className="hitl-preview"><header className="hitl-preview-brand"><img src={mark} alt="" /><h1>DevFlow</h1><code>{state.selection.runId}</code></header>
     {mounted && <RunFactsPanel state={state} contentBridge={contentBridge} />}</main>;

@@ -64,3 +64,57 @@ this new finalizer, independent task validation, or a fixed-build G3 result.
 The installed runtime and distribution were not rebuilt with A's in-progress
 0023/0024/0025 work. Discovery/creation/control, recovery evidence, detailed Diff
 and validation bodies, active-Run shutdown and installer/upgrade remain open.
+
+## Round 36: actual cancellation result consumption
+
+A approved consumption of the stable internal RunCancellationService 43bbe37
+and AgentRuntimeFixture construction. The new run-cancellation-producer.py
+opens the actual production root graph with business/checkpoint stores and
+registered artifacts, records an unapplied guidance entry, then accepts the
+original cancellation request. No Provider or credential read is performed.
+
+Intent acceptance exposes cancelling without a formal result. Injecting a
+run.finished transaction failure leaves that entire snapshot unchanged and the
+claim retained. Retrying the same settlement publishes one authoritative
+cancelled result, releases the claim and marks the original guidance not_applied
+with RUN_CANCELLED while preserving applied_input_seq=0/received_input_seq=1.
+Validation remains not_run. Original request/settlement replay adds no messages,
+events, model attempts, artifacts or receipts; fresh queries read identical facts.
+
+Both success and cancellation now use the same Node consumer assertions and
+browser harness. For cancellation, actual intent events refresh the streaming
+store to cancelling; subsequent committed terminal events refresh it to the
+complete cancelled snapshot and close the subscription. Reload does not reopen
+a terminal stream. All transport requests are GET. Actual K6 content preserves
+the formal Message Run/artifact/hash/character-count binding; raw retirement
+evidence, foreign-Run and wrong-hash reads are rejected.
+
+Verification from desktop:
+
+```powershell
+npm run build:desktop
+node --test tests/run-finalization.test.mjs
+$env:DEVFLOW_PLAYWRIGHT_MODULE='D:/CodexDownloads/npm-cache/_npx/31e32ef8478fbf80/node_modules/playwright'
+$env:DEVFLOW_BROWSER_CHANNEL='msedge'
+node tests/run-finalization.browser.mjs --cancelled
+node tests/run-finalization.browser.mjs
+```
+
+Build and all six Node cases across two suites pass in 53.688s with no skips.
+The actual Edge cancellation scenario passes intent/rollback/terminal display,
+result/message tabs, unapplied guidance, bound body reads, remount/fresh queries,
+English/Chinese and desktop/mobile/dark checks. The initial Vite/Edge startup
+was slow but completed without test failure. The three inspected screenshots
+are output/playwright/run-cancellation-{desktop,mobile,dark-mobile}.png; there
+is no document overflow or overlapping content. Browser and server exited.
+The shared browser harness's original success scenario also passed after the
+change. Its desktop/mobile/dark screenshots were inspected again, without
+overflow or overlap. Both test servers and browser children exited normally;
+node --check and git diff --check pass.
+
+This is consumption of actual internal cancellation facts through ObservationApi,
+K6, a controlled authenticated HTTP/SSE relay and React. It does not expose a
+public cancel route or establish installed active-Run shutdown, old-owner recovery,
+machine validation or G3. The cancellation fixture stops before model dispatch;
+B's inflight SDK cancellation and A's process/graph drainage are separate
+evidence. No production UI/DTO/capability or distribution is changed.

@@ -622,3 +622,22 @@ passes. See docs/implementation/session-c-execution-runtime.md. Round 34 is
 committed as 7d4fc30. A's internal cancellation service is now stable as 43bbe37,
 but bootstrap/public run.control remains unbound. No distribution was rebuilt;
 G3, actual desktop active shutdown, validation producer and A7 remain open.
+
+## Round 36: actual cancelled-result projection
+
+A's stable internal cancellation service now supplies the existing C read-only
+formal-result consumer through real ObservationApi/K6 facts. Intent acceptance
+and terminal transaction rollback remain cancelling without a formal result;
+committed cancellation supplies the unique result and unapplied-guidance fact,
+preserving validation=not_run. Replaying the original request/settlement and
+opening fresh queries preserves all authoritative identities and counts.
+
+Success/cancellation share the same codec, authenticated HTTP/SSE relay, store,
+body and browser assertions. Build and all six Node tests pass in 53.688s without
+skips. Actual Edge cancellation checks and three inspected desktop/mobile/dark
+screenshots pass. See desktop/docs/session-c-run-finalization.md for commands
+and limits. Round 35 is d83d2c1. Production run.control, installed active shutdown,
+recovery evidence, validation and upgrade remain integration gates.
+The original success browser scenario also passed and its three screenshots
+were inspected again. All browser/server processes exited; no production files
+or installed distribution were changed in this round.

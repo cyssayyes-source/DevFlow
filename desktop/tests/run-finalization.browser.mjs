@@ -10,11 +10,17 @@ import { FrozenV2BackendContractCodec } from '../dist/electron/main/backend/cont
 const require = createRequire(import.meta.url);
 const desktop = fileURLToPath(new URL('../', import.meta.url));
 const root = path.resolve(desktop, '..');
+const cancelled = process.argv.includes('--cancelled');
+const producer = cancelled ? 'run-cancellation-producer.py' : 'run-finalization-producer.py';
+const terminal = cancelled ? 'Cancelled' : 'Succeeded';
+const body = cancelled ? 'Run cancelled. Execution has stopped; recorded work and usage are retained.' : '[redacted] complete';
+const screenshotPrefix = cancelled ? 'run-cancellation' : 'run-finalization';
 const facts = JSON.parse(execFileSync(path.join(root, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python'),
-  [path.join(desktop, 'tests/run-finalization-producer.py')], { cwd: root, encoding: 'utf8', timeout: 180_000,
+  [path.join(desktop, 'tests', producer)], { cwd: root, encoding: 'utf8', timeout: 180_000,
     env: { ...process.env, PYTHONPATH: `${path.join(root, 'backend/src')}${path.delimiter}${root}`, PYTHONUTF8: '1' }, maxBuffer: 16 * 1024 * 1024 }));
 const codec = new FrozenV2BackendContractCodec();
 for (const phase of ['before', 'rolled_back', 'after', 'reopened']) codec.validateResponse('getRun', 200, facts[phase]);
+if (facts.accepted) codec.validateResponse('getRun', 200, facts.accepted);
 const server = await createServer({ root: desktop, optimizeDeps: { noDiscovery: true,
   include: ['react', 'react/jsx-dev-runtime', 'react-dom/client', 'react-i18next', 'i18next', 'lucide-react'] },
   server: { host: '127.0.0.1', port: 0, strictPort: false },
@@ -41,14 +47,19 @@ try {
     await page.getByText('Active', { exact: true }).waitFor();
     await page.getByText('No formal result yet', { exact: true }).waitFor();
     await page.getByText('Validation not run', { exact: true }).waitFor();
+    if (cancelled) {
+      await page.evaluate(() => window.finalizationPreview.show('accepted'));
+      await page.getByText('Cancelling', { exact: true }).waitFor();
+      await page.getByText('No formal result yet', { exact: true }).waitFor();
+    }
     await page.evaluate(() => window.finalizationPreview.show('rolled_back'));
-    await page.getByText('Active', { exact: true }).waitFor();
+    await page.getByText(cancelled ? 'Cancelling' : 'Active', { exact: true }).waitFor();
     await page.getByText('No formal result yet', { exact: true }).waitFor();
     await page.evaluate(() => window.finalizationPreview.show('after'));
-    await page.getByText('Succeeded', { exact: true }).waitFor();
+    await page.getByText(terminal, { exact: true }).waitFor();
     await page.getByText('Validation not run', { exact: true }).waitFor();
     await page.getByText('View content', { exact: true }).click();
-    await page.getByText('[redacted] complete', { exact: true }).waitFor();
+    await page.getByText(body, { exact: true }).waitFor();
     const reads = await page.evaluate(() => window.finalizationPreview.reads);
     assert.ok(reads.length >= 1 && reads.length <= 2);
     const result = facts.after.messages.items.find((message) => message.id === facts.after.run.result_message_id);
@@ -60,29 +71,35 @@ try {
     // Changing tabs mounts a new lazy body reader; it still opens the same
     // formal Message reference rather than rendering the original raw report.
     await formal.getByText('View content', { exact: true }).click();
-    await formal.getByText('[redacted] complete', { exact: true }).waitFor();
+    await formal.getByText(body, { exact: true }).waitFor();
     assert.equal(await formal.count(), 1);
+    if (cancelled) {
+      await page.getByRole('tab', { name: 'Input history', exact: true }).click();
+      await page.getByText('Unapplied requirement', { exact: true }).waitFor();
+      await page.getByText('Not applied', { exact: true }).waitFor();
+      await page.getByText('RUN_CANCELLED', { exact: true }).waitFor();
+    }
     await page.getByRole('tab', { name: 'Overview', exact: true }).click();
     await page.getByText('View content', { exact: true }).click();
-    await page.getByText('[redacted] complete', { exact: true }).waitFor();
+    await page.getByText(body, { exact: true }).waitFor();
     const output = path.resolve(root, 'output/playwright'); await mkdir(output, { recursive: true });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
-    await page.screenshot({ path: path.join(output, 'run-finalization-desktop.png'), fullPage: true });
+    await page.screenshot({ path: path.join(output, `${screenshotPrefix}-desktop.png`), fullPage: true });
     await page.setViewportSize({ width: 375, height: 812 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
-    await page.screenshot({ path: path.join(output, 'run-finalization-mobile.png'), fullPage: true });
+    await page.screenshot({ path: path.join(output, `${screenshotPrefix}-mobile.png`), fullPage: true });
     await page.evaluate(() => window.finalizationPreview.setMounted(false));
     await page.getByRole('heading', { name: 'Task records', exact: true }).waitFor({ state: 'hidden' });
     await page.evaluate(() => { window.finalizationPreview.show('reopened'); window.finalizationPreview.setMounted(true); });
-    await page.getByText('Succeeded', { exact: true }).waitFor();
+    await page.getByText(terminal, { exact: true }).waitFor();
     await page.getByText('View content', { exact: true }).click();
-    await page.getByText('[redacted] complete', { exact: true }).waitFor();
+    await page.getByText(body, { exact: true }).waitFor();
     await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; return window.finalizationPreview.language('zh-CN'); });
-    await page.getByText('已成功', { exact: true }).waitFor();
+    await page.getByText(cancelled ? '已取消' : '已成功', { exact: true }).waitFor();
     await page.getByText('未执行验证', { exact: true }).waitFor();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
-    await page.screenshot({ path: path.join(output, 'run-finalization-dark-mobile.png'), fullPage: true });
+    await page.screenshot({ path: path.join(output, `${screenshotPrefix}-dark-mobile.png`), fullPage: true });
     assert.deepEqual(failures, []);
-    console.log('Formal result browser passed: actual graph candidate and transaction rollback stay running; committed terminal identity, not_run validation, K6 redaction, tab/remount/reopen and desktop/mobile/dark layouts.');
+    console.log(`${terminal} result browser passed: actual nonterminal/rollback/committed facts, not_run validation, K6 redaction, tab/remount/reopen and desktop/mobile/dark layouts.`);
   }
 } finally { await browser?.close(); await server.close(); }
