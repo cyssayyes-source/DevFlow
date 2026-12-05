@@ -18,6 +18,15 @@ content, and control-plane credentials must never be published in either class.
 
 The runtime registers the returned metadata and business references in its UoW.
 `ArtifactRegistry.get_artifact(id)` must query only committed, trusted metadata.
+`devflow.infrastructure.sqlite.artifacts.SqliteArtifactRegistry(database)` is the
+durable implementation. Its runtime-only `register(transaction, record,
+kind=..., created_at=...)` stages metadata in the supplied business UoW; the caller
+commits it with its other facts. A duplicate ID is accepted only for the same
+record and kind, and preserves the original creation timestamp. A conflicting
+registration poisons the UoW even when its error is caught. Migration 0003 enforces
+immutable metadata and same-Run raw sources for projections. File I/O remains
+outside the transaction; registration itself does not verify file bytes or
+authorize a reader.
 Publication itself does not make the object readable. A later failed transaction
 can leave an unreferenced blob; garbage collection and backup coordination are
 not implemented here. Projection source IDs must identify complete registered raw

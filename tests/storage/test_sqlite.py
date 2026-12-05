@@ -24,7 +24,7 @@ class SqliteTests(unittest.TestCase):
         self.addCleanup(self.directory.cleanup)
         self.path = Path(self.directory.name) / "business.sqlite3"
         self.db = SqliteDatabase(self.path)
-        self.db.initialize()
+        self.version = self.db.initialize()
         with self.db.transaction() as tx:
             for suffix in ("one", "two"):
                 tx.execute("INSERT INTO workspaces VALUES (?, ?, ?, ?, ?)",
@@ -54,7 +54,7 @@ class SqliteTests(unittest.TestCase):
             return connection.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
 
     def test_pragmas_migrations_and_read_only_snapshot(self):
-        self.assertEqual(self.db.initialize(), 1)
+        self.assertEqual(self.db.initialize(), self.version)
         with self.db.snapshot() as connection:
             self.assertEqual(connection.execute("PRAGMA journal_mode").fetchone()[0], "wal")
             self.assertEqual(connection.execute("PRAGMA foreign_keys").fetchone()[0], 1)
@@ -291,37 +291,61 @@ class SqliteTests(unittest.TestCase):
     def test_migration_interruption_rolls_back_ddl_and_version(self):
         migration_dir = Path(self.directory.name) / "migrations"
         shutil.copytree(MIGRATIONS, migration_dir)
-        (migration_dir / "0002_fail.sql").write_text("CREATE TABLE must_rollback (id INTEGER);\nINVALID SQL;\n", encoding="utf-8")
+        (migration_dir / f"{self.version + 1:04d}_fail.sql").write_text("CREATE TABLE must_rollback (id INTEGER);\nINVALID SQL;\n", encoding="utf-8")
         database = SqliteDatabase(self.path, migrations_dir=migration_dir)
         with self.assertRaises(sqlite3.OperationalError):
             database.initialize()
         with self.db.snapshot() as connection:
-            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 1)
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], self.version)
             self.assertIsNone(connection.execute("SELECT name FROM sqlite_master WHERE name='must_rollback'").fetchone())
-            self.assertEqual(connection.execute("SELECT count(*) FROM schema_migrations").fetchone()[0], 1)
-        self.assertEqual(self.db.initialize(), 1)
+            self.assertEqual(connection.execute("SELECT count(*) FROM schema_migrations").fetchone()[0], self.version)
+        self.assertEqual(self.db.initialize(), self.version)
+
+    def test_upgrade_from_a0_preserves_existing_facts_and_receipts(self):
+        old_migrations = Path(self.directory.name) / "a0_migrations"
+        old_migrations.mkdir()
+        shutil.copy2(MIGRATIONS / "0001_a0_business.sql", old_migrations)
+        path = Path(self.directory.name) / "a0.sqlite3"
+        old = SqliteDatabase(path, migrations_dir=old_migrations)
+        self.assertEqual(old.initialize(), 1)
+        with old.transaction() as tx:
+            tx.execute("INSERT INTO workspaces VALUES ('workspace_one', 'one', 'C:/one', 'volume:one', ?)", (NOW,))
+            tx.execute("INSERT INTO sessions VALUES ('session_one', 'workspace_one', 'one', NULL, ?)", (NOW,))
+            self.insert_run(tx)
+            self.append(tx, 1)
+            tx.store_receipt("create", "key", {}, 201, {"run_id": "run_one"}, NOW)
+            tx.commit()
+        upgraded = SqliteDatabase(path)
+        self.assertEqual(upgraded.initialize(), self.version)
+        with upgraded.snapshot() as connection:
+            self.assertEqual(connection.execute("PRAGMA foreign_key_check").fetchall(), [])
+            self.assertEqual(connection.execute("SELECT status, last_event_seq FROM runs").fetchone()[:], ("queued", 1))
+            self.assertEqual(connection.execute("SELECT root_identity FROM workspaces").fetchone()[0], "volume:one")
+            self.assertEqual(connection.execute("SELECT seq FROM run_events").fetchone()[0], 1)
+        with upgraded.transaction() as tx:
+            self.assertEqual(tx.find_receipt("create", "key", {}).response_body, {"run_id": "run_one"})
 
     def test_compatible_delete_mode_database_can_migrate(self):
         migration_dir = Path(self.directory.name) / "migrations"
         shutil.copytree(MIGRATIONS, migration_dir)
-        (migration_dir / "0002_upgrade.sql").write_text(
+        (migration_dir / f"{self.version + 1:04d}_upgrade.sql").write_text(
             "CREATE TABLE upgraded (id INTEGER); INSERT INTO upgraded VALUES (42);", encoding="utf-8"
         )
         with closing(sqlite3.connect(self.path, isolation_level=None)) as connection:
             self.assertEqual(connection.execute("PRAGMA journal_mode=DELETE").fetchone()[0], "delete")
         database = SqliteDatabase(self.path, migrations_dir=migration_dir)
-        self.assertEqual(database.initialize(), 2)
-        self.assertEqual(database.initialize(), 2)
+        self.assertEqual(database.initialize(), self.version + 1)
+        self.assertEqual(database.initialize(), self.version + 1)
         with database.snapshot() as connection:
             self.assertEqual(connection.execute("PRAGMA journal_mode").fetchone()[0], "wal")
-            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 2)
-            self.assertEqual(connection.execute("SELECT count(*) FROM schema_migrations").fetchone()[0], 2)
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], self.version + 1)
+            self.assertEqual(connection.execute("SELECT count(*) FROM schema_migrations").fetchone()[0], self.version + 1)
             self.assertEqual(connection.execute("SELECT id FROM upgraded").fetchone()[0], 42)
 
     def test_migration_rechecks_history_after_acquiring_write_transaction(self):
         migration_dir = Path(self.directory.name) / "migrations"
         shutil.copytree(MIGRATIONS, migration_dir)
-        (migration_dir / "0002_upgrade.sql").write_text(
+        (migration_dir / f"{self.version + 1:04d}_upgrade.sql").write_text(
             "CREATE TABLE must_not_run (id INTEGER);", encoding="utf-8"
         )
         database = SqliteDatabase(self.path, migrations_dir=migration_dir)
@@ -338,7 +362,7 @@ class SqliteTests(unittest.TestCase):
                 with self.assertRaisesRegex(MigrationError, "checksum"):
                     database.initialize()
         with self.db.snapshot() as connection:
-            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 1)
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], self.version)
             self.assertEqual(connection.execute("SELECT checksum FROM schema_migrations").fetchone()[0], "changed")
             self.assertIsNone(connection.execute("SELECT name FROM sqlite_master WHERE name='must_not_run'").fetchone())
 
@@ -353,7 +377,7 @@ class SqliteTests(unittest.TestCase):
             SqliteDatabase(self.path, migrations_dir=migration_dir)
         )
         with closing(sqlite3.connect(self.path, isolation_level=None)) as connection:
-            connection.execute("PRAGMA user_version=2")
+            connection.execute(f"PRAGMA user_version={self.version + 1}")
         self.assert_initialization_rejected_without_changes(self.db)
         foreign = Path(self.directory.name) / "foreign.sqlite3"
         with closing(sqlite3.connect(foreign, isolation_level=None)) as connection:
@@ -384,11 +408,11 @@ class SqliteTests(unittest.TestCase):
     def test_migration_cannot_commit_outside_atomic_upgrade(self):
         migration_dir = Path(self.directory.name) / "migrations"
         shutil.copytree(MIGRATIONS, migration_dir)
-        (migration_dir / "0002_unsafe.sql").write_text("CREATE TABLE must_rollback (id INTEGER); COMMIT;", encoding="utf-8")
+        (migration_dir / f"{self.version + 1:04d}_unsafe.sql").write_text("CREATE TABLE must_rollback (id INTEGER); COMMIT;", encoding="utf-8")
         with self.assertRaises(sqlite3.DatabaseError):
             SqliteDatabase(self.path, migrations_dir=migration_dir).initialize()
         with self.db.snapshot() as connection:
-            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 1)
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], self.version)
             self.assertIsNone(connection.execute("SELECT name FROM sqlite_master WHERE name='must_rollback'").fetchone())
 
     def test_event_validation_failure_prevents_committing_other_facts(self):

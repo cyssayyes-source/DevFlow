@@ -9,7 +9,7 @@
     "hitl": 1,
     "question": 1,
     "frozen_tools": 1,
-    "business_schema": 1,
+    "business_schema": 4,
     "checkpoint_schema": null,
     "graph": null
   },

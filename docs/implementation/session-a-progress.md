@@ -1,0 +1,58 @@
+# A 会话实施进度
+
+目标：完成 `three-session-plan.md` 中 A 的全部职责，包括 G0 集成、A0-A7、G3 固定评测及 G4 生命周期验收。每轮验证后独立提交，不以组件通过代替集成完成。
+
+## 轮次记录
+
+### 第一轮：存储缺陷与 CI 修复
+
+提交：`45da52a`。游标取数失败纳入 UoW 失败保护；WAL 前只读检查兼容性，写事务内再次核验；CI 加入 tools/execution/workspace。SQLite 20 项在 Python 3.12/3.13 通过；当时完整后端 212 项，211 通过，1 项因 Windows symlink 权限跳过；mypy 通过。
+
+### 第二轮：基础实体、artifact 登记与供应商配置
+
+业务 schema 由 1 升至 4，原迁移校验和保持不变：
+
+- `0002_entity_identity.sql` 固定 Workspace 身份和 Session 所属工作区。
+- `0003_artifact_registry.sql` 保存不可变登记，同 Run 原件/投影关系由外键和触发器约束。
+- `0004_provider_configurations.sql` 保存非秘密配置版本、CAS 当前指针、撤销和审计。
+- `WorkspaceService` 使用注入的可信根身份观察，事务内拒绝重复身份与重叠根；真实 Windows 适配器集成测试验证注册路径。执行前仍须重验根身份。
+- `ConversationService.create_session` 使用已有 v2 契约保存 Session，不新增未定义的重命名/归档 API。
+- `SqliteArtifactRegistry` 在调用方业务 UoW 内登记；只有提交后才可通过现有 ArtifactStore 读取。文件发布仍在事务外，未登记字节不能作为可读业务事实。
+- `SqliteProviderConfigurations` 保留不可变历史，以预期版本控制替换与撤销；`PersistentCredentialResolver` 在读取秘密前后复核当前绑定，外部秘密读取不持有数据库事务。秘密值不入库。
+
+验证命令：`uv run --no-sync python -m devflow.check`、`uv run --no-sync mypy`、`uv lock --check`、`uv build`。存储回归额外在 Python 3.13 执行。支持的数据库升级包括从 A0 迁移，保留已有 Run、事件与回执；尚不代表完整产品升级/恢复验收。
+
+本轮结果：默认 A 检查 77 项，76 通过、1 项因 Windows symlink 权限跳过；存储 49 项在 Python 3.12/3.13 均为 48 通过、同一项跳过；mypy strict 17 个生产文件通过；锁校验、sdist/wheel 构建通过；冻结契约 125 项及两份发布基线通过。共享工作区的 B/C 仍在开发，本轮只提交上述 A 文件，不把其新增候选代码列为本轮交付。
+
+## 职责与剩余门槛
+
+| 工作包 | 当前证据 | 尚须完成 |
+| --- | --- | --- |
+| A0 | 工程、依赖锁、A 端口、共享适配器测试入口、CI、SQLite 竞争测试 | G0 全部领域契约/schema 双向 fixture、消费方核对、冻结发布、风险原型 |
+| A1 | Workspace/Session 创建、UoW/事件/回执、ArtifactStore 与持久登记、供应商非秘密配置 | Message 来源与流更新、工具定义/availability 的事务管理、完整来源/引用关系 |
+| A2 | 纯准入守卫和独立健康门 | Run 创建和固定快照、调度/claim/epoch/执行槽、本机启动协调、只读 API/SSE |
+| A3a | C 组件候选端口可供接入 | 统一 ToolGateway、固定调用与只读策略、Hooks/审计、启动预留、结果提交、G1 真实联调 |
+| A3b | 尚未交付 | 真实审批链之后接写入授权、逐文件 journal、变更归因与验证 |
+| A4 | 持久供应商配置和受限凭据端口可供接入 | 稳定 model step、attempt CAS、预算预留/结算、重试退避、唯一采纳、迟到计费 |
+| A5a | 图/等待候选端口由 B 交付 | 业务等待名额、审批发布、决定 API、唯一 resume intent、真实双库消费核实 |
+| A5b | 暂停候选端口和纯守卫 | pause generation 用例、问题/到期、引导/答案、输入应用账本及竞态 |
+| A6 | 存储快照和健康门基础 | reconcile、停止证据、unknown 处置、安全终结、正式结果、19 个 API 和 G0 补充接口 |
+| A7 | 尚未交付 | 双库/原件备份屏障、恢复校验、GC、升级协调、故障注入与 G4 证据 |
+| G3 | 组件测试入口存在 | T01-T24、两家真实 Provider 的 E01-E10 各三轮、固定 manifest/预算/产物验证、总体放行 |
+| G4 | 尚未交付 | 生命周期验收及与 C 分发/干净安装联调 |
+
+## G0 检查点
+
+| 项目 | 当前状态与下一证据 |
+| --- | --- |
+| K1 | 精确 Python/SDK 锁和职责路径已登记；支持矩阵和原型仍需汇总 |
+| K2-K4 | B 候选图/决策/上下文端口；A 消费核对、独立 schema/fixture 和冻结尚未完成 |
+| K5 | 三档权限、执行策略和目录新契约待集成 |
+| K6 | 鉴权正文读取及有界分页契约待实现 |
+| K7 | C 启停提案，后端握手/单实例/ready/退出待实现 |
+| K8 | 非秘密配置持久绑定与撤销已具组件证据；OS 凭据入口、Run 固定和真实 Provider 消费仍待接入 |
+| K9 | 基础实体、artifact 和配置表已落地；模型/计划/观察/等待/写者账本及双库版本 manifest 待补齐 |
+| K10 | 以 C 的功能对照为依据，A API 能力逐项接入 |
+| K11 | C Registry/Executor 组件存在；A 管理 CAS、固定目录、Hooks 编排与审计待接入 |
+
+下一轮按依赖继续 A1 的 Message/工具元数据及 G0 契约缺口，随后 A2/A3a、A5a、A3b/A4/A5b/A6，最后完成 G3 与 A7/G4。G5 后续增强按原方案的独立启用门槛推进；当前不得声称已具备完整 Agent 闭环。
