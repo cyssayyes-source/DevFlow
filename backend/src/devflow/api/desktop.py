@@ -1,0 +1,257 @@
+"""Trusted desktop binding and lifecycle boundary, independent of HTTP transport."""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, field
+import hashlib
+import hmac
+import json
+import re
+from threading import RLock
+from typing import Any, Literal, Protocol, cast
+from uuid import uuid4
+
+from contracts.desktop_v1 import desktop_from_json, desktop_to_json, validate_desktop
+from devflow.runtime.health import HealthGate
+
+
+MAX_HANDSHAKE_BYTES = 16384
+_TOKEN = re.compile(r"Bearer ([0-9a-f]{64})\Z")
+_PROOF_DOMAIN = b"devflow-desktop-listening-v1\0"
+
+
+class DesktopProtocolError(ValueError):
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+class HandshakeDecoder:
+    """Decode exactly one bounded frame from a dedicated inherited pipe.
+
+    The host owns the pipe handle and deadline. No blocking reads occur here;
+    EOF, timeout or cancellation must close the pipe and discard this decoder.
+    """
+
+    def __init__(self) -> None:
+        self._buffer = bytearray()
+        self._done = False
+
+    def feed(self, chunk: bytes) -> bytes | None:
+        if self._done or type(chunk) is not bytes:
+            raise DesktopProtocolError("HANDSHAKE_CLOSED")
+        if len(chunk) + len(self._buffer) > MAX_HANDSHAKE_BYTES + 4:
+            self._done = True
+            self._buffer.clear()
+            raise DesktopProtocolError("HANDSHAKE_TOO_LARGE")
+        self._buffer.extend(chunk)
+        if len(self._buffer) < 4:
+            return None
+        length = int.from_bytes(self._buffer[:4], "big")
+        if not 1 <= length <= MAX_HANDSHAKE_BYTES or len(self._buffer) > length + 4:
+            self._done = True
+            self._buffer.clear()
+            raise DesktopProtocolError("INVALID_HANDSHAKE_FRAME")
+        if len(self._buffer) != length + 4:
+            return None
+        result = bytes(self._buffer[4:])
+        self._buffer.clear()
+        self._done = True
+        return result
+
+    def finish(self) -> None:
+        if not self._done:
+            self._buffer.clear()
+            self._done = True
+            raise DesktopProtocolError("INCOMPLETE_HANDSHAKE")
+
+
+def encode_handshake(kind: Literal["StartupRequest", "Listening"], value: Any) -> bytes:
+    payload = cast(bytes, desktop_to_json(kind, value))
+    if len(payload) > MAX_HANDSHAKE_BYTES:
+        raise DesktopProtocolError("HANDSHAKE_TOO_LARGE")
+    return len(payload).to_bytes(4, "big") + payload
+
+
+def _proof(token: bytes, response: dict[str, Any]) -> str:
+    unsigned = {key: value for key, value in response.items() if key != "proof"}
+    encoded = json.dumps(unsigned, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    return hmac.new(token, _PROOF_DOMAIN + encoded, hashlib.sha256).hexdigest()
+
+
+@dataclass(frozen=True, slots=True)
+class BackendBinding:
+    host: str
+    port: int
+    instance_id: str
+    compatible: bool
+    token: str = field(repr=False)
+
+
+def verify_listening(request_document: bytes, response_document: bytes) -> BackendBinding:
+    """Consumer reference: also verify the inherited pipe's process in main."""
+    request = desktop_from_json("StartupRequest", request_document)
+    response = desktop_from_json("Listening", response_document)
+    compatible = all(response["versions"][key] in values for key, values in request["supported_versions"].items())
+    compatible = compatible and set(request["required_capabilities"]).issubset(response["capabilities"])
+    if (request["launch_id"] != response["launch_id"] or response["compatible"] != compatible
+            or not hmac.compare_digest(response["proof"], _proof(bytes.fromhex(request["token"]), response))):
+        raise DesktopProtocolError("HANDSHAKE_BINDING_MISMATCH")
+    return BackendBinding(response["host"], response["port"], response["instance_id"], compatible, request["token"])
+
+
+@dataclass(frozen=True, slots=True)
+class StartupEvidence:
+    health_revision: int
+    lease_held: bool
+    storage_initialized: bool
+    supervisor_initialized: bool
+    reconciled: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ActiveRun:
+    run_id: str
+    status: str
+    pause_status: str
+
+
+@dataclass(frozen=True, slots=True)
+class DrainFacts:
+    graph_writers_stopped: bool
+    model_requests_stopped: bool
+    processes_stopped: bool
+    reservations_settled: bool
+    business_flushed: bool
+    checkpoint_flushed: bool
+    artifacts_flushed: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ShutdownEvidence:
+    request_id: str
+    active_runs: tuple[ActiveRun, ...]
+    drain: DrainFacts
+    evidence_refs: tuple[str, ...]
+
+
+class DesktopRuntime(Protocol):
+    """Internal coordinator capability; never supplied by a client or graph."""
+
+    def startup_evidence(self) -> StartupEvidence:
+        """Observe actual startup completion, held lease and current health revision."""
+        ...
+
+    def request_shutdown(self, request_id: str) -> None:
+        """Idempotently request cancellation for every nonterminal Run, including holds.
+
+        Persisting a request is not drain completion. The coordinator must fence
+        new work, supervise outstanding work and collect the separate evidence.
+        """
+        ...
+
+    def shutdown_evidence(self, request_id: str) -> ShutdownEvidence:
+        """Return complete current active membership and verified drain facts."""
+        ...
+
+
+class DesktopSession:
+    def __init__(
+        self, health: HealthGate, runtime: DesktopRuntime, *,
+        versions: dict[str, int], capabilities: tuple[str, ...],
+    ) -> None:
+        validate_desktop("Versions", versions)
+        validate_desktop("Capabilities", list(capabilities))
+        self._versions = dict(versions)
+        self._capabilities = tuple(capabilities)
+        self._health, self._runtime = health, runtime
+        self._instance_id = "instance_" + uuid4().hex
+        self._lock = RLock()
+        self._token: bytes | None = None
+        self._startup_consumed = False
+        self._compatible = False
+        self._shutdown_id: str | None = None
+
+    def accept_startup(self, document: bytes, *, host: str, port: int) -> dict[str, Any]:
+        """Called once from the trusted private pipe after the actual bind."""
+        with self._lock:
+            if self._startup_consumed:
+                raise DesktopProtocolError("STARTUP_ALREADY_CONSUMED")
+            self._startup_consumed = True
+            if type(document) is not bytes or len(document) > MAX_HANDSHAKE_BYTES:
+                raise DesktopProtocolError("HANDSHAKE_TOO_LARGE")
+            request = desktop_from_json("StartupRequest", document)
+            compatible = all(self._versions[key] in values for key, values in request["supported_versions"].items())
+            compatible = compatible and set(request["required_capabilities"]).issubset(self._capabilities)
+            token = bytes.fromhex(request["token"])
+            response: dict[str, Any] = {
+                "protocol_version": 1, "launch_id": request["launch_id"], "instance_id": self._instance_id,
+                "host": host, "port": port, "phase": "listening", "versions": dict(self._versions),
+                "capabilities": list(self._capabilities), "compatible": compatible, "proof": "0" * 64,
+            }
+            validate_desktop("Listening", response)
+            response["proof"] = _proof(token, response)
+            self._token = token
+            self._compatible = compatible
+            return response
+
+    def authenticate(self, authorization: str | None) -> None:
+        # Keep both comparison operands fixed size and never echo credentials.
+        candidate = _TOKEN.fullmatch(authorization) if isinstance(authorization, str) and len(authorization) == 71 else None
+        supplied = bytes.fromhex(candidate[1]) if candidate is not None else bytes(32)
+        with self._lock:
+            expected = self._token or bytes(32)
+            valid = hmac.compare_digest(expected, supplied)
+            if not valid or candidate is None or self._token is None:
+                raise DesktopProtocolError("AUTHENTICATION_REQUIRED")
+
+    def revoke(self) -> None:
+        with self._lock:
+            self._token = None
+
+    def readiness(self, authorization: str | None) -> dict[str, Any]:
+        with self._lock:
+            self.authenticate(authorization)
+            evidence = self._runtime.startup_evidence()
+            current = self._health.snapshot()
+            startup = (type(evidence.health_revision) is int and evidence.health_revision == current.revision
+                       and all(value is True for value in (evidence.lease_held, evidence.storage_initialized,
+                                                          evidence.supervisor_initialized, evidence.reconciled)))
+            ready = startup and self._compatible and current.status == "healthy" and not current.maintenance_reasons and self._shutdown_id is None
+            phase = "stopping" if self._shutdown_id is not None else ("ready" if ready else "reconciling")
+            reason = None if ready else ("SHUTDOWN_REQUESTED" if self._shutdown_id is not None else
+                     "PROTOCOL_INCOMPATIBLE" if not self._compatible else "BACKEND_NOT_READY")
+            result = {"protocol_version": 1, "instance_id": self._instance_id, "phase": phase,
+                      "health": current.status, "health_revision": current.revision,
+                      "compatible": self._compatible, "admission_open": ready, "reason_code": reason}
+            validate_desktop("Readiness", result)
+            return result
+
+    def request_shutdown(self, authorization: str | None, document: bytes) -> dict[str, Any]:
+        self.authenticate(authorization)
+        request = desktop_from_json("ShutdownRequest", document)
+        with self._lock:
+            self.authenticate(authorization)
+            if self._shutdown_id is not None and self._shutdown_id != request["request_id"]:
+                raise DesktopProtocolError("SHUTDOWN_ALREADY_REQUESTED")
+            self._health.hold("desktop_shutdown")
+            self._shutdown_id = request["request_id"]
+            self._runtime.request_shutdown(self._shutdown_id)
+            return self.shutdown_status(authorization)
+
+    def shutdown_status(self, authorization: str | None) -> dict[str, Any]:
+        with self._lock:
+            self.authenticate(authorization)
+            if self._shutdown_id is None:
+                raise DesktopProtocolError("SHUTDOWN_NOT_REQUESTED")
+            evidence = self._runtime.shutdown_evidence(self._shutdown_id)
+            if evidence.request_id != self._shutdown_id:
+                raise DesktopProtocolError("SHUTDOWN_EVIDENCE_MISMATCH")
+            drain = asdict(evidence.drain)
+            safe = not evidence.active_runs and all(value is True for value in drain.values()) and bool(evidence.evidence_refs)
+            result = {"protocol_version": 1, "instance_id": self._instance_id, "request_id": self._shutdown_id,
+                      "phase": "safe_to_exit" if safe else "draining", "safe_to_exit": safe,
+                      "active_runs": [asdict(item) for item in evidence.active_runs], "drain": drain,
+                      "evidence_refs": list(evidence.evidence_refs)}
+            validate_desktop("ShutdownStatus", result)
+            return result

@@ -22,7 +22,7 @@ def main() -> int:
     root = Path.cwd()
     if not (root / "tests").is_dir() or not (root / "contracts").is_dir():
         parser.error("Run this command from the DevFlow repository root")
-    suites = arguments.suite or (SUITES if arguments.all else ("runtime", "storage", "integration"))
+    suites = arguments.suite or (SUITES if arguments.all else ("runtime", "storage", "integration", "api"))
     commands = []
     for name in suites:
         directory = root / "tests" / name

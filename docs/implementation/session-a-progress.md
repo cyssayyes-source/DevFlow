@@ -24,8 +24,6 @@
 
 本轮结果：默认 A 检查 77 项，76 通过、1 项因 Windows symlink 权限跳过；存储 49 项在 Python 3.12/3.13 均为 48 通过、同一项跳过；mypy strict 17 个生产文件通过；锁校验、sdist/wheel 构建通过；冻结契约 125 项及两份发布基线通过。共享工作区的 B/C 仍在开发，本轮只提交上述 A 文件，不把其新增候选代码列为本轮交付。
 
-## 职责与剩余门槛
-
 ### 第三轮：消息、工具管理与本机实例锁
 
 业务 schema 升至 6：`MessageRepository` 在调用方 UoW 内保存消息、Unicode 码点增量、CAS、收尾/用途事件与不可变来源；正式结果独立创建，不能提升旧响应。真实 model/input 来源账本未接入前显式拒绝，A4/A5 后续以真实归属约束替换临时拒绝守卫。
@@ -37,6 +35,16 @@
 验证：`python -m devflow.check` 共 111 项，110 通过、1 项主机 symlink 权限跳过；工具 79 项通过；根 strict mypy 20 文件通过；消息 13 项和工具管理 17 项分别在 Python 3.12/3.13 通过；`uv lock --check`、`uv build` 和 wheel 新 schema/迁移资源检查通过。C 的 `validation.py` 类型修复由 C 独立提交。
 
 G0 新领域契约尚在消费评审，完整 `contracts.check` 的未发布基线门槛保持，不将单域测试通过视为 2.1.0 已冻结。
+
+### 第四轮：K6/K7 桌面协议组件
+
+独立 `desktop-v1` schema/codec、`api/desktop.py` 和 `api/content.py` 已提供有界私有管道帧、launch/instance/版本的 HMAC 绑定、临时令牌鉴权、实际启动证据的 ready 守卫、全非终态 Run 的受管退出接口，以及同 Run 展示投影的 hash/Unicode 分页读取。协议交接见 `session-a-desktop-protocol.md`，已交 C 消费评审。
+
+API 12 项（实际 SQLite/ArtifactStore 内容测试，生命周期使用注入协调器）与独立契约 4 项通过；根 mypy 22 文件通过。默认 `devflow.check` 现包含 api，避免新增套件再次遗漏。完整契约检查当前明确报新契约尚无 release baseline，冻结前保持此检查。
+
+本轮是可接入组件，真实私有管道、HTTP 路由、双库/监管启动、Run reconcile 与 drain 仍由 A2/A6/bootstrap 接通，未提供假 ready 或假停止结果。
+
+## 职责与剩余门槛
 
 | 工作包 | 当前证据 | 尚须完成 |
 | --- | --- | --- |
