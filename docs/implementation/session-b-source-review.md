@@ -281,3 +281,14 @@ the file before the third read changes progress and keeps the next actor eligibl
 The original plan, call mappings, adoption and result records are still verified.
 These tests exercise the actual record_observation node, not A6 admission or a
 complete task through the public API.
+
+## Facade Checkpoint Reconstruction
+
+Against A `b324a73`, the same reconstruction contract passes OpenAI/DeepSeek and
+streaming/nonstreaming configurations (four cases, 414.550s). It closes the original
+saver at an unsent request_once, reconstructs the facade and Gateway, and verifies
+the exact original position and immutable request/input/assembly/instruction.
+Each new dispatch passes the active driver's checkpoint gate. Four role requests
+and four attempts reach one candidate with all graph segments settled and claim
+retained. Only SDK replies and composition setup are fixtures. This adds no A6
+takeover or machine-verification claim.

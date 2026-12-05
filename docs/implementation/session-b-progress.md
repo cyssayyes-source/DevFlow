@@ -115,10 +115,10 @@ contracts/transactional ports are verified.
 | Package | Current state / next acceptance |
 | --- | --- |
 | B0/B1 | Durable driver and published graph-v1 verified; actual stopped-wait recovery proof and dual-store integration passed; graph-recovery-v1 frozen in 2.2.0; production recovery/lifecycle integration remains |
-| B2 | Both actual SDKs consume ModelGateway offline; DeepSeek frozen/generic native protocol probes passed with failures retained; model-v2 frozen in 2.2.0; production task loop remains |
-| B3 | Deterministic builder/meter, persisted dispatch and authoritative plan/evidence sources integrated; one/two-step root consumers and adopted replay source validity passed; production continuation selection and capacity calibration remain |
+| B2 | Both actual SDKs consume ModelGateway offline; all four provider/transport configurations pass facade checkpoint reconstruction; DeepSeek live protocol probes passed with failures retained; full task/live matrix remains |
+| B3 | Deterministic builder/meter, persisted dispatch, authoritative plan/evidence and replay sources integrated; complete native-read continuation passed in A's stable facade; capacity calibration and broader task coverage remain |
 | B4a | Real approval/question ledgers, nested interrupt consumption and approved patch composition passed; production Run orchestration and A6 takeover remain |
-| B4b/B5 | Bounded graph/loop limits, original provider/call mapping, adopted-model process loss and known/unknown patch result reuse verified; production AgentRuntime facade, machine acceptance and full fault matrix remain |
+| B4b/B5 | Stable facade reconstruction, native-read convergence, original mappings, adopted-model process loss and known/unknown patch reuse verified; content-based questions await A's matching ledger; machine acceptance, A6 and full fault matrix remain |
 | B6 | Disabled; requires summary contract, first closed loop, A's conditional publication transactions and replay evidence |
 | B7 | Disabled; requires explicit index job ports, fixed grammar/profile and retrieval baseline evaluation |
 | G3/T23 | Not accepted; no production Gateway/desktop task matrix has run; live OpenAI is deferred by user |
@@ -897,3 +897,25 @@ modules passed nonincremental strict mypy with normal imports.
 A's matching facade/ledger comparison and explicit new graph-version composition
 are the next joint acceptance. The graph test ledger is a fixture and does not
 replace that transactional consumer check. Frozen wire schemas remain unchanged.
+
+## Round 30: Both SDKs Rebuild The Original Unsent Checkpoint
+
+`tests/agent/test_agent_runtime_recovery.py` consumes A's stable `b324a73` facade.
+OpenAI and DeepSeek, each streaming and nonstreaming, run the same complete root
+flow and assertions. DeepSeek streaming also preserves its thinking profile.
+Each case stops at the first nested request_once with zero HTTP requests, credential
+reads or attempts, drains the driver/Gateway, closes the saver, then constructs
+fresh runtime/Gateway/driver objects over the same business and checkpoint stores.
+
+The original GraphPosition, immutable role request, assembly, instruction and
+model input bytes remain exact. The new active driver verifies each of four SDK
+requests. Four roles produce exactly four accepted attempts and one completion
+candidate; no tool runs or extra request is created. All segments settle. Run
+remains running with its claim retained, since this test does not invoke Finalizer.
+
+All four cases passed in 414.550s without skips. HTTP responses and composition
+configuration are fixtures; source registration, model accounting, adoption,
+role/plan/evidence logic and both SQLite stores are actual implementations. This
+is stopped same-epoch reconstruction, not process death or A6 epoch takeover.
+No live request was made. A's separate native-read terminal integration retains
+validation_status=not_run and is not machine-acceptance evidence.
