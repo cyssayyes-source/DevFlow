@@ -20,10 +20,10 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command, StateSnapshot
 
 from devflow.agent.agent_documents import encode_agent_document
-from devflow.agent.dispatch import graph_dispatch
+from devflow.agent.dispatch import graph_dispatch, require_dispatch_position
 from devflow.agent.graph_documents import encode_graph_document
 from devflow.infrastructure.checkpoints.sqlite import TrackedSqliteSaver
-from devflow.runtime.ports.agent import WaitConsumption, WaitEntry
+from devflow.runtime.ports.agent import ModelRoleRequest, PreparedModelStep, WaitConsumption, WaitEntry
 from devflow.runtime.ports.graph import (
     AppliedInputs, DrainEvidence, GraphIdentity, GraphPosition, InputBatch,
     ResumeIntent, TaskPosition, WaitBinding, WaitEvidence, WaitPosition,
@@ -256,6 +256,104 @@ class DurableGraphAdapter:
             return WaitEvidence(binding, "unverified", position)
 
         return await self._owned(action, passive=True)
+
+    async def verify_prepared_step(self, identity: GraphIdentity, step: PreparedModelStep) -> None:
+        """Verify the current model dispatch inside this adapter's active segment.
+
+        Runtime uses this as ModelGateway's checkpoint callback. It is not an
+        admission decision and cannot authorize a standalone or historical call.
+        """
+        thread = self.identity.graph_thread_id
+        if (identity != self.identity or self._stopped or self._active is None or self._active.done()
+                or not self.saver.driver_active(thread)):
+            raise GraphConflict("Model checkpoint verification requires its active driver")
+        try:
+            encode_graph_document(identity)
+            encode_agent_document(step)
+            origin = require_dispatch_position(identity)
+            encode_graph_document(origin)
+        except (ValueError, TypeError):
+            raise GraphConflict("Model request lacks its verified dispatch origin") from None
+        if (origin.kind != "boundary" or origin.waits or not origin.tasks
+                or origin.tasks[-1].node != "request_once"):
+            raise GraphConflict("Model dispatch is not at its original request_once task")
+        snapshot = await self._snapshot()
+        if self._position(snapshot) != origin:
+            raise GraphConflict("Model dispatch checkpoint changed after segment admission")
+        current = snapshot
+        for index, expected in enumerate(origin.tasks):
+            if (current.values.get("identity") != asdict(identity)
+                    or current.interrupts or len(current.tasks) != 1 or current.next != (expected.node,)
+                    or current.tasks[0].id != expected.task_id or current.tasks[0].error is not None
+                    or current.tasks[0].interrupts):
+                raise GraphConflict("Model checkpoint has another pending task or interrupt")
+            stored = await self.saver.aget_tuple(current.config)
+            if stored is None:
+                raise GraphConflict("Prepared model checkpoint is missing")
+            config = stored.config["configurable"]
+            if (config.get("thread_id") != thread
+                    or config.get("checkpoint_ns", "") != expected.checkpoint_namespace
+                    or config.get("checkpoint_id") != expected.checkpoint_id
+                    or stored.checkpoint["channel_values"].get("identity") != asdict(identity)):
+                raise GraphConflict("Prepared model checkpoint identity changed")
+            for _, channel, value in stored.pending_writes or ():
+                # An empty ancestor interrupt is LangGraph's static child stop.
+                if index < len(origin.tasks) - 1 and channel == "__interrupt__" and not value:
+                    continue
+                raise GraphConflict("Model request already has unconsumed task writes")
+            task = current.tasks[0]
+            if index < len(origin.tasks) - 1:
+                if not isinstance(task.state, StateSnapshot):
+                    raise GraphConflict("Prepared model ancestry is unresolved")
+                current = task.state
+                continue
+            values = stored.checkpoint["channel_values"]
+            try:
+                request = ModelRoleRequest(**values["model_request"])
+                encode_agent_document(request)
+            except (KeyError, ValueError, TypeError):
+                raise GraphConflict("Prepared model request is missing or invalid") from None
+            if (task.state is not None or values.get("identity") != asdict(identity)
+                    or values.get("model_step") != asdict(step)
+                    or (request.request_id, request.role) != (step.request_id, step.role)):
+                raise GraphConflict("Prepared model request does not match its original step")
+        latest = await self._snapshot()
+        if (self._stopped or self.saver.pending(thread) or self.saver.failures(thread)
+                or self._position(latest) != origin):
+            raise GraphConflict("Prepared model checkpoint is no longer stable")
+
+    async def verify_completion_candidate(self, expected: GraphPosition, candidate_ref: str) -> None:
+        """Verify a stopped root's exact candidate; runtime still owns termination."""
+        thread = self.identity.graph_thread_id
+        if (not self._stopped or (self._active is not None and not self._active.done())
+                or self.saver.driver_active(thread) or self.saver.pending(thread) or self.saver.failures(thread)):
+            raise GraphConflict("Completion verification requires a stopped driver and drained writers")
+        try:
+            encode_graph_document(expected)
+        except (ValueError, TypeError):
+            raise GraphConflict("Invalid original completion position") from None
+        if (type(candidate_ref) is not str or not candidate_ref.strip() or len(candidate_ref) > 512
+                or expected.kind != "completion_candidate" or expected.waits
+                or expected.next_nodes != ("completion_gate",)):
+            raise GraphConflict("Completion candidate lacks its original root gate")
+
+        async def action() -> None:
+            snapshot = await self._expected(expected)
+            if (snapshot.values.get("completion") != candidate_ref
+                    or len(snapshot.tasks) != 1 or snapshot.tasks[0].name != "completion_gate"
+                    or snapshot.tasks[0].state is not None or snapshot.interrupts):
+                raise GraphConflict("Root checkpoint does not contain this completion candidate")
+            stored = await self.saver.aget_tuple(snapshot.config)
+            if (stored is None or stored.pending_writes
+                    or stored.checkpoint["channel_values"].get("completion") != candidate_ref
+                    or stored.config["configurable"].get("checkpoint_ns", "") != ""
+                    or stored.config["configurable"].get("thread_id") != thread
+                    or stored.config["configurable"].get("checkpoint_id") != expected.checkpoint_id):
+                raise GraphConflict("Completion checkpoint has missing or unconsumed writes")
+            if self.saver.pending(thread) or self.saver.failures(thread):
+                raise GraphConflict("Completion checkpoint writers are uncertain")
+
+        await self._owned(action, passive=True)
 
     async def inspect_unentered_wait(self, origin: GraphPosition, entry: WaitEntry) -> UnenteredWaitProof:
         thread = self.identity.graph_thread_id

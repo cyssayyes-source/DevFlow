@@ -734,3 +734,31 @@ source validity, original mapping, approvals, two SQLite stores and Windows I/O;
 role criteria and the workflow root remain explicit fixtures. Same-epoch stopped
 checkpoint consumption is not process-kill recovery or A6 takeover. No live model
 call, G2/G3 acceptance or production Run termination is claimed.
+
+## Round 23: Active Model And Stopped Completion Checkpoint Gates
+
+DurableGraphAdapter now supplies two explicit read-only consumer checks without
+changing frozen GraphPort or GraphPosition. `verify_prepared_step(identity, step)`
+only succeeds inside the adapter's active dispatch at the original request_once
+leaf. It verifies the complete current task/checkpoint chain, exact identity and
+request/step fields, persisted channel values, and absence of unconsumed writes.
+An empty ancestor static-child interrupt is the only permitted pending marker.
+The final stop/health check happens after the final awaited snapshot read, so a
+concurrent stop cannot authorize a later model request.
+
+`verify_completion_candidate(expected, candidate_ref)` only accepts a stopped,
+drained adapter at its actual root completion_gate with the original position,
+exact stored completion reference and no pending writes. A must still perform
+all business and external-writer terminal checks; the graph method never commits
+Run success or releases its claim.
+
+Verification: 22 gate, graph-adapter and graph-recovery-document tests passed in
+40.425s without skips. Cases cover actual first request and eligible retry,
+stopped/reopened dispatch, wrong identity/step/hash/role, historical step values
+in retry/validation nodes, unconsumed request results, and a stop injected during
+the final checkpoint read. Completion cases cover stop requirements, exact
+candidate/position, reopen and pending gate writes. Nonincremental strict mypy
+with normal imports passed. The actual source/Gateway RunGraph consumer also
+passed both one-step and dependent two-step flows using these checks before the
+last additional pending-write/stop hardening. Its separate dependency review is
+still pending; this round does not claim terminal Run or A6 acceptance.

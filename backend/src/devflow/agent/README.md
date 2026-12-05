@@ -176,3 +176,21 @@ the instruction version and output schema. A still fixes the selected role and
 expected schema independently; this value is not source authorization or a model
 dispatch capability. Task text and observed data are separate sources, never
 arguments to this generator. The module does not enable compaction or indexing.
+
+## Dispatch And Completion Evidence
+
+`await adapter.verify_prepared_step(identity, step)` is a read-only callback for
+ModelGateway inside that adapter's active graph segment. It requires the original
+verified dispatch position to end at request_once, checks the actual nested
+checkpoint chain and original model request/step, and refuses pending results,
+errors, human control, changed positions or a stop during the final read. A
+historical model_step in any other node does not qualify. A stopped adapter must
+be replaced and advanced under A's normal coordination before a new request.
+
+`await adapter.verify_completion_candidate(expected, candidate_ref)` requires an
+already stopped adapter with no active or uncertain writers. It checks the exact
+root completion_gate position, stored candidate reference and absence of pending
+writes. It is not a terminal transaction or a business result verification. A
+still checks the registered report, current acceptance, control, claims and every
+external writer before committing a terminal Run. Both methods raise GraphConflict
+on failure and leave the frozen GraphPort/GraphPosition unchanged.
