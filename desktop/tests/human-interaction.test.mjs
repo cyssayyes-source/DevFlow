@@ -49,6 +49,39 @@ test('UTF-8 answer limit includes command envelope and escaping', () => {
   assert.ok(answerFromDraft(q, draft).errors.includes('$size'));
 });
 
+test('numeric answers reject underflow and rounding while retaining equivalent decimal spellings', () => {
+  const q = questionState().snapshot.question;
+  for (const [key, value] of [['threshold', '1e-400'], ['threshold', '0.100000000000000005'],
+    ['threshold', '1.00000000000000001'], ['threshold', '1e400'], ['retries', '0.99999999999999999']]) {
+    const result = answerFromDraft(q, { ...validDraft, [key]: value });
+    assert.ok(result.errors.includes(key), `${key}: ${value}`);
+    assert.equal(Object.hasOwn(result.body.values, key), false);
+  }
+  for (const [spelling, expected] of [['0.10', 0.1], ['1e-1', 0.1], [' 87.50 ', 87.5], ['0e-400', 0], ['1e-7', 1e-7]]) {
+    const result = answerFromDraft(q, { ...validDraft, threshold: spelling });
+    assert.deepEqual(result.errors, [], spelling);
+    assert.equal(result.body.values.threshold, expected);
+  }
+  const integer = answerFromDraft(q, { ...validDraft, retries: '1.00e0' });
+  assert.deepEqual(integer.errors, []);
+  assert.equal(integer.body.values.retries, 1);
+});
+
+test('lossy numeric drafts never dispatch, remain editable and can be corrected before the first request', async () => {
+  const { model, state, target, calls } = setup();
+  model.edit(target, 'threshold', '1e-400');
+  await model.submit(state, target, true, 'submit');
+  assert.equal(calls.length, 0);
+  assert.equal(model.view(target).draft.threshold, '1e-400');
+  assert.deepEqual(model.view(target).errors, ['threshold']);
+  assert.equal(model.view(target).attempt, undefined);
+  model.edit(target, 'threshold', '0.10');
+  await model.submit(state, target, true, 'submit');
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].body.values.threshold, 0.1);
+  assert.deepEqual(model.view(target).errors, []);
+});
+
 test('paused answer binds original question and does not continue or rewrite authoritative state', async () => {
   const { model, state, target, calls } = setup();
   const before = structuredClone(state);

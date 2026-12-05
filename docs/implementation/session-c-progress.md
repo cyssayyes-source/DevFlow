@@ -593,3 +593,16 @@ See desktop/docs/session-c-run-finalization.md. This is component consumption,
 not installed Agent/control or fixed-build G3 evidence; no package was rebuilt
 with A's in-progress 0023/0024/0025 work. A has confirmed the validation producer
 interface is still pending, so C does not add a public schema or infer passed.
+
+## Round 34: lossless numeric question answers
+
+The question model no longer silently rounds numeric text or underflows it to
+zero. It uses the already pinned lossless-json safe-number validator before
+conversion, preserving invalid drafts and refusing dispatch. Equivalent decimal/
+exponent spellings remain accepted and still pass the original bounded schema.
+Build, 55 focused model/control/IPC tests and the complete Edge HITL regression
+pass without skips. The browser checks invalid-field feedback, zero calls before
+correction, original-request retry, approval proofs and inspected desktop/mobile
+layouts. See desktop/docs/session-c-human-interaction.md. Round 33 was committed
+as 06f54ab. A's production node facade is stable as b324a73 but is not activated
+in bootstrap; no distribution, public control or machine-validation claim changes.

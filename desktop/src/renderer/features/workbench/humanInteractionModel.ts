@@ -1,4 +1,5 @@
 import Ajv from 'ajv';
+import { isSafeNumber } from 'lossless-json';
 import type { ApprovalView, QuestionView } from '../../../shared/humanInteraction.js';
 import type { AnswerBody, ApprovalBody, RunCommandResult, RunControlBridge, TargetedRunCommand } from '../../../shared/runControl.js';
 import type { RunStoreState } from '../../../shared/runProjection.js';
@@ -33,9 +34,10 @@ export function answerFromDraft(question: QuestionView, draft: Draft): { body: A
     const value = draft[key];
     if (field.type === 'integer' || field.type === 'number') {
       if (value === '') continue;
-      if (typeof value !== 'string' || !/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(value.trim())
-        || !Number.isFinite(Number(value))) { invalid.push(key); continue; }
-      values[key] = Number(value);
+      const spelling = typeof value === 'string' ? value.trim() : '';
+      if (!/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(spelling)
+        || !Number.isFinite(Number(spelling)) || !isSafeNumber(spelling)) { invalid.push(key); continue; }
+      values[key] = Number(spelling);
     } else values[key] = value;
   }
   const check = ajv.compile(question.response_schema);

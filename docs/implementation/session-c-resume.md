@@ -2,12 +2,14 @@
 
 Updated: 2026-12-06 (Asia/Shanghai).
 
-Latest verified round: 33, actual A finalization consumed through ObservationApi/
-K6 and C codec/transport/store/React. Build, 40 focused tests and Edge desktop/
-mobile/dark/i18n pass. Candidate and terminal rollback stay running; only the
-committed result is successful, with validation still not_run. See
-desktop/docs/session-c-run-finalization.md. Round 32 is committed as 1030ed7:
-23 execution adapter-runner tests and six strict production modules pass.
+Latest verified round: 34, numeric question answers reject lossy rounding and
+underflow before conversion, retaining editable drafts with no command dispatch.
+Build, 55 focused tests and the complete Edge HITL regression pass. See
+desktop/docs/session-c-human-interaction.md. Round 33 is committed as 06f54ab:
+actual A finalization consumed through ObservationApi/K6 and C's read-only
+codec/transport/store/React; 40 focused tests and Edge pass. Candidate/rollback
+stay running; committed success still has validation not_run. Round 32's actual
+execution adapter tests are committed as 1030ed7.
 Actual run.control remains unpublished/unbound. Keep installed package/runtime
 evidence distinct from these component tests; do not package A's in-progress
 0023/0024/0025 files. Continue all remaining C duties as stable interfaces arrive.
@@ -229,3 +231,14 @@ discovery/creation/control when A advertises those actual capabilities.
   signatures in its next validation round. Do not invent public schema or map
   exit=0 to passed. A's tool-progress normalization is `da25580`; no new
   discovery/creation/control/Diff/upgrade capability was published.
+- Round 33 committed as `06f54ab` and handed to A/B.
+- A now committed production AgentRuntime node facade plus 0023/0024/0025 as
+  `b324a73`; it is not installed into bootstrap. A's real Windows read/continuation/
+  semantic acceptance/formal result test remains validation=not_run. Do not
+  rebuild distribution or enable capabilities from this alone. A6 actual per-Run
+  ownership/stop/drain and A7/validation producer remain under A.
+- Round 34 fixes observed 1e-400->0 and excess-precision rounding in question
+  drafts. Existing lossless-json validation now rejects changes before Number;
+  valid equivalent spellings remain accepted. Build, all 55 focused tests and
+  full Edge HITL pass; question desktop/mobile screenshots inspected, no
+  overflow/overlap. Browser/server exited; no new public capability or package.

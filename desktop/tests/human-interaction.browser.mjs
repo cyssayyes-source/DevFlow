@@ -27,7 +27,9 @@ assert.equal(display.mode, 'inline');
 display.fields.push({ path: '/untrusted_text', value: { type: 'text', value: '<img src=x onerror="window.injected=true">' } },
   { path: '/redacted', value: { type: 'redacted', reason: 'credential' } });
 codec.validateResponse('getRun', 200, fixtures.approval.snapshot);
-const server = await createServer({ root: desktop, server: { host: '127.0.0.1', port: 0, strictPort: false },
+const server = await createServer({ root: desktop, optimizeDeps: { noDiscovery: true,
+  include: ['react', 'react/jsx-dev-runtime', 'react-dom/client', 'react-i18next', 'i18next', 'lucide-react', 'ajv', 'lossless-json'] },
+  server: { host: '127.0.0.1', port: 0, strictPort: false },
   plugins: [{ name: 'hitl-fixtures', configureServer(instance) {
     instance.middlewares.use('/__hitl-fixtures', (_request, response) => {
       response.setHeader('Content-Type', 'application/json');
@@ -61,6 +63,14 @@ try {
   await page.getByRole('checkbox', { name: 'Unit', exact: true }).check();
   await page.getByRole('radio', { name: 'No', exact: true }).check();
   await page.getByRole('textbox', { name: 'Retry limit' }).fill('0');
+  const threshold = page.getByRole('textbox', { name: 'Coverage threshold' });
+  for (const value of ['1e-400', '0.100000000000000005']) {
+    await threshold.fill(value);
+    await page.getByRole('button', { name: 'Submit answer', exact: true }).click();
+    assert.equal(await threshold.getAttribute('aria-invalid'), 'true');
+    assert.equal(await threshold.inputValue(), value);
+    assert.equal(await page.evaluate(() => window.hitlPreview.calls.length), 0);
+  }
   await page.getByRole('textbox', { name: 'Coverage threshold' }).fill('87.5');
   await mkdir(output, { recursive: true });
   await page.screenshot({ path: path.join(output, 'human-interaction-question-desktop.png'), fullPage: true });

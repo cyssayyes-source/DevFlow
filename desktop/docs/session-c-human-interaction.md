@@ -54,3 +54,27 @@ change; only its generated source fingerprint changed.
 An isolated review page can be started with
 `node tests/human-interaction.browser.mjs --serve`; it prints its loopback URL.
 The test page and its injected fixtures are outside the production build.
+
+## Round 34: preserve numeric answer values
+
+An observed renderer defect silently converted `1e-400` to zero,
+`0.100000000000000005` to `0.1`, and `1.00000000000000001` to one before answer
+validation. The original strings passed the field ranges, so a user could send
+a different value without a visible error.
+
+The model now applies the existing pinned `lossless-json` safe-number check to
+the original trimmed numeric spelling before conversion. Lossy or nonfinite
+values remain in editable drafts, mark their fields invalid and create no
+command attempt. Equivalent spellings (`0.10`, `1e-1`, `1.00e0`) still work, as
+do ordinary fractional values, explicit zero and bounded integer fields. This
+does not change the question schema or backend validation/admission.
+
+`npm run build:desktop` and the focused human-interaction/run-control/control-IPC
+suite pass all 55 cases without skips. The full Edge harness passes: underflow
+and excess precision produce field errors and zero bridge calls; correcting the
+value allows submission. Original unknown retries, reference approval proof,
+remount, desktop/mobile/dark, English/Chinese and escaping checks also pass.
+Inspected question desktop/mobile screenshots contain no overlap or overflow.
+The harness prebuilds its explicit dependencies before navigation and exits with
+its browser/server closed. Public run.control remains unpublished/unbound; this
+is formal-fixture component verification, not a production question workflow.
