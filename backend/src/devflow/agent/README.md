@@ -159,3 +159,20 @@ only and grants no execution authority. Source freshness, schema availability,
 current policy and transactional admission remain A/C responsibilities.
 The independent candidate schema requires A's reviewed release baseline before
 production generic integration; the existing six-tool Gateway is unchanged.
+
+## Trusted Role Instructions
+
+`role_instructions.role_instruction(role)` returns immutable `RoleInstruction`
+with `version`, `expected_schema`, `schema_bytes`, `content` and `sha256`. It only
+accepts planner, actor, evaluator and reporter. The text output schema is derived
+from the same frozen contract used by `role_output_schema`, resolving references
+offline with their original scope and preserving sibling constraints. Unknown
+references, cycles, unsupported scope changes and excessive expansion fail closed.
+
+A registers the exact UTF-8 `content` as `context_instruction`, acquires its
+ordinary source version, and adds its mandatory system unit before measuring and
+registering the model request. The digest covers the complete content, including
+the instruction version and output schema. A still fixes the selected role and
+expected schema independently; this value is not source authorization or a model
+dispatch capability. Task text and observed data are separate sources, never
+arguments to this generator. The module does not enable compaction or indexing.

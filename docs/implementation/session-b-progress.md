@@ -680,3 +680,29 @@ basis and planner reentry call paths. No application behavior or frozen schema
 changed; diff whitespace checks passed. This documentation-only round adds no
 runtime test or production acceptance claim. A's 0018 and AgentSourceService
 remain dependencies for the next integrated B round.
+
+## Round 21: Trusted Role Instructions From Frozen Output Contracts
+
+`agent/role_instructions.py` supplies a pure `role_instruction(role)` factory.
+Its immutable result fixes the instruction version, exact expected role schema,
+resolved schema bytes, complete UTF-8 content and content hash. It accepts no
+task text, model proposal or artifact input. Planner, actor, evaluator and reporter
+instructions preserve the existing role boundaries; actor tool calls use only the
+actually exposed native interface. Model text never supplies runtime authority.
+
+The model-visible schema is derived from the frozen role output schema using
+the existing offline scoped resolver. It includes only reachable definitions,
+preserves reference siblings, and refuses unresolved/cyclic references, new scope
+semantics or excessive expansion. No frozen schema or SDK request option changes.
+All four instruction bodies fit the existing complete-message bound (1,437 to
+5,545 bytes). A will register the exact content as the existing trusted
+`context_instruction` artifact and mandatory unit before actual measurement.
+Production binding and real-model behavior remain integration work.
+
+Verification: 25 instruction and legacy/generic role-output tests passed in
+7.449 seconds without skips. The new schema projection was compared with the
+original validator on every role fixture, foreign-role bodies, missing fields,
+forged authority fields and nested question/plan constraints. Unknown roles and
+compactor remain rejected; immutable bytes/digests, unchanged registry and failed
+reference/scope resolution are covered. Nonincremental strict mypy with normal
+imports passed for the new production module. No paid model call was made.
