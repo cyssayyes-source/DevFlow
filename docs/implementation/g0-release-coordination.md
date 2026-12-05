@@ -17,3 +17,5 @@ A 维护共享 check/catalog/manifest/baseline；B/C 各自维护领域 schema�
 本轮先提交领域文件和正反例并由消费方核对，再由 A 验证所有引用/打包/旧读取与混版拒绝，统一新增 release 2.1.0 的 baseline。该 release 是新增领域文档，不把 HTTP/event/HITL 机械升级。冻结前新 public 文件会使现有 contracts.check 报未发布，这是暂时的真实状态，不跳过或放宽 require_all。各域可独立执行 schema/codec 单测。
 
 A 只在所有拟纳入本次 release 的文件已定稿且兼容验收通过后冻结；若后续运行时仍需修改接口，使用新的域版本/新发布，不覆盖已冻结文件。G0 全部门槛未完成前仍不对外声明执行就绪。
+
+2026-12-06：B 8415cbf 的角色输出已定稿；A 消费评审复现的 desktop/execution 整数边界问题分别修复并验证。契约套件 132 项与七域定向 68 项通过。发布 2.1.0 包含上述八个新 schema 文件；model-v2 正在 `contracts/candidates/` 独立实现，未进入本次基线。完整 G0 集成仍未放行。

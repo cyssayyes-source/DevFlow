@@ -13,13 +13,26 @@ MAX_DOCUMENT_BYTES = 4 * 1024 * 1024
 KINDS = frozenset({
     "Versions", "SupportedVersions", "Capabilities", "StartupRequest", "Listening",
     "Readiness", "ShutdownRequest", "ActiveRun", "DrainFacts", "ShutdownStatus",
-    "ProjectionReadRequest", "ProjectionPage",
+    "ProjectionReadRequest", "ProjectionPage", "Error",
 })
+
+
+def _exact_numbers(value: Any) -> None:
+    # Every numeric desktop field is an integer; JSON Schema alone accepts 1.0.
+    if isinstance(value, float):
+        raise ContractError("Desktop numeric fields require exact integers")
+    if isinstance(value, dict):
+        for child in value.values():
+            _exact_numbers(child)
+    elif isinstance(value, list):
+        for child in value:
+            _exact_numbers(child)
 
 
 def validate_desktop(kind: str, value: Any) -> None:
     if kind not in KINDS:
         raise ContractError("Unknown desktop protocol document")
+    _exact_numbers(value)
     validate(SCHEMA_URI, value, kind)
     if kind == "Readiness":
         ready = value["phase"] == "ready"

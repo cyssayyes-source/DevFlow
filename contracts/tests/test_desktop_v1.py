@@ -1,11 +1,42 @@
 from copy import deepcopy
+import json
 import unittest
 
 from contracts.desktop_v1 import desktop_from_json, desktop_to_json, validate_desktop
 from contracts.validation import ContractError
+from contracts.validation import SCHEMA_ROOT, read_json
 
 
 class DesktopContractTests(unittest.TestCase):
+    def test_projection_and_nested_version_floats_are_rejected_before_use(self):
+        request = {"run_id": "run", "artifact_id": "artifact", "sha256": "a" * 64, "offset": 0, "limit": 1}
+        for field in ("offset", "limit"):
+            invalid = {**request, field: float(request[field])}
+            with self.subTest(field=field), self.assertRaises(ContractError):
+                validate_desktop("ProjectionReadRequest", invalid)
+            with self.assertRaises(ContractError):
+                desktop_from_json("ProjectionReadRequest", json.dumps(invalid).encode())
+        versions = dict.fromkeys(("api", "event", "hitl", "question", "tools", "graph"), [2])
+        for field in versions:
+            with self.subTest(field=field), self.assertRaises(ContractError):
+                validate_desktop("SupportedVersions", {**versions, field: [2.0]})
+
+    def test_errors_are_stable_codes_without_untrusted_detail(self):
+        error = {"protocol_version": 1, "error_code": "AUTHENTICATION_REQUIRED"}
+        self.assertEqual(desktop_from_json("Error", desktop_to_json("Error", error)), error)
+        for changes in ({"error_code": "unknown"}, {"detail": "private path"}, {"protocol_version": 2}):
+            with self.subTest(changes=changes), self.assertRaises(ContractError):
+                validate_desktop("Error", {**error, **changes})
+
+    def test_http_metadata_declares_success_and_each_error_mapping(self):
+        schema = read_json(SCHEMA_ROOT / "desktop-v1" / "desktop.schema.json")
+        transport = schema["x-devflow-http"]
+        self.assertEqual(transport["success_status"], 200)
+        self.assertEqual(transport["content_type"], "application/json")
+        self.assertEqual(transport["cache_control"], "no-store")
+        mapped = [code for values in transport["error_statuses"].values() for code in values]
+        self.assertCountEqual(mapped, schema["$defs"]["Error"]["properties"]["error_code"]["enum"])
+
     def test_projection_offsets_are_code_points_and_round_trip(self):
         page = {
             "protocol_version": 1, "run_id": "run_one", "artifact_id": "projection_one", "sha256": "a" * 64,

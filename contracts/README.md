@@ -1,6 +1,23 @@
 # 可执行契约基线
 
-本目录定义 DevFlow v1/v2 的数据边界和纯校验函数，当前契约发布为 2.0.0，保留冻结的 1.0.0。HTTP 使用 OpenAPI 3.1，数据使用 JSON Schema Draft 2020-12；校验不依赖 FastAPI、LangGraph、Electron 或供应商 SDK。这里没有实现后端业务、数据库、工具执行器或图恢复。
+本目录定义 DevFlow 的数据边界和纯校验函数，当前契约发布为 2.1.0，保留冻结的 1.0.0/2.0.0。HTTP 使用 OpenAPI 3.1，数据使用 JSON Schema Draft 2020-12；这里的 schema 校验不依赖 FastAPI、LangGraph、Electron 或供应商 SDK。业务实现位于 `backend/src/devflow`，契约通过不表示执行获准。
+
+## 2.1 独立领域
+
+新增领域不改写旧聚合 v1/v2；HTTP/event 仍为 v2，HITL/question 仍为 v1。
+
+| 域 | 正式 schema | codec / 责任 |
+| --- | --- | --- |
+| 图 | `schemas/graph-v1/graph.schema.json` | `devflow.agent.graph_documents`；身份、位置、输入、等待与独立停止证据，B 维护，A 消费 |
+| 模型 | `schemas/model-v1/model.schema.json` | `devflow.infrastructure.models.documents`；显式复用 frozen-v2 单 attempt，不支持通用 ToolRef 请求 |
+| 上下文 | `schemas/context-v1/context.schema.json` | `devflow.context.documents`；manifest、来源守卫、容量与固定输出 |
+| 决策 | `schemas/agent-v1/agent.schema.json`、`role-output.schema.json` | `devflow.agent.agent_documents/role_output`；来源由 A 固定，模型仅生成候选正文 |
+| 工具/执行 | `schemas/tools-v2/tools.schema.json`、`execution.schema.json` | `tools_v2.py/execution_v2.py`；通用不可变 ToolRef、目录、工作区/进程/文件事实，C 维护 |
+| 桌面 | `schemas/desktop-v1/desktop.schema.json` | `desktop_v1.py`；受信管道握手、ready/退出、同 Run 展示投影正文与 HTTP 错误映射，A 维护 |
+
+整数域拒绝 bool/float 型混用；Windows uint64 身份使用十进制字符串，bytes 使用 canonical base64。桌面数值域的 JSON `1.0`/`1e0` 不作为整数接受。旧协议读取、离线引用与混版反例随领域测试保留。新增通用模型请求属于下一版独立域，不将通用目录塞入旧六工具枚举。
+
+领域与发布责任清单见 `docs/implementation/g0-manifest.json`。冻结只确认上述机器边界；G0 其他运行时门槛、全流程执行和生命周期验收仍按实施进度推进。
 
 ## v2 的范围与入口
 

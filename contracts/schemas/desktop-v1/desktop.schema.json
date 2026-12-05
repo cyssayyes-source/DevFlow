@@ -4,6 +4,23 @@
   "title": "DevFlow trusted desktop lifecycle and projection content v1",
   "x-devflow-http": {
     "authentication": "Bearer startup token, trusted main process only",
+    "success_status": 200,
+    "content_type": "application/json",
+    "error_response": "Error",
+    "error_statuses": {
+      "400": ["INVALID_REQUEST"],
+      "401": ["AUTHENTICATION_REQUIRED"],
+      "403": ["ORIGIN_FORBIDDEN"],
+      "404": ["NOT_FOUND"],
+      "405": ["METHOD_NOT_ALLOWED"],
+      "408": ["REQUEST_TIMEOUT"],
+      "409": ["SHUTDOWN_ALREADY_REQUESTED", "SHUTDOWN_NOT_REQUESTED"],
+      "413": ["PAYLOAD_TOO_LARGE"],
+      "415": ["UNSUPPORTED_MEDIA_TYPE"],
+      "431": ["HEADERS_TOO_LARGE"],
+      "500": ["INTERNAL_ERROR"],
+      "503": ["SERVICE_UNAVAILABLE"]
+    },
     "routes": [
       {"method": "GET", "path": "/desktop/v1/readiness", "response": "Readiness"},
       {"method": "POST", "path": "/desktop/v1/shutdown", "request": "ShutdownRequest", "response": "ShutdownStatus"},
@@ -14,6 +31,14 @@
     "redirects": "forbidden"
   },
   "$defs": {
+    "Error": {
+      "type": "object", "additionalProperties": false,
+      "required": ["protocol_version", "error_code"],
+      "properties": {
+        "protocol_version": {"const": 1},
+        "error_code": {"enum": ["INVALID_REQUEST", "AUTHENTICATION_REQUIRED", "ORIGIN_FORBIDDEN", "NOT_FOUND", "METHOD_NOT_ALLOWED", "REQUEST_TIMEOUT", "SHUTDOWN_ALREADY_REQUESTED", "SHUTDOWN_NOT_REQUESTED", "PAYLOAD_TOO_LARGE", "UNSUPPORTED_MEDIA_TYPE", "HEADERS_TOO_LARGE", "INTERNAL_ERROR", "SERVICE_UNAVAILABLE"]}
+      }
+    },
     "Id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"},
     "Digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
     "Counter": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
