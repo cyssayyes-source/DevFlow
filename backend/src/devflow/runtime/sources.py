@@ -498,6 +498,8 @@ class ContextSourceService:
                                "AND json_extract(basis,'$.value.sources.assembly_id')=?",
                                (basis.run_id, basis.sources.assembly_id)).fetchall():
             request = loads(step["request"])
+            if request.get("contract_version") is not None:
+                raise AdmissionDenied("CONTEXT_MODEL_PROTOCOL_MISMATCH")
             # context-v1 does not bind the legacy meter's independently supplied
             # tool list. Until that binding is persisted, only tool-free use is safe.
             if request["tools"]:

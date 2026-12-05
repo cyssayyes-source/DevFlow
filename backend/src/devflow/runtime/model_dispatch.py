@@ -1,0 +1,229 @@
+"""Trusted paired generic request measurement and Provider construction."""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Callable, Mapping
+from dataclasses import asdict, dataclass
+from hashlib import sha256
+from typing import Any, TYPE_CHECKING, cast
+
+import httpx
+
+from contracts.validation import loads
+from devflow.context.builder import canonical_bytes
+from devflow.context.documents import encode_context_document
+from devflow.context.meter import ByteEstimatePolicy
+from devflow.context.meter_v2 import GenericRequestMeter
+from devflow.infrastructure.models.documents import validate_model_binding
+from devflow.infrastructure.models.documents_v2 import validate_model_document
+from devflow.infrastructure.models.generic_providers import GenericDeepSeekProvider, GenericOpenAIProvider
+from devflow.infrastructure.models.sdk_transport import OpenAISDKTransport
+from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.runtime.ports.context import CapacityPolicy, InputMeasurement, Role, ToolExposureSnapshot
+from devflow.runtime.ports.credentials import ProviderBinding
+from devflow.runtime.ports.model import ModelArtifacts, ModelBinding, ModelCredentials, ModelProvider
+from devflow.tools.validation import validate_harness
+
+if TYPE_CHECKING:
+    from .sources_v2 import GenericContextSourceService
+
+
+@dataclass(frozen=True, slots=True)
+class FrozenModelDispatchSpec:
+    """Canonical immutable trusted configuration; contains references, no secrets."""
+
+    content: bytes
+
+    @classmethod
+    def create(cls, *, run_id: str, provider_binding: ProviderBinding, model_binding: ModelBinding,
+               role: Role, tool_catalog: Mapping[str, Any], tool_exposure_ref: Mapping[str, Any],
+               max_output_tokens: int, timeout_seconds: int, streaming: bool,
+               capacity: CapacityPolicy, estimate_policy: ByteEstimatePolicy) -> FrozenModelDispatchSpec:
+        result = cls(canonical_bytes({"version": 1, "run_id": run_id,
+            "provider_binding": asdict(provider_binding), "model_binding": asdict(model_binding),
+            "role": role, "tool_catalog": dict(tool_catalog), "tool_exposure_ref": dict(tool_exposure_ref),
+            "max_output_tokens": max_output_tokens, "timeout_seconds": timeout_seconds, "streaming": streaming,
+            "capacity": asdict(capacity), "estimate_policy": asdict(estimate_policy)}))
+        result.document()
+        return result
+
+    def document(self) -> dict[str, Any]:
+        try:
+            value = loads(self.content)
+            if (type(self.content) is not bytes or canonical_bytes(value) != self.content or set(value) != {
+                    "version", "run_id", "provider_binding", "model_binding", "role", "tool_catalog", "tool_exposure_ref",
+                    "max_output_tokens", "timeout_seconds", "streaming", "capacity", "estimate_policy"}
+                    or type(value["version"]) is not int or value["version"] != 1
+                    or type(value["streaming"]) is not bool or type(value["max_output_tokens"]) is not int
+                    or not 1 <= value["max_output_tokens"] <= 1_048_576
+                    or type(value["timeout_seconds"]) is not int or not 1 <= value["timeout_seconds"] <= 3600
+                    or value["role"] not in {"planner", "actor", "evaluator", "reporter"}):
+                raise ValueError("Invalid dispatch fields")
+            binding = ModelBinding(**value["model_binding"])
+            validate_model_binding(binding)
+            trusted = ProviderBinding(**value["provider_binding"])
+            if (trusted.purpose != "generation" or trusted.trusted_local_development
+                    or binding.endpoint != trusted.endpoint or binding.credential_ref != trusted.credential_ref
+                    or any(binding.profile[key] != getattr(trusted, key) for key in ("provider_id", "api_profile", "config_version"))):
+                raise ValueError("Provider configuration mismatch")
+            capacity = CapacityPolicy(**value["capacity"])
+            encode_context_document("CapacityPolicy", capacity)
+            policy = ByteEstimatePolicy(**value["estimate_policy"])
+            if (policy.profile_sha256 != sha256(canonical_bytes(binding.profile)).hexdigest()
+                    or value["max_output_tokens"] > capacity.max_output_tokens):
+                raise ValueError("Dispatch policy mismatch")
+            validate_harness("ToolCatalogSnapshot", value["tool_catalog"])
+            validate_harness("ArtifactRef", value["tool_exposure_ref"])
+            from devflow.runtime.ports.artifacts import validate_artifact_id
+            validate_artifact_id(value["run_id"])
+            return cast(dict[str, Any], value)
+        except (ValueError, TypeError, KeyError, AttributeError) as exc:
+            raise AdmissionDenied("MODEL_DISPATCH_SPEC_INVALID") from exc
+
+    @property
+    def sha256(self) -> str:
+        return sha256(self.content).hexdigest()
+
+    def check_step(self, step: dict[str, Any]) -> None:
+        validate_model_document("ModelStepRequest", step)
+        value = self.document()
+        if (step["context"]["run_id"] != value["run_id"] or step["model_profile"] != value["model_binding"]["profile"]
+                or any(step[key] != value[key] for key in ("role", "tool_catalog", "tool_exposure_ref", "max_output_tokens", "timeout_seconds"))):
+            raise AdmissionDenied("MODEL_DISPATCH_SPEC_MISMATCH")
+
+
+class _PreparationPorts:
+    async def read(self, reference: dict[str, Any]) -> bytes:
+        raise AdmissionDenied("MODEL_PREPARATION_IO_FORBIDDEN")
+
+    async def write(self, content: bytes, *, classification: str) -> dict[str, Any]:
+        raise AdmissionDenied("MODEL_PREPARATION_IO_FORBIDDEN")
+
+    async def resolve(self, binding: ModelBinding) -> str:
+        raise AdmissionDenied("MODEL_PREPARATION_IO_FORBIDDEN")
+
+
+GenericProvider = GenericOpenAIProvider | GenericDeepSeekProvider
+
+
+def _provider(spec: FrozenModelDispatchSpec, material: Mapping[str, bytes], *, artifacts: ModelArtifacts,
+              credentials: ModelCredentials, http_transport: httpx.AsyncBaseTransport | None = None) -> GenericProvider:
+    value = spec.document()
+    binding = ModelBinding(**value["model_binding"])
+    implementation = GenericOpenAIProvider if binding.profile["provider_id"] == "openai" else GenericDeepSeekProvider
+    return implementation(binding, artifacts=artifacts, credentials=credentials, tool_artifacts=material,
+        transport=OpenAISDKTransport(http_transport=http_transport, streaming=value["streaming"]))
+
+
+def measure_dispatch(spec: FrozenModelDispatchSpec, bundle: dict[str, Any], material: Mapping[str, bytes], *,
+                     provider: GenericProvider | None = None) -> InputMeasurement:
+    value = spec.document()
+    if (bundle["context"]["run_id"] != value["run_id"] or bundle["model_profile"] != value["model_binding"]["profile"]
+            or any(bundle[key] != value[key] for key in ("role", "tool_catalog", "tool_exposure_ref"))):
+        raise AdmissionDenied("MODEL_DISPATCH_SPEC_MISMATCH")
+    # Constructing the SDK transport allocates no client/socket; preparation can
+    # only call the pure projector over preloaded source bytes.
+    provider = provider or _provider(spec, material, artifacts=_PreparationPorts(), credentials=_PreparationPorts())
+    reference = value["tool_exposure_ref"]
+    raw = material[reference["artifact_id"]]
+    exposure = ToolExposureSnapshot(raw, sha256(raw).hexdigest())
+    meter = GenericRequestMeter(provider, model_profile=value["model_binding"]["profile"], role=value["role"],
+        tool_catalog=value["tool_catalog"], tool_exposure_ref=reference, tool_exposure_digest=reference["sha256"],
+        max_output_tokens=value["max_output_tokens"], thinking=value["model_binding"]["thinking"], streaming=value["streaming"],
+        artifacts={}, policy=ByteEstimatePolicy(**value["estimate_policy"]))
+    return meter.measure(bundle, exposure)
+
+
+class _OwnedProvider:
+    def __init__(self, owner: GenericModelDispatch, provider: GenericProvider, request: bytes,
+                 spec: FrozenModelDispatchSpec, bundle: dict[str, Any], material: Mapping[str, bytes],
+                 measurement: InputMeasurement, http_transport: _OwnedHttpTransport | None) -> None:
+        self.owner, self.provider, self.original = owner, provider, request
+        self.spec, self.bundle, self.material, self.measurement = spec, bundle, material, measurement
+        self.transport = provider._transport
+        self.http_transport = http_transport
+        self.binding = canonical_bytes(asdict(provider._binding))
+        self.closed = False
+
+    def check(self, request: dict[str, Any]) -> None:
+        if self.closed or canonical_bytes(request) != self.original:
+            raise AdmissionDenied("MODEL_DISPATCH_PROVIDER_MISMATCH")
+        if (self.provider._transport is not self.transport or type(self.transport) is not OpenAISDKTransport
+                or self.transport._streaming != self.spec.document()["streaming"]
+                or self.transport._http_transport is not self.http_transport
+                or canonical_bytes(asdict(self.provider._binding)) != self.binding):
+            raise AdmissionDenied("MODEL_DISPATCH_PROVIDER_MISMATCH")
+        self.spec.check_step(request["step"])
+        if measure_dispatch(self.spec, self.bundle, self.material, provider=self.provider) != self.measurement:
+            raise AdmissionDenied("MODEL_DISPATCH_MEASUREMENT_MISMATCH")
+
+    async def request(self, request: dict[str, Any]) -> dict[str, Any]:
+        self.check(request)
+        return await self.provider.request(request)
+
+    async def aclose(self) -> None:
+        self.closed = True
+        try:
+            await self.provider.aclose()
+        finally:
+            if self.http_transport is not None:
+                await self.http_transport.aclose()
+
+
+class _OwnedHttpTransport(httpx.AsyncBaseTransport):
+    """Close even if admission fails before the SDK opens its HTTP client."""
+
+    def __init__(self) -> None:
+        self.inner: httpx.AsyncBaseTransport | None = None
+        self._close_task: asyncio.Task[None] | None = None
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        if self._close_task is not None or self.inner is None:
+            raise AdmissionDenied("MODEL_DISPATCH_PROVIDER_CLOSED")
+        return await self.inner.handle_async_request(request)
+
+    async def aclose(self) -> None:
+        if self.inner is None:
+            return
+        if self._close_task is None:
+            self._close_task = asyncio.create_task(self.inner.aclose())
+        cancelled = False
+        while not self._close_task.done():
+            try:
+                await asyncio.shield(self._close_task)
+            except asyncio.CancelledError:
+                cancelled = True
+        self._close_task.result()
+        if cancelled:
+            raise asyncio.CancelledError
+
+
+class GenericModelDispatch:
+    """Pair these factory/check methods in one generic ModelGateway instance."""
+
+    def __init__(self, sources: GenericContextSourceService, *,
+                 artifacts_factory: Callable[[FrozenModelDispatchSpec], ModelArtifacts],
+                 credentials_factory: Callable[[FrozenModelDispatchSpec], ModelCredentials],
+                 http_transport_factory: Callable[[FrozenModelDispatchSpec], httpx.AsyncBaseTransport] | None = None) -> None:
+        self.sources = sources
+        self.artifacts_factory, self.credentials_factory = artifacts_factory, credentials_factory
+        self.http_transport_factory = http_transport_factory
+
+    def factory(self, request: dict[str, Any]) -> ModelProvider:
+        spec, bundle, material, measurement = self.sources.load_dispatch(request)
+        transport = _OwnedHttpTransport() if self.http_transport_factory is not None else None
+        provider = _provider(spec, material, artifacts=self.artifacts_factory(spec),
+            credentials=self.credentials_factory(spec), http_transport=transport)
+        result = _OwnedProvider(self, provider, canonical_bytes(request), spec, bundle, material, measurement, transport)
+        result.check(request)
+        # Allocate external HTTP resources only after construction and every
+        # pure check have succeeded; the returned wrapper owns their closure.
+        if self.http_transport_factory is not None and transport is not None:
+            transport.inner = self.http_transport_factory(spec)
+        return result
+
+    def check(self, request: dict[str, Any], provider: ModelProvider) -> None:
+        if type(provider) is not _OwnedProvider or provider.owner is not self:
+            raise AdmissionDenied("MODEL_DISPATCH_PROVIDER_MISMATCH")
+        provider.check(request)

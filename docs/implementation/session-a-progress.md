@@ -158,3 +158,11 @@ NativePatchCatalog 安装精确 bounded schema/处理器/策略定义，默认 d
 bootstrap 接入 ObservationApi/RunQueries 并声明 `run.observe`，使用原鉴权会话和有界 HTTP/SSE；真实CPython启动测试核实该能力、三条缺对象404、鉴权401及原受管退出，共3项通过。未开放 run.control 或模型/工具执行入口。完整仓库基线/Git、undo、进程验证、可信审批脱敏生产者、逐文件展示接口和A6恢复仍待完成。
 
 桌面安装消费随后发现观察路由遗漏冻结 OpenAPI 的 `/api/v2` 前缀。本轮修正 HTTP 分派及文档，测试直接读取正式 `servers[0].url`，覆盖有界 SSE、鉴权、缺对象、未知路径和真实 CPython 入口。联合9项通过；首次重跑发现测试辅助函数也给 desktop readiness 加了前缀，修正后全部通过。原无前缀地址不作为业务 API 别名。
+
+### 第十五轮：通用上下文与精确发送配置
+
+`0016_generic_context.sql`、`GenericContextSourceService` 将真实 C Registry/B 工具投影登记为 Run 内不可变暴露，绑定原目录及 availability。上下文准备强制提供 `FrozenModelDispatchSpec`，使用真实 Provider projector/meter 在事务外重测完整 InputMeasurement，并持久保存完整 ModelBinding、输出上限、timeout、thinking/streaming、容量和估算策略。9 到100及等位数4096到4095的输出替换均拒绝。
+
+ModelGateway 显式选择 model.v2，同时复用既有 step/attempt/预算/处置账本；旧新文档不可混读。GenericModelDispatch 的 factory/check 成对核对实际 Provider、原 attempt 和精确配置，重启从持久 spec 重建。HTTP 资源在纯校验后分配，通过构造时注入的受管 wrapper 接入 B `10fc9a3` 的幂等关闭；拒绝前未发送不遗留 transport。
+
+最终36项通用来源/Gateway联合回归通过，无skip；此前28项旧来源、29项旧Gateway通过；根 strict mypy46入口通过。B两家实际SDK/双库消费者8项及首次发送前重建2项通过，曾捕获SDK关闭owner并行改动的2项失败，正式构造注入修正后重跑通过。没有付费模型调用。计划/证据来源、已采纳模型与工具续接仍明确拒绝，生产AgentRuntime和bootstrap执行能力尚未装配。

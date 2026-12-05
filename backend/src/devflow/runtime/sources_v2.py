@@ -1,0 +1,449 @@
+"""Authoritative generic context and exact measured tool exposure registration."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import asdict, dataclass, field
+from datetime import datetime
+from hashlib import sha256
+import hmac
+import sqlite3
+from types import MappingProxyType
+from typing import Any, cast
+
+from contracts.validation import ContractError, loads
+from devflow.agent.decisions import DecisionBasis
+from devflow.agent.agent_documents import decode_agent_document
+from devflow.context.builder import canonical_bytes, freeze_tool_exposure
+from devflow.context.documents import encode_context_document, decode_context_document as decode_common
+from devflow.context.documents_v2 import decode_context_document, validate_prepared_context
+from devflow.infrastructure.models.documents_v2 import validate_model_document
+from devflow.infrastructure.models.tool_projection import FixedToolProjection
+from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
+from devflow.infrastructure.sqlite.tool_metadata import SqliteToolMetadata, _definition_references
+from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.runtime.ports.artifacts import ArtifactRecord, ArtifactRef, ArtifactWriter, InternalArtifactReader
+from devflow.runtime.ports.context import InputMeasurement, PreparedContext, Role, SourceVersion, ToolExposureSnapshot
+from devflow.runtime.ports.graph import GraphIdentity
+from devflow.runtime.ports.storage import IdempotencyConflict
+from devflow.runtime.ports.tools import ToolRef
+from devflow.tools.registry import ToolRegistry
+from devflow.tools.validation import validate_harness
+
+from .sources import ContextPublication, ContextSourceService, EMPTY_EVIDENCE_DIGEST, RegisteredContext, _json, _time
+from .model_dispatch import FrozenModelDispatchSpec, measure_dispatch
+
+
+@dataclass(frozen=True, slots=True)
+class ExposurePublication:
+    run_id: str
+    profile: bytes
+    config_hash: str
+    snapshot: ToolExposureSnapshot
+    catalog_refs: tuple[bytes, ...]
+    records: tuple[ArtifactRecord, ...]
+    _issuer: object = field(repr=False, compare=False)
+    _proof: bytes = field(repr=False)
+
+
+@dataclass(frozen=True, slots=True)
+class RegisteredExposure:
+    reference: ArtifactRef
+    snapshot: ToolExposureSnapshot
+
+
+@dataclass(frozen=True, slots=True)
+class GenericContextPublication(ContextPublication):
+    dispatch: FrozenModelDispatchSpec
+
+
+class GenericContextSourceService(ContextSourceService):
+    """Separate v2 assembly records over the shared authoritative source ledger."""
+
+    def __init__(self, database: SqliteDatabase, artifacts: InternalArtifactReader,
+                 writer: ArtifactWriter, *, catalog: SqliteToolMetadata) -> None:
+        super().__init__(database, artifacts, writer)
+        self.catalog = catalog
+
+    @staticmethod
+    def _identity(run: sqlite3.Row, identity: GraphIdentity) -> None:
+        if identity != GraphIdentity(run["id"], run["graph_thread_id"], run["execution_epoch"],
+                                    run["graph_version"], run["state_schema_version"]):
+            raise AdmissionDenied("CONTEXT_IDENTITY_CONFLICT")
+
+    @staticmethod
+    def _profile(config: dict[str, Any], profile: dict[str, Any]) -> None:
+        validate_model_document("ModelProfile", profile)
+        if (any(profile[key] != config["model"][key] for key in ("provider_id", "model_id", "api_profile"))
+                or profile["config_version"] != config["provider_binding"]["config_version"]):
+            raise AdmissionDenied("CONTEXT_PROFILE_CONFLICT")
+
+    @staticmethod
+    def _catalog_ref(tx: SqliteUnitOfWork, config: dict[str, Any], reference: dict[str, Any]) -> None:
+        row = tx.execute("SELECT * FROM catalog_artifacts WHERE id=?", (reference["artifact_id"],)).fetchone()
+        if row is None or (row["owner_id"], row["content_hash"], row["size"], row["classification"]) != (
+                config["catalog_owner_id"], reference["sha256"], reference["size_bytes"], "restricted_raw"):
+            raise AdmissionDenied("CONTEXT_CATALOG_ARTIFACT_MISMATCH")
+
+    def _tool_facts(self, tx: SqliteUnitOfWork, config: dict[str, Any], exposure: dict[str, Any],
+                    catalog_refs: tuple[bytes, ...]) -> None:
+        if exposure["catalog"] != config["catalog"]:
+            raise AdmissionDenied("CONTEXT_CATALOG_MISMATCH")
+        expected_refs = {canonical_bytes(config["catalog"]["manifest_ref"])}
+        for entry in exposure["entries"]:
+            tool = entry["tool"]
+            configured = next((item for item in config["tools"] if item["tool"] == tool), None)
+            row = tx.execute("SELECT d.tool_ref,d.definition,a.status,a.revision FROM tool_definitions d "
+                "JOIN tool_availability a USING(tool_id,version,owner_id) "
+                "WHERE d.tool_id=? AND d.version=? AND d.owner_id=?",
+                (tool["tool_id"], tool["version"], config["catalog_owner_id"])).fetchone()
+            if (configured is None or row is None or loads(row["tool_ref"]) != tool or row["status"] != "enabled"
+                    or row["revision"] != configured["availability_revision"]):
+                raise AdmissionDenied("CONTEXT_TOOL_AVAILABILITY_CHANGED")
+            for reference in _definition_references(tool, loads(row["definition"])):
+                expected_refs.add(canonical_bytes(reference))
+        if set(catalog_refs) != expected_refs or len(catalog_refs) != len(expected_refs):
+            raise AdmissionDenied("CONTEXT_CATALOG_MATERIAL_MISMATCH")
+        for encoded in catalog_refs:
+            self._catalog_ref(tx, config, loads(encoded))
+
+    def _exposure_proof(self, publication: ExposurePublication) -> bytes:
+        body = canonical_bytes({"run_id": publication.run_id, "profile": publication.profile.decode(),
+            "config_hash": publication.config_hash, "snapshot": publication.snapshot.sha256,
+            "catalog_refs": [encoded.decode() for encoded in publication.catalog_refs],
+            "records": [asdict(record) for record in publication.records]})
+        return hmac.digest(self._key, body, "sha256")
+
+    def prepare_exposure(self, run_id: str, *, model_profile: Mapping[str, Any], role: Role,
+                         tools: tuple[tuple[str, ToolRef], ...]) -> ExposurePublication:
+        """Load immutable catalog material and publish exact B provider projections."""
+        profile = loads(canonical_bytes(dict(model_profile)))
+        if type(tools) is not tuple or len(tools) > 128:
+            raise AdmissionDenied("CONTEXT_TOOL_EXPOSURE_INVALID")
+        with self.database.transaction() as tx:
+            run = self._run(tx, run_id)
+            config, config_hash = loads(run["config_snapshot"]), run["config_hash"]
+            self._profile(config, profile)
+        registry = ToolRegistry(self.catalog.read_artifact, self.catalog.availability)
+        projection = FixedToolProjection(profile, registry.schemas)
+        refs = {canonical_bytes(config["catalog"]["manifest_ref"])}
+        entries, records = [], []
+        projection_bytes = 0
+        for name, tool in tools:
+            if tool not in [item["tool"] for item in config["tools"]]:
+                raise AdmissionDenied("CONTEXT_EXPOSURE_NOT_CONFIGURED")
+            registry.register(tool)
+            definition = registry.resolve(config["catalog"], tool)
+            for reference in _definition_references(tool, definition):
+                self.catalog.read_artifact(reference, 1_048_576)
+                refs.add(canonical_bytes(reference))
+            raw = canonical_bytes(projection.project(name, definition))
+            projection_bytes += len(raw)
+            if projection_bytes > 1_048_576:
+                raise AdmissionDenied("CONTEXT_TOOL_MATERIAL_TOO_LARGE")
+            record = self.writer.publish_raw(run_id, raw)
+            self._published(record, run_id, raw)
+            records.append(record)
+            entries.append({"provider_name": name, "tool": tool, "provider_schema_ref": asdict(record.reference)})
+        # The empty case still validates the exact frozen catalog manifest.
+        manifest = loads(self.catalog.read_artifact(config["catalog"]["manifest_ref"], 1_048_576))
+        validate_harness("ToolCatalogManifest", manifest)
+        if (manifest["catalog_id"], manifest["version"], sha256(canonical_bytes(manifest)).hexdigest()) != (
+                config["catalog"]["catalog_id"], config["catalog"]["version"], config["catalog"]["catalog_digest"]):
+            raise AdmissionDenied("CONTEXT_CATALOG_MISMATCH")
+        snapshot = freeze_tool_exposure(role=role, catalog=config["catalog"],
+            profile_sha256=sha256(canonical_bytes(profile)).hexdigest(), entries=tuple(entries))
+        record = self.writer.publish_raw(run_id, snapshot.document_bytes)
+        self._published(record, run_id, snapshot.document_bytes)
+        records.append(record)
+        unsigned = ExposurePublication(run_id, canonical_bytes(profile), config_hash, snapshot,
+            tuple(sorted(refs)), tuple(records), self._issuer, b"")
+        return ExposurePublication(run_id, unsigned.profile, config_hash, snapshot, unsigned.catalog_refs,
+                                   unsigned.records, self._issuer, self._exposure_proof(unsigned))
+
+    @staticmethod
+    def _published(record: ArtifactRecord, run_id: str, content: bytes) -> None:
+        if (record.run_id, record.reference.sha256, record.reference.size_bytes, record.reference.classification) != (
+                run_id, sha256(content).hexdigest(), len(content), "restricted_raw"):
+            raise AdmissionDenied("CONTEXT_PUBLICATION_INVALID")
+
+    def register_exposure(self, tx: SqliteUnitOfWork, identity: GraphIdentity,
+                          publication: ExposurePublication, *, server_now: datetime) -> RegisteredExposure:
+        with tx._operation():
+            if (type(publication) is not ExposurePublication or publication._issuer is not self._issuer
+                    or not hmac.compare_digest(publication._proof, self._exposure_proof(publication))
+                    or identity.run_id != publication.run_id):
+                raise AdmissionDenied("CONTEXT_PUBLICATION_REQUIRED")
+            run = self._run(tx, identity.run_id)
+            self._identity(run, identity)
+            if run["config_hash"] != publication.config_hash:
+                raise AdmissionDenied("CONTEXT_PROFILE_CONFLICT")
+            config, profile = loads(run["config_snapshot"]), loads(publication.profile)
+            self._profile(config, profile)
+            exposure = decode_common("ModelToolExposure", publication.snapshot.document_bytes)
+            if sha256(publication.snapshot.document_bytes).hexdigest() != publication.snapshot.sha256:
+                raise AdmissionDenied("CONTEXT_PUBLICATION_INVALID")
+            self._tool_facts(tx, config, exposure, publication.catalog_refs)
+            for record in publication.records[:-1]:
+                self.registry.register(tx, record, kind="generic_provider_schema", created_at=_time(server_now))
+            record = publication.records[-1]
+            self.registry.register(tx, record, kind="generic_tool_exposure", created_at=_time(server_now))
+            existing = tx.execute("SELECT * FROM context_tool_exposures WHERE exposure_id=?", (record.reference.artifact_id,)).fetchone()
+            if existing is None:
+                tx.execute("INSERT INTO context_tool_exposures VALUES(?,?,?,?,?,?,?,?)", (
+                    record.reference.artifact_id, identity.run_id, publication.profile.decode(),
+                    publication.snapshot.document_bytes.decode(), publication.snapshot.sha256, run["config_hash"],
+                    _json([loads(value) for value in publication.catalog_refs]), _time(server_now)))
+            self._exposure(tx, run, asdict(record.reference))
+            return RegisteredExposure(record.reference, publication.snapshot)
+
+    def _exposure(self, tx: SqliteUnitOfWork, run: sqlite3.Row, reference: dict[str, Any]) -> dict[str, Any]:
+        if asdict(self._reference(tx, reference["artifact_id"], run["id"], "restricted_raw")) != reference:
+            raise AdmissionDenied("CONTEXT_EXPOSURE_REFERENCE_MISMATCH")
+        row = tx.execute("SELECT * FROM context_tool_exposures WHERE exposure_id=? AND run_id=?",
+                         (reference["artifact_id"], run["id"])).fetchone()
+        if (row is None or row["exposure_hash"] != reference["sha256"] or row["config_hash"] != run["config_hash"]
+                or sha256(row["exposure"].encode()).hexdigest() != row["exposure_hash"]):
+            raise AdmissionDenied("CONTEXT_EXPOSURE_NOT_REGISTERED")
+        config, profile = loads(run["config_snapshot"]), loads(row["profile"])
+        self._profile(config, profile)
+        exposure = cast(dict[str, Any], decode_common("ModelToolExposure", row["exposure"].encode()))
+        if exposure["profile_digest"] != sha256(canonical_bytes(profile)).hexdigest():
+            raise AdmissionDenied("CONTEXT_PROFILE_CONFLICT")
+        self._tool_facts(tx, config, exposure, tuple(canonical_bytes(item) for item in loads(row["catalog_refs"])))
+        for entry in exposure["entries"]:
+            ref = entry["provider_schema_ref"]
+            if asdict(self._reference(tx, ref["artifact_id"], run["id"], "restricted_raw")) != ref:
+                raise AdmissionDenied("CONTEXT_EXPOSURE_REFERENCE_MISMATCH")
+        return exposure
+
+    def load_tool_material(self, run_id: str, exposure_ref: ArtifactRef) -> Mapping[str, bytes]:
+        with self.database.transaction() as tx:
+            run = self._run(tx, run_id)
+            exposure = self._exposure(tx, run, asdict(exposure_ref))
+            row = tx.execute("SELECT catalog_refs FROM context_tool_exposures WHERE exposure_id=?",
+                             (exposure_ref.artifact_id,)).fetchone()
+            assert row is not None
+            catalog_refs = loads(row["catalog_refs"])
+        run_refs = [asdict(exposure_ref), *(entry["provider_schema_ref"] for entry in exposure["entries"])]
+        if len(catalog_refs) + len(run_refs) > 4096 or sum(
+                reference["size_bytes"] for reference in [*catalog_refs, *run_refs]) > 32 * 1024 * 1024:
+            raise AdmissionDenied("CONTEXT_TOOL_MATERIAL_TOO_LARGE")
+        material = {reference["artifact_id"]: self.catalog.read_artifact(reference, 1_048_576) for reference in catalog_refs}
+        for reference in run_refs:
+            material[reference["artifact_id"]] = self.artifacts.read_internal(ArtifactRef(**reference), run_id=run_id)
+        with self.database.transaction() as tx:
+            self._exposure(tx, self._run(tx, run_id), asdict(exposure_ref))
+        return MappingProxyType(material)
+
+    def _dispatch_proof(self, run_id: str, prepared: PreparedContext, records: tuple[ArtifactRecord, ...],
+                        dispatch: FrozenModelDispatchSpec) -> bytes:
+        return hmac.digest(self._key, self._proof(run_id, prepared, records) + dispatch.content, "sha256")
+
+    def _dispatch_facts(self, tx: SqliteUnitOfWork, run: sqlite3.Row, dispatch: FrozenModelDispatchSpec) -> None:
+        value = dispatch.document()
+        config = loads(run["config_snapshot"])
+        if (value["run_id"] != run["id"] or value["provider_binding"] != config["provider_binding"]
+                or value["tool_catalog"] != config["catalog"]):
+            raise AdmissionDenied("MODEL_DISPATCH_SPEC_MISMATCH")
+        self._profile(config, value["model_binding"]["profile"])
+        binding = value["provider_binding"]
+        provider = tx.execute("SELECT p.* FROM provider_configurations p JOIN provider_configuration_heads h "
+            "USING(config_id,config_version) WHERE p.config_id=? AND p.config_version=? AND h.revoked_at IS NULL",
+            (binding["config_id"], binding["config_version"])).fetchone()
+        if provider is None or any(provider[key] != value for key, value in binding.items()):
+            raise AdmissionDenied("PROVIDER_BINDING_REVOKED")
+        self._exposure(tx, run, value["tool_exposure_ref"])
+
+    def prepare_context(self, run_id: str, prepared: PreparedContext, *,
+                        dispatch: FrozenModelDispatchSpec | None = None) -> GenericContextPublication:
+        if type(dispatch) is not FrozenModelDispatchSpec:
+            raise AdmissionDenied("MODEL_DISPATCH_SPEC_REQUIRED")
+        validate_prepared_context(prepared)
+        assembly = decode_context_document("ContextAssembly", prepared.assembly_bytes)
+        manifest = decode_context_document("ContextManifest", prepared.manifest_bytes)
+        if assembly["bundle"]["context"]["run_id"] != run_id:
+            raise AdmissionDenied("CONTEXT_RUN_MISMATCH")
+        reference = assembly["bundle"]["tool_exposure_ref"]
+        with self.database.transaction() as tx:
+            run = self._run(tx, run_id)
+            self._dispatch_facts(tx, run, dispatch)
+            exposure = self._exposure(tx, run, reference)
+        if canonical_bytes(exposure) != prepared.exposure.document_bytes:
+            raise AdmissionDenied("CONTEXT_EXPOSURE_REFERENCE_MISMATCH")
+        material = self.load_tool_material(run_id, ArtifactRef(**reference))
+        measurement = measure_dispatch(dispatch, assembly["bundle"], material)
+        if measurement != prepared.measurement or dispatch.document()["capacity"] != manifest["capacity"]:
+            raise AdmissionDenied("MODEL_DISPATCH_MEASUREMENT_MISMATCH")
+        records = tuple(self.writer.publish_raw(run_id, raw) for raw in (
+            prepared.input_bytes, prepared.manifest_bytes, prepared.assembly_bytes))
+        for record, raw in zip(records, (prepared.input_bytes, prepared.manifest_bytes, prepared.assembly_bytes)):
+            self._published(record, run_id, raw)
+        records += (ArtifactRecord(run_id, ArtifactRef(**reference)),)
+        return GenericContextPublication(run_id, prepared, records, self._issuer,
+            self._dispatch_proof(run_id, prepared, records, dispatch), dispatch)
+
+    def register_context(self, tx: SqliteUnitOfWork, identity: GraphIdentity,
+                         publication: ContextPublication, *, server_now: datetime) -> RegisteredContext:
+        with tx._operation():
+            if (type(publication) is not GenericContextPublication or publication._issuer is not self._issuer
+                    or publication.run_id != identity.run_id or len(publication.records) != 4
+                    or not hmac.compare_digest(publication._proof, self._dispatch_proof(
+                        publication.run_id, publication.prepared, publication.records, publication.dispatch))):
+                raise AdmissionDenied("CONTEXT_PUBLICATION_REQUIRED")
+            prepared = publication.prepared
+            validate_prepared_context(prepared)
+            assembly = decode_context_document("ContextAssembly", prepared.assembly_bytes)
+            manifest = decode_context_document("ContextManifest", prepared.manifest_bytes)
+            bundle, context = assembly["bundle"], assembly["bundle"]["context"]
+            run = self._context(tx, identity.run_id, context)
+            self._identity(run, identity)
+            self._dispatch_facts(tx, run, publication.dispatch)
+            exposure = self._exposure(tx, run, bundle["tool_exposure_ref"])
+            if canonical_bytes(exposure) != prepared.exposure.document_bytes:
+                raise AdmissionDenied("CONTEXT_EXPOSURE_REFERENCE_MISMATCH")
+            self._profile(loads(run["config_snapshot"]), bundle["model_profile"])
+            for candidate in manifest["candidate_sources"]:
+                if self._current(tx, run, candidate["source_id"], server_now) != SourceVersion(**candidate):
+                    raise AdmissionDenied("CONTEXT_SOURCE_CHANGED")
+            self._guard(tx, run, context, prepared.source_guard, server_now)
+            self._units(tx, run, manifest, bundle, server_now)
+            existing = tx.execute("SELECT * FROM generic_context_assemblies WHERE assembly_id=?",
+                                  (prepared.source_guard.assembly_id,)).fetchone()
+            if existing is not None:
+                if (existing["run_id"], existing["identity"], existing["input_hash"], existing["manifest_hash"],
+                        existing["assembly_hash"], existing["exposure_hash"], existing["exposure_ref"], existing["dispatch_hash"]) != (
+                        identity.run_id, _json(asdict(identity)), prepared.input_sha256, prepared.manifest_sha256,
+                        prepared.assembly_sha256, prepared.exposure.sha256, bundle["tool_exposure_ref"]["artifact_id"], publication.dispatch.sha256):
+                    raise IdempotencyConflict("Generic context assembly identity is already bound")
+                return self._registered(tx, existing)
+            for name, record in zip(("input", "manifest", "assembly"), publication.records[:3]):
+                self.registry.register(tx, record, kind="generic_context_" + name, created_at=_time(server_now))
+            tx.execute("INSERT INTO generic_context_assemblies VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
+                prepared.source_guard.assembly_id, identity.run_id, _json(asdict(identity)), _json(context),
+                encode_context_document("SourceGuard", prepared.source_guard).decode(), prepared.manifest_bytes.decode(),
+                *(record.reference.artifact_id for record in publication.records), prepared.input_sha256,
+                prepared.manifest_sha256, prepared.assembly_sha256, prepared.exposure.sha256,
+                publication.dispatch.content.decode(), publication.dispatch.sha256, _time(server_now)))
+            return RegisteredContext(identity.run_id, prepared.source_guard, *(record.reference for record in publication.records))
+
+    def _basis_facts(self, tx: SqliteUnitOfWork, basis: DecisionBasis,
+                     server_now: datetime) -> tuple[RegisteredContext, dict[str, Any], FrozenModelDispatchSpec]:
+        _time(server_now)
+        if basis.plan is not None or basis.step_id is not None or basis.evidence_digest != EMPTY_EVIDENCE_DIGEST:
+            raise AdmissionDenied("CONTEXT_PLAN_EVIDENCE_UNSUPPORTED")
+        row = tx.execute("SELECT * FROM generic_context_assemblies WHERE assembly_id=? AND run_id=?",
+                         (basis.sources.assembly_id, basis.run_id)).fetchone()
+        if row is None:
+            raise AdmissionDenied("CONTEXT_ASSEMBLY_NOT_REGISTERED")
+        registered = self._registered(tx, row)
+        if registered.guard != basis.sources:
+            raise AdmissionDenied("CONTEXT_GUARD_MISMATCH")
+        context = loads(row["context"])
+        if (basis.execution_epoch, basis.applied_input_seq, basis.context_revision) != (
+                context["execution_epoch"], context["based_input_seq"], context["context_revision"]):
+            raise AdmissionDenied("CONTEXT_BASIS_SUPERSEDED")
+        if sha256(row["manifest"].encode()).hexdigest() != registered.guard.manifest_sha256:
+            raise AdmissionDenied("CONTEXT_REGISTRATION_CORRUPT")
+        run = self._context(tx, basis.run_id, context)
+        self._guard(tx, run, context, registered.guard, server_now)
+        self._exposure(tx, run, asdict(registered.exposure_ref))
+        dispatch = FrozenModelDispatchSpec(row["dispatch_spec"].encode())
+        if dispatch.sha256 != row["dispatch_hash"]:
+            raise AdmissionDenied("CONTEXT_REGISTRATION_CORRUPT")
+        self._dispatch_facts(tx, run, dispatch)
+        return registered, decode_context_document("ContextManifest", row["manifest"].encode()), dispatch
+
+    @staticmethod
+    def _request_binding(registered: RegisteredContext, manifest: dict[str, Any], request: dict[str, Any], *,
+                         role: str, input_token_bound: int, counter_version: str,
+                         dispatch: FrozenModelDispatchSpec) -> None:
+        try:
+            validate_model_document("ModelStepRequest", request)
+        except ContractError as exc:
+            raise AdmissionDenied("CONTEXT_MODEL_PROTOCOL_MISMATCH") from exc
+        dispatch.check_step(request)
+        if (request["context"] != manifest["context"] or request["role"] != role or role != manifest["role"]
+                or request["input_ref"] != asdict(registered.input_ref) or request["input_hash"] != registered.input_ref.sha256):
+            raise AdmissionDenied("CONTEXT_MODEL_INPUT_MISMATCH")
+        if sha256(canonical_bytes(request["model_profile"])).hexdigest() != manifest["model_profile_sha256"]:
+            raise AdmissionDenied("CONTEXT_MODEL_PROFILE_MISMATCH")
+        if any(request[key] != manifest[key] for key in ("tool_catalog", "tool_exposure_ref", "tool_exposure_digest")):
+            raise AdmissionDenied("CONTEXT_MODEL_EXPOSURE_MISMATCH")
+        if (type(input_token_bound) is not int or input_token_bound < manifest["measurement"]["input_tokens"]
+                or counter_version != manifest["measurement"]["counter_version"]
+                or request["max_output_tokens"] > manifest["capacity"]["max_output_tokens"]):
+            raise AdmissionDenied("CONTEXT_MODEL_CAPACITY_MISMATCH")
+
+    def check_request(self, tx: SqliteUnitOfWork, basis: DecisionBasis, request: dict[str, Any], *,
+                      role: str, input_token_bound: int, counter_version: str, server_now: datetime) -> None:
+        registered, manifest, dispatch = self._basis_facts(tx, basis, server_now)
+        self._request_binding(registered, manifest, request, role=role,
+                              input_token_bound=input_token_bound, counter_version=counter_version, dispatch=dispatch)
+
+    def source_check(self, tx: SqliteUnitOfWork, basis: DecisionBasis, server_now: datetime) -> None:
+        registered, manifest, dispatch = self._basis_facts(tx, basis, server_now)
+        for step in tx.execute("SELECT input_artifact_id,input_hash,role,request,input_bound,counter_version "
+                "FROM model_steps WHERE run_id=? AND json_extract(basis,'$.value.sources.assembly_id')=?",
+                (basis.run_id, basis.sources.assembly_id)).fetchall():
+            request = loads(step["request"])
+            if (step["input_artifact_id"], step["input_hash"]) != (registered.input_ref.artifact_id, registered.input_ref.sha256):
+                raise AdmissionDenied("CONTEXT_MODEL_INPUT_MISMATCH")
+            self._request_binding(registered, manifest, request, role=step["role"],
+                                  input_token_bound=step["input_bound"], counter_version=step["counter_version"], dispatch=dispatch)
+
+    def load_dispatch(self, request: dict[str, Any]) -> tuple[FrozenModelDispatchSpec, dict[str, Any], Mapping[str, bytes], InputMeasurement]:
+        """Load a registered original step, then read and remeasure outside UoW."""
+        validate_model_document("ModelAttemptRequest", request)
+        step = request["step"]
+        with self.database.transaction() as tx:
+            row = tx.execute("SELECT * FROM model_steps WHERE id=? AND run_id=?",
+                (step["model_step_id"], step["context"]["run_id"])).fetchone()
+            attempt = tx.execute("SELECT * FROM model_attempts WHERE id=?", (request["attempt_id"],)).fetchone()
+            if (row is None or attempt is None or loads(attempt["request"]) != request
+                    or attempt["local_retirement_ref"] is not None or attempt["status"] not in {"reserved", "requesting"}
+                    or row["current_attempt_id"] != attempt["id"]):
+                raise AdmissionDenied("MODEL_DISPATCH_STEP_MISMATCH")
+            original = loads(row["request"])
+            original["expected_step_version"] = step["expected_step_version"]
+            if original != step:
+                raise AdmissionDenied("MODEL_DISPATCH_STEP_MISMATCH")
+            basis = cast(DecisionBasis, decode_agent_document(row["basis"].encode(), expected_type=DecisionBasis))
+            assembly = tx.execute("SELECT * FROM generic_context_assemblies WHERE assembly_id=? AND run_id=?",
+                (basis.sources.assembly_id, basis.run_id)).fetchone()
+            if assembly is None:
+                raise AdmissionDenied("CONTEXT_ASSEMBLY_NOT_REGISTERED")
+            registered = self._registered(tx, assembly)
+            if registered.guard != basis.sources or sha256(assembly["manifest"].encode()).hexdigest() != basis.sources.manifest_sha256:
+                raise AdmissionDenied("CONTEXT_GUARD_MISMATCH")
+            manifest = decode_context_document("ContextManifest", assembly["manifest"].encode())
+            dispatch = FrozenModelDispatchSpec(assembly["dispatch_spec"].encode())
+            if dispatch.sha256 != assembly["dispatch_hash"]:
+                raise AdmissionDenied("CONTEXT_REGISTRATION_CORRUPT")
+            self._dispatch_facts(tx, self._run(tx, basis.run_id), dispatch)
+            self._request_binding(registered, manifest, step, role=row["role"], input_token_bound=row["input_bound"],
+                                  counter_version=row["counter_version"], dispatch=dispatch)
+            if request["credential_ref"] != dispatch.document()["model_binding"]["credential_ref"]:
+                raise AdmissionDenied("MODEL_DISPATCH_SPEC_MISMATCH")
+        content = self.artifacts.read_internal(registered.input_ref, run_id=basis.run_id)
+        bundle = loads(content)
+        material = self.load_tool_material(basis.run_id, registered.exposure_ref)
+        measurement = measure_dispatch(dispatch, bundle, material)
+        if asdict(measurement) != manifest["measurement"]:
+            raise AdmissionDenied("MODEL_DISPATCH_MEASUREMENT_MISMATCH")
+        with self.database.transaction() as tx:
+            self._dispatch_facts(tx, self._run(tx, basis.run_id), dispatch)
+        return dispatch, bundle, material, measurement
+
+    def tool_check(self, tx: SqliteUnitOfWork, request: dict[str, Any], config: dict[str, Any]) -> None:
+        try:
+            validate_model_document("ModelStepRequest", request)
+        except ContractError as exc:
+            raise AdmissionDenied("CONTEXT_MODEL_PROTOCOL_MISMATCH") from exc
+        run = self._run(tx, request["context"]["run_id"])
+        if loads(run["config_snapshot"]) != config:
+            raise AdmissionDenied("CONTEXT_PROFILE_CONFLICT")
+        exposure = self._exposure(tx, run, request["tool_exposure_ref"])
+        if (exposure["catalog"] != request["tool_catalog"] or exposure["role"] != request["role"]
+                or exposure["profile_digest"] != sha256(canonical_bytes(request["model_profile"])).hexdigest()):
+            raise AdmissionDenied("CONTEXT_MODEL_EXPOSURE_MISMATCH")
