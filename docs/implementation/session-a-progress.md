@@ -242,3 +242,9 @@ progress_prepare在事务外有界读取不可变原件，progress_check在计�
 10项facade运行时、6项问题来源、5项历史来源/迁移测试通过；28项旧来源、26项旧等待/输入及14项真实双库等待/输入回归通过，无skip。实际四角色图、问答恢复、确认输入后重新规划均通过。最终Windows读取、原Provider调用续接、语义验收到RunFinalizer正式终结的完整集成通过（388.048秒），原子结果/终态/claim释放和回执复用均核实；validation仍为not_run，5次离线SDK调用和1次物理读取无重复。
 
 facade独立评审另验证真实guidance应用后第二次planner请求（21.697秒）；根strict55入口、架构2项和契约138项通过。仍由实际active driver提供checkpoint gate；未激活bootstrap执行或公共控制，不将fixture语义闭环称为机器验证、A6恢复或G3验收。下一步补齐同Run执行监管、可核实取消/失败终结和生命周期屏障。
+
+### 第二十六轮：重复问题的稳定内容比较
+
+AgentRuntime 的问题循环现使用 B `cbc2954` 的 `devflow.question-comparison.v1` 内容摘要，事件身份仍为原 `model_step_id:question`。A Ledger 在计数事务内从已登记的原角色候选重新读取并验证 prompt、response schema、allow_skip，再计算同一摘要；缺少该受信校验器或摘要不是小写64位十六进制时拒绝，不回退到 question_key。
+
+相同正文和 schema 即使来自不同 step/key 共享重复问题上限；正文或 schema 改变仍允许后续问题。原 question key、source binding、等待 revision 和已提交回执保持独立事实。B 6 项问题节点/恢复/反例测试及 A 16 项运行时、22 项图回归均通过，无skip；根两模块 strict mypy 通过。生产图需固定包含该比较算法的新 graph_version，旧图不得静默替换。

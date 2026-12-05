@@ -55,7 +55,8 @@ class AgentLedger:
                  decision_check: Callable[[SqliteUnitOfWork, GraphIdentity, RoleDecision], None],
                  acceptance_check: Callable[[SqliteUnitOfWork, DecisionBasis, DecisionBasis, datetime], None] | None = None,
                  tool_progress_check: Callable[[SqliteUnitOfWork, GraphIdentity, str, str], tuple[str, ObservationProgress]] | None = None,
-                 tool_progress_prepare: Callable[[GraphIdentity, str, str], AbstractContextManager[None]] | None = None) -> None:
+                 tool_progress_prepare: Callable[[GraphIdentity, str, str], AbstractContextManager[None]] | None = None,
+                 question_comparison_check: Callable[[SqliteUnitOfWork, GraphIdentity, QuestionProposal], str] | None = None) -> None:
         if not all(callable(item) for item in (current_basis, source_check, decision_check)):
             raise TypeError("Trusted source and decision verifiers are required")
         if acceptance_check is not None and not callable(acceptance_check):
@@ -64,6 +65,8 @@ class AgentLedger:
             raise TypeError("Tool progress verifier must be callable")
         if tool_progress_prepare is not None and (not callable(tool_progress_prepare) or tool_progress_check is None):
             raise TypeError("Tool progress preparation requires its verifier")
+        if question_comparison_check is not None and not callable(question_comparison_check):
+            raise TypeError("Question comparison verifier must be callable")
         self.scheduler, self.store = scheduler, store
         self.database = scheduler.database
         self.artifacts = SqliteArtifactRegistry(self.database)
@@ -71,6 +74,7 @@ class AgentLedger:
         self._acceptances = acceptance_check
         self._tool_progress = tool_progress_check
         self._prepare_tool_progress = tool_progress_prepare
+        self._question_comparison = question_comparison_check
 
     def _identity(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> sqlite3.Row:
         self.scheduler.lease.require_held()
@@ -447,7 +451,11 @@ class AgentLedger:
         if suffix == "question":
             if not isinstance(decision, QuestionProposal):
                 raise AdmissionDenied("AGENT_LOOP_SOURCE_UNAVAILABLE")
-            action = hashlib.sha256(decision.question_key.encode()).hexdigest()
+            if self._question_comparison is None:
+                raise AdmissionDenied("AGENT_QUESTION_COMPARISON_REQUIRED")
+            action = self._question_comparison(tx, identity, decision)
+            if type(action) is not str or len(action) != 64 or any(char not in "0123456789abcdef" for char in action):
+                raise AdmissionDenied("AGENT_QUESTION_COMPARISON_INVALID")
         elif suffix == "replan" and not isinstance(decision, (ReplanDecision, ReplanRequest)):
             raise AdmissionDenied("AGENT_LOOP_SOURCE_UNAVAILABLE")
         elif suffix == "plan-revision" and (not isinstance(decision, PlanProposal) or current.plan is None):

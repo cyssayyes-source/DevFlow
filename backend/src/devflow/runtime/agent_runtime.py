@@ -16,6 +16,7 @@ from devflow.agent.decisions import (
 )
 from devflow.agent.graph_documents import decode_graph_document
 from devflow.agent.role_instructions import role_instruction
+from devflow.agent.role_output import question_comparison_digest
 from devflow.context.builder_v2 import GenericContextBuilder
 from devflow.context.documents_v2 import decode_context_document
 from devflow.infrastructure.artifacts import LocalArtifactStore
@@ -84,7 +85,8 @@ class AgentRuntimeService:
         self.ledger = AgentLedger(scheduler, store, current_basis=sources.current_basis,
             source_check=sources.ledger_source_check, decision_check=roles.decision_check,
             acceptance_check=sources.acceptance_check, tool_progress_check=tools.progress_check,
-            tool_progress_prepare=tools.progress_prepare)
+            tool_progress_prepare=tools.progress_prepare,
+            question_comparison_check=self._question_comparison_tx)
 
     def configure(self, identity: GraphIdentity, *, requirements: PlanRequirements,
                   loop_policy: LoopPolicy, dispatches: tuple[FrozenModelDispatchSpec, ...]) -> None:
@@ -383,6 +385,18 @@ class AgentRuntimeService:
             response_schema=content["response_schema"], allow_skip=content["allow_skip"],
             based_input_seq=decision.source.basis.applied_input_seq,
             context_revision=decision.source.basis.context_revision, source=decision)
+
+    def _question_comparison_tx(self, tx: SqliteUnitOfWork, identity: GraphIdentity,
+                                decision: QuestionProposal) -> str:
+        content = self.roles.question_content(tx, identity, decision)
+        return question_comparison_digest(content)
+
+    async def question_comparison_digest(self, identity: GraphIdentity, decision: QuestionProposal) -> str:
+        """Compare the immutable registered question content, excluding its IDs."""
+        with self.database.transaction() as tx:
+            digest = self._question_comparison_tx(tx, identity, decision)
+            tx.commit()
+            return digest
 
     async def acceptance_evidence(self, identity: GraphIdentity, decision: AcceptStep) -> tuple[AcceptanceEvidence, ...]:
         return await self.ledger.acceptance_evidence(identity, decision)
