@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from collections.abc import Callable
 from datetime import datetime
 import os
 import sqlite3
@@ -10,7 +11,7 @@ from typing import Literal, cast
 
 from contracts.validation import loads, validate
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
-from devflow.runtime.ports.artifacts import validate_artifact_id
+from devflow.runtime.ports.artifacts import CatalogArtifactPublication, validate_artifact_id
 from devflow.runtime.ports.storage import StorageError
 from devflow.runtime.ports.tools import ArtifactRef, ToolAvailability, ToolDefinition, ToolRef
 from devflow.tools.registry import ToolRegistry
@@ -97,6 +98,23 @@ class SqliteToolMetadata:
         read_artifact(self._reader, cast(ArtifactRef, loads(encoded)), 1048576)
         return VerifiedCatalogArtifact(encoded, self._issuer)
 
+    def prepare_publication(
+        self, publication: CatalogArtifactPublication, *,
+        verify: Callable[[CatalogArtifactPublication], bytes],
+    ) -> VerifiedCatalogArtifact:
+        """Trusted management bridge: verify a store-issued precommit publication."""
+        record = publication.record
+        if record.owner_id != self._owner_id:
+            raise StorageError("Catalog publication belongs to another owner")
+        reference: ArtifactRef = {
+            "artifact_id": record.reference.artifact_id, "sha256": record.reference.sha256,
+            "size_bytes": record.reference.size_bytes, "classification": record.reference.classification,
+        }
+        content = verify(publication)
+        encoded = canonical_bytes(reference)
+        read_artifact(lambda expected, maximum: content, reference, 1048576)
+        return VerifiedCatalogArtifact(encoded, self._issuer)
+
     def register_artifact(
         self, transaction: SqliteUnitOfWork, artifact: VerifiedCatalogArtifact, *, created_at: str,
     ) -> ArtifactRef:
@@ -107,6 +125,8 @@ class SqliteToolMetadata:
             _timestamp(created_at)
             reference = cast(ArtifactRef, loads(artifact.reference))
             validate("tools.schema.json", reference, "ArtifactRef")
+            if transaction.execute("SELECT 1 FROM artifacts WHERE id=?", (reference["artifact_id"],)).fetchone() is not None:
+                raise StorageError("Catalog artifact identity is already registered as Run evidence")
             row = transaction.execute("SELECT * FROM catalog_artifacts WHERE id=?", (reference["artifact_id"],)).fetchone()
             if row is not None:
                 if row["owner_id"] != self._owner_id or _reference(row) != reference:

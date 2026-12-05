@@ -83,6 +83,40 @@ class ArtifactRegistry(Protocol):
         ...
 
 
+@dataclass(frozen=True, slots=True)
+class CatalogArtifactRecord:
+    """Application-owned definition material, never attributed to a Run."""
+
+    owner_id: str
+    reference: ArtifactRef
+
+    def __post_init__(self) -> None:
+        validate_artifact_id(self.owner_id)
+        if not isinstance(self.reference, ArtifactRef) or self.reference.classification != "restricted_raw":
+            raise ValueError("Catalog material must be a restricted raw artifact")
+        if self.reference.size_bytes > 1048576:
+            raise ArtifactLimitExceeded("Catalog material exceeds 1 MiB")
+
+
+class CatalogArtifactPublication(Protocol):
+    """Opaque trusted publication capability; do not expose it to consumers."""
+
+    @property
+    def record(self) -> CatalogArtifactRecord: ...
+
+
+class CatalogArtifactRegistry(Protocol):
+    def get_catalog_artifact(self, artifact_id: str) -> CatalogArtifactRecord | None: ...
+
+
+class CatalogArtifactWriter(Protocol):
+    def publish_catalog_raw(self, owner_id: str, content: bytes) -> CatalogArtifactPublication: ...
+
+
+class CatalogArtifactReader(Protocol):
+    def read_catalog(self, reference: ArtifactRef, *, owner_id: str) -> bytes: ...
+
+
 class ArtifactWriter(Protocol):
     def publish_raw(self, run_id: str, content: bytes) -> ArtifactRecord: ...
 

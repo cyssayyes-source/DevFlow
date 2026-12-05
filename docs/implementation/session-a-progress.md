@@ -46,11 +46,21 @@ API 12 项（实际 SQLite/ArtifactStore 内容测试，生命周期使用注入
 
 ## 职责与剩余门槛
 
+### 第五轮：目录产物、Run 创建与有界图段
+
+共享 ArtifactStore 现支持应用归属的 catalog 原件、store-issued 发布证明、事务登记和提交后读取；Run/catalog 双重归属及跨 owner 读取均拒绝。Run 创建将可信 provider 版本、目录/availability、根身份、只读 ask 策略、预算/绝对截止时间、初始消息和来源快照固定在同一业务事务，幂等重放先返回原回执。历史 A0 缺配置记录保持不可调度。
+
+`0007_run_configuration.sql` 和 `0008_graph_dispatch.sql` 增加上述快照及图段账本。调度在事务内取得 Workspace claim/epoch；单段预留后才调用图，明确 stop_and_drain 后结算。同 epoch 新 driver 恢复原位置，稳定段重复请求复用已提交结果。未知执行保留槽和 claim；租约过期不转移所有权。queued 暂停/continue generation 已落地，运行中的暂停仍只登记 requested，后续 A5/A6 核实完整边界后确认 paused。
+
+验证：runtime 43、storage 97、integration 12，共 152 项，151 通过，1 项主机 symlink 权限跳过；其中真实 LangGraph/SQLite 双库覆盖逐段停止与复用，重复取消保留清理任务。Python 3.13 的 Run/catalog/SQLite 共 53 项通过。相关 11 个生产模块 strict mypy 通过。新增 ALTER TABLE 迁移回归允许 SQLite 内部只读 quick_check，仍拒绝 journal/user_version/writable_schema 及提交逃逸。
+
+并行开发中的下一轮 HTTP/管道测试不计入本轮通过数；完整默认检查曾捕获其尚在修复的三项问题。K7 真实入口、A3/A4/A5/A6 仍在实施，图段组件通过不表示完整 Agent 闭环。
+
 | 工作包 | 当前证据 | 尚须完成 |
 | --- | --- | --- |
 | A0 | 工程、依赖锁、A 端口、共享适配器测试入口、CI、SQLite 竞争测试 | G0 全部领域契约/schema 双向 fixture、消费方核对、冻结发布、风险原型 |
-| A1 | Workspace/Session、消息流/CAS/事件、工具定义/availability CAS/审计、ArtifactStore 与持久登记、供应商非秘密配置 | model/input 真实来源、catalog ArtifactStore 接入、完整来源/引用关系 |
-| A2 | 纯准入守卫和独立健康门 | Run 创建和固定快照、调度/claim/epoch/执行槽、本机启动协调、只读 API/SSE |
+| A1 | Workspace/Session、消息流/CAS/事件、工具定义/availability CAS/审计、Run/catalog ArtifactStore 与持久登记、供应商非秘密配置 | model/input 真实来源、完整来源/引用关系 |
+| A2 | 纯准入守卫、健康门、Run 创建/固定快照、claim/epoch/图段预留与停止结算 | 本机启动协调、恢复接管、完整边界暂停、只读 API/SSE |
 | A3a | C 组件候选端口可供接入 | 统一 ToolGateway、固定调用与只读策略、Hooks/审计、启动预留、结果提交、G1 真实联调 |
 | A3b | 尚未交付 | 真实审批链之后接写入授权、逐文件 journal、变更归因与验证 |
 | A4 | 持久供应商配置和受限凭据端口可供接入 | 稳定 model step、attempt CAS、预算预留/结算、重试退避、唯一采纳、迟到计费 |
@@ -75,4 +85,4 @@ API 12 项（实际 SQLite/ArtifactStore 内容测试，生命周期使用注入
 | K10 | 以 C 的功能对照为依据，A API 能力逐项接入 |
 | K11 | C Registry/Executor 组件存在；A 管理 CAS、固定目录、Hooks 编排与审计待接入 |
 
-下一轮按依赖继续 A1 的 Message/工具元数据及 G0 契约缺口，随后 A2/A3a、A5a、A3b/A4/A5b/A6，最后完成 G3 与 A7/G4。G5 后续增强按原方案的独立启用门槛推进；当前不得声称已具备完整 Agent 闭环。
+下一轮并行推进真实 K7 HTTP/管道、A3a 只读 Gateway 和 A4 attempt 账本，根会话接启动协调；随后 A5a、A3b/A5b/A6，最后完成 G3 与 A7/G4。G5 后续增强按原方案的独立启用门槛推进；当前不得声称已具备完整 Agent 闭环。

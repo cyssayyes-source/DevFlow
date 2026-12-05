@@ -39,6 +39,8 @@ class SqliteArtifactRegistry:
     def get_artifact(self, artifact_id: str) -> ArtifactRecord | None:
         validate_artifact_id(artifact_id)
         with self._database.snapshot() as connection:
+            if connection.execute("SELECT 1 FROM catalog_artifacts WHERE id=?", (artifact_id,)).fetchone() is not None:
+                return None
             row = connection.execute("SELECT * FROM artifacts WHERE id = ?", (artifact_id,)).fetchone()
             return None if row is None else _record(row)
 
@@ -54,6 +56,10 @@ class SqliteArtifactRegistry:
                 raise ValueError("Artifact kind must contain 1 to 128 characters")
             if not isinstance(created_at, str) or not created_at:
                 raise ValueError("Artifact creation timestamp is required")
+            if transaction.execute(
+                "SELECT 1 FROM catalog_artifacts WHERE id=?", (record.reference.artifact_id,),
+            ).fetchone() is not None:
+                raise StorageError("Artifact identity belongs to an application catalog")
             existing = transaction.execute(
                 "SELECT * FROM artifacts WHERE id = ?", (record.reference.artifact_id,),
             ).fetchone()

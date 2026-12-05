@@ -43,6 +43,9 @@ def _statements(script: str) -> Iterator[str]:
 
 def _migration_authorizer(action: int, arg1: str | None, arg2: str | None,
                           database: str | None, trigger: str | None) -> int:
+    # Modern SQLite runs this read-only check internally during ALTER TABLE.
+    if action == sqlite3.SQLITE_PRAGMA and arg1 == "quick_check":
+        return sqlite3.SQLITE_OK
     if action in {sqlite3.SQLITE_TRANSACTION, sqlite3.SQLITE_SAVEPOINT,
                   sqlite3.SQLITE_ATTACH, sqlite3.SQLITE_DETACH, sqlite3.SQLITE_PRAGMA}:
         return sqlite3.SQLITE_DENY

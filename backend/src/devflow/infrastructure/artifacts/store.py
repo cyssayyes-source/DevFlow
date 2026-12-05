@@ -3,15 +3,19 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
+from dataclasses import dataclass, field
 import os
 from pathlib import Path
 import stat
+import secrets
 import tempfile
 from uuid import uuid4
 
 from devflow.runtime.ports.artifacts import (
     ArtifactAccessDenied, ArtifactClassification, ArtifactError, ArtifactIntegrityError,
     ArtifactLimitExceeded, ArtifactRecord, ArtifactRef, ArtifactRegistry,
+    CatalogArtifactPublication, CatalogArtifactRecord, CatalogArtifactRegistry,
     validate_artifact_id,
 )
 
@@ -27,6 +31,13 @@ def _identity(info: os.stat_result) -> tuple[int, int]:
     return info.st_dev, info.st_ino
 
 
+@dataclass(frozen=True, slots=True)
+class _CatalogPublication:
+    record: CatalogArtifactRecord
+    issuer: object = field(repr=False, compare=False)
+    proof: bytes = field(repr=False)
+
+
 class LocalArtifactStore:
     """Use only in a trusted, app-owned directory outside target workspaces.
 
@@ -37,11 +48,15 @@ class LocalArtifactStore:
 
     def __init__(
         self, root: Path, registry: ArtifactRegistry, *, max_bytes: int = 64 * 1024 * 1024,
+        catalog_registry: CatalogArtifactRegistry | None = None,
     ) -> None:
         if type(max_bytes) is not int or not 0 < max_bytes <= 64 * 1024 * 1024:
             raise ValueError("Artifact limit must be between 1 byte and 64 MiB")
         self._root = Path(os.path.abspath(root))
         self._registry = registry
+        self._catalog_registry = catalog_registry
+        self._catalog_issuer = object()
+        self._catalog_key = secrets.token_bytes(32)
         self._max_bytes = max_bytes
         self._root_identity = self._check_root()
 
@@ -66,6 +81,8 @@ class LocalArtifactStore:
         validate_artifact_id(artifact_id)
         validate_artifact_id(run_id)
         record = self._registry.get_artifact(artifact_id)
+        if self._catalog_registry is not None and self._catalog_registry.get_catalog_artifact(artifact_id) is not None:
+            raise ArtifactAccessDenied("Catalog material cannot be read as Run evidence")
         if (
             record is None or record.run_id != run_id
             or record.reference.artifact_id != artifact_id
@@ -102,6 +119,12 @@ class LocalArtifactStore:
             len(content), classification,
         )
         record = ArtifactRecord(run_id, reference, source_artifact_id, projection_rule_version)
+        if self._catalog_registry is not None and self._catalog_registry.get_catalog_artifact(reference.artifact_id) is not None:
+            raise ArtifactAccessDenied("Artifact identity already belongs to a catalog")
+        self._publish_bytes(reference, content)
+        return record
+
+    def _publish_bytes(self, reference: ArtifactRef, content: bytes) -> None:
         self._check_root()
         temporary: Path | None = None
         try:
@@ -118,7 +141,6 @@ class LocalArtifactStore:
             temporary = None
             self._sync_directory()
             self._read_verified(reference)
-            return record
         except OSError as error:
             raise ArtifactError("Artifact publication failed") from error
         finally:
@@ -176,3 +198,56 @@ class LocalArtifactStore:
         if record.reference.classification != "redacted_projection":
             raise ArtifactAccessDenied("Raw evidence cannot be read through display access")
         return self._read_verified(record.reference)
+
+    def publish_catalog_raw(self, owner_id: str, content: bytes) -> CatalogArtifactPublication:
+        """Publish definition bytes; only the returned proof permits precommit verification."""
+        if self._catalog_registry is None:
+            raise ArtifactAccessDenied("Catalog storage is not configured")
+        validate_artifact_id(owner_id)
+        if not isinstance(content, bytes):
+            raise TypeError("Artifact content must be immutable bytes")
+        if len(content) > min(self._max_bytes, 1048576):
+            raise ArtifactLimitExceeded("Catalog material exceeds the configured byte limit")
+        reference = ArtifactRef(
+            "catalog_artifact_" + uuid4().hex, hashlib.sha256(content).hexdigest(),
+            len(content), "restricted_raw",
+        )
+        record = CatalogArtifactRecord(owner_id, reference)
+        if (self._registry.get_artifact(reference.artifact_id) is not None
+                or self._catalog_registry.get_catalog_artifact(reference.artifact_id) is not None):
+            raise ArtifactAccessDenied("Artifact identity is already registered")
+        self._publish_bytes(reference, content)
+        return _CatalogPublication(record, self._catalog_issuer, self._catalog_proof(record))
+
+    def _catalog_proof(self, record: CatalogArtifactRecord) -> bytes:
+        ref = record.reference
+        document = "\0".join((record.owner_id, ref.artifact_id, ref.sha256, str(ref.size_bytes), ref.classification))
+        return hmac.digest(self._catalog_key, document.encode("ascii"), "sha256")
+
+    def verify_catalog_publication(self, publication: CatalogArtifactPublication) -> bytes:
+        """Management-only precommit check, never an ordinary catalog reader."""
+        if (self._catalog_registry is None or not isinstance(publication, _CatalogPublication)
+                or publication.issuer is not self._catalog_issuer):
+            raise ArtifactAccessDenied("Catalog publication was not issued by this store")
+        record = publication.record
+        if not hmac.compare_digest(publication.proof, self._catalog_proof(record)):
+            raise ArtifactAccessDenied("Catalog publication metadata changed")
+        if self._registry.get_artifact(record.reference.artifact_id) is not None:
+            raise ArtifactAccessDenied("Catalog identity is registered as Run evidence")
+        registered = self._catalog_registry.get_catalog_artifact(record.reference.artifact_id)
+        if registered is not None and registered != record:
+            raise ArtifactAccessDenied("Catalog publication differs from registered ownership")
+        return self._read_verified(record.reference)
+
+    def read_catalog(self, reference: ArtifactRef, *, owner_id: str) -> bytes:
+        validate_artifact_id(owner_id)
+        if self._catalog_registry is None:
+            raise ArtifactAccessDenied("Catalog storage is not configured")
+        record = self._catalog_registry.get_catalog_artifact(reference.artifact_id)
+        if (record is None or record.owner_id != owner_id or record.reference != reference
+                or self._registry.get_artifact(reference.artifact_id) is not None):
+            raise ArtifactAccessDenied("Catalog artifact is not registered for this owner")
+        content = self._read_verified(record.reference)
+        if self._catalog_registry.get_catalog_artifact(reference.artifact_id) != record:
+            raise ArtifactAccessDenied("Catalog artifact registration changed while reading")
+        return content

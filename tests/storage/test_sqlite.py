@@ -415,6 +415,28 @@ class SqliteTests(unittest.TestCase):
             self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], self.version)
             self.assertIsNone(connection.execute("SELECT name FROM sqlite_master WHERE name='must_rollback'").fetchone())
 
+    def test_alter_migration_supports_internal_check_but_rejects_mutating_pragmas(self):
+        migration_dir = Path(self.directory.name) / "migrations"
+        shutil.copytree(MIGRATIONS, migration_dir)
+        migration = migration_dir / f"{self.version + 1:04d}_alter.sql"
+        for pragma in ("journal_mode=DELETE", "user_version=999", "writable_schema=ON"):
+            with self.subTest(pragma=pragma):
+                migration.write_text(
+                    "ALTER TABLE runs ADD COLUMN migration_probe TEXT; PRAGMA " + pragma + ";",
+                    encoding="utf-8",
+                )
+                with self.assertRaises(sqlite3.DatabaseError):
+                    SqliteDatabase(self.path, migrations_dir=migration_dir).initialize()
+                with self.db.snapshot() as connection:
+                    self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], self.version)
+                    self.assertEqual(connection.execute("PRAGMA journal_mode").fetchone()[0], "wal")
+                    self.assertNotIn("migration_probe", [row[1] for row in connection.execute("PRAGMA table_info(runs)")])
+        migration.write_text("ALTER TABLE runs ADD COLUMN migration_probe TEXT;", encoding="utf-8")
+        upgraded = SqliteDatabase(self.path, migrations_dir=migration_dir)
+        self.assertEqual(upgraded.initialize(), self.version + 1)
+        with upgraded.snapshot() as connection:
+            self.assertIn("migration_probe", [row[1] for row in connection.execute("PRAGMA table_info(runs)")])
+
     def test_event_validation_failure_prevents_committing_other_facts(self):
         with self.db.transaction() as tx:
             self.insert_run(tx)
