@@ -187,8 +187,11 @@ components do not establish product readiness, managed exit or packaged launch.
 
 `controlBroker.ts` and shared individual command signatures cover pause, continue,
 guidance, answer, cancel, approval, recovery and retry. Full frozen validation,
-selected-resource checks, original conflict versions and actual readiness precede
-dispatch. Identical pending submissions share a request; explicit retry after an
+selected-resource checks and original conflict versions precede dispatch.
+Protocol compatibility is checked for ordinary controls; execution admission
+does not replace the server's control decision. Cancellation can reach the known
+authenticated runtime during storage/reconcile faults, even with a stale snapshot.
+Identical pending submissions share a request; explicit retry after an
 unknown outcome retains the exact key/body. Four concurrent requests and 64
 retained command outcomes bound memory and outstanding work.
 
@@ -197,5 +200,13 @@ Run state. The component requests snapshot refresh after each dispatch and never
 rewrites lifecycle or silently sends a new intent. Input and reply ownership,
 selection/version changes during readiness, bounded history and preservation of
 earlier uncertainty all have counterexamples. Electron compilation and 21 scoped
-tests passed. Real IPC controls and UI remain pending K7 main ownership; see
+tests passed initially. The admission correction adds two counterexamples;
+TypeScript compilation and all 23 control tests now pass. Real IPC controls and UI remain pending K7 main ownership; see
 `desktop/docs/session-c-controls.md`.
+
+## Round 10: execution numeric parity
+
+Commit `5ebf86c` closes A's consumer finding: ExecutionSpec and nested execution /
+workspace facts reject bool and float values in integer fields before hashing or
+dispatch. Fractional timeout_seconds remains valid. All 30 execution contract and
+real Windows regression tests passed, including execution of a decoded spec.

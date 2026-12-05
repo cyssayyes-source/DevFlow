@@ -9,7 +9,13 @@ Construction injects the authenticated transport, current immutable Run view,
 actual lifecycle readiness and a snapshot refresh callback. The component checks
 full frozen request/response schemas, selected Run ownership, original conflict
 versions and current approval/question identity. It rechecks selection/version
-after awaiting readiness. Target, body and key are copied before asynchronous
+after checking instance/protocol compatibility. Execution admission is not used
+as a substitute for runtime's control-command decision. Cancellation reaches the
+known authenticated runtime without waiting on readiness, including when the last
+snapshot is stale; it still retains its original conflict version and key. This
+preserves A's emergency stop path during storage/reconcile faults. Other commands
+still require a current snapshot; backend admission remains authoritative.
+Target, body and key are copied before asynchronous
 work, preventing later caller mutation from retargeting a request.
 
 Results distinguish accepted receipt, server rejection, not sent and unknown

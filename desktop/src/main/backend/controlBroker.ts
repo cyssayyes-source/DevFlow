@@ -69,7 +69,7 @@ export class RunControlBroker {
     if (previous && previous.fingerprint !== fingerprint) return fail('IDEMPOTENCY_KEY_REUSED');
     if (previous?.task) return previous.task;
     if (previous?.result && previous.result.outcome !== 'unknown') return previous.result;
-    if (!previous && (state.stale || state.connection === 'blocked')) return fail('RUN_SNAPSHOT_STALE');
+    if (!previous && operation !== 'cancelRun' && (state.stale || state.connection === 'blocked')) return fail('RUN_SNAPSHOT_STALE');
     if (!previous && !this.matchesSnapshot(operation, command, state)) return fail('COMMAND_VERSION_CHANGED');
     if (this.#active.size >= 4) return fail('COMMAND_BUSY');
     if (!previous && this.#entries.size >= 64) {
@@ -121,13 +121,16 @@ export class RunControlBroker {
     initial: RunStoreState, retryUnknown: boolean, signal: AbortSignal): Promise<RunCommandResult> {
     let sent = false;
     try {
-      const ready = await this.#source.readiness(signal);
+      // Cancellation must still reach runtime's emergency stop path during storage/reconcile faults.
+      if (operation !== 'cancelRun') {
+        const ready = await this.#source.readiness(signal);
+        if (!ready.compatible) return fail('PROTOCOL_INCOMPATIBLE');
+      }
       if (signal.aborted || this.#closed) return fail('COMMAND_CANCELLED');
-      if (!ready.compatible || !ready.admission_open || ready.phase !== 'ready') return fail('BACKEND_NOT_READY');
       const current = this.#source.state();
       if (!current?.snapshot || current.selection.runId !== command.runId
         || current.selection.sessionId !== initial.selection.sessionId || current.selection.workspaceId !== initial.selection.workspaceId) return fail('RUN_NOT_SELECTED');
-      if (!retryUnknown && (current.stale || !this.matchesSnapshot(operation, command, current))) return fail('COMMAND_VERSION_CHANGED');
+      if (!retryUnknown && ((current.stale && operation !== 'cancelRun') || !this.matchesSnapshot(operation, command, current))) return fail('COMMAND_VERSION_CHANGED');
       sent = true;
       const response = await this.#transport.request(request, { signal });
       this.#codec.validateResponse(operation, response.status, response.body);

@@ -134,7 +134,7 @@ test('a local failure while retrying unknown acceptance does not erase the earli
   const { context, broker } = setup(t);
   context.respond = () => { throw new BackendTransportError('BACKEND_NETWORK_ERROR'); };
   assert.equal((await broker.execute('pauseRun', command('pauseRun'))).outcome, 'unknown');
-  context.readiness = async () => ({ ...ready, admission_open: false });
+  context.readiness = async () => { throw new Error('readiness unavailable'); };
   assert.equal((await broker.execute('pauseRun', command('pauseRun'))).outcome, 'not_sent');
   context.readiness = async () => ready;
   context.respond = async () => ({ status: http.pauseRun.status, body: clone(http.pauseRun.response) });
@@ -178,11 +178,26 @@ test('new intent cannot approve or answer a resource outside the selected snapsh
   }
 });
 
-test('unready startup never dispatches and does not consume a command key', async (t) => {
+test('incompatible control protocol never dispatches and does not consume a command key', async (t) => {
   const { context, broker } = setup(t);
-  context.readiness = async () => ({ ...ready, phase: 'reconciling', admission_open: false });
-  assert.equal((await broker.execute('pauseRun', command('pauseRun'))).code, 'BACKEND_NOT_READY');
+  context.readiness = async () => ({ ...ready, compatible: false, phase: 'reconciling', admission_open: false });
+  assert.equal((await broker.execute('pauseRun', command('pauseRun'))).code, 'PROTOCOL_INCOMPATIBLE');
   context.readiness = async () => ready;
+  assert.equal((await broker.execute('pauseRun', command('pauseRun'))).outcome, 'accepted');
+  assert.equal(context.calls.length, 1);
+});
+
+test('cancel reaches the known runtime even when readiness fails and the last snapshot is stale', async (t) => {
+  const { context, broker } = setup(t, 'cancelRun');
+  context.state.stale = true;
+  context.readiness = async () => assert.fail('cancel must not wait for ordinary execution readiness');
+  assert.equal((await broker.execute('cancelRun', command('cancelRun'))).outcome, 'accepted');
+  assert.deepEqual(context.calls[0].request.body, http.cancelRun.body);
+});
+
+test('closed execution admission is not treated as the server control-command decision', async (t) => {
+  const { context, broker } = setup(t);
+  context.readiness = async () => ({ ...ready, admission_open: false, phase: 'reconciling' });
   assert.equal((await broker.execute('pauseRun', command('pauseRun'))).outcome, 'accepted');
   assert.equal(context.calls.length, 1);
 });
