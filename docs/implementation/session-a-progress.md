@@ -178,3 +178,11 @@ ApprovalDisplayService 从已登记的同Run restricted tool_arguments读取原c
 0017与AgentLedger保存固定要求/循环策略、实际已采纳决定、不可变计划、步骤语义验收、重规划失效、事件幂等计数和完成候选。原计划始终保留planner来源；后续evaluator/reporter各自assembly及当前证据分别核实。完成候选不提交Run终态或释放claim，机器/人工验收与工具组证据尚未装配时明确拒绝。
 
 独立审阅发现业务计划已提交而图未保存时，loader错误比较新head和原basis；现精确核对原decision/artifact/document后复用，重复不改变计划或head。14项A测试与2项B实际节点消费者联合通过（16项，35.861秒，无skip）；根strict47入口通过，最终loader变更另行类型复核。B继续修图计数和checkpoint故障回归。测试来源/candidate回调仍为明确fixture，0018及实际来源组装正在实施，不计为完整Agent闭环。
+
+### 第十八轮：采纳角色候选与原工具调用映射
+
+0018和RoleCandidateService从真实已采纳、已结算和本机处置完成的model.v2响应生成角色候选。固定角色/schema及可信原上下文，登记完整provider-call到服务端call/group的顺序映射，保留原ToolRef、参数、catalog和exposure；重复读取复用原ID。有效重试按实际预留attempt版本核对，不错拒后续采纳。
+
+已登记decision/group的不可变回读与新执行授权分离：来源撤销、暂停、新输入或计划head变化后仍可核实读取原事实，新登记及fresh检查继续拒绝。original_group的语义拒绝不污染实际结果结算事务，底层SQL执行/取数失败仍禁止提交。
+
+完整双供应商43项回归及最终4项读取回归通过，strict mypy通过；独立只读审阅未发现0018剩余具体缺陷。真实SDK/业务库/checkpoint用于采纳和映射验证，角色要求与来源组合仍由显式fixture提供；0021生产组装、0020执行闭环和A6恢复另外验收。本轮不开放公共执行能力。
