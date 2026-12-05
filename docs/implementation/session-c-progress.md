@@ -336,3 +336,21 @@ concurrent type-only contracts/api.py change was reviewed and its generated
 fingerprint updated; Python/TypeScript parity remains passing. Main's production
 Run binding, authenticated approval content and real HITL workflow remain open.
 See desktop/docs/session-c-human-interaction.md.
+
+## Round 19: owner-watch v2 consumer
+
+C now consumes A's independent desktop-v2 handshake with the fixed inherited
+fourth pipe, owner capability/evidence and v2 HMAC domain. All desktop-v1 HTTP
+contracts remain unchanged. ApplicationBackend requires v2; explicit legacy
+launcher negotiation stays for compatibility checks without automatic fallback.
+The launcher retains the original owner pipe throughout backend lifetime and
+retires new requests if it is lost, while allowing bounded in-flight evidence.
+
+Five new protocol tests and 35 legacy tests pass. The rebuilt actual installed
+runtime passes v2 readiness, SQLite failure/same-intent shutdown retry, owner EOF
+and forbidden payload, durable stop attempts and same-data restarts. Real Node
+and Electron parent crashes signal an independently retained identity-checked
+backend process HANDLE. Root exit remains unverified runtime safety. This is
+idle owner-loss evidence; active graph/tool termination and full desktop close
+remain separate gates. See desktop/docs/session-c-owner-v2.md for commands,
+exact build hashes and the working-tree build limitation.

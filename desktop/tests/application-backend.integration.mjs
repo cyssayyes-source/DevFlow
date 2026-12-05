@@ -19,7 +19,7 @@ try {
   assert.equal(backend.state.phase, 'starting');
   await first;
   assert.equal(backend.state.phase, 'ready', backend.state.code);
-  assert.deepEqual(backend.state.capabilities, ['desktop.lifecycle', 'projection.read']);
+  assert.deepEqual(backend.state.capabilities, ['desktop.lifecycle', 'projection.read', 'desktop.owner_watch']);
   assert.ok(Object.isFrozen(backend.state));
   assert.ok(!JSON.stringify(backend.state).includes(directory));
   assert.equal((await backend.status()).health, 'healthy');

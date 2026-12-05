@@ -1,6 +1,7 @@
 import { BackendHttpTransport, type BackendBinding } from './httpTransport.js';
 import { FrozenV2BackendContractCodec } from './contractCodec.js';
 import { lifecycleSchema } from './lifecycleContracts.generated.js';
+import type { OwnerListening } from './ownerHandshakeCodec.js';
 import { DesktopLifecycleCodec, LifecycleError, freezeLifecycle, type LifecycleKind, type LifecycleErrorDocument, type Listening,
   type ProjectionPage, type ProjectionReadRequest, type Readiness, type ShutdownRequest, type ShutdownStatus } from './lifecycleCodec.js';
 
@@ -35,9 +36,9 @@ export class DesktopLifecycleClient {
   #shutdownId: string | undefined;
   #shutdownPending = false;
   #safeToExit = false;
-  readonly listening: Listening;
+  readonly listening: Listening | OwnerListening;
 
-  constructor(binding: BackendBinding, listening: Listening, codec: DesktopLifecycleCodec, options: LifecycleClientOptions = {}) {
+  constructor(binding: BackendBinding, listening: Listening | OwnerListening, codec: DesktopLifecycleCodec, options: LifecycleClientOptions = {}) {
     codec.validate('Listening', listening);
     if (!/^[0-9a-f]{64}$/.test(binding.token) || binding.host !== listening.host || binding.port !== listening.port) {
       throw new LifecycleError('HANDSHAKE_BINDING_MISMATCH');

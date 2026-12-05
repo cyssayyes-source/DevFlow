@@ -1,8 +1,8 @@
 # Trusted backend layout and application owner
 
 Date: 2026-12-06. These C6 components are verified but are not enabled by product
-main yet. Default startup awaits A's desktop-v2 owner-liveness protocol and its
-consumer/crash checks. No installer or signed release is produced by staging.
+main yet. Desktop-v2 owner-liveness consumption and installed crash checks now
+pass; the native main close/start flow is next. Staging produces no signed installer.
 
 ```powershell
 node scripts/stage-backend.mjs
@@ -49,7 +49,7 @@ test processes are cleaned.
 Latest verified staged build:
 
 - Python SHA256: 1a967738a234a3bd90e8fa8b925e20a994326e1eb8b74913026a9449a933e6db
-- Wheel SHA256: 92dc7e9388b95135311d4cac61d17e64915e0ba13c38b08d6dc7202fcd5aa8f1
+- Wheel SHA256: 982f42650a070987db21ea8307c3f748c9fbbcaf37108a556106f77ee4ff8526
 - uv.lock SHA256: c20d9ced8d78a2238e581d51afbe59b812f10e63e6643c65168d5904e0d9b4d9
 
 Desktop build and 35 launcher/lifecycle tests passed after disabling user-site
@@ -57,3 +57,5 @@ loading. A's event/question changes were annotation-only; the regenerated frozen
 bundle changes only their two source hashes, and all 20 codec/parity tests pass.
 Main window close UI, default startup and installed upgrade recovery are still
 gated. Run API capability names will come from A when those routes are implemented.
+See session-c-owner-v2.md for the v2 handshake, fourth-pipe lifetime, actual owner
+EOF/payload/crash tests and this build's shared-working-tree limitation.

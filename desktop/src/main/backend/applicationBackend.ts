@@ -83,8 +83,9 @@ export class ApplicationBackend {
       await mkdir(this.#data, { recursive: true });
       const result = await OwnedBackend.launch({ kind: 'python', executable,
         applicationDirectory: join(this.#installation, 'application'), dataDirectory: await realpath(this.#data) }, {
+        protocolVersion: 2,
         supportedVersions: { api: [2], event: [2], hitl: [1], question: [1], tools: [2], graph: [1] },
-        requiredCapabilities: ['desktop.lifecycle', 'projection.read'],
+        requiredCapabilities: ['desktop.lifecycle', 'projection.read', 'desktop.owner_watch'],
       }, { startupTimeoutMs: 20_000 });
       this.#child = result.backend;
       if (!result.ok) {

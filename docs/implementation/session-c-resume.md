@@ -27,8 +27,10 @@ round, and direct coordination with A/B. Preserve A/B changes in shared main.
 - `cceb2ce`: owned backend launcher and bounded response drain after root exit.
 - `eba3649`: actual wheel/CLI consumer test.
 - `bc89ac2`: fixed runtime staging, managed shutdown retry and owner-pipe evidence.
-- Round 18: question/approval components, bounded draft/unknown request retention,
-  70 focused tests and real Edge desktop/mobile/dark checks (see progress document).
+- `c350990`: question/approval components, bounded draft/unknown request retention,
+  70 focused tests and real Edge desktop/mobile/dark checks.
+- Round 19: desktop-v2 owner pipe consumer and installed Node/Electron crash
+  checks (see desktop/docs/session-c-owner-v2.md).
 
 ## Committed component boundaries
 
@@ -91,12 +93,12 @@ failure then same-intent shutdown retry. Runtime is staged at desktop/.backend-r
 (ignored). Main is still unbound. Exact build hashes are in
 desktop/docs/session-c-install-layout.md.
 
-Next: A is implementing separate desktop-v2 with fixed --owner-fd 3. C's actual
+Desktop-v2 with fixed --owner-fd 3 is now implemented by A and consumed by C. C's actual
 owner-watch prototype verified CRT fd3/GetFileType and EOF. Forced Node and real
 Electron parent exits terminate their child via libuv Job before EOF handler;
 this is crash evidence requiring recovery, not safe termination. libuv can ignore
 some Job-assignment failures, so the verified owner pipe remains required before
-default launch. Keep frozen desktop-v1 untouched, consume A v2, then connect main
+default launch. Frozen desktop-v1 remains untouched. Next connect main
 startup/close UI and actual Run/content/workbench APIs when advertised. A currently
 advertises only desktop.lifecycle/projection.read, no Run control or observation.
 C6 packaging and C7 joint gates remain open; C8/C9 retain their dependencies.
@@ -111,4 +113,6 @@ approval content is deliberately gated pending authenticated content IPC. The
 preview harness is tests/ui/human-interaction.html, served by
 node tests/human-interaction.browser.mjs --serve. Product Workbench is not wired
 to simulated Run data. A's query/SSE adapter and desktop-v2 are in active testing;
-await its actual handoff and capability publication before production binding.
+await Run capability publication before production binding. V2 owner-watch is
+delivered and verified against the installed runtime; main startup/close/status
+can now be integrated. Public run.observe/run.control are still unpublished.

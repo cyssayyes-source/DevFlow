@@ -1,6 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { realpath, stat } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
+import { Duplex } from 'node:stream';
 import { DesktopLifecycleClient, type LifecycleClientOptions } from './lifecycleClient.js';
 import { DesktopLifecycleCodec, LifecycleError, freezeLifecycle, type SupportedVersions } from './lifecycleCodec.js';
 import { decodeContractJson } from './contractJson.js';
@@ -14,6 +15,7 @@ export interface TrustedBackendTarget {
 }
 
 export interface BackendNegotiation {
+  readonly protocolVersion?: 1 | 2;
   readonly supportedVersions: SupportedVersions;
   readonly requiredCapabilities: readonly string[];
 }
@@ -228,8 +230,11 @@ export class OwnedBackend {
   #connection: DesktopLifecycleClient | undefined;
   readonly #listeners = new Set<{ notify: (state: OwnedBackendState) => void }>();
 
-  private constructor(child: ChildProcessWithoutNullStreams, stderrLimit: number) {
+  readonly #ownerPipe: Duplex | undefined;
+
+  private constructor(child: ChildProcessWithoutNullStreams, stderrLimit: number, ownerPipe?: Duplex) {
     this.#child = child;
+    this.#ownerPipe = ownerPipe;
     this.#stderrLimit = stderrLimit;
     let markSpawn!: (spawned: boolean) => void;
     let markExit!: (exit: BackendRootExit) => void;
@@ -248,6 +253,7 @@ export class OwnedBackend {
       this.#child.stdin.destroy();
       this.#child.stdout.destroy();
       this.#child.stderr.destroy();
+      this.#ownerPipe?.destroy();
       this.publish();
     };
     child.once('spawn', () => {
@@ -274,6 +280,14 @@ export class OwnedBackend {
     // Late pipe errors after handshake teardown must not become unhandled process errors.
     child.stdin.on('error', () => {});
     child.stdout.on('error', () => {});
+    const lostOwner = () => {
+      if (this.#rootExit) return;
+      this.#processError = 'BACKEND_OWNER_PIPE_CLOSED';
+      this.#connection?.retire();
+      this.publish();
+    };
+    ownerPipe?.on('error', lostOwner);
+    ownerPipe?.once('close', lostOwner);
   }
 
   static async launch(target: TrustedBackendTarget, negotiation: BackendNegotiation,
@@ -290,13 +304,18 @@ export class OwnedBackend {
     const plan = await resolveTrustedBackendTarget(target);
     if (plan.kind === 'python') await probePythonIdentity(plan, probeMs, cleanupMs, options.signal);
     if (options.signal?.aborted) throw new LifecycleError('BACKEND_STARTUP_CANCELLED');
-    const handshake = new StartupHandshake(negotiation.supportedVersions, negotiation.requiredCapabilities);
+    const ownerWatch = negotiation.protocolVersion === 2;
+    const handshake = new StartupHandshake(negotiation.supportedVersions, negotiation.requiredCapabilities, negotiation.protocolVersion);
     let child: ChildProcessWithoutNullStreams;
     try {
-      child = spawn(plan.executable, [...plan.arguments], { cwd: plan.cwd, env: environment(), shell: false,
-        windowsHide: true, detached: false, stdio: ['pipe', 'pipe', 'pipe'] });
+      child = ownerWatch
+        ? spawn(plan.executable, [...plan.arguments, '--owner-fd', '3'], { cwd: plan.cwd, env: environment(), shell: false,
+          windowsHide: true, detached: false, stdio: ['pipe', 'pipe', 'pipe', 'pipe'] })
+        : spawn(plan.executable, [...plan.arguments], { cwd: plan.cwd, env: environment(), shell: false,
+          windowsHide: true, detached: false, stdio: ['pipe', 'pipe', 'pipe'] });
     } catch { throw new LifecycleError('BACKEND_SPAWN_FAILED'); }
-    const owner = new OwnedBackend(child, stderrLimit);
+    const ownerPipe = ownerWatch && child.stdio[3] instanceof Duplex ? child.stdio[3] : undefined;
+    const owner = new OwnedBackend(child, stderrLimit, ownerPipe);
     const controller = new AbortController();
     const abort = () => controller.abort();
     options.signal?.addEventListener('abort', abort, { once: true });
@@ -307,6 +326,7 @@ export class OwnedBackend {
     try {
       const spawned = await owner.waitForSpawn(controller.signal);
       if (!spawned) throw new LifecycleError('BACKEND_SPAWN_FAILED');
+      if (ownerWatch && !ownerPipe) throw new LifecycleError('BACKEND_OWNER_PIPE_UNAVAILABLE');
       const remaining = Math.max(1, timeoutMs - (Date.now() - startedAt));
       const connection = await handshake.exchange({ input: child.stdin, output: child.stdout,
         verifyChild: () => owner.originalChildAlive() }, { fetch: options.fetch,
@@ -324,6 +344,7 @@ export class OwnedBackend {
       owner.#phase = 'startup_failed';
       owner.publish();
       const cleanupDeadline = Date.now() + cleanupMs;
+      owner.#ownerPipe?.destroy();
       // Pipe EOF may precede the exit event; preserve a completed child's actual exit code.
       await owner.waitForExit(Math.min(100, cleanupMs));
       // Only a launch that has never been handed to the workbench may use this cleanup path.
@@ -400,6 +421,7 @@ export class OwnedBackend {
 
   private originalChildAlive(): boolean {
     return this.#spawnObserved && this.#spawnPid !== undefined && this.#child.pid === this.#spawnPid
+      && (!this.#ownerPipe || !this.#ownerPipe.destroyed)
       && this.#child.exitCode === null && this.#child.signalCode === null && !this.#child.killed && this.#rootExit === null;
   }
 

@@ -3,9 +3,9 @@ import type { Readable, Writable } from 'node:stream';
 import { DesktopLifecycleClient, type LifecycleClientOptions } from './lifecycleClient.js';
 import { DesktopLifecycleCodec, LifecycleError, canonicalLifecycleJson, type Listening,
   type StartupRequest, type SupportedVersions } from './lifecycleCodec.js';
+import { OwnerHandshakeCodec, type OwnerListening, type OwnerStartupRequest } from './ownerHandshakeCodec.js';
 
 export const MAX_HANDSHAKE_BYTES = 16384;
-const PROOF_DOMAIN = Buffer.from('devflow-desktop-listening-v1\0', 'ascii');
 
 /** Exactly one bounded frame; EOF is still required to exclude a second frame. */
 export class LifecycleHandshakeDecoder {
@@ -57,16 +57,21 @@ export interface OwnedStartupPipes {
 
 /** One launch secret. Caller selects trusted executable/pipes and owns process supervision. */
 export class StartupHandshake {
-  readonly #codec = new DesktopLifecycleCodec();
-  #request: StartupRequest | undefined;
+  readonly #codec: DesktopLifecycleCodec;
+  #request: StartupRequest | OwnerStartupRequest | undefined;
   #consumed = false;
 
-  constructor(supportedVersions: SupportedVersions, requiredCapabilities: readonly string[]) {
+  constructor(supportedVersions: SupportedVersions, requiredCapabilities: readonly string[], protocolVersion: 1 | 2 = 1) {
+    if (protocolVersion !== 1 && protocolVersion !== 2) throw new LifecycleError('PROTOCOL_INCOMPATIBLE');
+    this.#codec = protocolVersion === 2 ? new OwnerHandshakeCodec() : new DesktopLifecycleCodec();
     this.#codec.validate('SupportedVersions', supportedVersions);
     this.#codec.validate('Capabilities', requiredCapabilities);
-    this.#request = { protocol_version: 1, launch_id: `launch_${randomBytes(16).toString('hex')}`,
+    const common = { launch_id: `launch_${randomBytes(16).toString('hex')}`,
       token: randomBytes(32).toString('hex'), supported_versions: structuredClone(supportedVersions),
       required_capabilities: [...requiredCapabilities] };
+    this.#request = protocolVersion === 2 ? { ...common, protocol_version: 2,
+      owner_watch: { transport: 'inherited_pipe', descriptor: 3 } } : { ...common, protocol_version: 1 };
+    this.#codec.validate('StartupRequest', this.#request);
   }
 
   async exchange(pipes: OwnedStartupPipes, options: LifecycleClientOptions & { signal?: AbortSignal; handshakeTimeoutMs?: number } = {}): Promise<DesktopLifecycleClient> {
@@ -141,12 +146,13 @@ export class StartupHandshake {
       });
       if (options.signal?.aborted) throw new LifecycleError('HANDSHAKE_CANCELLED');
       if (pipes.verifyChild() !== true) throw new LifecycleError('HANDSHAKE_PEER_UNVERIFIED');
-      const response = this.#codec.decode('Listening', document) as Listening;
+      const response = this.#codec.decode('Listening', document) as Listening | OwnerListening;
       const compatible = Object.entries(request.supported_versions).every(([key, versions]) =>
         versions.includes(response.versions[key as keyof SupportedVersions]))
         && request.required_capabilities.every((capability) => response.capabilities.includes(capability));
       const { proof, ...unsigned } = response;
-      const expected = createHmac('sha256', Buffer.from(request.token, 'hex')).update(PROOF_DOMAIN)
+      const expected = createHmac('sha256', Buffer.from(request.token, 'hex'))
+        .update(Buffer.from(`devflow-desktop-listening-v${request.protocol_version}\0`, 'ascii'))
         .update(canonicalLifecycleJson(unsigned), 'utf8').digest();
       if (request.launch_id !== response.launch_id || response.compatible !== compatible
         || !timingSafeEqual(expected, Buffer.from(proof, 'hex'))) throw new LifecycleError('HANDSHAKE_BINDING_MISMATCH');
