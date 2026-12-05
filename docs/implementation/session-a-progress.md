@@ -156,3 +156,5 @@ NativePatchCatalog 安装精确 bounded schema/处理器/策略定义，默认 d
 独立审阅未发现可复现新增缺陷，22 项真实 Windows/双库审批及迁移测试、4 项生产目录/实际写入测试均通过。根43入口 strict mypy通过；19项目录/迁移/查询联合测试通过。旧只读/输入/Run组合70项中69项通过，旧目录版本断言更新后定向重跑通过，保留首次失败记录。types-unidiff精确固定并纳入lock，C据此修复解析器可空坐标处理。
 
 bootstrap 接入 ObservationApi/RunQueries 并声明 `run.observe`，使用原鉴权会话和有界 HTTP/SSE；真实CPython启动测试核实该能力、三条缺对象404、鉴权401及原受管退出，共3项通过。未开放 run.control 或模型/工具执行入口。完整仓库基线/Git、undo、进程验证、可信审批脱敏生产者、逐文件展示接口和A6恢复仍待完成。
+
+桌面安装消费随后发现观察路由遗漏冻结 OpenAPI 的 `/api/v2` 前缀。本轮修正 HTTP 分派及文档，测试直接读取正式 `servers[0].url`，覆盖有界 SSE、鉴权、缺对象、未知路径和真实 CPython 入口。联合9项通过；首次重跑发现测试辅助函数也给 desktop readiness 加了前缀，修正后全部通过。原无前缀地址不作为业务 API 别名。

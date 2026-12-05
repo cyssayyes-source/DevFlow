@@ -3,6 +3,7 @@ import json
 import unittest
 
 from contracts.api import validate_http_response
+from contracts.validation import ROOT, read_json
 from contracts.desktop_v1 import desktop_to_json
 from contracts.events import validate_sse_event
 from devflow.api.desktop import DesktopSession
@@ -19,6 +20,7 @@ class ObservationTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
         self.setup_runtime()
         self.run = self.new_run()
         self.inputs = InputService(self.scheduler, self.store)
+        self.api_prefix = read_json(ROOT / 'openapi.v2.json')['servers'][0]['url']
 
     async def asyncSetUp(self):
         self.session = DesktopSession(self.health, Runtime(self.health), versions=VERSIONS, capabilities=('run.observe',))
@@ -29,8 +31,10 @@ class ObservationTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
         self.session.accept_startup(desktop_to_json('StartupRequest', startup(required_capabilities=['run.observe'])),
                                     host=self.server.host, port=self.server.port)
 
-    async def open(self, path, *, headers=(), authenticated=True):
+    async def open(self, path, *, headers=(), authenticated=True, prefix=True):
         reader, writer = await asyncio.open_connection(self.server.host, self.server.port)
+        if prefix:
+            path = self.api_prefix + path
         parts = [f'GET {path} HTTP/1.1', f'Host: {self.server.host}:{self.server.port}']
         if authenticated:
             parts.append('Authorization: ' + HEADER)
@@ -54,6 +58,7 @@ class ObservationTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
         status, body = await self.response('/runs/' + self.run['id'])
         self.assertEqual(status, 200)
         validate_http_response('getRun', status, body, version=2)
+
         self.assertEqual(body['inputs']['items'], [receipt['input']])
         status, body = await self.response('/runs/' + self.run['id'] + '/inputs?after_input_seq=0&limit=1')
         validate_http_response('listInputs', status, body, version=2)
@@ -61,6 +66,14 @@ class ObservationTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
         status, body = await self.response('/sessions/' + self.run['session_id'] + '/messages?limit=1')
         validate_http_response('listMessages', status, body, version=2)
         self.assertEqual(body['items'][0]['content'], 'Inspect workspace')
+
+    async def test_unprefixed_and_unknown_versioned_routes_do_not_alias(self):
+        status, body = await self.response('/runs/' + self.run['id'], prefix=False)
+        self.assertEqual(status, 404)
+        self.assertEqual(body['error_code'], 'NOT_FOUND')
+        status, body = await self.response('/unknown')
+        self.assertEqual(status, 404)
+        self.assertEqual(body['error']['code'], 'NOT_FOUND')
 
     async def test_authentication_unknown_resource_and_query_errors_are_frozen_api_errors(self):
         for path, expected, options in (
@@ -125,7 +138,7 @@ class ObservationTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
                 streams.append((reader, writer))
             status, body = await self.response('/runs/' + self.run['id'] + '/events')
             self.assertEqual((status, body['error']['code']), (429, 'STREAM_CAPACITY_EXCEEDED'))
-            status, _ = await self.response('/desktop/v1/readiness')
+            status, _ = await self.response('/desktop/v1/readiness', prefix=False)
             self.assertEqual(status, 200)
             await asyncio.wait_for(self.server.close(), 3)
             for reader, _ in streams:

@@ -115,10 +115,10 @@ class OwnedBackendTests(unittest.IsolatedAsyncioTestCase):
 
                 ready = await request("GET", "/desktop/v1/readiness")
                 self.assertEqual(ready["phase"], "ready")
-                for route in ("/runs/missing", "/runs/missing/inputs", "/runs/missing/events"):
+                for route in ("/api/v2/runs/missing", "/api/v2/runs/missing/inputs", "/api/v2/runs/missing/events"):
                     failure = await request("GET", route, status=404)
                     self.assertEqual(failure["error"]["code"], "RUN_NOT_FOUND")
-                denied = await request("GET", "/runs/missing", status=401, token="b" * 64)
+                denied = await request("GET", "/api/v2/runs/missing", status=401, token="b" * 64)
                 self.assertEqual(denied["error"]["code"], "AUTHENTICATION_REQUIRED")
                 duplicate = await launch()
                 try:

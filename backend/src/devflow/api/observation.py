@@ -22,6 +22,7 @@ _ROUTES = (
     (re.compile(r"/sessions/([A-Za-z0-9][A-Za-z0-9_-]{0,127})/messages\Z"), "listMessages"),
 )
 _NUMBERS = frozenset({"limit", "after_input_seq", "after_seq"})
+_API_PREFIX = "/api/v2"
 _DECIMAL = re.compile(r"(?:0|[1-9][0-9]{0,15})\Z")
 _STATUS = {"RUN_NOT_FOUND": 404, "INVALID_SNAPSHOT_CURSOR": 422, "INVALID_INPUT_CURSOR": 422,
            "SESSION_NOT_FOUND": 404, "INVALID_MESSAGE_CURSOR": 422,
@@ -42,12 +43,15 @@ class ObservationRequest:
 
 
 def is_observation_path(path: str) -> bool:
-    return path.startswith(("/runs/", "/sessions/"))
+    return path == _API_PREFIX or path.startswith(_API_PREFIX + "/")
 
 
 def parse_observation(method: str, path: str, query: str, last_event_id: str | None) -> ObservationRequest:
     if method != "GET":
         raise QueryError("METHOD_NOT_ALLOWED")
+    if not path.startswith(_API_PREFIX + "/"):
+        raise QueryError("NOT_FOUND")
+    path = path[len(_API_PREFIX):]
     for pattern, operation in _ROUTES:
         match = pattern.fullmatch(path)
         if match is not None:

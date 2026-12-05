@@ -7,12 +7,12 @@ creation, control, model request or direct tool execution capability.
 
 Supported frozen-v2 read operations:
 
-- GET `/runs/{id}`: one consistent read snapshot, bounded tools/changes pages,
+- GET `/api/v2/runs/{id}`: one consistent read snapshot, bounded tools/changes pages,
   current wait/input/message/budget projections.
-- GET `/runs/{id}/inputs`: ordered input facts.
-- GET `/runs/{id}/events`: continuous durable event IDs and bounded SSE frames;
+- GET `/api/v2/runs/{id}/inputs`: ordered input facts.
+- GET `/api/v2/runs/{id}/events`: continuous durable event IDs and bounded SSE frames;
   heartbeats have no ID. Missing/expired history requires snapshot recovery.
-- GET `/sessions/{id}/messages`: stable message ordering and bounded pages.
+- GET `/api/v2/sessions/{id}/messages`: stable message ordering and bounded pages.
 
 All requests use the original main-process bearer binding; authentication and
 Origin checks precede business reads. Errors use frozen API error bodies rather
