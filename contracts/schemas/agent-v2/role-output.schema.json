@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.devflow.invalid/agent/v2/role-output.schema.json",
+  "title": "DevFlow generic adopted tool candidate v2",
+  "description": "The complete adopted model.v2 output retains its original catalog, exposure and provider call identity. Runtime owns adoption, artifact registration and internal call/group assignment. Role text schemas remain agent.v1.",
+  "$ref": "#/$defs/ToolCallsCandidate",
+  "$defs": {
+    "ToolCallsCandidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract_version", "schema_version", "kind", "model_output"],
+      "properties": {
+        "contract_version": {"const": "agent.v2"},
+        "schema_version": {"const": 2},
+        "kind": {"const": "tool_calls"},
+        "model_output": {
+          "allOf": [
+            {"$ref": "https://schemas.devflow.invalid/model/v2/model.schema.json#/$defs/ModelOutput"},
+            {"properties": {"role": {"const": "actor"}, "finish_reason": {"const": "tool_calls"}}}
+          ]
+        }
+      }
+    }
+  }
+}

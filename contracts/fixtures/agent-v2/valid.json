@@ -1,0 +1,126 @@
+{
+  "contract_version": "agent.v2",
+  "schema_version": 2,
+  "kind": "tool_calls",
+  "model_output": {
+    "contract_version": "model.v2",
+    "schema_version": 2,
+    "context": {
+      "run_id": "run_1",
+      "workspace_id": "workspace_1",
+      "execution_epoch": 1,
+      "based_input_seq": 0,
+      "context_revision": 0
+    },
+    "model_profile": {
+      "provider_id": "deepseek",
+      "model_id": "configured-model",
+      "api_profile": "deepseek.chat-completions.v1",
+      "config_version": 1,
+      "adapter_version": "adapter_1",
+      "capability_version": "native_v2"
+    },
+    "role": "actor",
+    "tool_catalog": {
+      "catalog_id": "catalog_1",
+      "version": 1,
+      "catalog_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "manifest_ref": {
+        "artifact_id": "catalog_manifest",
+        "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "size_bytes": 64,
+        "classification": "restricted_raw"
+      }
+    },
+    "tool_exposure_ref": {
+      "artifact_id": "exposure_1",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "size_bytes": 64,
+      "classification": "restricted_raw"
+    },
+    "tool_exposure_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "model_step_id": "step_1",
+    "attempt_id": "attempt_1",
+    "message": {
+      "message": {
+        "role": "assistant",
+        "content": "",
+        "tool_calls": [
+          {
+            "provider_call_id": "provider_call_1",
+            "provider_name": "measure_exact",
+            "invocation": {
+              "tool": {
+                "tool_id": "mcp.local.measure",
+                "version": 2,
+                "definition_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+                "definition_ref": {
+                  "artifact_id": "definition_2",
+                  "sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                  "size_bytes": 64,
+                  "classification": "restricted_raw"
+                }
+              },
+              "arguments": {
+                "ratio": 0.5,
+                "label": "bounded"
+              }
+            }
+          }
+        ],
+        "tool_call_id": null,
+        "tool_outcome": null
+      },
+      "provenance": {
+        "source_model_step_id": "step_1",
+        "source_attempt_id": "attempt_1",
+        "source_input_entry_id": null,
+        "based_input_seq": 0,
+        "context_revision": 0,
+        "usage_class": "process",
+        "superseded_reason": null
+      },
+      "continuation_ref": {
+        "contract_version": "model.v2",
+        "schema_version": 2,
+        "model_profile": {
+          "provider_id": "deepseek",
+          "model_id": "configured-model",
+          "api_profile": "deepseek.chat-completions.v1",
+          "config_version": 1,
+          "adapter_version": "adapter_1",
+          "capability_version": "native_v2"
+        },
+        "source_run_id": "run_1",
+        "source_model_step_id": "step_1",
+        "source_attempt_id": "attempt_1",
+        "role": "actor",
+        "tool_catalog": {
+          "catalog_id": "catalog_1",
+          "version": 1,
+          "catalog_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "manifest_ref": {
+            "artifact_id": "catalog_manifest",
+            "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "size_bytes": 64,
+            "classification": "restricted_raw"
+          }
+        },
+        "tool_exposure_ref": {
+          "artifact_id": "exposure_1",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "size_bytes": 64,
+          "classification": "restricted_raw"
+        },
+        "tool_exposure_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "artifact": {
+          "artifact_id": "continuation_1",
+          "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "size_bytes": 64,
+          "classification": "restricted_raw"
+        }
+      }
+    },
+    "finish_reason": "tool_calls"
+  }
+}

@@ -1,0 +1,10 @@
+[
+  {"name": "legacy_protocol", "path": ["contract_version"], "value": "agent.v1"},
+  {"name": "floating_schema_version", "path": ["schema_version"], "value": 2.0},
+  {"name": "text_branch", "path": ["kind"], "value": "final_report"},
+  {"name": "wrong_role", "path": ["model_output", "role"], "value": "reporter"},
+  {"name": "wrong_exposure_digest", "path": ["model_output", "tool_exposure_digest"], "value": "0000000000000000000000000000000000000000000000000000000000000000"},
+  {"name": "wrong_continuation_run", "path": ["model_output", "message", "continuation_ref", "source_run_id"], "value": "other_run"},
+  {"name": "legacy_invocation", "path": ["model_output", "message", "message", "tool_calls", 0, "invocation"], "value": {"name": "read_file", "version": 1, "arguments": {"path": "README.md"}}},
+  {"name": "model_assigns_internal_call", "path": ["model_output", "message", "message", "tool_calls", 0, "call_id"], "value": "internal_call"}
+]

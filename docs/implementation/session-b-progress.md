@@ -360,3 +360,31 @@ tests and 7 HumanGraph tests passed without skips, including real process kill,
 Four production modules passed strict mypy. A's new retirement/input integration
 is being developed concurrently and is not claimed as accepted by this package.
 See session-b-graph-recovery.md for the consumption order and exact API names.
+
+## Round 10: Generic Adopted Role Output
+
+`agent/role_output_v2.py` adds distinct prepare/bind entry points and a distinct
+PreparedGenericRoleOutput type. They validate the adopted model.v2 request and
+response against A's fixed role, expected text schema, DecisionSource and current
+basis. The old and new public entry points reject each other's protocol/types.
+Role text keeps the published agent-v1 schemas and shares the existing trusted
+plan/question/evidence checks through one internal pure helper.
+
+Native tool candidates have an independent agent.v2 envelope containing the
+complete adopted model.v2 output. This retains the exact ToolRef, catalog,
+exposure, profile, original provider call mapping and continuation. Tool calls
+select the actor branch; accompanying text is retained but never parsed as a
+second action. A registers exact candidate bytes and independently assigns and
+persists internal call/group mappings. B checks group cardinality, not execution
+permission or the business mapping. No artifact/model/business operation occurs
+inside preparation or binding.
+
+Verification: all 20 legacy/generic role-output tests passed without skips,
+including actual offline Provider outputs for both profiles, all role branches,
+unknown evidence/authority rejection, protocol separation and schema fixtures.
+Both production role modules passed strict mypy. The 14 actual Provider/SQLite
+ModelGateway integration cases also passed after extracting the shared text
+helper. An independent read-only review found no correctness or binding issue.
+The public agent-v2 schema awaits A's consumer review and release baseline;
+production ModelGateway still uses its old six-tool protocol until explicitly
+integrated. No paid request was made; B6/B7 and G3 are not accepted by this round.

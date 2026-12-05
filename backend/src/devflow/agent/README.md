@@ -121,3 +121,25 @@ acquisition remain prerequisites for production wiring and G2/G3 acceptance.
 B6 compaction and B7 index orchestration are not enabled by this graph. No real
 model calls, paid requests or actual workspace modifications are performed by
 the fixture tests.
+
+## Generic Role Candidates
+
+`role_output_v2.prepare_generic_role_output` accepts only adopted model.v2
+requests/outputs with their fixed catalog and exposure bindings. Its distinct
+PreparedGenericRoleOutput must be passed to `bind_generic_role_output`; the
+legacy functions keep rejecting generic documents. The expected role text schema
+is still `role_output.role_output_schema(role)`, fixed by runtime before dispatch.
+
+Role text shares the existing plan/question/evidence validation. A native tool
+candidate instead uses `contracts/schemas/agent-v2/role-output.schema.json` and
+contains the complete model.v2 output under model_output. The bounded
+encode_tool_candidate/decode_tool_candidate codec preserves full ToolRefs,
+Provider names/call IDs, catalog/exposure/profile and original continuation.
+Accompanying text is evidence only and cannot select another action.
+
+A registers those exact bytes, assigns internal call/group IDs and binds each
+to the original provider call and immutable ToolRef. Binding checks cardinality
+only and grants no execution authority. Source freshness, schema availability,
+current policy and transactional admission remain A/C responsibilities.
+The independent candidate schema requires A's reviewed release baseline before
+production generic integration; the existing six-tool Gateway is unchanged.

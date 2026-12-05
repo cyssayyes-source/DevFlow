@@ -147,6 +147,51 @@ def _context_matches(source: DecisionSource, context: Mapping[str, Any]) -> None
     _require(all(item.workspace_id == context["workspace_id"] for item in basis.sources.sources))
 
 
+def _prepare_text_candidate(
+    *, expected_schema: str, source: DecisionSource, current_basis: DecisionBasis,
+    context: Mapping[str, Any], content: str, known_evidence_ids: frozenset[str],
+    current_criteria: tuple[AcceptanceCriterion, ...], plan_pointer: PlanPointer | None,
+    plan_requirements: PlanRequirements | None, question_key: str | None,
+) -> tuple[str, bytes]:
+    text = content.encode("utf-8")
+    _require(0 < len(text) <= MAX_TEXT_BYTES)
+    payload = loads(text)
+    validate(expected_schema, payload)
+    kind = payload["kind"]
+    if kind == "plan_proposal":
+        _require(plan_pointer is not None and plan_requirements is not None)
+        pointer = json.loads(encode_agent_document(plan_pointer))["value"]
+        basis = json.loads(encode_agent_document(source.basis))["value"]
+        plan = decode_agent_document(_json({
+            "schema_version": 1, "type": "PlanDocument",
+            "value": {"pointer": pointer, "basis": basis, "steps": payload["steps"]},
+        }), expected_type=PlanDocument, expected_basis=current_basis, plan_requirements=plan_requirements)
+        assert plan_requirements is not None
+        # A supplies the original criterion references; model text cannot add them.
+        criteria = {item.criterion_id: item for item in plan_requirements.acceptance}
+        for step in plan.steps:
+            _require(set(step.goal_ids) <= plan_requirements.goal_ids)
+            _require(all(criteria.get(item.criterion_id) == item for item in step.acceptance))
+        validate_plan(plan, plan_requirements, current_basis)
+        candidate = encode_agent_document(plan)
+    elif kind == "ask_question":
+        _require(question_key is not None)
+        proposal = {"context": dict(context), "question_key": question_key,
+                    **{key: payload[key] for key in ("prompt", "response_schema", "allow_skip")}}
+        _question(proposal)
+        candidate = _json(proposal)
+    else:
+        _require(set(payload["evidence_ids"]) <= known_evidence_ids)
+        if kind == "accept_step":
+            _require(type(current_criteria) is tuple and bool(current_criteria))
+            for item in current_criteria:
+                encode_agent_document(item)
+            criteria_ids = {item.criterion_id for item in current_criteria}
+            _require(len(criteria_ids) == len(current_criteria) and set(payload["criterion_ids"]) == criteria_ids)
+        candidate = _json(payload)
+    return cast(str, kind), candidate
+
+
 def prepare_role_output(
     *, role: Role, expected_schema: str, source: DecisionSource,
     current_basis: DecisionBasis, request: Mapping[str, Any],
@@ -199,43 +244,12 @@ def prepare_role_output(
             validate(ROLE_OUTPUT_SCHEMA_URI, payload, "ToolCallsCandidate")
             candidate = _json(payload)
         else:
-            text = message["content"].encode("utf-8")
-            _require(0 < len(text) <= MAX_TEXT_BYTES)
-            payload = loads(text)
-            validate(expected_schema, payload)
-            kind = payload["kind"]
-            if kind == "plan_proposal":
-                _require(plan_pointer is not None and plan_requirements is not None)
-                pointer = json.loads(encode_agent_document(plan_pointer))["value"]
-                basis = json.loads(encode_agent_document(source.basis))["value"]
-                plan = decode_agent_document(_json({
-                    "schema_version": 1, "type": "PlanDocument",
-                    "value": {"pointer": pointer, "basis": basis, "steps": payload["steps"]},
-                }), expected_type=PlanDocument, expected_basis=current_basis, plan_requirements=plan_requirements)
-                assert plan_requirements is not None
-                # A supplies the original criterion references. The model may
-                # repeat them in PlanStep but cannot introduce new references.
-                criteria = {item.criterion_id: item for item in plan_requirements.acceptance}
-                for step in plan.steps:
-                    _require(set(step.goal_ids) <= plan_requirements.goal_ids)
-                    _require(all(criteria.get(item.criterion_id) == item for item in step.acceptance))
-                validate_plan(plan, plan_requirements, current_basis)
-                candidate = encode_agent_document(plan)
-            elif kind == "ask_question":
-                _require(question_key is not None)
-                proposal = {"context": original["step"]["context"], "question_key": question_key,
-                            **{key: payload[key] for key in ("prompt", "response_schema", "allow_skip")}}
-                _question(proposal)
-                candidate = _json(proposal)
-            else:
-                _require(set(payload["evidence_ids"]) <= known_evidence_ids)
-                if kind == "accept_step":
-                    _require(type(current_criteria) is tuple and bool(current_criteria))
-                    for item in current_criteria:
-                        encode_agent_document(item)
-                    criteria_ids = {item.criterion_id for item in current_criteria}
-                    _require(len(criteria_ids) == len(current_criteria) and set(payload["criterion_ids"]) == criteria_ids)
-                candidate = _json(payload)
+            kind, candidate = _prepare_text_candidate(
+                expected_schema=expected_schema, source=source, current_basis=current_basis,
+                context=original["step"]["context"], content=message["content"],
+                known_evidence_ids=known_evidence_ids, current_criteria=current_criteria,
+                plan_pointer=plan_pointer, plan_requirements=plan_requirements, question_key=question_key,
+            )
         return PreparedRoleOutput(role, kind, candidate, _hash(candidate), _hash(source_bytes), _hash(request_bytes), _hash(response_bytes))
     except (ContractError, ValueError, TypeError, KeyError, AttributeError, UnicodeError, RecursionError):
         raise RoleOutputError() from None
