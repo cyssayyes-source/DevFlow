@@ -138,3 +138,11 @@ API 12 项（实际 SQLite/ArtifactStore 内容测试，生命周期使用注入
 `RunQueries` 和 `ObservationApi` 提供冻结 getRun/listInputs/listMessages/streamRunEvents 的只读实现：统一读快照、字节和数量双限分页、快照绑定游标、持久事件连续性检查、有界 SSE 与保留生命周期连接容量。只展示已登记投影；写入和验证摘要等待对应真实账本。共享预算投影消除事件与查询的重复实现。当前未绑定 bootstrap 或声明 run.observe。
 
 验证：64 项输入/生命周期/存储/调度组合通过；审阅修复后的40项 HITL/双库通过；28项工具/输入失效/观察及1项参数投影竞态通过；35项查询/HTTP/目录/生命周期通过，均无跳过；根 strict mypy40入口通过。早期并行0014迁移的语法错误已修复后重跑，失败记录保留。新公共领域仍待消费评审冻结，未放宽发布检查。
+
+### 第十三轮：来源事实与上下文条件登记
+
+`0014_context_sources.sql` 和 `ContextSourceService` 保存来源内容/有效性版本、原消息及已应用输入的真实归属，以及显式选择的同 Session 正式历史结果。来源撤销采用不可逆 CAS 记录；上下文原件在事务外发布，输入/manifest/assembly/exposure 在事务内统一核验登记，ModelGateway 在派发与采纳时读取当前事实。
+
+A/B 消费评审修复了裸历史原文被当作新指令、普通工具原件可升级 system 和计量工具列表未绑定三项问题。历史结果使用 B 的明确历史表示保留原 Run 终态与消息身份；原文 hash 和表示 hash 分开。工具原件仅作为明确标记的数据，未知登记类型拒绝；当前 context-v1 路径拒绝未绑定计量的非空工具请求，通用工具链待 model-v2/context-v2 接入。`prepare_unit` 构造与登记使用同一来源规则。ModelGateway 的 counter_version 改为消费正式 context-v1 版本字符串约束，支持实际计量器的冒号版本。
+
+28 项来源测试、29 项 ModelGateway 测试及新增实际计量版本反例通过，来源模块严格类型检查通过。真实来源在请求开始后撤销仍保存 27 tokens 用量并释放预留，不采纳旧响应。B 正补两家实际 SDK 的离线来源消费测试；未发付费请求，不代表完整角色/计划/工具来源或 G3 验收。

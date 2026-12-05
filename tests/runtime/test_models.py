@@ -427,6 +427,21 @@ class ModelGatewayTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
         with self.db.snapshot() as connection:
             self.assertIsNone(connection.execute("SELECT 1 FROM model_steps WHERE id='tool_step'").fetchone())
 
+    async def test_counter_uses_context_measurement_version_constraint(self):
+        version = "utf8-request.v1:policy.v1:" + "a" * 64
+        request = {**self.request, "model_step_id": "measured_step"}
+        prepared = self.gateway.register_step(self.identity, "measured_step", request, role="actor",
+            expected_output_schema=role_output_schema("actor"), basis=self.basis,
+            input_token_bound=50, counter_version=version)
+        with self.db.snapshot() as connection:
+            self.assertEqual(connection.execute("SELECT counter_version FROM model_steps WHERE id=?",
+                             (prepared.model_step_id,)).fetchone()[0], version)
+        for invalid in ("", " ", "x" * 257, None, 1):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                self.gateway.register_step(self.identity, "invalid_counter", request, role="actor",
+                    expected_output_schema=role_output_schema("actor"), basis=self.basis,
+                    input_token_bound=50, counter_version=invalid)
+
     async def test_superseded_adopted_result_retains_history_without_authority(self):
         result = await self.gateway.request_once(self.identity, self.prepared)
         with self.db.transaction() as tx:

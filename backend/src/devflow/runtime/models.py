@@ -201,7 +201,7 @@ class ModelGateway:
         """Persist a trusted ContextBuilder result before a checkpoint uses it."""
         _validate("ModelStepRequest", request)
         validate("common.schema.json", request_id, "Id", version=2)
-        validate("common.schema.json", counter_version, "Id", version=2)
+        validate("https://schemas.devflow.invalid/context/v1/context.schema.json", counter_version, "Id")
         if (role not in {"planner", "actor", "evaluator", "reporter"}
                 or type(input_token_bound) is not int or not 0 <= input_token_bound <= _MAX
                 or expected_output_schema != _ROLE_SCHEMAS.get(role)
