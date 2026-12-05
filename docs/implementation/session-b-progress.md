@@ -447,3 +447,26 @@ No port or frozen schema changed. A's next integration work is context-v2 with
 strict measurement binding, followed by production plan/evidence/counter and
 provider-call mapping; B continues to consume those ordinary runtime ports.
 G2/G3, B6 and B7 remain unaccepted under their existing prerequisites.
+
+## Round 13: Process Loss After Model Adoption
+
+`tests/models/test_model_adoption_recovery.py` uses the actual source service,
+model Gateway, business SQLite, immutable artifact store, SDK and nested graph
+checkpoint store. A subprocess executes one offline Provider request and signals
+a barrier only after independently reading the committed accepted attempt,
+response bytes, usage evidence and local retirement. The parent terminates the
+process while ModelCall.request_once still awaits its return, before the graph
+can save model_outcome.
+
+Reopening the same Run/thread/epoch proves that the graph remains at the exact
+original position with no saved outcome. Gateway and graph reentry reuse the
+original attempt and response, and role parsing completes with the same source.
+The restored harness forbids Provider construction, HTTP and credential reads.
+Attempts, retirement, usage, budget, sources, assemblies and events remain
+unchanged; consumed tokens remain 27 and reserved tokens zero. Artifact hashes
+are rechecked from real registered bytes.
+
+Both OpenAI and DeepSeek offline cases passed. Independent review and execution
+also passed. Only HTTP responses and the runtime/root composition are fixtures;
+the test makes no paid requests and does not claim production Run orchestration
+or A6 epoch takeover/recovery admission. No application code or A/C path changed.
