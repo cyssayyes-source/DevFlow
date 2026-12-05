@@ -118,7 +118,7 @@ contracts/transactional ports are verified.
 | B2 | Both SDKs pass offline Gateway/facade reconstruction; real DeepSeek native-read task reached a formal semantic result with failed first attempt retained; full task/live matrix remains |
 | B3 | Deterministic builder/meter, persisted dispatch, authoritative plan/evidence and replay sources integrated; complete native-read continuation passed in A's stable facade; capacity calibration and broader task coverage remain |
 | B4a | Real approval/question ledgers, nested interrupt consumption and approved patch composition passed; production Run orchestration and A6 takeover remain |
-| B4b/B5 | Stable facade reconstruction, native-read convergence, real repeated-question transactions, original mappings, adopted-model process loss and known/unknown patch reuse verified; machine acceptance, A6 and full fault matrix remain |
+| B4b/B5 | Stable facade reconstruction, native-read/question limits, original mappings, adopted-model process loss, known/unknown patch reuse, original-owner cancellation/receipt recovery and actual root retry accounting verified; machine acceptance, old-owner recovery and full fault matrix remain |
 | B6 | Disabled; requires summary contract, first closed loop, A's conditional publication transactions and replay evidence |
 | B7 | Disabled; requires explicit index job ports, fixed grammar/profile and retrieval baseline evaluation |
 | G3/T23 | Not accepted; no production Gateway/desktop task matrix has run; live OpenAI is deferred by user |
@@ -1090,3 +1090,33 @@ The original coordinator proves zero drivers and zero segments against that empt
 history. Exactly one finished event is saved, the claim is released and the same
 terminal receipt is returned on retry. Both cases passed in 2.821s without skips.
 This does not authorize an empty new coordinator to certify historical execution.
+
+## Round 39: Actual Root Retry Admission And Original Attempt Accounting
+
+`tests/models/test_facade_retry.py` runs both streaming SDK profiles through the
+actual root, facade, source checks and checkpoint dispatch gate. A first HTTP 429
+produces one retired failed attempt with conservative charges and persisted retry
+time. Advancing before that time, including after facade/Gateway/coordinator
+reconstruction, sends nothing. At the exact saved retry time the root reaches its
+original request_once checkpoint and reserves a new attempt with the current
+step version. Original input bytes, model configuration and wire request content
+remain identical. The second accepted response enters the original planner
+candidate registration; adoption replay produces no third request or charge.
+
+Two refusals cover instruction withdrawal during backoff and real guidance arriving
+after retry readiness but before dispatch. Both keep the original attempt, fees
+and input immutable with no new reservation or credential access. Repeated HTTP 429
+cannot reset the per-step attempt limit by rebuilding services: two conservative
+charges remain, all holds are released, and the third request is refused. These
+refusals retain the Run claim and do not invent a formal failed result.
+
+All eight cases passed together in 78.271s without skips. The successful retry
+cases were then extended through actual candidate registration and both passed
+in 34.980s. Independent read-only review found no concrete defect. Initial test
+development corrected a wrong error-code spelling and event-table name; no
+production change was required. The stable execution dependency is A 4d2918a;
+A's later terminal-only failure work remains separate and is not consumed here.
+
+This is same-process, same-epoch service reconstruction over the original saver,
+not old-process recovery or G3 completion. HTTP is controlled fixture transport;
+no live request, real secret access or frozen contract change occurred.
