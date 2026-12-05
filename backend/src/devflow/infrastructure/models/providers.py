@@ -1,7 +1,6 @@
 """Frozen-v2 provider protocol mapping and opaque continuation verification.
 
-Only non-streaming requests are currently advertised. The SDK receives one
-request, while budgeting, retries, acceptance and local-retirement evidence stay
+The SDK receives one request, while budgeting, retries, acceptance and retirement stay
 with ModelGateway. Generic tool catalogs require the next published contract.
 """
 
@@ -9,7 +8,9 @@ from __future__ import annotations
 
 import asyncio
 from copy import deepcopy
+from collections.abc import Mapping
 from datetime import datetime, timezone
+from dataclasses import replace
 import hashlib
 import json
 import re
@@ -26,10 +27,12 @@ from contracts.modules_v2 import (
 from contracts.validation import ContractError, loads, validate
 from devflow.runtime.ports.model import (
     JsonObject, ModelArtifacts, ModelBinding, ModelCredentials, ModelToolSchemas,
-    ToolSchema,
+    ProviderCancelled, ToolSchema,
 )
 
 from .sdk_transport import OpenAISDKTransport, ProviderTransportError
+from .request_projection import build_request_payload
+from .streaming import StreamCancelled, StreamProtocolError, StreamResponse, verify_stream_replay
 
 
 MAX_ARTIFACT_BYTES = 8 * 1024 * 1024
@@ -44,7 +47,7 @@ class ProviderProtocolError(ContractError):
 class ProviderTransport(Protocol):
     async def send(
         self, binding: ModelBinding, secret: str, payload: JsonObject, *, timeout: float
-    ) -> JsonObject: ...
+    ) -> JsonObject | StreamResponse: ...
 
     async def aclose(self) -> None: ...
 
@@ -142,10 +145,19 @@ class _Provider:
             await self._transport.aclose()
 
     async def _read(self, reference: JsonObject) -> bytes:
+        self._validate_reference(reference)
+        content = await self._artifacts.read(deepcopy(reference))
+        return self._verify_content(reference, content)
+
+    @staticmethod
+    def _validate_reference(reference: JsonObject) -> None:
         validate("tools.schema.json", reference, "ArtifactRef")
         if reference["classification"] != "restricted_raw" or reference["size_bytes"] > MAX_ARTIFACT_BYTES:
             raise ProviderProtocolError("MODEL_ARTIFACT_INVALID")
-        content = await self._artifacts.read(deepcopy(reference))
+
+    @classmethod
+    def _verify_content(cls, reference: JsonObject, content: bytes) -> bytes:
+        cls._validate_reference(reference)
         if type(content) is not bytes or len(content) != reference["size_bytes"] or _hash(content) != reference["sha256"]:
             raise ProviderProtocolError("MODEL_ARTIFACT_INVALID")
         return content
@@ -205,17 +217,62 @@ class _Provider:
         raise NotImplementedError
 
     async def _history(self, bundle: JsonObject) -> list[JsonObject]:
+        artifacts: dict[str, bytes] = {}
+        for wrapper in bundle["messages"]:
+            continuation = wrapper["continuation_ref"]
+            if continuation is None:
+                continue
+            reference = continuation["artifact"]
+            content = await self._read(reference)
+            artifacts[reference["artifact_id"]] = content
+            envelope = loads(content)
+            if isinstance(envelope, dict) and isinstance(envelope.get("transport"), dict):
+                raw_ref = envelope["transport"].get("raw_ref")
+                self._validate_reference(raw_ref)
+                artifacts[raw_ref["artifact_id"]] = await self._read(raw_ref)
+        return self.project_history(bundle, artifacts=artifacts)
+
+    def project_history(
+        self, bundle: JsonObject, *, artifacts: Mapping[str, bytes],
+    ) -> list[JsonObject]:
+        """Verify and map preloaded continuation bytes without reads or requests."""
+        validate_model_input(bundle)
+        if bundle["model_profile"] != self._binding.profile:
+            raise ProviderProtocolError("MODEL_BINDING_MISMATCH")
+
+        def read(reference: JsonObject) -> bytes:
+            self._validate_reference(reference)
+            try:
+                content = artifacts[reference["artifact_id"]]
+            except KeyError:
+                raise ProviderProtocolError("MODEL_CONTINUATION_REQUIRED") from None
+            return self._verify_content(reference, content)
+
         history: list[JsonObject] = []
         for wrapper in bundle["messages"]:
             message = wrapper["message"]
             continuation = wrapper["continuation_ref"]
             if continuation is not None:
-                envelope = loads(await self._read(continuation["artifact"]))
-                if type(envelope) is not dict or set(envelope) != {"codec", "source", "mapping", "response"}:
+                envelope = loads(read(continuation["artifact"]))
+                if type(envelope) is not dict or set(envelope) not in ({"codec", "source", "mapping", "response"}, {"codec", "source", "mapping", "response", "transport"}):
                     raise ProviderProtocolError("MODEL_CONTINUATION_INVALID")
                 expected_source = {key: value for key, value in continuation.items() if key != "artifact"}
-                if envelope["codec"] != self.api_profile + ".continuation.1" or envelope["source"] != expected_source:
+                version = 2 if "transport" in envelope else 1
+                if envelope["codec"] != self.api_profile + f".continuation.{version}" or envelope["source"] != expected_source:
                     raise ProviderProtocolError("MODEL_CONTINUATION_INVALID")
+                if version == 2:
+                    transport = envelope["transport"]
+                    if (type(transport) is not dict or set(transport) != {"raw_ref", "terminal_seen", "done_seen", "error_code", "truncated"}
+                        or transport["terminal_seen"] is not True or transport["error_code"] is not None
+                        or transport["truncated"] is not False
+                        or type(transport["done_seen"]) is not bool
+                        or (self.provider_id == "deepseek" and not transport["done_seen"])):
+                        raise ProviderProtocolError("MODEL_CONTINUATION_INVALID")
+                    raw = read(transport["raw_ref"])
+                    try:
+                        verify_stream_replay(self.api_profile, raw, envelope["response"])
+                    except StreamProtocolError:
+                        raise ProviderProtocolError("MODEL_CONTINUATION_INVALID") from None
                 if type(envelope["response"]) is not dict or type(envelope["mapping"]) is not dict:
                     raise ProviderProtocolError("MODEL_CONTINUATION_INVALID")
                 for name, tool in envelope["mapping"].items():
@@ -268,16 +325,37 @@ class _Provider:
             "response_complete": False, "local_finished_at": "", "finish_reason": "error",
             "response_ref": None, "continuation_ref": None, "usage": _unknown_usage(), "error_code": "MODEL_RESPONSE_INVALID",
         }
+        cancellation = False
+        stream_metadata = None
         try:
-            async with asyncio.timeout(step["timeout_seconds"]):
-                response = await self._transport.send(deepcopy(self._binding), secret, payload, timeout=step["timeout_seconds"])
+            async with asyncio.timeout(step["timeout_seconds"]) as timer:
+                try:
+                    response = await self._transport.send(deepcopy(self._binding), secret, payload, timeout=step["timeout_seconds"])
+                except StreamCancelled as exc:
+                    cancellation = not timer.expired()
+                    response = replace(exc.evidence, error_code="MODEL_CANCELLED" if cancellation else "MODEL_TIMEOUT")
+            if isinstance(response, StreamResponse):
+                evidence = response
+                response = evidence.response
+                if evidence.error_code == "MODEL_SECRET_IN_RESPONSE" or secret.encode() in evidence.raw_bytes or _contains_secret(response, secret):
+                    raise ProviderProtocolError("MODEL_SECRET_IN_RESPONSE")
+                stream_metadata = {
+                    "raw_ref": await self._write(evidence.raw_bytes),
+                    "terminal_seen": evidence.terminal_seen, "done_seen": evidence.done_seen,
+                    "error_code": evidence.error_code, "truncated": evidence.truncated,
+                }
+                result["response_ref"] = await self._write(_encode({"codec": self.api_profile + ".evidence.2", "response": response, "transport": stream_metadata}))
+                result["usage"] = _usage(response, self.api_profile)
+                if evidence.error_code is not None:
+                    raise ProviderProtocolError(evidence.error_code)
             if type(response) is not dict:
                 raise ProviderProtocolError("MODEL_RESPONSE_INVALID")
             _encode(response)
             if _contains_secret(response, secret):
                 raise ProviderProtocolError("MODEL_SECRET_IN_RESPONSE")
             result["usage"] = _usage(response, self.api_profile)
-            result["response_ref"] = await self._write(_encode({"codec": self.api_profile + ".evidence.1", "response": response}))
+            if stream_metadata is None:
+                result["response_ref"] = await self._write(_encode({"codec": self.api_profile + ".evidence.1", "response": response}))
             text, calls, finish = self._decode(response, mapping)
             if finish not in {"stop", "tool_calls"}:
                 result.update(finish_reason=finish, error_code="MODEL_RESPONSE_INCOMPLETE")
@@ -287,7 +365,10 @@ class _Provider:
                     "source_run_id": step["context"]["run_id"], "source_model_step_id": step["model_step_id"],
                     "source_attempt_id": request["attempt_id"],
                 }
-                continuation = {**source, "artifact": await self._write(_encode({"codec": self.api_profile + ".continuation.1", "source": source, "mapping": mapping, "response": response}))}
+                continuation_body = {"codec": self.api_profile + f".continuation.{2 if stream_metadata else 1}", "source": source, "mapping": mapping, "response": response}
+                if stream_metadata is not None:
+                    continuation_body["transport"] = stream_metadata
+                continuation = {**source, "artifact": await self._write(_encode(continuation_body))}
                 output = {
                     "schema_version": 2, "context": deepcopy(step["context"]), "model_profile": deepcopy(step["model_profile"]),
                     "model_step_id": step["model_step_id"], "attempt_id": request["attempt_id"], "finish_reason": finish,
@@ -307,33 +388,31 @@ class _Provider:
             result["error_code"] = exc.code
             if exc.code in {"MODEL_TIMEOUT", "MODEL_CONNECTION_ERROR"}:
                 result["status"] = "unknown"
+        except asyncio.CancelledError:
+            cancellation = True
+            result["error_code"] = "MODEL_CANCELLED"
         except ContractError:
             result["error_code"] = "MODEL_RESPONSE_INVALID"
         except TimeoutError:
             result.update(status="unknown", error_code="MODEL_TIMEOUT")
         finally:
             secret = ""
+        if cancellation:
+            result.update(status="cancelled", response_complete=False, finish_reason="cancelled", continuation_ref=None, error_code="MODEL_CANCELLED")
         result["local_finished_at"] = datetime.now(timezone.utc).isoformat()
         validate_module_response("model.request", result, request=request)
+        if cancellation:
+            raise ProviderCancelled(result)
         return result
 
     def _payload(self, history: list[JsonObject], schemas: list[ToolSchema], request: JsonObject) -> JsonObject:
-        raise NotImplementedError
+        return build_request_payload(
+            self._binding, history, schemas, max_output_tokens=request["step"]["max_output_tokens"],
+        )
 
 
 class OpenAIProvider(_Provider):
     api_profile, provider_id = "openai.responses.v1", "openai"
-
-    def _payload(self, history: list[JsonObject], schemas: list[ToolSchema], request: JsonObject) -> JsonObject:
-        payload = {"model": self._binding.profile["model_id"], "input": history,
-                   "max_output_tokens": request["step"]["max_output_tokens"], "store": False,
-                   "include": ["reasoning.encrypted_content"]}
-        if schemas:
-            payload.update(parallel_tool_calls=False, tools=[{
-                "type": "function", "name": schema.provider_name, "description": schema.description,
-                "parameters": deepcopy(schema.parameters), "strict": False,
-            } for schema in schemas])
-        return payload
 
     def _decode(self, response: JsonObject, mapping: JsonObject) -> tuple[str, list[JsonObject], str]:
         if response.get("status") != "completed":
@@ -378,17 +457,6 @@ class OpenAIProvider(_Provider):
 
 class DeepSeekProvider(_Provider):
     api_profile, provider_id = "deepseek.chat-completions.v1", "deepseek"
-
-    def _payload(self, history: list[JsonObject], schemas: list[ToolSchema], request: JsonObject) -> JsonObject:
-        payload = {"model": self._binding.profile["model_id"], "messages": history,
-                   "max_tokens": request["step"]["max_output_tokens"], "n": 1,
-                   "extra_body": {"thinking": {"type": "enabled" if self._binding.thinking else "disabled"}}}
-        if schemas:
-            payload["tools"] = [{"type": "function", "function": {
-                "name": schema.provider_name, "description": schema.description,
-                "parameters": deepcopy(schema.parameters),
-            }} for schema in schemas]
-        return payload
 
     def _decode(self, response: JsonObject, mapping: JsonObject) -> tuple[str, list[JsonObject], str]:
         choices = response.get("choices")

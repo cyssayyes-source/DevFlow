@@ -6,11 +6,24 @@ until runtime owns their implementations. They grant no attempt or Run authority
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass
 from typing import Any, Protocol, TypeAlias
 
 
 JsonObject: TypeAlias = dict[str, Any]
+
+
+class ProviderCancelled(asyncio.CancelledError):
+    """Local cleanup finished; result contains partial evidence for the Gateway.
+
+    The Gateway must still retire its reservation and settle usage transactionally.
+    This exception neither proves remote cancellation nor permits another attempt.
+    """
+
+    def __init__(self, result: JsonObject) -> None:
+        super().__init__("Model request cancelled")
+        self.result = result
 
 
 @dataclass(frozen=True)
@@ -52,7 +65,7 @@ class ModelToolSchemas(Protocol):
 
 class ModelProvider(Protocol):
     async def request(self, request: JsonObject) -> JsonObject:
-        """Perform one actual attempt; return modules v2 ModelAttemptResult."""
+        """Return modules v2 ModelAttemptResult or raise ProviderCancelled."""
         ...
 
     async def aclose(self) -> None: ...

@@ -1,6 +1,7 @@
 # Model Adapter B0/B2 Slice
 
-This implementation is an independently testable, non-streaming subset of B2.
+This implementation is an independently testable streaming and non-streaming
+subset of B2.
 It does not certify a hosted model, complete B0/B2, or authorize an attempt.
 
 ## Boundary
@@ -52,6 +53,27 @@ codec, source and visible-message/tool-call agreement are rechecked before repla
 Control credential strings are rejected from request content and response
 persistence. Required artifact failures propagate; they cannot become success.
 
+Streaming is explicitly selected with `OpenAISDKTransport(streaming=True)`.
+The pinned SDK decodes SSE framing; a bounded reducer independently verifies
+response identity, sequence, terminal status and, for DeepSeek, `[DONE]`.
+Usage-only chunks remain distinct from completion. Partial streams retain a
+bounded raw prefix and transport evidence, never executable output. Cancellation
+raises `ProviderCancelled` with partial attempt evidence after local stream and
+client cleanup; repeated cancellation does not detach cleanup. Replaying a v2
+stream continuation re-reduces its original raw bytes and checks its snapshot.
+
+`RunModelArtifacts` adapts A's reader/writer ports with an injected transactional
+registration callback. Publication, registration and read-back are joined even
+under cancellation. `BoundModelCredentials` pins A's generation binding and
+rechecks it on every secret resolution. These bridges do not implement a
+business transaction, attempt retirement or authorization.
+
+`project_history(bundle, artifacts=...)` verifies already loaded continuations
+without I/O. `request_projection.build_request_payload` and
+`project_wire_request` share the provider mapping with capacity measurement.
+Their byte projection is checked against actual SDK serialization for both
+providers and transport modes; this is not a tokenizer accuracy claim.
+
 ## Verification
 
 Verified environment: CPython 3.13, `openai==2.54.0`, `httpx==0.29.0`,
@@ -62,7 +84,7 @@ From the repository root in PowerShell:
 
 ```powershell
 $env:PYTHONPATH = 'backend/src'
-.\.venv-b\Scripts\python.exe -m unittest tests.models.test_sdk_transport tests.adapter_contracts.test_providers -v
+.\.venv-b\Scripts\python.exe -m unittest tests.models.test_sdk_transport tests.models.test_streaming tests.models.test_runtime_bindings tests.models.test_request_projection tests.adapter_contracts.test_providers -v
 ```
 
 The shared assertions run against both adapter classes with synthetic protocol
@@ -74,9 +96,16 @@ local cancellation cleanup, response limits and required storage failure.
 
 ## Remaining Gates
 
-Streaming end evidence and usage-only chunks, partial transport byte preservation,
-strict/model-specific capability matrices, trusted persistent configuration,
-formal artifact/credential wiring, runtime acceptance/retirement, real provider
-tool loops and G3/T23 evaluation remain unverified. No live model/profile support
-is inferred from these fixtures. The SDK serializes decoded objects for replay;
-these artifacts are not a wire-level HTTP body archive.
+An opt-in live probe is available as `python -m tests.models.live_probe`; it
+requires explicit provider/model and a local credential file. It sends only
+synthetic text, reads one generated probe file, reopens on-disk artifacts, and
+creates a second adapter to verify continuation. It is excluded from offline
+test discovery. See `docs/implementation/session-b-progress.md` for dated results.
+
+Full model-specific capability matrices, bootstrap wiring, runtime
+acceptance/retirement and G3/T23 evaluation remain unverified. Live protocol
+probes do not establish ModelGateway/ToolGateway business acceptance.
+Non-streaming artifacts serialize SDK-decoded objects;
+streaming artifacts preserve bounded SSE body bytes, not HTTP headers or a
+complete network archive. The reducer uses a private decoder API from the
+explicitly pinned SDK, so SDK upgrades require these protocol checks again.

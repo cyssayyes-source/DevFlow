@@ -2,9 +2,25 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 
 from devflow.runtime.ports.model import JsonObject, ModelBinding
+from .streaming import StreamCancelled, StreamProtocolError, StreamReducer, StreamResponse
+
+
+async def _close_joined(resource) -> None:
+    """Repeated caller cancellation cannot detach transport cleanup."""
+    task = asyncio.create_task(resource.aclose())
+    cancelled = False
+    while not task.done():
+        try:
+            await asyncio.shield(task)
+        except asyncio.CancelledError:
+            cancelled = True
+    task.result()
+    if cancelled:
+        raise asyncio.CancelledError
 
 
 class ProviderTransportError(Exception):
@@ -16,15 +32,18 @@ class ProviderTransportError(Exception):
 class OpenAISDKTransport:
     """A client belongs to exactly one request and is closed before returning."""
 
-    def __init__(self, *, http_transport=None, max_response_bytes: int = 8 * 1024 * 1024) -> None:
+    def __init__(self, *, http_transport=None, max_response_bytes: int = 8 * 1024 * 1024, streaming: bool = False) -> None:
         if type(max_response_bytes) is not int or max_response_bytes < 1:
             raise ValueError("Invalid provider response limit")
         self._http_transport = http_transport
         self._max_response_bytes = max_response_bytes
+        if type(streaming) is not bool:
+            raise ValueError("Streaming mode must be explicit")
+        self._streaming = streaming
 
     async def send(
         self, binding: ModelBinding, secret: str, payload: JsonObject, *, timeout: float
-    ) -> JsonObject:
+    ) -> JsonObject | StreamResponse:
         import httpx
         from openai import (
             APIConnectionError, APIResponseValidationError, APIStatusError,
@@ -32,21 +51,24 @@ class OpenAISDKTransport:
         )
 
         maximum = self._max_response_bytes
+        streaming = self._streaming
 
         class BoundedStream(httpx.AsyncByteStream):
-            def __init__(self, stream) -> None:
+            def __init__(self, stream, *, captured: bool) -> None:
                 self.stream = stream
+                self.captured = captured
 
             async def __aiter__(self):
                 size = 0
                 async for chunk in self.stream:
                     size += len(chunk)
-                    if size > maximum:
+                    if size > maximum and not self.captured:
+                        await _close_joined(self.stream)
                         raise ProviderTransportError("MODEL_PAYLOAD_TOO_LARGE")
                     yield chunk
 
             async def aclose(self) -> None:
-                await self.stream.aclose()
+                await _close_joined(self.stream)
 
         class BoundedTransport(httpx.AsyncBaseTransport):
             def __init__(self, inner) -> None:
@@ -55,15 +77,19 @@ class OpenAISDKTransport:
             async def handle_async_request(self, request):
                 response = await self.inner.handle_async_request(request)
                 if response.headers.get("content-encoding", "identity").lower() != "identity":
-                    await response.aclose()
+                    await _close_joined(response)
                     raise ProviderTransportError("MODEL_RESPONSE_ENCODING_UNSUPPORTED")
+                captured = (
+                    streaming and 200 <= response.status_code < 300
+                    and response.headers.get("content-type", "").split(";", 1)[0].strip().lower() == "text/event-stream"
+                )
                 return httpx.Response(
                     response.status_code, headers=response.headers,
-                    stream=BoundedStream(response.stream), extensions=response.extensions,
+                    stream=BoundedStream(response.stream, captured=captured), extensions=response.extensions,
                 )
 
             async def aclose(self) -> None:
-                await self.inner.aclose()
+                await _close_joined(self.inner)
 
         try:
             transport = BoundedTransport(self._http_transport or httpx.AsyncHTTPTransport(retries=0))
@@ -78,6 +104,8 @@ class OpenAISDKTransport:
                     timeout=timeout,
                     http_client=http,
                 ) as client:
+                    if self._streaming:
+                        return await self._read_stream(client, binding, payload, secret, timeout=timeout)
                     if binding.profile["api_profile"] == "openai.responses.v1":
                         response = await client.responses.create(**payload, stream=False)
                     else:
@@ -101,6 +129,60 @@ class OpenAISDKTransport:
                 429: "MODEL_RATE_LIMITED",
             }.get(exc.status_code, "MODEL_SERVICE_ERROR" if exc.status_code >= 500 else "MODEL_HTTP_ERROR")
             raise ProviderTransportError(code) from None
+
+    async def _read_stream(self, client, binding, payload, secret, *, timeout: float) -> StreamResponse:
+        import httpx
+        # The pinned SDK decoder handles split UTF-8, comments and multiline SSE.
+        # Iterating its high-level AsyncStream would hide [DONE] versus plain EOF.
+        from openai._streaming import SSEDecoder
+
+        profile = binding.profile["api_profile"]
+        reducer = StreamReducer(profile)
+        raw = bytearray()
+        truncated = False
+
+        def evidence(code=None):
+            return StreamResponse(reducer.snapshot(), bytes(raw), reducer.terminal_seen, reducer.done_seen, code, truncated)
+
+        async def capture(response):
+            nonlocal truncated
+            async for chunk in response.iter_bytes():
+                remaining = self._max_response_bytes - len(raw)
+                raw.extend(chunk[:remaining])
+                if len(chunk) > remaining:
+                    truncated = True
+                    raise StreamProtocolError("MODEL_PAYLOAD_TOO_LARGE")
+                yield chunk
+
+        method = client.responses if profile == "openai.responses.v1" else client.chat.completions
+        options = dict(payload)
+        if profile == "deepseek.chat-completions.v1":
+            options["stream_options"] = {"include_usage": True}
+        try:
+            async with asyncio.timeout(timeout):
+                async with method.with_streaming_response.create(**options, stream=True) as response:
+                    if response.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "text/event-stream":
+                        raise StreamProtocolError("MODEL_STREAM_CONTENT_TYPE_INVALID")
+                    async for event in SSEDecoder().aiter_bytes(capture(response)):
+                        reducer.feed(event.data, event.event, forbidden_secret=secret)
+                        if reducer.done_seen or (profile == "openai.responses.v1" and reducer.terminal_seen):
+                            break
+                    reducer.finish()
+            return evidence()
+        except asyncio.CancelledError:
+            raise StreamCancelled(evidence("MODEL_CANCELLED")) from None
+        except TimeoutError:
+            return evidence("MODEL_TIMEOUT")
+        except httpx.TimeoutException:
+            return evidence("MODEL_TIMEOUT")
+        except httpx.TransportError:
+            return evidence("MODEL_CONNECTION_ERROR")
+        except ProviderTransportError as exc:
+            return evidence(exc.code)
+        except StreamProtocolError as exc:
+            return evidence(exc.code)
+        except (UnicodeError, ValueError):
+            return evidence("MODEL_STREAM_INVALID")
 
     async def aclose(self) -> None:
         pass
