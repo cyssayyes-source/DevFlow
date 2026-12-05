@@ -75,7 +75,7 @@ export function checkContractJson(value: unknown): void {
 }
 
 /** jsonc-parser supplies lexical structure; all JSONC extensions are explicitly disabled. */
-export function decodeContractJson(text: string): unknown {
+export function decodeContractJson(text: string, options: { integerNumbersOnly?: boolean } = {}): unknown {
   if (typeof text !== 'string') reject('INVALID_JSON_DOCUMENT');
   if (text.length > MAX_BYTES || Buffer.byteLength(text, 'utf8') > MAX_BYTES) reject('JSON_LIMIT_EXCEEDED');
   const scopes: (Set<string> | null)[] = [];
@@ -103,7 +103,9 @@ export function decodeContractJson(text: string): unknown {
         if (typeof value === 'string') scalarString(value);
         if (typeof value === 'number') {
           safeNumber(value);
-          if (!isSafeNumber(text.slice(offset, offset + length))) reject('UNSAFE_JSON_NUMBER');
+          const spelling = text.slice(offset, offset + length);
+          if (options.integerNumbersOnly && !/^-?(0|[1-9]\d*)$/.test(spelling)) reject('INVALID_JSON_INTEGER');
+          if (!isSafeNumber(spelling)) reject('UNSAFE_JSON_NUMBER');
         }
       },
       onError: () => reject('INVALID_JSON_DOCUMENT'),

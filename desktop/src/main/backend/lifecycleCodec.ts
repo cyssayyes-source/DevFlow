@@ -4,7 +4,7 @@ import { lifecycleSchema } from './lifecycleContracts.generated.js';
 
 export type LifecycleKind = 'Versions' | 'SupportedVersions' | 'Capabilities' | 'StartupRequest'
   | 'Listening' | 'Readiness' | 'ShutdownRequest' | 'ActiveRun' | 'DrainFacts'
-  | 'ShutdownStatus' | 'ProjectionReadRequest' | 'ProjectionPage';
+  | 'ShutdownStatus' | 'ProjectionReadRequest' | 'ProjectionPage' | 'Error';
 
 export interface ProtocolVersions { readonly api: number; readonly event: number; readonly hitl: number;
   readonly question: number; readonly tools: number; readonly graph: number }
@@ -31,13 +31,15 @@ export interface ProjectionPage { readonly protocol_version: 1; readonly run_id:
   readonly sha256: string; readonly classification: 'redacted_projection'; readonly size_bytes: number;
   readonly offset: number; readonly next_offset: number | null; readonly total_code_points: number;
   readonly text: string; readonly truncated: boolean; readonly projection_rule_version: number }
+export interface LifecycleErrorDocument { readonly protocol_version: 1;
+  readonly error_code: typeof lifecycleSchema.$defs.Error.properties.error_code.enum[number] }
 
 export class LifecycleError extends Error {
   constructor(readonly code: string) { super(code); this.name = 'LifecycleError'; }
 }
 
 const kinds: readonly LifecycleKind[] = ['Versions', 'SupportedVersions', 'Capabilities', 'StartupRequest',
-  'Listening', 'Readiness', 'ShutdownRequest', 'ActiveRun', 'DrainFacts', 'ShutdownStatus', 'ProjectionReadRequest', 'ProjectionPage'];
+  'Listening', 'Readiness', 'ShutdownRequest', 'ActiveRun', 'DrainFacts', 'ShutdownStatus', 'ProjectionReadRequest', 'ProjectionPage', 'Error'];
 let validators: ReadonlyMap<LifecycleKind, ValidateFunction> | undefined;
 function compiled(): ReadonlyMap<LifecycleKind, ValidateFunction> {
   if (validators) return validators;
@@ -88,7 +90,7 @@ export class DesktopLifecycleCodec {
   decode(kind: LifecycleKind, bytes: Uint8Array): unknown {
     if (!(bytes instanceof Uint8Array) || bytes.byteLength > 4 * 1024 * 1024) throw new LifecycleError('LIFECYCLE_INVALID_DOCUMENT');
     let value: unknown;
-    try { value = decodeContractJson(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)); }
+    try { value = decodeContractJson(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes), { integerNumbersOnly: true }); }
     catch { throw new LifecycleError('LIFECYCLE_INVALID_DOCUMENT'); }
     this.validate(kind, value);
     return freezeLifecycle(value);

@@ -113,6 +113,28 @@ test('lifecycle JSON rejects duplicate members, unsafe numbers, BOM and invalid 
   }
 });
 
+test('wire integer spellings agree with Python, including nested version lists and projection offsets', () => {
+  const request = { run_id: 'r', artifact_id: 'a', sha256: 'a'.repeat(64), offset: 0, limit: 1 };
+  const cases = [
+    ['Readiness', JSON.stringify(ready()), '"health_revision":1'],
+    ['Readiness', JSON.stringify(ready()), '"protocol_version":1'],
+    ['Versions', JSON.stringify(versions), '"api":2'],
+    ['SupportedVersions', JSON.stringify(supported), '"api":[2'],
+    ['ProjectionReadRequest', JSON.stringify(request), '"offset":0'],
+    ['ProjectionReadRequest', JSON.stringify(request), '"limit":1'],
+    ['Error', '{"protocol_version":1,"error_code":"NOT_FOUND"}', '"protocol_version":1'],
+  ].flatMap(([kind, document, original]) => ['', '.0', 'e0', '.000e+0'].map((suffix) => ({
+    kind, document: document.replace(original, `${original}${suffix}`), accepted: suffix === '',
+  })));
+  const script = 'import json,sys\nfrom contracts.desktop_v1 import desktop_from_json\nfrom contracts.validation import ContractError\nresult=[]\nfor entry in json.load(sys.stdin):\n try:\n  desktop_from_json(entry["kind"],entry["document"].encode());result.append(True)\n except ContractError:result.append(False)\njson.dump(result,sys.stdout)';
+  const expected = JSON.parse(execFileSync(python, ['-c', script], { ...pythonOptions, input: JSON.stringify(cases) }));
+  cases.forEach((entry, index) => {
+    assert.equal(expected[index], entry.accepted, entry.document);
+    if (entry.accepted) assert.deepEqual(codec.decode(entry.kind, Buffer.from(entry.document)), JSON.parse(entry.document));
+    else assert.throws(() => codec.decode(entry.kind, Buffer.from(entry.document)), { code: 'LIFECYCLE_INVALID_DOCUMENT' });
+  });
+});
+
 test('framing supports bytewise delivery and rejects second frames, oversized payloads and incomplete EOF', () => {
   const request = { protocol_version: 1, launch_id: 'launch_one', token: 'ab'.repeat(32), supported_versions: supported, required_capabilities: ['run.control'] };
   const frame = encodeLifecycleHandshake('StartupRequest', request);
@@ -314,6 +336,29 @@ test('lifecycle HTTP rejects redirects, missing no-store, bad media, invalid UTF
   for (const response of responses) {
     const { client: connection } = await client({ fetch: async () => response() });
     await assert.rejects(connection.readiness(), LifecycleError);
+    connection.close();
+  }
+});
+
+test('HTTP errors require the authoritative code/status pair and never expose peer diagnostics', async () => {
+  for (const [status, codes] of Object.entries(lifecycleSchema['x-devflow-http'].error_statuses)) {
+    for (const code of codes) {
+      const { client: connection } = await client({ fetch: async () => jsonResponse({ protocol_version: 1, error_code: code }, { status: Number(status) }) });
+      await assert.rejects(connection.readiness(), { code });
+      connection.close();
+    }
+  }
+  for (const response of [
+    () => jsonResponse({ protocol_version: 1, error_code: 'NOT_FOUND' }, { status: 503 }),
+    () => jsonResponse({ protocol_version: 1, error_code: 'UNPUBLISHED' }, { status: 503 }),
+    () => jsonResponse({ protocol_version: 1, error_code: 'SERVICE_UNAVAILABLE', message: 'private diagnostic' }, { status: 503 }),
+    () => jsonResponse({ protocol_version: 1, error_code: 'SERVICE_UNAVAILABLE' }, { status: 502 }),
+    () => jsonResponse({ protocol_version: 1, error_code: 'SERVICE_UNAVAILABLE' }, { status: 503, headers: { 'content-type': 'application/json' } }),
+    () => jsonResponse({ protocol_version: 1, error_code: 'SERVICE_UNAVAILABLE' }),
+  ]) {
+    const { client: connection } = await client({ fetch: async () => response() });
+    await assert.rejects(connection.readiness(), (error) => error instanceof LifecycleError
+      && ['LIFECYCLE_INVALID_RESPONSE', 'LIFECYCLE_INVALID_DOCUMENT'].includes(error.code));
     connection.close();
   }
 });

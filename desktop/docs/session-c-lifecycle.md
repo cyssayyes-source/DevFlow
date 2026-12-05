@@ -26,8 +26,8 @@ in private main-process fields; they are not returned in enumerable state.
 Successful exchange returns `DesktopLifecycleClient`. Its immutable `listening`
 document is only listening/compatibility evidence. `readiness()` fetches and
 validates the actual instance-bound readiness state, checks health revision
-monotonicity, and never changes reconciling into ready. Command dispatch still
-requires the broker's current readiness checks and A's transactional admission.
+monotonicity, and never changes reconciling into ready. A owns transactional
+control admission; cancellation does not wait on ordinary execution readiness.
 
 `createBackendTransport()` returns one shared frozen-v2 HTTP/SSE transport for
 this connection. It rejects incompatible negotiation or unsupported API/event/
@@ -64,16 +64,19 @@ node scripts/generate-lifecycle-contracts.mjs --check
 
 The main build runs the freshness check alongside the frozen schema check.
 No shared schema, Python contract or frozen
-v2 route was modified by C. Known cross-field invariants have matching Python
+v2 route was modified by C. Integer-only JSON decoding rejects float/exponent
+spellings (including 1.0 and 1e0) before JavaScript loses their lexical type,
+matching A's exact-int rule for every desktop numeric field. Frozen-v2 decoding
+keeps its existing numeric behavior. Known cross-field invariants have matching Python
 oracle tests; generated resource freshness is not itself behavioral parity.
 
 HTTP uses the independently published schema route map, a main-held bearer,
 literal loopback origin, no cookies, no redirects, no-store requests and no-store
 JSON responses. Success is conservatively restricted to HTTP 200 containing the
-complete validated document. Error envelope/status mapping is not yet published
-in A's candidate; unknown errors are exposed as stable HTTP codes and never echo
-server diagnostics. A must confirm these response status/cache rules when its
-HTTP server is integrated. Requests have a 15-second deadline, four concurrent
+complete validated document. Errors must validate against A's Error schema and
+match its published HTTP status/code pair before their bounded code is exposed.
+Unpublished status codes, mismatched envelopes, extra diagnostics and missing
+no-store are rejected. Requests have a 15-second deadline, four concurrent
 slots and a fixed 4 MiB response buffer, including chunk-fragmentation memory.
 
 ## Verification and Remaining Gates
@@ -83,7 +86,7 @@ npm run build:electron
 node --test tests/lifecycle.test.mjs
 ```
 
-18 tests passed at integrated delivery. They cover single-source freshness, Python
+20 lifecycle tests pass after the HTTP/error and exact-integer update. They cover single-source freshness, Python
 codec parity, real Python producer HMAC against the JavaScript consumer, frame
 bounds, peer-verification callbacks, token privacy, readiness and drain
 counterexamples, shutdown request stability, projection identity/Unicode,
@@ -93,8 +96,8 @@ with the parent checking its original ChildProcess identity and terminating the
 test child after verification. This proves the Windows standard-pipe transport,
 not a product backend launch or live A2/A6 drain.
 
-Remaining integration requires A's trusted executable/launch entry and actual
-pipe handle convention, managed server lifetime and HTTP error mapping; C main
+Remaining integration requires A's trusted executable/launch entry and
+managed server lifetime; C main
 must retain/verify the child handle, install readiness controls, implement close
 confirmation/progress and preserve existing Job supervision. Bootstrap must stay
 alive until main receives safe evidence. No real backend binding, window-close

@@ -1,7 +1,7 @@
 import { BackendHttpTransport, type BackendBinding } from './httpTransport.js';
 import { FrozenV2BackendContractCodec } from './contractCodec.js';
 import { lifecycleSchema } from './lifecycleContracts.generated.js';
-import { DesktopLifecycleCodec, LifecycleError, freezeLifecycle, type LifecycleKind, type Listening,
+import { DesktopLifecycleCodec, LifecycleError, freezeLifecycle, type LifecycleKind, type LifecycleErrorDocument, type Listening,
   type ProjectionPage, type ProjectionReadRequest, type Readiness, type ShutdownRequest, type ShutdownStatus } from './lifecycleCodec.js';
 
 export interface LifecycleClientOptions {
@@ -10,6 +10,8 @@ export interface LifecycleClientOptions {
 }
 
 const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
+const http = lifecycleSchema['x-devflow-http'];
+const errorStatuses: Readonly<Record<string, readonly string[]>> = http.error_statuses;
 function route(method: 'GET' | 'POST', response: string): string {
   const routes = lifecycleSchema['x-devflow-http'].routes.filter((item) => item.method === method && item.response === response);
   if (routes.length !== 1) throw new LifecycleError('LIFECYCLE_ROUTE_UNAVAILABLE');
@@ -156,9 +158,9 @@ export class DesktopLifecycleClient {
       if (response.redirected || (response.status >= 300 && response.status < 400) || (response.url && response.url !== url)) {
         throw new LifecycleError('LIFECYCLE_REDIRECT_REJECTED');
       }
-      // An acceptance status alone is never readiness or verified stop evidence.
-      if (response.status !== 200) throw new LifecycleError(`LIFECYCLE_HTTP_${response.status}`);
-      if (response.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase() !== 'application/json'
+      const success = response.status === http.success_status;
+      if (!success && !Object.hasOwn(errorStatuses, response.status)) throw new LifecycleError('LIFECYCLE_INVALID_RESPONSE');
+      if (response.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase() !== http.content_type
         || !response.headers.get('cache-control')?.split(',').some((value) => value.trim().toLowerCase() === 'no-store')
         || !response.body) throw new LifecycleError('LIFECYCLE_INVALID_RESPONSE');
       const length = response.headers.get('content-length');
@@ -176,7 +178,13 @@ export class DesktopLifecycleClient {
         document.set(result.value, bytes);
         bytes += result.value.byteLength;
       }
-      return this.#codec.decode(kind, document.subarray(0, bytes));
+      const value = this.#codec.decode(success ? kind : http.error_response, document.subarray(0, bytes));
+      if (!success) {
+        const error = value as LifecycleErrorDocument;
+        if (!errorStatuses[String(response.status)]!.includes(error.error_code)) throw new LifecycleError('LIFECYCLE_INVALID_RESPONSE');
+        throw new LifecycleError(error.error_code);
+      }
+      return value;
     } catch (error) {
       check();
       if (error instanceof LifecycleError) throw error;

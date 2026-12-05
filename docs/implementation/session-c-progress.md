@@ -210,3 +210,16 @@ Commit `5ebf86c` closes A's consumer finding: ExecutionSpec and nested execution
 workspace facts reject bool and float values in integer fields before hashing or
 dispatch. Fractional timeout_seconds remains valid. All 30 execution contract and
 real Windows regression tests passed, including execution of a decoded spec.
+
+## Round 11: desktop protocol error and numeric parity
+
+The lifecycle consumer now uses A's final candidate HTTP success/media/error
+status mapping and Error schema. Only a validated status/code pair is exposed;
+unknown statuses, mismatches and diagnostic fields fail closed. Bounded reads,
+no-store and cancellation apply equally to success and error bodies.
+
+Desktop JSON rejects decimal/exponent spellings for integer fields before JS
+numeric coercion can erase the distinction, matching A's exact-int codec. The
+frozen-v2 decoder keeps its existing numeric semantics. Build:electron and all
+20 lifecycle tests passed, with 28 Python/JS lexical cases and every published
+HTTP error mapping. Actual A CLI integration remains pending.
