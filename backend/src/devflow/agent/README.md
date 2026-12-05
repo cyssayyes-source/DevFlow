@@ -211,7 +211,10 @@ Assigned question keys and source context are excluded from comparison. Wording,
 schema constraints and array order remain exact; only object key order is
 canonicalized. The original proposal and its source binding remain authoritative.
 
-This pure function does not change RunGraph counters yet. The coordinated runtime
-integration must read the registered content and recheck it in the ledger
-transaction, retaining `model_step_id + ':question'` as the event identity and
-fixing a new graph version before using the content digest for comparison.
+RunGraph requires `await runtime.question_comparison_digest(identity, decision)`
+and checks that it returns a canonical SHA-256 digest before counting or preparing
+a wait. Runtime reads the registered content and rechecks it in the ledger
+transaction. The event identity remains `model_step_id + ':question'`; neither
+missing capability nor malformed digest falls back to a question key. Composition
+must fix a new graph version before using this comparison algorithm. Earlier
+graphs and counters cannot silently adopt its different meaning.

@@ -23,6 +23,7 @@ from devflow.agent.graph_adapter import DurableGraphAdapter, GraphConflict
 from devflow.agent.graph_documents import decode_graph_document, encode_graph_document
 from devflow.agent.human import WaitRequest
 from devflow.agent.model_call import ModelOutcome, ModelRoleRequest, PreparedModelStep
+from devflow.agent.role_output import question_comparison_digest
 from devflow.agent.run_graph import (
     AcceptanceEvidence, ObservationProgress, PlanSnapshot, RunGraphError,
     compile_run_graph, select_ready_step,
@@ -54,6 +55,7 @@ class AgentRuntimeFixture(ToolRuntimeFixture):
         self.plan = replace(self.plan, basis=self.current_basis())
         self.staged = 0
         self.actor_decision = None
+        self.question_prompt = "Choose a target"
 
     async def require_confirmed_inputs(self, identity, cursor, batch):
         return "ready" if cursor == self.confirmed_cursor else "pending"
@@ -128,6 +130,16 @@ class AgentRuntimeFixture(ToolRuntimeFixture):
             raise AssertionError("No question expected")
         self.put("question:" + decision.source.response_ref, decision.question_key)
         return WaitRequest("question-request", "question", decision.proposal_ref, 0, 0)
+
+    async def question_comparison_digest(self, identity, decision):
+        source = decision.source.basis
+        return question_comparison_digest({"context": {
+            "run_id": identity.run_id, "workspace_id": "fixture-workspace",
+            "execution_epoch": identity.execution_epoch, "based_input_seq": source.applied_input_seq,
+            "context_revision": source.context_revision}, "question_key": decision.question_key,
+            "prompt": self.question_prompt, "allow_skip": True, "response_schema": {
+                "type": "object", "additionalProperties": False, "required": ["target"], "properties": {
+                    "target": {"type": "string", "title": "Target", "minLength": 1, "maxLength": 40}}}})
 
     async def acceptance_evidence(self, identity, decision):
         return (AcceptanceEvidence("regression", "machine", "passed" if self.valid_evidence else "failed", True, "evidence-test"),)
@@ -426,6 +438,59 @@ class RunGraphTests(unittest.IsolatedAsyncioTestCase):
                         await graph.builder.nodes["dispatch_decision"].runnable.ainvoke(self.dispatch_state(decision, "evaluator"))
                     self.assertEqual((await self.runtime.loop_snapshot(self.identity))[0].events, ())
                     self.assertEqual(self.runtime.acceptances, 0)
+
+    async def test_question_content_comparison_counts_distinct_keys_and_blocks_next_request(self):
+        self.runtime.actor_decision = "question"
+        async with open_checkpoint_store(self.path) as saver:
+            graph = compile_run_graph(self.runtime, saver, max_tool_calls=4)
+            dispatch = graph.builder.nodes["dispatch_decision"].runnable
+            decisions = []
+            for number in range(2):
+                source = replace(self.decision_source(), model_step_id="model-" + str(number),
+                    attempt_id="attempt-" + str(number), response_ref="response-" + str(number))
+                decision = QuestionProposal(source, "assigned-key-" + str(number), "proposal-" + str(number))
+                state = self.dispatch_state(decision, "actor")
+                result = await dispatch.ainvoke(state)
+                self.assertEqual(result["route"], "human")
+                decisions.append(decision)
+            self.assertIn("repeated_questions", result["loop_limits"])
+            loop, _ = await self.runtime.loop_snapshot(self.identity)
+            questions = [event for event in loop.events if event.kind == "question"]
+            self.assertEqual([event.event_id for event in questions], ["model-0:question", "model-1:question"])
+            self.assertEqual(questions[0].action_digest, questions[1].action_digest)
+            self.assertNotEqual(questions[0].action_digest, hashlib.sha256(decisions[0].question_key.encode()).hexdigest())
+            await dispatch.ainvoke(state)
+            self.assertEqual((await self.runtime.loop_snapshot(self.identity))[0], loop)
+            with patch.object(self.runtime, "prepare_role_request", new=AsyncMock(side_effect=AssertionError("New request after question limit"))):
+                blocked = await graph.builder.nodes["prepare_role"].runnable.ainvoke({**state, "trigger_ref": "answered"})
+            self.assertEqual(blocked["route"], "control")
+            self.assertIn("repeated_questions", blocked["loop_limits"])
+
+    async def test_changed_question_content_keeps_next_request_eligible(self):
+        self.runtime.actor_decision = "question"
+        async with open_checkpoint_store(self.path) as saver:
+            graph = compile_run_graph(self.runtime, saver, max_tool_calls=4)
+            for number, prompt in enumerate(("Choose a target", "Choose another target")):
+                self.runtime.question_prompt = prompt
+                source = replace(self.decision_source(), model_step_id="model-" + str(number),
+                    attempt_id="attempt-" + str(number), response_ref="response-" + str(number))
+                state = self.dispatch_state(QuestionProposal(source, "key-" + str(number), "proposal-" + str(number)), "actor")
+                result = await graph.builder.nodes["dispatch_decision"].runnable.ainvoke(state)
+                self.assertNotIn("repeated_questions", result["loop_limits"])
+            prepared = await graph.builder.nodes["prepare_role"].runnable.ainvoke({**state, "trigger_ref": "answered"})
+            self.assertEqual(prepared["route"], "model")
+
+    async def test_invalid_question_comparison_refuses_before_counter_or_wait(self):
+        decision = QuestionProposal(self.decision_source(), "assigned-key", "proposal")
+        async with open_checkpoint_store(self.path) as saver:
+            graph = compile_run_graph(self.runtime, saver, max_tool_calls=4)
+            for comparison in (None, "", "a" * 63, "A" * 64, "g" * 64, 123):
+                with self.subTest(comparison=comparison), patch.object(
+                    self.runtime, "question_comparison_digest", new=AsyncMock(return_value=comparison)
+                ), patch.object(self.runtime, "prepare_question", new=AsyncMock(side_effect=AssertionError("Wait prepared"))):
+                    with self.assertRaisesRegex(RunGraphError, "canonical content digest"):
+                        await graph.builder.nodes["dispatch_decision"].runnable.ainvoke(self.dispatch_state(decision, "actor"))
+                    self.assertEqual((await self.runtime.loop_snapshot(self.identity))[0].events, ())
 
     async def test_previous_step_no_progress_does_not_block_new_step_decision(self):
         previous, policy = await self.runtime.loop_snapshot(self.identity)

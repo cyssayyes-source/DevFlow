@@ -876,3 +876,24 @@ introduced. Only SDK response bodies and isolated node orchestration are fixture
 This round validates progress comparison at the real node/ledger boundary, not
 public task execution, a complete facade flow, machine acceptance or A6 recovery.
 No live model request was made.
+
+## Round 29: Question Comparison At The Graph Boundary
+
+RunGraph now requires the plain AgentRuntime.question_comparison_digest capability
+for a validated QuestionProposal. It accepts only a lowercase SHA-256 digest before
+building any loop events, and preserves model_step_id + ':question' as event
+identity. Missing capability or malformed output does not fall back to the assigned
+question key. The port requires runtime to read original registered content and
+recheck the same content during the committing counter transaction.
+
+Six targeted node/restart/process-loss regressions passed in 21.340s without skips.
+Distinct model steps and question keys with equal content reach repeated_questions
+and block a subsequent request. Exact reentry adds no event; changed content keeps
+the next request eligible. Malformed comparison values produce neither counts nor
+wait publication. Existing partial actor/question counter recovery still replays
+only the missing event after actual child-process loss. Both changed production
+modules passed nonincremental strict mypy with normal imports.
+
+A's matching facade/ledger comparison and explicit new graph-version composition
+are the next joint acceptance. The graph test ledger is a fixture and does not
+replace that transactional consumer check. Frozen wire schemas remain unchanged.

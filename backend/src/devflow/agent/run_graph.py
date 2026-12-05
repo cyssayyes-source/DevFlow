@@ -200,7 +200,11 @@ def compile_run_graph(runtime: AgentRuntime, saver: TrackedSqliteSaver, *, max_t
                     current.sources.source_validity_digest, current.evidence_digest,
                 ))
         elif isinstance(decision, QuestionProposal):
-            events.append(LoopEvent(source.model_step_id + ":question", "question", current.step_id or "run", hashlib.sha256(decision.question_key.encode()).hexdigest(), current.sources.source_validity_digest, current.evidence_digest))
+            comparison = await runtime.question_comparison_digest(identity(state), decision)
+            if (not isinstance(comparison, str) or len(comparison) != 64
+                    or any(char not in "0123456789abcdef" for char in comparison)):
+                raise RunGraphError("Question comparison requires a canonical content digest")
+            events.append(LoopEvent(source.model_step_id + ":question", "question", current.step_id or "run", comparison, current.sources.source_validity_digest, current.evidence_digest))
         elif isinstance(decision, (ReplanDecision, ReplanRequest)):
             events.append(LoopEvent(source.model_step_id + ":replan", "replan", current.step_id or "run", digest, current.sources.source_validity_digest, current.evidence_digest))
         try:

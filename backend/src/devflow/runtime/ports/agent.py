@@ -389,6 +389,15 @@ class AgentRuntime(ModelCallRuntime, ToolCycleRuntime, Protocol):
     async def prepare_question(self, identity: GraphIdentity, decision: QuestionProposal) -> WaitRequest:
         ...
 
+    async def question_comparison_digest(self, identity: GraphIdentity, decision: QuestionProposal) -> str:
+        """Return the versioned content digest of the original registered proposal.
+
+        Use role_output.question_comparison_digest on verified original content.
+        Counter persistence must recheck those bytes in its committing transaction.
+        Assigned question keys and source context do not determine comparison.
+        """
+        ...
+
     async def acceptance_evidence(self, identity: GraphIdentity, decision: AcceptStep) -> tuple[AcceptanceEvidence, ...]:
         ...
 
