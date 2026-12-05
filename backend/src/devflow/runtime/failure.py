@@ -1,9 +1,10 @@
-"""Determinate capacity failure, authorized by the original graph operation."""
+"""Same-owner failure settlement for a proved capacity error or fixed deadline."""
 
 from __future__ import annotations
 
 import asyncio
 from dataclasses import asdict
+from datetime import datetime
 import math
 import sqlite3
 from typing import Any, cast
@@ -46,7 +47,7 @@ class RunFailureService:
 
     def _run(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> sqlite3.Row:
         self.scheduler.lease.require_held()
-        row = tx.execute("SELECT r.*,c.graph_version,c.state_schema_version FROM runs r "
+        row = tx.execute("SELECT r.*,c.graph_version,c.state_schema_version,c.deadline_at FROM runs r "
             "JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?", (identity.run_id,)).fetchone()
         if row is None or (row["graph_thread_id"], row["execution_epoch"], row["worker_id"],
                             row["graph_version"], row["state_schema_version"]) != (
@@ -80,14 +81,76 @@ class RunFailureService:
         self.signal_stop(identity)
         return response
 
+    @staticmethod
+    def _deadline_origin(run: sqlite3.Row, origin: Any) -> dict[str, str]:
+        if (not isinstance(origin, dict) or set(origin) != {"error_code", "deadline_at", "observed_at"}
+                or origin.get("error_code") != "RUN_DEADLINE_EXCEEDED"
+                or origin.get("deadline_at") != run["deadline_at"] or not isinstance(origin.get("observed_at"), str)):
+            raise AdmissionDenied("FAILURE_CAUSE_UNVERIFIED")
+        try:
+            deadline = datetime.fromisoformat(run["deadline_at"].replace("Z", "+00:00"))
+            observed = datetime.fromisoformat(origin["observed_at"].replace("Z", "+00:00"))
+            if _stamp(observed) != origin["observed_at"] or observed < deadline:
+                raise ValueError("Deadline was not due at the original observation")
+        except (TypeError, ValueError) as error:
+            raise AdmissionDenied("FAILURE_CAUSE_UNVERIFIED") from error
+        return cast(dict[str, str], origin)
+
+    def request_deadline_failure(self, identity: GraphIdentity) -> dict[str, Any]:
+        """Record the first server observation of the immutable Run deadline."""
+        try:
+            with self.database.transaction() as tx:
+                run = self._run(tx, identity)
+                receipt = tx.execute("SELECT response_body FROM command_receipts WHERE scope=? AND idempotency_key=?",
+                    ("failure:" + identity.run_id, identity.run_id)).fetchone()
+                if receipt is not None:
+                    document = cast(dict[str, Any], loads(receipt[0]))
+                    origin = self._deadline_origin(run, document.get("origin"))
+                    request = {"identity": asdict(identity), "origin": origin}
+                    prior = tx.find_receipt("failure:" + identity.run_id, identity.run_id, request)
+                    if prior is None or document.get("identity") != asdict(identity):
+                        raise AdmissionDenied("FAILURE_CAUSE_UNVERIFIED")
+                    response = cast(dict[str, Any], prior.response_body)
+                else:
+                    if (run["status"] not in {"running", "waiting_approval", "waiting_input", "recovering", "recovery_required"}
+                            or run["cancel_requested_at"] is not None
+                            or run["stop_reason"] not in {None, "RUN_DEADLINE_EXCEEDED"}):
+                        raise AdmissionDenied("FAILURE_INTENT_CONFLICT")
+                    observed = self.scheduler.clock()
+                    now = _stamp(observed)
+                    if observed < datetime.fromisoformat(run["deadline_at"].replace("Z", "+00:00")):
+                        raise AdmissionDenied("RUN_DEADLINE_NOT_DUE")
+                    origin = {"error_code": "RUN_DEADLINE_EXCEEDED", "deadline_at": run["deadline_at"], "observed_at": now}
+                    request = {"identity": asdict(identity), "origin": origin}
+                    tx.execute("UPDATE runs SET stop_reason='RUN_DEADLINE_EXCEEDED',version=version+1 WHERE id=?",
+                        (identity.run_id,))
+                    if run["status"] not in {"recovering", "recovery_required"}:
+                        tx.execute("UPDATE runs SET status='recovering',recovery_reason='RUN_DEADLINE_EXCEEDED' WHERE id=?",
+                            (identity.run_id,))
+                        _event(tx, identity.run_id, "run.status_changed", {"from": run["status"], "to": "recovering"}, now)
+                    response = {"identity": asdict(identity), "origin": origin, "run_version": run["version"] + 1}
+                    tx.store_receipt("failure:" + identity.run_id, identity.run_id, request, 202, response, now)
+                    tx.commit()
+        except (StorageError, sqlite3.DatabaseError):
+            self.scheduler.health.storage_fault("FAILURE_STORAGE_UNAVAILABLE")
+            self.signal_stop(identity)
+            raise
+        self.signal_stop(identity)
+        return response
+
     def _intent(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> dict[str, Any]:
         run = self._run(tx, identity)
         row = tx.execute("SELECT response_body FROM command_receipts WHERE scope=? AND idempotency_key=?",
                          ("failure:" + identity.run_id, identity.run_id)).fetchone()
-        if row is None or run["stop_reason"] != "CONTEXT_LIMIT_EXCEEDED" or run["cancel_requested_at"] is not None:
+        if (row is None or run["stop_reason"] not in {"CONTEXT_LIMIT_EXCEEDED", "RUN_DEADLINE_EXCEEDED"}
+                or run["cancel_requested_at"] is not None):
             raise AdmissionDenied("FAILURE_INTENT_REQUIRED")
         document = cast(dict[str, Any], loads(row[0]))
-        if document.get("identity") != asdict(identity) or document.get("origin") != self.coordinator.failure_origin(tx, identity):
+        if document.get("identity") != asdict(identity):
+            raise AdmissionDenied("FAILURE_CAUSE_UNVERIFIED")
+        if run["stop_reason"] == "RUN_DEADLINE_EXCEEDED":
+            self._deadline_origin(run, document.get("origin"))
+        elif document.get("origin") != self.coordinator.failure_origin(tx, identity):
             raise AdmissionDenied("FAILURE_CAUSE_UNVERIFIED")
         return document
 
@@ -159,12 +222,15 @@ class RunFailureService:
                 raise AdmissionDenied("FAILURE_DRAIN_UNVERIFIED")
             with self.database.transaction() as tx:
                 basis = self._barrier(tx, identity)
+                intent = self._intent(tx, identity)
+            cause = intent["origin"]["error_code"]
+            explanation = ("The fixed Run deadline has elapsed." if cause == "RUN_DEADLINE_EXCEEDED"
+                           else "Mandatory context exceeds the fixed capacity.")
             return await commit_terminal(self.scheduler, self.store, coordinator=self.coordinator,
                 messages=self.messages, policy=self.policy, identity=identity, basis=basis,
-                evidence_document={"kind": "owned_failure.v1", "error_code": "CONTEXT_LIMIT_EXCEEDED",
+                evidence_document={"kind": "owned_failure.v1", "error_code": cause, "origin": intent["origin"],
                     "basis": basis, "projection_policy": self.policy.version},
-                summary="Run failed: CONTEXT_LIMIT_EXCEEDED. Mandatory context exceeds the fixed capacity. "
-                    "Execution has stopped; recorded work and usage are retained.",
+                summary=f"Run failed: {cause}. {explanation} Execution has stopped; recorded work and usage are retained.",
                 outcome="failed", barrier=lambda tx: self._barrier(tx, identity),
                 prior=lambda tx: self._prior(tx, identity), terminal_graph=True)
         except (StorageError, sqlite3.DatabaseError, ArtifactError):
@@ -176,7 +242,8 @@ class RunFailureService:
                 with self.database.transaction() as tx:
                     run = self._run(tx, identity)
                     if (run["status"] == "recovering" and run["cancel_requested_at"] is None
-                            and run["stop_reason"] == "CONTEXT_LIMIT_EXCEEDED" and code != "FAILURE_BASIS_CHANGED"):
+                            and run["stop_reason"] in {"CONTEXT_LIMIT_EXCEEDED", "RUN_DEADLINE_EXCEEDED"}
+                            and code != "FAILURE_BASIS_CHANGED"):
                         tx.execute("UPDATE runs SET status='recovery_required',recovery_reason=?,version=version+1 WHERE id=?",
                             (code, identity.run_id))
                         _event(tx, identity.run_id, "run.status_changed", {"from": "recovering", "to": "recovery_required"},

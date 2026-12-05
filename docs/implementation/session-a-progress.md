@@ -298,3 +298,11 @@ B独立review发现首个存储错误等待其他wait超时、故障只停止当
 修正的取消竞争与全部11项pause最终联合12项91.867秒通过；root strict61入口再次通过。B共享SQLite/HealthGate的OpenAI/DeepSeek双Run实际SDK两方向消费9.047秒通过，保留延迟close原任务、费用与双claim，healthy后原owner仍拒绝执行；来源/checkpoint为其明确fixture，不算完整root/G3。
 
 公共控制仍未开放；旧owner恢复、截止时间/预算失败、生产调度与受管退出、验证采集和A7继续实施。暂停确认不补充尚未实现的active-time计时，不计完整A6/G3。
+
+### 第三十二轮：绝对截止时间的原执行方安全失败
+
+RunFailureService新增request_deadline_failure，读取固定run_configurations.deadline_at与受信时钟，保存原截止及首次observed_at；已有同scope容量原因不可替换，原回执重放不刷新时间。到期后关闭原执行方，保留暂停/问答/输入与费用事实，经既有两道屏障原子failed/not_run/正式结果/claim释放；取消优先。未到期、naive clock、错误epoch不写意图，不支持queued策略或自动计时调度。
+
+12项真实双库/问答/回滚/身份用例64.062秒及1项实际在途SDK12.734秒通过，旧10项失败回归36.905秒通过。独立review实际复现迟到答案或等待协调已先写相同deadline stop_reason时失败意图被拒绝；现只允许相同原因接管并重核固定截止/可信时间，两个实际问题回归26.062秒通过，原model/checkpoint数不变。normal-import nonincremental strict通过。详细接点与残余范围见deadline-status.md。
+
+本轮不提供旧owner/epoch退休证明，不开放public控制/自动Agent调度，也不代替预算计时及A7。下一步继续持久Retry-After消费与零派发历史的旧owner恢复接点。
