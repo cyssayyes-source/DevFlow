@@ -1,0 +1,69 @@
+# Execution backend substitution through the runtime (Round 32)
+
+The C-owned tests/adapter_contracts/test_runtime_execution.py adds one shared
+assertion set over the real ProcessJournal, ReadOnlyToolGateway, HumanWaitService,
+business SQLite, persistent LangGraph waits/checkpoint SQLite and artifact store.
+Only the execution factory changes between ControlledExecutionBackend and
+WindowsExecutionBackend. No runtime, budget, approval, HTTP or desktop branch is
+selected by backend name.
+
+Both implementations execute the same four assertions:
+
+- The original approval is consumed through the durable wait before a committed
+  exact started reservation reaches start. Wrong spec/reservation binding and
+  forged process creation identity are rejected. Verified stopped/drained facts
+  are persisted with disposal and no foreign-key violations. Rebuilding the
+  journal/Gateway reuses the durable result without another start.
+- A received but unconsumed decision remains behind the common pending-input/
+  source barrier (CONTEXT_SUPERSEDED), with no process authorization or process
+  result. Neither implementation starts.
+- Unverified disposal persists an unknown outcome and retains the original
+  reservation and Workspace claim. Reentry reuses that unknown result and cannot
+  replay start or use the unstarted-call cleanup path.
+- Missing process-tree capability is rejected before planning/preparation/start.
+  Network isolation is explicitly unsupported by both implementations.
+
+Successful command completion leaves the Run running with its claim and no
+formal result Message. Exit code zero is not task acceptance or validation.
+The tests do not alter Run state transitions, manufacture approvals or use a
+permissive reservation verifier. The existing actual fixture's approval helper
+uses the original graph interrupt/decision/resume consumption over both stores.
+
+The controlled implementation is test-only and creates no process. Its declared
+environment_allowlist capability checks the minimal.v1 profile identity, rejects
+unknown profiles and supplies only simulated environment facts. A new common
+component assertion also verifies unknown-profile refusal on actual Windows.
+Only the Windows implementation supplies real process/Job/drain evidence. Both
+runtime classes require Windows because their common fixture also verifies the
+actual workspace root identity; neither establishes Linux execution/isolation.
+
+Verification from the repository root:
+
+```powershell
+.venv/Scripts/python.exe -m devflow.check --suite adapter_contracts
+.venv/Scripts/python.exe -m unittest tests.integration.test_process_gateway -v
+.venv/Scripts/python.exe -m mypy backend/src/devflow/tools/process.py backend/src/devflow/infrastructure/workspace/git.py backend/src/devflow/runtime/processes.py backend/src/devflow/infrastructure/execution/windows.py backend/src/devflow/infrastructure/workspace/windows.py backend/src/devflow/tools/executor.py
+```
+
+The first shared runtime run exposed two test assumptions: RunService's read DTO
+omits a null result_message_id, and the unconsumed decision encounters the common
+source barrier before process authorization. Assertions now check the actual
+persisted absence of a formal result and the exact barrier. All eight runtime
+assertions then passed in 61.325 seconds without skips. The existing 12 actual
+Windows process Gateway regressions passed in 73.064 seconds; six production
+modules passed strict mypy without ignores. Full shared-runner results and the
+stable A process prerequisite are recorded in the round handoff.
+
+A's stable process prerequisite is 8988396, including the original preparation
+owner cleanup fix. The shared runner also passed all 23 checks in 64.160 seconds
+before that prerequisite was committed. A final shared-runner and strict-type
+check consumes the committed boundary: all 23 shared-runner tests pass in 46.479
+seconds without skips, and all six production modules pass strict mypy. These
+runs are regression evidence, not the frozen G3 repetitions.
+
+This establishes a production runtime port substitution check for the current
+foreground process boundary. The root graph is an explicit test fixture, and
+the public Agent/control composition is not enabled. Full G3 still requires
+the fixed candidate, repeated T24 matrix, real Agent workflow and C7/UI evidence;
+the other T01-T24/E01-E10 gates are not inferred from these assertions. No
+production capability, installation payload or installed runtime is changed.

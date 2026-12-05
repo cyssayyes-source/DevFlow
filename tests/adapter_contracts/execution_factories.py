@@ -24,7 +24,9 @@ class ControlledExecutionBackend:
         self.unknown = False
 
     def capabilities(self):
-        return ExecutionCapabilities("controlled-test", "controlled_local", ("process_tree", "timeout", "bounded_output"),
+        # This port double validates the allowlisted profile identity; it never
+        # launches a process or provides evidence about an OS environment.
+        return ExecutionCapabilities("controlled-test", "controlled_local", ("process_tree", "timeout", "bounded_output", "environment_allowlist"),
                                      ("network_isolation", "filesystem_isolation"), "b" * 64)
 
     def prepare(self, *, run_id, workspace_id, run_epoch, root, execution_policy_digest,
@@ -46,6 +48,8 @@ class ControlledExecutionBackend:
         workspace = self.workspaces.get(spec.execution_workspace_ref)
         if workspace is None:
             raise ExecutionError("EXECUTION_WORKSPACE_UNKNOWN")
+        if spec.environment_profile_ref != "minimal.v1":
+            raise ExecutionError("ENVIRONMENT_PROFILE_UNKNOWN")
         if any(getattr(spec, key) != getattr(workspace, key) for key in ("run_id", "workspace_id", "run_epoch", "execution_policy_digest")):
             raise ExecutionError("EXECUTION_BINDING_MISMATCH")
         if (reservation.spec_digest != execution_spec_digest(spec)

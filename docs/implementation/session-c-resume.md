@@ -2,13 +2,14 @@
 
 Updated: 2026-12-06 (Asia/Shanghai).
 
-Latest verified round: 31, recovery assessment/termination-intent component.
-Build, 79 focused tests and real Edge checks pass; see
-desktop/docs/session-c-run-recovery.md. Recovery actions share original unknown
-key/body retention; source-bound call selections require reselection after a new
-revision. Manual evidence IDs and human judgments are not machine verification.
+Latest verified round: 32, runtime execution-backend substitution over A's stable
+process commit 8988396. All 23 adapter-runner tests pass in 46.479s without skips,
+including eight identical runtime assertions for controlled-test and actual
+Windows factories. Six production modules pass strict mypy. Round 31 is committed
+as de0ea24; its build, 79 focused tests and real Edge checks pass. See
+docs/implementation/session-c-execution-runtime.md for scope and remaining G3 gates.
 Actual run.control remains unpublished/unbound. Continue remaining C scope and
-keep prior package/runtime evidence distinct from consumer-only work.
+keep prior package/runtime evidence distinct from consumer/runtime-port checks.
 
 Current C chat: `01a246c6-161b-75d0-95b2-9d6607bfff4e`.
 User authorized completing all C responsibilities, committing every verified
@@ -200,3 +201,16 @@ discovery/creation/control when A advertises those actual capabilities.
   upgrade entry yet; server-side evidence validation remains A's responsibility.
   Production run.control and creation remain closed. No server/test child remains
   running; prior packages/runtime were not rebuilt.
+- Round 31 committed as `de0ea24`.
+- Round 32 owns tests/adapter_contracts/test_runtime_execution.py plus C's
+  execution_factories.py and test_execution_backend.py. It uses the same actual
+  ProcessJournal/Gateway/HumanWait/dual-store workflow with controlled-test and
+  real Windows factories, including consumed approval/reservation/identity/drain/
+  durable reuse, unknown retention and unsupported-capability refusal. A permits
+  submission now that 0019 is stable as `8988396`. See
+  docs/implementation/session-c-execution-runtime.md. Do not stage A/B changes.
+- Round 32 final post-prerequisite verification: 23 adapter-runner tests pass
+  in 46.479s, no skips; six production modules pass strict mypy. Earlier 12 real
+  Windows process Gateway tests pass in 73.064s. Actual production Agent/control,
+  repeated G3/T24, detailed Diff and install/upgrade remain open. No command
+  sessions or preview servers remain running.

@@ -549,3 +549,22 @@ A confirmed no public evidence discovery, detailed Diff/body or upgrade endpoint
 exists yet. Production run.control remains unpublished/unbound, and actual
 server evidence disposition/active shutdown remains an integration gate.
 Round 30 was committed as dc61d37.
+
+## Round 32: runtime execution-backend substitution
+
+The common adapter suite now executes the same four production ProcessJournal/
+Gateway/HumanWait/dual-store assertions with controlled-test and actual Windows
+execution factories. It verifies exact consumed approvals/reservations, binding
+and identity refusal, stopped/drained/disposed facts, durable result reuse,
+unknown reservation/claim retention without replay, and unsupported capabilities.
+The test-only factory now explicitly validates its allowlisted profile identity;
+the common component test checks unknown-profile refusal for both factories.
+
+A's process prerequisite is committed as 8988396. After that commit the shared
+`devflow.check --suite adapter_contracts` runner passes all 23 tests in 46.479s
+without skips, and strict mypy passes all six execution/helper/runtime modules.
+The earlier actual Windows process Gateway run passes all 12 tests in 73.064s.
+See docs/implementation/session-c-execution-runtime.md for exact commands,
+original failed test assumptions and evidence limits. The graph is a fixed test
+root, not the public production Agent; fixed-build G3 repetitions and the other
+joint gates remain open. No production capability or distribution changed.

@@ -34,6 +34,9 @@ class ExecutionBackendContract(unittest.TestCase):
                     spec = ExecutionSpec("r", "w", 1, "c", "s", workspace.execution_workspace_ref,
                                          "a" * 64, (sys.executable, "-c", "pass"))
                     reservation = ExecutionReservation("r", "w", 1, "c", "s", "a" * 64, execution_spec_digest(spec))
+                    unknown_profile = dataclasses.replace(spec, environment_profile_ref="unknown_profile")
+                    with self.assertRaisesRegex(ExecutionError, "ENVIRONMENT_PROFILE_UNKNOWN"):
+                        backend.start(unknown_profile, dataclasses.replace(reservation, spec_digest=execution_spec_digest(unknown_profile)))
                     with self.assertRaisesRegex(ExecutionError, "RESERVATION_MISMATCH"):
                         backend.start(spec, dataclasses.replace(reservation, call_id="other"))
                     with self.assertRaisesRegex(ExecutionError, "EXECUTION_BINDING_MISMATCH"):
