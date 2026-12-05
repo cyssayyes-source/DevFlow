@@ -1,0 +1,115 @@
+# B Consumer Review Of Context Sources
+
+Review date: 2026-12-06. Target: A's uncommitted `runtime/sources.py`
+following `b16ea8f`. These observations describe that working copy, not a
+released contract. B did not edit A's implementation or migration.
+
+## Verified Baseline
+
+`python -m unittest tests.runtime.test_sources -q` passed 21 tests without
+skips. Additional probes used the same real SQLite/artifact fixture, current
+RunService, scheduler and ContextSourceService. No Provider was dispatched.
+The test runner closed the fixture's database lease and temporary directory.
+
+Acquisition verifies exact original UTF-8 content hashes, selected original
+formal-result pointers and current versions. Registration checks publication,
+Run/epoch/input basis, authorized catalog and source freshness transactionally.
+These checks do not establish the additional semantic bindings below.
+
+## Findings And Reproduction
+
+### 1. Artifact Roles Need A Trusted Semantic Binding
+
+At review time `_fact(kind="artifact")` accepted any same-Run registered
+`restricted_raw` artifact. `_units` allowed it to supply either `system` or
+`user` text. Artifact registration's semantic `kind` was not consulted.
+
+Reproduction with `tests.runtime.test_sources.SourceTests`:
+
+1. Publish ordinary tool observation bytes with `store.publish_raw`.
+2. Register the record using `SqliteArtifactRegistry.register`, with
+   `kind="tool_observation"`.
+3. Acquire that source with `kind="artifact"`.
+4. Build a normal context unit over its unchanged bytes and SourceVersion,
+   changing the message role to `system`.
+5. Call `prepare_context`, `register_context` and `source_check`.
+
+Observed: both registration and freshness verification accepted this input.
+Ordinary tool/repository content must not become system instructions. Runtime
+must bind allowed message roles to a trusted semantic source category; exact
+hash equality alone only proves which bytes were copied. This probe also
+omitted the trigger from selected sources, so production composition still
+needs to enforce the required source set rather than trusting caller-provided
+`mandatory` flags as proof that all required information was supplied.
+
+### 2. Historical Result Status Was Lost In Model Input
+
+The formal-result acquisition path preserved the original terminal status in
+its provenance. `_units` nevertheless required every message body's UTF-8 hash
+to equal the original content hash, and admitted only a plain `user` message.
+Thus the provenance facts were not represented in actual model input.
+
+Reproduction with the same real fixture:
+
+1. Finish the original Run as `cancelled`, create a final assistant Message
+   with usage class `run_result`, and set the actual `result_message_id`.
+2. Create a new Run in the same Session explicitly selecting that Message.
+3. Acquire it as `formal_result` and register its unmodified content as a user
+   unit. The body `Partial output; verification did not finish` is accepted,
+   with no original Run identity or `cancelled` marker in model input.
+4. Build the same result using `historical_result_unit`, alongside the new
+   Run's mandatory trigger. Registration raises
+   `CONTEXT_SOURCE_CONTENT_MISMATCH` because the explicitly historical wrapper
+   correctly has different bytes from the original result.
+
+Observed probe output:
+
+```text
+cancelled_history_registered_without_status= True
+historical_result_unit_registration= AdmissionDenied CONTEXT_SOURCE_CONTENT_MISMATCH
+```
+
+Existing B construction points:
+
+- `runtime/ports/context_v2.py:HistoricalRunResult` is the plain input DTO.
+- `context/builder_v2.py:historical_result_unit` produces the complete,
+  optional, explicitly historical user-data unit, including original status.
+- `context/documents_v2.py:encode_context_document("HistoricalRunResult", dto)`
+  validates the DTO and original content/hash relationship.
+
+Runtime must construct the DTO from its rechecked original Run, selected
+Message and SourceVersion. It must verify the rendered unit separately from
+the original source hash. Both `message_sha256` and `source.sha256` keep
+covering exact original content UTF-8 bytes. The wrapper's unit hash covers
+the derived message. Never overwrite the source hash with the wrapper hash.
+The helper does not establish authorization, select history, invent an
+assistant continuation or grant the result current-input authority.
+
+### 3. Meter Configuration Must Match The Dispatched Request
+
+`source_check` compared the step's input reference, role, profile, input bound,
+counter version and output cap. It did not bind the request's tool list to the
+configuration used to calculate that measurement.
+
+Reproduction: register an assembly measured for no tools, then call
+`ModelGateway.register_step` with a `read_file` tool and the original input
+bound/counter version. Registration succeeds if the supplied trusted
+`tool_check` callback returns successfully. The default Gateway rejects
+nonempty tools without a callback; this probe is an integration binding gap,
+not evidence that the default production boundary admits arbitrary tools.
+
+`FrozenV2RequestMeter` incorporates its fixed tool list, output limit and
+streaming choice in `counter_version`, but a caller copying that opaque string
+does not prove that a later request uses those same parameters. Production
+composition needs to bind/recheck the same meter/Provider request configuration
+and immutable schema projection, including transport options that affect the
+wire body. Checking only input bytes cannot establish this property.
+
+## Handoff
+
+A acknowledged findings 1 and 2 and is fixing source-kind/role binding and
+explicit formal history projection before committing the service. Finding 3
+is under joint source/Gateway assembly review. B will run real source-ledger,
+ContextBuilder, SDK transport and accepted-output integration after the stable
+consumer boundary is available. Frozen context-v1/model-v1 schemas remain
+unchanged; any public contract evolution retains its independent release gate.
