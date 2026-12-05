@@ -97,7 +97,7 @@ class ToolExecutor:
             # an executor task. OS work requires its own verified stop path.
             async with asyncio.timeout(max(0, control.deadline - monotonic())):
                 result = await handler(deepcopy(invocation), deepcopy(arguments), control)
-            control.check()
+            returned_after_deadline = monotonic() >= control.deadline
             validate_harness("AdapterResult", result)
             if result["call_id"] != invocation["call_id"] or result["tool"] != invocation["tool"]:
                 raise ContractError("Tool result binding mismatch")
@@ -107,6 +107,10 @@ class ToolExecutor:
             if result["kind"] == "completed":
                 data = loads(read_artifact(self._reader, result["data_ref"], limits["max_result_bytes"]))
                 self._registry.schemas.validate(definition["output_schema"], data, limits["max_result_bytes"])
+                # Stop intent gates new work, not verified facts from cleanup.
+                # A handler still cannot turn a missed deadline into success.
+                if result["outcome"] == "succeeded" and returned_after_deadline:
+                    raise ContractError("Invocation deadline exceeded", "TOOL_TIMEOUT")
             return deepcopy(result)
         except (Exception, asyncio.CancelledError):
             # Any failure after entering the handler may have side effects.

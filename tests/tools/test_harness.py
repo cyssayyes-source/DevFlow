@@ -7,6 +7,8 @@ from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
+from referencing.exceptions import Unresolvable
+
 from contracts.validation import ContractError
 from devflow.tools.executor import ToolExecutor
 from devflow.tools.hooks import BoundedTraceQueue, ProjectionIntegrityHook
@@ -151,6 +153,34 @@ class RegistryTests(unittest.TestCase):
                 with self.assertRaises(ContractError):
                     SchemaCatalog(self.f.artifacts.read).compile({"schema_id": schema["$id"], "sha256": ref["sha256"], "document_ref": ref})
 
+    def test_nested_references_rejected_regardless_of_parent_type(self):
+        reference = {"$ref": "https://example.invalid/forbidden-schema"}
+        for keyword, value in (("properties", {"hidden": reference}), ("items", reference),
+                               ("additionalProperties", reference)):
+            with self.subTest(keyword=keyword), patch("urllib.request.urlopen") as network:
+                f = HarnessFixture()
+                schema = {"$id": "urn:test:hidden-reference", "type": "string", "maxLength": 32, keyword: value}
+                artifact = f.artifacts.put(schema)
+                definition = deepcopy(f.definition)
+                definition["tool_id"] = "native.hidden_ref"
+                definition["input_schema"] = {"schema_id": schema["$id"], "sha256": artifact["sha256"], "document_ref": artifact}
+                with self.assertRaises(ContractError) as raised:
+                    f.registry.register(f.ref(definition))
+                self.assertEqual(raised.exception.code, "TOOL_SCHEMA_UNSUPPORTED")
+                network.assert_not_called()
+
+    def test_cold_and_cached_validators_cannot_retrieve_remote_schemas(self):
+        f = self.f
+        catalog = SchemaCatalog(f.artifacts.read)
+        for cached in (False, True):
+            with self.subTest(cached=cached), patch("urllib.request.urlopen") as network:
+                validator = catalog.compile(f.definition["input_schema"])
+                # Exercise the resolver independently of the subset check.
+                validator.schema["properties"]["text"] = {"$ref": "https://example.invalid/forbidden-schema"}
+                with self.assertRaises(Unresolvable):
+                    list(validator.iter_errors({"text": "hello"}))
+                network.assert_not_called()
+
     def test_catalog_membership_and_exposure_are_fixed(self):
         f = self.f
         exposure = {"catalog": f.catalog, "role": "actor", "profile_digest": "c" * 64,
@@ -278,6 +308,57 @@ class ExecutorTests(unittest.IsolatedAsyncioTestCase):
         f.executor.register_handler("echo", "a" * 64, handler)
         result = await f.executor.execute(f.catalog, f.invocation)
         self.assertEqual(result["kind"], "unknown")
+
+    async def test_verified_outcomes_survive_a_late_stop_signal(self):
+        for outcome in ("cancelled", "failed", "succeeded"):
+            with self.subTest(outcome=outcome):
+                f = HarnessFixture()
+                expected = None
+                async def handler(invocation, arguments, control):
+                    nonlocal expected
+                    expected = await f.echo(invocation, arguments, control)
+                    expected["outcome"] = outcome
+                    expected["error_code"] = None if outcome == "succeeded" else "TOOL_CANCELLED"
+                    f.gate.cancelled = True
+                    return expected
+                f.executor.register_handler("echo", "a" * 64, handler)
+                result = await f.executor.execute(f.catalog, f.invocation)
+                self.assertEqual(result, expected)
+                self.assertEqual(f.started, 1)
+
+    async def test_verified_cancelled_outcome_survives_deadline_cleanup(self):
+        f = self.f
+        f.invocation["limits"]["timeout_ms"] = 10
+        f.gate.expected = deepcopy(f.invocation)
+        async def handler(invocation, arguments, control):
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                return {"kind": "completed", "call_id": invocation["call_id"], "tool": invocation["tool"],
+                    "evidence_ref": f.evidence, "data_ref": f.artifacts.put(arguments),
+                    "outcome": "cancelled", "error_code": "TOOL_TIMEOUT", "truncated": False}
+        f.executor.register_handler("echo", "a" * 64, handler)
+        result = await f.executor.execute(f.catalog, f.invocation)
+        self.assertEqual(result["kind"], "completed")
+        self.assertEqual(result["outcome"], "cancelled")
+        self.assertEqual(result["error_code"], "TOOL_TIMEOUT")
+
+    async def test_cancelled_result_still_requires_valid_identity_and_evidence(self):
+        for tamper in ("call_id", "evidence"):
+            with self.subTest(tamper=tamper):
+                f = HarnessFixture()
+                async def handler(invocation, arguments, control):
+                    result = await f.echo(invocation, arguments, control)
+                    result.update(outcome="cancelled", error_code="TOOL_CANCELLED")
+                    if tamper == "call_id":
+                        result["call_id"] = "call_wrong"
+                    else:
+                        result["evidence_ref"] = {**result["evidence_ref"], "sha256": "0" * 64}
+                    f.gate.cancelled = True
+                    return result
+                f.executor.register_handler("echo", "a" * 64, handler)
+                result = await f.executor.execute(f.catalog, f.invocation)
+                self.assertEqual(result["kind"], "unknown")
 
 
 class HookTests(unittest.IsolatedAsyncioTestCase):

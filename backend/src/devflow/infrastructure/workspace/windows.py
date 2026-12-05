@@ -7,7 +7,7 @@ import hashlib
 import os
 from pathlib import Path
 import re
-from typing import Iterator
+from typing import Callable, Iterator
 
 from devflow.runtime.ports.workspace import (
     FileIdentity, FileObservation, FileSnapshot, FileWritePlan, FileWriteResult,
@@ -85,7 +85,7 @@ class WindowsWorkspace:
             self.root_identity = identity
 
     def _open(self, path: Path, *, directory: bool = False, write: bool = False,
-              create: bool = False, delete: bool = False) -> int:
+              create: bool = False, delete: bool = False, on_created: Callable[[], None] | None = None) -> int:
         access = 0x80000000 | (0x40000000 if write else 0) | (0x10000 if delete else 0)
         share = 3 if directory else 1
         flags = 0x00200000 | (0x02000000 if directory else 0)
@@ -96,6 +96,8 @@ class WindowsWorkspace:
                 raise FileNotFoundError(error, "File does not exist", str(path))
             raise WorkspaceError("FILE_ACCESS_CONFLICT", "File cannot be opened with required sharing guarantees.")
         try:
+            if create and on_created is not None:
+                on_created()
             info = self._info(handle)
             if info.attributes & _REPARSE:
                 raise WorkspaceError("PATH_LINK_UNSUPPORTED", "Reparse points are unsupported.")
@@ -219,15 +221,16 @@ class WindowsWorkspace:
         self._write_guard.verify(plan)
         parts = validate_relative_path(expected.path)
         mutated = False
+        def mark_created() -> None:
+            nonlocal mutated
+            mutated = True
         try:
             with self._directory_handles(parts[:-1]) as (parent, parent_identity):
                 if expected.root_identity != self.root_identity or parent_identity != expected.parent_identity:
                     return FileWriteResult("not_applied", None, "FILE_PRECONDITION_CHANGED")
                 self._check_case(parent, parts[-1])
                 handle = self._open(parent / parts[-1], write=True, create=not expected.exists,
-                                    delete=content is None)
-                if not expected.exists:
-                    mutated = True
+                                    delete=content is None, on_created=mark_created)
                 import msvcrt
                 fd = msvcrt.open_osfhandle(handle, os.O_RDWR | os.O_BINARY)
                 with os.fdopen(fd, "r+b") as stream:

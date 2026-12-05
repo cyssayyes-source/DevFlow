@@ -198,9 +198,10 @@ class GitObserver:
                 if result.exit_code != 0 and not (observation == "head" and result.exit_code == 1):
                     raise WorkspaceError("GIT_OBSERVATION_FAILED", "Git observation did not complete successfully.")
                 raw = result.stdout[:max_output_bytes]
+                truncated = result.truncated or len(result.stdout) > max_output_bytes
                 try:
                     output = raw.decode("utf-8", errors="strict")
                 except UnicodeError as exc:
                     raise WorkspaceError("GIT_OUTPUT_ENCODING_UNSUPPORTED", "Git output is not valid UTF-8.") from exc
-                return GitObservation(observation, 1, version, output, head, result.truncated,
+                return GitObservation(observation, 1, version, output, head, truncated,
                                       before, after)

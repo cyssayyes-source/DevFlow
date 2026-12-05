@@ -100,6 +100,19 @@ class GitObserverTests(unittest.TestCase):
                 self.assertEqual(len(self.commands), before)
                 self.assertFalse(marker.exists())
 
+    def test_head_output_slice_reports_truncation(self):
+        expected_head = self.git_command("rev-parse", "HEAD").decode("ascii").strip()
+        observed = self.observer.observe("head", max_output_bytes=1)
+        self.assertEqual(observed.output, expected_head[:1])
+        self.assertEqual(observed.head, expected_head)
+        self.assertTrue(observed.truncated)
+
+    def test_runner_truncation_is_preserved(self):
+        (self.root / "untracked.txt").write_bytes(b"untracked\n")
+        observed = self.observer.observe("status", max_output_bytes=1)
+        self.assertEqual(len(observed.output.encode("utf-8")), 1)
+        self.assertTrue(observed.truncated)
+
     def test_environment_injection_ignored(self):
         from unittest.mock import patch
         marker = self.root / "inherited-marker.txt"

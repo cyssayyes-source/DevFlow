@@ -172,6 +172,69 @@ class WindowsExecutionTests(unittest.TestCase):
             with self.assertRaisesRegex(ExecutionError, "EXECUTION_NOT_DRAINED"):
                 self.backend.collect(identity)
 
+    def test_close_stops_all_jobs_despite_one_unverified_observation(self):
+        identities = []
+        for index in range(2):
+            spec = self.spec("import time; time.sleep(60)", call_id=f"call-{index}",
+                             reservation_id=f"reservation-{index}", timeout_seconds=60)
+            identities.append(self.backend.start(spec, self.reservation(spec)))
+        original_inspect = self.backend.inspect
+        for failure in ("unknown", "exception"):
+            with self.subTest(failure=failure):
+                def inspect(identity):
+                    if identity == identities[0]:
+                        if failure == "exception":
+                            raise OSError("Injected observation failure")
+                        return dataclasses.replace(original_inspect(identity), state="unknown", tree_stopped=False)
+                    return original_inspect(identity)
+                with patch.object(self.backend, "inspect", side_effect=inspect):
+                    with self.assertRaisesRegex(ExecutionError, "EXECUTION_STOP_UNVERIFIED"):
+                        self.backend.close()
+                for identity in identities:
+                    observation = original_inspect(identity)
+                    self.assertEqual(observation.state, "stopped")
+                    self.assertTrue(observation.tree_stopped)
+                    self.assertTrue(observation.writers_drained)
+        self.backend.close()
+        self.assertFalse(self.backend._processes)
+
+    def test_close_broadcasts_stop_before_waiting_for_any_job(self):
+        identities = []
+        for index in range(2):
+            spec = self.spec("import time; time.sleep(60)", call_id=f"call-{index}",
+                             reservation_id=f"reservation-{index}", timeout_seconds=60)
+            identities.append(self.backend.start(spec, self.reservation(spec)))
+        first = self.backend._record(identities[0])
+        second = self.backend._record(identities[1])
+        original_wait = first.finished.wait
+        def wait(timeout):
+            self.assertEqual(second.stop_reason, "cancelled")
+            return original_wait(timeout)
+        with patch.object(first.finished, "wait", side_effect=wait):
+            self.backend.close()
+        self.assertFalse(self.backend._processes)
+
+    def test_close_continues_after_a_stop_request_raises(self):
+        records = []
+        for index in range(2):
+            spec = self.spec("import time; time.sleep(60)", call_id=f"call-{index}",
+                             reservation_id=f"reservation-{index}", timeout_seconds=60)
+            identity = self.backend.start(spec, self.reservation(spec))
+            records.append(self.backend._record(identity))
+        original_request = self.backend._request_stop
+        def request_stop(record):
+            if record is records[0]:
+                raise OSError("Injected stop request failure")
+            original_request(record)
+        with patch.object(self.backend, "_request_stop", side_effect=request_stop), \
+                patch.object(records[0].finished, "wait", return_value=False):
+            with self.assertRaisesRegex(ExecutionError, "EXECUTION_STOP_UNVERIFIED"):
+                self.backend.close()
+        self.assertEqual(self.backend.inspect(records[1].identity).state, "stopped")
+        self.assertEqual(self.backend.inspect(records[0].identity).state, "running")
+        self.backend.close()
+        self.assertFalse(self.backend._processes)
+
 
 if __name__ == "__main__":
     unittest.main()

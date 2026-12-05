@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from jsonschema import Draft202012Validator, FormatChecker
-from referencing import Resource
+from referencing import Registry, Resource
 
 from contracts.validation import ContractError, loads, read_json, registry, validate
 from devflow.runtime.ports.tools import ArtifactRef, SchemaRef
@@ -82,6 +82,8 @@ def read_artifact(reader: ArtifactReader, reference: ArtifactRef, maximum: int) 
 
 _SCHEMA = read_json(Path(__file__).with_name("harness.schema.json"))
 _REGISTRY = registry().with_resource(_SCHEMA["$id"], Resource.from_contents(_SCHEMA))
+# No retrieval callback: unknown references fail without performing network IO.
+_INLINE_REGISTRY = Registry()
 
 
 def validate_harness(kind: str, value: Any) -> None:
@@ -122,14 +124,14 @@ class SchemaCatalog:
             raise ContractError("Schema identifier mismatch")
         if key in self._cache:
             self._cache.move_to_end(key)
-            return Draft202012Validator(loads(self._cache[key]))
+            return Draft202012Validator(loads(self._cache[key]), registry=_INLINE_REGISTRY)
         canonical_bytes(schema, 65536)
         self._check_subset(schema)
         try:
             Draft202012Validator.check_schema(schema)
         except Exception as exc:
             raise ContractError("Invalid tool schema", "TOOL_SCHEMA_UNSUPPORTED") from exc
-        compiled = Draft202012Validator(schema)
+        compiled = Draft202012Validator(schema, registry=_INLINE_REGISTRY)
         self._cache[key] = data
         if len(self._cache) > self._cache_size:
             self._cache.popitem(last=False)
@@ -143,17 +145,25 @@ class SchemaCatalog:
             nodes += 1
             if nodes > 512 or depth > 16 or type(node) is not dict or set(node) - self._KEYS:
                 raise ContractError("Unsupported tool schema", "TOOL_SCHEMA_UNSUPPORTED")
+            # Schema keywords can be evaluated on invalid instances even when
+            # their declared type differs, so inspect every supported location.
+            if "properties" in node:
+                properties = node["properties"]
+                if type(properties) is not dict or len(properties) > 64:
+                    raise ContractError("Tool properties must be bounded", "TOOL_SCHEMA_UNSUPPORTED")
+                pending.extend((child, depth + 1) for child in properties.values())
+            if "items" in node:
+                pending.append((node["items"], depth + 1))
+            if "additionalProperties" in node and node["additionalProperties"] is not False:
+                raise ContractError("Tool objects must be closed", "TOOL_SCHEMA_UNSUPPORTED")
             kind = node.get("type")
             if kind == "object":
-                properties = node.get("properties", {})
-                if type(properties) is not dict or len(properties) > 64 or node.get("additionalProperties") is not False:
+                if node.get("additionalProperties") is not False:
                     raise ContractError("Tool objects must be bounded and closed", "TOOL_SCHEMA_UNSUPPORTED")
-                pending.extend((child, depth + 1) for child in properties.values())
             elif kind == "array":
                 maximum = node.get("maxItems")
-                if type(maximum) is not int or not 0 <= maximum <= 10000:
+                if type(maximum) is not int or not 0 <= maximum <= 10000 or "items" not in node:
                     raise ContractError("Tool arrays require a limit", "TOOL_SCHEMA_UNSUPPORTED")
-                pending.append((node.get("items"), depth + 1))
             elif kind == "string":
                 maximum = node.get("maxLength")
                 if type(maximum) is not int or not 0 <= maximum <= 1048576:

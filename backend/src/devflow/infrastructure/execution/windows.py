@@ -322,9 +322,8 @@ class WindowsExecutionBackend:
                 except OSError:
                     return ProcessObservation(identity, "unknown", False, False, None, record.stop_reason, None)
 
-    def stop(self, identity: ProcessIdentity) -> ProcessObservation:
-        with self._lock:
-            record = self._record(identity)
+    def _request_stop(self, record: _Process) -> None:
+        with record.lock:
             try:
                 if self._api.active_processes(record.job):
                     self._terminate(record, "cancelled")
@@ -334,6 +333,11 @@ class WindowsExecutionBackend:
                     self._terminate(record, "cancelled")
                 except OSError:
                     pass
+
+    def stop(self, identity: ProcessIdentity) -> ProcessObservation:
+        with self._lock:
+            record = self._record(identity)
+            self._request_stop(record)
         record.finished.wait(10)
         return self.inspect(identity)
 
@@ -384,11 +388,25 @@ class WindowsExecutionBackend:
             if self._closed and not self._processes:
                 return
             self._closed = True
-            identities = [record.identity for record in self._processes.values()]
-        for identity in identities:
-            observation = self.stop(identity)
-            if observation.state != "stopped" or not observation.writers_drained:
-                raise ExecutionError("EXECUTION_STOP_UNVERIFIED")
+            records = list(self._processes.values())
+            unverified = False
+            # Broadcast first: waiting or failed observation of one Job must
+            # never prevent stop requests reaching the remaining Jobs.
+            for record in records:
+                try:
+                    self._request_stop(record)
+                except Exception:
+                    unverified = True
+        for record in records:
+            try:
+                record.finished.wait(10)
+                observation = self.inspect(record.identity)
+                if observation.state != "stopped" or not observation.tree_stopped or not observation.writers_drained:
+                    unverified = True
+            except Exception:
+                unverified = True
+        if unverified:
+            raise ExecutionError("EXECUTION_STOP_UNVERIFIED")
         for reference in tuple(self._workspaces):
             self.dispose(reference)
 

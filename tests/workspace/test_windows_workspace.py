@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from devflow.infrastructure.workspace.windows import WindowsWorkspace, decode_text, validate_relative_path
 from devflow.runtime.ports.workspace import WorkspaceError
@@ -48,6 +49,28 @@ class WindowsWorkspaceTests(unittest.TestCase):
         deleted = self.workspace.write_file(result.observation, None)
         self.assertEqual(deleted.status, "applied")
         self.assertFalse(deleted.observation.exists)
+
+    def test_create_metadata_failure_preserves_unknown_side_effect(self):
+        expected = self.workspace.inspect_file("new.txt").snapshot
+        original_info = self.workspace._info
+        def fail_file_info(handle):
+            info = original_info(handle)
+            if not info.attributes & 0x10:
+                raise WorkspaceError("FILE_IDENTITY_UNAVAILABLE", "Injected post-create metadata failure.")
+            return info
+        with patch.object(self.workspace, "_info", side_effect=fail_file_info):
+            result = self.workspace.write_file(expected, b"after")
+        self.assertTrue((self.root / "new.txt").exists())
+        self.assertEqual(result.status, "unknown")
+        self.assertEqual(result.error_code, "FILE_WRITE_UNKNOWN")
+        (self.root / "new.txt").unlink()  # The failed open must release its handle.
+
+    def test_create_collision_does_not_claim_a_side_effect(self):
+        expected = self.workspace.inspect_file("new.txt").snapshot
+        self.guard.action = lambda: (self.root / "new.txt").write_bytes(b"external")
+        result = self.workspace.write_file(expected, b"after")
+        self.assertEqual(result.status, "not_applied")
+        self.assertEqual((self.root / "new.txt").read_bytes(), b"external")
 
     def test_evidence_required_and_failure_prevents_write(self):
         (self.root / "file.txt").write_bytes(b"secret-before")
