@@ -1011,3 +1011,29 @@ incorrectly expected a pre-control node pause; the graph intentionally interrupt
 after control_boundary at input_sync. The final test checks that actual position
 and the persisted control reason/limit, without changing production graph logic.
 SDK reply content remains a fixture. No new live request or A6 claim is made.
+
+## Round 35: Actual SDK Accounting And Owned Root Retirement
+
+`tests/models/test_facade_usage.py` and `test_owned_graph_stop.py` consume A's
+stable 4d2918a owner interfaces. Both official SDK profiles run the same streaming
+facade/root assertions; DeepSeek includes its thinking configuration. Complete
+responses without usage remain adoptable, charge the exact conservative hold,
+and survive reconstruction without another request. Trusted later usage revises
+only the charged delta; repeated evidence is idempotent and conflicting evidence
+is rejected. Measured partial output is charged without continuation or candidates.
+
+The original active graph and actual SDK stream also exercise stop before send,
+stop during partial output, and delayed stream closure. Bounded drain timeout and
+cancelling a drain waiter retain original work. Late retirement preserves unknown
+attempt status and conservative fees, never adopts or retries. Original saved
+outcomes and graph positions are checked; fresh empty coordinators cannot attest
+historical execution. Transport closes once, all original graph segments settle,
+and repeated drain does not create attempts or fee records.
+
+All ten cases passed together in 93.797s without skips after 4d2918a. Initial test
+development incorrectly expected a cancelled request to enter retry_gate; the
+actual stopped Gateway returns stale, and the final test verifies that original
+checkpoint outcome and the absence of retry references. This round proves local
+same-process retirement only: Run remains nonterminal with its claim retained.
+Formal cancellation, old-process recovery and public control are separate gates.
+No live request or credential access occurred; HTTP and secrets are test fixtures.
