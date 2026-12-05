@@ -23,8 +23,10 @@ segment records `segment_id`, `operation`, `request_hash`, `position_sha256`,
 and `drain_sha256`, in persisted segment order. Hashes cover the original
 canonical graph documents actually settled by this coordinator. The UoW check
 requires every persisted Run segment to match; historical segments owned by a
-different coordinator are rejected. A no-record/no-segment cancellation path is
-deliberately left to the cancellation service.
+different coordinator are rejected. A closed, drained owner with no local work
+may return an empty segment set only after the same DB identity check confirms
+that the complete persistent segment history is also empty. It reports zero
+stopped drivers and does not claim to have stopped a historical execution.
 
 Each operation token retains the actual original caller task until coordination
 finishes. Waiting on the token covers the coordination call and business

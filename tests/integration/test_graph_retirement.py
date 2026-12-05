@@ -91,9 +91,9 @@ class GraphRetirementTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
             coordinator.signal_stop(self.identity)
             with self.assertRaisesRegex(AdmissionDenied, "GRAPH_DISPATCH_STOPPED"):
                 await coordinator.start(self.identity, "start", initial(self.identity))
-            self.assertFalse(await coordinator.drain_run(self.identity))
-            with self.assertRaisesRegex(AdmissionDenied, "GRAPH_RETIREMENT_UNVERIFIED"):
-                self.facts(coordinator)
+            self.assertTrue(await coordinator.drain_run(self.identity))
+            self.assertEqual(self.facts(coordinator)["segments"], [])
+            self.assertEqual(self.facts(coordinator)["stopped_drivers"], 0)
             self.assertEqual(drivers, [])
             self.assertEqual(await checkpoint_counts(saver), (0, 0))
             with self.db.snapshot() as connection:

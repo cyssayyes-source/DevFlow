@@ -265,6 +265,29 @@ class StreamingCancellationTests(AgentRuntimeFixture, unittest.IsolatedAsyncioTe
             await asyncio.wait_for(asyncio.gather(active, return_exceptions=True), 15)
 
 
+class BeforeDispatchCancellationTests(AgentRuntimeFixture, unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.setup_agent()
+
+    async def test_claimed_run_without_first_reservation_cancels_without_constructing_a_driver(self):
+        def forbidden(identity):
+            raise AssertionError("No driver was ever required")
+
+        coordinator = GraphCoordinator(self.scheduler, forbidden, human=self.human, inputs=self.runtime.inputs)
+        cancellation = RunCancellationService(self.scheduler, self.store, coordinator=coordinator,
+            models=self.gateway, tools=self.tool_gateway, projection_policy=ApprovalRedactionPolicy("cancel_projection_v1", 1))
+        accepted = cancellation.request_cancel(self.identity,
+            expected_run_version=self.service.get(self.run["id"])["version"], idempotency_key="before-first-dispatch")
+        result = await cancellation.settle_cancel(self.identity, command_id=accepted["command_id"])
+        self.assertEqual(result["status"], "cancelled")
+        with self.db.snapshot() as connection:
+            for table in ("graph_segments", "model_attempts", "tool_calls", "workspace_claims"):
+                self.assertEqual(connection.execute("SELECT count(*) FROM " + table).fetchone()[0], 0)
+            self.assertEqual(connection.execute("SELECT count(*) FROM messages WHERE usage_class='run_result'").fetchone()[0], 1)
+        with self.assertRaisesRegex(AdmissionDenied, "GRAPH_DISPATCH_STOPPED"):
+            await coordinator.start(self.identity, "forbidden", {"identity": asdict(self.identity)})
+
+
 @unittest.skipUnless(os.name == "nt", "Actual Windows preparation and disposal")
 class ProcessCancellationTests(ProcessFixture, unittest.IsolatedAsyncioTestCase):
     def setUp(self):

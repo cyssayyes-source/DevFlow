@@ -268,3 +268,9 @@ RunCancellationService以当前实际coordinator/Gateway接受版本化取消意
 14项实际取消集成和2项架构检查最终全部通过（69.396秒，无skip），包括实际streaming SDK在途取消、真实Windows未启动进程的审批和处置失败重试、原输入确认故障窗口、暂停/问答、事务回滚、第二屏障竞争、外来owner拒绝及回执幂等。根strict57入口通过。B只读review发现的已保存输入误abandon窗口已修复，其input/consumed-question两个实际消费者通过15.802秒；最终无其他具体发现。
 
 初次验证中projection源登记顺序和recovery_required直接到cancelled事件均被测试拒绝，修复后已完整复验。当前仍要求本进程保有原执行对象及图段；未派首段、旧owner/epoch、未知副作用处置、确定失败/截止时间、受管退出装配和public API继续下一轮，不宣称完整A6或G3。
+
+### 第二十九轮：取得claim后尚未派发的取消
+
+关闭的原coordinator在本机无operation/driver/segment，且同事务核实持久完整图段历史也为空时，可提供明确零driver/零segment事实。取消无需构造图驱动即可释放已取得但尚未执行的claim；存在任何历史/预留/unknown图段时仍按原owner规则核实，空实例不能替代历史退休证明。
+
+新增实际service反例/正例及首段停止、历史他属、reserve到factory窗口4项定向通过，strict dispatch通过。首次新测试传入非法初始state，被既有identity校验先拒绝；改为合法identity后核实永久本机停止门。没有放宽任何执行或旧图恢复权限。

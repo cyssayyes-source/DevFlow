@@ -67,8 +67,10 @@ Final complete cancellation/architecture run: 16 passed in 69.396 seconds, no sk
 Root strict mypy: 57 configured production entries passed. B's two actual receipt
 consumers passed in 15.802 seconds; read-only review found no further concrete issue.
 
-This increment requires an original owned graph segment. Scheduled-before-first-
-segment cancellation, old-owner/epoch recovery, unknown side-effect disposition,
+Scheduled-before-first-segment cancellation is accepted only when the exact
+closed owner has no active driver/operation and the complete persistent graph
+history is empty; no driver is constructed to manufacture evidence. Old-owner/
+epoch recovery, unknown side-effect disposition,
 failure/deadline finalization, managed-shutdown composition and public control remain
 separate work. Existing never-started queued desktop shutdown remains its own verified
 path. No validation producer is installed; finished validation status is not_run.

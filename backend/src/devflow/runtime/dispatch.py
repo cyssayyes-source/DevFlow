@@ -158,7 +158,7 @@ class GraphCoordinator:
             self._compact(identity, state)
             if not state.operations and not state.cleanup and not state.drivers:
                 # Unknown segments remain unsafe even if their local driver stopped.
-                if not state.segments or any(item.drain_sha256 is None for item in state.segments.values()):
+                if any(item.drain_sha256 is None for item in state.segments.values()):
                     return False
                 state.drained = True
                 try:
@@ -183,7 +183,7 @@ class GraphCoordinator:
                            identity: GraphIdentity) -> dict[str, Any]:
         state = self._runs.get(identity)
         if (state is None or not state.closed or not state.drained or state.operations
-                or state.cleanup or state.drivers or not state.segments):
+                or state.cleanup or state.drivers):
             raise AdmissionDenied("GRAPH_RETIREMENT_UNVERIFIED")
         self._scheduler.lease.require_held()
         current = tx.execute(
