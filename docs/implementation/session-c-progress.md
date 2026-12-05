@@ -295,3 +295,23 @@ explicit download run fetched hash-locked dependencies and passed.
 See desktop/docs/session-c-bootstrap-consumer.md for wheel/lock hashes and the
 working-snapshot limitation. This establishes the current lifecycle consumer,
 not business API availability or full active-execution drain/desktop acceptance.
+
+## Round 17: fixed runtime layout and owner-loss evidence
+
+stage-backend assembles the real CPython/runtime wheel into a fixed ignored
+layout; ApplicationBackend validates installation, coalesces readiness and holds
+one stable shutdown intent through bounded waits and explicit retries. Actual
+SQLite write-lock injection blocks safe exit; releasing the lock then explicitly
+retrying yields complete evidence and normal child exit. The relocated interpreter
+works with user-site and bytecode writes disabled. Desktop build, 35 lifecycle/
+launcher tests, 20 codec tests and the actual installed-backend check pass.
+
+The separate owner-watch prototype proves Node's fourth pipe maps to Windows CRT
+fd3 and emits EOF on parent-end close. Forced Node/Electron parent exit instead
+terminates the child before its EOF handler in this environment, consistent with
+libuv's kill-on-close Job. A retained creation-time-checked process HANDLE proves
+that exit; it is not safe-exit evidence. libuv can tolerate Job assignment failure,
+so C/A agreed to add an independent verified owner pipe in desktop-v2. A owns the
+new schema/CLI/EOF stop path; C will consume it before enabling default main launch.
+Frozen v1 remains unchanged. See desktop/docs/session-c-install-layout.md and
+desktop/docs/session-c-owner-watch.md for exact builds and remaining gates.

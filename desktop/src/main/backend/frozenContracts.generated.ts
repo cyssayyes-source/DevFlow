@@ -23,8 +23,8 @@ export const frozenSourceHashes: Readonly<Record<string, string>> = {
   "contracts/schemas/v2/runtime.schema.json": "cf9627579064784d481dbf3f8158f74b112d22a4ea90160e8a084dfb2d2e5e8f",
   "contracts/baselines/2.0.0.json": "6b6d02ac85d90f640e514f9ea2501c42a2ec6980644c3af55884aa127c8fcd36",
   "contracts/api.py": "9a987cbc7189f9fe97b96df1fd1b71145655486ea0e99fa1572d04f23ea41525",
-  "contracts/events.py": "a3f954d174e1cb76fe0389f89aa8485cc2f1347bdf6e3d9b94f0b54cb9681997",
-  "contracts/questions.py": "c688600c3f947e76e9ab3459d2b87fbe10ffc620a2bfdbcd4e8cd9bbd81209b9",
+  "contracts/events.py": "b7588ed6a9edef80781c955ebc5806dd7ef3492a2ac4fb3550b9e6a8080f6d1d",
+  "contracts/questions.py": "339bbd5682a1bc9ef3b549a2627166f97e12d40e3ce7ee07b02040382c8c5f82",
   "contracts/validation.py": "eaa22ff5ad9872e925f5d8cb810572e4022572fa4dff7c79b2fbc765659f7b04"
 };
 

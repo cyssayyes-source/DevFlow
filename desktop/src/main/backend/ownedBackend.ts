@@ -65,6 +65,8 @@ function environment(): NodeJS.ProcessEnv {
     const value = process.env[name];
     if (value !== undefined && !value.includes('\0')) values[name] = value;
   }
+  values.PYTHONNOUSERSITE = '1';
+  values.PYTHONDONTWRITEBYTECODE = '1';
   return values;
 }
 

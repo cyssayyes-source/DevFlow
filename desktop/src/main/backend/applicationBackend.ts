@@ -1,0 +1,157 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { lstat, mkdir, readFile, realpath } from 'node:fs/promises';
+import { isAbsolute, join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { decodeContractJson } from './contractJson.js';
+import { LifecycleError, freezeLifecycle, type ShutdownStatus } from './lifecycleCodec.js';
+import type { DesktopLifecycleClient } from './lifecycleClient.js';
+import { BackendPythonProbeError, OwnedBackend } from './ownedBackend.js';
+import type { BackendLifecycleState } from '../../shared/backendLifecycle.js';
+
+/** Main-only installed backend. All paths come from Electron's trusted application/profile layout. */
+export class ApplicationBackend {
+  readonly #installation: string;
+  readonly #data: string;
+  readonly #waitMs: number;
+  #start: Promise<void> | undefined;
+  #child: OwnedBackend | undefined;
+  #client: DesktopLifecycleClient | undefined;
+  #status: BackendLifecycleState = freezeLifecycle({ phase: 'unavailable', health: null, capabilities: [], code: null, shutdown: null });
+  #refresh: Promise<BackendLifecycleState> | undefined;
+  #lastRefresh = 0;
+  #stop: Promise<boolean> | undefined;
+  #requestId: string | undefined;
+  #safe = false;
+  #launchUnverified = false;
+
+  constructor(installation: string, dataDirectory: string, options: { shutdownWaitMs?: number } = {}) {
+    if (!isAbsolute(installation) || !isAbsolute(dataDirectory)) throw new Error('Invalid application backend paths');
+    this.#installation = installation;
+    this.#data = dataDirectory;
+    this.#waitMs = options.shutdownWaitMs ?? 15_000;
+    if (!Number.isSafeInteger(this.#waitMs) || this.#waitMs < 1 || this.#waitMs > 60_000) throw new Error('Invalid shutdown deadline');
+  }
+
+  get state(): BackendLifecycleState { return this.#status; }
+
+  start(): Promise<void> {
+    this.#start ??= this.launch();
+    return this.#start;
+  }
+
+  /** Coalesced read-only status. Renderer calls cannot select a port, token, path or backend. */
+  async status(): Promise<BackendLifecycleState> {
+    if (this.#refresh) return this.#refresh;
+    if (!this.#client || !['ready', 'reconciling'].includes(this.#status.phase)
+      || Date.now() - this.#lastRefresh < 1000) return this.#status;
+    this.#lastRefresh = Date.now();
+    this.#refresh = this.readReadiness().finally(() => { this.#refresh = undefined; });
+    return this.#refresh;
+  }
+
+  /** Call only after native user confirmation. Retrying preserves the original shutdown intent. */
+  cancelAndExit(): Promise<boolean> {
+    this.#stop ??= this.stop().finally(() => { this.#stop = undefined; });
+    return this.#stop;
+  }
+
+  private update(changes: Partial<BackendLifecycleState>): void {
+    this.#status = freezeLifecycle({ ...this.#status, ...changes });
+  }
+
+  private async launch(): Promise<void> {
+    this.update({ phase: 'starting' });
+    try {
+      const info = await lstat(this.#installation).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') return null;
+        throw error;
+      });
+      if (!info) { this.update({ phase: 'unavailable', code: 'BACKEND_NOT_INSTALLED' }); return; }
+      if (!info.isDirectory() || info.isSymbolicLink()) throw new LifecycleError('BACKEND_INSTALLATION_INVALID');
+      const manifestPath = join(this.#installation, 'build.json');
+      const manifestInfo = await lstat(manifestPath);
+      if (!manifestInfo.isFile() || manifestInfo.isSymbolicLink() || manifestInfo.size > 16384) throw new LifecycleError('BACKEND_INSTALLATION_INVALID');
+      const manifest = decodeContractJson(await readFile(manifestPath, 'utf8')) as Record<string, unknown>;
+      if (!manifest || manifest.owner !== 'devflow-desktop-runtime' || manifest.format !== 1 || manifest.platform !== process.platform
+        || typeof manifest.python_sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(manifest.python_sha256)) {
+        throw new LifecycleError('BACKEND_INSTALLATION_INVALID');
+      }
+      const executable = join(this.#installation, 'python', 'python.exe');
+      if (createHash('sha256').update(await readFile(executable)).digest('hex') !== manifest.python_sha256) {
+        throw new LifecycleError('BACKEND_INSTALLATION_INVALID');
+      }
+      await mkdir(this.#data, { recursive: true });
+      const result = await OwnedBackend.launch({ kind: 'python', executable,
+        applicationDirectory: join(this.#installation, 'application'), dataDirectory: await realpath(this.#data) }, {
+        supportedVersions: { api: [2], event: [2], hitl: [1], question: [1], tools: [2], graph: [1] },
+        requiredCapabilities: ['desktop.lifecycle', 'projection.read'],
+      }, { startupTimeoutMs: 20_000 });
+      this.#child = result.backend;
+      if (!result.ok) {
+        this.#launchUnverified = result.cleanup !== 'root_exit_observed';
+        this.update({ phase: 'failed', code: result.code });
+        return;
+      }
+      this.#client = result.backend.connection;
+      this.update({ capabilities: this.#client.listening.capabilities, phase: 'reconciling' });
+      result.backend.subscribe((state) => {
+        if (state.rootExit) this.update({ phase: this.#safe && state.rootExit.code === 0 ? 'stopped' : 'failed',
+          code: this.#safe && state.rootExit.code === 0 ? null : 'BACKEND_EXIT_UNVERIFIED' });
+      });
+      await this.readReadiness();
+    } catch (error) {
+      this.#launchUnverified = error instanceof BackendPythonProbeError && error.rootExit === null;
+      this.update({ phase: 'failed', code: error instanceof LifecycleError ? error.code : 'BACKEND_STARTUP_FAILED' });
+    }
+  }
+
+  private async readReadiness(): Promise<BackendLifecycleState> {
+    try {
+      const ready = await this.#client!.readiness();
+      if (!this.#requestId && !this.#child?.state.rootExit) {
+        this.update({ phase: ready.phase === 'ready' ? 'ready' : 'reconciling', health: ready.health, code: ready.reason_code });
+      }
+    } catch (error) {
+      if (!this.#requestId && !this.#child?.state.rootExit) this.update({ phase: 'reconciling', code: error instanceof LifecycleError ? error.code : 'BACKEND_STATUS_UNAVAILABLE' });
+    }
+    return this.#status;
+  }
+
+  private evidence(status: ShutdownStatus): void {
+    this.#safe = status.safe_to_exit;
+    this.update({ phase: 'stopping', code: null, shutdown: { activeRuns: status.active_runs.length,
+      pendingDrain: Object.entries(status.drain).filter(([, complete]) => !complete).map(([name]) => name) } });
+  }
+
+  private async stop(): Promise<boolean> {
+    await this.#start;
+    if (this.#launchUnverified) {
+      if (!this.#child || !await this.#child.waitForExit(this.#waitMs)) return false;
+      this.#launchUnverified = false;
+    }
+    if (!this.#client || !this.#child) return true;
+    this.#requestId ??= `shutdown_${randomUUID()}`;
+    const signal = AbortSignal.timeout(this.#waitMs);
+    const deadline = Date.now() + this.#waitMs;
+    this.update({ phase: 'stopping', code: null });
+    try {
+      if (!this.#safe) {
+        // Each explicit retry repeats only this intent; runtime can retry a failed drain.
+        this.evidence(await this.#client.requestShutdown(this.#requestId, signal));
+        while (!this.#safe) {
+          await delay(250, undefined, { signal });
+          this.evidence(await this.#client.shutdownStatus(signal));
+        }
+      }
+      const exit = await this.#child.waitForExit(Math.max(1, deadline - Date.now()), signal);
+      if (!exit || exit.code !== 0 || exit.signal !== null) throw new LifecycleError('BACKEND_EXIT_UNVERIFIED');
+      this.#client.close();
+      this.#child.disposeAfterExit();
+      this.update({ phase: 'stopped', code: null });
+      return true;
+    } catch (error) {
+      this.update({ code: signal.aborted ? 'SHUTDOWN_WAIT_TIMEOUT' : error instanceof LifecycleError ? error.code : 'SHUTDOWN_UNVERIFIED' });
+      return false;
+    }
+  }
+}

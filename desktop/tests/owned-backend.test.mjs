@@ -25,6 +25,8 @@ request=json.loads(sys.stdin.buffer.read(length).decode('utf-8'))
 assert sys.stdin.buffer.read()==b''
 data=pathlib.Path(sys.argv[sys.argv.index('--data-dir')+1])
 observed={'argv':sys.argv[1:],'cwd':os.getcwd(),'environment_keys':list(os.environ),
+ 'user_site_disabled':os.environ.get('PYTHONNOUSERSITE')=='1',
+ 'bytecode_disabled':os.environ.get('PYTHONDONTWRITEBYTECODE')=='1',
  'token_in_argv':any(request['token'] in value for value in sys.argv),
  'token_in_environment':any(request['token'] in value for value in os.environ.values())}
 (data/'observed.json').write_text(json.dumps(observed))
@@ -158,6 +160,8 @@ test('real Python starts through fixed arguments and private pipes with no token
   assert.equal(observation.token_in_argv, false);
   assert.equal(observation.token_in_environment, false);
   assert.ok(!observation.environment_keys.some((name) => name.toLowerCase() === 'pythonpath'));
+  assert.equal(observation.user_site_disabled, true);
+  assert.equal(observation.bytecode_disabled, true);
   assert.equal(result.backend.state.rootExit, null);
   assert.throws(() => result.backend.disposeAfterExit(), { code: 'BACKEND_STILL_RUNNING' });
   assert.equal(await result.backend.waitForExit(1), null);

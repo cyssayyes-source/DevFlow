@@ -19,6 +19,13 @@ round, and direct coordination with A/B. Preserve A/B changes in shared main.
 - `faead3c`: K6/K7 private-pipe handshake, lifecycle/projection consumer.
 - `9d942ab`: bounded eight-command control owner.
 - `5ebf86c`: strict execution integer codec and real Windows regression.
+- `7aaab6e`: cancellation remains available during runtime health faults.
+- `52841cf`: desktop error/status and exact-integer consumer parity.
+- `1a014c2`: bounded nullable SchemaCatalog and real two-page list_files.
+- `1d32b06`: strict Win32/workspace/executor production types.
+- `2efa70e`: eight concrete control IPC methods and actual Electron checks.
+- `cceb2ce`: owned backend launcher and bounded response drain after root exit.
+- `eba3649`: actual wheel/CLI consumer test.
 
 ## Committed component boundaries
 
@@ -37,10 +44,9 @@ round, and direct coordination with A/B. Preserve A/B changes in shared main.
    parity corpus includes 406 cases and 39 semantic counterexamples. See
    `desktop/docs/session-c-codec.md`.
 
-The desktop_lifecycle agent is completing the C launcher, including explicit
-Python redirector rejection. Its three files remain uncommitted. Do not
-overwrite A/B files. Full contracts.check may
-reject unpublished new schemas until A completes the agreed 2.1.0 release.
+All C subagent changes above were reviewed and committed. Do not overwrite A/B
+files. A froze independent domains in 84b13cb (2.1.0); B model-v2 is a separate
+candidate. A real lifecycle CLI is committed in 1916add and A3a in 75fd886.
 
 ## Cross-chat agreements
 
@@ -76,9 +82,20 @@ Control owner now has 23 passing tests; cancellation bypasses ordinary readiness
 and accepts a stale known snapshot so storage/reconcile faults cannot disable
 the server's emergency-stop path. Server still owns control admission.
 
-Next: synchronize lifecycle Error/status mapping and strict JSON integer lexemes,
-review the launcher's wrapper rejection, then connect real A bootstrap, concrete
-control IPC, selected authoritative Run views, projection reads and managed close.
+The fixed runtime builder and ApplicationBackend are now implemented and tested
+with actual installed wheel/relocated interpreter, including SQLite write-lock
+failure then same-intent shutdown retry. Runtime is staged at desktop/.backend-runtime
+(ignored). Main is still unbound. Exact build hashes are in
+desktop/docs/session-c-install-layout.md.
+
+Next: A is implementing separate desktop-v2 with fixed --owner-fd 3. C's actual
+owner-watch prototype verified CRT fd3/GetFileType and EOF. Forced Node and real
+Electron parent exits terminate their child via libuv Job before EOF handler;
+this is crash evidence requiring recovery, not safe termination. libuv can ignore
+some Job-assignment failures, so the verified owner pipe remains required before
+default launch. Keep frozen desktop-v1 untouched, consume A v2, then connect main
+startup/close UI and actual Run/content/workbench APIs when advertised. A currently
+advertises only desktop.lifecycle/projection.read, no Run control or observation.
 C6 packaging and C7 joint gates remain open; C8/C9 retain their dependencies.
 No current test establishes full product readiness or integrated safe exit.
 Preserve the entire original goal and commit each verified C-only round.
