@@ -1,0 +1,193 @@
+import { BackendHttpTransport, type BackendBinding } from './httpTransport.js';
+import { FrozenV2BackendContractCodec } from './contractCodec.js';
+import { lifecycleSchema } from './lifecycleContracts.generated.js';
+import { DesktopLifecycleCodec, LifecycleError, freezeLifecycle, type LifecycleKind, type Listening,
+  type ProjectionPage, type ProjectionReadRequest, type Readiness, type ShutdownRequest, type ShutdownStatus } from './lifecycleCodec.js';
+
+export interface LifecycleClientOptions {
+  readonly fetch?: (input: string, init: RequestInit) => Promise<Response>;
+  readonly requestTimeoutMs?: number;
+}
+
+const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
+function route(method: 'GET' | 'POST', response: string): string {
+  const routes = lifecycleSchema['x-devflow-http'].routes.filter((item) => item.method === method && item.response === response);
+  if (routes.length !== 1) throw new LifecycleError('LIFECYCLE_ROUTE_UNAVAILABLE');
+  return routes[0]!.path;
+}
+
+/** Main-only client. Constructed by StartupHandshake after pipe/process and HMAC verification. */
+export class DesktopLifecycleClient {
+  readonly #codec: DesktopLifecycleCodec;
+  readonly #origin: string;
+  readonly #host: BackendBinding['host'];
+  readonly #port: number;
+  #token: string;
+  readonly #fetch: (input: string, init: RequestInit) => Promise<Response>;
+  readonly #timeoutMs: number;
+  readonly #active = new Set<AbortController>();
+  #backendTransport: BackendHttpTransport | undefined;
+  #closed = false;
+  #healthRevision = -1;
+  #shutdownId: string | undefined;
+  #shutdownPending = false;
+  #safeToExit = false;
+  readonly listening: Listening;
+
+  constructor(binding: BackendBinding, listening: Listening, codec: DesktopLifecycleCodec, options: LifecycleClientOptions = {}) {
+    codec.validate('Listening', listening);
+    if (!/^[0-9a-f]{64}$/.test(binding.token) || binding.host !== listening.host || binding.port !== listening.port) {
+      throw new LifecycleError('HANDSHAKE_BINDING_MISMATCH');
+    }
+    this.#timeoutMs = options.requestTimeoutMs ?? 15_000;
+    if (!Number.isSafeInteger(this.#timeoutMs) || this.#timeoutMs < 1 || this.#timeoutMs > 120_000) throw new RangeError('Invalid lifecycle request timeout');
+    this.#codec = codec;
+    this.#host = binding.host;
+    this.#port = binding.port;
+    this.#origin = `http://${binding.host}:${binding.port}`;
+    this.#token = binding.token;
+    this.#fetch = options.fetch ?? globalThis.fetch;
+    this.listening = freezeLifecycle(structuredClone(listening));
+  }
+
+  createBackendTransport(): BackendHttpTransport {
+    this.checkOpen();
+    const { versions } = this.listening;
+    if (!this.listening.compatible || versions.api !== 2 || versions.event !== 2
+      || versions.hitl !== 1 || versions.question !== 1) throw new LifecycleError('PROTOCOL_INCOMPATIBLE');
+    if (this.#backendTransport) return this.#backendTransport;
+    const transport = new BackendHttpTransport({ host: this.#host, port: this.#port, token: this.#token },
+      new FrozenV2BackendContractCodec(), { fetch: this.#fetch });
+    this.#backendTransport = transport;
+    return transport;
+  }
+
+  async readiness(signal?: AbortSignal): Promise<Readiness> {
+    const state = await this.request('GET', route('GET', 'Readiness'), 'Readiness', undefined, signal) as Readiness;
+    if (state.instance_id !== this.listening.instance_id || state.compatible !== this.listening.compatible
+      || state.health_revision < this.#healthRevision || (this.#shutdownId !== undefined && state.phase !== 'stopping')) {
+      throw new LifecycleError('LIFECYCLE_EVIDENCE_MISMATCH');
+    }
+    this.#healthRevision = state.health_revision;
+    return state;
+  }
+
+  async requestShutdown(requestId: string, signal?: AbortSignal): Promise<ShutdownStatus> {
+    const body: ShutdownRequest = { protocol_version: 1, request_id: requestId, action: 'cancel_and_exit' };
+    this.#codec.validate('ShutdownRequest', body);
+    this.checkOpen();
+    if (this.#shutdownId !== undefined && this.#shutdownId !== requestId) throw new LifecycleError('SHUTDOWN_ALREADY_REQUESTED');
+    if (this.#shutdownPending) throw new LifecycleError('LIFECYCLE_BUSY');
+    if (signal?.aborted) throw new LifecycleError('LIFECYCLE_CANCELLED');
+    // Keep the ID after network failure because backend acceptance may be unknown.
+    this.#shutdownId = requestId;
+    this.#shutdownPending = true;
+    try {
+      const result = await this.request('POST', route('POST', 'ShutdownStatus'), 'ShutdownStatus',
+        this.#codec.encode('ShutdownRequest', body), signal) as ShutdownStatus;
+      return this.shutdownEvidence(result);
+    } finally { this.#shutdownPending = false; }
+  }
+
+  async shutdownStatus(signal?: AbortSignal): Promise<ShutdownStatus> {
+    if (this.#shutdownId === undefined) throw new LifecycleError('SHUTDOWN_NOT_REQUESTED');
+    const result = await this.request('GET', route('GET', 'ShutdownStatus'), 'ShutdownStatus', undefined, signal) as ShutdownStatus;
+    return this.shutdownEvidence(result);
+  }
+
+  async readProjection(request: ProjectionReadRequest, signal?: AbortSignal): Promise<ProjectionPage> {
+    this.#codec.validate('ProjectionReadRequest', request);
+    const expected = structuredClone(request);
+    const path = route('GET', 'ProjectionPage').replace('{run_id}', expected.run_id).replace('{artifact_id}', expected.artifact_id);
+    const query = new URLSearchParams({ sha256: expected.sha256, offset: String(expected.offset), limit: String(expected.limit) });
+    const page = await this.request('GET', `${path}?${query}`, 'ProjectionPage', undefined, signal) as ProjectionPage;
+    if (page.run_id !== expected.run_id || page.artifact_id !== expected.artifact_id || page.sha256 !== expected.sha256
+      || page.offset !== expected.offset || [...page.text].length > expected.limit) throw new LifecycleError('LIFECYCLE_EVIDENCE_MISMATCH');
+    return page;
+  }
+
+  /** Transport disposal only. The caller must separately obtain safe shutdown evidence. */
+  close(): void {
+    this.#closed = true;
+    this.#token = '';
+    for (const controller of this.#active) controller.abort();
+    this.#backendTransport?.disconnect();
+    this.#backendTransport = undefined;
+  }
+
+  private shutdownEvidence(result: ShutdownStatus): ShutdownStatus {
+    if (result.instance_id !== this.listening.instance_id || result.request_id !== this.#shutdownId
+      || (this.#safeToExit && !result.safe_to_exit)) throw new LifecycleError('LIFECYCLE_EVIDENCE_MISMATCH');
+    this.#safeToExit = result.safe_to_exit;
+    return result;
+  }
+
+  private checkOpen(): void {
+    if (this.#closed) throw new LifecycleError('LIFECYCLE_CLOSED');
+  }
+
+  private async request(method: 'GET' | 'POST', path: string, kind: LifecycleKind, body?: Uint8Array,
+    external?: AbortSignal): Promise<unknown> {
+    this.checkOpen();
+    if (external?.aborted) throw new LifecycleError('LIFECYCLE_CANCELLED');
+    if (this.#active.size >= 4) throw new LifecycleError('LIFECYCLE_BUSY');
+    const controller = new AbortController();
+    this.#active.add(controller);
+    let timedOut = false;
+    const abort = () => controller.abort();
+    external?.addEventListener('abort', abort, { once: true });
+    const timer = setTimeout(() => { timedOut = true; controller.abort(); }, this.#timeoutMs);
+    let response: Response | undefined;
+    let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+    const cancelReader = () => { void reader?.cancel().catch(() => undefined); };
+    controller.signal.addEventListener('abort', cancelReader, { once: true });
+    const check = () => {
+      if (this.#closed) throw new LifecycleError('LIFECYCLE_CLOSED');
+      if (controller.signal.aborted) throw new LifecycleError(timedOut ? 'LIFECYCLE_TIMEOUT' : 'LIFECYCLE_CANCELLED');
+    };
+    try {
+      const url = `${this.#origin}${path}`;
+      const headers: Record<string, string> = { Accept: 'application/json', Authorization: `Bearer ${this.#token}` };
+      if (body) headers['Content-Type'] = 'application/json';
+      check();
+      response = await this.#fetch(url, { method, headers, body: body ? Buffer.from(body) : undefined,
+        signal: controller.signal, redirect: 'manual', credentials: 'omit', cache: 'no-store' });
+      check();
+      if (response.redirected || (response.status >= 300 && response.status < 400) || (response.url && response.url !== url)) {
+        throw new LifecycleError('LIFECYCLE_REDIRECT_REJECTED');
+      }
+      // An acceptance status alone is never readiness or verified stop evidence.
+      if (response.status !== 200) throw new LifecycleError(`LIFECYCLE_HTTP_${response.status}`);
+      if (response.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase() !== 'application/json'
+        || !response.headers.get('cache-control')?.split(',').some((value) => value.trim().toLowerCase() === 'no-store')
+        || !response.body) throw new LifecycleError('LIFECYCLE_INVALID_RESPONSE');
+      const length = response.headers.get('content-length');
+      if (length !== null && (!/^\d+$/.test(length) || Number(length) > MAX_RESPONSE_BYTES)) throw new LifecycleError('LIFECYCLE_LIMIT_EXCEEDED');
+      reader = response.body.getReader();
+      // Fixed byte capacity also bounds memory when a peer delivers one-byte chunks.
+      const document = Buffer.allocUnsafe(MAX_RESPONSE_BYTES);
+      let bytes = 0;
+      while (true) {
+        check();
+        const result = await reader.read();
+        check();
+        if (result.done) break;
+        if (bytes + result.value.byteLength > MAX_RESPONSE_BYTES) throw new LifecycleError('LIFECYCLE_LIMIT_EXCEEDED');
+        document.set(result.value, bytes);
+        bytes += result.value.byteLength;
+      }
+      return this.#codec.decode(kind, document.subarray(0, bytes));
+    } catch (error) {
+      check();
+      if (error instanceof LifecycleError) throw error;
+      throw new LifecycleError('LIFECYCLE_NETWORK_ERROR');
+    } finally {
+      clearTimeout(timer);
+      external?.removeEventListener('abort', abort);
+      controller.signal.removeEventListener('abort', cancelReader);
+      if (reader) { await reader.cancel().catch(() => undefined); reader.releaseLock(); }
+      else await response?.body?.cancel().catch(() => undefined);
+      this.#active.delete(controller);
+    }
+  }
+}

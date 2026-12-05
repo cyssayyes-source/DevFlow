@@ -161,3 +161,24 @@ incorrect test selector) were corrected; they were not counted as passes.
 
 Separately, `fc9840d` preserves ArtifactRef typing through its defensive copy,
 unblocking A's mypy integration. Focused mypy and all 79 tool tests passed.
+
+## Round 8: desktop lifecycle and projection consumer
+
+The main-only lifecycle codec/handshake/client consume A's independent
+`desktop-v1` resource. Generated contract freshness is now checked on desktop
+build. The bounded startup pipe uses a fresh secret, original-child verification,
+one frame plus EOF and domain-separated HMAC. Listening/compatibility is separate
+from actual readiness. Readiness is bound to the instance and health revision;
+shutdown retains its request ID across unknown outcomes and requires every drain
+fact and matching evidence before reporting safe exit.
+
+K6 reads accept only a fixed Run/artifact/hash/page request and validate immutable
+identity and Unicode offsets. No raw artifact, URL or local path route is added.
+Lifecycle HTTP is bounded, authenticated, nonredirecting and deadline-controlled.
+
+Electron compilation and 18 lifecycle tests passed, including Python/TypeScript
+parity, Python HMAC production, a real owned Python child with private standard
+pipes, and loopback HTTP. A confirmed `python -m devflow --desktop --data-dir
+<trusted-app-dir>` with stdin/stdout single-frame/EOF and stderr-only logs; the
+actual server entry and HTTP error mapping remain in implementation. These
+components do not establish product readiness, managed exit or packaged launch.
