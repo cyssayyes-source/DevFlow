@@ -858,3 +858,21 @@ facade validation. The subsequent coordinated change must bind original candidat
 content in the facade and ledger transaction, preserve model-step event identity,
 and explicitly choose a new graph version. No frozen schema or public capability
 changed, and no live request was made in this round.
+
+## Round 28: Comparable Native Read Progress
+
+`tests/agent/test_tool_progress_composition.py` consumes A's stable `da25580`.
+Three independent actor attempts use actual source registration, SDK adoption,
+original tool mappings, Windows reads and AgentLedger. The production
+record_observation node records exactly one event per original group. Equal
+arguments and equal native file results now compare equally despite distinct
+attempt, assembly, group and call IDs; the third unchanged observation reaches
+max_no_progress=2 and routes to evaluator. A changed third file result instead
+resets the streak and permits the next actor.
+
+Both cases passed in 137.270s without skips. Original plan and physical result
+facts remain intact, and no duplicate model/tool dispatch or counter event is
+introduced. Only SDK response bodies and isolated node orchestration are fixtures.
+This round validates progress comparison at the real node/ledger boundary, not
+public task execution, a complete facade flow, machine acceptance or A6 recovery.
+No live model request was made.

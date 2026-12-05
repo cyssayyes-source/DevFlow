@@ -271,3 +271,13 @@ therefore routes to actor with no limit instead of evaluator at max_no_progress.
 Complete original identity/source/result verification must remain separate from
 the comparable content/precondition digests. A owns this fix; the failing B
 regression is `tests/agent/test_tool_progress_composition.py`.
+
+Stable A dependency `da25580` fixes this boundary with bounded progress_prepare
+outside the transaction and DB-only progress_check inside it. The two B consumers
+passed in 137.270s without skips. Three distinct adopted actor attempts and native
+Windows reads of unchanged bytes now produce identical progress values, exactly
+three original-group events and the evaluator route at max_no_progress=2. Changing
+the file before the third read changes progress and keeps the next actor eligible.
+The original plan, call mappings, adoption and result records are still verified.
+These tests exercise the actual record_observation node, not A6 admission or a
+complete task through the public API.
