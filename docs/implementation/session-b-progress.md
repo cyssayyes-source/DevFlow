@@ -706,3 +706,31 @@ forged authority fields and nested question/plan constraints. Unknown roles and
 compactor remain rejected; immutable bytes/digests, unchanged registry and failed
 reference/scope resolution are covered. Nonincremental strict mypy with normal
 imports passed for the new production module. No paid model call was made.
+
+## Round 22: Original Mapped Tool Results At Reopened Execute Checkpoints
+
+`tests/agent/test_mapped_tool_recovery.py` consumes A's `086a05c` role mapping,
+`8988396` Gateway and `3f0c9f3` ToolCycle. It stops the actual nested tool graph
+at execute_one_tool, commits a physical result through the real services, closes
+the saver, reconstructs the services/driver, and consumes the original checkpoint.
+The original call/group/provider mapping, attempt and physical tool records stay
+unchanged. Recovery forbids preparation, Gateway dispatch and native operations.
+
+Both read and approved patch success reuse their results. Unknown after an actual
+first patch write leaves the second file untouched and creates no group evidence.
+A source revoked at the parked execution node closes without reservation and
+returns needs_sync. Source-only invalidation during a reserved read persists its
+successful physical result and unadopted observation, with input watermarks all
+unchanged. Invalidation after adoption retains the original adopted record while
+preventing its use as current evidence. No branch repeats physical work.
+
+The first six tests passed in143.976s and the after-adoption test in30.136s.
+After A added whole-group expiry and closed-mapping transaction protections, all
+seven cases passed again within an eight-case combined run in161.462s, no skips.
+The additional case was a separately reported semantic RunGraph consumer whose
+source dependency is still under A's review. Independent review found no issue
+in the six original recovery cases. These tests use actual SDK MockTransport,
+source validity, original mapping, approvals, two SQLite stores and Windows I/O;
+role criteria and the workflow root remain explicit fixtures. Same-epoch stopped
+checkpoint consumption is not process-kill recovery or A6 takeover. No live model
+call, G2/G3 acceptance or production Run termination is claimed.
