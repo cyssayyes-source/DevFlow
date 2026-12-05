@@ -94,3 +94,9 @@ API 12 项（实际 SQLite/ArtifactStore 内容测试，生命周期使用注入
 `0009_model_ledger.sql` 与 `runtime/models.py` 保存稳定输入、单次请求预留、独立处置证据、唯一采纳、重试退避和迟到 usage。旧请求未核实本地关闭时保留预算及请求名额；重启不自动重发。手动暂停不丢弃已预留请求的结算，新输入或过期来源阻止旧结果采纳。凭据、来源、checkpoint 和工具目录必须由受信端口提供，未接生产组装的检查没有默认放行实现。
 
 消费评审修正了 canonical RunContext 摘要与整个 ModelInputBundle 摘要混用，并固定角色对应的正式输出 schema。真实 ContextBuilder -> A 采纳来源 -> B 角色解析及产物登记/绑定通过。模型 28 项在 Python 3.12/3.13 均通过，根 strict mypy 33 文件通过；本轮 A 默认检查通过，存储一项 Windows symlink 权限跳过仍如实保留。模型源码导入不加载供应商 SDK。本轮不发付费请求，不代表 G3 验收。
+
+### 第七轮：真实只读 ToolGateway
+
+`0010_tool_ledger.sql` 与 `runtime/tools.py` 接入 C Registry/Executor/Windows 原生 list/read/search 及共享 ArtifactStore；调用、精确目录绑定、预留、Hook 审计、结果、观察和事件持久保存。真实双页目录游标通过。未启动调用有独立内部处置记录，不伪造适配器成功输出；unknown 保留名额，不自动重放。
+
+预留后暂停、新输入及维护允许当前操作收尾，新输入使旧观察失去采纳资格；健康、期限、等待槽和归属在采纳时重验。前置 veto 不授权，后置失败不重跑。Python 3.12/3.13 各 26 项无跳过通过；根联合工具/HITL/调度 52 项通过，strict mypy 34 文件通过。原生失败正文当前不符合成功 schema 时诚实保留 unknown；已与 C 确认下一步固定 `data/error_code` envelope，无须放宽公共 schema。生产原生目录和角色调用映射尚待装配。
