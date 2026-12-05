@@ -1,0 +1,293 @@
+"""Bounded single-request HTTP/1.1 transport for the trusted desktop channel."""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Callable
+from dataclasses import dataclass
+from http import HTTPStatus
+import re
+from typing import Any
+from urllib.parse import parse_qsl, urlsplit
+
+from contracts.desktop_v1 import desktop_to_json
+from contracts.validation import ContractError
+from devflow.api.content import ProjectionContentService
+from devflow.api.desktop import DesktopProtocolError, DesktopSession
+from devflow.runtime.ports.artifacts import ArtifactAccessDenied, ArtifactIntegrityError, ArtifactLimitExceeded
+
+
+_HEADER_NAME = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+\Z")
+_PROJECTION = re.compile(r"/desktop/v1/runs/([A-Za-z0-9][A-Za-z0-9_-]{0,127})/projections/([A-Za-z0-9][A-Za-z0-9_-]{0,127})\Z")
+_DECIMAL = re.compile(r"(?:0|[1-9][0-9]{0,15})\Z")
+_ERRORS = {
+    "INVALID_REQUEST": 400, "AUTHENTICATION_REQUIRED": 401,
+    "ORIGIN_FORBIDDEN": 403, "NOT_FOUND": 404, "METHOD_NOT_ALLOWED": 405,
+    "REQUEST_TIMEOUT": 408, "SHUTDOWN_ALREADY_REQUESTED": 409,
+    "SHUTDOWN_NOT_REQUESTED": 409, "PAYLOAD_TOO_LARGE": 413,
+    "UNSUPPORTED_MEDIA_TYPE": 415, "HEADERS_TOO_LARGE": 431,
+    "INTERNAL_ERROR": 500, "SERVICE_UNAVAILABLE": 503,
+}
+
+
+class _Rejected(Exception):
+    def __init__(self, code: str) -> None:
+        self.code = code
+
+
+@dataclass(frozen=True, slots=True)
+class HttpLimits:
+    connections: int = 16
+    header_bytes: int = 16384
+    header_count: int = 48
+    body_bytes: int = 16384
+    target_bytes: int = 2048
+    read_timeout: float = 10.0
+    write_timeout: float = 10.0
+
+    def __post_init__(self) -> None:
+        for value, lower, upper in ((self.connections, 1, 64), (self.header_bytes, 1024, 65536),
+                                    (self.header_count, 4, 100), (self.body_bytes, 256, 16384),
+                                    (self.target_bytes, 256, 4096)):
+            if type(value) is not int or not lower <= value <= upper:
+                raise ValueError("Invalid HTTP capacity")
+        for deadline in (self.read_timeout, self.write_timeout):
+            if isinstance(deadline, bool) or not 0 < deadline <= 120:
+                raise ValueError("Invalid HTTP deadline")
+
+
+@dataclass(frozen=True, slots=True)
+class _Request:
+    method: str
+    path: str
+    query: str
+    authorization: str | None
+    body: bytes
+
+
+class DesktopHttpServer:
+    """Only the composition root constructs this listener and its capabilities.
+
+    Lifecycle callbacks and bounded artifact I/O run on workers. Closing waits
+    for those actual workers; cancelling a client cannot retire their work.
+    on_safe_response must only signal the owner to stop after the response flush.
+    """
+
+    def __init__(self, session: DesktopSession, content: ProjectionContentService | None = None, *,
+                 limits: HttpLimits = HttpLimits(), on_safe_response: Callable[[], None] | None = None) -> None:
+        self._session, self._content, self._limits = session, content, limits
+        self._on_safe_response = on_safe_response
+        self._server: asyncio.Server | None = None
+        self._connections: dict[asyncio.Task[None], asyncio.StreamWriter] = {}
+        self._closing = False
+        self._safe_notified = False
+        self._port: int | None = None
+        self._projection_slot = asyncio.Semaphore(1)
+
+    @property
+    def host(self) -> str:
+        return "127.0.0.1"
+
+    @property
+    def port(self) -> int:
+        if self._port is None:
+            raise RuntimeError("HTTP listener has not been bound")
+        return self._port
+
+    async def start(self) -> DesktopHttpServer:
+        if self._server is not None or self._closing:
+            raise RuntimeError("HTTP listener cannot be started twice")
+        self._server = await asyncio.start_server(self._connected, self.host, 0,
+                                                 limit=self._limits.header_bytes)
+        self._port = self._server.sockets[0].getsockname()[1]
+        return self
+
+    async def close(self) -> None:
+        self._closing = True
+        if self._server is not None:
+            self._server.close()
+            await self._server.wait_closed()
+        # Abort network waits, but leave dispatched synchronous work tracked.
+        for writer in tuple(self._connections.values()):
+            writer.close()
+        tasks = tuple(self._connections)
+        if tasks:
+            await asyncio.gather(*(asyncio.shield(task) for task in tasks), return_exceptions=True)
+        self._session.revoke()
+
+    def _connected(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        if self._closing or len(self._connections) >= self._limits.connections:
+            writer.close()
+            return
+        task = asyncio.create_task(self._serve(reader, writer))
+        self._connections[task] = writer
+
+        def finished(done: asyncio.Task[None]) -> None:
+            self._connections.pop(done, None)
+            if not done.cancelled():
+                done.exception()
+
+        task.add_done_callback(finished)
+
+    async def _request(self, reader: asyncio.StreamReader) -> _Request:
+        try:
+            async with asyncio.timeout(self._limits.read_timeout):
+                block = await reader.readuntil(b"\r\n\r\n")
+        except asyncio.LimitOverrunError:
+            raise _Rejected("HEADERS_TOO_LARGE") from None
+        except (asyncio.IncompleteReadError, UnicodeError):
+            raise _Rejected("INVALID_REQUEST") from None
+        if len(block) > self._limits.header_bytes:
+            raise _Rejected("HEADERS_TOO_LARGE")
+        try:
+            lines = block[:-4].decode("ascii").split("\r\n")
+        except UnicodeError:
+            raise _Rejected("INVALID_REQUEST") from None
+        fields = lines[0].split(" ")
+        if len(fields) != 3 or fields[2] != "HTTP/1.1" or not re.fullmatch(r"[A-Z]+", fields[0]):
+            raise _Rejected("INVALID_REQUEST")
+        method, target, _ = fields
+        if (not target.startswith("/") or target.startswith("//") or "#" in target
+                or any(ord(value) <= 32 or ord(value) >= 127 for value in target)):
+            raise _Rejected("INVALID_REQUEST")
+        if len(target) > self._limits.target_bytes:
+            raise _Rejected("PAYLOAD_TOO_LARGE")
+        if len(lines) - 1 > self._limits.header_count:
+            raise _Rejected("HEADERS_TOO_LARGE")
+        headers: dict[str, str] = {}
+        for line in lines[1:]:
+            name, separator, value = line.partition(":")
+            if (not separator or not _HEADER_NAME.fullmatch(name)
+                    or any(ord(character) < 32 or ord(character) >= 127 for character in value)):
+                raise _Rejected("INVALID_REQUEST")
+            name = name.lower()
+            if name in headers:
+                raise _Rejected("INVALID_REQUEST")
+            headers[name] = value.strip(" ")
+        if headers.get("host") != f"{self.host}:{self.port}":
+            raise _Rejected("INVALID_REQUEST")
+        if "origin" in headers:
+            raise _Rejected("ORIGIN_FORBIDDEN")
+        if any(name in headers for name in ("transfer-encoding", "content-encoding", "expect", "upgrade", "trailer")):
+            raise _Rejected("INVALID_REQUEST")
+        # Session callbacks can hold its lock while observing runtime state.
+        # Authentication must not block the event loop behind such a callback.
+        await asyncio.to_thread(self._session.authenticate, headers.get("authorization"))
+        length = headers.get("content-length", "0")
+        if not _DECIMAL.fullmatch(length):
+            raise _Rejected("INVALID_REQUEST")
+        size = int(length)
+        if size > self._limits.body_bytes:
+            raise _Rejected("PAYLOAD_TOO_LARGE")
+        if method != "POST" and size:
+            raise _Rejected("INVALID_REQUEST")
+        if method == "POST" and headers.get("content-type", "").lower() not in (
+            "application/json", "application/json; charset=utf-8",
+        ):
+            raise _Rejected("UNSUPPORTED_MEDIA_TYPE")
+        try:
+            async with asyncio.timeout(self._limits.read_timeout):
+                body = await reader.readexactly(size)
+        except asyncio.IncompleteReadError:
+            raise _Rejected("INVALID_REQUEST") from None
+        target_parts = urlsplit(target)
+        return _Request(method, target_parts.path, target_parts.query, headers.get("authorization"), body)
+
+    def _dispatch(self, request: _Request) -> tuple[str, dict[str, Any]]:
+        self._session.authenticate(request.authorization)
+        if request.path == "/desktop/v1/readiness":
+            if request.method != "GET":
+                raise _Rejected("METHOD_NOT_ALLOWED")
+            if request.query:
+                raise _Rejected("INVALID_REQUEST")
+            return "Readiness", self._session.readiness(request.authorization)
+        if request.path == "/desktop/v1/shutdown":
+            if request.query:
+                raise _Rejected("INVALID_REQUEST")
+            if request.method == "POST":
+                return "ShutdownStatus", self._session.request_shutdown(request.authorization, request.body)
+            if request.method == "GET":
+                return "ShutdownStatus", self._session.shutdown_status(request.authorization)
+            raise _Rejected("METHOD_NOT_ALLOWED")
+        projection = _PROJECTION.fullmatch(request.path)
+        if projection is None:
+            raise _Rejected("NOT_FOUND")
+        if request.method != "GET":
+            raise _Rejected("METHOD_NOT_ALLOWED")
+        # These fields have no escaped representation; reject query aliases.
+        if "%" in request.query or "+" in request.query:
+            raise _Rejected("INVALID_REQUEST")
+        items = parse_qsl(request.query, keep_blank_values=True, strict_parsing=True, max_num_fields=3)
+        query = dict(items)
+        if len(items) != 3 or set(query) != {"sha256", "offset", "limit"}:
+            raise _Rejected("INVALID_REQUEST")
+        if not _DECIMAL.fullmatch(query["offset"]) or not _DECIMAL.fullmatch(query["limit"]):
+            raise _Rejected("INVALID_REQUEST")
+        if self._content is None:
+            raise _Rejected("SERVICE_UNAVAILABLE")
+        return "ProjectionPage", self._content.read(request.authorization, {
+            "run_id": projection[1], "artifact_id": projection[2], "sha256": query["sha256"],
+            "offset": int(query["offset"]), "limit": int(query["limit"]),
+        })
+
+    async def _serve(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        safe = False
+        try:
+            try:
+                request = await self._request(reader)
+                if _PROJECTION.fullmatch(request.path):
+                    # The artifact reader verifies a whole bounded file. Serialize
+                    # these larger reads without delaying lifecycle observations.
+                    async with self._projection_slot:
+                        if self._closing:
+                            raise _Rejected("SERVICE_UNAVAILABLE")
+                        kind, result = await asyncio.to_thread(self._dispatch, request)
+                else:
+                    if self._closing:
+                        raise _Rejected("SERVICE_UNAVAILABLE")
+                    kind, result = await asyncio.to_thread(self._dispatch, request)
+                document = desktop_to_json(kind, result)
+                status = 200
+                safe = kind == "ShutdownStatus" and result["safe_to_exit"] is True
+            except Exception as error:
+                code = self._error_code(error)
+                status = _ERRORS[code]
+                document = desktop_to_json("Error", {"protocol_version": 1, "error_code": code})
+            header = (f"HTTP/1.1 {status} {HTTPStatus(status).phrase}\r\n"
+                      "Content-Type: application/json\r\nCache-Control: no-store\r\n"
+                      "X-Content-Type-Options: nosniff\r\nConnection: close\r\n"
+                      f"Content-Length: {len(document)}\r\n\r\n").encode("ascii")
+            writer.write(header + document)
+            async with asyncio.timeout(self._limits.write_timeout):
+                await writer.drain()
+            if safe and not self._safe_notified:
+                self._safe_notified = True
+                if self._on_safe_response is not None:
+                    self._on_safe_response()
+        except (ConnectionError, OSError, TimeoutError):
+            pass
+        finally:
+            writer.close()
+            try:
+                async with asyncio.timeout(self._limits.write_timeout):
+                    await writer.wait_closed()
+            except (ConnectionError, OSError, TimeoutError):
+                pass
+
+    @staticmethod
+    def _error_code(error: Exception) -> str:
+        if isinstance(error, _Rejected):
+            return error.code
+        if isinstance(error, DesktopProtocolError):
+            return error.code if error.code in _ERRORS else "SERVICE_UNAVAILABLE"
+        if isinstance(error, TimeoutError):
+            return "REQUEST_TIMEOUT"
+        if isinstance(error, ArtifactAccessDenied):
+            return "NOT_FOUND"
+        if isinstance(error, ArtifactLimitExceeded):
+            return "PAYLOAD_TOO_LARGE"
+        if isinstance(error, ArtifactIntegrityError):
+            return "SERVICE_UNAVAILABLE"
+        if isinstance(error, (ContractError, ValueError)):
+            return "INVALID_REQUEST"
+        return "INTERNAL_ERROR"

@@ -100,3 +100,11 @@ API 12 项（实际 SQLite/ArtifactStore 内容测试，生命周期使用注入
 `0010_tool_ledger.sql` 与 `runtime/tools.py` 接入 C Registry/Executor/Windows 原生 list/read/search 及共享 ArtifactStore；调用、精确目录绑定、预留、Hook 审计、结果、观察和事件持久保存。真实双页目录游标通过。未启动调用有独立内部处置记录，不伪造适配器成功输出；unknown 保留名额，不自动重放。
 
 预留后暂停、新输入及维护允许当前操作收尾，新输入使旧观察失去采纳资格；健康、期限、等待槽和归属在采纳时重验。前置 veto 不授权，后置失败不重跑。Python 3.12/3.13 各 26 项无跳过通过；根联合工具/HITL/调度 52 项通过，strict mypy 34 文件通过。原生失败正文当前不符合成功 schema 时诚实保留 unknown；已与 C 确认下一步固定 `data/error_code` envelope，无须放宽公共 schema。生产原生目录和角色调用映射尚待装配。
+
+### 第八轮：真实桌面入口与受管退出
+
+`python -m devflow --desktop --data-dir <trusted-existing-directory>` 现取得单实例锁，初始化真实双库/ArtifactStore/Windows supervisor，reconcile 后建立已冻结私有管道及有界 HTTP 服务。仅声明 `desktop.lifecycle`、`projection.read`。已开始 Run 重启进入待核实并保留 claim、epoch、暂停；从未派发的 queued Run 可取消并原子保存正式结果、`run.finished` 和退出证据。活动执行的完整安全终结仍属 A6，未伪造停止。
+
+消费评审修复：退出 intent/stop/evidence 任一首次失败后，同一 ID 可串行重试，成功保持幂等；checkpoint 初始化前核对锁定 saver 的完整 DDL、主键、类型/default/nullability/索引，拒绝同列无主键、附加 CHECK/冲突策略/trigger 等外来结构且不修改 WAL。API 28 项、生命周期/真实入口 7 项通过；锁校验与 wheel/sdist 构建通过。C 已用锁定 hash 依赖和实际 wheel 安装目录跑通真实 CPython 固定 argv、私有 pipe EOF、ready、404、重复实例、safe 后退出和重启，未借用测试 sys.path 注入。
+
+默认桌面主进程绑定继续等待父进程崩溃监管验收。C 的实际 Node/Electron 原型证明 fd3 私有 pipe 可映射 Windows CRT/PIPE，并发现 libuv Job 可直接结束子进程；进程退出不代表持久安全终态，A/C 正核对独立 owner-watch 与下次 reconcile 的协议。

@@ -1,6 +1,7 @@
 """Validate durable events and SSE framing without implementing a stream server."""
 
 import re
+from typing import Any
 
 from .questions import validate_question
 from .validation import ContractError, validate
@@ -18,7 +19,7 @@ _TRANSITIONS = {
 }
 
 
-def validate_event(event: dict, *, version: int = 1) -> None:
+def validate_event(event: dict[str, Any], *, version: int = 1) -> None:
     validate("events.schema.json", event, version=version)
     payload = event["payload"]
     event_type = event["type"]
@@ -41,7 +42,7 @@ def validate_event(event: dict, *, version: int = 1) -> None:
             raise ContractError("Question belongs to another Run")
 
 
-def validate_sse_event(event_id: str, event_type: str, data: dict, *, version: int = 1) -> None:
+def validate_sse_event(event_id: str, event_type: str, data: dict[str, Any], *, version: int = 1) -> None:
     """Check one persistent frame; heartbeat comments must not use this envelope."""
     validate_event(data, version=version)
     if event_type != data["type"]:

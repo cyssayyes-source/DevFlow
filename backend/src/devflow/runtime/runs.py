@@ -74,7 +74,7 @@ def run_projection(row: sqlite3.Row, configuration: dict[str, Any]) -> dict[str,
         retry_of_run_id=row["retry_of_run_id"] if "retry_of_run_id" in keys else None,
     )
     for key in ("result_message_id", "pause_requested_at", "paused_at", "error_code", "error_summary", "recovery_reason"):
-        if key in keys:
+        if key in keys and row[key] is not None:
             result[key] = row[key]
     validate_run_invariants(result, version=2)
     return result

@@ -67,7 +67,7 @@ class HandshakeDecoder:
 
 
 def encode_handshake(kind: Literal["StartupRequest", "Listening"], value: Any) -> bytes:
-    payload = cast(bytes, desktop_to_json(kind, value))
+    payload = desktop_to_json(kind, value)
     if len(payload) > MAX_HANDSHAKE_BYTES:
         raise DesktopProtocolError("HANDSHAKE_TOO_LARGE")
     return len(payload).to_bytes(4, "big") + payload

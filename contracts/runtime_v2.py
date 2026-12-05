@@ -8,6 +8,7 @@ retirement, budget availability, workspace ownership or permission to execute.
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
 from .questions import validate_question_publishability
 from .validation import ContractError, validate, validate_run_invariants
@@ -22,11 +23,11 @@ def _reject(code: str) -> None:
     raise ContractError(code, code)
 
 
-def _record(value: dict, definition: str) -> None:
+def _record(value: dict[str, Any], definition: str) -> None:
     validate(SCHEMA, value, definition)
 
 
-def validate_runtime_snapshot(run: dict) -> None:
+def validate_runtime_snapshot(run: dict[str, Any]) -> None:
     _record(run, "RuntimeSnapshot")
     if run["applied_input_seq"] > run["received_input_seq"]:
         _reject("INPUT_WATERMARK_CONFLICT")
@@ -38,13 +39,13 @@ def validate_runtime_snapshot(run: dict) -> None:
         _reject("TERMINAL_WAIT_CONFLICT")
 
 
-def _nonterminal(run: dict) -> None:
+def _nonterminal(run: dict[str, Any]) -> None:
     validate_runtime_snapshot(run)
     if run["status"] in TERMINAL:
         _reject("RUN_TERMINAL")
 
 
-def _execution_ready(run: dict, *, allow_pause: bool = False) -> None:
+def _execution_ready(run: dict[str, Any], *, allow_pause: bool = False) -> None:
     _nonterminal(run)
     if run["status"] != "running" or run["cancel_requested_at"] is not None:
         _reject("RUN_NOT_READY")
@@ -54,13 +55,13 @@ def _execution_ready(run: dict, *, allow_pause: bool = False) -> None:
         _reject("INPUTS_PENDING")
 
 
-def _epoch(run: dict, value: int) -> None:
+def _epoch(run: dict[str, Any], value: int) -> None:
     validate(COMMON, value, "Version")
     if value != run["execution_epoch"]:
         _reject("EXECUTION_EPOCH_CONFLICT")
 
 
-def _no_blocking_wait(run: dict) -> None:
+def _no_blocking_wait(run: dict[str, Any]) -> None:
     if run["blocking_approval_id"] is not None or run["blocking_question_id"] is not None:
         _reject("RUN_WAIT_NOT_CONSUMED")
 
@@ -71,13 +72,13 @@ def _version(current: int, expected: int) -> None:
         _reject("VERSION_CONFLICT")
 
 
-def _checkpoint_owner(run: dict, evidence: dict) -> None:
+def _checkpoint_owner(run: dict[str, Any], evidence: dict[str, Any]) -> None:
     for field in ("run_id", "graph_thread_id", "graph_version", "state_schema_version", "execution_epoch"):
         if evidence[field] != run[field]:
             _reject("CHECKPOINT_BINDING_CONFLICT")
 
 
-def _application(application: dict) -> None:
+def _application(application: dict[str, Any]) -> None:
     _record(application, "InputApplication")
     if (
         application["from_seq"] != application["expected_applied_input_seq"] + 1
@@ -87,7 +88,7 @@ def _application(application: dict) -> None:
         _reject("INPUT_APPLICATION_CONFLICT")
 
 
-def validate_input_preparation(run: dict, application: dict, *, existing_prepared: dict | None = None) -> None:
+def validate_input_preparation(run: dict[str, Any], application: dict[str, Any], *, existing_prepared: dict[str, Any] | None = None) -> None:
     """Check the proposed batch against a complete prepared-batch lookup snapshot."""
     _nonterminal(run)
     _application(application)
@@ -114,7 +115,7 @@ def validate_input_preparation(run: dict, application: dict, *, existing_prepare
 
 
 def validate_input_confirmation(
-    run: dict, application: dict, evidence: dict, *, execution_epoch: int, expected_checkpoint_ref: str
+    run: dict[str, Any], application: dict[str, Any], evidence: dict[str, Any], *, execution_epoch: int, expected_checkpoint_ref: str
 ) -> str:
     """Return confirm/already_confirmed without modifying a snapshot or terminal Run."""
     _nonterminal(run)
@@ -146,20 +147,20 @@ def validate_input_confirmation(
     return "confirm"
 
 
-def _model_owner(run: dict, step: dict, attempt: dict) -> None:
+def _model_owner(run: dict[str, Any], step: dict[str, Any], attempt: dict[str, Any]) -> None:
     _record(step, "ModelStep")
     _record(attempt, "ModelAttempt")
     if step["run_id"] != run["run_id"] or attempt["run_id"] != run["run_id"] or attempt["model_step_id"] != step["id"]:
         _reject("MODEL_OWNERSHIP_CONFLICT")
 
 
-def _model_context(run: dict, step: dict) -> None:
+def _model_context(run: dict[str, Any], step: dict[str, Any]) -> None:
     if step["based_input_seq"] != run["applied_input_seq"] or step["context_revision"] != run["context_revision"]:
         _reject("MODEL_CONTEXT_SUPERSEDED")
 
 
 def validate_model_start(
-    run: dict, step: dict, attempt: dict, *, expected_step_version: int, previous_attempt: dict | None = None
+    run: dict[str, Any], step: dict[str, Any], attempt: dict[str, Any], *, expected_step_version: int, previous_attempt: dict[str, Any] | None = None
 ) -> None:
     """Check ownership before reserving a request; prior-attempt lookup must be complete."""
     _execution_ready(run)
@@ -189,7 +190,7 @@ def validate_model_start(
         _reject("MODEL_ATTEMPT_NOT_RETIRED")
 
 
-def validate_model_retirement(run: dict, step: dict, attempt: dict, *, expected_step_version: int) -> None:
+def validate_model_retirement(run: dict[str, Any], step: dict[str, Any], attempt: dict[str, Any], *, expected_step_version: int) -> None:
     """Validate recorded local-stop evidence before releasing current attempt ownership."""
     _nonterminal(run)
     _model_owner(run, step, attempt)
@@ -201,7 +202,7 @@ def validate_model_retirement(run: dict, step: dict, attempt: dict, *, expected_
         _reject("MODEL_ATTEMPT_NOT_RETIRED")
 
 
-def validate_model_acceptance(run: dict, step: dict, attempt: dict, *, expected_step_version: int) -> str:
+def validate_model_acceptance(run: dict[str, Any], step: dict[str, Any], attempt: dict[str, Any], *, expected_step_version: int) -> str:
     """Reject stale/partial responses; paused current requests may finish bookkeeping."""
     _execution_ready(run, allow_pause=True)
     _model_owner(run, step, attempt)
@@ -219,7 +220,7 @@ def validate_model_acceptance(run: dict, step: dict, attempt: dict, *, expected_
 
 
 def validate_question_publication(
-    run: dict, question: dict, evidence: dict, *, expected_question_version: int, server_now: datetime
+    run: dict[str, Any], question: dict[str, Any], evidence: dict[str, Any], *, expected_question_version: int, server_now: datetime
 ) -> None:
     """Use transaction-time server_now; expiry timers are not publication authority."""
     _execution_ready(run, allow_pause=True)
@@ -247,7 +248,7 @@ def validate_question_publication(
             _reject("QUESTION_EXPIRED")
 
 
-def validate_artifact_projection(raw: dict, projection: dict) -> None:
+def validate_artifact_projection(raw: dict[str, Any], projection: dict[str, Any]) -> None:
     _record(raw, "ArtifactMetadata")
     _record(projection, "ArtifactMetadata")
     if (
@@ -260,7 +261,7 @@ def validate_artifact_projection(raw: dict, projection: dict) -> None:
         _reject("ARTIFACT_PROJECTION_CONFLICT")
 
 
-def preflight_v1_run(run: dict) -> str:
+def preflight_v1_run(run: dict[str, Any]) -> str:
     """Read legacy history safely; never invent v2 epoch, provider or ownership facts."""
     validate_run_invariants(run)
     return "read_only" if run["status"] in TERMINAL else "recovery_required"

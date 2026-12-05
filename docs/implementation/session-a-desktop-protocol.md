@@ -15,6 +15,10 @@ shutdown. Shared release integration remains with A; frozen v1/v2 are unchanged.
   `encode_handshake`, and consumer reference `verify_listening`.
 - `backend/src/devflow/api/content.py`: `ProjectionContentService(authorization,
   registry, reader)` consumes existing `ArtifactRegistry` and `ProjectionReader`.
+- `backend/src/devflow/api/server.py`: `DesktopHttpServer(session, content,
+  limits=HttpLimits(), on_safe_response=...)` binds only `127.0.0.1:0`.
+- `backend/src/devflow/api/pipe.py`: `read_startup_pipe(sys.stdin.buffer)` and
+  `write_listening_pipe(sys.stdout.buffer, response)` own and close each pipe.
 
 No service has a permissive runtime or authorization default. Composition must
 inject a real internal `DesktopRuntime` and current Run access checks. Do not
@@ -26,8 +30,10 @@ Main selects the trusted installed executable and app-data directory, creates a
 fresh random `launch_id` and 32-byte random token encoded as 64 lowercase hex
 characters, and passes one `StartupRequest` through a dedicated inherited pipe.
 Do not put this token in environment variables, argv, renderer, URLs, ordinary
-logs or persisted business data. This component does not create/inherit pipes;
-C's launcher and A's bootstrap own the actual handles and launch deadline.
+logs or persisted business data. C's launcher creates the inherited stdin/stdout
+pipes; A's bootstrap gives their exclusive handles to the pipe helpers. The CLI
+convention is `python -m devflow --desktop --data-dir <trusted-app-dir>`. The real
+entrypoint and runtime assembly remain root integration work.
 
 Each direction carries exactly one frame: four-byte unsigned big-endian payload
 length followed by strict UTF-8 JSON. Payload size is 1 through 16,384 bytes.
@@ -35,6 +41,23 @@ length followed by strict UTF-8 JSON. Payload size is 1 through 16,384 bytes.
 unbounded buffering. Extra bytes, a second frame, oversized length and premature
 EOF are rejected. The caller must close/discard the pipe/decoder on timeout or
 cancellation; `finish()` rejects incomplete EOF.
+
+The real helpers require an OS pipe, switch its descriptor to nonblocking mode,
+and use an absolute monotonic deadline (10 seconds by default, at most 120).
+They retain no background read/write thread after timeout. Reading requires EOF
+after the valid frame, including when the whole frame arrived earlier. Writing
+closes the actual inherited descriptor after the response. CPython standard
+streams have `closefd=False`, so closing the buffered wrapper alone is insufficient;
+the helper explicitly closes the underlying standard descriptor too. stdout must
+carry no further output; sanitized logs belong on stderr. The HTTP listener and
+process remain alive after this EOF.
+
+The launcher must own the actual installed interpreter executable. In this host's
+Anaconda Python 3.13 virtual environment, `Scripts/python.exe` is a redirector
+that retains an extra inherited stdout handle until its child exits; it cannot
+satisfy this single-frame+EOF contract. Directly launching the trusted real
+interpreter passed on both Python 3.12 and 3.13. Do not accept a renderer-selected
+path or weaken EOF verification to accommodate a wrapper process.
 
 The backend accepts startup exactly once, after an actual loopback bind.
 `accept_startup` receives the observed literal `127.0.0.1` or `[::1]` and port,
@@ -68,6 +91,32 @@ mapping is in `x-devflow-http` in the schema. They do not alter frozen `/health`
 or any of the existing 19 routes. All require the startup bearer token and
 `Cache-Control: no-store`.
 
+Every valid protocol response is HTTP 200 with `Content-Type: application/json`
+and `Cache-Control: no-store`, including `reconciling` and `draining` observations.
+Errors use the independently validated `Error` document with exactly
+`protocol_version=1` and `error_code`. `x-devflow-http.error_statuses` owns the
+mapping: 400 malformed request, 401 authentication, 403 Origin, 404 unknown or
+inaccessible resource, 405 method, 408 read deadline, 409 shutdown state conflict,
+413 size, 415 media type, 431 headers, 500 internal failure and 503 unavailable or
+unverified storage. Errors never echo paths, request bodies, tokens or exceptions.
+
+The listener accepts one HTTP/1.1 request per connection and always closes it.
+The actual bound literal Host including port is mandatory. Origin, duplicate
+headers, Transfer-Encoding, Content-Encoding, Expect, Upgrade, obs-fold, control
+characters, absolute target URLs and fragment URLs are rejected. No CORS,
+redirects, cookies or generic proxy are provided. Limits default to 16 concurrent
+connections, 16 KiB headers, 48 headers, 2 KiB target, 16 KiB body and 10-second
+read/write phases. Excess connections close immediately without dispatch. Slow
+header/body clients receive 408 when the response can still be written. Pipelined
+bytes never become a second request or mutation. Protected route and artifact
+lookups occur only after authentication.
+
+Synchronous lifecycle/storage callbacks run outside the event loop. Large
+projection reads are serialized; this bounds full-file verification memory while
+allowing lifecycle requests to proceed. `close()` fences new connections, closes
+network waits, awaits dispatched workers, then revokes authentication. It does
+not claim those workers stopped merely because the caller disconnected.
+
 `GET /desktop/v1/readiness` delegates to `DesktopSession.readiness`. Listening
 alone never returns ready. A trusted runtime observation must confirm held data
 lease, initialized business/checkpoint storage, initialized process supervision,
@@ -97,6 +146,13 @@ The current `DesktopRuntime` is an injected interface. A2/A6 must supply real
 startup/drain evidence and the server must remain alive until main receives the
 safe response; socket shutdown and process exit are still bootstrap work.
 
+`on_safe_response` is an internal synchronous notification invoked only after
+`StreamWriter.drain()` succeeds for the complete safe response. It should set the
+bootstrap owner's exit event; it must not synchronously run another event loop
+or call `close()` from the handler. This proves a transport flush, not that main
+has acted on the response. Main continues verifying the body and retaining its
+owned process handle as described above.
+
 ## Projection Content
 
 `GET /desktop/v1/runs/{run_id}/projections/{artifact_id}` uses query fields
@@ -121,8 +177,9 @@ object on each read; this is explicit bounded I/O, not streaming large raw logs.
 The service also returns total code points, original size/hash and projection
 rule version. The caller receives neither raw source ID nor filesystem paths.
 
-HTTP error translation and complete OpenAPI route wiring are still A server
-integration work; this handoff establishes the strict bodies and route mapping.
+The four desktop-v1 method/path entries have real HTTP handlers. The existing
+19 business routes, actual CLI assembly, startup reconcile and runtime shutdown
+remain separate A integration work; unsupported routes return 404.
 
 ## Verification
 
@@ -134,11 +191,15 @@ Commands from repository root:
 .venv/Scripts/python.exe -m mypy --follow-imports=silent backend/src/devflow/api/desktop.py backend/src/devflow/api/content.py
 ```
 
-12 API component cases and 4 independent contract cases pass. Content cases use
+28 API cases and 6 independent contract cases pass on Python 3.12. Content cases use
 actual SQLite registrations and LocalArtifactStore files, including Unicode
 pagination, revoked access, raw/cross-Run/uncommitted rejection, hash tampering,
 size bounds and malformed UTF-8. Lifecycle tests use a deliberately injected test
 coordinator and verify byte framing, signed startup binding, replay rejection,
 authentication/revocation, stale health revision, version mismatch and paused
-wait shutdown. They do not substitute for real Electron, process tree, graph
-writer or server lifecycle integration.
+wait shutdown. Real socket tests also cover HTTP parsing/authentication/limits,
+shutdown flush notification, worker drain and registered projection reads. A real
+owned Python child verifies stdin frame+EOF, signed stdout frame+EOF and continued
+process life; the full output pipe case verifies bounded write failure. These do
+not substitute for real Electron, process tree, graph writer or complete bootstrap
+lifecycle integration.

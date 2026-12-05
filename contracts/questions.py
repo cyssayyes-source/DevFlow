@@ -3,6 +3,7 @@
 import json
 import math
 from datetime import datetime, timezone
+from typing import Any
 
 from jsonschema import Draft202012Validator, SchemaError
 
@@ -17,7 +18,7 @@ def _json_size(value: object) -> int:
     return len(json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8"))
 
 
-def validate_response_schema(response_schema: dict) -> None:
+def validate_response_schema(response_schema: dict[str, Any]) -> None:
     """Accept only the bounded, non-recursive question schema dialect."""
     validate("question.schema.json", response_schema, "ResponseSchema")
     try:
@@ -35,13 +36,13 @@ def validate_response_schema(response_schema: dict) -> None:
             raise ContractError("Question field exceeds available choices")
 
 
-def validate_question(question: dict) -> None:
+def validate_question(question: dict[str, Any]) -> None:
     """Validate stored shape without applying new-publication admission rules."""
     validate("question.schema.json", question, "QuestionRequest")
     validate_response_schema(question["response_schema"])
 
 
-def _answer_witness(field: dict) -> object:
+def _answer_witness(field: dict[str, Any]) -> object:
     kind = field["type"]
     if kind == "string":
         if "enum" in field:
@@ -63,7 +64,7 @@ def _answer_witness(field: dict) -> object:
     return min(candidates, key=_json_size)
 
 
-def validate_question_publishability(question: dict) -> None:
+def validate_question_publishability(question: dict[str, Any]) -> None:
     """Require a legal bounded answer before creating or publishing a new wait.
 
     Text and choices use their shortest encoding; numeric witnesses are
@@ -86,7 +87,7 @@ def validate_question_publishability(question: dict) -> None:
         raise ContractError("Question answer exceeds publication budget", "QUESTION_ANSWER_TOO_LARGE")
 
 
-def validate_answer(question: dict, command: dict, run_status: str, *, now: datetime | None = None) -> None:
+def validate_answer(question: dict[str, Any], command: dict[str, Any], run_status: str, *, now: datetime | None = None) -> None:
     """Check a snapshot; the backend must repeat these checks inside its write transaction."""
     validate_question(question)
     validate("question.schema.json", command, "AnswerCommand")
