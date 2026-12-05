@@ -2,12 +2,12 @@
 
 Updated: 2026-12-06 (Asia/Shanghai).
 
-Latest verified round: 30, ordinary Run controls and guidance component. Build,
-54 focused tests and real Edge checks pass; see desktop/docs/session-c-run-actions.md.
-The model retains original unknown commands and drafts across remounts, waits for
-fresh receipt revisions and preserves cancellation during stale/blocked snapshots.
-It is not mounted against local Workbench identities. Actual run.control remains
-unpublished/unbound. Continue recovery adjudication and the remaining C scope;
+Latest verified round: 31, recovery assessment/termination-intent component.
+Build, 79 focused tests and real Edge checks pass; see
+desktop/docs/session-c-run-recovery.md. Recovery actions share original unknown
+key/body retention; source-bound call selections require reselection after a new
+revision. Manual evidence IDs and human judgments are not machine verification.
+Actual run.control remains unpublished/unbound. Continue remaining C scope and
 keep prior package/runtime evidence distinct from consumer-only work.
 
 Current C chat: `01a246c6-161b-75d0-95b2-9d6607bfff4e`.
@@ -192,3 +192,11 @@ discovery/creation/control when A advertises those actual capabilities.
 - Round 30 adds the ordinary controls/guidance component with 54 passing focused
   tests and real Edge fixture checks. resolve_call/finish_failed remain to be
   implemented; production run.control and public Run creation stay gated.
+- Round 30 committed as `dc61d37`.
+- Round 31 now implements resolve_call/finish_failed with shared uncertain
+  recovery request retention, exact call revision binding and bounded references.
+  Build, 79 focused tests and actual Edge checks pass. A confirmed there is no
+  published evidence discovery, detailed Diff/validation-body binding or A7
+  upgrade entry yet; server-side evidence validation remains A's responsibility.
+  Production run.control and creation remain closed. No server/test child remains
+  running; prior packages/runtime were not rebuilt.

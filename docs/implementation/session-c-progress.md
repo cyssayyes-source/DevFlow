@@ -532,3 +532,20 @@ See desktop/docs/session-c-run-actions.md. No production run.control binding or
 local-to-server Run substitution is added. Recovery adjudication, product
 discovery/creation, detailed Diff, active shutdown and installer/upgrade remain
 open. Round 29's foreground-process type fix was committed as b30c4e0.
+
+## Round 31: recovery assessment and termination intent
+
+RunRecoveryPanel now supports frozen resolve_call and finish_failed requests.
+Recheck/assessment/termination share one retained recovery entry, preventing
+replacement of an uncertain request. Started/unknown calls can be selected from
+the original snapshot or later bound tools pages; revision changes require
+explicit reselection. Human judgments and manual evidence IDs never become
+machine verification or local status transitions.
+
+Build, 79 focused tests and real Edge checks pass without skips. Inspected
+desktop/mobile/dark screenshots have no overflow. See
+desktop/docs/session-c-run-recovery.md for bounds, parity and exact verification.
+A confirmed no public evidence discovery, detailed Diff/body or upgrade endpoint
+exists yet. Production run.control remains unpublished/unbound, and actual
+server evidence disposition/active shutdown remains an integration gate.
+Round 30 was committed as dc61d37.

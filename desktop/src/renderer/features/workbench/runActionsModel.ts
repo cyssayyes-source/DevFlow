@@ -1,5 +1,7 @@
 import type { GuidanceBody, PauseBody, RecoveryBody, RunCommand, RunCommandResult, RunControlBridge, VersionBody } from '../../../shared/runControl.js';
 import type { RunStoreState } from '../../../shared/runProjection.js';
+import type { ToolSummaryView } from '../../../shared/runProjection.js';
+import type { RunPage } from '../../../shared/runPages.js';
 
 export type RunAction = 'pause' | 'continue' | 'cancel' | 'retry' | 'recheck' | 'guidance';
 type Bridge = Pick<RunControlBridge, 'pauseRun' | 'continueRun' | 'cancelRun' | 'retryRun' | 'recoverRun' | 'submitGuidance'>;
@@ -7,9 +9,18 @@ type Attempt = { readonly operation: 'pauseRun' | 'continueRun'; readonly reques
   | { readonly operation: 'cancelRun' | 'retryRun'; readonly request: RunCommand<VersionBody> }
   | { readonly operation: 'recoverRun'; readonly request: RunCommand<RecoveryBody> }
   | { readonly operation: 'submitGuidance'; readonly request: RunCommand<GuidanceBody> };
+export type RecoveryJudgment = Extract<RecoveryBody, { action: 'resolve_call' }>['judgment'];
+export interface RecoveryDraft {
+  readonly action: 'resolve_call' | 'finish_failed';
+  readonly judgment: RecoveryJudgment | '';
+  readonly evidenceRefs: readonly string[];
+  readonly explanation: string;
+  readonly selected?: { readonly runId: string; readonly version: number; readonly sequence: number; readonly call: ToolSummaryView };
+}
+const emptyRecovery: RecoveryDraft = Object.freeze({ action: 'resolve_call', judgment: '', evidenceRefs: Object.freeze(['']), explanation: '' });
 interface Entry {
   readonly runId: string; readonly action: RunAction;
-  draft: string; sending: boolean; error: string | null; attempt?: Attempt; result?: RunCommandResult;
+  draft: string; recovery?: RecoveryDraft; sending: boolean; error: string | null; attempt?: Attempt; result?: RunCommandResult;
 }
 const terminal = new Set(['succeeded', 'failed', 'cancelled']);
 const accepting = new Set(['queued', 'running', 'waiting_input', 'waiting_approval', 'recovering', 'recovery_required']);
@@ -60,6 +71,57 @@ export class RunActionsModel {
     if (text.length > 32_768) { entry.error = 'GUIDANCE_TOO_LARGE'; this.changed(); return; }
     entry.draft = text; entry.error = null; this.changed();
   }
+  recoveryDraft(runId: string): RecoveryDraft { return this.#entries.get(key(runId, 'recheck'))?.recovery ?? emptyRecovery; }
+  editRecovery(runId: string, patch: Partial<Pick<RecoveryDraft, 'action' | 'judgment' | 'evidenceRefs' | 'explanation'>>): void {
+    const entry = this.entry(runId, 'recheck');
+    if (!entry || entry.sending || ['unknown', 'accepted'].includes(entry.result?.outcome ?? '')) return;
+    if ((patch.explanation?.length ?? 0) > 32_768 || (patch.evidenceRefs?.length ?? 0) > 32
+      || patch.evidenceRefs?.some((reference) => reference.length > 128)) {
+      entry.error = 'RECOVERY_TOO_LARGE'; this.changed(); return;
+    }
+    entry.recovery = Object.freeze({ ...(entry.recovery ?? emptyRecovery), ...patch,
+      ...(patch.evidenceRefs ? { evidenceRefs: Object.freeze([...patch.evidenceRefs]) } : {}) });
+    entry.error = null; this.changed();
+  }
+  selectRecoveryCall(state: RunStoreState, callId: string, page?: RunPage): void {
+    const run = state.snapshot?.run;
+    if (!run || runActionBlock(state, 'recheck', true)) return;
+    const entry = this.entry(run.id, 'recheck');
+    if (!entry || entry.sending || ['unknown', 'accepted'].includes(entry.result?.outcome ?? '')) return;
+    if (page && (page.collection !== 'tools' || page.runId !== run.id || page.version !== run.version || page.sequence !== run.last_event_seq)) return;
+    const calls = page?.collection === 'tools' ? page.items : state.snapshot!.tools;
+    const call = calls.find((value) => value.call_id === callId && ['started', 'unknown'].includes(value.status));
+    entry.recovery = Object.freeze({ ...(entry.recovery ?? emptyRecovery), selected: call ? Object.freeze({
+      runId: run.id, version: run.version, sequence: run.last_event_seq, call: Object.freeze(structuredClone(call)) }) : undefined });
+    entry.error = call ? null : 'RECOVERY_CALL_REQUIRED'; this.changed();
+  }
+  async submitRecovery(state: RunStoreState | null, available: boolean): Promise<void> {
+    const run = state?.snapshot?.run;
+    if (!run) return;
+    const entry = this.entry(run.id, 'recheck');
+    if (!entry || entry.sending || ['unknown', 'accepted'].includes(entry.result?.outcome ?? '')) return;
+    const block = runActionBlock(state, 'recheck', available);
+    if (block) { entry.result = { outcome: 'not_sent', code: block }; this.changed(); return; }
+    const draft = entry.recovery ?? emptyRecovery;
+    let body: RecoveryBody;
+    let error: string | null = null;
+    if (!draft.explanation.trim()) error = 'RECOVERY_EXPLANATION_REQUIRED';
+    else if ([...draft.explanation].length > 16_384) error = 'RECOVERY_TOO_LARGE';
+    if (draft.action === 'resolve_call') {
+      const selected = draft.selected;
+      if (!selected) error ??= 'RECOVERY_CALL_REQUIRED';
+      else if (selected.runId !== run.id || selected.version !== run.version || selected.sequence !== run.last_event_seq) error ??= 'RECOVERY_CALL_CHANGED';
+      if (!['not_started', 'completed', 'stopped', 'unknown'].includes(draft.judgment)) error ??= 'RECOVERY_JUDGMENT_REQUIRED';
+      if (!draft.evidenceRefs.length || draft.evidenceRefs.length > 32 || new Set(draft.evidenceRefs).size !== draft.evidenceRefs.length
+        || draft.evidenceRefs.some((reference) => !/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(reference))) error ??= 'RECOVERY_EVIDENCE_INVALID';
+      body = { action: 'resolve_call', expected_run_version: run.version, call_id: selected?.call.call_id ?? '',
+        judgment: draft.judgment as RecoveryJudgment, evidence_refs: [...draft.evidenceRefs], explanation: draft.explanation };
+    } else body = { action: 'finish_failed', expected_run_version: run.version, explanation: draft.explanation };
+    if (new TextEncoder().encode(JSON.stringify(body)).length > 65_536) error ??= 'RECOVERY_TOO_LARGE';
+    if (error) { entry.error = error; this.changed(); return; }
+    this.retainAttempt(entry, { operation: 'recoverRun', request: { runId: run.id, idempotencyKey: this.#newKey(), body } });
+    await this.dispatch(entry);
+  }
   reconcile(state: RunStoreState | null): void {
     const run = state?.snapshot?.run;
     if (!run || state.stale || run.id !== state.selection.runId) return;
@@ -96,7 +158,7 @@ export class RunActionsModel {
     else if (action === 'recheck') entry.attempt = { operation: 'recoverRun', request: { ...common,
       body: { action: 'recheck', expected_run_version: run.version } } };
     else entry.attempt = { operation: 'submitGuidance', request: { ...common, body: { kind: 'guidance', text: entry.draft } } };
-    Object.freeze(entry.attempt.request.body); Object.freeze(entry.attempt.request); Object.freeze(entry.attempt);
+    this.retainAttempt(entry, entry.attempt);
     await this.dispatch(entry);
   }
   async retryUnknown(state: RunStoreState | null, action: RunAction, available: boolean): Promise<void> {
@@ -111,6 +173,11 @@ export class RunActionsModel {
       this.#entries.set(id, { runId, action, draft: '', sending: false, error: null });
     }
     return this.#entries.get(id);
+  }
+  private retainAttempt(entry: Entry, attempt: Attempt): void {
+    if ('evidence_refs' in attempt.request.body) Object.freeze(attempt.request.body.evidence_refs);
+    Object.freeze(attempt.request.body); Object.freeze(attempt.request); Object.freeze(attempt);
+    entry.attempt = attempt;
   }
   private async dispatch(entry: Entry): Promise<void> {
     const attempt = entry.attempt!;
