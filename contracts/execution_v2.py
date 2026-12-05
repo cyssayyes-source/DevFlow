@@ -9,7 +9,7 @@ import hashlib
 import json
 from pathlib import PurePosixPath, PureWindowsPath
 import re
-from typing import Any
+from typing import Any, cast
 
 from .validation import ContractError, loads, validate
 
@@ -136,14 +136,14 @@ def execution_to_wire(kind: str, fact: Any) -> dict[str, Any]:
         raise ContractError("Unknown execution fact", "UNKNOWN_EXECUTION_FACT")
     value = _to_wire(fact)
     validate_execution_fact(kind, value)
-    return value
+    return cast(dict[str, Any], value)
 
 
 def execution_from_wire(kind: str, value: Any) -> dict[str, Any]:
     if kind not in _FACTS:
         raise ContractError("Unknown execution fact", "UNKNOWN_EXECUTION_FACT")
     validate_execution_fact(kind, value)
-    return _from_wire(value)
+    return cast(dict[str, Any], _from_wire(value))
 
 
 def execution_to_json(kind: str, fact: Any) -> bytes:
