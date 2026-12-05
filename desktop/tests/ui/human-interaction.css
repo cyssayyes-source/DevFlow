@@ -1,0 +1,8 @@
+html, body, #root { height: auto; min-height: 100vh; overflow: auto; }
+body { margin: 0; background: var(--surface); color: var(--text); }
+.hitl-preview { box-sizing: border-box; max-width: 800px; margin: 0 auto; padding: 24px; }
+.hitl-preview-brand { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 20px; }
+.hitl-preview-brand img { width: 26px; height: 26px; }
+:root[data-theme='dark'] .hitl-preview-brand img { filter: invert(.85) hue-rotate(180deg); }
+.hitl-preview-brand h1 { font-size: 20px; margin: 0; letter-spacing: 0; }
+.hitl-preview-brand span { color: var(--muted); font-size: 12px; margin-left: auto; }

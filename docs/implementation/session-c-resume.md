@@ -26,6 +26,9 @@ round, and direct coordination with A/B. Preserve A/B changes in shared main.
 - `2efa70e`: eight concrete control IPC methods and actual Electron checks.
 - `cceb2ce`: owned backend launcher and bounded response drain after root exit.
 - `eba3649`: actual wheel/CLI consumer test.
+- `bc89ac2`: fixed runtime staging, managed shutdown retry and owner-pipe evidence.
+- Round 18: question/approval components, bounded draft/unknown request retention,
+  70 focused tests and real Edge desktop/mobile/dark checks (see progress document).
 
 ## Committed component boundaries
 
@@ -54,8 +57,8 @@ candidate. A real lifecycle CLI is committed in 1916add and A3a in 75fd886.
   owns shared catalog/manifest/freeze and backend dependency/package data.
   A committed unidiff 0.7.5 and domain schema package data in a6f5911.
 - A supplied desktop-v1 K7 authentication/ready/shutdown and K6 projection
-  contracts. HTTP error mapping and exact-integer rules are now final candidates.
-  Real CLI/bootstrap is still being implemented; listening is not ready.
+  contracts, now frozen and consumed against its real lifecycle CLI. Listening
+  alone remains insufficient for readiness. Separate owner-watch v2 is in testing.
 - B `01a246be-1e17-7151-b1ce-c5dae5a53c88` has real graph/provider components;
   frozen v2 Provider still uses six tools. Generic ToolRef exposure must not be
   silently inserted into frozen v2 model requests.
@@ -99,3 +102,13 @@ advertises only desktop.lifecycle/projection.read, no Run control or observation
 C6 packaging and C7 joint gates remain open; C8/C9 retain their dependencies.
 No current test establishes full product readiness or integrated safe exit.
 Preserve the entire original goal and commit each verified C-only round.
+
+C5 question/approval components are now tested against actual contract fixtures.
+HumanInteractionModel must be owned outside panel mounts; it retains drafts and
+original uncertain commands, and only releases accepted entries after fresh facts
+change. RunSnapshotView now types question/approval and pause fields. Reference
+approval content is deliberately gated pending authenticated content IPC. The
+preview harness is tests/ui/human-interaction.html, served by
+node tests/human-interaction.browser.mjs --serve. Product Workbench is not wired
+to simulated Run data. A's query/SSE adapter and desktop-v2 are in active testing;
+await its actual handoff and capability publication before production binding.

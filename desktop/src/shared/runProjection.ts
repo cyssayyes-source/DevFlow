@@ -1,3 +1,5 @@
+import type { ApprovalView, QuestionView } from './humanInteraction.js';
+
 // Read projections of validated wire DTOs; unlisted fields are retained without widening IPC.
 export interface RunSnapshotView {
   readonly [key: string]: unknown;
@@ -9,7 +11,13 @@ export interface RunSnapshotView {
     readonly version: number;
     readonly last_event_seq: number;
     readonly status: string;
+    readonly pause_status: 'active' | 'requested' | 'paused';
+    readonly pause_generation: number;
+    readonly blocking_question_id: string | null;
+    readonly blocking_approval_id: string | null;
   };
+  readonly question: QuestionView | null;
+  readonly approval: ApprovalView | null;
   readonly messages: {
     readonly [key: string]: unknown;
     readonly items: readonly MessageView[];

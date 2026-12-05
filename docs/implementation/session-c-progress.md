@@ -315,3 +315,24 @@ so C/A agreed to add an independent verified owner pipe in desktop-v2. A owns th
 new schema/CLI/EOF stop path; C will consume it before enabling default main launch.
 Frozen v1 remains unchanged. See desktop/docs/session-c-install-layout.md and
 desktop/docs/session-c-owner-watch.md for exact builds and remaining gates.
+
+## Round 18: typed question and approval UI
+
+C5 now has a bounded workspace-owned draft/request model and React question and
+approval views consuming frozen v2/question-v1 facts. Required values are never
+defaulted; all supported field types and the UTF-8 answer bound are checked.
+Questions, explicit skip and approval bind their original identity/revision/version.
+Unknown outcomes preserve the exact key/body through explicit retry and panel
+remount; new interaction versions do not retarget old requests. Accepted receipts
+do not mutate Run facts or continue a paused task. Recovery/stale/unavailable
+states block new submissions, and reference-mode arguments cannot be approved
+before complete verified content is available.
+
+The desktop build and 70 focused codec/model/IPC tests pass. Actual Edge validates
+the complete form flow and approval gates, escaped values, English/Chinese,
+desktop/mobile and dark theme; screenshots were inspected. The first browser
+attempt lacked bundled Chromium, so the installed Edge channel was used. A
+concurrent type-only contracts/api.py change was reviewed and its generated
+fingerprint updated; Python/TypeScript parity remains passing. Main's production
+Run binding, authenticated approval content and real HITL workflow remain open.
+See desktop/docs/session-c-human-interaction.md.
