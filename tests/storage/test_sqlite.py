@@ -8,6 +8,7 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from pathlib import Path
+from unittest.mock import patch
 
 from devflow.infrastructure.sqlite import SqliteDatabase, request_digest
 from devflow.runtime.ports.storage import IdempotencyConflict, MigrationError, StorageError
@@ -84,6 +85,50 @@ class SqliteTests(unittest.TestCase):
             with self.assertRaises(StorageError):
                 tx.commit()
         self.assertEqual(self.count("runs"), 0)
+
+    def test_fetch_errors_cannot_be_caught_and_committed(self):
+        readers = {
+            "fetchone": lambda cursor: cursor.fetchone(),
+            "fetchmany": lambda cursor: cursor.fetchmany(2),
+            "fetchall": lambda cursor: cursor.fetchall(),
+            "next": lambda cursor: next(cursor),
+            "iteration": lambda cursor: list(cursor),
+        }
+        for name, read in readers.items():
+            with self.subTest(reader=name):
+                with self.db.transaction() as tx:
+                    self.insert_run(tx)
+                    self.append(tx, 1)
+                    tx.store_receipt("create", "key", {}, 201, {"run_id": "run_one"}, NOW)
+                    cursor = tx.execute(
+                        "SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT abs(-9223372036854775808)"
+                    )
+                    self.assertEqual(cursor.fetchone()[0], 1)
+                    with self.assertRaisesRegex(sqlite3.OperationalError, "integer overflow"):
+                        read(cursor)
+                    with self.assertRaises(StorageError):
+                        tx.execute("SELECT 1")
+                    with self.assertRaises(StorageError):
+                        tx.commit()
+                for table in ("runs", "run_events", "command_receipts"):
+                    self.assertEqual(self.count(table), 0)
+
+    def test_successful_fetches_and_iteration_exhaustion_allow_commit(self):
+        with self.db.transaction() as tx:
+            self.insert_run(tx)
+            cursor = tx.execute("SELECT 1 AS value UNION ALL SELECT 2 UNION ALL SELECT 3")
+            self.assertEqual(cursor.description[0][0], "value")
+            self.assertEqual(cursor.fetchone()["value"], 1)
+            cursor.arraysize = 2
+            self.assertEqual([row["value"] for row in cursor.fetchmany()], [2, 3])
+            self.assertIsNone(cursor.fetchone())
+            self.assertEqual(cursor.fetchall(), [])
+            self.assertEqual(list(cursor), [])
+            with self.assertRaises(StopIteration):
+                next(cursor)
+            self.assertEqual([row[0] for row in tx.execute("SELECT 4 UNION ALL SELECT 5")], [4, 5])
+            tx.commit()
+        self.assertEqual(self.count("runs"), 1)
 
     def test_composite_ownership_unique_identity_and_terminal_irreversibility(self):
         with self.assertRaises(sqlite3.IntegrityError):
@@ -256,22 +301,75 @@ class SqliteTests(unittest.TestCase):
             self.assertEqual(connection.execute("SELECT count(*) FROM schema_migrations").fetchone()[0], 1)
         self.assertEqual(self.db.initialize(), 1)
 
+    def test_compatible_delete_mode_database_can_migrate(self):
+        migration_dir = Path(self.directory.name) / "migrations"
+        shutil.copytree(MIGRATIONS, migration_dir)
+        (migration_dir / "0002_upgrade.sql").write_text(
+            "CREATE TABLE upgraded (id INTEGER); INSERT INTO upgraded VALUES (42);", encoding="utf-8"
+        )
+        with closing(sqlite3.connect(self.path, isolation_level=None)) as connection:
+            self.assertEqual(connection.execute("PRAGMA journal_mode=DELETE").fetchone()[0], "delete")
+        database = SqliteDatabase(self.path, migrations_dir=migration_dir)
+        self.assertEqual(database.initialize(), 2)
+        self.assertEqual(database.initialize(), 2)
+        with database.snapshot() as connection:
+            self.assertEqual(connection.execute("PRAGMA journal_mode").fetchone()[0], "wal")
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 2)
+            self.assertEqual(connection.execute("SELECT count(*) FROM schema_migrations").fetchone()[0], 2)
+            self.assertEqual(connection.execute("SELECT id FROM upgraded").fetchone()[0], 42)
+
+    def test_migration_rechecks_history_after_acquiring_write_transaction(self):
+        migration_dir = Path(self.directory.name) / "migrations"
+        shutil.copytree(MIGRATIONS, migration_dir)
+        (migration_dir / "0002_upgrade.sql").write_text(
+            "CREATE TABLE must_not_run (id INTEGER);", encoding="utf-8"
+        )
+        database = SqliteDatabase(self.path, migrations_dir=migration_dir)
+
+        class ConcurrentChangeConnection(sqlite3.Connection):
+            def execute(self, sql, parameters=()):
+                if sql == "BEGIN IMMEDIATE":
+                    with closing(sqlite3.connect(database.path, isolation_level=None)) as other:
+                        other.execute("UPDATE schema_migrations SET checksum='changed'")
+                return super().execute(sql, parameters)
+
+        with closing(sqlite3.connect(self.path, isolation_level=None, factory=ConcurrentChangeConnection)) as connection:
+            with patch.object(database, "_connect", return_value=connection):
+                with self.assertRaisesRegex(MigrationError, "checksum"):
+                    database.initialize()
+        with self.db.snapshot() as connection:
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 1)
+            self.assertEqual(connection.execute("SELECT checksum FROM schema_migrations").fetchone()[0], "changed")
+            self.assertIsNone(connection.execute("SELECT name FROM sqlite_master WHERE name='must_not_run'").fetchone())
+
     def test_rejects_checksum_changes_future_schema_and_foreign_database(self):
+        with closing(sqlite3.connect(self.path, isolation_level=None)) as connection:
+            self.assertEqual(connection.execute("PRAGMA journal_mode=DELETE").fetchone()[0], "delete")
         migration_dir = Path(self.directory.name) / "migrations"
         shutil.copytree(MIGRATIONS, migration_dir)
         migration = migration_dir / "0001_a0_business.sql"
         migration.write_bytes(migration.read_bytes() + b"\n-- modified\n")
-        with self.assertRaises(MigrationError):
-            SqliteDatabase(self.path, migrations_dir=migration_dir).initialize()
+        self.assert_initialization_rejected_without_changes(
+            SqliteDatabase(self.path, migrations_dir=migration_dir)
+        )
         with closing(sqlite3.connect(self.path, isolation_level=None)) as connection:
             connection.execute("PRAGMA user_version=2")
-        with self.assertRaises(MigrationError):
-            self.db.initialize()
+        self.assert_initialization_rejected_without_changes(self.db)
         foreign = Path(self.directory.name) / "foreign.sqlite3"
         with closing(sqlite3.connect(foreign, isolation_level=None)) as connection:
             connection.execute("CREATE TABLE other (id INTEGER)")
+            connection.execute("INSERT INTO other VALUES (42)")
+        self.assert_initialization_rejected_without_changes(SqliteDatabase(foreign))
+
+    def assert_initialization_rejected_without_changes(self, database):
+        before = database.path.read_bytes()
         with self.assertRaises(MigrationError):
-            SqliteDatabase(foreign).initialize()
+            database.initialize()
+        self.assertEqual(database.path.read_bytes(), before)
+        with closing(sqlite3.connect(database.path)) as connection:
+            self.assertEqual(connection.execute("PRAGMA journal_mode").fetchone()[0], "delete")
+        for suffix in ("-wal", "-shm", "-journal"):
+            self.assertFalse(Path(str(database.path) + suffix).exists())
 
     def test_request_digest_uses_canonical_json_and_rejects_nonfinite(self):
         self.assertEqual(request_digest({"a": 1, "b": [2, 3]}), request_digest({"b": [2, 3], "a": 1}))

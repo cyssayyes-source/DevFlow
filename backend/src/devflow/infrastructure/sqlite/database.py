@@ -49,6 +49,24 @@ def _migration_authorizer(action: int, arg1: str | None, arg2: str | None,
     return sqlite3.SQLITE_OK
 
 
+def _validate_migration_history(
+    connection: sqlite3.Connection, migrations: Sequence[tuple[int, str, str, str]],
+) -> int:
+    tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    version: int = connection.execute("PRAGMA user_version").fetchone()[0]
+    if "schema_migrations" not in tables:
+        if tables or version:
+            raise MigrationError("Refusing an unversioned or foreign database")
+        return 0
+    applied = list(connection.execute("SELECT version, name, checksum FROM schema_migrations ORDER BY version"))
+    if version != len(applied) or version > len(migrations):
+        raise MigrationError("Database version is inconsistent or newer than this application")
+    for row, expected in zip(applied, migrations):
+        if tuple(row) != expected[:3]:
+            raise MigrationError("Migration history or checksum does not match")
+    return version
+
+
 class SqliteDatabase:
     def __init__(
         self, path: Path, *, migrations_dir: Path | None = None,
@@ -87,23 +105,18 @@ class SqliteDatabase:
             raise MigrationError("Migrations must be nonempty, unique and contiguous from version 1")
         connection = self._connect()
         try:
+            # WAL changes persist outside transactions, so reject incompatible files first.
+            connection.execute("BEGIN")
+            _validate_migration_history(connection, migrations)
+            connection.rollback()
             mode = connection.execute("PRAGMA journal_mode = WAL").fetchone()[0]
             if mode != "wal":
                 raise StorageError("Business database requires WAL mode")
             connection.execute("BEGIN IMMEDIATE")
-            tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-            version = connection.execute("PRAGMA user_version").fetchone()[0]
-            if "schema_migrations" not in tables and (tables or version):
-                raise MigrationError("Refusing an unversioned or foreign database")
+            version = _validate_migration_history(connection, migrations)
             connection.execute("""CREATE TABLE IF NOT EXISTS schema_migrations (
                 version INTEGER PRIMARY KEY, name TEXT NOT NULL, checksum TEXT NOT NULL
             ) STRICT""")
-            applied = list(connection.execute("SELECT version, name, checksum FROM schema_migrations ORDER BY version"))
-            if version != len(applied) or version > len(migrations):
-                raise MigrationError("Database version is inconsistent or newer than this application")
-            for row, expected in zip(applied, migrations):
-                if tuple(row) != expected[:3]:
-                    raise MigrationError("Migration history or checksum does not match")
             for number, name, checksum, script in migrations[version:]:
                 connection.set_authorizer(_migration_authorizer)
                 try:
@@ -139,6 +152,37 @@ class SqliteDatabase:
             connection.close()
 
 
+class _UnitOfWorkCursor(sqlite3.Cursor):
+    """Keep lazy SQLite stepping failures inside the owning transaction's guard."""
+
+    def __init__(self, connection: sqlite3.Connection, unit_of_work: "SqliteUnitOfWork") -> None:
+        super().__init__(connection)
+        self._unit_of_work = unit_of_work
+
+    def fetchone(self) -> Any:
+        with self._unit_of_work._operation():
+            return super().fetchone()
+
+    def fetchmany(self, size: int | None = None) -> list[Any]:
+        with self._unit_of_work._operation():
+            if size is None:
+                return super().fetchmany()
+            return super().fetchmany(size)
+
+    def fetchall(self) -> list[Any]:
+        with self._unit_of_work._operation():
+            return super().fetchall()
+
+    def __next__(self) -> Any:
+        with self._unit_of_work._operation():
+            try:
+                return super().__next__()
+            except StopIteration:
+                pass
+        # Normal iterator exhaustion must not mark a successful transaction failed.
+        raise StopIteration
+
+
 class SqliteUnitOfWork:
     """A connection belongs to one synchronous use case; no external await inside."""
 
@@ -167,10 +211,16 @@ class SqliteUnitOfWork:
 
     def execute(self, sql: str, parameters: Sequence[Any] = ()) -> sqlite3.Cursor:
         """Internal repository access, never exposed to graphs or clients."""
+        with self._operation():
+            cursor = self._connection.cursor(factory=lambda connection: _UnitOfWorkCursor(connection, self))
+            return cursor.execute(sql, parameters)
+
+    @contextmanager
+    def _operation(self) -> Iterator[None]:
         if not self._active or self._failed:
             raise StorageError("Unit of work is not writable")
         try:
-            return self._connection.execute(sql, parameters)
+            yield
         except BaseException:
             self._failed = True
             raise
