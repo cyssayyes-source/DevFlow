@@ -940,3 +940,30 @@ The response fixture now parses the actual Provider outcome/content wrapper.
 Dependencies and usage are recorded in session-b-runtime-probe.md. This round
 does not include a live request, public execution, machine passed status or G3
 acceptance. OpenAI live remains deferred; B6/B7 retain their original gates.
+
+## Round 32: Explicit Citation Scope After Live Refusal
+
+The first isolated runtime live task made three DeepSeek-flash requests and one
+successful adopted Windows read. The post-read actor returned a schema-valid
+step_candidate citing a tool-history artifact outside the verified evidence list.
+RoleOutput correctly refused that citation. All three attempts completed and
+retired locally; the recovering Run retains its claim, and graph/model/tool drains
+succeeded. Native usage was 8,391 input + 287 output = 8,678 tokens, including
+1,536 cached input tokens. Cost is unknown; this is a failed task, not G3 success.
+The immutable databases/artifacts/report remain at the location recorded in
+session-b-runtime-probe.md.
+
+Trusted role instructions now use version devflow.role-instructions.v2 and
+explicitly permit only evidence_id values from the verified agent-state evidence
+array in evidence_ids. Empty verified evidence requires an empty citation array;
+tool-history/data/call references do not independently authorize citations. Parser,
+known-evidence checks and source authority are unchanged. Existing Runs keep their
+fixed instruction binding and cannot silently adopt the new bytes.
+
+All 26 instruction, legacy/generic role-output and actual facade configuration
+tests passed in 9.029s without skips. The changed production module passed strict
+nonincremental mypy with normal imports. A confirmed the failed-task interpretation
+and is preserving the same authority boundary. A's question-comparison consumer
+is now stable in f8bd490, with its own 16 runtime/question and 22 B graph regressions
+reported passing; the b-runtime-probe-v2 composition explicitly uses the new
+question-content and group-observation algorithms.

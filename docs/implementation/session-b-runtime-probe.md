@@ -54,3 +54,24 @@ of being hidden behind the SDK's connection-error classification.
 Only use the live flag under the existing user authorization for small DeepSeek
 tests. This document records offline preflight only; later live evidence must
 record all failed as well as successful physical requests independently.
+
+## Live Attempt 1
+
+2026-12-06 06:14:06-06:14:55 Asia/Shanghai, deepseek-flash, official endpoint,
+nonstreaming and thinking disabled. Evidence directory:
+`C:/Users/24586/AppData/Local/Temp/devflow-b-runtime-probe-9b1z71gi`.
+
+Three physical requests and three completed/locally retired attempts were charged:
+planner, actor native read, actor candidate. Native usage was 8,391 input and 287
+output tokens (8,678 total); 1,536 cached input tokens are already included in
+input usage. Monetary cost is unknown. One Windows native read succeeded and was
+adopted. No formal result was published; Run is recovering and retains its claim.
+Graph/model/tool drain checks all succeeded.
+
+The last response was a schema-valid step_candidate citing a tool_evidence
+artifact visible in tool history. Its verified agent-state evidence array was
+empty, so the existing known-evidence check correctly rejected it with
+ROLE_OUTPUT_INVALID. No response bytes or authority were rewritten. The next
+instruction version explicitly names the eligible evidence_id array and empty
+citation behavior; the parser and source authorization remain unchanged. This
+failed task is not counted as a successful runtime loop or G3 evidence.

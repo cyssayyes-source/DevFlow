@@ -176,6 +176,11 @@ the instruction version and output schema. A still fixes the selected role and
 expected schema independently; this value is not source authorization or a model
 dispatch capability. Task text and observed data are separate sources, never
 arguments to this generator. The module does not enable compaction or indexing.
+Instruction version v2 makes the citation boundary explicit: evidence_ids may
+contain only evidence_id values in the verified agent-state evidence array.
+Other artifact references in tool history are observations, not eligible citation
+IDs. An empty verified evidence array requires an empty citation array. Runtime's
+known-evidence validation remains the enforcement boundary.
 
 ## Dispatch And Completion Evidence
 
