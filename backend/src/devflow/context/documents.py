@@ -6,7 +6,7 @@ and selections; they do not read artifacts or prove freshness or authorization.
 
 from __future__ import annotations
 
-from dataclasses import fields
+from dataclasses import fields, is_dataclass
 from hashlib import sha256
 import json
 from typing import Any
@@ -172,6 +172,8 @@ def encode_context_document(kind: str, value: Any) -> bytes:
     """Serialize a domain value or a raw document using canonical local JSON."""
     try:
         if kind in _TYPES and type(value) is _TYPES[kind]:
+            if not is_dataclass(value) or isinstance(value, type):
+                raise ContextDocumentError()
             value = {field.name: getattr(value, field.name) for field in fields(value)}
             if kind == "SourceGuard":
                 _require(type(value["sources"]) is tuple and len(value["sources"]) <= 1024)

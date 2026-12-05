@@ -126,3 +126,39 @@ provider name. It omits optional descriptions. Publish returned projection bytes
 through A and bind their references to the original exposure before any request.
 Generic ToolRef calls still require a separately versioned Provider boundary;
 the current frozen-v2 adapters continue to accept only their six-tool contract.
+
+## Candidate Generic Boundary
+
+`generic_providers.GenericOpenAIProvider` and `GenericDeepSeekProvider` consume
+the independent `model.v2` marker, never frozen six-tool request documents.
+`documents_v2` validates the corresponding request, result, input, output and
+continuation. The schema is temporarily under `contracts/candidates/model-v2/`
+while A freezes 2.1.0; it is loaded only into that codec's offline registry and
+is not a published contract or enabled runtime capability.
+
+Every step and input binds its role, full catalog, exposure artifact and digest.
+The constructor receives an authorized immutable `tool_artifacts` byte map;
+Registry and SchemaCatalog read only that copied map. Verified provider schemas
+are sent verbatim. Calls return `provider_call_id`, `provider_name` and the full
+`ToolRef` with validated arguments. The maximum remains six calls per response.
+Runtime must retain the original step/exposure ownership and assign internal
+call IDs; schema validation alone cannot establish either fact.
+
+Continuation binds its original catalog/exposure/profile/Run/step/attempt.
+Reopening an adapter resolves that historical exposure even when the current
+request has a different mapping for the same provider name. Missing historical
+material, changed projection, tampered mapping and incomplete replay groups
+are rejected before credential resolution. Current availability remains a
+separate runtime admission obligation, not a reason to reinterpret history.
+
+`context.meter_v2.GenericRequestMeter` uses the same pure projector with pinned
+role/catalog/exposure, output limit, thinking and transport mode. Byte counts
+match the actual pinned SDK for both profiles and streaming modes, including
+opaque continuation. Token values remain explicit estimates. Stream evidence
+is also independently reduced and checked before either adapter family can
+publish completed output; incomplete evidence remains available for diagnosis.
+
+Production ModelGateway and deterministic context assembly still consume the
+frozen boundary. Publishing this candidate and integrating its persisted step
+bindings require A's separate review and release; importing this module does
+not enable generic tools in A4 or in the existing builder.

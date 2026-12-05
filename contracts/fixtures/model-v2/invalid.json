@@ -1,0 +1,1758 @@
+[
+  {
+    "name": "missing-marker",
+    "kind": "ModelStepRequest",
+    "value": {
+      "context": {
+        "run_id": "run_1",
+        "workspace_id": "workspace_1",
+        "execution_epoch": 1,
+        "based_input_seq": 0,
+        "context_revision": 0
+      },
+      "model_step_id": "step_1",
+      "expected_step_version": 1,
+      "input_ref": {
+        "artifact_id": "input_1",
+        "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "size_bytes": 64,
+        "classification": "restricted_raw"
+      },
+      "input_hash": "1111111111111111111111111111111111111111111111111111111111111111",
+      "model_profile": {
+        "provider_id": "deepseek",
+        "model_id": "configured-model",
+        "api_profile": "deepseek.chat-completions.v1",
+        "config_version": 1,
+        "adapter_version": "adapter_1",
+        "capability_version": "native_v2"
+      },
+      "max_output_tokens": 4096,
+      "timeout_seconds": 60,
+      "role": "actor",
+      "tool_catalog": {
+        "catalog_id": "catalog_1",
+        "version": 1,
+        "catalog_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "manifest_ref": {
+          "artifact_id": "catalog_manifest",
+          "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "size_bytes": 64,
+          "classification": "restricted_raw"
+        }
+      },
+      "tool_exposure_ref": {
+        "artifact_id": "exposure_1",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "size_bytes": 64,
+        "classification": "restricted_raw"
+      },
+      "tool_exposure_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  },
+  {
+    "name": "frozen-tools-cannot-mix",
+    "kind": "ModelStepRequest",
+    "value": {
+      "contract_version": "model.v2",
+      "context": {
+        "run_id": "run_1",
+        "workspace_id": "workspace_1",
+        "execution_epoch": 1,
+        "based_input_seq": 0,
+        "context_revision": 0
+      },
+      "model_step_id": "step_1",
+      "expected_step_version": 1,
+      "input_ref": {
+        "artifact_id": "input_1",
+        "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "size_bytes": 64,
+        "classification": "restricted_raw"
+      },
+      "input_hash": "1111111111111111111111111111111111111111111111111111111111111111",
+      "model_profile": {
+        "provider_id": "deepseek",
+        "model_id": "configured-model",
+        "api_profile": "deepseek.chat-completions.v1",
+        "config_version": 1,
+        "adapter_version": "adapter_1",
+        "capability_version": "native_v2"
+      },
+      "max_output_tokens": 4096,
+      "timeout_seconds": 60,
+      "role": "actor",
+      "tool_catalog": {
+        "catalog_id": "catalog_1",
+        "version": 1,
+        "catalog_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "manifest_ref": {
+          "artifact_id": "catalog_manifest",
+          "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "size_bytes": 64,
+          "classification": "restricted_raw"
+        }
+      },
+      "tool_exposure_ref": {
+        "artifact_id": "exposure_1",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "size_bytes": 64,
+        "classification": "restricted_raw"
+      },
+      "tool_exposure_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "tools": [
+        {
+          "name": "read_file",
+          "version": 1
+        }
+      ]
+    }
+  },
+  {
+    "name": "legacy-continuation-version",
+    "kind": "ContinuationRef",
+    "value": {
+      "contract_version": "model.v2",
+      "schema_version": 1,
+      "model_profile": {
+        "provider_id": "deepseek",
+        "model_id": "configured-model",
+        "api_profile": "deepseek.chat-completions.v1",
+        "config_version": 1,
+        "adapter_version": "adapter_1",
+        "capability_version": "native_v2"
+      },
+      "source_run_id": "run_1",
+      "source_model_step_id": "step_1",
+      "source_attempt_id": "attempt_1",
+      "role": "actor",
+      "tool_catalog": {
+        "catalog_id": "catalog_1",
+        "version": 1,
+        "catalog_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "manifest_ref": {
+          "artifact_id": "catalog_manifest",
+          "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "size_bytes": 64,
+          "classification": "restricted_raw"
+        }
+      },
+      "tool_exposure_ref": {
+        "artifact_id": "exposure_1",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "size_bytes": 64,
+        "classification": "restricted_raw"
+      },
+      "tool_exposure_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "artifact": {
+        "artifact_id": "continuation_1",
+        "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "size_bytes": 64,
+        "classification": "restricted_raw"
+      }
+    }
+  },
+  {
+    "name": "wrong-exposure-digest",
+    "kind": "ModelInputBundle",
+    "value": {
+      "contract_version": "model.v2",
+      "schema_version": 2,
+      "context": {
+        "run_id": "run_1",
+        "workspace_id": "workspace_1",
+        "execution_epoch": 1,
+        "based_input_seq": 0,
+        "context_revision": 0
+      },
+      "model_profile": {
+        "provider_id": "deepseek",
+        "model_id": "configured-model",
+        "api_profile": "deepseek.chat-completions.v1",
+        "config_version": 1,
+        "adapter_version": "adapter_1",
+        "capability_version": "native_v2"
+      },
+      "role": "actor",
+      "tool_catalog": {
+        "catalog_id": "catalog_1",
+        "version": 1,
+        "catalog_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "manifest_ref": {
+          "artifact_id": "catalog_manifest",
+          "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "size_bytes": 64,
+          "classification": "restricted_raw"
+        }
+      },
+      "tool_exposure_ref": {
+        "artifact_id": "exposure_1",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "size_bytes": 64,
+        "classification": "restricted_raw"
+      },
+      "tool_exposure_digest": "4444444444444444444444444444444444444444444444444444444444444444",
+      "messages": [
+        {
+          "message": {
+            "role": "user",
+            "content": "Measure the sample",
+            "tool_calls": [],
+            "tool_call_id": null,
+            "tool_outcome": null
+          },
+          "provenance": {
+            "source_model_step_id": null,
+            "source_attempt_id": null,
+            "source_input_entry_id": null,
+            "based_input_seq": null,
+            "context_revision": null,
+            "usage_class": "process",
+            "superseded_reason": null
+          },
+          "continuation_ref": null
+        },
+        {
+          "message": {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "provider_call_id": "provider_call_1",
+                "provider_name": "measure_exact",
+                "invocation": {
+                  "tool": {
+                    "tool_id": "mcp.local.measure",
+                    "version": 2,
+                    "definition_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+                    "definition_ref": {
+                      "artifact_id": "definition_2",
+                      "sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                      "size_bytes": 64,
+                      "classification": "restricted_raw"
+                    }
+                  },
+                  "arguments": {
+                    "ratio": 0.5,
+                    "label": "bounded"
+                  }
+                }
+              }
+            ],
+            "tool_call_id": null,
+            "tool_outcome": null
+          },
+          "provenance": {
+            "source_model_step_id": "step_0",
+            "source_attempt_id": "attempt_0",
+            "source_input_entry_id": null,
+            "based_input_seq": 0,
+            "context_revision": 0,
+            "usage_class": "process",
+            "superseded_reason": null
+          },
+          "continuation_ref": {
+            "contract_version": "model.v2",
+            "schema_version": 2,
+            "model_profile": {
+              "provider_id": "deepseek",
+              "model_id": "configured-model",
+              "api_profile": "deepseek.chat-completions.v1",
+              "config_version": 1,
+              "adapter_version": "adapter_1",
+              "capability_version": "native_v2"
+            },
+            "source_run_id": "run_1",
+            "source_model_step_id": "step_0",
+            "source_attempt_id": "attempt_0",
+            "role": "actor",
+            "tool_catalog": {
+              "catalog_id": "catalog_1",
+              "version": 1,
+              "catalog_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "manifest_ref": {
+                "artifact_id": "catalog_manifest",
+                "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "size_bytes": 64,
+                "classification": "restricted_raw"
+              }
+            },
+            "tool_exposure_ref": {
+              "artifact_id": "exposure_0",
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "size_bytes": 64,
+              "classification": "restricted_raw"
+            },
+            "tool_exposure_digest": "0000000000000000000000000000000000000000000000000000000000000000",
+            "artifact": {
+              "artifact_id": "continuation_0",
+              "sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+              "size_bytes": 64,
+              "classification": "restricted_raw"
+            }
+          }
+        },
+        {
+          "message": {
+            "role": "tool",
+            "content": "Measurement complete",
+            "tool_calls": [],
+            "tool_call_id": "provider_call_1",
+            "tool_outcome": "succeeded"
+          },
+          "provenance": {
+            "source_model_step_id": null,
+            "source_attempt_id": null,
+            "source_input_entry_id": null,
+            "based_input_seq": null,
+            "context_revision": null,
+            "usage_class": "process",
+            "superseded_reason": null
+          },
+          "continuation_ref": null
+        },
+        {
+          "message": {
+            "role": "user",
+            "content": "Check the result",
+            "tool_calls": [],
+            "tool_call_id": null,
+            "tool_outcome": null
+          },
+          "provenance": {
+            "source_model_step_id": null,
+            "source_attempt_id": null,
+            "source_input_entry_id": null,
+            "based_input_seq": null,
+            "context_revision": null,
+            "usage_class": "process",
+            "superseded_reason": null
+          },
+          "continuation_ref": null
+        }
+      ]
+    }
+  },
+  {
+    "name": "missing-text-continuation",
+    "kind": "ModelOutput",
+    "value": {
+      "contract_version": "model.v2",
+      "schema_version": 2,
+      "context": {
+        "run_id": "run_1",
+        "workspace_id": "workspace_1",
+        "execution_epoch": 1,
+        "based_input_seq": 0,
+        "context_revision": 0
+      },
+      "model_profile": {
+        "provider_id": "deepseek",
+        "model_id": "configured-model",
+        "api_profile": "deepseek.chat-completions.v1",
+        "config_version": 1,
+        "adapter_version": "adapter_1",
+        "capability_version": "native_v2"
+      },
+      "role": "actor",
+      "tool_catalog": {
+        "catalog_id": "catalog_1",
+        "version": 1,
+        "catalog_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "manifest_ref": {
+          "artifact_id": "catalog_manifest",
+          "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "size_bytes": 64,
+          "classification": "restricted_raw"
+        }
+      },
+      "tool_exposure_ref": {
+        "artifact_id": "exposure_1",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "size_bytes": 64,
+        "classification": "restricted_raw"
+      },
+      "tool_exposure_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "model_step_id": "step_1",
+      "attempt_id": "attempt_1",
+      "message": {
+        "message": {
+          "role": "assistant",
+          "content": "",
+          "tool_calls": [],
+          "tool_call_id": null,
+          "tool_outcome": null
+        },
+        "provenance": {
+          "source_model_step_id": "step_1",
+          "source_attempt_id": "attempt_1",
+          "source_input_entry_id": null,
+          "based_input_seq": 0,
+          "context_revision": 0,
+          "usage_class": "process",
+          "superseded_reason": null
+        },
+        "continuation_ref": null
+      },
+      "finish_reason": "stop"
+    }
+  },
+  {
+    "name": "nonactor-output-call",
+    "kind": "ModelOutput",
+    "value": {
+      "contract_version": "model.v2",
+      "schema_version": 2,
+      "context": {
+        "run_id": "run_1",
+        "workspace_id": "workspace_1",
+        "execution_epoch": 1,
+        "based_input_seq": 0,
+        "context_revision": 0
+      },
+      "model_profile": {
+        "provider_id": "deepseek",
+        "model_id": "configured-model",
+        "api_profile": "deepseek.chat-completions.v1",
+        "config_version": 1,
+        "adapter_version": "adapter_1",
+        "capability_version": "native_v2"
+      },
+      "role": "evaluator",
+      "tool_catalog": {
+        "catalog_id": "catalog_1",
+        "version": 1,
+        "catalog_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "manifest_ref": {
+          "artifact_id": "catalog_manifest",
+          "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "size_bytes": 64,
+          "classification": "restricted_raw"
+        }
+      },
+      "tool_exposure_ref": {
+        "artifact_id": "exposure_1",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "size_bytes": 64,
+        "classification": "restricted_raw"
+      },
+      "tool_exposure_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "model_step_id": "step_1",
+      "attempt_id": "attempt_1",
+      "message": {
+        "message": {
+          "role": "assistant",
+          "content": "",
+          "tool_calls": [
+            {
+              "provider_call_id": "provider_call_1",
+              "provider_name": "measure_exact",
+              "invocation": {
+                "tool": {
+                  "tool_id": "mcp.local.measure",
+                  "version": 2,
+                  "definition_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+                  "definition_ref": {
+                    "artifact_id": "definition_2",
+                    "sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                    "size_bytes": 64,
+                    "classification": "restricted_raw"
+                  }
+                },
+                "arguments": {
+                  "ratio": 0.5,
+                  "label": "bounded"
+                }
+              }
+            }
+          ],
+          "tool_call_id": null,
+          "tool_outcome": null
+        },
+        "provenance": {
+          "source_model_step_id": "step_1",
+          "source_attempt_id": "attempt_1",
+          "source_input_entry_id": null,
+          "based_input_seq": 0,
+          "context_revision": 0,
+          "usage_class": "process",
+          "superseded_reason": null
+        },
+        "continuation_ref": {
+          "contract_version": "model.v2",
+          "schema_version": 2,
+          "model_profile": {
+            "provider_id": "deepseek",
+            "model_id": "configured-model",
+            "api_profile": "deepseek.chat-completions.v1",
+            "config_version": 1,
+            "adapter_version": "adapter_1",
+            "capability_version": "native_v2"
+          },
+          "source_run_id": "run_1",
+          "source_model_step_id": "step_1",
+          "source_attempt_id": "attempt_1",
+          "role": "actor",
+          "tool_catalog": {
+            "catalog_id": "catalog_1",
+            "version": 1,
+            "catalog_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "manifest_ref": {
+              "artifact_id": "catalog_manifest",
+              "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "size_bytes": 64,
+              "classification": "restricted_raw"
+            }
+          },
+          "tool_exposure_ref": {
+            "artifact_id": "exposure_1",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "size_bytes": 64,
+            "classification": "restricted_raw"
+          },
+          "tool_exposure_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "artifact": {
+            "artifact_id": "continuation_1",
+            "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "size_bytes": 64,
+            "classification": "restricted_raw"
+          }
+        }
+      },
+      "finish_reason": "tool_calls"
+    }
+  },
+  {
+    "name": "missing-tool-result",
+    "kind": "ModelInputBundle",
+    "value": {
+      "contract_version": "model.v2",
+      "schema_version": 2,
+      "context": {
+        "run_id": "run_1",
+        "workspace_id": "workspace_1",
+        "execution_epoch": 1,
+        "based_input_seq": 0,
+        "context_revision": 0
+      },
+      "model_profile": {
+        "provider_id": "deepseek",
+        "model_id": "configured-model",
+        "api_profile": "deepseek.chat-completions.v1",
+        "config_version": 1,
+        "adapter_version": "adapter_1",
+        "capability_version": "native_v2"
+      },
+      "role": "actor",
+      "tool_catalog": {
+        "catalog_id": "catalog_1",
+        "version": 1,
+        "catalog_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "manifest_ref": {
+          "artifact_id": "catalog_manifest",
+          "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "size_bytes": 64,
+          "classification": "restricted_raw"
+        }
+      },
+      "tool_exposure_ref": {
+        "artifact_id": "exposure_1",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "size_bytes": 64,
+        "classification": "restricted_raw"
+      },
+      "tool_exposure_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "messages": [
+        {
+          "message": {
+            "role": "user",
+            "content": "Measure the sample",
+            "tool_calls": [],
+            "tool_call_id": null,
+            "tool_outcome": null
+          },
+          "provenance": {
+            "source_model_step_id": null,
+            "source_attempt_id": null,
+            "source_input_entry_id": null,
+            "based_input_seq": null,
+            "context_revision": null,
+            "usage_class": "process",
+            "superseded_reason": null
+          },
+          "continuation_ref": null
+        },
+        {
+          "message": {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "provider_call_id": "provider_call_1",
+                "provider_name": "measure_exact",
+                "invocation": {
+                  "tool": {
+                    "tool_id": "mcp.local.measure",
+                    "version": 2,
+                    "definition_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+                    "definition_ref": {
+                      "artifact_id": "definition_2",
+                      "sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                      "size_bytes": 64,
+                      "classification": "restricted_raw"
+                    }
+                  },
+                  "arguments": {
+                    "ratio": 0.5,
+                    "label": "bounded"
+                  }
+                }
+              }
+            ],
+            "tool_call_id": null,
+            "tool_outcome": null
+          },
+          "provenance": {
+            "source_model_step_id": "step_0",
+            "source_attempt_id": "attempt_0",
+            "source_input_entry_id": null,
+            "based_input_seq": 0,
+            "context_revision": 0,
+            "usage_class": "process",
+            "superseded_reason": null
+          },
+          "continuation_ref": {
+            "contract_version": "model.v2",
+            "schema_version": 2,
+            "model_profile": {
+              "provider_id": "deepseek",
+              "model_id": "configured-model",
+              "api_profile": "deepseek.chat-completions.v1",
+              "config_version": 1,
+              "adapter_version": "adapter_1",
+              "capability_version": "native_v2"
+            },
+            "source_run_id": "run_1",
+            "source_model_step_id": "step_0",
+            "source_attempt_id": "attempt_0",
+            "role": "actor",
+            "tool_catalog": {
+              "catalog_id": "catalog_1",
+              "version": 1,
+              "catalog_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "manifest_ref": {
+                "artifact_id": "catalog_manifest",
+                "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "size_bytes": 64,
+                "classification": "restricted_raw"
+              }
+            },
+            "tool_exposure_ref": {
+              "artifact_id": "exposure_0",
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "size_bytes": 64,
+              "classification": "restricted_raw"
+            },
+            "tool_exposure_digest": "0000000000000000000000000000000000000000000000000000000000000000",
+            "artifact": {
+              "artifact_id": "continuation_0",
+              "sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+              "size_bytes": 64,
+              "classification": "restricted_raw"
+            }
+          }
+        },
+        {
+          "message": {
+            "role": "user",
+            "content": "Check the result",
+            "tool_calls": [],
+            "tool_call_id": null,
+            "tool_outcome": null
+          },
+          "provenance": {
+            "source_model_step_id": null,
+            "source_attempt_id": null,
+            "source_input_entry_id": null,
+            "based_input_seq": null,
+            "context_revision": null,
+            "usage_class": "process",
+            "superseded_reason": null
+          },
+          "continuation_ref": null
+        }
+      ]
+    }
+  },
+  {
+    "name": "duplicate-tool-result",
+    "kind": "ModelInputBundle",
+    "value": {
+      "contract_version": "model.v2",
+      "schema_version": 2,
+      "context": {
+        "run_id": "run_1",
+        "workspace_id": "workspace_1",
+        "execution_epoch": 1,
+        "based_input_seq": 0,
+        "context_revision": 0
+      },
+      "model_profile": {
+        "provider_id": "deepseek",
+        "model_id": "configured-model",
+        "api_profile": "deepseek.chat-completions.v1",
+        "config_version": 1,
+        "adapter_version": "adapter_1",
+        "capability_version": "native_v2"
+      },
+      "role": "actor",
+      "tool_catalog": {
+        "catalog_id": "catalog_1",
+        "version": 1,
+        "catalog_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "manifest_ref": {
+          "artifact_id": "catalog_manifest",
+          "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "size_bytes": 64,
+          "classification": "restricted_raw"
+        }
+      },
+      "tool_exposure_ref": {
+        "artifact_id": "exposure_1",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "size_bytes": 64,
+        "classification": "restricted_raw"
+      },
+      "tool_exposure_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "messages": [
+        {
+          "message": {
+            "role": "user",
+            "content": "Measure the sample",
+            "tool_calls": [],
+            "tool_call_id": null,
+            "tool_outcome": null
+          },
+          "provenance": {
+            "source_model_step_id": null,
+            "source_attempt_id": null,
+            "source_input_entry_id": null,
+            "based_input_seq": null,
+            "context_revision": null,
+            "usage_class": "process",
+            "superseded_reason": null
+          },
+          "continuation_ref": null
+        },
+        {
+          "message": {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "provider_call_id": "provider_call_1",
+                "provider_name": "measure_exact",
+                "invocation": {
+                  "tool": {
+                    "tool_id": "mcp.local.measure",
+                    "version": 2,
+                    "definition_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+                    "definition_ref": {
+                      "artifact_id": "definition_2",
+                      "sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                      "size_bytes": 64,
+                      "classification": "restricted_raw"
+                    }
+                  },
+                  "arguments": {
+                    "ratio": 0.5,
+                    "label": "bounded"
+                  }
+                }
+              }
+            ],
+            "tool_call_id": null,
+            "tool_outcome": null
+          },
+          "provenance": {
+            "source_model_step_id": "step_0",
+            "source_attempt_id": "attempt_0",
+            "source_input_entry_id": null,
+            "based_input_seq": 0,
+            "context_revision": 0,
+            "usage_class": "process",
+            "superseded_reason": null
+          },
+          "continuation_ref": {
+            "contract_version": "model.v2",
+            "schema_version": 2,
+            "model_profile": {
+              "provider_id": "deepseek",
+              "model_id": "configured-model",
+              "api_profile": "deepseek.chat-completions.v1",
+              "config_version": 1,
+              "adapter_version": "adapter_1",
+              "capability_version": "native_v2"
+            },
+            "source_run_id": "run_1",
+            "source_model_step_id": "step_0",
+            "source_attempt_id": "attempt_0",
+            "role": "actor",
+            "tool_catalog": {
+              "catalog_id": "catalog_1",
+              "version": 1,
+              "catalog_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "manifest_ref": {
+                "artifact_id": "catalog_manifest",
+                "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "size_bytes": 64,
+                "classification": "restricted_raw"
+              }
+            },
+            "tool_exposure_ref": {
+              "artifact_id": "exposure_0",
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "size_bytes": 64,
+              "classification": "restricted_raw"
+            },
+            "tool_exposure_digest": "0000000000000000000000000000000000000000000000000000000000000000",
+            "artifact": {
+              "artifact_id": "continuation_0",
+              "sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+              "size_bytes": 64,
+              "classification": "restricted_raw"
+            }
+          }
+        },
+        {
+          "message": {
+            "role": "tool",
+            "content": "Measurement complete",
+            "tool_calls": [],
+            "tool_call_id": "provider_call_1",
+            "tool_outcome": "succeeded"
+          },
+          "provenance": {
+            "source_model_step_id": null,
+            "source_attempt_id": null,
+            "source_input_entry_id": null,
+            "based_input_seq": null,
+            "context_revision": null,
+            "usage_class": "process",
+            "superseded_reason": null
+          },
+          "continuation_ref": null
+        },
+        {
+          "message": {
+            "role": "tool",
+            "content": "Measurement complete",
+            "tool_calls": [],
+            "tool_call_id": "provider_call_1",
+            "tool_outcome": "succeeded"
+          },
+          "provenance": {
+            "source_model_step_id": null,
+            "source_attempt_id": null,
+            "source_input_entry_id": null,
+            "based_input_seq": null,
+            "context_revision": null,
+            "usage_class": "process",
+            "superseded_reason": null
+          },
+          "continuation_ref": null
+        },
+        {
+          "message": {
+            "role": "user",
+            "content": "Check the result",
+            "tool_calls": [],
+            "tool_call_id": null,
+            "tool_outcome": null
+          },
+          "provenance": {
+            "source_model_step_id": null,
+            "source_attempt_id": null,
+            "source_input_entry_id": null,
+            "based_input_seq": null,
+            "context_revision": null,
+            "usage_class": "process",
+            "superseded_reason": null
+          },
+          "continuation_ref": null
+        }
+      ]
+    }
+  },
+  {
+    "name": "assistant-catalog-substitution",
+    "kind": "ModelInputBundle",
+    "value": {
+      "contract_version": "model.v2",
+      "schema_version": 2,
+      "context": {
+        "run_id": "run_1",
+        "workspace_id": "workspace_1",
+        "execution_epoch": 1,
+        "based_input_seq": 0,
+        "context_revision": 0
+      },
+      "model_profile": {
+        "provider_id": "deepseek",
+        "model_id": "configured-model",
+        "api_profile": "deepseek.chat-completions.v1",
+        "config_version": 1,
+        "adapter_version": "adapter_1",
+        "capability_version": "native_v2"
+      },
+      "role": "actor",
+      "tool_catalog": {
+        "catalog_id": "catalog_1",
+        "version": 1,
+        "catalog_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "manifest_ref": {
+          "artifact_id": "catalog_manifest",
+          "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "size_bytes": 64,
+          "classification": "restricted_raw"
+        }
+      },
+      "tool_exposure_ref": {
+        "artifact_id": "exposure_1",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "size_bytes": 64,
+        "classification": "restricted_raw"
+      },
+      "tool_exposure_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "messages": [
+        {
+          "message": {
+            "role": "user",
+            "content": "Measure the sample",
+            "tool_calls": [],
+            "tool_call_id": null,
+            "tool_outcome": null
+          },
+          "provenance": {
+            "source_model_step_id": null,
+            "source_attempt_id": null,
+            "source_input_entry_id": null,
+            "based_input_seq": null,
+            "context_revision": null,
+            "usage_class": "process",
+            "superseded_reason": null
+          },
+          "continuation_ref": null
+        },
+        {
+          "message": {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "provider_call_id": "provider_call_1",
+                "provider_name": "measure_exact",
+                "invocation": {
+                  "tool": {
+                    "tool_id": "mcp.local.measure",
+                    "version": 2,
+                    "definition_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+                    "definition_ref": {
+                      "artifact_id": "definition_2",
+                      "sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                      "size_bytes": 64,
+                      "classification": "restricted_raw"
+                    }
+                  },
+                  "arguments": {
+                    "ratio": 0.5,
+                    "label": "bounded"
+                  }
+                }
+              }
+            ],
+            "tool_call_id": null,
+            "tool_outcome": null
+          },
+          "provenance": {
+            "source_model_step_id": "step_0",
+            "source_attempt_id": "attempt_0",
+            "source_input_entry_id": null,
+            "based_input_seq": 0,
+            "context_revision": 0,
+            "usage_class": "process",
+            "superseded_reason": null
+          },
+          "continuation_ref": {
+            "contract_version": "model.v2",
+            "schema_version": 2,
+            "model_profile": {
+              "provider_id": "deepseek",
+              "model_id": "configured-model",
+              "api_profile": "deepseek.chat-completions.v1",
+              "config_version": 1,
+              "adapter_version": "adapter_1",
+              "capability_version": "native_v2"
+            },
+            "source_run_id": "run_1",
+            "source_model_step_id": "step_0",
+            "source_attempt_id": "attempt_0",
+            "role": "actor",
+            "tool_catalog": {
+              "catalog_id": "other_catalog",
+              "version": 1,
+              "catalog_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "manifest_ref": {
+                "artifact_id": "catalog_manifest",
+                "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "size_bytes": 64,
+                "classification": "restricted_raw"
+              }
+            },
+            "tool_exposure_ref": {
+              "artifact_id": "exposure_0",
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "size_bytes": 64,
+              "classification": "restricted_raw"
+            },
+            "tool_exposure_digest": "0000000000000000000000000000000000000000000000000000000000000000",
+            "artifact": {
+              "artifact_id": "continuation_0",
+              "sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+              "size_bytes": 64,
+              "classification": "restricted_raw"
+            }
+          }
+        },
+        {
+          "message": {
+            "role": "tool",
+            "content": "Measurement complete",
+            "tool_calls": [],
+            "tool_call_id": "provider_call_1",
+            "tool_outcome": "succeeded"
+          },
+          "provenance": {
+            "source_model_step_id": null,
+            "source_attempt_id": null,
+            "source_input_entry_id": null,
+            "based_input_seq": null,
+            "context_revision": null,
+            "usage_class": "process",
+            "superseded_reason": null
+          },
+          "continuation_ref": null
+        },
+        {
+          "message": {
+            "role": "user",
+            "content": "Check the result",
+            "tool_calls": [],
+            "tool_call_id": null,
+            "tool_outcome": null
+          },
+          "provenance": {
+            "source_model_step_id": null,
+            "source_attempt_id": null,
+            "source_input_entry_id": null,
+            "based_input_seq": null,
+            "context_revision": null,
+            "usage_class": "process",
+            "superseded_reason": null
+          },
+          "continuation_ref": null
+        }
+      ]
+    }
+  },
+  {
+    "name": "unknown-tool-result",
+    "kind": "ModelInputBundle",
+    "value": {
+      "contract_version": "model.v2",
+      "schema_version": 2,
+      "context": {
+        "run_id": "run_1",
+        "workspace_id": "workspace_1",
+        "execution_epoch": 1,
+        "based_input_seq": 0,
+        "context_revision": 0
+      },
+      "model_profile": {
+        "provider_id": "deepseek",
+        "model_id": "configured-model",
+        "api_profile": "deepseek.chat-completions.v1",
+        "config_version": 1,
+        "adapter_version": "adapter_1",
+        "capability_version": "native_v2"
+      },
+      "role": "actor",
+      "tool_catalog": {
+        "catalog_id": "catalog_1",
+        "version": 1,
+        "catalog_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "manifest_ref": {
+          "artifact_id": "catalog_manifest",
+          "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "size_bytes": 64,
+          "classification": "restricted_raw"
+        }
+      },
+      "tool_exposure_ref": {
+        "artifact_id": "exposure_1",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "size_bytes": 64,
+        "classification": "restricted_raw"
+      },
+      "tool_exposure_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "messages": [
+        {
+          "message": {
+            "role": "user",
+            "content": "Measure the sample",
+            "tool_calls": [],
+            "tool_call_id": null,
+            "tool_outcome": null
+          },
+          "provenance": {
+            "source_model_step_id": null,
+            "source_attempt_id": null,
+            "source_input_entry_id": null,
+            "based_input_seq": null,
+            "context_revision": null,
+            "usage_class": "process",
+            "superseded_reason": null
+          },
+          "continuation_ref": null
+        },
+        {
+          "message": {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "provider_call_id": "provider_call_1",
+                "provider_name": "measure_exact",
+                "invocation": {
+                  "tool": {
+                    "tool_id": "mcp.local.measure",
+                    "version": 2,
+                    "definition_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+                    "definition_ref": {
+                      "artifact_id": "definition_2",
+                      "sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                      "size_bytes": 64,
+                      "classification": "restricted_raw"
+                    }
+                  },
+                  "arguments": {
+                    "ratio": 0.5,
+                    "label": "bounded"
+                  }
+                }
+              }
+            ],
+            "tool_call_id": null,
+            "tool_outcome": null
+          },
+          "provenance": {
+            "source_model_step_id": "step_0",
+            "source_attempt_id": "attempt_0",
+            "source_input_entry_id": null,
+            "based_input_seq": 0,
+            "context_revision": 0,
+            "usage_class": "process",
+            "superseded_reason": null
+          },
+          "continuation_ref": {
+            "contract_version": "model.v2",
+            "schema_version": 2,
+            "model_profile": {
+              "provider_id": "deepseek",
+              "model_id": "configured-model",
+              "api_profile": "deepseek.chat-completions.v1",
+              "config_version": 1,
+              "adapter_version": "adapter_1",
+              "capability_version": "native_v2"
+            },
+            "source_run_id": "run_1",
+            "source_model_step_id": "step_0",
+            "source_attempt_id": "attempt_0",
+            "role": "actor",
+            "tool_catalog": {
+              "catalog_id": "catalog_1",
+              "version": 1,
+              "catalog_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "manifest_ref": {
+                "artifact_id": "catalog_manifest",
+                "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "size_bytes": 64,
+                "classification": "restricted_raw"
+              }
+            },
+            "tool_exposure_ref": {
+              "artifact_id": "exposure_0",
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "size_bytes": 64,
+              "classification": "restricted_raw"
+            },
+            "tool_exposure_digest": "0000000000000000000000000000000000000000000000000000000000000000",
+            "artifact": {
+              "artifact_id": "continuation_0",
+              "sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+              "size_bytes": 64,
+              "classification": "restricted_raw"
+            }
+          }
+        },
+        {
+          "message": {
+            "role": "tool",
+            "content": "Measurement complete",
+            "tool_calls": [],
+            "tool_call_id": "unknown_call",
+            "tool_outcome": "succeeded"
+          },
+          "provenance": {
+            "source_model_step_id": null,
+            "source_attempt_id": null,
+            "source_input_entry_id": null,
+            "based_input_seq": null,
+            "context_revision": null,
+            "usage_class": "process",
+            "superseded_reason": null
+          },
+          "continuation_ref": null
+        },
+        {
+          "message": {
+            "role": "user",
+            "content": "Check the result",
+            "tool_calls": [],
+            "tool_call_id": null,
+            "tool_outcome": null
+          },
+          "provenance": {
+            "source_model_step_id": null,
+            "source_attempt_id": null,
+            "source_input_entry_id": null,
+            "based_input_seq": null,
+            "context_revision": null,
+            "usage_class": "process",
+            "superseded_reason": null
+          },
+          "continuation_ref": null
+        }
+      ]
+    }
+  },
+  {
+    "name": "cached-usage-exceeds-input",
+    "kind": "ModelAttemptResult",
+    "value": {
+      "contract_version": "model.v2",
+      "status": "completed",
+      "context": {
+        "run_id": "run_1",
+        "workspace_id": "workspace_1",
+        "execution_epoch": 1,
+        "based_input_seq": 0,
+        "context_revision": 0
+      },
+      "model_profile": {
+        "provider_id": "deepseek",
+        "model_id": "configured-model",
+        "api_profile": "deepseek.chat-completions.v1",
+        "config_version": 1,
+        "adapter_version": "adapter_1",
+        "capability_version": "native_v2"
+      },
+      "role": "actor",
+      "tool_catalog": {
+        "catalog_id": "catalog_1",
+        "version": 1,
+        "catalog_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "manifest_ref": {
+          "artifact_id": "catalog_manifest",
+          "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "size_bytes": 64,
+          "classification": "restricted_raw"
+        }
+      },
+      "tool_exposure_ref": {
+        "artifact_id": "exposure_1",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "size_bytes": 64,
+        "classification": "restricted_raw"
+      },
+      "tool_exposure_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "model_step_id": "step_1",
+      "attempt_id": "attempt_1",
+      "attempt_no": 1,
+      "execution_epoch": 1,
+      "response_complete": true,
+      "local_finished_at": "2026-12-06T00:00:00Z",
+      "finish_reason": "tool_calls",
+      "response_ref": {
+        "artifact_id": "output_1",
+        "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+        "size_bytes": 64,
+        "classification": "restricted_raw"
+      },
+      "continuation_ref": {
+        "contract_version": "model.v2",
+        "schema_version": 2,
+        "model_profile": {
+          "provider_id": "deepseek",
+          "model_id": "configured-model",
+          "api_profile": "deepseek.chat-completions.v1",
+          "config_version": 1,
+          "adapter_version": "adapter_1",
+          "capability_version": "native_v2"
+        },
+        "source_run_id": "run_1",
+        "source_model_step_id": "step_1",
+        "source_attempt_id": "attempt_1",
+        "role": "actor",
+        "tool_catalog": {
+          "catalog_id": "catalog_1",
+          "version": 1,
+          "catalog_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "manifest_ref": {
+            "artifact_id": "catalog_manifest",
+            "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "size_bytes": 64,
+            "classification": "restricted_raw"
+          }
+        },
+        "tool_exposure_ref": {
+          "artifact_id": "exposure_1",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "size_bytes": 64,
+          "classification": "restricted_raw"
+        },
+        "tool_exposure_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "artifact": {
+          "artifact_id": "continuation_1",
+          "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "size_bytes": 64,
+          "classification": "restricted_raw"
+        }
+      },
+      "usage": {
+        "input_tokens": 100,
+        "output_tokens": 10,
+        "cached_input_tokens": 101,
+        "measurement_quality": "measured"
+      },
+      "error_code": null
+    }
+  },
+  {
+    "name": "completed-without-continuation",
+    "kind": "ModelAttemptResult",
+    "value": {
+      "contract_version": "model.v2",
+      "status": "completed",
+      "context": {
+        "run_id": "run_1",
+        "workspace_id": "workspace_1",
+        "execution_epoch": 1,
+        "based_input_seq": 0,
+        "context_revision": 0
+      },
+      "model_profile": {
+        "provider_id": "deepseek",
+        "model_id": "configured-model",
+        "api_profile": "deepseek.chat-completions.v1",
+        "config_version": 1,
+        "adapter_version": "adapter_1",
+        "capability_version": "native_v2"
+      },
+      "role": "actor",
+      "tool_catalog": {
+        "catalog_id": "catalog_1",
+        "version": 1,
+        "catalog_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "manifest_ref": {
+          "artifact_id": "catalog_manifest",
+          "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "size_bytes": 64,
+          "classification": "restricted_raw"
+        }
+      },
+      "tool_exposure_ref": {
+        "artifact_id": "exposure_1",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "size_bytes": 64,
+        "classification": "restricted_raw"
+      },
+      "tool_exposure_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "model_step_id": "step_1",
+      "attempt_id": "attempt_1",
+      "attempt_no": 1,
+      "execution_epoch": 1,
+      "response_complete": true,
+      "local_finished_at": "2026-12-06T00:00:00Z",
+      "finish_reason": "tool_calls",
+      "response_ref": {
+        "artifact_id": "output_1",
+        "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+        "size_bytes": 64,
+        "classification": "restricted_raw"
+      },
+      "continuation_ref": null,
+      "usage": {
+        "input_tokens": 100,
+        "output_tokens": 10,
+        "cached_input_tokens": 20,
+        "measurement_quality": "measured"
+      },
+      "error_code": null
+    }
+  },
+  {
+    "name": "result-epoch-disagreement",
+    "kind": "ModelAttemptResult",
+    "value": {
+      "contract_version": "model.v2",
+      "status": "completed",
+      "context": {
+        "run_id": "run_1",
+        "workspace_id": "workspace_1",
+        "execution_epoch": 1,
+        "based_input_seq": 0,
+        "context_revision": 0
+      },
+      "model_profile": {
+        "provider_id": "deepseek",
+        "model_id": "configured-model",
+        "api_profile": "deepseek.chat-completions.v1",
+        "config_version": 1,
+        "adapter_version": "adapter_1",
+        "capability_version": "native_v2"
+      },
+      "role": "actor",
+      "tool_catalog": {
+        "catalog_id": "catalog_1",
+        "version": 1,
+        "catalog_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "manifest_ref": {
+          "artifact_id": "catalog_manifest",
+          "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "size_bytes": 64,
+          "classification": "restricted_raw"
+        }
+      },
+      "tool_exposure_ref": {
+        "artifact_id": "exposure_1",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "size_bytes": 64,
+        "classification": "restricted_raw"
+      },
+      "tool_exposure_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "model_step_id": "step_1",
+      "attempt_id": "attempt_1",
+      "attempt_no": 1,
+      "execution_epoch": 2,
+      "response_complete": true,
+      "local_finished_at": "2026-12-06T00:00:00Z",
+      "finish_reason": "tool_calls",
+      "response_ref": {
+        "artifact_id": "output_1",
+        "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+        "size_bytes": 64,
+        "classification": "restricted_raw"
+      },
+      "continuation_ref": {
+        "contract_version": "model.v2",
+        "schema_version": 2,
+        "model_profile": {
+          "provider_id": "deepseek",
+          "model_id": "configured-model",
+          "api_profile": "deepseek.chat-completions.v1",
+          "config_version": 1,
+          "adapter_version": "adapter_1",
+          "capability_version": "native_v2"
+        },
+        "source_run_id": "run_1",
+        "source_model_step_id": "step_1",
+        "source_attempt_id": "attempt_1",
+        "role": "actor",
+        "tool_catalog": {
+          "catalog_id": "catalog_1",
+          "version": 1,
+          "catalog_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "manifest_ref": {
+            "artifact_id": "catalog_manifest",
+            "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "size_bytes": 64,
+            "classification": "restricted_raw"
+          }
+        },
+        "tool_exposure_ref": {
+          "artifact_id": "exposure_1",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "size_bytes": 64,
+          "classification": "restricted_raw"
+        },
+        "tool_exposure_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "artifact": {
+          "artifact_id": "continuation_1",
+          "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "size_bytes": 64,
+          "classification": "restricted_raw"
+        }
+      },
+      "usage": {
+        "input_tokens": 100,
+        "output_tokens": 10,
+        "cached_input_tokens": 20,
+        "measurement_quality": "measured"
+      },
+      "error_code": null
+    }
+  },
+  {
+    "name": "mismatched-continuation-role",
+    "kind": "ModelOutput",
+    "value": {
+      "contract_version": "model.v2",
+      "schema_version": 2,
+      "context": {
+        "run_id": "run_1",
+        "workspace_id": "workspace_1",
+        "execution_epoch": 1,
+        "based_input_seq": 0,
+        "context_revision": 0
+      },
+      "model_profile": {
+        "provider_id": "deepseek",
+        "model_id": "configured-model",
+        "api_profile": "deepseek.chat-completions.v1",
+        "config_version": 1,
+        "adapter_version": "adapter_1",
+        "capability_version": "native_v2"
+      },
+      "role": "actor",
+      "tool_catalog": {
+        "catalog_id": "catalog_1",
+        "version": 1,
+        "catalog_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "manifest_ref": {
+          "artifact_id": "catalog_manifest",
+          "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "size_bytes": 64,
+          "classification": "restricted_raw"
+        }
+      },
+      "tool_exposure_ref": {
+        "artifact_id": "exposure_1",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "size_bytes": 64,
+        "classification": "restricted_raw"
+      },
+      "tool_exposure_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "model_step_id": "step_1",
+      "attempt_id": "attempt_1",
+      "message": {
+        "message": {
+          "role": "assistant",
+          "content": "",
+          "tool_calls": [
+            {
+              "provider_call_id": "provider_call_1",
+              "provider_name": "measure_exact",
+              "invocation": {
+                "tool": {
+                  "tool_id": "mcp.local.measure",
+                  "version": 2,
+                  "definition_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+                  "definition_ref": {
+                    "artifact_id": "definition_2",
+                    "sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                    "size_bytes": 64,
+                    "classification": "restricted_raw"
+                  }
+                },
+                "arguments": {
+                  "ratio": 0.5,
+                  "label": "bounded"
+                }
+              }
+            }
+          ],
+          "tool_call_id": null,
+          "tool_outcome": null
+        },
+        "provenance": {
+          "source_model_step_id": "step_1",
+          "source_attempt_id": "attempt_1",
+          "source_input_entry_id": null,
+          "based_input_seq": 0,
+          "context_revision": 0,
+          "usage_class": "process",
+          "superseded_reason": null
+        },
+        "continuation_ref": {
+          "contract_version": "model.v2",
+          "schema_version": 2,
+          "model_profile": {
+            "provider_id": "deepseek",
+            "model_id": "configured-model",
+            "api_profile": "deepseek.chat-completions.v1",
+            "config_version": 1,
+            "adapter_version": "adapter_1",
+            "capability_version": "native_v2"
+          },
+          "source_run_id": "run_1",
+          "source_model_step_id": "step_1",
+          "source_attempt_id": "attempt_1",
+          "role": "planner",
+          "tool_catalog": {
+            "catalog_id": "catalog_1",
+            "version": 1,
+            "catalog_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "manifest_ref": {
+              "artifact_id": "catalog_manifest",
+              "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "size_bytes": 64,
+              "classification": "restricted_raw"
+            }
+          },
+          "tool_exposure_ref": {
+            "artifact_id": "exposure_1",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "size_bytes": 64,
+            "classification": "restricted_raw"
+          },
+          "tool_exposure_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "artifact": {
+            "artifact_id": "continuation_1",
+            "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "size_bytes": 64,
+            "classification": "restricted_raw"
+          }
+        }
+      },
+      "finish_reason": "tool_calls"
+    }
+  },
+  {
+    "name": "old-name-tool-call",
+    "kind": "ModelOutput",
+    "value": {
+      "contract_version": "model.v2",
+      "schema_version": 2,
+      "context": {
+        "run_id": "run_1",
+        "workspace_id": "workspace_1",
+        "execution_epoch": 1,
+        "based_input_seq": 0,
+        "context_revision": 0
+      },
+      "model_profile": {
+        "provider_id": "deepseek",
+        "model_id": "configured-model",
+        "api_profile": "deepseek.chat-completions.v1",
+        "config_version": 1,
+        "adapter_version": "adapter_1",
+        "capability_version": "native_v2"
+      },
+      "role": "actor",
+      "tool_catalog": {
+        "catalog_id": "catalog_1",
+        "version": 1,
+        "catalog_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "manifest_ref": {
+          "artifact_id": "catalog_manifest",
+          "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "size_bytes": 64,
+          "classification": "restricted_raw"
+        }
+      },
+      "tool_exposure_ref": {
+        "artifact_id": "exposure_1",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "size_bytes": 64,
+        "classification": "restricted_raw"
+      },
+      "tool_exposure_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "model_step_id": "step_1",
+      "attempt_id": "attempt_1",
+      "message": {
+        "message": {
+          "role": "assistant",
+          "content": "",
+          "tool_calls": [
+            {
+              "provider_call_id": "provider_call_1",
+              "provider_name": "measure_exact",
+              "invocation": {
+                "name": "read_file",
+                "version": 1,
+                "arguments": {
+                  "path": "README.md",
+                  "start_line": 1,
+                  "max_lines": 20
+                }
+              }
+            }
+          ],
+          "tool_call_id": null,
+          "tool_outcome": null
+        },
+        "provenance": {
+          "source_model_step_id": "step_1",
+          "source_attempt_id": "attempt_1",
+          "source_input_entry_id": null,
+          "based_input_seq": 0,
+          "context_revision": 0,
+          "usage_class": "process",
+          "superseded_reason": null
+        },
+        "continuation_ref": {
+          "contract_version": "model.v2",
+          "schema_version": 2,
+          "model_profile": {
+            "provider_id": "deepseek",
+            "model_id": "configured-model",
+            "api_profile": "deepseek.chat-completions.v1",
+            "config_version": 1,
+            "adapter_version": "adapter_1",
+            "capability_version": "native_v2"
+          },
+          "source_run_id": "run_1",
+          "source_model_step_id": "step_1",
+          "source_attempt_id": "attempt_1",
+          "role": "actor",
+          "tool_catalog": {
+            "catalog_id": "catalog_1",
+            "version": 1,
+            "catalog_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "manifest_ref": {
+              "artifact_id": "catalog_manifest",
+              "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "size_bytes": 64,
+              "classification": "restricted_raw"
+            }
+          },
+          "tool_exposure_ref": {
+            "artifact_id": "exposure_1",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "size_bytes": 64,
+            "classification": "restricted_raw"
+          },
+          "tool_exposure_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "artifact": {
+            "artifact_id": "continuation_1",
+            "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "size_bytes": 64,
+            "classification": "restricted_raw"
+          }
+        }
+      },
+      "finish_reason": "tool_calls"
+    }
+  }
+]

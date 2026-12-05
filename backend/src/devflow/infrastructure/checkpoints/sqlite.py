@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
 from pathlib import Path
-import os
+import sys
 from typing import Any, TypeVar
 
 import aiosqlite
@@ -29,7 +29,7 @@ class _StoreLease:
         self.file = open(path, "a+b")
         self.file.seek(0)
         try:
-            if os.name == "nt":
+            if sys.platform == "win32":
                 import msvcrt
                 msvcrt.locking(self.file.fileno(), msvcrt.LK_NBLCK, 1)
             else:
@@ -86,7 +86,10 @@ class TrackedSqliteSaver(AsyncSqliteSaver):
     async def _write(self, thread_id: str, operation: Callable[[], Awaitable[T]]) -> T:
         if self._close_task is not None or self._closed:
             raise RuntimeError("Checkpoint store is closed")
-        task = asyncio.create_task(operation())
+        async def perform() -> T:
+            return await operation()
+
+        task: asyncio.Task[T] = asyncio.create_task(perform())
         self._writes[task] = thread_id
 
         def finished(done: asyncio.Task[Any]) -> None:
@@ -130,7 +133,7 @@ class TrackedSqliteSaver(AsyncSqliteSaver):
 
 
 @asynccontextmanager
-async def open_checkpoint_store(path: str | Path):
+async def open_checkpoint_store(path: str | Path) -> AsyncIterator[TrackedSqliteSaver]:
     """Use a dedicated checkpoint database, never the business SQLite path."""
     resolved = Path(path).resolve()
     lease = _StoreLease(resolved.with_name(resolved.name + ".driver.lock"))

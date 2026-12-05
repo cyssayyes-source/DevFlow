@@ -115,8 +115,8 @@ contracts/transactional ports are verified.
 | Package | Current state / next acceptance |
 | --- | --- |
 | B0/B1 | Durable driver, independent graph/agent codecs and wait checks verified; A release freeze and compatibility/lifecycle integration remain |
-| B2 | Component/live DeepSeek protocol evidence and C projection verification complete; generic request version and A ModelGateway integration remain |
-| B3 | Builder, fixed-profile meter and context schema verified; calibrated capacity and A persistence/admission remain |
+| B2 | Component/live DeepSeek evidence and generic Provider candidate verified; domain release and A ModelGateway integration remain |
+| B3 | Builder, frozen/generic meters and context schema verified; generic assembly, calibrated capacity and A persistence/admission remain |
 | B4a | Persistent human graph, exact entry origin and child consumption verified; A's real wait ledger/confirmation integration remains |
 | B4b/B5 | Bounded graphs, role candidate preparation and component recovery verified; A's conditional publication, Gateway integration and fault matrix remain |
 | B6 | Disabled; requires summary contract, first closed loop, A's conditional publication transactions and replay evidence |
@@ -209,3 +209,54 @@ The root configured strict mypy passed 26 files at the consumer check; the new
 role-output module also passed strict mypy with normal import following, beyond
 its isolated check. No paid model request was made. A's release freeze and
 production ModelGateway/HITL/candidate registration remain pending.
+
+## Round 6: Generic Tool Requests, Exact Replay And Capacity
+
+The independent `model.v2` candidate explicitly binds role, catalog, exposure
+artifact/digest and the original Provider call name/ID with a full ToolRef.
+Its seven document kinds round-trip through a bounded codec and reject frozen
+six-tool documents in both directions. Historical assistant messages require
+their original continuation; complete ordered tool groups cannot be partially
+replayed. Runtime remains responsible for original step ownership, source
+freshness, registration, admission and internal call-ID assignment.
+
+Both generic Provider classes use C's actual Registry/SchemaCatalog and B's
+FixedToolProjection over a copied authorized byte map. They dispatch the verified
+wrappers unchanged, validate arguments against the exact original definition,
+and retain the existing six-call limit. A fresh adapter replays the original
+exposure even when a current exposure maps the same name to another tool.
+Missing historical bytes and self-consistent artifact rewrites that alter the
+stored mapping fail before credential resolution. No availability lookup can
+change an old response's identity or authorize its execution.
+
+GenericRequestMeter uses that same projector and binds profile, thinking,
+transport mode, role, catalog, exposure and output capacity. Tests compare exact
+bytes with actual SDK HTTP bodies for both Providers and both transport modes,
+including restarted tool continuation. Measurement has no credential, artifact
+capability or network reads. Token counts remain conservative configured
+estimates, not tokenizer-calibrated model capacity guarantees.
+
+Review found that a replacement transport could return a complete-looking
+StreamResponse without terminal/raw evidence and obtain completed output.
+Both adapter families now require terminal flags, no truncation, DeepSeek DONE,
+and a matching reduction of the original stream before publishing executable
+output. Failed evidence is retained. Existing protocol and cancellation cases
+continue to pass. A's new production imports also exposed type narrowing and
+coroutine typing gaps in agent/context/checkpoints; explicit checks, a typed
+coroutine wrapper and an async-iterator return annotation fix them without
+ignores or changes to public wire schemas.
+
+Verification: 212 B component tests passed without skips (86 agent, 56 context,
+62 models, 8 checkpoints), plus 12 shared Provider assertions and two architecture
+checks. Six changed/new production modules passed strict mypy with normal
+import following in A's `.venv`. One isolated streaming cancellation run initially
+hit its existing three-second startup deadline during cold SDK import; rerunning
+that case and the complete model suite passed without modifying its deadline.
+No paid request was made; OpenAI live calls remain deferred.
+
+At A's request, the new schema is temporarily in
+`contracts/candidates/model-v2/model.schema.json`, with only a codec-local offline
+registry, so unfinished model-v2 cannot enter the concurrent 2.1.0 freeze. It must
+move to the independent public domain after A's freeze signal and undergo its
+own release review. Global require_all is unchanged. Generic context assembly,
+A4 adoption, full HITL integration, B6/B7 and G3 acceptance remain unfinished.

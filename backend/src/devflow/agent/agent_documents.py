@@ -184,7 +184,8 @@ def decode_agent_document(
             _require(actual == expected_role)
         if expected_basis is not None:
             actual_basis = _basis(value)
-            _require(isinstance(expected_basis, decision.DecisionBasis) and actual_basis is not None)
+            if not isinstance(expected_basis, decision.DecisionBasis) or actual_basis is None:
+                raise AgentDocumentError()
             decision.require_current_basis(actual_basis, expected_basis)
         if plan_requirements is not None:
             _require(isinstance(value, decision.PlanDocument))

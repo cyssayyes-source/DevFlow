@@ -310,20 +310,20 @@ class _Provider:
         if self._closed:
             raise ProviderProtocolError("MODEL_PROVIDER_CLOSED")
         request = deepcopy(request)
-        validate_module_request("model.request", request)
+        self._validate_request(request)
         step = request["step"]
         if step["model_profile"] != self._binding.profile or request["credential_ref"] != self._binding.credential_ref:
             raise ProviderProtocolError("MODEL_BINDING_MISMATCH")
         bundle = loads(await self._read(step["input_ref"]))
-        validate_model_input(bundle, request=step)
-        schemas, mapping = self._schemas(request)
-        payload = self._payload(await self._history(bundle), schemas, request)
+        self._validate_input(bundle, step)
+        payload, mapping = await self._prepare_request(bundle, request)
         secret = await self._credentials.resolve(deepcopy(self._binding))
         if type(secret) is not str or not secret or any(char in secret for char in "\r\n"):
             raise ProviderProtocolError("MODEL_CREDENTIAL_INVALID")
         if _contains_secret(payload, secret):
             raise ProviderProtocolError("MODEL_SECRET_IN_INPUT")
         result: JsonObject = {
+            **self._boundary_fields(step),
             "status": "failed", "context": deepcopy(step["context"]), "model_profile": deepcopy(step["model_profile"]),
             "model_step_id": step["model_step_id"], "attempt_id": request["attempt_id"],
             "attempt_no": request["attempt_no"], "execution_epoch": request["execution_epoch"],
@@ -353,6 +353,16 @@ class _Provider:
                 result["usage"] = _usage(response, self.api_profile)
                 if evidence.error_code is not None:
                     raise ProviderProtocolError(evidence.error_code)
+                if (
+                    evidence.terminal_seen is not True or evidence.truncated is not False
+                    or type(evidence.done_seen) is not bool
+                    or (self.provider_id == "deepseek" and not evidence.done_seen)
+                ):
+                    raise ProviderProtocolError("MODEL_STREAM_INCOMPLETE")
+                try:
+                    verify_stream_replay(self.api_profile, evidence.raw_bytes, response)
+                except StreamProtocolError as exc:
+                    raise ProviderProtocolError(exc.code) from None
             if type(response) is not dict:
                 raise ProviderProtocolError("MODEL_RESPONSE_INVALID")
             _encode(response)
@@ -366,15 +376,17 @@ class _Provider:
                 result.update(finish_reason=finish, error_code="MODEL_RESPONSE_INCOMPLETE")
             else:
                 source = {
-                    "schema_version": 1, "model_profile": deepcopy(step["model_profile"]),
+                    "schema_version": self._continuation_version, **self._boundary_fields(step),
+                    "model_profile": deepcopy(step["model_profile"]),
                     "source_run_id": step["context"]["run_id"], "source_model_step_id": step["model_step_id"],
                     "source_attempt_id": request["attempt_id"],
                 }
-                continuation_body = {"codec": self.api_profile + f".continuation.{2 if stream_metadata else 1}", "source": source, "mapping": mapping, "response": response}
+                continuation_body = {"codec": self._continuation_codec(stream_metadata is not None), "source": source, "mapping": mapping, "response": response}
                 if stream_metadata is not None:
                     continuation_body["transport"] = stream_metadata
                 continuation = {**source, "artifact": await self._write(_encode(continuation_body))}
                 output = {
+                    **self._boundary_fields(step),
                     "schema_version": 2, "context": deepcopy(step["context"]), "model_profile": deepcopy(step["model_profile"]),
                     "model_step_id": step["model_step_id"], "attempt_id": request["attempt_id"], "finish_reason": finish,
                     "message": {
@@ -386,7 +398,7 @@ class _Provider:
                         }, "continuation_ref": continuation,
                     },
                 }
-                validate_model_output(output, request=request)
+                self._validate_output(output, request)
                 result.update(status="completed", response_complete=True, finish_reason=finish,
                               response_ref=await self._write(_encode(output)), continuation_ref=continuation, error_code=None)
         except (ProviderTransportError, ProviderProtocolError) as exc:
@@ -405,10 +417,34 @@ class _Provider:
         if cancellation:
             result.update(status="cancelled", response_complete=False, finish_reason="cancelled", continuation_ref=None, error_code="MODEL_CANCELLED")
         result["local_finished_at"] = datetime.now(timezone.utc).isoformat()
-        validate_module_response("model.request", result, request=request)
+        self._validate_result(result, request)
         if cancellation:
             raise ProviderCancelled(result)
         return result
+
+    _continuation_version = 1
+
+    async def _prepare_request(self, bundle: JsonObject, request: JsonObject) -> tuple[JsonObject, JsonObject]:
+        schemas, mapping = self._schemas(request)
+        return self._payload(await self._history(bundle), schemas, request), mapping
+
+    def _continuation_codec(self, streaming: bool) -> str:
+        return self.api_profile + f".continuation.{2 if streaming else 1}"
+
+    def _boundary_fields(self, step: JsonObject) -> JsonObject:
+        return {}
+
+    def _validate_request(self, request: JsonObject) -> None:
+        validate_module_request("model.request", request)
+
+    def _validate_input(self, bundle: JsonObject, step: JsonObject) -> None:
+        validate_model_input(bundle, request=step)
+
+    def _validate_output(self, output: JsonObject, request: JsonObject) -> None:
+        validate_model_output(output, request=request)
+
+    def _validate_result(self, result: JsonObject, request: JsonObject) -> None:
+        validate_module_response("model.request", result, request=request)
 
     def _payload(self, history: list[JsonObject], schemas: list[ToolSchema], request: JsonObject) -> JsonObject:
         return build_request_payload(
