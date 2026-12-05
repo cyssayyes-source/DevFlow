@@ -1243,3 +1243,32 @@ The preceding independent pause review found two faults (delayed emergency stop
 and stopping only the current Run); A's HealthGate broadcast/FIRST_EXCEPTION fixes
 were re-reviewed with no remaining concrete issue. The stable implementation
 dependency is A 3049df2; this consumer does not use A's in-progress deadline path.
+
+## Round 45: Leased Full-Thread Checkpoint Absence
+
+`CheckpointAbsencePort` exposes the actual saver instance/path and a held
+`hold_absent_thread` context. The real OS lease, owning event loop, initialized
+committed SQLite store and no same-thread driver/queued writer/failure are required.
+A single read snapshot checks all namespace checkpoint rows and all write rows,
+including orphans. The local gate then remains held across A's takeover CAS while
+the SQL lock is released; same-thread driver/writes/deletion and store close refuse.
+Other threads remain writable. Cancellation joins the actual queued read/cursor
+before releasing its gate. The resolved path comes from the real connection and
+is checked against the opened leased path, allowing A to reject a different empty
+database. Public graph/schema contracts remain unchanged.
+
+Independent review identified a write-location race: callers could mutate config
+after another thread's write was queued and redirect SQL into the inspected thread.
+Both write entry points now snapshot the actual location before registration.
+Two SQL-queue subcases prove that mutations cannot change thread/namespace/parent.
+All 34 absence, existing saver and actual GraphAdapter cases passed in 22.014s,
+without skips; both final production modules passed strict mypy. Earlier isolated
+22-case saver and 10-case graph checks also passed before the review correction.
+An explicit null-parent compatibility case and the queued mutation case passed
+together in 0.457s after preserving that original location value.
+
+This capability proves only the held local store has no records for the thread.
+A independently verifies old backend death, registered store identity and complete
+empty business execution history, then performs claim/epoch CAS within the hold.
+There is no checkpoint migration, automatic continuation or old-owner retirement
+claim in this round, and the serialized fact is not reusable after context exit.

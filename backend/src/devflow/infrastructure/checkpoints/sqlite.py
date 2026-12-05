@@ -5,14 +5,18 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
+import os
 from pathlib import Path
 import sys
 from typing import Any, TypeVar
+from uuid import uuid4
 
 import aiosqlite
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.base import ChannelVersions, Checkpoint, CheckpointMetadata
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
+
+from devflow.runtime.ports.checkpoint_recovery import CheckpointAbsence
 
 
 T = TypeVar("T")
@@ -26,6 +30,7 @@ class _StoreLease:
     """Hold one OS file lock for the lifetime of the app-owned database store."""
 
     def __init__(self, path: Path) -> None:
+        self.path = path
         self.file = open(path, "a+b")
         self.file.seek(0)
         try:
@@ -42,9 +47,21 @@ class _StoreLease:
             if path.stat().st_size == 0:
                 self.file.write(b"\0")
                 self.file.flush()
+            stat = os.fstat(self.file.fileno())
+            self._identity = (stat.st_dev, stat.st_ino)
         except BaseException:
             self.file.close()
             raise
+
+    def require_held(self) -> None:
+        try:
+            descriptor = os.fstat(self.file.fileno())
+            current = self.path.stat()
+        except (OSError, ValueError):
+            raise CheckpointStoreInUse("Checkpoint store lease is not held") from None
+        if ((descriptor.st_dev, descriptor.st_ino) != self._identity
+                or (current.st_dev, current.st_ino) != self._identity):
+            raise CheckpointStoreInUse("Checkpoint store lease identity changed")
 
     def close(self) -> None:
         # Closing the descriptor also releases its OS lock. Keep the file in
@@ -61,10 +78,36 @@ class TrackedSqliteSaver(AsyncSqliteSaver):
         self._owners: set[str] = set()
         self._close_task: asyncio.Task[None] | None = None
         self._closed = False
+        self._store_instance_id = uuid4().hex
+        self._store_path: str | None = None
+        self._inspections: dict[str, str] = {}
+
+    @property
+    def store_instance_id(self) -> str:
+        return self._store_instance_id
+
+    @property
+    def store_path(self) -> str:
+        if self._store_path is None:
+            raise RuntimeError("Checkpoint store connection path has not been bound")
+        return self._store_path
+
+    def _require_open(self) -> None:
+        if self._close_task is not None or self._closed:
+            raise RuntimeError("Checkpoint store is closed")
+        if asyncio.get_running_loop() is not self.loop:
+            raise RuntimeError("Checkpoint operations require the owning event loop")
+        self._lease.require_held()
+
+    @staticmethod
+    def _validate_thread(thread_id: str) -> None:
+        if type(thread_id) is not str or not thread_id.strip() or len(thread_id) > 256 or "\0" in thread_id:
+            raise ValueError("Invalid graph thread identity")
 
     def acquire_driver(self, thread_id: str) -> None:
-        if self._close_task is not None or self._closed or thread_id in self._owners:
-            raise RuntimeError("Checkpoint store is closed or thread already has a driver")
+        self._require_open()
+        if thread_id in self._owners or thread_id in self._inspections:
+            raise RuntimeError("Checkpoint thread already has a driver or inspection")
         self._owners.add(thread_id)
 
     def release_driver(self, thread_id: str) -> None:
@@ -84,8 +127,9 @@ class TrackedSqliteSaver(AsyncSqliteSaver):
             await asyncio.gather(*(asyncio.shield(task) for task in pending), return_exceptions=True)
 
     async def _write(self, thread_id: str, operation: Callable[[], Awaitable[T]]) -> T:
-        if self._close_task is not None or self._closed:
-            raise RuntimeError("Checkpoint store is closed")
+        self._require_open()
+        if thread_id in self._inspections:
+            raise RuntimeError("Checkpoint thread has an active absence inspection")
         async def perform() -> T:
             return await operation()
 
@@ -101,17 +145,84 @@ class TrackedSqliteSaver(AsyncSqliteSaver):
         return await asyncio.shield(task)
 
     async def aput(self, config: RunnableConfig, checkpoint: Checkpoint, metadata: CheckpointMetadata, new_versions: ChannelVersions) -> RunnableConfig:
+        config = self._write_config(config)
         operation = super().aput
         return await self._write(str(config["configurable"]["thread_id"]), lambda: operation(config, checkpoint, metadata, new_versions))
 
     async def aput_writes(self, config: RunnableConfig, writes: Sequence[tuple[str, Any]], task_id: str, task_path: str = "") -> None:
+        config = self._write_config(config)
         operation = super().aput_writes
         await self._write(str(config["configurable"]["thread_id"]), lambda: operation(config, writes, task_id, task_path))
 
+    @staticmethod
+    def _write_config(config: RunnableConfig) -> RunnableConfig:
+        # A queued write must use the exact location registered by _write.
+        configurable = dict(config["configurable"])
+        for key in ("thread_id", "checkpoint_ns", "checkpoint_id"):
+            if key in configurable and configurable[key] is not None:
+                configurable[key] = str(configurable[key])
+        return {**config, "configurable": configurable}
+
+    async def adelete_thread(self, thread_id: str) -> None:
+        operation = super().adelete_thread
+        await self._write(str(thread_id), lambda: operation(thread_id))
+
+    async def _inspect_absence(self, thread_id: str) -> None:
+        async with self.lock:
+            self._require_open()
+            if not self.is_setup or self.conn.in_transaction:
+                raise RuntimeError("Checkpoint store is not at a committed inspection boundary")
+
+            async def read() -> bool:
+                async with self.conn.execute(
+                    "SELECT EXISTS(SELECT 1 FROM checkpoints WHERE thread_id=?), "
+                    "EXISTS(SELECT 1 FROM writes WHERE thread_id=?)", (thread_id, thread_id),
+                ) as cursor:
+                    row = await cursor.fetchone()
+                return row is not None and tuple(row) == (0, 0)
+
+            # Keep the cursor and saver lock owned until SQLite has completed,
+            # even if the caller is cancelled after its query was queued.
+            task = asyncio.create_task(read())
+            cancelled = False
+            while not task.done():
+                try:
+                    await asyncio.shield(task)
+                except asyncio.CancelledError:
+                    cancelled = True
+            empty = task.result()
+            if cancelled:
+                raise asyncio.CancelledError
+            self._require_open()
+            if not empty:
+                raise RuntimeError("Checkpoint thread contains checkpoints or writes")
+
+    @asynccontextmanager
+    async def hold_absent_thread(self, thread_id: str) -> AsyncIterator[CheckpointAbsence]:
+        """Fence this thread while runtime commits an independently authorized CAS.
+
+        This proves no stored graph facts, not that an old process has stopped.
+        The fact expires on context exit and cannot be replayed after reopening.
+        """
+        self._validate_thread(thread_id)
+        self._require_open()
+        self.store_path
+        if (thread_id in self._owners or thread_id in self._inspections
+                or self.pending(thread_id) or self.failures(thread_id)):
+            raise RuntimeError("Checkpoint thread has active or uncertain operations")
+        inspection_id = uuid4().hex
+        self._inspections[thread_id] = inspection_id
+        try:
+            await self._inspect_absence(thread_id)
+            yield CheckpointAbsence(self.store_instance_id, thread_id, inspection_id)
+            self._require_open()
+        finally:
+            del self._inspections[thread_id]
+
     async def close(self) -> None:
         if self._close_task is None:
-            if self._owners or self._writes:
-                raise RuntimeError("Stop all graph drivers and drain writes before closing")
+            if self._owners or self._writes or self._inspections:
+                raise RuntimeError("Stop all graph drivers, drain writes and release inspections before closing")
             self._close_task = asyncio.create_task(self._close_once())
         task = self._close_task
         cancelled = False
@@ -145,6 +256,12 @@ async def open_checkpoint_store(path: str | Path) -> AsyncIterator[TrackedSqlite
     saver = TrackedSqliteSaver(conn, lease)
     try:
         await saver.setup()
+        async with conn.execute("PRAGMA database_list") as cursor:
+            databases = await cursor.fetchall()
+        main = [row[2] for row in databases if row[1] == "main"]
+        if len(main) != 1 or not main[0] or Path(main[0]).resolve() != resolved:
+            raise RuntimeError("Checkpoint connection does not match its leased store path")
+        saver._store_path = str(Path(main[0]).resolve())
         yield saver
     finally:
         await saver.close()
