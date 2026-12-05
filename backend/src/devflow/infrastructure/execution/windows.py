@@ -1,6 +1,7 @@
 """Windows controlled-local execution. This adapter does not provide isolation."""
 
 from dataclasses import asdict, dataclass, field
+from types import TracebackType
 import hashlib
 import json
 import math
@@ -10,7 +11,7 @@ import platform
 import stat
 import threading
 import time
-from typing import Mapping
+from typing import BinaryIO, Literal, Mapping, Self
 import uuid
 
 from devflow.runtime.ports.execution import (
@@ -47,7 +48,7 @@ class _Process:
     process: int
     job: int
     started_at: float
-    streams: list
+    streams: list[BinaryIO]
     output: list[bytearray] = field(default_factory=lambda: [bytearray(), bytearray()])
     readers: list[threading.Thread] = field(default_factory=list)
     monitor: threading.Thread | None = None
@@ -68,7 +69,7 @@ class WindowsExecutionBackend:
 
     def __init__(self, *, verify_reservation: ReservationVerifier,
                  environment_profiles: Mapping[str, Mapping[str, str]] | None = None,
-                 backend_id: str = "windows-job.v1", max_records: int = 10000):
+                 backend_id: str = "windows-job.v1", max_records: int = 10000) -> None:
         if os.name != "nt":
             raise ExecutionError("EXECUTION_CAPABILITY_UNAVAILABLE")
         if not callable(verify_reservation) or not 1 <= max_records <= 100000:
@@ -124,7 +125,7 @@ class WindowsExecutionBackend:
                                      ("network_isolation", "filesystem_isolation", "memory_limit", "cpu_limit", "background", "shell"),
                                      self._environment_digest)
 
-    def _open(self):
+    def _open(self) -> None:
         if self._closed:
             raise ExecutionError("EXECUTION_BACKEND_CLOSED")
 
@@ -151,7 +152,7 @@ class WindowsExecutionBackend:
             self._workspaces[prepared.execution_workspace_ref] = prepared
             return prepared
 
-    def _validate(self, spec, reservation):
+    def _validate(self, spec: ExecutionSpec, reservation: ExecutionReservation) -> Path:
         if (type(spec.run_epoch) is not int or spec.run_epoch < 1
                 or any(not isinstance(value, str) or not 1 <= len(value) <= 256
                        for value in (spec.run_id, spec.workspace_id, spec.call_id, spec.reservation_id))):
@@ -221,7 +222,8 @@ class WindowsExecutionBackend:
             if self._verify(reservation) is not True:
                 raise ExecutionError("RESERVATION_NOT_CURRENT")
             self._reservations.add(spec.reservation_id)
-            job, process, streams = None, None, []
+            job, process = None, None
+            streams: list[BinaryIO] = []
             record = None
             try:
                 job = self._api.create_job()
@@ -267,7 +269,7 @@ class WindowsExecutionBackend:
                     raise
                 raise ExecutionError("EXECUTION_START_FAILED") from exc
 
-    def _read(self, record, index, stream):
+    def _read(self, record: _Process, index: int, stream: BinaryIO) -> None:
         try:
             while block := stream.read(65536):
                 with record.lock:
@@ -280,13 +282,13 @@ class WindowsExecutionBackend:
         finally:
             stream.close()
 
-    def _terminate(self, record, reason):
+    def _terminate(self, record: _Process, reason: str) -> None:
         with record.lock:
             if record.stop_reason is None:
                 record.stop_reason = reason
             self._api.check(self._api.k.TerminateJobObject(record.job, 1))
 
-    def _monitor(self, record):
+    def _monitor(self, record: _Process) -> None:
         try:
             while self._api.active_processes(record.job):
                 if time.monotonic() - record.started_at >= record.spec.timeout_seconds:
@@ -300,7 +302,7 @@ class WindowsExecutionBackend:
         finally:
             record.finished.set()
 
-    def _record(self, identity):
+    def _record(self, identity: ProcessIdentity) -> _Process:
         record = self._processes.get(identity.job_id)
         if record is None or record.identity != identity:
             raise ExecutionError("PROCESS_IDENTITY_MISMATCH")
@@ -317,7 +319,7 @@ class WindowsExecutionBackend:
                     stopped = active == 0
                     drained = stopped and all(not reader.is_alive() for reader in record.readers)
                     exit_code = self._api.exit_code(record.process) if stopped else None
-                    state = "unknown" if record.io_error else ("stopped" if stopped and drained else "running")
+                    state: Literal["unknown", "stopped", "running"] = "unknown" if record.io_error else ("stopped" if stopped and drained else "running")
                     return ProcessObservation(identity, state, stopped, drained, exit_code, record.stop_reason, active)
                 except OSError:
                     return ProcessObservation(identity, "unknown", False, False, None, record.stop_reason, None)
@@ -410,8 +412,9 @@ class WindowsExecutionBackend:
         for reference in tuple(self._workspaces):
             self.dispose(reference)
 
-    def __enter__(self):
+    def __enter__(self) -> Self:
         return self
 
-    def __exit__(self, *_):
+    def __exit__(self, exc_type: type[BaseException] | None, exc: BaseException | None,
+                 traceback: TracebackType | None) -> None:
         self.close()

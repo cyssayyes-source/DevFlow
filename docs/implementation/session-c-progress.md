@@ -238,3 +238,16 @@ All 82 tools tests pass, including both real Windows pages through SchemaCatalog
 focused validation mypy and B's four projection tests pass. An initial named-module
 exposure invocation failed on its test-only import layout; the standard discovery
 run above includes all exposure cases successfully.
+
+## Round 13: production composition strict types
+
+A's real bootstrap and read-only Gateway exposed 69 strict mypy errors in C's
+Win32 execution/workspace and ToolExecutor imports. Four C modules now declare
+OS handle, binary stream, context-manager and typed result boundaries without
+ignore directives or weakening mypy configuration. Win32 pipe handle values are
+checked before conversion into owning file descriptors.
+
+Both the four-module check and the complete bootstrap mypy entry pass. The
+execution (30), workspace (23), tools (79 at the agent checkpoint) and shared
+ExecutionBackend (3) suites pass without skips; the later nullable tools run
+passes all 82. B separately corrected its checkpoint imports.

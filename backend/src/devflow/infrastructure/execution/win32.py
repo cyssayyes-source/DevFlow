@@ -4,6 +4,7 @@ import ctypes
 from ctypes import wintypes as w
 import os
 import subprocess
+from typing import BinaryIO, Mapping, Sequence
 
 
 class IO_COUNTERS(ctypes.Structure):
@@ -58,7 +59,7 @@ class PROCESS_INFORMATION(ctypes.Structure):
 
 
 class Win32:
-    def __init__(self):
+    def __init__(self) -> None:
         if os.name != "nt":
             raise OSError("Windows required")
         self.k = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -87,16 +88,16 @@ class Win32:
             function.argtypes, function.restype = args, result
 
     @staticmethod
-    def check(value):
+    def check(value: int | None) -> int:
         if not value:
             raise ctypes.WinError(ctypes.get_last_error())
         return value
 
-    def close(self, handle):
+    def close(self, handle: int | None) -> None:
         if handle:
             self.k.CloseHandle(handle)
 
-    def create_job(self):
+    def create_job(self) -> int:
         job = self.check(self.k.CreateJobObjectW(None, None))
         limits = EXTENDED_LIMIT()
         limits.BasicLimitInformation.LimitFlags = 0x2000  # KILL_ON_JOB_CLOSE, no breakaway.
@@ -107,35 +108,37 @@ class Win32:
             raise
         return job
 
-    def active_processes(self, job):
+    def active_processes(self, job: int) -> int:
         accounting = ACCOUNTING()
         self.check(self.k.QueryInformationJobObject(job, 1, ctypes.byref(accounting), ctypes.sizeof(accounting), None))
-        return accounting.ActiveProcesses
+        return int(accounting.ActiveProcesses)
 
-    def creation_time(self, process):
+    def creation_time(self, process: int) -> int:
         times = [w.FILETIME() for _ in range(4)]
         self.check(self.k.GetProcessTimes(process, *(ctypes.byref(value) for value in times)))
-        return (times[0].dwHighDateTime << 32) | times[0].dwLowDateTime
+        return int((times[0].dwHighDateTime << 32) | times[0].dwLowDateTime)
 
-    def exit_code(self, process):
+    def exit_code(self, process: int) -> int:
         result = w.DWORD()
         self.check(self.k.GetExitCodeProcess(process, ctypes.byref(result)))
         return result.value
 
-    def suspended_process(self, argv, cwd, environment):
+    def suspended_process(self, argv: Sequence[str], cwd: str,
+                          environment: Mapping[str, str]) -> tuple[PROCESS_INFORMATION, list[BinaryIO]]:
         import msvcrt
 
         security = SECURITY_ATTRIBUTES(ctypes.sizeof(SECURITY_ATTRIBUTES), None, True)
-        child_handles, parent_handles = [], []
+        child_handles: list[int] = []
+        parent_handles: list[int | None] = []
         attributes = None
         process = PROCESS_INFORMATION()
-        streams = []
+        streams: list[BinaryIO] = []
         try:
             for _ in range(2):
                 read, write = w.HANDLE(), w.HANDLE()
                 self.check(self.k.CreatePipe(ctypes.byref(read), ctypes.byref(write), ctypes.byref(security), 0))
-                parent_handles.append(read.value)
-                child_handles.append(write.value)
+                parent_handles.append(self.check(read.value))
+                child_handles.append(self.check(write.value))
                 self.check(self.k.SetHandleInformation(read, 1, 0))
             null = self.k.CreateFileW("NUL", 0x80000000, 3, ctypes.byref(security), 3, 0, None)
             if null == ctypes.c_void_p(-1).value:
@@ -159,7 +162,7 @@ class Win32:
                                            0x4 | 0x400 | 0x80000 | 0x08000000,
                                            block, cwd, ctypes.byref(startup), ctypes.byref(process)))
             for index in range(2):
-                fd = msvcrt.open_osfhandle(parent_handles[index], os.O_RDONLY | os.O_BINARY)
+                fd = msvcrt.open_osfhandle(self.check(parent_handles[index]), os.O_RDONLY | os.O_BINARY)
                 parent_handles[index] = None
                 streams.append(os.fdopen(fd, "rb", buffering=0))
             return process, streams

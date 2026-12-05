@@ -7,10 +7,10 @@ from copy import deepcopy
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from time import monotonic
-from typing import Any, Callable, Protocol
+from typing import Any, Callable, Literal, Protocol
 
 from contracts.validation import ContractError, loads
-from devflow.runtime.ports.tools import AdapterResult, ArtifactRef, ReservedInvocation, ToolCatalogSnapshot
+from devflow.runtime.ports.tools import AdapterResult, ArtifactRef, ReservedInvocation, ToolCatalogSnapshot, UnknownResult
 
 from .registry import ToolRegistry
 from .validation import ArtifactReader, canonical_bytes, digest, read_artifact, validate_harness
@@ -77,7 +77,10 @@ class ToolExecutor:
         if handler is None or self._mode not in definition["execution_modes"] or not set(definition["required_capabilities"]) <= self._capabilities:
             raise ContractError("Tool execution capability unavailable", "EXECUTION_CAPABILITY_UNAVAILABLE")
         limits = invocation["limits"]
-        if any(value > definition["limits"][key] for key, value in limits.items()):
+        limit_keys: tuple[Literal["timeout_ms", "max_argument_bytes", "max_result_bytes", "max_artifact_bytes", "max_items"], ...] = (
+            "timeout_ms", "max_argument_bytes", "max_result_bytes", "max_artifact_bytes", "max_items",
+        )
+        if any(limits[key] > definition["limits"][key] for key in limit_keys):
             raise ContractError("Invocation exceeds tool limits", "TOOL_LIMIT_EXCEEDED")
         arguments = loads(read_artifact(self._reader, invocation["arguments_ref"], limits["max_argument_bytes"]))
         self._registry.schemas.validate(definition["input_schema"], arguments, limits["max_argument_bytes"])
@@ -91,7 +94,7 @@ class ToolExecutor:
         if not self._gate.claim(deepcopy(invocation)):
             raise ContractError("No matching unused reservation", "TOOL_RESERVATION_REJECTED")
         control.check()
-        result: Any = None
+        result: AdapterResult | None = None
         try:
             # Cancel in this task and await the handler's cleanup, never abandon
             # an executor task. OS work requires its own verified stop path.
@@ -121,7 +124,7 @@ class ToolExecutor:
                 result = None
             evidence = self._record_unknown(deepcopy(invocation), "TOOL_RESULT_UNVERIFIED", result)
             read_artifact(self._reader, evidence, limits["max_artifact_bytes"])
-            unknown = {"kind": "unknown", "call_id": invocation["call_id"], "tool": invocation["tool"],
+            unknown: UnknownResult = {"kind": "unknown", "call_id": invocation["call_id"], "tool": invocation["tool"],
                        "evidence_ref": evidence, "reason_code": "TOOL_RESULT_UNVERIFIED"}
             validate_harness("AdapterResult", unknown)
             return unknown

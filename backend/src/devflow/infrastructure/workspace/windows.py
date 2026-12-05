@@ -7,7 +7,7 @@ import hashlib
 import os
 from pathlib import Path
 import re
-from typing import Callable, Iterator
+from typing import Callable, Iterator, cast
 
 from devflow.runtime.ports.workspace import (
     FileIdentity, FileObservation, FileSnapshot, FileWritePlan, FileWriteResult,
@@ -89,7 +89,7 @@ class WindowsWorkspace:
         access = 0x80000000 | (0x40000000 if write else 0) | (0x10000 if delete else 0)
         share = 3 if directory else 1
         flags = 0x00200000 | (0x02000000 if directory else 0)
-        handle = self._kernel.CreateFileW(str(path), access, share, None, 1 if create else 3, flags, None)
+        handle = cast(int, self._kernel.CreateFileW(str(path), access, share, None, 1 if create else 3, flags, None))
         if handle == ctypes.c_void_p(-1).value:
             error = ctypes.get_last_error()
             if error in (2, 3):
