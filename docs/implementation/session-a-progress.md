@@ -248,3 +248,13 @@ facade独立评审另验证真实guidance应用后第二次planner请求（21.69
 AgentRuntime 的问题循环现使用 B `cbc2954` 的 `devflow.question-comparison.v1` 内容摘要，事件身份仍为原 `model_step_id:question`。A Ledger 在计数事务内从已登记的原角色候选重新读取并验证 prompt、response schema、allow_skip，再计算同一摘要；缺少该受信校验器或摘要不是小写64位十六进制时拒绝，不回退到 question_key。
 
 相同正文和 schema 即使来自不同 step/key 共享重复问题上限；正文或 schema 改变仍允许后续问题。原 question key、source binding、等待 revision 和已提交回执保持独立事实。B 6 项问题节点/恢复/反例测试及 A 16 项运行时、22 项图回归均通过，无skip；根两模块 strict mypy 通过。生产图需固定包含该比较算法的新 graph_version，旧图不得静默替换。
+
+B后续91c843c的三项实际问题消费者通过80.577秒：原问题回答/输入确认后，不同key的相同正文触限，重建仍阻断第三请求；正文/schema变化可继续；伪造摘要在事务内拒绝。B的1ed08b2记录一次DeepSeek真实只读任务成功及此前失败，合计8个物理请求/26862原生tokens，完整失败证据保留；成功Run原子正式终结且validation=not_run，不计G3、机器验证或A6恢复。
+
+### 第二十七轮：原执行对象的停止与排空
+
+GraphCoordinator、ModelGateway、ReadOnlyToolGateway增加精确Run/epoch的永久本机停止门、bounded drain和事务内retirement_check。只有实际持有的原任务、driver、清理对象及完整持久图段/attempt/call事实可以证明退休；超时和取消等待者不丢失原对象。新建空对象不能证明历史执行，unknown工具/未结算图段继续保留claim。
+
+工具侧cancel_planned对原owned且无reservation的调用写真实not_started处置；补丁保留逐文件证据，进程准备环境处置失败保留本机清理门，同call重试仅处置不启动。原协调器另保留checkpoint已成功而业务确认尚未成功的WaitEvidence/AppliedInputs，停止后只补原确认，不新增图操作。
+
+Gateway新增16项和既有60项回归通过，无skip；图所有权/原派发12项及等待/输入14项通过。两个Gateway及图模块strict通过，根集成另核实真实已保存输入确认及9项图所有权回归。取消服务和原子终态正在独立下一轮集成；本轮不是跨进程恢复、A6完成或public run.control启用。

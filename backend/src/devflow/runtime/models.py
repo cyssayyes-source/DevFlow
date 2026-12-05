@@ -9,8 +9,10 @@ from datetime import datetime, timedelta, timezone
 from enum import Enum
 import hashlib
 import json
+import math
 import random
 import sqlite3
+import threading
 import time
 from typing import Any, cast
 from uuid import uuid4
@@ -108,6 +110,12 @@ class ModelGateway:
         self.protocol, self._provider_check = protocol, provider_check
         self.clock, self._jitter, self._timeout = clock, jitter, retirement_timeout
         self._tasks: set[asyncio.Task[Any]] = set()
+        self._ownership_lock = threading.RLock()
+        self._task_owners: dict[asyncio.Task[Any], GraphIdentity] = {}
+        self._cancel_events: dict[asyncio.Task[Any], tuple[asyncio.AbstractEventLoop, asyncio.Event]] = {}
+        self._stopped: set[GraphIdentity] = set()
+        self._drained: set[GraphIdentity] = set()
+        self._owned_attempts: dict[GraphIdentity, set[str]] = {}
 
     def _validate(self, kind: str, value: dict[str, Any], *, request: dict[str, Any] | None = None) -> None:
         if (value.get("contract_version") == "model.v2") != (self.protocol is ModelProtocol.GENERIC_V2):
@@ -120,15 +128,96 @@ class ModelGateway:
     def _step_protocol(self, step: sqlite3.Row) -> None:
         self._validate("ModelStepRequest", loads(step["request"]))
 
-    def _track(self, task: asyncio.Task[Any]) -> None:
-        self._tasks.add(task)
+    def _track(self, task: asyncio.Task[Any], identity: GraphIdentity,
+               cancel: asyncio.Event | None = None) -> None:
+        with self._ownership_lock:
+            self._tasks.add(task)
+            self._task_owners[task] = identity
+            self._drained.discard(identity)
+            if cancel is not None:
+                self._cancel_events[task] = (task.get_loop(), cancel)
+                if identity in self._stopped:
+                    cancel.set()
 
         def done(item: asyncio.Task[Any]) -> None:
-            self._tasks.discard(item)
+            with self._ownership_lock:
+                self._tasks.discard(item)
+                self._task_owners.pop(item, None)
+                self._cancel_events.pop(item, None)
             if not item.cancelled():
                 item.exception()
 
         task.add_done_callback(done)
+
+    def _require_open(self, identity: GraphIdentity) -> None:
+        with self._ownership_lock:
+            if identity in self._stopped:
+                raise AdmissionDenied("MODEL_LOCAL_STOPPING")
+
+    def signal_stop(self, identity: GraphIdentity) -> None:
+        """Close this identity's local gate even when durable intent cannot be saved."""
+        with self._ownership_lock:
+            self._stopped.add(identity)
+            signals = [signal for task, signal in self._cancel_events.items()
+                       if self._task_owners.get(task) == identity]
+        for loop, event in signals:
+            loop.call_soon_threadsafe(event.set)
+
+    async def drain_run(self, identity: GraphIdentity, timeout: float = 5.0) -> bool:
+        if isinstance(timeout, bool) or not math.isfinite(timeout) or timeout < 0:
+            raise ValueError("Invalid model drain timeout")
+        deadline = asyncio.get_running_loop().time() + timeout
+        while True:
+            with self._ownership_lock:
+                if identity not in self._stopped:
+                    return False
+                pending = {task for task, owner in self._task_owners.items() if owner == identity and not task.done()}
+            if not pending:
+                break
+            remaining = deadline - asyncio.get_running_loop().time()
+            if remaining <= 0:
+                return False
+            # asyncio.wait never cancels the owned work when its caller is cancelled.
+            await asyncio.wait(pending, timeout=remaining)
+        with self._ownership_lock:
+            self._drained.add(identity)
+        try:
+            with self.database.snapshot() as connection:
+                self._retirement_facts(connection, identity)
+        except AdmissionDenied:
+            with self._ownership_lock:
+                self._drained.discard(identity)
+            return False
+        return True
+
+    def retirement_check(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> dict[str, Any]:
+        """Recheck this actual owner's closed gate and immutable retirement facts."""
+        return self._retirement_facts(tx, identity)
+
+    def _retirement_facts(self, tx: SqliteUnitOfWork | sqlite3.Connection,
+                          identity: GraphIdentity) -> dict[str, Any]:
+        self.scheduler.lease.require_held()
+        with self._ownership_lock:
+            if (identity not in self._stopped or identity not in self._drained
+                    or any(owner == identity and not task.done() for task, owner in self._task_owners.items())):
+                raise AdmissionDenied("MODEL_RETIREMENT_UNVERIFIED")
+            owned = frozenset(self._owned_attempts.get(identity, ()))
+        run = tx.execute("SELECT r.graph_thread_id,r.execution_epoch,r.worker_id,c.graph_version,c.state_schema_version "
+                         "FROM runs r JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?", (identity.run_id,)).fetchone()
+        if run is None or tuple(run) != (identity.graph_thread_id, identity.execution_epoch, self.scheduler.worker_id,
+                                        identity.graph_version, identity.state_schema_version):
+            raise AdmissionDenied("EXECUTION_EPOCH_CONFLICT")
+        rows = tx.execute("SELECT a.id,a.execution_epoch,a.worker_id,a.status,a.local_retirement_ref,a.charged_tokens,"
+                          "a.local_finished_at,r.attempt_id,r.execution_epoch AS retired_epoch,r.worker_id AS retired_worker,"
+                          "r.request_task_done,r.provider_closed FROM model_attempts a LEFT JOIN model_retirements r "
+                          "ON r.id=a.local_retirement_ref WHERE a.run_id=? ORDER BY a.id", (identity.run_id,)).fetchall()
+        for row in rows:
+            if (row["id"] not in owned or row["execution_epoch"] != identity.execution_epoch
+                    or row["worker_id"] != self.scheduler.worker_id or row["status"] in {"reserved", "requesting"}
+                    or row["attempt_id"] != row["id"] or row["retired_epoch"] != row["execution_epoch"]
+                    or row["retired_worker"] != row["worker_id"] or row["request_task_done"] != 1 or row["provider_closed"] != 1):
+                raise AdmissionDenied("MODEL_RETIREMENT_UNVERIFIED")
+        return {"identity": asdict(identity), "worker_id": self.scheduler.worker_id, "attempts": [dict(row) for row in rows]}
 
     async def drain(self, timeout: float = 5.0) -> bool:
         """A false result forbids local retirement/shutdown claims."""
@@ -312,13 +401,17 @@ class ModelGateway:
             known = self._existing(tx, identity, row)
             if known is not None:
                 return known
+        self._require_open(identity)
         await self._checkpoint(identity, step)
+        self._require_open(identity)
         reservation = self._reserve(identity, step)
         if isinstance(reservation, ModelOutcome):
             return reservation
         cancel = asyncio.Event()
+        with self._ownership_lock:
+            self._owned_attempts.setdefault(identity, set()).add(reservation["attempt_id"])
         runner = asyncio.create_task(self._owned_execute(identity, reservation, cancel))
-        self._track(runner)
+        self._track(runner, identity, cancel)
         try:
             return await asyncio.shield(runner)
         except asyncio.CancelledError:
@@ -334,6 +427,7 @@ class ModelGateway:
             raise
 
     def _reserve(self, identity: GraphIdentity, prepared: PreparedModelStep) -> dict[str, Any] | ModelOutcome:
+        self._require_open(identity)
         with self.database.transaction() as tx:
             step = self._read_step(tx, prepared)
             known = self._existing(tx, identity, step)
@@ -387,10 +481,12 @@ class ModelGateway:
                        "reserved_tokens=reserved_tokens+?,reserved_seconds=reserved_seconds+? WHERE run_id=?",
                        (tokens, seconds, identity.run_id))
             self._budget_event(tx, identity.run_id)
+            self._require_open(identity)
             tx.commit()
             return actual
 
     def _send(self, identity: GraphIdentity, request: dict[str, Any]) -> None:
+        self._require_open(identity)
         self._validate("ModelAttemptRequest", request)
         # A reservation survives pause/new input; cancellation and authorization
         # revocation still fence physical sending at this local coordination point.
@@ -419,6 +515,7 @@ class ModelGateway:
                                  (_stamp(self.clock()), request["attempt_id"]))
             if changed.rowcount != 1:
                 raise AdmissionDenied("MODEL_ATTEMPT_ALREADY_DISPATCHED")
+            self._require_open(identity)
             tx.commit()
 
     def _fallback(self, request: dict[str, Any], code: str, *, cancelled: bool = False,
@@ -457,11 +554,19 @@ class ModelGateway:
                     self._unknown(request)
                     if pending:
                         late = asyncio.create_task(self._late_unsent(identity, request, closing))
-                        self._track(late)
+                        self._track(late, identity)
                     return ModelOutcome(request["step"]["model_step_id"], "unavailable", request["attempt_id"], error_code="MODEL_RETIREMENT_UNVERIFIED")
             return self._settle(identity, request, self._fallback(request, "MODEL_SEND_FENCED", unsent=True),
                                 elapsed=0.0, allow_adoption=False)
-        task = asyncio.create_task(provider.request(loads(_encode(request))))
+        async def send() -> dict[str, Any]:
+            with self._ownership_lock:
+                stopped = identity in self._stopped
+            if stopped or cancel.is_set():
+                raise ProviderCancelled(self._fallback(request, "MODEL_CANCELLED", cancelled=True, unsent=True))
+            assert provider is not None
+            return await provider.request(loads(_encode(request)))
+
+        task = asyncio.create_task(send())
         stop = asyncio.create_task(cancel.wait())
         completed, _ = await asyncio.wait((task, stop), timeout=request["step"]["timeout_seconds"],
                                           return_when=asyncio.FIRST_COMPLETED)
@@ -477,7 +582,7 @@ class ModelGateway:
             self._unknown(request)
             if pending:
                 late = asyncio.create_task(self._late_cleanup(identity, request, task, close, started))
-                self._track(late)
+                self._track(late, identity)
             else:
                 self._task_result(task, request, was_cancelled, timed_out)
             return ModelOutcome(request["step"]["model_step_id"], "unavailable", request["attempt_id"], error_code="MODEL_RETIREMENT_UNVERIFIED")
@@ -581,6 +686,8 @@ class ModelGateway:
                 current = True
             except AdmissionDenied:
                 pass
+            with self._ownership_lock:
+                current = current and identity not in self._stopped
             adopted = (allow_adoption and current and status == "completed" and result["response_complete"]
                        and step["current_attempt_id"] == attempt["id"] and step["accepted_attempt_id"] is None)
             retryable = (current and not adopted and status != "completed" and result["error_code"] in _RETRYABLE

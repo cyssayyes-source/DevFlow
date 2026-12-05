@@ -7,6 +7,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 import hmac
+import math
 import secrets
 import sqlite3
 import threading
@@ -155,6 +156,14 @@ class ReadOnlyToolGateway:
         self._tasks: set[asyncio.Task[Any]] = set()
         self._stops: dict[str, threading.Event] = {}
         self._active_request_hashes: dict[str, str] = {}
+        self._ownership_lock = threading.RLock()
+        self._task_owners: dict[asyncio.Task[Any], GraphIdentity] = {}
+        self._call_owners: dict[str, GraphIdentity] = {}
+        self._owned_calls: dict[GraphIdentity, set[str]] = {}
+        self._dispositions: dict[str, asyncio.Task[ToolCallResult]] = {}
+        self._cleanup_pending: set[str] = set()
+        self._stopped: set[GraphIdentity] = set()
+        self._drained: set[GraphIdentity] = set()
         self._native: dict[tuple[str, str], ReadOnlyTools] = {}
         self._patch = patch
         self._process = process
@@ -176,6 +185,7 @@ class ReadOnlyToolGateway:
     def prepare(self, identity: GraphIdentity, call_id: str, tool: ToolRef, arguments: dict[str, Any], *,
                 based_input_seq: int, context_revision: int, source_ref: WireRef) -> PreparedToolCall:
         """Perform bounded file/schema work before any call reservation transaction."""
+        self._require_open(identity)
         validate("common.schema.json", call_id, "Id", version=2)
         validate_harness("ToolRef", tool)
         validate_harness("ArtifactRef", source_ref)
@@ -234,6 +244,7 @@ class ReadOnlyToolGateway:
     def _basis(self, tx: SqliteUnitOfWork, doc: dict[str, Any], *, reserved: bool = False) -> sqlite3.Row:
         request, config = doc["request"], doc["config"]
         identity = GraphIdentity(**request["identity"])
+        self._require_open(identity)
         if reserved:
             self._scheduler.lease.require_held()
             if self._scheduler.health.snapshot().status != "healthy":
@@ -319,16 +330,27 @@ class ReadOnlyToolGateway:
             raise
         if known is not None:
             return known
+        identity = GraphIdentity(**request["identity"])
         stop = threading.Event()
         call_id = request["call_id"]
-        if call_id in self._stops:
-            if self._active_request_hashes[call_id] != request_hash:
+        with self._ownership_lock:
+            try:
+                self._require_open(identity)
+            except AdmissionDenied:
                 self._discard_unpublished_process(doc)
-            raise AdmissionDenied("TOOL_CALL_UNSETTLED")
-        self._stops[call_id] = stop
-        self._active_request_hashes[call_id] = request_hash
-        task = asyncio.create_task(self._execute(doc, stop))
-        self._tasks.add(task)
+                raise
+            if call_id in self._stops:
+                if self._active_request_hashes[call_id] != request_hash:
+                    self._discard_unpublished_process(doc)
+                raise AdmissionDenied("TOOL_CALL_UNSETTLED")
+            self._stops[call_id] = stop
+            self._call_owners[call_id] = identity
+            self._active_request_hashes[call_id] = request_hash
+            self._owned_calls.setdefault(identity, set()).add(call_id)
+            self._drained.discard(identity)
+            task = asyncio.create_task(self._execute(doc, stop))
+            self._tasks.add(task)
+            self._task_owners[task] = identity
         cancelled = False
         try:
             while not task.done():
@@ -346,13 +368,144 @@ class ReadOnlyToolGateway:
             self.stop_all()
             raise
         finally:
-            self._tasks.discard(task)
-            self._stops.pop(call_id, None)
-            self._active_request_hashes.pop(call_id, None)
+            with self._ownership_lock:
+                self._tasks.discard(task)
+                self._task_owners.pop(task, None)
+                self._stops.pop(call_id, None)
+                self._call_owners.pop(call_id, None)
+                self._active_request_hashes.pop(call_id, None)
+
+    def _require_open(self, identity: GraphIdentity) -> None:
+        with self._ownership_lock:
+            if identity in self._stopped:
+                raise AdmissionDenied("TOOL_LOCAL_STOPPING")
+
+    def signal_stop(self, identity: GraphIdentity) -> None:
+        """Permanently fence new calls and signal only this identity's actual work."""
+        with self._ownership_lock:
+            self._stopped.add(identity)
+            for call_id, owner in self._call_owners.items():
+                if owner == identity:
+                    self._stops[call_id].set()
+
+    async def drain_run(self, identity: GraphIdentity, timeout: float = 5.0) -> bool:
+        if isinstance(timeout, bool) or not math.isfinite(timeout) or timeout < 0:
+            raise ValueError("Invalid tool drain timeout")
+        deadline = asyncio.get_running_loop().time() + timeout
+        while True:
+            with self._ownership_lock:
+                if identity not in self._stopped:
+                    return False
+                pending = {task for task, owner in self._task_owners.items() if owner == identity and not task.done()}
+            if not pending:
+                break
+            remaining = deadline - asyncio.get_running_loop().time()
+            if remaining <= 0:
+                return False
+            await asyncio.wait(pending, timeout=remaining)
+        with self._ownership_lock:
+            self._drained.add(identity)
+        try:
+            with self._db.snapshot() as connection:
+                self._retirement_facts(connection, identity)
+        except AdmissionDenied:
+            with self._ownership_lock:
+                self._drained.discard(identity)
+            return False
+        return True
+
+    def retirement_check(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> dict[str, Any]:
+        """Inspect this owner's closed gate and original terminal call evidence."""
+        return self._retirement_facts(tx, identity)
+
+    def _retirement_facts(self, tx: SqliteUnitOfWork | sqlite3.Connection,
+                          identity: GraphIdentity) -> dict[str, Any]:
+        self._scheduler.lease.require_held()
+        with self._ownership_lock:
+            if (identity not in self._stopped or identity not in self._drained
+                    or any(owner == identity and not task.done() for task, owner in self._task_owners.items())):
+                raise AdmissionDenied("TOOL_RETIREMENT_UNVERIFIED")
+            owned = frozenset(self._owned_calls.get(identity, ()))
+            if owned & self._cleanup_pending:
+                raise AdmissionDenied("TOOL_RETIREMENT_UNVERIFIED")
+        run = tx.execute("SELECT r.graph_thread_id,r.execution_epoch,r.worker_id,c.graph_version,c.state_schema_version "
+                         "FROM runs r JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?", (identity.run_id,)).fetchone()
+        if run is None or tuple(run) != (identity.graph_thread_id, identity.execution_epoch, self._scheduler.worker_id,
+                                        identity.graph_version, identity.state_schema_version):
+            raise AdmissionDenied("EXECUTION_EPOCH_CONFLICT")
+        rows = tx.execute("SELECT id,execution_epoch,worker_id,request_hash,reservation_id,status,result,result_projection_id,"
+                          "adopted,finished_at FROM tool_calls WHERE run_id=? ORDER BY id", (identity.run_id,)).fetchall()
+        for row in rows:
+            if (row["id"] not in owned or row["execution_epoch"] != identity.execution_epoch
+                    or row["worker_id"] != self._scheduler.worker_id or row["status"] not in _TERMINAL - {"unknown"}
+                    or row["result"] is None or row["finished_at"] is None):
+                raise AdmissionDenied("TOOL_RETIREMENT_UNVERIFIED")
+        return {"identity": asdict(identity), "worker_id": self._scheduler.worker_id,
+                "calls": [{**dict(row), "result": digest(loads(row["result"]))} for row in rows]}
+
+    async def cancel_planned(self, identity: GraphIdentity, call_id: str) -> ToolCallResult:
+        """Dispose an owned, unreserved original call without entering its adapter."""
+        validate("common.schema.json", call_id, "Id", version=2)
+        with self._ownership_lock:
+            if identity not in self._stopped or call_id not in self._owned_calls.get(identity, ()):
+                raise AdmissionDenied("TOOL_NOT_STARTED_UNVERIFIED")
+            if call_id in self._call_owners:
+                raise AdmissionDenied("TOOL_CALL_UNSETTLED")
+            task = self._dispositions.get(call_id)
+            if task is None:
+                task = asyncio.create_task(self._cancel_planned(identity, call_id))
+                self._dispositions[call_id] = task
+                self._tasks.add(task)
+                self._task_owners[task] = identity
+                self._drained.discard(identity)
+
+                def done(completed: asyncio.Task[ToolCallResult]) -> None:
+                    with self._ownership_lock:
+                        self._dispositions.pop(call_id, None)
+                        self._task_owners.pop(completed, None)
+                        self._tasks.discard(completed)
+                    if not completed.cancelled():
+                        completed.exception()
+
+                task.add_done_callback(done)
+        return await asyncio.shield(task)
+
+    async def _cancel_planned(self, identity: GraphIdentity, call_id: str) -> ToolCallResult:
+        self._scheduler.lease.require_held()
+        with self._db.snapshot() as connection:
+            row = connection.execute("SELECT c.*,k.config_snapshot,r.worker_id AS current_worker,"
+                "r.execution_epoch AS current_epoch FROM tool_calls c JOIN runs r ON r.id=c.run_id "
+                "JOIN run_configurations k ON k.run_id=c.run_id WHERE c.id=?", (call_id,)).fetchone()
+        if (row is None or loads(row["request"])["identity"] != asdict(identity)
+                or row["current_worker"] != self._scheduler.worker_id or row["worker_id"] != self._scheduler.worker_id
+                or row["current_epoch"] != identity.execution_epoch or row["reservation_id"] is not None
+                or row["status"] not in {"planned", "cancelled", "denied"}):
+            raise AdmissionDenied("TOOL_NOT_STARTED_UNVERIFIED")
+        doc = {"request": loads(row["request"]), "config": loads(row["config_snapshot"])}
+        known = self._known(call_id, row["request_hash"])
+        if row["operation"] == "execute_process":
+            if self._process is None:
+                raise AdmissionDenied("EXECUTION_CAPABILITY_UNAVAILABLE")
+            with self._ownership_lock:
+                self._cleanup_pending.add(call_id)
+        if known is None:
+            evidence = await asyncio.to_thread(self._store.publish_raw, identity.run_id, canonical_bytes({
+                "call_id": call_id, "request_hash": row["request_hash"], "reservation_id": None,
+                "handler_entered": False, "reason_code": "RUN_STOPPING"}))
+            result: NotStartedResult = {"kind": "not_started", "call_id": call_id, "tool": doc["request"]["tool"],
+                "status": "cancelled", "reason_code": "RUN_STOPPING", "evidence_ref": _wire(evidence)}
+            known = await self._finish(doc, result, [(evidence, "tool_not_started")], not_started=_Dispatch(planned=True))
+        if row["operation"] == "execute_process":
+            assert self._process is not None
+            await asyncio.to_thread(self._process.release_unstarted, identity, call_id)
+            with self._ownership_lock:
+                self._cleanup_pending.discard(call_id)
+        return known
 
     def stop_all(self) -> None:
-        for signal in tuple(self._stops.values()):
-            signal.set()
+        with self._ownership_lock:
+            for signal in self._stops.values():
+                signal.set()
 
     async def drain(self) -> bool:
         await asyncio.gather(*(asyncio.shield(task) for task in tuple(self._tasks)), return_exceptions=True)
@@ -406,7 +559,10 @@ class ReadOnlyToolGateway:
                 if self._process is None or not self._process.accepts(request["tool"]):
                     raise AdmissionDenied("EXECUTION_CAPABILITY_UNAVAILABLE")
                 self._process.register_plan(tx, doc)
+            self._require_open(GraphIdentity(**request["identity"]))
             tx.commit()
+            with self._ownership_lock:
+                self._owned_calls.setdefault(GraphIdentity(**request["identity"]), set()).add(request["call_id"])
         record = self._artifacts.get_artifact(raw_id)
         assert record is not None
         return record
@@ -436,7 +592,7 @@ class ReadOnlyToolGateway:
         request = doc["request"]
         if request["operation"] == "execute_process" and self._process is not None:
             await asyncio.to_thread(self._process.abandon_preparation, doc)
-        status: Literal["denied", "cancelled"] = "cancelled" if dispatch.reservation_id is not None or code in {"TOOL_CANCELLED", "RUN_STOPPING"} else "denied"
+        status: Literal["denied", "cancelled"] = "cancelled" if dispatch.reservation_id is not None or code in {"TOOL_CANCELLED", "TOOL_LOCAL_STOPPING", "RUN_STOPPING"} else "denied"
         evidence = await asyncio.to_thread(self._store.publish_raw, request["identity"]["run_id"], canonical_bytes({
             "call_id": request["call_id"], "request_hash": digest(request), "reservation_id": dispatch.reservation_id,
             "handler_entered": False, "reason_code": code}))
@@ -522,6 +678,7 @@ class ReadOnlyToolGateway:
                 raise AdmissionDenied("TOOL_CALL_UNSETTLED")
             tx.execute("UPDATE runs SET version=version+1 WHERE id=?", (run_id,))
             _event(tx, run_id, "tool.started", {"call_id": call_id, "execution_epoch": invocation["execution_epoch"]}, _stamp(self._scheduler.clock()))
+            self._require_open(GraphIdentity(**request["identity"]))
             tx.commit()
         dispatch.reservation_id = reservation_id
         pending: dict[str, tuple[ArtifactRecord, bytes, str]] = {}
@@ -731,6 +888,8 @@ class ReadOnlyToolGateway:
                                (doc["config"]["workspace_id"], run_id)).fetchone()
             adopted = bool(adopted and availability is not None and availability["status"] == "enabled"
                            and availability["revision"] == original["availability_revision"] and claim is not None)
+            with self._ownership_lock:
+                adopted = adopted and GraphIdentity(**request["identity"]) not in self._stopped
             if adopted and self._call_check is not None:
                 try:
                     self._call_check(tx, doc, False)
