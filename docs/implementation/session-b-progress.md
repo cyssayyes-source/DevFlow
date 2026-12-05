@@ -69,15 +69,56 @@ both profiles and transport modes. Meter strict type checks and compilation
 passed. Real-model estimate calibration and model capacity configuration remain
 required before a production limit guarantee.
 
+## Round 3: Durable Agent Composition And Wait Evidence
+
+`compile_run_graph` composes Plan-and-Execute/ReAct, one-attempt model calls,
+serial tool groups, persistent approval/question waits, acceptance verification,
+input confirmation and a resumable completion gate. Stable action identities
+deduplicate persisted loop counters; unknown tool outcomes stop progression.
+Machine acceptance requires independent, current, passed evidence. The root
+does not submit Run success or erase counters on continuation.
+
+Candidate B-owned capability DTOs/Protocols now live in
+`runtime/ports/agent.py`. They import no graph framework or provider SDK. A's
+consumer feedback in `session-a-interface-review.md` is reflected in explicit
+`GraphPosition` arguments for wait entry/reinspection. Those values come from
+the driver's verified original advance/resume cursor. A real entered interrupt
+cannot be reclassified as unentered; withdrawal still consumes the original
+intent. The coordinator must confirm consumption after its durable child receipt
+and perform final writer drain before releasing an unentered wait.
+
+`agent/graph_documents.py` adds a bounded offline graph document schema/codec,
+round trips typed positions, input batches and drain/wait evidence, and rejects
+mixed versions, extra fields, integral floats, stale execution identity and
+contradictory evidence. It is a candidate contract, not a newly frozen public
+release or independent proof of authorization.
+
+Verification: all 131 B component tests passed (61 agent, 34 context, 32 model,
+4 checkpoint), without skips. The 12 shared Provider cases passed in round 1.
+Seven new agent/port modules pass isolated strict mypy with imports skipped and
+missing third-party stub diagnostics disabled; this is not a full-backend type
+coverage claim. The two repository architecture checks also passed.
+
+The graph tests use actual LangGraph/SQLite and a durable test ledger. They
+cover restart, original cursor/epoch, cancellation/drain, one-attempt retry,
+known-result reuse, actual human interrupt/consumption, source invalidation,
+plan dependencies, input confirmation, loop limits and completion continuation.
+The test ledger is not A's production Gateway. G2/G3 remain unaccepted.
+
+Coordination uses A `01a246b4-09f9-79d3-a4e5-11a45c91e53c` and current C
+`01a246c6-161b-75d0-95b2-9d6607bfff4e`, as corrected by the user. The user
+approved keeping B6/B7 disabled until the first loop and their required
+contracts/transactional ports are verified.
+
 ## Remaining Work
 
 | Package | Current state / next acceptance |
 | --- | --- |
-| B0/B1 | Durable graph foundations exist; candidate graph-document codec and additional wait checks are in progress |
+| B0/B1 | Durable driver, candidate graph codec and wait checks verified; domain publication, compatibility/lifecycle integration remain |
 | B2 | Round 1 component/live DeepSeek protocol evidence complete; generic exposure contract and A ModelGateway integration remain |
 | B3 | Deterministic builder and fixed-profile request meter verified; context schema, calibrated capacity and A persistence/admission remain |
-| B4a | Persistent human graph and nested receipt inspection in progress; A's wait ledger/confirmation ports are required for integration |
-| B4b/B5 | Bounded model/tool orchestration and recovery checks in progress; production Agent Loop and A/C integration still required |
+| B4a | Persistent human graph, exact entry origin and child consumption verified; A's real wait ledger/confirmation integration remains |
+| B4b/B5 | Bounded RunGraph/ModelCall/ToolCycle and component recovery verified; role-output publication, A/C Gateway integration and fault matrix remain |
 | B6 | Disabled; requires summary contract, first closed loop, A's conditional publication transactions and replay evidence |
 | B7 | Disabled; requires explicit index job ports, fixed grammar/profile and retrieval baseline evaluation |
 | G3/T23 | Not accepted; no production Gateway/desktop task matrix has run; live OpenAI is deferred by user |

@@ -18,6 +18,7 @@ from typing import Any, TypeVar
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command, StateSnapshot
 
+from devflow.agent.dispatch import graph_dispatch
 from devflow.infrastructure.checkpoints.sqlite import TrackedSqliteSaver
 from devflow.runtime.ports.graph import (
     AppliedInputs, DrainEvidence, GraphIdentity, GraphPosition, InputBatch,
@@ -163,7 +164,8 @@ class DurableGraphAdapter:
                 await self.graph.aupdate_state(self.config, {"continuation_id": continuation_id, "completion": None, "boundary_kind": "boundary"}, as_node="completion_boundary")
             elif continuation_id is not None:
                 raise GraphConflict("Continuation ID is only valid at completion boundary")
-            await self.graph.ainvoke(None, self.config, durability="sync")
+            with graph_dispatch(expected):
+                await self.graph.ainvoke(None, self.config, durability="sync")
             return self._position(await self._snapshot())
 
         return await self._owned(action)
@@ -173,7 +175,8 @@ class DurableGraphAdapter:
             await self._expected(expected)
             if expected.waits != (intent.target,):
                 raise GraphConflict("Intent does not target the original namespace/task/interrupt")
-            await self.graph.ainvoke(Command(resume={intent.target.interrupt_id: asdict(intent)}), self.config, durability="sync")
+            with graph_dispatch(expected):
+                await self.graph.ainvoke(Command(resume={intent.target.interrupt_id: asdict(intent)}), self.config, durability="sync")
             position = self._position(await self._snapshot())
             if intent.target in position.waits:
                 raise GraphConflict("Wait consumption has not been durably established")
@@ -226,9 +229,24 @@ class DurableGraphAdapter:
             for target in position.waits:
                 if target.binding == binding:
                     return WaitEvidence(binding, "entered", position, target)
-            receipt = snapshot.values.get("wait_consumption")
-            if isinstance(receipt, dict) and receipt.get("binding") == asdict(binding) and receipt.get("intent_id"):
-                return WaitEvidence(binding, "consumed", position, intent_id=receipt["intent_id"])
+            receipts: set[str] = set()
+
+            def inspect_receipts(current: StateSnapshot) -> None:
+                receipt = current.values.get("wait_consumption")
+                if isinstance(receipt, dict) and receipt.get("binding") == asdict(binding):
+                    intent_id = receipt.get("intent_id")
+                    if not isinstance(intent_id, str) or not intent_id:
+                        raise GraphConflict("Malformed durable wait-consumption receipt")
+                    receipts.add(intent_id)
+                for task in current.tasks:
+                    if isinstance(task.state, StateSnapshot):
+                        inspect_receipts(task.state)
+
+            inspect_receipts(snapshot)
+            if len(receipts) > 1:
+                raise GraphConflict("Conflicting durable wait-consumption receipts")
+            if receipts:
+                return WaitEvidence(binding, "consumed", position, intent_id=receipts.pop())
             # Absence of an interrupt does not prove that dispatch never entered it.
             return WaitEvidence(binding, "unverified", position)
 

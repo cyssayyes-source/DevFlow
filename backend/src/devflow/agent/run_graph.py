@@ -1,0 +1,294 @@
+"""Candidate Plan-and-Execute/ReAct composition over narrow runtime capabilities.
+
+No business store, model SDK or tool executor is acquired by this module. A must
+implement the capabilities and publish the boundary before enabling this graph.
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict
+import hashlib
+from typing import Any
+
+from langgraph.graph import START, StateGraph
+from langgraph.graph.state import CompiledStateGraph
+
+from devflow.agent.decisions import (
+    AcceptStep, ContinueStep, DecisionError, FinalReport,
+    LoopEvent, PlanProposal, QuestionProposal, ReplanDecision, ReplanRequest,
+    StepCandidate, ToolDecision, record_loop_event,
+    validate_plan, validate_role_decision,
+)
+from devflow.agent.human import WaitRequest, compile_human_graph
+from devflow.agent.model_call import (
+    ModelOutcome, ModelRoleRequest,
+    PreparedModelStep, compile_model_call_graph,
+)
+from devflow.agent.tool_cycle import ToolCycleState, compile_tool_cycle_graph
+from devflow.infrastructure.checkpoints.sqlite import TrackedSqliteSaver
+from devflow.runtime.ports.agent import (
+    AcceptanceEvidence as AcceptanceEvidence, AgentRuntime as AgentRuntime,
+    ObservationProgress as ObservationProgress, PlanSnapshot as PlanSnapshot,
+    RunGraphError as RunGraphError,
+)
+from devflow.runtime.ports.context import Role
+from devflow.runtime.ports.graph import GraphIdentity
+
+
+class RunState(ToolCycleState, total=False):
+    model_request: dict[str, Any]
+    model_step: dict[str, Any]
+    model_outcome: dict[str, Any]
+    model_retry_ready: bool
+    input_cursor: dict[str, int]
+    input_batch: dict[str, Any]
+    boundary_kind: str
+    continuation_id: str
+    completion: str | None
+    trigger_ref: str
+    step_id: str | None
+    role: Role
+    route: str
+    control_reason: str
+    loop_limits: list[str]
+
+
+def select_ready_step(snapshot: PlanSnapshot) -> str | None:
+    """Select one required step or its dependency, in stable topological order."""
+    plan = snapshot.plan
+    if plan is None:
+        raise RunGraphError("Cannot select a step without a plan")
+    ordered = validate_plan(plan, snapshot.requirements, snapshot.current_basis)
+    steps = {step.step_id: step for step in plan.steps}
+    accepted = snapshot.accepted_step_ids
+    if not isinstance(accepted, frozenset) or not accepted <= steps.keys():
+        raise RunGraphError("Accepted steps do not belong to this plan")
+    if any(not set(steps[step_id].depends_on) <= accepted for step_id in accepted):
+        raise RunGraphError("Accepted step has an unaccepted dependency")
+    required = {step.step_id for step in plan.steps if step.required}
+    pending = list(required)
+    while pending:
+        for dependency in steps[pending.pop()].depends_on:
+            if dependency not in required:
+                required.add(dependency)
+                pending.append(dependency)
+    return next((step_id for step_id in ordered if step_id in required and step_id not in accepted and set(steps[step_id].depends_on) <= accepted), None)
+
+
+def compile_run_graph(runtime: AgentRuntime, saver: TrackedSqliteSaver, *, max_tool_calls: int) -> CompiledStateGraph[RunState, None, RunState, RunState]:
+    model = compile_model_call_graph(runtime)
+    tools = compile_tool_cycle_graph(runtime, max_calls=max_tool_calls)
+    human = compile_human_graph(runtime)
+
+    def identity(state: RunState) -> GraphIdentity:
+        return GraphIdentity(**state["identity"])
+
+    async def count(state: RunState, event: LoopEvent) -> frozenset[str]:
+        previous, policy = await runtime.loop_snapshot(identity(state))
+        if previous.run_id != identity(state).run_id:
+            raise RunGraphError("Loop counters belong to another Run")
+        update = record_loop_event(previous, event, policy)
+        await runtime.persist_loop_update(identity(state), previous, update)
+        return frozenset(update.limits_reached)
+
+    async def sync(state: RunState) -> dict[str, Any]:
+        cursor = state["input_cursor"]
+        if set(cursor) != {"applied_input_seq", "context_revision"} or any(type(value) is not int or value < 0 for value in cursor.values()):
+            raise RunGraphError("Invalid durable input cursor")
+        route = await runtime.require_confirmed_inputs(identity(state), cursor, state.get("input_batch"))
+        if route not in {"ready", "pending", "paused", "stopping", "recovery_required"}:
+            raise RunGraphError("Invalid input control route")
+        return {"route": route, "control_reason": route}
+
+    async def inspect_plan(state: RunState) -> dict[str, Any]:
+        snapshot = await runtime.plan_snapshot(identity(state))
+        if snapshot.current_basis.run_id != identity(state).run_id or snapshot.current_basis.execution_epoch != identity(state).execution_epoch:
+            raise RunGraphError("Plan basis belongs to another execution")
+        if (snapshot.current_basis.applied_input_seq, snapshot.current_basis.context_revision) != (
+            state["input_cursor"]["applied_input_seq"], state["input_cursor"]["context_revision"],
+        ):
+            return {"route": "input_sync"}
+        if snapshot.plan is None:
+            return {"role": "planner", "step_id": None, "route": "role"}
+        try:
+            step = select_ready_step(snapshot)
+        except DecisionError as error:
+            if error.code != "STALE_DECISION_BASIS":
+                raise
+            return {"role": "planner", "step_id": None, "route": "role"}
+        if step is not None:
+            return {"role": "actor", "step_id": step, "route": "role"}
+        ready = await runtime.completion_ready(identity(state))
+        if type(ready) is not bool:
+            raise RunGraphError("Invalid completion readiness")
+        return {"role": "reporter" if ready else "planner", "step_id": None, "route": "role"}
+
+    async def prepare_role(state: RunState) -> dict[str, Any]:
+        request = await runtime.prepare_role_request(identity(state), state["role"], state["trigger_ref"], state.get("step_id"))
+        if not isinstance(request, ModelRoleRequest) or request.role != state["role"]:
+            raise RunGraphError("Role request changed the selected role")
+        return {"model_request": asdict(request)}
+
+    async def model_wrapper(state: RunState) -> dict[str, Any]:
+        result = await model.ainvoke({"identity": state["identity"], "model_request": state["model_request"]})
+        return {key: result[key] for key in ("model_step", "model_outcome")}
+
+    async def dispatch(state: RunState) -> dict[str, Any]:
+        outcome = ModelOutcome(**state["model_outcome"])
+        if outcome.kind != "accepted":
+            return {"route": "input_sync" if outcome.kind == "stale" else "control", "control_reason": outcome.error_code or outcome.kind}
+        decision = await runtime.load_role_decision(identity(state), outcome)
+        current = await runtime.current_decision_basis(identity(state), PreparedModelStep(**state["model_step"]))
+        if current.run_id != identity(state).run_id or current.execution_epoch != identity(state).execution_epoch:
+            raise RunGraphError("Decision basis belongs to another execution")
+        if (current.applied_input_seq, current.context_revision) != (
+            state["input_cursor"]["applied_input_seq"], state["input_cursor"]["context_revision"],
+        ):
+            return {"route": "input_sync"}
+        try:
+            validate_role_decision(state["role"], decision, current)
+        except DecisionError as error:
+            if error.code == "STALE_DECISION_BASIS":
+                return {"route": "input_sync"}
+            raise
+        source = decision.source
+        if (source.model_step_id, source.attempt_id, source.response_ref) != (outcome.model_step_id, outcome.attempt_id, outcome.response_ref):
+            raise RunGraphError("Decision changed its adopted response")
+        digest = hashlib.sha256(source.response_ref.encode()).hexdigest()
+        limits: frozenset[str] = frozenset()
+        if state["role"] == "actor":
+            if current.step_id != state.get("step_id") or not current.step_id:
+                raise RunGraphError("Actor decision changed its plan step")
+            limits = await count(state, LoopEvent(source.model_step_id + ":actor", "actor_round", current.step_id, digest, current.sources.source_validity_digest, current.evidence_digest))
+        base: dict[str, Any] = {"trigger_ref": source.response_ref, "loop_limits": sorted(limits)}
+        if isinstance(decision, PlanProposal):
+            snapshot = await runtime.plan_snapshot(identity(state))
+            plan = await runtime.load_plan_proposal(identity(state), decision)
+            validate_plan(plan, snapshot.requirements, current)
+            if snapshot.plan is not None:
+                limits |= await count(state, LoopEvent(
+                    source.model_step_id + ":plan-revision", "replan", "run", digest,
+                    current.sources.source_validity_digest, current.evidence_digest,
+                ))
+            base.update(trigger_ref=await runtime.accept_plan(identity(state), decision, plan), route="input_sync")
+            base["loop_limits"] = sorted(limits)
+        elif isinstance(decision, QuestionProposal):
+            question_limits = await count(state, LoopEvent(source.model_step_id + ":question", "question", current.step_id or "run", hashlib.sha256(decision.question_key.encode()).hexdigest(), current.sources.source_validity_digest, current.evidence_digest))
+            request = await runtime.prepare_question(identity(state), decision)
+            if not isinstance(request, WaitRequest) or request.kind != "question":
+                raise RunGraphError("Question decision changed its wait kind")
+            base.update(wait_request=asdict(request), route="human", loop_limits=sorted(limits | question_limits))
+        elif isinstance(decision, ToolDecision):
+            base.update(group_ref=decision.group_ref, route="tools")
+        elif isinstance(decision, StepCandidate):
+            base.update(role="evaluator", route="role")
+        elif isinstance(decision, ContinueStep):
+            base.update(route="input_sync")
+        elif isinstance(decision, (ReplanDecision, ReplanRequest)):
+            replan_limits = await count(state, LoopEvent(source.model_step_id + ":replan", "replan", current.step_id or "run", digest, current.sources.source_validity_digest, current.evidence_digest))
+            base.update(trigger_ref=await runtime.record_replan(identity(state), decision), route="input_sync", loop_limits=sorted(limits | replan_limits))
+        elif isinstance(decision, AcceptStep):
+            snapshot = await runtime.plan_snapshot(identity(state))
+            if snapshot.plan is None or current.plan != snapshot.plan.pointer or current.step_id != state.get("step_id"):
+                raise RunGraphError("Acceptance belongs to another plan or step")
+            step = next((item for item in snapshot.plan.steps if item.step_id == current.step_id), None)
+            if step is None:
+                raise RunGraphError("Acceptance step is absent")
+            evidence = await runtime.acceptance_evidence(identity(state), decision)
+            by_id = {item.criterion_id: item for item in evidence}
+            if len(by_id) != len(evidence):
+                raise RunGraphError("Duplicate acceptance evidence")
+            valid = all(
+                criterion.criterion_id in by_id and by_id[criterion.criterion_id].kind == criterion.kind
+                and by_id[criterion.criterion_id].current and by_id[criterion.criterion_id].status == "passed"
+                for criterion in step.acceptance
+            )
+            base.update(route="input_sync")
+            if valid:
+                base["trigger_ref"] = await runtime.accept_step(identity(state), decision)
+        elif isinstance(decision, FinalReport):
+            ready = await runtime.completion_ready(identity(state))
+            if type(ready) is not bool:
+                raise RunGraphError("Invalid completion readiness")
+            if ready:
+                completion = await runtime.stage_completion(identity(state), decision)
+                if not isinstance(completion, str) or not completion:
+                    raise RunGraphError("Completion candidate lacks a durable reference")
+                base.update(completion=completion, route="completion")
+            else:
+                base.update(route="input_sync")
+        else:
+            raise RunGraphError("Unsupported agent role decision")
+        if base.get("loop_limits") and base["route"] not in {"completion", "human"}:
+            base.update(route="control", control_reason="LOOP_LIMIT_REACHED")
+        return base
+
+    async def tools_wrapper(state: RunState) -> dict[str, Any]:
+        result = await tools.ainvoke({"identity": state["identity"], "group_ref": state["group_ref"]})
+        return {key: result[key] for key in ("tool_cycle_result", "group_evidence_ref", "wait_consumption") if key in result}
+
+    async def observation(state: RunState) -> dict[str, Any]:
+        result = state["tool_cycle_result"]
+        if result != "ready":
+            return {"route": "input_sync" if result == "needs_sync" else "control", "control_reason": result}
+        evidence_ref = state["group_evidence_ref"]
+        evidence = await runtime.observation_progress(identity(state), state["group_ref"], evidence_ref)
+        step_id = state.get("step_id")
+        if not isinstance(evidence, ObservationProgress) or not step_id:
+            raise RunGraphError("Observation lacks current step progress evidence")
+        limits = await count(state, LoopEvent(evidence_ref, "observation", step_id, evidence.action_digest, evidence.preconditions_digest, evidence.evidence_digest))
+        if limits - {"no_progress"}:
+            return {"route": "control", "control_reason": "LOOP_LIMIT_REACHED"}
+        return {"trigger_ref": evidence_ref, "route": "role" if "no_progress" in limits else "input_sync", "role": "evaluator" if "no_progress" in limits else "actor"}
+
+    async def human_wrapper(state: RunState) -> dict[str, Any]:
+        result = await human.ainvoke({"identity": state["identity"], "wait_request": state["wait_request"]})
+        return {key: result[key] for key in ("wait_route", "wait_consumption")}
+
+    def initialize(state: RunState) -> dict[str, Any]:
+        identity(state)
+        if not isinstance(state.get("trigger_ref"), str) or not state["trigger_ref"]:
+            raise RunGraphError("Initial Run snapshot requires a stable trigger reference")
+        return {"boundary_kind": "boundary"}
+
+    graph = StateGraph(RunState, input_schema=RunState, output_schema=RunState)
+    for name, action in (
+        ("initialize", initialize), ("require_confirmed_inputs", sync), ("inspect_plan", inspect_plan),
+        ("prepare_role", prepare_role), ("model", model_wrapper), ("dispatch_decision", dispatch),
+        ("tools", tools_wrapper), ("record_observation", observation), ("human", human_wrapper),
+    ):
+        graph.add_node(name, action)
+    graph.add_node("input_sync", lambda _: {})
+    graph.add_node("control_boundary", lambda _: {})
+    graph.add_node("completion_boundary", lambda _: {"boundary_kind": "completion_candidate"})
+    graph.add_node("completion_gate", lambda state: {"boundary_kind": "boundary", "trigger_ref": state["continuation_id"]})
+    graph.add_edge(START, "initialize")
+    graph.add_edge("initialize", "input_sync")
+    graph.add_edge("input_sync", "require_confirmed_inputs")
+    graph.add_conditional_edges("require_confirmed_inputs", lambda state: state["route"], {
+        "ready": "inspect_plan", "pending": "input_sync", "paused": "control_boundary",
+        "stopping": "control_boundary", "recovery_required": "control_boundary",
+    })
+    graph.add_conditional_edges("inspect_plan", lambda state: state["route"], {"role": "prepare_role", "input_sync": "input_sync"})
+    graph.add_edge("prepare_role", "model")
+    graph.add_edge("model", "dispatch_decision")
+    graph.add_conditional_edges("dispatch_decision", lambda state: state["route"], {
+        "role": "prepare_role", "tools": "tools", "human": "human", "input_sync": "input_sync",
+        "control": "control_boundary", "completion": "completion_boundary",
+    })
+    graph.add_edge("tools", "record_observation")
+    graph.add_conditional_edges("record_observation", lambda state: state["route"], {
+        "role": "prepare_role", "input_sync": "input_sync", "control": "control_boundary",
+    })
+    graph.add_conditional_edges("human", lambda state: state["wait_route"], {
+        "proceed": "input_sync", "input_sync": "input_sync", "paused": "control_boundary",
+        "stopping": "control_boundary", "recovery_required": "control_boundary",
+    })
+    graph.add_edge("control_boundary", "input_sync")
+    graph.add_edge("completion_boundary", "completion_gate")
+    graph.add_edge("completion_gate", "input_sync")
+    return graph.compile(
+        checkpointer=saver, name="RunGraph",
+        interrupt_before=["input_sync", "prepare_role", "dispatch_decision", "completion_gate"],
+        interrupt_after=["initialize", "dispatch_decision", "record_observation", "control_boundary", "completion_boundary"],
+    )

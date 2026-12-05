@@ -1,0 +1,74 @@
+# Candidate agent graphs
+
+`compile_run_graph(runtime, saver, max_tool_calls=...)` composes durable human
+waits, one-attempt model calls, a serial tool cycle, Plan-and-Execute selection,
+ReAct, evidence-gated evaluation and a resumable completion boundary. Use the
+returned graph with `DurableGraphAdapter` and `open_checkpoint_store`; do not
+invoke it directly from an HTTP or desktop handler.
+
+The graph stores JSON-compatible identities, immutable references and cursors.
+Business facts remain in A's ledger. B owns the ordinary Python candidate port
+`runtime/ports/agent.py`; A consumes it without importing LangGraph. Graph modules
+re-export the values for existing callers. `AgentRuntime`, `HumanRuntime`,
+`ModelCallRuntime` and `ToolCycleRuntime` are candidate capability requirements,
+not published A-owned implementations. Their methods must validate current
+execution identity, perform transactional admission and provide stable-key
+idempotency. No implementation here obtains a business database, SDK client or
+tool executor.
+
+## Coordinator obligations
+
+1. Compile the graph with the tracked saver and fixed graph/state versions.
+   Start with the original `identity`, a confirmed `input_cursor` and an immutable
+   initial `trigger_ref`. Claim ownership and admit each advance in A's runtime.
+2. At `input_sync`, use `apply_inputs` for a prepared, fixed batch. Confirm the
+   resulting checkpoint in A before `require_confirmed_inputs` returns ready.
+   Answers are only appended by this path, never by interrupt resume.
+3. `prepare_wait` returns before entry recheck in a separate durable boundary.
+   The runtime arbitrates withdrawal/expiry/entry using the original graph
+   position. The adapter supplies its verified `GraphPosition` to the wait entry
+   callbacks through task-local dispatch context, including root/child checkpoint,
+   namespace and task. The coordinator must have verified the previous parked
+   origin; the executing node cannot assert its own writer has stopped. Publish
+   pending only after `inspect_wait` proves the interrupt. Final unentered
+   withdrawal release still requires the subsequent coordinator drain check.
+4. Resume only the exact position with A's unique persisted intent. A durable
+   child receipt is visible through `inspect_wait` before `after_wait` runs.
+   Confirm consumption in A, then perform the fresh control check. A withdrawn
+   business status alone cannot justify bypassing an existing interrupt.
+5. Model Gateway methods perform one actual attempt, or return the previously
+   adopted response. Retry gates check retirement, timing and fresh admission;
+   the graph never sleeps through backoff. Source validity is checked on result
+   consumption and again before decision publication.
+6. Tool Gateway methods perform or reconcile one original call and persist its
+   observation. Unknown outcomes return `recovery_required`. Each call yields
+   before dispatch and after its durable cursor; remaining stale calls are
+   closed before any input synchronization. A completed message group must be
+   proved by the runtime before it can become model context.
+7. Loop events use original model-step or observation identities. Persist them
+   through A's compare-and-swap transaction. Checkpoints and replanning cannot
+   reset counts. Runtime observations supply normalized progress digests.
+8. The root never ends on a success path. `completion_candidate` remains parked
+   at `completion_gate`; only A may submit succeeded after final checks and
+   writer drain. A new stable continuation returns the same Run to input sync.
+
+All external operations require the admission checks in the injected runtime,
+even when a graph boundary was admitted earlier. Static graph boundaries are
+safe scheduling positions, not permission tokens. A control result such as
+pause, stop, recovery or a loop limit is handed to the coordinator; it must not
+blindly keep calling advance while the authoritative gate is closed.
+
+## Verified scope
+
+The tests use real LangGraph and SQLite checkpoints with a small durable fixture
+ledger. They cover prepared withdrawal, actual nested interrupts, reopen/resume,
+consumption before confirmation, one-attempt retry boundaries, result reuse,
+unknown tool outcomes, serial calls, source invalidation, plan dependencies,
+independent acceptance evidence, persistent loop counts and completion continue.
+The fixture ledger is not A's application database or production gateway.
+
+A5a/A5b and A3/A4/A6 implementations, integrated publication and fresh source
+acquisition remain prerequisites for production wiring and G2/G3 acceptance.
+B6 compaction and B7 index orchestration are not enabled by this graph. No real
+model calls, paid requests or actual workspace modifications are performed by
+the fixture tests.
