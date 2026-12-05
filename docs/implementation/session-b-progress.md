@@ -1054,3 +1054,28 @@ run.finished event or formal result exists. This is the local deterministic hard
 refusal, not E10's required failed/not_run terminal workflow. A was notified of
 that remaining error-finalization dependency. No live request was made, and the
 test policy does not calibrate a real model's capacity.
+
+## Round 37: Exact Receipt Recovery And Formal SDK Cancellation
+
+`tests/agent/test_cancellation_receipts.py` consumes A 43bbe37 and 4d2918a.
+Actual input checkpoint/segment settlement followed by a failed business callback
+initially reproduced an incorrect abandoned disposition. A now retains original
+AppliedInputs/WaitEvidence on the owning coordinator and confirms them after drain.
+The regression checks the exact saved input batch/position, one applied event,
+unchanged checkpoint and no new graph action. A second case confirms an already
+consumed answered wait after its original business callback failed, while keeping
+the answer's independently unapplied input truthful. No resume is repeated.
+
+`tests/models/test_facade_cancellation.py` exercises both actual streaming SDKs
+inside the active root graph. A delayed close first causes bounded cancellation
+settlement to refuse, retaining the original attempt, claim and unfinished Run.
+Releasing that same close then permits one formal cancelled result and finished
+event, exact conservative token charge and claim release. Original request/attempt,
+checkpoint, terminal evidence, no-adoption/no-retry and one transport close are
+verified. Command and settlement receipt replay create no request, event or fee.
+
+All four cases passed together in 36.559s without skips against stable A 43bbe37.
+The finished validation status remains not_run. These cases cover current-process,
+same-epoch owned cancellation; public control, old-owner recovery, deterministic
+failure finalization and machine acceptance remain separate work. No live request
+was made and no A/C implementation file was changed by B.
