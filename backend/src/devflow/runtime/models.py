@@ -23,12 +23,14 @@ from devflow.agent.agent_documents import decode_agent_document, encode_agent_do
 from devflow.agent.decisions import DecisionBasis, DecisionSource
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork, request_digest
 from devflow.infrastructure.models.documents_v2 import validate_model_document
+from devflow.infrastructure.models.retry_advice import RETRY_CODEC, decode_retry_advice
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import ModelOutcome, PreparedModelStep
 from devflow.runtime.ports.artifacts import ArtifactRef, InternalArtifactReader
 from devflow.runtime.ports.context import Role
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.runtime.ports.model import ModelProvider, ProviderCancelled
+from devflow.runtime.ports.model_retry import RetryAfter
 from devflow.runtime.ports.storage import IdempotencyConflict
 from devflow.runtime.scheduler import RunScheduler, _event, _stamp
 
@@ -611,13 +613,15 @@ class ModelGateway:
                 self._task_result(task, request, was_cancelled, timed_out)
             return ModelOutcome(request["step"]["model_step_id"], "unavailable", request["attempt_id"], error_code="MODEL_RETIREMENT_UNVERIFIED")
         result = self._task_result(task, request, was_cancelled, timed_out)
+        retry_after = None
         try:
-            await asyncio.to_thread(self._verify_result, request, result)
+            result = loads(_encode(result))
+            retry_after = await asyncio.to_thread(self._verify_result, request, result)
         except Exception:
             result = self._fallback(request, "MODEL_RESULT_INVALID")
         return self._settle(identity, request, result, elapsed=time.monotonic() - started,
                             allow_adoption=not cancel.is_set() and not timed_out,
-                            allow_retry=not cancel.is_set())
+                            allow_retry=not cancel.is_set(), retry_after=retry_after)
 
     async def _late_unsent(self, identity: GraphIdentity, request: dict[str, Any], close: asyncio.Task[None]) -> None:
         await asyncio.gather(close, return_exceptions=True)
@@ -645,16 +649,26 @@ class ModelGateway:
             return
         result = self._task_result(task, request, True, False)
         try:
+            result = loads(_encode(result))
             await asyncio.to_thread(self._verify_result, request, result)
         except Exception:
             result = self._fallback(request, "MODEL_RESULT_INVALID")
         self._settle(identity, request, result, elapsed=time.monotonic() - started, allow_adoption=False)
 
-    def _verify_result(self, request: dict[str, Any], result: dict[str, Any]) -> None:
+    def _verify_result(self, request: dict[str, Any], result: dict[str, Any]) -> RetryAfter | None:
         self._validate("ModelAttemptResult", result, request=request)
         run_id = request["step"]["context"]["run_id"]
+        retry_after = None
         if result["response_ref"] is not None:
             content = self.artifacts.read_internal(ArtifactRef(**result["response_ref"]), run_id=run_id)
+            if result["status"] == "failed" and result["error_code"] in {"MODEL_RATE_LIMITED", "MODEL_SERVICE_ERROR"}:
+                # Old failed/partial response evidence is not a retry document.
+                try:
+                    document = loads(content)
+                except ValueError:
+                    document = None
+                if isinstance(document, dict) and document.get("codec") == RETRY_CODEC:
+                    retry_after = decode_retry_advice(content, request=request, result=result)
             if result["response_complete"]:
                 output = loads(content)
                 self._validate("ModelOutput", output, request=request)
@@ -662,6 +676,7 @@ class ModelGateway:
                     raise AdmissionDenied("MODEL_CONTINUATION_MISMATCH")
         if result["continuation_ref"] is not None:
             self.artifacts.read_internal(ArtifactRef(**result["continuation_ref"]["artifact"]), run_id=run_id)
+        return retry_after
 
     def _unknown(self, request: dict[str, Any]) -> None:
         with self.database.transaction() as tx:
@@ -681,7 +696,8 @@ class ModelGateway:
         return cast(int, amount)
 
     def _settle(self, identity: GraphIdentity, request: dict[str, Any], result: dict[str, Any], *,
-                elapsed: float, allow_adoption: bool, allow_retry: bool = False) -> ModelOutcome:
+                elapsed: float, allow_adoption: bool, allow_retry: bool = False,
+                retry_after: RetryAfter | None = None) -> ModelOutcome:
         self._validate("ModelAttemptResult", result, request=request)
         with self.database.transaction() as tx:
             attempt = tx.execute("SELECT * FROM model_attempts WHERE id=?", (request["attempt_id"],)).fetchone()
@@ -698,7 +714,8 @@ class ModelGateway:
             if result["continuation_ref"] is not None:
                 self._artifact(tx, identity.run_id, result["continuation_ref"]["artifact"])
             retirement = _new("retirement_")
-            now = _stamp(self.clock())
+            settled_at = self.clock()
+            now = _stamp(settled_at)
             tx.execute("INSERT INTO model_retirements VALUES(?,?,?,?,1,1,?)",
                        (retirement, attempt["id"], attempt["execution_epoch"], attempt["worker_id"], now))
             amount = self._charge(result["usage"], attempt["reserved_tokens"])
@@ -722,7 +739,11 @@ class ModelGateway:
                 if not 0 <= jitter <= 1:
                     raise ValueError("Retry jitter must be between zero and one")
                 delay = min(60.0, float(2 ** min(attempt["attempt_no"] - 1, 6))) * (0.5 + 0.5 * jitter)
-                retry_ref, retry_at = _new("retry_"), _stamp(self.clock() + timedelta(seconds=delay))
+                retry_time = settled_at + timedelta(seconds=delay)
+                if retry_after is not None:
+                    retry_time = max(retry_time, retry_after.received_at + timedelta(seconds=retry_after.delay_seconds))
+                    delay = (retry_time - settled_at).total_seconds()
+                retry_ref, retry_at = _new("retry_"), _stamp(retry_time)
             tx.execute("UPDATE model_attempts SET status=?,charged_tokens=?,measurement_quality=?,usage=?,response_ref=?,"
                        "result=?,error_code=?,local_finished_at=?,local_retirement_ref=?,retry_at=?,retry_ref=? WHERE id=?", (
                            status, amount, result["usage"]["measurement_quality"], _encode(result["usage"]),

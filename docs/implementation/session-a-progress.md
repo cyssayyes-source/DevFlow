@@ -306,3 +306,11 @@ RunFailureService新增request_deadline_failure，读取固定run_configurations
 12项真实双库/问答/回滚/身份用例64.062秒及1项实际在途SDK12.734秒通过，旧10项失败回归36.905秒通过。独立review实际复现迟到答案或等待协调已先写相同deadline stop_reason时失败意图被拒绝；现只允许相同原因接管并重核固定截止/可信时间，两个实际问题回归26.062秒通过，原model/checkpoint数不变。normal-import nonincremental strict通过。详细接点与残余范围见deadline-status.md。
 
 本轮不提供旧owner/epoch退休证明，不开放public控制/自动Agent调度，也不代替预算计时及A7。下一步继续持久Retry-After消费与零派发历史的旧owner恢复接点。
+
+### 第三十三轮：原请求绑定的 Retry-After 持久退避
+
+ModelGateway 消费 B7807b71 的独立有界重试原件。仅对明确 codec 且同 Run 登记/hash/size/原 request/attempt/profile 全部吻合的提示计算退避，原件读取在 UoW 外、结算事务重核引用与原请求；Provider 返回值先断开可变别名，防止验证后替换证据。普通旧失败/partial 原件仍保持原行为，非法明确提示不能创建重试。
+
+首次结算固定 retry_at=max(结算时间+jitter,受信接收时间+delay)，清理已消耗的等待不重新计满，原有效剩余等待仍进入现有保守 active_seconds。重建读取同一时间/引用；暂停、来源、取消、健康、退休和预算门不变，unknown 晚清理不重开派发。
+
+18项新消费者51.507秒、52项旧Gateway/双Provider/codec/集成67.820秒通过，无skip。四个实际SDK用例初次从已停止driver直调被正确拒绝，改为真实GraphCoordinator/RunGraph路径后通过。A独立复核及四项关键复跑21.167秒通过，normal-import nonincremental strict通过。详情见retry-consumer-status.md。无付费请求、公共能力或全局计时扩展；新schema发布仍单独处理。
