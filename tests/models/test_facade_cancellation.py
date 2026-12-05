@@ -8,6 +8,7 @@ from contracts.validation import loads
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime.approval_display import ApprovalRedactionPolicy
 from devflow.runtime.cancellation import RunCancellationService
+from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.ports.admission import AdmissionDenied
 from tests.models.test_owned_graph_stop import OwnedGraphStopContract
 from tests.runtime.test_agent_runtime import AgentRuntimeFixture
@@ -20,6 +21,29 @@ class FacadeCancellationContract:
     http_transport = OwnedGraphStopContract.http_transport
     response = OwnedGraphStopContract.response
     start_stream = OwnedGraphStopContract.start_stream
+
+    async def test_scheduled_run_cancels_before_any_driver_or_model_request(self):
+        def forbidden_driver(identity):
+            self.fail("Scheduled cancellation must not create a graph driver")
+
+        coordinator = GraphCoordinator(self.scheduler, forbidden_driver,
+            human=self.human, inputs=self.runtime.inputs)
+        service = RunCancellationService(self.scheduler, self.store, coordinator=coordinator,
+            models=self.gateway, tools=self.tool_gateway,
+            projection_policy=ApprovalRedactionPolicy("b_cancel_unsent_v1", 1))
+        command = service.request_cancel(self.identity,
+            expected_run_version=self.service.get(self.run["id"])["version"], idempotency_key="before_graph")
+        result = await service.settle_cancel(self.identity, command_id=command["command_id"])
+        self.assertEqual(result["status"], "cancelled")
+        with self.db.transaction() as tx:
+            self.assertEqual(coordinator.retirement_check(tx, self.identity)["stopped_drivers"], 0)
+            self.assertEqual(coordinator.retirement_check(tx, self.identity)["segments"], [])
+            for table in ("graph_segments", "agent_role_requests", "model_steps", "model_attempts", "tool_calls", "budget_accounts"):
+                self.assertEqual(tx.execute("SELECT count(*) FROM " + table).fetchone()[0], 0, table)
+            self.assertEqual(tx.execute("SELECT count(*) FROM workspace_claims").fetchone()[0], 0)
+            self.assertEqual(tx.execute("SELECT count(*) FROM run_events WHERE type='run.finished'").fetchone()[0], 1)
+        self.assertEqual((self.requests, self.credential_reads, self.transports), ([], [], []))
+        self.assertEqual(await service.settle_cancel(self.identity, command_id=command["command_id"]), result)
 
     async def test_terminal_waits_for_original_close_and_reuses_cancel_receipts(self):
         self.delay_close = True

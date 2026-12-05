@@ -1079,3 +1079,14 @@ The finished validation status remains not_run. These cases cover current-proces
 same-epoch owned cancellation; public control, old-owner recovery, deterministic
 failure finalization and machine acceptance remain separate work. No live request
 was made and no A/C implementation file was changed by B.
+
+## Round 38: Cancellation Before The First Driver Exists
+
+Two additional facade cases consume A 1b13865 for both fixed Provider profiles.
+The actual Run already owns its Workspace claim and role configuration, but has
+no graph segment or execution history. Cancellation completes without creating a
+driver, model step, attempt, credential lookup, transport, tool or budget account.
+The original coordinator proves zero drivers and zero segments against that empty
+history. Exactly one finished event is saved, the claim is released and the same
+terminal receipt is returned on retry. Both cases passed in 2.821s without skips.
+This does not authorize an empty new coordinator to certify historical execution.
