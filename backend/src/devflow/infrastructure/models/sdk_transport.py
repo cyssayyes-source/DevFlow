@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
+from datetime import datetime, timezone
 import json
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -15,6 +16,8 @@ if TYPE_CHECKING:
     from openai.types.responses import Response
 
 from devflow.runtime.ports.model import JsonObject, ModelBinding
+from devflow.runtime.ports.model_retry import RetryAfter
+from .retry_advice import parse_retry_after
 from .streaming import StreamCancelled, StreamProtocolError, StreamReducer, StreamResponse
 
 
@@ -51,16 +54,18 @@ class _CloseOnce:
 
 
 class ProviderTransportError(Exception):
-    def __init__(self, code: str) -> None:
+    def __init__(self, code: str, *, retry_after: RetryAfter | None = None) -> None:
         super().__init__(code)
         self.code = code
+        self.retry_after = retry_after
 
 
 class OpenAISDKTransport:
     """A client belongs to exactly one request and is closed before returning."""
 
     def __init__(self, *, http_transport: httpx.AsyncBaseTransport | None = None,
-                 max_response_bytes: int = 8 * 1024 * 1024, streaming: bool = False) -> None:
+                 max_response_bytes: int = 8 * 1024 * 1024, streaming: bool = False,
+                 clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc)) -> None:
         if type(max_response_bytes) is not int or max_response_bytes < 1:
             raise ValueError("Invalid provider response limit")
         self._http_transport = http_transport
@@ -68,6 +73,7 @@ class OpenAISDKTransport:
         if type(streaming) is not bool:
             raise ValueError("Streaming mode must be explicit")
         self._streaming = streaming
+        self._clock = clock
         self._closed = False
         self._http_close = _CloseOnce(http_transport) if http_transport is not None else None
 
@@ -84,6 +90,8 @@ class OpenAISDKTransport:
 
         maximum = self._max_response_bytes
         streaming = self._streaming
+        clock = self._clock
+        retry_after: RetryAfter | None = None
 
         class BoundedStream(httpx.AsyncByteStream):
             def __init__(self, stream: httpx.AsyncByteStream, *, captured: bool) -> None:
@@ -108,7 +116,11 @@ class OpenAISDKTransport:
                 self.cleanup = cleanup
 
             async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+                nonlocal retry_after
                 response = await self.inner.handle_async_request(request)
+                if response.status_code == 429 or 500 <= response.status_code <= 599:
+                    retry_after = parse_retry_after(tuple(response.headers.get_list("retry-after")),
+                        status_code=response.status_code, received_at=clock())
                 if not isinstance(response.stream, httpx.AsyncByteStream):
                     raise ProviderTransportError("MODEL_RESPONSE_INVALID")
                 if response.headers.get("content-encoding", "identity").lower() != "identity":
@@ -168,7 +180,7 @@ class OpenAISDKTransport:
                 408: "MODEL_TIMEOUT", 413: "MODEL_CONTEXT_LIMIT",
                 429: "MODEL_RATE_LIMITED",
             }.get(exc.status_code, "MODEL_SERVICE_ERROR" if exc.status_code >= 500 else "MODEL_HTTP_ERROR")
-            raise ProviderTransportError(code) from None
+            raise ProviderTransportError(code, retry_after=retry_after) from None
 
     async def _read_stream(self, client: AsyncOpenAI, binding: ModelBinding, payload: JsonObject,
                            secret: str, *, timeout: float) -> StreamResponse:

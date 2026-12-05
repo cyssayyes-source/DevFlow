@@ -1,0 +1,14 @@
+{
+  "received_at": "2026-12-06T00:00:00.250000+00:00",
+  "status_code": 429,
+  "cases": [
+    {"values": ["0"], "delay_seconds": 0},
+    {"values": ["60"], "delay_seconds": 60},
+    {"values": ["Sun, 06 Dec 2026 00:00:12 GMT"], "delay_seconds": 12},
+    {"values": [], "delay_seconds": null},
+    {"values": ["1", "2"], "delay_seconds": null},
+    {"values": ["61"], "delay_seconds": null},
+    {"values": ["1.5"], "delay_seconds": null},
+    {"values": ["Sun, 06 Dec 2026 00:00:00 GMT"], "delay_seconds": null}
+  ]
+}

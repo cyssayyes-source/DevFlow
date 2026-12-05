@@ -1189,3 +1189,30 @@ source or fabricated usage. Both consumers passed in 5.446s without skips.
 This completes the internal two-profile mandatory-capacity refusal/termination
 composition. It is not the frozen G3/E10 production manifest or the full task
 matrix. Public execution, old-owner recovery and machine acceptance remain gated.
+
+## Round 43: Bounded Original-Request Retry Advice
+
+The actual SDK transport now captures a trusted local reception time for HTTP429
+and 500-599, accepts one bounded Retry-After value, and carries only a plain timing
+fact to Provider. Invalid, duplicate, expired and over-60-second hints are ignored.
+Server dates cannot replace the local clock. Both SDKs still issue one request,
+retain their original cleanup ownership and never sleep or retry internally.
+
+On an eligible failed response, Provider publishes canonical restricted evidence
+bound to the exact original request, attempt, step, profile and epoch through the
+existing response_ref. The independent model-retry-v1 schema/codec bounds it to
+4 KiB and validates exact bytes/hash/size, original result and canonical UTC time.
+Raw headers, response error bodies and credentials are omitted. Successful and
+partial-stream result codecs and frozen model DTOs are unchanged. The returned
+timing fact does not authorize another attempt or prove remote execution stopped.
+
+The SDK/provider/streaming/advice set passed 44 cases in 9.938s; expanded advice
+fixtures and reception-before-cleanup cases passed 9 in 4.930s. Two existing
+Gateway backoff consumers passed in 8.566s. Strict mypy passed for the three
+changed implementation modules. Independent read-only review found no defect.
+All 26 schema references and four historical release baselines validate, while
+require_all correctly blocks this unpublished domain. No frozen file changed.
+
+A still owns persisted retry_at selection and will review/consume this candidate
+before release. This producer round alone does not change retry scheduling or
+complete that workflow. No live request or real credential was used.

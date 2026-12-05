@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.devflow.invalid/model-retry/v1/retry.schema.json",
+  "title": "Bounded Provider Retry Advice",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "codec", "request_sha256", "run_id", "model_step_id", "attempt_id", "request_id", "execution_epoch", "model_profile", "error_code", "status_code", "received_at", "delay_seconds"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "codec": {"const": "devflow.model-retry.v1"},
+    "request_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "run_id": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Id"},
+    "model_step_id": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Id"},
+    "attempt_id": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Id"},
+    "request_id": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Id"},
+    "execution_epoch": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+    "model_profile": {"$ref": "https://schemas.devflow.invalid/v2/modules.schema.json#/$defs/ModelProfile"},
+    "error_code": {"enum": ["MODEL_RATE_LIMITED", "MODEL_SERVICE_ERROR"]},
+    "status_code": {"anyOf": [{"const": 429}, {"type": "integer", "minimum": 500, "maximum": 599}]},
+    "received_at": {"type": "string", "format": "date-time", "maxLength": 32},
+    "delay_seconds": {"type": "integer", "minimum": 0, "maximum": 60}
+  }
+}

@@ -30,6 +30,7 @@ from devflow.runtime.ports.model import (
 )
 
 from .sdk_transport import OpenAISDKTransport, ProviderTransportError, _join_close
+from .retry_advice import encode_retry_advice
 from .documents import validate_model_binding
 from .request_projection import build_request_payload
 from .streaming import StreamCancelled, StreamProtocolError, StreamResponse, verify_stream_replay
@@ -335,6 +336,7 @@ class _Provider:
         }
         cancellation = False
         stream_metadata = None
+        retry_after = None
         try:
             async with asyncio.timeout(step["timeout_seconds"]) as timer:
                 try:
@@ -406,6 +408,8 @@ class _Provider:
                               response_ref=await self._write(_encode(output)), continuation_ref=continuation, error_code=None)
         except (ProviderTransportError, ProviderProtocolError) as exc:
             result["error_code"] = exc.code
+            if isinstance(exc, ProviderTransportError):
+                retry_after = exc.retry_after
             if exc.code in {"MODEL_TIMEOUT", "MODEL_CONNECTION_ERROR"}:
                 result["status"] = "unknown"
         except asyncio.CancelledError:
@@ -420,6 +424,8 @@ class _Provider:
         if cancellation:
             result.update(status="cancelled", response_complete=False, finish_reason="cancelled", continuation_ref=None, error_code="MODEL_CANCELLED")
         result["local_finished_at"] = datetime.now(timezone.utc).isoformat()
+        if retry_after is not None and not cancellation:
+            result["response_ref"] = await self._write(encode_retry_advice(retry_after, request=request, result=result))
         self._validate_result(result, request)
         if cancellation:
             raise ProviderCancelled(result)
