@@ -1,0 +1,17 @@
+{
+  "format": "devflow.approval-display.v1",
+  "arguments_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "redaction_policy_version": "approval-display-v1",
+  "complete": true,
+  "containers": [
+    {"path": "", "type": "object", "size": 3},
+    {"path": "/operations", "type": "array", "size": 1},
+    {"path": "/operations/0", "type": "object", "size": 2},
+    {"path": "/empty", "type": "object", "size": 0}
+  ],
+  "fields": [
+    {"path": "/operations/0/path", "value": {"type": "text", "value": "sample.txt"}},
+    {"path": "/operations/0/patch", "value": {"type": "text", "value": "--- a/sample.txt\n+++ b/sample.txt\n@@ -1 +1 @@\n-old\n+new\n"}},
+    {"path": "/authorization", "value": {"type": "redacted", "reason": "credential"}}
+  ]
+}

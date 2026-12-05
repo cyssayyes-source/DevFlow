@@ -166,3 +166,9 @@ bootstrap 接入 ObservationApi/RunQueries 并声明 `run.observe`，使用原�
 ModelGateway 显式选择 model.v2，同时复用既有 step/attempt/预算/处置账本；旧新文档不可混读。GenericModelDispatch 的 factory/check 成对核对实际 Provider、原 attempt 和精确配置，重启从持久 spec 重建。HTTP 资源在纯校验后分配，通过构造时注入的受管 wrapper 接入 B `10fc9a3` 的幂等关闭；拒绝前未发送不遗留 transport。
 
 最终36项通用来源/Gateway联合回归通过，无skip；此前28项旧来源、29项旧Gateway通过；根 strict mypy46入口通过。B两家实际SDK/双库消费者8项及首次发送前重建2项通过，曾捕获SDK关闭owner并行改动的2项失败，正式构造注入修正后重跑通过。没有付费模型调用。计划/证据来源、已采纳模型与工具续接仍明确拒绝，生产AgentRuntime和bootstrap执行能力尚未装配。
+
+### 第十六轮：完整审批展示生产者
+
+ApprovalDisplayService 从已登记的同Run restricted tool_arguments读取原canonical参数，绑定原摘要并生成完整typed叶字段。可信构造策略对已知秘密、分类路径和标准凭据字段整项脱敏；秘密键名隐藏其父对象，空容器/超长字段转为完整managed reference，不截断原补丁。私有发布证明和事务来源重核保护登记，展示从不转回执行参数。
+
+独立approval-display-v1 schema/codec/fixture保留结构、父子计数和连续数组索引。C消费复现的裸换行无slash指针及浮点词法损失均已修正并增加正反例，合法换行键与等值十进制拼写保留。6项生产者、3项契约及1项真实Windows长补丁→双库审批→原位消费→原参数写入通过；独立审阅额外11项边界通过，2模块strict通过。新域尚待发布基线；生产策略装配与桌面引用审批门禁仍需各自消费验证，未开放run.control。
