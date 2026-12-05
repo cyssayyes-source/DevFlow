@@ -387,3 +387,17 @@ layouts. See desktop/docs/session-c-projection-content.md. C execution codec ret
 types were separately narrowed in d7724ed (10 tests and strict mypy). The unidiff
 stub consumer now rejects missing/invalid positions before writes; 24 combined
 patch/codec tests and strict mypy pass without skips or ignores.
+
+## Round 22: real Windows application directory
+
+Pinned Electron Packager now builds a production-dependency-only ASAR plus the
+private backend runtime. The builder checks lock/interpreter/archive hashes,
+rejects linked runtime inputs, retains earlier packages and emits a complete
+payload manifest. Actual packaged Electron passed relocated Chinese/space paths,
+fresh profile, environment isolation, renderer assets, single instance, managed
+exit and same-profile restart. All 6,796 payload files were rehashed by the test.
+
+See desktop/docs/session-c-windows-package.md for artifact hashes, commands and
+limits. The output is unsigned and unpacked; installer/upgrade/clean-machine and
+active Run termination gates remain open. A published run.observe in b8337a7
+after this runtime was staged; consuming that capability is the next C round.

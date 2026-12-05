@@ -38,6 +38,9 @@ round, and direct coordination with A/B. Preserve A/B changes in shared main.
 - `d7724ed`: execution codec validated object return types (strict mypy/10 tests).
 - Round 21: restricted projection.read IPC and bounded plain-text pages, actual
   installed-backend Electron read/rejection checks; see desktop/docs/session-c-projection-content.md.
+- `21cae8a`: committed Round 21, including missing/invalid unidiff position rejection.
+- Round 22: Windows ASAR/private-runtime package and real relocated packaged
+  launch/exit/restart checks; see desktop/docs/session-c-windows-package.md.
 
 ## Committed component boundaries
 
@@ -124,4 +127,8 @@ node tests/human-interaction.browser.mjs --serve. Product Workbench is not wired
 to simulated Run data. A's query/SSE adapter and desktop-v2 are in active testing;
 await Run capability publication before production binding. V2 owner-watch is
 delivered and verified against the installed runtime; main startup/close/status
-are integrated in actual Electron. Public run.observe/run.control are still unpublished.
+are integrated in actual Electron. A published run.observe in b8337a7 with four
+read routes; see docs/implementation/session-a-observation.md. Next C round must
+rebuild the installed runtime and consume observation. run.control remains
+unpublished. The round-22 package predates that publication. A7 has no fixed
+backup/upgrade API yet; do not invent database upgrade writes in desktop.
