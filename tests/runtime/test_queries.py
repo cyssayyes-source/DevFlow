@@ -1,6 +1,7 @@
 """Read snapshot and persisted cursor tests using actual business transactions."""
 
 from contextlib import contextmanager
+import os
 import unittest
 from unittest.mock import patch
 
@@ -9,6 +10,7 @@ from contracts.validation import ContractError
 from devflow.api.observation import ObservationApi, ObservationRequest
 from devflow.runtime.inputs import InputService
 from devflow.runtime.queries import QueryError, RunQueries
+from tests.integration.test_patch_gateway import PatchFixture
 from tests.runtime.support import RuntimeFixture
 
 
@@ -133,6 +135,86 @@ class QueryTests(RuntimeFixture, unittest.TestCase):
             cursor = page['next_cursor']
         self.assertEqual(len(messages), 35)
         self.assertEqual(len({message['id'] for message in messages}), 35)
+
+
+@unittest.skipUnless(os.name == 'nt', 'Actual Windows patch plans required')
+class PatchQueryTests(PatchFixture, unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.setup_patch()
+        self.queries = RunQueries(self.db)
+
+    def planned(self, call_id):
+        prepared = self.prepare(call_id=call_id)
+        self.gateway.plan(prepared)
+        return self.gateway._document(prepared)['patch_manifest']
+
+    async def test_change_pages_preserve_complete_file_counts_and_hide_private_facts(self):
+        manifests = [self.planned(f'patch_{index}') for index in range(3)]
+        first = self.queries.snapshot(self.run['id'], limit=1)
+        collected = list(first['changes'])
+        cursor = first['next_changes_cursor']
+        while cursor is not None:
+            page = self.queries.snapshot(self.run['id'], limit=1, changes_cursor=cursor)
+            self.assertEqual(page['run'], first['run'])
+            collected.extend(page['changes'])
+            cursor = page['next_changes_cursor']
+        self.assertEqual(collected, [{'change_set_id': manifest['change_set_id'], 'call_id': manifest['call_id'],
+                                     'status': 'planned', 'file_count': 2} for manifest in manifests])
+        self.assertEqual(len({item['change_set_id'] for item in collected}), 3)
+        # A set summary has no path/image/evidence fields and never omits files
+        # from its count just because the outer page contains a single set.
+        self.assertNotIn('one.txt', str(collected))
+        for manifest in manifests:
+            for file in manifest['files']:
+                self.assertNotIn(file['before_ref']['artifact_id'], str(collected))
+                self.assertNotIn(file['after_ref']['artifact_id'], str(collected))
+
+    async def test_change_cursor_cannot_cross_collections_instances_or_revisions(self):
+        self.planned('first')
+        self.planned('second')
+        page = self.queries.snapshot(self.run['id'], limit=1)
+        with self.assertRaisesRegex(QueryError, 'INVALID_SNAPSHOT_CURSOR'):
+            self.queries.snapshot(self.run['id'], changes_cursor=page['next_tools_cursor'])
+        with self.assertRaisesRegex(QueryError, 'INVALID_SNAPSHOT_CURSOR'):
+            self.queries.snapshot(self.run['id'], tools_cursor=page['next_changes_cursor'])
+        with self.assertRaisesRegex(QueryError, 'INVALID_SNAPSHOT_CURSOR'):
+            RunQueries(self.db).snapshot(self.run['id'], changes_cursor=page['next_changes_cursor'])
+        with self.assertRaisesRegex(QueryError, 'INVALID_SNAPSHOT_CURSOR'):
+            self.queries.snapshot(self.run['id'], changes_cursor='forged')
+        from devflow.conversations.service import ConversationService
+        from devflow.runtime.ports.credentials import ProviderBinding
+
+        config = self.runs.configuration(self.run['id'])
+        session = ConversationService(self.db).create_session(workspace_id=self.run['workspace_id'], title='Another Run')
+        request = {'text': 'Another task', 'execution_mode': 'controlled_local',
+                   'model': config['model'], 'budget': config['budget']}
+        prepared = self.runs.prepare(session['id'], request, binding=ProviderBinding(**config['provider_binding']),
+            catalog=config['catalog'], graph_version=config['graph_version'], state_schema_version=config['state_schema_version'],
+            capabilities=frozenset(config['capabilities']))
+        other = self.runs.create(session['id'], request, idempotency_key='other', prepared=prepared)
+        with self.assertRaisesRegex(QueryError, 'INVALID_SNAPSHOT_CURSOR'):
+            self.queries.snapshot(other['id'], changes_cursor=page['next_changes_cursor'])
+        self.planned('third')
+        with self.assertRaisesRegex(QueryError, 'SNAPSHOT_CHANGED'):
+            self.queries.snapshot(self.run['id'], changes_cursor=page['next_changes_cursor'])
+
+    async def test_snapshot_tracks_real_applied_and_input_disposed_patch_sets(self):
+        prepared = self.prepare(call_id='applied')
+        await self.approve(prepared)
+        applied = await self.gateway.execute(prepared)
+        self.assertEqual(applied.status, 'succeeded')
+        planned = self.planned('undispatched')
+        inputs = InputService(self.scheduler, self.store, self.human)
+        inputs.guidance(self.run['id'], {'kind': 'guidance', 'text': 'Replace the remaining plan'}, idempotency_key='guide')
+        page = self.queries.snapshot(self.run['id'])
+        self.assertEqual([item['status'] for item in page['changes']], ['applied', 'failed'])
+        self.assertEqual([item['file_count'] for item in page['changes']], [2, 2])
+        self.assertEqual(page['changes'][1]['change_set_id'], planned['change_set_id'])
+        self.assertEqual(page['next_changes_cursor'], None)
+        with self.db.snapshot() as connection:
+            rows = connection.execute('SELECT status FROM file_changes WHERE change_set_id=?',
+                                      (planned['change_set_id'],)).fetchall()
+        self.assertEqual([row['status'] for row in rows], ['not_applied', 'not_applied'])
 
 
 if __name__ == '__main__':

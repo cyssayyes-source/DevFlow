@@ -20,7 +20,7 @@ from devflow.tools.validation import canonical_bytes, digest, validate_harness
 
 
 _OWNER = "devflow_native_readonly"
-_VERSION = 2
+_VERSION = 3
 _OPERATIONS: tuple[ReadOperation, ...] = ("list_files", "read_file", "search_text")
 _DESCRIPTIONS = {
     "list_files": "List bounded workspace entries without following links; cursors expire on restart or inventory changes.",
@@ -96,17 +96,13 @@ class InstalledNativeCatalog:
         return {binding.operation: cast(ToolRef, loads(binding.tool)) for binding in self.bindings}
 
 
-class NativeReadCatalog:
-    """Composition-only management; installation never grants execution.
+class _NativeCatalogArtifacts:
+    """Shared immutable publication and reopen checks for trusted catalogs."""
 
-    The caller holds its data-directory lease. ToolRegistry receives only this
-    manager's metadata reader and availability reader, never this writer.
-    Availability changes remain explicit SqliteToolMetadata CAS operations.
-    """
-
-    def __init__(self, database: SqliteDatabase, store: LocalArtifactStore) -> None:
+    def __init__(self, database: SqliteDatabase, store: LocalArtifactStore, *, owner_id: str) -> None:
         self._database = database
-        self._management = CatalogArtifactManagement(database, store, owner_id=_OWNER)
+        self._owner_id = owner_id
+        self._management = CatalogArtifactManagement(database, store, owner_id=owner_id)
         self.metadata: SqliteToolMetadata = self._management.metadata
 
     @staticmethod
@@ -119,7 +115,7 @@ class NativeReadCatalog:
         sha256 = hashlib.sha256(content).hexdigest()
         query = ("SELECT * FROM catalog_artifacts WHERE owner_id=? AND content_hash=? AND size=? "
                  "AND classification='restricted_raw' ORDER BY id LIMIT 1")
-        parameters = (_OWNER, sha256, len(content))
+        parameters = (self._owner_id, sha256, len(content))
         with self._database.snapshot() as connection:
             row = connection.execute(query, parameters).fetchone()
         if row is None:
@@ -138,6 +134,18 @@ class NativeReadCatalog:
     def _schema(self, document: dict[str, Any], created_at: str) -> SchemaRef:
         reference = self._publish(document, created_at)
         return {"schema_id": document["$id"], "sha256": reference["sha256"], "document_ref": reference}
+
+
+class NativeReadCatalog(_NativeCatalogArtifacts):
+    """Composition-only management; installation never grants execution.
+
+    The caller holds its data-directory lease. ToolRegistry receives only this
+    manager's metadata reader and availability reader, never this writer.
+    Availability changes remain explicit SqliteToolMetadata CAS operations.
+    """
+
+    def __init__(self, database: SqliteDatabase, store: LocalArtifactStore) -> None:
+        super().__init__(database, store, owner_id=_OWNER)
 
     def install(self, *, created_at: str) -> InstalledNativeCatalog:
         """Reopen exact versions or install them disabled; never replace a version."""

@@ -1,4 +1,4 @@
-"""Durable read-only calls over exact catalog bindings and C's native tools."""
+"""Durable native calls over exact catalog bindings and C's executors."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import secrets
 import sqlite3
 import threading
 from pathlib import PureWindowsPath
-from typing import Any, Literal, TypedDict, cast
+from typing import TYPE_CHECKING, Any, Literal, TypedDict, cast
 from uuid import uuid4
 
 from contracts.tools import validate_tool_arguments
@@ -37,6 +37,9 @@ from devflow.tools.native_types import NativeObservation
 from devflow.tools.readonly import ReadOnlyLimits, ReadOnlyTools
 from devflow.tools.registry import ToolRegistry
 from devflow.tools.validation import canonical_bytes, digest, validate_harness
+
+if TYPE_CHECKING:
+    from devflow.runtime.patches import PatchJournal
 
 
 ReadOperation = Literal["list_files", "read_file", "search_text"]
@@ -125,13 +128,15 @@ class ReadOnlyToolGateway:
     """Only trusted runtime code may construct or invoke this capability.
 
     Unknown calls retain the active slot. Restart must reconcile them; it never
-    repeats their observations. This gateway grants no write or process authority.
+    repeats their observations. Writes require an explicitly bound patch journal
+    and the original approval's confirmed graph consumption.
     """
 
     def __init__(self, scheduler: RunScheduler, runs: RunService, metadata: SqliteToolMetadata,
                  store: LocalArtifactStore, *, bindings: tuple[NativeReadBinding, ...],
                  hooks: tuple[tuple[str, ToolHookPort], ...] = (),
-                 workspace_factory: Callable[[str], WindowsWorkspace] = WindowsWorkspace) -> None:
+                 workspace_factory: Callable[[str], WindowsWorkspace] = WindowsWorkspace,
+                 patch: PatchJournal | None = None) -> None:
         self._scheduler, self._runs, self._metadata, self._store = scheduler, runs, metadata, store
         self._db: SqliteDatabase = scheduler.database
         self._artifacts = SqliteArtifactRegistry(self._db)
@@ -147,6 +152,9 @@ class ReadOnlyToolGateway:
         self._tasks: set[asyncio.Task[Any]] = set()
         self._stops: dict[str, threading.Event] = {}
         self._native: dict[tuple[str, str], ReadOnlyTools] = {}
+        self._patch = patch
+        if patch is not None and any(patch.accepts(loads(key)) for key in self._bindings):
+            raise ValueError("Read and patch bindings must be distinct")
 
     def _proof(self, document: bytes) -> bytes:
         return hmac.digest(self._key, document, "sha256")
@@ -165,11 +173,15 @@ class ReadOnlyToolGateway:
         for value in (based_input_seq, context_revision):
             if type(value) is not int or value < 0:
                 raise ValueError("Current input and context counters are required")
+        if self._patch is not None and self._patch.accepts(tool):
+            document = canonical_bytes(self._patch.prepare(identity, call_id, tool, arguments,
+                based_input_seq=based_input_seq, context_revision=context_revision, source_ref=source_ref))
+            return PreparedToolCall(document, self._proof(document))
         binding = self._bindings.get(canonical_bytes(tool))
         if binding is None:
             raise AdmissionDenied("EXECUTION_CAPABILITY_UNAVAILABLE")
         config = self._runs.configuration(identity.run_id)
-        if config["permission_preset"] != "ask" or config["execution_policy"]["rule_version"] != "readonly-v1":
+        if config["permission_preset"] != "ask" or config["execution_policy"]["rule_version"] not in {"readonly-v1", "approved-patch-v1"}:
             raise AdmissionDenied("POLICY_CHANGED")
         registry = ToolRegistry(self._metadata.read_artifact, self._metadata.availability)
         registry.register(tool)
@@ -322,6 +334,10 @@ class ReadOnlyToolGateway:
         await asyncio.gather(*(asyncio.shield(task) for task in tuple(self._tasks)), return_exceptions=True)
         return all(task.done() for task in self._tasks)
 
+    def plan(self, prepared: PreparedToolCall) -> ArtifactRecord:
+        """Persist a verified proposal before the human wait is prepared."""
+        return self._plan(self._document(prepared))
+
     def _plan(self, doc: dict[str, Any]) -> ArtifactRecord:
         request = doc["request"]
         raw = self._store.publish_raw(request["identity"]["run_id"], canonical_bytes(request["arguments"]))
@@ -348,6 +364,10 @@ class ReadOnlyToolGateway:
                 _event(tx, raw.run_id, "tool.planned", {"call_id": request["call_id"], "tool_name": request["tool"]["tool_id"], "tool_version": request["tool"]["version"],
                        "arguments_hash": raw.reference.sha256, "context_revision": request["context_revision"], "based_input_seq": request["based_input_seq"]}, now)
                 raw_id = raw.reference.artifact_id
+            if request["operation"] == "apply_patch":
+                if self._patch is None or not self._patch.accepts(request["tool"]):
+                    raise AdmissionDenied("EXECUTION_CAPABILITY_UNAVAILABLE")
+                self._patch.register_plan(tx, doc)
             tx.commit()
         record = self._artifacts.get_artifact(raw_id)
         assert record is not None
@@ -442,6 +462,10 @@ class ReadOnlyToolGateway:
         validate_harness("ReservedInvocation", invocation)
         with self._db.transaction() as tx:
             self._basis(tx, doc)
+            if request["operation"] == "apply_patch":
+                if self._patch is None:
+                    raise AdmissionDenied("EXECUTION_CAPABILITY_UNAVAILABLE")
+                self._patch.require_approval(tx, doc)
             if stop.is_set():
                 raise AdmissionDenied("TOOL_CANCELLED")
             if tx.execute("SELECT 1 FROM tool_calls WHERE run_id=? AND status IN ('started','unknown')", (run_id,)).fetchone():
@@ -527,6 +551,16 @@ class ReadOnlyToolGateway:
 
         async def handler(invocation: ReservedInvocation, arguments: Any, control: ExecutionControl) -> AdapterResult:
             dispatch.handler_entered = True
+            if request["operation"] == "apply_patch":
+                if self._patch is None or not self._patch.accepts(request["tool"]):
+                    raise AdmissionDenied("EXECUTION_CAPABILITY_UNAVAILABLE")
+                patch_work = asyncio.create_task(asyncio.to_thread(self._patch.execute, doc, control, put))
+                while not patch_work.done():
+                    try:
+                        await asyncio.shield(patch_work)
+                    except asyncio.CancelledError:
+                        stop.set()
+                return patch_work.result()
             work = asyncio.create_task(asyncio.to_thread(observe, control))
             cancelled = False
             while not work.done():
@@ -649,6 +683,10 @@ class ReadOnlyToolGateway:
             self._register(tx, [*records, (projection, "tool_result_projection")])
             tx.execute("UPDATE tool_calls SET status=?,result=?,result_projection_id=?,adopted=?,finished_at=? WHERE id=?",
                        (status, canonical_bytes(result).decode(), projection.reference.artifact_id, int(adopted), now, call_id))
+            if request["operation"] == "apply_patch" and result["kind"] == "not_started":
+                from devflow.runtime.patches import retire_patch_plan
+
+                retire_patch_plan(tx, call_id, now=now)
             if result["kind"] == "completed" and result["outcome"] == "succeeded":
                 observation_id = "observation_" + uuid4().hex
                 tx.execute("INSERT INTO tool_observations VALUES (?,?,?,?,?,?,?,?,?,?,?)", (

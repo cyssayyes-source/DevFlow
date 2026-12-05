@@ -146,3 +146,13 @@ API 12 项（实际 SQLite/ArtifactStore 内容测试，生命周期使用注入
 A/B 消费评审修复了裸历史原文被当作新指令、普通工具原件可升级 system 和计量工具列表未绑定三项问题。历史结果使用 B 的明确历史表示保留原 Run 终态与消息身份；原文 hash 和表示 hash 分开。工具原件仅作为明确标记的数据，未知登记类型拒绝；当前 context-v1 路径拒绝未绑定计量的非空工具请求，通用工具链待 model-v2/context-v2 接入。`prepare_unit` 构造与登记使用同一来源规则。ModelGateway 的 counter_version 改为消费正式 context-v1 版本字符串约束，支持实际计量器的冒号版本。
 
 28 项来源测试、29 项 ModelGateway 测试及新增实际计量版本反例通过，来源模块严格类型检查通过。真实来源在请求开始后撤销仍保存 27 tokens 用量并释放预留，不采纳旧响应。B 正补两家实际 SDK 的离线来源消费测试；未发付费请求，不代表完整角色/计划/工具来源或 G3 验收。
+
+### 第十四轮：审批补丁、逐文件证据与观察装配
+
+`0015_patch_journal.sql` 在同一 tool_calls 账本增加 apply_patch，重建时保留已有调用、观察、审计和输入失效记录。RunService 仅接受构造时指定的精确 ToolRef 写入能力；统一 Gateway 在原审批实际 resume 消费并确认后预留整次调用。逐文件先持久化 before/after 原件、计划和 intent，再经 C Windows 身份/内容守卫写入，保存实际结果后才能进入下一文件。未知结果或存储故障保留槽，不自动重试或回滚。
+
+NativePatchCatalog 安装精确 bounded schema/处理器/策略定义，默认 disabled，重启复用原件且不重新启用。原生只读目录升为版本3，保留旧绑定；共用 catalog 原件发布校验。输入导致未派发补丁作废时，取消事实和全部逐文件未派发记录同事务。变更集摘要查询使用真实状态/完整文件数和独立游标，不暴露 before/after raw 引用。
+
+独立审阅未发现可复现新增缺陷，22 项真实 Windows/双库审批及迁移测试、4 项生产目录/实际写入测试均通过。根43入口 strict mypy通过；19项目录/迁移/查询联合测试通过。旧只读/输入/Run组合70项中69项通过，旧目录版本断言更新后定向重跑通过，保留首次失败记录。types-unidiff精确固定并纳入lock，C据此修复解析器可空坐标处理。
+
+bootstrap 接入 ObservationApi/RunQueries 并声明 `run.observe`，使用原鉴权会话和有界 HTTP/SSE；真实CPython启动测试核实该能力、三条缺对象404、鉴权401及原受管退出，共3项通过。未开放 run.control 或模型/工具执行入口。完整仓库基线/Git、undo、进程验证、可信审批脱敏生产者、逐文件展示接口和A6恢复仍待完成。

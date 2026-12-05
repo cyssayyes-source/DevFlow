@@ -18,7 +18,7 @@ from devflow.infrastructure.sqlite.database import _canonical_json
 from devflow.infrastructure.sqlite.tool_metadata import SqliteToolMetadata
 from devflow.runtime.ports.credentials import ProviderBinding
 from devflow.runtime.ports.storage import StorageError
-from devflow.runtime.ports.tools import ToolCatalogSnapshot
+from devflow.runtime.ports.tools import ToolCatalogSnapshot, ToolDefinition, ToolRef
 from devflow.tools.registry import ToolRegistry
 from devflow.workspaces.service import WorkspaceRoot
 
@@ -83,17 +83,32 @@ def run_projection(row: sqlite3.Row, configuration: dict[str, Any]) -> dict[str,
 class RunService:
     """Prepare external facts outside a transaction, then recheck stored facts.
 
-    Creation only accepts the supported read-only ``ask`` configuration. It does
-    not acquire a claim, dispatch a graph or authorize a tool/model operation.
+    Creation fixes reviewed capabilities under the ``ask`` policy. It does not
+    acquire a claim, dispatch a graph or authorize a tool/model operation.
     """
 
     def __init__(
         self, database: SqliteDatabase, metadata: SqliteToolMetadata, *,
         observe_root: Callable[[str], WorkspaceRoot],
+        patch_tools: tuple[ToolRef, ...] = (),
     ) -> None:
         self._database, self._metadata, self._observe_root = database, metadata, observe_root
         self._messages = MessageRepository(database)
         self._issuer = object()
+        for tool in patch_tools:
+            validate_tool_fact("ToolRef", tool)
+        self._patch_tools = frozenset(_encode(tool) for tool in patch_tools)
+        if len(self._patch_tools) != len(patch_tools) or len(patch_tools) > 128:
+            raise ValueError("Duplicate or excessive reviewed patch bindings")
+
+    def _supports_tool(self, tool: ToolRef, definition: ToolDefinition) -> bool:
+        if definition["recovery_class"] == "read_only":
+            return True
+        return (_encode(tool) in self._patch_tools
+                and definition["recovery_class"] == "verifiable_write"
+                and definition["origin"]["kind"] == "native"
+                and definition["cancellation"] == "cooperative"
+                and "workspace_write" in definition["required_capabilities"])
 
     def prepare(
         self, session_id: str, request: dict[str, Any], *, binding: ProviderBinding,
@@ -144,7 +159,7 @@ class RunService:
             registry.register(tool)
             definition = registry.resolve(catalog, tool)
             availability = registry.availability(tool)
-            if (availability["status"] != "enabled" or definition["recovery_class"] != "read_only"
+            if (availability["status"] != "enabled" or not self._supports_tool(tool, definition)
                     or "controlled_local" not in definition["execution_modes"]
                     or not set(definition["required_capabilities"]).issubset(capabilities)):
                 raise RunCreationError("EXECUTION_CAPABILITY_UNAVAILABLE")
@@ -163,6 +178,9 @@ class RunService:
             "catalog": catalog, "catalog_owner_id": artifact["owner_id"], "tools": tools,
             "capabilities": sorted(capabilities), "budget": request["budget"],
         }
+        approved_patch_tools = [entry["tool"] for entry in tools if _encode(entry["tool"]) in self._patch_tools]
+        if approved_patch_tools:
+            configuration["patch_tools"] = approved_patch_tools
         return PreparedRun(session_id, request_json, binding, _encode(configuration), self._issuer)
 
     def create(
@@ -200,10 +218,12 @@ class RunService:
             policy = {
                 "schema_version": 1, "run_id": run_id, "workspace_id": configuration["workspace_id"],
                 "root_identity": configuration["root_identity"], "canonical_root": configuration["canonical_root"],
-                "preset": "ask", "rule_version": "readonly-v1", "execution_mode": "controlled_local",
+                "preset": "ask", "rule_version": "approved-patch-v1" if configuration.get("patch_tools") else "readonly-v1",
+                "execution_mode": "controlled_local",
                 "catalog": configuration["catalog"], "tools": configuration["tools"],
                 "capabilities": configuration["capabilities"], "network": "none", "environment": "none",
-                "sensitive_files": "denied", "side_effects": "unavailable", "budget": configuration["budget"],
+                "sensitive_files": "denied", "side_effects": "approval_required" if configuration.get("patch_tools") else "unavailable",
+                "budget": configuration["budget"],
             }
             configuration["execution_policy"] = policy
             configuration["execution_policy_digest"] = _hash(_encode(policy))
@@ -246,8 +266,7 @@ class RunService:
             tx.commit()
             return result
 
-    @staticmethod
-    def _recheck(tx: SqliteUnitOfWork, session_id: str, config: dict[str, Any], binding: ProviderBinding) -> None:
+    def _recheck(self, tx: SqliteUnitOfWork, session_id: str, config: dict[str, Any], binding: ProviderBinding) -> None:
         workspace = tx.execute("""SELECT w.*, s.archived_at FROM sessions AS s JOIN workspaces AS w
                                   ON w.id=s.workspace_id WHERE s.id=?""", (session_id,)).fetchone()
         if (workspace is None or workspace["archived_at"] is not None
@@ -275,7 +294,7 @@ class RunService:
                              (tool["tool_id"], tool["version"], config["catalog_owner_id"])).fetchone()
             if (row is None or loads(row["tool_ref"]) != tool or row["status"] != "enabled"
                     or row["revision"] != entry["availability_revision"]
-                    or loads(row["definition"])["recovery_class"] != "read_only"):
+                    or not self._supports_tool(tool, loads(row["definition"]))):
                 raise RunCreationError("TOOL_AVAILABILITY_CHANGED")
 
     @staticmethod

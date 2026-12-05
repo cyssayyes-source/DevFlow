@@ -74,12 +74,12 @@ class RunQueries:
             raise QueryError("RUN_NOT_FOUND")
         return cast(sqlite3.Row, row)
 
-    def _cursor(self, row: sqlite3.Row, after: int) -> str:
-        raw = _canonical_json([row["id"], row["version"], row["last_event_seq"], "tools", after]).encode()
+    def _cursor(self, row: sqlite3.Row, after: int, *, kind: str = "tools") -> str:
+        raw = _canonical_json([row["id"], row["version"], row["last_event_seq"], kind, after]).encode()
         signature = hmac.digest(self._cursor_key, raw, "sha256")
         return base64.urlsafe_b64encode(signature + raw).decode().rstrip("=")
 
-    def _after(self, row: sqlite3.Row, cursor: str | None) -> int:
+    def _after(self, row: sqlite3.Row, cursor: str | None, *, kind: str = "tools") -> int:
         if cursor is None:
             return 0
         try:
@@ -89,7 +89,7 @@ class RunQueries:
             if len(raw) <= 32 or not hmac.compare_digest(raw[:32], hmac.digest(self._cursor_key, raw[32:], "sha256")):
                 raise ValueError
             value = loads(raw[32:])
-            if (type(value) is not list or len(value) != 5 or value[0] != row["id"] or value[3] != "tools"
+            if (type(value) is not list or len(value) != 5 or value[0] != row["id"] or value[3] != kind
                     or any(type(value[index]) is not int or value[index] < 1 for index in (1, 2, 4))):
                 raise ValueError
         except (ValueError, TypeError):
@@ -145,12 +145,13 @@ class RunQueries:
     def snapshot(self, run_id: str, *, limit: int = 50, tools_cursor: str | None = None,
                  changes_cursor: str | None = None, validation_cursor: str | None = None) -> dict[str, Any]:
         _limit(limit)
-        # No write/validation use case is installed yet, so none can issue a cursor.
-        if changes_cursor is not None or validation_cursor is not None:
+        # The validation ledger cannot issue a cursor until that use case exists.
+        if validation_cursor is not None:
             raise QueryError("INVALID_SNAPSHOT_CURSOR")
         with self.database.snapshot() as connection:
             row = self._run(connection, run_id)
             after = self._after(row, tools_cursor)
+            changes_after = self._after(row, changes_cursor, kind="changes")
             tools = connection.execute("SELECT rowid AS ordinal,* FROM tool_calls WHERE run_id=? AND rowid>? ORDER BY rowid LIMIT ?",
                                        (run_id, after, limit + 1)).fetchall()
             summaries = []
@@ -163,15 +164,24 @@ class RunQueries:
                 if tool["result"] is not None and loads(tool["result"]).get("kind") == "input_superseded":
                     summary["summary"] = "superseded_by_input"
                 summaries.append(summary)
+            changes = connection.execute(
+                "SELECT s.rowid AS ordinal,s.id AS change_set_id,s.call_id,s.status,"
+                "(SELECT count(*) FROM file_changes f WHERE f.change_set_id=s.id) AS file_count "
+                "FROM change_sets s WHERE s.run_id=? AND s.rowid>? ORDER BY s.rowid LIMIT ?",
+                (run_id, changes_after, limit + 1),
+            ).fetchall()
+            change_summaries = [{key: change[key] for key in ("change_set_id", "call_id", "status", "file_count")}
+                                for change in changes[:limit]]
             messages, more_messages = _page(connection.execute("SELECT * FROM messages WHERE run_id=? ORDER BY ordinal LIMIT ?",
                                                                 (run_id, limit + 1)), _document, limit)
             result = {"run": run_projection(row, loads(row["config_snapshot"])),
                       "question": self._question(connection, row), "approval": self._approval(connection, row),
                       "inputs": self._inputs(connection, row, 0, limit),
                       "messages": {"items": messages, "next_cursor": messages[-1]["id"] if more_messages else None},
-                      "tools": summaries, "changes": [], "validation_records": [], "budget": read_budget(connection, run_id),
+                      "tools": summaries, "changes": change_summaries, "validation_records": [], "budget": read_budget(connection, run_id),
                       "next_tools_cursor": self._cursor(row, tools[limit - 1]["ordinal"]) if len(tools) > limit else None,
-                      "next_changes_cursor": None, "next_validation_cursor": None}
+                      "next_changes_cursor": self._cursor(row, changes[limit - 1]["ordinal"], kind="changes") if len(changes) > limit else None,
+                      "next_validation_cursor": None}
             validate_http_response("getRun", 200, result, version=2)
             return result
 

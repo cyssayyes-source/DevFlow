@@ -13,6 +13,7 @@ from uuid import uuid4
 from devflow.api.content import ProjectionContentService
 from devflow.api.desktop import DesktopSession, DrainFacts
 from devflow.api.owner import OwnerWatch
+from devflow.api.observation import ObservationApi
 from devflow.api.pipe import write_listening_pipe
 from devflow.api.server import DesktopHttpServer
 from devflow.infrastructure.artifacts import LocalArtifactStore
@@ -24,12 +25,13 @@ from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
 from devflow.runtime.desktop_runtime import DesktopLifecycle
 from devflow.runtime.health import HealthGate
+from devflow.runtime.queries import RunQueries
 from devflow.runtime.ports.artifacts import ArtifactAccessDenied
 from devflow.runtime.ports.storage import MigrationError, StorageError
 
 
 VERSIONS = {"api": 2, "event": 2, "hitl": 1, "question": 1, "tools": 2, "graph": 1}
-CAPABILITIES = ("desktop.lifecycle", "projection.read")
+CAPABILITIES = ("desktop.lifecycle", "projection.read", "run.observe")
 
 _CHECKPOINT_DDL = {
     "checkpoints": """CREATE TABLE checkpoints (
@@ -130,7 +132,7 @@ class _ProjectionAccess:
 async def run_desktop(data_directory: Path, startup_document: bytes, *, owner_watch: OwnerWatch | None = None) -> None:
     """The main process supplies the trusted directory and exclusive pipe request.
 
-    This composition exposes lifecycle/projection capabilities. Execution APIs
+    This composition exposes lifecycle/projection/observation capabilities. Execution APIs
     are added only when their complete runtime use cases are wired here.
     """
     health = HealthGate()
@@ -182,7 +184,8 @@ async def run_desktop(data_directory: Path, startup_document: bytes, *, owner_wa
         capabilities = CAPABILITIES + (("desktop.owner_watch",) if owner_watch is not None else ())
         session = DesktopSession(health, lifecycle, versions=VERSIONS, capabilities=capabilities, owner_watch=owner_watch)
         content = ProjectionContentService(_ProjectionAccess(session, database), registry, store)
-        server = await DesktopHttpServer(session, content, on_safe_response=exit_requested.set).start()
+        server = await DesktopHttpServer(session, content, on_safe_response=exit_requested.set,
+                                         observation=ObservationApi(RunQueries(database))).start()
         stack.push_async_callback(server.close)
         response = session.accept_startup(startup_document, host=server.host, port=server.port)
         write_listening_pipe(sys.stdout.buffer, response, protocol_version=2 if owner_watch is not None else 1)

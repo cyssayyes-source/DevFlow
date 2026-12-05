@@ -107,12 +107,17 @@ class InputService:
                    "AND c.status='planned' AND c.reservation_id IS NULL AND c.based_input_seq<? "
                    "AND NOT EXISTS (SELECT 1 FROM tool_call_input_invalidations i WHERE i.call_id=c.id)",
                    (input_id, now, run['id'], seq))
-        invalidated = tx.execute('SELECT call_id FROM tool_call_input_invalidations WHERE input_id=?', (input_id,)).fetchall()
+        invalidated = tx.execute('SELECT i.call_id,c.operation FROM tool_call_input_invalidations i '
+                                 'JOIN tool_calls c ON c.id=i.call_id WHERE i.input_id=?', (input_id,)).fetchall()
+        from devflow.runtime.patches import retire_patch_plan
+
         for call in invalidated:
             result = {'kind': 'input_superseded', 'call_id': call['call_id'], 'input_id': input_id,
                       'reason_code': 'superseded_by_input'}
             tx.execute("UPDATE tool_calls SET status='cancelled',result=?,finished_at=? WHERE id=? "
                        "AND status='planned' AND reservation_id IS NULL", (_json(result), now, call['call_id']))
+            if call['operation'] == 'apply_patch':
+                retire_patch_plan(tx, call['call_id'], now=now)
         # input.received makes consumers refresh the committed cancelled-call
         # projection; no adapter output or artifact is fabricated for this fact.
         _event(tx, run['id'], 'input.received', {'input_id': input_id, 'input_seq': seq,

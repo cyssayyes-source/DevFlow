@@ -73,7 +73,7 @@ class OwnedBackendTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as directory:
             startup = {"protocol_version": 1, "launch_id": "launch", "token": "a" * 64,
                        "supported_versions": {key: [value] for key, value in VERSIONS.items()},
-                       "required_capabilities": ["desktop.lifecycle", "projection.read"]}
+                       "required_capabilities": ["desktop.lifecycle", "projection.read", "run.observe"]}
             # Use the real interpreter, since Windows venv redirectors retain pipes.
             program = "import sys,runpy; sys.path=" + repr([os.path.abspath("backend/src"), *sys.path]) + "; runpy.run_module('devflow',run_name='__main__')"
 
@@ -94,12 +94,13 @@ class OwnedBackendTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(int.from_bytes(frame[:4], "big"), len(frame) - 4)
                 binding = verify_listening(desktop_to_json("StartupRequest", startup), frame[4:])
                 self.assertIsNone(child.returncode)
+                self.assertIn("run.observe", json.loads(frame[4:])["capabilities"])
 
-                async def request(method, route, body=None):
+                async def request(method, route, body=None, status=200, token=None):
                     reader, writer = await asyncio.open_connection(binding.host, binding.port)
                     payload = b"" if body is None else json.dumps(body).encode()
                     headers = (f"{method} {route} HTTP/1.1\r\nHost: {binding.host}:{binding.port}\r\n"
-                               f"Authorization: Bearer {binding.token}\r\nContent-Length: {len(payload)}\r\n")
+                               f"Authorization: Bearer {binding.token if token is None else token}\r\nContent-Length: {len(payload)}\r\n")
                     if body is not None:
                         headers += "Content-Type: application/json\r\n"
                     writer.write(headers.encode() + b"\r\n" + payload)
@@ -108,11 +109,17 @@ class OwnedBackendTests(unittest.IsolatedAsyncioTestCase):
                     writer.close()
                     await writer.wait_closed()
                     head, content = data.split(b"\r\n\r\n", 1)
-                    self.assertTrue(head.startswith(b"HTTP/1.1 200"), data)
+                    self.assertTrue(head.startswith(f"HTTP/1.1 {status} ".encode()), data)
+                    self.assertIn(b"Cache-Control: no-store", head)
                     return json.loads(content)
 
                 ready = await request("GET", "/desktop/v1/readiness")
                 self.assertEqual(ready["phase"], "ready")
+                for route in ("/runs/missing", "/runs/missing/inputs", "/runs/missing/events"):
+                    failure = await request("GET", route, status=404)
+                    self.assertEqual(failure["error"]["code"], "RUN_NOT_FOUND")
+                denied = await request("GET", "/runs/missing", status=401, token="b" * 64)
+                self.assertEqual(denied["error"]["code"], "AUTHENTICATION_REQUIRED")
                 duplicate = await launch()
                 try:
                     await asyncio.wait_for(duplicate.wait(), 10)
