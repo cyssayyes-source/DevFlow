@@ -1,0 +1,118 @@
+"""C-owned execution boundary; G0 candidate, not a published wire contract."""
+
+from dataclasses import dataclass
+from typing import Callable, Literal, Protocol
+
+
+@dataclass(frozen=True)
+class ExecutionCapabilities:
+    backend_id: str
+    execution_mode: str
+    supported: tuple[str, ...]
+    unsupported: tuple[str, ...]
+    environment_digest: str
+
+
+@dataclass(frozen=True)
+class ExecutionWorkspace:
+    execution_workspace_ref: str
+    run_id: str
+    workspace_id: str
+    run_epoch: int
+    root: str
+    root_identity: tuple[int, int]
+    execution_policy_digest: str
+    environment_digest: str
+
+
+@dataclass(frozen=True)
+class ExecutionSpec:
+    run_id: str
+    workspace_id: str
+    run_epoch: int
+    call_id: str
+    reservation_id: str
+    execution_workspace_ref: str
+    execution_policy_digest: str
+    argv: tuple[str, ...]
+    cwd: str = "."
+    timeout_seconds: float = 30
+    max_output_bytes: int = 1048576
+    environment_profile_ref: str = "minimal.v1"
+
+
+@dataclass(frozen=True)
+class ExecutionReservation:
+    run_id: str
+    workspace_id: str
+    run_epoch: int
+    call_id: str
+    reservation_id: str
+    execution_policy_digest: str
+    spec_digest: str
+
+
+@dataclass(frozen=True)
+class ProcessIdentity:
+    backend_id: str
+    execution_workspace_ref: str
+    run_id: str
+    workspace_id: str
+    run_epoch: int
+    call_id: str
+    reservation_id: str
+    pid: int
+    creation_time_100ns: int
+    job_id: str
+
+
+@dataclass(frozen=True)
+class ProcessObservation:
+    identity: ProcessIdentity
+    state: Literal["running", "stopped", "unknown"]
+    tree_stopped: bool
+    writers_drained: bool
+    exit_code: int | None
+    stop_reason: str | None
+    active_processes: int | None
+
+
+@dataclass(frozen=True)
+class ExecutionOutput:
+    observation: ProcessObservation
+    stdout: bytes
+    stderr: bytes
+    truncated: bool
+
+
+class ExecutionError(RuntimeError):
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
+
+
+ReservationVerifier = Callable[[ExecutionReservation], bool]
+
+
+class ExecutionBackend(Protocol):
+    def capabilities(self) -> ExecutionCapabilities: ...
+
+    def prepare(
+        self, *, run_id: str, workspace_id: str, run_epoch: int, root: str,
+        execution_policy_digest: str, required_capabilities: tuple[str, ...] = (),
+        execution_mode: str = "controlled_local",
+    ) -> ExecutionWorkspace: ...
+
+    def start(self, spec: ExecutionSpec, reservation: ExecutionReservation) -> ProcessIdentity: ...
+
+    def stop_reservation(self, reservation_id: str) -> ProcessObservation | None: ...
+
+    def stop(self, identity: ProcessIdentity) -> ProcessObservation: ...
+
+    def inspect(self, identity: ProcessIdentity) -> ProcessObservation: ...
+
+    def collect(self, identity: ProcessIdentity) -> ExecutionOutput: ...
+
+    def dispose(self, execution_workspace_ref: str) -> None: ...
+
+    def close(self) -> None: ...

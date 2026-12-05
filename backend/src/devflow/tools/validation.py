@@ -1,0 +1,169 @@
+"""Bounded, offline validation for the C0 tool harness candidate."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections import OrderedDict
+from pathlib import Path
+from typing import Any, Callable
+
+from jsonschema import Draft202012Validator, FormatChecker
+from referencing import Resource
+
+from contracts.validation import ContractError, loads, read_json, registry, validate
+from devflow.runtime.ports.tools import ArtifactRef, SchemaRef
+
+
+ArtifactReader = Callable[[ArtifactRef, int], bytes]
+
+
+def canonical_bytes(value: Any, maximum: int = 1048576) -> bytes:
+    # Check before encoding so a hostile container cannot exhaust the encoder.
+    pending = [(value, 0)]
+    nodes = 0
+    minimum_bytes = 0
+    while pending:
+        item, depth = pending.pop()
+        nodes += 1
+        if nodes > 20000 or depth > 32:
+            raise ContractError("JSON complexity limit exceeded", "TOOL_PAYLOAD_TOO_LARGE")
+        if type(item) is dict:
+            if len(item) > 10000 or not all(type(key) is str for key in item):
+                raise ContractError("Invalid JSON object")
+            pending.extend((key, depth + 1) for key in item)
+            pending.extend((child, depth + 1) for child in item.values())
+            minimum_bytes += 2 + max(0, 2 * len(item) - 1)
+        elif type(item) is list:
+            if len(item) > 10000:
+                raise ContractError("JSON collection limit exceeded", "TOOL_PAYLOAD_TOO_LARGE")
+            pending.extend((child, depth + 1) for child in item)
+            minimum_bytes += 2 + max(0, len(item) - 1)
+        elif type(item) is str:
+            minimum_bytes += len(item) + 2
+        elif item is not None and type(item) not in (str, bool, int, float):
+            raise ContractError("Value is outside the JSON data model")
+        else:
+            minimum_bytes += 1
+        if minimum_bytes > maximum:
+            raise ContractError("JSON byte limit exceeded", "TOOL_PAYLOAD_TOO_LARGE")
+    encoded = bytearray()
+    try:
+        encoder = json.JSONEncoder(sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        for chunk in encoder.iterencode(value):
+            part = chunk.encode("utf-8")
+            if len(encoded) + len(part) > maximum:
+                raise ContractError("JSON byte limit exceeded", "TOOL_PAYLOAD_TOO_LARGE")
+            encoded.extend(part)
+    except ContractError:
+        raise
+    except (TypeError, ValueError, UnicodeError, RecursionError) as exc:
+        raise ContractError("Invalid canonical JSON") from exc
+    data = bytes(encoded)
+    loads(data)
+    return data
+
+
+def digest(value: Any, maximum: int = 1048576) -> str:
+    return hashlib.sha256(canonical_bytes(value, maximum)).hexdigest()
+
+
+def read_artifact(reader: ArtifactReader, reference: ArtifactRef, maximum: int) -> bytes:
+    validate("tools.schema.json", reference, "ArtifactRef")
+    if reference["size_bytes"] > maximum:
+        raise ContractError("Artifact exceeds limit", "TOOL_PAYLOAD_TOO_LARGE")
+    data = reader(dict(reference), maximum)
+    if type(data) is not bytes or len(data) != reference["size_bytes"] or len(data) > maximum:
+        raise ContractError("Artifact length mismatch", "ARTIFACT_INTEGRITY_FAILED")
+    if hashlib.sha256(data).hexdigest() != reference["sha256"]:
+        raise ContractError("Artifact digest mismatch", "ARTIFACT_INTEGRITY_FAILED")
+    return data
+
+
+_SCHEMA = read_json(Path(__file__).with_name("harness.schema.json"))
+_REGISTRY = registry().with_resource(_SCHEMA["$id"], Resource.from_contents(_SCHEMA))
+
+
+def validate_harness(kind: str, value: Any) -> None:
+    if kind not in _SCHEMA["$defs"]:
+        raise ContractError("Unknown harness definition")
+    canonical_bytes(value)
+    validator = Draft202012Validator({"$ref": _SCHEMA["$id"] + "#/$defs/" + kind}, registry=_REGISTRY, format_checker=FormatChecker())
+    if next(validator.iter_errors(value), None) is not None:
+        raise ContractError("Invalid tool harness value")
+
+
+class SchemaCatalog:
+    """Conservative inline JSON Schema subset with bounded compilation cache.
+
+    Unsupported features are rejected, including regex and all references. The
+    frozen six-tool schemas continue to use contracts.tools, without rewriting.
+    """
+
+    _KEYS = frozenset({"$schema", "$id", "title", "description", "type", "properties", "required",
+                       "additionalProperties", "items", "minItems", "maxItems", "minLength", "maxLength",
+                       "minimum", "maximum", "enum", "const"})
+
+    def __init__(self, reader: ArtifactReader, *, cache_size: int = 128) -> None:
+        if not 1 <= cache_size <= 1024:
+            raise ValueError("Invalid schema cache size")
+        self._reader = reader
+        self._cache_size = cache_size
+        self._cache: OrderedDict[str, bytes] = OrderedDict()
+
+    def compile(self, reference: SchemaRef) -> Draft202012Validator:
+        validate_harness("SchemaRef", reference)
+        if reference["sha256"] != reference["document_ref"]["sha256"]:
+            raise ContractError("Schema digest mismatch")
+        data = read_artifact(self._reader, reference["document_ref"], 65536)
+        key = reference["sha256"]
+        schema = loads(data)
+        if type(schema) is not dict or schema.get("$id") != reference["schema_id"]:
+            raise ContractError("Schema identifier mismatch")
+        if key in self._cache:
+            self._cache.move_to_end(key)
+            return Draft202012Validator(loads(self._cache[key]))
+        canonical_bytes(schema, 65536)
+        self._check_subset(schema)
+        try:
+            Draft202012Validator.check_schema(schema)
+        except Exception as exc:
+            raise ContractError("Invalid tool schema", "TOOL_SCHEMA_UNSUPPORTED") from exc
+        compiled = Draft202012Validator(schema)
+        self._cache[key] = data
+        if len(self._cache) > self._cache_size:
+            self._cache.popitem(last=False)
+        return compiled
+
+    def _check_subset(self, schema: Any) -> None:
+        pending = [(schema, 0)]
+        nodes = 0
+        while pending:
+            node, depth = pending.pop()
+            nodes += 1
+            if nodes > 512 or depth > 16 or type(node) is not dict or set(node) - self._KEYS:
+                raise ContractError("Unsupported tool schema", "TOOL_SCHEMA_UNSUPPORTED")
+            kind = node.get("type")
+            if kind == "object":
+                properties = node.get("properties", {})
+                if type(properties) is not dict or len(properties) > 64 or node.get("additionalProperties") is not False:
+                    raise ContractError("Tool objects must be bounded and closed", "TOOL_SCHEMA_UNSUPPORTED")
+                pending.extend((child, depth + 1) for child in properties.values())
+            elif kind == "array":
+                maximum = node.get("maxItems")
+                if type(maximum) is not int or not 0 <= maximum <= 10000:
+                    raise ContractError("Tool arrays require a limit", "TOOL_SCHEMA_UNSUPPORTED")
+                pending.append((node.get("items"), depth + 1))
+            elif kind == "string":
+                maximum = node.get("maxLength")
+                if type(maximum) is not int or not 0 <= maximum <= 1048576:
+                    raise ContractError("Tool strings require a limit", "TOOL_SCHEMA_UNSUPPORTED")
+            elif kind not in ("integer", "number", "boolean", "null"):
+                raise ContractError("Unsupported tool schema type", "TOOL_SCHEMA_UNSUPPORTED")
+            if "enum" in node and (type(node["enum"]) is not list or len(node["enum"]) > 128):
+                raise ContractError("Tool enum limit exceeded", "TOOL_SCHEMA_UNSUPPORTED")
+
+    def validate(self, reference: SchemaRef, value: Any, maximum: int) -> None:
+        canonical_bytes(value, maximum)
+        if next(self.compile(reference).iter_errors(value), None) is not None:
+            raise ContractError("Tool payload does not match schema", "TOOL_SCHEMA_VALIDATION_FAILED")
