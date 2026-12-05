@@ -329,9 +329,17 @@ class GenericContextSourceService(ContextSourceService):
 
     def _basis_facts(self, tx: SqliteUnitOfWork, basis: DecisionBasis,
                      server_now: datetime) -> tuple[RegisteredContext, dict[str, Any], FrozenModelDispatchSpec]:
-        _time(server_now)
+        self._basis_scope(tx, basis, server_now)
+        return self._assembly_facts(tx, basis, server_now)
+
+    def _basis_scope(self, tx: SqliteUnitOfWork, basis: DecisionBasis, server_now: datetime) -> None:
         if basis.plan is not None or basis.step_id is not None or basis.evidence_digest != EMPTY_EVIDENCE_DIGEST:
             raise AdmissionDenied("CONTEXT_PLAN_EVIDENCE_UNSUPPORTED")
+
+    def _assembly_facts(self, tx: SqliteUnitOfWork, basis: DecisionBasis,
+                        server_now: datetime) -> tuple[RegisteredContext, dict[str, Any], FrozenModelDispatchSpec]:
+        """Verify original assembly/source facts independently of execution scope."""
+        _time(server_now)
         row = tx.execute("SELECT * FROM generic_context_assemblies WHERE assembly_id=? AND run_id=?",
                          (basis.sources.assembly_id, basis.run_id)).fetchone()
         if row is None:

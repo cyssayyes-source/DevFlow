@@ -51,13 +51,17 @@ class AgentLedger:
     def __init__(self, scheduler: RunScheduler, store: LocalArtifactStore, *,
                  current_basis: Callable[[SqliteUnitOfWork, GraphIdentity], DecisionBasis],
                  source_check: Callable[[SqliteUnitOfWork, DecisionBasis, datetime], None],
-                 decision_check: Callable[[SqliteUnitOfWork, GraphIdentity, RoleDecision], None]) -> None:
+                 decision_check: Callable[[SqliteUnitOfWork, GraphIdentity, RoleDecision], None],
+                 acceptance_check: Callable[[SqliteUnitOfWork, DecisionBasis, DecisionBasis, datetime], None] | None = None) -> None:
         if not all(callable(item) for item in (current_basis, source_check, decision_check)):
             raise TypeError("Trusted source and decision verifiers are required")
+        if acceptance_check is not None and not callable(acceptance_check):
+            raise TypeError("Acceptance evidence verifier must be callable")
         self.scheduler, self.store = scheduler, store
         self.database = scheduler.database
         self.artifacts = SqliteArtifactRegistry(self.database)
         self._current, self._sources, self._decisions = current_basis, source_check, decision_check
+        self._acceptances = acceptance_check
 
     def _identity(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> sqlite3.Row:
         self.scheduler.lease.require_held()
@@ -209,10 +213,14 @@ class AgentLedger:
         for row in rows:
             basis = cast(DecisionBasis, _decode(row["basis"], DecisionBasis))
             try:
-                if (basis.execution_epoch, basis.applied_input_seq, basis.context_revision, basis.plan, basis.evidence_digest) != (
-                        current.execution_epoch, current.applied_input_seq, current.context_revision, plan.pointer, current.evidence_digest):
+                if (basis.execution_epoch, basis.applied_input_seq, basis.context_revision, basis.plan) != (
+                        current.execution_epoch, current.applied_input_seq, current.context_revision, plan.pointer):
                     raise AdmissionDenied("AGENT_ACCEPTANCE_SUPERSEDED")
                 self._sources(tx, basis, self.scheduler.clock())
+                if self._acceptances is not None:
+                    self._acceptances(tx, basis, current, self.scheduler.clock())
+                elif basis.evidence_digest != current.evidence_digest:
+                    raise AdmissionDenied("AGENT_ACCEPTANCE_SUPERSEDED")
                 if row["step_id"] not in steps or not set(steps[row["step_id"]].depends_on) <= accepted:
                     raise AdmissionDenied("AGENT_ACCEPTANCE_SUPERSEDED")
             except AdmissionDenied:
