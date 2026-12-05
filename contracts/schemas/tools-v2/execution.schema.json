@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.devflow.invalid/tools/v2/execution.schema.json",
+  "title": "DevFlow execution and workspace facts v2",
+  "description": "Facts only: persisted reservations and current policy remain runtime responsibilities. Byte fields use canonical base64. Unsigned platform identities and FILETIME use decimal strings to preserve all 64 bits in JavaScript.",
+  "$ref": "#/$defs/ProcessObservation",
+  "$defs": {
+    "Id": {"type": "string", "minLength": 1, "maxLength": 256, "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"},
+    "Hash": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Hash"},
+    "Epoch": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+    "UInt64": {"type": "string", "pattern": "^(0|[1-9][0-9]{0,19})$", "description": "Validator additionally enforces the unsigned 64-bit range."},
+    "NullableHash": {"oneOf": [{"$ref": "#/$defs/Hash"}, {"type": "null"}]},
+    "ErrorCode": {"$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/ErrorCode"},
+    "NullableError": {"oneOf": [{"$ref": "#/$defs/ErrorCode"}, {"type": "null"}]},
+    "RelativePath": {"type": "string", "minLength": 1, "maxLength": 1024, "pattern": "^[^\\\\:\\u0000-\\u001f<>\"|?*]+$", "description": "Semantic validator rejects absolute, traversal, empty, device and alias components; dot is permitted only for cwd."},
+    "RootPath": {"type": "string", "minLength": 2, "maxLength": 32767, "pattern": "^(?:[A-Za-z]:[\\\\/]|/)[^\\u0000-\\u001f]*$"},
+    "ByteString": {"type": "string", "maxLength": 89478488, "contentEncoding": "base64", "description": "Canonical RFC 4648 base64, at most 64 MiB decoded; validators enforce encoding and actual length."},
+    "CapabilityList": {"type": "array", "maxItems": 64, "uniqueItems": true, "items": {"$ref": "#/$defs/Id"}},
+    "ExecutionCapabilities": {
+      "type": "object", "additionalProperties": false,
+      "required": ["backend_id", "execution_mode", "supported", "unsupported", "environment_digest"],
+      "properties": {"backend_id": {"$ref": "#/$defs/Id"}, "execution_mode": {"enum": ["controlled_local", "isolated_container"]}, "supported": {"$ref": "#/$defs/CapabilityList"}, "unsupported": {"$ref": "#/$defs/CapabilityList"}, "environment_digest": {"$ref": "#/$defs/Hash"}}
+    },
+    "ExecutionWorkspace": {
+      "type": "object", "additionalProperties": false,
+      "required": ["execution_workspace_ref", "run_id", "workspace_id", "run_epoch", "root", "root_identity", "execution_policy_digest", "environment_digest"],
+      "properties": {"execution_workspace_ref": {"$ref": "#/$defs/Id"}, "run_id": {"$ref": "#/$defs/Id"}, "workspace_id": {"$ref": "#/$defs/Id"}, "run_epoch": {"$ref": "#/$defs/Epoch"}, "root": {"$ref": "#/$defs/RootPath"}, "root_identity": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"$ref": "#/$defs/UInt64"}}, "execution_policy_digest": {"$ref": "#/$defs/Hash"}, "environment_digest": {"$ref": "#/$defs/Hash"}}
+    },
+    "ExecutionSpec": {
+      "type": "object", "additionalProperties": false,
+      "required": ["run_id", "workspace_id", "run_epoch", "call_id", "reservation_id", "execution_workspace_ref", "execution_policy_digest", "argv", "cwd", "timeout_seconds", "max_output_bytes", "environment_profile_ref"],
+      "properties": {"run_id": {"$ref": "#/$defs/Id"}, "workspace_id": {"$ref": "#/$defs/Id"}, "run_epoch": {"$ref": "#/$defs/Epoch"}, "call_id": {"$ref": "#/$defs/Id"}, "reservation_id": {"$ref": "#/$defs/Id"}, "execution_workspace_ref": {"$ref": "#/$defs/Id"}, "execution_policy_digest": {"$ref": "#/$defs/Hash"}, "argv": {"type": "array", "minItems": 1, "maxItems": 256, "items": {"type": "string", "maxLength": 30000, "pattern": "^[^\\u0000]*$"}}, "cwd": {"$ref": "#/$defs/RelativePath"}, "timeout_seconds": {"type": "number", "exclusiveMinimum": 0, "maximum": 3600}, "max_output_bytes": {"type": "integer", "minimum": 1, "maximum": 1048576}, "environment_profile_ref": {"$ref": "#/$defs/Id"}}
+    },
+    "ExecutionReservation": {
+      "type": "object", "additionalProperties": false,
+      "required": ["run_id", "workspace_id", "run_epoch", "call_id", "reservation_id", "execution_policy_digest", "spec_digest"],
+      "properties": {"run_id": {"$ref": "#/$defs/Id"}, "workspace_id": {"$ref": "#/$defs/Id"}, "run_epoch": {"$ref": "#/$defs/Epoch"}, "call_id": {"$ref": "#/$defs/Id"}, "reservation_id": {"$ref": "#/$defs/Id"}, "execution_policy_digest": {"$ref": "#/$defs/Hash"}, "spec_digest": {"$ref": "#/$defs/Hash"}}
+    },
+    "ProcessIdentity": {
+      "type": "object", "additionalProperties": false,
+      "required": ["backend_id", "execution_workspace_ref", "run_id", "workspace_id", "run_epoch", "call_id", "reservation_id", "pid", "creation_time_100ns", "job_id"],
+      "properties": {"backend_id": {"$ref": "#/$defs/Id"}, "execution_workspace_ref": {"$ref": "#/$defs/Id"}, "run_id": {"$ref": "#/$defs/Id"}, "workspace_id": {"$ref": "#/$defs/Id"}, "run_epoch": {"$ref": "#/$defs/Epoch"}, "call_id": {"$ref": "#/$defs/Id"}, "reservation_id": {"$ref": "#/$defs/Id"}, "pid": {"type": "integer", "minimum": 1, "maximum": 4294967295}, "creation_time_100ns": {"allOf": [{"$ref": "#/$defs/UInt64"}, {"not": {"const": "0"}}]}, "job_id": {"$ref": "#/$defs/Id"}}
+    },
+    "ProcessObservation": {
+      "type": "object", "additionalProperties": false,
+      "required": ["identity", "state", "tree_stopped", "writers_drained", "exit_code", "stop_reason", "active_processes"],
+      "properties": {"identity": {"$ref": "#/$defs/ProcessIdentity"}, "state": {"enum": ["running", "stopped", "unknown"]}, "tree_stopped": {"type": "boolean"}, "writers_drained": {"type": "boolean"}, "exit_code": {"type": ["integer", "null"], "minimum": -2147483648, "maximum": 4294967295}, "stop_reason": {"type": ["string", "null"], "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9_.-]+$"}, "active_processes": {"type": ["integer", "null"], "minimum": 0, "maximum": 4294967295}},
+      "allOf": [
+        {"if": {"properties": {"state": {"const": "stopped"}}}, "then": {"properties": {"tree_stopped": {"const": true}, "writers_drained": {"const": true}, "exit_code": {"type": "integer"}, "active_processes": {"const": 0}}}},
+        {"if": {"properties": {"writers_drained": {"const": true}}}, "then": {"properties": {"tree_stopped": {"const": true}, "state": {"enum": ["stopped", "unknown"]}}}},
+        {"if": {"properties": {"tree_stopped": {"const": true}}}, "then": {"properties": {"active_processes": {"const": 0}}}, "else": {"properties": {"exit_code": {"type": "null"}}}}
+      ]
+    },
+    "ExecutionOutput": {
+      "type": "object", "additionalProperties": false,
+      "required": ["observation", "stdout", "stderr", "truncated"],
+      "properties": {"observation": {"$ref": "#/$defs/ProcessObservation"}, "stdout": {"$ref": "#/$defs/ByteString"}, "stderr": {"$ref": "#/$defs/ByteString"}, "truncated": {"type": "boolean"}},
+      "allOf": [{"properties": {"observation": {"properties": {"state": {"const": "stopped"}}}}}]
+    },
+    "FileIdentity": {
+      "type": "object", "additionalProperties": false, "required": ["volume", "file_id"],
+      "properties": {"volume": {"$ref": "#/$defs/UInt64"}, "file_id": {"$ref": "#/$defs/UInt64"}}
+    },
+    "FileSnapshot": {
+      "type": "object", "additionalProperties": false,
+      "required": ["path", "root_identity", "parent_identity", "identity", "exists", "sha256", "size"],
+      "properties": {"path": {"$ref": "#/$defs/RelativePath"}, "root_identity": {"$ref": "#/$defs/FileIdentity"}, "parent_identity": {"$ref": "#/$defs/FileIdentity"}, "identity": {"oneOf": [{"$ref": "#/$defs/FileIdentity"}, {"type": "null"}]}, "exists": {"type": "boolean"}, "sha256": {"$ref": "#/$defs/NullableHash"}, "size": {"type": "integer", "minimum": 0, "maximum": 67108864}},
+      "allOf": [{"if": {"properties": {"exists": {"const": true}}}, "then": {"properties": {"identity": {"$ref": "#/$defs/FileIdentity"}, "sha256": {"$ref": "#/$defs/Hash"}}}, "else": {"properties": {"identity": {"type": "null"}, "sha256": {"type": "null"}, "size": {"const": 0}}}}]
+    },
+    "FileObservation": {
+      "type": "object", "additionalProperties": false, "required": ["snapshot", "content"],
+      "properties": {"snapshot": {"$ref": "#/$defs/FileSnapshot"}, "content": {"oneOf": [{"$ref": "#/$defs/ByteString"}, {"type": "null"}]}},
+      "allOf": [{"if": {"properties": {"snapshot": {"properties": {"exists": {"const": true}}}}}, "then": {"properties": {"content": {"$ref": "#/$defs/ByteString"}}}, "else": {"properties": {"content": {"type": "null"}}}}]
+    },
+    "FileWritePlan": {
+      "type": "object", "additionalProperties": false, "required": ["expected", "after_sha256", "after_size"],
+      "properties": {"expected": {"$ref": "#/$defs/FileSnapshot"}, "after_sha256": {"$ref": "#/$defs/NullableHash"}, "after_size": {"type": "integer", "minimum": 0, "maximum": 67108864}},
+      "allOf": [{"if": {"properties": {"after_sha256": {"type": "null"}}}, "then": {"properties": {"expected": {"properties": {"exists": {"const": true}}}, "after_size": {"const": 0}}}}]
+    },
+    "FileWriteResult": {
+      "type": "object", "additionalProperties": false, "required": ["status", "observation", "error_code"],
+      "properties": {"status": {"enum": ["applied", "not_applied", "unknown"]}, "observation": {"oneOf": [{"$ref": "#/$defs/FileSnapshot"}, {"type": "null"}]}, "error_code": {"$ref": "#/$defs/NullableError"}},
+      "allOf": [{"if": {"properties": {"status": {"const": "applied"}}}, "then": {"properties": {"observation": {"$ref": "#/$defs/FileSnapshot"}, "error_code": {"type": "null"}}}, "else": {"properties": {"error_code": {"$ref": "#/$defs/ErrorCode"}}}}]
+    }
+  }
+}

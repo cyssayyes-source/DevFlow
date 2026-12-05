@@ -3,13 +3,24 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from dataclasses import dataclass
 from threading import RLock
-from typing import Callable
+from typing import Any, Callable
 
 from contracts.validation import ContractError, loads
 from devflow.runtime.ports.tools import ModelToolExposure, ToolAvailability, ToolCatalogSnapshot, ToolDefinition, ToolRef
 
 from .validation import ArtifactReader, SchemaCatalog, digest, read_artifact, validate_harness
+
+
+ProjectionVerifier = Callable[[str, str, ToolDefinition, dict[str, Any]], bool]
+
+
+@dataclass(frozen=True)
+class VerifiedProviderExposure:
+    provider_name: str
+    tool: ToolRef
+    schema: dict[str, Any]
 
 
 class ToolRegistry:
@@ -70,6 +81,7 @@ class ToolRegistry:
         return self.definition(tool)
 
     def resolve_exposure(self, exposure: ModelToolExposure, provider_name: str) -> ToolRef:
+        """Resolve identity only; provider projections require provider_exposures."""
         validate_harness("ModelToolExposure", exposure)
         names = [entry["provider_name"] for entry in exposure["entries"]]
         ids = [entry["tool"]["tool_id"] for entry in exposure["entries"]]
@@ -81,3 +93,48 @@ class ToolRegistry:
             if entry["provider_name"] == provider_name:
                 return deepcopy(entry["tool"])
         raise ContractError("Unknown model tool name", "TOOL_NOT_EXPOSED")
+
+    def provider_exposures(self, exposure: ModelToolExposure, *, expected_profile_digest: str,
+                           verify_projection: ProjectionVerifier) -> tuple[VerifiedProviderExposure, ...]:
+        """Read every fixed projection with B's trusted profile-specific verifier.
+
+        C checks immutable artifacts/catalog membership. B must verify a lossless
+        conversion of the original input schema and the exact provider name; no
+        fallback verifier or projection inferred from a tool name is supplied.
+        """
+        validate_harness("ModelToolExposure", exposure)
+        exposure = deepcopy(exposure)
+        if exposure["profile_digest"] != expected_profile_digest or not callable(verify_projection):
+            raise ContractError("Provider exposure profile mismatch", "TOOL_EXPOSURE_PROFILE_MISMATCH")
+        names = [entry["provider_name"] for entry in exposure["entries"]]
+        identities = [entry["tool"]["tool_id"] for entry in exposure["entries"]]
+        if len(set(names)) != len(names) or len(set(identities)) != len(identities):
+            raise ContractError("Ambiguous model tool exposure", "TOOL_EXPOSURE_COLLISION")
+        # Validate the catalog even for roles with no exposed execution tools.
+        catalog = exposure["catalog"]
+        manifest = loads(read_artifact(self._reader, catalog["manifest_ref"], 1048576))
+        validate_harness("ToolCatalogManifest", manifest)
+        manifest_ids = [entry["tool_id"] for entry in manifest["tools"]]
+        if (manifest["catalog_id"] != catalog["catalog_id"] or manifest["version"] != catalog["version"]
+                or digest(manifest) != catalog["catalog_digest"] or len(set(manifest_ids)) != len(manifest_ids)):
+            raise ContractError("Invalid tool catalog binding", "TOOL_CATALOG_MISMATCH")
+        verified: list[VerifiedProviderExposure] = []
+        total = 0
+        for entry in exposure["entries"]:
+            definition = self.resolve(catalog, entry["tool"])
+            reference = entry["provider_schema_ref"]
+            total += reference["size_bytes"]
+            if total > 1048576:
+                raise ContractError("Provider schema set exceeds limit", "TOOL_PAYLOAD_TOO_LARGE")
+            schema = loads(read_artifact(self._reader, reference, 65536))
+            if type(schema) is not dict:
+                raise ContractError("Provider schema must be an object", "TOOL_SCHEMA_UNSUPPORTED")
+            try:
+                accepted = verify_projection(expected_profile_digest, entry["provider_name"],
+                                             deepcopy(definition), deepcopy(schema))
+            except Exception as exc:
+                raise ContractError("Provider projection is incompatible", "TOOL_SCHEMA_UNSUPPORTED") from exc
+            if accepted is not True:
+                raise ContractError("Provider projection is incompatible", "TOOL_SCHEMA_UNSUPPORTED")
+            verified.append(VerifiedProviderExposure(entry["provider_name"], deepcopy(entry["tool"]), schema))
+        return tuple(verified)

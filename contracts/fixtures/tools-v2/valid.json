@@ -1,0 +1,11 @@
+{
+  "execution": [
+    {"kind": "FileIdentity", "value": {"volume": "4294967295", "file_id": "18446744073709551615"}},
+    {"kind": "ExecutionCapabilities", "value": {"backend_id": "windows-job.v1", "execution_mode": "controlled_local", "supported": ["process_tree"], "unsupported": ["background"], "environment_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}
+  ],
+  "tools": [
+    {"kind": "HookContinue", "value": {"kind": "continue"}},
+    {"kind": "ToolLimits", "value": {"timeout_ms": 1000, "max_argument_bytes": 1024, "max_result_bytes": 1024, "max_artifact_bytes": 4096, "max_items": 10}},
+    {"kind": "ToolRef", "value": {"tool_id": "native.read_file", "version": 2, "definition_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "definition_ref": {"artifact_id": "definition_1", "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "size_bytes": 100, "classification": "restricted_raw"}}}
+  ]
+}

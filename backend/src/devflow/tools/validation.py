@@ -1,17 +1,17 @@
-"""Bounded, offline validation for the C0 tool harness candidate."""
+"""Bounded, offline validation for versioned native and external tools."""
 
 from __future__ import annotations
 
 import hashlib
 import json
 from collections import OrderedDict
-from pathlib import Path
 from typing import Any, Callable
 
-from jsonschema import Draft202012Validator, FormatChecker
-from referencing import Registry, Resource
+from jsonschema import Draft202012Validator
+from referencing import Registry
 
-from contracts.validation import ContractError, loads, read_json, registry, validate
+from contracts.validation import ContractError, loads, validate
+from contracts.tools_v2 import validate_tool_fact
 from devflow.runtime.ports.tools import ArtifactRef, SchemaRef
 
 
@@ -80,19 +80,13 @@ def read_artifact(reader: ArtifactReader, reference: ArtifactRef, maximum: int) 
     return data
 
 
-_SCHEMA = read_json(Path(__file__).with_name("harness.schema.json"))
-_REGISTRY = registry().with_resource(_SCHEMA["$id"], Resource.from_contents(_SCHEMA))
 # No retrieval callback: unknown references fail without performing network IO.
 _INLINE_REGISTRY = Registry()
 
 
 def validate_harness(kind: str, value: Any) -> None:
-    if kind not in _SCHEMA["$defs"]:
-        raise ContractError("Unknown harness definition")
     canonical_bytes(value)
-    validator = Draft202012Validator({"$ref": _SCHEMA["$id"] + "#/$defs/" + kind}, registry=_REGISTRY, format_checker=FormatChecker())
-    if next(validator.iter_errors(value), None) is not None:
-        raise ContractError("Invalid tool harness value")
+    validate_tool_fact(kind, value)
 
 
 class SchemaCatalog:

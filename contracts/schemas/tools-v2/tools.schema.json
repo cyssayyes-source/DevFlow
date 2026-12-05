@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://schemas.devflow.invalid/candidate/tools-harness.schema.json",
-  "title": "C0 candidate tool harness contracts",
-  "description": "Unreleased candidate for G0 review. No runtime admission or authorization is implied.",
+  "$id": "https://schemas.devflow.invalid/tools/v2/tools.schema.json",
+  "title": "DevFlow tool harness contracts v2",
+  "description": "Versioned tool identity and executor facts. Validation does not establish runtime admission, authorization, remote execution or background resource support.",
   "$ref": "#/$defs/ToolDefinition",
   "$defs": {
     "Id": {

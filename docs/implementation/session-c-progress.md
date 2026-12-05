@@ -75,6 +75,25 @@ and the descendant. The full execution suite passes 19 cases without skips.
 This proves the local Job lifetime property, not A's persisted restart reconcile
 or desktop safe-exit transaction. See `tests/execution/README.md`.
 
+## Rounds 4-5: formal domain contracts and desktop codec
+
+C tool/execution schemas now live only in `contracts/schemas/tools-v2/`, with
+independent codecs, positive/negative fixtures and cross-object binding checks.
+The old embedded harness schema was removed. Runtime schema validation explicitly
+uses the formal tool resource. All 12 execution/workspace fact types round-trip,
+preserving bytes and uint64 platform identities without JavaScript rounding.
+Provider exposure resolution verifies every immutable schema artifact and profile,
+then requires B's trusted lossless projection verifier. It does not enable generic
+tools in frozen model v2. Tool tests: 79 passed; execution tests: 28 passed, no skips.
+Shared release publication remains A-owned and pending.
+
+Desktop `FrozenV2BackendContractCodec` validates all 19 frozen HTTP operations and
+27 event variants with offline AJV, strict JSON and Python-equivalent semantic
+checks. Generated schemas are checked for freshness on build. Full desktop build
+and 86 tests passed, including 406 cross-language cases and 39 semantic
+counterexamples. See `desktop/docs/session-c-codec.md`. UI/IPC wiring remains gated
+on startup authentication, resource ownership and snapshot/subscription control.
+
 ## Remaining delivery gates
 
 - C0/C1/C2: add lifecycle/crash and full T24 runtime integration evidence; current
