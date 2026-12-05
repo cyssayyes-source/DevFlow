@@ -1,17 +1,121 @@
 """The real SDK talks to httpx.MockTransport; no external network is used."""
 
+import asyncio
 import json
 import unittest
 
 import httpx
 
+from contracts.validation import ContractError
 from devflow.infrastructure.models import DeepSeekProvider, OpenAIProvider, ProviderProtocolError
 from devflow.infrastructure.models.sdk_transport import OpenAISDKTransport
 from devflow.runtime.ports.model import ModelBinding
 from tests.models.provider_fixtures import PROVIDERS, RESPONSES, make_provider, profile
+from tests.models.generic_fixtures import make_generic_provider
+
+
+class ClosingTransport(httpx.MockTransport):
+    def __init__(self, provider="openai", *, block=False, fail=False):
+        self.sent = []
+        self.close_calls = 0
+        self.entered, self.release = asyncio.Event(), asyncio.Event()
+        self.closed = False
+        self.fail = fail
+        if not block:
+            self.release.set()
+
+        def handler(request):
+            self.sent.append(request)
+            return httpx.Response(200, json=RESPONSES[provider])
+
+        super().__init__(handler)
+
+    async def aclose(self):
+        self.close_calls += 1
+        self.entered.set()
+        await self.release.wait()
+        if self.fail:
+            raise RuntimeError("Synthetic transport close failure")
+        self.closed = True
+        await super().aclose()
 
 
 class SDKTransportTests(unittest.IsolatedAsyncioTestCase):
+    async def test_unused_transport_is_closed_once_and_cannot_send_after_close(self):
+        inner = ClosingTransport()
+        transport = OpenAISDKTransport(http_transport=inner)
+        await transport.aclose()
+        await transport.aclose()
+        self.assertTrue(inner.closed)
+        self.assertEqual(inner.close_calls, 1)
+        from devflow.infrastructure.models.sdk_transport import ProviderTransportError
+        with self.assertRaisesRegex(ProviderTransportError, "MODEL_PROVIDER_CLOSED"):
+            await transport.send(ModelBinding("https://provider.test/v1", "fixture", profile("openai")),
+                                 "fixture", {}, timeout=1)
+        self.assertEqual(inner.sent, [])
+
+    async def test_provider_preflight_failure_still_closes_injected_transport(self):
+        for factory in (make_provider, make_generic_provider):
+            for provider in PROVIDERS:
+                with self.subTest(factory=factory.__name__, provider=provider):
+                    adapter, _, _, credentials, *_ = await factory(provider)
+                    inner = ClosingTransport(provider)
+                    adapter._transport = OpenAISDKTransport(http_transport=inner)
+                    with self.assertRaises(ContractError):
+                        await adapter.request({})
+                    await adapter.aclose()
+                    await adapter.aclose()
+                    self.assertEqual((inner.sent, inner.close_calls, inner.closed), ([], 1, True))
+                    self.assertFalse(credentials.bindings)
+
+    async def test_success_and_explicit_close_share_one_transport_cleanup(self):
+        for provider in PROVIDERS:
+            with self.subTest(provider=provider):
+                adapter, request, *_ = await make_provider(provider)
+                inner = ClosingTransport(provider)
+                adapter._transport = OpenAISDKTransport(http_transport=inner)
+                self.assertEqual((await adapter.request(request))["status"], "completed")
+                self.assertTrue(inner.closed)
+                await adapter.aclose()
+                await adapter.aclose()
+                self.assertEqual((len(inner.sent), inner.close_calls), (1, 1))
+
+    async def test_concurrent_provider_close_waits_through_repeated_cancellation(self):
+        for factory in (make_provider, make_generic_provider):
+            with self.subTest(factory=factory.__name__):
+                adapter, *_ = await factory("openai")
+                inner = ClosingTransport(block=True)
+                adapter._transport = OpenAISDKTransport(http_transport=inner)
+                first = asyncio.create_task(adapter.aclose())
+                second = None
+                try:
+                    await asyncio.wait_for(inner.entered.wait(), 2)
+                    second = asyncio.create_task(adapter.aclose())
+                    first.cancel()
+                    await asyncio.sleep(0)
+                    first.cancel()
+                    await asyncio.sleep(0)
+                    self.assertFalse(first.done())
+                    self.assertFalse(second.done())
+                    self.assertFalse(inner.closed)
+                finally:
+                    inner.release.set()
+                    results = await asyncio.gather(first, *(() if second is None else (second,)), return_exceptions=True)
+                self.assertIsInstance(results[0], asyncio.CancelledError)
+                self.assertIsNone(results[1])
+                self.assertEqual((inner.close_calls, inner.closed), (1, True))
+                await adapter.aclose()
+
+    async def test_failed_close_is_not_reclassified_as_success_by_another_caller(self):
+        adapter, *_ = await make_provider("openai")
+        inner = ClosingTransport(fail=True)
+        adapter._transport = OpenAISDKTransport(http_transport=inner)
+        for _ in range(2):
+            with self.assertRaisesRegex(RuntimeError, "Synthetic transport close failure"):
+                await adapter.aclose()
+        self.assertEqual(inner.close_calls, 1)
+        self.assertFalse(inner.closed)
+
     async def test_real_sdk_serializes_one_request_with_bound_profile_and_safe_settings(self):
         for provider in PROVIDERS:
             with self.subTest(provider=provider):

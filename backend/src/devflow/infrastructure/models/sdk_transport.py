@@ -24,7 +24,10 @@ class AsyncClosable(Protocol):
 
 async def _close_joined(resource: AsyncClosable) -> None:
     """Repeated caller cancellation cannot detach transport cleanup."""
-    task = asyncio.create_task(resource.aclose())
+    await _join_close(asyncio.create_task(resource.aclose()))
+
+
+async def _join_close(task: asyncio.Task[None]) -> None:
     cancelled = False
     while not task.done():
         try:
@@ -34,6 +37,17 @@ async def _close_joined(resource: AsyncClosable) -> None:
     task.result()
     if cancelled:
         raise asyncio.CancelledError
+
+
+class _CloseOnce:
+    def __init__(self, resource: AsyncClosable) -> None:
+        self.resource = resource
+        self.task: asyncio.Task[None] | None = None
+
+    async def aclose(self) -> None:
+        if self.task is None:
+            self.task = asyncio.create_task(self.resource.aclose())
+        await _join_close(self.task)
 
 
 class ProviderTransportError(Exception):
@@ -54,10 +68,14 @@ class OpenAISDKTransport:
         if type(streaming) is not bool:
             raise ValueError("Streaming mode must be explicit")
         self._streaming = streaming
+        self._closed = False
+        self._http_close = _CloseOnce(http_transport) if http_transport is not None else None
 
     async def send(
         self, binding: ModelBinding, secret: str, payload: JsonObject, *, timeout: float
     ) -> JsonObject | StreamResponse:
+        if self._closed:
+            raise ProviderTransportError("MODEL_PROVIDER_CLOSED")
         import httpx
         from openai import (
             APIConnectionError, APIResponseValidationError, APIStatusError,
@@ -85,8 +103,9 @@ class OpenAISDKTransport:
                 await _close_joined(self.stream)
 
         class BoundedTransport(httpx.AsyncBaseTransport):
-            def __init__(self, inner: httpx.AsyncBaseTransport) -> None:
+            def __init__(self, inner: httpx.AsyncBaseTransport, cleanup: _CloseOnce) -> None:
                 self.inner = inner
+                self.cleanup = cleanup
 
             async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
                 response = await self.inner.handle_async_request(request)
@@ -105,10 +124,14 @@ class OpenAISDKTransport:
                 )
 
             async def aclose(self) -> None:
-                await _close_joined(self.inner)
+                await self.cleanup.aclose()
 
         try:
-            transport = BoundedTransport(self._http_transport or httpx.AsyncHTTPTransport(retries=0))
+            inner = self._http_transport if self._http_transport is not None else httpx.AsyncHTTPTransport(retries=0)
+            if self._http_transport is None:
+                self._http_close = _CloseOnce(inner)
+            assert self._http_close is not None
+            transport = BoundedTransport(inner, self._http_close)
             async with httpx.AsyncClient(
                 trust_env=False, follow_redirects=False, transport=transport,
                 headers={"Accept-Encoding": "identity"},
@@ -203,4 +226,6 @@ class OpenAISDKTransport:
             return evidence("MODEL_STREAM_INVALID")
 
     async def aclose(self) -> None:
-        pass
+        self._closed = True
+        if self._http_close is not None:
+            await self._http_close.aclose()

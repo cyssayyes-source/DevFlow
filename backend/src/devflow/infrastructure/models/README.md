@@ -34,6 +34,13 @@ supported. `aclose()` rejects future requests and closes its transport; the
 caller must first cancel/await any active request. The adapter does not claim
 runtime local-retirement or remote billing-stop evidence.
 
+An injected HTTP transport is owned by the SDK transport after construction.
+Pre-dispatch failures still require the caller to close the Provider. SDK client
+cleanup and explicit close share the same underlying close task; concurrent
+callers and repeated cancellation wait for it, and a failed close remains a
+failure on subsequent calls. A constructor that fails before returning an
+adapter leaves its injected resources with the caller.
+
 OpenAI uses `store=false`, explicit history, encrypted reasoning continuation,
 and `parallel_tool_calls=false` when tools are present. DeepSeek explicitly fixes
 thinking on/off from the constructor binding; strict Beta and optional model

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from copy import deepcopy
+import asyncio
 import hashlib
 import json
 from typing import cast
@@ -71,6 +72,7 @@ class _GenericProvider(_Provider):
         self._artifacts, self._credentials = artifacts, credentials
         self._transport = transport if transport is not None else OpenAISDKTransport()
         self._closed = False
+        self._close_task: asyncio.Task[None] | None = None
         self._reader = reader
         self._registry = ToolRegistry(reader, unavailable)
         self._projection = FixedToolProjection(self._binding.profile, self._registry.schemas)

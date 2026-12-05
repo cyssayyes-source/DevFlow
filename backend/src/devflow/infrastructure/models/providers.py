@@ -29,7 +29,7 @@ from devflow.runtime.ports.model import (
     ProviderCancelled, ToolSchema,
 )
 
-from .sdk_transport import OpenAISDKTransport, ProviderTransportError
+from .sdk_transport import OpenAISDKTransport, ProviderTransportError, _join_close
 from .documents import validate_model_binding
 from .request_projection import build_request_payload
 from .streaming import StreamCancelled, StreamProtocolError, StreamResponse, verify_stream_replay
@@ -130,11 +130,13 @@ class _Provider:
         self._artifacts, self._credentials, self._tools = artifacts, credentials, tool_schemas
         self._transport = transport if transport is not None else OpenAISDKTransport()
         self._closed = False
+        self._close_task: asyncio.Task[None] | None = None
 
     async def aclose(self) -> None:
-        if not self._closed:
-            self._closed = True
-            await self._transport.aclose()
+        self._closed = True
+        if self._close_task is None:
+            self._close_task = asyncio.create_task(self._transport.aclose())
+        await _join_close(self._close_task)
 
     async def _read(self, reference: JsonObject) -> bytes:
         self._validate_reference(reference)

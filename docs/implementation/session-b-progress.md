@@ -539,3 +539,27 @@ Windows without skips. Independent read review and a separate 4-case run passed;
 the parent reran the combined 13 cases successfully. These are actual service
 composition and stopped/rebuilt-driver checks, not process-kill or A6 epoch
 takeover evidence. No production code or A/C-owned file changed.
+
+## Round 16: Model Transport Cleanup Ownership
+
+The probe review exposed the same pre-send resource gap in the production SDK
+adapter: OpenAISDKTransport.aclose previously did nothing, so a caller-supplied
+HTTP transport stayed open when request validation or preparation failed before
+send. The SDK transport now owns its injected HTTP resource after construction;
+client cleanup and explicit close join one persistent close task. Default HTTP
+transports remain allocated only when sending. Closing rejects later sends.
+
+Both frozen and generic Providers now retain their close task. Concurrent callers
+wait for the same cleanup, repeated caller cancellation cannot detach it, and a
+failed cleanup is not reported as success by a subsequent call. Constructor
+failure before an adapter is returned leaves the supplied resources with the
+caller, as documented. This does not replace A's local-retirement transaction.
+
+Verification: 37 SDK, streaming and generic Provider tests passed; 25 actual
+source/Gateway and offline native-probe regressions passed. The three changed
+production modules passed nonincremental strict mypy. New cases cover unused
+transport cleanup, preflight rejection for both profiles/protocols, exactly one
+cleanup after success, concurrent close with repeated cancellation, and retained
+close failure. No paid request was made for this change. A is replacing its
+in-progress post-construction private transport assignment with constructor
+injection so the dispatch wrapper preserves the same ownership contract.
