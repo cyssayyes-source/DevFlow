@@ -171,4 +171,10 @@ ModelGateway 显式选择 model.v2，同时复用既有 step/attempt/预算/处�
 
 ApprovalDisplayService 从已登记的同Run restricted tool_arguments读取原canonical参数，绑定原摘要并生成完整typed叶字段。可信构造策略对已知秘密、分类路径和标准凭据字段整项脱敏；秘密键名隐藏其父对象，空容器/超长字段转为完整managed reference，不截断原补丁。私有发布证明和事务来源重核保护登记，展示从不转回执行参数。
 
-独立approval-display-v1 schema/codec/fixture保留结构、父子计数和连续数组索引。C消费复现的裸换行无slash指针及浮点词法损失均已修正并增加正反例，合法换行键与等值十进制拼写保留。6项生产者、3项契约及1项真实Windows长补丁→双库审批→原位消费→原参数写入通过；独立审阅额外11项边界通过，2模块strict通过。新域尚待发布基线；生产策略装配与桌面引用审批门禁仍需各自消费验证，未开放run.control。
+独立approval-display-v1 schema/codec/fixture保留结构、父子计数和连续数组索引。C消费复现的裸换行无slash指针及浮点词法损失均已修正并增加正反例，合法换行键与等值十进制拼写保留。6项生产者、3项契约及1项真实Windows长补丁→双库审批→原位消费→原参数写入通过；独立审阅额外11项边界通过，2模块strict通过。随后313f97a冻结2.2.0六个新增领域，25个schema和138项契约检查通过；C12e6021消费96项及真实生产者/K6页/主进程证明链通过。生产策略装配仍待完成，未开放run.control。
+
+### 第十七轮：计划、验收与循环事务账本
+
+0017与AgentLedger保存固定要求/循环策略、实际已采纳决定、不可变计划、步骤语义验收、重规划失效、事件幂等计数和完成候选。原计划始终保留planner来源；后续evaluator/reporter各自assembly及当前证据分别核实。完成候选不提交Run终态或释放claim，机器/人工验收与工具组证据尚未装配时明确拒绝。
+
+独立审阅发现业务计划已提交而图未保存时，loader错误比较新head和原basis；现精确核对原decision/artifact/document后复用，重复不改变计划或head。14项A测试与2项B实际节点消费者联合通过（16项，35.861秒，无skip）；根strict47入口通过，最终loader变更另行类型复核。B继续修图计数和checkpoint故障回归。测试来源/candidate回调仍为明确fixture，0018及实际来源组装正在实施，不计为完整Agent闭环。
