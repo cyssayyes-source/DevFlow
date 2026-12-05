@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createServer } from 'vite';
@@ -9,7 +10,11 @@ import { approvalState, codec, questionState, referenceApprovalState } from './h
 const require = createRequire(import.meta.url);
 const desktop = fileURLToPath(new URL('../', import.meta.url));
 const output = path.resolve(desktop, '../output/playwright');
-const fixtures = { question: questionState(), approval: approvalState(), reference: referenceApprovalState() };
+const projectionText = 'x'.repeat(16383) + '\u{1f600}' + '<img src=x onerror="window.injected=true">\n\u4e2d';
+const fixtures = { question: questionState(), approval: approvalState(), reference: referenceApprovalState(), projectionText };
+Object.assign(fixtures.reference.snapshot.approval.review.arguments_display.content_ref,
+  { size_bytes: Buffer.byteLength(projectionText), sha256: createHash('sha256').update(projectionText).digest('hex') });
+codec.validateResponse('getRun', 200, fixtures.reference.snapshot);
 const display = fixtures.approval.snapshot.approval.review.arguments_display;
 assert.equal(display.mode, 'inline');
 display.fields.push({ path: '/untrusted_text', value: { type: 'text', value: '<img src=x onerror="window.injected=true">' } },
@@ -82,9 +87,22 @@ try {
   });
   assert.equal(await page.getByRole('button', { name: 'Approve this call' }).isDisabled(), true);
   await page.evaluate(() => window.hitlPreview.setState(window.hitlPreview.fixtures.reference));
-  await page.getByText('Full arguments have not loaded. Approval is unavailable', { exact: true }).waitFor();
+  await page.getByText('Reference argument approval is unavailable', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Next page' }).click();
+  await page.getByText('<img src=x onerror="window.injected=true">\n\u4e2d', { exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => window.injected), undefined);
+  assert.equal(await page.getByRole('button', { name: 'Next page' }).isDisabled(), true);
+  assert.equal(await page.getByRole('button', { name: 'Previous page' }).isEnabled(), true);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  await page.screenshot({ path: path.join(output, 'projection-content-mobile.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Previous page' }).click();
+  await page.waitForFunction(() => document.querySelector('.projection-text')?.textContent?.endsWith('\u{1f600}'));
   assert.equal(await page.getByRole('button', { name: 'Approve this call' }).isDisabled(), true);
   assert.equal(await page.getByRole('button', { name: 'Deny', exact: true }).isEnabled(), true);
+  await page.setViewportSize({ width: 1365, height: 1050 });
+  await page.getByRole('button', { name: 'Next page' }).click();
+  await page.waitForFunction(() => document.querySelector('.projection-text')?.textContent?.startsWith('<img'));
+  await page.screenshot({ path: path.join(output, 'projection-content-desktop.png'), fullPage: true });
   await page.evaluate(() => {
     document.documentElement.dataset.theme = 'dark';
     window.hitlPreview.setState(window.hitlPreview.fixtures.approval);

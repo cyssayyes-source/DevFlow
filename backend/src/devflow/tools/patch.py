@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 import hashlib
 from io import StringIO
-from typing import Any
+from typing import Any, NoReturn
 
 from contracts.tools import validate_tool_arguments
 from devflow.infrastructure.workspace.windows import decode_text, validate_relative_path
@@ -26,7 +26,7 @@ class PreparedPatch:
     total_image_bytes: int
 
 
-def _fail(message: str) -> None:
+def _fail(message: str) -> NoReturn:
     raise WorkspaceError("PATCH_INVALID", message)
 
 
@@ -59,9 +59,16 @@ def _parse(patch: str, path: str, operation: str) -> Any:
     if len(lines) < 3 or not lines[0].startswith("--- ") or not lines[1].startswith("+++ "):
         _fail("Expected source and target headers.")
     for hunk in file:
-        if not hunk or hunk[0].diff_line_no is None:
+        if not hunk:
             _fail("An empty hunk is unsupported.")
-        header_index = hunk[0].diff_line_no - 2
+        if any(type(value) is not int or value < 0 for value in (
+            hunk.source_start, hunk.target_start, hunk.source_length, hunk.target_length,
+        )):
+            _fail("Hunk positions and lengths must be explicit nonnegative integers.")
+        first_line_number = hunk[0].diff_line_no
+        if first_line_number is None or not 4 <= first_line_number <= len(lines):
+            _fail("Hunk body position is missing or outside the diff.")
+        header_index = first_line_number - 2
         header = lines[header_index]
         match = RE_HUNK_HEADER.match(header)
         if match is None or not header.endswith("\n"):

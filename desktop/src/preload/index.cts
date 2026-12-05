@@ -3,6 +3,7 @@ import type { ProviderConnectionBinding, ProviderConnectionRequest, ProviderConn
 import type { RunObservationBridge, RunObservationUpdate, ObservationResult } from '../shared/runObservation.js';
 import type { RunCommandResult, RunControlBridge } from '../shared/runControl.js';
 import type { BackendLifecycleState } from '../shared/backendLifecycle.js';
+import type { ProjectionReadRequest, ProjectionReadResult } from '../shared/projectionContent.js';
 
 // Sandboxed Electron preloads cannot require local modules. Keep the small bridge inline.
 function runObservationBridge(): RunObservationBridge {
@@ -80,6 +81,8 @@ const runControls = Object.freeze<RunControlBridge>({
 contextBridge.exposeInMainWorld('devflowDesktop', Object.freeze({
   ...runObservationBridge(),
   ...runControls,
+  readProjection: (request: ProjectionReadRequest): Promise<ProjectionReadResult> => ipcRenderer.invoke('backend:read-projection', request)
+    .catch(() => ({ ok: false, code: 'PROJECTION_UNAVAILABLE' })),
   getBackendStatus: (): Promise<BackendLifecycleState> => ipcRenderer.invoke('backend:status')
     .catch(() => ({ phase: 'unavailable', health: null, capabilities: [], code: 'BACKEND_STATUS_UNAVAILABLE', backendExit: null, shutdown: null })),
   selectWorkspaceDirectory: (): Promise<{ path: string; name: string } | null> =>

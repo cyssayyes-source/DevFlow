@@ -2,10 +2,11 @@ import type { ProviderConnectionBinding, ProviderConnectionRequest, ProviderConn
 import type { RunObservationBridge } from '../shared/runObservation';
 import type { RunControlBridge } from '../shared/runControl';
 import type { BackendLifecycleBridge } from '../shared/backendLifecycle';
+import type { ProjectionContentBridge } from '../shared/projectionContent';
 
 declare global {
   interface Window {
-    devflowDesktop?: RunObservationBridge & RunControlBridge & BackendLifecycleBridge & {
+    devflowDesktop?: RunObservationBridge & RunControlBridge & BackendLifecycleBridge & ProjectionContentBridge & {
       selectWorkspaceDirectory: () => Promise<{ path: string; name: string } | null>;
       prepareProviderConnection: (request: ProviderConnectionRequest) => Promise<ProviderConnectionBinding>;
       testProviderConnection: (bindingId: string) => Promise<ProviderConnectionResult>;

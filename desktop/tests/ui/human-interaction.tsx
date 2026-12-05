@@ -4,6 +4,7 @@ import { HumanInteractionPanel } from '../../src/renderer/features/workbench/Hum
 import { HumanInteractionModel } from '../../src/renderer/features/workbench/humanInteractionModel';
 import type { RunStoreState } from '../../src/shared/runProjection';
 import type { RunCommandResult } from '../../src/shared/runControl';
+import type { ProjectionContentBridge } from '../../src/shared/projectionContent';
 import i18n from '../../src/renderer/i18n';
 import mark from '../../src/renderer/assets/devflow-mark.svg';
 import '../../src/renderer/styles.css';
@@ -15,6 +16,17 @@ let outcome: RunCommandResult = { outcome: 'unknown', code: 'COMMAND_OUTCOME_UNK
 const calls: unknown[] = [];
 const send = async (request: unknown): Promise<RunCommandResult> => { calls.push(structuredClone(request)); return structuredClone(outcome); };
 const model = new HumanInteractionModel({ answerQuestion: send, decideApproval: send });
+const contentBridge: ProjectionContentBridge = { readProjection: async (request) => {
+  const reference = fixtures.reference.snapshot.approval.review.arguments_display.content_ref;
+  if (request.run_id !== fixtures.reference.selection.runId || request.artifact_id !== reference.artifact_id || request.sha256 !== reference.sha256) {
+    return { ok: false, code: 'PROJECTION_READ_FAILED' };
+  }
+  const points = [...fixtures.projectionText] as string[];
+  const text = points.slice(request.offset, request.offset + request.limit).join('');
+  const end = request.offset + [...text].length;
+  return { ok: true, page: { ...reference, protocol_version: 1, run_id: request.run_id, offset: request.offset,
+    next_offset: end < points.length ? end : null, total_code_points: points.length, text, truncated: end < points.length, projection_rule_version: 1 } };
+} };
 await i18n.changeLanguage('en');
 
 function Preview() {
@@ -24,6 +36,6 @@ function Preview() {
   Object.assign(window, { hitlPreview: { calls, model, setState, setVisible, setAvailable, fixtures,
     setOutcome: (value: RunCommandResult) => { outcome = value; }, language: (value: string) => i18n.changeLanguage(value) } });
   return <main className="hitl-preview"><header className="hitl-preview-brand"><img src={mark} alt="" /><h1>DevFlow</h1><span>Contract Preview</span></header>
-    {visible && <HumanInteractionPanel state={state} model={model} controlAvailable={available} />}</main>;
+    {visible && <HumanInteractionPanel state={state} model={model} controlAvailable={available} contentBridge={contentBridge} />}</main>;
 }
 createRoot(document.getElementById('root')!).render(<StrictMode><Preview /></StrictMode>);

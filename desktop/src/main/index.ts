@@ -8,6 +8,7 @@ import { RunObservationBroker } from './backend/observationBroker.js';
 import { RunControlIpc } from './backend/controlIpc.js';
 import { ApplicationBackend } from './backend/applicationBackend.js';
 import { ManagedExit } from './backend/managedExit.js';
+import { ProjectionContentIpc } from './backend/projectionContentIpc.js';
 import type { BackendLifecycleState } from '../shared/backendLifecycle.js';
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'devflow', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
@@ -24,6 +25,7 @@ let choosingDirectory = false;
 const providerConnections = new ProviderConnectionBroker({ fetch: (url, options) => net.fetch(url, options) });
 const runObservations = new RunObservationBroker();
 const runControls = new RunControlIpc(ipcMain, validObservationSender);
+const projectionContent = new ProjectionContentIpc(ipcMain, validObservationSender);
 let applicationBackend: ApplicationBackend | undefined;
 let managedExit: ManagedExit | undefined;
 let exitAllowed = false;
@@ -67,6 +69,7 @@ function requestApplicationExit(): void {
   if (exitAllowed || exitRequest) return;
   exitRequest = (async () => {
     if (managedExit && !await managedExit.request()) return;
+    projectionContent.close();
     await runControls.close();
     await runObservations.close();
     exitAllowed = true;
@@ -114,10 +117,10 @@ async function createMainWindow() {
   window.setMenu(null);
   restrictNavigation(window.webContents);
   window.webContents.on('did-start-navigation', (_event, _url, isInPlace, isMainFrame) => {
-    if (isMainFrame && !isInPlace) { providerConnections.cancel(); runControls.resetRenderer(); runObservations.resetRenderer(); }
+    if (isMainFrame && !isInPlace) { providerConnections.cancel(); runControls.resetRenderer(); runObservations.resetRenderer(); projectionContent.resetRenderer(); }
   });
-  window.webContents.on('render-process-gone', () => { providerConnections.cancel(); runControls.resetRenderer(); runObservations.resetRenderer(); });
-  window.on('closed', () => { providerConnections.cancel(); runControls.resetRenderer(); runObservations.resetRenderer(); mainWindow = null; if (splashWindow && !splashWindow.isDestroyed()) splashWindow.close(); });
+  window.webContents.on('render-process-gone', () => { providerConnections.cancel(); runControls.resetRenderer(); runObservations.resetRenderer(); projectionContent.resetRenderer(); });
+  window.on('closed', () => { providerConnections.cancel(); runControls.resetRenderer(); runObservations.resetRenderer(); projectionContent.resetRenderer(); mainWindow = null; if (splashWindow && !splashWindow.isDestroyed()) splashWindow.close(); });
   const startupURL = new URL(entryURL);
   startupURL.searchParams.set('startup', '1');
   await window.loadURL(startupURL.href);
@@ -226,6 +229,7 @@ if (!app.requestSingleInstanceLock()) {
     if (exitAllowed || exitRequest || !mainWindow || mainWindow.isDestroyed()) return;
     applicationBackend = new ApplicationBackend(app.isPackaged ? resolve(process.resourcesPath, 'backend-runtime')
       : resolve(app.getAppPath(), '.backend-runtime'), resolve(app.getPath('userData'), 'backend'));
+    projectionContent.bind(applicationBackend);
     managedExit = new ManagedExit(applicationBackend, { confirm: (state) => exitDialog(false, state),
       acknowledgeCrash: acknowledgeBackendCrash,
       retry: (state) => exitDialog(true, state), progress: (waiting) => {

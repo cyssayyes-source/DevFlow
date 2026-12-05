@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch as mock_patch
 
 from contracts.validation import ContractError
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
@@ -118,6 +119,23 @@ class PatchTests(unittest.TestCase):
         patch = self.operation()["patch"] + "\\ No newline at end of file\n"
         with self.assertRaises(WorkspaceError):
             self.prepare(self.operation(b"old\nuntouched\n", patch=patch))
+
+    def test_rejects_missing_or_invalid_parsed_hunk_positions_before_writes(self):
+        from unidiff import PatchSet
+
+        op = self.operation()
+        for name, value in (("source_start", None), ("target_start", None), ("source_length", None),
+                            ("target_length", -1), ("source_start", True), ("diff_line_no", None),
+                            ("diff_line_no", 1), ("diff_line_no", 999)):
+            parsed = PatchSet(op["patch"])
+            target = parsed[0][0][0] if name == "diff_line_no" else parsed[0][0]
+            setattr(target, name, value)
+            with self.subTest(name=name, value=value), mock_patch("unidiff.PatchSet", return_value=parsed):
+                with self.assertRaises(WorkspaceError) as raised:
+                    self.prepare(op)
+                self.assertEqual(raised.exception.code, "PATCH_INVALID")
+                self.assertEqual((self.root / "file.txt").read_bytes(), b"old\n")
+                self.assertEqual(self.guard.plans, [])
 
     def test_rejects_unknown_encoding_binary_and_mixed_line_endings(self):
         for raw in (b"\x80old\n", b"old\x00\n", b"old\r\nother\n", b"old\rother\r"):

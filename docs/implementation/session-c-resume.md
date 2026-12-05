@@ -34,6 +34,10 @@ round, and direct coordination with A/B. Preserve A/B changes in shared main.
 - Round 20: actual main launch, bounded status IPC and native managed close,
   including explicit crash acknowledgement after original-root exit (see
   desktop/docs/session-c-main-lifecycle.md).
+- `703db2b`: committed Round 20.
+- `d7724ed`: execution codec validated object return types (strict mypy/10 tests).
+- Round 21: restricted projection.read IPC and bounded plain-text pages, actual
+  installed-backend Electron read/rejection checks; see desktop/docs/session-c-projection-content.md.
 
 ## Committed component boundaries
 
@@ -113,7 +117,8 @@ C5 question/approval components are now tested against actual contract fixtures.
 HumanInteractionModel must be owned outside panel mounts; it retains drafts and
 original uncertain commands, and only releases accepted entries after fresh facts
 change. RunSnapshotView now types question/approval and pause fields. Reference
-approval content is deliberately gated pending authenticated content IPC. The
+approval content now has authenticated content IPC and paged plain-text display;
+reference approval remains gated pending A's complete trusted display producer. The
 preview harness is tests/ui/human-interaction.html, served by
 node tests/human-interaction.browser.mjs --serve. Product Workbench is not wired
 to simulated Run data. A's query/SSE adapter and desktop-v2 are in active testing;

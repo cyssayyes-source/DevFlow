@@ -7,6 +7,7 @@ import { LifecycleError, freezeLifecycle, type ShutdownStatus } from './lifecycl
 import type { DesktopLifecycleClient } from './lifecycleClient.js';
 import { BackendPythonProbeError, OwnedBackend } from './ownedBackend.js';
 import type { BackendLifecycleState } from '../../shared/backendLifecycle.js';
+import type { ProjectionPage, ProjectionReadRequest } from '../../shared/projectionContent.js';
 
 /** Main-only installed backend. All paths come from Electron's trusted application/profile layout. */
 export class ApplicationBackend {
@@ -33,6 +34,12 @@ export class ApplicationBackend {
   }
 
   get state(): BackendLifecycleState { return this.#status; }
+
+  async readProjection(request: ProjectionReadRequest, signal: AbortSignal): Promise<ProjectionPage> {
+    if (!this.#client || this.#requestId || this.#child?.state.rootExit
+      || !this.#status.capabilities.includes('projection.read')) throw new LifecycleError('PROJECTION_UNAVAILABLE');
+    return this.#client.readProjection(request, signal);
+  }
 
   start(): Promise<void> {
     this.#start ??= this.launch();

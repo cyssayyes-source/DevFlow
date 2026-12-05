@@ -3,6 +3,8 @@ import { Check, RotateCcw, Send, ShieldCheck, SkipForward, X } from 'lucide-reac
 import { useTranslation } from 'react-i18next';
 import type { QuestionField, ReviewValue } from '../../../shared/humanInteraction';
 import type { RunStoreState } from '../../../shared/runProjection';
+import type { ProjectionContentBridge } from '../../../shared/projectionContent';
+import { ProjectionContentPanel } from './ProjectionContentPanel';
 import { HumanInteractionModel, interactionBlock, interactionKey, type DraftValue, type Interaction } from './humanInteractionModel';
 import './HumanInteractionPanel.css';
 
@@ -58,8 +60,8 @@ function ReviewLeaf({ value }: { value: ReviewValue }) {
   return <span className="hitl-value">{String(value.value)}</span>;
 }
 
-function InteractionBody({ target, state, model, available }: {
-  target: Interaction; state: RunStoreState; model: HumanInteractionModel; available: boolean;
+function InteractionBody({ target, state, model, available, contentBridge }: {
+  target: Interaction; state: RunStoreState; model: HumanInteractionModel; available: boolean; contentBridge?: ProjectionContentBridge;
 }) {
   const { t } = useTranslation();
   const entry = model.view(target);
@@ -89,7 +91,8 @@ function InteractionBody({ target, state, model, available }: {
       <h4>{t('调用参数')}</h4>{target.value.review.arguments_display.mode === 'inline'
         ? <dl className="hitl-review">{target.value.review.arguments_display.fields.map((field, index) => <div key={index}>
           <dt><code>{field.path}</code></dt><dd><ReviewLeaf value={field.value} /></dd></div>)}</dl>
-        : <p className="hitl-warning">{t('完整参数尚未加载，暂不可批准')}</p>}
+        : <><ProjectionContentPanel runId={target.value.run_id} reference={target.value.review.arguments_display.content_ref} bridge={contentBridge} />
+          <p className="hitl-warning">{t('引用参数审批暂不可用')}</p></>}
       <details><summary>{t('绑定记录')}</summary><dl className="hitl-review">
         <dt>{t('调用')}</dt><dd><code>{target.value.call_id}</code></dd>
         <dt>{t('审批绑定')}</dt><dd><code>{target.value.binding_hash}</code></dd>
@@ -117,8 +120,8 @@ function InteractionBody({ target, state, model, available }: {
 }
 
 /** Receives only main-validated projections; the caller owns model lifetime across panel navigation. */
-export function HumanInteractionPanel({ state, model, controlAvailable }: {
-  state: RunStoreState | null; model: HumanInteractionModel; controlAvailable: boolean;
+export function HumanInteractionPanel({ state, model, controlAvailable, contentBridge }: {
+  state: RunStoreState | null; model: HumanInteractionModel; controlAvailable: boolean; contentBridge?: ProjectionContentBridge;
 }) {
   const { t } = useTranslation();
   useSyncExternalStore(model.subscribe, model.revision, model.revision);
@@ -133,6 +136,6 @@ export function HumanInteractionPanel({ state, model, controlAvailable }: {
   }
   if (!targets.length) return null;
   return <div className="hitl-panel"><div className="hitl-pause" role="status">{t(statusLabels[snapshot.run.pause_status])}</div>
-    {targets.map((target) => <InteractionBody key={interactionKey(target)} target={target} state={state} model={model} available={controlAvailable} />)}
+    {targets.map((target) => <InteractionBody key={interactionKey(target)} target={target} state={state} model={model} available={controlAvailable} contentBridge={contentBridge} />)}
   </div>;
 }

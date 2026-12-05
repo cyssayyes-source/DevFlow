@@ -282,5 +282,14 @@
   "待核实项目：{{count}}": "Pending checks: {{count}}",
   "任务服务未连接": "Task service disconnected",
   "配置服务未连接": "Configuration service disconnected",
-  "任务服务未连接，草稿已保留。": "Task service is disconnected. Your draft is saved."
+  "任务服务未连接，草稿已保留。": "Task service is disconnected. Your draft is saved.",
+  "投影正文": "Projection content",
+  "字符 {{start}}–{{end}} / {{total}}": "Characters {{start}}–{{end}} / {{total}}",
+  "正在读取正文": "Reading content",
+  "正文读取失败": "Content could not be read",
+  "正文尚未加载": "Content not loaded",
+  "上一页": "Previous page",
+  "下一页": "Next page",
+  "重新读取": "Reload content",
+  "引用参数审批暂不可用": "Reference argument approval is unavailable"
 }

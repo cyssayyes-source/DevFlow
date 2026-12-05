@@ -1,6 +1,8 @@
 import { Ajv2020, type ValidateFunction } from 'ajv/dist/2020.js';
 import { checkContractJson, decodeContractJson } from './contractJson.js';
 import { lifecycleSchema } from './lifecycleContracts.generated.js';
+import type { ProjectionPage } from '../../shared/projectionContent.js';
+export type { ProjectionReadRequest, ProjectionPage } from '../../shared/projectionContent.js';
 
 export type LifecycleKind = 'Versions' | 'SupportedVersions' | 'Capabilities' | 'StartupRequest'
   | 'Listening' | 'Readiness' | 'ShutdownRequest' | 'ActiveRun' | 'DrainFacts'
@@ -25,12 +27,6 @@ export interface ShutdownStatus { readonly protocol_version: 1; readonly instanc
   readonly phase: 'draining' | 'safe_to_exit'; readonly safe_to_exit: boolean;
   readonly active_runs: readonly { readonly run_id: string; readonly status: string; readonly pause_status: string }[];
   readonly drain: DrainFacts; readonly evidence_refs: readonly string[] }
-export interface ProjectionReadRequest { readonly run_id: string; readonly artifact_id: string; readonly sha256: string;
-  readonly offset: number; readonly limit: number }
-export interface ProjectionPage { readonly protocol_version: 1; readonly run_id: string; readonly artifact_id: string;
-  readonly sha256: string; readonly classification: 'redacted_projection'; readonly size_bytes: number;
-  readonly offset: number; readonly next_offset: number | null; readonly total_code_points: number;
-  readonly text: string; readonly truncated: boolean; readonly projection_rule_version: number }
 export interface LifecycleErrorDocument { readonly protocol_version: 1;
   readonly error_code: typeof lifecycleSchema.$defs.Error.properties.error_code.enum[number] }
 

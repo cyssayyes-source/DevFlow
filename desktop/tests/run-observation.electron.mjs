@@ -36,7 +36,8 @@ try {
     });
     const controls = await Promise.all(['pauseRun', 'continueRun', 'submitGuidance', 'answerQuestion', 'cancelRun',
       'decideApproval', 'recoverRun', 'retryRun'].map((method) => api[method]({ runId: 'run_demo', idempotencyKey: 'one', body: {} })));
-    return { observation, controls, status: await api.getBackendStatus(), keys: Object.keys(api).sort(), nodeAvailable: typeof window.require !== 'undefined' };
+    const content = await api.readProjection({ run_id: 'run_unknown', artifact_id: 'projection_unknown', sha256: 'a'.repeat(64), offset: 0, limit: 2 });
+    return { observation, controls, content, status: await api.getBackendStatus(), keys: Object.keys(api).sort(), nodeAvailable: typeof window.require !== 'undefined' };
   });
   const result = await inspect(page);
   assert.deepEqual(result.observation, { kind: 'error', code: 'BACKEND_UNAVAILABLE' });
@@ -46,7 +47,7 @@ try {
   assert.equal(Object.hasOwn(result.status, 'port'), false);
   assert.deepEqual(result.controls, Array.from({ length: 8 }, () => ({ outcome: 'not_sent', code: 'BACKEND_UNAVAILABLE' })));
   assert.deepEqual(result.keys, ['answerQuestion', 'cancelProviderConnection', 'cancelRun', 'continueRun', 'decideApproval',
-    'getBackendStatus', 'observeRun', 'pauseRun', 'prepareProviderConnection', 'recoverRun', 'retryRun', 'selectWorkspaceDirectory',
+    'getBackendStatus', 'observeRun', 'pauseRun', 'prepareProviderConnection', 'readProjection', 'recoverRun', 'retryRun', 'selectWorkspaceDirectory',
     'submitGuidance', 'testProviderConnection']);
 
   await application.evaluate(async ({ BrowserWindow }, preload) => {
@@ -61,6 +62,7 @@ try {
   assert.deepEqual(foreign.observation, { kind: 'error', code: 'INVALID_OBSERVATION' });
   assert.deepEqual(foreign.controls, Array.from({ length: 8 }, () => ({ outcome: 'not_sent', code: 'INVALID_COMMAND' })));
   assert.equal(foreign.status.code, 'BACKEND_STATUS_UNAVAILABLE');
+  assert.deepEqual(foreign.content, { ok: false, code: 'PROJECTION_INVALID_REQUEST' });
   await other.close();
   await page.reload();
   await page.waitForFunction(() => typeof window.devflowDesktop?.observeRun === 'function');

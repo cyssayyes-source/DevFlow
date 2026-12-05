@@ -370,3 +370,20 @@ retry after releasing the lock, restart and crash acknowledgement. Narrow and
 desktop screenshots are inspected. See desktop/docs/session-c-main-lifecycle.md.
 Run observation/control, active execution drainage and installer/upgrade gates
 remain open; no unavailable capability is inferred from lifecycle readiness.
+
+## Round 21: restricted projection IPC and bounded text pages
+
+Main/preload now consume K6 projection.read through the verified backend owner.
+The sole fixed request accepts Run/artifact/hash/offset/limit; bounded concurrency,
+schema/binding checks, renderer lifetime cancellation and sanitized failures
+protect delivery. The React view retains one Unicode code-point page and exposes
+previous/next/reload. Reference approvals display plain text but keep approval
+disabled pending A's complete trusted display producer.
+
+Build and 59 focused tests pass. Actual Electron reads real installed registered
+content and rejects raw/foreign/hash/path requests, including a page-boundary
+astral character. Actual Edge checks paging, escaped content and narrow/desktop
+layouts. See desktop/docs/session-c-projection-content.md. C execution codec return
+types were separately narrowed in d7724ed (10 tests and strict mypy). The unidiff
+stub consumer now rejects missing/invalid positions before writes; 24 combined
+patch/codec tests and strict mypy pass without skips or ignores.
