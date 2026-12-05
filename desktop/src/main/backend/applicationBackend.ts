@@ -16,7 +16,7 @@ export class ApplicationBackend {
   #start: Promise<void> | undefined;
   #child: OwnedBackend | undefined;
   #client: DesktopLifecycleClient | undefined;
-  #status: BackendLifecycleState = freezeLifecycle({ phase: 'unavailable', health: null, capabilities: [], code: null, shutdown: null });
+  #status: BackendLifecycleState = freezeLifecycle({ phase: 'unavailable', health: null, capabilities: [], code: null, backendExit: null, shutdown: null });
   #refresh: Promise<BackendLifecycleState> | undefined;
   #lastRefresh = 0;
   #stop: Promise<boolean> | undefined;
@@ -90,14 +90,18 @@ export class ApplicationBackend {
       this.#child = result.backend;
       if (!result.ok) {
         this.#launchUnverified = result.cleanup !== 'root_exit_observed';
-        this.update({ phase: 'failed', code: result.code });
+        const exit = result.backend.state.rootExit;
+        this.update({ phase: 'failed', code: result.code, backendExit: exit?.observation === 'exit'
+          ? { observation: 'original_process_exited', instanceId: null, code: exit.code, signal: exit.signal, runtimeSafety: 'unverified' } : null });
         return;
       }
       this.#client = result.backend.connection;
       this.update({ capabilities: this.#client.listening.capabilities, phase: 'reconciling' });
       result.backend.subscribe((state) => {
         if (state.rootExit) this.update({ phase: this.#safe && state.rootExit.code === 0 ? 'stopped' : 'failed',
-          code: this.#safe && state.rootExit.code === 0 ? null : 'BACKEND_EXIT_UNVERIFIED' });
+          code: this.#safe && state.rootExit.code === 0 ? null : 'BACKEND_EXIT_UNVERIFIED',
+          backendExit: { observation: 'original_process_exited', instanceId: this.#client!.listening.instance_id,
+            code: state.rootExit.code, signal: state.rootExit.signal, runtimeSafety: 'unverified' } });
       });
       await this.readReadiness();
     } catch (error) {

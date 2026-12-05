@@ -1,0 +1,6 @@
+.wb-backend-status { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); min-width: 0; max-width: 180px; font-size: 11px; line-height: 1.4; }
+.wb-backend-status > svg { flex: 0 0 auto; }
+.wb-backend-status > span { overflow-wrap: anywhere; }
+.wb-backend-status.failed { color: #a33333; }
+:root[data-theme='dark'] .wb-backend-status.failed { color: #f29d9d; }
+@media (max-width: 1050px) { .wb-backend-status > span { display: none; } .wb-backend-status { flex: 0 0 15px; } }

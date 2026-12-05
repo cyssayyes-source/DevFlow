@@ -36,14 +36,17 @@ try {
     });
     const controls = await Promise.all(['pauseRun', 'continueRun', 'submitGuidance', 'answerQuestion', 'cancelRun',
       'decideApproval', 'recoverRun', 'retryRun'].map((method) => api[method]({ runId: 'run_demo', idempotencyKey: 'one', body: {} })));
-    return { observation, controls, keys: Object.keys(api).sort(), nodeAvailable: typeof window.require !== 'undefined' };
+    return { observation, controls, status: await api.getBackendStatus(), keys: Object.keys(api).sort(), nodeAvailable: typeof window.require !== 'undefined' };
   });
   const result = await inspect(page);
   assert.deepEqual(result.observation, { kind: 'error', code: 'BACKEND_UNAVAILABLE' });
   assert.equal(result.nodeAvailable, false);
+  assert.ok(!JSON.stringify(result.status).includes(profile));
+  assert.equal(Object.hasOwn(result.status, 'token'), false);
+  assert.equal(Object.hasOwn(result.status, 'port'), false);
   assert.deepEqual(result.controls, Array.from({ length: 8 }, () => ({ outcome: 'not_sent', code: 'BACKEND_UNAVAILABLE' })));
   assert.deepEqual(result.keys, ['answerQuestion', 'cancelProviderConnection', 'cancelRun', 'continueRun', 'decideApproval',
-    'observeRun', 'pauseRun', 'prepareProviderConnection', 'recoverRun', 'retryRun', 'selectWorkspaceDirectory',
+    'getBackendStatus', 'observeRun', 'pauseRun', 'prepareProviderConnection', 'recoverRun', 'retryRun', 'selectWorkspaceDirectory',
     'submitGuidance', 'testProviderConnection']);
 
   await application.evaluate(async ({ BrowserWindow }, preload) => {
@@ -57,6 +60,7 @@ try {
   const foreign = await inspect(other);
   assert.deepEqual(foreign.observation, { kind: 'error', code: 'INVALID_OBSERVATION' });
   assert.deepEqual(foreign.controls, Array.from({ length: 8 }, () => ({ outcome: 'not_sent', code: 'INVALID_COMMAND' })));
+  assert.equal(foreign.status.code, 'BACKEND_STATUS_UNAVAILABLE');
   await other.close();
   await page.reload();
   await page.waitForFunction(() => typeof window.devflowDesktop?.observeRun === 'function');
@@ -68,6 +72,7 @@ try {
   await page.screenshot({ path: path.join(output, 'run-observation-electron.png') });
   console.log('Electron observation/control boundary passed: sandbox/preload, eight concrete commands, unavailable binding, foreign window, reload.');
 } finally {
+  await application?.evaluate(({ dialog }) => { dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false }); }).catch(() => undefined);
   await application?.close();
   assert.equal(path.dirname(profile), path.resolve(tmpdir()));
   assert.ok(path.basename(profile).startsWith('devflow-observation-'));

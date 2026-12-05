@@ -6,6 +6,9 @@ import { isRendererPage, PRODUCTION_URL, registerRendererProtocol, rendererURL, 
 import { ProviderConnectionBroker, type ProviderBindingDetails } from './providerConnection.js';
 import { RunObservationBroker } from './backend/observationBroker.js';
 import { RunControlIpc } from './backend/controlIpc.js';
+import { ApplicationBackend } from './backend/applicationBackend.js';
+import { ManagedExit } from './backend/managedExit.js';
+import type { BackendLifecycleState } from '../shared/backendLifecycle.js';
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'devflow', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
 app.setName('DevFlow');
@@ -21,6 +24,56 @@ let choosingDirectory = false;
 const providerConnections = new ProviderConnectionBroker({ fetch: (url, options) => net.fetch(url, options) });
 const runObservations = new RunObservationBroker();
 const runControls = new RunControlIpc(ipcMain, validObservationSender);
+let applicationBackend: ApplicationBackend | undefined;
+let managedExit: ManagedExit | undefined;
+let exitAllowed = false;
+let exitRequest: Promise<void> | undefined;
+let statusRequests = 0;
+
+async function exitDialog(retry: boolean, state: BackendLifecycleState): Promise<boolean> {
+  const owner = mainWindow;
+  if (!owner || owner.isDestroyed()) return false;
+  const chinese = app.getLocale().toLowerCase().startsWith('zh');
+  const drainNames: Record<string, string> = chinese
+    ? { graph_writers_stopped: '图写入', model_requests_stopped: '模型请求', processes_stopped: '工具进程',
+      reservations_settled: '执行预留', business_flushed: '任务记录', checkpoint_flushed: '检查点', artifacts_flushed: '产物写入' }
+    : { graph_writers_stopped: 'Graph writers', model_requests_stopped: 'Model requests', processes_stopped: 'Tool processes',
+      reservations_settled: 'Execution reservations', business_flushed: 'Task records', checkpoint_flushed: 'Checkpoints', artifacts_flushed: 'Artifacts' };
+  const pending = state.shutdown?.pendingDrain.map((name) => drainNames[name] ?? name).join(', ');
+  const result = await dialog.showMessageBox(owner, { type: retry ? 'warning' : 'question', title: 'DevFlow',
+    message: retry ? (chinese ? '尚未确认安全退出' : 'Safe shutdown is not yet confirmed')
+      : (chinese ? '取消未结束任务并退出？' : 'Cancel unfinished tasks and exit?'),
+    detail: retry ? `${chinese ? '未结束任务' : 'Unfinished tasks'}: ${state.shutdown?.activeRuns ?? '?'}\n${pending ?? (chinese ? '等待后端核实' : 'Waiting for backend verification')}`
+      : (chinese ? '暂停、等待审批和等待回答的任务也会取消。已有文件修改会保留。' : 'Paused tasks and tasks waiting for approval or answers will also be cancelled. Existing file changes will be retained.'),
+    buttons: chinese ? ['返回工作台', retry ? '重试退出' : '取消任务并退出'] : ['Return to workspace', retry ? 'Retry shutdown' : 'Cancel tasks and exit'],
+    defaultId: 0, cancelId: 0, noLink: true,
+  });
+  return !owner.isDestroyed() && owner === mainWindow && result.response === 1;
+}
+
+async function acknowledgeBackendCrash(): Promise<boolean> {
+  const owner = mainWindow;
+  if (!owner || owner.isDestroyed()) return false;
+  const chinese = app.getLocale().toLowerCase().startsWith('zh');
+  const result = await dialog.showMessageBox(owner, { type: 'warning', title: 'DevFlow',
+    message: chinese ? '后端已异常退出' : 'The backend has exited unexpectedly',
+    detail: chinese ? '尚未确认任务安全终结。已有修改和未完成记录将保留，下次启动必须核对恢复。'
+      : 'Safe task completion has not been confirmed. Existing changes and unfinished records are retained. The next startup must reconcile them.',
+    buttons: chinese ? ['返回工作台', '关闭桌面'] : ['Return to workspace', 'Close desktop'], defaultId: 0, cancelId: 0, noLink: true });
+  return !owner.isDestroyed() && owner === mainWindow && result.response === 1;
+}
+
+function requestApplicationExit(): void {
+  if (exitAllowed || exitRequest) return;
+  exitRequest = (async () => {
+    if (managedExit && !await managedExit.request()) return;
+    await runControls.close();
+    await runObservations.close();
+    exitAllowed = true;
+    app.quit();
+  })().catch(() => { console.error('DevFlow shutdown could not be confirmed.'); })
+    .finally(() => { exitRequest = undefined; });
+}
 
 function showMainWindow() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
@@ -57,6 +110,7 @@ async function createMainWindow() {
     webPreferences: { preload: preloadPath, nodeIntegration: false, contextIsolation: true, sandbox: true },
   });
   mainWindow = window;
+  window.on('close', (event) => { if (!exitAllowed) { event.preventDefault(); requestApplicationExit(); } });
   window.setMenu(null);
   restrictNavigation(window.webContents);
   window.webContents.on('did-start-navigation', (_event, _url, isInPlace, isMainFrame) => {
@@ -135,6 +189,17 @@ function validObservationSender(event: Pick<IpcMainInvokeEvent, 'sender' | 'send
     && event.senderFrame === mainWindow.webContents.mainFrame && isRendererPage(event.senderFrame.url, entryURL));
 }
 
+ipcMain.handle('backend:status', async (event, ...args: unknown[]) => {
+  if (!validObservationSender(event) || args.length || statusRequests >= 8) throw new Error('BACKEND_STATUS_UNAVAILABLE');
+  statusRequests += 1;
+  try {
+    const status: BackendLifecycleState = applicationBackend ? await applicationBackend.status()
+      : { phase: 'unavailable', health: null, capabilities: [], code: 'BACKEND_NOT_STARTED', backendExit: null, shutdown: null };
+    if (!validObservationSender(event)) throw new Error('BACKEND_STATUS_UNAVAILABLE');
+    return status;
+  } finally { statusRequests -= 1; }
+});
+
 ipcMain.handle('backend:observe-run', (event, ...args: unknown[]) => {
   if (!validObservationSender(event) || args.length !== 1) return { ok: false, code: 'INVALID_OBSERVATION' };
   return runObservations.observe(args[0], (update) => {
@@ -158,6 +223,15 @@ if (!app.requestSingleInstanceLock()) {
     secureSession(session.defaultSession, entryURL);
     if (entryURL === PRODUCTION_URL) await registerRendererProtocol(resolve(outputDirectory));
     await createMainWindow();
+    if (exitAllowed || exitRequest || !mainWindow || mainWindow.isDestroyed()) return;
+    applicationBackend = new ApplicationBackend(app.isPackaged ? resolve(process.resourcesPath, 'backend-runtime')
+      : resolve(app.getAppPath(), '.backend-runtime'), resolve(app.getPath('userData'), 'backend'));
+    managedExit = new ManagedExit(applicationBackend, { confirm: (state) => exitDialog(false, state),
+      acknowledgeCrash: acknowledgeBackendCrash,
+      retry: (state) => exitDialog(true, state), progress: (waiting) => {
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setProgressBar(waiting ? 2 : -1);
+      } });
+    void applicationBackend.start();
     app.on('activate', () => { if (!mainWindow) void createMainWindow(); });
   }).catch((error: unknown) => {
     console.error('DevFlow desktop startup failed:', error);
@@ -166,3 +240,4 @@ if (!app.requestSingleInstanceLock()) {
   });
 }
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+app.on('before-quit', (event) => { if (!exitAllowed) { event.preventDefault(); requestApplicationExit(); } });

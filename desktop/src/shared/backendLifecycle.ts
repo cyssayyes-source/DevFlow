@@ -3,6 +3,8 @@ export interface BackendLifecycleState {
   readonly health: 'healthy' | 'storage_fault' | 'reconciling' | null;
   readonly capabilities: readonly string[];
   readonly code: string | null;
+  readonly backendExit: { readonly observation: 'original_process_exited'; readonly instanceId: string | null;
+    readonly code: number | null; readonly signal: string | null; readonly runtimeSafety: 'unverified' } | null;
   readonly shutdown: { readonly activeRuns: number; readonly pendingDrain: readonly string[] } | null;
 }
 

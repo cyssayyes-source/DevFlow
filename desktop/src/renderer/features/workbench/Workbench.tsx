@@ -12,6 +12,7 @@ import { SettingsPage } from './SettingsPage';
 import { AccountMenu } from './AccountMenu';
 import { navigateSettings, navigateWorkbench, readSettingsSection } from './settingsNavigation';
 import { ResourcesPanel } from './ResourcesPanel';
+import { BackendStatus } from './BackendStatus';
 import './Workbench.css';
 
 type Dialog = 'search' | 'workspace' | 'rename' | null;
@@ -161,6 +162,7 @@ export function Workbench() {
 
     <main className="wb-main">
       <header className="wb-chat-header"><button className="wb-icon" title={t('切换侧栏')} aria-label={t('切换侧栏')} aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(!sidebarOpen)}><PanelLeft size={17} /></button><Folder size={15} className="wb-header-folder" /><h1>{conversation?.title ?? t('新会话')}</h1>
+        <BackendStatus />
         <div className="wb-header-actions"><details className="wb-menu" ref={menu}><summary className="wb-icon" title={t('会话操作')} aria-label={t('会话操作')}><MoreHorizontal size={19} /></summary><div className="wb-menu-items"><button disabled={!conversation} onClick={() => openDialog('rename')}><Pencil size={14} />{t('重命名')}</button><button disabled={!conversation} onClick={() => safely(() => { if (conversation) store.archiveConversation(conversation.id); if (menu.current) menu.current.open = false; })}><Archive size={14} />{t('归档会话')}</button></div></details><button className={`wb-icon ${resourcesOpen ? 'active' : ''}`} aria-label={t('切换资源面板')} title={t('切换资源面板')} aria-expanded={resourcesOpen} onClick={() => setResourcesOpen(!resourcesOpen)}><PanelRight size={17} /></button></div>
       </header>
       {store.storageError && <div className="wb-storage-error" role="alert">{t(store.storageError)}</div>}
@@ -179,7 +181,7 @@ export function Workbench() {
           </> : <div className="wb-empty-state"><img src={mark} alt="" /><h2>{t('从这里开始')}</h2><span><Folder size={14} />{workspace.name}</span></div>}
         </div>
       </div>
-      <div className="wb-composer-wrap"><Composer key={conversation?.id ?? 'empty'} draft={conversation?.draft ?? ''} onChange={(value) => safely(() => { if (conversation) store.updateDraft(conversation.id, value); else { const id = store.createConversation(workspace.id); store.updateDraft(id, value); } setSendError(''); })} onSubmit={() => setSendError('本地服务未连接，草稿已保留。')} onAttach={() => { if (!conversation) { newChat(); } fileInput.current?.click(); }} attachments={activeAttachments} onRemove={(id) => setAttachments((previous) => ({ ...previous, [conversation?.id ?? '']: activeAttachments.filter((file) => file.id !== id) }))} settings={data.settings} onSettings={() => openSettings('general')} onManageProviders={() => openSettings('providers')} onSettingsChange={(patch) => safely(() => store.updateSettings(patch))} error={sendError ? t(sendError) : ''} /></div>
+      <div className="wb-composer-wrap"><Composer key={conversation?.id ?? 'empty'} draft={conversation?.draft ?? ''} onChange={(value) => safely(() => { if (conversation) store.updateDraft(conversation.id, value); else { const id = store.createConversation(workspace.id); store.updateDraft(id, value); } setSendError(''); })} onSubmit={() => setSendError('任务服务未连接，草稿已保留。')} onAttach={() => { if (!conversation) { newChat(); } fileInput.current?.click(); }} attachments={activeAttachments} onRemove={(id) => setAttachments((previous) => ({ ...previous, [conversation?.id ?? '']: activeAttachments.filter((file) => file.id !== id) }))} settings={data.settings} onSettings={() => openSettings('general')} onManageProviders={() => openSettings('providers')} onSettingsChange={(patch) => safely(() => store.updateSettings(patch))} error={sendError ? t(sendError) : ''} /></div>
     </main>
 
     {resourcesOpen && <div className="wb-resources"><ResourcesPanel files={currentFiles} selectedFile={selectedFile} onSelectFile={setSelectedFile} onClose={() => setResourcesOpen(false)} /></div>}

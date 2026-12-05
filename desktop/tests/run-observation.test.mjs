@@ -176,7 +176,7 @@ function preload() {
 test('sandbox preload exposes concrete methods, strips Electron event objects and acknowledges state', async () => {
   const { bridge, ipc } = preload();
   assert.deepEqual(Object.keys(bridge).sort(), ['answerQuestion', 'cancelProviderConnection', 'cancelRun', 'continueRun',
-    'decideApproval', 'observeRun', 'pauseRun', 'prepareProviderConnection', 'recoverRun', 'retryRun',
+    'decideApproval', 'getBackendStatus', 'observeRun', 'pauseRun', 'prepareProviderConnection', 'recoverRun', 'retryRun',
     'selectWorkspaceDirectory', 'submitGuidance', 'testProviderConnection']);
   const updates = [];
   const stop = bridge.observeRun(selection, (update) => updates.push(update));
@@ -198,6 +198,17 @@ test('preload reports unavailable and removes its listener instead of displaying
   await until(() => updates.length === 1);
   assert.deepEqual(structuredClone(updates), [{ kind: 'error', code: 'BACKEND_UNAVAILABLE' }]);
   assert.equal(ipc.listenerCount('backend:run-state'), 0);
+});
+
+test('read-only status has no renderer parameters and redacts IPC failures', async () => {
+  const { bridge, ipc } = preload();
+  ipc.reply = Promise.reject(new Error('private details'));
+  const result = await bridge.getBackendStatus({ token: 'forbidden' });
+  assert.deepEqual(structuredClone(ipc.requests), [['backend:status']]);
+  assert.equal(result.phase, 'unavailable');
+  assert.equal(result.code, 'BACKEND_STATUS_UNAVAILABLE');
+  assert.equal(result.backendExit, null);
+  assert.ok(!JSON.stringify(result).includes('private'));
 });
 
 test('dispose before registration resolves cannot resurrect listeners and drops late state', async () => {

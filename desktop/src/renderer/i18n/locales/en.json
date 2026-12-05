@@ -270,5 +270,17 @@
   "提交结果待确认，草稿已保留": "Submission outcome is unknown. Draft retained",
   "请求被拒绝，草稿已保留": "Request rejected. Draft retained",
   "尚未发送，草稿已保留": "Not sent. Draft retained",
-  "重试原请求": "Retry original request"
+  "重试原请求": "Retry original request",
+  "服务异常退出，下次启动须核对": "Backend exited. Reconciliation required on restart",
+  "本地服务就绪": "Local service ready",
+  "本地服务启动中": "Local service starting",
+  "正在核实停止状态": "Verifying shutdown",
+  "正在核对恢复": "Reconciling recovery",
+  "本地服务不可用": "Local service unavailable",
+  "本地服务已停止": "Local service stopped",
+  "未结束任务：{{count}}": "Unfinished tasks: {{count}}",
+  "待核实项目：{{count}}": "Pending checks: {{count}}",
+  "任务服务未连接": "Task service disconnected",
+  "配置服务未连接": "Configuration service disconnected",
+  "任务服务未连接，草稿已保留。": "Task service is disconnected. Your draft is saved."
 }

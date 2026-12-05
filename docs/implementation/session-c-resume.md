@@ -31,6 +31,9 @@ round, and direct coordination with A/B. Preserve A/B changes in shared main.
   70 focused tests and real Edge desktop/mobile/dark checks.
 - Round 19: desktop-v2 owner pipe consumer and installed Node/Electron crash
   checks (see desktop/docs/session-c-owner-v2.md).
+- Round 20: actual main launch, bounded status IPC and native managed close,
+  including explicit crash acknowledgement after original-root exit (see
+  desktop/docs/session-c-main-lifecycle.md).
 
 ## Committed component boundaries
 
@@ -81,8 +84,9 @@ reliability belongs to the repair chat, not DevFlow product tests.
 ## Current continuation
 
 C4 has the single-Run store and restricted observation IPC (126 desktop tests
-and a real Electron check). Main remains explicitly unbound until trusted actual
-bootstrap is available. K6/K7 consumer has 18 tests, including real Python pipes.
+and a real Electron check). Run observation/control remain explicitly unbound
+until A publishes those capabilities. Main lifecycle startup and close now
+consume the actual bootstrap. K6/K7 consumer has 18 tests, including real Python pipes.
 Control owner now has 23 passing tests; cancellation bypasses ordinary readiness
 and accepts a stale known snapshot so storage/reconcile faults cannot disable
 the server's emergency-stop path. Server still owns control admission.
@@ -90,7 +94,7 @@ the server's emergency-stop path. Server still owns control admission.
 The fixed runtime builder and ApplicationBackend are now implemented and tested
 with actual installed wheel/relocated interpreter, including SQLite write-lock
 failure then same-intent shutdown retry. Runtime is staged at desktop/.backend-runtime
-(ignored). Main is still unbound. Exact build hashes are in
+(ignored). Main now launches this trusted layout. Exact build hashes are in
 desktop/docs/session-c-install-layout.md.
 
 Desktop-v2 with fixed --owner-fd 3 is now implemented by A and consumed by C. C's actual
@@ -115,4 +119,4 @@ node tests/human-interaction.browser.mjs --serve. Product Workbench is not wired
 to simulated Run data. A's query/SSE adapter and desktop-v2 are in active testing;
 await Run capability publication before production binding. V2 owner-watch is
 delivered and verified against the installed runtime; main startup/close/status
-can now be integrated. Public run.observe/run.control are still unpublished.
+are integrated in actual Electron. Public run.observe/run.control are still unpublished.

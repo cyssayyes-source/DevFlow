@@ -354,3 +354,19 @@ backend process HANDLE. Root exit remains unverified runtime safety. This is
 idle owner-loss evidence; active graph/tool termination and full desktop close
 remain separate gates. See desktop/docs/session-c-owner-v2.md for commands,
 exact build hashes and the working-tree build limitation.
+
+## Round 20: main startup and managed application close
+
+The actual Electron main launches the trusted installed owner-v2 backend and
+provides restricted read-only lifecycle IPC. Native close/quit requests coalesce;
+incomplete drainage requires explicit retry with the original intent. Only a
+safe DTO plus normal original-child exit permits normal closure. Separately
+verified original-root crash requires explicit acknowledgement, preserves its
+unverified safety fact and does not settle business claims.
+
+Build and 25 focused tests pass. Actual Electron validates startup/status,
+return-before-cancellation, SQLite-lock blocked quit, bounded waiting, successful
+retry after releasing the lock, restart and crash acknowledgement. Narrow and
+desktop screenshots are inspected. See desktop/docs/session-c-main-lifecycle.md.
+Run observation/control, active execution drainage and installer/upgrade gates
+remain open; no unavailable capability is inferred from lifecycle readiness.

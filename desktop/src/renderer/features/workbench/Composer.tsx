@@ -82,7 +82,7 @@ export function Composer({ draft, onChange, onSubmit, onAttach, attachments, onR
         <button className="wb-send" type="submit" aria-label={t('发送任务')} title={t('发送任务')} disabled={!draft.trim()}><ArrowUp size={19} /></button>
       </div></div>
     </form>
-    <div className="wb-composer-meta"><span><span className="wb-status-dot" />{t('本地服务未连接')}</span><span>{t('受控本机')}</span></div>
+    <div className="wb-composer-meta"><span><span className="wb-status-dot" />{t('任务服务未连接')}</span><span>{t('受控本机')}</span></div>
     {menu === 'permission' && <FloatingPanel anchor={permissionAnchor} onClose={() => setMenu(null)} label={t('权限预设')} width={240} className="wb-composer-menu">
       <div className="wb-floating-heading">{t('权限预设')}</div>
       <div role="menu" aria-label={t('权限预设')}>

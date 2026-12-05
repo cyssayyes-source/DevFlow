@@ -114,7 +114,7 @@ export function SettingsPage({ settings, workspaces, section, onSectionChange, o
       </nav>
       <div className="settings-page-scroll">
         <div className="settings-page-content">
-          <div className="settings-section-title"><h2>{t(activeSection.label)}</h2><span className="settings-service-status"><Unplug size={13} />{t('本地服务未连接')}</span></div>
+          <div className="settings-section-title"><h2>{t(activeSection.label)}</h2><span className="settings-service-status"><Unplug size={13} />{t('配置服务未连接')}</span></div>
 
           {section === 'general' && <form onSubmit={submitGeneral} className="settings-form">
             <section className="settings-group"><h3>{t('基本信息')}</h3><div className="settings-field"><label htmlFor="settings-display-name">{t('显示名称')}</label><input id="settings-display-name" value={general.displayName} maxLength={120} placeholder={t('本地用户')} onChange={(event) => setGeneral({ ...general, displayName: event.target.value })} /></div></section>
