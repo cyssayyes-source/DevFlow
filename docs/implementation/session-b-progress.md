@@ -1120,3 +1120,31 @@ A's later terminal-only failure work remains separate and is not consumed here.
 This is same-process, same-epoch service reconstruction over the original saver,
 not old-process recovery or G3 completion. HTTP is controlled fixture transport;
 no live request, real secret access or frozen contract change occurred.
+
+## Round 40: Inflight Pause Intent And Guidance Through Both SDKs
+
+`tests/models/test_facade_controls.py` holds each actual streaming SDK before its
+terminal frame inside the original active root request. A real pause command
+permits that request to complete, retire, charge measured usage and retain adoption,
+while blocking another graph segment without reserving one. Continuing with the
+current generation reuses the original checkpoint/response for planner candidate
+registration with one HTTP request. Replayed commands do not repeat events, stale
+generation is rejected and continue leaves the original budget intact.
+
+When real guidance arrives while the same stream is pause-requested, the complete
+old response and measured fees remain, but the step is superseded without adoption
+or any candidate. Continue first reaches input_sync, applies and confirms the exact
+input batch, then prepares a different step/input hash with the new input watermark.
+The resulting bundle contains the new user input and no assistant continuation
+from the unadopted response. Only the new response becomes a planner candidate;
+the original attempt/result remain byte-exact and both requests are charged once.
+
+All four cases passed in 59.257s without skips. After strengthening the bundle
+checks to use structured message/continuation fields, both affected cases passed
+in 38.935s. Independent read-only review found no concrete issue. No production
+code, frozen contract, live API or real credential was changed or used.
+
+A confirmed that running pause currently records requested intent but does not yet
+publish a quiescent paused confirmation. These tests explicitly require no
+run.paused event and do not claim that confirmation, E06/G3 or old-owner recovery.
+The terminal-only capacity failure service remains A's separate in-progress round.
