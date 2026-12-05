@@ -51,7 +51,7 @@ npm run start:desktop
 
 桌面 renderer 关闭 Node 集成，开启 context isolation 和 sandbox。preload 仅暴露无参数的 `selectWorkspaceDirectory()`，主进程校验窗口、frame 和来源；生产资源使用受限 `devflow://app/` 协议与 CSP。
 
-客户端窗口、任务栏与浏览器图标来自根目录 `logo_code.txt` 的原始 SVG。`npm run icons` 生成 `public/assets/devflow.ico`（16–256px）和 PNG，桌面开发与构建时自动更新。此图标保留 TXT 中的背景和原始配色。
+客户端窗口、任务栏与浏览器使用已提交的 `public/assets/devflow.ico`（16–256px）和 PNG。根目录 `logo_code.txt` 是忽略跟踪的本地设计源；存在时 `npm run icons` 按其原始 SVG 重新生成图标并保留背景和配色，不存在时使用已提交图标。桌面开发与构建均可在全新克隆中运行。
 
 ## 接入
 
@@ -89,7 +89,7 @@ export function StartupView() {
 
 背景代码在汇聚阶段沿轨道离开屏幕，散开阶段从屏幕外沿原轨道重新进入；不通过透明度让代码流在画面内突然出现。浅灰背景为 `#F1F2F4`，代码使用深色语法高亮。
 
-终端标记沿用仓库根目录 `logo_code.txt` 中 `D`、`:`、`\`、`>` 的四个轮廓，不使用其可选背景。FLOW 时在中央组成 2×2 方形，在汇聚阶段的前 30% 时间内移动到文字左侧并排成一行；HOLD 时文字右侧显示闪烁光标，光标字形底部与 DevFlow 对齐。散开阶段的前半程保持左侧排列，后半程回到中央方形。四个字符在所有阶段保持相同大小，缩放比例为桌面 1.55、窄屏 0.62，保留原始宽高比；移动只改变排列和位置。相关绘制与位置计算位于 `terminalMark.ts`。
+终端标记在 `terminalMark.ts` 中内置 `D`、`:`、`\`、`>` 的四个轮廓，不依赖本地设计源文件。FLOW 时在中央组成 2×2 方形，在汇聚阶段的前 30% 时间内移动到文字左侧并排成一行；HOLD 时文字右侧显示闪烁光标，光标字形底部与 DevFlow 对齐。散开阶段的前半程保持左侧排列，后半程回到中央方形。四个字符在所有阶段保持相同大小，缩放比例为桌面 1.55、窄屏 0.62，保留原始宽高比；移动只改变排列和位置。相关绘制与位置计算位于 `terminalMark.ts`。
 
 ## 验证
 

@@ -14,3 +14,6 @@ __pycache__/
 .venv/
 venv/
 .pytest_cache/
+/logo_code.txt
+/代码构成的 DevFlow 标志.png
+/深色代码流交织之境.png
