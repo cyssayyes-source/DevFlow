@@ -66,6 +66,15 @@ See `desktop/docs/session-c-transport.md` for construction, limits and remaining
 integration gates. Desktop build passed; 24 new transport cases and 42 existing
 transport/probe cases passed (66 total, no skips), including real loopback HTTP.
 
+## Round 3: supervisor crash evidence
+
+Added a real Windows fault-injection test using an explicit descendant readiness
+event and retained process kernel handles. Abrupt supervisor exit (no Python
+cleanup) closes the Job and stops the launch process, any venv interpreter child
+and the descendant. The full execution suite passes 19 cases without skips.
+This proves the local Job lifetime property, not A's persisted restart reconcile
+or desktop safe-exit transaction. See `tests/execution/README.md`.
+
 ## Remaining delivery gates
 
 - C0/C1/C2: add lifecycle/crash and full T24 runtime integration evidence; current

@@ -40,6 +40,15 @@ parent exit while descendants remain alive, timeout termination, bounded and dra
 stdout/stderr, inherited fake secret exclusion, identity tampering, unknown evidence,
 unsupported isolation and preparation without running repository code.
 
+The supervisor-crash test additionally starts a real managed process tree, waits
+for a descendant's named Win32 readiness event, then exits the Python supervisor
+with `os._exit` without cleanup. It retains kernel handles for the Job's launch
+process, the actual interpreter (Windows venv launchers may add a process) and
+the leaf. All handles become signaled after the supervisor exits, proving
+kill-on-job-close stops the original processes without relying on PID reuse or
+polling sleeps. This is component evidence; persisted restart reconciliation and
+safe Run termination still belong to A's lifecycle integration.
+
 ## Construction and Lifecycle
 
 ```python
