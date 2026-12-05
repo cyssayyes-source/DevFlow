@@ -416,3 +416,18 @@ boundary checks pass. See desktop/docs/session-c-observation.md for exact runtim
 hashes and test-only fixture scope. Product Run discovery/creation/control and
 full active execution drainage remain open. The older distributed package was
 not silently replaced by this installed test runtime.
+
+## Round 24: read-only Run facts view
+
+The typed Run projection and RunFactsPanel now display budget consumed/reserved
+counters and measurement quality, original message provenance, explicit formal
+result identity, tool status, change summaries and independent validation facts.
+Stale snapshots, unloaded references and additional pages stay visibly incomplete.
+The component preserves existing themes/i18n and supports keyboard tabs, wrapped
+identifiers and bounded message bodies.
+
+Build and 59 codec/store/HITL regressions pass; actual Edge validates frozen
+fixtures at desktop/mobile sizes and in English/Chinese/dark theme. Inspected
+screenshots contain no overflow or overlap. See desktop/docs/session-c-run-facts.md.
+Product discovery, complete pagination, detailed Diff and command workflow remain
+separate open items; this view is not connected to fabricated business data.

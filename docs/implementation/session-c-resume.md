@@ -140,3 +140,9 @@ desktop/docs/session-c-observation.md. Earlier statements that observation is
 unbound are historical; run.control remains absent. Next C work is the read-only
 budget/tool/change/validation/source view and bounded paging, followed by product
 discovery/creation/control when A advertises those actual capabilities.
+
+- Round 23 committed as `5503e37`; A prefix fix is `530049d`.
+- Round 24 adds read-only RunFactsPanel with typed budget/tool/change/validation/
+  message-source fields and frozen-fixture browser validation. See
+  desktop/docs/session-c-run-facts.md. Complete paging and actual workbench binding
+  remain open; A is preparing approval-display-v1 but reference approval stays gated.
