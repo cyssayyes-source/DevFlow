@@ -787,3 +787,28 @@ claim is retained. This round does not enable production bootstrap, tool/model
 continuation, machine acceptance, terminal Run success or A6 recovery admission.
 No live model request was made. The separate derived replay-lineage revocation
 regression remains open with A and is not included in this passing round.
+
+## Round 25: Stable Tool Group Observation Counters
+
+RunGraph now uses `group_ref + ':observation'` for the durable observation event,
+matching A's transactional tool-progress checker. The evidence reference remains
+the next role's trigger; it no longer determines count identity. The plain port
+documents rechecking the original mapping, complete result and current sources
+inside the committing transaction. No frozen schema or loop-limit policy changed.
+A confirmed that production composition will fix a new graph version rather
+than silently reuse the earlier algorithm for existing graphs.
+
+`tests/agent/test_observation_recovery.py` kills an actual child after the SQLite
+counter commit and before the graph node returns. Reopening discovers the newer
+record_observation checkpoint and consumes the same event once, with model/tool
+dispatch forbidden and non-counter facts unchanged. Two additional cases cover
+same-group replay under another evidence reference and rejection when any of
+the three progress digests changes. These use the durable fixture ledger, not
+A's business ledger or A6 takeover.
+
+Verification: all 22 RunGraph and observation-recovery tests passed in 253.256s
+without skips. Nonincremental strict mypy with normal imports passed for the two
+changed production modules. Independent review of the three new tests found no
+issue. A's in-progress progress normalization still needs repeated identical
+physical-read evidence: per-attempt IDs in progress hashes must not turn unchanged
+results into apparent progress. That production dependency remains open.

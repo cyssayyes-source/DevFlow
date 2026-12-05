@@ -416,4 +416,9 @@ class AgentRuntime(ModelCallRuntime, ToolCycleRuntime, Protocol):
         ...
 
     async def observation_progress(self, identity: GraphIdentity, group_ref: str, evidence_ref: str) -> ObservationProgress:
+        """Verify original mapping, complete group results and current source facts.
+
+        The graph counts group_ref + ':observation' once. Counter persistence
+        must recheck this same group/result binding in its committing transaction.
+        """
         ...

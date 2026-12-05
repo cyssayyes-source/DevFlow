@@ -194,3 +194,10 @@ writes. It is not a terminal transaction or a business result verification. A
 still checks the registered report, current acceptance, control, claims and every
 external writer before committing a terminal Run. Both methods raise GraphConflict
 on failure and leave the frozen GraphPort/GraphPosition unchanged.
+
+Observation counters use the immutable tool group reference followed by
+`:observation`. Runtime verifies the original group/result and current sources
+again in the counter transaction. Reentering the same group cannot create a
+second event by changing its evidence reference; conflicting progress digests
+are rejected. Composition must use a distinct graph version when upgrading from
+the earlier evidence-reference event algorithm. Existing frozen DTOs are unchanged.
