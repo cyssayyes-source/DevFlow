@@ -324,3 +324,11 @@ ModelGateway 消费 B7807b71 的独立有界重试原件。仅对明确 codec �
 真实CPython子进程完成capture/register/schedule后被kill/join，新进程取得实际两个锁并恢复，保留原Run/thread/claim/输入/预算；通过实际GraphCoordinator/LangGraph启动新epoch，旧回调拒绝。19项全矩阵53.350秒通过，根独立接管/引导竞争/回滚三项8.041秒通过；补第二进程真实接管后再崩溃，epoch1→2→3及两回执不改，联合三项10.277秒通过。严格拒绝bool/float身份2.458秒通过，SQLite/实例27项、调度6项、架构2项均通过，root63入口strict通过。初始fixture/命令错误与精确边界记录见unstarted-recovery-status.md。
 
 独立只读review无具体缺陷。旧未登记worker不能回填猜PID；复制/替换的数据文件、已有checkpoint的迁移、进程树未知效果、已暂停/取消旧Run收尾仍需后续协议。当前只是零派发内部恢复，不开放bootstrap执行/public控制，不计完整A6/G3/G4。预算计时、验证采集、受管退出和A7继续实施。
+
+### 第三十五轮：原 owner 已退出且零执行历史的取消
+
+UnstartedRunCancellation消费已有持久取消意图、可信原进程退出及原双库空历史。实际checkpoint absence hold覆盖原件发布和两次业务屏障；每次重核原owner、epoch/version、claim、控制和全部执行记录，原子提交输入处置、正式结果、cancelled事件及claim释放。不分配新epoch，不构造driver，不写合成图退休事实；原暂停/截止/输入和owner绑定保留。回执重放不重新探测或发布原件。
+
+7项真实Windows子进程测试18.677秒通过，包括未取消/仍存活拒绝、暂停和guidance、截止后取消优先、真实graph reservation及孤立writes拒绝、实际Message写入后回滚及health恢复重试、原件I/O期间版本竞争。20项既有零历史恢复加2架构64.649秒、25项原owner取消/失败回归111.943秒通过，无skip；root64入口nonincremental strict通过。B独立只读审阅无具体阻断项，确认两个原件await至最终commit均持有实际空历史门、各业务屏障重新核实原绑定；取消await不释放claim，重试重新核证。具体证据见unstarted-cancellation-status.md。
+
+该能力仅处置原本从未执行的已认领Run；任何已有执行历史和未知副作用仍保留claim。跨epoch既有checkpoint迁移、active计时、validation producer、生命周期组装与A7仍继续，不开放public控制或自动Agent调度。

@@ -43,7 +43,8 @@ class UnstartedRunRecovery:
         encode_graph_document(identity)
         return identity
 
-    def _basis(self, tx: SqliteUnitOfWork, identity: GraphIdentity, version: int) -> tuple[sqlite3.Row, sqlite3.Row]:
+    def _basis(self, tx: SqliteUnitOfWork, identity: GraphIdentity, version: int, *,
+               cancelling: bool = False) -> tuple[sqlite3.Row, sqlite3.Row]:
         self.scheduler._ready()
         self.owner.require_current(tx)
         row = tx.execute("SELECT r.*,c.graph_version,c.state_schema_version,c.deadline_at FROM runs r "
@@ -53,13 +54,18 @@ class UnstartedRunRecovery:
             raise AdmissionDenied("RECOVERY_IDENTITY_CONFLICT")
         if row["version"] != version:
             raise AdmissionDenied("RUN_VERSION_CONFLICT")
-        if row["status"] not in {"running", "recovering", "recovery_required"} or row["worker_id"] == self.owner.worker_id:
+        statuses = {"running", "recovering", "recovery_required"}
+        if cancelling:
+            statuses.add("cancelling")
+        if row["status"] not in statuses or row["worker_id"] == self.owner.worker_id:
             raise AdmissionDenied("RECOVERY_OWNER_CONFLICT")
-        if (row["pause_status"] != "active" or row["cancel_requested_at"] is not None
-                or row["stop_reason"] is not None or row["blocking_approval_id"] is not None
-                or row["blocking_question_id"] is not None):
+        if cancelling and row["cancel_requested_at"] is None:
+            raise AdmissionDenied("CANCELLATION_INTENT_REQUIRED")
+        if ((not cancelling and (row["pause_status"] != "active" or row["cancel_requested_at"] is not None
+                                or row["stop_reason"] is not None))
+                or row["blocking_approval_id"] is not None or row["blocking_question_id"] is not None):
             raise AdmissionDenied("RECOVERY_CONTROL_BLOCKED")
-        if self.scheduler.clock() >= datetime.fromisoformat(row["deadline_at"].replace("Z", "+00:00")):
+        if not cancelling and self.scheduler.clock() >= datetime.fromisoformat(row["deadline_at"].replace("Z", "+00:00")):
             raise AdmissionDenied("RUN_DEADLINE_EXCEEDED")
         if not tx.execute("SELECT 1 FROM workspace_claims WHERE run_id=? AND workspace_id=?",
                           (identity.run_id, row["workspace_id"])).fetchone():

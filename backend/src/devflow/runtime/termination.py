@@ -59,13 +59,15 @@ def execution_basis(tx: SqliteUnitOfWork, identity: GraphIdentity, run: sqlite3.
 
 
 async def commit_terminal(scheduler: RunScheduler, store: LocalArtifactStore, *,
-                          coordinator: GraphCoordinator, messages: MessageRepository,
+                          coordinator: GraphCoordinator | None, messages: MessageRepository,
                           policy: ApprovalRedactionPolicy, identity: GraphIdentity,
                           basis: dict[str, Any], evidence_document: dict[str, Any], summary: str,
                           outcome: Literal["cancelled", "failed"],
                           barrier: Callable[[SqliteUnitOfWork], dict[str, Any]],
                           prior: Callable[[SqliteUnitOfWork], dict[str, Any] | None],
                           terminal_graph: bool = False) -> dict[str, Any]:
+    if terminal_graph and coordinator is None:
+        raise ValueError("Graph retirement requires its actual coordinator")
     database, registry = scheduler.database, SqliteArtifactRegistry(scheduler.database)
     reason: Literal["RUN_CANCELLED", "RUN_FAILED"] = "RUN_CANCELLED" if outcome == "cancelled" else "RUN_FAILED"
     prefix = "CANCELLATION" if outcome == "cancelled" else "FAILURE"
@@ -104,6 +106,7 @@ async def commit_terminal(scheduler: RunScheduler, store: LocalArtifactStore, *,
             "context_revision": run["context_revision"], "usage_class": "run_result", "superseded_reason": None})
         tx.execute("UPDATE runs SET result_message_id=? WHERE id=?", (message_id, identity.run_id))
         if terminal_graph:
+            assert coordinator is not None
             coordinator.record_terminal_retirement(tx, identity, evidence.reference.artifact_id, message_id, now)
         _event(tx, identity.run_id, "run.status_changed", {"from": origin, "to": outcome}, now)
         _event(tx, identity.run_id, "run.finished", {"status": outcome, "validation_status": "not_run",
