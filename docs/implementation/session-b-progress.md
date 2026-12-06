@@ -1632,3 +1632,34 @@ store is refused at construction, and a real source SQL error broadcasts before
 delayed checkpoint release with only one health revision increase. This is a
 narrow fix review; A's complete RuntimeCapture round was still awaiting its
 owner's final validation and commit when B prepared this handoff.
+
+## Round 57: Stable Runtime Capture With Nested Wait And In-Flight SQLite Copy
+
+`tests/checkpoints/test_runtime_capture.py` consumes stable A e7e8864 and B
+1aba49c. The first real root/dual-SQLite case enters an actual nested model
+question, then uses RuntimeCapture to copy every root/child checkpoint and
+pending-write row without deserializing payloads. The standalone SQLite image
+passes quick_check. The original wait, question record, closed human-wait
+interval, graph position and claim survive unchanged; capture creates no new
+model request or credential read. The original saver rejects driver acquisition
+while frozen and accepts it only after release. The callback proof expires.
+
+The second case blocks the real SQLite backup progress callback on its actual
+worker. Cancelling both passive run() and wait() callers leaves that same copy,
+watcher, business/artifact gates and original saver freeze held. Unrelated saver
+driver/write attempts are also refused. At the active-time limit, no business
+row changes until the copy completes. After release the original watcher
+acknowledges its elapsed-time checkpoint, records the due cause, and creates one
+failed/not_run result with claim release and no cancellation intent. The exact
+checkpoint copy remains readable and no HTTP or credential access occurs.
+
+The first two-case run took 22.018s: nested capture passed; the second test's
+post-release assertion incorrectly read stop_reason from the public Run
+projection. It was corrected to query the read-only business snapshot, and the
+targeted case passed in 2.216s without skips. No production change was needed.
+Independent read-only review found no concrete issue and reran both final cases
+in 20.116s without skips. Whitespace checks passed.
+
+This covers the stable internal freeze/copy composition, not business/artifact
+export, manifest publication, restoration, G4 or installed lifecycle behavior.
+The question uses the actual SDK with offline HTTP; no paid request was made.
