@@ -2,17 +2,17 @@
 
 Updated: 2026-12-06 (Asia/Shanghai).
 
-Latest verified round: 34, numeric question answers reject lossy rounding and
-underflow before conversion, retaining editable drafts with no command dispatch.
-Build, 55 focused tests and the complete Edge HITL regression pass. See
-desktop/docs/session-c-human-interaction.md. Round 33 is committed as 06f54ab:
-actual A finalization consumed through ObservationApi/K6 and C's read-only
-codec/transport/store/React; 40 focused tests and Edge pass. Candidate/rollback
-stay running; committed success still has validation not_run. Round 32's actual
-execution adapter tests are committed as 1030ed7.
-Actual run.control remains unpublished/unbound. Keep installed package/runtime
-evidence distinct from these component tests; do not package A's in-progress
-0023/0024/0025 files. Continue all remaining C duties as stable interfaces arrive.
+Latest verified round: 40, internal bounded validation facts, input/environment
+collectors and the unittest-json.v1 runner/parser. All 43 tests passed in 46.412s
+without skips, including nine actual Windows Job cases; strict mypy passed all
+seven new production modules. See docs/implementation/session-c-validation-facts.md
+for exact constructors, restricted original bytes and controlled-local limits.
+A owns trusted producer registration, the validation ledger and applicability;
+no machine passed result or public control capability is introduced here.
+Round 39 is committed as 74ca5dd and consumed by A's zero-history recovery.
+Actual run.control remains unpublished/unbound. Keep component evidence distinct
+from installed runtime evidence; preserve A's active-time and backup work.
+Continue all remaining C duties as stable interfaces arrive.
 
 Current C chat: `01a246c6-161b-75d0-95b2-9d6607bfff4e`.
 User authorized completing all C responsibilities, committing every verified
@@ -316,3 +316,26 @@ discovery/creation/control when A advertises those actual capabilities.
   scheduling or new distribution was authorized. A now owns root registration,
   dual-store zero-dispatch proof/locks and epoch/claim CAS; do not infer them from
   the new probe. Preserve A/B deadline/checkpoint-absence files and staging.
+- Round 39 committed as `74ca5dd`. A consumed it in ec17d0d zero-history owner
+  takeover and 41a14d3 original-epoch zero-history cancellation, alongside B's
+  held checkpoint absence 327bf0c. These are internal services, not public
+  scheduling/control. Contract 2.3.0 a84049a adds only model-retry-v1; C ran
+  contracts:check and all four bundles were already current, so no rebuild.
+- Round 40 adds internal validation_facts DTOs and tools/input_manifest,
+  validation_environment, unittest_runner/report, validation_evidence and shared
+  canonical helpers. A explicitly approved this scope and report trust boundary.
+  No schema/ledger/renderer/autoexecution. Full details and handoff constructors:
+  docs/implementation/session-c-validation-facts.md. Actual Windows Job integration
+  uses a private temporary true interpreter and test-owned reservation verifier;
+  it must not be described as A production ledger or machine passed.
+- Two independent-review P2 findings (METADATA race and initial sample validation)
+  are fixed with regressions. Root also fixed between-capture A-B-A history,
+  sticky-history/fingerprint separation, exact boolean Python flags, bounded
+  environment reads, and root identity comparison using each original API
+  (Python stat versus Win32 identity). Parent/child mismatch remains uncertain.
+  Preserve A's in-progress active-time/backup files; no new distribution is needed.
+- Round 40 final combined verification: 43 tests in 46.412s, no skips; all seven
+  production modules passed strict mypy, and focused staged whitespace checks
+  passed. All test-owned children and command sessions exited. Next hand off the
+  stable C-only commit to A for ledger/producer consumption; no schema freeze or
+  public capability follows from this component result.

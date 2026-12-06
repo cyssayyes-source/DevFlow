@@ -688,3 +688,29 @@ still alive. See docs/implementation/session-c-backend-process.md for official
 guarantees, adapter deductions, actual evidence and A's remaining registration/
 zero-dispatch/CAS obligations. Round 38 is 3548826. No public schema/capability or
 distribution changed; root exit is not tool-tree, pipe or graph retirement.
+
+## Round 40: bounded validation observations
+
+C now provides internal immutable input/environment facts, an explicit stdlib
+unittest machine-report runner/parser and a single-call collector bound to the
+original authorized process. Recursive/exact input selection includes untracked
+files and explicit exclusions; observed changes/unknowns survive restored hashes.
+Environment facts hash actual selected installation files and preserve flags/
+path/site/venv/configuration, with separate actual child captures. Two canonical
+report frames bind a fresh nonce/path, call, exact original argv, runner and
+interpreter bytes, process identity and before/after environment. Unknown process
+stop prevents report reads; invalid bounded report bytes remain restricted facts.
+
+Independent review found and fixed metadata changes between reads and incomplete
+initial-manifest validation. Exact stdlib boolean flags and cross-capture A-B-A
+history are covered. The collector cannot emit passed or register business facts.
+A remains responsible for trusted producer registration, required scopes, source/
+policy, rerun relations and applicability. No dependencies, public schemas,
+capabilities or distribution changed. Evidence and signatures are in
+docs/implementation/session-c-validation-facts.md. Round 39 is 74ca5dd.
+
+Final combined verification passed all 43 tests in 46.412s without skips,
+including nine actual Windows Job cases. Strict mypy passed all seven new
+production modules; focused staged whitespace checks passed. Test-owned children
+and command sessions exited. A's trusted ledger/producer integration remains
+pending; these observations do not establish machine passed or complete G3.
