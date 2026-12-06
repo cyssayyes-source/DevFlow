@@ -12,6 +12,8 @@ import secrets
 import tempfile
 from uuid import uuid4
 
+from devflow.infrastructure.write_barrier import storage_write_barrier
+
 from devflow.runtime.ports.artifacts import (
     ArtifactAccessDenied, ArtifactClassification, ArtifactError, ArtifactIntegrityError,
     ArtifactLimitExceeded, ArtifactRecord, ArtifactRef, ArtifactRegistry,
@@ -59,6 +61,7 @@ class LocalArtifactStore:
         self._catalog_key = secrets.token_bytes(32)
         self._max_bytes = max_bytes
         self._root_identity = self._check_root()
+        self.write_barrier = storage_write_barrier(self._root)
 
     def _check_root(self) -> tuple[int, int]:
         try:
@@ -125,6 +128,10 @@ class LocalArtifactStore:
         return record
 
     def _publish_bytes(self, reference: ArtifactRef, content: bytes) -> None:
+        with self.write_barrier.writer():
+            self._write_bytes(reference, content)
+
+    def _write_bytes(self, reference: ArtifactRef, content: bytes) -> None:
         self._check_root()
         temporary: Path | None = None
         try:

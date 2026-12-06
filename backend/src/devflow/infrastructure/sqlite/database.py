@@ -5,14 +5,15 @@ from importlib.resources import files
 import json
 import re
 import sqlite3
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, ContextManager
 from uuid import uuid4
 
 from contracts.modules_v2 import validate_module_request
 from contracts.validation import loads
+from devflow.infrastructure.write_barrier import WriteBarrier, storage_write_barrier
 from devflow.runtime.ports.storage import (
     CommandReceipt, IdempotencyConflict, MigrationError, StorageError,
 )
@@ -85,10 +86,12 @@ class SqliteDatabase:
         self.path = Path(path).absolute()
         self.migrations_dir = migrations_dir or Path(str(files("backend.migrations")))
         self.busy_timeout_ms = busy_timeout_ms
+        self.write_barrier = storage_write_barrier(self.path)
 
-    def _connect(self) -> sqlite3.Connection:
+    def _connect(self, *, readonly: bool = False) -> sqlite3.Connection:
         connection = sqlite3.connect(
-            self.path, timeout=self.busy_timeout_ms / 1000, isolation_level=None,
+            self.path.as_uri() + "?mode=ro" if readonly else str(self.path),
+            uri=readonly, timeout=self.busy_timeout_ms / 1000, isolation_level=None,
         )
         try:
             connection.row_factory = sqlite3.Row
@@ -142,6 +145,10 @@ class SqliteDatabase:
 
     def initialize(self) -> int:
         """Apply all pending migrations atomically; never downgrade or repair history."""
+        with self.write_barrier.writer():
+            return self._initialize()
+
+    def _initialize(self) -> int:
         migrations = self._migrations()
         connection = self._connect()
         try:
@@ -175,12 +182,12 @@ class SqliteDatabase:
             connection.close()
 
     def transaction(self) -> "SqliteUnitOfWork":
-        return SqliteUnitOfWork(self._connect())
+        return SqliteUnitOfWork(self._connect, self.write_barrier)
 
     @contextmanager
     def snapshot(self) -> Iterator[sqlite3.Connection]:
         """One read-only transaction for a consistent projection and event cursor."""
-        connection = self._connect()
+        connection = self._connect(readonly=True)
         try:
             connection.execute("PRAGMA query_only = ON")
             connection.execute("BEGIN")
@@ -224,28 +231,49 @@ class _UnitOfWorkCursor(sqlite3.Cursor):
 class SqliteUnitOfWork:
     """A connection belongs to one synchronous use case; no external await inside."""
 
-    def __init__(self, connection: sqlite3.Connection) -> None:
-        self._connection = connection
+    def __init__(self, connect: Callable[[], sqlite3.Connection], barrier: WriteBarrier) -> None:
+        self._connect, self._barrier = connect, barrier
+        self._raw_connection: sqlite3.Connection | None = None
+        self._write_scope: ContextManager[None] | None = None
+        self._entered = False
         self.transaction_id = uuid4().hex
         self._active = False
         self._failed = False
 
+    @property
+    def _connection(self) -> sqlite3.Connection:
+        if self._raw_connection is None:
+            raise StorageError("Unit of work has no open connection")
+        return self._raw_connection
+
     def __enter__(self) -> "SqliteUnitOfWork":
-        if self._active:
+        if self._entered:
             raise StorageError("Unit of work cannot be entered twice")
+        self._entered = True
+        scope = self._barrier.writer()
+        scope.__enter__()
+        self._write_scope = scope
         try:
+            self._raw_connection = self._connect()
             self._connection.execute("BEGIN IMMEDIATE")
             self._active = True
             return self
         except BaseException:
-            self._connection.close()
+            self._close()
             raise
 
     def __exit__(self, exc_type: Any, exc: Any, traceback: Any) -> None:
         try:
             self.rollback()
         finally:
-            self._connection.close()
+            self._close()
+
+    def _close(self) -> None:
+        if self._raw_connection is not None:
+            self._raw_connection.close()
+        if self._write_scope is not None:
+            self._write_scope.__exit__(None, None, None)
+            self._write_scope = None
 
     def execute(self, sql: str, parameters: Sequence[Any] = ()) -> sqlite3.Cursor:
         """Internal repository access, never exposed to graphs or clients."""

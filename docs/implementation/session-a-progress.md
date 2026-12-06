@@ -362,3 +362,11 @@ RunSupervisor持有原loop上的后台task，按剩余active预算和固定deadl
 B最终生命周期review复现显式teardown吞存储异常、共享health仍healthy的P1。现FIRST_EXCEPTION首故障先广播全部owner，再回收passive waits，原SDK清理继续持有。真实root/延迟SDK/第二coordinator/SQL错误反例9.458秒及B独立12.432秒通过；全部9项监管46.164秒和三个模块strict通过，B窄复审无剩余具体项。普通teardown取消/超时另经B8.766秒验证。初次测试command_id遗漏及该P1均记录在active-budget-failure-status.md。
 
 本轮为内部实际监管能力，未激活bootstrap自动Agent调度、public控制或桌面active shutdown。既有checkpoint跨epoch恢复、验证producer/适用性和A7继续实施，不称完整A6/G3/G4。
+
+### 第三十九轮：业务与原件存储写屏障
+
+SqliteDatabase和LocalArtifactStore提供同进程canonical path共享写门。hold先拒绝新writer，再有界等待原writer退出；事务在取得门后才开连接，范围包含BEGIN排队/commit或rollback/实际close，预先构造的UoW不绕过冻结。原件raw/projection/catalog统一覆盖临时文件、fsync、发布、验证和清理。只读snapshot改为mode=ro，缺失库不因读取创建。超时/异常只释放本次hold，过期proof拒绝，其他owner的维护原因不受影响。
+
+原7新+50旧存储测试共57项13.272秒，其中56通过、1项宿主不允许symlink而跳过；备份只读验证与计时回滚56项51.979秒全部通过。root review补连接close失败不能解除writer登记，真实wrong-thread关闭反例及B独立复验通过。B进一步核实已排队BEGIN的第二writer不会在第一writer提交后漏出屏障，已加永久用例；最终9项3.311秒通过，三模块normal-import strict通过，独立review无剩余具体项。
+
+本轮是内部同步存储原语，不是完整备份/执行退休证明。实际执行静止、checkpoint全store屏障、supervisor停写、数据目录独占/ACL、整体导出及原子发布仍需后续Lifecycle组装；不能在事件循环里阻塞等待writer。B已确认下一步独立CheckpointBackupPort签名。具体限制见storage-write-barrier-status.md。
