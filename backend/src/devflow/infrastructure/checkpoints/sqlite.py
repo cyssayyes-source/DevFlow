@@ -16,6 +16,8 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.base import ChannelVersions, Checkpoint, CheckpointMetadata
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
+from devflow.infrastructure.checkpoints.backup import close_target, create_target, verify_source, verify_target
+from devflow.runtime.ports.checkpoint_backup import FrozenCheckpointStore
 from devflow.runtime.ports.checkpoint_recovery import CheckpointAbsence
 
 
@@ -81,6 +83,9 @@ class TrackedSqliteSaver(AsyncSqliteSaver):
         self._store_instance_id = uuid4().hex
         self._store_path: str | None = None
         self._inspections: dict[str, str] = {}
+        self._freeze: object | None = None
+        self._freeze_releasing = False
+        self._backups: set[asyncio.Task[None]] = set()
 
     @property
     def store_instance_id(self) -> str:
@@ -106,6 +111,7 @@ class TrackedSqliteSaver(AsyncSqliteSaver):
 
     def acquire_driver(self, thread_id: str) -> None:
         self._require_open()
+        self._require_unfrozen()
         if thread_id in self._owners or thread_id in self._inspections:
             raise RuntimeError("Checkpoint thread already has a driver or inspection")
         self._owners.add(thread_id)
@@ -128,6 +134,7 @@ class TrackedSqliteSaver(AsyncSqliteSaver):
 
     async def _write(self, thread_id: str, operation: Callable[[], Awaitable[T]]) -> T:
         self._require_open()
+        self._require_unfrozen()
         if thread_id in self._inspections:
             raise RuntimeError("Checkpoint thread has an active absence inspection")
         async def perform() -> T:
@@ -207,6 +214,7 @@ class TrackedSqliteSaver(AsyncSqliteSaver):
         self._validate_thread(thread_id)
         self._require_open()
         self.store_path
+        self._require_unfrozen()
         if (thread_id in self._owners or thread_id in self._inspections
                 or self.pending(thread_id) or self.failures(thread_id)):
             raise RuntimeError("Checkpoint thread has active or uncertain operations")
@@ -219,8 +227,88 @@ class TrackedSqliteSaver(AsyncSqliteSaver):
         finally:
             del self._inspections[thread_id]
 
+    def _require_unfrozen(self) -> None:
+        if self._freeze is not None:
+            raise RuntimeError("Checkpoint store is frozen for backup")
+
+    def _require_freeze(self, token: object) -> None:
+        self._require_open()
+        if self._freeze is not token or self._freeze_releasing:
+            raise RuntimeError("Checkpoint freeze is not held")
+        if self._owners or self._writes or self._inspections or any(self._failures.values()):
+            raise RuntimeError("Checkpoint store has active or uncertain operations")
+
+    @staticmethod
+    async def _join(task: asyncio.Task[T]) -> T:
+        cancelled = False
+        while not task.done():
+            try:
+                await asyncio.shield(task)
+            except asyncio.CancelledError:
+                cancelled = True
+        result = task.result()
+        if cancelled:
+            raise asyncio.CancelledError
+        return result
+
+    async def _verify_backup_source(self) -> None:
+        async with self.lock:
+            self._require_open()
+            if not self.is_setup:
+                raise RuntimeError("Checkpoint store is not initialized")
+            await verify_source(self.conn, self.store_path)
+
+    @asynccontextmanager
+    async def hold_frozen_store(self) -> AsyncIterator[FrozenCheckpointStore]:
+        self._require_open()
+        self._require_unfrozen()
+        if self._owners or self._writes or self._inspections or any(self._failures.values()):
+            raise RuntimeError("Checkpoint store has active or uncertain operations")
+        token = object()
+        self._freeze = token
+        try:
+            await self._join(asyncio.create_task(self._verify_backup_source()))
+            self._require_freeze(token)
+            yield _FrozenStore(self, token)
+        finally:
+            self._freeze_releasing = True
+            try:
+                async def join_all() -> None:
+                    if self._backups:
+                        await asyncio.gather(*tuple(self._backups), return_exceptions=True)
+                await self._join(asyncio.create_task(join_all()))
+                self._require_open()
+            finally:
+                self._freeze = None
+                self._freeze_releasing = False
+
+    async def _backup_to(self, token: object, target: Path) -> None:
+        self._require_freeze(token)
+        if self._backups:
+            raise RuntimeError("Checkpoint backup already in progress")
+        task = asyncio.create_task(self._copy_backup(target))
+        self._backups.add(task)
+        try:
+            await self._join(task)
+            self._require_freeze(token)
+        finally:
+            self._backups.discard(task)
+
+    async def _copy_backup(self, target: Path) -> None:
+        async with self.lock:
+            await verify_source(self.conn, self.store_path)
+            connection, descriptor = await asyncio.to_thread(create_target, target)
+            try:
+                await self.conn.backup(connection, pages=128, sleep=0.01)
+                await asyncio.to_thread(verify_target, connection, target, descriptor)
+                await verify_source(self.conn, self.store_path)
+                self._lease.require_held()
+            finally:
+                await asyncio.to_thread(close_target, connection, descriptor)
+
     async def close(self) -> None:
         if self._close_task is None:
+            self._require_unfrozen()
             if self._owners or self._writes or self._inspections:
                 raise RuntimeError("Stop all graph drivers, drain writes and release inspections before closing")
             self._close_task = asyncio.create_task(self._close_once())
@@ -241,6 +329,25 @@ class TrackedSqliteSaver(AsyncSqliteSaver):
         await self.conn.close()
         self._lease.close()
         self._closed = True
+
+
+class _FrozenStore:
+    def __init__(self, saver: TrackedSqliteSaver, token: object) -> None:
+        self._saver, self._token = saver, token
+
+    @property
+    def store_instance_id(self) -> str:
+        return self._saver.store_instance_id
+
+    @property
+    def store_path(self) -> str:
+        return self._saver.store_path
+
+    def require_held(self) -> None:
+        self._saver._require_freeze(self._token)
+
+    async def backup_to(self, target: Path) -> None:
+        await self._saver._backup_to(self._token, target)
 
 
 @asynccontextmanager

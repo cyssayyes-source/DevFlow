@@ -1445,3 +1445,39 @@ write barrier is not required by or assessed in this test. These are controlled
 HTTP and monotonic-clock fixtures around actual internal owners, not production
 scheduling, real elapsed-time calibration, cross-process recovery or G3. No live
 request, production credential or public capability changed.
+
+## Round 52: Leased Whole-Store Checkpoint Freeze And SQLite Copy
+
+The internal `CheckpointBackupPort`/`FrozenCheckpointStore` capability binds
+read-only store path/instance identity, `require_held` and `backup_to(Path)` to
+the actual saver lease and owning event loop. Whole-store entry refuses any
+driver, queued write, retained write failure, absence hold or closing store.
+The installed gate blocks every thread's driver, writes, deletion and close;
+read inspection remains available. Public GraphPort and frozen schemas do not
+change. A has accepted this narrow composition boundary.
+
+Copy uses the original SQLite connection's backup API, checks pinned saver
+3.1.3/table layout and source path, creates an exclusive new ordinary destination,
+rejects existing files/sidecars, verifies standalone layout/integrity and fsyncs.
+Historical namespaces/checkpoints/writes are copied without payload decoding.
+Cancellation retains the actual source query/copy/target cleanup until done;
+context exit joins even a started detached copy before reopening writers.
+Failure or cancellation can leave staging bytes and never grants a success
+receipt. The consumer must await success and validate the complete package.
+
+Independent review found that normal context exit did not recheck the original
+lease after its body. The final path checks it after joining copies and before
+releasing the gate; a real closed lease descriptor now rejects exit. Final new
+and existing saver/absence/GraphAdapter suites passed 48 cases in 25.497s without
+skips, including 13 backup cases. All three production modules passed strict
+mypy. An extra target-verification cancellation probe passed in 0.268s. Initial
+test-only destination connections were not closed by sqlite's transaction context
+manager; explicit closing fixed three Windows cleanup errors. Initial iterable
+typing and unintended imported test discovery were also corrected.
+
+Before this round B reviewed A's write barrier (stable 022cb51): eight then-current
+tests and an additional actual queued-BEGIN writer case passed without a concrete
+remaining finding. A owns maintenance admission, original execution quiescence,
+business/artifact gates, directory identity/ACLs, manifest verification and package
+publication. This B primitive does not complete two-phase backup, G4, old-owner
+recovery or production export. See session-b-checkpoint-backup.md for the live API.
