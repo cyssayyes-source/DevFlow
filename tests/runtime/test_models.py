@@ -252,6 +252,33 @@ class ModelGatewayTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
             await self.gateway.request_once(self.identity, self.prepared)
         self.assertEqual(self.providers, [])
 
+    async def test_incomplete_stream_retries_original_input_after_retirement_and_backoff(self):
+        self.error = "MODEL_STREAM_INCOMPLETE"
+        first = await self.gateway.request_once(self.identity, self.prepared)
+        self.assertEqual(first.kind, "retry_wait")
+        self.assertEqual(first.error_code, self.error)
+        self.assertTrue(self.providers[0].closed)
+        with self.db.snapshot() as connection:
+            attempt = connection.execute("SELECT * FROM model_attempts").fetchone()
+            # This fixture uses the conservative fallback; the SDK consumer
+            # separately checks a failed partial artifact with real stream bytes.
+            self.assertEqual(attempt["status"], "unknown")
+            self.assertIsNotNone(attempt["local_retirement_ref"])
+            self.assertIsNone(connection.execute("SELECT accepted_attempt_id FROM model_steps").fetchone()[0])
+        self.gateway = self.make_gateway()
+        self.assertEqual(await self.gateway.request_once(self.identity, self.prepared), first)
+        self.assertFalse(self.gateway.retry_ready(self.identity, self.prepared, first))
+        self.assertEqual(len(self.providers), 1)
+        self.now += timedelta(seconds=1)
+        self.error = None
+        self.assertTrue(self.gateway.retry_ready(self.identity, self.prepared, first))
+        self.assertEqual((await self.gateway.request_once(self.identity, self.prepared)).kind, "accepted")
+        self.assertEqual([p.calls[0]["attempt_no"] for p in self.providers], [1, 2])
+        first_step, second_step = (p.calls[0]["step"].copy() for p in self.providers)
+        self.assertEqual((first_step.pop("expected_step_version"), second_step.pop("expected_step_version")), (1, 3))
+        self.assertEqual(first_step, second_step)
+        self.assertEqual(self.gateway.budget(self.run["id"])["consumed"]["tokens"], 177)
+
     async def test_cancelled_request_keeps_partial_usage_and_waits_for_provider_close(self):
         self.release_immediately = False
         task = asyncio.create_task(self.gateway.request_once(self.identity, self.prepared))

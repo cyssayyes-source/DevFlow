@@ -394,3 +394,9 @@ RunSupervisor.hold_updates只挂起已启动的同loop原watcher。维护准入�
 新增Windows私有目录原语，在原生创建调用中提交受保护DACL，仅授当前token用户和LocalSystem继承权限。逐组件使用原父HANDLE相对遍历、创建和返回句柄核验，拒绝外来身份、reparse、已有路径及额外ACL；不修改现存目录，不自动删除失败产物。
 
 C两次实际FSCTL攻击证明单纯拒write/delete sharing仍可被FILE_WRITE_ATTRIBUTES绕过，现相对HANDLE方案和永久真实攻击回归均拒绝重定向创建。A独立审阅另复现UTF-16长度回绕及token读取失败叶句柄泄漏，已修并加入反例。最终15项真实Windows测试0.122秒无skip，模块strict通过。返回事实只代表当时目录身份/ACL，不是持续目录租约；尚未接bootstrap或整体备份导出，详见private-directory-status.md。
+
+### 第四十三轮：缺失流结束证据的有界重试
+
+B真实SDK消费者发现Provider长期使用MODEL_STREAM_INCOMPLETE，而Gateway白名单只含MODEL_STREAM_INTERRUPTED。现只补前者，沿用旧本地请求退休、原输入、持久退避、来源/暂停/预算重新准入；partial不能采纳或授权工具，非法协议码不扩入白名单。
+
+A原30项中29通过，新断言初次误把保守fallback的unknown当failed，继而误认为重试expected_step_version不递增；修正这两项fixture假设后新回归及非重试错误反例2项2.379秒通过，模块strict通过。B四项真实两SDK/root消费者96.768秒无skip通过，包含真实partial failed、原费用/原件、重建复用和零工具授权；保留此前2失败/2通过记录。此修复不改变公开契约或付费请求授权。

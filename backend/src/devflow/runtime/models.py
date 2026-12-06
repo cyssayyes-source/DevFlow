@@ -36,7 +36,8 @@ from devflow.runtime.scheduler import RunScheduler, _event, _stamp
 
 
 _RETRYABLE = frozenset({"MODEL_RATE_LIMITED", "MODEL_SERVICE_ERROR", "MODEL_CONNECTION_ERROR",
-                        "MODEL_TIMEOUT", "MODEL_RESPONSE_INCOMPLETE", "MODEL_STREAM_INTERRUPTED"})
+                        "MODEL_TIMEOUT", "MODEL_RESPONSE_INCOMPLETE", "MODEL_STREAM_INTERRUPTED",
+                        "MODEL_STREAM_INCOMPLETE"})
 _MAX = 9007199254740991
 _ROLE_SCHEMAS = {
     role: "https://schemas.devflow.invalid/agent/v1/role-output.schema.json#/$defs/" + definition
