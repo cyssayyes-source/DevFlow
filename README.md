@@ -2,15 +2,17 @@
 
 基于 LangGraph 的本地 Coding Agent 工作台，面向个人学习、工程实践和求职作品集。
 
-当前阶段：可执行契约、桌面工作台与后端 G0 基础实施。已实现 Electron 主进程与受限 preload、React + TypeScript 工作台、中英文 i18n、启动动画、目录选择、供应商连接探针和独立契约校验；后端组件正在独立验证，完整运行时、真实桌面执行闭环及安装包发布尚未完成。
+当前阶段（2026-12-06）：运行时、持久 Agent 图、Windows 工具及桌面接入已完成多轮组件与内部集成验证，最新增量为可独立校验的完整备份包导出。产品启动入口仍只开放生命周期、展示投影与 Run 只读观察；公开任务创建/控制、完整桌面修复流程和 G3/G4 验收尚未完成。详见[当前进度快照](docs/implementation/2026-12-06-progress.md)。
 
 ## 已实现
 
-[可执行契约基线](contracts/README.md) 位于 `contracts/`，已新增 2.0.0 并保留冻结 v1，包含 OpenAPI、事件、问题、工具与模块接口 schema，配套请求/结果校验、契约测试和版本迁移预检。检查入口为 `python -m contracts.check`，依赖与运行方式见该目录说明；这些检查不等于后端或数据库已经实现。
+[可执行契约基线](contracts/README.md) 位于 `contracts/`，当前发布为 2.3.0，保留冻结的 1.0.0/2.0.0/2.1.0/2.2.0，包含 API、事件、图、模型、上下文、工具执行与桌面边界。检查入口为 `python -m contracts.check`；本次核对通过 26 份 schema、OpenAPI、5 份发布基线和 138 项测试。
 
-[桌面工作台与启动界面](desktop/README.md) 位于 `desktop/`，主进程、preload 与 renderer 分离，保留独立浏览器预览。工作台支持本地会话、草稿、文件查看、外观设置和中英文切换；任务发送尚未连接后端。客户端采用 Electron + React + TypeScript + Vite，取舍与 Vue 3 对比见系统架构文档；目录选择和连接探针不代表 Agent 执行链已经交付。
+[桌面客户端](desktop/README.md) 位于 `desktop/`，采用 Electron + React + TypeScript + Vite，主进程、受限 preload 与 renderer 分离。已接入受鉴权 HTTP/SSE、真实后端生命周期和 Run 只读观察，并实现控制、审批、问题与恢复交互组件；公开创建/控制能力和完整用户流程仍待组装验收。Windows 分发构建已有阶段验证，不能据此声明完整安装、升级和活跃任务退出已交付；最新证据见 [C 会话进度](docs/implementation/session-c-progress.md)。
 
-[后端基础工程](backend/README.md) 已落地 A0 的 SQLite 事务/迁移与竞争原型、准入守卫、健康门、不可变 artifact 和可信凭据绑定。运行 `uv sync --locked --extra dev` 后使用 `uv run --no-sync python -m devflow.check` 检查；范围与未完成项见 [A 会话交接](docs/implementation/session-a-g0.md)。B/C 候选组件分别交接，不因基础测试通过开放任务执行或声明 G0/G1 已完成。
+[后端](backend/README.md) 已实现 30 次业务迁移、事务和调度、模型/工具 Gateway、持久人工等待、原执行所有者的暂停/取消/失败收尾、预算监管、部分恢复路径，以及双库和原件的冻结、备份导出与包校验。运行 `uv sync --locked --extra dev --extra agent` 后，以 `uv run --no-sync python -m devflow.check --all` 检查各套件；命令覆盖与实际执行结果分别记录。最新范围见 [A 会话进度](docs/implementation/session-a-progress.md)和[备份导出记录](docs/implementation/backup-export-status.md)。
+
+[Agent 与模型组件](docs/implementation/session-b-progress.md) 已实现持久 LangGraph、两家 Provider、确定性上下文、计划/工具循环及真实等待协议。已有真实 DeepSeek 调用证据，两家 SDK 离线协议和内部集成持续验证；真实 OpenAI 验证此前延期，G3 的两家固定评测矩阵尚未执行完毕。摘要压缩和语义索引仍未启用。
 
 ## 设计文档
 
@@ -50,7 +52,7 @@
 
 在指定工作区完成一个可复现的代码修复任务：输入需求、检索代码、澄清问题、审批修改、应用补丁、执行测试、展示差异与结果，并保存可检查的执行记录。过程中支持安全暂停/继续和引导调整，先通过对应的框架与竞态原型验证。
 
-开发任务、已实现能力和评测结果将在实现阶段补充。本文档不将初步规划中的时间范围或成功率写作已完成成果。
+任务分工和放行条件见[三会话实施方案](docs/implementation/three-session-plan.md)，当前差距和本次检查见[进度快照](docs/implementation/2026-12-06-progress.md)。组件、内部集成、真实模型与完整产品验收分别记录，不用提交数或测试数推算完成百分比。
 
 ## 开源许可
 
