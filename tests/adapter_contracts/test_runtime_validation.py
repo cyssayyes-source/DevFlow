@@ -5,6 +5,7 @@ evidence even when its simulated process exits successfully.
 """
 
 import asyncio
+from contextlib import closing
 from dataclasses import asdict
 import os
 import sqlite3
@@ -15,9 +16,11 @@ from unittest.mock import patch
 from devflow.agent.graph_adapter import DurableGraphAdapter
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.infrastructure.execution.windows import WindowsExecutionBackend
+from devflow.infrastructure.write_barrier import WriteBarrierError
 from devflow.runtime.active_time import RunActiveTime
 from devflow.runtime.activity import RunActivityService
 from devflow.runtime.approval_display import ApprovalRedactionPolicy
+from devflow.runtime.capture import RuntimeCapture
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.failure import RunFailureService
 from devflow.runtime.models import ModelGateway
@@ -117,8 +120,9 @@ class RuntimeValidationAssertions(ValidationProcessFixture):
                 facts[table] = await cursor.fetchall()
         return facts
 
-    async def test_postprocess_worker_blocks_capture_until_original_collection_finishes(self):
+    async def test_runtime_capture_waits_for_original_validation_collection(self):
         prepared, supervisor = await self.supervised_validation()
+        capture = RuntimeCapture(self.activity, self.store, self.saver)
         watcher = supervisor._task
         entered, release = threading.Event(), threading.Event()
         finish = ValidationEvidenceCollector.finish
@@ -156,6 +160,14 @@ class RuntimeValidationAssertions(ValidationProcessFixture):
                 with self.db.snapshot() as connection:
                     self.assertEqual(connection.execute("SELECT status FROM tool_calls").fetchone()[0], "started")
                     self.assertEqual(connection.execute("SELECT count(*) FROM workspace_claims").fetchone()[0], 1)
+
+                async def forbidden(proof):
+                    self.fail("A live postprocess worker must not enter the capture callback")
+
+                health = self.health.snapshot()
+                with self.assertRaisesRegex(AdmissionDenied, "CAPTURE_TOOL_BUSY"):
+                    await capture.run(forbidden)
+                self.assertEqual(self.health.snapshot(), health)
                 with self.health.lifecycle.hold_ingress() as ingress:
                     self.assertEqual(ingress.watchers, (supervisor,))
                     self.health.hold("validation-capture")
@@ -181,41 +193,74 @@ class RuntimeValidationAssertions(ValidationProcessFixture):
         self.assertTrue(await self.gateway.wait_quiescent(self.identity))
 
         self.elapsed_ns = 2_000_000_000
-        with self.health.lifecycle.hold_ingress() as ingress:
-            self.health.hold("validation-capture")
-            try:
-                async with supervisor.hold_updates("validation-capture") as watched:
-                    with self.db.write_barrier.hold() as business, self.store.write_barrier.hold() as artifacts:
-                        async with self.saver.hold_frozen_store() as checkpoints:
-                            with self.db.snapshot() as connection:
-                                before = tuple(connection.iterdump())
-                            saved = await self.checkpoint_facts()
-                            self.assertTrue(saved["checkpoints"])
-                            blobs = {path.name: path.read_bytes() for path in (self.data / "artifacts").iterdir()}
-                            self.elapsed_ns = 5_000_000_000
-                            await asyncio.sleep(0.05)
-                            for proof in (ingress, watched, business, artifacts, checkpoints):
-                                proof.require_held()
-                            with self.db.snapshot() as connection:
-                                self.assertEqual(tuple(connection.iterdump()), before)
-                            self.assertEqual(await self.checkpoint_facts(), saved)
-                            self.assertEqual({path.name: path.read_bytes() for path in (self.data / "artifacts").iterdir()}, blobs)
-                with self.db.snapshot() as connection:
-                    self.assertEqual(connection.execute("SELECT active_seconds FROM budget_accounts").fetchone()[0], 5)
-                self.assertEqual(self.health.snapshot().maintenance_reasons, frozenset({"validation-capture"}))
-                ingress.require_held()
-                self.assertIs(supervisor._task, watcher)
-                self.assertFalse(watcher.done())
-            finally:
-                self.health.release("validation-capture")
+        captured, finish_capture = asyncio.Event(), asyncio.Event()
+        frozen = {}
+        proofs = []
+        target = self.data.parent / "captured-checkpoints.sqlite3"
+
+        async def collect(proof):
+            proofs.append(proof)
+            with self.db.snapshot() as connection:
+                frozen["business"] = tuple(connection.iterdump())
+            frozen["checkpoints"] = await self.checkpoint_facts()
+            frozen["artifacts"] = {path.name: path.read_bytes() for path in (self.data / "artifacts").iterdir()}
+            captured.set()
+            await finish_capture.wait()
+            proof.require_held()
+            await proof.backup_checkpoints_to(target)
+            proof.require_held()
+
+        waiter = asyncio.create_task(capture.run(collect))
+        try:
+            await asyncio.wait_for(captured.wait(), 10)
+            self.assertTrue(frozen["checkpoints"]["checkpoints"])
+            health = self.health.snapshot()
+            self.assertEqual(len(health.maintenance_reasons), 1)
+            waiter.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await waiter
+            with self.assertRaisesRegex(AdmissionDenied, "CAPTURE_BUSY"):
+                await capture.run(collect)
+            self.elapsed_ns = 5_000_000_000
+            with self.assertRaises(WriteBarrierError):
+                with self.db.transaction():
+                    self.fail("Cancelled passive waiter must not release the business freeze")
+            with self.assertRaises(WriteBarrierError):
+                self.store.publish_raw(self.identity.run_id, b"must-not-publish")
+            with self.assertRaisesRegex(AdmissionDenied, "INGRESS_CLOSED"):
+                with self.health.lifecycle.operation():
+                    self.fail("Cancelled passive waiter must not reopen ingress")
+            with self.db.snapshot() as connection:
+                self.assertEqual(tuple(connection.iterdump()), frozen["business"])
+            self.assertEqual(await self.checkpoint_facts(), frozen["checkpoints"])
+            self.assertEqual({path.name: path.read_bytes() for path in (self.data / "artifacts").iterdir()}, frozen["artifacts"])
+            self.assertEqual(self.health.snapshot(), health)
+            self.assertIs(supervisor._task, watcher)
+            self.assertFalse(watcher.done())
+        finally:
+            finish_capture.set()
+            await capture.wait()
+            await asyncio.gather(waiter, return_exceptions=True)
+        with closing(sqlite3.connect(target)) as copied:
+            self.assertEqual(copied.execute("PRAGMA quick_check").fetchall(), [("ok",)])
+            for table, rows in frozen["checkpoints"].items():
+                self.assertEqual(copied.execute("SELECT * FROM " + table + " ORDER BY rowid").fetchall(), rows)
+        with self.assertRaisesRegex(AdmissionDenied, "CAPTURE_NOT_HELD"):
+            proofs[0].require_held()
+        with self.db.snapshot() as connection:
+            self.assertEqual(connection.execute("SELECT active_seconds FROM budget_accounts").fetchone()[0], 5)
+        self.assertFalse(self.health.snapshot().maintenance_reasons)
+        self.assertIs(supervisor._task, watcher)
+        self.assertFalse(watcher.done())
         self.assert_nonterminal_result()
         self.assertEqual(self.validation_rows("validation_records"), [row])
         with patch.object(self.journal.backend, "start", side_effect=AssertionError("No process replay")), \
              patch.object(ValidationEvidenceCollector, "finish", side_effect=AssertionError("No collector replay")):
             self.assertEqual(await self.gateway.execute(prepared), result)
 
-    async def test_unknown_disposal_refuses_capture_even_after_backend_close(self):
+    async def test_runtime_capture_preserves_unknown_disposal_after_backend_close(self):
         prepared, supervisor = await self.supervised_validation()
+        capture = RuntimeCapture(self.activity, self.store, self.saver)
         with patch.object(self.journal.backend, "dispose", side_effect=ExecutionError("DISPOSAL_UNVERIFIED")):
             result = await self.gateway.execute(prepared)
         self.assertEqual(result.status, "unknown")
@@ -224,11 +269,19 @@ class RuntimeValidationAssertions(ValidationProcessFixture):
         self.assertFalse(observed["report_verified"])
         self.assert_nonterminal_result()
         before = self.durable_facts()
+
+        async def forbidden(proof):
+            self.fail("Unknown disposal cannot enter the capture callback")
+
         for closed in (False, True):
             with self.subTest(backend_closed=closed):
                 if closed:
                     self.journal.backend.close()
                 self.assertFalse(await self.gateway.wait_quiescent(self.identity, timeout=0))
+                health = self.health.snapshot()
+                with self.assertRaisesRegex(AdmissionDenied, "CAPTURE_UNSETTLED_HISTORY"):
+                    await capture.run(forbidden)
+                self.assertEqual(self.health.snapshot(), health)
                 with self.health.lifecycle.hold_ingress() as ingress:
                     self.health.hold("unknown-validation-capture")
                     try:

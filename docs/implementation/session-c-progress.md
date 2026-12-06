@@ -882,3 +882,22 @@ its first persisted native catalog/admission binding; this source is not part
 of A's pending read @5 / patch @3 / process @2 publication. Preserve A's capture
 and catalog work. Public control, installed lifecycle, validation applicability,
 full backup/upgrade and fixed-build G3 remain separate unfinished C gates.
+
+## Round 49: actual capture over both validation execution factories
+
+The existing four lifecycle cases now call A's stable e7e8864 RuntimeCapture,
+with B's 1aba49c original saver binding and A's 34c801f process @2 catalog. An
+original postprocess worker blocks entry; after collection the actual capture
+holds full business/checkpoint/artifact contents across passive-wait cancellation.
+Writes and ingress remain blocked until the retained callback completes its real
+checkpoint copy. The copy matches original rows and passes quick_check; watcher
+resume accounts elapsed time. Unknown disposal refuses even after backend.close.
+
+All four common controlled/Windows cases passed in 37.617s without skips. Initial
+test-only errors were an unclosed sqlite3 copy connection and expecting the local
+busy code for persistent unknown history. Both are corrected, temporary leftovers
+were removed, and all command sessions exited. Scoped diff checks passed. No
+production code changed. Evidence: session-c-execution-runtime.md, Round 49.
+Round 48 is 2bad61e. A continues actual export/manifest/private stage/publication;
+public control, installed lifecycle, applicability, full backup/upgrade and fixed
+build G3/G4 remain open. No capability or distribution was enabled by this round.

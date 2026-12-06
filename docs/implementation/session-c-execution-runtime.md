@@ -283,3 +283,49 @@ This supplies internal T16/T24 composition evidence. It is not an overall backup
 capture/export, installed active desktop shutdown, public API, machine passed
 decision or fixed-build G3 acceptance. A's concurrent native catalog version
 publication was not edited or included in C's commit; no runtime was staged.
+
+## Round 49: whole-runtime capture with original validation owners
+
+The two Round 47 scenarios now consume A's stable `RuntimeCapture` from e7e8864,
+B's original saver binding from 1aba49c and the process @2 catalog from 34c801f.
+Their shared assertions still run unchanged across the controlled and Windows
+factories. Existing direct supervisor-refusal checks remain; the manually
+assembled successful store holds are replaced by the actual capture coordinator.
+The test names below supersede the Round 47 command on the current checkout.
+
+A thread barrier holds the real postprocess collector after physical process
+completion and disposal. Capture refuses with CAPTURE_TOOL_BUSY before changing
+health or entering the callback. The original execution is released and joined;
+its single collection and inconclusive validation evidence are retained.
+
+After settlement, the actual capture callback reads the complete business SQL
+dump, checkpoint/write rows and artifact bytes while all original holds are live.
+An event fixes that boundary before the passive caller is cancelled. The original
+capture remains busy, business/artifact writes and external ingress are refused,
+and all stored content remains identical after advancing the monotonic clock.
+Releasing the callback permits the actual saver to copy its database. The copy
+passes quick_check and matches every checkpoint/write row. RuntimeCapture.wait()
+joins the original release; its watcher accounts five elapsed seconds before
+return, the live proof expires, and replay never starts a process or collector.
+
+Unknown disposal is a separate persistent refusal: CAPTURE_UNSETTLED_HISTORY
+prevents the callback both before and after backend.close. All compared durable
+facts and health stay unchanged; the unknown observation is not upgraded.
+
+```powershell
+.venv/Scripts/python.exe -m unittest tests.adapter_contracts.test_runtime_validation.ControlledRuntimeValidationTests.test_runtime_capture_waits_for_original_validation_collection tests.adapter_contracts.test_runtime_validation.WindowsRuntimeValidationTests.test_runtime_capture_waits_for_original_validation_collection tests.adapter_contracts.test_runtime_validation.ControlledRuntimeValidationTests.test_runtime_capture_preserves_unknown_disposal_after_backend_close tests.adapter_contracts.test_runtime_validation.WindowsRuntimeValidationTests.test_runtime_capture_preserves_unknown_disposal_after_backend_close -v
+```
+
+The final four cases passed in 37.617 seconds without skips. The initial run
+(37.634 seconds) reached the successful capture assertions but failed temporary
+directory cleanup because the test's sqlite3 connection context did not close
+the copied database handle. It also expected the local-busy error for settled
+unknown history. The test now explicitly closes the copy connection and checks
+the documented persistent-history refusal. Both retained test directories were
+inspected and removed after the process exited. No production fix was needed.
+
+Scoped whitespace checks passed; all test tasks, workers, copied-store handles
+and command sessions exited. Only Windows supplies a real test report. This is
+internal whole-runtime freeze/retained-operation evidence, not an exporter,
+artifact/manifest backup, restore/upgrade, installed active shutdown, current
+validation applicability, public capability or fixed-build G3/G4 acceptance.

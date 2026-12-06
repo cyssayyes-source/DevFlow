@@ -2,7 +2,21 @@
 
 Updated: 2026-12-06 (Asia/Shanghai).
 
-Latest verified round: 48. GitObserver now validates the declared runner result,
+Latest verified round: 49. Four shared controlled/Windows lifecycle cases now
+consume actual RuntimeCapture e7e8864, original saver binding 1aba49c and native
+process @2 publication 34c801f. Original postprocess collection blocks callback
+entry. After collection, cancellation of the passive capture waiter preserves
+all three storage freezes and ingress until the original callback completes a
+real checkpoint copy. The copy passes quick_check and exact row comparisons;
+watcher resume accounts elapsed time. Unknown disposal remains refused even
+after backend.close. All four cases passed in 37.617s without skips after two
+test-only corrections (copy connection cleanup and persistent refusal code).
+Evidence/commands: session-c-execution-runtime.md, Round 49. All command sessions
+exited; no production implementation or public capability changed. A's actual
+export/manifest/private stage/publication, full upgrade and installed gates remain
+unfinished. The original complete C scope still applies.
+
+Round 48 is 2bad61e. GitObserver now validates the declared runner result,
 exact stop flags, integer exit code, immutable bytes and boolean truncation before
 accepting facts. A direct pre-fix experiment reproduced a successful observation
 with False exit_code and truthy nonboolean stop flags. 26 Git/Windows process
