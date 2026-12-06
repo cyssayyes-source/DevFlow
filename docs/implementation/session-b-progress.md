@@ -1418,3 +1418,30 @@ regression: one passed in 12.432s. Ordinary teardown cancellation and retry also
 passed in 8.766s. Those supervisor regressions remain A-owned; this committed B
 consumer explicitly requests failure and does not claim automatic supervision
 or public production scheduling coverage. No live request was issued.
+
+## Round 51: Automatic Supervision Of Both In-Flight SDK Roots
+
+`tests/models/test_facade_supervision.py` consumes A bc6b24b and the original
+stream/ledger fixture fixed in B 467cb0a. The actual retained RunSupervisor,
+root, facade and both streaming SDK adapters run together. Its periodic task
+persists limit-minus-one-nanosecond without stopping the request; reaching the
+limit triggers the original failure intent without another graph dispatch or
+an explicit caller failure request. A duplicate supervisor is refused.
+
+Timeout of passive supervisor waits before and after exhaustion leaves the
+original watcher active. During delayed SDK close, the background task persists
+five additional seconds in the same interval while retaining the claim and
+unretired attempt. Releasing that original close yields one formal failed/not_run
+result, one conservative usage/retirement, no retry or adopted continuation,
+and claim release. The first cause remains exact. Completed wait/teardown with
+both clocks forbidden preserves all measured totals, messages and checkpoints.
+
+The initial two cases passed in 23.384s. Final checks added explicit incomplete
+response/continuation and budget-total assertions, plus cleanup that releases
+the original stream before joining its supervisor on an earlier assertion failure.
+Both final cases passed in 27.492s without skips; diff whitespace checks passed.
+Only the B test and progress record changed. A's concurrently developing storage
+write barrier is not required by or assessed in this test. These are controlled
+HTTP and monotonic-clock fixtures around actual internal owners, not production
+scheduling, real elapsed-time calibration, cross-process recovery or G3. No live
+request, production credential or public capability changed.
