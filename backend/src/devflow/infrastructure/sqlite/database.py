@@ -18,6 +18,11 @@ from devflow.runtime.ports.storage import (
 )
 
 
+_MIGRATION_TABLE_SQL = """CREATE TABLE IF NOT EXISTS schema_migrations (
+                version INTEGER PRIMARY KEY, name TEXT NOT NULL, checksum TEXT NOT NULL
+            ) STRICT"""
+
+
 def _canonical_json(value: Any) -> str:
     encoded = json.dumps(value, sort_keys=True, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
     if loads(encoded) != value:
@@ -95,8 +100,7 @@ class SqliteDatabase:
             connection.close()
             raise
 
-    def initialize(self) -> int:
-        """Apply all pending migrations atomically; never downgrade or repair history."""
+    def _migrations(self) -> list[tuple[int, str, str, str]]:
         migrations: list[tuple[int, str, str, str]] = []
         for path in sorted(self.migrations_dir.glob("*.sql")):
             match = re.fullmatch(r"([0-9]{4})_([a-z0-9_]+)\.sql", path.name)
@@ -106,6 +110,39 @@ class SqliteDatabase:
             migrations.append((int(match[1]), path.name, hashlib.sha256(raw).hexdigest(), raw.decode("utf-8")))
         if not migrations or [m[0] for m in migrations] != list(range(1, len(migrations) + 1)):
             raise MigrationError("Migrations must be nonempty, unique and contiguous from version 1")
+        return migrations
+
+    def inspect_migration_history(self, connection: sqlite3.Connection) -> tuple[tuple[int, str, str], ...]:
+        """Inspect an already read-only connection without migrating or changing WAL.
+
+        Backup callers open their standalone package in mode=ro and keep its file
+        identity checked. This method deliberately requires the current schema;
+        historical migration support does not imply backup compatibility.
+        """
+        migrations = self._migrations()
+        version = _validate_migration_history(connection, migrations)
+        if version != len(migrations):
+            raise MigrationError("Backup schema requires an explicit supported version")
+        # Rebuild only trusted bundled DDL in memory. History rows cannot attest
+        # that a copied database still has its required constraints and triggers.
+        expected = sqlite3.connect(":memory:", isolation_level=None)
+        try:
+            expected.execute("BEGIN")
+            expected.execute(_MIGRATION_TABLE_SQL)
+            expected.set_authorizer(_migration_authorizer)
+            for _, _, _, script in migrations:
+                for statement in _statements(script):
+                    expected.execute(statement)
+            query = "SELECT type,name,tbl_name,sql FROM sqlite_master ORDER BY type,name"
+            if [tuple(row) for row in connection.execute(query)] != list(expected.execute(query)):
+                raise MigrationError("Backup database structure differs from supported migrations")
+        finally:
+            expected.close()
+        return tuple(item[:3] for item in migrations)
+
+    def initialize(self) -> int:
+        """Apply all pending migrations atomically; never downgrade or repair history."""
+        migrations = self._migrations()
         connection = self._connect()
         try:
             # WAL changes persist outside transactions, so reject incompatible files first.
@@ -117,9 +154,7 @@ class SqliteDatabase:
                 raise StorageError("Business database requires WAL mode")
             connection.execute("BEGIN IMMEDIATE")
             version = _validate_migration_history(connection, migrations)
-            connection.execute("""CREATE TABLE IF NOT EXISTS schema_migrations (
-                version INTEGER PRIMARY KEY, name TEXT NOT NULL, checksum TEXT NOT NULL
-            ) STRICT""")
+            connection.execute(_MIGRATION_TABLE_SQL)
             for number, name, checksum, script in migrations[version:]:
                 connection.set_authorizer(_migration_authorizer)
                 try:

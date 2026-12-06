@@ -342,3 +342,11 @@ B独立评审复现工具已预留至物理claim间过限仍执行、重复begin
 六项实际根图/SDK/问答/暂停/取消45.750秒、既有88项调度模型恢复回归262.576秒通过；最终新旧读取与全部边界15项114.305秒通过，无skip。根strict69入口通过；budget.updated仅在真实计量版本变化时发布。详细构造与失败记录见active-time-status.md。
 
 本轮提供内部显式计量，不提供周期监管或在途预算自动失败；旧模式不静默换算，production调度/public control仍关闭。下一轮接自动唤醒、专用耗尽意图及原owner安全failed，再继续机器验证和A7。
+
+### 第三十七轮：独立备份包只读校验
+
+新增verify_backup内部能力，固定双SQLite和完整Run/catalog原件清单，校验closed manifest、实际业务DDL/迁移链、固定saver布局、integrity/FK、Run事件边界、graph位置及父/write闭合、每份raw/projection归属和hash/size。使用mode=ro&immutable=1且拒绝sidecar/unlisted/link/reparse/hardlink，核对检查前后内容与文件身份；不执行initialize、不反序列化任意checkpoint载荷。
+
+真实SQLite backup/WAL及原件fixtures共32项27.897秒通过，无skip。根review补业务trigger删除而迁移记录完整反例，独立review补父链自环/双节点环与事件版本越界/倒退反例，均已修复。六项旧迁移回归及六模块normal-import strict通过；初始WAL/stat/authorizer失败与修正完整记入backup-status.md。
+
+此结果只证明观察到的包内一致性，不证明可信在线捕获、私有ACL、原执行停止或可继续运行。导出写屏障、双库冻结/复制、恢复staging、升级与GC未开放；不会用该校验结果自动释放claim或执行旧图。原目录和用户数据没有恢复覆盖。

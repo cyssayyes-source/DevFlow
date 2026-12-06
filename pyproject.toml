@@ -92,6 +92,7 @@ files = [
     "backend/src/devflow/conversations",
     "backend/src/devflow/infrastructure/sqlite",
     "backend/src/devflow/infrastructure/artifacts",
+    "backend/src/devflow/infrastructure/backups",
     "backend/src/devflow/infrastructure/credentials",
     "backend/src/devflow/check.py",
 ]
