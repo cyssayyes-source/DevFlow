@@ -223,6 +223,11 @@ class RunFailureService:
             with self.database.transaction() as tx:
                 basis = self._barrier(tx, identity)
                 intent = self._intent(tx, identity)
+                activity = self.scheduler._activity_for(tx, identity)
+                if activity is not None:
+                    activity.close_terminal(tx, identity, basis)
+                    basis = self._barrier(tx, identity)
+                    tx.commit()
             cause = intent["origin"]["error_code"]
             explanation = ("The fixed Run deadline has elapsed." if cause == "RUN_DEADLINE_EXCEEDED"
                            else "Mandatory context exceeds the fixed capacity.")

@@ -325,6 +325,9 @@ class ModelGateway:
             raise AdmissionDenied("PROVIDER_BINDING_REVOKED")
         self._sources(tx, basis, self.clock())
         self._check_tools(tx, loads(step["request"]), config)
+        activity = self.scheduler._activity_for(tx, identity)
+        if activity is not None:
+            activity.ledger.require_available(tx, identity)
         return cast(sqlite3.Row, row)
 
     def _check_tools(self, tx: SqliteUnitOfWork, request: dict[str, Any], config: dict[str, Any]) -> None:
@@ -474,6 +477,9 @@ class ModelGateway:
                           (identity.run_id,)).fetchone() is not None:
                 raise AdmissionDenied("MODEL_ATTEMPT_UNSETTLED")
             limits = loads(run["budget_limits"])
+            activity = self.scheduler._activity_for(tx, identity)
+            if activity is not None:
+                activity.before_reservation(tx, identity)
             account = tx.execute("SELECT * FROM budget_accounts WHERE run_id=?", (identity.run_id,)).fetchone()
             assert account is not None
             request = loads(step["request"])
@@ -537,6 +543,9 @@ class ModelGateway:
             self._step_protocol(step)
             self._sources(tx, self._basis(step), self.clock())
             self._check_tools(tx, request["step"], loads(row["config_snapshot"]))
+            activity = self.scheduler._activity_for(tx, identity)
+            if activity is not None:
+                activity.ledger.require_available(tx, identity)
             changed = tx.execute("UPDATE model_attempts SET status='requesting',started_at=? WHERE id=? AND status='reserved'",
                                  (_stamp(self.clock()), request["attempt_id"]))
             if changed.rowcount != 1:
@@ -751,10 +760,14 @@ class ModelGateway:
                            _encode(result), result["error_code"], now, retirement, retry_at, retry_ref, attempt["id"]))
             tx.execute("INSERT INTO model_usage_evidence VALUES(?,?,1,?,?,?,?)", (
                 attempt["id"], "initial", _encode(result["usage"]), _digest(_encode(result["usage"])), amount, now))
+            activity = self.scheduler._activity_for(tx, identity)
+            if activity is not None:
+                activity.ledger.checkpoint(tx, identity)
+            time_charge = max(0.0, elapsed) + delay if activity is None else 0.0
             tx.execute("UPDATE budget_accounts SET version=version+1,consumed_tokens=consumed_tokens+?,"
                        "reserved_tokens=reserved_tokens-?,active_seconds=active_seconds+?,"
                        "reserved_seconds=reserved_seconds-? WHERE run_id=?", (
-                           amount, attempt["reserved_tokens"], max(0.0, elapsed) + delay,
+                           amount, attempt["reserved_tokens"], time_charge,
                            attempt["reserved_seconds"], identity.run_id))
             next_status = "completed" if adopted else "superseded" if not current else "retry_wait" if retryable else "failed"
             if step["current_attempt_id"] == attempt["id"]:

@@ -146,6 +146,10 @@ class RunFinalizer:
             current_run, current_candidate, current_position = self._barrier(tx, identity, segment_id, candidate_id)
             if (current_run["version"] != version or dict(candidate) != dict(current_candidate) or current_position != position):
                 raise AdmissionDenied("COMPLETION_BASIS_CHANGED")
+            activity = self.scheduler._activity_for(tx, identity)
+            if activity is not None:
+                activity.close_terminal(tx, identity, {"request": request, "run_version": version,
+                    "checkpoint_id": current_position.checkpoint_id})
             now, message_id = _stamp(self.scheduler.clock()), "message_" + uuid4().hex
             self.registry.register(tx, projection, kind="run_result", created_at=now)
             self.registry.register(tx, evidence, kind="run_terminal_evidence", created_at=now)

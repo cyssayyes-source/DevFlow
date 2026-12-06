@@ -289,6 +289,9 @@ class ReadOnlyToolGateway:
             raise AdmissionDenied("TOOL_AVAILABILITY_CHANGED")
         if self._call_check is not None:
             self._call_check(tx, doc, reserved)
+        activity = self._scheduler._activity_for(tx, identity)
+        if activity is not None:
+            activity.ledger.require_available(tx, identity)
         return cast(sqlite3.Row, row)
 
     def _register(self, tx: SqliteUnitOfWork, records: list[tuple[ArtifactRecord, str]]) -> None:
@@ -691,6 +694,9 @@ class ReadOnlyToolGateway:
                 raise AdmissionDenied("TOOL_CANCELLED")
             if tx.execute("SELECT 1 FROM tool_calls WHERE run_id=? AND status IN ('started','unknown')", (run_id,)).fetchone():
                 raise AdmissionDenied("TOOL_CALL_UNSETTLED")
+            activity = self._scheduler._activity_for(tx, GraphIdentity(**request["identity"]))
+            if activity is not None:
+                activity.before_reservation(tx, GraphIdentity(**request["identity"]))
             self._register(tx, [(workspace_record, "tool_workspace"), (reservation_record, "tool_reservation")])
             changed = tx.execute("UPDATE tool_calls SET status='started',reservation_id=?,invocation=?,started_at=? WHERE id=? AND status='planned'",
                                  (reservation_id, canonical_bytes(invocation).decode(), _stamp(self._scheduler.clock()), call_id))
@@ -910,6 +916,15 @@ class ReadOnlyToolGateway:
                            and availability["revision"] == original["availability_revision"] and claim is not None)
             with self._ownership_lock:
                 adopted = adopted and not self._closed and GraphIdentity(**request["identity"]) not in self._stopped
+            identity = GraphIdentity(**request["identity"])
+            activity = self._scheduler._activity_for(tx, identity)
+            if activity is not None:
+                activity.checkpoint_in(tx, identity)
+                if adopted:
+                    try:
+                        activity.ledger.require_available(tx, identity)
+                    except AdmissionDenied:
+                        adopted = False
             if adopted and self._call_check is not None:
                 try:
                     self._call_check(tx, doc, False)

@@ -332,3 +332,13 @@ UnstartedRunCancellation消费已有持久取消意图、可信原进程退出�
 7项真实Windows子进程测试18.677秒通过，包括未取消/仍存活拒绝、暂停和guidance、截止后取消优先、真实graph reservation及孤立writes拒绝、实际Message写入后回滚及health恢复重试、原件I/O期间版本竞争。20项既有零历史恢复加2架构64.649秒、25项原owner取消/失败回归111.943秒通过，无skip；root64入口nonincremental strict通过。B独立只读审阅无具体阻断项，确认两个原件await至最终commit均持有实际空历史门、各业务屏障重新核实原绑定；取消await不释放claim，重试重新核证。具体证据见unstarted-cancellation-status.md。
 
 该能力仅处置原本从未执行的已认领Run；任何已有执行历史和未知副作用仍保留claim。跨epoch既有checkpoint迁移、active计时、validation producer、生命周期组装与A7仍继续，不开放public控制或自动Agent调度。
+
+### 第三十六轮：统一活跃时间及真实执行边界
+
+0029新增显式monotonic.v1模式和每Run单一原owner计时区间，仅允许零执行/零消费历史加入。首个真实graph/model/tool reservation同事务开始，普通bounded段及实际retry等待持续计费；嵌套SDK/工具不另加一次elapsed，未来退避不预收。原纳秒高水位与budget投影原子更新，回滚不丢delta，重建不能以新时钟重置尚未关闭区间。已核实原等待checkpoint及三owner联合静止、同generation暂停或正式终结才关闭；answer/continue本身不开始新计时。
+
+B独立评审复现工具已预留至物理claim间过限仍执行、重复begin回滚无限留anchor两项P2。本轮均已修复：物理claim/process start重核限额，not_started保留原预留；实际完成但超限保存success物理事实却不采纳，原结果不重放。每Run只保原事务锚及候选锚，close/rebegin整事务回滚仍恢复原open锚。核心24项36.349秒、两工具反例17.173秒、B六项独立复验31.775秒通过。
+
+六项实际根图/SDK/问答/暂停/取消45.750秒、既有88项调度模型恢复回归262.576秒通过；最终新旧读取与全部边界15项114.305秒通过，无skip。根strict69入口通过；budget.updated仅在真实计量版本变化时发布。详细构造与失败记录见active-time-status.md。
+
+本轮提供内部显式计量，不提供周期监管或在途预算自动失败；旧模式不静默换算，production调度/public control仍关闭。下一轮接自动唤醒、专用耗尽意图及原owner安全failed，再继续机器验证和A7。

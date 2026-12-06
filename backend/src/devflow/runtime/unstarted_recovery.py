@@ -23,6 +23,7 @@ _HISTORY = (
     "generic_context_assemblies", "agent_context_snapshots", "agent_context_bindings",
     "agent_role_requests", "agent_decisions", "agent_plans", "agent_replans",
     "agent_completion_candidates", "agent_loop_events", "change_sets", "pause_confirmations",
+    "active_time_intervals",
 )
 
 

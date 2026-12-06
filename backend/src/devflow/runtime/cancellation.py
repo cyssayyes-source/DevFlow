@@ -193,6 +193,11 @@ class RunCancellationService:
             with self.database.transaction() as tx:
                 self._intent(tx, identity, command_id)
                 basis = self._barrier(tx, identity)
+                activity = self.scheduler._activity_for(tx, identity)
+                if activity is not None:
+                    activity.close_terminal(tx, identity, basis)
+                    basis = self._barrier(tx, identity)
+                    tx.commit()
             def checked(tx: SqliteUnitOfWork) -> dict[str, Any]:
                 self._intent(tx, identity, command_id)
                 return self._barrier(tx, identity)

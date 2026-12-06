@@ -444,12 +444,15 @@ class GraphCoordinator:
         operation = asyncio.get_running_loop().create_future()
         state.operations[operation] = task
         try:
-            return await self._execute_operation(identity, segment_id, operation, initial=initial,
-                                                 expected=expected, intent=intent, batch=batch)
+            position = await self._execute_operation(identity, segment_id, operation, initial=initial,
+                                                     expected=expected, intent=intent, batch=batch)
         finally:
             operation.set_result(None)
             state.operations.pop(operation)
             self._compact(identity, state)
+        if self._scheduler.activity is not None:
+            self._scheduler.activity.confirm_human_wait(position)
+        return position
 
     async def _execute_operation(self, identity: GraphIdentity, segment_id: str,
                                  coordination: asyncio.Future[None], *, initial: dict[str, Any] | None,

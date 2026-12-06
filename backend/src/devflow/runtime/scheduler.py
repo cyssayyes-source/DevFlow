@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 import json
-from typing import Any, Literal, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 from contracts.validation import loads, validate
 from devflow.agent.graph_documents import decode_graph_document, encode_graph_document
@@ -22,6 +22,9 @@ from devflow.runtime.ports.admission import (
 from devflow.runtime.ports.control import ControlReceipt, PauseCommand
 from devflow.runtime.ports.graph import DrainEvidence, GraphIdentity, GraphPosition
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
+
+if TYPE_CHECKING:
+    from devflow.runtime.activity import RunActivityService
 
 
 Operation = Literal["start", "advance", "resume", "apply_inputs"]
@@ -75,6 +78,16 @@ class RunScheduler:
         if owner is not None and (owner.database is not database or owner.lease is not lease or owner.worker_id != worker_id):
             raise ValueError("Backend owner must match the actual scheduler stores and worker")
         self.owner = owner
+        self.activity: RunActivityService | None = None
+
+    def _activity_for(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> RunActivityService | None:
+        configured = tx.execute("SELECT 1 FROM active_time_runs WHERE run_id=?", (identity.run_id,)).fetchone()
+        if configured is None:
+            return None
+        if self.activity is None:
+            raise AdmissionDenied("ACTIVE_TIME_OWNER_REQUIRED")
+        self.activity.ledger.managed(tx, identity)
+        return self.activity
 
     def _ready(self) -> None:
         self.lease.require_held()
@@ -140,6 +153,9 @@ class RunScheduler:
                         AdmissionRequest(identity.run_id, identity.execution_epoch, self.worker_id,
                                          "graph_control", row["applied_input_seq"], row["context_revision"]),
                         now=self.clock())
+        activity = self._activity_for(tx, identity)
+        if activity is not None:
+            activity.ledger.require_available(tx, identity)
 
     def reserve(self, identity: GraphIdentity, *, segment_id: str, operation: Operation,
                 request: dict[str, Any],
@@ -178,6 +194,9 @@ class RunScheduler:
                 raise AdmissionDenied("GRAPH_BUDGET_EXHAUSTED")
             if reservation_check is not None:
                 reservation_check(tx)
+            activity = self._activity_for(tx, identity)
+            if activity is not None:
+                activity.before_reservation(tx, identity)
             tx.execute("INSERT INTO graph_segments (id,run_id,execution_epoch,worker_id,operation,request_hash,request,"
                        "status,reserved_at) VALUES (?,?,?,?,?,?,?,'reserved',?)",
                        (segment_id, identity.run_id, identity.execution_epoch, self.worker_id, operation,
@@ -213,6 +232,9 @@ class RunScheduler:
                 raise IdempotencyConflict("Graph segment already has different settled evidence")
             tx.execute("UPDATE graph_segments SET status='settled',position=?,drain=?,finished_at=? WHERE id=?",
                        (position_json, drain_json, _stamp(self.clock()), reservation.segment_id))
+            activity = self._activity_for(tx, reservation.identity)
+            if activity is not None:
+                activity.checkpoint_in(tx, reservation.identity)
             tx.commit()
 
     def mark_unknown(self, reservation: SegmentReservation, *, error_code: str) -> None:
