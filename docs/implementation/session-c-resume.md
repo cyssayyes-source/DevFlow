@@ -2,7 +2,20 @@
 
 Updated: 2026-12-06 (Asia/Shanghai).
 
-Latest verified round: 49. Four shared controlled/Windows lifecycle cases now
+Latest verified round: 50. Actual b1dcade read @4 sources now generate a temporary
+historical Run in a separate interpreter. Current read @5 installation preserves
+all compared durable rows and original artifact hashes; old results remain
+readable with native execution forbidden and old ToolRefs cannot execute through
+the new bindings. The current desktop codec and authenticated HTTP/SSE RunStore
+retain original versions/cursor and running/not_run facts. Both tests passed in
+13.815s without skips; Electron compilation/contract checks and scoped whitespace
+checks passed. One initial test-only dict/object access was corrected. Test files:
+desktop/tests/catalog-history-producer.py and catalog-history.test.mjs. Evidence:
+session-c-catalog-upgrade.md, Round 50. Historical Git object b1dcade is required.
+All temporary data/processes/server handles were cleaned. This is read-only
+history compatibility, not installed upgrade, export/restore or full C completion.
+
+Round 49 is 6ac3d04. Four shared controlled/Windows lifecycle cases now
 consume actual RuntimeCapture e7e8864, original saver binding 1aba49c and native
 process @2 publication 34c801f. Original postprocess collection blocks callback
 entry. After collection, cancellation of the passive capture waiter preserves

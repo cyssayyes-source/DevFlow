@@ -901,3 +901,25 @@ production code changed. Evidence: session-c-execution-runtime.md, Round 49.
 Round 48 is 2bad61e. A continues actual export/manifest/private stage/publication;
 public control, installed lifecycle, applicability, full backup/upgrade and fixed
 build G3/G4 remain open. No capability or distribution was enabled by this round.
+
+## Round 50: historical Run read compatibility after catalog publication
+
+New desktop consumer tests run the actual b1dcade read @4 sources in a separate
+temporary interpreter, generating real read/list/search calls, artifacts and
+events. After that owner exits, the current runtime installs 34c801f read @5.
+Original Run/configuration/call/observation/event/budget/claim/artifact rows and
+all original artifact hashes remain identical. Old durable results resolve with
+native execution forbidden; new bindings refuse old ToolRefs, while new tools
+remain disabled and old definitions retain their availability.
+
+Current ObservationApi/desktop codec/HTTP/SSE/RunStore consume the unchanged old
+snapshot with its original tool versions and cursor. Two tests passed in 13.815s
+without skips; Electron compilation/contract freshness checks passed. An initial
+test-only dict/object configuration access was corrected. All temporary sources,
+data, interpreters and server/subscription handles were cleaned. Scoped diff
+checks passed; no production file or public capability changed. Evidence:
+session-c-catalog-upgrade.md, Round 50. Round 49 is 6ac3d04.
+
+This closes a historical read-only consumption evidence gap, not installed
+upgrade/recovery or the full remaining C scope. A's exporter/private stage and
+the public/installed/validation/fixed-build gates remain unfinished dependencies.

@@ -136,3 +136,54 @@ No installed runtime, distribution, public capability, G3 result or complete
 upgrade acceptance follows from this audit. A owns publishing new versions and
 their upgrade/recovery policy. C continues consuming stable interfaces when they
 are published; A's lifecycle ingress and overall capture work remains in progress.
+
+## Round 50: actual historical Run reads after the version upgrade
+
+The stable 34c801f read @5 catalog now has a desktop consumer check using real
+prior code, extending the Round 46 static read-path finding. The test archives
+the tracked backend/contracts/tests/reference sources at
+`b1dcadeb41a1311973d5367e4c2569dd027179c1` into a temporary directory. A separate
+interpreter imports that historical native read catalog (asserted version 4 and
+source path) and its actual Gateway fixture. It performs read/list/search over
+test-owned Windows files with real reservations, artifacts and committed events.
+Only the fixture's temporary-directory owner is substituted so the parent can
+retain the resulting data after the historical interpreter and lease have exited.
+
+The current interpreter then acquires the data lease and installs read @5 using
+the current production catalog. It compares all rows of runs, run_configurations,
+tool_calls, tool_observations, run_events, budget_accounts, workspace_claims and
+artifacts before/after, plus every original artifact filename/hash. The old
+definitions remain resolvable/enabled; every new definition starts disabled.
+All three durable results remain readable through the current Gateway.result,
+and raw result bytes match their recorded hashes. Native methods and workspace
+inspection are forbidden during these reads. New preparation with each old
+ToolRef is refused before execution by the current version's binding.
+
+Fresh RunQueries/ObservationApi return the exact original snapshot and events.
+The current desktop frozen codec validates these actual facts, retaining the
+three tool_version=4 entries and their result references. An authenticated local
+HTTP/SSE relay feeds that snapshot into the actual RunStore, which subscribes
+from the original unchanged event cursor. The Run stays running/not_run, with
+no fabricated terminal event or new tool call. The relay does not provide public
+Run creation/control or detailed tool-content descriptors.
+
+```powershell
+cd desktop
+npm run build:electron
+node --test tests/catalog-history.test.mjs
+```
+
+Electron compilation and all four generated contract checks passed. Both new
+consumer tests passed in 13.815 seconds without skips. An initial producer run
+failed after historical execution and catalog installation because the test
+treated RunService.configuration's dict as an object; the corrected access uses
+its existing catalog key. No production change was necessary. The archived
+sources, test repositories, database and artifacts were cleaned by the parent;
+both interpreters, the HTTP server and the observation subscription exited.
+Scoped whitespace checks passed.
+
+This regression requires local Git history containing the pinned commit and the
+existing Windows Python/desktop dependencies. It covers actual read-only tool
+history, not historical patch/process execution, old-owner recovery, an installed
+package upgrade/rollback, complete export/restore or fixed-build G3/G4 acceptance.
+It does not infer a missing result-content hash or expose a raw artifact to UI.
