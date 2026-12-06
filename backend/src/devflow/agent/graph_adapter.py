@@ -24,6 +24,7 @@ from devflow.agent.dispatch import graph_dispatch, require_dispatch_position
 from devflow.agent.graph_documents import encode_graph_document
 from devflow.infrastructure.checkpoints.sqlite import TrackedSqliteSaver
 from devflow.runtime.ports.agent import ModelRoleRequest, PreparedModelStep, WaitConsumption, WaitEntry
+from devflow.runtime.ports.checkpoint_binding import CheckpointStoreBinding
 from devflow.runtime.ports.graph import (
     AppliedInputs, DrainEvidence, GraphIdentity, GraphPosition, InputBatch,
     ResumeIntent, TaskPosition, WaitBinding, WaitEvidence, WaitPosition,
@@ -46,15 +47,27 @@ class DurableGraphAdapter:
             raise ValueError("Graph must use the tracked checkpoint store")
         self.graph = graph
         self.saver = saver
+        self._original_saver = saver
+        self._store_binding = CheckpointStoreBinding(saver.store_path, saver.store_instance_id)
         self.identity = identity
         self.config: RunnableConfig = {"configurable": {"thread_id": identity.graph_thread_id}, "recursion_limit": recursion_limit}
         self._active: asyncio.Task[Any] | None = None
         self._stopped = False
         self._checkpoint_id: str | None = None
 
+    def checkpoint_store_binding(self) -> CheckpointStoreBinding:
+        """Read the original store identity without inspecting checkpoint payloads."""
+        saver = self._original_saver
+        if (self.saver is not saver or self.graph.checkpointer is not saver
+                or CheckpointStoreBinding(saver.store_path, saver.store_instance_id) != self._store_binding):
+            raise GraphConflict("Graph checkpoint store binding changed")
+        saver._require_open()
+        return self._store_binding
+
     async def _owned(self, action: Callable[[], Awaitable[T]], *, passive: bool = False) -> T:
         if self._stopped and not passive:
             raise GraphConflict("Driver has been stopped; runtime must coordinate a new owner")
+        self.checkpoint_store_binding()
         self.saver.acquire_driver(self.identity.graph_thread_id)
 
         async def run() -> T:

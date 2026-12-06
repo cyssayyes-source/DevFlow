@@ -1586,3 +1586,49 @@ watcher set, hold all three storage gates, and release those gates before waitin
 for actual watcher resume and reopening external ingress. No complete exporter,
 G4, public execution or machine acceptance is claimed. No B production code or
 frozen schema changed, and no paid request was made.
+
+## Round 56: Actual Graph Checkpoint Store Binding
+
+The independent plain `runtime/ports/checkpoint_binding.py` defines frozen
+`CheckpointStoreBinding(store_path, store_instance_id)` and runtime-checkable
+`CheckpointBoundGraph.checkpoint_store_binding()`. DurableGraphAdapter derives
+this binding from its actual saver at construction. Each read checks that its
+compiled graph and adapter still use that original saver, the path and instance
+are unchanged, and the original store lease/open state/event loop remain valid.
+The graph operation entry also checks the binding before acquiring a driver.
+No frozen GraphPort or public schema changed.
+
+The descriptor remains readable after driver stop and during a held store
+freeze; reading it performs no SQLite query or checkpoint deserialization. It
+is a local identity, not a drain proof or authorization to recover old history.
+A must record it from the actual driver before compacting that driver and
+compare it with the live capture store. A owns durable owner/file identity,
+inventory, frozen-store holds and refusal when original binding is unavailable.
+
+Six new real-saver cases cover exact connection-derived identity, stop/freeze
+reads, alternate stores in the same directory, changed adapter/compiled-graph
+savers, changed path/instance, reopening the same path, closed/lost leases and
+foreign event loops. The six cases plus ten existing graph driver tests passed
+in 11.063s without skips. Strict mypy passed both changed production modules.
+Eight prepared-model/completion gate and three lifecycle-receipt regressions
+also passed in 18.241s. Independent read-only review found no concrete issue and
+reran the six new tests in 1.056s without skips; whitespace checks passed.
+
+This follows B's read-only review of A's in-progress RuntimeCapture. All eight
+existing capture tests passed in 14.549s, but additional actual-root probes
+found three gaps: failed watcher restoration during hold acquisition reopened
+healthy ingress; a different empty saver could be frozen/copied while the real
+graph store stayed writable; and source SQLite faults were broadcast only after
+store release/watcher resume. A owns those fixes. The wrong-store reproduction
+copied zero checkpoints while the original had three; independent review also
+confirmed the original saver could still acquire a driver. This B increment
+provides the missing binding source; it does not claim RuntimeCapture acceptance
+or a complete exporter. No paid request or credential access occurred.
+
+A subsequently consumed the actual driver binding and revised both failure
+paths. B reran the three exact counterexamples against the updated candidate:
+all passed in 5.369s. Acquisition restoration failure closes health, the wrong
+store is refused at construction, and a real source SQL error broadcasts before
+delayed checkpoint release with only one health revision increase. This is a
+narrow fix review; A's complete RuntimeCapture round was still awaiting its
+owner's final validation and commit when B prepared this handoff.
