@@ -233,3 +233,53 @@ No production fix was required. All command sessions and test-owned processes
 exited. No public wire format, capability, desktop build or installed lifecycle
 changed. Current applicability, machine acceptance and fixed-build G3 remain
 unverified by this suite.
+
+## Round 47: validation workers at the maintenance boundary
+
+Two new common assertions in `test_runtime_validation.py` consume A's stable
+5ff792a lifecycle ingress and original supervisor update hold. Both factories
+use the actual ProcessJournal/ValidationJournal, original approval graph and
+checkpoint store, shared activity ledger and exact graph/model/tool owners.
+The model owner refuses all provider I/O. No production code was changed.
+
+The first case holds the actual `ValidationEvidenceCollector.finish` worker
+with an explicit thread event after original process collection and successful
+backend disposal. Tree/writer stop facts are already verified, but the call
+remains started, there is no validation result and the Workspace claim remains.
+Both an immediate quiescence query and the supervisor update hold refuse this
+boundary. Cancelling a passive quiescence waiter leaves the original Gateway
+task, collector and registered watcher alive. The test releases the event in a
+finally block and waits for that exact execution to settle.
+
+After collection and settlement, the same owners permit the ordered ingress,
+watcher-update, business-store, artifact-store and checkpoint-store holds. The
+test advances the injected original monotonic clock from two to five seconds
+while the holds are live: the complete business SQL dump, all checkpoint/write
+rows and every artifact filename/byte string stay identical. Store holds exit
+before watcher release. Actual resume acknowledgement accounts five seconds
+before returning, while the maintenance reason and outer ingress remain held.
+The original watcher identity, running state, Workspace claim and inconclusive
+validation record remain; no process or collector is run again on result reuse.
+
+The second case supplies disposal uncertainty after process completion. Both
+factories reject maintenance suspension before and after `backend.close()`;
+neither the unknown result nor any compared durable row is upgraded. The
+registered watcher remains active until explicit fixture teardown. This covers
+the difference between a physically finished backend and a verified original
+runtime owner, without inventing a later stop certificate.
+
+Targeted verification:
+
+```powershell
+.venv/Scripts/python.exe -m unittest tests.adapter_contracts.test_runtime_validation.ControlledRuntimeValidationTests.test_postprocess_worker_blocks_capture_until_original_collection_finishes tests.adapter_contracts.test_runtime_validation.ControlledRuntimeValidationTests.test_unknown_disposal_refuses_capture_even_after_backend_close tests.adapter_contracts.test_runtime_validation.WindowsRuntimeValidationTests.test_postprocess_worker_blocks_capture_until_original_collection_finishes tests.adapter_contracts.test_runtime_validation.WindowsRuntimeValidationTests.test_unknown_disposal_refuses_capture_even_after_backend_close -v
+```
+
+All four cases passed on the first run in 40.025 seconds without skips. Scoped
+whitespace validation passed. All test-owned tasks, workers, checkpoint stores,
+temporary data and command sessions were closed. Only Windows runs a real test
+process/report; the controlled backend preserves its missing-report limitation.
+
+This supplies internal T16/T24 composition evidence. It is not an overall backup
+capture/export, installed active desktop shutdown, public API, machine passed
+decision or fixed-build G3 acceptance. A's concurrent native catalog version
+publication was not edited or included in C's commit; no runtime was staged.

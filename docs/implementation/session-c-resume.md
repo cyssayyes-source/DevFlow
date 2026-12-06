@@ -2,7 +2,19 @@
 
 Updated: 2026-12-06 (Asia/Shanghai).
 
-Latest verified round: 46. A requested a read-only native catalog upgrade audit.
+Latest verified round: 47. Two new shared validation lifecycle cases consume A's
+5ff792a ingress and original supervisor update hold. Both controlled and Windows
+factories refuse capture while the real postprocess collector worker is held,
+retain original ownership after passive-wait cancellation, and permit ordered
+three-store freeze only after the original collector settles. Full business dump,
+checkpoint rows and artifact bytes remain static while held; original watcher
+resume accounts elapsed time before return. Unknown disposal remains refused
+after backend.close. Four cases passed in 40.025s without skips or initial failures.
+Only tests/adapter_contracts/test_runtime_validation.py and C evidence changed.
+Details/command: session-c-execution-runtime.md, Round 47. All command sessions
+exited. No public capability, installed runtime or complete A7/G3 claim.
+
+Round 46 is 5344c67. A requested a read-only native catalog upgrade audit.
 Exact affected identities: readonly list/read/search @4, patch @2, process @1.
 Temporary real SQLite/catalog installations using b1dcade, 89e3268 and 8b67ed5
 source resources verified all five implementation digest changes, three refused

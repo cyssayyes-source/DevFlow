@@ -842,3 +842,22 @@ experiment limits are in session-c-catalog-upgrade.md. A received the findings a
 owns new immutable versions; no schema/public capability/distribution was changed.
 All command sessions exited. A7 capture/upgrade, public creation/control, installed
 active shutdown, validation applicability and the fixed-build G3 gates remain open.
+
+## Round 47: original validation workers across maintenance holds
+
+The shared controlled/Windows validation suite now consumes 5ff792a lifecycle
+ingress with the original activity/supervisor and actual approved graph owners.
+After physical completion and disposal, a live postprocess collector still blocks
+tool quiescence and supervisor suspension. Cancelling a passive waiter retains
+the worker and owner. Only original completion permits ordered ingress/watcher/
+three-store holds; full business, checkpoint and artifact contents stay static,
+then actual watcher resume accounts elapsed time before returning. Unknown
+disposal refuses both before and after backend.close, without rewriting facts.
+
+All four new cases passed in 40.025s on their first run, without skips. Scoped
+diff checks passed; all owned tasks/processes/command sessions exited. The same
+assertions run against both factories; only Windows provides a real test report.
+No production implementation, public capability, catalog or distribution changed.
+Evidence: session-c-execution-runtime.md, Round 47. This is internal T16/T24
+composition evidence; full capture/export, installed active shutdown, current
+validation applicability, upgrade and fixed-build G3 remain separate gates.
