@@ -1704,3 +1704,50 @@ deadline checks and target close failures could each hide an already confirmed
 source storage error. Both P1 findings were sent to A for owner-side correction;
 B did not edit those A files. This increment enables bounded internal copying,
 not complete export/publication/restoration or G4. No paid model call occurred.
+
+## Round 59: Complete Export Of An Answered Paused Nested Graph
+
+`tests/checkpoints/test_backup_export.py` consumes stable A cb20b7f and B
+be1179c through the actual original Run supervisor, graph/checkpoint adapter,
+human service, native private staging and full package exporter/verifier.
+OpenAI nonstreaming and DeepSeek streaming with thinking each make one actual
+SDK request against offline HTTP to create a registered nested question. The
+user answer is recorded while the Run remains paused, leaving its exact resume
+intent pending and graph interrupt unconsumed at export time.
+
+Both cases verify byte-exact copied checkpoint/write rows across root and child
+namespaces, unchanged business SQL content, manifest root/child checkpoint
+references, and every registered Run/catalog artifact's original bytes, size and
+hash. The copied answer remains received and its intent pending. Export and
+verification cannot deserialize graph payloads, consume the answer, open a new
+model request, change the closed active-time interval, or release the Run claim.
+There is exactly one published directory and no pending directory after success;
+rejoining exporter.wait returns the original publication receipt.
+
+The original Run still refuses resume while paused. After an explicit continue,
+it consumes the same original intent; replay of the same original segment returns
+the same position with no extra HTTP or credential access. The previously
+published package still verifies and retains its earlier captured business state.
+No backup is opened as a new graph driver and no restored execution is claimed.
+
+Initial execution reached both actual waits but the test passed PauseCommand's
+action and idempotency key in the wrong positional order, producing the expected
+pre-dispatch rejection (2 errors, 29.777s). The fixture now uses named arguments.
+Both final cases passed in 37.614s without skips; no production fix was needed.
+Independent read-only review found no blocking issue and checked actual-provider
+composition, snapshot assertions, original continuation and cleanup. Its two
+coverage suggestions were added: the exact original supervisor task must remain
+alive, and a nonzero accumulated active interval must stay unchanged while mock
+time advances during the answered/paused wait. Both strengthened cases passed
+in 47.352s without skips; whitespace checks passed. The review did not duplicate
+the complete long-running test selection.
+This is internal exporter consumption on Windows, not public lifecycle, restore,
+power-loss durability or G4 acceptance. There were no paid model requests.
+
+After B58, B also independently confirmed A's final source/target classification
+and cancellation fixes: six business error-priority cases (1.500s); three live
+registry/destination cases (5.586s); two original export-owner cancellation and
+known-publication cases (4.848s); a separate source-failure-after-repeated-owner-
+cancel probe (2.125s); and three copied-registry/original-raw cases (11.510s).
+No remaining concrete issue was identified in those reviewed windows. A retains
+the production changes and their permanent regressions in cb20b7f.
