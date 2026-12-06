@@ -1,8 +1,9 @@
 # Bounded Provider Retry Advice
 
-Status: candidate model-retry-v1, not released. Existing model.v2 and frozen v2
+Status: model-retry-v1 was released in 2.3.0 by A a84049a after the B producer
+7807b71 and A scheduling consumer bd9db41. Existing model.v2 and frozen v2
 request/result DTOs are unchanged. A owns retry admission, budgets and persistent
-retry_at. This producer round alone does not change scheduling delays.
+retry_at.
 
 The SDK transport captures local trusted UTC time when it receives an HTTP 429 or
 500-599 response, before body decoding and cleanup. Exactly one Retry-After header
@@ -35,9 +36,10 @@ transaction must recheck its reference and original attempt. An artifact with
 another codec is not advice. The returned fact cannot authorize a retry or replace
 source, retirement, pause/cancel, per-step/Run budget or expected-version checks.
 
-A's pending consumer should preserve the original persisted jitter delay and
-honor the verified bounded advice when selecting the original retry time. Rebuilds
-reuse that stored time. This B round does not implement business ledger changes.
+A's consumer verifies the registered original artifact and rechecks the original
+attempt/request/reference in its settlement transaction. It fixes retry_at to
+max(settled_at + jitter_delay, received_at + delay_seconds). Rebuilds reuse that
+stored time. B does not implement the business ledger or retry authorization.
 
 Validation: 44 SDK/provider/streaming/advice tests passed in 9.938 seconds; after
 adding fixed reception-time and shared fixture checks, 9 advice tests passed in
@@ -45,9 +47,20 @@ adding fixed reception-time and shared fixture checks, 9 advice tests passed in
 errors are covered, plus duplicates, malformed/date bounds, original binding,
 exact integers, canonical JSON, hash/size, secret-bearing error body omission and
 normal success rejection. Strict mypy passed for all three changed implementation
-modules. All 26 schema references and four preserved release baselines validate;
-require_all intentionally rejects the new unpublished schema.
+modules. At producer delivery, require_all correctly rejected the unpublished
+domain. Following A's 2.3.0 freeze, B reran contracts.check: 26 schemas, OpenAPI,
+five immutable release baselines and all 138 contract tests passed in 2.960s.
 
 Both existing Gateway rate-limit/backoff consumers also passed (2 cases, 8.566
 seconds). Independent read-only review found no concrete defect. No live request
-was sent; publication and A's persisted scheduling consumer remain separate gates.
+was sent.
+
+The additional B root consumer in tests/models/test_facade_retry_advice.py uses
+both streaming SDK profiles and the actual facade/checkpoint admission chain. A
+429 supplies a 12-second hint and an untrusted server Date; local reception fixes
+the persisted due time. Reconstruction just before due sends nothing and leaves
+the original attempt, budget and usage unchanged. Exact due permits one new
+attempt with the original wire input and current step version. Accepted outcome
+replay reuses the original result without another request, credential read,
+budget change or usage row. This reconstructs objects in the same process/epoch;
+it does not authorize cross-process recovery or establish G3 acceptance.

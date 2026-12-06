@@ -1293,3 +1293,32 @@ Both cases first passed in 18.578s. Independent review added an exact Run-scoped
 single-formal-result assertion; both final cases passed in 20.231s without skips.
 This is current-process, same-epoch internal deadline settlement; it does not
 provide an automatic timer, old-owner recovery, public control or G3 acceptance.
+
+## Round 47: Original Retry Advice Through Both Actual Root Requests
+
+`tests/models/test_facade_retry_advice.py` consumes stable A bd9db41 and release
+2.3.0 a84049a. Both streaming SDK profiles use the actual root, facade, sources,
+checkpoint gate and registered retry artifact. A first HTTP 429 carries a
+12-second Retry-After and an untrusted future server Date. The trusted SDK clock
+fixes the original retry_at; decoding checks the registered request-bound bytes.
+
+Rebuilding the runtime in the same process/epoch and advancing just before that
+time produces no new attempt, request or credential read. The original attempt,
+budget and usage remain unchanged and jitter is not recomputed. At exact due,
+one new attempt uses the original input/wire body and updated step version;
+the old attempt and advice remain exact. Both transports close once. Another
+rebuild reuses the accepted response without a third request or fee.
+
+The two cases first passed in 24.310s. Independent review identified a missing
+post-acceptance budget/usage assertion; after adding exact Run-scoped snapshots,
+both final cases passed in 22.210s without skips. Full contracts.check after the
+2.3.0 freeze passed 26 schemas, OpenAPI, five baselines and 138 tests in 2.960s.
+This is same-process reconstruction, not old-owner recovery or G3 acceptance.
+No live request or production code changed in this round.
+
+The B consumer review of A's original-epoch zero-history cancellation found no
+concrete issue in the held checkpoint-absence or final transaction boundaries;
+A delivered it as 41a14d3. B also supplied a read-only active-time review: a
+single Run timer must cover nested work and backoff without adding model elapsed
+again, and verified pause/human quiescence is required before excluding idle time.
+That next A implementation remains separate from this round's retry evidence.
