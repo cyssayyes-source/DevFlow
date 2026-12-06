@@ -110,8 +110,9 @@ on startup authentication, resource ownership and snapshot/subscription control.
 - C6a: installed idle/queued managed shutdown and original-child crash handling
   are verified. Active/paused/waiting Run drainage remains a joint runtime gate.
 - C6b/C7: unpacked Windows distribution and relocated launch checks are verified.
-  Clean installation, A7 upgrade/failure recovery, integrated Electron workflows
-  and fixed-build G3/T14/T20/T24 acceptance remain open.
+  Internal backup export now preserves actual validation evidence across both
+  execution factories. Clean installation, restore/upgrade/failure recovery,
+  integrated Electron workflows and fixed-build G3/T14/T20/T24 remain open.
 - C8/C9: new versioned native definitions and independent enhancement gates;
   background resources require A ledger/B graph, indexing requires B7, Linux
   isolation requires its environment, signing requires release identity.
@@ -923,3 +924,29 @@ session-c-catalog-upgrade.md, Round 50. Round 49 is 6ac3d04.
 This closes a historical read-only consumption evidence gap, not installed
 upgrade/recovery or the full remaining C scope. A's exporter/private stage and
 the public/installed/validation/fixed-build gates remain unfinished dependencies.
+
+## Round 51: original validation evidence through actual backup export
+
+The shared controlled/Windows validation suite now consumes A's stable cb20b7f
+BackupExporter with B's be1179c bounded checkpoint backup. Destination failure on
+the registered validation-result blob preserves original health/owners/facts.
+Retry with process start and collector finish forbidden publishes one package;
+independent verification checks every validation document's bytes/hash/size,
+restricted classification/Run owner, copied business facts and all checkpoint
+rows. Failed pending stages remain, original replay is unchanged, and validation
+stays inconclusive with Run running/not_run. Actual collector-busy and unknown
+disposal windows refuse export before any copied database/manifest/publication.
+
+Six shared cases passed together in 61.747s without skips. A's final handoff then
+added owner-cancellation joining and copied/live registry comparison. C reviewed
+those changes, checked committed source hashes, and reran the two export cases
+plus A's owner-cancellation regression: three passed in 28.647s without skips.
+The other four refusal cases never reach the changed materialization path.
+The first native rename error 5 and subsequent fixes/results are retained in
+session-c-backup-export.md. All test-owned resources and command sessions exited;
+scoped diff checks passed. Round 50 is 42984d3.
+
+Only C's consumer test and evidence changed. No public capability, schema or
+distribution was enabled. Restore/upgrade, installed active shutdown, actual
+desktop discovery/create/control, validation applicability, detailed views and
+fixed-build G3/G4 remain separate unfinished gates under the original C scope.

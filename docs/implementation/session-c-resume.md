@@ -2,7 +2,26 @@
 
 Updated: 2026-12-06 (Asia/Shanghai).
 
-Latest verified round: 50. Actual b1dcade read @4 sources now generate a temporary
+Latest verified round: 51. The shared validation consumer now uses A's stable
+cb20b7f BackupExporter and B's be1179c bounded checkpoint backup. Both factories
+prove destination failure preserves the original validation/Run; retry exports
+registered evidence and both stores without process or collector replay. The
+four expanded capture cases refuse export for live postprocess collection and
+unknown disposal, leaving no copied/final backup and no changed source facts.
+
+All six cases passed together in 61.747s. After A's final owner-cancel and copied
+metadata corrections, C reviewed the exact committed source, confirmed other
+implementation blobs unchanged, and reran both export cases plus the dedicated
+owner-cancellation regression: three passed in 28.647s. No skips in either run.
+The initial native rename error 5, A's fix, candidate/final source hashes and
+commands remain in session-c-backup-export.md. C changed only its test and three
+evidence files; all command sessions and test-owned resources exited, scoped
+diff checks passed, and A/B work is preserved. No public capability or package
+was enabled. Full restore/upgrade, active installed shutdown, discovery/create/
+control, detailed views, validation applicability and fixed-build G3/G4 remain
+open. The full C scope in three-session-plan.md still applies.
+
+Round 50 is 42984d3. Actual b1dcade read @4 sources now generate a temporary
 historical Run in a separate interpreter. Current read @5 installation preserves
 all compared durable rows and original artifact hashes; old results remain
 readable with native execution forbidden and old ToolRefs cannot execute through

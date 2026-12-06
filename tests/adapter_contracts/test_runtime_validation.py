@@ -14,12 +14,15 @@ import unittest
 from unittest.mock import patch
 
 from devflow.agent.graph_adapter import DurableGraphAdapter
+from devflow.infrastructure.backups import materialize, verify_backup
+from devflow.infrastructure.backups.materialize import BackupMaterializationError
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.infrastructure.execution.windows import WindowsExecutionBackend
 from devflow.infrastructure.write_barrier import WriteBarrierError
 from devflow.runtime.active_time import RunActiveTime
 from devflow.runtime.activity import RunActivityService
 from devflow.runtime.approval_display import ApprovalRedactionPolicy
+from devflow.runtime.backup import BackupExporter
 from devflow.runtime.capture import RuntimeCapture
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.failure import RunFailureService
@@ -120,9 +123,89 @@ class RuntimeValidationAssertions(ValidationProcessFixture):
                 facts[table] = await cursor.fetchall()
         return facts
 
+    async def test_runtime_export_retains_validation_evidence_after_destination_failure(self):
+        prepared, supervisor = await self.supervised_validation()
+        result = await self.gateway.execute(prepared)
+        self.assertEqual(result.status, "succeeded")
+        self.assertTrue(await self.gateway.wait_quiescent(self.identity))
+        row, observed = self.validation_result()
+        self.assertEqual(observed["report_verified"], self.produces_report)
+        documents = self.assert_document_closure(row)
+        before = self.durable_facts()
+        checkpoints = await self.checkpoint_facts()
+        watcher = supervisor._task
+        parent = self.data.parent / "validation-backups"
+        parent.mkdir()
+        exporter = BackupExporter(RuntimeCapture(self.activity, self.store, self.saver), parent)
+        original_write = materialize._write_new
+        refused = []
+
+        def destination_failure(path, content):
+            if path.name == row["result_ref"] + ".blob":
+                refused.append(path)
+                raise PermissionError("Test destination refuses the validation result")
+            return original_write(path, content)
+
+        with patch.object(self.journal.backend, "start", side_effect=AssertionError("No process replay")), \
+             patch.object(ValidationEvidenceCollector, "finish", side_effect=AssertionError("No collector replay")):
+            with patch.object(materialize, "_write_new", destination_failure):
+                with self.assertRaises(BackupMaterializationError):
+                    await exporter.export()
+            self.assertEqual(len(refused), 1)
+            pending = tuple(parent.glob("pending_*"))
+            self.assertEqual(len(pending), 1)
+            self.assertEqual(list(parent.glob("backup_*")), [])
+            self.assertFalse((pending[0] / "manifest.json").exists())
+            self.assertEqual(self.durable_facts(), before)
+            self.assertEqual(await self.checkpoint_facts(), checkpoints)
+            self.assertEqual(self.health.snapshot().status, "healthy")
+            self.assertFalse(self.health.snapshot().maintenance_reasons)
+            self.assertIs(supervisor._task, watcher)
+            self.assertFalse(watcher.done())
+            exported = await exporter.export()
+            self.assertEqual(await exporter.wait(), exported)
+            self.assertEqual(await self.gateway.execute(prepared), result)
+
+        verified = verify_backup(exported.path)
+        self.assertEqual(verified.manifest_sha256, exported.manifest_sha256)
+        self.assertEqual(verified.manifest.backup_id, exported.backup_id)
+        self.assertEqual(list(parent.glob("backup_*")), [exported.path])
+        self.assertEqual(tuple(parent.glob("pending_*")), pending)
+        entries = {entry.artifact_id: entry for entry in verified.manifest.artifacts}
+        self.assertTrue(documents)
+        for item in documents.values():
+            reference = item["reference"]
+            entry = entries[reference["artifact_id"]]
+            self.assertEqual((entry.classification, entry.owner_kind, entry.owner_id),
+                             ("restricted_raw", "run", self.identity.run_id))
+            self.assertEqual((entry.sha256, entry.size_bytes), (reference["sha256"], reference["size_bytes"]))
+            self.assertEqual((exported.path / entry.path).read_bytes(), self.artifact_bytes(reference))
+        with closing(sqlite3.connect(exported.path / "business.sqlite3")) as copied:
+            copied.row_factory = sqlite3.Row
+            for table, rows in before.items():
+                self.assertEqual([dict(value) for value in copied.execute("SELECT * FROM " + table + " ORDER BY rowid")], rows)
+            self.assertEqual(copied.execute("PRAGMA foreign_key_check").fetchall(), [])
+        with closing(sqlite3.connect(exported.path / "checkpoints.sqlite3")) as copied:
+            for table, rows in checkpoints.items():
+                self.assertEqual(copied.execute("SELECT * FROM " + table + " ORDER BY rowid").fetchall(), rows)
+        boundary, = verified.manifest.runs
+        self.assertEqual((boundary.run_id, boundary.status), (self.identity.run_id, "running"))
+        self.assertEqual((verified.checkpoint_rows, verified.write_rows),
+                         (len(checkpoints["checkpoints"]), len(checkpoints["writes"])))
+        self.assertEqual(self.durable_facts(), before)
+        self.assertEqual(await self.checkpoint_facts(), checkpoints)
+        self.assert_nonterminal_result()
+        self.assertEqual(self.health.snapshot().status, "healthy")
+        self.assertFalse(self.health.snapshot().maintenance_reasons)
+        self.assertIs(supervisor._task, watcher)
+        self.assertFalse(watcher.done())
+
     async def test_runtime_capture_waits_for_original_validation_collection(self):
         prepared, supervisor = await self.supervised_validation()
         capture = RuntimeCapture(self.activity, self.store, self.saver)
+        parent = self.data.parent / "busy-validation-backups"
+        parent.mkdir()
+        exporter = BackupExporter(capture, parent)
         watcher = supervisor._task
         entered, release = threading.Event(), threading.Event()
         finish = ValidationEvidenceCollector.finish
@@ -167,6 +250,13 @@ class RuntimeValidationAssertions(ValidationProcessFixture):
                 health = self.health.snapshot()
                 with self.assertRaisesRegex(AdmissionDenied, "CAPTURE_TOOL_BUSY"):
                     await capture.run(forbidden)
+                with patch("devflow.runtime.backup.materialize_backup", side_effect=AssertionError("No busy export copy")):
+                    with self.assertRaisesRegex(AdmissionDenied, "CAPTURE_TOOL_BUSY"):
+                        await exporter.export()
+                self.assertEqual(list(parent.glob("backup_*")), [])
+                pending, = parent.glob("pending_*")
+                self.assertEqual(list(pending.iterdir()), [pending / "artifacts"])
+                self.assertEqual(list((pending / "artifacts").iterdir()), [])
                 self.assertEqual(self.health.snapshot(), health)
                 with self.health.lifecycle.hold_ingress() as ingress:
                     self.assertEqual(ingress.watchers, (supervisor,))
@@ -261,6 +351,9 @@ class RuntimeValidationAssertions(ValidationProcessFixture):
     async def test_runtime_capture_preserves_unknown_disposal_after_backend_close(self):
         prepared, supervisor = await self.supervised_validation()
         capture = RuntimeCapture(self.activity, self.store, self.saver)
+        parent = self.data.parent / "unknown-validation-backups"
+        parent.mkdir()
+        exporter = BackupExporter(capture, parent)
         with patch.object(self.journal.backend, "dispose", side_effect=ExecutionError("DISPOSAL_UNVERIFIED")):
             result = await self.gateway.execute(prepared)
         self.assertEqual(result.status, "unknown")
@@ -281,6 +374,15 @@ class RuntimeValidationAssertions(ValidationProcessFixture):
                 health = self.health.snapshot()
                 with self.assertRaisesRegex(AdmissionDenied, "CAPTURE_UNSETTLED_HISTORY"):
                     await capture.run(forbidden)
+                with patch("devflow.runtime.backup.materialize_backup", side_effect=AssertionError("No unknown export copy")):
+                    with self.assertRaisesRegex(AdmissionDenied, "CAPTURE_UNSETTLED_HISTORY"):
+                        await exporter.export()
+                self.assertEqual(list(parent.glob("backup_*")), [])
+                pending = list(parent.glob("pending_*"))
+                self.assertEqual(len(pending), 2 if closed else 1)
+                for stage in pending:
+                    self.assertEqual(list(stage.iterdir()), [stage / "artifacts"])
+                    self.assertEqual(list((stage / "artifacts").iterdir()), [])
                 self.assertEqual(self.health.snapshot(), health)
                 with self.health.lifecycle.hold_ingress() as ingress:
                     self.health.hold("unknown-validation-capture")
