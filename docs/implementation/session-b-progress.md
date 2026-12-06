@@ -1514,3 +1514,37 @@ the single-watcher scope. Full Lifecycle still needs global registration and
 entry fencing, original independent terminal-task ownership, complete package
 verification and publication. These tests are internal capture composition,
 not a delivered exporter, G4 acceptance or restored-process recovery.
+
+## Round 54: Partial Actor Tools Through Both Actual SDK Roots
+
+`tests/models/test_facade_partial_tools.py` runs the same assertions against
+OpenAI Responses and thinking-enabled DeepSeek Chat Completions. The actual
+RunGraph, facade, Gateway, source services and Windows native-read catalog
+prepare a planner then an actor with an authorized read exposure. Only HTTP
+frames and the original task/criterion are fixtures. One case truncates tool
+JSON with a length result and native usage; the other delivers valid argument
+bytes but no terminal evidence. Neither may produce an executable decision.
+
+Both cases retain exact raw stream artifacts and original request retirement.
+Partial native usage charges twenty tokens; absent usage conservatively charges
+the original reservation. No actor result is adopted, no continuation is issued,
+and no tool group, mapping, call, observation or native read is created. The
+retired actor enters a persisted retry boundary, with no second request inside
+the graph segment. Rebuilding the runtime and replaying that exact settled
+segment preserves all thirteen observed ledger tables and creates no Provider,
+credential read or HTTP request. The Run stays nonterminal with its claim.
+
+The initial suite passed the two length cases and failed both EOF cases in
+85.217s: A's retry allowlist used MODEL_STREAM_INTERRUPTED but the actual pinned
+Provider emits MODEL_STREAM_INCOMPLETE. This contradicted design 05's missing
+terminal-evidence retry rule. A fixed only that error-code mapping in cb09f60;
+the original cleanup, fresh admission, backoff and budget checks remain intact.
+B kept the failing assertion and added explicit retry_at/retry_ref checks.
+All four final consumers passed in 96.768s without skips. Independent read-only
+review found no remaining concrete issue and reran all four in 89.781s; whitespace
+checks passed. No B production or public schema changed.
+
+This supplies narrow T07/T23 component evidence with real SDKs and controlled
+HTTP, not live-provider G3 acceptance, production scheduling or a complete fault
+matrix. No paid request or production credential was used. A7 global entry and
+capture composition and machine validation remain with their existing owners.
