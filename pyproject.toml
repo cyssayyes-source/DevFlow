@@ -96,6 +96,7 @@ files = [
     "backend/src/devflow/infrastructure/artifacts",
     "backend/src/devflow/infrastructure/backups",
     "backend/src/devflow/infrastructure/write_barrier.py",
+    "backend/src/devflow/infrastructure/private_directory.py",
     "backend/src/devflow/infrastructure/credentials",
     "backend/src/devflow/check.py",
 ]

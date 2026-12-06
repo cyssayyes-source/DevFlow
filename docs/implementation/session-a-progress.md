@@ -388,3 +388,9 @@ RunSupervisor.hold_updates只挂起已启动的同loop原watcher。维护准入�
 10项新真实根图/双库和9项旧监管联合67.138秒无skip通过；B独立4项超时/取消、三门冻结5→600秒及paused期间deadline反例12.935秒通过，单watcher范围无剩余具体发现。首次测试用UoW读取冻结中的事实被正确拒绝，已改snapshot。normal-import strict通过，接点详见supervisor-freeze-status.md。
 
 本轮不覆盖全局watcher注册、独立cancel/finalizer/已完成图段确认入口，不能推断整体Lifecycle已冻结。这些入口封门和全体owner枚举、私有staging、捕获及原子发布继续下一轮；production/public能力不变。
+
+### 第四十二轮：私有备份暂存目录的原生创建边界
+
+新增Windows私有目录原语，在原生创建调用中提交受保护DACL，仅授当前token用户和LocalSystem继承权限。逐组件使用原父HANDLE相对遍历、创建和返回句柄核验，拒绝外来身份、reparse、已有路径及额外ACL；不修改现存目录，不自动删除失败产物。
+
+C两次实际FSCTL攻击证明单纯拒write/delete sharing仍可被FILE_WRITE_ATTRIBUTES绕过，现相对HANDLE方案和永久真实攻击回归均拒绝重定向创建。A独立审阅另复现UTF-16长度回绕及token读取失败叶句柄泄漏，已修并加入反例。最终15项真实Windows测试0.122秒无skip，模块strict通过。返回事实只代表当时目录身份/ACL，不是持续目录租约；尚未接bootstrap或整体备份导出，详见private-directory-status.md。
