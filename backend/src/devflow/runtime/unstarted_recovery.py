@@ -93,6 +93,11 @@ class UnstartedRunRecovery:
 
     async def recover(self, identity: GraphIdentity, *, expected_run_version: int,
                       recovery_id: str) -> GraphIdentity:
+        with self.scheduler.health.lifecycle.operation():
+            return await self._recover_scoped(identity, expected_run_version=expected_run_version, recovery_id=recovery_id)
+
+    async def _recover_scoped(self, identity: GraphIdentity, *, expected_run_version: int,
+                              recovery_id: str) -> GraphIdentity:
         try:
             return await self._recover(identity, expected_run_version=expected_run_version, recovery_id=recovery_id)
         except IdempotencyConflict:

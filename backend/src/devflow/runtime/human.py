@@ -544,6 +544,11 @@ class HumanWaitService:
 
     def decide(self, identity: GraphIdentity, binding: WaitBinding, request: dict[str, Any], *,
                idempotency_key: str) -> dict[str, Any]:
+        with self.scheduler.health.lifecycle.operation():
+            return self._decide(identity, binding, request, idempotency_key=idempotency_key)
+
+    def _decide(self, identity: GraphIdentity, binding: WaitBinding, request: dict[str, Any], *,
+                idempotency_key: str) -> dict[str, Any]:
         validate("api.schema.json", request, "ApprovalDecisionRequest", version=2)
         for key in ("approval_revision", "expected_run_version", "expected_approval_version"):
             if type(request[key]) is not int:

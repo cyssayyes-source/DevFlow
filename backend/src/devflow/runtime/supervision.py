@@ -67,6 +67,10 @@ class RunSupervisor:
             loop.call_soon_threadsafe(self._wake.set)
 
     def start(self) -> None:
+        with self.failure.scheduler.health.lifecycle.operation():
+            self._start()
+
+    def _start(self) -> None:
         loop = asyncio.get_running_loop()
         if self._task is not None or self._stopping:
             raise AdmissionDenied("ACTIVE_TIME_SUPERVISOR_CONFLICT")
@@ -79,6 +83,7 @@ class RunSupervisor:
         self.activity.register_watch(self.identity, self._notify_callback)
         self._loop = loop
         self._task = loop.create_task(self._run())
+        self.failure.scheduler.health.lifecycle.register_watcher(self, self._task)
         self._task.add_done_callback(lambda task: None if task.cancelled() else task.exception())
 
     async def wait(self) -> None:
@@ -220,8 +225,8 @@ class RunSupervisor:
                                     raise
                             self._settlement = None
                         if self._settlement is None:
-                            self._settlement = asyncio.create_task(self.failure.settle_failure(
-                                self.identity, timeout=self._drain_timeout))
+                            self._settlement = self.failure.scheduler.health.lifecycle.spawn(
+                                lambda: self.failure.settle_failure(self.identity, timeout=self._drain_timeout))
                             self._settlement.add_done_callback(lambda task: None if task.cancelled() else task.exception())
                 self._resumed()
                 delay = self._flush
@@ -248,12 +253,19 @@ class RunSupervisor:
             if self._update_resumed is not None and not self._update_resumed.done():
                 self._update_resumed.set_exception(AdmissionDenied("SUPERVISOR_UPDATE_RESUME_UNVERIFIED"))
             self.activity.release_watch(self.identity, self._notify_callback)
+            task = asyncio.current_task()
+            assert task is not None
+            self.failure.scheduler.health.lifecycle.unregister_watcher(self, task)
 
     def _resumed(self) -> None:
         if self._update_resumed is not None and not self._update_resumed.done():
             self._update_resumed.set_result(None)
 
     async def stop_and_drain(self, *, timeout: float = 5.0) -> bool:
+        with self.failure.scheduler.health.lifecycle.operation():
+            return await self._request_stop_and_drain(timeout=timeout)
+
+    async def _request_stop_and_drain(self, *, timeout: float) -> bool:
         if type(timeout) not in (int, float) or not math.isfinite(timeout) or not 0 < timeout <= 60:
             raise ValueError("Supervisor drain timeout must be in (0, 60]")
         if self._loop is not None and asyncio.get_running_loop() is not self._loop:
@@ -262,7 +274,7 @@ class RunSupervisor:
         self.failure.signal_stop(self.identity)
         self._notify()
         if self._cleanup is None or self._cleanup.done():
-            self._cleanup = asyncio.create_task(self._stop_and_drain(float(timeout)))
+            self._cleanup = self.failure.scheduler.health.lifecycle.spawn(lambda: self._stop_and_drain(float(timeout)))
             self._cleanup.add_done_callback(lambda task: None if task.cancelled() else task.exception())
         return await asyncio.shield(self._cleanup)
 

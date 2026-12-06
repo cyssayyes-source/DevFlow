@@ -45,6 +45,10 @@ class DesktopLifecycle:
         self._evidence: tuple[str, ...] = ()
 
     def reconcile(self) -> None:
+        with self.health.lifecycle.operation():
+            self._reconcile()
+
+    def _reconcile(self) -> None:
         revision = self.health.begin_reconcile()
         now = _stamp(datetime.now(timezone.utc))
         with self.database.transaction() as tx:
@@ -81,20 +85,24 @@ class DesktopLifecycle:
                                    self._initialized, self._initialized, self._initialized)
 
     def request_shutdown(self, request_id: str) -> None:
+        with self.health.lifecycle.operation():
+            self._request_shutdown(request_id)
+
+    def _request_shutdown(self, request_id: str) -> None:
         with self._lock:
             if self._shutdown_id is not None:
                 if self._shutdown_id != request_id:
                     raise StorageError("Shutdown request identity changed")
             self._shutdown_id = request_id
         self.health.hold("desktop_shutdown")
-        self._loop.call_soon_threadsafe(self._start_shutdown)
+        self.health.lifecycle.schedule(self._loop, self._start_shutdown)
 
     def _start_shutdown(self) -> None:
         with self._lock:
             if self._evidence and all(asdict(self._drain).values()):
                 return
         if self._shutdown_task is None or self._shutdown_task.done():
-            self._shutdown_task = asyncio.create_task(self._shutdown())
+            self._shutdown_task = self.health.lifecycle.spawn(self._shutdown)
 
     def _cancel_intents(self) -> None:
         now = _stamp(datetime.now(timezone.utc))

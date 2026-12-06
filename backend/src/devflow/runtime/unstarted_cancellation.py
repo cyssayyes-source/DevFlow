@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import asdict
 import sqlite3
 from typing import Any, cast
@@ -68,6 +69,12 @@ class UnstartedRunCancellation:
                 "dispositions": snapshot_dispositions(tx, identity, reason="RUN_CANCELLED")}
 
     async def settle_cancel(self, identity: GraphIdentity, *, expected_run_version: int) -> dict[str, Any]:
+        with self.scheduler.health.lifecycle.operation():
+            task = self.scheduler.health.lifecycle.spawn(
+                lambda: self._settle_cancel(identity, expected_run_version=expected_run_version))
+            return await asyncio.shield(task)
+
+    async def _settle_cancel(self, identity: GraphIdentity, *, expected_run_version: int) -> dict[str, Any]:
         encode_graph_document(identity)
         if type(expected_run_version) is not int or not 1 <= expected_run_version <= 9007199254740991:
             raise ValueError("A precise Run version is required")

@@ -66,6 +66,11 @@ class RunCancellationService:
     def request_cancel(self, identity: GraphIdentity, *, expected_run_version: int,
                        idempotency_key: str) -> dict[str, Any]:
         """Persist the original command before signalling; a storage fault still stops."""
+        with self.scheduler.health.lifecycle.operation():
+            return self._request_cancel(identity, expected_run_version=expected_run_version, idempotency_key=idempotency_key)
+
+    def _request_cancel(self, identity: GraphIdentity, *, expected_run_version: int,
+                        idempotency_key: str) -> dict[str, Any]:
         validate("api.schema.json", {"expected_run_version": expected_run_version}, "VersionRequest", version=2)
         if not isinstance(idempotency_key, str) or not 1 <= len(idempotency_key) <= 128:
             raise ValueError("A bounded idempotency key is required")
@@ -141,6 +146,10 @@ class RunCancellationService:
                 tx.commit()
 
     async def settle_cancel(self, identity: GraphIdentity, *, command_id: str, timeout: float = 5.0) -> dict[str, Any]:
+        with self.scheduler.health.lifecycle.operation():
+            return await self._begin_settlement(identity, command_id=command_id, timeout=timeout)
+
+    async def _begin_settlement(self, identity: GraphIdentity, *, command_id: str, timeout: float) -> dict[str, Any]:
         if isinstance(timeout, bool) or not math.isfinite(timeout) or not 0 < timeout <= 60:
             raise ValueError("Cancellation drain timeout must be in (0, 60]")
         with self.database.transaction() as tx:
@@ -150,7 +159,7 @@ class RunCancellationService:
                 return prior
         task = self._settlements.get(identity)
         if task is None or task.done():
-            task = asyncio.create_task(self._settle(identity, command_id, timeout))
+            task = self.scheduler.health.lifecycle.spawn(lambda: self._settle(identity, command_id, timeout))
             self._settlements[identity] = task
 
             def done(completed: asyncio.Task[dict[str, Any]]) -> None:

@@ -326,15 +326,17 @@ class GraphCoordinator:
 
     def confirm_retired(self, identity: GraphIdentity) -> None:
         """Finish captured business confirmations without another graph operation."""
-        with self._scheduler.database.transaction() as tx:
-            self.retirement_check(tx, identity)
-        self._confirm_captured(identity)
+        with self._scheduler.health.lifecycle.operation():
+            with self._scheduler.database.transaction() as tx:
+                self.retirement_check(tx, identity)
+            self._confirm_captured(identity)
 
     def confirm_for_termination(self, identity: GraphIdentity) -> None:
         """Only confirm receipts captured from successfully settled operations."""
-        with self._scheduler.database.transaction() as tx:
-            self.terminal_retirement_check(tx, identity)
-        self._confirm_captured(identity)
+        with self._scheduler.health.lifecycle.operation():
+            with self._scheduler.database.transaction() as tx:
+                self.terminal_retirement_check(tx, identity)
+            self._confirm_captured(identity)
 
     def _confirm_captured(self, identity: GraphIdentity) -> None:
         state = self._runs[identity]
@@ -433,6 +435,12 @@ class GraphCoordinator:
     async def _execute(self, identity: GraphIdentity, segment_id: str, *, initial: dict[str, Any] | None = None,
                        expected: GraphPosition | None = None, intent: ResumeIntent | None = None,
                        batch: InputBatch | None = None) -> GraphPosition:
+        with self._scheduler.health.lifecycle.operation():
+            return await self._execute_scoped(identity, segment_id, initial=initial, expected=expected, intent=intent, batch=batch)
+
+    async def _execute_scoped(self, identity: GraphIdentity, segment_id: str, *, initial: dict[str, Any] | None,
+                              expected: GraphPosition | None, intent: ResumeIntent | None,
+                              batch: InputBatch | None) -> GraphPosition:
         state = self._runs.setdefault(identity, _RunOwnership())
         if self._closed or state.closed:
             raise AdmissionDenied("GRAPH_DISPATCH_STOPPED")

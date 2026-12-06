@@ -8,6 +8,7 @@ from threading import RLock
 from weakref import WeakMethod
 
 from devflow.runtime.ports.admission import AdmissionGate, HealthStatus
+from devflow.runtime.lifecycle_gate import LifecycleGate
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,6 +28,7 @@ class HealthGate:
     """A revision fences late recovery acknowledgements after a new fault."""
 
     def __init__(self) -> None:
+        self.lifecycle = LifecycleGate()
         self._lock = RLock()
         self._status: HealthStatus = "reconciling"
         self._revision = 0

@@ -97,6 +97,10 @@ class RunScheduler:
 
     def schedule(self, run_id: str) -> GraphIdentity:
         """Acquire the Workspace claim once. A duplicate never increments epoch."""
+        with self.health.lifecycle.operation():
+            return self._schedule(run_id)
+
+    def _schedule(self, run_id: str) -> GraphIdentity:
         validate("common.schema.json", run_id, "Id", version=2)
         with self.database.transaction() as tx:
             self._ready()
@@ -276,6 +280,10 @@ class RunScheduler:
                                                             expected_type=GraphPosition, expected_identity=identity))
 
     def set_pause(self, command: PauseCommand) -> ControlReceipt:
+        with self.health.lifecycle.operation():
+            return self._set_pause(command)
+
+    def _set_pause(self, command: PauseCommand) -> ControlReceipt:
         validate("common.schema.json", command.run_id, "Id", version=2)
         validate("api.schema.json", {"expected_pause_generation": command.expected_pause_generation}, "PauseRequest", version=2)
         if command.action not in ("pause", "continue"):

@@ -400,3 +400,13 @@ C两次实际FSCTL攻击证明单纯拒write/delete sharing仍可被FILE_WRITE_A
 B真实SDK消费者发现Provider长期使用MODEL_STREAM_INCOMPLETE，而Gateway白名单只含MODEL_STREAM_INTERRUPTED。现只补前者，沿用旧本地请求退休、原输入、持久退避、来源/暂停/预算重新准入；partial不能采纳或授权工具，非法协议码不扩入白名单。
 
 A原30项中29通过，新断言初次误把保守fallback的unknown当failed，继而误认为重试expected_step_version不递增；修正这两项fixture假设后新回归及非重试错误反例2项2.379秒通过，模块strict通过。B四项真实两SDK/root消费者96.768秒无skip通过，包含真实partial failed、原费用/原件、重建复用和零工具授权；保留此前2失败/2通过记录。此修复不改变公开契约或付费请求授权。
+
+### 第四十四轮：生命周期入口与原任务清单
+
+HealthGate持有共享LifecycleGate，覆盖调度/控制/输入、图派发及旧回执确认、暂停/失败/取消/成功终结、零历史恢复和桌面退出入口。封门先拒绝仍在途操作；实际shield任务和尚未运行的桌面回调在排队前登记，只有实际结束才解除。原supervisor清单固定任务身份，外来子任务不继承维护权限，清单变化使原proof失效。
+
+独立审阅复现零历史取消外层取消后artifact worker继续运行而absence hold已释放，现保留shield内层直到原worker与hold退出。B另复现confirm_retired/confirm_for_termination两个漏口，现已各自封门；两项原回执及一项原watcher嵌套failed消费均通过，关闭时业务/图库不变，释放只补原确认。原图cleanup仍必须由实际owner静止与图库屏障另外核实。
+
+18初始门/根图/冻结、22桌面/监管/零历史、49控制终结和37输入/人工/调度回归均通过；11项7.890秒及B独立11项8.455秒通过。两Run原watcher清单测试首次缺第二Run静止证据而正确拒绝，按三owner实际检查修正后1.939秒通过；最终合并12项12.085秒无skip、根nonincremental strict74入口通过。详见lifecycle-gate-status.md。
+
+这仍是A7入口原语，不是整体捕获或G4。下一步以实际data lease/all-owner清单、三存储门、私有stage和包校验装配；先撤存储门，再等待原watcher补计量确认，最后开放外部入口。未启用新的public控制、生产Agent调度或升级接口。

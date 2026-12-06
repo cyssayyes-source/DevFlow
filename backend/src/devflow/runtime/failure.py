@@ -57,6 +57,10 @@ class RunFailureService:
         return cast(sqlite3.Row, row)
 
     def request_failure(self, identity: GraphIdentity) -> dict[str, Any]:
+        with self.scheduler.health.lifecycle.operation():
+            return self._request_failure(identity)
+
+    def _request_failure(self, identity: GraphIdentity) -> dict[str, Any]:
         try:
             with self.database.transaction() as tx:
                 run = self._run(tx, identity)
@@ -98,6 +102,10 @@ class RunFailureService:
 
     def request_deadline_failure(self, identity: GraphIdentity) -> dict[str, Any]:
         """Record the first server observation of the immutable Run deadline."""
+        with self.scheduler.health.lifecycle.operation():
+            return self._request_deadline_failure(identity)
+
+    def _request_deadline_failure(self, identity: GraphIdentity) -> dict[str, Any]:
         try:
             with self.database.transaction() as tx:
                 run = self._run(tx, identity)
@@ -187,6 +195,10 @@ class RunFailureService:
         return cast(dict[str, Any], origin)
 
     def request_active_failure(self, identity: GraphIdentity) -> dict[str, Any]:
+        with self.scheduler.health.lifecycle.operation():
+            return self._request_active_failure(identity)
+
+    def _request_active_failure(self, identity: GraphIdentity) -> dict[str, Any]:
         """Persist an exhausted original monotonic measurement, never caller time."""
         try:
             with self.database.transaction() as tx:
@@ -256,6 +268,10 @@ class RunFailureService:
             models=self.models, tools=self.tools, reason="RUN_FAILED", terminal_graph=True)
 
     async def settle_failure(self, identity: GraphIdentity, *, timeout: float = 5.0) -> dict[str, Any]:
+        with self.scheduler.health.lifecycle.operation():
+            return await self._begin_settlement(identity, timeout=timeout)
+
+    async def _begin_settlement(self, identity: GraphIdentity, *, timeout: float) -> dict[str, Any]:
         if isinstance(timeout, bool) or not math.isfinite(timeout) or not 0 < timeout <= 60:
             raise ValueError("Failure drain timeout must be in (0, 60]")
         with self.database.transaction() as tx:
@@ -265,7 +281,7 @@ class RunFailureService:
             self._intent(tx, identity)
         task = self._settlements.get(identity)
         if task is None or task.done():
-            task = asyncio.create_task(self._settle(identity, timeout))
+            task = self.scheduler.health.lifecycle.spawn(lambda: self._settle(identity, timeout))
             self._settlements[identity] = task
 
             def done(completed: asyncio.Task[dict[str, Any]]) -> None:

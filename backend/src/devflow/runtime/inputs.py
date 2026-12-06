@@ -127,6 +127,10 @@ class InputService:
         return _input(tx.execute('SELECT * FROM run_input_entries WHERE id=?', (input_id,)).fetchone())
 
     def guidance(self, run_id: str, request: dict[str, Any], *, idempotency_key: str) -> dict[str, Any]:
+        with self.scheduler.health.lifecycle.operation():
+            return self._guidance(run_id, request, idempotency_key=idempotency_key)
+
+    def _guidance(self, run_id: str, request: dict[str, Any], *, idempotency_key: str) -> dict[str, Any]:
         validate('common.schema.json', run_id, 'Id', version=2)
         validate('api.schema.json', request, 'GuidanceRequest', version=2)
         scope = 'input:' + run_id
@@ -539,6 +543,11 @@ class QuestionWaitService(HumanWaitService):
 
     def answer(self, identity: GraphIdentity, binding: WaitBinding, request: dict[str, Any], *,
                idempotency_key: str) -> dict[str, Any]:
+        with self.scheduler.health.lifecycle.operation():
+            return self._answer(identity, binding, request, idempotency_key=idempotency_key)
+
+    def _answer(self, identity: GraphIdentity, binding: WaitBinding, request: dict[str, Any], *,
+                idempotency_key: str) -> dict[str, Any]:
         validate('question.schema.json', request, 'AnswerCommand')
         if any(type(request[key]) is not int for key in ('question_revision', 'expected_question_version')):
             raise ValueError('Answer counters must be integers')

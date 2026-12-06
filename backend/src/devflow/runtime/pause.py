@@ -83,6 +83,11 @@ class RunPauseService:
 
     async def confirm_pause(self, identity: GraphIdentity, *, expected_pause_generation: int,
                             timeout: float = 5.0) -> dict[str, Any]:
+        with self.scheduler.health.lifecycle.operation():
+            return await self._confirm_pause(identity, expected_pause_generation=expected_pause_generation, timeout=timeout)
+
+    async def _confirm_pause(self, identity: GraphIdentity, *, expected_pause_generation: int,
+                             timeout: float) -> dict[str, Any]:
         validate("api.schema.json", {"expected_pause_generation": expected_pause_generation}, "PauseRequest", version=2)
         if isinstance(timeout, bool) or not math.isfinite(timeout) or not 0 < timeout <= 60:
             raise ValueError("Pause confirmation timeout must be in (0, 60]")

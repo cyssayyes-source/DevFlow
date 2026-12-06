@@ -108,6 +108,10 @@ class RunFinalizer:
         return response
 
     async def complete(self, identity: GraphIdentity, *, segment_id: str, candidate_id: str) -> dict[str, Any]:
+        with self.scheduler.health.lifecycle.operation():
+            return await self._complete(identity, segment_id=segment_id, candidate_id=candidate_id)
+
+    async def _complete(self, identity: GraphIdentity, *, segment_id: str, candidate_id: str) -> dict[str, Any]:
         validate("common.schema.json", candidate_id, "Id", version=2)
         validate("common.schema.json", segment_id, "Id", version=2)
         request = {"identity": asdict(identity), "segment_id": segment_id, "candidate_id": candidate_id}
