@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import datetime
 import math
 import sqlite3
@@ -14,6 +16,16 @@ from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactError
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.runtime.ports.storage import StorageError
+
+
+class SupervisorUpdateHold:
+    """Live local evidence that this exact watcher's writes are suspended."""
+
+    def __init__(self, supervisor: RunSupervisor, token: object, maintenance_owner: str) -> None:
+        self._supervisor, self._token, self._owner = supervisor, token, maintenance_owner
+
+    def require_held(self) -> None:
+        self._supervisor._require_update_hold(self._token, self._owner)
 
 
 class RunSupervisor:
@@ -44,6 +56,10 @@ class RunSupervisor:
         self._stopping = False
         self._cleanup: asyncio.Task[bool] | None = None
         self._settlement: asyncio.Task[dict[str, Any]] | None = None
+        self._update_hold: object | None = None
+        self._update_ack: asyncio.Future[None] | None = None
+        self._update_owner: str | None = None
+        self._update_resumed: asyncio.Future[None] | None = None
 
     def _notify(self) -> None:
         loop = self._loop
@@ -72,6 +88,95 @@ class RunSupervisor:
             raise AdmissionDenied("ACTIVE_TIME_SUPERVISOR_LOOP_CONFLICT")
         await asyncio.shield(self._task)
 
+    def _maintenance(self, owner: str) -> None:
+        health = self.failure.scheduler.health.snapshot()
+        if health.status != "healthy" or owner not in health.maintenance_reasons:
+            raise AdmissionDenied("SUPERVISOR_MAINTENANCE_REQUIRED")
+        self.failure.scheduler.lease.require_held()
+
+    def _require_update_hold(self, token: object, owner: str) -> None:
+        if (asyncio.get_running_loop() is not self._loop or self._update_hold is not token
+                or self._update_ack is None or not self._update_ack.done()
+                or self._update_ack.cancelled() or self._update_ack.exception() is not None
+                or self._task is None or self._task.done() or self._stopping
+                or self._settlement is not None):
+            raise AdmissionDenied("SUPERVISOR_UPDATE_HOLD_NOT_HELD")
+        self._maintenance(owner)
+
+    @asynccontextmanager
+    async def hold_updates(self, maintenance_owner: str, *, timeout: float = 5.0) -> AsyncIterator[SupervisorUpdateHold]:
+        """Suspend only after actual quiescence, with admission already closed.
+
+        The original monotonic interval stays open. Release wakes the same
+        watcher and accounts elapsed time; it never continues a user pause.
+        """
+        if type(timeout) not in (int, float) or not math.isfinite(timeout) or not 0 < timeout <= 60:
+            raise ValueError("Supervisor hold timeout must be in (0, 60]")
+        if (asyncio.get_running_loop() is not self._loop or self._task is None or self._task.done()
+                or self._stopping or self._update_hold is not None or self._update_resumed is not None):
+            raise AdmissionDenied("SUPERVISOR_UPDATE_HOLD_CONFLICT")
+        self._maintenance(maintenance_owner)
+        token = object()
+        acknowledgement = asyncio.get_running_loop().create_future()
+        acknowledgement.add_done_callback(lambda future: None if future.cancelled() else future.exception())
+        self._update_hold, self._update_ack, self._update_owner = token, acknowledgement, maintenance_owner
+        self._notify()
+        try:
+            async with asyncio.timeout(timeout):
+                await asyncio.shield(acknowledgement)
+            proof = SupervisorUpdateHold(self, token, maintenance_owner)
+            proof.require_held()
+            yield proof
+            proof.require_held()
+        finally:
+            if self._update_hold is token:
+                self._update_hold = self._update_ack = self._update_owner = None
+                resumed = asyncio.get_running_loop().create_future()
+                resumed.add_done_callback(lambda future: None if future.cancelled() else future.exception())
+                self._update_resumed = resumed
+                self._notify()
+                cancelled = False
+                try:
+                    if self._task.done():
+                        self._task.result()
+                        raise AdmissionDenied("SUPERVISOR_UPDATE_HOLD_UNAVAILABLE")
+                    while not resumed.done():
+                        try:
+                            await asyncio.shield(resumed)
+                        except asyncio.CancelledError:
+                            cancelled = True
+                    resumed.result()
+                    if cancelled:
+                        raise asyncio.CancelledError
+                finally:
+                    self._update_resumed = None
+
+    def _acknowledge_update_hold(self) -> None:
+        acknowledgement, owner = self._update_ack, self._update_owner
+        assert acknowledgement is not None and owner is not None
+        if acknowledgement.done():
+            return
+        try:
+            self._maintenance(owner)
+            if self._settlement is not None or self.identity in self.failure._settlements:
+                raise AdmissionDenied("SUPERVISOR_SETTLEMENT_PENDING")
+            with self.failure.database.transaction() as tx:
+                run = self.failure._run(tx, self.identity)
+                if run["status"] in {"succeeded", "failed", "cancelled"} or run["cancel_requested_at"] or run["stop_reason"]:
+                    raise AdmissionDenied("SUPERVISOR_RUN_STOPPING")
+                self.failure.coordinator.quiescence_check(tx, self.identity)
+                self.failure.models.quiescence_check(tx, self.identity)
+                self.failure.tools.quiescence_check(tx, self.identity)
+                facts = self.activity.checkpoint_in(tx, self.identity)
+                deadline = datetime.fromisoformat(run["deadline_at"].replace("Z", "+00:00"))
+                if facts["total_ns"] >= facts["limit_ns"] or self.failure.scheduler.clock() >= deadline:
+                    raise AdmissionDenied("SUPERVISOR_FAILURE_DUE")
+                self._maintenance(owner)
+                tx.commit()
+            acknowledgement.set_result(None)
+        except AdmissionDenied as error:
+            acknowledgement.set_exception(error)
+
     def _checkpoint(self) -> tuple[dict[str, Any], datetime, str | None, bool] | None:
         with self.failure.database.transaction() as tx:
             run = self.failure._run(tx, self.identity)
@@ -87,8 +192,13 @@ class RunSupervisor:
         try:
             while not self._stopping:
                 self._wake.clear()
+                if self._update_hold is not None:
+                    self._acknowledge_update_hold()
+                    await self._wake.wait()
+                    continue
                 observed = self._checkpoint()
                 if observed is None:
+                    self._resumed()
                     return
                 facts, deadline, reason, cancelled = observed
                 pending_failure = False
@@ -113,6 +223,7 @@ class RunSupervisor:
                             self._settlement = asyncio.create_task(self.failure.settle_failure(
                                 self.identity, timeout=self._drain_timeout))
                             self._settlement.add_done_callback(lambda task: None if task.cancelled() else task.exception())
+                self._resumed()
                 delay = self._flush
                 if not cancelled and reason is None and not pending_failure:
                     delay = min(delay, max(0.001, (deadline - now).total_seconds()))
@@ -132,7 +243,15 @@ class RunSupervisor:
             self.failure.signal_stop(self.identity)
             raise
         finally:
+            if self._update_ack is not None and not self._update_ack.done():
+                self._update_ack.set_exception(AdmissionDenied("SUPERVISOR_UPDATE_HOLD_UNAVAILABLE"))
+            if self._update_resumed is not None and not self._update_resumed.done():
+                self._update_resumed.set_exception(AdmissionDenied("SUPERVISOR_UPDATE_RESUME_UNVERIFIED"))
             self.activity.release_watch(self.identity, self._notify_callback)
+
+    def _resumed(self) -> None:
+        if self._update_resumed is not None and not self._update_resumed.done():
+            self._update_resumed.set_result(None)
 
     async def stop_and_drain(self, *, timeout: float = 5.0) -> bool:
         if type(timeout) not in (int, float) or not math.isfinite(timeout) or not 0 < timeout <= 60:

@@ -380,3 +380,11 @@ SqliteDatabase和LocalArtifactStore提供同进程canonical path共享写门。h
 15项真实Windows/HITL用例133.826秒、最终4项闭合/scope/候选重试48.107秒和18项原进程回归96.880秒全部通过。root独立再跑15项138.685秒无skip，根strict72入口通过；新迁移下32备份校验及2架构用例24.029秒通过。消费审阅指出的post限额永久卡住、scope同名替换和子环境原件闭合均已修复，详见validation-status.md。
 
 本轮未决定机器passed或当前适用性，未修改Agent验收/公开API/生产调度；必要scope、来源有效性、重跑适用性与验证投影继续下一轮。A7已独立消费B f77ce0a的13项全store冻结用例；首次组合命令误写备份测试模块名，改为实际test_backup_verification后全部通过，不将其称完整导出。
+
+### 第四十一轮：原监管任务的冻结与恢复确认
+
+RunSupervisor.hold_updates只挂起已启动的同loop原watcher。维护准入已关闭后，原loop在真实边界核三owner静止、无外层或实际failure settlement、身份/lease和预算截止未到期，最后一次checkpoint提交后才ack。持有期间无周期写入，原monotonic区间不关闭。释放必须先撤三存储门，再等待原watcher实际补计量/到期处理确认，不改用户pause或移除维护原因。
+
+10项新真实根图/双库和9项旧监管联合67.138秒无skip通过；B独立4项超时/取消、三门冻结5→600秒及paused期间deadline反例12.935秒通过，单watcher范围无剩余具体发现。首次测试用UoW读取冻结中的事实被正确拒绝，已改snapshot。normal-import strict通过，接点详见supervisor-freeze-status.md。
+
+本轮不覆盖全局watcher注册、独立cancel/finalizer/已完成图段确认入口，不能推断整体Lifecycle已冻结。这些入口封门和全体owner枚举、私有staging、捕获及原子发布继续下一轮；production/public能力不变。
