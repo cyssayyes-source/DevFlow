@@ -370,3 +370,13 @@ SqliteDatabase和LocalArtifactStore提供同进程canonical path共享写门。h
 原7新+50旧存储测试共57项13.272秒，其中56通过、1项宿主不允许symlink而跳过；备份只读验证与计时回滚56项51.979秒全部通过。root review补连接close失败不能解除writer登记，真实wrong-thread关闭反例及B独立复验通过。B进一步核实已排队BEGIN的第二writer不会在第一writer提交后漏出屏障，已加永久用例；最终9项3.311秒通过，三模块normal-import strict通过，独立review无剩余具体项。
 
 本轮是内部同步存储原语，不是完整备份/执行退休证明。实际执行静止、checkpoint全store屏障、supervisor停写、数据目录独占/ACL、整体导出及原子发布仍需后续Lifecycle组装；不能在事件循环里阻塞等待writer。B已确认下一步独立CheckpointBackupPort签名。具体限制见storage-write-barrier-status.md。
+
+### 第四十轮：真实批准进程的验证采集账本
+
+0030追加不可变验证请求、首采集和结果记录。受信组装在原审批前固定报告nonce/路径/argv；原reservation提交后采集输入与环境，第二事务重核原授权和来源后才允许物理启动。原物理ProcessFacts与处置后的effective结果分开，后采集处于原Gateway任务内且不占用已完成进程的executor期限；取消等待者仍等待原worker退出。
+
+结果与原件在原工具结算事务共同登记，所有验证状态保持inconclusive。unknown树或输出写者不读报告，child环境差异、采样限制和不完整原因保留。单次collector候选及原件发布失败后仅原owner能重试结算，不能重新执行或换nonce。独立限额在启动前预留18份闭合文档容量；同scope重跑同时匹配完整canonical selection，子环境指纹原件单独登记。
+
+15项真实Windows/HITL用例133.826秒、最终4项闭合/scope/候选重试48.107秒和18项原进程回归96.880秒全部通过。root独立再跑15项138.685秒无skip，根strict72入口通过；新迁移下32备份校验及2架构用例24.029秒通过。消费审阅指出的post限额永久卡住、scope同名替换和子环境原件闭合均已修复，详见validation-status.md。
+
+本轮未决定机器passed或当前适用性，未修改Agent验收/公开API/生产调度；必要scope、来源有效性、重跑适用性与验证投影继续下一轮。A7已独立消费B f77ce0a的13项全store冻结用例；首次组合命令误写备份测试模块名，改为实际test_backup_verification后全部通过，不将其称完整导出。

@@ -42,6 +42,7 @@ from devflow.tools.validation import canonical_bytes, digest, validate_harness
 if TYPE_CHECKING:
     from devflow.runtime.patches import PatchJournal
     from devflow.runtime.processes import ProcessJournal
+    from devflow.runtime.validation_records import ValidationRequest
 
 
 ReadOperation = Literal["list_files", "read_file", "search_text"]
@@ -162,6 +163,7 @@ class ReadOnlyToolGateway:
         self._owned_calls: dict[GraphIdentity, set[str]] = {}
         self._dispositions: dict[str, asyncio.Task[ToolCallResult]] = {}
         self._cleanup_pending: set[str] = set()
+        self._validation_pending: dict[str, tuple[dict[str, Any], AdapterResult, list[tuple[ArtifactRecord, str]]]] = {}
         self._stopped: set[GraphIdentity] = set()
         self._drained: set[GraphIdentity] = set()
         self._native: dict[tuple[str, str], ReadOnlyTools] = {}
@@ -241,6 +243,24 @@ class ReadOnlyToolGateway:
                    "operation": binding.operation, "based_input_seq": based_input_seq,
                    "context_revision": context_revision, "source_ref": source_ref}
         document = canonical_bytes({"request": request, "definition": definition, "config": config})
+        return PreparedToolCall(document, self._proof(document))
+
+    def prepare_validation(self, identity: GraphIdentity, call_id: str, tool: ToolRef,
+                           validation: ValidationRequest, *, based_input_seq: int,
+                           context_revision: int, source_ref: WireRef) -> PreparedToolCall:
+        """Trusted producer only: fix report identity and argv before approval."""
+        self._require_open(identity)
+        if self._process is None or self._process.validation is None or not self._process.accepts(tool):
+            raise AdmissionDenied("VALIDATION_CAPABILITY_UNAVAILABLE")
+        for value in (based_input_seq, context_revision):
+            if type(value) is not int or value < 0:
+                raise ValueError("Current input and context counters are required")
+        arguments, validation_request = self._process.validation.prepare_request(identity, call_id, validation,
+            self._runs.configuration(identity.run_id), source_ref, based_input_seq=based_input_seq,
+            context_revision=context_revision)
+        document = canonical_bytes(self._process.prepare(identity, call_id, tool, arguments,
+            based_input_seq=based_input_seq, context_revision=context_revision, source_ref=source_ref,
+            validation_request=validation_request))
         return PreparedToolCall(document, self._proof(document))
 
     def _basis(self, tx: SqliteUnitOfWork, doc: dict[str, Any], *, reserved: bool = False) -> sqlite3.Row:
@@ -604,6 +624,11 @@ class ReadOnlyToolGateway:
         try:
             return await self._execute_call(doc, stop, dispatch)
         except (AdmissionDenied, WorkspaceError, ContractError) as error:
+            validation_call = "validation_request_hash" in doc["request"]
+            if validation_call and dispatch.handler_entered:
+                raise
+            if validation_call and dispatch.reservation_id is not None:
+                return await self._not_started(doc, dispatch, error.code)
             known = self._known(doc["request"]["call_id"], digest(doc["request"]))
             if known is not None:
                 return known
@@ -621,7 +646,10 @@ class ReadOnlyToolGateway:
             "handler_entered": False, "reason_code": code}))
         result: NotStartedResult = {"kind": "not_started", "call_id": request["call_id"], "tool": request["tool"],
                                    "status": status, "reason_code": code, "evidence_ref": _wire(evidence)}
-        return await self._finish(doc, result, [(evidence, "tool_not_started")], not_started=dispatch)
+        finished = await self._finish(doc, result, [(evidence, "tool_not_started")], not_started=dispatch)
+        if request["operation"] == "execute_process" and self._process is not None and self._process.validation is not None:
+            self._process.validation.discard_unstarted(request["call_id"])
+        return finished
 
     async def _execute_call(self, doc: dict[str, Any], stop: threading.Event, dispatch: _Dispatch) -> ToolCallResult:
         request, config, definition = doc["request"], doc["config"], doc["definition"]
@@ -707,6 +735,24 @@ class ReadOnlyToolGateway:
             self._require_open(GraphIdentity(**request["identity"]))
             tx.commit()
         dispatch.reservation_id = reservation_id
+        if request["operation"] == "execute_process" and self._process is not None and self._process.validation is not None:
+            from devflow.runtime.ports.validation_facts import ValidationFactsError
+
+            validation = self._process.validation
+            backend = self._process.backend
+
+            def before_capture(tx: SqliteUnitOfWork) -> None:
+                self._basis(tx, doc, reserved=True)
+
+            def check_capture_stop() -> None:
+                if stop.is_set():
+                    raise AdmissionDenied("TOOL_CANCELLED")
+
+            try:
+                await self._join_validation_worker(lambda: validation.capture_before(
+                    doc, backend.capabilities(), before_capture, check_capture_stop), stop)
+            except ValidationFactsError as error:
+                raise AdmissionDenied(error.code) from error
         pending: dict[str, tuple[ArtifactRecord, bytes, str]] = {}
 
         def put(content: bytes, kind: str) -> WireRef:
@@ -838,7 +884,13 @@ class ReadOnlyToolGateway:
                 return await self._not_started(doc, dispatch, code)
             evidence = await asyncio.to_thread(put, canonical_bytes({"call_id": call_id, "reason_code": "TOOL_DISPATCH_UNVERIFIED"}), "tool_unknown")
             result = {"kind": "unknown", "call_id": call_id, "tool": request["tool"], "evidence_ref": evidence, "reason_code": "TOOL_DISPATCH_UNVERIFIED"}
-        finished = await self._finish(doc, result, [(item[0], item[2]) for item in pending.values()])
+        records = [(item[0], item[2]) for item in pending.values()]
+        if request.get("validation_request_hash") is not None:
+            with self._ownership_lock:
+                self._validation_pending[call_id] = (doc, result, records)
+            finished = await self._settle_validation(doc, result, records, stop)
+        else:
+            finished = await self._finish(doc, result, records)
         assert finished.projection_ref is not None
         projection_record = self._artifacts.get_artifact(finished.projection_ref)
         assert projection_record is not None
@@ -854,6 +906,93 @@ class ReadOnlyToolGateway:
                 tx.commit()
         return finished
 
+    @staticmethod
+    async def _join_validation_worker(work: Callable[[], None], stop: threading.Event) -> None:
+        worker = asyncio.create_task(asyncio.to_thread(work))
+        while not worker.done():
+            try:
+                await asyncio.shield(worker)
+            except asyncio.CancelledError:
+                stop.set()
+        worker.result()
+
+    async def _settle_validation(self, doc: dict[str, Any], result: AdapterResult,
+                                 records: list[tuple[ArtifactRecord, str]], stop: threading.Event) -> ToolCallResult:
+        process = self._process
+        if process is None or process.validation is None:
+            raise AdmissionDenied("VALIDATION_OWNER_REQUIRED")
+        validation = process.validation
+        try:
+            known = self._known(doc["request"]["call_id"], digest(doc["request"]))
+        except AdmissionDenied as error:
+            if error.code != "TOOL_CALL_UNSETTLED":
+                raise
+            known = None
+        if known is not None:
+            validation.settled(doc["request"]["call_id"])
+            with self._ownership_lock:
+                self._validation_pending.pop(doc["request"]["call_id"], None)
+            return known
+        await self._join_validation_worker(lambda: validation.collect_after(doc, result), stop)
+        finished = await self._finish(doc, result, records)
+        validation.settled(doc["request"]["call_id"])
+        with self._ownership_lock:
+            self._validation_pending.pop(doc["request"]["call_id"], None)
+        return finished
+
+    async def retry_validation_settlement(self, identity: GraphIdentity, call_id: str) -> ToolCallResult:
+        """Retry only the original owner's cached post-execution publication."""
+        self._scheduler.lease.require_held()
+        with self._db.snapshot() as connection:
+            current = connection.execute("SELECT graph_thread_id,execution_epoch,worker_id FROM runs WHERE id=?", (identity.run_id,)).fetchone()
+        if current is None or tuple(current) != (identity.graph_thread_id, identity.execution_epoch, self._scheduler.worker_id):
+            raise AdmissionDenied("EXECUTION_EPOCH_CONFLICT")
+        with self._ownership_lock:
+            if call_id in self._stops:
+                raise AdmissionDenied("TOOL_CALL_UNSETTLED")
+            pending = self._validation_pending.get(call_id)
+            if pending is None:
+                if call_id not in self._owned_calls.get(identity, set()):
+                    raise AdmissionDenied("VALIDATION_OWNER_REQUIRED")
+                known = self.result(identity, call_id)
+                if known is None:
+                    raise AdmissionDenied("VALIDATION_OWNER_REQUIRED")
+                return known
+            doc, result, records = pending
+            if doc["request"]["identity"] != asdict(identity):
+                raise AdmissionDenied("EXECUTION_EPOCH_CONFLICT")
+            stop = threading.Event()
+            self._stops[call_id] = stop
+            self._call_owners[call_id] = identity
+            self._active_request_hashes[call_id] = digest(doc["request"])
+            task = asyncio.create_task(self._settle_validation(doc, result, records, stop))
+            self._tasks.add(task)
+            self._task_owners[task] = identity
+            self._drained.discard(identity)
+        cancelled = False
+        try:
+            while not task.done():
+                try:
+                    await asyncio.shield(task)
+                except asyncio.CancelledError:
+                    cancelled = True
+                    stop.set()
+            value = task.result()
+            if cancelled:
+                raise asyncio.CancelledError
+            return value
+        except (sqlite3.DatabaseError, ArtifactError):
+            self._scheduler.health.storage_fault("TOOL_STORAGE_UNAVAILABLE")
+            self.stop_all()
+            raise
+        finally:
+            with self._ownership_lock:
+                self._tasks.discard(task)
+                self._task_owners.pop(task, None)
+                self._stops.pop(call_id, None)
+                self._call_owners.pop(call_id, None)
+                self._active_request_hashes.pop(call_id, None)
+
     def _failure(self, request: dict[str, Any], outcome: str, code: str, *,
                  put: Callable[[bytes, str], WireRef]) -> AdapterResult:
         evidence = put(canonical_bytes({"call_id": request["call_id"], "error_code": code, "read_only": True}), "tool_evidence")
@@ -868,15 +1007,25 @@ class ReadOnlyToolGateway:
         if result["kind"] != "not_started":
             validate_harness("AdapterResult", result)
         # The projection deliberately carries no argument/result body or paths.
-        raw_result = await asyncio.to_thread(self._store.publish_raw, run_id, canonical_bytes(result))
+        raw_result = cast(ArtifactRecord | None, doc.get("_validation_raw_result"))
+        if raw_result is None:
+            raw_result = await asyncio.to_thread(self._store.publish_raw, run_id, canonical_bytes(result))
+            if "validation_request_hash" in request:
+                doc["_validation_raw_result"] = raw_result
+        assert raw_result is not None
         with self._db.transaction() as tx:
             # Only the projection's immutable source is staged here. Result data,
             # evidence, call outcome and event become visible in the final UoW.
             self._register(tx, [(raw_result, "tool_result")])
             tx.commit()
-        projection = await asyncio.to_thread(self._projection, raw_result, {"call_id": call_id, "kind": result["kind"],
-                                             "outcome": result["status"] if result["kind"] == "not_started" else result.get("outcome", "unknown"),
-                                             "error_code": result.get("error_code", result.get("reason_code"))})
+        projection = cast(ArtifactRecord | None, doc.get("_validation_result_projection"))
+        if projection is None:
+            projection = await asyncio.to_thread(self._projection, raw_result, {"call_id": call_id, "kind": result["kind"],
+                                                 "outcome": result["status"] if result["kind"] == "not_started" else result.get("outcome", "unknown"),
+                                                 "error_code": result.get("error_code", result.get("reason_code"))})
+            if "validation_request_hash" in request:
+                doc["_validation_result_projection"] = projection
+        assert projection is not None
         now = _stamp(self._scheduler.clock())
         observation_id: str | None = None
         try:
@@ -934,6 +1083,8 @@ class ReadOnlyToolGateway:
             self._register(tx, [*records, (projection, "tool_result_projection")])
             if request["operation"] == "execute_process" and self._process is not None:
                 self._process.finish(tx, doc)
+                if self._process.validation is not None:
+                    self._process.validation.settle_in(tx, doc, adopted=adopted)
             tx.execute("UPDATE tool_calls SET status=?,result=?,result_projection_id=?,adopted=?,finished_at=? WHERE id=?",
                        (status, canonical_bytes(result).decode(), projection.reference.artifact_id, int(adopted), now, call_id))
             if request["operation"] == "apply_patch" and result["kind"] == "not_started":

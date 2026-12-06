@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import PureWindowsPath
 import sqlite3
 import threading
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 from uuid import uuid4
 
 from contracts.execution_v2 import execution_from_wire, execution_to_wire
@@ -37,6 +37,9 @@ from devflow.tools.executor import ExecutionControl
 from devflow.tools.process import ForegroundProcessTool
 from devflow.tools.registry import ToolRegistry
 from devflow.tools.validation import canonical_bytes, digest, validate_harness
+
+if TYPE_CHECKING:
+    from devflow.runtime.validation_records import ValidationJournal
 
 
 _CAPABILITIES = ("process_tree", "timeout", "bounded_output", "environment_allowlist")
@@ -71,10 +74,14 @@ class ProcessJournal:
 
     def __init__(self, scheduler: RunScheduler, runs: RunService, metadata: SqliteToolMetadata,
                  store: LocalArtifactStore, *, binding: NativeProcessBinding,
-                 backend_factory: Callable[[ReservationVerifier], ExecutionBackend]) -> None:
+                 backend_factory: Callable[[ReservationVerifier], ExecutionBackend],
+                 validation: ValidationJournal | None = None) -> None:
         self.scheduler, self.runs, self.metadata, self.store = scheduler, runs, metadata, store
         self.database, self.binding = scheduler.database, binding
         self.registry = SqliteArtifactRegistry(self.database)
+        self.validation = validation
+        if validation is not None and (validation.scheduler is not scheduler or validation.store is not store):
+            raise ValueError("Validation must use this process owner's storage and scheduler")
         self._lock = threading.RLock()
         self._planning_lock = threading.RLock()
         self._controls: dict[str, ExecutionControl] = {}
@@ -95,7 +102,8 @@ class ProcessJournal:
         return actual.environment_digest
 
     def prepare(self, identity: GraphIdentity, call_id: str, tool: ToolRef, arguments: dict[str, Any], *,
-                based_input_seq: int, context_revision: int, source_ref: WireRef) -> dict[str, Any]:
+                based_input_seq: int, context_revision: int, source_ref: WireRef,
+                validation_request: dict[str, Any] | None = None) -> dict[str, Any]:
         if not self.accepts(tool):
             raise AdmissionDenied("EXECUTION_CAPABILITY_UNAVAILABLE")
         validate_tool_arguments("execute_process", 1, arguments)
@@ -133,6 +141,10 @@ class ProcessJournal:
         request = {"identity": asdict(identity), "call_id": call_id, "tool": tool, "arguments": arguments,
             "operation": "execute_process", "based_input_seq": based_input_seq,
             "context_revision": context_revision, "source_ref": source_ref}
+        if validation_request is not None:
+            if self.validation is None:
+                raise AdmissionDenied("VALIDATION_CAPABILITY_UNAVAILABLE")
+            request["validation_request_hash"] = digest(validation_request["document"])
         with self.database.snapshot() as connection:
             prior = connection.execute("SELECT request FROM tool_calls WHERE id=?", (call_id,)).fetchone()
         if prior is not None:
@@ -140,7 +152,10 @@ class ProcessJournal:
             if {key: value for key, value in stored.items() if key != "process_manifest"} != request:
                 raise IdempotencyConflict("Process call is bound to another exact spec")
             manifest = loads(self.store.read_internal(ArtifactRef(**stored["process_manifest"]), run_id=identity.run_id))
-            return {"request": stored, "definition": definition, "config": config, "process_manifest": manifest}
+            result = {"request": stored, "definition": definition, "config": config, "process_manifest": manifest}
+            if validation_request is not None:
+                result["validation_request"] = validation_request
+            return result
         self.scheduler._ready()
         with self.database.transaction() as tx:
             self.scheduler._admit(tx, identity)
@@ -166,8 +181,11 @@ class ProcessJournal:
         with self._lock:
             self._prepared[workspace.execution_workspace_ref] = workspace
         request["process_manifest"] = _wire(publication)
-        return {"request": request, "definition": definition, "config": config, "process_manifest": manifest,
+        result = {"request": request, "definition": definition, "config": config, "process_manifest": manifest,
             "process_publication": asdict(publication)}
+        if validation_request is not None:
+            result["validation_request"] = validation_request
+        return result
 
     def register_plan(self, tx: SqliteUnitOfWork, doc: dict[str, Any]) -> None:
         request, manifest = doc["request"], doc["process_manifest"]
@@ -175,6 +193,8 @@ class ProcessJournal:
         if prior is not None:
             if prior[0] != request["process_manifest"]["sha256"]:
                 raise IdempotencyConflict("Process plan changed")
+            if self.validation is not None:
+                self.validation.register_request(tx, doc)
             return
         publication = doc["process_publication"]
         record = ArtifactRecord(publication["run_id"], ArtifactRef(**publication["reference"]))
@@ -183,6 +203,8 @@ class ProcessJournal:
             request["call_id"], request["identity"]["run_id"], record.reference.artifact_id, record.reference.sha256,
             manifest["spec"]["reservation_id"], canonical_bytes(manifest["spec"]).decode(), manifest["spec_digest"],
             canonical_bytes(manifest["workspace"]).decode(), manifest["environment_digest"], _stamp(self.scheduler.clock())))
+        if self.validation is not None:
+            self.validation.register_request(tx, doc)
 
     @contextmanager
     def planning(self, doc: dict[str, Any]) -> Iterator[None]:
@@ -293,6 +315,12 @@ class ProcessJournal:
             with self.database.transaction() as tx:
                 check_current(tx)
             with self.database.snapshot() as connection:
+                if self.validation is not None and not self.validation.verify_reservation(connection, reservation):
+                    return False
+                if self.validation is None and connection.execute(
+                    "SELECT 1 FROM validation_requests WHERE call_id=?", (reservation.call_id,)
+                ).fetchone() is not None:
+                    return False
                 row = connection.execute("SELECT c.*,p.spec,p.spec_digest,p.environment_digest,p.workspace,"
                     "r.execution_epoch AS current_epoch,r.worker_id AS current_worker,r.status AS run_status,"
                     "r.cancel_requested_at,r.stop_reason,k.deadline_at,k.execution_policy_digest AS current_policy "
@@ -331,6 +359,7 @@ class ProcessJournal:
             self._checks[spec.reservation_id] = check_current
         try:
             facts = await self.process.execute(spec, reservation, control)
+            doc["_physical_facts"] = facts
         finally:
             with self._lock:
                 self._controls.pop(spec.reservation_id, None)
@@ -344,6 +373,7 @@ class ProcessJournal:
                     self._prepared.pop(spec.execution_workspace_ref, None)
             except ExecutionError:
                 facts = replace(facts, outcome="unknown", error_code="PROCESS_DISPOSAL_UNVERIFIED")
+        doc["_effective_facts"] = facts
         try:
             stdout = put(facts.stdout, "process_stdout")
             stderr = put(facts.stderr, "process_stderr")
