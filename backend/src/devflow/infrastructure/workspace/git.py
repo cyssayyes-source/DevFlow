@@ -116,8 +116,13 @@ class GitObserver:
                               "-c", "protocol.allow=never", *args),
                              str(self.workspace.root), self.environment_profile, limit, 30)
         result = self.runner(command)
-        if not result.tree_stopped or not result.writers_drained or result.exit_code is None:
+        if not isinstance(result, GitCommandResult):
+            raise WorkspaceError("GIT_OBSERVATION_FAILED", "Git runner returned an invalid observation.")
+        if (result.tree_stopped is not True or result.writers_drained is not True
+                or type(result.exit_code) is not int or not 0 <= result.exit_code <= 0xFFFFFFFF):
             raise WorkspaceError("GIT_STOP_UNVERIFIED", "Git process and output writers have not been verified stopped.")
+        if type(result.stdout) is not bytes or type(result.stderr) is not bytes or type(result.truncated) is not bool:
+            raise WorkspaceError("GIT_OBSERVATION_FAILED", "Git runner returned invalid output facts.")
         if len(result.stdout) + len(result.stderr) > limit:
             raise WorkspaceError("GIT_OUTPUT_LIMIT", "Runner violated the output limit.")
         return result

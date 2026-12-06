@@ -1,3 +1,4 @@
+from dataclasses import replace
 import hashlib
 import os
 from pathlib import Path
@@ -148,6 +149,53 @@ class GitObserverTests(unittest.TestCase):
         with self.assertRaises(WorkspaceError) as raised:
             self.observer.observe("status")
         self.assertEqual(raised.exception.code, "GIT_STOP_UNVERIFIED")
+
+    def test_malformed_runner_facts_refuse_each_command_boundary(self):
+        results = (
+            GitCommandResult(b"git version 2.53.0.windows.1\n", b"", 0, True, True),
+            GitCommandResult(b"a" * 40 + b"\n", b"", 0, True, True),
+            GitCommandResult(b"?? untracked.txt\0", b"", 0, True, True),
+        )
+        invalid = (
+            ({"tree_stopped": "not-stopped"}, "GIT_STOP_UNVERIFIED"),
+            ({"tree_stopped": 1}, "GIT_STOP_UNVERIFIED"),
+            ({"writers_drained": "not-drained"}, "GIT_STOP_UNVERIFIED"),
+            ({"writers_drained": 1}, "GIT_STOP_UNVERIFIED"),
+            ({"exit_code": False}, "GIT_STOP_UNVERIFIED"),
+            ({"exit_code": True}, "GIT_STOP_UNVERIFIED"),
+            ({"exit_code": 0.0}, "GIT_STOP_UNVERIFIED"),
+            ({"exit_code": -1}, "GIT_STOP_UNVERIFIED"),
+            ({"exit_code": 0x100000000}, "GIT_STOP_UNVERIFIED"),
+            ({"stdout": bytearray(b"mutable")}, "GIT_OBSERVATION_FAILED"),
+            ({"stdout": "text"}, "GIT_OBSERVATION_FAILED"),
+            ({"stderr": bytearray()}, "GIT_OBSERVATION_FAILED"),
+            ({"stderr": None}, "GIT_OBSERVATION_FAILED"),
+            ({"truncated": 0}, "GIT_OBSERVATION_FAILED"),
+            ({"truncated": "false"}, "GIT_OBSERVATION_FAILED"),
+        )
+        for stage in range(len(results)):
+            for changes, code in invalid:
+                with self.subTest(stage=stage, changes=changes):
+                    calls = []
+
+                    def malformed(command):
+                        index = len(calls)
+                        calls.append(command)
+                        result = results[index]
+                        return replace(result, **changes) if index == stage else result
+
+                    self.observer.runner = malformed
+                    with self.assertRaises(WorkspaceError) as raised:
+                        self.observer.observe("status")
+                    self.assertEqual(raised.exception.code, code)
+                    self.assertEqual(len(calls), stage + 1)
+
+    def test_runner_result_requires_the_declared_fact_type(self):
+        self.observer.runner = lambda command: {"stdout": b"", "stderr": b"", "exit_code": 0,
+            "tree_stopped": True, "writers_drained": True, "truncated": False}
+        with self.assertRaises(WorkspaceError) as raised:
+            self.observer.observe("status")
+        self.assertEqual(raised.exception.code, "GIT_OBSERVATION_FAILED")
 
     def test_pinned_executable_hash_mismatch_refuses_commands(self):
         self.observer.executable_sha256 = "0" * 64

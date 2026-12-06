@@ -2,7 +2,17 @@
 
 Updated: 2026-12-06 (Asia/Shanghai).
 
-Latest verified round: 47. Two new shared validation lifecycle cases consume A's
+Latest verified round: 48. GitObserver now validates the declared runner result,
+exact stop flags, integer exit code, immutable bytes and boolean truncation before
+accepting facts. A direct pre-fix experiment reproduced a successful observation
+with False exit_code and truthy nonboolean stop flags. 26 Git/Windows process
+tests passed in 11.772s without skips, including 45 malformed-fact subcases at
+three command stages and a dictionary-result refusal. Strict mypy and scoped
+diff checks passed. Evidence: session-c-git-boundary.md. All command sessions
+exited. No public capability, schema, catalog or distribution changed; native
+Git production registration, full capture/upgrade and installed gates stay open.
+
+Round 47 is 79076a0. Two new shared validation lifecycle cases consume A's
 5ff792a ingress and original supervisor update hold. Both controlled and Windows
 factories refuse capture while the real postprocess collector worker is held,
 retain original ownership after passive-wait cancellation, and permit ordered

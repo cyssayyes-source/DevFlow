@@ -861,3 +861,24 @@ No production implementation, public capability, catalog or distribution changed
 Evidence: session-c-execution-runtime.md, Round 47. This is internal T16/T24
 composition evidence; full capture/export, installed active shutdown, current
 validation applicability, upgrade and fixed-build G3 remain separate gates.
+
+## Round 48: exact facts at the Git observation boundary
+
+A direct temporary-runner reproduction returned a successful status observation
+with a boolean exit code and truthy nonboolean stop flags. GitObserver now checks
+the declared result type, exact verified stop flags, bounded integer exit code,
+immutable byte output and exact truncated flag before accepting runner facts.
+Malformed results refuse immediately using existing errors, before another
+command can run. This does not replace original runner admission/Job ownership.
+
+All 26 Git/Windows process tests passed in 11.772s without skips. New regressions
+cover 45 malformed-fact subcases across version/HEAD/status, plus a dictionary
+result. The production module passed nonincremental strict mypy; scoped diff
+checks passed and all command sessions exited. Evidence and exact commands:
+session-c-git-boundary.md. Round 47 is 79076a0.
+
+No public capability, schema, catalog or distribution changed. Git still needs
+its first persisted native catalog/admission binding; this source is not part
+of A's pending read @5 / patch @3 / process @2 publication. Preserve A's capture
+and catalog work. Public control, installed lifecycle, validation applicability,
+full backup/upgrade and fixed-build G3 remain separate unfinished C gates.
