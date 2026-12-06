@@ -20,6 +20,7 @@ from uuid import uuid4
 
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.artifacts.catalog import SqliteCatalogArtifactRegistry
+from devflow.infrastructure.backups.business import backup_business
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.infrastructure.write_barrier import WriteFreeze
 from devflow.runtime.activity import RunActivityService
@@ -108,9 +109,16 @@ class FrozenRuntime:
         if boundary != self._boundary:
             raise AdmissionDenied("CAPTURE_RUN_BOUNDARY_CHANGED")
 
-    async def backup_checkpoints_to(self, target: Path) -> None:
+    async def backup_checkpoints_to(self, target: Path, *, timeout_seconds: float = 30.0) -> None:
         self.require_held()
-        await self._checkpoints.backup_to(target)
+        await self._checkpoints.backup_to(target, timeout_seconds=timeout_seconds)
+        self.require_held()
+
+    async def backup_business_to(self, target: Path, *, timeout_seconds: float = 30.0) -> None:
+        self.require_held()
+        task = asyncio.create_task(asyncio.to_thread(backup_business, self._capture.database,
+            self._storage[0], target, timeout_seconds=timeout_seconds))
+        await _join(task)
         self.require_held()
 
 
@@ -292,13 +300,20 @@ class RuntimeCapture:
             if task is not None and task.done() and (task.cancelled() or task.exception() is not None):
                 self._storage_fault("CAPTURE_RESUME_UNVERIFIED")
             raise
+        body_error: BaseException | None = None
         try:
             yield proof
+        except BaseException as error:
+            body_error = error
+            raise
         finally:
             try:
-                await context.__aexit__(None, None, None)
-            except BaseException:
+                await context.__aexit__(type(body_error) if body_error is not None else None,
+                                        body_error, body_error.__traceback__ if body_error is not None else None)
+            except BaseException as error:
                 self._storage_fault("CAPTURE_RESUME_UNVERIFIED")
+                if body_error is not None and error is not body_error:
+                    raise body_error from error
                 raise
 
     async def run(self, operation: Callable[[FrozenRuntime], Awaitable[T]], *, timeout: float = 5.0) -> T:

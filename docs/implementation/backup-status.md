@@ -4,6 +4,10 @@ This increment inspects an existing self-contained local package. It does not
 create/export backups, restore/publish directories, migrate stores, acquire
 execution ownership, open public routes, freeze writers, or delete data.
 
+The subsequent internal producer is documented separately in
+[backup-export-status.md](backup-export-status.md); the verifier's authority and
+format boundaries below remain unchanged.
+
 `devflow.infrastructure.backups.verify_backup(path, timeout_seconds=30)` returns
 an immutable `VerifiedBackup` containing the decoded manifest, manifest SHA256,
 and checkpoint/write row counts. It raises a bounded `BackupVerificationError`.
