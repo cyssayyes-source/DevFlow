@@ -818,3 +818,27 @@ Round 44 is 89e3268. A must publish new immutable native catalog versions before
 upgrading existing definitions whose implementation sources changed. No current
 catalog/schema, public capability or distribution was changed. Preserve A's
 concurrent lifecycle gate work; the full C delivery gates remain open.
+
+## Round 46: native catalog upgrade impact and historical reads
+
+At A's request, C reviewed the exact native version/register boundaries without
+editing production files. Round 45 changes native.list_files/read_file/search_text
+version 4 and native.apply_patch version 2 implementation digests; round 44 changes
+native.execute_process version 1. Git observation has no persisted native catalog
+yet. The process handler key is hardcoded v1, and its declared source list does not
+cover workspace or validation collectors; these are explicit publication handoffs.
+
+Real temporary catalog installations used Git resource bytes from b1dcade,
+89e3268 and 8b67ed5. All three same-version reinstall attempts were rejected;
+all five old ToolRefs still resolved through fresh registries. Definitions,
+reference links, availability and audit rows remained identical, while three
+catalog artifacts had already been committed before the conflicts. Old query/
+durable-result read paths do not require installation, but new execution must
+match the original exact binding. This does not establish old-owner recovery.
+
+All 28 existing catalog/metadata regressions, including the approved Windows patch
+integration, passed in 50.826s without skips. Exact hashes, code references and
+experiment limits are in session-c-catalog-upgrade.md. A received the findings and
+owns new immutable versions; no schema/public capability/distribution was changed.
+All command sessions exited. A7 capture/upgrade, public creation/control, installed
+active shutdown, validation applicability and the fixed-build G3 gates remain open.

@@ -2,7 +2,20 @@
 
 Updated: 2026-12-06 (Asia/Shanghai).
 
-Latest verified round: 45. WindowsWorkspace uses retained parent-relative native
+Latest verified round: 46. A requested a read-only native catalog upgrade audit.
+Exact affected identities: readonly list/read/search @4, patch @2, process @1.
+Temporary real SQLite/catalog installations using b1dcade, 89e3268 and 8b67ed5
+source resources verified all five implementation digest changes, three refused
+same-version reinstalls, and five still-readable old ToolRefs. Definition/link/
+availability/audit rows remained unchanged; three catalog artifacts were committed
+before the conflicts. All 28 catalog/metadata/actual patch regressions passed in
+50.826s without skips. See session-c-catalog-upgrade.md for exact hashes, handlers,
+old-Run read versus execution boundaries and incomplete process source coverage.
+No production file, catalog, capability or installed runtime changed in this round.
+A is finishing lifecycle ingress and then overall capture/backup; public APIs,
+active installed shutdown, applicability and upgrade remain unready for binding.
+
+Round 45 is 8b67ed5. WindowsWorkspace uses retained parent-relative native
 opens and bounded directory enumeration; read/search, manifest/environment and
 Git metadata consumers use these boundaries. Two pre-fix redirection regressions
 were actually reproduced and now pass. 66 component, 29 collector/patch, seven
