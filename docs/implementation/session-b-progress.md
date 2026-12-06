@@ -1322,3 +1322,34 @@ A delivered it as 41a14d3. B also supplied a read-only active-time review: a
 single Run timer must cover nested work and backoff without adding model elapsed
 again, and verified pause/human quiescence is required before excluding idle time.
 That next A implementation remains separate from this round's retry evidence.
+
+## Round 48: Confirmed Pause And Original Response Reuse For Both SDKs
+
+`tests/models/test_facade_pause.py` consumes A 3049df2 with both streaming SDK
+profiles through the actual root/facade and original Gateway/coordinator owners.
+Cancelling a passive confirmation after its real model waiter enters does not
+stop the request. Pause/continue/pause changes the generation from 1 to 3; the
+old confirmation cannot change the current generation.
+
+The complete response reaches a blocked original transport close. Confirmation
+still refuses: no adoption, usage settlement, retirement or paused row is written.
+After that same transport closes, the original response is adopted and generation
+3 is confirmed once. Exact attempt, budget and usage rows remain unchanged by
+confirmation and receipt replay; the original graph position/checkpoint counts
+remain unchanged while paused. Continuing generation 4 reaches role registration
+with the original step/attempt, no second request/credential lookup or fee, one
+paused event and the original Workspace claim. No terminal result is fabricated.
+
+The two cases initially passed in 21.667s. Independent review found that a startup
+failure could occur before fixture transport-release cleanup was registered; the
+cleanup is now registered at transport construction. Both final cases passed in
+26.663s without skips. B made no production change. HTTP bodies and close barriers
+remain controlled fixtures; this is same-process pause/continue consumption, not
+cross-process recovery, active-time accounting, public control or G3 acceptance.
+
+Remaining B delivery gates: the complete production task/adapter matrix and
+machine validation evidence are still pending; old-history checkpoint migration
+requires its explicit recovery protocol. OpenAI live testing remains deferred by
+the user. B6 compaction and B7 indexes retain their agreed prerequisite gates.
+A's unified active-time ledger and later backup coordination are still separate
+in-progress dependencies and are not counted as verified by these consumers.
