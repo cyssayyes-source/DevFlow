@@ -1,4 +1,4 @@
-"""Same-owner failure settlement for a proved capacity error or fixed deadline."""
+"""Same-owner failure settlement from verified capacity, deadline or active time."""
 
 from __future__ import annotations
 
@@ -142,7 +142,7 @@ class RunFailureService:
         run = self._run(tx, identity)
         row = tx.execute("SELECT response_body FROM command_receipts WHERE scope=? AND idempotency_key=?",
                          ("failure:" + identity.run_id, identity.run_id)).fetchone()
-        if (row is None or run["stop_reason"] not in {"CONTEXT_LIMIT_EXCEEDED", "RUN_DEADLINE_EXCEEDED"}
+        if (row is None or run["stop_reason"] not in {"CONTEXT_LIMIT_EXCEEDED", "RUN_DEADLINE_EXCEEDED", "RUN_ACTIVE_TIME_EXCEEDED"}
                 or run["cancel_requested_at"] is not None):
             raise AdmissionDenied("FAILURE_INTENT_REQUIRED")
         document = cast(dict[str, Any], loads(row[0]))
@@ -150,9 +150,92 @@ class RunFailureService:
             raise AdmissionDenied("FAILURE_CAUSE_UNVERIFIED")
         if run["stop_reason"] == "RUN_DEADLINE_EXCEEDED":
             self._deadline_origin(run, document.get("origin"))
+        elif run["stop_reason"] == "RUN_ACTIVE_TIME_EXCEEDED":
+            self._active_origin(tx, identity, document.get("origin"))
         elif document.get("origin") != self.coordinator.failure_origin(tx, identity):
             raise AdmissionDenied("FAILURE_CAUSE_UNVERIFIED")
         return document
+
+    def _active_origin(self, tx: SqliteUnitOfWork, identity: GraphIdentity, origin: Any) -> dict[str, Any]:
+        fields = {"error_code", "mode", "ledger_version", "interval_id", "owner_token", "high_water_ns",
+                  "total_ns", "limit_ns", "observed_at"}
+        if (type(origin) is not dict or set(origin) != fields or origin["error_code"] != "RUN_ACTIVE_TIME_EXCEEDED"
+                or origin["mode"] != "monotonic.v1"
+                or any(type(origin[key]) is not int or origin[key] < 0 for key in (
+                    "ledger_version", "high_water_ns", "total_ns", "limit_ns"))
+                or origin["limit_ns"] == 0 or origin["total_ns"] < origin["limit_ns"]):
+            raise AdmissionDenied("FAILURE_CAUSE_UNVERIFIED")
+        state = tx.execute("SELECT * FROM active_time_runs WHERE run_id=?", (identity.run_id,)).fetchone()
+        interval = tx.execute("SELECT * FROM active_time_intervals WHERE run_id=? ORDER BY ordinal DESC LIMIT 1",
+                              (identity.run_id,)).fetchone()
+        if (state is None or interval is None or state["mode"] != origin["mode"]
+                or state["limit_ns"] != origin["limit_ns"] or state["version"] < origin["ledger_version"]
+                or interval["id"] != origin["interval_id"] or interval["owner_token"] != origin["owner_token"]
+                or (interval["graph_thread_id"], interval["execution_epoch"], interval["worker_id"],
+                    interval["graph_version"], interval["state_schema_version"]) != (
+                    identity.graph_thread_id, identity.execution_epoch, self.scheduler.worker_id,
+                    identity.graph_version, identity.state_schema_version)
+                or not interval["origin_ns"] <= origin["high_water_ns"] <= interval["high_water_ns"]
+                or state["total_ns"] - interval["high_water_ns"] + origin["high_water_ns"] != origin["total_ns"]):
+            raise AdmissionDenied("FAILURE_CAUSE_UNVERIFIED")
+        try:
+            observed = datetime.fromisoformat(origin["observed_at"].replace("Z", "+00:00"))
+            if _stamp(observed) != origin["observed_at"]:
+                raise ValueError("Noncanonical observation time")
+        except (AttributeError, TypeError, ValueError) as error:
+            raise AdmissionDenied("FAILURE_CAUSE_UNVERIFIED") from error
+        return cast(dict[str, Any], origin)
+
+    def request_active_failure(self, identity: GraphIdentity) -> dict[str, Any]:
+        """Persist an exhausted original monotonic measurement, never caller time."""
+        try:
+            with self.database.transaction() as tx:
+                run = self._run(tx, identity)
+                receipt = tx.execute("SELECT response_body FROM command_receipts WHERE scope=? AND idempotency_key=?",
+                    ("failure:" + identity.run_id, identity.run_id)).fetchone()
+                if receipt is not None:
+                    document = cast(dict[str, Any], loads(receipt[0]))
+                    origin = self._active_origin(tx, identity, document.get("origin"))
+                    prior = tx.find_receipt("failure:" + identity.run_id, identity.run_id,
+                        {"identity": asdict(identity), "origin": origin})
+                    if prior is None or document.get("identity") != asdict(identity):
+                        raise AdmissionDenied("FAILURE_CAUSE_UNVERIFIED")
+                    response = cast(dict[str, Any], prior.response_body)
+                else:
+                    if (run["status"] not in {"running", "waiting_approval", "waiting_input", "recovering", "recovery_required"}
+                            or run["cancel_requested_at"] is not None
+                            or run["stop_reason"] not in {None, "RUN_ACTIVE_TIME_EXCEEDED"}):
+                        raise AdmissionDenied("FAILURE_INTENT_CONFLICT")
+                    activity = self.scheduler._activity_for(tx, identity)
+                    if (activity is None or activity.coordinator is not self.coordinator
+                            or activity.models is not self.models or activity.tools is not self.tools):
+                        raise AdmissionDenied("ACTIVE_TIME_OWNER_REQUIRED")
+                    measured = activity.checkpoint_in(tx, identity)
+                    interval = measured["interval"]
+                    if interval is None or measured["total_ns"] < measured["limit_ns"]:
+                        raise AdmissionDenied("RUN_ACTIVE_TIME_NOT_DUE")
+                    now = _stamp(self.scheduler.clock())
+                    origin = {"error_code": "RUN_ACTIVE_TIME_EXCEEDED", "mode": measured["mode"],
+                        "ledger_version": measured["version"], "interval_id": interval["id"],
+                        "owner_token": interval["owner_token"], "high_water_ns": interval["high_water_ns"],
+                        "total_ns": measured["total_ns"], "limit_ns": measured["limit_ns"], "observed_at": now}
+                    self._active_origin(tx, identity, origin)
+                    tx.execute("UPDATE runs SET stop_reason='RUN_ACTIVE_TIME_EXCEEDED',version=version+1 WHERE id=?",
+                        (identity.run_id,))
+                    if run["status"] not in {"recovering", "recovery_required"}:
+                        tx.execute("UPDATE runs SET status='recovering',recovery_reason='RUN_ACTIVE_TIME_EXCEEDED' WHERE id=?",
+                            (identity.run_id,))
+                        _event(tx, identity.run_id, "run.status_changed", {"from": run["status"], "to": "recovering"}, now)
+                    request = {"identity": asdict(identity), "origin": origin}
+                    response = {**request, "run_version": run["version"] + 1}
+                    tx.store_receipt("failure:" + identity.run_id, identity.run_id, request, 202, response, now)
+                    tx.commit()
+        except (StorageError, sqlite3.DatabaseError):
+            self.scheduler.health.storage_fault("FAILURE_STORAGE_UNAVAILABLE")
+            self.signal_stop(identity)
+            raise
+        self.signal_stop(identity)
+        return response
 
     def _prior(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> dict[str, Any] | None:
         receipt = tx.find_receipt("failed:" + identity.run_id, identity.run_id, {"identity": asdict(identity)})
@@ -230,6 +313,7 @@ class RunFailureService:
                     tx.commit()
             cause = intent["origin"]["error_code"]
             explanation = ("The fixed Run deadline has elapsed." if cause == "RUN_DEADLINE_EXCEEDED"
+                           else "The fixed Run active-time budget is exhausted." if cause == "RUN_ACTIVE_TIME_EXCEEDED"
                            else "Mandatory context exceeds the fixed capacity.")
             return await commit_terminal(self.scheduler, self.store, coordinator=self.coordinator,
                 messages=self.messages, policy=self.policy, identity=identity, basis=basis,
@@ -247,7 +331,7 @@ class RunFailureService:
                 with self.database.transaction() as tx:
                     run = self._run(tx, identity)
                     if (run["status"] == "recovering" and run["cancel_requested_at"] is None
-                            and run["stop_reason"] in {"CONTEXT_LIMIT_EXCEEDED", "RUN_DEADLINE_EXCEEDED"}
+                            and run["stop_reason"] in {"CONTEXT_LIMIT_EXCEEDED", "RUN_DEADLINE_EXCEEDED", "RUN_ACTIVE_TIME_EXCEEDED"}
                             and code != "FAILURE_BASIS_CHANGED"):
                         tx.execute("UPDATE runs SET status='recovery_required',recovery_reason=?,version=version+1 WHERE id=?",
                             (code, identity.run_id))

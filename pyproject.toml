@@ -67,6 +67,7 @@ files = [
     "backend/src/devflow/runtime/budgets.py",
     "backend/src/devflow/runtime/active_time.py",
     "backend/src/devflow/runtime/activity.py",
+    "backend/src/devflow/runtime/supervision.py",
     "backend/src/devflow/runtime/native_catalog.py",
     "backend/src/devflow/runtime/native_patch_catalog.py",
     "backend/src/devflow/runtime/approval_display.py",

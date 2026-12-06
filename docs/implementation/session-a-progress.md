@@ -350,3 +350,15 @@ B独立评审复现工具已预留至物理claim间过限仍执行、重复begin
 真实SQLite backup/WAL及原件fixtures共32项27.897秒通过，无skip。根review补业务trigger删除而迁移记录完整反例，独立review补父链自环/双节点环与事件版本越界/倒退反例，均已修复。六项旧迁移回归及六模块normal-import strict通过；初始WAL/stat/authorizer失败与修正完整记入backup-status.md。
 
 此结果只证明观察到的包内一致性，不证明可信在线捕获、私有ACL、原执行停止或可继续运行。导出写屏障、双库冻结/复制、恢复staging、升级与GC未开放；不会用该校验结果自动释放claim或执行旧图。原目录和用户数据没有恢复覆盖。
+
+### 第三十八轮：原计时所有者的自动监管和耗尽终结
+
+RunFailureService.request_active_failure仅从同一RunActivityService取得原monotonic区间，事务内测量并固定首次耗尽原因，不接受调用者时间。精确到限才写意图并停止原执行方；cleanup尾部继续累计但不替换原原因。现有双屏障提交唯一failed/not_run/正式结果并释放claim；取消优先，存储失败保留原执行对象和claim，回执复用不读新时钟。
+
+RunSupervisor持有原loop上的后台task，按剩余active预算和固定deadline唤醒，独立于图是否继续派发。另持有settlement任务，清理等待不阻塞周期计量；取消被动wait不取消实际任务，drain超时重试原收尾，不重派模型或工具。首段前仅监听，不开始计时；真实reservation唤醒，已核实暂停/人工空闲不计active但绝对deadline仍适用。显式stop_and_drain只提供本机排空事实，不伪造终态或恢复许可。
+
+新失败/监管13项50.085秒以及首段前/取消teardown等待2项12.663秒通过；旧失败/截止25项123.193秒通过，无skip。root70入口nonincremental strict通过。B独立cause实测验证精确限额、清理608秒与原600秒原因、篡改拒绝和无时钟重放；双SDK实际root消费者2项18.066秒通过。
+
+B最终生命周期review复现显式teardown吞存储异常、共享health仍healthy的P1。现FIRST_EXCEPTION首故障先广播全部owner，再回收passive waits，原SDK清理继续持有。真实root/延迟SDK/第二coordinator/SQL错误反例9.458秒及B独立12.432秒通过；全部9项监管46.164秒和三个模块strict通过，B窄复审无剩余具体项。普通teardown取消/超时另经B8.766秒验证。初次测试command_id遗漏及该P1均记录在active-budget-failure-status.md。
+
+本轮为内部实际监管能力，未激活bootstrap自动Agent调度、public控制或桌面active shutdown。既有checkpoint跨epoch恢复、验证producer/适用性和A7继续实施，不称完整A6/G3/G4。

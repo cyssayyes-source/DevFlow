@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 import hashlib
 import sqlite3
 from typing import Any
@@ -35,7 +36,22 @@ class RunActivityService:
             raise ValueError("Run activity requires the unique shared execution owners")
         self.scheduler, self.ledger = scheduler, ledger
         self.coordinator, self.models, self.tools = coordinator, models, tools
+        self._watchers: dict[GraphIdentity, Callable[[], None]] = {}
         scheduler.activity = self
+
+    def register_watch(self, identity: GraphIdentity, wake: Callable[[], None]) -> None:
+        if identity in self._watchers or len(self._watchers) >= 64:
+            raise AdmissionDenied("ACTIVE_TIME_SUPERVISOR_CONFLICT")
+        self._watchers[identity] = wake
+
+    def release_watch(self, identity: GraphIdentity, wake: Callable[[], None]) -> None:
+        if self._watchers.get(identity) is wake:
+            self._watchers.pop(identity)
+
+    def _wake(self, identity: GraphIdentity) -> None:
+        wake = self._watchers.get(identity)
+        if wake is not None:
+            wake()
 
     def before_reservation(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> None:
         version = self.ledger.snapshot(tx, identity)["version"]
@@ -43,6 +59,7 @@ class RunActivityService:
         self.ledger.begin(tx, identity)
         self.ledger.checkpoint(tx, identity)
         self._changed(tx, identity, version)
+        self._wake(identity)
 
     def _changed(self, tx: SqliteUnitOfWork, identity: GraphIdentity, version: int) -> None:
         if self.ledger.snapshot(tx, identity)["version"] != version:
@@ -70,6 +87,7 @@ class RunActivityService:
             version = self.ledger.snapshot(tx, identity)["version"]
             self.ledger.close(tx, identity, reason=reason, evidence=evidence)
             self._changed(tx, identity, version)
+            self._wake(identity)
 
     def checkpoint(self, identity: GraphIdentity) -> dict[str, Any]:
         """Persist a measured difference; never accepts caller-reported elapsed time."""
