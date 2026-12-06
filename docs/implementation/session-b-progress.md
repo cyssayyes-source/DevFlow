@@ -1548,3 +1548,41 @@ This supplies narrow T07/T23 component evidence with real SDKs and controlled
 HTTP, not live-provider G3 acceptance, production scheduling or a complete fault
 matrix. No paid request or production credential was used. A7 global entry and
 capture composition and machine validation remain with their existing owners.
+
+## Round 55: Lifecycle Ingress And Original Graph Receipts
+
+`tests/agent/test_lifecycle_receipts.py` consumes A's stable lifecycle ingress
+commit 5ff792a at the real root/dual-SQLite confirmation boundary. A failed
+business confirmation leaves the original input checkpoint saved and its graph
+segment settled. The
+strict retirement and terminal-only retirement paths each reject external
+confirmation while ingress is held. All seven observed business tables and every
+checkpoint/write row remain unchanged. Releasing ingress permits only the
+captured AppliedInputs/GraphPosition receipt to be confirmed once; replay leaves
+the same rows, graph segment and claim intact without credentials or model I/O.
+
+A third case keeps ingress closed while the original watcher observes active
+time exhaustion. Its explicitly registered nested failure settlement confirms
+that same saved input, emits exactly one input.applied and one failed/not_run
+result, and releases the claim. Foreign confirmation remains refused before and
+after settlement. The completed watcher's removal invalidates the original hold
+snapshot, preventing it from being reused as a current watcher-set proof.
+
+B's independent review originally reproduced both public confirmation methods
+bypassing the gate. A added operation scopes to confirm_retired and
+confirm_for_termination; registered settlement tasks retain their explicit
+admission. The two final rejection/replay cases passed in 3.843s, and the nested
+watcher confirmation case passed in 3.534s without skips. Eleven focused A gate,
+actual ingress, retained subprocess-worker and desktop queue tests passed in
+8.455s without skips. Independent read-only review found no concrete issue and
+reran all three B consumers in 5.850s without skips. An earlier probe incorrectly
+paired terminal confirmation with strict-only drain; it was corrected to use
+drain_for_termination.
+
+No remaining concrete finding was identified in the reviewed ingress scope.
+The gate alone does not prove complete owner quiescence or checkpoint retirement:
+the capture coordinator must still verify original owners, suspend the exact
+watcher set, hold all three storage gates, and release those gates before waiting
+for actual watcher resume and reopening external ingress. No complete exporter,
+G4, public execution or machine acceptance is claimed. No B production code or
+frozen schema changed, and no paid request was made.
