@@ -1385,3 +1385,36 @@ skips. This round changes B tests and this progress record only. The controllabl
 monotonic clock validates accounting boundaries; automatic periodic supervision,
 in-flight exhaustion failure, cross-process open-interval recovery and G3 remain
 separate gates. No live request or credential was used.
+
+## Round 50: Original Active Exhaustion Through Both SDK Roots
+
+`tests/models/test_facade_active_failure.py` consumes stable A bc6b24b through
+both streaming SDKs, the actual root/facade and two SQLite stores. One nanosecond
+before the limit, failure intent is refused without stopping the request or
+committing the attempted tick. Exact exhaustion records the original interval,
+owner, high-water mark and fixed limit. Delayed original stream closure retains
+the claim, unsettled attempt and absence of a formal result. Cancelling a passive
+settlement waiter preserves the actual settlement task and original cleanup.
+
+After that same close is released, six seconds of cleanup time remain in the
+same interval. The incomplete physical response retains its original request and
+conservative token charge once, with no retry, continuation or role adoption.
+One failed/not_run result and finished event release the claim; cancellation is
+not invented. The terminal artifact preserves the first exhausted measurement.
+Intent and terminal receipt replay with both clocks, driver creation and graph
+drain forbidden leaves all accounting, events, messages and checkpoints exact.
+
+The initial fixture query incorrectly assumed usage/retirement rows had run_id;
+it now joins their original attempt. Independent review also reproduced an early
+assertion causing a secondary driver-cleanup timeout. Cleanup is now registered
+when the original stream is created and signals both original owners before
+releasing its barriers. The two final cases passed in 17.809s without skips.
+
+B's independent review of A's background supervisor found a storage-fault gap:
+explicit teardown converted an original drain database error into False without
+broadcasting the shared HealthGate stop. A fixed first-fault broadcasting before
+joining passive waits. B reran the actual root/delayed SDK/second-coordinator
+regression: one passed in 12.432s. Ordinary teardown cancellation and retry also
+passed in 8.766s. Those supervisor regressions remain A-owned; this committed B
+consumer explicitly requests failure and does not claim automatic supervision
+or public production scheduling coverage. No live request was issued.
