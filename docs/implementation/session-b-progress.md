@@ -1663,3 +1663,44 @@ in 20.116s without skips. Whitespace checks passed.
 This covers the stable internal freeze/copy composition, not business/artifact
 export, manifest publication, restoration, G4 or installed lifecycle behavior.
 The question uses the actual SDK with offline HTTP; no paid request was made.
+
+## Round 58: Bounded Checkpoint Copies And Source Failure Classification
+
+`FrozenCheckpointStore.backup_to` adds compatible max_bytes/timeout_seconds
+keywords, defaulting to 256 MiB and 30 seconds. The original logical SQLite page
+size is checked before destination allocation or source integrity scanning,
+including data committed only in WAL. The original retained task counts queue
+time, checks every real backup progress step, uses SQL progress handlers for
+integrity work, and closes acquired resources even when acquisition crosses the
+deadline. Repeated caller cancellation still joins real work and preserves the
+original freeze/lease until completion; no outer wait_for abandons SQLite.
+
+The plain CheckpointBackupError distinguishes target/capacity/timeout failures
+from StorageError for independently confirmed source read, identity, layout or
+integrity failures. Source faults retain priority when the clock expires or
+target cleanup also fails. Exact source binding permits SQLite's empty internal
+temp database while refusing attached databases and nonempty temporary objects.
+No frozen GraphPort, public schema, checkpoint payload or business ledger changed.
+
+Fifteen new cases cover exact/default limits, committed WAL, early refusal,
+actual progress/queued deadlines, repeated cancellation, acquired-resource
+cleanup, growth by an external writer outside the local gate, fsync/sidecar
+refusal, native SQLITE_INTERRUPT, source error priority and unsupported schemas.
+The 51-case saver/absence/backup/root-capture combination passed in 39.303s with
+no skips. Strict mypy passed all three changed production modules. Initial
+source quick_check integration exposed empty SQLite temp initialization and was
+corrected before final verification; precise Row-to-tuple conversion also fixed
+the strict comparison check. Existing progress-injection consumers now retain
+the production progress callback alongside their test barrier.
+
+Independent read-only review found no blocking issue and reran the 15 limit
+cases in 5.680s without skips. A separate actual btree-page corruption probe
+confirmed StorageError(SOURCE_CORRUPT) before target creation while the original
+freeze stayed held. No checkpoint payload was deserialized.
+
+B also independently reviewed A's business SQLite primitive. Its original 18
+tests passed in 4.469s, but two real-source fault-injection probes found that
+deadline checks and target close failures could each hide an already confirmed
+source storage error. Both P1 findings were sent to A for owner-side correction;
+B did not edit those A files. This increment enables bounded internal copying,
+not complete export/publication/restoration or G4. No paid model call occurred.

@@ -12,6 +12,7 @@ from unittest.mock import patch
 from langgraph.checkpoint.base import empty_checkpoint
 
 from devflow.infrastructure.checkpoints.sqlite import CheckpointStoreInUse, open_checkpoint_store
+from devflow.runtime.ports.checkpoint_backup import CheckpointBackupError
 from tests.checkpoints import test_absence
 
 
@@ -135,16 +136,16 @@ class CheckpointBackupTests(unittest.IsolatedAsyncioTestCase):
         target = self.root / "existing.sqlite3"
         target.write_bytes(b"user bytes")
         async with self.saver.hold_frozen_store() as proof:
-            with self.assertRaises(FileExistsError):
+            with self.assertRaisesRegex(CheckpointBackupError, "TARGET_IO_FAILED"):
                 await proof.backup_to(target)
             self.assertEqual(target.read_bytes(), b"user bytes")
             with self.assertRaises(ValueError):
                 await proof.backup_to(Path("relative.sqlite3"))
-            with self.assertRaises(FileExistsError):
+            with self.assertRaisesRegex(CheckpointBackupError, "TARGET_IO_FAILED"):
                 await proof.backup_to(self.path)
             sidecar = self.root / "sidecar.sqlite3-wal"
             sidecar.write_bytes(b"existing WAL")
-            with self.assertRaises(FileExistsError):
+            with self.assertRaisesRegex(CheckpointBackupError, "TARGET_IO_FAILED"):
                 await proof.backup_to(self.root / "sidecar.sqlite3")
             self.assertEqual(sidecar.read_bytes(), b"existing WAL")
             self.assertFalse((self.root / "sidecar.sqlite3").exists())
@@ -161,7 +162,11 @@ class CheckpointBackupTests(unittest.IsolatedAsyncioTestCase):
                 raise RuntimeError("Test SQL queue release timed out")
 
         async def observed(*args, **kwargs):
-            return await original(*args, **kwargs, progress=block_sql)
+            production_progress = kwargs.pop("progress")
+            def progress(*args):
+                block_sql(*args)
+                production_progress(*args)
+            return await original(*args, **kwargs, progress=progress)
 
         async with self.saver.hold_frozen_store() as proof:
             with patch.object(self.saver.conn, "backup", side_effect=observed):
@@ -277,7 +282,7 @@ class CheckpointBackupTests(unittest.IsolatedAsyncioTestCase):
     async def test_copy_failure_closes_actual_target_and_cannot_become_success(self):
         target = self.root / "failed.sqlite3"
         with patch.object(self.saver.conn, "backup", side_effect=sqlite3.OperationalError("copy failed")):
-            with self.assertRaisesRegex(sqlite3.OperationalError, "copy failed"):
+            with self.assertRaisesRegex(CheckpointBackupError, "COPY_FAILED"):
                 async with self.saver.hold_frozen_store() as proof:
                     await proof.backup_to(target)
         self.assertFalse(self.saver._backups)

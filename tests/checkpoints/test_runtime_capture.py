@@ -101,7 +101,11 @@ class RuntimeCheckpointCaptureTests(SupervisorFixture, unittest.IsolatedAsyncioT
                 raise RuntimeError("Test did not release the original SQLite backup")
 
         async def backup(*args, **kwargs):
-            return await original_backup(*args, **kwargs, progress=progress)
+            production_progress = kwargs.pop("progress")
+            def observed_progress(*args):
+                progress(*args)
+                production_progress(*args)
+            return await original_backup(*args, **kwargs, progress=observed_progress)
 
         async def collect(proof):
             observed["before"] = self.business_rows()

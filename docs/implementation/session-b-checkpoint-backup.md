@@ -7,14 +7,16 @@ GraphPort and frozen wire schemas are unchanged.
 ```python
 async with saver.hold_frozen_store() as frozen:
     frozen.require_held()
-    await frozen.backup_to(new_absolute_staging_path)
+    await frozen.backup_to(new_absolute_staging_path,
+                           max_bytes=256 * 1024 * 1024, timeout_seconds=30.0)
     frozen.require_held()
 ```
 
 `runtime/ports/checkpoint_backup.py` contains framework-free protocols:
 `CheckpointBackupPort.hold_frozen_store()` and `FrozenCheckpointStore` with
 read-only `store_path`, `store_instance_id`, synchronous `require_held()` and
-asynchronous `backup_to(Path) -> None`. The capability refers to the original
+asynchronous `backup_to(Path, *, max_bytes=268435456, timeout_seconds=30.0) -> None`.
+The capability refers to the original
 opened saver and its OS lease; it expires on context exit. Serialized fields
 cannot authorize a later copy. Operations require the original event loop.
 
@@ -56,3 +58,45 @@ without skips; all three changed production modules passed strict mypy. Independ
 review identified the lease recheck on normal exit, now covered by a real closed
 descriptor regression. This primitive is one dependency of two-phase backup; it
 does not complete G4/A7.
+
+## Bounded Copy Increment
+
+`max_bytes` must be an integer in 1..268435456; `timeout_seconds` must be finite
+and in (0, 60]. Invalid arguments raise ValueError before scheduling copy work.
+The monotonic deadline starts before the retained task is queued, so saver-lock
+and SQLite queue delays count. The original source's logical page_count times
+page_size is checked before any target allocation or integrity scan; this
+includes committed WAL content. Each actual 128-page backup progress callback
+rechecks logical size, unchanged page count, original source file identity and
+lease, and the deadline. Source and target SQL progress handlers also bound
+integrity scans. The source quick_check(1) reads SQLite structure only, never
+checkpoint payload serialization. SQLite's empty internal temp database is
+allowed; attached databases or nonempty temporary objects are refused.
+
+The plain port exports `CheckpointBackupError(code)` for target IO, copy failures
+not independently confirmed on the source, capacity and timeout. Known source
+read/identity/layout/integrity errors raise `StorageError`, even when the clock
+also expires or target cleanup fails. A deadline-related SQL interruption is an
+export timeout only when the installed progress handler actually interrupted it.
+Existing target/sidecar refusal now uses CheckpointBackupError rather than raw
+FileExistsError; the existing file is preserved. Invalid relative paths still
+raise ValueError. Cleanup attempts all acquired resources and cannot downgrade
+an already confirmed source fault into a target error.
+
+The deadline is cooperative, not a hard wall-clock guarantee for blocked native
+IO. Expiry aborts at the next safe check; the original copy and cleanup must
+still finish before the freeze can reopen. A cancelled caller likewise waits
+for the original retained work. A passes its remaining export budget, retains
+private directory ownership, and decides publication only after successful
+copy/manifest verification. No backup file alone grants restore or execution.
+
+Bounded-copy validation: 51 actual saver/absence/backup and original root capture
+cases passed in 39.303s without skips; strict mypy passed the three production
+modules. This includes 15 new limit/error/cleanup tests. Initial source integrity
+integration rejected SQLite's newly initialized empty temp database; the exact
+main binding now permits only that empty internal database and rejects other
+attached or temporary schema objects.
+
+Independent read-only review found no blocking issue, reran all 15 new tests in
+5.680s, and confirmed a real btree-page corruption is a source StorageError
+before any target allocation while the original freeze remains held.

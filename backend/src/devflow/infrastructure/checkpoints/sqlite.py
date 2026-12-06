@@ -16,7 +16,7 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.base import ChannelVersions, Checkpoint, CheckpointMetadata
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
-from devflow.infrastructure.checkpoints.backup import close_target, create_target, verify_source, verify_target
+from devflow.infrastructure.checkpoints.backup import BackupBudget, copy_backup, verify_source
 from devflow.runtime.ports.checkpoint_backup import FrozenCheckpointStore
 from devflow.runtime.ports.checkpoint_recovery import CheckpointAbsence
 
@@ -282,11 +282,13 @@ class TrackedSqliteSaver(AsyncSqliteSaver):
                 self._freeze = None
                 self._freeze_releasing = False
 
-    async def _backup_to(self, token: object, target: Path) -> None:
+    async def _backup_to(self, token: object, target: Path, *, max_bytes: int,
+                         timeout_seconds: float) -> None:
         self._require_freeze(token)
+        budget = BackupBudget(max_bytes, timeout_seconds)
         if self._backups:
             raise RuntimeError("Checkpoint backup already in progress")
-        task = asyncio.create_task(self._copy_backup(target))
+        task = asyncio.create_task(self._copy_backup(target, budget))
         self._backups.add(task)
         try:
             await self._join(task)
@@ -294,17 +296,9 @@ class TrackedSqliteSaver(AsyncSqliteSaver):
         finally:
             self._backups.discard(task)
 
-    async def _copy_backup(self, target: Path) -> None:
+    async def _copy_backup(self, target: Path, budget: BackupBudget) -> None:
         async with self.lock:
-            await verify_source(self.conn, self.store_path)
-            connection, descriptor = await asyncio.to_thread(create_target, target)
-            try:
-                await self.conn.backup(connection, pages=128, sleep=0.01)
-                await asyncio.to_thread(verify_target, connection, target, descriptor)
-                await verify_source(self.conn, self.store_path)
-                self._lease.require_held()
-            finally:
-                await asyncio.to_thread(close_target, connection, descriptor)
+            await copy_backup(self.conn, self.store_path, target, budget, self._lease.require_held)
 
     async def close(self) -> None:
         if self._close_task is None:
@@ -346,8 +340,10 @@ class _FrozenStore:
     def require_held(self) -> None:
         self._saver._require_freeze(self._token)
 
-    async def backup_to(self, target: Path) -> None:
-        await self._saver._backup_to(self._token, target)
+    async def backup_to(self, target: Path, *, max_bytes: int = 256 * 1024 * 1024,
+                        timeout_seconds: float = 30.0) -> None:
+        await self._saver._backup_to(self._token, target, max_bytes=max_bytes,
+                                   timeout_seconds=timeout_seconds)
 
 
 @asynccontextmanager
