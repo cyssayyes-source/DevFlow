@@ -18,7 +18,7 @@ from devflow.tools.validation import canonical_bytes, digest, validate_harness
 
 
 _OWNER = "devflow_native_process"
-_VERSION = 1
+_VERSION = 2
 
 
 def _schemas() -> tuple[dict[str, Any], dict[str, Any]]:
@@ -70,7 +70,7 @@ class NativeProcessCatalog(_NativeCatalogArtifacts):
         implementation = digest({"implementation": "devflow.native.process", "version": _VERSION,
             "sources": {name: hashlib.sha256(package.joinpath(name).read_bytes()).hexdigest() for name in (
                 "runtime/processes.py", "runtime/tools.py", "tools/process.py", "infrastructure/execution/windows.py")}})
-        handler = "devflow_native_execute_process_v1"
+        handler = f"devflow_native_execute_process_v{_VERSION}"
         definition: ToolDefinition = {"tool_id": "native.execute_process", "version": _VERSION,
             "origin": {"kind": "native", "handler_key": handler, "implementation_digest": implementation},
             "description_ref": self._publish({"description": "Execute an approved exact direct foreground process with bounded output and verified tree stop."}, created_at),

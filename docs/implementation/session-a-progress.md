@@ -420,3 +420,9 @@ B评审复现获取watcher hold期间恢复失败、同目录错误图库及源�
 12项初次最终捕获23.851秒；补源目录真实rename和目的地正例后，14捕获+3实际图派发共17项30.876秒无skip通过。B三P1独立5.369秒及源/目的地两反例3.948秒通过。根nonincremental strict75入口通过。两扩大命令误列不存在模块导致loader失败，实际16项native/39项gate等通过但不把失败命令称全绿，已记录runtime-capture-status.md。
 
 本轮仅提供可信原owner整体freeze callback和实际图库copy接点。业务copy、原件导出、manifest、持续私有stage/原子发布、restore/upgrade/GC及production lifecycle组装继续实施；不开放public控制或宣称G4。
+
+### 第四十六轮：原生工具不可变版本升级
+
+消费C89e3268/8b67ed5和Ae7e8864最终实现，发布read目录5、patch目录3、process目录2，进程handler_key同步由版本生成。旧五个ToolRef/definition_ref/digest、原catalog、availability/audit和结果读取保留；新版本默认禁用，Gateway执行绑定在查Run和预留前拒绝旧引用，不能以新代码冒充旧实现。旧冻结六工具wire不变，Git没有在本轮新增catalog。
+
+三项升级测试20.810秒通过；包含真实登记/旧定义启用/新旧Registry独立解析、混版拒绝和禁publish的精确重装。16项catalog/真实批准补丁/迁移测试通过；同命令额外误列不存在模块导致loader错误已单列记录。历史migration18 fixture按原slot query和无managed timer构建，生产无降级分支。五生产模块strict通过。完整限制及C实际历史Git源码证据见native-catalog-upgrade-status.md，不重打桌面分发或开启public工具/控制。

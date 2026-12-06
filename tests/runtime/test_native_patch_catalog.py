@@ -37,7 +37,7 @@ class PatchCatalogTests(PatchFixture, unittest.TestCase):
         self.assertEqual(self.catalog.metadata.availability(tool)["status"], "revoked")
         mutated = self.installed.tool
         mutated["version"] = 99
-        self.assertEqual(self.installed.tool["version"], 2)
+        self.assertEqual(self.installed.tool["version"], 3)
 
     def test_definition_rejects_replacement_and_extra_authority(self):
         definition = self.registry.definition(self.installed.tool)

@@ -36,6 +36,7 @@ class ProcessMigrationTests(unittest.TestCase):
         # A real approved patch supplies all existing FK/trigger relations. The
         # upgrade is exercised below by executing only the new migration on it.
         from tests.integration.test_patch_gateway import PatchFixture
+        from devflow.runtime.scheduler import RunScheduler
         import asyncio
         from unittest.mock import patch
 
@@ -56,11 +57,16 @@ class ProcessMigrationTests(unittest.TestCase):
                 database.migrations_dir = Path("backend/migrations").absolute()
                 temporary.cleanup()
 
-        with patch.object(SqliteDatabase, "initialize", through_previous):
-            fixture.setup_patch()
-        prepared = fixture.prepare()
-        asyncio.run(fixture.approve(prepared))
-        asyncio.run(fixture.gateway.execute(prepared))
+        # Build historical facts with the pre-26 slot query and no managed time;
+        # later retirement/clock tables did not exist at the 18 -> 19 boundary.
+        with patch.object(RunScheduler, "_activity_for", return_value=None), patch(
+                "devflow.runtime.scheduler.UNRETIRED_GRAPH_SEGMENTS",
+                "SELECT id FROM graph_segments WHERE status IN ('reserved','unknown')"):
+            with patch.object(SqliteDatabase, "initialize", through_previous):
+                fixture.setup_patch()
+            prepared = fixture.prepare()
+            asyncio.run(fixture.approve(prepared))
+            asyncio.run(fixture.gateway.execute(prepared))
         names = ("tool_calls", "tool_hook_audit", "tool_observations", "tool_call_input_invalidations",
             "change_sets", "file_changes", "patch_authorizations")
         with fixture.db.snapshot() as connection:

@@ -80,7 +80,7 @@ class NativeCatalogTests(unittest.TestCase):
         snapshot["manifest_ref"]["sha256"] = "b" * 64
         tools["read_file"]["version"] = 9
         self.assertNotEqual(snapshot, self.installed.snapshot)
-        self.assertEqual(self.installed.tools["read_file"]["version"], 4)
+        self.assertEqual(self.installed.tools["read_file"]["version"], 5)
 
     def test_changed_implementation_cannot_replace_registered_version(self):
         original = self.installed.tools["list_files"]
