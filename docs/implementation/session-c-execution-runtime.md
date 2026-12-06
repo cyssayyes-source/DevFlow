@@ -191,3 +191,45 @@ collection after physical completion; they do not claim cancellation of a
 physically running process, installed desktop shutdown or fixed-build G3. A/B's
 separate streaming-model and in-flight tests remain separate evidence. No public
 capability, production implementation, schema or distribution changed.
+
+## Round 43: validation ledger with both execution factories
+
+`tests/adapter_contracts/test_runtime_validation.py` consumes stable d52ca0a using
+the same ProcessJournal, ValidationJournal and actual persisted approval workflow
+for the controlled and Windows backends. The existing approved-process fixture
+provides a private test interpreter and original dual-store waiting protocol.
+No production factory or runtime branch was changed.
+
+Three common scenarios run for each factory:
+
+- Before start, the original request hash, reservation, exact argv and nonce match
+  the persisted precapture. All registered evidence bytes close under their
+  original hashes, sizes, Run ownership and restricted_raw classification.
+  Successful tool/settlement replay preserves every compared durable row.
+- Disposal uncertainty prevents the collector from reading the report. Original
+  physical success and tree/writer stop facts remain distinct from effective
+  unknown. Closing the backend afterward does not upgrade the stored result.
+- An injected SQLite error after actual validation/process inserts rolls back the
+  result transaction. A fresh owner is refused. After changing the test file, the
+  original owner settles the retained evidence byte-for-byte without execution,
+  collector finish, input capture or environment capture. Repeated settlement
+  produces no additional durable facts.
+
+The common assertions preserve running/not_run, Workspace claim and absent
+formal result/run.finished. A's current validation rows remain inconclusive.
+The Windows profile additionally proves one real unittest case and exact report
+bytes. The controlled profile creates no process or report; simulated exit zero
+retains REPORT_MISSING and absent counts. This explicit evidence difference does
+not weaken their shared authorization, ownership, rollback or replay assertions.
+
+```powershell
+.venv/Scripts/python.exe -m unittest tests.adapter_contracts.test_runtime_validation -v
+```
+
+All six cases passed in 62.634 seconds without skips. Initially all reached a
+new assertion that queried validation_status as a physical runs column. That
+test-only assumption was corrected to use the existing RunService projection.
+No production fix was required. All command sessions and test-owned processes
+exited. No public wire format, capability, desktop build or installed lifecycle
+changed. Current applicability, machine acceptance and fixed-build G3 remain
+unverified by this suite.

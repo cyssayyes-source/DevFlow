@@ -2,7 +2,15 @@
 
 Updated: 2026-12-06 (Asia/Shanghai).
 
-Latest verified round: 42, A's stable bc6b24b RunSupervisor consumed by both
+Latest verified round: 43, A's stable d52ca0a approved validation ledger consumed
+by both execution factories. Six cases passed in 62.634s without skips, covering
+original approval/precapture, exact restricted evidence closure, unknown disposal,
+transaction rollback and retained-candidate settlement without reexecution or
+resampling. New file: tests/adapter_contracts/test_runtime_validation.py.
+Only Windows produces a real report; controlled exit zero retains REPORT_MISSING.
+No machine acceptance, public capability or production module changed.
+
+Round 42 is committed as 03355df: A's stable bc6b24b RunSupervisor consumed by both
 controlled and actual Windows factories. Four new cases pass without skips:
 held collection keeps claim/nonterminal facts through automatic exhaustion and
 passive-wait cancellation; original drain permits unique failed/not_run; unknown
@@ -18,7 +26,8 @@ Actual run.control remains unpublished/unbound. Keep component evidence distinct
 from installed runtime evidence; preserve A's active-time and backup work.
 Continue all remaining C duties as stable interfaces arrive.
 
-Current C chat: `01a246c6-161b-75d0-95b2-9d6607bfff4e`.
+Current C chat: `01a2493b-483c-7062-9999-d13d98b118dd`, continuing the previous
+`01a246c6-161b-75d0-95b2-9d6607bfff4e` chat's recorded C scope.
 User authorized completing all C responsibilities, committing every verified
 round, and direct coordination with A/B. Preserve A/B changes in shared main.
 

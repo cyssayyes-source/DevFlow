@@ -98,8 +98,9 @@ on startup authentication, resource ownership and snapshot/subscription control.
 
 - C0-C3: real Windows adapters and actual ProcessJournal/Gateway/HumanWait
   substitution are verified. Fixed-build G3/T24 repetitions, integrated recovery,
-  remaining six-tool production assembly, trusted shell and validation evidence
-  collection remain open. A has not yet fixed the validation producer interface.
+  remaining six-tool production assembly and trusted shell remain open.
+  Validation evidence now traverses A's stable approved-process ledger in both
+  execution factories; current applicability and machine acceptance remain open.
 - C4: installed read-only observation, bounded content/paging and restricted IPC
   are verified. Actual workbench discovery/creation, trusted provider management
   and public control binding await published backend capabilities.
@@ -751,3 +752,27 @@ passed in 16.644s. All four new cases pass without skips; diff checks pass and a
 owned tasks/processes exited. See docs/implementation/session-c-execution-runtime.md.
 Round 41 is f255ab8. No production/schema/distribution change or public capability;
 installed active shutdown, validation ledger and fixed-build G3 remain open.
+
+## Round 43: approved validation through both execution factories
+
+The shared runtime validation suite consumes A's stable d52ca0a ProcessJournal/
+ValidationJournal integration with the existing real approval fixture. Both
+factories assert the exact authorized argv/nonce and persisted precapture before
+physical start, registered restricted document closure, unchanged nonterminal
+Run/claim facts and durable replay without any repeated execution or collection.
+Only Windows generates a real report; simulated exit zero preserves REPORT_MISSING
+and no counts. Both records remain inconclusive and the Run remains not_run.
+
+Unknown disposal prevents report reads despite separately retained physical
+success and stopped-tree/writer facts. Later backend.close does not upgrade the
+ledger. A fault after actual validation and process row inserts rolls back both;
+a new owner cannot settle. The original owner retries its exact retained evidence,
+even after test bytes change, with process start, collector finish, manifest and
+environment sampling all forbidden. Replay preserves the full durable snapshot.
+
+All six tests passed in 62.634 seconds without skips. The initial run reached the
+new assertions but failed because the test treated a projection-only validation
+status as a database column; it now reads RunService.get. No production change
+was needed. Round 42 is 03355df. Evidence and command are in
+session-c-execution-runtime.md. Public validation/control, installed lifecycle,
+fixed-build G3 and upgrade remain separate gates; all command sessions exited.
