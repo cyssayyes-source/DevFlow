@@ -1481,3 +1481,36 @@ remaining finding. A owns maintenance admission, original execution quiescence,
 business/artifact gates, directory identity/ACLs, manifest verification and package
 publication. This B primitive does not complete two-phase backup, G4, old-owner
 recovery or production export. See session-b-checkpoint-backup.md for the live API.
+
+## Round 53: Original Watcher Maintenance And Checkpoint Capture
+
+`tests/checkpoints/test_supervisor_capture.py` fixes B's consumers to stable
+A 64f652b and B f77ce0a. Four real root/dual-SQLite cases cover acknowledgement
+timeout, cancellation before acknowledgement, active exhaustion during capture,
+and a fixed deadline reached while the Run is already paused. The first two
+delay only the acknowledgement boundary and retain the same watcher, its clock,
+claim and ability to acquire another hold.
+
+The capture cases overlap the actual business, artifact and whole-checkpoint
+write gates. Persisted Run, budget, interval, event, claim and Message rows remain
+unchanged while elapsed time advances. The real SQLite backup preserves every
+checkpoint/write row and passes quick_check. Exiting the supervisor hold waits
+for the original task to persist elapsed time and the due failure cause. One
+failed/not_run result then releases the claim without cancellation or any model
+request. A closed pause interval remains byte-for-byte unchanged, including its
+original evidence; no synthetic continue or replacement interval occurs.
+
+The four final tests passed in 8.729s without skips. Independent read-only review
+found no concrete issue and reran all four in 10.458s without skips; whitespace
+checks passed. Earlier read-only review
+probes passed four cases in 12.935s; their first draft incorrectly used a UoW
+read while business writes were frozen and was corrected to a read-only snapshot.
+No production code or public contract changes in this round.
+
+B's review also demonstrated that a HealthGate maintenance reason alone does
+not fence new watchers or independent failure requests. A added original-watcher
+resume acknowledgement and checks the inner failure settlement, while retaining
+the single-watcher scope. Full Lifecycle still needs global registration and
+entry fencing, original independent terminal-task ownership, complete package
+verification and publication. These tests are internal capture composition,
+not a delivered exporter, G4 acceptance or restored-process recovery.
