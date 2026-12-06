@@ -150,7 +150,11 @@ class _Capture:
         self.entry()
         path = Path(os.path.abspath(path))
         try:
-            info = path.stat(follow_symlinks=False)
+            remaining = self.limits.max_total_bytes - self.total_bytes
+            if remaining < 1:
+                raise ValidationFactsError("TOTAL_BYTE_LIMIT")
+            workspace = WindowsWorkspace(path.parent, max_file_bytes=min(self.limits.max_file_bytes, remaining))
+            info = workspace.stat(path.name)
             if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
                     or getattr(info, "st_file_attributes", 0) & 0x400):
                 raise ValidationFactsError("FILE_UNVERIFIED")
@@ -158,14 +162,10 @@ class _Capture:
                 raise ValidationFactsError("FILE_BYTE_LIMIT")
             if self.total_bytes + info.st_size > self.limits.max_total_bytes:
                 raise ValidationFactsError("TOTAL_BYTE_LIMIT")
-            remaining = self.limits.max_total_bytes - self.total_bytes
-            if remaining < 1:
-                raise ValidationFactsError("TOTAL_BYTE_LIMIT")
-            workspace = WindowsWorkspace(path.parent, max_file_bytes=min(self.limits.max_file_bytes, remaining))
             observation = workspace.inspect_file(path.name)
             if observation.content is None:
                 raise ValidationFactsError("FILE_UNVERIFIED")
-            after = path.stat(follow_symlinks=False)
+            after = workspace.stat(path.name)
             before_key = (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
             after_key = (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns)
             if before_key != after_key or len(observation.content) != info.st_size:
@@ -203,30 +203,29 @@ class _Capture:
             if not root.exists():
                 continue
             try:
-                with WindowsWorkspace(root).directory() as directory:
-                    with os.scandir(directory) as entries:
-                        for entry in entries:
-                            self.entry()
-                            if not entry.name.endswith((".dist-info", ".egg-info", ".egg-link")):
-                                continue
-                            if not entry.name.endswith(".dist-info"):
-                                self.reasons.add("DISTRIBUTION_EDITABLE")
-                                complete = False
-                                continue
-                            location = directory / entry.name
-                            try:
-                                raw, fact = self.read(location / "METADATA")
-                                parsed = BytesParser(policy=policy.compat32).parsebytes(raw, headersonly=True)
-                                names, versions = parsed.get_all("Name", []), parsed.get_all("Version", [])
-                                if (len(names) != 1 or len(versions) != 1 or type(names[0]) is not str
-                                        or _DIST.fullmatch(names[0]) is None):
-                                    raise ValidationFactsError("DISTRIBUTION_METADATA_INVALID")
-                                version = _string(versions[0], 256)
-                                result.append({"name": names[0], "version": version,
-                                               "metadata_directory": str(location), "metadata": fact})
-                            except (ValidationFactsError, UnicodeError):
-                                self.reasons.add("DISTRIBUTION_METADATA_INVALID")
-                                complete = False
+                with WindowsWorkspace(root).scandir() as entries:
+                    for name in entries:
+                        self.entry()
+                        if not name.endswith((".dist-info", ".egg-info", ".egg-link")):
+                            continue
+                        if not name.endswith(".dist-info"):
+                            self.reasons.add("DISTRIBUTION_EDITABLE")
+                            complete = False
+                            continue
+                        location = root / name
+                        try:
+                            raw, fact = self.read(location / "METADATA")
+                            parsed = BytesParser(policy=policy.compat32).parsebytes(raw, headersonly=True)
+                            names, versions = parsed.get_all("Name", []), parsed.get_all("Version", [])
+                            if (len(names) != 1 or len(versions) != 1 or type(names[0]) is not str
+                                    or _DIST.fullmatch(names[0]) is None):
+                                raise ValidationFactsError("DISTRIBUTION_METADATA_INVALID")
+                            version = _string(versions[0], 256)
+                            result.append({"name": names[0], "version": version,
+                                           "metadata_directory": str(location), "metadata": fact})
+                        except (ValidationFactsError, UnicodeError):
+                            self.reasons.add("DISTRIBUTION_METADATA_INVALID")
+                            complete = False
             except (OSError, WorkspaceError, ValidationFactsError) as exc:
                 self.reasons.add(exc.code if isinstance(exc, ValidationFactsError) else "IMPORT_PATH_UNVERIFIED")
                 complete = False
@@ -367,15 +366,14 @@ class PythonEnvironmentCollector:
         tool_directory = Path(sysconfig.get_path("stdlib")) / "unittest"
         tool_files = []
         try:
-            with WindowsWorkspace(tool_directory).directory() as directory:
-                with os.scandir(directory) as entries:
-                    names = []
-                    for entry in entries:
-                        capture.entry()
-                        if entry.name.endswith(".py"):
-                            names.append(entry.name)
-                    for name in sorted(names):
-                        tool_files.append(capture.optional_file(directory / name))
+            with WindowsWorkspace(tool_directory).scandir() as entries:
+                names = []
+                for name in entries:
+                    capture.entry()
+                    if name.endswith(".py"):
+                        names.append(name)
+                for name in sorted(names):
+                    tool_files.append(capture.optional_file(tool_directory / name))
         except (OSError, WorkspaceError, ValidationFactsError):
             capture.reasons.add("TOOL_FILES_UNVERIFIED")
         loaded = getattr(sys.modules.get("unittest"), "__file__", None)

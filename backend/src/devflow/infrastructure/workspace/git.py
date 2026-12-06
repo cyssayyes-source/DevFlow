@@ -4,9 +4,9 @@ import configparser
 from dataclasses import dataclass
 import hashlib
 import io
-import os
 from pathlib import Path
 import re
+import stat
 import time
 from typing import Callable
 
@@ -137,20 +137,26 @@ class GitObserver:
                 raise WorkspaceError("GIT_PROFILE_UNSUPPORTED", "Repository metadata requires an unsupported profile.")
         count = 0
         started = time.monotonic()
-        # Git must not discover an NTFS junction while scanning untracked files.
-        def scan_failed(error: OSError) -> None:
+        pending = ["."]
+        try:
+            while pending:
+                directory = pending.pop()
+                with self.workspace.scandir(directory) as entries:
+                    for name in entries:
+                        count += 1
+                        if count > 100000 or time.monotonic() - started > 5:
+                            raise WorkspaceError("GIT_PROFILE_UNSUPPORTED", "Repository scan exceeds the profile limit.")
+                        path = name if directory == "." else directory + "/" + name
+                        attributes = entries.stat(name)
+                        if (getattr(attributes, "st_file_attributes", 0) & 0x400
+                                or stat.S_ISREG(attributes.st_mode) and attributes.st_nlink != 1):
+                            raise WorkspaceError("GIT_PROFILE_UNSUPPORTED", "Repository metadata contains links.")
+                        if path.startswith(".git/") and name.endswith(".promisor"):
+                            raise WorkspaceError("GIT_PROFILE_UNSUPPORTED", "Partial clone metadata is unsupported.")
+                        if stat.S_ISDIR(attributes.st_mode):
+                            pending.append(path)
+        except OSError as error:
             raise WorkspaceError("GIT_PROFILE_UNSUPPORTED", "Repository scan could not be completed.") from error
-        for directory, dirs, files in os.walk(self.workspace.root, followlinks=False, onerror=scan_failed):
-            count += len(dirs) + len(files)
-            if count > 100000 or time.monotonic() - started > 5:
-                raise WorkspaceError("GIT_PROFILE_UNSUPPORTED", "Repository scan exceeds the profile limit.")
-            for name in (*dirs, *files):
-                path = Path(directory, name)
-                attributes = path.stat(follow_symlinks=False)
-                if getattr(attributes, "st_file_attributes", 0) & 0x400 or (path.is_file() and attributes.st_nlink != 1):
-                    raise WorkspaceError("GIT_PROFILE_UNSUPPORTED", "Repository metadata contains links.")
-                if path.is_relative_to(self.workspace.root / ".git") and name.endswith(".promisor"):
-                    raise WorkspaceError("GIT_PROFILE_UNSUPPORTED", "Partial clone metadata is unsupported.")
 
     def observe(self, observation: str, paths: tuple[str, ...] = (), *, max_output_bytes: int = 1048576) -> GitObservation:
         if observation not in {"status", "diff_worktree", "diff_index", "head"}:
@@ -162,8 +168,11 @@ class GitObserver:
         for path in paths:
             validate_relative_path(path)
             # Any existing file in a path filter must pass the same identity policy.
-            target = self.workspace.root.joinpath(*path.split("/"))
-            if target.is_dir():
+            try:
+                directory = stat.S_ISDIR(self.workspace.stat(path).st_mode)
+            except FileNotFoundError:
+                directory = False
+            if directory:
                 with self.workspace.directory(path):
                     pass
             else:

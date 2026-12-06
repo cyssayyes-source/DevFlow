@@ -128,30 +128,29 @@ class ManifestCollector:
                 found[directory] = None
                 continue
             try:
-                with self.workspace.directory(directory) as resolved:
+                with self.workspace.scandir(directory) as listing:
                     values: list[tuple[str, _Stat | None]] = []
-                    with os.scandir(resolved) as listing:
-                        for item in listing:
-                            self._checkpoint()
-                            scanned += 1
-                            if scanned > self.limits.max_entries:
-                                self._reasons.add("ENTRY_LIMIT:" + directory)
-                                return found
-                            relative = item.name if directory == "." else directory + "/" + item.name
-                            validate_relative_path(relative)
-                            if self._excluded(relative):
-                                continue
-                            if not self._allowed(relative, "list"):
-                                self._blocked.add(relative)
-                                values.append((relative, None))
-                                continue
-                            try:
-                                value = _stat(os.stat(resolved / item.name, follow_symlinks=False))
-                            except OSError:
-                                self._reasons.add("STAT_UNAVAILABLE:" + relative)
-                                self._blocked.add(relative)
-                                value = None
-                            values.append((relative, value))
+                    for name in listing:
+                        self._checkpoint()
+                        scanned += 1
+                        if scanned > self.limits.max_entries:
+                            self._reasons.add("ENTRY_LIMIT:" + directory)
+                            return found
+                        relative = name if directory == "." else directory + "/" + name
+                        validate_relative_path(relative)
+                        if self._excluded(relative):
+                            continue
+                        if not self._allowed(relative, "list"):
+                            self._blocked.add(relative)
+                            values.append((relative, None))
+                            continue
+                        try:
+                            value = _stat(listing.stat(name))
+                        except OSError:
+                            self._reasons.add("STAT_UNAVAILABLE:" + relative)
+                            self._blocked.add(relative)
+                            value = None
+                        values.append((relative, value))
                     for relative, value in sorted(values):
                         found[relative] = value
                         if value is not None and value.kind == "directory":
@@ -181,9 +180,9 @@ class ManifestCollector:
             return self._unknown(path)
         try:
             parts = validate_relative_path(path)
-            with self.workspace.directory("/".join(parts[:-1]) or ".") as parent:
+            with self.workspace.directory("/".join(parts[:-1]) or "."):
                 try:
-                    before = _stat(os.stat(parent / parts[-1], follow_symlinks=False))
+                    before = _stat(self.workspace.stat(path))
                 except FileNotFoundError:
                     before = None
                 if before is not None and (before.kind != "file" or before.size > self.limits.max_file_bytes
@@ -193,7 +192,7 @@ class ManifestCollector:
                 observation = self.workspace.inspect_file(path)
                 self._read_bytes += len(observation.content or b"")
                 try:
-                    after = _stat(os.stat(parent / parts[-1], follow_symlinks=False))
+                    after = _stat(self.workspace.stat(path))
                 except FileNotFoundError:
                     after = None
             if before != after or inventory != before:
@@ -228,9 +227,7 @@ class ManifestCollector:
                 inventory[path] = None
                 continue
             try:
-                parts = validate_relative_path(path)
-                with self.workspace.directory("/".join(parts[:-1]) or ".") as parent:
-                    inventory[path] = _stat(os.stat(parent / parts[-1], follow_symlinks=False))
+                inventory[path] = _stat(self.workspace.stat(path))
             except FileNotFoundError:
                 inventory[path] = None
             except (OSError, WorkspaceError) as exc:

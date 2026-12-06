@@ -796,3 +796,25 @@ checks passed; all command sessions and test-owned processes exited.
 Evidence: session-c-process-boundary.md. Round 43 is c762dc0. No schema or capability
 changed. Preserve A's in-progress lifecycle-gate changes; production desktop
 control/lifecycle, validation applicability, fixed-build G3 and upgrade remain open.
+
+## Round 45: retained parent handles for file access and scans
+
+Two native counterexamples against the pre-fix implementation confirmed that
+held directory handles plus full-path child opens could redirect a creation or
+read. WindowsWorkspace now opens children relative to the original parent,
+verifies actual names, and enumerates bounded native directory pages. Metadata
+comes from the original handle through os.fstat; closed scan views reject reuse.
+All read/search, manifest/environment sampling and Git metadata scans consume the
+new operations, retaining access guards, limits and sticky uncertainty.
+
+66 component cases passed in 9.753s; 29 validation-collector/patch integration
+cases passed in a command that also exposed one mistyped test module. The correct
+read-only Gateway suite then passed seven cases in 36.534s. Two final approved
+validation/rollback cases passed in 17.953s. No skips; all six production modules
+passed strict mypy, diff checks passed and all test-owned sessions exited.
+
+See session-c-workspace-handles.md for reproduction, commands and catalog handoff.
+Round 44 is 89e3268. A must publish new immutable native catalog versions before
+upgrading existing definitions whose implementation sources changed. No current
+catalog/schema, public capability or distribution was changed. Preserve A's
+concurrent lifecycle gate work; the full C delivery gates remain open.

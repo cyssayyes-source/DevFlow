@@ -153,10 +153,9 @@ class ValidationEvidenceCollector:
             verify_environment(pre_environment, limits=self.limits)
             # ExecutionWorkspace uses Python stat identity; WindowsWorkspace uses
             # Win32 volume/file IDs. Verify each against its original API.
-            with self.workspace.directory() as directory:
-                root_stat = directory.stat(follow_symlinks=False)
-                if workspace.root_identity != (root_stat.st_dev, root_stat.st_ino):
-                    raise ValidationFactsError("VALIDATION_ROOT_IDENTITY_MISMATCH")
+            root_stat = self.workspace.stat()
+            if workspace.root_identity != (root_stat.st_dev, root_stat.st_ino):
+                raise ValidationFactsError("VALIDATION_ROOT_IDENTITY_MISMATCH")
             if (Path(workspace.root) != self.workspace.root or spec.cwd != "."
                     or pre_manifest.root_identity != self.workspace.root_identity
                     or capabilities.environment_digest != workspace.environment_digest

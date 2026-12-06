@@ -2,7 +2,17 @@
 
 Updated: 2026-12-06 (Asia/Shanghai).
 
-Latest verified round: 44. ForegroundProcessTool now validates adapter facts with
+Latest verified round: 45. WindowsWorkspace uses retained parent-relative native
+opens and bounded directory enumeration; read/search, manifest/environment and
+Git metadata consumers use these boundaries. Two pre-fix redirection regressions
+were actually reproduced and now pass. 66 component, 29 collector/patch, seven
+read-only Gateway and two final validation-ledger cases passed without skips.
+The collector/patch command included one mistyped nonexistent module, explicitly
+recorded in session-c-workspace-handles.md. Six production modules passed strict
+mypy. A must account for changed source digests using new native catalog versions
+before upgrade; no existing definition or public capability was rewritten.
+
+Round 44 is 89e3268. ForegroundProcessTool now validates adapter facts with
 the existing execution codec and binds identities to the original backend.
 Invalid start identity triggers only original-reservation cleanup; invalid stop
 or output cannot become success. Direct boolean-as-zero reproduction is fixed.

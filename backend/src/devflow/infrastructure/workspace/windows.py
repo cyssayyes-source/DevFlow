@@ -1,4 +1,4 @@
-"""Windows file operations using identity-bound handles and denied write sharing."""
+"""Windows file operations rooted in retained parent handles."""
 
 from contextlib import contextmanager
 import ctypes
@@ -58,6 +58,42 @@ class _FileInfo(ctypes.Structure):
                 ("index_high", wintypes.DWORD), ("index_low", wintypes.DWORD)]
 
 
+class _UnicodeString(ctypes.Structure):
+    _fields_ = [("length", ctypes.c_ushort), ("maximum", ctypes.c_ushort), ("buffer", ctypes.c_void_p)]
+
+
+class _ObjectAttributes(ctypes.Structure):
+    _fields_ = [("length", wintypes.ULONG), ("root", wintypes.HANDLE),
+                ("name", ctypes.POINTER(_UnicodeString)), ("attributes", wintypes.ULONG),
+                ("descriptor", ctypes.c_void_p), ("qos", ctypes.c_void_p)]
+
+
+class _IoStatus(ctypes.Structure):
+    _fields_ = [("status", ctypes.c_void_p), ("information", ctypes.c_size_t)]
+
+
+class _DirectoryInfo(ctypes.Structure):
+    _fields_ = [("next", wintypes.DWORD), ("index", wintypes.DWORD),
+                ("created", ctypes.c_int64), ("accessed", ctypes.c_int64),
+                ("written", ctypes.c_int64), ("changed", ctypes.c_int64),
+                ("size", ctypes.c_int64), ("allocation", ctypes.c_int64),
+                ("attributes", wintypes.DWORD), ("name_length", wintypes.DWORD),
+                ("ea_size", wintypes.DWORD), ("short_length", ctypes.c_byte),
+                ("short_name", wintypes.WCHAR * 12), ("file_id", ctypes.c_int64),
+                ("name", wintypes.WCHAR * 1)]
+
+
+class DirectoryScan:
+    """Names and explicit metadata reads scoped to one held directory."""
+
+    def __init__(self, names: Iterator[str], stat: Callable[[str], os.stat_result]) -> None:
+        self._names = names
+        self.stat = stat
+
+    def __iter__(self) -> Iterator[str]:
+        return self._names
+
+
 class WindowsWorkspace:
     def __init__(self, root: str | Path, *, max_file_bytes: int = 8 * 1024 * 1024,
                  write_guard: WriteEvidenceGuard | None = None) -> None:
@@ -81,30 +117,72 @@ class WindowsWorkspace:
         self._kernel.SetFileInformationByHandle.argtypes = [wintypes.HANDLE, ctypes.c_int,
                                                           wintypes.LPVOID, wintypes.DWORD]
         self._kernel.SetFileInformationByHandle.restype = wintypes.BOOL
-        with self._directory_handles(()) as (_, identity):
+        self._kernel.GetFileInformationByHandleEx.argtypes = [wintypes.HANDLE, ctypes.c_int,
+                                                            wintypes.LPVOID, wintypes.DWORD]
+        self._kernel.GetFileInformationByHandleEx.restype = wintypes.BOOL
+        self._kernel.GetCurrentProcess.restype = wintypes.HANDLE
+        self._kernel.DuplicateHandle.argtypes = [wintypes.HANDLE, wintypes.HANDLE, wintypes.HANDLE,
+                                                ctypes.POINTER(wintypes.HANDLE), wintypes.DWORD,
+                                                wintypes.BOOL, wintypes.DWORD]
+        self._kernel.DuplicateHandle.restype = wintypes.BOOL
+        self._nt = ctypes.WinDLL("ntdll", use_last_error=True)
+        self._nt.NtCreateFile.argtypes = [ctypes.POINTER(wintypes.HANDLE), wintypes.DWORD,
+            ctypes.POINTER(_ObjectAttributes), ctypes.POINTER(_IoStatus), ctypes.c_void_p,
+            wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]
+        self._nt.NtCreateFile.restype = wintypes.LONG
+        self._nt.RtlNtStatusToDosError.argtypes = [wintypes.LONG]
+        self._nt.RtlNtStatusToDosError.restype = wintypes.ULONG
+        with self._directory_handles(()) as (_, identity, _):
             self.root_identity = identity
 
     def _open(self, path: Path, *, directory: bool = False, write: bool = False,
-              create: bool = False, delete: bool = False, on_created: Callable[[], None] | None = None) -> int:
-        access = 0x80000000 | (0x40000000 if write else 0) | (0x10000 if delete else 0)
-        share = 3 if directory else 1
-        flags = 0x00200000 | (0x02000000 if directory else 0)
-        handle = cast(int, self._kernel.CreateFileW(str(path), access, share, None, 1 if create else 3, flags, None))
-        if handle == ctypes.c_void_p(-1).value:
-            error = ctypes.get_last_error()
+              create: bool = False, delete: bool = False, on_created: Callable[[], None] | None = None,
+              parent: int | None = None, metadata: bool = False) -> int:
+        access = (0x80 if metadata else 0x80000000) | (0x40000000 if write else 0) | (0x10000 if delete else 0)
+        share = 3 if directory or metadata else 1
+        error = 0
+        if parent is None:
+            if path != Path(self.root.anchor):
+                raise WorkspaceError("PATH_INVALID", "A parent handle is required.")
+            handle = cast(int, self._kernel.CreateFileW(str(path), access, share, None, 3, 0x02200000, None))
+            if handle == ctypes.c_void_p(-1).value:
+                error = ctypes.get_last_error()
+        else:
+            try:
+                length = len(path.name.encode("utf-16-le"))
+            except UnicodeEncodeError as exc:
+                raise WorkspaceError("PATH_INVALID", "Invalid native path name.") from exc
+            if not length or length + 2 > 65535:
+                raise WorkspaceError("PATH_INVALID", "Native path name exceeds its bound.")
+            buffer = ctypes.create_unicode_buffer(path.name)
+            name = _UnicodeString(length, length + 2, ctypes.cast(buffer, ctypes.c_void_p))
+            attributes = _ObjectAttributes(ctypes.sizeof(_ObjectAttributes), parent, ctypes.pointer(name),
+                                          0x1040, None, None)
+            opened, status = wintypes.HANDLE(), _IoStatus()
+            options = 0x200000 | 0x20 | (0x1 if directory else 0 if metadata else 0x40)
+            result = self._nt.NtCreateFile(ctypes.byref(opened), access | 0x100000, ctypes.byref(attributes),
+                ctypes.byref(status), None, 0x80, share, 2 if create else 1, options, None, 0)
+            if result < 0:
+                error = self._nt.RtlNtStatusToDosError(result)
+            handle = cast(int, opened.value)
+        if error:
             if error in (2, 3):
                 raise FileNotFoundError(error, "File does not exist", str(path))
             raise WorkspaceError("FILE_ACCESS_CONFLICT", "File cannot be opened with required sharing guarantees.")
+        if not handle:
+            raise WorkspaceError("FILE_IDENTITY_UNAVAILABLE", "Native file handle is unavailable.")
         try:
             if create and on_created is not None:
                 on_created()
             info = self._info(handle)
-            if info.attributes & _REPARSE:
+            if not metadata and info.attributes & _REPARSE:
                 raise WorkspaceError("PATH_LINK_UNSUPPORTED", "Reparse points are unsupported.")
-            if bool(info.attributes & 0x10) != directory:
+            if not metadata and bool(info.attributes & 0x10) != directory:
                 raise WorkspaceError("FILE_TYPE_UNSUPPORTED", "Expected an ordinary file or directory.")
-            if not directory and info.links != 1:
+            if not metadata and not directory and info.links != 1:
                 raise WorkspaceError("PATH_ALIAS_UNSUPPORTED", "Hard-linked files are unsupported.")
+            if parent is not None:
+                self._check_name(handle, path.name)
         except BaseException:
             self._kernel.CloseHandle(handle)
             raise
@@ -121,37 +199,121 @@ class WindowsWorkspace:
         return FileIdentity(info.volume, (info.index_high << 32) | info.index_low)
 
     @contextmanager
-    def _directory_handles(self, parts: tuple[str, ...]) -> Iterator[tuple[Path, FileIdentity]]:
+    def _directory_handles(self, parts: tuple[str, ...]) -> Iterator[tuple[Path, FileIdentity, int]]:
         handles: list[int] = []
         path = Path(self.root.anchor)
         try:
+            handles.append(self._open(path, directory=True))
             for component in self.root.parts[1:] + parts:
-                self._check_case(path, component, allow_missing=False)
                 path = path / component
-                handle = self._open(path, directory=True)
+                handle = self._open(path, directory=True, parent=handles[-1])
                 handles.append(handle)
                 if path == self.root and hasattr(self, "root_identity"):
                     if self._identity(handle) != self.root_identity:
                         raise WorkspaceError("WORKSPACE_IDENTITY_CHANGED", "Workspace root identity changed.")
-            if not handles:
+            if len(handles) == 1:
                 raise WorkspaceError("PATH_INVALID", "A volume root is not a workspace.")
-            yield path, self._identity(handles[-1])
+            yield path, self._identity(handles[-1]), handles[-1]
         finally:
             for handle in reversed(handles):
                 self._kernel.CloseHandle(handle)
 
-    def _check_case(self, parent: Path, name: str, *, allow_missing: bool = True) -> None:
-        found = False
-        with os.scandir(parent) as entries:
-            for entry in entries:
-                if entry.name.casefold() == name.casefold():
-                    found = True
-                    if entry.name != name:
-                        raise WorkspaceError("PATH_ALIAS_UNSUPPORTED", "Use the exact on-disk path spelling.")
-        if not found and not allow_missing:
-            raise FileNotFoundError(name)
-        if not found and os.path.lexists(parent / name):
-            raise WorkspaceError("PATH_ALIAS_UNSUPPORTED", "A short-name or other path alias is unsupported.")
+    def _check_name(self, handle: int, name: str) -> None:
+        buffer = ctypes.create_string_buffer(65544)
+        if not self._kernel.GetFileInformationByHandleEx(handle, 2, buffer, len(buffer)):
+            raise WorkspaceError("FILE_IDENTITY_UNAVAILABLE", "Cannot verify the opened file name.")
+        length = wintypes.DWORD.from_buffer(buffer).value
+        if length > len(buffer) - 4 or length % 2:
+            raise WorkspaceError("FILE_IDENTITY_UNAVAILABLE", "Invalid opened file name.")
+        actual = buffer.raw[4:4 + length].decode("utf-16-le", errors="strict")
+        if actual.rsplit("\\", 1)[-1] != name:
+            raise WorkspaceError("PATH_ALIAS_UNSUPPORTED", "Use the exact on-disk path spelling.")
+
+    def _stat_handle(self, handle: int) -> os.stat_result:
+        import msvcrt
+        duplicate = wintypes.HANDLE()
+        process = self._kernel.GetCurrentProcess()
+        if not self._kernel.DuplicateHandle(process, handle, process, ctypes.byref(duplicate), 0, False, 2):
+            raise WorkspaceError("FILE_IDENTITY_UNAVAILABLE", "Cannot retain the metadata handle.")
+        owned = cast(int, duplicate.value)
+        try:
+            fd = msvcrt.open_osfhandle(owned, os.O_RDONLY | os.O_BINARY)
+        except BaseException:
+            self._kernel.CloseHandle(owned)
+            raise
+        try:
+            return os.fstat(fd)
+        finally:
+            os.close(fd)
+
+    def stat(self, path: str = ".") -> os.stat_result:
+        parts = validate_relative_path(path, directory=True)
+        with self._directory_handles(parts[:-1]) as (parent, _, handle):
+            if not parts:
+                return self._stat_handle(handle)
+            child = self._open(parent / parts[-1], parent=handle, metadata=True)
+            try:
+                return self._stat_handle(child)
+            finally:
+                self._kernel.CloseHandle(child)
+
+    def _names(self, handle: int) -> Iterator[str]:
+        buffer = ctypes.create_string_buffer(65536)
+        restart = True
+        while True:
+            if not self._kernel.GetFileInformationByHandleEx(handle, 11 if restart else 10, buffer, len(buffer)):
+                if ctypes.get_last_error() == 18:
+                    return
+                raise WorkspaceError("FILE_ACCESS_CONFLICT", "Cannot enumerate the held directory.")
+            restart = False
+            offset = 0
+            while True:
+                if offset + ctypes.sizeof(_DirectoryInfo) > len(buffer):
+                    raise WorkspaceError("FILE_IDENTITY_UNAVAILABLE", "Invalid directory entry.")
+                entry = _DirectoryInfo.from_buffer(buffer, offset)
+                begin = offset + _DirectoryInfo.name.offset
+                end = begin + entry.name_length
+                if not entry.name_length or entry.name_length % 2 or end > len(buffer):
+                    raise WorkspaceError("FILE_IDENTITY_UNAVAILABLE", "Invalid directory name.")
+                name = buffer.raw[begin:end].decode("utf-16-le", errors="strict")
+                if name not in {".", ".."}:
+                    validate_relative_path(name)
+                    yield name
+                if not entry.next:
+                    break
+                if entry.next < end - offset or entry.next % 8:
+                    raise WorkspaceError("FILE_IDENTITY_UNAVAILABLE", "Invalid directory entry offset.")
+                offset += entry.next
+
+    @contextmanager
+    def scandir(self, path: str = ".") -> Iterator[DirectoryScan]:
+        parts = validate_relative_path(path, directory=True)
+        with self._directory_handles(parts) as (parent, _, handle):
+            active = True
+            def check() -> None:
+                if not active:
+                    raise WorkspaceError("FILE_ACCESS_CONFLICT", "Directory observation has ended.")
+            def information(name: str) -> os.stat_result:
+                check()
+                if len(validate_relative_path(name)) != 1:
+                    raise WorkspaceError("PATH_INVALID", "Expected one directory entry name.")
+                child = self._open(parent / name, parent=handle, metadata=True)
+                try:
+                    return self._stat_handle(child)
+                finally:
+                    self._kernel.CloseHandle(child)
+            def entries() -> Iterator[str]:
+                names = self._names(handle)
+                while True:
+                    check()
+                    name = next(names, None)
+                    if name is None:
+                        return
+                    yield name
+            try:
+                yield DirectoryScan(entries(), information)
+            finally:
+                active = False
 
     def _read_handle(self, handle: int) -> bytes:
         import msvcrt
@@ -168,10 +330,9 @@ class WindowsWorkspace:
 
     def inspect_file(self, path: str) -> FileObservation:
         parts = validate_relative_path(path)
-        with self._directory_handles(parts[:-1]) as (parent, parent_identity):
-            self._check_case(parent, parts[-1])
+        with self._directory_handles(parts[:-1]) as (parent, parent_identity, parent_handle):
             try:
-                handle = self._open(parent / parts[-1])
+                handle = self._open(parent / parts[-1], parent=parent_handle)
             except FileNotFoundError:
                 snapshot = FileSnapshot(path, self.root_identity, parent_identity, None, False, None, 0)
                 return FileObservation(snapshot, None)
@@ -186,9 +347,8 @@ class WindowsWorkspace:
         """Hold a read handle denying writes/deletion while trusted code consumes metadata."""
         import msvcrt
         parts = validate_relative_path(path)
-        with self._directory_handles(parts[:-1]) as (parent, _):
-            self._check_case(parent, parts[-1], allow_missing=False)
-            handle = self._open(parent / parts[-1])
+        with self._directory_handles(parts[:-1]) as (parent, _, parent_handle):
+            handle = self._open(parent / parts[-1], parent=parent_handle)
             fd = msvcrt.open_osfhandle(handle, os.O_RDONLY | os.O_BINARY)
             with os.fdopen(fd, "rb") as stream:
                 content = stream.read(self.max_file_bytes + 1)
@@ -199,7 +359,7 @@ class WindowsWorkspace:
     @contextmanager
     def directory(self, path: str = ".") -> Iterator[Path]:
         parts = validate_relative_path(path, directory=True)
-        with self._directory_handles(parts) as (resolved, _):
+        with self._directory_handles(parts) as (resolved, _, _):
             yield resolved
 
     def write_file(self, expected: FileSnapshot, content: bytes | None) -> FileWriteResult:
@@ -225,12 +385,11 @@ class WindowsWorkspace:
             nonlocal mutated
             mutated = True
         try:
-            with self._directory_handles(parts[:-1]) as (parent, parent_identity):
+            with self._directory_handles(parts[:-1]) as (parent, parent_identity, parent_handle):
                 if expected.root_identity != self.root_identity or parent_identity != expected.parent_identity:
                     return FileWriteResult("not_applied", None, "FILE_PRECONDITION_CHANGED")
-                self._check_case(parent, parts[-1])
                 handle = self._open(parent / parts[-1], write=True, create=not expected.exists,
-                                    delete=content is None, on_created=mark_created)
+                                    delete=content is None, on_created=mark_created, parent=parent_handle)
                 import msvcrt
                 fd = msvcrt.open_osfhandle(handle, os.O_RDWR | os.O_BINARY)
                 with os.fdopen(fd, "r+b") as stream:

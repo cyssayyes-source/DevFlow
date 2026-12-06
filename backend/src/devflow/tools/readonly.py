@@ -108,21 +108,19 @@ class ReadOnlyTools:
                 raise WorkspaceError("TOOL_SCAN_LIMIT", "Directory depth exceeds the scan limit.")
             self._allowed(directory, "list", required=True)
             descendants: list[str] = []
-            with self.workspace.directory(directory) as resolved:
+            with self.workspace.scandir(directory) as listing:
                 local: list[tuple[str, os.stat_result]] = []
-                with os.scandir(resolved) as listing:
-                    for entry in listing:
-                        self.checkpoint()
-                        scanned += 1
-                        if scanned > self.limits.max_scan_entries:
-                            raise WorkspaceError("TOOL_SCAN_LIMIT", "Directory inventory exceeds the scan limit.")
-                        relative = entry.name if directory == "." else f"{directory}/{entry.name}"
-                        validate_relative_path(relative)
-                        if not self._allowed(relative, "list"):
-                            excluded += 1
-                            continue
-                        # DirEntry.stat may omit link count and file identity on Windows.
-                        local.append((relative, os.stat(resolved / entry.name, follow_symlinks=False)))
+                for name in listing:
+                    self.checkpoint()
+                    scanned += 1
+                    if scanned > self.limits.max_scan_entries:
+                        raise WorkspaceError("TOOL_SCAN_LIMIT", "Directory inventory exceeds the scan limit.")
+                    relative = name if directory == "." else f"{directory}/{name}"
+                    validate_relative_path(relative)
+                    if not self._allowed(relative, "list"):
+                        excluded += 1
+                        continue
+                    local.append((relative, listing.stat(name)))
                 for relative, info in sorted(local, key=lambda item: item[0]):
                     self.checkpoint()
                     kind = self._kind(info)
@@ -233,10 +231,7 @@ class ReadOnlyTools:
         if not parts:
             kind = "directory"
         else:
-            parent = "/".join(parts[:-1]) or "."
-            with self.workspace.directory(parent) as resolved:
-                self.workspace._check_case(resolved, parts[-1], allow_missing=False)
-                kind = self._kind(os.stat(resolved / parts[-1], follow_symlinks=False))
+            kind = self._kind(self.workspace.stat(path))
         if kind == "directory":
             inventory, inventory_digest, excluded = self._inventory(path, True)
             files = [entry["path"] for entry in inventory if entry["kind"] == "file"]
