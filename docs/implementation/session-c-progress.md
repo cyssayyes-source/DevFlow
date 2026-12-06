@@ -733,3 +733,21 @@ Only C test/evidence paths changed; periodic budget supervision, formal failure,
 public control, active desktop shutdown and G3 remain separate integration work.
 Round 40 is committed as dbc08c7 and handed to A/B for trusted validation-ledger
 consumption. No public schema/capability or distribution changed.
+
+## Round 42: supervised exhaustion and unknown process retirement
+
+The common controlled/Windows runtime assertions now consume A's stable bc6b24b
+RunSupervisor. Original collection held after physical completion prevents claim
+release or a formal result, while automatic exhaustion and passive-wait cancellation
+leave cleanup owned. The same clock charges the tail from 60 to 64 seconds. Only
+original collection/drain permits one failed/not_run result; physical success is
+retained with adoption refused, and receipt/tool replay creates no new facts.
+
+Unknown disposal in both factories blocks automatic settlement and explicit drain;
+later backend.close cannot rewrite unknown into verified runtime retirement.
+Both unknown cases passed initially. Two delayed-collection assertions were fixed
+to decode versioned wire facts before comparing with the original dataclass, then
+passed in 16.644s. All four new cases pass without skips; diff checks pass and all
+owned tasks/processes exited. See docs/implementation/session-c-execution-runtime.md.
+Round 41 is f255ab8. No production/schema/distribution change or public capability;
+installed active shutdown, validation ledger and fixed-build G3 remain open.

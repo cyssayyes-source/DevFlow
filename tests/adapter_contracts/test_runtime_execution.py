@@ -18,11 +18,14 @@ from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.infrastructure.execution.windows import WindowsExecutionBackend
 from devflow.runtime.active_time import RunActiveTime
 from devflow.runtime.activity import RunActivityService
+from devflow.runtime.approval_display import ApprovalRedactionPolicy
 from devflow.runtime.dispatch import GraphCoordinator
+from devflow.runtime.failure import RunFailureService
 from devflow.runtime.models import ModelGateway
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.execution import ExecutionError
 from devflow.runtime.processes import ProcessJournal
+from devflow.runtime.supervision import RunSupervisor
 from devflow.runtime.tools import ReadOnlyToolGateway
 from devflow.tools.executor import ToolExecutor
 from tests.adapter_contracts.execution_factories import ControlledExecutionBackend
@@ -101,6 +104,143 @@ class RuntimeExecutionAssertions(ProcessFixture):
                 ("running", None, None))
             self.assertEqual(connection.execute("SELECT count(*) FROM run_events WHERE type='tool.completed'").fetchone()[0], 1)
             self.assertEqual(connection.execute("PRAGMA foreign_key_check").fetchall(), [])
+
+    def process_supervisor(self):
+        failure = RunFailureService(self.scheduler, self.store, coordinator=self.activity.coordinator,
+            models=self.activity.models, tools=self.gateway, projection_policy=ApprovalRedactionPolicy("process-budget-v1", 1))
+        supervisor = RunSupervisor(self.activity, failure, self.identity, flush_interval=0.02, drain_timeout=1)
+        self.addAsyncCleanup(supervisor.stop_and_drain)
+        return failure, supervisor
+
+    def assert_failure_retained(self):
+        with self.db.snapshot() as connection:
+            run = connection.execute("SELECT status,result_message_id,stop_reason FROM runs").fetchone()
+            self.assertIn(run["status"], ("recovering", "recovery_required"))
+            self.assertEqual(run["stop_reason"], "RUN_ACTIVE_TIME_EXCEEDED")
+            self.assertIsNone(run["result_message_id"])
+            self.assertEqual(connection.execute("SELECT count(*) FROM workspace_claims").fetchone()[0], 1)
+            self.assertEqual(connection.execute("SELECT count(*) FROM run_events WHERE type='run.finished'").fetchone()[0], 0)
+
+    async def test_supervisor_retains_delayed_collection_until_unique_formal_failure(self):
+        prepared = await self.managed_approval()
+        failure, supervisor = self.process_supervisor()
+        entered, release = threading.Event(), threading.Event()
+        stopping, tail_measured = asyncio.Event(), asyncio.Event()
+        original_collect, original_stop = self.journal.backend.collect, failure.signal_stop
+        original_checkpoint = self.activity.checkpoint_in
+        collected = []
+
+        def collect(identity):
+            output = original_collect(identity)
+            collected.append(output)
+            entered.set()
+            if not release.wait(20):
+                raise AssertionError("Process collection barrier was not released")
+            return output
+
+        def signal_stop(identity):
+            original_stop(identity)
+            stopping.set()
+
+        def checkpoint(tx, identity):
+            facts = original_checkpoint(tx, identity)
+            if facts["total_ns"] == 64_000_000_000:
+                tail_measured.set()
+            return facts
+
+        with patch.object(self.journal.backend, "collect", collect), \
+             patch.object(self.journal.backend, "start", wraps=self.journal.backend.start) as start, \
+             patch.object(failure, "signal_stop", signal_stop), \
+             patch.object(self.activity, "checkpoint_in", checkpoint):
+            execution = asyncio.create_task(self.gateway.execute(prepared))
+            try:
+                self.assertTrue(await asyncio.to_thread(entered.wait, 10))
+                supervisor.start()
+                self.elapsed_ns = 60_000_000_000
+                await asyncio.wait_for(stopping.wait(), 10)
+                self.assert_failure_retained()
+                self.assertFalse(execution.done())
+                passive = asyncio.create_task(supervisor.wait())
+                await asyncio.sleep(0)
+                passive.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await passive
+                self.assertFalse(supervisor._task.done())
+                self.elapsed_ns = 64_000_000_000
+                await asyncio.wait_for(tail_measured.wait(), 10)
+                self.assert_failure_retained()
+                with self.db.snapshot() as connection:
+                    self.assertEqual(connection.execute("SELECT count(*) FROM process_results").fetchone()[0], 0)
+                    self.assertEqual(connection.execute("SELECT active_seconds FROM budget_accounts").fetchone()[0], 64)
+            finally:
+                release.set()
+                if supervisor._task is None:
+                    self.gateway.signal_stop(self.identity)
+                result = await execution
+            await asyncio.wait_for(supervisor.wait(), 15)
+            self.assertEqual(start.call_count, 1)
+        self.assertEqual((result.status, result.adopted, len(collected)), ("succeeded", False, 1))
+        receipt = await failure.settle_failure(self.identity)
+        self.assertEqual(receipt["status"], "failed")
+        with self.db.snapshot() as connection:
+            run = connection.execute("SELECT status,result_message_id,stop_reason,cancel_requested_at FROM runs").fetchone()
+            self.assertEqual(tuple(run), ("failed", receipt["result_message_id"], "RUN_ACTIVE_TIME_EXCEEDED", None))
+            self.assertEqual(connection.execute("SELECT count(*) FROM workspace_claims").fetchone()[0], 0)
+            events = connection.execute("SELECT payload FROM run_events WHERE type='run.finished'").fetchall()
+            self.assertEqual(len(events), 1)
+            self.assertEqual(loads(events[0][0])["validation_status"], "not_run")
+            row = connection.execute("SELECT observation,outcome,disposed FROM process_results").fetchone()
+            self.assertEqual((row["outcome"], row["disposed"]), ("succeeded", 1))
+            self.assertEqual(execution_from_wire("ProcessObservation", loads(row["observation"])),
+                asdict(collected[0].observation))
+            self.assertEqual(connection.execute("SELECT adopted FROM tool_observations").fetchone()[0], 0)
+            interval = connection.execute("SELECT status,close_reason FROM active_time_intervals ORDER BY ordinal DESC LIMIT 1").fetchone()
+            self.assertEqual(tuple(interval), ("closed", "terminal"))
+            self.assertEqual(connection.execute("SELECT active_seconds FROM budget_accounts").fetchone()[0], 64)
+            self.assertEqual(connection.execute("PRAGMA foreign_key_check").fetchall(), [])
+        persisted = self.budget_result_snapshot()
+        self.elapsed_ns = 90_000_000_000
+        with patch.object(self.journal.backend, "start", side_effect=AssertionError("Terminal replay must not start")):
+            self.assertEqual(await self.gateway.execute(prepared), result)
+            self.assertEqual(await failure.settle_failure(self.identity), receipt)
+            self.assertTrue(await supervisor.stop_and_drain())
+        self.assertEqual(self.budget_result_snapshot(), persisted)
+
+    async def test_supervisor_cannot_retire_unknown_disposal_or_infer_from_later_close(self):
+        prepared = await self.managed_approval()
+        with patch.object(self.journal.backend, "dispose", side_effect=ExecutionError("EXECUTION_NOT_DRAINED")):
+            result = await self.gateway.execute(prepared)
+        self.assertEqual((result.status, result.result["reason_code"]), ("unknown", "PROCESS_DISPOSAL_UNVERIFIED"))
+        failure, supervisor = self.process_supervisor()
+        refused = asyncio.Event()
+        original = failure.settle_failure
+
+        async def settle(identity, *, timeout=5):
+            try:
+                return await original(identity, timeout=timeout)
+            except AdmissionDenied as error:
+                self.assertEqual(error.code, "FAILURE_DRAIN_UNVERIFIED")
+                refused.set()
+                raise
+
+        with patch.object(failure, "settle_failure", settle):
+            supervisor.start()
+            self.elapsed_ns = 60_000_000_000
+            await asyncio.wait_for(refused.wait(), 10)
+            self.assert_failure_retained()
+            self.assertFalse(await supervisor.stop_and_drain())
+        await asyncio.wait_for(supervisor.wait(), 5)
+        with self.db.snapshot() as connection:
+            row = connection.execute("SELECT observation,outcome,disposed FROM process_results").fetchone()
+            self.assertEqual((row["outcome"], row["disposed"]), ("unknown", 0))
+            self.assertEqual(loads(row["observation"])["state"], "stopped")
+        persisted = self.budget_result_snapshot()
+        self.journal.close()
+        self.assertFalse(await supervisor.stop_and_drain())
+        self.assert_failure_retained()
+        with patch.object(self.journal.backend, "start", side_effect=AssertionError("Unknown must not replay")):
+            self.assertEqual(await self.gateway.execute(prepared), result)
+        self.assertEqual(self.budget_result_snapshot(), persisted)
 
     async def test_active_limit_after_reservation_refuses_physical_claim_without_process_facts(self):
         prepared = await self.managed_approval()

@@ -2,12 +2,14 @@
 
 Updated: 2026-12-06 (Asia/Shanghai).
 
-Latest verified round: 41, A's f5e078f unified active budget consumed by the common
-runtime execution assertions with controlled and actual Windows factories.
-Four new cases passed in 27.478s, plus twelve prior cases in 75.593s, with no skips.
-See docs/implementation/session-c-execution-runtime.md for the exact physical
-claim/completion boundaries and original-result replay evidence. No production
-implementation changed; Run claims and nonterminal status remain preserved.
+Latest verified round: 42, A's stable bc6b24b RunSupervisor consumed by both
+controlled and actual Windows factories. Four new cases pass without skips:
+held collection keeps claim/nonterminal facts through automatic exhaustion and
+passive-wait cancellation; original drain permits unique failed/not_run; unknown
+disposal remains nonterminal even after later backend.close. The initial two
+wire/dataclass assertion mismatches were corrected with the existing codec;
+those cases then passed in 16.644s. No production implementation changed.
+Evidence: docs/implementation/session-c-execution-runtime.md. Round 41 is f255ab8.
 Round 40 is committed as dbc08c7: bounded validation facts and unittest-json.v1,
 43 tests and seven strict production modules passed. A owns trusted producer
 registration, the validation ledger and applicability. No machine passed result
@@ -354,3 +356,12 @@ discovery/creation/control when A advertises those actual capabilities.
   or initial failures. Focused diff checks passed; all test-owned processes and
   command sessions exited. Preserve A's in-progress active failure/supervisor
   and B's model consumers. No public control, distribution rebuild or G3 claim.
+- Round 41 committed as `f255ab8` and handed to A/B. A's supervisor and dedicated
+  active-budget failure are now stable as bc6b24b; B's two-SDK consumer is 467cb0a.
+- Round 42 adds two shared supervisor cases for each factory in the same C test
+  file. All four pass without skips, after correcting only two wire/dataclass
+  assertion comparisons. Delayed collection keeps original ownership and charges
+  the cleanup tail before unique failed/not_run; unknown disposal remains blocked
+  after physical backend.close. All tasks and processes exited; diff checks pass.
+  Preserve A's new validation request/collector/ledger work; no C DTO change is
+  currently requested, and dbc08c7 remains its approved internal fact boundary.

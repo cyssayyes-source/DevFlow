@@ -153,3 +153,41 @@ All test-owned processes and command sessions exited. This round does not cover
 A's in-progress periodic supervisor or active-budget failure service, public
 control, installed active shutdown, production Agent composition or fixed-build
 G3 repetitions. No distribution was rebuilt.
+
+## Round 42: actual supervisor with both process factories
+
+The shared runtime assertions now consume A's stable bc6b24b RunSupervisor and
+active-budget failure service. Both factories use the original managed approval,
+graph/model/tool owners and one monotonic ledger from Round 41. The background
+supervisor requests and settles failure; the test does not trigger that intent.
+
+A collection barrier holds the original output after physical completion.
+At 60 seconds the supervisor records exhaustion and stops the original owners.
+While the collection is held, the Run retains its claim and has no process result,
+formal Message or run.finished event. Cancelling a passive supervisor waiter
+does not cancel supervision or collection. At 64 seconds the background checkpoint
+includes the cleanup tail in the same interval. Releasing the barrier preserves
+the original physical success and exact process observation, without adoption;
+only then does settlement commit the unique failed/not_run result, release the
+claim and close the interval with terminal evidence. Later receipt/tool replay
+and explicit drain do not add a process, artifact, event, interval or budget charge.
+
+A second case injects unverified disposal after actual collection. The process
+result remains unknown/disposed=false, even though its observation records a
+stopped process. Automatic settlement refuses and retains the claim and original
+result. Explicit supervisor drain returns false. Closing the backend later does
+not rewrite the unknown ledger result or supply the missing runtime retirement
+proof; reentry cannot execute again.
+
+Both unknown cases passed on the first four-case run. The delayed-collection
+cases initially reached formal failure but their assertion compared a versioned
+wire document directly with a dataclass. After using the existing execution codec,
+both passed in 16.644 seconds. All four new cases pass without skips. This was a
+test assertion correction, not a production change. Focused diff checks passed;
+all owned supervisor, collection, checkpoint and command tasks finished.
+
+Only the Windows factory supplies real Job/process evidence. These cases hold
+collection after physical completion; they do not claim cancellation of a
+physically running process, installed desktop shutdown or fixed-build G3. A/B's
+separate streaming-model and in-flight tests remain separate evidence. No public
+capability, production implementation, schema or distribution changed.
