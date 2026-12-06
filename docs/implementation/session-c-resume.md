@@ -2,14 +2,16 @@
 
 Updated: 2026-12-06 (Asia/Shanghai).
 
-Latest verified round: 40, internal bounded validation facts, input/environment
-collectors and the unittest-json.v1 runner/parser. All 43 tests passed in 46.412s
-without skips, including nine actual Windows Job cases; strict mypy passed all
-seven new production modules. See docs/implementation/session-c-validation-facts.md
-for exact constructors, restricted original bytes and controlled-local limits.
-A owns trusted producer registration, the validation ledger and applicability;
-no machine passed result or public control capability is introduced here.
-Round 39 is committed as 74ca5dd and consumed by A's zero-history recovery.
+Latest verified round: 41, A's f5e078f unified active budget consumed by the common
+runtime execution assertions with controlled and actual Windows factories.
+Four new cases passed in 27.478s, plus twelve prior cases in 75.593s, with no skips.
+See docs/implementation/session-c-execution-runtime.md for the exact physical
+claim/completion boundaries and original-result replay evidence. No production
+implementation changed; Run claims and nonterminal status remain preserved.
+Round 40 is committed as dbc08c7: bounded validation facts and unittest-json.v1,
+43 tests and seven strict production modules passed. A owns trusted producer
+registration, the validation ledger and applicability. No machine passed result
+or public control capability is introduced by either round.
 Actual run.control remains unpublished/unbound. Keep component evidence distinct
 from installed runtime evidence; preserve A's active-time and backup work.
 Continue all remaining C duties as stable interfaces arrive.
@@ -339,3 +341,16 @@ discovery/creation/control when A advertises those actual capabilities.
   passed. All test-owned children and command sessions exited. Next hand off the
   stable C-only commit to A for ledger/producer consumption; no schema freeze or
   public capability follows from this component result.
+- Round 40 committed as `dbc08c7` and handed to A/B. B retains its existing
+  machine-evidence gate pending A's registered source/scope/rerun/applicability
+  ledger; report success or exit zero does not open that gate.
+- Round 41 extends only tests/adapter_contracts/test_runtime_execution.py and
+  C evidence with the same two new active-budget cases across both factories.
+  Actual approval uses the original coordinator and shared activity owner.
+  Exact-limit reservation refuses before physical claim; collected success
+  after exhaustion preserves original facts with adopted=False. Replay leaves
+  durable call/artifact/event/interval/budget facts unchanged; claims remain.
+  Four new tests passed in 27.478s and twelve prior tests in 75.593s without skips
+  or initial failures. Focused diff checks passed; all test-owned processes and
+  command sessions exited. Preserve A's in-progress active failure/supervisor
+  and B's model consumers. No public control, distribution rebuild or G3 claim.

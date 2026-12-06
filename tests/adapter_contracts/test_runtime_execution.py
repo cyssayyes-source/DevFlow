@@ -13,12 +13,20 @@ from unittest.mock import patch
 
 from contracts.execution_v2 import execution_from_wire
 from contracts.validation import loads
+from devflow.agent.graph_adapter import DurableGraphAdapter
+from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.infrastructure.execution.windows import WindowsExecutionBackend
+from devflow.runtime.active_time import RunActiveTime
+from devflow.runtime.activity import RunActivityService
+from devflow.runtime.dispatch import GraphCoordinator
+from devflow.runtime.models import ModelGateway
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.execution import ExecutionError
 from devflow.runtime.processes import ProcessJournal
 from devflow.runtime.tools import ReadOnlyToolGateway
+from devflow.tools.executor import ToolExecutor
 from tests.adapter_contracts.execution_factories import ControlledExecutionBackend
+from tests.agent.test_human import compile_root
 from tests.integration.test_process_gateway import ProcessFixture
 
 
@@ -36,6 +44,120 @@ class RuntimeExecutionAssertions(ProcessFixture):
             binding=self.installed.binding, backend_factory=lambda verifier: self.execution_factory(verify_reservation=verifier))
         self.addCleanup(journal.close)
         return journal
+
+    async def managed_approval(self):
+        self.elapsed_ns = 0
+        timer = RunActiveTime(self.scheduler, monotonic_ns=lambda: self.elapsed_ns)
+        timer.configure(self.identity)
+        saver = await self.enterAsyncContext(open_checkpoint_store(self.data / "checkpoints.sqlite3"))
+        coordinator = GraphCoordinator(self.scheduler,
+            lambda identity: DurableGraphAdapter(compile_root(saver, self.human), saver, identity), human=self.human)
+
+        def no_model(*args):
+            raise AssertionError("The process contract must not dispatch a model")
+
+        models = ModelGateway(self.db, self.scheduler, self.store, no_model,
+            source_check=no_model, checkpoint_check=no_model)
+        self.activity = RunActivityService(self.scheduler, timer, coordinator=coordinator,
+            models=models, tools=self.gateway)
+        prepared = self.prepare(self.arguments("pass"))
+        self.gateway.plan(prepared)
+        request = self.journal.stage_approval(self.human, self.display, self.identity,
+            "process", request_id="approve_process")
+        initial = {"identity": asdict(self.identity), "wait_request": asdict(request),
+            "input_cursor": {"applied_input_seq": 0, "context_revision": 0}}
+        started = await coordinator.start(self.identity, "start", initial)
+        preparing = await coordinator.advance(started, "prepare")
+        waiting = await coordinator.advance(preparing, "enter")
+        self.assertEqual(self.activity.checkpoint(self.identity)["interval"]["close_reason"], "human")
+        binding = waiting.waits[0].binding
+        current = self.human.get(self.identity, binding)
+        self.human.decide(self.identity, binding, {"decision": "approve", "approval_revision": binding.revision,
+            "expected_approval_version": current["version"], "expected_run_version": self.runs.get(self.run["id"])["version"]},
+            idempotency_key="decision")
+        await coordinator.resume(waiting, "consume", self.human.pending_intent(self.identity, binding))
+        self.assertEqual(self.activity.checkpoint(self.identity)["total_ns"], 0)
+        return prepared
+
+    def budget_result_snapshot(self):
+        with self.db.snapshot() as connection:
+            return {table: [dict(row) for row in connection.execute("SELECT * FROM " + table + " ORDER BY rowid")]
+                for table in ("tool_calls", "tool_observations", "process_results", "process_authorizations",
+                    "artifacts", "run_events", "budget_accounts", "active_time_runs", "active_time_intervals")}
+
+    async def assert_budget_result_replay(self, prepared, result, *, seconds):
+        persisted = self.budget_result_snapshot()
+        self.elapsed_ns += 5_000_000_000
+        with patch.object(self.journal.backend, "start", side_effect=AssertionError("Do not replay an exhausted call")):
+            self.assertEqual(await self.gateway.execute(prepared), result)
+        self.assertEqual(self.budget_result_snapshot(), persisted)
+        with self.db.snapshot() as connection:
+            call = connection.execute("SELECT status,adopted,reservation_id FROM tool_calls WHERE id='process'").fetchone()
+            self.assertEqual((call["status"], call["adopted"]), (result.status, 0))
+            self.assertIsNotNone(call["reservation_id"])
+            self.assertEqual(connection.execute("SELECT active_seconds FROM budget_accounts").fetchone()[0], seconds)
+            self.assertEqual(connection.execute("SELECT count(*) FROM workspace_claims").fetchone()[0], 1)
+            self.assertEqual(tuple(connection.execute("SELECT status,result_message_id,stop_reason FROM runs").fetchone()),
+                ("running", None, None))
+            self.assertEqual(connection.execute("SELECT count(*) FROM run_events WHERE type='tool.completed'").fetchone()[0], 1)
+            self.assertEqual(connection.execute("PRAGMA foreign_key_check").fetchall(), [])
+
+    async def test_active_limit_after_reservation_refuses_physical_claim_without_process_facts(self):
+        prepared = await self.managed_approval()
+        original = ToolExecutor.execute
+
+        async def expired(executor, *args):
+            with self.db.snapshot() as connection:
+                call = connection.execute("SELECT status,reservation_id FROM tool_calls WHERE id='process'").fetchone()
+                self.assertEqual(call["status"], "started")
+                self.assertIsNotNone(call["reservation_id"])
+                self.assertEqual(connection.execute("SELECT count(*) FROM process_authorizations").fetchone()[0], 1)
+            self.elapsed_ns = 60_000_000_000
+            return await original(executor, *args)
+
+        with patch.object(ToolExecutor, "execute", expired), \
+             patch.object(self.journal.backend, "start", side_effect=AssertionError("Exact budget limit must prevent start")), \
+             patch.object(self.journal.backend, "dispose", wraps=self.journal.backend.dispose) as dispose:
+            result = await self.gateway.execute(prepared)
+            dispose.assert_called_once()
+        self.assertEqual((result.result["kind"], result.result["reason_code"], result.adopted),
+            ("not_started", "RUN_ACTIVE_TIME_EXCEEDED", False))
+        self.assertIsNone(result.observation_id)
+        with self.db.snapshot() as connection:
+            self.assertEqual(connection.execute("SELECT count(*) FROM process_results").fetchone()[0], 0)
+            self.assertEqual(connection.execute("SELECT count(*) FROM tool_observations").fetchone()[0], 0)
+        await self.assert_budget_result_replay(prepared, result, seconds=60)
+
+    async def test_completed_process_over_budget_preserves_original_facts_without_adoption(self):
+        prepared = await self.managed_approval()
+        original_collect = self.journal.backend.collect
+        collected = []
+
+        def collect(identity):
+            output = original_collect(identity)
+            collected.append(output)
+            self.elapsed_ns = 61_000_000_000
+            return output
+
+        with patch.object(self.journal.backend, "collect", collect), \
+             patch.object(self.journal.backend, "start", wraps=self.journal.backend.start) as start:
+            result = await self.gateway.execute(prepared)
+            self.assertEqual(start.call_count, 1)
+        self.assertEqual((result.status, result.adopted), ("succeeded", False))
+        self.assertEqual(len(collected), 1)
+        self.assertIsNotNone(result.observation_id)
+        with self.db.snapshot() as connection:
+            row = connection.execute("SELECT * FROM process_results WHERE call_id='process'").fetchone()
+            self.assertEqual((row["outcome"], row["disposed"]), ("succeeded", 1))
+            observation = execution_from_wire("ProcessObservation", loads(row["observation"]))
+            self.assertEqual(observation, asdict(collected[0].observation))
+            self.assertEqual((observation["state"], observation["tree_stopped"], observation["writers_drained"],
+                observation["active_processes"], observation["exit_code"]), ("stopped", True, True, 0, 0))
+            self.assertEqual(connection.execute("SELECT adopted FROM tool_observations").fetchone()[0], 0)
+        for field in ("stdout", "stderr"):
+            artifact = self.artifacts.get_artifact(row[field + "_ref"])
+            self.assertEqual(self.store.read_internal(artifact.reference, run_id=self.run["id"]), getattr(collected[0], field))
+        await self.assert_budget_result_replay(prepared, result, seconds=61)
 
     async def test_committed_approval_reservation_identity_drain_and_durable_reuse(self):
         prepared = self.prepare(self.arguments("pass"))

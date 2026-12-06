@@ -108,3 +108,48 @@ implementation, public control capability or distribution was changed. These
 checks do not establish terminal cancellation, active-Run desktop shutdown or
 the fixed-build G3 repetitions. A's subsequent internal cancellation service
 43bbe37 is stable but remains outside this round's tested boundary.
+
+## Round 41: shared active-budget boundary
+
+The same assertion class now consumes A's stable f5e078f RunActiveTime and
+RunActivityService with both execution factories. A controlled monotonic clock
+fixes the boundary order; no sleeps or altered business budgets establish the
+race. Enrollment happens before any graph/tool history. The original actual
+GraphCoordinator, ModelGateway and ToolGateway bind to one activity owner, and
+approval still traverses the persisted interrupt/decision/resume path. The
+verified human wait closes time before the consumed approval resumes execution.
+The model owner performs no requests.
+
+Two new common cases cover the process boundary:
+
+- After the exact started reservation and approval authorization commit, the
+  injected clock reaches the fixed 60-second limit before the executor's physical
+  claim. Both factories refuse before backend.start, dispose the prepared
+  environment once and retain the reservation with RUN_ACTIVE_TIME_EXCEEDED.
+  Neither a process result nor a tool observation is fabricated.
+- After the original backend has physically completed and collected the result,
+  the clock reaches 61 seconds. The runtime persists the exact original process
+  identity, stopped/tree/writer facts and raw stdout/stderr bytes, with one start
+  and successful disposal. Physical success remains succeeded; adopted is false
+  in both the call and observation.
+
+Reentry after a further five seconds reuses the original result without starting
+or writing another result, artifact, event, authorization, interval or budget
+projection. Both paths retain the Workspace claim, running status and absent
+formal result/stop reason. Budget exhaustion alone is not a terminal result or a
+machine validation result. The controlled factory supplies simulated facts;
+only the Windows factory supplies actual process/Job evidence.
+
+The four new cases passed in 27.478 seconds, and the twelve existing cases passed
+separately in 75.593 seconds. All sixteen passed without skips or initial failures.
+The production implementation and factory definitions were unchanged; the focused
+diff check passed. The complete set can be rerun using:
+
+```powershell
+.venv/Scripts/python.exe -m unittest tests.adapter_contracts.test_runtime_execution -v
+```
+
+All test-owned processes and command sessions exited. This round does not cover
+A's in-progress periodic supervisor or active-budget failure service, public
+control, installed active shutdown, production Agent composition or fixed-build
+G3 repetitions. No distribution was rebuilt.

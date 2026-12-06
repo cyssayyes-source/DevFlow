@@ -714,3 +714,22 @@ including nine actual Windows Job cases. Strict mypy passed all seven new
 production modules; focused staged whitespace checks passed. Test-owned children
 and command sessions exited. A's trusted ledger/producer integration remains
 pending; these observations do not establish machine passed or complete G3.
+
+## Round 41: active budget through both execution factories
+
+C's shared runtime execution assertions now consume A's f5e078f unified activity
+owner with actual persisted approval and the same controlled monotonic boundary
+for both factories. Exactly reaching the limit after reservation refuses physical
+claim, disposes the prepared environment once and retains the original reservation
+without process facts. Completion followed by exhaustion preserves original
+success, identity, raw bytes and stopped/drained facts, while refusing adoption.
+Replay changes no result/artifact/event/interval/budget facts, and both paths
+retain the claim and nonterminal Run.
+
+The four new assertions passed in 27.478s; all twelve prior assertions passed in
+75.593s, without skips or initial failures. Focused diff checks passed and all
+test-owned processes exited. See docs/implementation/session-c-execution-runtime.md.
+Only C test/evidence paths changed; periodic budget supervision, formal failure,
+public control, active desktop shutdown and G3 remain separate integration work.
+Round 40 is committed as dbc08c7 and handed to A/B for trusted validation-ledger
+consumption. No public schema/capability or distribution changed.
