@@ -120,7 +120,13 @@ class ModelGateway:
         self._drained: set[GraphIdentity] = set()
         self._owned_attempts: dict[GraphIdentity, set[str]] = {}
         self._closed = False
+        scheduler.health.lifecycle.register_execution_owner(self)
         scheduler.health.register_fault_handler(self.stop_all)
+
+    def capture_idle(self) -> None:
+        with self._ownership_lock:
+            if any(not task.done() for task in self._tasks):
+                raise AdmissionDenied("CAPTURE_MODEL_BUSY")
 
     def stop_all(self) -> None:
         with self._ownership_lock:
@@ -217,7 +223,7 @@ class ModelGateway:
         """Recheck this actual owner's closed gate and immutable retirement facts."""
         return self._retirement_facts(tx, identity)
 
-    def quiescence_check(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> dict[str, Any]:
+    def quiescence_check(self, tx: SqliteUnitOfWork | sqlite3.Connection, identity: GraphIdentity) -> dict[str, Any]:
         return self._retirement_facts(tx, identity, quiescent=True)
 
     def _retirement_facts(self, tx: SqliteUnitOfWork | sqlite3.Connection,

@@ -6,12 +6,17 @@ import asyncio
 from collections.abc import Callable, Coroutine, Iterator
 from contextlib import contextmanager
 from threading import RLock, get_ident
-from typing import Any, TypeVar
+from typing import Any, Protocol, TypeVar
+from weakref import WeakSet
 
 from devflow.runtime.ports.admission import AdmissionDenied
 
 
 T = TypeVar("T")
+
+
+class ExecutionCaptureOwner(Protocol):
+    def capture_idle(self) -> None: ...
 
 
 class LifecycleHold:
@@ -22,12 +27,14 @@ class LifecycleHold:
         self._gate, self._token = gate, token
         self.watchers = tuple(owner for owner, _ in watchers)
         self._registered = watchers
+        self.execution_owners = tuple(gate._execution_owners)
         self._thread = get_ident()
 
     def require_held(self) -> None:
         with self._gate._lock:
             if (get_ident() != self._thread or self._gate._hold is not self._token
-                    or self._gate._operations or tuple(self._gate._watchers.items()) != self._registered):
+                    or self._gate._operations or tuple(self._gate._watchers.items()) != self._registered
+                    or set(self._gate._execution_owners) != set(self.execution_owners)):
                 raise AdmissionDenied("LIFECYCLE_HOLD_UNVERIFIED")
 
 
@@ -46,6 +53,13 @@ class LifecycleGate:
         self._operations: set[object] = set()
         self._watchers: dict[object, asyncio.Task[None]] = {}
         self._tasks: set[asyncio.Task[Any]] = set()
+        self._execution_owners: WeakSet[ExecutionCaptureOwner] = WeakSet()
+
+    def register_execution_owner(self, owner: ExecutionCaptureOwner) -> None:
+        with self._lock:
+            if self._hold is not None:
+                raise AdmissionDenied("LIFECYCLE_INGRESS_CLOSED")
+            self._execution_owners.add(owner)
 
     @staticmethod
     def _task() -> asyncio.Task[Any] | None:

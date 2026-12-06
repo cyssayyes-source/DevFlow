@@ -16,6 +16,7 @@ from devflow.agent.graph_documents import encode_graph_document
 from devflow.context.builder import ContextError
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.runtime.ports.checkpoint_binding import CheckpointBoundGraph, CheckpointStoreBinding
 from devflow.runtime.ports.graph import (
     AppliedInputs, DrainEvidence, GraphIdentity, GraphPort, GraphPosition, InputBatch,
     ResumeIntent, WaitBinding, WaitEvidence,
@@ -96,7 +97,30 @@ class GraphCoordinator:
         self._cleanup: set[asyncio.Task[Any]] = set()
         self._runs: dict[GraphIdentity, _RunOwnership] = {}
         self._closed = False
+        self._checkpoint_binding: CheckpointStoreBinding | None = None
+        self._checkpoint_source: CheckpointBoundGraph | None = None
+        self._checkpoint_unbound = False
+        scheduler.health.lifecycle.register_execution_owner(self)
         scheduler.health.register_fault_handler(self.stop_all)
+
+    def capture_idle(self) -> None:
+        """Local task check only; Run evidence and the saver fence remain required."""
+        if any(not task.done() for task in self._cleanup):
+            raise AdmissionDenied("CAPTURE_GRAPH_BUSY")
+        for identity, state in self._runs.items():
+            self._compact(identity, state)
+            if state.operations or state.cleanup or state.drivers or state.confirmations:
+                raise AdmissionDenied("CAPTURE_GRAPH_BUSY")
+
+    def capture_checkpoint_binding(self) -> CheckpointStoreBinding | None:
+        """Return the actual driver's store, never a caller-supplied path."""
+        if self._checkpoint_unbound:
+            raise AdmissionDenied("CAPTURE_GRAPH_STORE_UNVERIFIED")
+        if self._checkpoint_source is not None:
+            current = self._checkpoint_source.checkpoint_store_binding()
+            if current != self._checkpoint_binding:
+                raise AdmissionDenied("CAPTURE_GRAPH_STORE_CHANGED")
+        return self._checkpoint_binding
 
     def stop_all(self) -> None:
         self._closed = True
@@ -130,6 +154,18 @@ class GraphCoordinator:
         self._runs[identity].drivers[id(owned)] = owned
         if segment is not None:
             segment.driver_key = id(owned)
+        try:
+            if isinstance(driver, CheckpointBoundGraph):
+                binding = driver.checkpoint_store_binding()
+                if self._checkpoint_binding is not None and binding != self._checkpoint_binding:
+                    raise AdmissionDenied("GRAPH_CHECKPOINT_STORE_CHANGED")
+                self._checkpoint_binding, self._checkpoint_source = binding, driver
+            else:
+                self._checkpoint_unbound = True
+        except BaseException:
+            self._checkpoint_unbound = True
+            self._stop(identity, owned, self._timeout)
+            raise
         return owned
 
     def _stop(self, identity: GraphIdentity, owned: _OwnedDriver, timeout: float) -> asyncio.Task[DrainEvidence]:
@@ -241,7 +277,7 @@ class GraphCoordinator:
             return False
         return True
 
-    def quiescence_check(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> dict[str, Any]:
+    def quiescence_check(self, tx: SqliteUnitOfWork | sqlite3.Connection, identity: GraphIdentity) -> dict[str, Any]:
         return self._retirement_facts(tx, identity, quiescent=True)
 
     def terminal_retirement_check(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> dict[str, Any]:

@@ -176,7 +176,14 @@ class ReadOnlyToolGateway:
                 or patch is not None and process.accepts(loads(patch.binding.tool))):
             raise ValueError("Process bindings must be distinct")
         self._closed = False
+        scheduler.health.lifecycle.register_execution_owner(self)
         scheduler.health.register_fault_handler(self.stop_all)
+
+    def capture_idle(self) -> None:
+        with self._ownership_lock:
+            if (any(not task.done() for task in self._tasks) or self._cleanup_pending
+                    or self._validation_pending or self._call_owners):
+                raise AdmissionDenied("CAPTURE_TOOL_BUSY")
 
     def _proof(self, document: bytes) -> bytes:
         return hmac.digest(self._key, document, "sha256")
@@ -450,7 +457,7 @@ class ReadOnlyToolGateway:
         """Inspect this owner's closed gate and original terminal call evidence."""
         return self._retirement_facts(tx, identity)
 
-    def quiescence_check(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> dict[str, Any]:
+    def quiescence_check(self, tx: SqliteUnitOfWork | sqlite3.Connection, identity: GraphIdentity) -> dict[str, Any]:
         return self._retirement_facts(tx, identity, quiescent=True)
 
     def _retirement_facts(self, tx: SqliteUnitOfWork | sqlite3.Connection,

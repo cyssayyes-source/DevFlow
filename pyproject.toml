@@ -49,6 +49,7 @@ files = [
     "backend/src/devflow/runtime/ports/credentials.py",
     "backend/src/devflow/runtime/health.py",
     "backend/src/devflow/runtime/lifecycle_gate.py",
+    "backend/src/devflow/runtime/capture.py",
     "backend/src/devflow/runtime/runs.py",
     "backend/src/devflow/runtime/scheduler.py",
     "backend/src/devflow/runtime/owners.py",

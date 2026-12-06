@@ -410,3 +410,13 @@ HealthGate持有共享LifecycleGate，覆盖调度/控制/输入、图派发及�
 18初始门/根图/冻结、22桌面/监管/零历史、49控制终结和37输入/人工/调度回归均通过；11项7.890秒及B独立11项8.455秒通过。两Run原watcher清单测试首次缺第二Run静止证据而正确拒绝，按三owner实际检查修正后1.939秒通过；最终合并12项12.085秒无skip、根nonincremental strict74入口通过。详见lifecycle-gate-status.md。
 
 这仍是A7入口原语，不是整体捕获或G4。下一步以实际data lease/all-owner清单、三存储门、私有stage和包校验装配；先撤存储门，再等待原watcher补计量确认，最后开放外部入口。未启用新的public控制、生产Agent调度或升级接口。
+
+### 第四十五轮：原执行所有者的整体存储冻结
+
+RuntimeCapture先原子关闭外部入口，再持有完整原执行owner/watch清单及维护原因。全业务库反向核对未知工具、未退休模型/图段、全部Run/claim，不能从空弱引用集合推断历史安全。原watcher确认静止后，由同一保留worker持有业务/原件写门，原loop持有B图库屏障；callback及copy必须等待实际完成，被动取消不会解除原任务。先释放三门，再等待原watcher补计量/截止确认，最后开放入口。
+
+B评审复现获取watcher hold期间恢复失败、同目录错误图库及源存储错误广播过晚三个P1，均已修复。实际driver通过B1aba49c固定原saver路径/instance，捕获参数不能自证；无已核实driver绑定当前明确拒绝。源错误在退出冻结body之前同步广播，重复恢复失败不增加同一fault revision。A独立审阅另复现源原件目录移动的裸OSError漏口，现仅已绑定source路径的访问/身份错误归storage fault，不混淆目的地错误。
+
+12项初次最终捕获23.851秒；补源目录真实rename和目的地正例后，14捕获+3实际图派发共17项30.876秒无skip通过。B三P1独立5.369秒及源/目的地两反例3.948秒通过。根nonincremental strict75入口通过。两扩大命令误列不存在模块导致loader失败，实际16项native/39项gate等通过但不把失败命令称全绿，已记录runtime-capture-status.md。
+
+本轮仅提供可信原owner整体freeze callback和实际图库copy接点。业务copy、原件导出、manifest、持续私有stage/原子发布、restore/upgrade/GC及production lifecycle组装继续实施；不开放public控制或宣称G4。
