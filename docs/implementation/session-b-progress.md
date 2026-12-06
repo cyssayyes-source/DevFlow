@@ -1353,3 +1353,35 @@ requires its explicit recovery protocol. OpenAI live testing remains deferred by
 the user. B6 compaction and B7 indexes retain their agreed prerequisite gates.
 A's unified active-time ledger and later backup coordination are still separate
 in-progress dependencies and are not counted as verified by these consumers.
+
+## Round 49: One Active Clock Across Both Actual SDK Roots
+
+`tests/models/test_facade_active_time.py` consumes stable A f5e078f. Both streaming
+SDK profiles use the actual root, sources, prepared-step gate, pause service and
+one original RunActiveTime. Before the first graph reservation, claimed idle time
+is zero. Five seconds spanning root and SDK work are charged once. A reconstructed
+timer can read durable facts but cannot charge or reset the original open interval.
+
+Pause-requested tail adds four seconds before actual confirmation closes at nine.
+Confirmed idle, receipt replay and continue intent alone do not add time. The next
+actual root segment opens interval two; three seconds then produce exactly twelve
+seconds total. Original step/attempt, one usage record, twenty native fixture
+tokens and role-candidate identity remain intact; no second HTTP request or
+credential read occurs. Budget events equal the current budget projection and
+are unchanged by duplicate checkpoints or paused/continue-only reads.
+
+During independent consumption review, B reproduced two A defects: an actual
+Windows tool could start after its reservation crossed the active limit, and one
+hundred rolled-back begins retained one hundred orphan anchors. A fixed physical
+claim/process-start rechecks and rejects adoption of over-limit completed facts,
+while retaining the original reservation/results. Anchors now retain only the
+original/current transaction candidates per Run. B reran both actual tool cases
+and four rollback/committed-anchor cases: six passed in 31.775s without skips.
+The narrow fix review found no remaining concrete issue in those two findings.
+
+The B dual-SDK tests initially passed in 27.041s; after adding budget-event parity
+and fixing the dependency to f5e078f, both final cases passed in 18.595s without
+skips. This round changes B tests and this progress record only. The controllable
+monotonic clock validates accounting boundaries; automatic periodic supervision,
+in-flight exhaustion failure, cross-process open-interval recovery and G3 remain
+separate gates. No live request or credential was used.
