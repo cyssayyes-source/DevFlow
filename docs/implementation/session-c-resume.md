@@ -2,7 +2,15 @@
 
 Updated: 2026-12-06 (Asia/Shanghai).
 
-Latest verified round: 43, A's stable d52ca0a approved validation ledger consumed
+Latest verified round: 44. ForegroundProcessTool now validates adapter facts with
+the existing execution codec and binds identities to the original backend.
+Invalid start identity triggers only original-reservation cleanup; invalid stop
+or output cannot become success. Direct boolean-as-zero reproduction is fixed.
+20 component/real Windows tests and 26 shared runtime execution/validation cases
+passed without skips; strict mypy passed. Evidence: session-c-process-boundary.md.
+All command sessions exited; preserve A's concurrent lifecycle-gate work.
+
+Round 43 is c762dc0: A's stable d52ca0a approved validation ledger consumed
 by both execution factories. Six cases passed in 62.634s without skips, covering
 original approval/precapture, exact restricted evidence closure, unknown disposal,
 transaction rollback and retained-candidate settlement without reexecution or

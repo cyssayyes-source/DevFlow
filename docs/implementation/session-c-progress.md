@@ -776,3 +776,23 @@ status as a database column; it now reads RunService.get. No production change
 was needed. Round 42 is 03355df. Evidence and command are in
 session-c-execution-runtime.md. Public validation/control, installed lifecycle,
 fixed-build G3 and upgrade remain separate gates; all command sessions exited.
+
+## Round 44: exact execution facts at the foreground boundary
+
+A direct reproduction found boolean exit_code/active_processes accepted as zero,
+producing succeeded from invalid adapter facts. ForegroundProcessTool now uses
+the released execution codec before adopting capabilities, identity, observation
+or output. The backend identity is fixed at construction; invalid start identity
+cleanup uses only the original reservation. Invalid/foreign stop facts cannot
+replace a valid observation, and bounded output is checked before encoding.
+
+Five controlled boundary cases cover type/binding/output counterexamples. An
+additional actual Windows test verifies original-reservation cleanup after a
+bad start identity, including stopped Job tree and drained writers. All 20 tool/
+Git tests passed in 5.792s, and all 26 shared runtime execution/validation tests
+passed in 210.086s, without skips. Nonincremental strict mypy and focused diff
+checks passed; all command sessions and test-owned processes exited.
+
+Evidence: session-c-process-boundary.md. Round 43 is c762dc0. No schema or capability
+changed. Preserve A's in-progress lifecycle-gate changes; production desktop
+control/lifecycle, validation applicability, fixed-build G3 and upgrade remain open.

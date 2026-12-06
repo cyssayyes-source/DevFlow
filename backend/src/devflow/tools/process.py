@@ -12,6 +12,7 @@ import threading
 import time
 from typing import Any, Callable, Literal, Mapping
 
+from contracts.execution_v2 import execution_to_wire
 from contracts.tools import validate_tool_arguments
 from contracts.validation import ContractError
 from devflow.infrastructure.workspace.git import GitCommand, GitCommandResult, GitObserver
@@ -97,7 +98,10 @@ class ForegroundProcessTool:
         profiles = {(profile.interpreter, profile.version): profile for profile in shell_profiles}
         if len(profiles) != len(shell_profiles) or len(profiles) > 16:
             raise ValueError("Shell profiles must have unique bounded identities")
+        capabilities = backend.capabilities()
+        execution_to_wire("ExecutionCapabilities", capabilities)
         self.backend = backend
+        self._backend_id = capabilities.backend_id
         self._profiles = profiles
         self._poll_seconds = poll_seconds
 
@@ -135,11 +139,35 @@ class ForegroundProcessTool:
         return all(getattr(identity, key) == getattr(spec, key) for key in (
             "run_id", "workspace_id", "run_epoch", "call_id", "reservation_id", "execution_workspace_ref"))
 
+    def _check_identity(self, identity: ProcessIdentity, spec: ExecutionSpec) -> None:
+        try:
+            execution_to_wire("ProcessIdentity", identity)
+        except ContractError as exc:
+            raise ExecutionError("PROCESS_IDENTITY_MISMATCH") from exc
+        if identity.backend_id != self._backend_id or not self._bound(identity, spec):
+            raise ExecutionError("PROCESS_IDENTITY_MISMATCH")
+
+    def _observation(self, observation: ProcessObservation, identity: ProcessIdentity | None,
+                     spec: ExecutionSpec) -> ProcessObservation:
+        try:
+            execution_to_wire("ProcessObservation", observation)
+        except ContractError as exc:
+            raise ExecutionError("EXECUTION_STOP_UNVERIFIED") from exc
+        self._check_identity(observation.identity, spec)
+        if identity is not None and observation.identity != identity:
+            raise ExecutionError("PROCESS_IDENTITY_MISMATCH")
+        return observation
+
     def _collect(self, identity: ProcessIdentity, spec: ExecutionSpec) -> ExecutionOutput:
         output = self.backend.collect(identity)
-        if (not self._bound(identity, spec) or not self._verified(output.observation, identity)
-                or type(output.stdout) is not bytes or type(output.stderr) is not bytes
+        if (type(output.stdout) is not bytes or type(output.stderr) is not bytes
                 or len(output.stdout) + len(output.stderr) > spec.max_output_bytes):
+            raise ExecutionError("EXECUTION_OUTPUT_UNVERIFIED")
+        try:
+            execution_to_wire("ExecutionOutput", output)
+        except ContractError as exc:
+            raise ExecutionError("EXECUTION_OUTPUT_UNVERIFIED") from exc
+        if not self._bound(identity, spec) or not self._verified(output.observation, identity):
             raise ExecutionError("EXECUTION_OUTPUT_UNVERIFIED")
         return output
 
@@ -161,13 +189,11 @@ class ForegroundProcessTool:
 
         try:
             check()
-            identity = self.backend.start(spec, reservation)
-            if not self._bound(identity, spec):
-                raise ExecutionError("PROCESS_IDENTITY_MISMATCH")
+            started = self.backend.start(spec, reservation)
+            self._check_identity(started, spec)
+            identity = started
             while True:
-                observed = self.backend.inspect(identity)
-                if observed.identity != identity:
-                    raise ExecutionError("PROCESS_IDENTITY_MISMATCH")
+                observed = self._observation(self.backend.inspect(identity), identity, spec)
                 if self._verified(observed, identity):
                     break
                 if observed.state == "unknown" or observed.state == "stopped":
@@ -180,9 +206,10 @@ class ForegroundProcessTool:
             reason = getattr(exc, "code", "EXECUTION_OBSERVATION_FAILED")
             try:
                 # Also cover the interval where start failed before returning PID.
-                observed = self.backend.stop(identity) if identity else self.backend.stop_reservation(spec.reservation_id)
-                if observed is not None:
-                    identity = identity or observed.identity
+                stopped = self.backend.stop(identity) if identity else self.backend.stop_reservation(spec.reservation_id)
+                if stopped is not None:
+                    observed = self._observation(stopped, identity, spec)
+                    identity = observed.identity
                     if self._verified(observed, identity):
                         output = self._collect(identity, spec)
                         observed = output.observation

@@ -125,6 +125,30 @@ class ProcessToolTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(facts.outcome, "unknown")
         self.assertIsNone(facts.observation)
 
+    async def test_invalid_started_identity_drains_the_original_windows_reservation(self):
+        spec, reservation = self.prepare(self.arguments("import time; time.sleep(60)"))
+        start = self.backend.start
+        identities = []
+
+        def invalid_identity(*args):
+            identity = start(*args)
+            identities.append(identity)
+            return replace(identity, backend_id="different-backend")
+
+        with patch.object(self.backend, "start", side_effect=invalid_identity), \
+             patch.object(self.backend, "stop_reservation", wraps=self.backend.stop_reservation) as cleanup, \
+             patch.object(self.backend, "stop", wraps=self.backend.stop) as stop:
+            facts = await self.tool.execute(spec, reservation, self.control)
+        cleanup.assert_called_once_with(spec.reservation_id)
+        stop.assert_called_once_with(identities[0])
+        self.assertEqual(facts.outcome, "failed")
+        self.assertEqual(facts.error_code, "PROCESS_IDENTITY_MISMATCH")
+        self.assertEqual(facts.observation.identity, identities[0])
+        self.assertEqual(self.backend.inspect(identities[0]), facts.observation)
+        self.assertTrue(facts.observation.tree_stopped)
+        self.assertTrue(facts.observation.writers_drained)
+        self.assertEqual(facts.observation.active_processes, 0)
+
     async def test_raw_and_text_output_limits_are_both_reported(self):
         facts = await self.execute(self.arguments("import sys; sys.stdout.buffer.write(b'x'*200000)",
                                                  max_output_bytes=100000))
