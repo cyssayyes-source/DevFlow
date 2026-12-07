@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 from dataclasses import asdict
+from importlib.metadata import version
 from typing import Any
 
 from langgraph.checkpoint.base import CheckpointTuple
@@ -13,6 +14,7 @@ from devflow.agent.consumed_interrupt import (
 )
 from devflow.agent.graph_adapter import DurableGraphAdapter, GraphConflict
 from devflow.runtime.ports.agent import ToolGroup
+from devflow.runtime.ports.tool_control import TOOL_CONTROL_GRAPH_VERSION, TOOL_CONTROL_PROTOCOL
 
 
 _NODES = {
@@ -102,7 +104,7 @@ def _transition(before: CheckpointTuple, after: CheckpointTuple, snapshot: State
 
 
 async def _approval(driver: DurableGraphAdapter, snapshot: StateSnapshot, before: CheckpointTuple,
-                    after: CheckpointTuple, parents: dict[str, str], original: Interrupt) -> bool:
+                    after: CheckpointTuple, parents: dict[str, str], original: Interrupt | None) -> bool:
     task = snapshot.tasks[0]
     if not isinstance(task.state, StateSnapshot):
         raise GraphConflict("Original approval lacks its completed Human child")
@@ -119,6 +121,8 @@ async def _approval(driver: DurableGraphAdapter, snapshot: StateSnapshot, before
         raise GraphConflict("Completed approval has no valid original return route")
     consumed = bool(snapshot.interrupts or task.interrupts)
     if consumed:
+        if original is None:
+            raise GraphConflict("Original approval lost its consumed interrupt")
         post_snapshot, post = await _previous(driver, completed, child_parents)
         if post_snapshot.next != ("post_wait_boundary",):
             raise GraphConflict("Completed approval lacks its original post-wait node")
@@ -128,7 +132,8 @@ async def _approval(driver: DurableGraphAdapter, snapshot: StateSnapshot, before
         from devflow.agent.unentered_tool_history import verify_unentered_child
 
         await verify_unentered_child(driver, child, completed, child_parents)
-    _transition(before, after, snapshot, _APPROVAL_FIELDS, {_APPROVAL_ROUTES[route]},
+    target = "recheck_after_wait" if driver.identity.graph_version == TOOL_CONTROL_GRAPH_VERSION else _APPROVAL_ROUTES[route]
+    _transition(before, after, snapshot, _APPROVAL_FIELDS, {target},
                 interrupt=original if consumed else None, completed_child=not consumed)
     outputs = after.checkpoint["channel_values"]
     if any(_plain(outputs.get(key)) != _plain(child.values.get(key)) for key in _APPROVAL_FIELDS):
@@ -140,9 +145,48 @@ async def _approval(driver: DurableGraphAdapter, snapshot: StateSnapshot, before
     return consumed
 
 
+async def verify_unentered_control(driver: DurableGraphAdapter, snapshot: StateSnapshot,
+                                   parents: dict[str, str]) -> None:
+    """Prove the current gate even when no prior interrupt was ever entered."""
+    if any(version(package) != pinned for package, pinned in (
+            ("langgraph", "1.2.25"), ("langgraph-checkpoint", "4.3.2"),
+            ("langgraph-checkpoint-sqlite", "3.1.3"))):
+        raise GraphConflict("Retained control requires the verified graph engine version")
+    record = await _record(driver, snapshot)
+    values = record.checkpoint["channel_values"]
+    try:
+        group = ToolGroup(values["group_ref"], tuple(values["call_ids"]))
+        encode_agent_document(group)
+    except (KeyError, TypeError, ValueError):
+        raise GraphConflict("Retained approval has no original tool group") from None
+    task = snapshot.tasks[0]
+    if (driver.identity.graph_version != TOOL_CONTROL_GRAPH_VERSION
+            or values.get("tool_control_protocol") != TOOL_CONTROL_PROTOCOL
+            or len(group.call_ids) > 128
+            or snapshot.next != ("recheck_after_wait",) or record.metadata.get("parents") != parents
+            or snapshot.interrupts or task.interrupts or task.state is not None or record.pending_writes):
+        raise GraphConflict("Retained approval has unresolved control work")
+    for _ in range(MAX_HISTORY_CHECKPOINTS):
+        previous, before = await _previous(driver, record, parents)
+        node = previous.tasks[0].name
+        if node == "approval":
+            if await _approval(driver, previous, before, record, parents, None):
+                raise GraphConflict("Unentered control unexpectedly consumed an approval")
+            return
+        if node != "recheck_after_wait" or record.checkpoint["channel_values"].get("wait_route") not in {
+                "paused", "stopping", "recovery_required"}:
+            raise GraphConflict("Retained control is not its original consecutive approval")
+        _transition(before, record, previous, {"wait_route"}, {"recheck_after_wait"})
+        record = before
+    raise GraphConflict("Retained control exceeds its bounded inspection limit")
+
+
 async def verify_tool_history(driver: DurableGraphAdapter, snapshot: StateSnapshot, record: CheckpointTuple,
                               parents: dict[str, str], original: Interrupt) -> None:
     values = record.checkpoint["channel_values"]
+    retained = driver.identity.graph_version == TOOL_CONTROL_GRAPH_VERSION
+    if retained and values.get("tool_control_protocol") != TOOL_CONTROL_PROTOCOL:
+        raise GraphConflict("Retained approval has no original control protocol")
     try:
         group = ToolGroup(values["group_ref"], tuple(values["call_ids"]))
         encode_agent_document(group)
@@ -180,6 +224,14 @@ async def verify_tool_history(driver: DurableGraphAdapter, snapshot: StateSnapsh
         if node == "approval":
             if await _approval(driver, previous, before, record, parents, original):
                 return
+        elif node == "recheck_after_wait" and retained:
+            route = record.checkpoint["channel_values"].get("wait_route")
+            routes = {"proceed": "inspect_call", "input_sync": "close_unexecuted_calls",
+                      "paused": "recheck_after_wait", "stopping": "recheck_after_wait",
+                      "recovery_required": "recheck_after_wait"}
+            if not isinstance(route, str) or route not in routes:
+                raise GraphConflict("Retained approval has an invalid original control route")
+            _transition(before, record, previous, {"wait_route"}, {routes[route]})
         elif node not in _NODES:
             raise GraphConflict("Tool history passed beyond its supported original approval")
         else:

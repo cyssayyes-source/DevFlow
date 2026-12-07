@@ -8,13 +8,14 @@ from typing import Any
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
-from devflow.agent.human import HumanState, WaitRequest, compile_human_graph
+from devflow.agent.human import HumanState, WaitRequest, _consumption, _entry, compile_human_graph
 from devflow.runtime.ports.agent import (
     ToolCallState as ToolCallState, ToolCycleError as ToolCycleError,
     ToolCycleRuntime as ToolCycleRuntime, ToolGroup as ToolGroup,
     ToolObservation as ToolObservation,
 )
 from devflow.runtime.ports.graph import GraphIdentity
+from devflow.runtime.ports.tool_control import TOOL_CONTROL_PROTOCOL
 
 
 def _text(value: object) -> bool:
@@ -31,7 +32,16 @@ class ToolCycleState(HumanState, total=False):
     group_evidence_ref: str
 
 
+class RetainedToolCycleState(ToolCycleState, total=False):
+    tool_control_protocol: str
+
+
 def compile_tool_cycle_graph(runtime: ToolCycleRuntime, *, max_calls: int) -> CompiledStateGraph[ToolCycleState, None, ToolCycleState, ToolCycleState]:
+    return _compile_tool_cycle_graph(runtime, max_calls=max_calls)
+
+
+def _compile_tool_cycle_graph(runtime: ToolCycleRuntime, *, max_calls: int,
+                              retain_control: bool = False) -> CompiledStateGraph[ToolCycleState, None, ToolCycleState, ToolCycleState]:
     if type(max_calls) is not int or not 1 <= max_calls <= 128:
         raise ValueError("Tool group limit must be between 1 and 128")
     human = compile_human_graph(runtime)
@@ -51,7 +61,10 @@ def compile_tool_cycle_graph(runtime: ToolCycleRuntime, *, max_calls: int) -> Co
         value = await runtime.load_tool_group(identity(state), state["group_ref"])
         if not isinstance(value, ToolGroup) or value.group_ref != state["group_ref"] or len(value.call_ids) > max_calls:
             raise ToolCycleError("Tool group identity or size is invalid")
-        return {"call_ids": list(value.call_ids), "call_index": 0}
+        result: dict[str, Any] = {"call_ids": list(value.call_ids), "call_index": 0}
+        if retain_control:
+            result["tool_control_protocol"] = TOOL_CONTROL_PROTOCOL
+        return result
 
     async def inspect(state: ToolCycleState) -> dict[str, Any]:
         value = group(state)
@@ -78,6 +91,22 @@ def compile_tool_cycle_graph(runtime: ToolCycleRuntime, *, max_calls: int) -> Co
         if not isinstance(result, ToolObservation) or result.call_id != current.call_id:
             raise ToolCycleError("Tool result changed its call")
         return {"observation": asdict(result)}
+
+    async def recheck_after_wait(state: RetainedToolCycleState) -> dict[str, Any]:
+        if state.get("tool_control_protocol") != TOOL_CONTROL_PROTOCOL:
+            raise ToolCycleError("Retained approval lacks its original control protocol")
+        current = call(state)
+        value, index = group(state), state["call_index"]
+        if (current.kind != "approval" or current.wait_request is None
+                or type(index) is not int or not 0 <= index < len(value.call_ids)
+                or current.call_id != value.call_ids[index]):
+            raise ToolCycleError("Retained approval lacks its original call")
+        if asdict(current.wait_request) != state.get("wait_request"):
+            raise ToolCycleError("Retained approval changed its original request")
+        route = await runtime.after_wait(identity(state), current.wait_request, _consumption(state), _entry(state))
+        if not isinstance(route, str) or route not in {"proceed", "input_sync", "paused", "stopping", "recovery_required"}:
+            raise ToolCycleError("Invalid retained approval control route")
+        return {"wait_route": route}
 
     async def denied(state: ToolCycleState) -> dict[str, Any]:
         current = call(state)
@@ -108,7 +137,8 @@ def compile_tool_cycle_graph(runtime: ToolCycleRuntime, *, max_calls: int) -> Co
             raise ToolCycleError("Tool group lacks complete-message evidence")
         return {"group_evidence_ref": evidence, "tool_cycle_result": state.get("tool_cycle_result", "ready")}
 
-    graph = StateGraph(ToolCycleState, input_schema=ToolCycleState, output_schema=ToolCycleState)
+    schema = RetainedToolCycleState if retain_control else ToolCycleState
+    graph = StateGraph(schema, input_schema=schema, output_schema=schema)
     for name, action in (
         ("load_group", load), ("inspect_call", inspect), ("approval", approval),
         ("execute_one_tool", execute), ("record_denied", denied), ("reuse_result", reuse),
@@ -123,10 +153,18 @@ def compile_tool_cycle_graph(runtime: ToolCycleRuntime, *, max_calls: int) -> Co
         "execute": "execute_one_tool", "approval": "approval", "known": "reuse_result",
         "denied": "record_denied", "stale": "close_unexecuted_calls", "unknown": "return_unknown",
     })
-    graph.add_conditional_edges("approval", lambda state: state["wait_route"], {
-        "proceed": "inspect_call", "input_sync": "close_unexecuted_calls",
-        "paused": "return_control", "stopping": "return_control", "recovery_required": "return_control",
-    })
+    if retain_control:
+        graph.add_node("recheck_after_wait", recheck_after_wait)
+        graph.add_edge("approval", "recheck_after_wait")
+        graph.add_conditional_edges("recheck_after_wait", lambda state: state["wait_route"], {
+            "proceed": "inspect_call", "input_sync": "close_unexecuted_calls",
+            "paused": "recheck_after_wait", "stopping": "recheck_after_wait", "recovery_required": "recheck_after_wait",
+        })
+    else:
+        graph.add_conditional_edges("approval", lambda state: state["wait_route"], {
+            "proceed": "inspect_call", "input_sync": "close_unexecuted_calls",
+            "paused": "return_control", "stopping": "return_control", "recovery_required": "return_control",
+        })
     graph.add_conditional_edges("execute_one_tool", lambda state: state["observation"]["kind"], {
         "known": "persist_cursor", "stale": "close_unexecuted_calls", "unknown": "return_unknown",
     })
@@ -140,6 +178,7 @@ def compile_tool_cycle_graph(runtime: ToolCycleRuntime, *, max_calls: int) -> Co
     graph.add_edge("return_unknown", END)
     graph.add_edge("return_control", END)
     return graph.compile(
-        name="ToolCycleGraph", interrupt_before=["execute_one_tool", "record_denied", "close_unexecuted_calls"],
+        name="ToolCycleGraph", interrupt_before=["execute_one_tool", "record_denied", "close_unexecuted_calls",
+            *(["recheck_after_wait"] if retain_control else [])],
         interrupt_after=["persist_cursor", "approval"],
     )

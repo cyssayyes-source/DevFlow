@@ -177,6 +177,13 @@ async def inspect_boundary(driver: DurableGraphAdapter, expected: GraphPosition)
         leaf = stored
     if root is None or leaf is None:
         raise GraphConflict("Boundary lacks its exact original task")
+    if expected.tasks[-1].node == "recheck_after_wait" and consumed is None:
+        from devflow.agent.tool_interrupt_history import verify_unentered_control
+
+        if (len(expected.tasks) != 2 or expected.tasks[0].node != "tools"
+                or expected.tasks[1].checkpoint_namespace != "tools:" + expected.tasks[0].task_id):
+            raise GraphConflict("Retained approval control has no original tool wrapper")
+        await verify_unentered_control(driver, current, {"": root.config["configurable"]["checkpoint_id"]})
     control_status, reason, control_task = await _control(driver, root, expected)
     completion = None
     if expected.kind == "completion_candidate":

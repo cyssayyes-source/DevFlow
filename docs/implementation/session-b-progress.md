@@ -2754,3 +2754,44 @@ excluding legitimate revocations. Its permanent exact consumer passed in 3.644s,
 including zero registration writes and shared storage_fault. An initial rerun
 used an incorrect test class name and executed no case; the recorded result is
 from DesktopProfileRegistryTests. B did not edit or commit A's files.
+
+## Round 85: Preserve the Original Tool Group After Approval Control
+
+A real RunGraph/tracked-saver fixture reproduced an incomplete-group gap: an
+approval consumed before pause returned its ToolCycle to input_sync, and
+continue requested another actor before either original call executed. The
+regression failed in 10.507s. A confirmed its exact original after_wait method
+is repeatable and read-only after settled business confirmation.
+
+The independent tool-control graph candidate adds a static recheck_after_wait
+node. It retains the original group, call cursor, request, entry and consumption
+through pause/stop/recovery. Proceed still rechecks the original call; pending
+input closes and verifies the group before root input synchronization. Its
+compiler requires devflow-run-graph-tool-control-v1/state4 and tool-control.v1.
+Old profiles/compiler/checkpoints are unchanged; the retry-resolution candidate
+is not implicitly combined. There is no new execution authority or business
+receipt. A still owns admission, cancellation and formal termination.
+
+Stopped inspection verifies the exact consumed or unentered Human lineage and
+every subsequent control write, including namespace, parent, immutable group,
+channel versions and scheduling. It does not call the runtime. Ten new tests
+cover pause/reopen, both distinct approvals, denial/staleness, pending input,
+stop/recovery, real source SQL failure, invalid routes, retained cancelled
+waiters, version separation and missing/tampered original writes.
+
+Final candidate/history/workflow/compiler/root regression passed 25 tests in
+195.467s without skips. Six production/port modules passed isolated
+nonincremental strict mypy. Seven legacy approval/withdrawal cases separately
+passed within the earlier 17-case run. That run failed the new marker guard
+because the node's old typed input omitted its new channel; the candidate now
+declares its extended state type. An earlier expanded test also corrected its
+own original-write cache before injecting a forged resume. Initial failures,
+exact commands and the 16.217s focused repair check are preserved in
+session-b-tool-control.md. Independent static review found no remaining
+concrete blocker; A's confirmation covered the existing after_wait semantics,
+not independent validation of the whole candidate.
+
+No paid request, credential access, public capability, frozen schema or A/C
+file changed. Production candidate selection, remaining recovery/task matrix,
+B79/B66 business integration and B6 publication gates remain unfinished. T's
+index-engine ownership remains separate from B's fixed-tool consumption.

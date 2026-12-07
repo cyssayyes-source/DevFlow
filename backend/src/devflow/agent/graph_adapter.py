@@ -35,6 +35,7 @@ from devflow.runtime.ports.graph_continuation import CompletionContinuationProof
 from devflow.runtime.ports.model_retry_resolution import (
     RETRY_RESOLUTION_GRAPH_VERSION, RETRY_RESOLUTION_STATE_VERSION,
 )
+from devflow.runtime.ports.tool_control import TOOL_CONTROL_GRAPH_VERSION, TOOL_CONTROL_STATE_VERSION
 
 
 T = TypeVar("T")
@@ -54,6 +55,10 @@ class DurableGraphAdapter:
         if (resolved_retry != (identity.graph_version == RETRY_RESOLUTION_GRAPH_VERSION)
                 or resolved_retry and identity.state_schema_version != RETRY_RESOLUTION_STATE_VERSION):
             raise GraphConflict("Retry resolution compiler and graph version do not match")
+        retained_tools = "tool_control_protocol" in graph.channels
+        if (retained_tools != (identity.graph_version == TOOL_CONTROL_GRAPH_VERSION)
+                or retained_tools and identity.state_schema_version != TOOL_CONTROL_STATE_VERSION):
+            raise GraphConflict("Tool control compiler and graph version do not match")
         self.graph = graph
         self.saver = saver
         self._original_saver = saver

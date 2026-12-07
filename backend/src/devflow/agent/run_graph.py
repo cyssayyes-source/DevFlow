@@ -24,7 +24,7 @@ from devflow.agent.model_call import (
     ModelOutcome, ModelRoleRequest,
     PreparedModelStep, _compile_model_call_graph,
 )
-from devflow.agent.tool_cycle import ToolCycleState, compile_tool_cycle_graph
+from devflow.agent.tool_cycle import ToolCycleState, _compile_tool_cycle_graph
 from devflow.infrastructure.checkpoints.sqlite import TrackedSqliteSaver
 from devflow.runtime.ports.agent import (
     AcceptanceEvidence as AcceptanceEvidence, AgentRuntime as AgentRuntime,
@@ -34,6 +34,7 @@ from devflow.runtime.ports.agent import (
 from devflow.runtime.ports.context import Role
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.runtime.ports.model_retry_resolution import ModelRetryResolver
+from devflow.runtime.ports.tool_control import TOOL_CONTROL_PROTOCOL
 
 
 class RunState(ToolCycleState, total=False):
@@ -56,6 +57,10 @@ class RunState(ToolCycleState, total=False):
 
 class ResolvedRetryRunState(RunState, total=False):
     model_retry_resolution: dict[str, Any] | None
+
+
+class RetainedToolRunState(RunState, total=False):
+    tool_control_protocol: str
 
 
 def select_ready_step(snapshot: PlanSnapshot) -> str | None:
@@ -84,6 +89,12 @@ def compile_run_graph(runtime: AgentRuntime, saver: TrackedSqliteSaver, *, max_t
     return _compile_run_graph(runtime, saver, max_tool_calls=max_tool_calls)
 
 
+def compile_tool_control_run_graph(runtime: AgentRuntime, saver: TrackedSqliteSaver, *,
+                                   max_tool_calls: int) -> CompiledStateGraph[RunState, None, RunState, RunState]:
+    """Candidate version 4 retains the original group through approval control."""
+    return _compile_run_graph(runtime, saver, max_tool_calls=max_tool_calls, retain_tool_control=True)
+
+
 def compile_retry_resolution_run_graph(
     runtime: AgentRuntime, saver: TrackedSqliteSaver, *,
     retry_resolver: ModelRetryResolver, max_tool_calls: int,
@@ -97,9 +108,12 @@ def compile_retry_resolution_run_graph(
 def _compile_run_graph(
     runtime: AgentRuntime, saver: TrackedSqliteSaver, *, max_tool_calls: int,
     resolver: ModelRetryResolver | None = None,
+    retain_tool_control: bool = False,
 ) -> CompiledStateGraph[RunState, None, RunState, RunState]:
+    if resolver is not None and retain_tool_control:
+        raise RunGraphError("Retry resolution and tool control require separate graph versions")
     model = _compile_model_call_graph(runtime, resolver)
-    tools = compile_tool_cycle_graph(runtime, max_calls=max_tool_calls)
+    tools = _compile_tool_cycle_graph(runtime, max_calls=max_tool_calls, retain_control=retain_tool_control)
     human = compile_human_graph(runtime)
 
     def identity(state: RunState) -> GraphIdentity:
@@ -317,9 +331,12 @@ def _compile_run_graph(
         identity(state)
         if not isinstance(state.get("trigger_ref"), str) or not state["trigger_ref"]:
             raise RunGraphError("Initial Run snapshot requires a stable trigger reference")
-        return {"boundary_kind": "boundary"}
+        result: dict[str, Any] = {"boundary_kind": "boundary"}
+        if retain_tool_control:
+            result["tool_control_protocol"] = TOOL_CONTROL_PROTOCOL
+        return result
 
-    schema = ResolvedRetryRunState if resolver is not None else RunState
+    schema = RetainedToolRunState if retain_tool_control else ResolvedRetryRunState if resolver is not None else RunState
     graph = StateGraph(schema, input_schema=schema, output_schema=schema)
     for name, action in (
         ("initialize", initialize), ("require_confirmed_inputs", sync), ("inspect_plan", inspect_plan),
