@@ -295,44 +295,48 @@ class RunScheduler:
             return self._set_pause(command)
 
     def _set_pause(self, command: PauseCommand) -> ControlReceipt:
+        with self.database.transaction() as tx:
+            receipt = self._set_pause_in(tx, command)
+            tx.commit()
+            return receipt
+
+    def _set_pause_in(self, tx: SqliteUnitOfWork, command: PauseCommand) -> ControlReceipt:
         validate("common.schema.json", command.run_id, "Id", version=2)
         validate("api.schema.json", {"expected_pause_generation": command.expected_pause_generation}, "PauseRequest", version=2)
         if command.action not in ("pause", "continue"):
             raise ValueError("Unsupported pause action")
         request = asdict(command)
         scope = f"pause:{command.run_id}"
-        with self.database.transaction() as tx:
-            previous = tx.find_receipt(scope, command.idempotency_key, request)
-            if previous is not None:
-                return ControlReceipt(**previous.response_body)
-            row = tx.execute("SELECT * FROM runs WHERE id=?", (command.run_id,)).fetchone()
-            if row is None or row["status"] in ("succeeded", "failed", "cancelled"):
-                raise AdmissionDenied("RUN_TERMINAL_OR_MISSING")
-            if row["status"] == "cancelling" or row["cancel_requested_at"] is not None or row["stop_reason"] is not None:
-                raise AdmissionDenied("RUN_STOPPING")
-            if row["pause_generation"] != command.expected_pause_generation:
-                raise AdmissionDenied("PAUSE_GENERATION_CONFLICT")
-            changed = (row["pause_status"] == "active") == (command.action == "pause")
-            now = _stamp(self.clock())
-            generation = row["pause_generation"] + int(changed)
-            status = row["pause_status"]
-            if changed:
-                status = "active" if command.action == "continue" else "requested"
-                if command.action == "pause" and row["status"] == "queued":
-                    if tx.execute("SELECT 1 FROM workspace_claims WHERE run_id=?", (command.run_id,)).fetchone():
-                        raise StorageError("Queued Run unexpectedly holds a claim")
-                    status = "paused"
-                tx.execute("UPDATE runs SET pause_status=?,pause_generation=?,version=version+1,"
-                           "pause_requested_at=?,paused_at=? WHERE id=?",
-                           (status, generation, now if command.action == "pause" else None,
-                            now if status == "paused" else None, command.run_id))
-                kind = {"active": "run.continued", "requested": "run.pause_requested", "paused": "run.paused"}[status]
-                payload: dict[str, Any] = {"pause_generation": generation, "pause_status": status}
-                if status == "paused":
-                    payload["paused_at"] = now
-                _event(tx, command.run_id, kind, payload, now)
-            receipt = ControlReceipt(command.idempotency_key, command.run_id, row["version"] + int(changed),
-                                     generation, cast(PauseStatus, status), changed)
-            tx.store_receipt(scope, command.idempotency_key, request, 200, asdict(receipt), now)
-            tx.commit()
-            return receipt
+        previous = tx.find_receipt(scope, command.idempotency_key, request)
+        if previous is not None:
+            return ControlReceipt(**previous.response_body)
+        row = tx.execute("SELECT * FROM runs WHERE id=?", (command.run_id,)).fetchone()
+        if row is None or row["status"] in ("succeeded", "failed", "cancelled"):
+            raise AdmissionDenied("RUN_TERMINAL_OR_MISSING")
+        if row["status"] == "cancelling" or row["cancel_requested_at"] is not None or row["stop_reason"] is not None:
+            raise AdmissionDenied("RUN_STOPPING")
+        if row["pause_generation"] != command.expected_pause_generation:
+            raise AdmissionDenied("PAUSE_GENERATION_CONFLICT")
+        changed = (row["pause_status"] == "active") == (command.action == "pause")
+        now = _stamp(self.clock())
+        generation = row["pause_generation"] + int(changed)
+        status = row["pause_status"]
+        if changed:
+            status = "active" if command.action == "continue" else "requested"
+            if command.action == "pause" and row["status"] == "queued":
+                if tx.execute("SELECT 1 FROM workspace_claims WHERE run_id=?", (command.run_id,)).fetchone():
+                    raise StorageError("Queued Run unexpectedly holds a claim")
+                status = "paused"
+            tx.execute("UPDATE runs SET pause_status=?,pause_generation=?,version=version+1,"
+                       "pause_requested_at=?,paused_at=? WHERE id=?",
+                       (status, generation, now if command.action == "pause" else None,
+                        now if status == "paused" else None, command.run_id))
+            kind = {"active": "run.continued", "requested": "run.pause_requested", "paused": "run.paused"}[status]
+            payload: dict[str, Any] = {"pause_generation": generation, "pause_status": status}
+            if status == "paused":
+                payload["paused_at"] = now
+            _event(tx, command.run_id, kind, payload, now)
+        receipt = ControlReceipt(command.idempotency_key, command.run_id, row["version"] + int(changed),
+                                 generation, cast(PauseStatus, status), changed)
+        tx.store_receipt(scope, command.idempotency_key, request, 200, asdict(receipt), now)
+        return receipt

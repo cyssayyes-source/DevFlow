@@ -68,21 +68,23 @@ class ActiveDesktopBootstrapTests(unittest.IsolatedAsyncioTestCase):
             execution_options=options or self.options, http_transport_factory=self.transport))
         await asyncio.wait_for(self.ready.wait(), 30)
         self.assertIn("desktop-generation.v1", self.binding["capabilities"])
-        self.assertNotIn("run.control", self.binding["capabilities"])
+        self.assertIn("run.control", self.binding["capabilities"])
+        self.assertNotIn("run.recover", self.binding["capabilities"])
         ready = await self.exchange("GET", "/desktop/v1/readiness")
         self.assertEqual(ready["phase"], "ready")
 
-    async def socket(self, method, route, body=None):
+    async def socket(self, method, route, body=None, *, command_key=None):
         payload = b"" if body is None else json.dumps(body).encode()
         reader, writer = await asyncio.open_connection(self.binding["host"], self.binding["port"])
+        command_headers = "" if command_key is None else f"Idempotency-Key: {command_key}\r\nX-DevFlow-HITL-Version: 1\r\n"
         headers = (f"{method} {route} HTTP/1.1\r\nHost: {self.binding['host']}:{self.binding['port']}\r\n"
-            f"Authorization: {HEADER}\r\nContent-Type: application/json\r\nContent-Length: {len(payload)}\r\n\r\n")
+            f"Authorization: {HEADER}\r\nContent-Type: application/json\r\nContent-Length: {len(payload)}\r\n{command_headers}\r\n")
         writer.write(headers.encode() + payload)
         await writer.drain()
         return reader, writer
 
-    async def exchange(self, method, route, body=None, status=200):
-        reader, writer = await self.socket(method, route, body)
+    async def exchange(self, method, route, body=None, status=200, *, command_key=None):
+        reader, writer = await self.socket(method, route, body, command_key=command_key)
         try:
             response = await asyncio.wait_for(reader.read(), 30)
         finally:
@@ -149,6 +151,40 @@ class ActiveDesktopBootstrapTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(reader.execute("SELECT count(*) FROM workspace_claims WHERE run_id=?", (run_id,)).fetchone()[0], 0)
             self.assertEqual(reader.execute("SELECT count(*) FROM run_events WHERE run_id=? AND type='run.finished'", (run_id,)).fetchone()[0], 1)
             self.assertNotIn("bootstrap-private-marker", str(tuple(reader.iterdump())))
+
+    async def test_same_run_http_controls_keep_original_pause_receipts_through_cancel(self):
+        await self.launch()
+        reference = await self.prepare()
+        result = await self.exchange("POST", "/desktop-generation/v1/confirm", {
+            "instance_id": self.binding["instance_id"], "intent": reference,
+            "confirmation_id": "native_controls", "secret": "bootstrap-control-marker"})
+        run_id = result["run"]["id"]
+        await asyncio.wait_for(self.entered.wait(), 90)
+        pause = await self.exchange("POST", f"/api/v2/runs/{run_id}/pause", {"expected_pause_generation": 0},
+            status=202, command_key="pause-original")
+        self.assertEqual(pause["run"]["pause_status"], "requested")
+        continued = await self.exchange("POST", f"/api/v2/runs/{run_id}/continue", {"expected_pause_generation": 1},
+            command_key="continue-original")
+        self.assertEqual(continued["run"]["pause_status"], "active")
+        current = (await self.exchange("GET", f"/api/v2/runs/{run_id}"))["run"]
+        cancel = await self.exchange("POST", f"/api/v2/runs/{run_id}/cancel", {"expected_run_version": current["version"]},
+            status=202, command_key="cancel-original")
+        self.assertEqual(cancel["status"], "cancelling")
+        await asyncio.wait_for(self.transports[0].closing.wait(), 10)
+        self.assert_lease_held()
+        with self.f.db.snapshot() as reader:
+            self.assertEqual(reader.execute("SELECT count(*) FROM workspace_claims WHERE run_id=?", (run_id,)).fetchone()[0], 1)
+        self.transports[0].release_close.set()
+        async with asyncio.timeout(30):
+            while (await self.exchange("GET", f"/api/v2/runs/{run_id}"))["run"]["status"] != "cancelled":
+                await asyncio.sleep(0.02)
+        self.assertEqual(await self.exchange("POST", f"/api/v2/runs/{run_id}/pause", {"expected_pause_generation": 0},
+            status=202, command_key="pause-original"), pause)
+        self.assertEqual(await self.exchange("POST", f"/api/v2/runs/{run_id}/continue", {"expected_pause_generation": 1},
+            command_key="continue-original"), continued)
+        self.assertEqual(await self.exchange("POST", f"/api/v2/runs/{run_id}/cancel", {"expected_run_version": current["version"]},
+            status=202, command_key="cancel-original"), cancel)
+        self.assertEqual((len(self.sent), self.transports[0].close_count), (1, 1))
 
     async def test_confirm_thread_commits_during_bootstrap_exit_without_install_or_send(self):
         await self.launch()

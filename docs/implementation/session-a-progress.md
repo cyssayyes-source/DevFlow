@@ -600,3 +600,15 @@ C独立发现50条合法长endpoint超256KiB误422，实际HTTP/SQLite 51heads+5
 旧server/architecture/desktop资源20项16.424秒，六生产normal-import nonincremental strict通过；最终29schema/8baseline/171契约5.358秒全过。初availability证据未提交、CLI测试CRLF/自管道/503/列名和bulk placeholder错误均记录并修正，未放宽生产门。接口/命令/完整范围见desktop-profile-api-status.md。A1已给A2保留0035迁移及独立新版目录整合位置，未编辑A2工具/目录代码或依赖锁。
 
 下一由C基于稳定域接main明确Provider选择/精确环境映射、固定启动枚举和C74逐Run原生确认；本轮未改前端在制文件、未重包共享分发，不把Python/CLI证据当installed native dialog验收。公开普通run.control/HITL、机器适用性、旧执行owner恢复、restore/upgrade、L接线与A全部职责仍在目标内。
+
+### 第六十四轮：原生确认 Run 的同身份控制入口
+
+新增DesktopControls与六个冻结v2 POST，显式原执行组装声明run.control，默认元数据启动保持不开放。原生确认/BackendOwner/当前epoch和原handle约束新写入；暂停与取消的完整公共回执在原命令事务中保存，guidance/answer/approval复用原服务回执和同事务准入钩子。HTTP只通知原driver，取消由原owners排空；queued取消不创建driver，202不代表已停止。run.recover与新Run retry不从该能力派生，C76已独立收紧恢复门。
+
+已通过且不重复的验证：adapter/scheduler/human28项25.586秒；原question暂停后回答不resume、取消及终态原回执复用1项88.351秒；正常Node fd3/Python CLI三项56.352秒；实际bootstrap/socket暂停/继续/取消、延迟SDK close保claim与终态旧回执1项53.570秒；server/architecture15项12.949秒；原inputs/authorization25项55.000秒，均无skip。九改变生产模块strict已过，最终修复后的复核待收尾。C77 c84c812静态消费确认六route/header/status兼容，明确HTTP实际16KiB请求/4MiB响应，不以客户端64KiB表单上限承诺后端接收。
+
+用户已要求全部bug修复集中到专门会话。本轮queued epoch、原测试Run筛选、动态答案ContractError与持久回执分类、内部/公共命令键碰撞均由bug修复会话完成，A1保留功能集成与验证。B实测duplicate-member持久JSON被错当422的11.408秒窗口已由永久反例关闭。另新增两生命周期用例首跑22.806秒，因run_result字段猜测与fault后drain成功假设失败，连同cleanup辅助异常一并交修；最终2项33.644秒通过，fault仍false/保claim，不改生产排空条件。
+
+修复后的queued/权限/source三项34.440秒，internal键碰撞10.036秒通过；原question再次82.567秒通过，后补动态错误答案保持healthy的最终版本64.326秒通过。delayed-close SDK单例先在首次HTTP前90秒超时（总115.427秒，原因未定），同代码/原时限串行复验42.104秒通过，实际原Run claim/费用/关闭及历史回执均核。全部8个core用例在对应定向组与未受影响旧组中通过，不宣称最终一次全组合运行。最终9生产strict和scoped diff通过，所有A64命令结束；首失败与精确来源hash保留desktop-controls-status.md。本轮22新增用例，公开approval仅adapter和既有Human账本证据，不冒充新patch端到端。
+
+不改旧graph/profile、A2工具目录或冻结契约，不读真实密钥、不付费、不重建共享分发。B89 ccca184组合图仍是显式候选，后续需原retry事务回执与新profile消费；B88观察/暂停缺陷由bug会话独立处理，不能把本轮API通过记作修复。A全部职责仍未完成。

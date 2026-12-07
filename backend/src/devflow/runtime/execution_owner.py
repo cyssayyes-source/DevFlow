@@ -228,11 +228,12 @@ class AgentExecutionOwner:
                 self.scheduler._authorize_run(tx, run_id, require_native=True)
             return self.start(run_id)
 
-    def spawn_control(self, factory: Callable[[], Coroutine[Any, Any, _ControlResult]]) -> asyncio.Task[_ControlResult]:
+    def spawn_control(self, factory: Callable[[], Coroutine[Any, Any, _ControlResult]], *,
+                      stopping: bool = False) -> asyncio.Task[_ControlResult]:
         """Retain admitted control work until its original coroutine has ended."""
         self._require_loop()
         with self.scheduler.health.lifecycle.operation():
-            if self._closed:
+            if self._closed and not stopping:
                 raise AdmissionDenied("EXECUTION_OWNER_CLOSED")
             if len(self._control_tasks) >= 8:
                 raise AdmissionDenied("EXECUTION_CONTROL_CAPACITY")

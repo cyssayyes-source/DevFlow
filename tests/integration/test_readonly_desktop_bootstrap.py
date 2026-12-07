@@ -210,7 +210,8 @@ class ReadonlyDesktopBootstrapTests(unittest.TestCase):
         marker.write_bytes(b"No generated changes")
         child = self.launch(directory)
         self.assertTrue({"desktop-profiles.v1", "desktop-generation.v1"} <= set(child.listening["capabilities"]))
-        self.assertNotIn("run.control", child.listening["capabilities"])
+        self.assertIn("run.control", child.listening["capabilities"])
+        self.assertNotIn("run.recover", child.listening["capabilities"])
         empty = self.profile(child, "list", {"after": "", "limit": 50}, "ProfilePage")
         self.assertEqual((empty["items"], empty["next_after"]), ([], None))
         command = {"idempotency_key": "original_configuration", "proposal": {
@@ -254,6 +255,8 @@ class ReadonlyDesktopBootstrapTests(unittest.TestCase):
         directory = self.enterContext(tempfile.TemporaryDirectory())
         child = self.launch(directory, readonly=False)
         self.assertTrue({"desktop-profiles.v1", "desktop-generation.v1"}.isdisjoint(child.listening["capabilities"]))
+        self.assertNotIn("run.control", child.listening["capabilities"])
+        self.assertNotIn("run.recover", child.listening["capabilities"])
         for route in ("/desktop-profiles/v1/list", "/desktop-generation/v1/prepare"):
             self.assertEqual(self.exchange(child, "POST", route, {}, status=503), {"error_code": "SERVICE_UNAVAILABLE"})
         self.assert_no_execution(directory, intent_count=0)

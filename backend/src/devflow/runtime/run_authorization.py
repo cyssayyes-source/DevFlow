@@ -64,7 +64,7 @@ def creation_receipt(reader: SqliteUnitOfWork | sqlite3.Connection, row: sqlite3
 
 
 def require_run_authorization(tx: SqliteUnitOfWork, run_id: str, *, owner: BackendOwner | None,
-                              require_native: bool = False) -> None:
+                              require_native: bool = False, allow_revoked: bool = False) -> None:
     """Check marked Runs even at internal entry points; never infer a native grant.
 
     Completely unmarked historical/internal Runs remain internal capabilities.
@@ -106,5 +106,5 @@ def require_run_authorization(tx: SqliteUnitOfWork, run_id: str, *, owner: Backe
             or document["storage_binding"] != owner.storage_binding
             or (row["execution_epoch"] > 0 and row["worker_id"] != owner.worker_id)):
         raise AdmissionDenied("RUN_AUTHORIZATION_OWNER_CHANGED")
-    if tx.execute("SELECT 1 FROM run_authorization_revocations WHERE run_id=?", (run_id,)).fetchone():
+    if not allow_revoked and tx.execute("SELECT 1 FROM run_authorization_revocations WHERE run_id=?", (run_id,)).fetchone():
         raise AdmissionDenied("RUN_AUTHORIZATION_REVOKED")

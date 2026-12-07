@@ -13,6 +13,7 @@ from urllib.parse import parse_qsl, urlsplit
 from contracts.desktop_v1 import desktop_to_json
 from contracts.validation import ContractError
 from devflow.api.content import ProjectionContentService
+from devflow.api.controls import DesktopControlsApi, controls_error, is_controls_path
 from devflow.api.desktop import DesktopProtocolError, DesktopSession
 from devflow.api.generation import GenerationApi, generation_error, is_generation_path
 from devflow.api.observation import ObservationApi, error_response, is_observation_path, parse_observation
@@ -70,6 +71,8 @@ class _Request:
     authorization: str | None = field(repr=False)
     body: bytes = field(repr=False)
     last_event_id: str | None = None
+    idempotency_key: str | None = None
+    hitl_version: str | None = None
 
 
 class DesktopHttpServer:
@@ -84,7 +87,7 @@ class DesktopHttpServer:
                  limits: HttpLimits = HttpLimits(), on_safe_response: Callable[[], None] | None = None,
                  observation: ObservationApi | None = None, heartbeat_seconds: float = 15.0,
                  workbench: WorkbenchApi | None = None, generation: GenerationApi | None = None,
-                 profiles: DesktopProfilesApi | None = None) -> None:
+                 profiles: DesktopProfilesApi | None = None, controls: DesktopControlsApi | None = None) -> None:
         if isinstance(heartbeat_seconds, bool) or not 0.05 <= heartbeat_seconds <= 60:
             raise ValueError("Invalid SSE heartbeat interval")
         self._session, self._content, self._limits = session, content, limits
@@ -103,6 +106,9 @@ class DesktopHttpServer:
         if profiles is not None and profiles.session is not session:
             raise ValueError("Profiles require the original HTTP session")
         self._profiles = profiles
+        if controls is not None and controls.session is not session:
+            raise ValueError("Controls require the original HTTP session")
+        self._controls = controls
         self._heartbeat_seconds = heartbeat_seconds
         self._streams = 0
         self._close_event = asyncio.Event()
@@ -222,7 +228,7 @@ class DesktopHttpServer:
             raise _Rejected("REQUEST_TIMEOUT", observation=observation) from None
         target_parts = urlsplit(target)
         return _Request(method, target_parts.path, target_parts.query, headers.get("authorization"), body,
-                        headers.get("last-event-id"))
+                        headers.get("last-event-id"), headers.get("idempotency-key"), headers.get("x-devflow-hitl-version"))
 
     def _dispatch(self, request: _Request) -> tuple[str, dict[str, Any]]:
         self._session.authenticate(request.authorization)
@@ -267,7 +273,13 @@ class DesktopHttpServer:
         try:
             try:
                 request = await self._request(reader)
-                if is_profiles_path(request.path):
+                control = is_controls_path(request.path) and not (request.method == "GET" and request.path.endswith("/inputs"))
+                if control:
+                    if self._controls is None or self._closing:
+                        raise DesktopProtocolError("SERVICE_UNAVAILABLE")
+                    status, document = await self._controls.response(request.method, request.path, request.query,
+                        request.authorization, request.body, request.last_event_id, request.idempotency_key, request.hitl_version)
+                elif is_profiles_path(request.path):
                     if self._profiles is None or self._closing:
                         raise DesktopProtocolError("SERVICE_UNAVAILABLE")
                     status, document = await self._profiles.response(request.method, request.path,
@@ -299,12 +311,14 @@ class DesktopHttpServer:
                     if self._closing:
                         raise _Rejected("SERVICE_UNAVAILABLE")
                     kind, result = await asyncio.to_thread(self._dispatch, request)
-                if not (is_workbench_path(request.path) or is_generation_path(request.path) or is_profiles_path(request.path)):
+                if not (control or is_workbench_path(request.path) or is_generation_path(request.path) or is_profiles_path(request.path)):
                     document = desktop_to_json(kind, result)
                     status = 200
                     safe = kind == "ShutdownStatus" and result["safe_to_exit"] is True
             except Exception as error:
-                if request is not None and is_profiles_path(request.path):
+                if request is not None and is_controls_path(request.path) and request.method != "GET":
+                    status, document = controls_error(error)
+                elif request is not None and is_profiles_path(request.path):
                     status, document = profiles_error(error)
                 elif request is not None and is_generation_path(request.path):
                     status, document = generation_error(error)

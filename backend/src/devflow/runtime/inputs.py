@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import asdict
 from datetime import datetime
 import hashlib
@@ -130,7 +131,8 @@ class InputService:
         with self.scheduler.health.lifecycle.operation():
             return self._guidance(run_id, request, idempotency_key=idempotency_key)
 
-    def _guidance(self, run_id: str, request: dict[str, Any], *, idempotency_key: str) -> dict[str, Any]:
+    def _guidance(self, run_id: str, request: dict[str, Any], *, idempotency_key: str,
+                  admit: Callable[[SqliteUnitOfWork], None] | None = None) -> dict[str, Any]:
         validate('common.schema.json', run_id, 'Id', version=2)
         validate('api.schema.json', request, 'GuidanceRequest', version=2)
         scope = 'input:' + run_id
@@ -139,6 +141,8 @@ class InputService:
             receipt = tx.find_receipt(scope, idempotency_key, request)
             if receipt is not None:
                 return cast(dict[str, Any], receipt.response_body)
+            if admit is not None:
+                admit(tx)
             entry = self._receive(tx, run, request)
             if run['blocking_approval_id'] is not None or run['blocking_question_id'] is not None:
                 identity = GraphIdentity(run_id, run['graph_thread_id'], run['execution_epoch'],
@@ -547,7 +551,7 @@ class QuestionWaitService(HumanWaitService):
             return self._answer(identity, binding, request, idempotency_key=idempotency_key)
 
     def _answer(self, identity: GraphIdentity, binding: WaitBinding, request: dict[str, Any], *,
-                idempotency_key: str) -> dict[str, Any]:
+                idempotency_key: str, admit: Callable[[SqliteUnitOfWork], None] | None = None) -> dict[str, Any]:
         validate('question.schema.json', request, 'AnswerCommand')
         if any(type(request[key]) is not int for key in ('question_revision', 'expected_question_version')):
             raise ValueError('Answer counters must be integers')
@@ -559,6 +563,8 @@ class QuestionWaitService(HumanWaitService):
                 if prior.response_status != 200:
                     raise AdmissionDenied(cast(str, prior.response_body['error_code']))
                 return cast(dict[str, Any], prior.response_body)
+            if admit is not None:
+                admit(tx)
             row = self._approval(tx, identity, binding)
             run = self._run(tx, identity)
             if run['status'] != 'waiting_input' or row['status'] != 'pending' or row['wait_position'] is None:

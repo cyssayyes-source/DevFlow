@@ -548,7 +548,7 @@ class HumanWaitService:
             return self._decide(identity, binding, request, idempotency_key=idempotency_key)
 
     def _decide(self, identity: GraphIdentity, binding: WaitBinding, request: dict[str, Any], *,
-                idempotency_key: str) -> dict[str, Any]:
+                idempotency_key: str, admit: Callable[[SqliteUnitOfWork], None] | None = None) -> dict[str, Any]:
         validate("api.schema.json", request, "ApprovalDecisionRequest", version=2)
         for key in ("approval_revision", "expected_run_version", "expected_approval_version"):
             if type(request[key]) is not int:
@@ -559,6 +559,8 @@ class HumanWaitService:
             prior = tx.find_receipt(scope, idempotency_key, request)
             if prior is not None:
                 return cast(dict[str, Any], prior.response_body)
+            if admit is not None:
+                admit(tx)
             self.scheduler._ready()
             row = self._approval(tx, identity, binding)
             run = self._run(tx, identity)

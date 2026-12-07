@@ -60,6 +60,7 @@ files = [
     "backend/src/devflow/runtime/run_authorization_service.py",
     "backend/src/devflow/runtime/run_credentials.py",
     "backend/src/devflow/runtime/generation.py",
+    "backend/src/devflow/runtime/desktop_controls.py",
     "backend/src/devflow/runtime/queued_cancellation.py",
     "backend/src/devflow/runtime/run_driver.py",
     "backend/src/devflow/runtime/execution_owner.py",

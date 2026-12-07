@@ -272,18 +272,22 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
 
             stack.push_async_callback(close_execution)
             lifecycle.bind_execution(execution.shutdown)
-            capabilities += ("desktop-generation.v1",)
+            capabilities += ("desktop-generation.v1", "run.control")
         if profile_registry is not None:
             capabilities += ("desktop-profiles.v1",)
         session = DesktopSession(health, lifecycle, versions=VERSIONS, capabilities=capabilities, owner_watch=owner_watch)
         content = ProjectionContentService(_ProjectionAccess(session, database), registry, store)
         generation = None
+        controls = None
         profiles = None
         if execution is not None:
             from devflow.api.generation import GenerationApi
             from devflow.runtime.generation import GenerationService
+            from devflow.api.controls import DesktopControlsApi
+            from devflow.runtime.desktop_controls import DesktopControls
             generation = GenerationApi(session, GenerationService(execution.owner, execution.intents,
                 execution.shutdown, instance_id=session._instance_id))
+            controls = DesktopControlsApi(session, DesktopControls(execution.owner, execution.shutdown))
             if profile_registry is not None:
                 from devflow.api.profiles import DesktopProfilesApi
                 profiles = DesktopProfilesApi(session, profile_registry, intents=execution.intents, owner=execution.owner)
@@ -292,7 +296,7 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
         workbench = WorkbenchApi(database, health, observe_root=workspace_observer)
         server = await DesktopHttpServer(session, content, on_safe_response=exit_requested.set,
                                          observation=ObservationApi(RunQueries(database), artifacts_enabled=True, health=health),
-                                         workbench=workbench, generation=generation, profiles=profiles).start()
+                                         workbench=workbench, generation=generation, profiles=profiles, controls=controls).start()
         stack.push_async_callback(server.close)
         response = session.accept_startup(startup_document, host=server.host, port=server.port)
         release_allowed = False

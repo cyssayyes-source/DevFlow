@@ -3,8 +3,9 @@
 The desktop bootstrap exposes authenticated lifecycle, projection, Run
 observation and workspace/session creation and discovery routes. Internal Agent,
 model/tool and backup use cases have separate integration evidence. The explicit
-read-only Agent startup below adds configuration and per-Run generation; the
-default startup and existing installed desktop do not select it automatically.
+read-only Agent startup below adds configuration, per-Run generation and
+same-Run controls; the default startup and existing installed desktop do not
+select it automatically.
 See [workbench integration](../docs/implementation/workbench-status.md)
 and [A progress](../docs/implementation/session-a-progress.md) for current scope.
 
@@ -76,13 +77,22 @@ python -m devflow --desktop --data-dir <absolute-owned-directory> --owner-fd 3 -
 This is an owned-child command, not an interactive shell startup: main must
 provide the private v2 startup frame and the original fd3 liveness pipe. It
 installs exact read@5 definitions, enables only their pristine initial entries,
-and mounts both `desktop-profiles.v1` and `desktop-generation.v1` even when no
-models are registered. Later operator disable/revoke decisions are preserved.
+and mounts `desktop-profiles.v1`, `desktop-generation.v1` and `run.control` even
+when no models are registered. Later operator disable/revoke decisions are preserved.
 Registration does not run a model; every Run still needs its native confirmation
 and the dedicated one-use in-memory credential exchange. The existing Electron
-launcher does not yet select this mode or supply the trusted configuration/env
-mapping. General `run.control`, writing/process tools and validation conclusions
+entry does not yet select this mode or supply the trusted configuration/env
+mapping. C75 provides the explicit main composition
+as a separate tested component. Writing/process tools and validation conclusions
 are not enabled by this flag.
+
+The [same-Run controls](../docs/implementation/desktop-controls-status.md) use
+six frozen v2 POSTs for pause, continue, guidance, answer, cancel and approval.
+They require the original native-confirmed execution owner and preserve full
+historical receipts. HTTP acceptance does not prove graph resume or cleanup;
+the original driver and cancellation owners perform that work. Lost replies
+retain the original key/body. Requests are capped at 16 KiB, responses at 4 MiB.
+`run.recover` and new-Run retry remain unavailable through this capability.
 
 The internal [model dispatch](../docs/implementation/langchain-dispatch-status.md)
 selects ChatOpenAI/ChatDeepSeek only for the fixed `langchain_models_v1` adapter
