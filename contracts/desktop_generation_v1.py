@@ -42,26 +42,30 @@ def _status(value: Any) -> None:
         validate_run_invariants(value["run"], version=2)
 
 
+def _bindings(kind: str, value: Any) -> None:
+    if kind == "GenerationStatus":
+        _status(value)
+    if kind == "PreparedGeneration":
+        _status(value["status"])
+        binding, profile, selection = value["provider_binding"], value["model_profile"], value["request"]["model"]
+        if (
+            any(binding[key] != profile[key] for key in ("provider_id", "api_profile", "config_version"))
+            or any(selection[key] != profile[key] for key in ("provider_id", "api_profile", "model_id"))
+            or ("configuration_ref" in selection and selection["configuration_ref"] != binding["config_id"])
+            or value["execution_mode"] != value["request"]["execution_mode"]
+            or value["instance_id"] != value["status"]["instance_id"]
+            or value["intent"] != value["status"]["intent"]
+            or [source["id"] for source in value["sources"]] != value["request"].get("source_message_ids", [])
+        ):
+            raise ContractError(_ERROR)
+
+
 def _encode(kind: str, value: Any) -> bytes:
     limit = _limit(kind)
     try:
         validate(SCHEMA_URI, value, kind)
         _exact_numbers(value)
-        if kind == "GenerationStatus":
-            _status(value)
-        if kind == "PreparedGeneration":
-            _status(value["status"])
-            binding, profile, selection = value["provider_binding"], value["model_profile"], value["request"]["model"]
-            if (
-                any(binding[key] != profile[key] for key in ("provider_id", "api_profile", "config_version"))
-                or any(selection[key] != profile[key] for key in ("provider_id", "api_profile", "model_id"))
-                or ("configuration_ref" in selection and selection["configuration_ref"] != binding["config_id"])
-                or value["execution_mode"] != value["request"]["execution_mode"]
-                or value["instance_id"] != value["status"]["instance_id"]
-                or value["intent"] != value["status"]["intent"]
-                or [source["id"] for source in value["sources"]] != value["request"].get("source_message_ids", [])
-            ):
-                raise ContractError(_ERROR)
+        _bindings(kind, value)
         encoded = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
         if len(encoded) > limit:
             raise ContractError(_ERROR)

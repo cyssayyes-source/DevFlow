@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.devflow.invalid/desktop-generation/v2/generation.schema.json",
+  "title": "DevFlow logical desktop generation v2",
+  "$defs": {
+    "IntentReference": {"$ref": "https://schemas.devflow.invalid/desktop-generation/v1/generation.schema.json#/$defs/IntentReference"},
+    "ConfirmRequest": {"$ref": "https://schemas.devflow.invalid/desktop-generation/v1/generation.schema.json#/$defs/ConfirmRequest"},
+    "ResolveRequest": {"$ref": "https://schemas.devflow.invalid/desktop-generation/v1/generation.schema.json#/$defs/ResolveRequest"},
+    "RevokeRequest": {"$ref": "https://schemas.devflow.invalid/desktop-generation/v1/generation.schema.json#/$defs/RevokeRequest"},
+    "GenerationStatus": {"$ref": "https://schemas.devflow.invalid/desktop-generation/v1/generation.schema.json#/$defs/GenerationStatus"},
+    "Error": {"$ref": "https://schemas.devflow.invalid/desktop-generation/v1/generation.schema.json#/$defs/Error"},
+    "PrepareRequest": {
+      "type": "object", "additionalProperties": false,
+      "required": ["contract_version", "instance_id", "session_id", "idempotency_key", "confirmation_scope", "request"],
+      "properties": {
+        "contract_version": {"const": "desktop-generation.v2"},
+        "instance_id": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Id"},
+        "session_id": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Id"},
+        "idempotency_key": {"type": "string", "minLength": 1, "maxLength": 128},
+        "confirmation_scope": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Id"},
+        "request": {"$ref": "https://schemas.devflow.invalid/logical-run/v1/run.schema.json#/$defs/CreateLogicalRunRequest"}
+      }
+    },
+    "PreparedGeneration": {
+      "description": "Projection of the original logical intent; the digest hashes the complete internal intent, not this summary. Send authorization is established by trusted main composition, not by the summary or a dialog claim.",
+      "type": "object", "additionalProperties": false,
+      "required": ["contract_version", "instance_id", "intent", "created_at", "expires_at", "idempotency_key", "session_id", "workspace_id", "canonical_root", "root_identity", "request", "provider_binding", "model_profile", "thinking", "streaming", "capabilities", "permission_preset", "profile_id", "profile_version", "profile_sha256", "sources", "tool_catalog", "execution_mode", "status"],
+      "properties": {
+        "contract_version": {"const": "desktop-generation.v2"},
+        "instance_id": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Id"},
+        "intent": {"$ref": "#/$defs/IntentReference"},
+        "created_at": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Timestamp"},
+        "expires_at": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Timestamp"},
+        "idempotency_key": {"type": "string", "minLength": 1, "maxLength": 128},
+        "session_id": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Id"},
+        "workspace_id": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Id"},
+        "canonical_root": {"type": "string", "minLength": 1, "maxLength": 32768},
+        "root_identity": {"type": "string", "minLength": 1, "maxLength": 1024},
+        "request": {"$ref": "https://schemas.devflow.invalid/logical-run/v1/run.schema.json#/$defs/CreateLogicalRunRequest"},
+        "provider_binding": {"$ref": "https://schemas.devflow.invalid/desktop-generation/v1/generation.schema.json#/$defs/ProviderBinding"},
+        "model_profile": {
+          "allOf": [
+            {"$ref": "https://schemas.devflow.invalid/v2/modules.schema.json#/$defs/ModelProfile"},
+            {"properties": {"adapter_version": {"const": "langchain_attempt_v1"}}}
+          ]
+        },
+        "thinking": {"type": "boolean"},
+        "streaming": {"type": "boolean"},
+        "capabilities": {"type": "array", "maxItems": 128, "uniqueItems": true, "items": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Id"}},
+        "permission_preset": {"const": "ask"},
+        "profile_id": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Id"},
+        "profile_version": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Version"},
+        "profile_sha256": {"type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$"},
+        "sources": {"type": "array", "maxItems": 100, "items": {"$ref": "https://schemas.devflow.invalid/desktop-generation/v1/generation.schema.json#/$defs/SourceSummary"}},
+        "tool_catalog": {"$ref": "https://schemas.devflow.invalid/tools/v2/tools.schema.json#/$defs/ToolCatalogSnapshot"},
+        "execution_mode": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/ExecutionMode"},
+        "status": {"$ref": "#/$defs/GenerationStatus"}
+      }
+    }
+  }
+}

@@ -1,4 +1,4 @@
-"""Durable, exact Run creation intents for a trusted native confirmation caller."""
+"""Durable, exact Run creation intents for the trusted main send owner."""
 
 from __future__ import annotations
 
@@ -39,8 +39,8 @@ class CreationResolution:
 class RunCreationIntentService:
     """No HTTP/UI authority is inferred from a profile or a confirmation string.
 
-    Trusted composition supplies the original native document scope and calls
-    confirm only after its native dialog succeeds. This service creates queued
+    Trusted composition supplies the original document scope and calls confirm
+    for the user's exact send intent. A separate dialog is not required. This service creates queued
     Runs; execution admission and consumed-grant revocation are separate gates.
     """
 
@@ -172,7 +172,7 @@ class RunCreationIntentService:
 
     def confirm(self, intent_id: str, *, digest: str, confirmation_scope: str,
                 confirmation_id: str) -> dict[str, Any]:
-        """The trusted caller attests native confirmation of this exact digest."""
+        """The trusted main caller authorizes this exact original send digest."""
         self._identifier(confirmation_id)
         with self.runs._operation():
             with self.database.transaction() as tx:

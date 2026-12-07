@@ -38,7 +38,7 @@ class _Entry:
 class RunCredentialStore:
     """A durable non-secret receipt prevents reinstall after memory is lost.
 
-    Only trusted native confirmation composition may install. An installation
+    Only trusted main send composition may install. An installation
     does not create, schedule or start a Run. The original execution owner seals
     reads before draining and releases references only after its local cleanup.
     Python/HTTP/SDK string copies are not claimed to be physically zeroed.

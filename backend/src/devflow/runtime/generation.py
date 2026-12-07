@@ -1,4 +1,4 @@
-"""Native generation coordination with retained work and secretless receipts."""
+"""Trusted main generation with retained work and secretless receipts."""
 
 from __future__ import annotations
 
@@ -9,12 +9,14 @@ from datetime import datetime
 import sqlite3
 from typing import Any, TypeVar, cast
 
-from contracts.desktop_generation_v1 import generation_from_json, generation_to_json, validate_generation
+from contracts import desktop_generation_v1, desktop_generation_v2
+from contracts.logical_run_v1 import CONTRACT_VERSION as LOGICAL_RUN_CONTRACT
 from contracts.validation import loads
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.database import request_digest
 from devflow.runtime.execution_owner import AgentExecutionOwner
 from devflow.runtime.execution_shutdown import ExecutionShutdown
+from devflow.runtime.models import ModelProtocol
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactError
 from devflow.runtime.ports.credentials import CredentialError, SecretValue
@@ -51,14 +53,23 @@ async def _worker(call: Callable[[], T]) -> T:
 
 
 class GenerationService:
-    """Only trusted composition may expose this to the native confirmation broker.
+    """Only trusted composition may expose this to the original main send owner.
 
     instance_id is the current authenticated desktop connection, not the durable
     intent's BackendOwner instance. Resolve never acquires execution authority.
     """
 
     def __init__(self, owner: AgentExecutionOwner, intents: RunCreationIntentService,
-                 shutdown: ExecutionShutdown, *, instance_id: str) -> None:
+                 shutdown: ExecutionShutdown, *, instance_id: str,
+                 contract_version: str = "desktop-generation.v1") -> None:
+        if contract_version not in {"desktop-generation.v1", desktop_generation_v2.CONTRACT_VERSION}:
+            raise ValueError("Explicit supported generation protocol required")
+        logical = contract_version == desktop_generation_v2.CONTRACT_VERSION
+        expected = ModelProtocol.ATTEMPT_V1 if logical else ModelProtocol.GENERIC_V2
+        if owner.models.protocol != expected:
+            raise ValueError("Generation protocol must match the original execution owner")
+        self._contract_version = contract_version
+        self._codec = desktop_generation_v2 if logical else desktop_generation_v1
         intents._identifier(instance_id)
         owner._require_loop()
         if (owner._credential_store is None or owner._credential_store.intents is not intents
@@ -73,12 +84,17 @@ class GenerationService:
         self._busy: set[str] = set()
         self._observation = 0
 
+    @property
+    def contract_version(self) -> str:
+        return self._contract_version
+
     def _fault(self) -> None:
         if self.owner.scheduler.health.snapshot().status != "storage_fault":
             self.owner.scheduler.health.storage_fault("GENERATION_STORAGE_UNAVAILABLE")
 
     def _reference(self, reference: dict[str, Any]) -> dict[str, Any]:
-        return cast(dict[str, Any], generation_from_json("IntentReference", generation_to_json("IntentReference", reference)))
+        return cast(dict[str, Any], self._codec.generation_from_json(
+            "IntentReference", self._codec.generation_to_json("IntentReference", reference)))
 
     def _load(self, reader: SqliteUnitOfWork | sqlite3.Connection,
               reference: dict[str, Any]) -> tuple[sqlite3.Row, dict[str, Any]]:
@@ -86,6 +102,9 @@ class GenerationService:
             confirmation_scope=reference["confirmation_scope"])
         if row["instance_id"] != reference["instance_id"]:
             raise AdmissionDenied("RUN_CREATION_INTENT_MISMATCH")
+        logical = document["request"].get("contract_version") == LOGICAL_RUN_CONTRACT
+        if logical != (self._contract_version == desktop_generation_v2.CONTRACT_VERSION):
+            raise AdmissionDenied("GENERATION_PROTOCOL_MISMATCH")
         return row, document
 
     @staticmethod
@@ -128,7 +147,7 @@ class GenerationService:
             tx.commit()
 
     async def prepare(self, request: dict[str, Any]) -> dict[str, Any]:
-        request = generation_from_json("PrepareRequest", generation_to_json("PrepareRequest", request))
+        request = self._codec.generation_from_json("PrepareRequest", self._codec.generation_to_json("PrepareRequest", request))
         if request["instance_id"] != self.instance_id:
             raise AdmissionDenied("GENERATION_INSTANCE_CHANGED")
 
@@ -152,7 +171,9 @@ class GenerationService:
                 "tool_catalog": profile["tool_catalog"], "profile_sha256": _hash(_encode(profile)),
                 "sources": [{key: source[key] for key in ("id", "version", "content_hash")}
                             for source in document["sources"]], "status": self.resolve(reference)}
-            validate_generation("PreparedGeneration", result)
+            if self._contract_version == desktop_generation_v2.CONTRACT_VERSION:
+                result["contract_version"] = self._contract_version
+            self._codec.validate_generation("PreparedGeneration", result)
             return result
 
         return await asyncio.shield(self.owner.spawn_control(perform))
@@ -263,7 +284,7 @@ class GenerationService:
                 "execution": record.execution if record is not None else "unavailable" if run is not None else "not_started",
                 "error_code": record.error_code if record is not None else None,
                 "observation_id": self._observation}
-            validate_generation("GenerationStatus", result)
+            self._codec.validate_generation("GenerationStatus", result)
             return result
         except (RunCreationError, IdempotencyConflict):
             raise
@@ -275,7 +296,7 @@ class GenerationService:
                      idempotency_key: str) -> dict[str, Any]:
         self.owner._require_loop()
         reference = self._reference(reference)
-        validate_generation("RevokeRequest", {"instance_id": self.instance_id, "intent": reference,
+        self._codec.validate_generation("RevokeRequest", {"instance_id": self.instance_id, "intent": reference,
             "expected_run_version": expected_run_version, "idempotency_key": idempotency_key})
         intent_id = reference["intent_id"]
         if intent_id in self._busy:

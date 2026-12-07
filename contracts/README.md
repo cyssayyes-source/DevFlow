@@ -1,6 +1,18 @@
 # 可执行契约基线
 
-本目录定义 DevFlow 的数据边界和纯校验函数，当前契约发布为 2.10.0，保留冻结的 1.0.0/2.0.0/2.1.0/2.2.0/2.3.0/2.4.0/2.5.0/2.6.0/2.7.0/2.8.0/2.9.0。HTTP 使用 OpenAPI 3.1，数据使用 JSON Schema Draft 2020-12；这里的 schema 校验不依赖 FastAPI、LangGraph、Electron 或供应商 SDK。业务实现位于 `backend/src/devflow`，契约通过不表示执行获准。
+本目录定义 DevFlow 的数据边界和纯校验函数，当前契约发布为 2.11.0，保留冻结的 1.0.0/2.0.0/2.1.0/2.2.0/2.3.0/2.4.0/2.5.0/2.6.0/2.7.0/2.8.0/2.9.0/2.10.0。HTTP 使用 OpenAPI 3.1，数据使用 JSON Schema Draft 2020-12；这里的 schema 校验不依赖 FastAPI、LangGraph、Electron 或供应商 SDK。业务实现位于 `backend/src/devflow`，契约通过不表示执行获准。
+
+`desktop-generation.v2` 独立接受 `logical-run.v1`，PrepareRequest 和
+PreparedGeneration 都必须带 `contract_version=desktop-generation.v2`。
+新域固定 `/desktop-generation/v2/{prepare,confirm,resolve,revoke}` 四个 POST，
+只能由显式 ATTEMPT_V1 Owner 与匹配 capability 组装；旧 v1 路由和七预算文档
+不切换。请求仍限 16 KiB，响应仍限 256 KiB，secret 仍为 1..4096 个可打印
+非空格 ASCII 字符。原 intent/confirm/resolve/revoke/status 引用冻结 v1 定义，
+其中 `run` 始终是原 queued 创建回执，不是当前 RunSnapshot。
+新接口复用原主进程发送意图、一次凭据安装和原 Owner 启动，不要求每 Run
+弹原生确认；confirmation_id/scope 是原发送身份，不能由此推导新权限。
+未知提交后只 resolve，不重新上传；后端内存丢失不能凭历史回执重装秘密。
+本轮尚未在正常 CLI 声明新能力，新 Run 观察和 profile 选择另行集成。
 
 `logical-run.v1` 新增独立 `CreateLogicalRunRequest`，通过
 `logical_run_v1.encode_logical_request/decode_logical_request` 校验，文档上限

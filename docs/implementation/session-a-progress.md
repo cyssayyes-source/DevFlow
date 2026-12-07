@@ -839,3 +839,28 @@ compatibility fix; A1 does not edit those paths concurrently.
 Next is the independent logical generation wire using the original intent,
 credential, start and revoke flow. Public observation/CLI/profile activation
 and actual tool exposure remain separate integration work. A's goal is active.
+
+## A87 - Logical Generation Protocol And Original Send Lifecycle
+
+Released desktop-generation.v2/contract2.11.0 with explicit logical-run.v1
+prepare/summary and langchain_attempt_v1 profile. Existing intent/status/
+confirm/resolve/revoke documents and original request16KiB/response256KiB/
+secret4096 limits are reused. The service constructor fixes v2 to the original
+ATTEMPT_V1 Owner; only its authenticated v2 route/capability may dispatch it.
+Legacy service/routes/schema remain explicit, mixed original intents refuse.
+Confirmation means the trusted main's exact user send identity; a separate
+per-Run dialog is not required or invoked by this backend path.
+
+First22 contract+actual socket tests61.378s pass. Two strengthened mixed-version/
+lost-memory cases plus ten old HTTP/intent/shutdown/architecture consumers pass
+87.529s. The actual offline attempt owner starts via the authenticated socket,
+retains credential/claim through delayed close, and cancels uniquely on original
+shutdown. Commit-lost-reply is resolved without resend; receipt/revoke survive,
+reinstallation after memory loss refuses; fake secret and hash stay out of DB/
+artifacts/responses. Final strict4 and full207 contracts10.777s pass, no skips.
+
+Exact commands/API/limits are in loop-only-execution-status.md A87. All commands
+ended, scoped diff clean, no independent review claim. No migration/lock/tool/
+paid/real-secret/desktop packaging changes. Normal CLI does not yet declare v2;
+logical observation/SSE, profile activation and tools remain next. No full
+desktop or G3 acceptance is claimed; A's goal remains active.

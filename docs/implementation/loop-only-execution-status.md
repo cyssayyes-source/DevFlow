@@ -1188,3 +1188,68 @@ B114 separately owns the three loop-only deadline consumers in human.py and
 inputs.py after a real question-path NULL deadline failure. A1 will consume its
 stable narrow fix and evidence; those files are not part of A86 or A2's tool
 assignment. No question-chain acceptance is inferred from this semantic test.
+
+## A87: Logical Generation Over The Original Authenticated Transport
+
+Contract release2.11.0 adds desktop-generation.v2. Its independent schema and
+codec accept logical-run.v1 inside PrepareRequest/PreparedGeneration, both
+explicitly marked contract_version=desktop-generation.v2. Model summaries
+require langchain_attempt_v1; original provider/model/source/instance bindings
+and exact integer checks are shared with the unchanged v1 semantics. There is
+no fake budget, cumulative deadline or silent adapter/graph selection.
+
+The common IntentReference/ConfirmRequest/ResolveRequest/RevokeRequest/status
+and fixed Error shapes reference their immutable v1 definitions. Generation
+status's Run remains the original queued receipt, not today's RunSnapshot.
+Request limit stays16KiB, response256KiB and printable non-space ASCII secret
+1..4096 bytes; no body truncation or global HTTP limit change is made.
+
+GenerationService(..., contract_version="desktop-generation.v2") requires the
+original ATTEMPT_V1 execution owner; the default service requires GENERIC_V2.
+GenerationApi binds this original service to desktop-generation.v2 and only
+POST /desktop-generation/v2/{prepare,confirm,resolve,revoke}. The shared server
+uses its existing authenticated dispatch/body-clearing/error path. Old paths
+and request versions are refused, and a v1 intent cannot be installed/resolved
+through the v2 service. The intent's original BackendOwner instance stays
+distinct from the current authenticated desktop connection.
+
+The same retained control task performs original confirmation transaction,
+single credential installation and start_confirmed. Confirmation is the
+trusted main's exact user send intent, not a requirement to display a per-Run
+dialog. The stored field names/old receipts retain their existing identities.
+No renderer-provided scope or successful profile/probe is itself authority.
+Secretless resolve never starts, renews or installs; lost memory cannot be
+reinstalled from the durable receipt, and unknown submission cannot be resent.
+
+Validation (PYTHONPATH=backend/src for backend modules):
+
+```text
+.venv/Scripts/python.exe -m unittest contracts.tests.test_desktop_generation_v1 contracts.tests.test_desktop_generation_v2 tests.api.test_logical_generation -v
+  22 tests, 61.378s, OK, no skips.
+.venv/Scripts/python.exe -m unittest tests.api.test_logical_generation.LogicalGenerationHttpTests.test_protocol_capability_auth_and_limits_refuse_before_any_mutation tests.api.test_logical_generation.LogicalGenerationHttpTests.test_committed_reply_loss_keeps_original_logical_receipt_and_revoke tests.api.test_generation tests.integration.test_generation.GenerationTests.test_prepare_replay_and_start_failure_preserve_only_original_receipt tests.integration.test_generation.GenerationTests.test_revoke_unused_and_consumed_uses_current_version_not_historical_receipt tests.integration.test_generation.GenerationTests.test_corrupt_original_receipt_and_source_sql_fault_close_shared_owner tests.integration.test_generation_shutdown.GenerationShutdownTests.test_shutdown_rechecks_inventory_after_original_confirmation_worker tests.integration.test_architecture -v
+  After adding mixed-intent/route and lost-memory/reinstall assertions:
+  12 tests, 87.529s, OK, no skips.
+.venv/Scripts/python.exe -m mypy --no-incremental contracts/desktop_generation_v1.py contracts/desktop_generation_v2.py backend/src/devflow/runtime/generation.py backend/src/devflow/api/generation.py
+  Success, four production modules.
+.venv/Scripts/python.exe -m contracts.freeze 2.11.0
+.venv/Scripts/python.exe -m contracts.check --base-ref aa59c4b
+  207 tests, 10.777s, OK; 34 schemas/OpenAPI/13 immutable baselines.
+```
+
+The actual Windows/socket fixture uses A85 creation, A86 production Owner,
+original SQLite/saver/intent/credential services and an offline ChatOpenAI
+transport. Commit-then-disconnect retains the original queued receipt and
+one worker, rejects secret resend, and permits current-version revoke. The
+start-failure case explicitly injects the start refusal. The separate real
+start consumer enters one model request; original shutdown blocks the slot,
+retains claim through delayed transport close, then produces cancelled/not_run
+and releases the credential/claim once. Durable rows/artifact bytes contain
+neither the fake secret marker nor its hash; no real credential is accessed.
+
+All commands ended and scoped diff check passed. No independent review is
+claimed. No migration, dependency, tool catalog, old schema/baseline or desktop
+package changed. Normal CLI/bootstrap still declares only the existing mode:
+new logical observation/SSE, selected profile/CLI activation and A2's tool
+deadline consumers remain necessary before exposing a usable desktop chain.
+This is a released backend protocol and explicitly composed socket consumer,
+not installed Electron/native-tool or full G3 acceptance. A's goal continues.

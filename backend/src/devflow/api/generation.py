@@ -1,11 +1,12 @@
-"""Dedicated native-only generation routes; secret bodies are never commands."""
+"""Dedicated main-only generation routes; secret bodies are never commands."""
 
 from __future__ import annotations
 
 import sqlite3
 from typing import TYPE_CHECKING, Any
 
-from contracts.desktop_generation_v1 import generation_from_json, generation_to_json
+from contracts import desktop_generation_v1, desktop_generation_v2
+from contracts.desktop_generation_v1 import generation_to_json
 from contracts.validation import ContractError
 from devflow.api.desktop import DesktopProtocolError, DesktopSession
 from devflow.runtime.desktop_runtime import DesktopLifecycle
@@ -20,17 +21,19 @@ if TYPE_CHECKING:
 
 
 CAPABILITY = "desktop-generation.v1"
-_PREFIX = "/desktop-generation/v1/"
+LOGICAL_CAPABILITY = "desktop-generation.v2"
+_PREFIXES = {CAPABILITY: "/desktop-generation/v1/", LOGICAL_CAPABILITY: "/desktop-generation/v2/"}
 _REQUESTS = {"prepare": "PrepareRequest", "confirm": "ConfirmRequest",
              "resolve": "ResolveRequest", "revoke": "RevokeRequest"}
 _REFUSALS = frozenset({"GENERATION_INSTANCE_CHANGED", "GENERATION_ALREADY_RECEIVED", "GENERATION_OPERATION_PENDING",
     "RUN_CREATION_INTENT_MISMATCH", "RUN_CREATION_INTENT_NOT_FOUND", "RUN_CREATION_OWNER_CHANGED",
     "RUN_CREATION_INTENT_REVOKED", "RUN_CREATION_INTENT_EXPIRED", "RUN_CREATION_ALREADY_CONSUMED",
-    "RUN_CREATION_CONFIRMATION_REUSED", "RUN_VERSION_CONFLICT", "RUN_VERSION_REQUIRED", "RUN_AUTHORIZATION_REVOKED"})
+    "RUN_CREATION_CONFIRMATION_REUSED", "RUN_VERSION_CONFLICT", "RUN_VERSION_REQUIRED", "RUN_AUTHORIZATION_REVOKED",
+    "GENERATION_PROTOCOL_MISMATCH"})
 
 
 def is_generation_path(path: str) -> bool:
-    return path == _PREFIX[:-1] or path.startswith(_PREFIX)
+    return any(path == prefix[:-1] or path.startswith(prefix) for prefix in _PREFIXES.values())
 
 
 def generation_error(error: Exception) -> tuple[int, bytes]:
@@ -64,20 +67,23 @@ class GenerationApi:
                 or session._runtime._execution is not service.shutdown):
             raise ValueError("Generation requires the original desktop connection and execution shutdown")
         self.session, self.service = session, service
+        self._capability = service.contract_version
+        self._prefix = _PREFIXES[self._capability]
+        self._codec = desktop_generation_v2 if self._capability == LOGICAL_CAPABILITY else desktop_generation_v1
 
     async def response(self, method: str, path: str, query: str, authorization: str | None,
                        body: bytes, last_event_id: str | None) -> tuple[int, bytes]:
         self.session.authenticate(authorization)
-        if CAPABILITY not in self.session._capabilities:
+        if self._capability not in self.session._capabilities:
             raise DesktopProtocolError("SERVICE_UNAVAILABLE")
-        operation = path.removeprefix(_PREFIX)
-        if not path.startswith(_PREFIX) or operation not in _REQUESTS:
+        operation = path.removeprefix(self._prefix)
+        if not path.startswith(self._prefix) or operation not in _REQUESTS:
             raise DesktopProtocolError("NOT_FOUND")
         if method != "POST":
             raise DesktopProtocolError("METHOD_NOT_ALLOWED")
         if query or last_event_id is not None:
             raise DesktopProtocolError("INVALID_REQUEST")
-        document: dict[str, Any] = generation_from_json(_REQUESTS[operation], body)
+        document: dict[str, Any] = self._codec.generation_from_json(_REQUESTS[operation], body)
         body = b""
         if document["instance_id"] != self.session._instance_id:
             raise AdmissionDenied("GENERATION_INSTANCE_CHANGED")
@@ -87,7 +93,7 @@ class GenerationApi:
                 raise DesktopProtocolError("SERVICE_UNAVAILABLE")
         if operation == "prepare":
             result = await self.service.prepare(document)
-            return 200, generation_to_json("PreparedGeneration", result)
+            return 200, self._codec.generation_to_json("PreparedGeneration", result)
         if operation == "confirm":
             secret = SecretValue(document.pop("secret"))
             try:
@@ -100,4 +106,4 @@ class GenerationApi:
                 expected_run_version=document["expected_run_version"], idempotency_key=document["idempotency_key"])
         else:
             result = self.service.resolve(document["intent"])
-        return 200, generation_to_json("GenerationStatus", result)
+        return 200, self._codec.generation_to_json("GenerationStatus", result)
