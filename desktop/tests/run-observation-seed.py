@@ -93,7 +93,38 @@ elif len(sys.argv) == 5 and sys.argv[3] == "projection":
         })
         tx.commit()
     print(json.dumps({"messageId": message_id, "text": text, "rawId": raw.reference.artifact_id,
-                      "rawHash": raw.reference.sha256}, ensure_ascii=True))
+                      "rawHash": raw.reference.sha256, "projectionId": projection.reference.artifact_id,
+                      "projectionHash": projection.reference.sha256, "projectionSize": projection.reference.size_bytes,
+                      "rule": projection.projection_rule_version}, ensure_ascii=True))
+elif len(sys.argv) == 6 and sys.argv[3] == "artifacts":
+    run_id, count = sys.argv[4], int(sys.argv[5])
+    assert 1 <= count <= 100
+    registry = SqliteArtifactRegistry(database)
+    store = LocalArtifactStore(root / "artifacts", registry)
+    raw = store.publish_raw(run_id, b"private-artifact-fixture-not-for-renderer")
+    with database.transaction() as tx:
+        registry.register(tx, raw, kind="consumer_source", created_at=now)
+        tx.commit()
+    publications = [store.publish_projection(
+        run_id, f"Installed artifact {index:03d}".encode("utf-8"),
+        source_artifact_id=raw.reference.artifact_id, projection_rule_version=2,
+    ) for index in range(count)]
+    with database.transaction() as tx:
+        for index, publication in enumerate(publications):
+            registry.register(tx, publication, kind=f"consumer_projection_{index:03d}", created_at=now)
+        tx.commit()
+    unregistered = store.publish_projection(run_id, b"Unregistered projection must not be displayed",
+                                            source_artifact_id=raw.reference.artifact_id, projection_rule_version=2)
+    print(json.dumps({
+        "items": [{"id": publication.reference.artifact_id, "run_id": run_id,
+                   "kind": f"consumer_projection_{index:03d}", "created_at": now,
+                   "content_hash": publication.reference.sha256, "size": publication.reference.size_bytes,
+                   "classification": "redacted_projection", "source_artifact_id": raw.reference.artifact_id,
+                   "projection_rule_version": publication.projection_rule_version}
+                  for index, publication in enumerate(publications)],
+        "rawId": raw.reference.artifact_id, "rawHash": raw.reference.sha256,
+        "unregisteredId": unregistered.reference.artifact_id, "unregisteredHash": unregistered.reference.sha256,
+    }))
 elif len(sys.argv) == 5 and sys.argv[3] in ("related", "next"):
     store = LocalArtifactStore(root / "artifacts", SqliteArtifactRegistry(database),
                                catalog_registry=SqliteCatalogArtifactRegistry(database))

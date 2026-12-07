@@ -2,7 +2,26 @@
 
 Updated: 2026-12-07 (Asia/Shanghai).
 
-Latest verified round: 61. A reproduced workbench IPC defect delivered an
+Latest verified round: 62. A52 6b10e9b actual listArtifacts producer and bootstrap
+artifacts.read now pass the C57 consumer in an isolated immutable installation.
+No C production change was needed. The separate --artifacts test uses actual
+RunService and LocalArtifactStore/Registry fixtures plus real HTTP/main/preload/UI.
+Its 51 projections prove 50+1 pagination, exact metadata, hash/size/rule-bound
+escaped Unicode reads, raw/unregistered/foreign/wrong-hash refusal, selected-Run
+isolation and original reads after managed shutdown/restart.
+
+The first complete run passed all ten recorded checks across two real Electron
+launches. Desktop build/TypeScript/contracts and script checks passed; desktop/
+narrow screenshots inspected. All resources/commands exited. Exact digests and
+limitations: desktop/docs/session-c-artifacts.md, Round 62. Existing history/
+late-page matrices reused; shared runtime/distribution unchanged. Round 61 is
+c9d38b8. A51 6d1d2c0 and B69 3745f51 remain internal execution work: production
+validation.read/run.control/generation, detailed Diff/log bindings, active
+installed shutdown, restore/upgrade and the full remaining C/G3/G4/G5 scope stay
+open. Next consume the next stable producer/trusted runtime assembly; do not
+infer new control authority from artifacts.read.
+
+Round 61: a reproduced workbench IPC defect delivered an
 accepted create receipt after renderer replacement and allowed a cached lookup
 after write-capability loss. Retained entries now bind the original connection;
 every waiter, including cached lookups, checks its current renderer/sender and

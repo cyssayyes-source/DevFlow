@@ -11,7 +11,7 @@ const desktop = path.resolve(fileURLToPath(new URL('../', import.meta.url)));
 const repository = path.dirname(desktop);
 const reference = process.argv[2];
 assert.equal(process.platform, 'win32');
-assert.ok(process.argv.length === 3 || (process.argv.length === 4 && ['--history', '--checkpoint-preflight'].includes(process.argv[3])));
+assert.ok(process.argv.length === 3 || (process.argv.length === 4 && ['--history', '--checkpoint-preflight', '--artifacts'].includes(process.argv[3])));
 assert.match(reference, /^[a-f0-9]{7,40}$/);
 const execute = promisify(execFile);
 const run = async (command, args, options = {}) => {
@@ -43,6 +43,8 @@ try {
     await run(process.execPath, [path.join(desktop, 'tests/checkpoint-preflight.electron.mjs')], { env });
   } else if (process.argv[3] === '--history') {
     await run(process.execPath, [path.join(desktop, 'tests/workbench-history.electron.mjs')], { env });
+  } else if (process.argv[3] === '--artifacts') {
+    await run(process.execPath, [path.join(desktop, 'tests/workbench-artifacts.electron.mjs')], { env });
   } else {
     await run(process.execPath, [path.join(desktop, 'tests/application-backend.integration.mjs')], { env });
     await run(process.execPath, [path.join(desktop, 'tests/workbench.electron.mjs')], { env });

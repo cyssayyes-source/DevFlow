@@ -111,3 +111,66 @@ were removed. Shared distribution/runtime remain unchanged. A51 retained-driver
 work is still in progress, and B66 2918cb3 adds an internal continuation proof.
 No Run creation/control, generation grant, paid call, actual artifact publication,
 active installed shutdown, restore/upgrade or G3/G4 completion is claimed.
+
+## Round 62: Actual Installed Producer
+
+A52 `6b10e9bf8ff2789c0e3a891a85b8b1d7a6effc74` now publishes the actual
+listArtifacts route and artifacts.read bootstrap capability. The existing C57
+consumer needed no production changes. A51 `6d1d2c0` and B69 `3745f51` remain
+internal execution work; this test does not assemble their active driver.
+
+The isolated installation harness has a separate `--artifacts` entry. It archives
+the exact A52 commit, builds and relocates its runtime, then runs the current
+desktop main/preload/renderer. The existing seed creates queued Runs through
+RunService and registers raw/projection pairs through the actual LocalArtifactStore
+and SqliteArtifactRegistry. Fifty additional projections create a 50+1 page
+boundary; an unregistered publication and another Run's registered projection
+provide independent negative fixtures. No direct SQL artifact mutation, graph
+dispatch, model request or real credential is used.
+
+```powershell
+cd desktop
+npm run build:desktop
+$env:DEVFLOW_PLAYWRIGHT_MODULE='D:/CodexDownloads/npm-cache/_npx/31e32ef8478fbf80/node_modules/playwright'
+node tests/workbench-installed.mjs 6b10e9b --artifacts
+```
+
+The first complete installed run passed all ten recorded checks across two real
+Electron launches: actual capability declaration, exact registered metadata,
+bounded 50+1 pages, raw/unregistered/foreign exclusion, hash/size/rule-bound
+content, escaped Unicode, independent raw/unregistered/foreign/wrong-hash read
+refusal, selected-Run isolation, original projection reads after managed shutdown
+and restart, and desktop/narrow layout. Actual HTTP responses are observed in
+main for assertions without replacing authentication, response values or IPC.
+The Unicode split is 16,384 code points, retaining the astral character at the
+first-page boundary; both pages reconstruct the registered bytes exactly.
+
+Desktop TypeScript/build and all contract freshness checks passed, as did Node
+syntax, Python compilation and scoped diff checks. The non-failing 663.96 kB
+Vite bundle advisory remains. Screenshots at 1365x900 and 640x800 content sizes
+were inspected; IDs/hashes wrap and there is no horizontal page overflow or
+incoherent overlap. Screenshots are saved under `output/playwright/` as
+`workbench-artifacts-installed-desktop.png` and
+`workbench-artifacts-installed-narrow.png`.
+
+Exact tested digests:
+
+- Installed wheel: `95ec1dbbd6a45943a843b74940a28b2e8a4a5cf1e53cfcd67da64d93d6fb9ef5`.
+- Python: `1a967738a234a3bd90e8fa8b925e20a994326e1eb8b74913026a9449a933e6db`.
+- Dependency lock: `3baa02f8b7f200dec8b2a8ddbde4e2aef9cbacdd2c1dcf6787a81aeb37414977`.
+- Desktop main: `db62327a3bdf40f506cb5c4d7bf48326377ae91c52fa50b60796c7556b135ef1`.
+- Run page IPC: `9e44232350ebb7de7cc4976b18a122540d336d202b12e8d0249b197829fd706a`.
+- Renderer index-Vdssfr8G.js: `c1f2ea9a169c9f1680936abd230a91eb375ac2d760985b936e2d7f23b0e43050`.
+
+The wheel hash identifies this isolated build, not reproducible packaging.
+All test-owned Electron/backend processes, profiles, archive, runtime and
+directory junctions exited or were removed. No shared runtime/distribution was
+replaced, and no paid request occurred. Existing history and late-page matrices
+were reused rather than rerun. The prior C57 refusal evidence still applies to
+its original de06033 baseline; it is not a claim about the newly enabled A52.
+
+CurrentValidation, trusted generation/Run creation/control, detailed Diff/log
+bindings, active installed shutdown, restore/upgrade and fixed-build G3/G4/G5
+remain separate requirements. Generic registered artifacts are now consumable
+in the actual installation; this does not infer tool/validation semantics from
+their kind or source ID.

@@ -1241,3 +1241,27 @@ changed. Existing installed evidence is reused; no equivalent history matrix
 was added. A51 remains pending and A's next planned Artifact producer awaits a
 stable fixture/hash before installed positive consumption. All remaining
 C/G3/G4/G5 scope stays active; no paid request occurred.
+
+## Round 62: installed registered-artifact consumption
+
+A52 6b10e9b now supplies the actual frozen ArtifactPage producer and bootstrap
+artifacts.read. The existing C57 production consumer required no changes. A new
+isolated --artifacts installation consumer archives that exact commit and uses
+the original RunService, LocalArtifactStore/Registry, HTTP, main/preload and UI.
+Its test-only seed registers 51 projections plus raw, unregistered and foreign-
+Run negative fixtures; no graph/model request or SQL artifact mutation occurs.
+
+The first full run passed all ten recorded checks across two real Electron
+launches: capability, exact metadata, 50+1 pagination, source/list isolation,
+hash/size/rule-bound escaped Unicode content, raw/unregistered/foreign/wrong-hash
+read refusal, selected-Run isolation, original projection reads after managed
+shutdown/restart, and desktop/narrow layout. Build/TypeScript/contracts, script
+syntax/Python compilation and scoped diff checks pass. Both screenshots were
+inspected and all commands/processes/temporary resources exited or were removed.
+
+Evidence and exact source/wheel/desktop digests are recorded in
+desktop/docs/session-c-artifacts.md, Round 62. Round 61 is c9d38b8. Existing
+history/late-page matrices were reused, and no shared runtime/distribution was
+replaced. A51 6d1d2c0 and B69 3745f51 are stable internal work, not public Run
+assembly. validation.read/run.control/generation and detailed Diff/log bindings,
+active installed shutdown, restore/upgrade and C/G3/G4/G5 completion remain open.
