@@ -1,0 +1,324 @@
+import { randomUUID } from 'node:crypto';
+import type { MessageBoxOptions } from 'electron';
+import type { RunSnapshotView } from '../../shared/runProjection.js';
+import { FrozenV2BackendContractCodec } from './contractCodec.js';
+import { checkContractJson } from './contractJson.js';
+import { GenerationCodec, GenerationError, type ConfirmRequest, type GenerationStatus,
+  type PrepareRequest, type PreparedGeneration, type ProviderBinding, type ResolveRequest,
+  type RevokeRequest } from './generationCodec.js';
+import { GenerationHttpError } from './generationClient.js';
+import { canonicalLifecycleJson, freezeLifecycle, type Readiness } from './lifecycleCodec.js';
+
+export interface GenerationPort {
+  readonly instanceId: string;
+  prepare(request: PrepareRequest, signal?: AbortSignal): Promise<PreparedGeneration>;
+  confirm(request: ConfirmRequest, signal?: AbortSignal): Promise<GenerationStatus>;
+  resolve(request: ResolveRequest, signal?: AbortSignal): Promise<GenerationStatus>;
+  revoke(request: RevokeRequest, signal?: AbortSignal): Promise<GenerationStatus>;
+}
+
+/** Supplied by main's document/selection owner, never by a confirmation IPC body. */
+export interface NativeGenerationContext {
+  readonly workspaceId: string;
+  readonly sessionId: string;
+  readonly canonicalRoot: string;
+  readonly rootIdentity: string;
+  readonly confirmationScope: string;
+}
+
+/** Trusted configuration maps the entire target, not an arbitrary backend reference, to an env name. */
+export interface GenerationCredentialBinding {
+  readonly provider: ProviderBinding;
+  readonly credentialEnv: string;
+}
+
+export interface NativeGenerationOptions {
+  readonly credentialBindings: readonly GenerationCredentialBinding[];
+  readonly context: () => NativeGenerationContext | null;
+  readonly readiness: (signal: AbortSignal) => Promise<Readiness>;
+  readonly observeRun: (runId: string, signal: AbortSignal) => Promise<RunSnapshotView>;
+  readonly showMessageBox: (options: MessageBoxOptions) => Promise<{ response: number }>;
+  readonly readCredential?: (environmentName: string) => string | undefined;
+  readonly now?: () => number;
+}
+
+interface Entry {
+  readonly handle: string;
+  readonly request: PrepareRequest;
+  readonly context: NativeGenerationContext;
+  prepared?: PreparedGeneration;
+  busy: boolean;
+  attempted: boolean;
+  confirmationId?: string;
+  revokeRequest?: RevokeRequest;
+}
+
+export interface PreparedNativeGeneration { readonly handle: string; readonly summary: PreparedGeneration }
+export type NativeGenerationResult = { readonly outcome: 'observed'; readonly status: GenerationStatus }
+  | { readonly outcome: 'cancelled' }
+  | { readonly outcome: 'not_sent'; readonly code: 'GENERATION_CONFIRMATION_NOT_SENT' }
+  | { readonly outcome: 'unknown'; readonly code: 'GENERATION_RESOLVE_REQUIRED' };
+
+function fail(code: string): never { throw new GenerationError(code); }
+function same(left: unknown, right: unknown): boolean { return canonicalLifecycleJson(left) === canonicalLifecycleJson(right); }
+function display(value: string): string {
+  // Literal escaping prevents newlines/bidi controls in names and paths from changing native labels.
+  return JSON.stringify(value).replace(/[\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g,
+    (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`);
+}
+
+/** Only immutable backend facts and the trusted env mapping enter the native prompt. */
+export function generationConfirmationOptions(summary: PreparedGeneration, credentialEnv: string): MessageBoxOptions {
+  const budget = summary.request.budget;
+  const detail = [
+    `Workspace: ${display(summary.canonical_root)}`,
+    `Workspace ID: ${summary.workspace_id}`,
+    `Session: ${summary.session_id}`,
+    `Root identity: ${display(summary.root_identity)}`,
+    `Provider: ${summary.provider_binding.provider_id} / ${summary.provider_binding.api_profile}`,
+    `Endpoint: ${display(summary.provider_binding.endpoint)}`,
+    `Model: ${display(summary.model_profile.model_id)}`,
+    `Configuration: ${display(summary.provider_binding.config_id)} @ ${summary.provider_binding.config_version}`,
+    `Credential: ${display(summary.provider_binding.credential_ref)} -> ${credentialEnv}`,
+    `Profile: ${summary.profile_id} @ ${summary.profile_version}`,
+    `Profile SHA256: ${summary.profile_sha256}`,
+    `Adapter: ${summary.model_profile.adapter_version}`,
+    `Mode: ${summary.execution_mode}; permissions: ${summary.permission_preset}`,
+    `Thinking: ${summary.thinking}; streaming: ${summary.streaming}`,
+    `Capabilities: ${summary.capabilities.join(', ')}`,
+    `Catalog: ${summary.tool_catalog.catalog_id} @ ${summary.tool_catalog.version}`,
+    `Catalog SHA256: ${summary.tool_catalog.catalog_digest}`,
+    `Model attempts: ${budget.max_model_attempts}`,
+    `Attempts per step: ${budget.max_attempts_per_step}`,
+    `Total tokens: ${budget.max_total_tokens}`,
+    `Output tokens per attempt: ${budget.max_output_tokens_per_attempt}`,
+    `Active seconds: ${budget.max_active_seconds}`,
+    `Deadline seconds: ${budget.deadline_seconds}`,
+    `Graph steps: ${budget.max_graph_steps}`,
+    `Request: ${display(summary.request.text)}`,
+    ...summary.sources.map((source) => `Source: ${source.id} @ ${source.version} SHA256 ${source.content_hash}`),
+    `Scope: ${summary.intent.confirmation_scope}`,
+    `Intent: ${summary.intent.intent_id}`,
+    `Intent SHA256: ${summary.intent.sha256}`,
+    `Expires: ${summary.expires_at}`,
+  ].join('\n');
+  // Refuse a native surface that cannot display the complete confirmation; never truncate it.
+  if (detail.length > 24_000) fail('GENERATION_CONFIRMATION_TOO_LARGE');
+  return { type: 'question', title: 'Confirm Run', message: 'Authorize this Run?', detail,
+    buttons: ['Cancel', 'Authorize Run'], defaultId: 0, cancelId: 0, noLink: true };
+}
+
+/** Main-only retained intents. This module does not install IPC or enable production generation. */
+export class NativeGenerationBroker {
+  readonly #codec = new GenerationCodec();
+  readonly #runCodec = new FrozenV2BackendContractCodec();
+  readonly #client: GenerationPort;
+  readonly #options: NativeGenerationOptions;
+  readonly #bindings: readonly GenerationCredentialBinding[];
+  readonly #entries = new Map<string, Entry>();
+  readonly #keys = new Map<string, Entry>();
+  readonly #active = new Set<AbortController>();
+  #closed = false;
+  #revision = 0;
+  #promptOpen = false;
+
+  constructor(client: GenerationPort, options: NativeGenerationOptions) {
+    checkContractJson(options.credentialBindings);
+    if (!Array.isArray(options.credentialBindings) || options.credentialBindings.length > 64) fail('GENERATION_CONFIG_INVALID');
+    const bindings = structuredClone(options.credentialBindings);
+    for (const binding of bindings) {
+      if (Object.keys(binding).length !== 2 || !Object.hasOwn(binding, 'provider') || !Object.hasOwn(binding, 'credentialEnv')
+        || typeof binding.credentialEnv !== 'string' || binding.credentialEnv.length > 256
+        || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(binding.credentialEnv)) fail('GENERATION_CONFIG_INVALID');
+    }
+    if (new Set(bindings.map((binding) => canonicalLifecycleJson(binding.provider))).size !== bindings.length) fail('GENERATION_CONFIG_INVALID');
+    this.#bindings = freezeLifecycle(bindings);
+    this.#client = client;
+    this.#options = { ...options };
+  }
+
+  async prepare(input: PrepareRequest): Promise<PreparedNativeGeneration> {
+    this.open();
+    this.#codec.validate('PrepareRequest', input);
+    const request = freezeLifecycle(structuredClone(input));
+    const context = this.context();
+    if (request.instance_id !== this.#client.instanceId || request.session_id !== context.sessionId
+      || request.confirmation_scope !== context.confirmationScope) fail('GENERATION_SELECTION_CHANGED');
+    const key = `${request.session_id}\0${request.idempotency_key}`;
+    let entry = this.#keys.get(key);
+    if (entry && (!same(entry.request, request) || !same(entry.context, context))) fail('GENERATION_REQUEST_CHANGED');
+    if (!entry) {
+      if (this.#entries.size >= 64) fail('GENERATION_CAPACITY');
+      entry = { handle: randomUUID(), request, context, busy: false, attempted: false };
+      this.#entries.set(entry.handle, entry);
+      this.#keys.set(key, entry);
+    }
+    const original = entry;
+    return this.operation(original, async (signal) => {
+      const revision = this.#revision;
+      await this.ready(signal);
+      this.current(original);
+      const prepared = await this.#client.prepare(original.request, signal);
+      this.#codec.validate('PreparedGeneration', prepared);
+      this.current(original);
+      if (signal.aborted || revision !== this.#revision) fail('GENERATION_SELECTION_CHANGED');
+      if (prepared.instance_id !== this.#client.instanceId || prepared.session_id !== request.session_id
+        || prepared.idempotency_key !== request.idempotency_key || prepared.intent.confirmation_scope !== request.confirmation_scope
+        || !same(prepared.request, request.request) || prepared.workspace_id !== context.workspaceId
+        || prepared.canonical_root !== context.canonicalRoot || prepared.root_identity !== context.rootIdentity) fail('GENERATION_EVIDENCE_MISMATCH');
+      this.binding(prepared);
+      if (original.prepared) {
+        const { status: _oldStatus, ...oldSummary } = original.prepared;
+        const { status: _newStatus, ...newSummary } = prepared;
+        if (!same(oldSummary, newSummary)) fail('GENERATION_EVIDENCE_MISMATCH');
+      }
+      original.prepared = freezeLifecycle(structuredClone(prepared));
+      return freezeLifecycle({ handle: original.handle, summary: original.prepared });
+    });
+  }
+
+  async confirm(handle: string): Promise<NativeGenerationResult> {
+    const entry = this.entry(handle);
+    if (entry.attempted) fail('GENERATION_RESOLVE_ONLY');
+    if (this.#promptOpen) fail('GENERATION_CONFIRMATION_PENDING');
+    this.#promptOpen = true;
+    try {
+      return await this.operation(entry, async (signal) => {
+        const prepared = entry.prepared!;
+        const revision = this.#revision;
+        this.current(entry);
+        const status = this.status(entry, await this.#client.resolve(this.reference(entry), signal));
+        if (!status.confirmable || status.confirmation_id !== null || status.worker_state !== 'not_received'
+          || status.state !== 'prepared' || status.expired) fail('GENERATION_NOT_CONFIRMABLE');
+        this.current(entry);
+        this.unexpired(prepared);
+        const binding = this.binding(prepared);
+        const response = await this.#options.showMessageBox(generationConfirmationOptions(prepared, binding.credentialEnv));
+        if (response.response !== 1) return { outcome: 'cancelled' };
+        this.current(entry);
+        if (revision !== this.#revision || signal.aborted) fail('GENERATION_SELECTION_CHANGED');
+        await this.ready(signal);
+        this.current(entry);
+        if (revision !== this.#revision) fail('GENERATION_SELECTION_CHANGED');
+        this.unexpired(prepared);
+        entry.confirmationId = randomUUID();
+        // This is deliberately before credential access. No failure can make this handle upload twice.
+        entry.attempted = true;
+        let secret: string | undefined;
+        let dispatched = false;
+        try {
+          secret = (this.#options.readCredential ?? ((name: string) => process.env[name]))(binding.credentialEnv);
+          if (typeof secret !== 'string' || !/^[!-~]{1,4096}$/.test(secret)) fail('GENERATION_CREDENTIAL_UNAVAILABLE');
+          this.current(entry);
+          if (revision !== this.#revision || signal.aborted) fail('GENERATION_SELECTION_CHANGED');
+          const request: ConfirmRequest = { ...this.reference(entry), confirmation_id: entry.confirmationId, secret };
+          this.#codec.validate('ConfirmRequest', request);
+          dispatched = true;
+          const result = this.status(entry, await this.#client.confirm(request, signal));
+          return { outcome: 'observed', status: result };
+        } catch {
+          return dispatched ? { outcome: 'unknown', code: 'GENERATION_RESOLVE_REQUIRED' }
+            : { outcome: 'not_sent', code: 'GENERATION_CONFIRMATION_NOT_SENT' };
+        } finally { secret = undefined; }
+      });
+    } finally { this.#promptOpen = false; }
+  }
+
+  async resolve(handle: string): Promise<GenerationStatus> {
+    const entry = this.entry(handle);
+    return this.operation(entry, async (signal) => this.status(entry, await this.#client.resolve(this.reference(entry), signal)));
+  }
+
+  /** A repeated explicit revoke preserves its original key and version after reply loss. */
+  async revoke(handle: string, idempotencyKey: string): Promise<GenerationStatus> {
+    const entry = this.entry(handle);
+    return this.operation(entry, async (signal) => {
+      if (entry.revokeRequest && entry.revokeRequest.idempotency_key !== idempotencyKey) fail('GENERATION_REQUEST_CHANGED');
+      if (!entry.revokeRequest) {
+        const status = this.status(entry, await this.#client.resolve(this.reference(entry), signal));
+        let version: number | null = null;
+        if (status.state === 'consumed') {
+          const snapshot = await this.#options.observeRun(status.run!.id, signal);
+          this.#runCodec.validateResponse('getRun', 200, snapshot);
+          const run = snapshot.run;
+          if (run.id !== status.run!.id || run.session_id !== entry.context.sessionId
+            || run.workspace_id !== entry.context.workspaceId) fail('GENERATION_EVIDENCE_MISMATCH');
+          version = run.version;
+        }
+        const request: RevokeRequest = { ...this.reference(entry), expected_run_version: version, idempotency_key: idempotencyKey };
+        this.#codec.validate('RevokeRequest', request);
+        entry.revokeRequest = freezeLifecycle(request);
+      }
+      try { return this.status(entry, await this.#client.revoke(entry.revokeRequest, signal)); }
+      catch (error) {
+        // Only a validated, explicit version refusal permits a new version on the next user action.
+        if (error instanceof GenerationHttpError && error.status === 409
+          && ['RUN_VERSION_CONFLICT', 'RUN_VERSION_REQUIRED'].includes(error.code)) entry.revokeRequest = undefined;
+        throw error;
+      }
+    });
+  }
+
+  /** Navigation/configuration changes invalidate open prompts; original receipts remain resolvable. */
+  invalidate(): void {
+    this.#revision += 1;
+    for (const controller of this.#active) controller.abort();
+  }
+
+  close(): void { this.#closed = true; this.invalidate(); }
+
+  private open(): void { if (this.#closed) fail('GENERATION_CLOSED'); }
+  private entry(handle: string): Entry {
+    this.open();
+    const entry = typeof handle === 'string' ? this.#entries.get(handle) : undefined;
+    if (!entry?.prepared) fail('GENERATION_HANDLE_INVALID');
+    return entry;
+  }
+  private context(): NativeGenerationContext {
+    const context = this.#options.context();
+    try {
+      checkContractJson(context);
+      if (!context || Object.keys(context).length !== 5 || ['workspaceId', 'sessionId', 'canonicalRoot', 'rootIdentity', 'confirmationScope']
+        .some((key) => typeof context[key as keyof NativeGenerationContext] !== 'string' || !context[key as keyof NativeGenerationContext])) throw new Error();
+      return freezeLifecycle(structuredClone(context));
+    } catch { return fail('GENERATION_SELECTION_CHANGED'); }
+  }
+  private current(entry: Entry): void {
+    this.open();
+    if (!same(this.context(), entry.context)) fail('GENERATION_SELECTION_CHANGED');
+  }
+  private binding(summary: PreparedGeneration): GenerationCredentialBinding {
+    const binding = this.#bindings.find((candidate) => same(candidate.provider, summary.provider_binding));
+    if (!binding) fail('GENERATION_CONFIG_UNTRUSTED');
+    return binding;
+  }
+  private reference(entry: Entry): ResolveRequest {
+    return { instance_id: this.#client.instanceId, intent: entry.prepared!.intent };
+  }
+  private status(entry: Entry, value: GenerationStatus): GenerationStatus {
+    this.#codec.validate('GenerationStatus', value);
+    if (value.instance_id !== this.#client.instanceId || !same(value.intent, entry.prepared!.intent)
+      || (entry.confirmationId !== undefined && value.confirmation_id !== null && value.confirmation_id !== entry.confirmationId)
+      || (value.run !== null && (value.run.session_id !== entry.context.sessionId || value.run.workspace_id !== entry.context.workspaceId))) fail('GENERATION_EVIDENCE_MISMATCH');
+    return freezeLifecycle(structuredClone(value));
+  }
+  private unexpired(summary: PreparedGeneration): void {
+    const now = (this.#options.now ?? Date.now)();
+    if (!Number.isFinite(now) || now < Date.parse(summary.created_at) || now >= Date.parse(summary.expires_at)) fail('GENERATION_INTENT_EXPIRED');
+  }
+  private async ready(signal: AbortSignal): Promise<void> {
+    const state = await this.#options.readiness(signal);
+    this.open();
+    if (signal.aborted || state.instance_id !== this.#client.instanceId || !state.compatible
+      || state.health !== 'healthy' || state.phase !== 'ready' || !state.admission_open) fail('GENERATION_NOT_READY');
+  }
+  private async operation<T>(entry: Entry, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
+    this.open();
+    if (entry.busy) fail('GENERATION_BUSY');
+    const controller = new AbortController();
+    entry.busy = true;
+    this.#active.add(controller);
+    try { return await work(controller.signal); }
+    finally { entry.busy = false; this.#active.delete(controller); }
+  }
+}

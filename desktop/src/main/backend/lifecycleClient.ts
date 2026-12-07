@@ -1,5 +1,6 @@
 import { BackendHttpTransport, type BackendBinding } from './httpTransport.js';
 import { FrozenV2BackendContractCodec } from './contractCodec.js';
+import { DesktopGenerationClient } from './generationClient.js';
 import { lifecycleSchema } from './lifecycleContracts.generated.js';
 import type { OwnerListening } from './ownerHandshakeCodec.js';
 import { DesktopLifecycleCodec, LifecycleError, freezeLifecycle, type LifecycleKind, type LifecycleErrorDocument, type Listening,
@@ -30,6 +31,7 @@ export class DesktopLifecycleClient {
   readonly #timeoutMs: number;
   readonly #active = new Set<AbortController>();
   #backendTransport: BackendHttpTransport | undefined;
+  #generationClient: DesktopGenerationClient | undefined;
   #retired = false;
   #closed = false;
   #healthRevision = -1;
@@ -64,6 +66,15 @@ export class DesktopLifecycleClient {
       new FrozenV2BackendContractCodec(), { fetch: this.#fetch });
     this.#backendTransport = transport;
     return transport;
+  }
+
+  createGenerationClient(): DesktopGenerationClient {
+    this.checkOpen();
+    if (this.#generationClient) return this.#generationClient;
+    const client = new DesktopGenerationClient({ host: this.#host, port: this.#port, token: this.#token },
+      this.listening, { fetch: this.#fetch, requestTimeoutMs: this.#timeoutMs });
+    this.#generationClient = client;
+    return client;
   }
 
   async readiness(signal?: AbortSignal): Promise<Readiness> {
@@ -123,6 +134,7 @@ export class DesktopLifecycleClient {
     this.#token = '';
     this.#backendTransport?.disconnect();
     this.#backendTransport = undefined;
+    this.#generationClient?.retire();
   }
 
   private shutdownEvidence(result: ShutdownStatus): ShutdownStatus {

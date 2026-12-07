@@ -3,6 +3,29 @@
 Updated: 2026-12-07 (Asia/Shanghai). Scope and ownership remain defined by
 `three-session-plan.md`. Component verification does not establish G1-G5 release.
 
+## Round 74: main consumer of stable native generation
+
+Consumes A60 `be5027e` / contracts 2.5.0 through a generated strict codec,
+dedicated lifecycle-bound HTTP client and trusted-main native confirmation
+broker. The client requires the exact independent capability and retains a
+non-evicting confirm-attempt latch. The broker binds original summary/context,
+shows root/model/profile/catalog/sources and seven budgets, then reads only the
+trusted exact environment mapping after native approval. Unknown outcomes are
+secretless resolve only. Consumed revoke uses the actual current RunSnapshot,
+preserves unknown key/body and permits fresh observation only after a definite
+version refusal. See `desktop/docs/session-c-native-generation.md` for API,
+limits, native composition obligations and initial failure records.
+
+Build and schema checks passed. Final 65 new/related Node tests passed in 6.858s
+without skips, including 135 Python/TypeScript codec cases and actual loopback
+transport. Native dialog/credential callbacks are injected test doubles, not
+Windows layout or installed acceptance. Independent review has no blocking
+finding after the version-refusal fix. No renderer IPC, bootstrap capability,
+Provider request, real credential, paid call or package rebuild was added.
+Other owners' concurrent Provider/vault/UI work remains outside this commit.
+A61 active bootstrap and trusted Provider registration remain pending; C62 is
+still the installed baseline, and C/G3/G4/G5 delivery is not complete.
+
 ## Round 1: native tool facts
 
 The frozen six-tool operations now have native building blocks:

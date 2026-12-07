@@ -2,7 +2,22 @@
 
 Updated: 2026-12-07 (Asia/Shanghai).
 
-Latest completed round: 73. T's stable 2bb5e3c GrepInputOwner now has two C
+Latest completed round: 74. A60 be5027e / contracts 2.5.0 now has the C
+strict generation codec, dedicated original-lifecycle HTTP client and native
+main broker. Generation requires its own handshake capability, immutable target
+and original context; credential access occurs only after native confirmation.
+Attempt latches survive unknown receipts/re-prepare; resolve never reads secrets
+or starts execution. Consumed revoke validates current getRun RunSnapshot and
+uses its version, preserving unknown original requests and allowing a fresh
+explicit action only after a definite version refusal. Build/contracts and 65
+selected tests passed in 6.858s/no skip, with 135 Python/TypeScript parity cases.
+Independent review has no remaining blocker. Native OS dialog/layout, renderer
+IPC, trustworthy Provider registration, A61 active bootstrap and installed
+acceptance remain pending. No real credentials/paid requests/package rebuild.
+Read desktop/docs/session-c-native-generation.md for exact API and limits.
+Preserve concurrent Provider/vault/UI, A/T/L changes; they are not C74 paths.
+
+Round 73 (89f6ae9): T's stable 2bb5e3c GrepInputOwner now has two C
 platform consumers proving retained inputs while the actual original rg Job is
 still live after observation or start-receipt failure. Late original stop/drain
 does not release input locks before original output collection. Both cases passed
