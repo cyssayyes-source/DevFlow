@@ -119,7 +119,7 @@ contracts/transactional ports are verified.
 | B3 | Deterministic builder/meter, persisted dispatch, authoritative plan/evidence and replay sources integrated; complete native-read continuation passed with both SDKs through A53's retained production owner; capacity calibration and broader task coverage remain |
 | B4a | Real approval/question ledgers, nested consumption, approved patch and same-owner pause/cancel/deadline/active-budget boundaries passed; B85/B89 controlled graph has actual-runtime approval/patch/guidance/cancellation consumers and explicit new-profile selection in A66; B88 pause window closed by A2 34fce81; prior-history recovery and new loop-only production selection remain |
 | B4b/B5 | Facade reconstruction, original mappings, bounded loop/retry accounting, actual supervisor and capture/export consumers passed; zero-dispatch old-owner recovery is separate from checkpoint migration; machine acceptance, full old-history recovery and full fault matrix remain |
-| B6 | Disabled; B105 proposes the source/publication contract, B106 verifies loaded leaf bytes/exact quotes, B107 parses narrative/references, and B110 preserves four frozen factual DTO originals as unwired pure candidates; complete response validation, authoritative required-fact selection, schema agreement/release, full coverage/lineage, first closed loop, A's conditional publication and replay evidence remain |
+| B6 | Disabled; B105 proposes the source/publication contract, B106 verifies loaded leaf bytes/exact quotes, B107 parses narrative/references, B110 preserves four frozen factual DTO originals, and B112 binds complete original response envelopes as unwired pure candidates; authoritative input/required-fact selection and adoption checks, schema agreement/release, full coverage/lineage, first closed loop, A's conditional publication and replay evidence remain |
 | B7 | Index engines transferred to T by the user's clarification (tool-local-index-handoff.md); B consumes fixed ToolRefs/exposure/results, with no duplicate engine or executor. Runtime job/publication and retrieval acceptance gates remain |
 | G3/T23 | Not accepted; no production Gateway/desktop task matrix has run; live OpenAI is deferred by user |
 
@@ -3639,3 +3639,34 @@ or migration. Transaction rollback does not claim to remove pretransaction
 unregistered artifact files. No tools, managed supervisor, machine validation,
 full G3, real credential reads or paid requests are involved. B6 stays disabled
 and overall B responsibilities remain ongoing.
+
+## Round 112: Complete Original Compactor Response Binding
+
+An independent pure parser now binds B110's factual-summary result to an
+explicitly selected original model.v2 or model-attempt.v1 request/result.
+Both branches use their existing codecs, preserve model.v2 output artifacts,
+and retain full canonical envelope digests. It verifies exact restricted raw
+response bytes/hash/size, complete stop/no tools, compactor role, original
+context/profile/step/attempt/exposure/provenance and complete continuation
+metadata correspondence before extracting the summary body. A new plain frozen
+DTO retains protocol, both original hashes, raw ArtifactRef and factual result.
+It carries no accepted/retired/ready/adopted authorization.
+
+Thirteen new tests passed in 6.478s, 38 related/architecture tests in 5.146s,
+and three existing disabled-role/context gates in 2.688s; all without skips.
+Both production modules passed strict mypy. The initial 6.305s suite had one
+test mistake treating model.v2 output as invalid in the new envelope, and the
+first type-check found the size constant imported through a non-exporting
+module. Both local issues were corrected, with no old production changes.
+Four offline Generic/Attempt Provider fixture scenarios cover both suppliers
+and both envelopes; they do not invoke ChatModels, HTTP or external generation.
+Independent design review found no definite blocker and ran no tests. Local
+implementation inspection and scoped whitespace checks completed.
+
+Actual input/material selection, original business adoption/retirement, current
+source validity, complete required facts, semantic truth/benefit, publication
+and crash/graph replay remain outside this parser. The material/input gap has
+an explicit negative-authority test and is not inferred from equal context.
+All B6 gates remain closed. Details are in session-b-compaction-contract.md;
+no old dispatcher/schema, dependency, real credential or public capability
+changed. The overall B goal remains active.

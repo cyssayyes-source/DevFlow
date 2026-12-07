@@ -448,3 +448,85 @@ these are reflected above and in permanent tests. It ran no tests and is not
 claimed as implementation review. Final implementation was locally inspected.
 No existing production module, frozen schema, dependency, credential, model
 call or public capability changed; B6 remains disabled.
+
+## B112 Original Response Envelope Candidate
+
+`context/compaction_response.py` now composes the existing envelope validators
+with B110's factual-summary parser. Its independent framework-free output type
+lives in `runtime/ports/compaction_response.py`:
+
+```python
+parse_compaction_response(
+    *, protocol: CompactionAttemptProtocol,
+    request: Mapping[str, Any], result: Mapping[str, Any],
+    response_bytes: bytes, material: PreparedCompactionSources,
+    facts: tuple[LoadedCompactionFact, ...],
+) -> ParsedCompactionResponse
+```
+
+The caller explicitly selects `model.v2` or `model-attempt.v1`; no automatic
+fallback or temporary renumbering occurs. Both protocols retain model.v2 output
+and continuation artifacts. New attempts preserve their complete safe-integer
+number, including 101 and the maximum; the old envelope still refuses 101.
+Request/result round trips produce detached canonical snapshots using their
+own existing codec. Subsequent validation and hash binding use those snapshots.
+
+Only role=compactor, completed, response_complete=true, finish_reason=stop,
+error_code=null results can pass. Output must be the original restricted_raw
+reference's complete bytes, matching length and SHA256, within the existing
+8 MiB model-document bound. Existing validators compare request/output scope,
+profile, step, attempt, exposure/catalog and provenance. Output stop/no-tools
+and exact result/output continuation metadata equality are required. The parser
+does not load or verify the opaque continuation artifact itself.
+
+The body is extracted from that checked output, then B110 rechecks the loaded
+selected factual bytes, body, excerpts, quotes and original context. The result
+retains protocol, complete canonical request/result hashes, immutable original
+ArtifactRef and ParsedFactualCompactionSummary. Its candidate hash binds all
+of these. Request-only fields absent from ModelOutput, such as request ID,
+credential reference and reservation identity, remain part of the complete
+request digest. Raw response whitespace is preserved by the original ref;
+canonicalizing equivalent output produces a different raw binding.
+
+This is not PreparedSummary or accepted/ready/adopted authority. The caller
+must supply original registered envelopes/bytes and prove actual adoption and
+retirement; local_finished_at alone proves neither. Material/context equality
+does not prove the material was selected into the original input. A test
+explicitly changes the source manifest under the same context/request: the
+parser returns a distinct candidate hash, leaving the selection-to-input check
+to the future runtime contract. Complete authorized required-fact selection,
+prompt/manifest binding, current/transitive source validity, benefit measurement,
+conditional publication, graph linkage and recovery gates remain open. No
+compactor role instruction, role dispatcher, builder or production graph imports
+this candidate, and B6 stays disabled.
+
+Verification:
+
+```text
+unittest tests.context.test_compaction_response -v
+  Initial: 13 tests, 6.305s; 12 passed, one incorrect output-version assertion.
+  The test used model.v2 as the invalid version for the new envelope, although
+  both branches intentionally retain model.v2 output. Corrected only the test.
+  Final: 13 tests, 6.478s, OK, zero skips.
+unittest compaction_facts + compaction_summary + compaction_sources + architecture
+  38 tests, 5.146s, OK, zero skips.
+existing disabled compactor instruction/parser and context negative-fixture gates
+  3 tests, 2.688s, OK, zero skips.
+mypy --no-incremental context/compaction_response.py runtime/ports/compaction_response.py
+  First: one explicit-export import error for MAX_DOCUMENT_BYTES.
+  Imported the constant from its actual defining module instead.
+  Final: success, 2 source files.
+```
+
+The new provider case runs OpenAI/DeepSeek Generic/Attempt adapters against
+FixtureTransport and in-memory artifacts, then forbids all artifact read/write,
+credential resolve and transport send during pure parsing. It is four offline
+adapter scenarios, not ChatModels/HTTP or real paid generation. Other cases
+check both explicit protocols, full-request hashes, raw-byte refs, original
+continuation metadata, failed/unknown/partial/length/cancelled results, mixed
+scope/provenance, non-compactor roles, tool calls, strict JSON, size/type bounds,
+fixed errors and retained factual records. Independent design review found no
+blocking requirement and ran no tests; implementation was locally inspected.
+Only two new production files, their test and B evidence are changed. No frozen
+schema, dependency, existing producer, credential-file read or public capability
+changes are included.
