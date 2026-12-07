@@ -2,7 +2,17 @@
 
 Updated: 2026-12-07 (Asia/Shanghai).
 
-Latest completed round: 64. The Run overview now shows the three previously
+Latest completed round: 65. The existing BoundedTraceQueue now validates and
+queues one owned JSON snapshot of its bounded canonical bytes. Real-thread
+barriers reproduced late mutation admitting restricted_raw references and an
+oversized event before the fix. All 27 harness tests passed (5.341s/no skip), as
+did nonincremental strict mypy and scoped diff checks. Evidence:
+session-c-trace-queue.md. No schema, native implementation digest source,
+ToolRef, capability, business ledger, UI or distribution changed. C9a still
+requires A6o DTO/event/config/lifecycle publication; no exporter exists yet.
+Full C/G3/G4/G5 remains active.
+
+Round 64 (d19fcd4): the Run overview now shows the three previously
 omitted frozen limits (attempts per step, output tokens per attempt and deadline
 seconds), completing all seven budget limits beside the existing accounting and
 absolute deadline. Build/TypeScript/contracts and the actual Edge task-facts

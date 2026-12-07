@@ -1309,3 +1309,22 @@ its business authorization/API is still pending. B70 0b6c221 provides offline
 retained-driver pause/cancel evidence, not public execution. C62 31b10c5 remains
 the latest installed end-to-end verification. Remaining C/G3/G4/G5 scope stays
 active; this round closes only the visible budget-limit omission.
+
+## Round 65: trace queue snapshot integrity
+
+C0b/T22's optional trace queue had a reproduced check/copy race: mutation after
+byte validation could enqueue a restricted_raw projection reference or an event
+larger than its configured limit. A real producer thread and deterministic
+barriers reproduced both failures. The queue now parses its bounded canonical
+bytes, validates the owned snapshot and inserts that same value.
+
+All 27 harness tests passed in 5.341s without skips; strict nonincremental mypy
+and scoped diff checks passed. The first type-check attempt used an environment
+without mypy; the existing root environment passed without dependency changes.
+Full failure/fix evidence: session-c-trace-queue.md. Test workers joined normally.
+
+No frozen schema, native implementation digest source, ToolRef, capability,
+business ledger, UI or distribution changed. The queue is a prerequisite for
+C9a, not a Langfuse exporter: A6o DTO/committed-event/config/lifecycle publication
+is still pending. C64 is d19fcd4, and C62 31b10c5 remains the latest installed
+verification. Full C/G3/G4/G5 requirements remain active.

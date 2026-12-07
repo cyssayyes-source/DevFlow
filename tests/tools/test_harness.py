@@ -3,8 +3,10 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
+from threading import Event
 from unittest.mock import patch
 
 from referencing.exceptions import Unresolvable
@@ -406,6 +408,42 @@ class ExecutorTests(unittest.IsolatedAsyncioTestCase):
 
 
 class HookTests(unittest.IsolatedAsyncioTestCase):
+    async def test_trace_queue_retains_the_checked_bytes_when_caller_changes_event(self):
+        for mutation in ("raw_reference", "oversized_id"):
+            with self.subTest(mutation=mutation):
+                f = HarnessFixture()
+                projection = {**f.evidence, "classification": "redacted_projection"}
+                trace = {"event_id": "event_test", "trace_id": "trace_test", "span_id": "span_test",
+                         "run_id": "run_test", "call_id": "call_test", "tool": f.tool,
+                         "catalog_digest": f.catalog["catalog_digest"], "stage": "finished",
+                         "occurred_at": datetime.now(timezone.utc).isoformat(), "duration_ms": 1,
+                         "projection_ref": projection}
+                expected = deepcopy(trace)
+                queue = BoundedTraceQueue(capacity=1, max_event_bytes=4096)
+                captured, changed = Event(), Event()
+
+                def capture_bytes(value, maximum):
+                    result = canonical_bytes(value, maximum)
+                    captured.set()
+                    if not changed.wait(5):
+                        raise AssertionError("Caller mutation barrier was not released")
+                    return result
+
+                with patch("devflow.tools.hooks.canonical_bytes", side_effect=capture_bytes), ThreadPoolExecutor(max_workers=1) as worker:
+                    offered = worker.submit(queue.offer, trace)
+                    try:
+                        self.assertTrue(captured.wait(5))
+                        if mutation == "raw_reference":
+                            trace["projection_ref"]["classification"] = "restricted_raw"
+                        else:
+                            trace["event_id"] = "e" * 32768
+                    finally:
+                        changed.set()
+                    self.assertTrue(offered.result(timeout=5))
+                self.assertEqual(queue.take(), expected)
+                self.assertEqual(queue.dropped, 0)
+                self.assertIsNone(queue.take())
+
     async def test_hook_only_accepts_verified_projection(self):
         f = HarnessFixture()
         projection = deepcopy(f.evidence)

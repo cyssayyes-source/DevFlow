@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from copy import deepcopy
 from queue import Empty, Full, Queue
 from threading import Lock
+from typing import cast
 
-from contracts.validation import ContractError
+from contracts.validation import ContractError, loads
 from devflow.runtime.ports.tools import ArtifactRef, HookDecision, HookView, ToolTrace
 
 from .validation import ArtifactReader, canonical_bytes, read_artifact, validate_harness
@@ -53,9 +53,10 @@ class BoundedTraceQueue:
 
     def offer(self, event: ToolTrace) -> bool:
         try:
-            validate_harness("ToolTrace", event)
-            canonical_bytes(event, self._maximum)
-            self._queue.put_nowait(deepcopy(event))
+            # Validate the exact owned snapshot that will enter the queue.
+            snapshot = cast(ToolTrace, loads(canonical_bytes(event, self._maximum)))
+            validate_harness("ToolTrace", snapshot)
+            self._queue.put_nowait(snapshot)
             return True
         except (ContractError, Full):
             with self._counter_lock:
