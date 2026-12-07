@@ -1,4 +1,4 @@
-"""Adopted model.v2 role candidates and immutable native call identities."""
+"""Mode-bound adopted role candidates and immutable native call identities."""
 
 from __future__ import annotations
 
@@ -13,12 +13,16 @@ from typing import Any, cast
 from uuid import uuid4
 
 from contracts.validation import loads
+from contracts.model_attempt_v1 import encode_attempt_document, validate_attempt_result
 from devflow.agent.agent_documents import decode_agent_document, encode_agent_document
 from devflow.agent.decisions import (
     AcceptanceCriterion, DecisionBasis, DecisionSource, PlanPointer, PlanRequirements,
     QuestionProposal, RoleDecision, require_current_basis,
 )
 from devflow.agent.role_output import role_output_schema
+from devflow.agent.role_output_attempt import (
+    PreparedAttemptRoleOutput, bind_attempt_role_output, prepare_attempt_role_output,
+)
 from devflow.agent.role_output_v2 import (
     PreparedGenericRoleOutput, bind_generic_role_output, decode_tool_candidate,
     prepare_generic_role_output,
@@ -34,6 +38,7 @@ from devflow.runtime.ports.context import Role
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.runtime.ports.storage import IdempotencyConflict
 from devflow.runtime.scheduler import RunScheduler, _stamp
+from devflow.runtime.run_limits import read_run_limits
 from devflow.tools.validation import canonical_bytes
 
 
@@ -117,7 +122,7 @@ class ToolCallMapping:
 class PreparedRoleCandidate:
     identity: GraphIdentity
     source: DecisionSource
-    output: PreparedGenericRoleOutput
+    output: PreparedGenericRoleOutput | PreparedAttemptRoleOutput
     candidate: ArtifactRecord
     group: ArtifactRecord | None
     group_document: bytes | None = field(repr=False)
@@ -137,6 +142,7 @@ class _Adoption:
     response: ArtifactRef
     digest: str
     context: RoleCandidateContext
+    attempt_protocol: bool
 
 
 class RoleCandidateService:
@@ -177,6 +183,7 @@ class RoleCandidateService:
         row = tx.execute(
             "SELECT s.*,a.request AS attempt_request,a.status AS attempt_status,"
             "a.response_ref AS attempt_response,a.result,a.execution_epoch AS attempt_epoch,"
+            "a.attempt_no AS attempt_no,a.request_id AS attempt_request_id,"
             "a.worker_id AS attempt_worker,a.local_finished_at,r.id AS retirement_ref,"
             "r.execution_epoch AS retirement_epoch,r.worker_id AS retirement_worker,"
             "r.request_task_done,r.provider_closed FROM model_steps s "
@@ -191,14 +198,24 @@ class RoleCandidateService:
                 or (row["attempt_epoch"], row["attempt_worker"]) != (row["retirement_epoch"], row["retirement_worker"])):
             raise AdmissionDenied("ROLE_MODEL_ADOPTION_REQUIRED")
         request, result, step = loads(row["attempt_request"]), loads(row["result"]), loads(row["request"])
-        if request.get("contract_version") != "model.v2" or step.get("contract_version") != "model.v2":
+        protocol = request.get("contract_version")
+        if protocol not in {"model.v2", "model-attempt.v1"} or step.get("contract_version") != "model.v2":
             raise AdmissionDenied("ROLE_MODEL_PROTOCOL_UNSUPPORTED")
-        request_bytes = encode_model_document("ModelAttemptRequest", request)
-        validate_model_document("ModelAttemptResult", result, request=request)
+        attempt_protocol = protocol == "model-attempt.v1"
+        if (read_run_limits(tx, identity.run_id).mode == "loop_only.v1") != attempt_protocol:
+            raise AdmissionDenied("ROLE_MODEL_PROTOCOL_UNSUPPORTED")
+        if attempt_protocol:
+            request_bytes = encode_attempt_document("ModelAttemptRequest", request)
+            validate_attempt_result(result, request=request)
+        else:
+            request_bytes = encode_model_document("ModelAttemptRequest", request)
+            validate_model_document("ModelAttemptResult", result, request=request)
         role = cast(Role, row["role"])
         # A retry reserves a later step version while retaining the original input.
         step["expected_step_version"] = request["step"]["expected_step_version"]
         if (request["step"] != step or request["attempt_id"] != row["accepted_attempt_id"]
+                or request["attempt_no"] != row["attempt_no"] or request["request_id"] != row["attempt_request_id"]
+                or request["execution_epoch"] != row["attempt_epoch"]
                 or step["model_step_id"] != step_id or step["role"] != role
                 or result["status"] != "completed" or not result["response_complete"]
                 or row["expected_output_schema"] != role_output_schema(role)):
@@ -226,7 +243,7 @@ class RoleCandidateService:
         digest = _hash(canonical_bytes({"source": _document(source), "role": role,
             "schema": row["expected_output_schema"], "request": request, "result": result,
             "retirement_ref": row["retirement_ref"], "response": asdict(reference)}))
-        return _Adoption(source, role, row["expected_output_schema"], request_bytes, reference, digest, context)
+        return _Adoption(source, role, row["expected_output_schema"], request_bytes, reference, digest, context, attempt_protocol)
 
     def _original(self, tx: SqliteUnitOfWork, identity: GraphIdentity, row: sqlite3.Row) -> PreparedRoleCandidate:
         context = RoleCandidateContext.from_bytes(row["trusted_context"].encode())
@@ -267,7 +284,8 @@ class RoleCandidateService:
             "context": _hash(prepared.trusted_context)}
         return hmac.digest(self._key, canonical_bytes(value), "sha256")
 
-    def _seal(self, identity: GraphIdentity, adopted: _Adoption, output: PreparedGenericRoleOutput,
+    def _seal(self, identity: GraphIdentity, adopted: _Adoption,
+              output: PreparedGenericRoleOutput | PreparedAttemptRoleOutput,
               candidate: ArtifactRecord, group: ArtifactRecord | None, group_document: bytes | None,
               decision: bytes) -> PreparedRoleCandidate:
         values = (identity, adopted.source, output, candidate, group, group_document, decision,
@@ -310,7 +328,8 @@ class RoleCandidateService:
             self._outcome(outcome, adopted.source)
         response = self.store.read_internal(adopted.response, run_id=identity.run_id)
         context = adopted.context
-        output = prepare_generic_role_output(role=adopted.role, expected_schema=adopted.expected_schema,
+        prepare_output = prepare_attempt_role_output if adopted.attempt_protocol else prepare_generic_role_output
+        output = prepare_output(role=adopted.role, expected_schema=adopted.expected_schema,
             source=adopted.source, current_basis=context.current_basis, request=loads(adopted.request),
             response_ref=asdict(adopted.response), response_bytes=response,
             known_evidence_ids=context.known_evidence_ids, current_criteria=context.current_criteria,
@@ -324,10 +343,19 @@ class RoleCandidateService:
             group_document = self._mapping_document(adopted.source, candidate.reference, output.content, call_ids)
             group_record = self.store.publish_raw(identity.run_id, group_document)
             self._publication(group_record, identity.run_id, group_document)
-        decision = bind_generic_role_output(output, registered_ref=asdict(candidate.reference),
+        decision = self._bind(output, registered_ref=asdict(candidate.reference),
             source=adopted.source, tool_group=self._group(group_record, group_document))
         return self._seal(identity, adopted, output, candidate, group_record, group_document,
                           encode_agent_document(decision, role=adopted.role))
+
+    @staticmethod
+    def _bind(output: PreparedGenericRoleOutput | PreparedAttemptRoleOutput, *,
+              registered_ref: dict[str, Any], source: DecisionSource, tool_group: ToolGroup | None) -> RoleDecision:
+        if type(output) is PreparedAttemptRoleOutput:
+            return bind_attempt_role_output(output, registered_ref=registered_ref, source=source, tool_group=tool_group)
+        if type(output) is PreparedGenericRoleOutput:
+            return bind_generic_role_output(output, registered_ref=registered_ref, source=source, tool_group=tool_group)
+        raise ArtifactIntegrityError("Invalid role output protocol")
 
     @staticmethod
     def _publication(record: ArtifactRecord, run_id: str, content: bytes) -> None:
@@ -344,7 +372,8 @@ class RoleCandidateService:
                 or row["source"].encode() != encode_agent_document(adopted.source) or row["role"] != adopted.role
                 or row["candidate_hash"] != _hash(content)):
             raise AdmissionDenied("ROLE_CANDIDATE_BINDING_MISMATCH")
-        output = PreparedGenericRoleOutput(adopted.role, row["kind"], content, _hash(content),
+        output_type = PreparedAttemptRoleOutput if adopted.attempt_protocol else PreparedGenericRoleOutput
+        output = output_type(adopted.role, row["kind"], content, _hash(content),
             _hash(encode_agent_document(adopted.source)), _hash(adopted.request), adopted.response.sha256)
         candidate = self._record(tx, row["candidate_ref"])
         self._publication(candidate, identity.run_id, content)
@@ -372,7 +401,7 @@ class RoleCandidateService:
                                 original["call_id"], adopted.source.model_step_id, adopted.source.attempt_id,
                                 identity.run_id, original["ordinal"], original["provider_call_id"], original["provider_name"])):
                     raise AdmissionDenied("ROLE_TOOL_MAPPING_MISMATCH")
-        decision = bind_generic_role_output(output, registered_ref=asdict(candidate.reference),
+        decision = self._bind(output, registered_ref=asdict(candidate.reference),
             source=adopted.source, tool_group=group)
         encoded = encode_agent_document(decision, role=adopted.role)
         if row["decision"].encode() != encoded:

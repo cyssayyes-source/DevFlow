@@ -720,3 +720,11 @@ B101 46ec60c已交显式langchain_attempt_v1工厂/transport和同对象meter，
 首六项53.524秒全部因夹具缺角色配置FK在setup失败，补精确原instruction/spec及父记录后通过，未改FK。本地审阅将当前逻辑receipt验证留在新准入，避免旧epoch原结算受阻，并新增实际屏障反例；未把静态发现称为动态失败。子agent正文仍为空已停止，不计独立review。完整命令及范围在loop-only-execution-status.md A76，命令全结束，仅四路径提交，无paid/secret/迁移/依赖/分发或public变化。
 
 AgentRuntime/Owner尚未选择新Gateway，角色候选SQL/回放、ModelRetryService新图门、创建观察wire及loop-limit终态仍待接线。本轮不宣称完整loop-only或桌面发送可用；下一消费B104完整原request/result角色采纳，并继续生产组装与公开入口，A全部职责目标继续。
+
+### 第七十七轮：新 attempt 角色采纳
+
+RoleCandidateService按原model-attempt.v1请求与hash核验的loop-only配置选择B104独立解析/绑定，完整核原request/result、实际attempt编号/request ID/epoch、原accepted step/retirement/response。原发布proof与事务内再次准入/来源核验保持，既有候选重读不重新解析/发布；来源撤销后只读原记录，不授予新工具权限。model.v2输出/agent.v2候选/原工具映射不改格式。0039仅替换角色采纳触发器，按原Run模式允许新envelope，不重建表、不改旧行/rowid/FK。
+
+7新增方法最终分组通过：5项73.820秒；SQL直接拒混版/无退休19.733秒；旧candidate/mapping真实升级和禁止原件读取18.260秒。另11项联合110.258秒中10过，包含迁移复验、5旧OpenAI/DeepSeek采纳消费者与4架构；唯一失败为新增SQL反例先触已存在CHECK，改原retirement引用后上述定向通过。生产strict1、scoped diff通过，无skip。初五项73.791秒4方法失败包含未发布SQL误检查result.request_id及夹具trigger/参数错误，已修；旧升级首18.764秒失败为复用helper写额外receipt，改直接读回后通过。完整命令与边界见loop-only-execution-status.md A77。
+
+新模式用真实A76 Gateway/源/SQLite及离线ChatModels；role origin/prepared checkpoint和前100历史均为明确夹具，不称全图或工具执行。子agent仍收空正文已停止，不计独立review；所有命令结束，仅五路径提交，无push/paid/secret/依赖/分发/公开能力。回放源和生产owner选择尚未接，下一轮接完整原请求的历史回放，不把本轮当完整loop-only发布；A总目标继续。

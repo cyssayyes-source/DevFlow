@@ -651,3 +651,62 @@ Those need explicit consumers before normal loop-only generation can be enabled.
 No new migration, dependency, public capability, paid request, actual credential,
 user-data upgrade or distribution is part of A76. Only its four paths are
 committed; the overall A objective continues.
+
+## A77: Mode-Bound Role Adoption
+
+RoleCandidateService now selects B104's PreparedAttemptRoleOutput/parser/binder
+only for an original model-attempt.v1 request on a hash-verified loop-only Run.
+The old generic request remains on the old parser and budget mode. Both paths
+bind the complete original request/result, actual attempt number/request ID/
+epoch, accepted step, local retirement and response artifact. Publication is
+still outside the UoW; registration rechecks the same adoption and current source
+in its transaction. Original committed candidates remain readable after source
+revocation without granting fresh tool or role authority. Artifacts and native
+call mappings retain model.v2/agent.v2; no request numbering or artifact format
+is rewritten.
+
+Migration 0039 changes only role_candidate_requires_adoption. Its new branch
+requires explicit loop-only configuration and the original new attempt/result,
+retirement and response; the old branch remains budget-bound. No tables, rows,
+rowids, foreign keys or previous migrations change. Replay's trigger is not
+modified because it already gates adopted retirement independently of envelope.
+ReplaySourceService itself is still old-protocol-only and is the next increment.
+
+Seven new methods passed in focused runs with PYTHONPATH=backend/src:
+
+```text
+.venv/Scripts/python.exe -m unittest tests.runtime.test_attempt_role_candidates -v
+  Initial five: 73.791s, 1 passed, 4 failed methods.
+  Corrected five: 73.820s, OK, no skips.
+.venv/Scripts/python.exe -m unittest tests.runtime.test_attempt_role_candidates.AttemptRoleCandidateTests.test_sql_guard_rejects_mixed_or_nonretired_original_without_service tests.runtime.test_attempt_role_candidates.AttemptRoleCandidateTests.test_migration_is_atomic_and_preserves_original_history tests.runtime.test_role_candidates.OpenAIRoleCandidateTests.test_native_mapping_is_exact_durable_and_never_executes_tools tests.runtime.test_role_candidates.DeepSeekRoleCandidateTests.test_actual_text_response_uses_role_parser_without_tool_mapping tests.runtime.test_role_candidates.OpenAIRoleCandidateTests.test_adopted_retry_uses_actual_attempt_version_and_original_source tests.runtime.test_role_candidates.DeepSeekRoleCandidateTests.test_partial_mapping_failure_rolls_back_and_reuses_original_publication tests.runtime.test_role_candidates.OpenAIRoleCandidateTests.test_source_revocation_blocks_authority_but_preserves_original_readback tests.integration.test_architecture -v
+  11 tests, 110.258s; 10 passed, SQL retirement fixture hit its earlier CHECK.
+.venv/Scripts/python.exe -m unittest tests.runtime.test_attempt_role_candidates.AttemptRoleCandidateTests.test_sql_guard_rejects_mixed_or_nonretired_original_without_service -v
+  Corrected original-retirement-reference case: 19.733s, OK.
+.venv/Scripts/python.exe -m unittest tests.runtime.test_attempt_role_candidates.OriginalRoleMigrationTests -v
+  Initial 18.764s failed on a test helper's additional receipt write.
+  Direct read-only calls: 18.260s, OK, no skips.
+.venv/Scripts/python.exe -m mypy --no-incremental backend/src/devflow/runtime/role_candidates.py
+  Success; scoped diff check passed.
+```
+
+The first run found an in-development SQL predicate incorrectly expecting a
+request_id on the result (the field belongs to the request), plus two fixture
+errors: an incorrect trigger name and read-file argument names. Those were
+corrected without changing the frozen result contract. The SQL-only negative
+test now removes the attempt's retirement reference instead of trying to violate
+the retirement table's existing provider_closed=1 CHECK. The old-candidate
+migration test now calls real readers directly instead of a helper which writes
+its own test receipt. All original failures are retained above; no single final
+full-matrix run is claimed.
+
+New-mode cases use the actual A76 SQLite/source/Gateway/ChatModels flow with
+offline HTTP. Role origin, prepared checkpoint and pre-101 history are explicit
+fixtures; no full production graph or native tool execution is claimed. Tests
+cover immutable reconstruction without reparsing/artifact I/O, exact native
+mapping, current-source rejection, poisoned registration, request/result/SQL
+identity corruption, direct SQL mixed-mode/unretired rejection and migration
+rollback at two points. Old adopted native candidate upgrade preserves all
+business table rows and original readback. No independent review: the attempted
+review subagent again received empty messages and was interrupted. All commands
+ended. No dependency, public capability, paid call, real credential, user-data
+upgrade or distribution change. Only the five A77 paths are committed.
