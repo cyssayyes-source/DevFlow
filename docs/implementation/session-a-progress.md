@@ -925,3 +925,35 @@ Exact API/commands and limits are in loop-only-execution-status.md A89. A2 is
 working separately on read8/patch6/process5 deadlines; next A1 round consumes
 that stable catalog and performs explicit normal CLI/owner activation. Full A
 and installed/native-tool/G3 acceptance remain incomplete.
+
+## A90 - Last Logical Model Loop Completes Its Native Read
+
+Integrated A2 ba1e70e as c073b90 (13 exact A2 paths): original Gateway/journals
+use hash-checked limits, with read8/patch6/process5 and technical invocation
+deadlines. No observation/text candidate, old-profile replacement or user-data
+migration was included. A1 now admits explicitly bound native reads in the
+logical Owner and uses read_run_limits at completed-group observation. Exact
+ToolRef/handler/digest/availability and original source/claim checks remain.
+
+Actual create_profiled/registered Windows owner/dual SQLite/RunDriver/logical
+graph plus two offline LangChain OpenAI requests complete a native file read in
+the last allowed actor step. Original group/evidence are retained in checkpoint;
+N+1 stops before a third request. Unique failed/not_run/result/claim release,
+two retired attempts40tokens/zero reservations, NULL budget/deadline and
+no-write replay pass. Legacy loop counters stay absent; budget_accounts remains
+the original measured-accounting table. No logical clock or business stub was
+substituted. Patch/process Owner composition and normal CLI remain subsequent.
+
+Final native consumer1/117.890s; four targeted old/new binding, invocation and
+paused-observation cases78.220s; strict2 all pass, no skips. Two initial test
+assertion errors (legacy event expectation132.493s, accounting-table absence
+113.499s) are retained in loop-only-execution-status.md. Production code did not
+change between those runs. Main/A2 run_limits resource hashes differ only by
+LF/CRLF; actual main definitions were tested and no installed definition was
+overwritten. Do not claim byte-identical packages across those checkouts.
+
+All commands ended, scoped diff clean; no independent review claim because the
+delegated task arrived empty. Six follow-up A1 paths only, preserving concurrent
+work. No paid/network-provider call, real secret, contract/dependency change or
+desktop packaging. Next is explicit logical normal CLI and bootstrap activation;
+the full A goal remains active.

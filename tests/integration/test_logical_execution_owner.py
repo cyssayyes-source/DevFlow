@@ -52,7 +52,8 @@ class LogicalExecutionOwnerTests(RuntimeFixture, unittest.IsolatedAsyncioTestCas
         model = ModelBinding(**(value["model_binding"] | {"profile": self.profile}))
         self.profiled = FrozenRunProfile.create(profile_id="logical_owner", profile_version=1,
             provider_binding=self.binding, model_binding=model, catalog=value["tool_catalog"],
-            actor_tools=(), capabilities=frozenset(value["capabilities"]),
+            actor_tools=(tuple((entry["provider_name"], entry["tool"]) for entry in value["actor_tools"])
+                         if self.native_read else ()), capabilities=frozenset(value["capabilities"]),
             graph_version=LOGICAL_RUN_GRAPH_VERSION, state_schema_version=LOGICAL_RUN_STATE_VERSION,
             max_tool_calls=value["max_tool_calls"], max_output_tokens=value["max_output_tokens"],
             timeout_seconds=value["timeout_seconds"], streaming=False,
@@ -198,7 +199,7 @@ class LogicalExecutionOwnerTests(RuntimeFixture, unittest.IsolatedAsyncioTestCas
         self.assert_unstarted()
         self.assertEqual(self.durable(), before)
 
-    async def test_logical_owner_refuses_legacy_profile_and_unintegrated_native_tools(self):
+    async def test_logical_owner_refuses_legacy_profile_and_missing_native_binding(self):
         other = ConversationService(self.db).create_session(workspace_id=self.run["workspace_id"], title="Old")
         legacy = support.ExecutionOwnerTests.create_run(self, self.legacy_profile, "legacy", other["id"])
         value = self.profiled.document()
@@ -207,9 +208,9 @@ class LogicalExecutionOwnerTests(RuntimeFixture, unittest.IsolatedAsyncioTestCas
         other = ConversationService(self.db).create_session(workspace_id=self.run["workspace_id"], title="Tools")
         tools = self.runs.create_profiled(other["id"], self.creation, idempotency_key="tools",
             profiles=TrustedRunProfiles((tools_profile,)))
-        owner = self.build()
+        owner = self.build(bindings=())
         before = self.durable()
-        for run, code in ((legacy, "EXECUTION_PROFILE_UNSUPPORTED"), (tools, "EXECUTION_LOGICAL_TOOLS_UNAVAILABLE")):
+        for run, code in ((legacy, "EXECUTION_PROFILE_UNSUPPORTED"), (tools, "EXECUTION_TOOL_BINDING_UNAVAILABLE")):
             with self.subTest(code=code), self.assertRaisesRegex(AdmissionDenied, code):
                 owner.start(run["id"])
             self.assert_unstarted(run["id"])

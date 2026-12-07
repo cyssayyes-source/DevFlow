@@ -117,8 +117,7 @@ class AgentLedger:
             raise AdmissionDenied("RUN_NOT_READY")
         if row["cancel_requested_at"] is not None or row["stop_reason"] is not None:
             raise AdmissionDenied("RUN_STOPPING")
-        if self.scheduler.clock() >= datetime.fromisoformat(row["deadline_at"].replace("Z", "+00:00")):
-            raise AdmissionDenied("RUN_DEADLINE_EXCEEDED")
+        read_run_limits(tx, identity.run_id).require_time(self.scheduler.clock())
         if tx.execute("SELECT 1 FROM workspace_claims WHERE workspace_id=? AND run_id=?",
                       (row["workspace_id"], identity.run_id)).fetchone() is None:
             raise AdmissionDenied("WORKSPACE_CLAIM_CONFLICT")

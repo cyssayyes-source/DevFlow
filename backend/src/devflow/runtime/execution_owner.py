@@ -178,8 +178,6 @@ class AgentExecutionOwner:
                 or (value["graph_version"], value["state_schema_version"]) not in versions
                 or not set(value["capabilities"]) <= {"workspace_read"}):
             raise AdmissionDenied("EXECUTION_PROFILE_UNSUPPORTED")
-        if logical and value["actor_tools"]:
-            raise AdmissionDenied("EXECUTION_LOGICAL_TOOLS_UNAVAILABLE")
         try:
             self.configurations.require_current(ProviderBinding(**value["provider_binding"]))
         except (ValueError, TypeError, KeyError) as error:

@@ -1432,3 +1432,75 @@ normal logical desktop activation must use its exact stable catalog and original
 owner integration, not reinterpret this round's old fixture ToolRefs. A1 next
 owns that explicit CLI/bootstrap/profile activation and observation/control
 assembly. The full A goal and installed/native-tool/G3 evidence remain open.
+
+## A90: Original Logical Owner With Native Reads
+
+A2's ba1e70e50d50146b49088d85990c07a1f127ce52 was integrated explicitly as
+c073b90 (13 A2 paths). It releases read8/patch6/process5 and the five original
+tool/journal limit consumers described in session-a2-loop-only-tools.md. The
+observation/text candidates are not merged. Installation remains disabled by
+default; no existing profile or Run is rewritten. A90 only composes native
+reads in AgentExecutionOwner, not patch/process execution or new CLI policy.
+
+AgentLedger._observation_basis now reads the original hash-checked RunLimits
+and applies its optional deadline. The original completed-group accounting
+still checks health, authorization, owner, claim, current sources and adopted
+results; it does not re-admit a new action after a pause. The logical Owner's
+temporary blanket rejection of actor_tools is removed. Original exact profile,
+ToolRef, registry availability, handler and implementation digest checks remain;
+a missing native binding still refuses before any claim or request.
+
+The new actual consumer creates the Run through create_profiled and uses the
+original BackendOwner, SQLite stores, Windows workspace, AgentExecutionOwner,
+RunDriver, logical graph and langchain_attempt_v1/OpenAI transport. Two offline
+requests produce the plan and original native read call. At max_loops=2, the
+last allowed actor step completes that physical read, original result adoption,
+group result and observation verification. The original root checkpoint retains
+the exact group/evidence and ready result. N+1 returns ModelLoopLimit without a
+third HTTP request, step or attempt, then the original finalizer commits one
+failed/not_run result and releases the claim. Repeated driver/tool result reads
+and terminal-handle release leave the business dump unchanged.
+
+Budget/deadline configuration projections stay NULL. Logical accounting still
+uses the existing budget_accounts storage table for measured consumption and
+reservations: two steps, two retired attempts,40 tokens and zero reservations.
+There are no legacy agent_loop_states/events and no call to the old LoopPolicy
+gate. The observation spy delegates to the original method; no model, tool,
+source, graph or finalization service is replaced by a success stub. The active
+clock is unchanged. Actual model transport is offline; no real credential or
+paid/network provider call is made.
+
+Validation (PYTHONPATH=backend/src):
+
+```text
+.venv/Scripts/python.exe -m unittest tests.integration.test_logical_execution_read -v
+  Initial1/132.493s: test incorrectly expected a legacy agent_loop_event.
+  Second1/113.499s: corrected checkpoint proof passed; test then incorrectly
+    expected no budget_accounts row, despite its retained accounting role.
+  Final1/117.890s: OK, no skips. Only those test assertions were corrected;
+    production code and the360s observation bound were not changed.
+.venv/Scripts/python.exe -m unittest tests.integration.test_logical_execution_owner.LogicalExecutionOwnerTests.test_logical_owner_refuses_legacy_profile_and_missing_native_binding tests.integration.test_logical_tool_gateway.LogicalReadGatewayTests.test_null_deadline_read_adoption_and_original_receipt_replay tests.integration.test_logical_tool_gateway.LegacyInvocationDeadlineTests.test_budget_mode_keeps_original_invocation_deadline_bytes tests.runtime.test_observation_pause -v
+  4 tests,78.220s, OK, no skips.
+.venv/Scripts/python.exe -m mypy --no-incremental backend/src/devflow/runtime/agent_ledger.py backend/src/devflow/runtime/execution_owner.py
+  Success, two final production modules.
+```
+
+A2's31 focused tests and strict6 evidence remain in its handoff; they were not
+all repeated. Merged tools/patches/processes resource hashes match that report.
+run_limits.py has the same Git content and normalized text but LF in this main
+checkout versus CRLF in A2's isolated checkout. Its actual main SHA256 is
+9b65961c7cc151371b63c954b2de150de42c032da13dc5cbe1b3be20918f7742.
+These local native definitions are therefore not claimed byte-interchangeable
+with A2's previously installed test definitions. The new original Gateway and
+Owner tests use definitions built from the actual main resources. No source
+normalization or same-version overwrite was introduced. A packaged build still
+requires its own exact resource/profile verification.
+
+All commands and original resources finished. Scoped diff check passed. No
+independent review is claimed: delegated task delivery was empty and performed
+no review. The follow-up A1 commit contains only six owned paths. No contract,
+migration, dependency or desktop package changes belong to that commit. Next is
+explicit logical desktop composition/normal CLI activation with generation.v2,
+profiles.v2 and logical observation, preserving old versions and original
+shutdown ownership. Broader tools, installed execution and full A/G3/G4 remain
+open.
