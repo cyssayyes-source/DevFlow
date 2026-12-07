@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 import asyncio
-from contextlib import AsyncExitStack, closing
+from contextlib import AsyncExitStack
 from pathlib import Path
-import sqlite3
 import stat
 import sys
 from uuid import uuid4
@@ -20,7 +19,8 @@ from devflow.api.server import DesktopHttpServer
 from devflow.api.workbench import WorkbenchApi
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.artifacts.catalog import SqliteCatalogArtifactRegistry
-from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
+from devflow.infrastructure.checkpoints.layout import ReadOnlyPreflight
+from devflow.infrastructure.checkpoints.sqlite import _StoreLease, open_checkpoint_store
 from devflow.infrastructure.execution.windows import WindowsExecutionBackend
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
@@ -36,30 +36,9 @@ from devflow.workspaces.registration import WindowsWorkspaceObserver
 VERSIONS = {"api": 2, "event": 2, "hitl": 1, "question": 1, "tools": 2, "graph": 1}
 CAPABILITIES = ("desktop.lifecycle", "projection.read", "run.observe", "workbench.read", "workbench.create")
 
-_CHECKPOINT_DDL = {
-    "checkpoints": """CREATE TABLE checkpoints (
-        thread_id TEXT NOT NULL,
-        checkpoint_ns TEXT NOT NULL DEFAULT '',
-        checkpoint_id TEXT NOT NULL,
-        parent_checkpoint_id TEXT,
-        type TEXT,
-        checkpoint BLOB,
-        metadata BLOB,
-        PRIMARY KEY (thread_id, checkpoint_ns, checkpoint_id)
-    )""",
-    "writes": """CREATE TABLE writes (
-        thread_id TEXT NOT NULL,
-        checkpoint_ns TEXT NOT NULL DEFAULT '',
-        checkpoint_id TEXT NOT NULL,
-        task_id TEXT NOT NULL,
-        task_path TEXT NOT NULL DEFAULT '',
-        idx INTEGER NOT NULL,
-        channel TEXT NOT NULL,
-        type TEXT,
-        value BLOB,
-        PRIMARY KEY (thread_id, checkpoint_ns, checkpoint_id, task_id, idx)
-    )""",
-}
+# An unsuccessful close cannot release ownership. Keep both the actual
+# inspection and its leases reachable until process teardown or verified cleanup.
+_FAILED_CHECKPOINT_PREFLIGHTS: list[tuple[_StoreLease, ReadOnlyPreflight, DataDirectoryLease | None]] = []
 
 
 def _private_file(path: Path) -> None:
@@ -69,54 +48,33 @@ def _private_file(path: Path) -> None:
             raise StorageError("Storage file is not an ordinary private file")
 
 
-def _checkpoint_preflight(path: Path) -> None:
+def _checkpoint_preflight(path: Path, *, directory_lease: DataDirectoryLease | None = None) -> None:
     """Reject incompatible stores before the saver can change WAL or create tables."""
-    _private_file(path)
-    if not path.exists() or path.stat().st_size == 0:
-        return
-    # Supported saver 3.1.3 signatures: type, NOT NULL, default, PK ordinal.
-    identity_columns = {"thread_id": ("TEXT", 1, None, 1),
-                        "checkpoint_ns": ("TEXT", 1, "''", 2),
-                        "checkpoint_id": ("TEXT", 1, None, 3)}
-    expected = {
-        "checkpoints": {**identity_columns, "parent_checkpoint_id": ("TEXT", 0, None, 0),
-                        "type": ("TEXT", 0, None, 0), "checkpoint": ("BLOB", 0, None, 0),
-                        "metadata": ("BLOB", 0, None, 0)},
-        "writes": {**identity_columns, "task_id": ("TEXT", 1, None, 4),
-                   "task_path": ("TEXT", 1, "''", 0), "idx": ("INTEGER", 1, None, 5),
-                   "channel": ("TEXT", 1, None, 0), "type": ("TEXT", 0, None, 0),
-                   "value": ("BLOB", 0, None, 0)},
-    }
-    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, isolation_level=None)) as connection:
-        connection.execute("BEGIN")
-        if connection.execute("PRAGMA user_version").fetchone()[0] != 0:
-            raise MigrationError("Unsupported checkpoint version")
-        objects = connection.execute("SELECT type,name,tbl_name,sql FROM sqlite_master").fetchall()
-        if not objects:
-            return
-        tables = {row[1] for row in objects if row[0] == "table"}
-        if tables != set(expected) or any(row[0] not in ("table", "index") for row in objects):
-            raise MigrationError("Foreign or unsupported checkpoint database")
-        # PRAGMAs omit CHECK and conflict clauses. Only the pinned saver's full
-        # definitions are supported; whitespace has no semantic role in these DDLs.
-        for kind, name, _, sql in objects:
-            if kind == "table" and " ".join(sql.split()) != " ".join(_CHECKPOINT_DDL[name].split()):
-                raise MigrationError("Unsupported checkpoint table definition")
-        for name, columns in expected.items():
-            actual = {row[1]: tuple(row[2:6]) for row in connection.execute(f"PRAGMA table_xinfo({name})") if row[6] == 0}
-            table = next(row for row in connection.execute("PRAGMA table_list") if row[0] == "main" and row[1] == name)
-            if actual != columns or table[3:] != (len(columns), 0, 0):
-                raise MigrationError("Unsupported checkpoint table version")
-            indexes = connection.execute(f"PRAGMA index_list({name})").fetchall()
-            if (len(indexes) != 1 or indexes[0][1:] != (f"sqlite_autoindex_{name}_1", 1, "pk", 0)
-                    or connection.execute(f"PRAGMA foreign_key_list({name})").fetchall()):
-                raise MigrationError("Unsupported checkpoint identity constraints")
-            keys = [row for row in connection.execute(f"PRAGMA index_xinfo(sqlite_autoindex_{name}_1)") if row[5]]
-            ordered = sorted((spec[3], column) for column, spec in columns.items() if spec[3])
-            if [(row[2], row[3], row[4]) for row in keys] != [(column, 0, "BINARY") for _, column in ordered]:
-                raise MigrationError("Unsupported checkpoint primary key")
-        if connection.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
-            raise StorageError("Checkpoint integrity check failed")
+    path = path.absolute()
+    for suffix in ("", "-wal", "-shm", "-journal", ".driver.lock"):
+        _private_file(Path(str(path) + suffix))
+    if directory_lease is not None:
+        directory_lease.require_held()
+    inspection = ReadOnlyPreflight(path)
+    lease = _StoreLease(path.with_name(path.name + ".driver.lock"))
+    try:
+        try:
+            inspection.inspect()
+            lease.require_held()
+        except StorageError as error:
+            raise MigrationError("Foreign or unsupported checkpoint database") from error
+    finally:
+        try:
+            inspection.close()
+            lease.close()
+        except BaseException:
+            _FAILED_CHECKPOINT_PREFLIGHTS.append((lease, inspection, directory_lease))
+            raise
+
+
+def _close_directory_lease(lease: DataDirectoryLease) -> None:
+    if not any(directory is lease for _, _, directory in _FAILED_CHECKPOINT_PREFLIGHTS):
+        lease.close()
 
 
 class _ProjectionAccess:
@@ -141,7 +99,8 @@ async def run_desktop(data_directory: Path, startup_document: bytes, *, owner_wa
     health = HealthGate()
     exit_requested = asyncio.Event()
     async with AsyncExitStack() as stack:
-        lease = stack.enter_context(DataDirectoryLease(data_directory))
+        lease = DataDirectoryLease(data_directory).__enter__()
+        stack.callback(_close_directory_lease, lease)
         owner_task: asyncio.Task[str] | None = None
         if owner_watch is not None:
             owner_watch.require_alive()
@@ -162,7 +121,7 @@ async def run_desktop(data_directory: Path, startup_document: bytes, *, owner_wa
                      "checkpoints.sqlite3.driver.lock"):
             _private_file(lease.directory / name)
         checkpoint_path = lease.directory / "checkpoints.sqlite3"
-        _checkpoint_preflight(checkpoint_path)
+        _checkpoint_preflight(checkpoint_path, directory_lease=lease)
         database = SqliteDatabase(lease.directory / "business.sqlite3")
         database.initialize()
         artifacts_path = lease.directory / "artifacts"

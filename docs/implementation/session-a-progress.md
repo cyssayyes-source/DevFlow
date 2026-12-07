@@ -446,3 +446,9 @@ AgentRuntimeService.configure_from_run从原持久profile恢复四角色spec/exp
 59项选定测试均通过：既有创建20、创建门5、profile11、排队创建6、既有facade10、新实际消费7。新消费5项93.229秒，root独立113.586秒复验；新增旧profile正常拒绝与策略提交竞态两项分别通过，后者首次断言误用ADMISSION_CLOSED，改核实际BACKEND_NOT_READY后10.015秒通过。根nonincremental strict83入口、最终两个配置模块strict通过。完整边界及初次fixture问题见run-profile-status.md。
 
 profile只是可信配置，不是凭据或执行授权。本轮不启用public Run/生产图泵；下一步继续原owner调度、可信生成配置和活跃退出组装。当前只读/创建Workspace和Session能力保持既有范围，不宣称G2-G4或A整体完成。
+
+### 第五十轮：启动前图库预检不修改源文件
+
+消费B61 998764d的ReadOnlyPreflight，替换bootstrap直接mode=ro读取源库的路径。原图库lease覆盖检查和实际close；无WAL走immutable，有非空WAL只在副本由SQLite解释，hot rollback journal明确拒绝。外来布局/版本拒绝仍先于业务初始化和artifacts创建。所有源main/WAL/SHM/journal核普通私有文件，正常清理后才允许正式saver打开。
+
+close失败强持原inspection、图库lease和DataDirectoryLease，ExitStack不提前释放目录所有权。6新+2旧预检测试6.731秒通过，真实入口握手/单实例/持久登记/安全退出30.286秒通过，模块nonincremental strict通过。B独立核资源边界无阻断，真实close失败/合法存活WAL两项1.659秒复验通过。详见bootstrap-preflight-status.md；无公共协议、新能力、恢复覆盖或安装态升级声明。
