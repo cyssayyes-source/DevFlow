@@ -2894,3 +2894,19 @@ Only the B test and evidence changed. Production graph selection, broader
 approval control windows, B79/B66 business integration, machine acceptance,
 old-history recovery, G3 and B6 remain unfinished. No paid request, secret read,
 dependency, frozen schema or A/C file changed.
+
+## Bug-Fix Ownership Update
+
+On 2026-12-07 the user directed all future bug fixes to the dedicated
+`bug修复` chat (`01a25046-06f5-7410-9ea1-7eec45260b20`). B continues its remaining
+feature work, ordinary interfaces and integration consumers. When B finds a
+defect, it hands off the reproduction, observed facts, affected paths and
+compatibility constraints; it does not implement the repair in parallel.
+
+The B88 observation/pause window has been sent to that chat, with A1 notified
+to coordinate ownership of AgentLedger and RunGraph. Its two actual failures
+and suspected admission path remain documented in session-b-tool-control.md.
+The inner exception is not yet independently established and no repair is
+claimed. At handoff there were no running B test commands or uncommitted B
+implementation changes. B will consume the verified repair after its stable
+commit, without weakening the existing source or unknown-state checks.

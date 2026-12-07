@@ -235,3 +235,13 @@ This round selects the candidate only in a trusted internal test profile. A's
 production AgentExecutionOwner/desktop preset still select the old graph. It
 does not activate public write tools, native generation, checkpoint migration,
 B79 retry decisions, B66 completion continuation or G3 acceptance.
+
+### Repair Handoff
+
+On 2026-12-07 the user assigned all bug fixes to the dedicated `bug修复` chat
+(`01a25046-06f5-7410-9ea1-7eec45260b20`). The open observation/pause window above
+has been handed off with both actual failure timings and the exact reproduction.
+A1 has been notified to coordinate the affected runtime/graph files. B has not
+changed the implementation or added another diagnostic run after this directive.
+The window remains open pending the repair chat's verified commit; B88's positive
+consumer and all stated limitations are unchanged.
