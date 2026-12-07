@@ -75,7 +75,12 @@ class ModelRetryService:
 
     def _facts(self, tx: SqliteUnitOfWork, identity: GraphIdentity, prepared: PreparedModelStep,
                outcome: ModelOutcome) -> tuple[sqlite3.Row, sqlite3.Row, dict[str, Any]]:
-        step = self.gateway._read_step(tx, prepared)
+        try:
+            step = self.gateway._read_step(tx, prepared)
+        except AdmissionDenied:
+            raise
+        except (ValueError, TypeError, KeyError, AttributeError) as error:
+            raise StorageError("MODEL_RETRY_STEP_CORRUPT") from error
         attempt = tx.execute("SELECT * FROM model_attempts WHERE id=? AND model_step_id=? AND run_id=?",
             (outcome.attempt_id, prepared.model_step_id, identity.run_id)).fetchone()
         if (outcome.kind != "retry_wait" or outcome.model_step_id != prepared.model_step_id
@@ -94,6 +99,8 @@ class ModelRetryService:
             raise AdmissionDenied("MODEL_RETIREMENT_UNVERIFIED")
         try:
             request, result = loads(attempt["request"]), loads(attempt["result"])
+            if not isinstance(request, dict) or not isinstance(result, dict):
+                raise ValueError("Original retry attempt documents must be objects")
             self.gateway._validate("ModelAttemptRequest", request)
             self.gateway._validate("ModelAttemptResult", result, request=request)
             original = loads(step["request"])
@@ -152,8 +159,9 @@ class ModelRetryService:
                     request["identity"], request["step"], request["outcome"]):
                 raise ValueError("Original retry decision differs")
             return resolution
-        except IdempotencyConflict:
-            raise
+        except IdempotencyConflict as error:
+            # The key is derived from this request, so a different hash is corrupt storage.
+            raise StorageError("MODEL_RETRY_RECEIPT_CORRUPT") from error
         except (ValueError, TypeError, KeyError) as error:
             raise StorageError("MODEL_RETRY_RECEIPT_CORRUPT") from error
 

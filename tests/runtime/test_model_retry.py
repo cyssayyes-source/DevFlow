@@ -16,7 +16,7 @@ from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.control import PauseCommand
 from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
 from devflow.runtime.ports.graph import DrainEvidence, GraphPosition, TaskPosition
-from devflow.runtime.ports.storage import StorageError
+from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
 from devflow.tools.validation import canonical_bytes
 from tests.runtime import test_models as fixture
 
@@ -82,7 +82,7 @@ class RetryReceiptTests(unittest.IsolatedAsyncioTestCase):
         return self.service._facts(tx, self.f.identity, self.f.prepared, self.outcome)
 
     def corrupt_storage(self, tx, table):
-        # Inject on-disk corruption only in a rollback-only fixture transaction.
+        # Bypass immutable guards only in this test's disposable fixture database.
         for row in tx.execute("SELECT name FROM sqlite_master WHERE type='trigger' AND tbl_name=?", (table,)).fetchall():
             tx.execute('DROP TRIGGER "' + row[0].replace('"', '""') + '"')
 
@@ -148,6 +148,88 @@ class RetryReceiptTests(unittest.IsolatedAsyncioTestCase):
                 _, _, facts = self.facts(tx)
                 with self.assertRaisesRegex(StorageError, "MODEL_RETRY_RECEIPT_CORRUPT"):
                     self.service._prior(tx, original["request"], facts)
+
+    async def test_internal_receipt_hash_mismatch_faults_during_replay(self):
+        self.reserve()
+        await self.resolve()
+        with self.f.db.transaction() as tx:
+            tx.execute("UPDATE command_receipts SET request_hash=? WHERE scope LIKE 'model_retry:%'", ("0" * 64,))
+            tx.commit()
+        before = self.receipts()
+        with self.assertRaisesRegex(StorageError, "MODEL_RETRY_RECEIPT_CORRUPT") as raised:
+            await self.resolve()
+        self.assertNotIsInstance(raised.exception, IdempotencyConflict)
+        self.assertEqual(self.f.health.snapshot().status, "storage_fault")
+        self.assertEqual(self.receipts(), before)
+        self.assertEqual(len(self.f.providers), 1)
+
+    async def test_internal_receipt_hash_mismatch_faults_at_later_checkpoint(self):
+        reservation = self.reserve()
+        await self.resolve()
+        self.position = replace(self.position, checkpoint_id="root_retry_1", tasks=(
+            TaskPosition("root_task", "model_call", "", "root_retry_1"),
+            TaskPosition("model_task", "retry_gate", "model:root_task", "child_retry_1")))
+        self.settle(reservation, self.position)
+        with self.f.db.transaction() as tx:
+            tx.execute("UPDATE command_receipts SET request_hash=? WHERE scope LIKE 'model_retry:%'", ("0" * 64,))
+            tx.commit()
+        before = self.receipts()
+        with self.assertRaisesRegex(StorageError, "MODEL_RETRY_RECEIPT_CORRUPT"):
+            self.service.should_advance(self.position, self.f.prepared, self.outcome)
+        self.assertEqual(self.f.health.snapshot().status, "storage_fault")
+        self.assertEqual(self.receipts(), before)
+        self.assertEqual(len(self.f.providers), 1)
+
+    async def test_persisted_model_documents_reject_nonobject_and_invalid_schema(self):
+        for table, column, code in (
+            ("model_steps", "request", "MODEL_RETRY_STEP_CORRUPT"),
+            ("model_attempts", "request", "MODEL_RETRY_ATTEMPT_CORRUPT"),
+            ("model_attempts", "result", "MODEL_RETRY_ATTEMPT_CORRUPT"),
+        ):
+            for document in ("[]", "null", "{}"):
+                with self.subTest(table=table, column=column, document=document), self.f.db.transaction() as tx:
+                    self.corrupt_storage(tx, table)
+                    tx.execute(f"UPDATE {table} SET {column}=?", (document,))
+                    with self.assertRaisesRegex(StorageError, code):
+                        self.facts(tx)
+        self.assertEqual(self.receipts(), [])
+        self.assertEqual(len(self.f.providers), 1)
+
+    async def test_corrupt_stored_step_faults_public_polling(self):
+        with self.f.db.transaction() as tx:
+            self.corrupt_storage(tx, "model_steps")
+            tx.execute("UPDATE model_steps SET request='[]'")
+            tx.commit()
+        with self.assertRaisesRegex(StorageError, "MODEL_RETRY_STEP_CORRUPT"):
+            self.service.should_advance(self.position, self.f.prepared, self.outcome)
+        self.assertEqual(self.f.health.snapshot().status, "storage_fault")
+        self.assertEqual(self.receipts(), [])
+        self.assertEqual(len(self.f.providers), 1)
+
+    async def test_corrupt_stored_attempt_faults_public_resolution(self):
+        self.reserve()
+        with self.f.db.transaction() as tx:
+            self.corrupt_storage(tx, "model_attempts")
+            tx.execute("UPDATE model_attempts SET result='[]'")
+            tx.commit()
+        with self.assertRaisesRegex(StorageError, "MODEL_RETRY_ATTEMPT_CORRUPT"):
+            await self.resolve()
+        self.assertEqual(self.f.health.snapshot().status, "storage_fault")
+        self.assertEqual(self.receipts(), [])
+        self.assertEqual(len(self.f.providers), 1)
+
+    async def test_invalid_caller_step_does_not_fault_storage(self):
+        status = self.f.health.snapshot().status
+        for prepared in (
+            replace(self.f.prepared, model_step_id="missing_step"),
+            replace(self.f.prepared, input_ref="foreign_input"),
+        ):
+            with self.subTest(prepared=prepared), self.assertRaisesRegex(AdmissionDenied, "MODEL_STEP_BINDING_MISMATCH"):
+                self.service.should_advance(self.position, prepared, self.outcome)
+            self.assertEqual(self.f.health.snapshot().status, status)
+        self.assertTrue(self.service.should_advance(self.position, self.f.prepared, self.outcome))
+        self.assertEqual(self.receipts(), [])
+        self.assertEqual(len(self.f.providers), 1)
 
     async def test_later_checkpoint_rejects_corrupt_wait_receipt(self):
         reservation = self.reserve()

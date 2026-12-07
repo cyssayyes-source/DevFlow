@@ -768,3 +768,9 @@ RunDriver从原hash核验RunLimits读可选deadline；仅精确logical graph/sta
 3新retained测试113.530秒全过：实际离线ChatModels两请求及原Gateway/角色/图→唯一failed/not_run，2step/2attempt/40tokens、原loop/watch不换；限额返回时提交真实pause，原checkpoint静止无失败intent，2040墙钟及idle推进后continue原位结算；无reader拒绝。后两例request_once为明确unsent stale替身。初始Run仍SQL夹具，start配置hook只核已登记四角色，未冒称生产FrozenRunProfile/Owner选择接通。真实driver.start/turn/supervisor/cleanup均保留。
 
 首10.219秒/10.843秒均3项setup失败，实际原因是复用RunService未共享原HealthGate；首次verifier顺序判断错误，已记录。仅修fixture后全过，生产约束未放宽。4旧原profile拒绝/maintenance/取消与原turn排空47.684秒全过，生产strict1/scoped diff通过、无skip。命令全结束，只提交4路径，保留他人model_retry在制修改；无独立review/paid/secret/迁移/依赖/public/分发。下一继续原retry新模式和Owner/profile、创建观察接线，A总目标保持进行。
+
+### 第八十三轮：接收原重试存储故障修复
+
+接收bug修复A1A2已完成但未提交的A65-FOLLOWUP-002/003：内部receipt原request hash损坏转MODEL_RETRY_RECEIPT_CORRUPT，持久step JSON与非object attempt文档正确转源StorageError；普通调用参数拒绝仍不污染健康。原作者最后一轮已结束，源码及测试SHA256分别为529C00B905FAE0F2CB5667661D0C8F82A0EECACDF97FD8808795D5A0150B2F63、CBC3A390CA30A1A4E24F8A810FF5D3BA78C22BD98A55E2DEB17D554660465116，与当前文件完全一致。
+
+复用原作者17项30.218秒/no skip及strict1证据，不重复未受影响集成矩阵；A1只读核对最新完成记录、精确diff/hash及scoped diff check，不把接收当独立动态review。原失败5项9.453秒/2fail+9errors和测试范围保留在bugfix-a1-a2-results.md。仅提交这两实现/测试路径、原修复报告与本进度，其他会话文件保持。下一在此稳定基线上接logical模式retry，不变更旧Run策略，A总目标继续。

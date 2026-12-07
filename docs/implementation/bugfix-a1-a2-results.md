@@ -4,9 +4,9 @@ Date: 2026-12-07. Writer: the user-assigned A1/A2 bugfix chat.
 
 The released A65 candidate in [bugfix-a65-handoff.md](bugfix-a65-handoff.md)
 has been completed and verified for A-BUG-006 through A-BUG-010, including the
-B-BUG-002 active retry proof. Changes remain in the shared working tree; this
-chat did not create a commit or stage another owner's changes. The intake
-owners can use this record to update their acceptance status.
+B-BUG-002 active retry proof. This chat did not create a commit or stage another
+owner's changes. The intake owners can use this record to update their
+acceptance status; subsequent commit evidence is recorded in the follow-up.
 
 ## Scope And Result
 
@@ -112,8 +112,10 @@ two changed files' hashes.
 ## Follow-Up: Budget Precedence
 
 User request: continue repairs. This follow-up stays within the A65 retry
-decision and its existing focused test module. Writer and commit state remain
-unchanged; no messages were sent to other chats.
+decision and its existing focused test module. No messages were sent to other
+chats. During final verification, the shared repository incorporated the source
+and test changes in `e0d9278`; `git diff --quiet e0d9278` over these two paths
+confirmed they match that commit. This chat did not perform that commit.
 
 Finding `A65-FOLLOWUP-001`: `_decision` returned `superseded` for pending input
 or changed sources before reading the budget account. This bypassed both
@@ -143,8 +145,10 @@ Verification command:
 -m unittest tests.runtime.test_model_retry tests.integration.test_model_retry_resolution -v
 ```
 
-The 11 receipt cases have passed; the two actual-owner cases and final strict
-mypy are running. Final results will replace this sentence after completion.
+Result: all 13 cases passed in 150.040s, with no skips. This includes the two
+actual-owner scenarios for due retry and guidance before due. Strict
+normal-import `-m mypy --no-incremental backend/src/devflow/runtime/model_retry.py`
+also passed. All test/type-check commands completed.
 
 Current changed-file SHA-256 values:
 
@@ -152,3 +156,57 @@ Current changed-file SHA-256 values:
 | --- | --- |
 | `backend/src/devflow/runtime/model_retry.py` | `FE740AC321DF31636CB0717E88E2A8CE2504A731EDD66614A7F8EBD84135DC2D` |
 | `tests/runtime/test_model_retry.py` | `22B8208211D8C9B6A65B9B2E8ED55B69AE0B0495D44C7EA44B48DEAE052AA037` |
+
+## Follow-Up: Storage Fault Classification
+
+User request: continue repairs. All intake items were closed when this round
+started. These two additional reproduced defects are within the existing retry
+service and its focused tests. No messages were sent to other chats, and the
+reporter-owned intake was not edited.
+
+- `A65-FOLLOWUP-002`: a corrupted stored receipt `request_hash` escaped as
+  `IdempotencyConflict`, which the public retry methods exempt from storage
+  fault handling. The internal receipt key is itself the request digest, so
+  this mismatch indicates corrupt storage. `_prior` now translates it to
+  `MODEL_RETRY_RECEIPT_CORRUPT`, covering original replay and later-checkpoint
+  history validation.
+- `A65-FOLLOWUP-003`: invalid stored step JSON escaped `_facts` before its
+  validation handler, and non-object attempt documents failed with
+  `AttributeError` inside the Gateway validator. Step parsing errors now
+  become `MODEL_RETRY_STEP_CORRUPT`, and attempt documents must be JSON objects
+  before validation. These failures reach the public storage fault handler.
+  Ordinary step binding and protocol refusals remain `AdmissionDenied`.
+
+Before-fix reproduction, with `PYTHONPATH=backend/src` and
+`.venv/Scripts/python.exe` from the repository root:
+
+```text
+-m unittest tests.runtime.test_model_retry.RetryReceiptTests.test_internal_receipt_hash_mismatch_faults_during_replay tests.runtime.test_model_retry.RetryReceiptTests.test_internal_receipt_hash_mismatch_faults_at_later_checkpoint tests.runtime.test_model_retry.RetryReceiptTests.test_persisted_model_documents_reject_nonobject_and_invalid_schema tests.runtime.test_model_retry.RetryReceiptTests.test_corrupt_stored_step_faults_public_polling tests.runtime.test_model_retry.RetryReceiptTests.test_corrupt_stored_attempt_faults_public_resolution -v
+```
+
+Result: five cases ran in 9.453s with two assertion failures and nine errors
+(including seven document subcase errors). This failed evidence is retained;
+the failures were not fixture timeouts or constraint failures.
+
+Final verification:
+
+| Invocation | Result |
+| --- | --- |
+| `-m unittest tests.runtime.test_model_retry -v` | All 17 cases passed in 30.218s, no skips. Six added cases cover corrupted receipt hashes, nine malformed document subcases, public polling/resolution health transitions, and invalid caller steps that must leave storage healthy. |
+| `-m mypy --no-incremental backend/src/devflow/runtime/model_retry.py` | Strict normal-import check passed, no issues in one source file. |
+| `git diff --check -- backend/src/devflow/runtime/model_retry.py tests/runtime/test_model_retry.py docs/implementation/bugfix-a1-a2-results.md` | Passed. |
+
+The public corruption regressions verify no new receipt or provider request.
+Existing valid replay, wait-to-ready, budget, binding and atomicity tests also
+pass. Actual-owner integration scenarios were not rerun for this localized
+exception-classification change; the previous round's 13-case evidence above
+remains separate. All verification commands completed.
+
+These source/test changes are uncommitted on top of `e0d9278` at verification.
+This chat did not stage or commit files. Current SHA-256 values supersede the
+earlier hashes for these two files:
+
+| File | SHA-256 |
+| --- | --- |
+| `backend/src/devflow/runtime/model_retry.py` | `529C00B905FAE0F2CB5667661D0C8F82A0EECACDF97FD8808795D5A0150B2F63` |
+| `tests/runtime/test_model_retry.py` | `CBC3A390CA30A1A4E24F8A810FF5D3BA78C22BD98A55E2DEB17D554660465116` |
