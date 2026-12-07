@@ -71,6 +71,16 @@ const responseFor = (operation, value, mode) => {
     return { ok: true, value: null };
   }
   if (operation === 'paginate') { pageSize = 2; return { ok: true, value: null }; }
+  if (operation === 'block-observation') {
+    const state = states.get(value.runId); state.connection = 'blocked'; state.stale = true; state.error = value.error;
+    return { ok: true, value: null };
+  }
+  if (operation === 'retry-observation') {
+    const state = states.get(value.runId);
+    assert.deepEqual(value, state.selection); assert.equal(state.connection, 'blocked'); assert.equal(state.error, 'BACKEND_NETWORK_ERROR');
+    state.connection = 'streaming'; state.stale = false; state.error = null;
+    return { ok: true };
+  }
   if (operation === 'observe') return { kind: 'state', state: states.get(value.runId) };
   if (operation === 'invalidate') { selected = null; return { ok: true, value: null }; }
   if (operation === 'history') return { ok: true, value: { profiles, mutations, attempts } };
@@ -94,10 +104,11 @@ const responseFor = (operation, value, mode) => {
   assert.equal(operation, 'resolve'); const entry = attempts.find((item) => item.handle === value); assert.ok(entry);
   return { ok: true, value: consumed(entry) };
 };
-if (process.argv.includes('--serve') && process.argv.includes('--sources')) {
+if (process.argv.includes('--serve') && (process.argv.includes('--sources') || process.argv.includes('--reconnect'))) {
   attempts.push(consumed({ requestId: 'preview_context', handle: 'handle_preview_context', workspaceId: workspace.id,
     sessionId: sessions[0].id, outcome: 'unknown', status: status() }));
-  responseFor('finish', sessions[0].id);
+  if (process.argv.includes('--sources')) responseFor('finish', sessions[0].id);
+  else responseFor('block-observation', { runId: sessions[0].current_run.id, error: 'BACKEND_NETWORK_ERROR' });
 }
 try {
   await build({ root: desktop, build: { outDir: temporary, emptyOutDir: false,
@@ -132,7 +143,33 @@ try {
     await send().click(); await page.getByRole('textbox', { name: 'Follow-up message', exact: true }).waitFor();
     assert.equal(count(), 1); assert.equal(calls.filter((item) => item.operation === 'register').length, 1);
     assert.equal(await page.evaluate(() => localStorage.getItem('devflow.workbench.server-drafts.v1')?.includes('Original task') ?? false), false);
-    if (process.argv.includes('--sources')) {
+    if (process.argv.includes('--reconnect')) {
+      const original = sessions[0].current_run.id;
+      const block = async (error) => {
+        await page.evaluate(({ runId, error }) => fetch('/__send', { method: 'POST', body: JSON.stringify({ operation: 'block-observation', value: { runId, error } }) }), { runId: original, error });
+        await page.evaluate(() => window.generationSendFixture.control.refreshRun());
+      };
+      await block('BACKEND_NETWORK_ERROR');
+      const reconnect = () => page.getByRole('button', { name: 'Reconnect task records', exact: true });
+      await reconnect().waitFor();
+      assert.equal(await reconnect().count(), 1);
+      await mkdir(output, { recursive: true });
+      await page.screenshot({ path: path.join(output, 'run-reconnect-desktop.png') });
+      await reconnect().click(); await reconnect().waitFor({ state: 'detached' });
+      assert.equal(count(), 1);
+      assert.equal(calls.filter((item) => item.operation === 'retry-observation').length, 1);
+      await block('BACKEND_INVALID_RESPONSE');
+      assert.equal(await reconnect().count(), 0);
+      await block('BACKEND_NETWORK_ERROR');
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.getByRole('complementary', { name: 'Projects and chats' }).getByRole('button', { name: 'Close navigation', exact: true }).click();
+      await reconnect().waitFor();
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await page.screenshot({ path: path.join(output, 'run-reconnect-mobile.png') });
+      await reconnect().click(); await reconnect().waitFor({ state: 'detached' });
+      assert.equal(count(), 1); assert.deepEqual(errors, []);
+      console.log('Task observation reconnect passed: original read only, protocol refusal, desktop/mobile.');
+    } else if (process.argv.includes('--sources')) {
       await page.evaluate(() => fetch('/__send', { method: 'POST', body: JSON.stringify({ operation: 'finish', value: 'session_one' }) }));
       await page.evaluate(() => window.generationSendFixture.control.refreshRun());
       await input().waitFor();

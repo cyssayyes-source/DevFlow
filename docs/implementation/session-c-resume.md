@@ -9,7 +9,28 @@ Previously assigned C-BUG-002/003 keep their existing writer until handoff;
 avoid concurrent repairs. Other chat messages stay limited to necessary stable
 handoffs or blocking coordination.
 
-Latest completed round:115. Added a maintained, bounded startup sampler for the
+Latest completed round:116. Added explicit read-only task observation reconnect
+after exhausted transient reads. Fixed selected-identity IPC, trusted main frame/
+current lifecycle checks and retained broker/store preserve original protocol,
+version/seq/limits guards. Unknown protocol/auth/409/disconnected states refuse;
+no command/Send/credential/backend restart. Localized workbench notice and pending
+lock are wired. A duplicate sibling React key found by browser was fixed and
+permanently asserted. No backend schema/startup-mode/distribution change.
+
+Final tree0d0e5c713a4a61495ced8331d19bbdf28fd5f05d passes complete isolated build/
+contracts/TS9.864s;65 Node cases3.326s/no skip and actual Edge reconnect8.492s
+pass. Desktop390px screenshots inspected; initial missing-Python and duplicate-
+key failures preserved in desktop/docs/session-c-observation-retry.md. Actual
+Electron IPC reconnect/installed active lifecycle is not claimed. All test
+commands ended; separate offline preview is retained, no real secrets/paid/messages.
+
+Next: C-BUG-006 startup repair and actual question/installed acceptance remain
+open;20s unchanged, C97 verified/C111 unaccepted. A95 combined CLI is unpublished.
+Continue remaining stable C scope; installer/upgrade/restore/wider providers and
+full C/G3/G4/G5 remain incomplete. Preserve other owners' dirty files and staged
+source junctions. C114 explicit historical source selection remains delivered.
+
+Prior completed round:115. Added a maintained, bounded startup sampler for the
 immutable C111 private runtime, original fd3/HMAC and20s gate. One diagnostic
 reached Listening17.034s/safe exit0; Python16.968s/CPU14.984s/145 samples, package
 inventory unchanged.44 samples at SQLite _connect,41 specifically FULL pragma;

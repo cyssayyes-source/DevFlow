@@ -16,6 +16,8 @@ function runObservationBridge(): RunObservationBridge {
   let nextId = 0;
   let active = 0;
   return Object.freeze<RunObservationBridge>({
+    retryRunObservation: (selection) => ipcRenderer.invoke('backend:retry-run-observation', selection)
+      .catch(() => ({ ok: false as const, code: 'BACKEND_UNAVAILABLE' as const })),
     observeRun(selection, listener) {
       if (typeof listener !== 'function' || active >= 8 || nextId >= Number.MAX_SAFE_INTEGER) {
         throw new Error('INVALID_OBSERVATION');

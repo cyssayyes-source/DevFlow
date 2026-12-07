@@ -1,6 +1,6 @@
 import { RunStore, type RunSelection, type RunStoreState, type RunObservationTransport } from './runStore.js';
 import type { BackendHttpTransport } from './httpTransport.js';
-import type { ObservationResult, RunObservationUpdate } from '../../shared/runObservation.js';
+import { canRetryRunObservation, type ObservationResult, type ObservationRetryResult, type RunObservationUpdate } from '../../shared/runObservation.js';
 
 interface Observer {
   readonly send: (update: RunObservationUpdate) => void;
@@ -47,6 +47,18 @@ export class RunObservationBroker {
   get transport(): RunObservationTransport | undefined { return this.#store?.transport; }
 
   refresh(): void { this.#store?.refresh(); }
+
+  retry(selection: unknown): ObservationRetryResult {
+    if (!record(selection) || Object.keys(selection).length !== 3
+      || !['runId', 'sessionId', 'workspaceId'].every((key) => identifier(selection[key]))) return invalid;
+    if (this.#closed || !this.#transport || !this.#store || !this.#observers.size) return { ok: false, code: 'BACKEND_UNAVAILABLE' };
+    const original = this.#store.state.selection;
+    if (selection.runId !== original.runId || selection.sessionId !== original.sessionId || selection.workspaceId !== original.workspaceId)
+      return { ok: false, code: 'RUN_SELECTION_CONFLICT' };
+    if (!canRetryRunObservation(this.#store.state)) return { ok: false, code: 'OBSERVATION_RETRY_UNAVAILABLE' };
+    this.#store.retry();
+    return { ok: true };
+  }
 
   observe(request: unknown, send: (update: RunObservationUpdate) => void): ObservationResult {
     if (!record(request) || Object.keys(request).length !== 2 || !identifier(request.subscriptionId)

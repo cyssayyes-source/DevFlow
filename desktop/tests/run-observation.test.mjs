@@ -176,7 +176,7 @@ function preload() {
 test('sandbox preload exposes concrete methods, strips Electron event objects and acknowledges state', async () => {
   const { bridge, ipc } = preload();
   assert.deepEqual(Object.keys(bridge).sort(), ['answerQuestion', 'cancelProviderConnection', 'cancelRun', 'cancelWorkspaceDirectory', 'continueRun',
-    'createSession', 'createWorkspace', 'decideApproval', 'getBackendStatus', 'listSessions', 'listWorkspaces', 'observeRun', 'pauseRun', 'prepareProviderConnection', 'readApprovalReview', 'readProjection', 'readRunPage', 'recoverRun', 'retryRun',
+    'createSession', 'createWorkspace', 'decideApproval', 'getBackendStatus', 'listSessions', 'listWorkspaces', 'observeRun', 'retryRunObservation', 'pauseRun', 'prepareProviderConnection', 'readApprovalReview', 'readProjection', 'readRunPage', 'recoverRun', 'retryRun',
     'selectWorkspaceDirectory', 'submitGuidance', 'testProviderConnection', 'saveProviderCredential', 'removeProviderCredential',
     'getGenerationState', 'inspectGenerationProfile', 'selectGenerationWorkspace', 'registerGenerationProfile', 'revokeGenerationProfile',
     'resolveGenerationProfile', 'prepareGenerationRun', 'sendGenerationRun', 'confirmGenerationRun', 'resolveGenerationRun', 'revokeGenerationRun', 'invalidateGenerationSelection',
@@ -192,6 +192,15 @@ test('sandbox preload exposes concrete methods, strips Electron event objects an
   stop(); stop();
   assert.equal(ipc.listenerCount('backend:run-state'), 0);
   await new Promise((resolve) => setImmediate(resolve));
+});
+
+test('observation retry preload fixes its channel and sanitizes IPC failure', async () => {
+  const { bridge, ipc } = preload();
+  ipc.reply = Promise.resolve({ ok: true });
+  assert.deepEqual(await bridge.retryRunObservation(selection, 'ignored'), { ok: true });
+  assert.deepEqual(structuredClone(ipc.requests), [['backend:retry-run-observation', selection]]);
+  ipc.reply = Promise.reject(new Error('private authentication details'));
+  assert.deepEqual(structuredClone(await bridge.retryRunObservation(selection)), { ok: false, code: 'BACKEND_UNAVAILABLE' });
 });
 
 test('preload reports unavailable and removes its listener instead of displaying fabricated state', async () => {

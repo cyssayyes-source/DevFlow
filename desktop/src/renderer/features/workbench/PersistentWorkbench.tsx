@@ -9,6 +9,7 @@ import mark from '../../assets/devflow-mark.svg';
 import { BackendStatus } from './BackendStatus';
 import { AccountMenu } from './AccountMenu';
 import { RunFactsPanel } from './RunFactsPanel';
+import { RunObservationNotice } from './RunObservationNotice';
 import { RunActionsPanel } from './RunActionsPanel';
 import { RunRecoveryPanel } from './RunRecoveryPanel';
 import { HumanInteractionPanel } from './HumanInteractionPanel';
@@ -306,6 +307,7 @@ export function PersistentWorkbench({ backend, commands, configuration, generati
               selectedRunId={runId} currentRunId={session.current_run?.id} onCurrentRun={() => setHistoryRun(null)}
               onOpenRun={(value) => { if (value.sessionId === session.id && value.workspaceId === session.workspace_id) setHistoryRun(value); }} />
             {runId ? <>{runError && <p className="wb-error" role="alert">{t(runError)}</p>}
+              <RunObservationNotice key={`observation-${runId}`} state={selectedRunState} available={canObserve} bridge={bridge} />
               {controlsDeclared && commands && <>
                 <RunActionsPanel state={selectedRunState} model={commands.actions} controlAvailable={controlAvailable} recoveryAvailable={recoveryAvailable} showGuidance={false} />
                 <RunRecoveryPanel state={selectedRunState} model={commands.actions} controlAvailable={recoveryAvailable} />

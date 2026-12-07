@@ -34,6 +34,11 @@ Object.assign(window, { generationSendFixture: { calls, control, language: (valu
   sendGenerationRun: (value: unknown) => invoke('send', value), resolveGenerationRun: (value: unknown) => invoke('resolve', value),
   prepareGenerationRun: forbidden('prepare'), confirmGenerationRun: forbidden('confirm'), saveProviderCredential: forbidden('credential'),
   prepareProviderConnection: forbidden('probe'), cancelProviderConnection: async () => {},
+  retryRunObservation: async (selection: unknown) => {
+    const result = await invoke('retry-observation', selection);
+    if (result.ok) await control.refreshRun();
+    return result;
+  },
   observeRun: (selection: unknown, callback: (value: unknown) => void) => {
     let active = true;
     const refresh = async () => { const result = await invoke('observe', selection); if (active) callback(result); };

@@ -295,6 +295,13 @@ ipcMain.handle('backend:observe-run', (event, ...args: unknown[]) => {
     event.sender.send('backend:run-state', update);
   });
 });
+ipcMain.handle('backend:retry-run-observation', (event, ...args: unknown[]) => {
+  if (!validObservationSender(event) || args.length !== 1) return { ok: false, code: 'INVALID_OBSERVATION' };
+  if (!applicationBackend || applicationBackend.state.phase !== 'ready'
+    || !applicationBackend.observationTransport() && !applicationBackend.logicalObservationTransport())
+    return { ok: false, code: 'BACKEND_UNAVAILABLE' };
+  return runObservations.retry(args[0]);
+});
 ipcMain.on('backend:ack-run-state', (event, ...args: unknown[]) => {
   if (validObservationSender(event) && args.length === 1) runObservations.acknowledge(args[0]);
 });
