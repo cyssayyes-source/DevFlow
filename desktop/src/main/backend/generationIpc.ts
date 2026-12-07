@@ -1,5 +1,5 @@
 import type { IpcMain, IpcMainInvokeEvent } from 'electron';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { ApplicationBackend } from './applicationBackend.js';
 import { checkContractJson } from './contractJson.js';
 import { GenerationCodec, GenerationError, type PrepareRequest } from './generationCodec.js';
@@ -7,6 +7,7 @@ import { GenerationWorkspaceSelection } from './generationSelection.js';
 import { generationCredentialSource, requireGenerationCredentialTarget, type GenerationCredentialReader } from './generationCredentials.js';
 import type { GenerationCredentialSource } from '../../shared/generationCredentials.js';
 import type { GenerationProfileJournalPort, ProfileJournalEntry } from './generationProfileJournal.js';
+import { validateAttemptJournal, type GenerationAttemptJournalPort, type GenerationAttemptRecord } from './generationAttemptJournal.js';
 import { canonicalLifecycleJson, freezeLifecycle } from './lifecycleCodec.js';
 import type { NativeDesktopAgent, ProfileMutationOutcome } from './nativeDesktopAgent.js';
 import { canonicalProfileEndpoint, ProfilesCodec, type RegisterRequest, type RevokeRequest } from './profilesCodec.js';
@@ -32,11 +33,10 @@ interface Mutation {
   result?: GenerationProfileMutationView;
 }
 interface Attempt {
-  readonly fingerprint: string;
-  readonly request: PrepareRequest;
-  readonly configId: string;
-  result?: GenerationAttemptView;
-  sendAttempted?: boolean;
+  record: GenerationAttemptRecord;
+  readonly request?: PrepareRequest;
+  readonly restored: boolean;
+  brokerHandle?: string;
   failureCode?: string;
 }
 const channels = ['state', 'select-workspace', 'register-profile', 'revoke-profile', 'resolve-profile',
@@ -63,13 +63,15 @@ export class NativeGenerationIpc {
   #busy = false;
   #closed = false;
   #revision = 0;
+  #attemptFault = false;
 
   constructor(private readonly ipc: Pick<IpcMain, 'handle' | 'removeHandler'>,
     private readonly valid: (event: IpcMainInvokeEvent) => boolean,
     private readonly backend: () => Backend | undefined,
     private readonly document: () => object | null,
     private readonly credentials?: Pick<GenerationCredentialReader, 'read'>,
-    private readonly profileJournal?: GenerationProfileJournalPort) {
+    private readonly profileJournal?: GenerationProfileJournalPort,
+    private readonly attemptJournal?: GenerationAttemptJournalPort) {
     for (const channel of channels) ipc.handle(`generation:${channel}`,
       (event, ...args: unknown[]) => this.invoke(event, channel, args));
   }
@@ -108,6 +110,12 @@ export class NativeGenerationIpc {
     }, () => { agent?.invalidate(); });
     agent = backend.createNativeAgent({ context: () => selection.current()?.context ?? null,
       ...(this.credentials ? { resolveCredential: this.credentials.read.bind(this.credentials) } : {}),
+      beforeCredential: async (handle, confirmationId) => {
+        const entry = [...this.#attempts.values()].find((item) => item.brokerHandle === handle);
+        if (!entry || entry.restored || !entry.record.sendAttempted) fail('GENERATION_RESOLVE_ONLY');
+        entry.record = freezeLifecycle({ ...entry.record, confirmationId });
+        await this.persistAttempts();
+      },
       ...(this.profileJournal ? { profileJournal: this.profileJournal } : {}) });
     return this.#binding = { backend, instanceId: client.instanceId, client, profiles, connection, selection, agent, restored: false };
   }
@@ -127,7 +135,26 @@ export class NativeGenerationIpc {
       this.#profiles.delete(request.configId);
       this.mutationResult(item, entry.result ?? { handle: entry.handle, outcome: 'unknown', code: 'GENERATION_PROFILE_RESOLVE_REQUIRED' });
     }
+    try {
+      const attempts = validateAttemptJournal(await this.attemptJournal?.load() ?? []);
+      for (const record of attempts) {
+        // Stored observations do not restore a broker, credential binding or confirmation authority.
+        this.#attempts.set(record.view.requestId, { restored: true, record: freezeLifecycle({ ...record,
+          view: { ...record.view, outcome: record.view.outcome === 'prepared' ? 'unknown' : record.view.outcome } }) });
+      }
+    } catch { this.#attemptFault = true; fail('GENERATION_ATTEMPT_STORAGE_FAILED'); }
     binding.restored = true;
+  }
+
+  private async persistAttempts(): Promise<void> {
+    if (this.#attemptFault) fail('GENERATION_ATTEMPT_STORAGE_FAILED');
+    if (!this.attemptJournal) return;
+    try { await this.attemptJournal.save([...this.#attempts.values()].map((entry) => entry.record)); }
+    catch {
+      this.#attemptFault = true;
+      this.#binding?.agent.invalidate();
+      fail('GENERATION_ATTEMPT_STORAGE_FAILED');
+    }
   }
 
   private originalInput({ mutation }: ProfileJournalEntry) {
@@ -142,7 +169,7 @@ export class NativeGenerationIpc {
   private state(): NativeGenerationState {
     return freezeLifecycle({ profiles: [...this.#profiles.values()],
       mutations: [...this.#mutations.values()].flatMap((entry) => entry.result ? [entry.result] : []),
-      attempts: [...this.#attempts.values()].flatMap((entry) => entry.result ? [entry.result] : []) });
+      attempts: [...this.#attempts.values()].map((entry) => entry.record.view) });
   }
   private async invoke(event: IpcMainInvokeEvent, channel: Channel, args: unknown[]) {
     if (this.#closed || !this.valid(event) || args.length !== (channel === 'state' ? 0 : 1)) {
@@ -204,11 +231,24 @@ export class NativeGenerationIpc {
       const value = object(input, ['handle', 'requestId']);
       identifier(value.handle); identifier(value.requestId); handle = value.handle; requestId = value.requestId;
     } else { identifier(input); handle = input; }
-    const entry = [...this.#attempts.values()].find((item) => item.result?.handle === handle);
-    if (!entry?.result) fail('GENERATION_HANDLE_INVALID');
-    const status = channel === 'resolve-run' ? await agent.resolve(handle) : await agent.revokeRun(handle, requestId!);
-    entry.result = freezeLifecycle({ ...entry.result, outcome: 'observed', status });
-    return entry.result;
+    const entry = [...this.#attempts.values()].find((item) => item.record.view.handle === handle);
+    if (!entry) fail('GENERATION_HANDLE_INVALID');
+    const view = entry.record.view;
+    if (!view.status) fail('GENERATION_PREPARE_UNRESOLVED');
+    if (channel === 'revoke-run' && entry.restored) fail('GENERATION_RESOLVE_ONLY');
+    if (channel === 'revoke-run' && this.#attemptFault) fail('GENERATION_ATTEMPT_STORAGE_FAILED');
+    const status = channel === 'resolve-run'
+      ? await binding.client.resolve({ instance_id: binding.instanceId, intent: view.status.intent })
+      : await agent.revokeRun(entry.brokerHandle!, requestId!);
+    new GenerationCodec().validate('GenerationStatus', status);
+    if (canonicalLifecycleJson(status.intent) !== canonicalLifecycleJson(view.status.intent)
+      || status.instance_id !== binding.instanceId
+      || (status.confirmation_id !== null && status.confirmation_id !== entry.record.confirmationId)
+      || (view.status.run && canonicalLifecycleJson(status.run) !== canonicalLifecycleJson(view.status.run))
+      || (status.run && (status.run.workspace_id !== view.workspaceId || status.run.session_id !== view.sessionId))) fail('GENERATION_EVIDENCE_MISMATCH');
+    entry.record = freezeLifecycle({ ...entry.record, view: { ...view, outcome: 'observed', status } });
+    await this.persistAttempts();
+    return entry.record.view;
   }
 
   private async mutate(binding: Binding, channel: 'register-profile' | 'revoke-profile', input: unknown) {
@@ -281,17 +321,22 @@ export class NativeGenerationIpc {
     const value = object(input, ['requestId', 'selectionId', 'configId', 'text', 'budget', 'sourceMessageIds']);
     identifier(value.requestId); identifier(value.selectionId); identifier(value.configId);
     const request = value as unknown as GenerationPrepareInput;
+    const fingerprint = createHash('sha256').update(canonicalLifecycleJson(input)).digest('hex');
+    let entry = this.#attempts.get(request.requestId);
+    if (entry && entry.record.fingerprint !== fingerprint) fail('GENERATION_REQUEST_CHANGED');
+    if (entry?.restored) return entry;
+    if (this.#attemptFault) fail('GENERATION_ATTEMPT_STORAGE_FAILED');
     const selected = binding.selection.current();
     if (!selected || selected.context.confirmationScope !== request.selectionId) fail('GENERATION_SELECTION_CHANGED');
     const profile = this.#profiles.get(request.configId);
     if (!profile) fail('GENERATION_CONFIG_UNTRUSTED');
-    const fingerprint = canonicalLifecycleJson(input);
-    let entry = this.#attempts.get(request.requestId);
-    if (entry && entry.fingerprint !== fingerprint) fail('GENERATION_REQUEST_CHANGED');
     if (!entry) {
       if (this.#attempts.size >= 256) fail('GENERATION_CAPACITY');
       const model = profile.record.model_profile;
-      entry = { fingerprint, configId: request.configId, request: freezeLifecycle({ instance_id: binding.instanceId,
+      entry = { restored: false, record: freezeLifecycle({ fingerprint, configId: request.configId,
+        sendAttempted: false, confirmationId: null, view: { requestId: request.requestId, handle: randomUUID(),
+          workspaceId: selected.context.workspaceId, sessionId: selected.context.sessionId, outcome: 'unknown', status: null } }),
+        request: freezeLifecycle({ instance_id: binding.instanceId,
         session_id: selected.context.sessionId, idempotency_key: request.requestId,
         confirmation_scope: selected.context.confirmationScope, request: { text: request.text, execution_mode: 'controlled_local',
           model: { provider_id: model.provider_id, model_id: model.model_id, api_profile: model.api_profile,
@@ -304,28 +349,37 @@ export class NativeGenerationIpc {
   }
 
   private async prepared(binding: Binding, entry: Attempt): Promise<GenerationAttemptView> {
-    if (entry.result) return entry.result;
+    if (entry.restored || entry.record.view.status) return entry.record.view;
     if (entry.failureCode) fail(entry.failureCode);
-    const item = await binding.agent.prepare(entry.configId, entry.request);
-    return entry.result = freezeLifecycle({ requestId: entry.request.idempotency_key, handle: item.handle,
-      workspaceId: item.summary.workspace_id, sessionId: item.summary.session_id, outcome: 'prepared', status: item.summary.status });
+    try {
+      await this.persistAttempts();
+      const item = await binding.agent.prepare(entry.record.configId, entry.request!);
+      entry.brokerHandle = item.handle;
+      entry.record = freezeLifecycle({ ...entry.record,
+        view: { ...entry.record.view, outcome: 'prepared', status: item.summary.status } });
+      await this.persistAttempts();
+      return entry.record.view;
+    } catch (error) {
+      entry.failureCode = error instanceof GenerationError ? error.code : 'GENERATION_REQUEST_FAILED';
+      throw error;
+    }
   }
 
   private async send(binding: Binding, input: unknown): Promise<GenerationAttemptView> {
     const entry = this.prepareEntry(binding, input);
-    if (entry.sendAttempted) {
-      if (entry.result) return entry.result;
-      return fail(entry.failureCode ?? 'GENERATION_RESOLVE_REQUIRED');
-    }
-    entry.sendAttempted = true;
+    if (entry.restored || entry.record.sendAttempted) return entry.record.view;
+    entry.record = freezeLifecycle({ ...entry.record, sendAttempted: true });
     try {
+      if (entry.record.view.status) await this.persistAttempts();
       const prepared = await this.prepared(binding, entry);
-      const result = await binding.agent.start(prepared.handle);
-      return entry.result = freezeLifecycle({ ...prepared, outcome: result.outcome,
-        status: result.outcome === 'observed' ? result.status : prepared.status });
+      const result = await binding.agent.start(entry.brokerHandle!);
+      entry.record = freezeLifecycle({ ...entry.record, view: { ...prepared, outcome: result.outcome,
+        status: result.outcome === 'observed' ? result.status : prepared.status } });
+      await this.persistAttempts();
+      return entry.record.view;
     } catch (error) {
       entry.failureCode = error instanceof GenerationError ? error.code : 'GENERATION_REQUEST_FAILED';
-      if (entry.result) entry.result = freezeLifecycle({ ...entry.result, outcome: 'unknown' });
+      entry.record = freezeLifecycle({ ...entry.record, view: { ...entry.record.view, outcome: 'unknown' } });
       throw error;
     }
   }

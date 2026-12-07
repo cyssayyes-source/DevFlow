@@ -9,6 +9,28 @@ earlier all-fixes delegation rule after Round76 is superseded. Already assigned
 C-BUG-002/003 keep their current writer until handoff, avoiding concurrent edits.
 This workflow update does not mark the overall C goal complete.
 
+## Round 86: persistent original Send attempts and resolution-only restart
+
+Main now persists a bounded encrypted attempt record before prepare, then the
+validated original intent and exact confirmation ID before credential access.
+Restart restores only original observations and secretless resolve, never a
+broker or Send/revoke authority. Lost prepare replies retain a visible null-status
+handle and refuse invented resolution. Known creation receipts must remain exact.
+The shared file helper preserves C85's encrypted bounded atomic profile storage.
+
+Isolated build/seven contract bundles/renderer types passed. Selected94 tests
+passed4.182s/no skip, and final37 IPC cases passed3.617s after the last narrow
+receipt check/write reduction. Two separate hidden Windows Electron processes
+exited0, preserving exact handle/intent with one resolve and zero mutation or
+credential reads. All tests were fake/offline; no failure in this round. See
+desktop/docs/session-c-attempt-persistence.md for exact limits and commands.
+
+C85 isebd9129. Model/settings delivery, published loop-only wire, more actual
+Provider APIs and installed lifecycle remain pending. The persistent attempt
+format currently reads the stable generation-v1 status only. Startup stays
+metadata-only; shared distribution and other owners' edits remain unchanged.
+Full C/G3/G4/G5 stays active; no cross-chat messages were needed.
+
 ## Round 85: durable main profile history and original restart resolution
 
 Main now persists original non-secret profile requests, handles, exact credential

@@ -1,10 +1,7 @@
-import { randomUUID } from 'node:crypto';
-import { constants } from 'node:fs';
-import { lstat, mkdir, open, rename, unlink } from 'node:fs/promises';
-import { isAbsolute, join } from 'node:path';
 import type { GenerationCredentialSource } from '../../shared/generationCredentials.js';
 import type { ProviderSecretStorage } from '../providerCredentials.js';
-import { checkContractJson, decodeContractJson } from './contractJson.js';
+import { checkContractJson } from './contractJson.js';
+import { EncryptedGenerationJournal } from './encryptedGenerationJournal.js';
 import { generationCredentialSource, requireGenerationCredentialTarget } from './generationCredentials.js';
 import { GenerationError } from './generationCodec.js';
 import { canonicalLifecycleJson, freezeLifecycle } from './lifecycleCodec.js';
@@ -85,74 +82,8 @@ export function validateProfileJournal(input: unknown): readonly ProfileJournalE
 }
 
 /** A bounded main-only encrypted journal. No credentials, tokens or Run request text are accepted. */
-export class GenerationProfileJournal implements GenerationProfileJournalPort {
-  #pending: Promise<unknown> = Promise.resolve();
-  constructor(private readonly directory: string, private readonly storage: ProviderSecretStorage) {
-    if (!isAbsolute(directory)) failure();
-  }
-  private serial<T>(operation: () => Promise<T>): Promise<T> {
-    const result = this.#pending.then(operation, operation);
-    this.#pending = result.then(() => undefined, () => undefined);
-    return result;
-  }
-  private async ready(): Promise<void> {
-    if (!this.storage.isEncryptionAvailable() || this.storage.getSelectedStorageBackend?.() === 'basic_text') failure();
-    await mkdir(this.directory, { recursive: true, mode: 0o700 });
-    const info = await lstat(this.directory);
-    if (!info.isDirectory() || info.isSymbolicLink() || (process.platform !== 'win32' && (info.mode & 0o077))) failure();
-  }
-  load(): Promise<readonly ProfileJournalEntry[]> {
-    return this.serial(async () => {
-      try {
-        await this.ready();
-        const path = join(this.directory, 'profiles.bin');
-        const info = await lstat(path).catch((error: NodeJS.ErrnoException) => {
-          if (error.code === 'ENOENT') return null;
-          throw error;
-        });
-        if (!info) return [];
-        if (!info.isFile() || info.isSymbolicLink() || info.nlink !== 1 || info.size > MAX_BYTES + 65_536
-          || (process.platform !== 'win32' && (info.mode & 0o077))) failure();
-        const handle = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
-        try {
-          const opened = await handle.stat();
-          if (!opened.isFile() || opened.nlink !== 1 || opened.dev !== info.dev || opened.ino !== info.ino
-            || opened.size > MAX_BYTES + 65_536) failure();
-          const bytes = Buffer.alloc(MAX_BYTES + 65_537);
-          let length = 0;
-          while (length < bytes.length) {
-            const chunk = await handle.read(bytes, length, bytes.length - length, null);
-            if (!chunk.bytesRead) break;
-            length += chunk.bytesRead;
-          }
-          if (!length || length === bytes.length) failure();
-          const document = decodeContractJson(this.storage.decryptString(bytes.subarray(0, length)), {
-            integerNumbersOnly: true, limits: { maxBytes: MAX_BYTES, maxDepth: 64, maxNodes: 500_000 } });
-          fields(document, ['version', 'entries']);
-          if (document.version !== 1) failure();
-          return validateProfileJournal(document.entries);
-        } finally { await handle.close(); }
-      } catch { return failure(); }
-    });
-  }
-  save(input: readonly ProfileJournalEntry[]): Promise<void> {
-    const entries = validateProfileJournal(input);
-    const document = canonicalLifecycleJson({ version: 1, entries });
-    if (Buffer.byteLength(document) > MAX_BYTES) failure();
-    return this.serial(async () => {
-      let temporary: string | undefined;
-      try {
-        await this.ready();
-        const encrypted = this.storage.encryptString(document);
-        if (!Buffer.isBuffer(encrypted) || !encrypted.length || encrypted.length > MAX_BYTES + 65_536) failure();
-        temporary = join(this.directory, `${randomUUID()}.tmp`);
-        const handle = await open(temporary, 'wx', 0o600);
-        try { await handle.writeFile(encrypted); await handle.sync(); }
-        finally { await handle.close(); }
-        await rename(temporary, join(this.directory, 'profiles.bin'));
-        temporary = undefined;
-      } catch { failure(); }
-      finally { if (temporary) await unlink(temporary).catch(() => undefined); }
-    });
+export class GenerationProfileJournal extends EncryptedGenerationJournal<ProfileJournalEntry> implements GenerationProfileJournalPort {
+  constructor(directory: string, storage: ProviderSecretStorage) {
+    super(directory, 'profiles.bin', storage, validateProfileJournal, 'GENERATION_PROFILE_STORAGE_FAILED');
   }
 }

@@ -63,7 +63,7 @@ export class ApplicationBackend {
   }
 
   /** Trusted main supplies document selection and credential access; renderer cannot construct this composition. */
-  createNativeAgent(options: Pick<NativeGenerationOptions, 'context' | 'showMessageBox' | 'readCredential' | 'resolveCredential' | 'now'>
+  createNativeAgent(options: Pick<NativeGenerationOptions, 'context' | 'showMessageBox' | 'readCredential' | 'resolveCredential' | 'beforeCredential' | 'now'>
     & { readonly profileJournal?: GenerationProfileJournalPort }): NativeDesktopAgent {
     if (!this.agentAvailable()) throw new LifecycleError('GENERATION_UNAVAILABLE');
     if (this.#agent) throw new LifecycleError('GENERATION_BINDING_EXISTS');

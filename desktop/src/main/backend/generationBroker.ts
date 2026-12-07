@@ -39,6 +39,7 @@ export interface NativeGenerationOptions {
   readonly showMessageBox?: (options: MessageBoxOptions) => Promise<{ response: number }>;
   readonly readCredential?: (environmentName: string) => string | undefined | Promise<string | undefined>;
   readonly resolveCredential?: (source: GenerationCredentialSource, provider: ProviderBinding) => Promise<string | undefined>;
+  readonly beforeCredential?: (handle: string, confirmationId: string) => Promise<void>;
   readonly now?: () => number;
 }
 
@@ -222,6 +223,11 @@ export class NativeGenerationBroker {
         let secret: string | undefined;
         let dispatched = false;
         try {
+          await this.#options.beforeCredential?.(entry.handle, entry.confirmationId);
+          await this.ready(signal);
+          this.current(entry);
+          if (revision !== this.#revision || signal.aborted) fail('GENERATION_SELECTION_CHANGED');
+          this.unexpired(prepared);
           if (this.#options.resolveCredential) secret = await this.#options.resolveCredential(binding.credential, binding.provider);
           else if (binding.credential.kind === 'environment') {
             secret = await (this.#options.readCredential ?? ((name: string) => process.env[name]))(binding.credential.name);

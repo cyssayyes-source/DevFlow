@@ -9,19 +9,20 @@ Previously assigned C-BUG-002/003 keep their existing writer until handoff;
 avoid concurrent repairs. Other chat messages stay limited to necessary stable
 handoffs or blocking coordination.
 
-Latest completed round:85. Main profiles now have an encrypted bounded journal:
-original pending request/handle/source before HTTP, receipt before selection;
-restart only resolves original requests and exact current get precedes prepare.
-No secrets, backend tokens or Run text are journaled. Isolated build/seven bundles/
-renderer types passed;86 tests4.042s/no skip. Two separate hidden Windows Electron
-processes both exited0, original handle/one resolve/zero mutations or key reads.
-Initial2 failures4.444s and delayed-load selection fix are documented in
-desktop/docs/session-c-profile-persistence.md; final close case1.748s passed.
-All test commands ended. C84 fake preview process37076 remains live on58327.
+Latest completed round:86. Original Send attempts now have an encrypted journal
+before prepare and exact confirmation-ID persistence before key access. Restart
+restores only the original view/resolve authority, never Send or revoke. Lost
+prepare replies retain a local handle with null status; current wire has no
+resolve-by-key. No credential or request text is saved. Shared file helper also
+serves C85 profile storage. Isolated build/seven bundles/types passed;94 tests
+4.182s/no skip and final37 IPC cases3.617s passed. Two separate hidden Windows
+Electron processes exited0, original handle/intent and one resolve with zero
+mutations/key reads. Evidence: desktop/docs/session-c-attempt-persistence.md.
+All test commands ended. C84 fake preview was left live on58327 (process37076).
 
-Next: persist original generation intent/one-shot attempts for restart-only
-resolution, then connect selected model settings and real loop-only wire when
-stable. A68 d777eba/A69 15208bf are internal migration/accounting only. No hidden
+Next: connect selected model settings and real loop-only wire when stable,
+then actual installed acceptance. A68 d777eba/A69 15208bf are internal
+migration/accounting only. C85 profile persistence isebd9129. No hidden
 old budgets or assumed multi-Provider runtime support. Shared UI files are again
 changing independently (SessionComposer/HITL/actions/facts); inspect before edits.
 Main startup remains metadata-only, installed C62 unchanged, full goal active.

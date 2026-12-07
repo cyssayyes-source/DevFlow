@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { NativeGenerationIpc } from '../dist/electron/main/backend/generationIpc.js';
 import { GenerationCredentialReader } from '../dist/electron/main/backend/generationCredentials.js';
 import { GenerationProfileJournal } from '../dist/electron/main/backend/generationProfileJournal.js';
+import { GenerationAttemptJournal } from '../dist/electron/main/backend/generationAttemptJournal.js';
 import { ProviderCredentialVault } from '../dist/electron/main/providerCredentials.js';
 import { NativeDesktopAgent } from '../dist/electron/main/backend/nativeDesktopAgent.js';
 import { ProfileHttpError } from '../dist/electron/main/backend/profileClient.js';
@@ -25,10 +26,11 @@ const proposal = () => ({ requestId: 'register_one', configId: 'config_one', exp
 function deferred() { let resolve; const promise = new Promise((done) => { resolve = done; }); return { promise, resolve }; }
 function value(reply) { assert.equal(reply.ok, true, JSON.stringify(reply)); return reply.value; }
 function refused(reply, code) { assert.deepEqual(reply, { ok: false, code }); }
-function fixture(t, credentialReader, profileJournal, instanceId = 'desktop_instance') {
+function fixture(t, credentialReader, profileJournal, instanceId = 'desktop_instance', attemptJournal) {
   const handlers = new Map(), sender = {}, frame = {}, calls = [];
   const event = { sender, senderFrame: frame };
-  const state = { document: {}, record: null, summary: null, observed: null, credential: () => fakeSecret };
+  const state = { document: {}, record: null, summary: null, observed: null, credential: () => fakeSecret,
+    health: 'healthy', now: Date.parse('2026-12-07T00:01:00Z') };
   function mutation(request, action = 'register') {
     return { ...envelope(), instance_id: instanceId, record: structuredClone(state.record), receipt: { ...receipt({ action,
       config_id: state.record.proposal.config_id, version: state.record.profile_version }), idempotency_key: request.idempotency_key,
@@ -93,15 +95,16 @@ function fixture(t, credentialReader, profileJournal, instanceId = 'desktop_inst
     createNativeAgent(options) {
       calls.push(['createAgent']);
       return new NativeDesktopAgent(profiles, generation, { ...options,
-        readiness: async () => ({ instance_id: generation.instanceId, phase: 'ready', health: 'healthy', compatible: true, admission_open: true }),
+        readiness: async () => ({ instance_id: generation.instanceId, phase: 'ready', health: state.health, compatible: true, admission_open: true }),
         observeRun: async () => { throw new Error('unused'); },
         readCredential: (name) => { calls.push(['credential', name]); return state.credential(); },
-        now: () => Date.parse('2026-12-07T00:01:00Z') });
+        now: () => state.now });
     },
   };
   state.backend = backend;
   const ipc = new NativeGenerationIpc({ handle: (name, handler) => handlers.set(name, handler), removeHandler: (name) => handlers.delete(name) },
-    (source) => source.sender === sender && source.senderFrame === frame, () => state.backend, () => state.document, credentialReader, profileJournal);
+    (source) => source.sender === sender && source.senderFrame === frame, () => state.backend, () => state.document,
+    credentialReader, profileJournal, attemptJournal);
   t.after(() => ipc.close());
   const invoke = (channel, ...args) => handlers.get(`generation:${channel}`)(event, ...args);
   const select = async () => value(await invoke('select-workspace', { workspaceId: workspace.id, sessionId: session.id }));
@@ -304,7 +307,10 @@ test('navigation before prepare resolves cannot publish a handle into the next d
   const pending = f.invoke('prepare-run', input); await entered.promise;
   f.state.document = {}; f.ipc.resetRenderer(); gate.resolve();
   refused(await pending, 'GENERATION_SELECTION_CHANGED');
-  assert.deepEqual(value(await f.invoke('state')).attempts, []);
+  const pendingAttempt = value(await f.invoke('state')).attempts[0];
+  assert.equal(pendingAttempt.requestId, input.requestId);
+  assert.equal(pendingAttempt.outcome, 'unknown');
+  assert.equal(pendingAttempt.status, null);
   refused(await f.invoke('prepare-run', input), 'GENERATION_SELECTION_CHANGED');
   assert.equal(f.calls.some(([name]) => ['credential', 'confirm', 'dialog'].includes(name)), false);
 });
@@ -607,5 +613,171 @@ test('navigation or close during journal loading refuses a late registration bef
     refused(await pending, action === 'close' ? 'GENERATION_CLOSED' : 'GENERATION_DOCUMENT_CHANGED');
     assert.equal(f.calls.some(([name]) => ['register', 'credential', 'confirm'].includes(name)), false);
     assert.deepEqual(await store.load(), []);
+  }
+});
+
+async function attemptsFixture(t) {
+  const j = await journalFixture(t);
+  const attempts = () => new GenerationAttemptJournal(j.directory, j.storage);
+  const next = (instance = 'desktop_instance', store = attempts()) => fixture(t, undefined, j.reopen(), instance, store);
+  return { ...j, attempts, next };
+}
+
+test('Send identity and confirmation are durable before credential access; restart only resolves the original intent', async (t) => {
+  const j = await attemptsFixture(t), f = j.next(); await f.register();
+  const { input, attempt } = await f.prepare();
+  f.state.credential = async () => {
+    const [original] = await j.attempts().load();
+    assert.equal(original.view.handle, attempt.handle); assert.equal(original.sendAttempted, true);
+    assert.match(original.confirmationId, /^[a-f0-9-]{36}$/);
+    assert.deepEqual(original.view.status.intent, f.state.summary.intent);
+    return fakeSecret;
+  };
+  const confirm = f.generation.confirm;
+  f.generation.confirm = async (request) => { await confirm(request); throw new Error('lost reply'); };
+  assert.equal(value(await f.invoke('send-run', input)).outcome, 'unknown'); f.ipc.close();
+  const serialized = JSON.stringify(await j.attempts().load());
+  assert.equal(serialized.includes(fakeSecret), false); assert.equal(serialized.includes(input.text), false);
+  assert.equal(serialized.includes(proposal().credential.name), false);
+  const disk = await readFile(join(j.directory, 'attempts.bin'));
+  assert.equal(disk.includes(Buffer.from(attempt.handle)), false);
+  const next = j.next('restarted_instance'); next.state.observed = { ...f.state.observed, instance_id: 'restarted_instance' };
+  const history = value(await next.invoke('state')).attempts;
+  assert.equal(history[0].handle, attempt.handle); assert.equal(history[0].outcome, 'unknown');
+  assert.deepEqual(value(await next.invoke('send-run', input)), history[0]);
+  assert.deepEqual(value(await next.invoke('prepare-run', input)), history[0]);
+  refused(await next.invoke('send-run', { ...input, text: 'replacement' }), 'GENERATION_REQUEST_CHANGED');
+  refused(await next.invoke('revoke-run', { handle: attempt.handle, requestId: 'new_revoke' }), 'GENERATION_RESOLVE_ONLY');
+  const resolved = value(await next.invoke('resolve-run', attempt.handle));
+  assert.equal(resolved.outcome, 'observed'); assert.equal(resolved.status.execution, 'started');
+  assert.deepEqual(next.calls.find(([name]) => name === 'resolve')[1], {
+    instance_id: 'restarted_instance', intent: f.state.summary.intent,
+  });
+  assert.equal(next.calls.some(([name]) => ['get', 'prepare', 'credential', 'confirm', 'revokeRun', 'register'].includes(name)), false);
+  assert.deepEqual((await j.attempts().load())[0].view, resolved);
+});
+
+test('prepared-only restart never restores Send authority even when the original backend still reports confirmable', async (t) => {
+  const j = await attemptsFixture(t), f = j.next(); await f.register(); const { input, attempt } = await f.prepare(); f.ipc.close();
+  const next = j.next(); next.state.observed = f.state.observed;
+  assert.equal(value(await next.invoke('send-run', input)).outcome, 'unknown');
+  assert.equal(value(await next.invoke('resolve-run', attempt.handle)).status.confirmable, true);
+  assert.equal(value(await next.invoke('send-run', input)).outcome, 'observed');
+  assert.equal(next.calls.some(([name]) => ['prepare', 'credential', 'confirm'].includes(name)), false);
+});
+
+test('lost prepare reply retains the original local handle and key without a substitute prepare after restart', async (t) => {
+  const j = await attemptsFixture(t), f = j.next(); await f.register(); const selected = await f.select();
+  const input = { requestId: 'lost_prepare', configId: 'config_one', selectionId: selected.selectionId,
+    text: 'Read', budget: runRequest().budget, sourceMessageIds: [] };
+  const prepare = f.generation.prepare;
+  f.generation.prepare = async (request) => {
+    const [entry] = await j.attempts().load();
+    assert.equal(entry.view.requestId, input.requestId); assert.equal(entry.view.status, null);
+    await prepare(request); throw new Error('lost prepare');
+  };
+  refused(await f.invoke('send-run', input), 'GENERATION_REQUEST_FAILED');
+  const original = value(await f.invoke('state')).attempts[0]; f.ipc.close();
+  const next = j.next('restarted_instance');
+  assert.deepEqual(value(await next.invoke('state')).attempts, [original]);
+  assert.deepEqual(value(await next.invoke('send-run', input)), original);
+  refused(await next.invoke('resolve-run', original.handle), 'GENERATION_PREPARE_UNRESOLVED');
+  assert.equal(next.calls.some(([name]) => ['prepare', 'resolve', 'credential', 'confirm'].includes(name)), false);
+});
+
+test('lost local persistence acknowledgements block each subsequent send phase and retain exact recovery evidence', async (t) => {
+  for (const phase of ['pending', 'prepared', 'confirmation', 'result']) {
+    const j = await attemptsFixture(t), store = j.attempts(); let failed = false;
+    const wrapper = { load: () => store.load(), async save(entries) {
+      await store.save(entries);
+      const entry = entries[0];
+      const hit = phase === 'pending' ? entry.view.status === null
+        : phase === 'prepared' ? entry.view.status !== null && entry.confirmationId === null
+        : phase === 'confirmation' ? entry.confirmationId !== null && entry.view.outcome === 'prepared'
+        : entry.view.outcome === 'observed';
+      if (hit) { failed = true; throw new Error('lost local acknowledgement'); }
+    } };
+    const f = j.next('desktop_instance', wrapper); await f.register(); const selected = await f.select();
+    const input = { requestId: `send_${phase}`, configId: 'config_one', selectionId: selected.selectionId,
+      text: 'Read', budget: runRequest().budget, sourceMessageIds: [] };
+    refused(await f.invoke('send-run', input), 'GENERATION_ATTEMPT_STORAGE_FAILED'); assert.equal(failed, true);
+    const allowed = phase === 'result' ? 1 : 0;
+    assert.equal(f.calls.filter(([name]) => name === 'credential').length, allowed);
+    assert.equal(f.calls.filter(([name]) => name === 'confirm').length, allowed);
+    f.ipc.close(); const next = j.next('new_instance');
+    const original = value(await next.invoke('state')).attempts[0];
+    assert.equal(original.requestId, input.requestId);
+    assert.deepEqual(value(await next.invoke('send-run', input)), original);
+    assert.equal(next.calls.some(([name]) => ['prepare', 'credential', 'confirm'].includes(name)), false);
+  }
+});
+
+test('selection, document, close, health and expiry changes at the durable barrier prevent even reading the key', async (t) => {
+  for (const action of ['selection', 'document', 'close', 'health', 'expiry']) {
+    const j = await attemptsFixture(t), store = j.attempts(), entered = deferred(), gate = deferred();
+    const f = j.next('desktop_instance', { load: () => store.load(), async save(entries) {
+      await store.save(entries);
+      if (entries[0].confirmationId && entries[0].view.outcome === 'prepared') { entered.resolve(); await gate.promise; }
+    } });
+    await f.register(); const { input } = await f.prepare();
+    const pending = f.invoke('send-run', input); await entered.promise;
+    if (action === 'selection') refused(await f.invoke('select-workspace', { workspaceId: workspace.id, sessionId: session.id }), 'GENERATION_BUSY');
+    if (action === 'document') { f.state.document = {}; f.ipc.resetRenderer(); }
+    if (action === 'close') f.ipc.close();
+    if (action === 'health') f.state.health = 'unhealthy';
+    if (action === 'expiry') f.state.now = Date.parse('2026-12-08T00:01:00Z');
+    gate.resolve(); const result = await pending;
+    if (['document', 'close'].includes(action)) refused(result, 'GENERATION_DOCUMENT_CHANGED');
+    else assert.equal(value(result).outcome, 'not_sent');
+    assert.equal(f.calls.some(([name]) => ['credential', 'confirm'].includes(name)), false);
+  }
+});
+
+test('closing during attempt restoration never installs a late request or reads a credential', async (t) => {
+  const j = await attemptsFixture(t), store = j.attempts(), entered = deferred(), gate = deferred();
+  const f = j.next('desktop_instance', { async load() { entered.resolve(); await gate.promise; return store.load(); },
+    save: (entries) => store.save(entries) });
+  const pending = f.invoke('state'); await entered.promise; f.ipc.close(); gate.resolve();
+  refused(await pending, 'GENERATION_DOCUMENT_CHANGED');
+  assert.equal(f.calls.some(([name]) => ['get', 'prepare', 'credential', 'confirm'].includes(name)), false);
+  assert.deepEqual(await store.load(), []);
+});
+
+test('restored resolution rejects different confirmation, intent, outer instance or Run ownership without replacing stored evidence', async (t) => {
+  const j = await attemptsFixture(t), f = j.next(); await f.register(); const { input } = await f.prepare();
+  const original = value(await f.invoke('send-run', input)); f.ipc.close();
+  const next = j.next('new_instance');
+  const mutations = [
+    (s) => { s.confirmation_id = '99999999-9999-4999-8999-999999999999'; },
+    (s) => { s.intent.intent_id = 'another_intent'; },
+    (s) => { s.instance_id = 'other_instance'; },
+    (s) => { s.run.session_id = 'another_session'; },
+    (s) => { s.run.workspace_id = 'another_workspace'; },
+    (s) => { s.run.id = 'another_run'; },
+    (s) => { s.run.version += 1; },
+  ];
+  const before = await j.attempts().load();
+  for (const change of mutations) {
+    next.state.observed = structuredClone({ ...f.state.observed, instance_id: 'new_instance' }); change(next.state.observed);
+    refused(await next.invoke('resolve-run', original.handle), 'GENERATION_EVIDENCE_MISMATCH');
+    assert.deepEqual(await j.attempts().load(), before);
+  }
+});
+
+test('corrupt or structurally substituted attempt journals cannot authorize dispatch or overwrite the original file', async (t) => {
+  const j = await attemptsFixture(t), f = j.next(); await f.register(); const { input } = await f.prepare();
+  await f.invoke('send-run', input); f.ipc.close();
+  const [entry] = await j.attempts().load();
+  const altered = structuredClone(entry); altered.view.status.run.session_id = 'another_session';
+  const documents = [Buffer.from('corrupt'), Buffer.alloc(8 * 1024 * 1024 + 65_537),
+    j.storage.encryptString(JSON.stringify({ version: 1, entries: [{ ...entry, secret: fakeSecret }] })),
+    j.storage.encryptString(JSON.stringify({ version: 1, entries: [altered] })),
+    j.storage.encryptString(JSON.stringify({ version: 1, entries: [entry, entry] })),
+    j.storage.encryptString('{"version":1,"version":1,"entries":[]}')];
+  for (const bytes of documents) {
+    await writeFile(join(j.directory, 'attempts.bin'), bytes, { mode: 0o600 });
+    const next = j.next(); refused(await next.invoke('send-run', input), 'GENERATION_ATTEMPT_STORAGE_FAILED');
+    assert.equal(next.calls.some(([name]) => ['get', 'prepare', 'resolve', 'credential', 'confirm'].includes(name)), false);
+    assert.deepEqual(await readFile(join(j.directory, 'attempts.bin')), bytes); next.ipc.close();
   }
 });
