@@ -27,10 +27,12 @@ _ROUTES = (
 )
 _NUMBERS = frozenset({"limit", "after_input_seq", "after_seq"})
 _API_PREFIX = "/api/v2"
+LOGICAL_PREFIX = "/logical-observation/v1"
 _DECIMAL = re.compile(r"(?:0|[1-9][0-9]{0,15})\Z")
 _STATUS = {"RUN_NOT_FOUND": 404, "INVALID_SNAPSHOT_CURSOR": 422, "INVALID_INPUT_CURSOR": 422,
            "SESSION_NOT_FOUND": 404, "INVALID_MESSAGE_CURSOR": 422,
            "INVALID_EVENT_CURSOR": 422, "INVALID_PAGE_LIMIT": 422, "SNAPSHOT_CHANGED": 409,
+           "RUN_OBSERVATION_PROTOCOL_MISMATCH": 409,
            "EVENT_CURSOR_EXPIRED": 410, "EVENT_HISTORY_INCONSISTENT": 503,
            "RUN_PROJECTION_INCONSISTENT": 503, "METHOD_NOT_ALLOWED": 405,
            "ARTIFACT_QUERY_TIMEOUT": 503,
@@ -56,7 +58,20 @@ class ObservationRequest:
 
 
 def is_observation_path(path: str) -> bool:
-    return path == _API_PREFIX or path.startswith(_API_PREFIX + "/")
+    return path == _API_PREFIX or path.startswith(_API_PREFIX + "/") or is_logical_observation_path(path)
+
+
+def is_logical_observation_path(path: str) -> bool:
+    return path == LOGICAL_PREFIX or path.startswith(LOGICAL_PREFIX + "/")
+
+
+def parse_logical_observation(method: str, path: str, query: str, last_event_id: str | None) -> ObservationRequest:
+    if not path.startswith(LOGICAL_PREFIX + "/"):
+        raise QueryError("NOT_FOUND")
+    parsed = parse_observation(method, _API_PREFIX + path[len(LOGICAL_PREFIX):], query, last_event_id)
+    if parsed.operation not in {"getRun", "streamRunEvents"}:
+        raise QueryError("NOT_FOUND")
+    return parsed
 
 
 def parse_observation(method: str, path: str, query: str, last_event_id: str | None) -> ObservationRequest:

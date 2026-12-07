@@ -1,0 +1,52 @@
+"""Opt-in reads for logical Runs; source failures fault the original health gate."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from contextlib import contextmanager
+import sqlite3
+
+from contracts.logical_observation_v1 import CONTRACT_VERSION, encode_snapshot
+from devflow.api.desktop import DesktopSession
+from devflow.api.observation import ObservationApi, ObservationRequest
+from devflow.runtime.ports.storage import StorageError
+from devflow.runtime.queries import EventPage, QueryError, RunQueries
+
+
+CAPABILITY = CONTRACT_VERSION
+
+
+class LogicalObservationApi(ObservationApi):
+    def __init__(self, session: DesktopSession, queries: RunQueries) -> None:
+        super().__init__(queries, health=session._health)
+        self.session = session
+
+    def _fault(self) -> None:
+        if self.session._health.snapshot().status != "storage_fault":
+            self.session._health.storage_fault("LOGICAL_OBSERVATION_STORAGE_FAILED")
+
+    @contextmanager
+    def _reading(self) -> Iterator[None]:
+        if CAPABILITY not in self.session._capabilities:
+            raise QueryError("SERVICE_UNAVAILABLE")
+        try:
+            yield
+        except QueryError as error:
+            if error.code in {"EVENT_HISTORY_INCONSISTENT", "RUN_PROJECTION_INCONSISTENT"}:
+                self._fault()
+            raise
+        except (sqlite3.DatabaseError, StorageError, ValueError, TypeError, KeyError, IndexError, OverflowError):
+            self._fault()
+            raise QueryError("SERVICE_UNAVAILABLE") from None
+
+    def response(self, request: ObservationRequest) -> bytes:
+        if request.operation != "getRun":
+            raise QueryError("NOT_FOUND")
+        with self._reading():
+            return encode_snapshot(self.queries.logical_snapshot(request.identifier, **request.query))
+
+    def event_page(self, request: ObservationRequest, after_seq: int) -> EventPage:
+        if request.operation != "streamRunEvents":
+            raise QueryError("NOT_FOUND")
+        with self._reading():
+            return self.queries.logical_events(request.identifier, after_seq=after_seq, limit=32)

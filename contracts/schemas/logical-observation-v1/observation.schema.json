@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.devflow.invalid/logical-observation/v1/observation.schema.json",
+  "title": "Logical Run snapshots and mixed durable events",
+  "$defs": {
+    "RunSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract_version", "run", "accounting", "question", "approval", "inputs", "messages", "tools", "changes", "validation_records", "next_tools_cursor", "next_changes_cursor", "next_validation_cursor"],
+      "properties": {
+        "contract_version": {"const": "logical-observation.v1"},
+        "run": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Run"},
+        "accounting": {"$ref": "https://schemas.devflow.invalid/run-accounting/v1/accounting.schema.json#/$defs/RunAccounting"},
+        "question": {"$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/RunSnapshot/properties/question"},
+        "approval": {"$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/RunSnapshot/properties/approval"},
+        "inputs": {"$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/InputPage"},
+        "messages": {"$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/MessagePage"},
+        "tools": {"$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/RunSnapshot/properties/tools"},
+        "changes": {"$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/RunSnapshot/properties/changes"},
+        "validation_records": {"$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/RunSnapshot/properties/validation_records"},
+        "next_tools_cursor": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Cursor"},
+        "next_changes_cursor": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Cursor"},
+        "next_validation_cursor": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Cursor"}
+      }
+    },
+    "RunEvent": {
+      "oneOf": [
+        {"allOf": [
+          {"$ref": "https://schemas.devflow.invalid/v2/events.schema.json"},
+          {"not": {"properties": {"type": {"const": "budget.updated"}}, "required": ["type"]}}
+        ]},
+        {"$ref": "https://schemas.devflow.invalid/accounting-events/v1/events.schema.json#/$defs/AccountingEvent"}
+      ]
+    }
+  }
+}

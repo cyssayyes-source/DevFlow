@@ -1,6 +1,28 @@
 # 可执行契约基线
 
-本目录定义 DevFlow 的数据边界和纯校验函数，当前契约发布为 2.11.0，保留冻结的 1.0.0/2.0.0/2.1.0/2.2.0/2.3.0/2.4.0/2.5.0/2.6.0/2.7.0/2.8.0/2.9.0/2.10.0。HTTP 使用 OpenAPI 3.1，数据使用 JSON Schema Draft 2020-12；这里的 schema 校验不依赖 FastAPI、LangGraph、Electron 或供应商 SDK。业务实现位于 `backend/src/devflow`，契约通过不表示执行获准。
+本目录定义 DevFlow 的数据边界和纯校验函数，当前契约发布为 2.12.0，保留冻结的 1.0.0/2.0.0/2.1.0/2.2.0/2.3.0/2.4.0/2.5.0/2.6.0/2.7.0/2.8.0/2.9.0/2.10.0/2.11.0。HTTP 使用 OpenAPI 3.1，数据使用 JSON Schema Draft 2020-12；这里的 schema 校验不依赖 FastAPI、LangGraph、Electron 或供应商 SDK。业务实现位于 `backend/src/devflow`，契约通过不表示执行获准。
+
+`logical-observation.v1` 独立声明两个 GET：
+`/logical-observation/v1/runs/{id}` 与 `/logical-observation/v1/runs/{id}/events`。
+必须显式组装原 DesktopSession 的 `LogicalObservationApi` 并声明同名 capability；
+`run.observe`、`desktop-generation.v2` 本身不启用此能力。默认 CLI 本轮仍未启用。
+新 `RunSnapshot` 携带 `contract_version=logical-observation.v1`，使用原 Run、
+问题、审批、输入、消息、工具及修改投影，独立 `accounting` 替代 `budget`。
+所有事实来自同一只读 SQLite 快照；排序使用 `run.version/last_event_seq`，
+输入与消息水位/来源规则不变。计量不采样时钟，不分配预算，不返回伪截止时间。
+`logical_observation_v1.encode_snapshot/decode_snapshot` 严格校验，最大 4 MiB。
+
+快照 query 沿冻结 getRun 的 limit=1..100（默认50）、tools_cursor、changes_cursor、
+validation_cursor；游标绑定原 Run/版本/事件序号/集合及当前查询实例，失效409需刷新。
+验证页当前仍不签发游标。输入、消息和产物的后续分页保留原独立 v2 路径及其能力门。
+新 SSE 保持原 `<run_id>:<seq>`，同时校验 schema2 生命周期事件（排除 budget.updated）
+和 schema3 accounting.updated，绝不转换版本或跳号；使用 encode_event/decode_event/
+validate_sse_event。事件 JSON 最大 256 KiB-6，帧最大1MiB，每页最多32条，心跳无ID。
+after_seq 与 Last-Event-ID 仍为相同原 Run 的排他下界，有冲突422、已过期410。
+新旧观察域对错误模式均返回409 RUN_OBSERVATION_PROTOCOL_MISMATCH，即使事件页为空。
+HTTP 错误统一复用冻结 v2 ErrorResponse；持久内容/配置/绑定损坏返回503并设置原健康门故障，
+已发送 SSE headers 后仅关闭连接，不发送第二响应或推进未知事件游标。
+未知事件应停止消费并刷新，客户端不能丢弃后继续。新读取不赋予控制、生成或工具权限。
 
 `desktop-generation.v2` 独立接受 `logical-run.v1`，PrepareRequest 和
 PreparedGeneration 都必须带 `contract_version=desktop-generation.v2`。
@@ -12,7 +34,7 @@ PreparedGeneration 都必须带 `contract_version=desktop-generation.v2`。
 新接口复用原主进程发送意图、一次凭据安装和原 Owner 启动，不要求每 Run
 弹原生确认；confirmation_id/scope 是原发送身份，不能由此推导新权限。
 未知提交后只 resolve，不重新上传；后端内存丢失不能凭历史回执重装秘密。
-本轮尚未在正常 CLI 声明新能力，新 Run 观察和 profile 选择另行集成。
+本轮尚未在正常 CLI 声明新能力，profile 选择和完整启动组装另行集成。
 
 `logical-run.v1` 新增独立 `CreateLogicalRunRequest`，通过
 `logical_run_v1.encode_logical_request/decode_logical_request` 校验，文档上限

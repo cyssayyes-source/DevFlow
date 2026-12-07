@@ -864,3 +864,31 @@ ended, scoped diff clean, no independent review claim. No migration/lock/tool/
 paid/real-secret/desktop packaging changes. Normal CLI does not yet declare v2;
 logical observation/SSE, profile activation and tools remain next. No full
 desktop or G3 acceptance is claimed; A's goal remains active.
+
+## A88 - Logical Run Observation Without Synthetic Budgets
+
+Independent logical-observation.v1/contract2.12.0 snapshot and SSE routes now
+read actual logical Runs. Snapshots share the original transaction/provenance/
+cursor code, with real run-accounting.v1 in place of budget. Event streams keep
+every original schema2 lifecycle and schema3 accounting event on the same seq;
+unknown/misbound events refuse rather than disappear. Both domains explicitly
+reject opposite-mode Runs, including empty event pages. New HTTP API is bound
+to the original session/capability and health, while default bootstrap remains
+unchanged. Existing server connection/stream/worker ownership is reused.
+
+Final14 contract/new-old HTTP tests22.397s plus new live-corruption1/6.302s,
+original Owner/Driver/offline request/held close1/37.884s and30 shared old query/
+server/artifact/architecture53.093s all pass, no skips. Strict6 passes. The real
+owner consumer observes original reservations until cleanup, then unique
+cancelled/not_run and every original event, with no additional model request.
+Initial fixture errors and the invalid active whole-DB comparison are recorded
+in loop-only-execution-status.md A88, not hidden or counted as passing.
+
+No independent review claim (empty delegated task), no migration/lock/tool/
+credential/paid/desktop packaging changes. B1142379af5 Human/Input optional
+deadline fix is consumed as stable without replaying its full question chain.
+Logical preset/normal CLI activation and A2 native tool integration remain
+next. This is an explicit backend read protocol, not complete A/G3 acceptance.
+Full contracts check against5d6306c passes210 tests10.759s,35 schemas and14
+immutable release baselines;2.12.0 is frozen. All commands ended and scoped diff
+check passed. Only15 exact A88 paths are committed; no other chat files staged.

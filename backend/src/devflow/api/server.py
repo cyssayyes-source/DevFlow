@@ -16,7 +16,9 @@ from devflow.api.content import ProjectionContentService
 from devflow.api.controls import DesktopControlsApi, controls_error, is_controls_path
 from devflow.api.desktop import DesktopProtocolError, DesktopSession
 from devflow.api.generation import GenerationApi, generation_error, is_generation_path
+from devflow.api.logical_observation import LogicalObservationApi
 from devflow.api.observation import ObservationApi, error_response, is_observation_path, parse_observation
+from devflow.api.observation import is_logical_observation_path, parse_logical_observation
 from devflow.api.profiles import DesktopProfilesApi, is_profiles_path, profiles_error
 from devflow.api.workbench import WorkbenchApi, is_workbench_path, parse_workbench, workbench_error_code
 from devflow.runtime.queries import QueryError
@@ -87,7 +89,8 @@ class DesktopHttpServer:
                  limits: HttpLimits = HttpLimits(), on_safe_response: Callable[[], None] | None = None,
                  observation: ObservationApi | None = None, heartbeat_seconds: float = 15.0,
                  workbench: WorkbenchApi | None = None, generation: GenerationApi | None = None,
-                 profiles: DesktopProfilesApi | None = None, controls: DesktopControlsApi | None = None) -> None:
+                 profiles: DesktopProfilesApi | None = None, controls: DesktopControlsApi | None = None,
+                 logical_observation: LogicalObservationApi | None = None) -> None:
         if isinstance(heartbeat_seconds, bool) or not 0.05 <= heartbeat_seconds <= 60:
             raise ValueError("Invalid SSE heartbeat interval")
         self._session, self._content, self._limits = session, content, limits
@@ -99,6 +102,9 @@ class DesktopHttpServer:
         self._port: int | None = None
         self._projection_slot = asyncio.Semaphore(1)
         self._observation = observation
+        if logical_observation is not None and logical_observation.session is not session:
+            raise ValueError("Logical observation requires the original HTTP session")
+        self._logical_observation = logical_observation
         self._workbench = workbench
         if generation is not None and generation.session is not session:
             raise ValueError("Generation requires the original HTTP session")
@@ -355,11 +361,14 @@ class DesktopHttpServer:
                 pass
 
     async def _observe(self, request: _Request, writer: asyncio.StreamWriter) -> None:
-        if self._observation is None or self._closing:
+        logical = is_logical_observation_path(request.path)
+        api = self._logical_observation if logical else self._observation
+        if api is None or self._closing:
             raise QueryError("SERVICE_UNAVAILABLE")
-        parsed = parse_observation(request.method, request.path, request.query, request.last_event_id)
+        parse = parse_logical_observation if logical else parse_observation
+        parsed = parse(request.method, request.path, request.query, request.last_event_id)
         if parsed.operation != "streamRunEvents":
-            document = await asyncio.to_thread(self._observation.response, parsed)
+            document = await asyncio.to_thread(api.response, parsed)
             writer.write(("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nCache-Control: no-store\r\n"
                           "X-Content-Type-Options: nosniff\r\nConnection: close\r\n"
                           f"Content-Length: {len(document)}\r\n\r\n").encode() + document)
@@ -372,8 +381,8 @@ class DesktopHttpServer:
         self._streams += 1
         try:
             after = parsed.query["after_seq"]
-            page = await asyncio.to_thread(self._observation.event_page, parsed, after)
-            frames = [self._observation.event_frame(event) for event in page.events]
+            page = await asyncio.to_thread(api.event_page, parsed, after)
+            frames = [api.event_frame(event) for event in page.events]
             heartbeat_at = asyncio.get_running_loop().time()
             writer.write(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\n"
                          b"X-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n")
@@ -399,8 +408,8 @@ class DesktopHttpServer:
                             pass
                         if self._closing:
                             break
-                    page = await asyncio.to_thread(self._observation.event_page, parsed, after)
-                    frames = [self._observation.event_frame(event) for event in page.events]
+                    page = await asyncio.to_thread(api.event_page, parsed, after)
+                    frames = [api.event_frame(event) for event in page.events]
             except Exception:
                 # Once headers are sent, failure ends this stream; never inject a
                 # second HTTP response or manufacture a durable completion event.

@@ -211,6 +211,12 @@ def _validate_approval(approval: dict[str, Any], run: dict[str, Any]) -> None:
 
 
 def _validate_snapshot(snapshot: dict[str, Any], version: int = 1) -> None:
+    _validate_snapshot_facts(snapshot, version)
+    _validate_budget_limits(snapshot["budget"]["limits"])
+
+
+def _validate_snapshot_facts(snapshot: dict[str, Any], version: int = 1) -> None:
+    """Shared lifecycle and provenance facts, independent of the limits mode."""
     run = snapshot["run"]
     validate_run_invariants(run, version=version)
     _validate_input_page(snapshot["inputs"], run)
@@ -252,7 +258,6 @@ def _validate_snapshot(snapshot: dict[str, Any], version: int = 1) -> None:
             review = approval["review"]
             if tool["tool_name"] != review["tool_name"] or tool["tool_version"] != review["tool_version"]:
                 raise ContractError("Approval review does not identify the approved tool")
-    _validate_budget_limits(snapshot["budget"]["limits"])
 
 
 def _validate_session(session: dict[str, Any], version: int = 1) -> None:

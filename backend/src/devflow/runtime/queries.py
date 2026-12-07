@@ -14,14 +14,17 @@ from typing import Any, cast
 
 from contracts.api import validate_http_response
 from contracts.events import validate_cursor, validate_event
+from contracts import logical_observation_v1 as logical_observation
 from contracts.validation import loads, validate
 from devflow.conversations.messages import _document
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.database import _canonical_json
 from devflow.runtime.budgets import read_budget
+from devflow.runtime.accounting import read_loop_accounting
 from devflow.runtime.ports.artifacts import ArtifactClassification, ArtifactRecord, ArtifactRef
 from devflow.runtime.ports.storage import StorageError
 from devflow.runtime.runs import run_projection
+from devflow.runtime.run_limits import RunLimits, read_run_limits
 
 
 class QueryError(StorageError):
@@ -71,7 +74,7 @@ class RunQueries:
     @staticmethod
     def _run(connection: sqlite3.Connection, run_id: str) -> sqlite3.Row:
         validate("common.schema.json", run_id, "Id", version=2)
-        row = connection.execute("SELECT r.*,c.config_snapshot FROM runs r JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?",
+        row = connection.execute("SELECT r.*,c.config_snapshot,c.config_hash FROM runs r JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?",
                                  (run_id,)).fetchone()
         if row is None:
             raise QueryError("RUN_NOT_FOUND")
@@ -280,12 +283,30 @@ class RunQueries:
 
     def snapshot(self, run_id: str, *, limit: int = 50, tools_cursor: str | None = None,
                  changes_cursor: str | None = None, validation_cursor: str | None = None) -> dict[str, Any]:
+        return self._snapshot(run_id, limit=limit, tools_cursor=tools_cursor, changes_cursor=changes_cursor,
+                              validation_cursor=validation_cursor, logical=False)
+
+    def logical_snapshot(self, run_id: str, *, limit: int = 50, tools_cursor: str | None = None,
+                         changes_cursor: str | None = None, validation_cursor: str | None = None) -> dict[str, Any]:
+        return self._snapshot(run_id, limit=limit, tools_cursor=tools_cursor, changes_cursor=changes_cursor,
+                              validation_cursor=validation_cursor, logical=True)
+
+    @staticmethod
+    def _mode(connection: sqlite3.Connection, run_id: str, *, logical: bool) -> RunLimits:
+        limits = read_run_limits(connection, run_id)
+        if (limits.mode == "loop_only.v1") != logical:
+            raise QueryError("RUN_OBSERVATION_PROTOCOL_MISMATCH")
+        return limits
+
+    def _snapshot(self, run_id: str, *, limit: int, tools_cursor: str | None,
+                  changes_cursor: str | None, validation_cursor: str | None, logical: bool) -> dict[str, Any]:
         _limit(limit)
         # The validation ledger cannot issue a cursor until that use case exists.
         if validation_cursor is not None:
             raise QueryError("INVALID_SNAPSHOT_CURSOR")
         with self.database.snapshot() as connection:
             row = self._run(connection, run_id)
+            self._mode(connection, run_id, logical=logical)
             after = self._after(row, tools_cursor)
             changes_after = self._after(row, changes_cursor, kind="changes")
             tools = connection.execute("SELECT rowid AS ordinal,* FROM tool_calls WHERE run_id=? AND rowid>? ORDER BY rowid LIMIT ?",
@@ -314,11 +335,17 @@ class RunQueries:
                       "question": self._question(connection, row), "approval": self._approval(connection, row),
                       "inputs": self._inputs(connection, row, 0, limit),
                       "messages": {"items": messages, "next_cursor": messages[-1]["id"] if more_messages else None},
-                      "tools": summaries, "changes": change_summaries, "validation_records": [], "budget": read_budget(connection, run_id),
+                      "tools": summaries, "changes": change_summaries, "validation_records": [],
                       "next_tools_cursor": self._cursor(row, tools[limit - 1]["ordinal"]) if len(tools) > limit else None,
                       "next_changes_cursor": self._cursor(row, changes[limit - 1]["ordinal"], kind="changes") if len(changes) > limit else None,
                       "next_validation_cursor": None}
-            validate_http_response("getRun", 200, result, version=2)
+            if logical:
+                result.update(contract_version=logical_observation.CONTRACT_VERSION,
+                              accounting=read_loop_accounting(connection, run_id))
+                logical_observation.encode_snapshot(result)
+            else:
+                result["budget"] = read_budget(connection, run_id)
+                validate_http_response("getRun", 200, result, version=2)
             return result
 
     def inputs(self, run_id: str, *, after_input_seq: int = 0, limit: int = 50) -> dict[str, Any]:
@@ -354,12 +381,21 @@ class RunQueries:
 
     def events(self, run_id: str, *, after_seq: int | None = None,
                last_event_id: str | None = None, limit: int = 100) -> EventPage:
+        return self._events(run_id, after_seq=after_seq, last_event_id=last_event_id, limit=limit, logical=False)
+
+    def logical_events(self, run_id: str, *, after_seq: int | None = None,
+                       last_event_id: str | None = None, limit: int = 100) -> EventPage:
+        return self._events(run_id, after_seq=after_seq, last_event_id=last_event_id, limit=limit, logical=True)
+
+    def _events(self, run_id: str, *, after_seq: int | None, last_event_id: str | None,
+                limit: int, logical: bool) -> EventPage:
         _limit(limit)
         if after_seq is not None and type(after_seq) is not int:
             raise QueryError("INVALID_EVENT_CURSOR")
         after = validate_cursor(run_id, after_seq, last_event_id)
         with self.database.snapshot() as connection:
             row = self._run(connection, run_id)
+            limits = self._mode(connection, run_id, logical=logical)
             end = row["last_event_seq"]
             if after > end:
                 raise QueryError("INVALID_EVENT_CURSOR")
@@ -376,6 +412,16 @@ class RunQueries:
                     raise QueryError("EVENT_HISTORY_INCONSISTENT")
                 event = dict(record)
                 event["payload"] = loads(event["payload"])
-                validate_event(event, version=2)
+                if logical:
+                    logical_observation.encode_event(event)
+                    if event["run_version"] > row["version"]:
+                        raise QueryError("EVENT_HISTORY_INCONSISTENT")
+                    if event["schema_version"] == 3:
+                        accounting = event["payload"]
+                        if (accounting["limits_ref"] != row["config_hash"]
+                                or accounting["limits"]["max_loops"] != limits.max_loops):
+                            raise QueryError("EVENT_HISTORY_INCONSISTENT")
+                else:
+                    validate_event(event, version=2)
                 events.append(event)
             return EventPage(tuple(events), end)

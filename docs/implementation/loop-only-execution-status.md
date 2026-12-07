@@ -1253,3 +1253,84 @@ new logical observation/SSE, selected profile/CLI activation and A2's tool
 deadline consumers remain necessary before exposing a usable desktop chain.
 This is a released backend protocol and explicitly composed socket consumer,
 not installed Electron/native-tool or full G3 acceptance. A's goal continues.
+
+## A88: Logical Snapshots And Contiguous Mixed Events
+
+Contract2.12.0 adds logical-observation.v1, independently composed with
+LogicalObservationApi(original_session, RunQueries(original_database)) and
+DesktopHttpServer(..., logical_observation=api). The same session must declare
+logical-observation.v1. run.observe/generation alone does not enable it, and
+normal bootstrap/CLI has not yet been changed to declare this capability.
+
+GET /logical-observation/v1/runs/{id} returns an explicitly versioned snapshot
+with original Run/HITL/input/message/tool/change facts and run-accounting.v1
+under accounting instead of budget. The original read-only SQLite transaction,
+pagination/cursor authentication and lifecycle/provenance validators are shared.
+The accounting read verifies original config hash/projections and ledgers, never
+samples a clock or mutates a reservation. Its limits_ref is the original config
+hash; logical_steps counts preparations, model_attempts counts reservations,
+not ordinal or HTTP sends. Repeated waiting/retry does not consume another loop.
+
+GET /logical-observation/v1/runs/{id}/events uses the same original durable seq
+for schema2 lifecycle events and schema3 accounting.updated. Both are checked
+explicitly; budget.updated/unknown events are refused. Every accounting payload
+must bind the original Run/config hash/max_loops; future event Run versions are
+rejected. Both old and new readers reject the opposite Run mode even for empty
+pages. HTTP409 RUN_OBSERVATION_PROTOCOL_MISMATCH never grants migration/recovery.
+
+Snapshot limit remains4MiB, event JSON256KiB-6, frame1MiB and server page32.
+Snapshot query grammar remains the frozen getRun grammar (limit1..100, default50,
+three collection cursors); SSE uses after_seq/Last-Event-ID with original cursor
+rules. Inputs/messages/artifacts remain their existing independent v2 routes.
+Errors use the original v2 ErrorResponse even for header/auth/framing failures.
+Bad source JSON/schema/SQL/config binding faults shared health. After SSE headers,
+a bad later event only closes the stream; it neither emits another response nor
+advances a fabricated cursor. Original server stream capacity/close worker waits
+are reused, and there is no separate event bus or snapshot-specific write owner.
+
+Validation (backend commands use PYTHONPATH=backend/src):
+
+```text
+.venv/Scripts/python.exe -m unittest contracts.tests.test_logical_observation_v1 tests.api.test_logical_observation tests.api.test_observation -v
+  14 tests, 22.397s, OK, no skips (before the extra live-corruption case).
+.venv/Scripts/python.exe -m unittest tests.api.test_logical_observation.LogicalObservationHttpTests.test_live_stream_ends_on_foreign_accounting_binding_without_emitting_or_skipping_it -v
+  1 test, 6.302s, OK, no skips.
+.venv/Scripts/python.exe -m unittest tests.integration.test_logical_observation_owner -v
+  1 test, 37.884s, OK, no skips.
+.venv/Scripts/python.exe -m unittest tests.runtime.test_queries tests.api.test_server tests.api.test_artifact_listing tests.integration.test_architecture -v
+  30 tests, 53.093s, OK, no skips.
+.venv/Scripts/python.exe -m mypy --no-incremental contracts/logical_observation_v1.py contracts/api.py backend/src/devflow/runtime/queries.py backend/src/devflow/api/logical_observation.py backend/src/devflow/api/observation.py backend/src/devflow/api/server.py
+  Success, six production modules after final production edits.
+.venv/Scripts/python.exe -m contracts.freeze 2.12.0
+.venv/Scripts/python.exe -m contracts.check --base-ref 5d6306c
+  210 tests, 10.759s, OK; 35 schemas/OpenAPI/14 immutable baselines.
+```
+
+The HTTP tests use actual A85 creation/configuration plus real SQLite and
+authenticated sockets. They prove concurrent commits cannot split a snapshot,
+uncommitted events stay invisible, mixed sequences resume exactly, capability/
+mode/cursor failures make no writes, and corrupted sources fault before headers
+or terminate a live stream without skipping. The actual Windows owner consumer
+uses A85/A86, one offline ChatOpenAI request, original driver/supervisor and held
+transport close: reservation/claim remain while cancelling; original retirement
+produces one cancelled/not_run result, clears reservation/claim, and final SSE
+matches every original durable row. It does not run another full four-role chain.
+
+Initial test-only failures are retained in this record: the first16-test run
+34.581s imported the fixture TestCase and unnecessarily discovered its8 tests;
+POST omitted Content-Type (415 correctly preceded method405), legacy creation
+used the already-active session, and corruption injection hit the immutable
+configuration trigger. Fixed only fixture imports/headers/session/injection.
+The first owner run32.262s failed its whole-DB equality assertion because the
+original active watcher legitimately ticked between two reads. Final tests use
+per-snapshot facts while active and exact no-write replay after original watcher
+retirement; no clock policy or timeout was changed. All original resources joined.
+
+No independent review is claimed: a delegated reviewer received an empty task
+and did no work. No migration/dependency/catalog/real credential/paid request or
+desktop package changed. B1142379af5 separately fixed the three Human/Input NULL
+deadline consumers and is stable; A88 does not repeat that question matrix.
+Next: explicit logical desktop preset/CLI activation and A2 tool deadline/new
+catalog integration. No full installed desktop/native-tool/G3 acceptance yet.
+All A88 commands have ended; scoped diff check passed. Only this round's exact
+15 owned paths are included, with other chats' changes and staged state retained.
