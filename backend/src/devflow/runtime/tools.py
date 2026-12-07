@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
-from datetime import datetime
 import hmac
 import math
 import secrets
@@ -32,6 +31,7 @@ from devflow.runtime.ports.tools import (
 )
 from devflow.runtime.ports.workspace import WorkspaceError
 from devflow.runtime.runs import RunService
+from devflow.runtime.run_limits import LimitsReader, RunLimits, read_run_limits
 from devflow.runtime.scheduler import RunScheduler, _event, _stamp
 from devflow.tools.executor import ExecutionControl, ToolExecutor
 from devflow.tools.native_types import NativeObservation
@@ -293,8 +293,7 @@ class ReadOnlyToolGateway:
                 raise AdmissionDenied("EXECUTION_EPOCH_CONFLICT")
             if row["cancel_requested_at"] is not None or row["stop_reason"] is not None or row["status"] != "running":
                 raise AdmissionDenied("RUN_STOPPING")
-            if self._scheduler.clock() >= datetime.fromisoformat(config["deadline_at"].replace("Z", "+00:00")):
-                raise AdmissionDenied("RUN_DEADLINE_EXCEEDED")
+            self._run_limits(tx, identity.run_id).require_time(self._scheduler.clock())
         if not reserved and (row["received_input_seq"] != row["applied_input_seq"] or row["applied_input_seq"] != request["based_input_seq"]
                 or row["context_revision"] != request["context_revision"]
                 or row["blocking_approval_id"] is not None or row["blocking_question_id"] is not None):
@@ -321,6 +320,14 @@ class ReadOnlyToolGateway:
         if activity is not None:
             activity.ledger.require_available(tx, identity)
         return cast(sqlite3.Row, row)
+
+    def _run_limits(self, reader: LimitsReader, run_id: str) -> RunLimits:
+        try:
+            return read_run_limits(reader, run_id)
+        except (StorageError, sqlite3.DatabaseError):
+            self._scheduler.health.storage_fault("TOOL_STORAGE_UNAVAILABLE")
+            self.stop_all()
+            raise
 
     def _register(self, tx: SqliteUnitOfWork, records: list[tuple[ArtifactRecord, str]]) -> None:
         for record, kind in records:
@@ -711,10 +718,13 @@ class ReadOnlyToolGateway:
                           else "reservation_" + uuid4().hex)
         reservation_record = await asyncio.to_thread(self._store.publish_raw, run_id, canonical_bytes({
             "reservation_id": reservation_id, "call_id": call_id, "request_hash": digest(request), "identity": request["identity"]}))
+        with self._db.snapshot() as connection:
+            deadline = self._run_limits(connection, run_id).invocation_deadline(
+                now=self._scheduler.clock(), timeout_ms=definition["limits"]["timeout_ms"])
         invocation: ReservedInvocation = {"run_id": run_id, "workspace_id": config["workspace_id"], "execution_epoch": request["identity"]["execution_epoch"],
             "call_id": call_id, "tool": request["tool"], "arguments_ref": _wire(raw), "arguments_hash": raw.reference.sha256,
             "execution_policy_digest": config["execution_policy_digest"], "execution_workspace_ref": _wire(workspace_record),
-            "reservation_ref": _wire(reservation_record), "deadline_at": config["deadline_at"], "limits": definition["limits"]}
+            "reservation_ref": _wire(reservation_record), "deadline_at": deadline, "limits": definition["limits"]}
         validate_harness("ReservedInvocation", invocation)
         with self._db.transaction() as tx:
             self._basis(tx, doc)
@@ -1062,8 +1072,9 @@ class ReadOnlyToolGateway:
                        and current["context_revision"] == request["context_revision"]
                        and current["blocking_approval_id"] is None and current["blocking_question_id"] is None)
             health = self._scheduler.health.snapshot()
-            adopted = bool(adopted and lease_held and health.status == "healthy" and self._scheduler.clock()
-                           < datetime.fromisoformat(doc["config"]["deadline_at"].replace("Z", "+00:00")))
+            limits = self._run_limits(tx, run_id)
+            adopted = bool(adopted and lease_held and health.status == "healthy"
+                           and not limits.deadline_exceeded(self._scheduler.clock()))
             availability = tx.execute("SELECT status,revision FROM tool_availability WHERE tool_id=? AND version=?",
                                       (request["tool"]["tool_id"], request["tool"]["version"])).fetchone()
             original = next(entry for entry in doc["config"]["tools"] if entry["tool"] == request["tool"])
