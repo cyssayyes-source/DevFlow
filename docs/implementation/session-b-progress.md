@@ -119,7 +119,7 @@ contracts/transactional ports are verified.
 | B3 | Deterministic builder/meter, persisted dispatch, authoritative plan/evidence and replay sources integrated; complete native-read continuation passed with both SDKs through A53's retained production owner; capacity calibration and broader task coverage remain |
 | B4a | Real approval/question ledgers, nested consumption, approved patch and same-owner pause/cancel/deadline/active-budget boundaries passed; B85/B89 controlled graph has actual-runtime approval/patch/guidance/cancellation consumers and explicit new-profile selection in A66; B88 pause window closed by A2 34fce81; B114 adapts optional Run deadlines and B115 verifies real creation/Owner last-slot question, paused original answer consumption and typed limit with both offline ChatModels; new-mode native-tool integration, public/installed question flow and prior-history recovery remain |
 | B4b/B5 | Facade reconstruction, original mappings, bounded loop/retry accounting, actual supervisor and capture/export consumers passed; zero-dispatch old-owner recovery is separate from checkpoint migration; machine acceptance, full old-history recovery and full fault matrix remain |
-| B6 | Disabled; B105 proposes the source/publication contract, B106 verifies loaded leaf bytes/exact quotes, B107 parses narrative/references, B110 preserves four frozen factual DTO originals, B112 binds complete original response envelopes, and B116 renders bounded data and verifies exact original-input containment as unwired pure candidates; authoritative selection/adoption, schema agreement/release, full coverage/lineage, first closed loop, A's conditional publication and replay evidence remain |
+| B6 | Disabled; B105 proposes the source/publication contract, B106/B107/B110 validate material/narrative/factual originals, B112/B116 bind original response/input, and B117 composes the exchange with installed offline ChatModel consumers; authoritative selection/adoption, schema agreement/release, full coverage/lineage, first closed loop, A's conditional publication and replay evidence remain |
 | B7 | Index engines transferred to T by the user's clarification (tool-local-index-handoff.md); B consumes fixed ToolRefs/exposure/results, with no duplicate engine or executor. Runtime job/publication and retrieval acceptance gates remain |
 | G3/T23 | Not accepted; no production Gateway/desktop task matrix has run; live OpenAI is deferred by user |
 
@@ -3816,3 +3816,38 @@ production role/graph, dependency, real credential or paid request changes are
 included. Only three production files, one test and the two B documents belong
 to this round. Details and remaining gates are in session-b-compaction-contract.md;
 the overall B goal remains active.
+
+## Round 117: One Material Selection Binds The Complete Compactor Exchange
+
+A pure exchange entry now invokes B116 input and B112 response validation with
+one original request/material/facts selection. Its frozen result retains both
+complete bindings and their combined digest. It does not accept caller-built
+parsed DTOs or treat request-hash equality alone as material correspondence.
+The original explicit protocol codec validates before detaching request data.
+No existing parser, role, graph, contract or source producer changes.
+
+Two installed ChatModel consumers prove original data survives actual offline
+OpenAI nonstreaming and DeepSeek streaming projection. The same Provider object
+measures the exact sent byte length; empty compactor exposure sends no tools.
+Each uses original attempt 101, performs one physical fixture request/close,
+retains measured 13/7 usage and model.v2 output/continuation, and parses the
+complete exchange repeatedly without I/O or saved-artifact mutation. A third
+DeepSeek stream contains complete JSON text but no terminal evidence: the
+original raw stream survives, continuation stays absent, the exchange is refused
+and no second send occurs. These fixtures do not grant production summary use.
+
+The initial eight cases passed in 8.128s. Independent static review plus a 4.442s
+probe found a P2: generic JSON detachment normalized an invalid IntEnum before
+the old strict-type gate. Local repair uses the original explicit codec first;
+a new IntEnum/string-subclass regression passed in 0.099s. Final combined
+acceptance passed 45 cases in 18.236s with no skips, including nine new cases,
+the affected input/response tests, architecture and disabled-role gates.
+Both new production files passed strict mypy after repair. Final repair and
+scoped source checks were local; no new independent post-repair review is claimed.
+
+This prepares one safe composition for future runtime use. Selection authority,
+current sources, required-fact coverage, instruction trust, actual business
+adoption/retirement, semantic benefit, publication and crash replay remain
+unfinished. B6 stays disabled. No paid request, real credential, SDK rewrite,
+dependency, frozen schema or public capability changed. Only two new production
+files, their test and two B documents are included; the full B goal stays active.

@@ -627,3 +627,68 @@ four existing in-memory Provider fixture scenarios; no ChatModels/HTTP, external
 model, real credentials or paid calls were added. Independent static review
 covered the three production files and called codecs, found no definite blocker
 and ran no tests. Its composition limitation is documented and tested above.
+
+## B117: Original Exchange Composition And ChatModel Evidence
+
+`context/compaction_exchange.py:parse_compaction_exchange` now takes the explicit
+protocol, original request/result, raw input/response bytes and one shared
+material/facts selection. It validates and detaches the original request with
+its existing protocol codec, then invokes B116 and B112 using those same inputs.
+It also checks the returned request/material/context/fact bindings. Callers do
+not supply pre-parsed DTOs or assemble authorization from equal request hashes.
+
+The new frozen `ParsedCompactionExchange` in the matching plain port retains
+both parser results and a digest over both complete binding digests. This is
+neither the proposed PreparedSummary nor a selection/ready/adopted receipt.
+The result proves loaded input/output correspondence, not authorized selection,
+actual dispatch, instruction trust, fresh source applicability, business
+adoption/retirement, useful compression or publication. B6 remains disabled.
+Existing parsers, producers, frozen schemas and graph/profile selection are
+unchanged. No compactor instruction or runtime source kind is enabled.
+
+Two new consumers run the installed ChatModels through the existing explicit
+`create_attempt_provider`, using a fixed empty compactor exposure, attempt 101,
+in-memory authorized artifact fixtures and offline HTTP. OpenAI nonstreaming
+and DeepSeek streaming each verify that the deterministic data is preserved
+byte-for-byte in the actual user message, no tools are sent, the same Provider
+object supplies measurement, and measured wire bytes equal the actual HTTP body.
+Each performs exactly one request and one original HTTP close, retains 13/7
+measured tokens and validates its unchanged model.v2 output/continuation under
+the new outer protocol. Repeated exchange parsing performs no artifact read,
+write, credential lookup or transport call and changes no saved original.
+
+A third DeepSeek consumer sends complete valid summary text but omits terminal
+stream evidence. It retains the original SSE bytes, closes the original stream
+and HTTP object, returns MODEL_STREAM_INCOMPLETE with no continuation and is
+refused by the exchange parser. It performs no automatic retry or second send.
+This verifies protocol behavior, not a Gateway retirement/adoption decision.
+No real credentials, network endpoint, paid request or new dependency is used.
+
+Initial eight tests passed in 8.128s, but independent review then reproduced a
+P2 in 4.442s: generic JSON detachment before protocol validation converted an
+invalid IntEnum attempt number to a normal int. The new entry now calls the
+explicit original codec before detachment. A permanent test covers IntEnum
+numbers and string subclasses in both protocols, plus a subclassed selector;
+its targeted repair run passed in 0.099s. This is a local new-component fix,
+not a change to old contract validators. The review otherwise found no definite
+issue in the narrow composition scope. Final repair inspection was local.
+
+```text
+python -m unittest tests.context.test_compaction_exchange
+  tests.context.test_compaction_input tests.context.test_compaction_response
+  tests.integration.test_architecture
+  tests.agent.test_role_instructions.RoleInstructionTests.test_unknown_role_and_compactor_stay_closed
+  tests.agent.test_role_output.RoleOutputTests.test_parser_rejects_fences_duplicate_fields_oversize_and_disabled_role
+  tests.context.test_builder.ToolExposureTests.test_only_actor_has_execution_exposure -v
+  45 tests in 18.236s, OK, no skips; nine new cases.
+python -m mypy backend/src/devflow/context/compaction_exchange.py
+  backend/src/devflow/runtime/ports/compaction_exchange.py
+  Success: no issues found in 2 source files, after the repair.
+```
+
+Pure cases also prove equal-request/different-material refusal, exact old/new
+protocol correspondence, raw-ref rebinding, wrong original attempt, failed
+result despite complete text, malformed summary, fixed nonleaking errors and
+immutable returned facts. This is not a full provider-mode matrix, actual
+Run/compaction ledger, semantic-quality evaluation or closed-loop publication.
+All commands ended; only the two new modules, test and B evidence are in scope.
