@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from http import HTTPStatus
 import re
 from typing import Any
@@ -14,6 +14,7 @@ from contracts.desktop_v1 import desktop_to_json
 from contracts.validation import ContractError
 from devflow.api.content import ProjectionContentService
 from devflow.api.desktop import DesktopProtocolError, DesktopSession
+from devflow.api.generation import GenerationApi, generation_error, is_generation_path
 from devflow.api.observation import ObservationApi, error_response, is_observation_path, parse_observation
 from devflow.api.workbench import WorkbenchApi, is_workbench_path, parse_workbench, workbench_error_code
 from devflow.runtime.queries import QueryError
@@ -65,8 +66,8 @@ class _Request:
     method: str
     path: str
     query: str
-    authorization: str | None
-    body: bytes
+    authorization: str | None = field(repr=False)
+    body: bytes = field(repr=False)
     last_event_id: str | None = None
 
 
@@ -81,7 +82,7 @@ class DesktopHttpServer:
     def __init__(self, session: DesktopSession, content: ProjectionContentService | None = None, *,
                  limits: HttpLimits = HttpLimits(), on_safe_response: Callable[[], None] | None = None,
                  observation: ObservationApi | None = None, heartbeat_seconds: float = 15.0,
-                 workbench: WorkbenchApi | None = None) -> None:
+                 workbench: WorkbenchApi | None = None, generation: GenerationApi | None = None) -> None:
         if isinstance(heartbeat_seconds, bool) or not 0.05 <= heartbeat_seconds <= 60:
             raise ValueError("Invalid SSE heartbeat interval")
         self._session, self._content, self._limits = session, content, limits
@@ -94,6 +95,9 @@ class DesktopHttpServer:
         self._projection_slot = asyncio.Semaphore(1)
         self._observation = observation
         self._workbench = workbench
+        if generation is not None and generation.session is not session:
+            raise ValueError("Generation requires the original HTTP session")
+        self._generation = generation
         self._heartbeat_seconds = heartbeat_seconds
         self._streams = 0
         self._close_event = asyncio.Event()
@@ -258,7 +262,14 @@ class DesktopHttpServer:
         try:
             try:
                 request = await self._request(reader)
-                if is_workbench_path(request.path):
+                if is_generation_path(request.path):
+                    if self._generation is None or self._closing:
+                        raise DesktopProtocolError("SERVICE_UNAVAILABLE")
+                    response = self._generation.response(request.method, request.path,
+                        request.query, request.authorization, request.body, request.last_event_id)
+                    request = replace(request, body=b"")
+                    status, document = await response
+                elif is_workbench_path(request.path):
                     if self._workbench is None or self._closing:
                         raise QueryError("SERVICE_UNAVAILABLE")
                     parsed = parse_workbench(request.method, request.path, request.query, request.body,
@@ -278,12 +289,14 @@ class DesktopHttpServer:
                     if self._closing:
                         raise _Rejected("SERVICE_UNAVAILABLE")
                     kind, result = await asyncio.to_thread(self._dispatch, request)
-                if not is_workbench_path(request.path):
+                if not is_workbench_path(request.path) and not is_generation_path(request.path):
                     document = desktop_to_json(kind, result)
                     status = 200
                     safe = kind == "ShutdownStatus" and result["safe_to_exit"] is True
             except Exception as error:
-                if request is not None and is_workbench_path(request.path):
+                if request is not None and is_generation_path(request.path):
+                    status, document = generation_error(error)
+                elif request is not None and is_workbench_path(request.path):
                     status, document = error_response(error.code if isinstance(error, _Rejected)
                                                       else workbench_error_code(error))
                 elif ((request is not None and is_observation_path(request.path))

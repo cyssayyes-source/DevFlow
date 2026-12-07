@@ -548,3 +548,15 @@ AgentExecutionOwner显式二选一接收原secret_reader或精确credential_stor
 首7项10.824秒通过；初两集成20.497秒中一通过、一处仅误把driver本地stopped当业务cancelled，改分别核原driver与持久Run后两定向26.883秒通过，最终整轮保持生产取消语义。细节和命令见run-credentials-status.md。
 
 C只读核实当前可信本地威胁模型允许复用现main-only认证loopback HTTP，暂不新增fd4；HTTP凭Bearer认证，不误称逐请求HMAC/OS peer binding。本轮先交付不可缺少的原Run凭据能力，仍未发布secret route/独立generation schema或装配bootstrap。后续专用原生确认协调器必须保留实际worker，confirm commit后无论start/回包失败均只读原receipt，不自动重新取env或续跑。公开生成/控制、实际安装态active退出、验证适用性、旧owner恢复、restore/upgrade、L接线与A总体目标未完成。
+
+### 第六十轮：原生生成协调器与独立 HTTP 契约
+
+新增GenerationService与GenerationApi，精确绑定原owner/intents/memory/shutdown/DesktopSession。四个固定POST负责prepare/confirm/resolve/revoke，独立desktop-generation.v1能力；2.5.0只增领域schema，旧冻结文件不变。外层当前桌面实例与原intent的BackendOwner实例分离，摘要固定原来源版本/hash、root/profile/catalog/七预算；main不拿裁剪摘要重算完整intent hash。
+
+确认先登记不含秘密或秘密hash的receive回执，再join原confirm线程、安装原Run内存凭据并start_confirmed。实际任务由owner强持，丢回包或取消被动等待不丢原worker；同意图重复/迟到secret拒绝，重建服务也不能重新安装。状态保留历史创建receipt和顺序观察，started不等于SDK已发送/Run完成；超时后main只resolve且保原attempt latch。撤销未消费意图用null版本，已消费必须当前getRun版本，撤销提交不冒充排空。
+
+owner新增最多8个原控制任务，capture拒忙，退出先封门并在控制排空后重新库存，覆盖确认线程退出时晚提交queued Run。server沿原鉴权/Host/Origin/framing/16KiB限制，秘密1..4096非空格ASCII、响应256KiB；请求repr隐藏body/token，错误固定且不回显。API运行时类仅TYPE_CHECKING导入，元数据server不因此拉入Agent/SDK。真实源fault立即广播，业务冲突仍原分类。
+
+25个新用例已分组通过无skip：首5服务66.989秒；2真实socket+12契约10.679秒；4控制/退出26.961秒。最终回执confirmation一致性4.507秒、真实confirm commit后shutdown保worker且不安装6.309秒；旧desktop/server合并24项56.063秒，相关旧shutdown5项23.387秒。最终六模块normal-import nonincremental strict通过；四架构0.611秒；28schema/7baseline/157契约测试3.875秒通过。初fixture prepared/revoked错误携Run及直接修改consumed intent被原trigger拒绝均记录于generation-status.md，最终改为损坏receive receipt，不放宽业务约束。
+
+C候选静态消费评审确认字段足够，四项客户端解释已纳文档；不计安装验收。本轮无真实secret/paid/新依赖/分发，bootstrap仍不声明generation或run.control。下一交付优先可信Provider配置与main确认/原active组装；验证适用性、旧执行owner恢复、restore/upgrade、L业务提交后接线及A全部职责仍在目标内。

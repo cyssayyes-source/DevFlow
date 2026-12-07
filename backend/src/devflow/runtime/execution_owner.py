@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine
 from dataclasses import dataclass
 import math
 import sqlite3
-from typing import Any
+from typing import Any, TypeVar
 
 import httpx
 
@@ -50,6 +50,7 @@ from devflow.tools.validation import canonical_bytes
 GRAPH_VERSION = "devflow-run-graph-v1"
 STATE_SCHEMA_VERSION = 3
 _TERMINAL = frozenset({"succeeded", "failed", "cancelled"})
+_ControlResult = TypeVar("_ControlResult")
 
 
 @dataclass(slots=True)
@@ -101,6 +102,7 @@ class AgentExecutionOwner:
         self._handles: dict[str, _RunHandle] = {}
         self._closed = False
         self._cleanup: asyncio.Task[bool] | None = None
+        self._control_tasks: set[asyncio.Task[Any]] = set()
         self._credential_store = credential_store
         self._bindings = {canonical_bytes(loads(binding.tool)): binding for binding in bindings}
         if len(self._bindings) != len(bindings):
@@ -223,6 +225,35 @@ class AgentExecutionOwner:
                 self.scheduler._authorize_run(tx, run_id, require_native=True)
             return self.start(run_id)
 
+    def spawn_control(self, factory: Callable[[], Coroutine[Any, Any, _ControlResult]]) -> asyncio.Task[_ControlResult]:
+        """Retain admitted control work until its original coroutine has ended."""
+        self._require_loop()
+        with self.scheduler.health.lifecycle.operation():
+            if self._closed:
+                raise AdmissionDenied("EXECUTION_OWNER_CLOSED")
+            if len(self._control_tasks) >= 8:
+                raise AdmissionDenied("EXECUTION_CONTROL_CAPACITY")
+
+            async def execute() -> _ControlResult:
+                try:
+                    return await factory()
+                except (RunCreationError, IdempotencyConflict):
+                    raise
+                except (StorageError, sqlite3.DatabaseError, ArtifactError):
+                    self._fault()
+                    raise
+
+            task = self.scheduler.health.lifecycle.spawn(execute)
+            self._control_tasks.add(task)
+
+            def finished(completed: asyncio.Task[_ControlResult]) -> None:
+                self._control_tasks.discard(completed)
+                if not completed.cancelled():
+                    completed.exception()
+
+            task.add_done_callback(finished)
+            return task
+
     def get(self, run_id: str) -> RunDriver:
         self._require_loop()
         handle = self._handles.get(run_id)
@@ -266,7 +297,7 @@ class AgentExecutionOwner:
         return RunModelArtifacts(run_id, reader=self.store, writer=self.store, register=register)
 
     def capture_idle(self) -> None:
-        if self._cleanup is not None and not self._cleanup.done():
+        if self._control_tasks or (self._cleanup is not None and not self._cleanup.done()):
             raise AdmissionDenied("CAPTURE_EXECUTION_OWNER_BUSY")
         for handle in tuple(self._handles.values()):
             if handle.driver is not None:
@@ -298,6 +329,17 @@ class AgentExecutionOwner:
         expires = self._loop.time() + timeout
         drained = True
         try:
+            controls = set(self._control_tasks)
+            if controls:
+                _, pending = await asyncio.wait(controls, timeout=max(0.001, expires - self._loop.time()))
+                for task in controls:
+                    if task.done() and not task.cancelled():
+                        error = task.exception()
+                        if (isinstance(error, (StorageError, sqlite3.DatabaseError, ArtifactError))
+                                and not isinstance(error, (RunCreationError, IdempotencyConflict))):
+                            raise error
+                if pending:
+                    return False
             for handle in tuple(self._handles.values()):
                 driver = handle.driver
                 remaining = max(0.001, expires - self._loop.time())

@@ -1,6 +1,14 @@
 # 可执行契约基线
 
-本目录定义 DevFlow 的数据边界和纯校验函数，当前契约发布为 2.4.0，保留冻结的 1.0.0/2.0.0/2.1.0/2.2.0/2.3.0。HTTP 使用 OpenAPI 3.1，数据使用 JSON Schema Draft 2020-12；这里的 schema 校验不依赖 FastAPI、LangGraph、Electron 或供应商 SDK。业务实现位于 `backend/src/devflow`，契约通过不表示执行获准。
+本目录定义 DevFlow 的数据边界和纯校验函数，当前契约发布为 2.5.0，保留冻结的 1.0.0/2.0.0/2.1.0/2.2.0/2.3.0/2.4.0。HTTP 使用 OpenAPI 3.1，数据使用 JSON Schema Draft 2020-12；这里的 schema 校验不依赖 FastAPI、LangGraph、Electron 或供应商 SDK。业务实现位于 `backend/src/devflow`，契约通过不表示执行获准。
+
+## 2.5 原生逐 Run 确认
+
+新增 `schemas/desktop-generation-v1/generation.schema.json` 与 `desktop_generation_v1.py`，定义独立 `desktop-generation.v1` 能力及 `/desktop-generation/v1/prepare|confirm|resolve|revoke` 四个固定 POST 的文档。旧 HTTP/event/工具/桌面 schema 不变；本次冻结不启用 bootstrap 或 renderer 生成能力。
+
+外层实例是当前鉴权桌面连接，intent 引用保留原 BackendOwner 实例。准备摘要来自同一不可变意图，包含原请求、来源版本/hash、工作区、profile、目录及七项预算；摘要不能替代完整意图 hash。确认只携原引用、confirmation ID 和受限秘密，不允许覆盖模型/目标/预算。实际 UTF-8 请求上限 16 KiB，秘密为 1..4096 个非空格可打印 ASCII 字符，响应上限 256 KiB。
+
+main 在首次尝试确认后必须保留原请求标记；超时/断连只查询 resolve，不重新读取环境或重传秘密。状态是顺序观察，原 Run 回执是历史创建结果；`started` 不表示首个 SDK 请求或任务完成，`revoked` 不表示排空完成。完整语义、两种错误 envelope、内部服务与实际 socket 验证见 [generation-status.md](../docs/implementation/generation-status.md)。可信配置映射、原生对话框和实际 bootstrap 组装仍待交付。
 
 ## 2.4 工作区发现
 

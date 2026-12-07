@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.devflow.invalid/desktop-generation/v1/generation.schema.json",
+  "title": "DevFlow desktop generation candidate v1",
+  "$defs": {
+    "IntentReference": {
+      "description": "Immutable original intent identity. Its instance_id identifies the original backend owner, not the current desktop handshake.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["instance_id", "intent_id", "sha256", "confirmation_scope"],
+      "properties": {
+        "instance_id": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Id"},
+        "intent_id": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Id"},
+        "sha256": {"type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$"},
+        "confirmation_scope": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Id"}
+      }
+    },
+    "PrepareRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["instance_id", "session_id", "idempotency_key", "confirmation_scope", "request"],
+      "properties": {
+        "instance_id": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Id"},
+        "session_id": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Id"},
+        "idempotency_key": {"type": "string", "minLength": 1, "maxLength": 128},
+        "confirmation_scope": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Id"},
+        "request": {"$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/CreateRunRequest"}
+      }
+    },
+    "ProviderBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["config_id", "config_version", "provider_id", "api_profile", "endpoint", "credential_ref", "purpose", "trusted_local_development"],
+      "properties": {
+        "config_id": {"type": "string", "minLength": 1, "maxLength": 256, "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,255}$", "not": {"pattern": "[^A-Za-z0-9_.:/-]"}},
+        "config_version": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "provider_id": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/ProviderId"},
+        "api_profile": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/ApiProfile"},
+        "endpoint": {"type": "string", "minLength": 1, "maxLength": 2048},
+        "credential_ref": {"type": "string", "minLength": 1, "maxLength": 256, "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,255}$", "not": {"pattern": "[^A-Za-z0-9_.:/-]"}},
+        "purpose": {"const": "generation"},
+        "trusted_local_development": {"type": "boolean", "const": false}
+      },
+      "allOf": [{"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/ProviderProfilePair"}]
+    },
+    "PreparedGeneration": {
+      "description": "Non-secret native-confirmation summary. instance_id binds the current desktop handshake; status contains the current observation without duplicating its lifecycle fields.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["instance_id", "intent", "created_at", "expires_at", "idempotency_key", "session_id", "workspace_id", "canonical_root", "root_identity", "request", "provider_binding", "model_profile", "thinking", "streaming", "capabilities", "permission_preset", "profile_id", "profile_version", "profile_sha256", "sources", "tool_catalog", "execution_mode", "status"],
+      "properties": {
+        "instance_id": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Id"},
+        "intent": {"$ref": "#/$defs/IntentReference"},
+        "created_at": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Timestamp"},
+        "expires_at": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Timestamp"},
+        "idempotency_key": {"type": "string", "minLength": 1, "maxLength": 128},
+        "session_id": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Id"},
+        "workspace_id": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Id"},
+        "canonical_root": {"type": "string", "minLength": 1, "maxLength": 32768},
+        "root_identity": {"type": "string", "minLength": 1, "maxLength": 1024},
+        "request": {"$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/CreateRunRequest"},
+        "provider_binding": {"$ref": "#/$defs/ProviderBinding"},
+        "model_profile": {"$ref": "https://schemas.devflow.invalid/v2/modules.schema.json#/$defs/ModelProfile"},
+        "thinking": {"type": "boolean"},
+        "streaming": {"type": "boolean"},
+        "capabilities": {"type": "array", "maxItems": 128, "uniqueItems": true, "items": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Id"}},
+        "permission_preset": {"const": "ask"},
+        "profile_id": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Id"},
+        "profile_version": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Version"},
+        "profile_sha256": {"description": "Hash of the pinned runtime profile. intent.sha256 independently hashes the full internal intent document; neither is a hash of this summary.", "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$"},
+        "sources": {"type": "array", "maxItems": 100, "items": {"$ref": "#/$defs/SourceSummary"}},
+        "tool_catalog": {"$ref": "https://schemas.devflow.invalid/tools/v2/tools.schema.json#/$defs/ToolCatalogSnapshot"},
+        "execution_mode": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/ExecutionMode"},
+        "status": {"$ref": "#/$defs/GenerationStatus"}
+      }
+    },
+    "SourceSummary": {
+      "description": "Ordered id/version/content_hash projection from the original intent's stored source messages; includes no message body or new source selection.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version", "content_hash"],
+      "properties": {
+        "id": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Id"},
+        "version": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Version"},
+        "content_hash": {"type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$"}
+      }
+    },
+    "ConfirmRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["instance_id", "intent", "confirmation_id", "secret"],
+      "properties": {
+        "instance_id": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Id"},
+        "intent": {"$ref": "#/$defs/IntentReference"},
+        "confirmation_id": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Id"},
+        "secret": {"type": "string", "minLength": 1, "maxLength": 4096, "pattern": "^[!-~]+$", "not": {"pattern": "[^!-~]"}}
+      }
+    },
+    "ResolveRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["instance_id", "intent"],
+      "properties": {
+        "instance_id": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Id"},
+        "intent": {"$ref": "#/$defs/IntentReference"}
+      }
+    },
+    "RevokeRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["instance_id", "intent", "expected_run_version", "idempotency_key"],
+      "properties": {
+        "instance_id": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Id"},
+        "intent": {"$ref": "#/$defs/IntentReference"},
+        "expected_run_version": {"oneOf": [{"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Version"}, {"type": "null"}]},
+        "idempotency_key": {"type": "string", "minLength": 1, "maxLength": 128}
+      }
+    },
+    "GenerationStatus": {
+      "description": "Current service observation. A historical creation receipt does not establish current execution, credential availability or authorization.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["instance_id", "intent", "state", "expired", "confirmable", "run", "credential_state", "authorization", "confirmation_id", "operation_pending", "worker_state", "execution", "error_code", "observation_id"],
+      "properties": {
+        "instance_id": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Id"},
+        "intent": {"$ref": "#/$defs/IntentReference"},
+        "state": {"enum": ["prepared", "consumed", "revoked"]},
+        "expired": {"type": "boolean"},
+        "confirmable": {"type": "boolean"},
+        "run": {"description": "Historical Run creation receipt, not a replacement for current Run observation.", "oneOf": [{"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Run"}, {"type": "null"}]},
+        "credential_state": {"enum": ["absent", "installed", "blocked", "unavailable"]},
+        "authorization": {"enum": ["unconsumed", "active", "revoked"]},
+        "confirmation_id": {"oneOf": [{"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Id"}, {"type": "null"}]},
+        "operation_pending": {"type": "boolean"},
+        "worker_state": {"enum": ["not_received", "running", "finished", "unavailable"]},
+        "execution": {"enum": ["not_started", "starting", "started", "failed", "unavailable"]},
+        "error_code": {"oneOf": [{"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Z][A-Z0-9_]*$", "not": {"pattern": "[^A-Z0-9_]"}}, {"type": "null"}]},
+        "observation_id": {"description": "Monotonic observation number within this service instance only; not comparable across desktop instance_id values.", "$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Version"}
+      },
+      "allOf": [{"if": {"properties": {"state": {"const": "consumed"}}}, "then": {"properties": {"run": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Run"}}}, "else": {"properties": {"run": {"type": "null"}}}}]
+    },
+    "Error": {
+      "type": "object", "additionalProperties": false, "required": ["error_code"],
+      "properties": {"error_code": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Z][A-Z0-9_]*$", "not": {"pattern": "[^A-Z0-9_]"}}}
+    }
+  }
+}

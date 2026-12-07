@@ -78,7 +78,7 @@ class ExecutionShutdown:
         tasks: set[asyncio.Task[Any] | None] = {
             self._task, self.owner._cleanup, *self.owner.models._tasks,
             *self.owner.tools._tasks, *self.owner.coordinator._cleanup,
-            *self._cancel._settlements.values(),
+            *self._cancel._settlements.values(), *self.owner._control_tasks,
         }
         for handle in tuple(self.owner._handles.values()):
             driver = handle.driver
@@ -165,6 +165,7 @@ class ExecutionShutdown:
         def remaining() -> float:
             return max(0.001, expires - self._loop.time())
         try:
+            self.owner.stop_all()
             try:
                 commands = self._intents(request_id)
             except (StorageError, sqlite3.DatabaseError, ArtifactError):
@@ -175,9 +176,11 @@ class ExecutionShutdown:
                 except Exception:
                     pass
                 raise
-            finally:
-                self.owner.stop_all()
             await self.owner.stop_and_drain(timeout=remaining())
+            if not await self._join(set(self.owner._control_tasks), remaining()):
+                return False
+            # An already admitted confirmation can commit after the first scan.
+            commands.update(self._intents(request_id))
             # Planned waits need cancellation dispositions before full retirement.
             tasks: set[asyncio.Task[Any]] = {task for handle in tuple(self.owner._handles.values()) if handle.driver is not None
                 for task in (handle.driver._task, handle.driver._turn_task, handle.driver.supervisor._task)

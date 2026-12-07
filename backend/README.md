@@ -45,6 +45,14 @@ cannot reinstall or start the old Run. The original execution owner blocks
 new reads before shutdown and drops its references after original cleanup.
 This source is explicit and does not inherit Provider environment variables.
 
+The [native generation exchange](../docs/implementation/generation-status.md)
+now coordinates prepare, one confirmation, read-only resolution and revocation
+on those original owners. Its dedicated authenticated HTTP adapter has a frozen
+`desktop-generation.v1` contract. Lost replies retain the original worker and
+secretless receipt; shutdown joins a confirmation that commits during exit.
+The bootstrap still does not advertise this capability. Trusted main Provider
+mapping, the native dialog and installed active composition remain separate work.
+
 The internal [model dispatch](../docs/implementation/langchain-dispatch-status.md)
 selects ChatOpenAI/ChatDeepSeek only for the fixed `langchain_models_v1` adapter
 profile. Preparation and sending use the same verified request projector and
