@@ -3002,3 +3002,34 @@ explicit profile selection, B66 business continuation, old-owner recovery,
 machine validation, G3 and B6 remain unfinished. B88 repairs stay with the
 bug-fix chat. Following the user's coordination preference, this routine
 verified round is recorded locally without a cross-chat status broadcast.
+
+## Round 92: Consume T's Named Schemas Through LangChain
+
+The new model consumer uses T's eleven actual candidate input schemas, the
+existing FixedToolProjection/ToolRegistry, explicit langchain_models_v1 factory
+and the same Provider's request meter. Both providers and transport modes send
+the exact verified schemas and measured bytes, decode two complete native call
+groups and reconstruct original continuation with a changed current exposure
+inside the same fixed catalog. Original ToolRefs/call IDs/reasoning/raw SSE stay
+bound to the original group. Missing original exposure refuses before secret
+resolution or HTTP. The old and current ToolIds are distinct fixture identities;
+the Run catalog is never upgraded during replay.
+
+Ten negative subcases place an invalid named-tool argument after a valid call.
+The entire group fails without complete output or continuation, retaining the
+native response evidence. Actual original HTTP/stream closure is checked. All
+HTTP is local and no tool, index, process or file mutation executes.
+
+Final five-test suite passed in 104.724s without skips; compilation and scoped
+whitespace checks passed. Initial fixture-only contract and streaming assertion
+failures are recorded in session-b-named-tools.md. No production repair or
+independent review is claimed. Only tests/models/test_named_tool_consumption.py
+and the two B evidence files change.
+
+T now owns the real index/parser/embedding engines under the updated handoff;
+B does not duplicate them. Formal catalog publication, generic Gateway and
+progress/resource composition remain A/T/C prerequisites. Existing combined
+graph/retry and completion business integration, old-history recovery, machine
+validation, hosted capacity calibration, G3 and B6 gates remain open. No paid
+request, real credential, public capability or frozen schema changed. Routine
+coordination remains in these local records, as requested by the user.
