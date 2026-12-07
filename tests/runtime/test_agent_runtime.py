@@ -56,6 +56,7 @@ class AgentRuntimeFixture(RuntimeFixture):
     provider_id = "openai"
     streaming = False
     thinking = False
+    gateway_protocol = ModelProtocol.GENERIC_V2
 
     def setup_agent(self):
         self.setup_runtime()
@@ -222,7 +223,7 @@ class AgentRuntimeFixture(RuntimeFixture):
         dispatch = GenericModelDispatch(self.sources, artifacts_factory=self.artifacts,
             credentials_factory=self.credentials, http_transport_factory=self.http_transport)
         self.gateway = ModelGateway(self.db, self.scheduler, self.store, dispatch.factory,
-            protocol=ModelProtocol.GENERIC_V2, source_check=self.sources.source_check, tool_check=self.sources.tool_check,
+            protocol=self.gateway_protocol, source_check=self.sources.source_check, tool_check=self.sources.tool_check,
             provider_check=dispatch.check, checkpoint_check=self.checkpoint_check)
         self.runtime = AgentRuntimeService(self.scheduler, self.store, sources=self.sources, gateway=self.gateway, tools=self.tools)
         self.addAsyncCleanup(self.drain_gateway, self.gateway)

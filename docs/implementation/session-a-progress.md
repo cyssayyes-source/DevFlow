@@ -736,3 +736,11 @@ ReplaySourceService按原envelope和hash核验Run模式选择request/result code
 4新增方法分组通过：首65.372秒3过/1计量夹具缺续接材料失败，补材料后22.215秒仍缺历史tool exposure，最终用回放服务返回的两类原件定向23.884秒通过。101真实Gateway响应进入原候选/回放/重建source及下一实际计量登记上下文，前100/role origin/checkpoint仍为明确夹具；工具组使用原close/verify，物理调用为零。8旧Windows读取/unknown/来源撤销及架构79.828秒全过，无skip，生产strict1/scoped diff过。
 
 无独立review、不重复全矩阵，所有命令结束，仅四路径提交，无依赖/paid/secret/迁移/公开/分发变化。真实生产Owner/新compiler选择、retry limits、typed loop limit终态与新创建观察域仍待接，继续A总体目标，不宣称完整生产loop-only。
+
+### 第七十九轮：实际逻辑图连接新请求运行时
+
+AgentRuntimeService允许显式ATTEMPT_V1 Gateway，原scheduler/source/role/tool/input同对象检查保持，旧Generic默认和生产Owner选择未切换。共享测试fixture仅增加默认不变的protocol选择，新消费者用真实B98图/GraphCoordinator/saver/角色origin与原active prepared verifier，连接A76 Gateway、实际离线ChatModels、A77角色采纳及A78原回放。
+
+2新用例47.093秒通过：原planner准备后关闭/重开saver和facade，原context/receipt/checkpoint逐项不变；随后planner/actor各实际一次请求、退休、角色登记，actor上下文消费原planner回放；第3个evaluator返回typed limit，无第3 step/attempt/HTTP。计量2逻辑轮/2attempt/40tokens/0预留，所有段settled，limit重放不增加原件/事件/回执。初始Run为独立SQL夹具，Run仍running/claim保留/无formal result，不称生产创建、retry或终态闭环。
+
+8旧配置/来源撤销/B100准备/架构用例50.307秒全部通过，生产strict1/scoped diff通过，无失败/skip。旧LoopPolicy读取被新消费者明确禁止，重试不在本轮范围。子审阅再收到空正文，仅读状态与文档，无代码结论，不计独立review；所有命令结束，仅五路径提交，不动他人model_retry修改，无paid/secret/迁移/依赖/public/分发。下一继续新模式原retry、supervisor/driver/Owner及typed limit终态与创建观察接线，A全部职责目标保持进行。

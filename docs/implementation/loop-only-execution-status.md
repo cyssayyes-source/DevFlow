@@ -761,3 +761,49 @@ are committed. No dependencies, paid calls, real credentials, public capability,
 user-data upgrade or distribution changed. AgentRuntime/Owner selection,
 retry-mode policy, loop-limit finalization and public creation/observation remain
 separate required increments before production activation.
+
+## A79: Actual Logical Graph And Attempt Runtime
+
+AgentRuntimeService now accepts an explicitly constructed ATTEMPT_V1 Gateway in
+addition to GENERIC_V2. The exact original scheduler, source, tool, role and
+input service checks are unchanged; frozen legacy Gateway and mismatched
+service families are still refused. No protocol is inferred or replaced, and
+AgentExecutionOwner continues its existing production selection.
+
+The new consumer composes the actual B98 graph, GraphCoordinator, tracked saver,
+AgentRuntimeService, source builder/meter, A76 Gateway/ChatModels, A77 roles and
+A78 replay. Only initial loop-only Run creation is an explicit SQL fixture.
+Every role request has its actual reserved graph origin, and request_once uses
+the original active adapter's prepared-step verifier. HTTP is offline.
+
+The first prepared planner survives saver/facade reopening without new context,
+receipt or checkpoint. Planner and actor then each send once, retire, are
+adopted and register their original roles; the actor's context acquires the
+planner's original replay. The evaluator's N+1 preparation yields the exact
+ModelLoopLimit and stops at loop_limit_gate with no third step, attempt or
+request. Accounting is 2 logical steps, 2 attempts, 40 measured tokens and no
+reservation. All graph segments settle. Replaying the limit creates no event,
+receipt, artifact or attempt. The Run remains running with its claim and no
+formal result: terminal handling is explicitly not part of this round.
+
+Validation, with PYTHONPATH=backend/src:
+
+```text
+.venv/Scripts/python.exe -m unittest tests.runtime.test_attempt_agent_runtime -v
+  2 tests, 47.093s, OK, no skips.
+.venv/Scripts/python.exe -m unittest tests.runtime.test_agent_runtime.AgentRuntimeTests.test_configuration_is_fixed_and_rebuilt_from_registered_instruction tests.runtime.test_agent_runtime.AgentRuntimeTests.test_prepared_instruction_revocation_blocks_dispatch_and_keeps_original_step tests.agent.test_logical_runtime_composition tests.integration.test_architecture -v
+  8 existing tests, 50.307s, OK, no skips.
+.venv/Scripts/python.exe -m mypy --no-incremental backend/src/devflow/runtime/agent_runtime.py
+  Success; scoped diff check passed.
+```
+
+No test failed. The common test fixture gained a protocol attribute with its
+unchanged GENERIC_V2 default; the new fixture selects ATTEMPT_V1 and exact new
+adapter. It forbids the old cumulative LoopPolicy read and does not exercise
+retry. Another attempted reviewer received an empty task, so no independent
+review is claimed. All commands ended. Only this round's five paths are
+committed, without dependencies, migrations, paid calls, actual credentials,
+public capabilities or distribution changes. ModelRetryService's separately
+owned changes were left untouched. Remaining production work includes new-mode
+retry, supervisor/driver/Owner profile selection, typed-limit terminal proof,
+and versioned creation/observation plus desktop activation.

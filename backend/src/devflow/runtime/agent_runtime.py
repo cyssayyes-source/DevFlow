@@ -82,7 +82,8 @@ class AgentRuntimeService:
                  retry_checkpoint_check: Callable[[GraphIdentity, PreparedModelStep, ModelOutcome], Awaitable[GraphPosition]] | None = None) -> None:
         roles = tools.roles
         if (sources.scheduler is not scheduler or sources.store is not store
-                or gateway.scheduler is not scheduler or gateway.protocol is not ModelProtocol.GENERIC_V2
+                or gateway.scheduler is not scheduler
+                or gateway.protocol not in (ModelProtocol.GENERIC_V2, ModelProtocol.ATTEMPT_V1)
                 or gateway._sources != sources.source_check or gateway._tools != sources.tool_check
                 or tools.scheduler is not scheduler or tools.store is not store
                 or roles._context != sources.role_context or roles._sources != sources.source_check
