@@ -314,3 +314,45 @@ tests.models.test_response_close_settlement for the six new tests;
 python -m tests.models.langchain_transport_contract runs the shared candidate
 matrix. All HTTP was intercepted locally. This is original model settlement
 evidence, not installed shutdown, public generation, cross-epoch recovery or G3.
+
+## B90 Complete Responses Without Usage
+
+Four new consumers exercise the production-selected langchain_models_v1
+factory, its exact Provider meter, actual source registration/dispatch/Gateway,
+and a persistent ModelCall fixture root. Both providers run in streaming and
+nonstreaming mode. The original active adapter verifies the prepared request;
+calling the Gateway outside that active graph is refused before credentials or
+HTTP. Transport is a local MockTransport and the later billing observation is
+an explicitly trusted fixture, not a real vendor billing integration.
+
+A complete native tool response without usage is adopted exactly once. Its
+original provider call, ToolRef and continuation survive strict role parsing.
+The initial unknown usage consumes the full token reservation and does not
+schedule a retry. Streaming additionally preserves the exact original SSE
+bytes and terminal evidence. There is one original transport close, retirement
+and usage observation; no physical tool, role ledger publication or formal
+Run result is created by this model-boundary test.
+
+After draining the original driver/Gateway, new source/Gateway/adapter objects
+inspect the same persisted position and reuse the original accepted response.
+This is same-store reconstruction, not a new process or reopened store lease.
+The trusted revision-2 billing observation adjusts consumed tokens to 20 by one
+delta and emits one budget event. Another Gateway reconstruction and identical
+billing replay change no records. Conflicting content under the same evidence
+ID and regression to unknown usage are rejected. Original input, response,
+continuation, model result, accepted attempt and retirement remain unchanged;
+only the billing fields, account, usage evidence and one budget event change.
+There is one physical HTTP request and one fixture credential lookup per case.
+
+Verification with the repository environment:
+
+- OpenAI nonstreaming: 1 test, 20.778s, passed without skips.
+- OpenAI streaming and both DeepSeek modes: 3 tests, 55.239s, passed without skips.
+- Test module compilation and scoped whitespace checks passed.
+
+The four tests are in tests.models.test_langchain_usage_composition and can be
+run together with `python -m unittest tests.models.test_langchain_usage_composition -v`.
+No production or dependency code changed and no independent code review is
+claimed. Native SDK usage coverage, A57's measured-usage matrix and B78/B80/B83
+failure/cleanup matrices were not repeated. No paid request, real credential,
+production graph selection, public capability or G3 completion is implied.

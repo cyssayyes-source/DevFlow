@@ -2940,3 +2940,35 @@ not production retry authorization or candidate activation. B88 observation
 pause repair remains with the dedicated bug-fix chat. A's retry receipts/profile
 selection, B66, existing-history recovery, machine applicability, G3 and B6
 remain unfinished. No paid call, secret read, A/C edit or frozen schema change.
+
+## Round 90: LangChain Missing-Usage Settlement Consumer
+
+Four actual source/Gateway/ModelCall consumers select the locked LangChain
+adapter for both providers in streaming and nonstreaming mode. The exact active
+checkpoint gate refuses standalone dispatch. Complete tool responses without
+usage retain their original response, mapped call and continuation; adoption
+does not depend on billing availability. Unknown usage charges the full
+reservation without retrying the model. Actual transport close, retirement and
+raw streaming evidence are checked.
+
+Same-store source/Gateway/adapter reconstruction reuses the accepted response
+without another HTTP request or credential lookup. A trusted fixture billing
+revision adjusts the account by one delta, preserves all original request and
+response facts, and emits one budget event. Repeated correction after another
+Gateway reconstruction is idempotent; conflicting content and quality
+regression are rejected without new records. No tool is executed or authorized
+by this model-boundary fixture.
+
+OpenAI nonstreaming passed in 20.778s; the other three cases passed together in
+55.239s, with no skips. Test compilation and scoped whitespace checks passed.
+Only tests/models/test_langchain_usage_composition.py and B evidence changed.
+Detailed limits are in session-b-langchain-models.md. No independent review,
+real billing endpoint, paid request, process-restart test, public generation or
+G3 acceptance is claimed. All earlier feature/integration gates remain open.
+
+Separately, the requested A64 read-only review reproduced a persisted receipt
+classification defect in 11.408s without any model call: duplicate JSON in the
+original guidance receipt returns ContractError/HTTP422 with health still
+healthy and owner unsealed. The exact fixture/SQL and source chain were sent
+to the bug-fix chat and A1. B did not edit their code or claim the fix; malformed
+stored data must remain distinct from rejected user answer values.
