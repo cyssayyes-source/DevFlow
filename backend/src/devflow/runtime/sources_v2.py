@@ -324,46 +324,60 @@ class GenericContextSourceService(ContextSourceService):
     def register_context(self, tx: SqliteUnitOfWork, identity: GraphIdentity,
                          publication: ContextPublication, *, server_now: datetime) -> RegisteredContext:
         with tx._operation():
-            if (type(publication) is not GenericContextPublication or publication._issuer is not self._issuer
-                    or publication.run_id != identity.run_id or len(publication.records) != 4
-                    or not hmac.compare_digest(publication._proof, self._dispatch_proof(
-                        publication.run_id, publication.prepared, publication.records, publication.dispatch))):
-                raise AdmissionDenied("CONTEXT_PUBLICATION_REQUIRED")
-            prepared = publication.prepared
-            validate_prepared_context(prepared)
-            assembly = decode_context_document("ContextAssembly", prepared.assembly_bytes)
-            manifest = decode_context_document("ContextManifest", prepared.manifest_bytes)
-            bundle, context = assembly["bundle"], assembly["bundle"]["context"]
-            run = self._context(tx, identity.run_id, context)
-            self._identity(run, identity)
-            self._dispatch_facts(tx, run, publication.dispatch)
-            exposure = self._exposure(tx, run, bundle["tool_exposure_ref"])
-            if canonical_bytes(exposure) != prepared.exposure.document_bytes:
-                raise AdmissionDenied("CONTEXT_EXPOSURE_REFERENCE_MISMATCH")
-            self._profile(loads(run["config_snapshot"]), bundle["model_profile"])
-            for candidate in manifest["candidate_sources"]:
-                if self._current(tx, run, candidate["source_id"], server_now) != SourceVersion(**candidate):
-                    raise AdmissionDenied("CONTEXT_SOURCE_CHANGED")
-            self._guard(tx, run, context, prepared.source_guard, server_now)
+            checked, run, manifest, bundle = self._validate_publication(tx, identity, publication, server_now)
+            checked.dispatch.require_sendable()
             self._units(tx, run, manifest, bundle, server_now)
-            existing = tx.execute("SELECT * FROM generic_context_assemblies WHERE assembly_id=?",
-                                  (prepared.source_guard.assembly_id,)).fetchone()
-            if existing is not None:
-                if (existing["run_id"], existing["identity"], existing["input_hash"], existing["manifest_hash"],
-                        existing["assembly_hash"], existing["exposure_hash"], existing["exposure_ref"], existing["dispatch_hash"]) != (
-                        identity.run_id, _json(asdict(identity)), prepared.input_sha256, prepared.manifest_sha256,
-                        prepared.assembly_sha256, prepared.exposure.sha256, bundle["tool_exposure_ref"]["artifact_id"], publication.dispatch.sha256):
-                    raise IdempotencyConflict("Generic context assembly identity is already bound")
-                return self._registered(tx, existing)
-            for name, record in zip(("input", "manifest", "assembly"), publication.records[:3]):
-                self.registry.register(tx, record, kind="generic_context_" + name, created_at=_time(server_now))
-            tx.execute("INSERT INTO generic_context_assemblies VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
-                prepared.source_guard.assembly_id, identity.run_id, _json(asdict(identity)), _json(context),
-                encode_context_document("SourceGuard", prepared.source_guard).decode(), prepared.manifest_bytes.decode(),
-                *(record.reference.artifact_id for record in publication.records), prepared.input_sha256,
-                prepared.manifest_sha256, prepared.assembly_sha256, prepared.exposure.sha256,
-                publication.dispatch.content.decode(), publication.dispatch.sha256, _time(server_now)))
-            return RegisteredContext(identity.run_id, prepared.source_guard, *(record.reference for record in publication.records))
+            return self._store_context(tx, identity, checked, server_now)
+
+    def _validate_publication(self, tx: SqliteUnitOfWork, identity: GraphIdentity,
+                              publication: ContextPublication, server_now: datetime
+                              ) -> tuple[GenericContextPublication, sqlite3.Row, dict[str, Any], dict[str, Any]]:
+        if (type(publication) is not GenericContextPublication or publication._issuer is not self._issuer
+                or publication.run_id != identity.run_id or len(publication.records) != 4
+                or not hmac.compare_digest(publication._proof, self._dispatch_proof(
+                    publication.run_id, publication.prepared, publication.records, publication.dispatch))):
+            raise AdmissionDenied("CONTEXT_PUBLICATION_REQUIRED")
+        prepared = publication.prepared
+        validate_prepared_context(prepared)
+        assembly = decode_context_document("ContextAssembly", prepared.assembly_bytes)
+        manifest = decode_context_document("ContextManifest", prepared.manifest_bytes)
+        bundle, context = assembly["bundle"], assembly["bundle"]["context"]
+        run = self._context(tx, identity.run_id, context)
+        self._identity(run, identity)
+        self._dispatch_facts(tx, run, publication.dispatch)
+        exposure = self._exposure(tx, run, bundle["tool_exposure_ref"])
+        if canonical_bytes(exposure) != prepared.exposure.document_bytes:
+            raise AdmissionDenied("CONTEXT_EXPOSURE_REFERENCE_MISMATCH")
+        self._profile(loads(run["config_snapshot"]), bundle["model_profile"])
+        for candidate in manifest["candidate_sources"]:
+            if self._current(tx, run, candidate["source_id"], server_now) != SourceVersion(**candidate):
+                raise AdmissionDenied("CONTEXT_SOURCE_CHANGED")
+        self._guard(tx, run, context, prepared.source_guard, server_now)
+        return publication, run, manifest, bundle
+
+    def _store_context(self, tx: SqliteUnitOfWork, identity: GraphIdentity,
+                       publication: GenericContextPublication, server_now: datetime) -> RegisteredContext:
+        """Persist a publication after its owning representation validator succeeds."""
+        prepared = publication.prepared
+        bundle = decode_context_document("ContextAssembly", prepared.assembly_bytes)["bundle"]
+        existing = tx.execute("SELECT * FROM generic_context_assemblies WHERE assembly_id=?",
+                              (prepared.source_guard.assembly_id,)).fetchone()
+        if existing is not None:
+            if (existing["run_id"], existing["identity"], existing["input_hash"], existing["manifest_hash"],
+                    existing["assembly_hash"], existing["exposure_hash"], existing["exposure_ref"], existing["dispatch_hash"]) != (
+                    identity.run_id, _json(asdict(identity)), prepared.input_sha256, prepared.manifest_sha256,
+                    prepared.assembly_sha256, prepared.exposure.sha256, bundle["tool_exposure_ref"]["artifact_id"], publication.dispatch.sha256):
+                raise IdempotencyConflict("Generic context assembly identity is already bound")
+            return self._registered(tx, existing)
+        for name, record in zip(("input", "manifest", "assembly"), publication.records[:3]):
+            self.registry.register(tx, record, kind="generic_context_" + name, created_at=_time(server_now))
+        tx.execute("INSERT INTO generic_context_assemblies VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
+            prepared.source_guard.assembly_id, identity.run_id, _json(asdict(identity)), _json(bundle["context"]),
+            encode_context_document("SourceGuard", prepared.source_guard).decode(), prepared.manifest_bytes.decode(),
+            *(record.reference.artifact_id for record in publication.records), prepared.input_sha256,
+            prepared.manifest_sha256, prepared.assembly_sha256, prepared.exposure.sha256,
+            publication.dispatch.content.decode(), publication.dispatch.sha256, _time(server_now)))
+        return RegisteredContext(identity.run_id, prepared.source_guard, *(record.reference for record in publication.records))
 
     def _basis_facts(self, tx: SqliteUnitOfWork, basis: DecisionBasis,
                      server_now: datetime) -> tuple[RegisteredContext, dict[str, Any], FrozenModelDispatchSpec]:
@@ -480,6 +494,7 @@ class GenericContextSourceService(ContextSourceService):
             dispatch = FrozenModelDispatchSpec(assembly["dispatch_spec"].encode())
             if dispatch.sha256 != assembly["dispatch_hash"]:
                 raise AdmissionDenied("CONTEXT_REGISTRATION_CORRUPT")
+            dispatch.require_sendable()
             self._dispatch_facts(tx, self._run(tx, basis.run_id), dispatch)
             self._request_binding(registered, manifest, step, role=row["role"], input_token_bound=row["input_bound"],
                                   counter_version=row["counter_version"], dispatch=dispatch)

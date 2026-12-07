@@ -58,15 +58,19 @@ class FrozenModelDispatchSpec:
     def document(self) -> dict[str, Any]:
         try:
             value = loads(self.content)
+            compaction = type(value.get("version")) is int and value["version"] == 2
             if (type(self.content) is not bytes or canonical_bytes(value) != self.content or set(value) != {
                     "version", "run_id", "provider_binding", "model_binding", "role", "tool_catalog", "tool_exposure_ref",
-                    "max_output_tokens", "timeout_seconds", "streaming", "capacity", "estimate_policy"}
-                    or type(value["version"]) is not int or value["version"] != 1
+                    "max_output_tokens", "timeout_seconds", "streaming", "capacity", "estimate_policy"} | (
+                        {"instruction_binding"} if compaction else set())
+                    or type(value["version"]) is not int or value["version"] not in (1, 2)
                     or type(value["streaming"]) is not bool or type(value["max_output_tokens"]) is not int
                     or not 1 <= value["max_output_tokens"] <= 1_048_576
                     or type(value["timeout_seconds"]) is not int or not 1 <= value["timeout_seconds"] <= 3600
-                    or value["role"] not in {"planner", "actor", "evaluator", "reporter"}):
+                    or value["role"] not in ({"compactor"} if compaction else {"planner", "actor", "evaluator", "reporter"})):
                 raise ValueError("Invalid dispatch fields")
+            if compaction and value["instruction_binding"] != self._compaction_instruction():
+                raise ValueError("Compaction instruction mismatch")
             binding = ModelBinding(**value["model_binding"])
             validate_model_binding(binding)
             trusted = ProviderBinding(**value["provider_binding"])
@@ -92,7 +96,30 @@ class FrozenModelDispatchSpec:
     def sha256(self) -> str:
         return sha256(self.content).hexdigest()
 
+    @staticmethod
+    def _compaction_instruction() -> dict[str, str]:
+        from devflow.context.compaction_instruction import compaction_instruction
+        instruction = compaction_instruction()
+        return {"version": instruction.version, "sha256": instruction.sha256,
+                "schema_sha256": sha256(instruction.schema_bytes).hexdigest()}
+
+    @classmethod
+    def create_compaction(cls, original: FrozenModelDispatchSpec, *,
+                          exposure_ref: Mapping[str, Any]) -> FrozenModelDispatchSpec:
+        """Derive preparation-only settings from the exact original task settings."""
+        value = original.document()
+        original.require_sendable()
+        result = cls(canonical_bytes({**value, "version": 2, "role": "compactor",
+            "tool_exposure_ref": dict(exposure_ref), "instruction_binding": cls._compaction_instruction()}))
+        result.document()
+        return result
+
+    def require_sendable(self) -> None:
+        if self.document()["version"] != 1:
+            raise AdmissionDenied("COMPACTION_DISPATCH_NOT_ENABLED")
+
     def check_step(self, step: dict[str, Any]) -> None:
+        self.require_sendable()
         validate_model_document("ModelStepRequest", step)
         value = self.document()
         if (step["context"]["run_id"] != value["run_id"] or step["model_profile"] != value["model_binding"]["profile"]
@@ -185,6 +212,7 @@ class _OwnedProvider:
         self.closed = False
 
     def check(self, request: dict[str, Any]) -> None:
+        self.spec.require_sendable()
         validate_dispatch_request(request)
         if self.closed or canonical_bytes(request) != self.original:
             raise AdmissionDenied("MODEL_DISPATCH_PROVIDER_MISMATCH")
@@ -264,6 +292,7 @@ class GenericModelDispatch:
 
     def factory(self, request: dict[str, Any]) -> ModelProvider:
         spec, bundle, material, replay, measurement = self.sources.load_dispatch(request)
+        spec.require_sendable()
         transport = _OwnedHttpTransport() if self.http_transport_factory is not None else None
         provider = _provider(spec, material, artifacts=self.artifacts_factory(spec),
             credentials=self.credentials_factory(spec), http_transport=transport)

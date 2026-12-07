@@ -162,6 +162,11 @@ can register that original task context before counting its model step, and bind
 complete formal-result material to its original terminal metadata. Migration40
 adds compactor preparation storage only; current runtime/profile entry points
 still refuse that role. No summary request or history replacement is enabled.
+The independent [compaction context producer](../docs/implementation/session-a-compaction-context.md)
+registers fixed instructions and whole material as two mandatory messages, with
+original Provider measurement, empty tools and immutable source binding.
+Migration41 adds its separate binding. Its dispatch version2 is preparation-only
+and explicitly rejected by sending and ordinary role-registration entry points.
 
 From the repository root, with [uv](https://docs.astral.sh/uv/) installed:
 

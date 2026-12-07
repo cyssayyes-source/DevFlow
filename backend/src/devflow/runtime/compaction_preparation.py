@@ -7,7 +7,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import asdict, replace
 from hashlib import sha256
-from typing import Literal, cast
+from typing import Any, Literal, cast
 
 from contracts.validation import loads
 from devflow.agent.agent_documents import encode_agent_document
@@ -169,17 +169,8 @@ class CompactionPreparationService:
                 selection.session_id, selection.workspace_id, unit.source, original.original.decode("utf-8")))
             for unit, original in zip(selection.units, loaded.originals, strict=True))
         data = prepare_compaction_data(material=material, context=context, facts=facts)
-        binding = {"format": "devflow.compaction-material-binding.v1", "selection_sha256": loaded.sha256,
-                   "material_sha256": material.material_sha256,
-                   "data": {"sha256": data.sha256, "size_bytes": len(data.content),
-                            "context_sha256": data.context_sha256, "material_sha256": data.material_sha256,
-                            "facts_sha256": data.facts_sha256},
-                   "facts": [{"source_id": fact.source_id, "kind": fact.kind, "reference": asdict(fact.reference),
-                              "size_bytes": len(fact.content)} for fact in facts]}
-        digest = sha256(canonical_bytes(binding)).hexdigest()
-        command = {"selection_id": selection.selection_id, "selection_sha256": loaded.sha256,
-                   "format": binding["format"]}
-        response = loads(canonical_bytes({"sha256": digest, **binding}))
+        result = PreparedCompactionSelection(selection, loaded.sha256, material, facts, data, "")
+        command, response, digest = self._material_receipt(result)
         with self._operation(), self.database.transaction() as tx:
             self.selections.check_current(tx, loaded)
             known = tx.find_receipt("compaction_material:" + identity.run_id, request.request_id, command)
@@ -190,4 +181,30 @@ class CompactionPreparationService:
                 raise StorageError("COMPACTION_MATERIAL_CORRUPT")
             self.scheduler._ready()
             tx.commit()
-        return PreparedCompactionSelection(selection, loaded.sha256, material, facts, data, digest)
+        return replace(result, sha256=digest)
+
+    @staticmethod
+    def _material_receipt(result: PreparedCompactionSelection) -> tuple[dict[str, Any], dict[str, Any], str]:
+        selection, material, data, facts = result.original, result.material, result.data, result.facts
+        binding = {"format": "devflow.compaction-material-binding.v1", "selection_sha256": result.selection_sha256,
+                   "material_sha256": material.material_sha256,
+                   "data": {"sha256": data.sha256, "size_bytes": len(data.content),
+                            "context_sha256": data.context_sha256, "material_sha256": data.material_sha256,
+                            "facts_sha256": data.facts_sha256},
+                   "facts": [{"source_id": fact.source_id, "kind": fact.kind, "reference": asdict(fact.reference),
+                              "size_bytes": len(fact.content)} for fact in facts]}
+        digest = sha256(canonical_bytes(binding)).hexdigest()
+        command = {"selection_id": selection.selection_id, "selection_sha256": result.selection_sha256,
+                   "format": binding["format"]}
+        response = loads(canonical_bytes({"sha256": digest, **binding}))
+        return command, response, digest
+
+    def check_material(self, tx: SqliteUnitOfWork, result: PreparedCompactionSelection) -> None:
+        from devflow.runtime.ports.compaction_selection import LoadedCompactionSelection
+        self.selections.check_current(tx, LoadedCompactionSelection(result.original, result.selection_sha256, ()))
+        command, response, digest = self._material_receipt(result)
+        prior = tx.find_receipt("compaction_material:" + result.original.identity.run_id,
+                                result.original.requested_role.request_id, command)
+        if (digest != result.sha256 or prior is None or prior.response_status != 201
+                or canonical_bytes(prior.response_body) != canonical_bytes(response)):
+            raise StorageError("COMPACTION_MATERIAL_CORRUPT")

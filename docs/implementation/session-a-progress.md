@@ -1181,3 +1181,36 @@ explicit profile/graph/active verifier, and real accepted-result ready before
 successor linkage/publication. Initial overflow before context registration also
 remains unsupported. Full A/B6 stay active; combined installed startup remains
 blocked by A-BUG-012, with the unchanged20-second gate.
+
+## A98 - Independent Compaction Context Registration
+
+CompactionContextService now registers actual fixed instruction plus complete
+A97 data as two mandatory messages, derives exact original Provider settings,
+measures their original projection and binds the separate input to its original
+selection/material/basis. Empty exposure and instruction IDs have an immutable
+seed receipt; concurrent callers return the same final original publication.
+Reentry validates original artifact bytes and remeasures, with final source,
+configuration, control and count checks. It adds no model step/attempt or graph
+write and does not fabricate an ordinary role context snapshot.
+
+Migration41 adds the separate immutable/retained same-Run context binding only.
+Generic assembly and binding register atomically. Durable seeds and unpublished
+files can remain after later failure under the existing artifact-store policy;
+no all-or-nothing filesystem claim is made. Dispatch version2 is explicitly
+preparation-only: normal registration, load_dispatch, check_step, factory and
+owned Provider checks refuse sending; version1 four-role behavior is retained.
+
+All14 distinct new cases passed across the corrected groups, without skips:
+initial11 in118.290s had one test-only error-code/text assertion failure, then
+capacity/data/migration plus23 existing SQLite cases passed27 in33.544s.
+The public registration/material/architecture regression group passed14
+in92.984s. Strict4 production modules passed. Final read-only review found no
+remaining concrete blocker; it found the initial material-overflow exception
+classification, now fixed and covered by actual multibyte >64KiB refusal.
+Precise commands, intermediate failure and fixture limitations are in
+session-a-compaction-context.md. All owned commands and review reads ended.
+
+B127 independently owns the next pre-model graph boundary/proof. Actual trusted
+compactor request/count/dispatch, ready, replacement measurement, successor link,
+adopted transaction and send barrier remain open. This increment is not B6 or
+public compaction. Full A stays active, and A-BUG-012 remains unchanged.
