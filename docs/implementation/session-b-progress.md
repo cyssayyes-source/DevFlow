@@ -114,13 +114,13 @@ contracts/transactional ports are verified.
 
 | Package | Current state / next acceptance |
 | --- | --- |
-| B0/B1 | Durable driver, exact stopped-boundary reads, original store binding, absence and bounded backup holds verified; graph-recovery-v1 frozen in 2.2.0; A51 retained pump and A53 internal production composition are stable; recovery with existing old-epoch history remains |
+| B0/B1 | Durable driver, exact stopped-boundary reads, original store binding, absence and bounded backup holds verified; graph-recovery-v1 frozen in 2.2.0; A51/A53 retained internal composition and A61 explicitly selected desktop composition are stable; recovery with existing old-epoch history remains |
 | B2 | Both SDKs pass offline Gateway/facade reconstruction and A53 production-owner native-read/formal-result consumers; fixed-profile ChatOpenAI/ChatDeepSeek now integrate through A57 with partial/retry/cleanup consumers; real DeepSeek task reached a formal semantic result with failed first attempt retained; full task/live matrix remains |
 | B3 | Deterministic builder/meter, persisted dispatch, authoritative plan/evidence and replay sources integrated; complete native-read continuation passed with both SDKs through A53's retained production owner; capacity calibration and broader task coverage remain |
-| B4a | Real approval/question ledgers, nested consumption, approved patch and same-owner pause/cancel/deadline/active-budget boundaries passed; retained internal orchestration has direct-question and dual-SDK pause/cancel consumers; production approval composition and recovery with prior execution history remain |
+| B4a | Real approval/question ledgers, nested consumption, approved patch and same-owner pause/cancel/deadline/active-budget boundaries passed; retained internal orchestration has direct-question, post-consumption pause/continue and dual-SDK pause/cancel consumers; production approval composition and recovery with prior execution history remain |
 | B4b/B5 | Facade reconstruction, original mappings, bounded loop/retry accounting, actual supervisor and capture/export consumers passed; zero-dispatch old-owner recovery is separate from checkpoint migration; machine acceptance, full old-history recovery and full fault matrix remain |
 | B6 | Disabled; requires summary contract, first closed loop, A's conditional publication transactions and replay evidence |
-| B7 | Disabled; requires explicit index job ports, fixed grammar/profile and retrieval baseline evaluation |
+| B7 | Index engines transferred to T by the user's clarification (tool-local-index-handoff.md); B consumes fixed ToolRefs/exposure/results, with no duplicate engine or executor. Runtime job/publication and retrieval acceptance gates remain |
 | G3/T23 | Not accepted; no production Gateway/desktop task matrix has run; live OpenAI is deferred by user |
 
 The overall B objective is unfinished; component tests do not mark it complete.
@@ -2636,3 +2636,44 @@ EXECUTION_CONFIGURATION_CORRUPT conversion; its permanent consumer passed in
 7.034s with storage_fault, original owner sealed and credential slot blocked.
 No remaining concrete issue was found in the reviewed credential lifetime.
 A's independent static review of the new question proof found no blocker.
+
+## Round 82: Retained Driver Consumes the Original Question Pause
+
+One short production-service consumer now covers the B81 reader through A51's
+actual retained RunDriver. Unlike A51's earlier pause-before-answer workflow,
+this test pauses after the original answer has been consumed and confirmed,
+while the admitted post-wait node is about to read current control state.
+A test event wraps the original bound after_wait method and then calls it
+unchanged; it does not supply a route or bypass either ledger or graph proof.
+
+At that boundary the original resume segment is settled, the unique question
+intent is settled, the question is marked settled, its wait slot is released,
+and the unique answer is received with cursors (1,0). The real pause command
+makes the original Human child return paused. Its root still carries inherited
+control_reason=ready, but the original coordinator reader returns verified
+paused from the child's exact lineage. Repeated notification while paused
+leaves checkpoints, writes, segments, intent and HTTP count unchanged.
+
+Continue uses the same retained loop and supervisor, applies the one original
+answer with one confirmed input-application receipt and cursors (1,1), and
+starts a new planner step. The original accepted question step/attempt remain
+byte-exact. Answer-command replay returns its original receipt without adding
+input or intent. Cancellation at the second HTTP barrier joins original
+cleanup, charges the original attempts once, creates one formal cancelled
+result/not_run event and releases the claim. Replayed cancellation does no
+new work.
+
+The initial consumer passed in 40.726s. After adding exact resume-segment,
+wait-slot, input-application and answer-replay assertions, the final single
+test passed in 46.581s without skips:
+
+`python -m unittest tests.models.test_question_control_driver -v`
+
+This is a DeepSeek native SDK fixture with offline HTTP and two real SQLite
+stores, fixed semantic-test clock and real Windows workspace. It reuses A51's
+internal profile fixture; it is not installed desktop generation, native-grant
+acceptance, a new LangChain transport test or the five-request success matrix.
+A61 3bc41e8 is separately stable and includes the earlier B81 configuration
+corruption review fix. No production code, dependency, schema, live request or
+B6 gate changed. B7's engine ownership is now recorded from T's explicit user
+handoff; B will consume those tools through the existing fixed contracts.
