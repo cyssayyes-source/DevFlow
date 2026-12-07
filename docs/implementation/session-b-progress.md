@@ -2319,3 +2319,29 @@ DeepSeek binding/profile/meter digest remain consistent. Whitespace checks passe
 No A/C/L paths, public or frozen contracts, remote telemetry, paid calls, or
 B6/B7 gates are changed. This is internal production composition consumption,
 not public generation or the G3 task matrix.
+
+## Round 73: Reuse LangChain Model Interfaces
+
+The user directed B to avoid reimplementing model SDK behavior and evaluate
+LangChain's existing interfaces. B installed langchain-openai 1.8.7 and
+langchain-deepseek 1.2.1 into an isolated candidate directory, retaining the
+project's langchain-core 1.9.1, openai 2.54.0 and httpx 0.29.0 versions. No shared
+environment, dependency lock, fixed Run profile or production selection changed.
+
+Actual offline ChatModels prove Responses call/opaque-reasoning replay, DeepSeek
+tool and cached usage extraction, one request on 429 with retries disabled, and
+handler cancellation. The probe also reproduces DeepSeek reasoning loss on
+assistant replay, synthetic last chunks after incomplete EOF, duplicate-member
+collapse and missing-usage normalization. A narrow pinned conversion override
+restores DeepSeek reasoning without implementing SDK calls or streaming again.
+The final eight cases passed in 6.573s with no skips, explicit clients and isolated
+tracing/gateway environment. Original raw evidence, completion/usage checks and
+retained cleanup remain application responsibilities.
+
+The decision and exact production integration requirements are recorded in
+session-b-langchain-models.md. ChatOpenAI/ChatDeepSeek are the preferred next
+Provider candidate. Before production selection, the candidate must consume the
+same Gateway factory/meter and existing Provider contracts, with A locking the
+versions and a distinct adapter profile. This round is a reproducible evaluation,
+not a completed production replacement or G3 acceptance. No paid requests were
+made, and B6/B7 remain disabled.
