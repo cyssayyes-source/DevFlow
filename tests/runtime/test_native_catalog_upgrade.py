@@ -1,6 +1,9 @@
 """Catalog-only upgrades retain old facts without executing prior implementations."""
 
-from importlib.resources import files
+import base64
+import gzip
+from hashlib import sha256
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -48,11 +51,18 @@ class NativeCatalogUpgradeTests(unittest.TestCase):
         self.store = LocalArtifactStore(self.root / "artifacts", SqliteArtifactRegistry(self.db),
             catalog_registry=SqliteCatalogArtifactRegistry(self.db))
         self.previous_package = self.root / "previous-package-resources"
+        original = json.loads(Path(__file__).with_name("fixtures").joinpath("native-catalog-a62.json").read_text(encoding="utf-8"))
+        self.assertEqual(original["source_commit"], "ed1c0e5d6d8641bed7c6349a76f083439b020e4f")
+        self.assertEqual(original["encoding"], "gzip-base64")
+        self.assertEqual(set(original["resources"]), set(_RESOURCES))
         for name in _RESOURCES:
             target = self.previous_package / name
             target.parent.mkdir(parents=True, exist_ok=True)
-            # Only installation hashes these bytes. No prior code is imported or run.
-            target.write_bytes(b"# Trusted prior-release resource fixture.\n" + files("devflow").joinpath(name).read_bytes())
+            # Use actual released package bytes, without importing old code.
+            entry = original["resources"][name]
+            raw = gzip.decompress(base64.b64decode(entry["gzip_base64"], validate=True))
+            self.assertEqual(sha256(raw).hexdigest(), entry["sha256"])
+            target.write_bytes(raw)
 
     def state(self, *, version=None):
         with self.db.snapshot() as connection:
@@ -162,14 +172,14 @@ class NativeCatalogUpgradeTests(unittest.TestCase):
                 restarted.install(created_at=LATER)
         self.assertEqual(self.state(version=previous_version), previous_state)
 
-    def test_read_catalog_v4_to_v5_retains_previous_enabled_definition(self):
-        self.check_upgrade(native_catalog, native_catalog.NativeReadCatalog, 4, 5)
+    def test_read_catalog_v5_to_v6_retains_previous_enabled_definition(self):
+        self.check_upgrade(native_catalog, native_catalog.NativeReadCatalog, 5, 6)
 
-    def test_patch_catalog_v2_to_v3_retains_previous_enabled_definition(self):
-        self.check_upgrade(native_patch_catalog, native_patch_catalog.NativePatchCatalog, 2, 3)
+    def test_patch_catalog_v3_to_v4_retains_previous_enabled_definition(self):
+        self.check_upgrade(native_patch_catalog, native_patch_catalog.NativePatchCatalog, 3, 4)
 
-    def test_process_catalog_v1_to_v2_retains_previous_enabled_definition(self):
-        self.check_upgrade(native_process_catalog, native_process_catalog.NativeProcessCatalog, 1, 2)
+    def test_process_catalog_v2_to_v3_retains_previous_enabled_definition(self):
+        self.check_upgrade(native_process_catalog, native_process_catalog.NativeProcessCatalog, 2, 3)
 
 
 if __name__ == "__main__":
