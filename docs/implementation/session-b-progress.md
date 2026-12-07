@@ -119,7 +119,7 @@ contracts/transactional ports are verified.
 | B3 | Deterministic builder/meter, persisted dispatch, authoritative plan/evidence and replay sources integrated; complete native-read continuation passed with both SDKs through A53's retained production owner; capacity calibration and broader task coverage remain |
 | B4a | Real approval/question ledgers, nested consumption, approved patch and same-owner pause/cancel/deadline/active-budget boundaries passed; B85/B89 controlled graph has actual-runtime approval/patch/guidance/cancellation consumers and explicit new-profile selection in A66; B88 pause window closed by A2 34fce81; B114 adapts optional Run deadlines and B115 verifies real creation/Owner last-slot question, paused original answer consumption and typed limit with both offline ChatModels; new-mode native-tool integration, public/installed question flow and prior-history recovery remain |
 | B4b/B5 | Facade reconstruction, original mappings, bounded loop/retry accounting, actual supervisor and capture/export consumers passed; zero-dispatch old-owner recovery is separate from checkpoint migration; machine acceptance, full old-history recovery and full fault matrix remain |
-| B6 | Disabled; B105 proposes the source/publication contract, B106 verifies loaded leaf bytes/exact quotes, B107 parses narrative/references, B110 preserves four frozen factual DTO originals, and B112 binds complete original response envelopes as unwired pure candidates; authoritative input/required-fact selection and adoption checks, schema agreement/release, full coverage/lineage, first closed loop, A's conditional publication and replay evidence remain |
+| B6 | Disabled; B105 proposes the source/publication contract, B106 verifies loaded leaf bytes/exact quotes, B107 parses narrative/references, B110 preserves four frozen factual DTO originals, B112 binds complete original response envelopes, and B116 renders bounded data and verifies exact original-input containment as unwired pure candidates; authoritative selection/adoption, schema agreement/release, full coverage/lineage, first closed loop, A's conditional publication and replay evidence remain |
 | B7 | Index engines transferred to T by the user's clarification (tool-local-index-handoff.md); B consumes fixed ToolRefs/exposure/results, with no duplicate engine or executor. Runtime job/publication and retrieval acceptance gates remain |
 | G3/T23 | Not accepted; no production Gateway/desktop task matrix has run; live OpenAI is deferred by user |
 
@@ -3781,3 +3781,38 @@ recovery, machine validation or full G3. Clocks and production timeouts were
 not patched. Existing SDK implementations, dependencies, schemas and real
 credentials were untouched; no paid request was made. B6 remains disabled
 and the overall B responsibilities remain ongoing.
+
+## Round 116: Compaction Material Is Bound To Its Original Input
+
+A new pure renderer preserves the full selected B106 material and B110 factual
+originals as one deterministic user data unit. Its 64 KiB encoded-byte bound
+includes escaping and metadata, fitting the frozen message bound without
+clipping or splitting. It reuses factual verification before encoding rather
+than inventing a narrative. Exact quotes, source order, complete fact bytes,
+historical statuses and uncertainty are retained as data.
+
+The companion parser explicitly selects model.v2 or model-attempt.v1, preserves
+the original attempt number and checks the full request plus original raw input
+ref/bytes. The retained model.v2 bundle must match the step's role, context,
+profile, catalog and exposure metadata. It accepts exactly one byte-identical
+user data message with neutral process provenance, plus only system messages;
+assistant/tool replay, continuation and fabricated input identity are refused.
+Plain frozen results retain the complete request/input/data/material/fact
+bindings without ready/adopted or execution rights.
+
+Sixteen new tests passed in 6.221s, 51 affected/architecture regressions in
+9.518s and three existing disabled-compactor gates in 3.297s, all with no skips.
+Strict mypy passed all three production files. Independent static review found
+no definite blocker and ran no tests. It identified a composition requirement
+now covered by a counterexample: B112/B116 equal request hashes alone do not
+prove the same selected material. Consumers must preserve the same validated
+material/facts or compare their complete bindings. All initial checks passed;
+scoped final source/test inspection and whitespace checks completed.
+
+This supplies byte containment for loaded material, not authoritative selection,
+current source validity, actual dispatch, instruction trust, adoption/retirement,
+semantic fidelity or publication. B6 remains disabled. No public schema,
+production role/graph, dependency, real credential or paid request changes are
+included. Only three production files, one test and the two B documents belong
+to this round. Details and remaining gates are in session-b-compaction-contract.md;
+the overall B goal remains active.

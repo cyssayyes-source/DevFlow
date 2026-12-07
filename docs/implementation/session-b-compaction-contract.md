@@ -530,3 +530,100 @@ blocking requirement and ran no tests; implementation was locally inspected.
 Only two new production files, their test and B evidence are changed. No frozen
 schema, dependency, existing producer, credential-file read or public capability
 changes are included.
+
+## B116: Deterministic Data And Original Input Binding
+
+`context/compaction_input.py` now supplies two unpublished pure functions:
+
+```python
+prepare_compaction_data(*, material, context, facts) -> PreparedCompactionData
+parse_compaction_input(
+    *, protocol, request, input_bytes, material, facts,
+) -> ParsedCompactionInput
+```
+
+Their frozen process-local values live in `runtime/ports/compaction_input.py`.
+They carry no dispatch, source-access, ready, adopted or publication authority.
+The B110 factual verification is shared before rendering and summary parsing;
+its original validation remains intact. Fact IDs and excerpt references are
+checked before rendering, without fabricating a narrative body.
+
+The one data unit is canonical UTF-8 JSON with format
+`devflow.compaction-data.candidate.v1`, the original context digest, B106's
+complete material document and the ordered factual catalog. Each fact carries
+its original reference, source ID, kind and exact full original UTF-8 text.
+Whitespace, combining characters, original status/scope/uncertainty and selected
+quotes survive without normalization. Model-like instructions inside source
+text remain data. The renderer does not supply or approve system instructions.
+
+The complete encoded unit is limited to 65,536 bytes, including JSON escaping
+and metadata. This conservatively fits one frozen model.v2 message's character
+bound. It is not the larger B106 selection bound or a measured provider token
+limit. Oversized selections are rejected whole, with no clipping, splitting or
+automatic fallback. Runtime must make an explicit valid bounded selection and
+still use the actual dispatch meter and capacity policy.
+
+The input parser requires an explicit model.v2 or model-attempt.v1 protocol,
+validates the full original request with that codec and preserves the actual
+attempt number. Its step and input bundle remain model.v2. It verifies the
+original input restricted_raw reference, full raw byte size/hash, compactor
+role and exact bundle/step context, model profile, catalog and exposure metadata.
+It then recomputes the data and requires one user message with byte-identical
+content and neutral process provenance: no model/attempt/input-entry IDs,
+watermark, context revision or supersession. Other messages may only be system
+instructions. No assistant/tool replay, tool calls/outcome or continuation is
+allowed. Arbitrary system text is not certified as trusted by this parser.
+
+The result retains the explicit protocol, canonical full-request digest, raw
+input ArtifactRef, prepared data and exact message index. Its own digest binds
+all these values. The data result separately retains material, factual-catalog
+and context digests. Reformatting raw bundle JSON requires a new actual input
+ref and request; reformatting the embedded data JSON is not accepted. Changing
+an otherwise valid manifest, excerpt order, quotation selection or factual
+catalog cannot reuse the original data message and request.
+
+### Composition And Remaining Gates
+
+B112 remains independently usable and unchanged. A future caller composing
+both parsers must use the same material/facts and original request for both.
+Equal request digests alone are insufficient: B112 can parse the same response
+against another valid material catalog. Check the material digest and rebuild
+the input data with the response parser's retained facts, or preserve and reuse
+the exact same validated arguments throughout. The new test includes the
+equal-request/different-material counterexample. There is no combined
+publication or adoption API in this round.
+
+This closes byte containment for explicitly supplied material, not proof that
+the selection was authorized, complete, currently applicable or actually sent.
+Original artifact access, system instructions, exposure artifact contents,
+business adoption and retirement, required facts/pagination, semantic fidelity,
+coverage and summary publication/replay remain runtime gates. B6 stays disabled;
+no schema, existing role dispatcher or production graph enables the candidate.
+
+### Verification
+
+```text
+python -m unittest tests.context.test_compaction_input -v
+  16 passed in 6.221s; no skips.
+python -m unittest tests.context.test_compaction_facts
+  tests.context.test_compaction_response tests.context.test_compaction_sources
+  tests.context.test_compaction_summary tests.integration.test_architecture -v
+  51 passed in 9.518s; no skips.
+Three original disabled-compactor/role/exposure tests
+  3 passed in 3.297s; no skips.
+python -m mypy backend/src/devflow/context/compaction_input.py
+  backend/src/devflow/context/compaction_facts.py
+  backend/src/devflow/runtime/ports/compaction_input.py
+  Success: no issues found in 3 source files.
+```
+
+The new tests cover both explicit protocols, original attempt 101 and maximum
+safe integer, old-protocol overflow, exact input/ref/request binding, raw fact
+and Unicode quote retention, reordered/rebound material, forged provenance,
+mixed scope/profile/exposure, wrong role, strict JSON/types, escaped-byte limits,
+no replay, fixed errors and input/output composition. File/network calls are
+forbidden during the loaded-input parsing test. The regression suite retains
+four existing in-memory Provider fixture scenarios; no ChatModels/HTTP, external
+model, real credentials or paid calls were added. Independent static review
+covered the three production files and called codecs, found no definite blocker
+and ran no tests. Its composition limitation is documented and tested above.

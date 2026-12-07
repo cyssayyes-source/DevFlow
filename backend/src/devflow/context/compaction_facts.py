@@ -19,7 +19,7 @@ from devflow.runtime.ports.compaction_sources import PreparedCompactionSources
 from devflow.runtime.ports.compaction_summary import CompactionFactReference
 
 from .builder import canonical_bytes
-from .compaction_summary import MAX_FACTS, _material, parse_compaction_summary
+from .compaction_summary import MAX_FACTS, _identifier, _material, _references, parse_compaction_summary
 
 
 MAX_FACT_BYTES = 64 * 1024
@@ -44,10 +44,10 @@ def _require(condition: bool) -> None:
         raise CompactionFactError()
 
 
-def _parse(
-    body: bytes, material: PreparedCompactionSources, context: Mapping[str, Any],
+def _verify_facts(
+    material: PreparedCompactionSources, context: Mapping[str, Any],
     facts: tuple[LoadedCompactionFact, ...],
-) -> ParsedFactualCompactionSummary:
+) -> str:
     excerpts = _material(material)
     scope = dict(context)
     validate(SCHEMA, scope, "RunContext")
@@ -58,9 +58,14 @@ def _parse(
     required = {excerpt.source.source_id for excerpt in excerpts.values()
                 if excerpt.kind in ("tool_result", "validation")}
     supplied: set[str] = set()
+    fact_ids: set[str] = set()
     total = 0
     for fact in facts:
         _require(type(fact) is LoadedCompactionFact and type(fact.reference) is CompactionFactReference)
+        _identifier(fact.reference.fact_id)
+        _require(fact.reference.fact_id not in fact_ids)
+        _references(fact.reference.excerpt_ids, excerpts)
+        fact_ids.add(fact.reference.fact_id)
         _require(type(fact.source_id) is str and fact.source_id in required and fact.source_id not in supplied)
         _require(type(fact.kind) is str and fact.kind in _KINDS)
         category, source_kind = _KINDS[fact.kind]
@@ -86,6 +91,14 @@ def _parse(
             _require(document["next_cursor"] is None)
         supplied.add(fact.source_id)
     _require(supplied == required)
+    return context_hash
+
+
+def _parse(
+    body: bytes, material: PreparedCompactionSources, context: Mapping[str, Any],
+    facts: tuple[LoadedCompactionFact, ...],
+) -> ParsedFactualCompactionSummary:
+    context_hash = _verify_facts(material, context, facts)
     summary = parse_compaction_summary(body=body, material=material,
                                        facts=tuple(fact.reference for fact in facts))
     binding = canonical_bytes({
