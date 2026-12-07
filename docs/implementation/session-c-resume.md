@@ -9,7 +9,30 @@ Previously assigned C-BUG-002/003 keep their existing writer until handoff;
 avoid concurrent repairs. Other chat messages stay limited to necessary stable
 handoffs or blocking coordination.
 
-Latest completed round:99. Stable A87 5d6306c/contract2.11.0 now has an explicit
+Latest completed round:100. A88 f7bc5fb/contract2.12.0 is consumed by the
+source-pinned LogicalObservationCodec and independently gated lifecycle
+transport. Only getRun/events use logical-observation.v1; original resource
+routes remain v2. Store/cursor/page IPC handle mixed schema2 lifecycle and
+schema3 accounting in original sequence, with immutable limits binding and
+stale/late-response refusal. Logical usage UI has no budget/deadline; legacy
+history remains intact. Full isolated build,92 selected tests11.098s/no skip
+plus38 transport/lifecycle tests16.115s/no skip and actual Edge desktop/mobile/dark
+English/Chinese checks passed (130 distinct selected cases). Initial
+type/test-status issues and the ignored nonexistent transport test pattern
+are preserved in desktop/docs/session-c-logical-observation.md; real transport
+and lifecycle coverage is recorded separately there.
+
+Next: explicit logical profile/normal startup selection, then bind C96 maxLoops
+and original model/vault/Send composition to C99 v2 generation and C100 logical
+observation. ApplicationBackend/main have not switched protocol or guessed
+Run mode. Current verified package stays C97. No secret/paid/cross-chat action;
+all C scope/G3/G4/G5 stays active. Installer choice remains pending. Preserve
+other owners' changes and do not recursively delete staged-source junctions.
+C100 fixture preview is running at http://127.0.0.1:50331/tests/ui/run-facts.html?mode=logical
+(detached Node PID17792). It is read-only and not a live backend. No test/build
+command remains in flight.
+
+Prior completed round:99,4c31be6. Stable A87 5d6306c/contract2.11.0 now has an explicit
 LogicalGenerationCodec and LogicalDesktopGenerationClient. Original lifecycle
 creates/caches/retires the independently gated desktop-generation.v2 client;
 its four fixed POSTs preserve original request/intent and one-secret-attempt

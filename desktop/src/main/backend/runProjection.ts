@@ -47,8 +47,9 @@ export class RunEventCursor {
   private snapshotTicket = 0;
   private refresh: RefreshReason | null = 'initial';
 
-  constructor(readonly runId: string) {
+  constructor(readonly runId: string, private readonly protocol: 'frozen-v2' | 'logical-observation.v1' = 'frozen-v2') {
     if (!idPattern.test(runId)) throw new TypeError('Invalid Run identity');
+    if (!['frozen-v2', 'logical-observation.v1'].includes(protocol)) throw new TypeError('Invalid observation protocol');
   }
 
   get lastEventSequence(): number { return this.sequence; }
@@ -90,7 +91,10 @@ export class RunEventCursor {
       this.requireSnapshot(reason);
       return { kind: 'refresh', reason };
     };
-    if (event.schema_version !== 2 || !eventTypes.has(event.type)) return reject('unsupported_event');
+    const supported = event.schema_version === 2 && eventTypes.has(event.type)
+      && (this.protocol === 'frozen-v2' || event.type !== 'budget.updated');
+    const accounting = this.protocol === 'logical-observation.v1' && event.schema_version === 3 && event.type === 'accounting.updated';
+    if (!supported && !accounting) return reject('unsupported_event');
     if (event.run_id !== this.runId || !counter(event.seq, 1) || !counter(event.run_version, 1)
       || frame.id !== `${this.runId}:${event.seq}` || frame.event !== event.type) return reject('invalid_event');
     if (event.seq <= this.sequence) return { kind: 'duplicate' };

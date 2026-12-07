@@ -109,7 +109,7 @@ export function RunFactsPanel({ state, pageBridge, contentBridge, artifactsAvail
   }, [pages, tab]);
   if (!state?.snapshot) return <div className="run-facts" role="status">{t(state?.connection === 'blocked' ? '任务记录暂不可用' : '等待任务快照')}</div>;
   const { snapshot } = state;
-  const { run, budget } = snapshot;
+  const { run, budget, accounting } = snapshot;
   const page = pageState.value;
   const messages = page?.collection === 'messages' ? page.items : snapshot.messages.items;
   const inputs = page?.collection === 'inputs' ? page.items : snapshot.inputs.items;
@@ -159,7 +159,19 @@ export function RunFactsPanel({ state, pageBridge, contentBridge, artifactsAvail
           <dt>{t('上下文版本')}</dt><dd>{format(run.context_revision)}</dd>
         </dl>
         {run.error_summary && <p>{run.error_summary}</p>}{run.recovery_reason && <p>{run.recovery_reason}</p>}
-        <h3>{t('预算')}</h3><p className="run-fact-muted">{t('计量质量')}: {label(budget.measurement_quality)}</p>
+        {accounting && <>
+          <h3>{t('执行用量')}</h3><p className="run-fact-muted">{t('计量质量')}: {label(accounting.measurement_quality)}</p>
+          <dl className="run-fact-details">
+            <dt>{t('已用推理轮次 / 上限')}</dt><dd>{format(accounting.consumed.logical_steps)} / {format(accounting.limits.max_loops)}</dd>
+            <dt>{t('模型请求')}</dt><dd>{format(accounting.consumed.model_attempts)}</dd>
+            <dt>{t('图步骤')}</dt><dd>{format(accounting.consumed.graph_steps)}</dd>
+          </dl>
+          <div className="run-fact-table-scroll"><table><thead><tr><th scope="col">{t('用量项目')}</th><th scope="col">{t('已消耗')}</th><th scope="col">{t('已预留')}</th></tr></thead>
+            <tbody>{([['tokens', 'Token'], ['active_seconds', '活跃秒数']] as const).map(([key, text]) => <tr key={key}>
+              <th scope="row">{t(text)}</th><td>{format(accounting.consumed[key])}</td><td>{format(accounting.reserved[key])}</td>
+            </tr>)}</tbody></table></div>
+        </>}
+        {budget && <><h3>{t('预算')}</h3><p className="run-fact-muted">{t('计量质量')}: {label(budget.measurement_quality)}</p>
         <div className="run-fact-table-scroll"><table><thead><tr><th scope="col">{t('预算项目')}</th><th scope="col">{t('已消耗')}</th><th scope="col">{t('已预留')}</th><th scope="col">{t('上限')}</th></tr></thead>
           <tbody>{([
             ['model_attempts', 'max_model_attempts', '模型请求'], ['tokens', 'max_total_tokens', 'Token'],
@@ -170,7 +182,7 @@ export function RunFactsPanel({ state, pageBridge, contentBridge, artifactsAvail
           <dt>{t('单次输出 Token 上限')}</dt><dd>{format(budget.limits.max_output_tokens_per_attempt)}</dd>
           <dt>{t('截止时长（秒）')}</dt><dd>{format(budget.limits.deadline_seconds)}</dd>
         </dl>
-        <p className="run-fact-muted">{t('截止时间')}: <time dateTime={budget.deadline_at}>{budget.deadline_at}</time></p>
+        <p className="run-fact-muted">{t('截止时间')}: <time dateTime={budget.deadline_at}>{budget.deadline_at}</time></p></>}
         <h3>{t('正式结果')}</h3>{result ? <Message key={result.id} message={result} contentBridge={contentBridge} /> : <p className="run-fact-muted">{t(run.result_message_id ? '正式结果未在当前消息页载入' : '尚无正式结果')}</p>}
       </>}
       {tab === 'messages' && <>{messages.map((message) => <Message key={message.id} message={message} contentBridge={contentBridge} />)}

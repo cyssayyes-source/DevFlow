@@ -1,4 +1,6 @@
 import { FrozenV2BackendContractCodec } from './contractCodec.js';
+import { LogicalObservationCodec } from './logicalObservationCodec.js';
+import type { AccountingEvent } from '../../shared/accountingDocuments.js';
 import { BackendHttpError, BackendTransportError, type BackendHttpTransport } from './httpTransport.js';
 import { appendMessageText, RunEventCursor, type EventIdentity, type MessageTextDelta } from './runProjection.js';
 
@@ -16,7 +18,7 @@ interface StoreOptions {
   readonly refreshDelayMs?: number;
 }
 
-type Transport = Pick<BackendHttpTransport, 'request' | 'streamEvents'>;
+type Transport = Pick<BackendHttpTransport, 'request' | 'streamEvents'> & Partial<Pick<BackendHttpTransport, 'observationProtocol'>>;
 type Listener = (state: RunStoreState) => void;
 const terminal = new Set(['succeeded', 'failed', 'cancelled']);
 const provenance = ['context_revision', 'based_input_seq', 'source_model_step_id',
@@ -52,7 +54,7 @@ function fault(error: unknown): string {
 /** One bounded snapshot and one subscription per selection. No commands or business transitions. */
 export class RunStore {
   readonly #transport: Transport;
-  readonly #codec = new FrozenV2BackendContractCodec();
+  readonly #codec: FrozenV2BackendContractCodec | LogicalObservationCodec;
   readonly #cursor: RunEventCursor;
   readonly #listeners = new Set<{ listener: Listener }>();
   readonly #options: Required<StoreOptions>;
@@ -78,7 +80,8 @@ export class RunStore {
       || !Number.isSafeInteger(value) || value < 1 || value > ceilings[key as keyof StoreOptions])
       || this.#options.retryDelayMs > this.#options.maxRetryDelayMs) throw new RangeError('Invalid Run store limits');
     this.#transport = transport;
-    this.#cursor = new RunEventCursor(selection.runId);
+    this.#codec = transport.observationProtocol === 'logical-observation.v1' ? new LogicalObservationCodec() : new FrozenV2BackendContractCodec();
+    this.#cursor = new RunEventCursor(selection.runId, transport.observationProtocol);
     this.#state = freeze({ selection: { ...selection }, snapshot: null, connection: 'idle', stale: true, error: null });
   }
 
@@ -178,6 +181,11 @@ export class RunStore {
         const { selection } = this.#state;
         if (snapshot.run.id !== selection.runId || snapshot.run.session_id !== selection.sessionId
           || snapshot.run.workspace_id !== selection.workspaceId) throw new BackendTransportError('BACKEND_INVALID_RESPONSE');
+        const originalAccounting = this.#state.snapshot?.accounting;
+        if (originalAccounting && (snapshot.accounting?.limits_ref !== originalAccounting.limits_ref
+          || snapshot.accounting.limits.max_loops !== originalAccounting.limits.max_loops)) {
+          throw new BackendTransportError('BACKEND_INVALID_RESPONSE');
+        }
         if (snapshot.run.last_event_seq < this.#minimumSequence || snapshot.run.version < this.#minimumVersion
           || !this.#cursor.acceptSnapshot(ticket, snapshot.run)) throw new BackendTransportError('BACKEND_INVALID_RESPONSE');
         if (this.#state.snapshot && snapshot.run.last_event_seq > this.#state.snapshot.run.last_event_seq) failures = 0;
@@ -192,8 +200,21 @@ export class RunStore {
           afterSequence: this.#cursor.lastEventSequence }, (frame, body) => {
           if (!current() || transfer.signal.aborted) return;
           try { this.#codec.validateEvent(frame, body); }
-          catch { protocolReview = true; refreshFromEvent = true; transfer.abort(); return; }
+          catch {
+            protocolReview = true; refreshFromEvent = true; transfer.abort();
+            this.publish({ connection: 'refreshing', stale: true, error: 'BACKEND_INVALID_RESPONSE' });
+            return;
+          }
           const event = body as RunEvent;
+          if (event.schema_version === 3 && event.type === 'accounting.updated') {
+            const next = (body as AccountingEvent).payload, original = this.#state.snapshot?.accounting;
+            if (!original || next.run_id !== original.run_id || next.limits_ref !== original.limits_ref
+              || next.limits.max_loops !== original.limits.max_loops) {
+              protocolReview = true; refreshFromEvent = true; transfer.abort();
+              this.publish({ connection: 'refreshing', stale: true, error: 'BACKEND_INVALID_RESPONSE' });
+              return;
+            }
+          }
           const result = this.#cursor.reduce(frame, event, this.#state.snapshot!, (state, next) => this.reduceText(state, next));
           if (result.kind === 'duplicate') return;
           if (result.kind === 'applied') {
@@ -257,6 +278,11 @@ export class RunStore {
   }
 
   private reduceText(snapshot: RunSnapshotView, event: RunEvent): RunSnapshotView {
+    if (event.schema_version === 3 && event.type === 'accounting.updated' && snapshot.accounting
+      && event.run_version === snapshot.run.version) {
+      const accounting = event.payload as unknown as AccountingEvent['payload'];
+      return freeze({ ...snapshot, accounting, run: { ...snapshot.run, last_event_seq: event.seq } });
+    }
     // Control events omit related snapshot fields (for example approval review), so reload atomically.
     if (event.type !== 'message.delta' || event.run_version !== snapshot.run.version) throw new Error('SNAPSHOT_REQUIRED');
     const index = snapshot.messages.items.findIndex((message) => message.id === event.payload.message_id);

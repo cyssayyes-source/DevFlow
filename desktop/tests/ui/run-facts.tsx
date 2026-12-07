@@ -36,7 +36,8 @@ const pageBridge: RunPageBridge = { readRunPage: async (request) => {
 } };
 await i18n.changeLanguage('en');
 function Preview() {
-  const [state, setState] = useState<RunStoreState | null>(fixtures.active);
+  const [state, setState] = useState<RunStoreState | null>(
+    new URLSearchParams(location.search).get('mode') === 'logical' ? fixtures.logical : fixtures.active);
   Object.assign(window, { runFactsPreview: Object.assign(projectionState, { fixtures, requests, projectionRequests, setState,
     language: (locale: string) => i18n.changeLanguage(locale) }) });
   return <main className="hitl-preview"><header className="hitl-preview-brand"><img src={mark} alt="" /><h1>DevFlow</h1></header>

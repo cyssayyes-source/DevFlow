@@ -3,10 +3,11 @@ import type { ArtifactPageView, CurrentValidationView, InputPageView, RunSelecti
 import type { RunCollection, RunPage, RunPageRequest, RunPageResult } from '../../shared/runPages.js';
 import { BackendHttpError, type BackendHttpTransport, type BackendRequest } from './httpTransport.js';
 import { FrozenV2BackendContractCodec } from './contractCodec.js';
+import { LogicalObservationCodec } from './logicalObservationCodec.js';
 import { checkContractJson } from './contractJson.js';
 
 interface Position { runId: string; version: number; sequence: number; page: number; cursor: string | null; selection: RunSelection }
-type PageTransport = Pick<BackendHttpTransport, 'request'>;
+type PageTransport = Pick<BackendHttpTransport, 'request'> & Partial<Pick<BackendHttpTransport, 'observationProtocol'>>;
 const channel = 'backend:read-run-page';
 function valid(value: unknown): value is RunPageRequest {
   try { checkContractJson(value); } catch { return false; }
@@ -30,9 +31,9 @@ function pageItems(snapshot: RunSnapshotView, collection: Exclude<RunCollection,
 export class RunPageIpc {
   readonly #positions = new Map<RunCollection, Position>();
   readonly #pending = new Set<RunCollection>();
-  readonly #codec = new FrozenV2BackendContractCodec();
+  #codec: FrozenV2BackendContractCodec | LogicalObservationCodec = new FrozenV2BackendContractCodec();
   #renderer = new AbortController();
-  #transport: Pick<BackendHttpTransport, 'request'> | undefined;
+  #transport: PageTransport | undefined;
   #closed = false;
   constructor(private readonly ipc: Pick<IpcMain, 'handle' | 'removeHandler'>,
     private readonly validSender: (event: IpcMainInvokeEvent) => boolean,
@@ -41,9 +42,10 @@ export class RunPageIpc {
     private readonly validationConnection: () => PageTransport | undefined = () => undefined) {
     ipc.handle(channel, (event, ...args: unknown[]) => this.read(event, args));
   }
-  bind(transport: Pick<BackendHttpTransport, 'request'>): void {
+  bind(transport: PageTransport): void {
     if (this.#closed || this.#transport) throw new Error('RUN_PAGE_BINDING_EXISTS');
     this.#transport = transport;
+    this.#codec = transport.observationProtocol === 'logical-observation.v1' ? new LogicalObservationCodec() : new FrozenV2BackendContractCodec();
   }
   resetRenderer(): void {
     this.#renderer.abort();

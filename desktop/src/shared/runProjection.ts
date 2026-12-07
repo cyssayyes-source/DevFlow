@@ -1,7 +1,8 @@
 import type { ApprovalView, QuestionView } from './humanInteraction.js';
+import type { RunAccounting } from './accountingDocuments.js';
 
 // Read projections of validated wire DTOs; unlisted fields are retained without widening IPC.
-export interface RunSnapshotView {
+interface RunSnapshotFacts {
   readonly [key: string]: unknown;
   readonly run: {
     readonly [key: string]: unknown;
@@ -35,7 +36,6 @@ export interface RunSnapshotView {
     readonly items: readonly MessageView[];
     readonly next_cursor: string | null;
   };
-  readonly budget: BudgetView;
   readonly tools: readonly ToolSummaryView[];
   readonly changes: readonly ChangeSummaryView[];
   readonly validation_records: readonly ValidationRecordView[];
@@ -43,6 +43,11 @@ export interface RunSnapshotView {
   readonly next_changes_cursor: string | null;
   readonly next_validation_cursor: string | null;
 }
+
+export type RunSnapshotView = RunSnapshotFacts & (
+  { readonly budget: BudgetView; readonly accounting?: never; readonly contract_version?: never }
+  | { readonly contract_version: 'logical-observation.v1'; readonly accounting: RunAccounting; readonly budget?: never }
+);
 
 export type InputEntryView = { readonly id: string; readonly run_id: string; readonly input_seq: number;
   readonly message_id: string; readonly received_at: string; readonly payload_hash: string }

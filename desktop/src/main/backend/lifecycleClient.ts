@@ -2,6 +2,7 @@ import { BackendHttpTransport, type BackendBinding } from './httpTransport.js';
 import { FrozenV2BackendContractCodec } from './contractCodec.js';
 import { DesktopGenerationClient, LogicalDesktopGenerationClient } from './generationClient.js';
 import { DesktopProfilesClient } from './profileClient.js';
+import { LogicalObservationCodec, LOGICAL_OBSERVATION_CAPABILITY } from './logicalObservationCodec.js';
 import { lifecycleSchema } from './lifecycleContracts.generated.js';
 import type { OwnerListening } from './ownerHandshakeCodec.js';
 import { DesktopLifecycleCodec, LifecycleError, freezeLifecycle, type LifecycleKind, type LifecycleErrorDocument, type Listening,
@@ -32,6 +33,7 @@ export class DesktopLifecycleClient {
   readonly #timeoutMs: number;
   readonly #active = new Set<AbortController>();
   #backendTransport: BackendHttpTransport | undefined;
+  #logicalObservationTransport: BackendHttpTransport | undefined;
   #generationClient: DesktopGenerationClient | undefined;
   #logicalGenerationClient: LogicalDesktopGenerationClient | undefined;
   #profilesClient: DesktopProfilesClient | undefined;
@@ -78,6 +80,18 @@ export class DesktopLifecycleClient {
       this.listening, { fetch: this.#fetch, requestTimeoutMs: this.#timeoutMs });
     this.#generationClient = client;
     return client;
+  }
+
+  createLogicalObservationTransport(): BackendHttpTransport {
+    this.checkOpen();
+    const { versions } = this.listening;
+    if (!this.listening.compatible || versions.api !== 2 || versions.event !== 2
+      || versions.hitl !== 1 || versions.question !== 1) throw new LifecycleError('PROTOCOL_INCOMPATIBLE');
+    if (!this.listening.capabilities.includes(LOGICAL_OBSERVATION_CAPABILITY)) throw new LifecycleError('OBSERVATION_CAPABILITY_UNAVAILABLE');
+    if (this.#logicalObservationTransport) return this.#logicalObservationTransport;
+    this.#logicalObservationTransport = new BackendHttpTransport({ host: this.#host, port: this.#port, token: this.#token },
+      new LogicalObservationCodec(), { fetch: this.#fetch, observationProtocol: LOGICAL_OBSERVATION_CAPABILITY });
+    return this.#logicalObservationTransport;
   }
 
   createProfilesClient(): DesktopProfilesClient {
@@ -155,6 +169,8 @@ export class DesktopLifecycleClient {
     this.#token = '';
     this.#backendTransport?.disconnect();
     this.#backendTransport = undefined;
+    this.#logicalObservationTransport?.disconnect();
+    this.#logicalObservationTransport = undefined;
     this.#generationClient?.retire();
     this.#logicalGenerationClient?.retire();
     this.#profilesClient?.retire();

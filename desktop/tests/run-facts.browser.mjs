@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createServer } from 'vite';
 import { codec, questionState } from './human-interaction-fixtures.mjs';
+import { LogicalObservationCodec } from '../dist/electron/main/backend/logicalObservationCodec.js';
+import { fixtures as logicalFixtures } from './logical-observation-fixtures.mjs';
 
 const require = createRequire(import.meta.url);
 const desktop = fileURLToPath(new URL('../', import.meta.url));
@@ -47,6 +49,12 @@ inputHistory.snapshot.inputs = { received_input_seq: 3, applied_input_seq: 1, co
       question_id: 'question_prior', question_revision: 1, disposition: 'skipped', not_applied_reason: 'Cancelled before graph consumption.' }] };
 const fixtures = { active, terminal, outsidePage, reference, inputHistory };
 for (const state of Object.values(fixtures)) codec.validateResponse('getRun', 200, state.snapshot);
+const logical = structuredClone(active);
+delete logical.snapshot.budget;
+Object.assign(logical.snapshot, { contract_version: 'logical-observation.v1',
+  accounting: { ...structuredClone(logicalFixtures.snapshot.accounting), run_id: logical.selection.runId } });
+new LogicalObservationCodec().validateResponse('getRun', 200, logical.snapshot);
+fixtures.logical = logical;
 fixtures.referenceText = referenceText;
 fixtures.lastTools = [{ ...active.snapshot.tools[0], call_id: 'last_call', tool_name: 'last_tool' }];
 fixtures.lastInputs = [{ ...inputBase, id: 'input_three', input_seq: 3, kind: 'answer', message_id: 'message_input_three', status: 'received',
@@ -210,9 +218,40 @@ try {
     ]);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     await page.screenshot({ path: path.join(output, 'run-facts-dark-mobile.png'), fullPage: true });
+    await page.evaluate(() => {
+      window.runFactsPreview.setState(window.runFactsPreview.fixtures.logical);
+      document.documentElement.dataset.theme = 'light';
+      return window.runFactsPreview.language('en');
+    });
+    await page.getByRole('heading', { name: 'Execution usage', exact: true }).waitFor();
+    const assertUsage = async (locale, label) => {
+      const format = new Intl.NumberFormat(locale), accounting = logical.snapshot.accounting;
+      const loops = page.locator('.run-fact-details dt').getByText(label, { exact: true });
+      assert.equal(await loops.evaluate((element) => element.nextElementSibling?.textContent),
+        `${format.format(accounting.consumed.logical_steps)} / ${format.format(accounting.limits.max_loops)}`);
+      assert.equal(await page.getByRole('row').filter({ hasText: 'Token' }).innerText(),
+        `Token\t${format.format(accounting.consumed.tokens)}\t${format.format(accounting.reserved.tokens)}`);
+      assert.equal(await page.locator('table thead th').count(), 3);
+      assert.equal(await page.locator('.run-facts-body time').count(), 0);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    };
+    assert.equal(await page.getByRole('heading', { name: 'Budget', exact: true }).count(), 0);
+    await assertUsage('en', 'Reasoning loops used / limit');
+    await page.screenshot({ path: path.join(output, 'run-logical-usage-mobile.png'), fullPage: true });
+    await page.setViewportSize({ width: 1365, height: 1000 });
+    await assertUsage('en', 'Reasoning loops used / limit');
+    await page.screenshot({ path: path.join(output, 'run-logical-usage-desktop.png'), fullPage: true });
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.evaluate(() => {
+      document.documentElement.dataset.theme = 'dark';
+      return window.runFactsPreview.language('zh-CN');
+    });
+    await page.getByRole('heading', { name: '\u6267\u884c\u7528\u91cf', exact: true }).waitFor();
+    await assertUsage('zh-CN', '\u5df2\u7528\u63a8\u7406\u8f6e\u6b21 / \u4e0a\u9650');
+    await page.screenshot({ path: path.join(output, 'run-logical-usage-dark-mobile.png'), fullPage: true });
     await page.evaluate(() => window.runFactsPreview.setState(null));
     await page.getByText('等待任务快照', { exact: true }).waitFor();
     assert.deepEqual(failures, []);
-    console.log('Run facts browser checks passed: frozen fixtures, all seven budget limits and deadline, unknown/reserved accounting, formal-result identity, sources, tool/change/validation separation, paging limits, references, stale states, keyboard tabs, escaped Unicode, English/Chinese and desktop/mobile/dark.');
+    console.log('Run facts browser checks passed: logical accounting without budget/deadline, legacy budget regression, original facts/paging, references, stale states, keyboard tabs, escaped Unicode, English/Chinese and desktop/mobile/dark.');
   }
 } finally { await browser?.close(); await server.close(); }

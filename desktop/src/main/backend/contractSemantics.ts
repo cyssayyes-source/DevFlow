@@ -13,23 +13,23 @@ interface MessageFacts {
   content?: string; content_offset: number; based_input_seq: number | null;
   context_revision: number | null; usage_class: string; source_input_entry_id: string | null;
 }
-interface MessagePage { items: MessageFacts[] }
+interface MessagePage { items: readonly MessageFacts[] }
 interface InputFacts { id: string; run_id: string; input_seq: number; status: string; message_id: string }
 interface InputPage {
-  items: InputFacts[]; applied_input_seq: number; received_input_seq: number;
+  items: readonly InputFacts[]; applied_input_seq: number; received_input_seq: number;
   context_revision: number; next_after_input_seq: number | null;
 }
 interface ApprovalFacts extends ContextFacts {
   id: string; call_id: string; status: string;
-  review: { tool_name: string; tool_version: number; arguments_display: { mode: string; fields?: { path: string }[] } };
+  review: { tool_name: string; tool_version: number; arguments_display: { mode: string; fields?: readonly { path: string }[] } };
 }
 interface QuestionField {
   type: string; minLength?: number; maxLength?: number; minItems?: number; maxItems?: number;
-  minimum?: number; maximum?: number; items?: { enum: string[] };
+  minimum?: number; maximum?: number; items?: { enum: readonly string[] };
 }
 export interface QuestionFacts extends ContextFacts {
   question_id: string; status: string;
-  response_schema: { properties: Record<string, QuestionField>; required: string[] };
+  response_schema: { properties: Record<string, QuestionField>; required: readonly string[] };
 }
 interface BudgetLimits {
   max_attempts_per_step: number; max_model_attempts: number;
@@ -37,9 +37,8 @@ interface BudgetLimits {
 }
 interface SnapshotFacts {
   run: RunFacts; inputs: InputPage; messages: MessagePage; question: QuestionFacts | null; approval: ApprovalFacts | null;
-  validation_records: { run_id: string }[];
-  tools: { context_revision: number; based_input_seq: number; call_id: string; tool_name: string; tool_version: number }[];
-  budget: { limits: BudgetLimits };
+  validation_records: readonly { run_id: string }[];
+  tools: readonly { context_revision: number; based_input_seq: number; call_id: string; tool_name: string; tool_version: number }[];
 }
 interface SessionFacts { id: string; workspace_id: string; current_run: RunFacts | null }
 interface ReceiptFacts { run: RunFacts; input?: InputFacts; approval?: ApprovalFacts }
@@ -146,7 +145,9 @@ export function validateQuestionFacts(question: QuestionFacts): void {
   }
 }
 
-function validateSnapshot(snapshot: SnapshotFacts, questionValidator: (value: QuestionFacts) => void): void {
+/** Called only after the complete snapshot schema has validated the wire document. */
+export function validateSnapshotFacts(value: unknown, questionValidator: (value: QuestionFacts) => void): void {
+  const snapshot = value as SnapshotFacts;
   const run = snapshot.run;
   validateRun(run);
   validateInputs(snapshot.inputs, run);
@@ -178,7 +179,6 @@ function validateSnapshot(snapshot: SnapshotFacts, questionValidator: (value: Qu
       requireFact(tool.tool_name === snapshot.approval.review.tool_name && tool.tool_version === snapshot.approval.review.tool_version);
     }
   }
-  validateBudgetFacts(snapshot.budget.limits);
 }
 
 function validateSession(session: SessionFacts): void {
@@ -196,7 +196,10 @@ export function validateResponseFacts(operation: BackendOperation, value: unknow
     return;
   }
   switch (operation) {
-    case 'getRun': validateSnapshot(value as SnapshotFacts, questionValidator); break;
+    case 'getRun':
+      validateSnapshotFacts(value as SnapshotFacts, questionValidator);
+      validateBudgetFacts((value as { budget: { limits: BudgetLimits } }).budget.limits);
+      break;
     case 'createRun': case 'retryRun': case 'cancelRun': case 'recoverRun': {
       const run = value as RunFacts & { retry_of_run_id: string | null };
       validateRun(run);
