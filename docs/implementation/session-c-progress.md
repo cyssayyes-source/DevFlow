@@ -9,6 +9,28 @@ earlier all-fixes delegation rule after Round76 is superseded. Already assigned
 C-BUG-002/003 keep their current writer until handoff, avoiding concurrent edits.
 This workflow update does not mark the overall C goal complete.
 
+## Round 85: durable main profile history and original restart resolution
+
+Main now persists original non-secret profile requests, handles, exact credential
+sources and receipts through bounded encrypted atomic journal writes. Pending
+records commit before HTTP; result writes precede binding use. Restart keeps
+original request/key/ref and uses the new outer handshake only for secretless
+resolve. Unknown revocation cannot revive a prior mapping. First prepare after
+restart verifies the full original record through authenticated current get.
+
+Isolated C-only build/seven bundles/renderer types passed;86 selected tests
+passed4.042s/no skip. Two separate hidden Windows Electron processes persisted
+and reopened real safeStorage data, preserving the original handle with one
+resolve, zero mutations and zero key reads. Initial43 tests had2 failures4.444s:
+one expected-code mismatch and one real delayed-load selection race. Both were
+closed; the final close-classification case passed1.748s after main compilation.
+See desktop/docs/session-c-profile-persistence.md for exact evidence and limits.
+
+C84 isba076f2. Run intent/one-shot restart history is still pending, as are real
+loop-only creation/observation, settings/main integration, Provider expansion
+and installed acceptance. No other owners' files or shared distribution changed;
+the fake C84 preview process37076 remains live. Full C/G3/G4/G5 stays active.
+
 ## Round 84: conversation questions and approvals above the input
 
 Original HITL forms now appear in a bounded scrolling region directly above the

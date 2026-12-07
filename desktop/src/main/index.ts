@@ -15,6 +15,7 @@ import { ApprovalReviewIpc } from './backend/approvalReviewIpc.js';
 import { WorkbenchIpc } from './backend/workbenchIpc.js';
 import { NativeGenerationIpc } from './backend/generationIpc.js';
 import { GenerationCredentialReader } from './backend/generationCredentials.js';
+import { GenerationProfileJournal } from './backend/generationProfileJournal.js';
 import type { BackendLifecycleState } from '../shared/backendLifecycle.js';
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'devflow', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
@@ -42,7 +43,8 @@ const workbench = new WorkbenchIpc(ipcMain, validObservationSender, workspaceDir
   (write) => applicationBackend?.workbenchTransport(write));
 let generationDocument = {};
 const generation = new NativeGenerationIpc(ipcMain, validObservationSender, () => applicationBackend,
-  () => mainWindow && !mainWindow.isDestroyed() ? generationDocument : null, new GenerationCredentialReader(providerCredentials));
+  () => mainWindow && !mainWindow.isDestroyed() ? generationDocument : null, new GenerationCredentialReader(providerCredentials),
+  new GenerationProfileJournal(resolve(app.getPath('userData'), 'generation-profiles'), safeStorage));
 let managedExit: ManagedExit | undefined;
 let exitAllowed = false;
 let exitRequest: Promise<void> | undefined;

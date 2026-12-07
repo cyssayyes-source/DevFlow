@@ -9,7 +9,24 @@ Previously assigned C-BUG-002/003 keep their existing writer until handoff;
 avoid concurrent repairs. Other chat messages stay limited to necessary stable
 handoffs or blocking coordination.
 
-Latest completed round:84. Human questions/tool approvals now appear directly
+Latest completed round:85. Main profiles now have an encrypted bounded journal:
+original pending request/handle/source before HTTP, receipt before selection;
+restart only resolves original requests and exact current get precedes prepare.
+No secrets, backend tokens or Run text are journaled. Isolated build/seven bundles/
+renderer types passed;86 tests4.042s/no skip. Two separate hidden Windows Electron
+processes both exited0, original handle/one resolve/zero mutations or key reads.
+Initial2 failures4.444s and delayed-load selection fix are documented in
+desktop/docs/session-c-profile-persistence.md; final close case1.748s passed.
+All test commands ended. C84 fake preview process37076 remains live on58327.
+
+Next: persist original generation intent/one-shot attempts for restart-only
+resolution, then connect selected model settings and real loop-only wire when
+stable. A68 d777eba/A69 15208bf are internal migration/accounting only. No hidden
+old budgets or assumed multi-Provider runtime support. Shared UI files are again
+changing independently (SessionComposer/HITL/actions/facts); inspect before edits.
+Main startup remains metadata-only, installed C62 unchanged, full goal active.
+
+Prior round84 `ba076f2`. Human questions/tool approvals now appear directly
 above the conversation input with a bounded scroll region; single-choice fields
 show radio options. Original models/requests/reference review are retained.
 Isolated build/seven bundles/types and two actual Edge browser regressions passed.

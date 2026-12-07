@@ -3,11 +3,12 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
-import { chmod, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { NativeGenerationIpc } from '../dist/electron/main/backend/generationIpc.js';
 import { GenerationCredentialReader } from '../dist/electron/main/backend/generationCredentials.js';
+import { GenerationProfileJournal } from '../dist/electron/main/backend/generationProfileJournal.js';
 import { ProviderCredentialVault } from '../dist/electron/main/providerCredentials.js';
 import { NativeDesktopAgent } from '../dist/electron/main/backend/nativeDesktopAgent.js';
 import { ProfileHttpError } from '../dist/electron/main/backend/profileClient.js';
@@ -24,15 +25,16 @@ const proposal = () => ({ requestId: 'register_one', configId: 'config_one', exp
 function deferred() { let resolve; const promise = new Promise((done) => { resolve = done; }); return { promise, resolve }; }
 function value(reply) { assert.equal(reply.ok, true, JSON.stringify(reply)); return reply.value; }
 function refused(reply, code) { assert.deepEqual(reply, { ok: false, code }); }
-function fixture(t, credentialReader) {
+function fixture(t, credentialReader, profileJournal, instanceId = 'desktop_instance') {
   const handlers = new Map(), sender = {}, frame = {}, calls = [];
   const event = { sender, senderFrame: frame };
   const state = { document: {}, record: null, summary: null, observed: null, credential: () => fakeSecret };
   function mutation(request, action = 'register') {
-    return { ...envelope(), record: structuredClone(state.record), receipt: { ...receipt({ action,
-      config_id: state.record.proposal.config_id, version: state.record.profile_version }), idempotency_key: request.idempotency_key } };
+    return { ...envelope(), instance_id: instanceId, record: structuredClone(state.record), receipt: { ...receipt({ action,
+      config_id: state.record.proposal.config_id, version: state.record.profile_version }), idempotency_key: request.idempotency_key,
+      completed_at: action === 'register' ? state.record.created_at : state.record.revoked_at } };
   }
-  const profiles = { instanceId: 'desktop_instance',
+  const profiles = { instanceId,
     async register(request) {
       calls.push(['register', structuredClone(request)]);
       const p = request.proposal;
@@ -49,12 +51,13 @@ function fixture(t, credentialReader) {
       return mutation(request, 'revoke');
     },
     async resolveRevoke(request) { calls.push(['resolveRevoke', structuredClone(request)]); return mutation(request, 'revoke'); },
-    async get() { return { ...envelope(), record: structuredClone(state.record) }; },
+    async get(request) { calls.push(['get', structuredClone(request)]); return { ...envelope(), instance_id: instanceId, record: structuredClone(state.record) }; },
   };
-  const generation = { instanceId: 'desktop_instance',
+  const generation = { instanceId,
     async prepare(request) {
       calls.push(['prepare', structuredClone(request)]);
       const summary = prepared(request.request.model.provider_id);
+      summary.instance_id = instanceId;
       summary.intent.confirmation_scope = request.confirmation_scope;
       summary.request = structuredClone(request.request);
       summary.idempotency_key = request.idempotency_key;
@@ -63,7 +66,7 @@ function fixture(t, credentialReader) {
       }
       summary.thinking = state.record.proposal.thinking; summary.streaming = state.record.proposal.streaming;
       summary.sources = request.request.source_message_ids.map((id) => ({ id, version: 1, content_hash: 'c'.repeat(64) }));
-      summary.status = { ...status(), intent: summary.intent };
+      summary.status = { ...status(), instance_id: instanceId, intent: summary.intent };
       state.summary = summary; state.observed = summary.status;
       return structuredClone(summary);
     },
@@ -98,7 +101,7 @@ function fixture(t, credentialReader) {
   };
   state.backend = backend;
   const ipc = new NativeGenerationIpc({ handle: (name, handler) => handlers.set(name, handler), removeHandler: (name) => handlers.delete(name) },
-    (source) => source.sender === sender && source.senderFrame === frame, () => state.backend, () => state.document, credentialReader);
+    (source) => source.sender === sender && source.senderFrame === frame, () => state.backend, () => state.document, credentialReader, profileJournal);
   t.after(() => ipc.close());
   const invoke = (channel, ...args) => handlers.get(`generation:${channel}`)(event, ...args);
   const select = async () => value(await invoke('select-workspace', { workspaceId: workspace.id, sessionId: session.id }));
@@ -457,4 +460,152 @@ test('unknown API Key registration and lost start reply retain original referenc
   assert.equal(value(await f.invoke('resolve-run', attempt.handle)).status.execution, 'started');
   assert.equal(f.reads, 1);
   assert.equal(f.calls.filter(([name]) => name === 'confirm').length, 1);
+});
+
+async function journalFixture(t) {
+  const directory = await mkdtemp(join(tmpdir(), 'devflow-profile-journal-'));
+  await chmod(directory, 0o700);
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const key = randomBytes(32);
+  const storage = {
+    isEncryptionAvailable: () => true,
+    encryptString(value) {
+      const iv = randomBytes(12), cipher = createCipheriv('aes-256-gcm', key, iv);
+      const encrypted = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
+      return Buffer.concat([iv, cipher.getAuthTag(), encrypted]);
+    },
+    decryptString(value) {
+      const decipher = createDecipheriv('aes-256-gcm', key, value.subarray(0, 12));
+      decipher.setAuthTag(value.subarray(12, 28));
+      return Buffer.concat([decipher.update(value.subarray(28)), decipher.final()]).toString('utf8');
+    },
+  };
+  return { directory, storage, reopen: () => new GenerationProfileJournal(directory, storage) };
+}
+
+test('profile registration is durable before HTTP and exact mapping reopens under a new handshake without repost', async (t) => {
+  const j = await journalFixture(t), f = fixture(t, undefined, j.reopen()), register = f.profiles.register;
+  f.profiles.register = async (request) => {
+    const entries = await j.reopen().load();
+    assert.equal(entries.length, 1); assert.equal(entries[0].result, null);
+    assert.deepEqual(entries[0].mutation.request, request);
+    return register(request);
+  };
+  const original = await f.register(); f.ipc.close();
+  const disk = await readFile(join(j.directory, 'profiles.bin'));
+  assert.equal(disk.includes(Buffer.from('TEST_GENERATION_KEY')), false);
+  const next = fixture(t, undefined, j.reopen(), 'restarted_instance'); next.state.record = structuredClone(f.state.record);
+  const restored = value(await next.invoke('state'));
+  assert.deepEqual(restored.mutations, [original]); assert.equal(restored.profiles.length, 1);
+  assert.deepEqual(await next.register(), original);
+  assert.equal(next.calls.some(([name]) => ['register', 'credential', 'get', 'prepare'].includes(name)), false);
+  const { input } = await next.prepare();
+  assert.equal(next.calls.filter(([name]) => name === 'get').length, 1);
+  assert.equal(next.calls.find(([name]) => name === 'get')[1].instance_id, 'restarted_instance');
+  assert.equal(value(await next.invoke('send-run', input)).outcome, 'observed');
+  assert.equal(next.calls.filter(([name]) => name === 'credential').length, 1);
+  assert.equal(next.calls.some(([name]) => name === 'register'), false);
+});
+
+test('lost registration resolves its original proposal/key after restart and never adopts a replacement', async (t) => {
+  const j = await journalFixture(t), f = fixture(t, undefined, j.reopen()), register = f.profiles.register;
+  f.profiles.register = async (request) => { await register(request); throw new Error('lost'); };
+  const original = await f.register(); assert.equal(original.outcome, 'unknown'); f.ipc.close();
+  const next = fixture(t, undefined, j.reopen(), 'new_instance'); next.state.record = structuredClone(f.state.record);
+  assert.deepEqual(await next.register(), original);
+  refused(await next.invoke('register-profile', { ...proposal(), requestId: 'replacement' }), 'GENERATION_PROFILE_RESOLVE_REQUIRED');
+  assert.equal(value(await next.invoke('resolve-profile', original.handle)).outcome, 'observed');
+  const resolved = next.calls.find(([name]) => name === 'resolveRegister')[1];
+  assert.deepEqual(resolved, { ...f.calls.find(([name]) => name === 'register')[1], instance_id: 'new_instance' });
+  assert.equal(next.calls.some(([name]) => ['register', 'credential', 'confirm'].includes(name)), false);
+});
+
+test('write failure before dispatch makes zero HTTP mutations and restart retains only original resolve', async (t) => {
+  const j = await journalFixture(t), store = j.reopen();
+  const f = fixture(t, undefined, { load: () => store.load(), save: async (entries) => {
+    await store.save(entries); throw new Error('simulated lost local write acknowledgement');
+  } });
+  refused(await f.invoke('register-profile', proposal()), 'GENERATION_PROFILE_STORAGE_FAILED');
+  assert.equal(f.calls.some(([name]) => name === 'register'), false); f.ipc.close();
+  const next = fixture(t, undefined, j.reopen());
+  const restored = value(await next.invoke('state')); assert.equal(restored.mutations[0].outcome, 'unknown');
+  assert.equal((await next.register()).outcome, 'unknown');
+  next.profiles.resolveRegister = async (request) => { next.calls.push(['resolveRegister', request]); return { ...envelope(), receipt: null, record: null }; };
+  assert.equal(value(await next.invoke('resolve-profile', restored.mutations[0].handle)).outcome, 'unknown');
+  assert.equal(next.calls.some(([name]) => ['register', 'credential'].includes(name)), false);
+});
+
+test('lost local result write cannot enable Send and reopened pending record resolves without a second POST', async (t) => {
+  const j = await journalFixture(t), store = j.reopen(); let saves = 0;
+  const f = fixture(t, undefined, { load: () => store.load(), save: async (entries) => {
+    if (++saves === 2) throw new Error('disk failed'); await store.save(entries);
+  } });
+  refused(await f.invoke('register-profile', proposal()), 'GENERATION_PROFILE_STORAGE_FAILED');
+  refused(await f.invoke('register-profile', { ...proposal(), requestId: 'new_key' }), 'GENERATION_PROFILE_RESOLVE_REQUIRED');
+  const retained = value(await f.invoke('state')).mutations[0];
+  assert.equal(retained.outcome, 'unknown'); assert.equal(retained.code, 'GENERATION_PROFILE_STORAGE_FAILED');
+  assert.equal(f.calls.filter(([name]) => name === 'register').length, 1); f.ipc.close();
+  const next = fixture(t, undefined, j.reopen()); next.state.record = structuredClone(f.state.record);
+  const original = value(await next.invoke('state')).mutations[0];
+  assert.equal(original.handle, retained.handle);
+  assert.equal(value(await next.invoke('resolve-profile', original.handle)).outcome, 'observed');
+  assert.equal(next.calls.some(([name]) => ['register', 'credential'].includes(name)), false);
+});
+
+test('reopened historical/revoked or changed profiles cannot provide a generation binding', async (t) => {
+  for (const changed of ['revoked', 'model']) {
+    const j = await journalFixture(t), f = fixture(t, undefined, j.reopen()); await f.register(); f.ipc.close();
+    const next = fixture(t, undefined, j.reopen()); next.state.record = structuredClone(f.state.record);
+    if (changed === 'revoked') Object.assign(next.state.record, { status: 'revoked', revoked_at: '2026-12-07T00:02:00Z' });
+    else { next.state.record.proposal.model_id = 'another'; next.state.record.model_profile.model_id = 'another'; }
+    const selected = await next.select();
+    refused(await next.invoke('send-run', { requestId: 'prepare_one', configId: 'config_one', selectionId: selected.selectionId,
+      text: 'Read', budget: runRequest().budget, sourceMessageIds: [] }), 'GENERATION_CONFIG_UNTRUSTED');
+    assert.equal(next.calls.some(([name]) => ['credential', 'prepare', 'confirm', 'register'].includes(name)), false);
+  }
+});
+
+test('unknown revoke after restart suppresses old profile and cannot be undone by old registration resolution', async (t) => {
+  const j = await journalFixture(t), f = fixture(t, undefined, j.reopen()); const registration = await f.register();
+  const revoke = f.profiles.revoke;
+  f.profiles.revoke = async (request) => { await revoke(request); throw new Error('lost'); };
+  const pending = value(await f.invoke('revoke-profile', { requestId: 'revoke_one', configId: 'config_one', expectedVersion: 1 }));
+  f.ipc.close();
+  const next = fixture(t, undefined, j.reopen()); next.state.record = structuredClone(f.state.record);
+  assert.deepEqual(value(await next.invoke('state')).profiles, []);
+  assert.deepEqual(value(await next.invoke('resolve-profile', registration.handle)), registration);
+  assert.deepEqual(value(await next.invoke('state')).profiles, []);
+  assert.equal(value(await next.invoke('resolve-profile', pending.handle)).outcome, 'observed');
+  assert.deepEqual(value(await next.invoke('state')).profiles, []);
+  assert.equal(next.calls.some(([name]) => ['register', 'revokeProfile', 'credential'].includes(name)), false);
+});
+
+test('corrupt, extra-secret and oversized journals refuse before backend or credential access', async (t) => {
+  const j = await journalFixture(t), f = fixture(t, undefined, j.reopen()); await f.register(); f.ipc.close();
+  const original = await j.reopen().load();
+  const documents = [Buffer.from('corrupt'), Buffer.alloc(8 * 1024 * 1024 + 65_537),
+    j.storage.encryptString(JSON.stringify({ version: 1, entries: original, secret: fakeSecret })),
+    j.storage.encryptString(JSON.stringify({ version: 1, entries: [{ ...original[0], mutation: { ...original[0].mutation, secret: fakeSecret } }] }))];
+  for (const bytes of documents) {
+    await writeFile(join(j.directory, 'profiles.bin'), bytes, { mode: 0o600 });
+    const next = fixture(t, undefined, j.reopen());
+    refused(await next.invoke('register-profile', proposal()), 'GENERATION_PROFILE_STORAGE_FAILED');
+    assert.equal(next.calls.some(([name]) => ['register', 'get', 'credential'].includes(name)), false); next.ipc.close();
+    assert.deepEqual(await readFile(join(j.directory, 'profiles.bin')), bytes);
+  }
+});
+
+test('navigation or close during journal loading refuses a late registration before any backend mutation', async (t) => {
+  for (const action of ['navigate', 'close']) {
+    const j = await journalFixture(t), entered = deferred(), gate = deferred(), store = j.reopen();
+    const f = fixture(t, undefined, { async load() { entered.resolve(); await gate.promise; return store.load(); },
+      save: (entries) => store.save(entries) });
+    const pending = f.invoke('register-profile', proposal()); await entered.promise;
+    if (action === 'close') f.ipc.close();
+    else { f.state.document = {}; f.ipc.resetRenderer(); }
+    gate.resolve();
+    refused(await pending, action === 'close' ? 'GENERATION_CLOSED' : 'GENERATION_DOCUMENT_CHANGED');
+    assert.equal(f.calls.some(([name]) => ['register', 'credential', 'confirm'].includes(name)), false);
+    assert.deepEqual(await store.load(), []);
+  }
 });

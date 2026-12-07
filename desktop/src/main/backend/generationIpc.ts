@@ -6,6 +6,7 @@ import { GenerationCodec, GenerationError, type PrepareRequest } from './generat
 import { GenerationWorkspaceSelection } from './generationSelection.js';
 import { generationCredentialSource, requireGenerationCredentialTarget, type GenerationCredentialReader } from './generationCredentials.js';
 import type { GenerationCredentialSource } from '../../shared/generationCredentials.js';
+import type { GenerationProfileJournalPort, ProfileJournalEntry } from './generationProfileJournal.js';
 import { canonicalLifecycleJson, freezeLifecycle } from './lifecycleCodec.js';
 import type { NativeDesktopAgent, ProfileMutationOutcome } from './nativeDesktopAgent.js';
 import { canonicalProfileEndpoint, ProfilesCodec, type RegisterRequest, type RevokeRequest } from './profilesCodec.js';
@@ -21,6 +22,7 @@ interface Binding {
   readonly connection: NonNullable<ReturnType<Backend['workbenchTransport']>>;
   readonly selection: GenerationWorkspaceSelection;
   readonly agent: NativeDesktopAgent;
+  restored: boolean;
 }
 interface Mutation {
   readonly fingerprint: string;
@@ -66,7 +68,8 @@ export class NativeGenerationIpc {
     private readonly valid: (event: IpcMainInvokeEvent) => boolean,
     private readonly backend: () => Backend | undefined,
     private readonly document: () => object | null,
-    private readonly credentials?: Pick<GenerationCredentialReader, 'read'>) {
+    private readonly credentials?: Pick<GenerationCredentialReader, 'read'>,
+    private readonly profileJournal?: GenerationProfileJournalPort) {
     for (const channel of channels) ipc.handle(`generation:${channel}`,
       (event, ...args: unknown[]) => this.invoke(event, channel, args));
   }
@@ -104,8 +107,36 @@ export class NativeGenerationIpc {
         ? { instanceId: client.instanceId, document, connection } : null;
     }, () => { agent?.invalidate(); });
     agent = backend.createNativeAgent({ context: () => selection.current()?.context ?? null,
-      ...(this.credentials ? { resolveCredential: this.credentials.read.bind(this.credentials) } : {}) });
-    return this.#binding = { backend, instanceId: client.instanceId, client, profiles, connection, selection, agent };
+      ...(this.credentials ? { resolveCredential: this.credentials.read.bind(this.credentials) } : {}),
+      ...(this.profileJournal ? { profileJournal: this.profileJournal } : {}) });
+    return this.#binding = { backend, instanceId: client.instanceId, client, profiles, connection, selection, agent, restored: false };
+  }
+
+  private async restore(binding: Binding): Promise<void> {
+    if (binding.restored) return;
+    const entries = await binding.agent.restoreProfiles();
+    for (const entry of entries) {
+      const { mutation } = entry;
+      const registration = mutation.operation === 'register';
+      const request = this.originalInput(entry);
+      const channel = registration ? 'register-profile' : 'revoke-profile';
+      const item: Mutation = { requestId: request.requestId, configId: request.configId,
+        fingerprint: canonicalLifecycleJson({ channel, input: request }),
+        ...(registration ? { credential: mutation.credential } : {}) };
+      this.#mutations.set(`${channel}:${request.requestId}`, item);
+      this.#profiles.delete(request.configId);
+      this.mutationResult(item, entry.result ?? { handle: entry.handle, outcome: 'unknown', code: 'GENERATION_PROFILE_RESOLVE_REQUIRED' });
+    }
+    binding.restored = true;
+  }
+
+  private originalInput({ mutation }: ProfileJournalEntry) {
+    const requestId = mutation.request.idempotency_key;
+    if (mutation.operation === 'revoke') return { requestId, configId: mutation.request.config_id, expectedVersion: mutation.request.expected_version };
+    const value = mutation.request.proposal;
+    return { requestId, configId: value.config_id, expectedVersion: value.expected_version, providerId: value.provider_id,
+      endpoint: canonicalProfileEndpoint(value.endpoint), modelId: value.model_id, credential: mutation.credential,
+      thinking: value.thinking, streaming: value.streaming };
   }
 
   private state(): NativeGenerationState {
@@ -131,15 +162,21 @@ export class NativeGenerationIpc {
     this.#busy = true;
     try {
       const binding = this.bind();
+      await this.restore(binding);
+      this.current(binding, event, revision, document);
       const value = await this.dispatch(binding, channel, args[0]);
-      if (revision !== this.#revision || document !== this.document() || !this.valid(event)
-        || this.backend() !== binding.backend || binding.backend.generationClient() !== binding.client
-        || binding.backend.profilesClient() !== binding.profiles
-        || binding.backend.workbenchTransport(false) !== binding.connection || this.#closed) fail('GENERATION_DOCUMENT_CHANGED');
+      this.current(binding, event, revision, document);
       return { ok: true, value };
     } catch (error) {
       return { ok: false, code: error instanceof GenerationError ? error.code : 'GENERATION_REQUEST_FAILED' };
     } finally { this.#busy = false; }
+  }
+
+  private current(binding: Binding, event: IpcMainInvokeEvent, revision: number, document: object | null): void {
+    if (revision !== this.#revision || document !== this.document() || !this.valid(event)
+      || this.backend() !== binding.backend || binding.backend.generationClient() !== binding.client
+      || binding.backend.profilesClient() !== binding.profiles
+      || binding.backend.workbenchTransport(false) !== binding.connection || this.#closed) fail('GENERATION_DOCUMENT_CHANGED');
   }
 
   private async dispatch(binding: Binding, channel: Channel, input: unknown): Promise<unknown> {
@@ -179,7 +216,10 @@ export class NativeGenerationIpc {
     const value = object(input, registration ? ['requestId', 'configId', 'expectedVersion', 'providerId', 'endpoint',
       'modelId', 'credential', 'thinking', 'streaming'] : ['requestId', 'configId', 'expectedVersion']);
     identifier(value.requestId); identifier(value.configId);
-    const fingerprint = canonicalLifecycleJson({ channel, input });
+    if (registration && (!value.credential || typeof value.credential !== 'object')) fail('GENERATION_INVALID_REQUEST');
+    const normalized = registration ? { ...value, endpoint: canonicalProfileEndpoint(value.endpoint as string),
+      credential: generationCredentialSource(value.credential) } : value;
+    const fingerprint = canonicalLifecycleJson({ channel, input: normalized });
     const key = `${channel}:${value.requestId}`;
     const previous = this.#mutations.get(key);
     if (previous) {
@@ -217,8 +257,16 @@ export class NativeGenerationIpc {
       ...(credential ? { credential } : {}) };
     this.#mutations.set(key, mutation);
     this.#profiles.delete(mutation.configId);
-    return this.mutationResult(mutation, register
-      ? await binding.agent.register(register, mutation.credential!) : await binding.agent.revokeProfile(revoke!));
+    try {
+      return this.mutationResult(mutation, register
+        ? await binding.agent.register(register, mutation.credential!) : await binding.agent.revokeProfile(revoke!));
+    } catch (error) {
+      const retained = binding.agent.profileHistory().find((entry) => entry.mutation.operation === (registration ? 'register' : 'revoke')
+        && entry.mutation.request.idempotency_key === mutation.requestId);
+      if (retained) mutation.result = freezeLifecycle({ requestId: mutation.requestId, configId: mutation.configId,
+        handle: retained.handle, outcome: 'unknown', code: 'GENERATION_PROFILE_STORAGE_FAILED' });
+      throw error;
+    }
   }
   private mutationResult(entry: Mutation, result: ProfileMutationOutcome): GenerationProfileMutationView {
     if (result.outcome === 'observed' && entry.credential && result.result.selection_mode === 'current_on_prepare'

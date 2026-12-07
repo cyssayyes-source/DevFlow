@@ -5,19 +5,20 @@ import { NativeGenerationBroker, type GenerationPort, type NativeGenerationOptio
   type PreparedNativeGeneration, type NativeGenerationResult } from './generationBroker.js';
 import { GenerationCodec, GenerationError, type GenerationStatus, type PrepareRequest, type PreparedGeneration,
   type ResolveRequest } from './generationCodec.js';
-import { ProfilesCodec, type ProfileRecord, type RegisterRequest, type RevokeRequest,
-  type MutationResult } from './profilesCodec.js';
+import { ProfilesCodec, type ProfileRecord, type RegisterRequest, type RevokeRequest } from './profilesCodec.js';
 import { DesktopProfilesHttpError } from './profileClient.js';
 import type { DesktopProfilesClient } from './profileClient.js';
 import { canonicalLifecycleJson, freezeLifecycle } from './lifecycleCodec.js';
+import { validateProfileJournal, type GenerationProfileJournalPort, type ProfileJournalEntry,
+  type ProfileMutation, type ProfileMutationOutcome } from './generationProfileJournal.js';
+export type { ProfileMutationOutcome } from './generationProfileJournal.js';
 
 type ProfilesPort = Pick<DesktopProfilesClient, 'instanceId' | 'register' | 'resolveRegister' | 'revoke' | 'resolveRevoke' | 'get'>;
-type NativeOptions = Omit<NativeGenerationOptions, 'credentialBindings'>;
-type Mutation = { readonly operation: 'register'; readonly request: RegisterRequest; readonly credential: GenerationCredentialSource }
-  | { readonly operation: 'revoke'; readonly request: RevokeRequest };
+export type NativeDesktopAgentOptions = Omit<NativeGenerationOptions, 'credentialBindings'> & {
+  readonly profileJournal?: GenerationProfileJournalPort;
+};
+type Mutation = ProfileMutation;
 interface MutationEntry { readonly handle: string; readonly mutation: Mutation; busy: boolean; result?: ProfileMutationOutcome }
-export type ProfileMutationOutcome = { readonly handle: string; readonly outcome: 'observed'; readonly result: MutationResult }
-  | { readonly handle: string; readonly outcome: 'unknown' | 'rejected'; readonly code: string };
 interface Selection { readonly record: ProfileRecord; readonly credential: GenerationCredentialSource; readonly broker: NativeGenerationBroker }
 interface IntentEntry {
   readonly broker: NativeGenerationBroker; readonly configId: string; readonly original: PreparedNativeGeneration;
@@ -37,14 +38,18 @@ export class NativeDesktopAgent {
   readonly #revisions = new Map<string, number>();
   #revision = 0;
   #closed = false;
+  #restore: Promise<void> | undefined;
+  #journalFault = false;
 
   constructor(private readonly profiles: ProfilesPort, private readonly generation: GenerationPort,
-    private readonly options: NativeOptions) {
+    private readonly options: NativeDesktopAgentOptions) {
     if (profiles.instanceId !== generation.instanceId) fail('GENERATION_INSTANCE_CHANGED');
   }
 
   /** No secret is read by configuration registration, selection or receipt resolution. */
-  register(request: RegisterRequest, credentialSource: string | GenerationCredentialSource): Promise<ProfileMutationOutcome> {
+  async register(request: RegisterRequest, credentialSource: string | GenerationCredentialSource): Promise<ProfileMutationOutcome> {
+    await this.restoreProfiles();
+    this.storageHealthy();
     this.#codec.validate('RegisterRequest', request);
     const credential = generationCredentialSource(credentialSource);
     requireGenerationCredentialTarget(credential, { endpoint: request.proposal.endpoint,
@@ -53,13 +58,17 @@ export class NativeDesktopAgent {
     return this.mutate({ operation: 'register', request: structuredClone(request), credential });
   }
 
-  revokeProfile(request: RevokeRequest): Promise<ProfileMutationOutcome> {
+  async revokeProfile(request: RevokeRequest): Promise<ProfileMutationOutcome> {
+    await this.restoreProfiles();
+    this.storageHealthy();
     this.#codec.validate('RevokeRequest', request);
     return this.mutate({ operation: 'revoke', request: structuredClone(request) });
   }
 
   /** Lost mutation replies are queried with their original key/body, never automatically resent. */
   async resolveMutation(handle: string): Promise<ProfileMutationOutcome> {
+    await this.restoreProfiles();
+    this.storageHealthy();
     this.open();
     const entry = this.#mutations.get(handle);
     if (!entry) fail('GENERATION_HANDLE_INVALID');
@@ -70,7 +79,11 @@ export class NativeDesktopAgent {
 
   /** Reopening requires main's original full record and credential mapping plus a fresh exact backend observation. */
   async selectProfile(record: ProfileRecord, credentialSource: string | GenerationCredentialSource): Promise<void> {
+    const document = this.#revision;
+    await this.restoreProfiles();
+    this.storageHealthy();
     this.open();
+    if (this.#revision !== document) fail('GENERATION_CONFIG_UNTRUSTED');
     this.#codec.validate('ProfileRecord', record);
     const credential = generationCredentialSource(credentialSource);
     requireGenerationCredentialTarget(credential, record.provider_binding);
@@ -78,7 +91,7 @@ export class NativeDesktopAgent {
     const configId = original.proposal.config_id;
     if (this.pending(configId)) fail('GENERATION_PROFILE_OUTCOME_PENDING');
     this.retire(configId);
-    const revision = this.#revisions.get(configId), document = this.#revision;
+    const revision = this.#revisions.get(configId);
     const response = await this.profiles.get({ instance_id: this.profiles.instanceId, config_id: configId, version: null });
     this.open();
     this.#codec.validate('RecordResult', response);
@@ -89,7 +102,18 @@ export class NativeDesktopAgent {
   }
 
   async prepare(configId: string, request: PrepareRequest): Promise<PreparedNativeGeneration> {
+    const document = this.#revision;
+    await this.restoreProfiles();
+    this.storageHealthy();
     this.open();
+    if (this.#revision !== document) fail('GENERATION_CONFIG_UNTRUSTED');
+    if (!this.#selections.has(configId) && !this.pending(configId)) {
+      const retained = [...this.#mutations.values()].filter((entry) => this.config(entry.mutation) === configId).at(-1);
+      if (retained?.mutation.operation === 'register' && retained.result?.outcome === 'observed'
+        && retained.result.result.record?.status === 'current') {
+        await this.selectProfile(retained.result.result.record, retained.mutation.credential);
+      }
+    }
     const selection = this.#selections.get(configId);
     if (!selection || this.pending(configId)) fail('GENERATION_CONFIG_UNTRUSTED');
     if (request.request.model.configuration_ref !== configId) fail('GENERATION_CONFIG_UNTRUSTED');
@@ -105,12 +129,14 @@ export class NativeDesktopAgent {
   }
 
   confirm(handle: string): Promise<NativeGenerationResult> {
+    this.storageHealthy();
     const entry = this.intent(handle);
     if (this.#selections.get(entry.configId)?.broker !== entry.broker || this.pending(entry.configId)) fail('GENERATION_CONFIG_UNTRUSTED');
     return entry.broker.confirm(handle);
   }
 
   start(handle: string): Promise<NativeGenerationResult> {
+    this.storageHealthy();
     const entry = this.intent(handle);
     if (this.#selections.get(entry.configId)?.broker !== entry.broker || this.pending(entry.configId)) fail('GENERATION_CONFIG_UNTRUSTED');
     return entry.broker.start(handle);
@@ -142,6 +168,47 @@ export class NativeDesktopAgent {
     this.#closed = true;
     for (const selection of this.#selections.values()) selection.broker.close();
     this.#selections.clear();
+  }
+
+  /** Load only non-secret facts. An interrupted mutation becomes resolve-only after restart. */
+  async restoreProfiles(): Promise<readonly ProfileJournalEntry[]> {
+    this.open();
+    this.#restore ??= (async () => {
+      try {
+        const entries = this.options.profileJournal ? validateProfileJournal(await this.options.profileJournal.load()) : [];
+        this.open();
+        for (const entry of entries) {
+          this.#mutations.set(entry.handle, { handle: entry.handle, mutation: entry.mutation, busy: false,
+            result: entry.result ?? freezeLifecycle({ handle: entry.handle, outcome: 'unknown', code: 'GENERATION_PROFILE_RESOLVE_REQUIRED' }) });
+        }
+      } catch (error) {
+        if (error instanceof GenerationError && error.code === 'GENERATION_CLOSED') throw error;
+        this.#journalFault = true;
+        fail('GENERATION_PROFILE_STORAGE_FAILED');
+      }
+    })();
+    await this.#restore;
+    this.open();
+    this.storageHealthy();
+    return this.profileHistory();
+  }
+
+  /** Retain original handles for diagnostics even when a local persistence failure blocks writes. */
+  profileHistory(): readonly ProfileJournalEntry[] {
+    return freezeLifecycle([...this.#mutations.values()].map(({ handle, mutation, result }) => ({ handle, mutation, result: result ?? null })));
+  }
+
+  private storageHealthy(): void { if (this.#journalFault) fail('GENERATION_PROFILE_STORAGE_FAILED'); }
+  private async persistProfiles(): Promise<void> {
+    if (!this.options.profileJournal) return;
+    try {
+      await this.options.profileJournal.save([...this.#mutations.values()]
+        .map(({ handle, mutation, result }) => ({ handle, mutation, result: result ?? null })));
+    } catch {
+      this.#journalFault = true;
+      this.invalidate();
+      fail('GENERATION_PROFILE_STORAGE_FAILED');
+    }
   }
 
   private open(): void { if (this.#closed) fail('GENERATION_CLOSED'); }
@@ -202,29 +269,36 @@ export class NativeDesktopAgent {
     }
     if (this.pending(this.config(mutation))) fail('GENERATION_PROFILE_OUTCOME_PENDING');
     if (this.#mutations.size >= 256) fail('GENERATION_CAPACITY');
-    const entry: MutationEntry = { handle: randomUUID(), mutation: freezeLifecycle(mutation), busy: false };
+    const entry: MutationEntry = { handle: randomUUID(), mutation: freezeLifecycle(mutation), busy: true };
     this.#mutations.set(entry.handle, entry);
     this.retire(this.config(mutation));
+    try { await this.persistProfiles(); this.open(); }
+    catch (error) { entry.busy = false; throw error; }
     return this.dispatchMutation(entry, false);
   }
   private async dispatchMutation(entry: MutationEntry, resolve: boolean): Promise<ProfileMutationOutcome> {
     entry.busy = true;
     const { mutation } = entry;
     try {
-      const result = mutation.operation === 'register'
-        ? await this.profiles[resolve ? 'resolveRegister' : 'register'](mutation.request)
-        : await this.profiles[resolve ? 'resolveRevoke' : 'revoke'](mutation.request);
-      this.#codec.validate('MutationResult', result);
-      if (result.instance_id !== this.profiles.instanceId) fail('GENERATION_EVIDENCE_MISMATCH');
-      if (!result.receipt) return entry.result = freezeLifecycle({ handle: entry.handle, outcome: 'unknown', code: 'GENERATION_PROFILE_RESOLVE_REQUIRED' });
-      if (mutation.operation === 'register' && result.selection_mode === 'current_on_prepare' && result.record!.status === 'current' && !this.#closed) {
-        this.bind(result.record!, mutation.credential);
+      try {
+        const result = mutation.operation === 'register'
+          ? await this.profiles[resolve ? 'resolveRegister' : 'register']({ ...mutation.request, instance_id: this.profiles.instanceId })
+          : await this.profiles[resolve ? 'resolveRevoke' : 'revoke']({ ...mutation.request, instance_id: this.profiles.instanceId });
+        this.#codec.validate('MutationResult', result);
+        if (result.instance_id !== this.profiles.instanceId) fail('GENERATION_EVIDENCE_MISMATCH');
+        entry.result = result.receipt ? freezeLifecycle({ handle: entry.handle, outcome: 'observed', result })
+          : freezeLifecycle({ handle: entry.handle, outcome: 'unknown', code: 'GENERATION_PROFILE_RESOLVE_REQUIRED' });
+      } catch (error) {
+        const rejected = error instanceof DesktopProfilesHttpError && error.status >= 400 && error.status < 500;
+        entry.result = freezeLifecycle({ handle: entry.handle, outcome: rejected ? 'rejected' : 'unknown',
+          code: rejected ? error.code : 'GENERATION_PROFILE_RESOLVE_REQUIRED' });
       }
-      return entry.result = freezeLifecycle({ handle: entry.handle, outcome: 'observed', result });
-    } catch (error) {
-      const rejected = error instanceof DesktopProfilesHttpError && error.status >= 400 && error.status < 500;
-      return entry.result = freezeLifecycle({ handle: entry.handle, outcome: rejected ? 'rejected' : 'unknown',
-        code: rejected ? error.code : 'GENERATION_PROFILE_RESOLVE_REQUIRED' });
+      await this.persistProfiles();
+      if (mutation.operation === 'register' && entry.result.outcome === 'observed'
+        && entry.result.result.selection_mode === 'current_on_prepare' && entry.result.result.record!.status === 'current' && !this.#closed) {
+        this.bind(entry.result.result.record!, mutation.credential);
+      }
+      return entry.result;
     } finally { entry.busy = false; }
   }
 }

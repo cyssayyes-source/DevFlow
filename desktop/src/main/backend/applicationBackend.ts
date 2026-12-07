@@ -13,6 +13,7 @@ import type { DesktopGenerationClient } from './generationClient.js';
 import type { DesktopProfilesClient } from './profileClient.js';
 import { NativeDesktopAgent } from './nativeDesktopAgent.js';
 import type { NativeGenerationOptions } from './generationBroker.js';
+import type { GenerationProfileJournalPort } from './generationProfileJournal.js';
 import type { RunSnapshotView } from '../../shared/runProjection.js';
 
 /** Main-only installed backend. All paths come from Electron's trusted application/profile layout. */
@@ -62,7 +63,8 @@ export class ApplicationBackend {
   }
 
   /** Trusted main supplies document selection and credential access; renderer cannot construct this composition. */
-  createNativeAgent(options: Pick<NativeGenerationOptions, 'context' | 'showMessageBox' | 'readCredential' | 'resolveCredential' | 'now'>): NativeDesktopAgent {
+  createNativeAgent(options: Pick<NativeGenerationOptions, 'context' | 'showMessageBox' | 'readCredential' | 'resolveCredential' | 'now'>
+    & { readonly profileJournal?: GenerationProfileJournalPort }): NativeDesktopAgent {
     if (!this.agentAvailable()) throw new LifecycleError('GENERATION_UNAVAILABLE');
     if (this.#agent) throw new LifecycleError('GENERATION_BINDING_EXISTS');
     this.#agent = new NativeDesktopAgent(this.profilesClient()!, this.generationClient()!, {
