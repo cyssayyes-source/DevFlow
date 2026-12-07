@@ -117,7 +117,7 @@ contracts/transactional ports are verified.
 | B0/B1 | Durable driver, exact stopped-boundary reads, original store binding, absence and bounded backup holds verified; graph-recovery-v1 frozen in 2.2.0; A51/A53 retained internal composition and A61 explicitly selected desktop composition are stable; recovery with existing old-epoch history remains |
 | B2 | Both SDKs pass offline Gateway/facade reconstruction and A53 production-owner native-read/formal-result consumers; ChatOpenAI/ChatDeepSeek integrate through A57 with partial/retry/cleanup consumers; B101/A73/B103 add explicit large-attempt Provider/registered dispatch, B104 pure role preparation and A76/B108 actual new-envelope Gateway accounting/retry/late-cleanup consumption; A77/A78/B109 verify new-envelope role/replay and second actual send; A79/B111 verify the actual logical root's last-slot report, same-epoch reopen and atomic semantic finalization with OpenAI offline; A85/A86 now supply stable real creation/owner with their own focused evidence; new-mode tools and complete task/live matrix remain |
 | B3 | Deterministic builder/meter, persisted dispatch, authoritative plan/evidence and replay sources integrated; complete native-read continuation passed with both SDKs through A53's retained production owner; capacity calibration and broader task coverage remain |
-| B4a | Real approval/question ledgers, nested consumption, approved patch and same-owner pause/cancel/deadline/active-budget boundaries passed; B85/B89 controlled graph has actual-runtime approval/patch/guidance/cancellation consumers and explicit new-profile selection in A66; B88 pause window closed by A2 34fce81; B114 verifies last-slot question/pause/original answer consumption/typed limit and adapts optional Run deadlines; real new-mode Owner question/tool integration and prior-history recovery remain |
+| B4a | Real approval/question ledgers, nested consumption, approved patch and same-owner pause/cancel/deadline/active-budget boundaries passed; B85/B89 controlled graph has actual-runtime approval/patch/guidance/cancellation consumers and explicit new-profile selection in A66; B88 pause window closed by A2 34fce81; B114 adapts optional Run deadlines and B115 verifies real creation/Owner last-slot question, paused original answer consumption and typed limit with both offline ChatModels; new-mode native-tool integration, public/installed question flow and prior-history recovery remain |
 | B4b/B5 | Facade reconstruction, original mappings, bounded loop/retry accounting, actual supervisor and capture/export consumers passed; zero-dispatch old-owner recovery is separate from checkpoint migration; machine acceptance, full old-history recovery and full fault matrix remain |
 | B6 | Disabled; B105 proposes the source/publication contract, B106 verifies loaded leaf bytes/exact quotes, B107 parses narrative/references, B110 preserves four frozen factual DTO originals, and B112 binds complete original response envelopes as unwired pure candidates; authoritative input/required-fact selection and adoption checks, schema agreement/release, full coverage/lineage, first closed loop, A's conditional publication and replay evidence remain |
 | B7 | Index engines transferred to T by the user's clarification (tool-local-index-handoff.md); B consumes fixed ToolRefs/exposure/results, with no duplicate engine or executor. Runtime job/publication and retrieval acceptance gates remain |
@@ -3741,3 +3741,43 @@ native tool execution or G3. A85 6773cf7 and A86 aa59c4b are separately stable
 with their own evidence and were not rerun here. No dependency, public contract,
 real credential or paid request changed. B6 remains disabled and the overall
 B goal remains active.
+
+## Round 115: Created Logical Runs Use Their Original Question Owner
+
+Two consumers now close B114's SQL/startup-fixture gap using real RunService
+creation, a validated immutable logical profile and A86's original production
+AgentExecutionOwner. OpenAI nonstreaming and DeepSeek streaming run the same
+assertions through installed ChatModels over offline HTTP. Provider registry,
+profile/meter hash, graph/state7 and max_loops=1 are fixed before creating the
+only Run. Startup configure_from_run and actual checkpoint verification are
+unchanged. Real Windows BackendOwner/workspace, both SQLite stores and original
+Driver/Supervisor own the lifecycle.
+
+The accepted last-slot question reaches an actual persistent wait. Confirmed
+pause permits one received answer and original pending intent but no graph or
+input advancement. A real Driver poll and exact answer replay preserve the
+whole business database and checkpoint/write rows. Continue consumes that
+original position/intent once, applies one matching input batch and reaches
+the typed N+1 limit with context construction and sending forbidden. Only one
+model step/attempt, 20 measured tokens and one original HTTP close remain.
+Each Run publishes one failed/not_run result, releases its workspace claim,
+and replays terminal Driver/Owner/answer receipts without writes or new calls.
+The original Owner then releases its terminal handle after actual cleanup.
+
+Final OpenAI passed in 87.827s and DeepSeek in 84.678s, one test each with no
+skips. First OpenAI setup failed in 8.453s because the test omitted a default
+ModelBinding field; it now serializes the complete DTO. The next 60.425s run
+reached the real question but used a run_id-only query helper for tables keyed
+by attempt. Those assertions now read the exact single-Run fixture and the
+original intent ID. No production fix or behavior relaxation was required.
+Both final tests used identical test bytes in the isolated 2379af5 worktree;
+normal module discovery contains exactly two cases. Local static review and
+scoped whitespace checks completed; no new independent review or production
+type-check is claimed for this test-only round.
+
+This verifies internal production composition, not native generation grants,
+HTTP/desktop input delivery, installed execution, tool execution, process
+recovery, machine validation or full G3. Clocks and production timeouts were
+not patched. Existing SDK implementations, dependencies, schemas and real
+credentials were untouched; no paid request was made. B6 remains disabled
+and the overall B responsibilities remain ongoing.

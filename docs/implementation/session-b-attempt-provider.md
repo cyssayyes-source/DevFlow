@@ -594,3 +594,72 @@ Gateway/coordinator/adapter cleanup and command sessions completed. This round
 does not claim A86 Owner question integration, process restart, tool execution,
 machine validation, public generation or full G3. No real credentials, paid
 requests, dependencies or frozen schemas changed; B6 stays disabled.
+
+## B115 Actual Creation And Owner Consume The Last Question
+
+tests/agent/test_logical_owner_question.py adds two cases on the immutable
+2379af5 baseline: A85 6773cf7 real logical creation, A86 aa59c4b production
+Owner, and B114 optional Human/Input deadlines. The tests reuse A's original
+platform/response setup by composition, without discovering its TestCases.
+Before creating any Run, the existing template is converted to a fully
+validated profile2 with explicit ProviderBinding/ModelBinding, streaming mode,
+exact profile hash, no LoopPolicy, no actor tools and logical graph/state7.
+RunService.create_profiled commits the only Run with max_loops=1 and no
+cumulative budget/deadline. Exact creation replay changes no durable facts.
+
+The original registered Windows BackendOwner, saver and business database
+construct AgentExecutionOwner with explicit ATTEMPT_V1. configure_from_run
+creates its four role configurations normally; no callback, SQL Run insertion,
+graph verifier or step-admission method is replaced. Internal owner.start,
+scheduler pause/continue and Human answer are trusted test capabilities. The
+credential source is an offline marker and all HTTP is MockTransport. Installed
+ChatOpenAI uses Responses/nonstreaming; installed ChatDeepSeek uses Chat
+Completions/streaming. No other provider/mode combinations are inferred.
+
+Both cases check the same complete behavior:
+
+- One planner request is accepted, retired and registered as ask_question.
+  Original request/result validate under model-attempt.v1; the actual HTTP
+  endpoint, model, stream mode and empty tool exposure match the fixed profile.
+- The real entered question namespace/position remains on the original Driver.
+  Confirmed pause followed by an answer stores one received input and original
+  pending intent. Another actual Driver state poll and exact answer replay
+  preserve the complete business database and both checkpoint tables.
+- Continue performs one settled resume of the exact decoded original position
+  and intent, then one confirmed apply_inputs whose batch, origin, output
+  position and dispatch segment all match. Input counters become 1/1 and
+  context_revision=1; the original blocking question clears.
+- The next planner preparation reaches the typed loop limit. Context rebuild
+  and a second model request are explicitly forbidden. Original model facts
+  remain byte-for-byte unchanged: one logical step, one retired attempt and
+  20 measured tokens, zero reservations, one HTTP request/credential lookup
+  and one original close. There are no tool calls or legacy loop-state rows.
+- The original failure service commits one failed/not_run event and formal
+  result, releases the claim, and retains the original Driver/Supervisor.
+  Replaying wait/start/answer changes no database or checkpoint/write fact.
+  release_terminal succeeds through original cleanup before resources close.
+
+Verification was sequential in the isolated worktree, using main's locked
+virtual environment; backend and test import paths were checked explicitly.
+
+```text
+First OpenAI: 1 test, 8.453s, ERROR before Run creation
+  Test omitted ModelBinding.thinking; use asdict(ModelBinding(...)).
+Second OpenAI: 1 test, 60.425s, ERROR after actual question entry
+  The borrowed rows helper requires run_id; retirement/usage tables use
+  attempt_id. Read their original single-Run fixture, and query intent by ID.
+Final OpenAI nonstreaming: 1 test, 87.827s, OK, no skips
+Final DeepSeek streaming: 1 test, 84.678s, OK, no skips
+Normal discovery: exactly 2 cases
+Shared/isolated test SHA256:
+  d3d792d2e67110faec85ef168e595b23831b959cb5c7250f27586052cf47bec4
+```
+
+Local source review confirmed production creation/configuration/verification
+remain in use and the final assertions refer to actual stored DTO shapes.
+There is no new independent review or production type-check claim. No source
+defect, production edit, dependency/schema change or timeout/clock adjustment
+was needed. All original cleanup and commands finished. This closes the
+internal Owner question boundary, not public grants, HTTP/installed controls,
+native tools, process death, machine acceptance or complete G3. No real
+credential was read and no external/paid call was made; B6 stays disabled.
