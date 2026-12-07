@@ -12,7 +12,7 @@ import { canonicalLifecycleJson, freezeLifecycle } from './lifecycleCodec.js';
 import type { NativeDesktopAgent, ProfileMutationOutcome } from './nativeDesktopAgent.js';
 import { canonicalProfileEndpoint, ProfilesCodec, type RegisterRequest, type RevokeRequest } from './profilesCodec.js';
 import type { GenerationAttemptView, GenerationPrepareInput, GenerationProfileMutationView, GenerationProfileProposal,
-  GenerationProfileView, NativeGenerationState } from '../../shared/nativeGeneration.js';
+  GenerationProfileView, GenerationProfileInspection, NativeGenerationState } from '../../shared/nativeGeneration.js';
 
 type Backend = Pick<ApplicationBackend, 'profilesClient' | 'generationClient' | 'workbenchTransport' | 'createNativeAgent'>;
 interface Binding {
@@ -39,7 +39,7 @@ interface Attempt {
   brokerHandle?: string;
   failureCode?: string;
 }
-const channels = ['state', 'select-workspace', 'register-profile', 'revoke-profile', 'resolve-profile',
+const channels = ['state', 'inspect-profile', 'select-workspace', 'register-profile', 'revoke-profile', 'resolve-profile',
   'prepare-run', 'send-run', 'confirm-run', 'resolve-run', 'revoke-run'] as const;
 type Channel = typeof channels[number];
 const idPattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
@@ -209,6 +209,7 @@ export class NativeGenerationIpc {
   private async dispatch(binding: Binding, channel: Channel, input: unknown): Promise<unknown> {
     const agent = binding.agent;
     if (channel === 'state') return this.state();
+    if (channel === 'inspect-profile') return this.inspectProfile(binding, input);
     if (channel === 'select-workspace') {
       const value = object(input, ['workspaceId', 'sessionId']);
       identifier(value.workspaceId); identifier(value.sessionId);
@@ -249,6 +250,27 @@ export class NativeGenerationIpc {
     entry.record = freezeLifecycle({ ...entry.record, view: { ...view, outcome: 'observed', status } });
     await this.persistAttempts();
     return entry.record.view;
+  }
+
+  private async inspectProfile(binding: Binding, input: unknown): Promise<GenerationProfileInspection> {
+    const value = object(input, ['providerConfigId', 'providerId', 'endpoint', 'modelId', 'credential', 'thinking', 'streaming']);
+    identifier(value.providerConfigId);
+    const credential = generationCredentialSource(value.credential);
+    const endpoint = canonicalProfileEndpoint(value.endpoint as string);
+    const configId = `desktop_${createHash('sha256').update(canonicalLifecycleJson([value.providerConfigId, value.modelId])).digest('hex')}`;
+    const codec = new ProfilesCodec();
+    codec.validate('Proposal', { config_id: configId, expected_version: null, provider_id: value.providerId,
+      endpoint, model_id: value.modelId, credential_ref: 'unbound', thinking: value.thinking, streaming: value.streaming });
+    requireGenerationCredentialTarget(credential, { endpoint, purpose: 'generation', trusted_local_development: false,
+      api_profile: value.providerId === 'openai' ? 'openai.responses.v1' : 'deepseek.chat-completions.v1' });
+    if (credential.kind === 'vault' && !this.credentials) fail('GENERATION_CREDENTIAL_UNAVAILABLE');
+    const result = await binding.profiles.get({ instance_id: binding.instanceId, config_id: configId, version: null });
+    codec.validate('RecordResult', result);
+    if (result.instance_id !== binding.instanceId || (result.record && (result.record.proposal.config_id !== configId
+      || result.record.status === 'historical'))) fail('GENERATION_EVIDENCE_MISMATCH');
+    return freezeLifecycle({ proposal: { configId, providerId: value.providerId as 'openai' | 'deepseek', endpoint,
+      modelId: value.modelId as string, credential, thinking: value.thinking as boolean, streaming: value.streaming as boolean },
+    current: result.record, selectionMode: result.selection_mode });
   }
 
   private async mutate(binding: Binding, channel: 'register-profile' | 'revoke-profile', input: unknown) {

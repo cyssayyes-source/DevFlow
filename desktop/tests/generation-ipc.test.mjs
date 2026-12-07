@@ -12,6 +12,7 @@ import { GenerationProfileJournal } from '../dist/electron/main/backend/generati
 import { GenerationAttemptJournal } from '../dist/electron/main/backend/generationAttemptJournal.js';
 import { ProviderCredentialVault } from '../dist/electron/main/providerCredentials.js';
 import { NativeDesktopAgent } from '../dist/electron/main/backend/nativeDesktopAgent.js';
+import { GenerationConfigurationModel, selectedGenerationModel } from '../src/renderer/features/workbench/generationConfigurationModel.ts';
 import { ProfileHttpError } from '../dist/electron/main/backend/profileClient.js';
 import { record, receipt, envelope } from './profile-fixtures.mjs';
 import { prepared, runRequest, status, run } from './generation-fixtures.mjs';
@@ -118,9 +119,9 @@ function fixture(t, credentialReader, profileJournal, instanceId = 'desktop_inst
   return { ipc, handlers, event, invoke, select, register, prepare, calls, state, profiles, generation, connection, backend };
 }
 
-test('ten fixed channels reject foreign sender/frame and additional arguments before composition', async (t) => {
+test('eleven fixed channels reject foreign sender/frame and additional arguments before composition', async (t) => {
   const f = fixture(t);
-  assert.equal(f.handlers.size, 10);
+  assert.equal(f.handlers.size, 11);
   for (const [name, handler] of f.handlers) {
     const args = name.endsWith(':state') ? [] : [{}];
     for (const event of [{ ...f.event, sender: {} }, { ...f.event, senderFrame: {} }]) {
@@ -326,7 +327,7 @@ test('sandboxed preload exposes only fixed generation methods and redacts IPC fa
         } } };
     },
   });
-  const methods = { getGenerationState: 'state', selectGenerationWorkspace: 'select-workspace',
+  const methods = { getGenerationState: 'state', inspectGenerationProfile: 'inspect-profile', selectGenerationWorkspace: 'select-workspace',
     registerGenerationProfile: 'register-profile', revokeGenerationProfile: 'revoke-profile', resolveGenerationProfile: 'resolve-profile',
     prepareGenerationRun: 'prepare-run', sendGenerationRun: 'send-run', confirmGenerationRun: 'confirm-run', resolveGenerationRun: 'resolve-run', revokeGenerationRun: 'revoke-run' };
   assert.equal(Object.isFrozen(bridge), true);
@@ -780,4 +781,152 @@ test('corrupt or structurally substituted attempt journals cannot authorize disp
     assert.equal(next.calls.some(([name]) => ['get', 'prepare', 'resolve', 'credential', 'confirm'].includes(name)), false);
     assert.deepEqual(await readFile(join(j.directory, 'attempts.bin')), bytes); next.ipc.close();
   }
+});
+
+function modelSettings(changes = {}) {
+  return { selectedProviderId: 'settings_provider', modelName: 'model_one', providers: [{ id: 'settings_provider', name: 'My provider',
+    protocol: 'openai-compatible', providerType: 'openai', baseUrl: 'https://PROVIDER.example:443/v1/',
+    credentialEnv: 'TEST_GENERATION_KEY', models: ['model_one', 'second_model'], enabled: true, ...changes }] };
+}
+const modelOptions = { thinking: false, streaming: true };
+function modelBridge(f) {
+  return { getGenerationState: () => f.invoke('state'), inspectGenerationProfile: (request) => f.invoke('inspect-profile', request),
+    registerGenerationProfile: (request) => f.invoke('register-profile', request), resolveGenerationProfile: (handle) => f.invoke('resolve-profile', handle) };
+}
+function modelFixture(f) {
+  let keys = 0;
+  const model = new GenerationConfigurationModel(modelBridge(f), () => `model_request_${++keys}`);
+  model.select(selectedGenerationModel(modelSettings(), modelOptions), true);
+  return model;
+}
+
+test('selected settings use explicit runtime family and original vault metadata without URL or brand inference', () => {
+  const reference = '11111111-1111-4111-8111-111111111111';
+  const selected = selectedGenerationModel(modelSettings({ credentialEnv: '', credentialRef: reference, apiKey: fakeSecret }), modelOptions);
+  assert.deepEqual(selected.credential, { kind: 'vault', reference, protocol: 'openai-compatible', baseUrl: modelSettings().providers[0].baseUrl });
+  assert.equal(JSON.stringify(selected).includes(fakeSecret), false);
+  for (const providerType of ['kimi', 'glm', 'gemini', 'qwen', 'anthropic', 'siliconflow', 'groq', 'mistral', 'xai', 'openai-compatible', undefined]) {
+    assert.throws(() => selectedGenerationModel(modelSettings({ providerType, baseUrl: 'https://api.openai.com/v1' }), modelOptions), /GENERATION_PROVIDER_UNSUPPORTED/);
+  }
+  assert.throws(() => selectedGenerationModel(modelSettings({ credentialRef: reference }), modelOptions), /GENERATION_CREDENTIAL_SOURCE_REQUIRED/);
+  assert.throws(() => selectedGenerationModel(modelSettings({ enabled: false }), modelOptions), /GENERATION_MODEL_NOT_SELECTED/);
+  assert.throws(() => selectedGenerationModel({ ...modelSettings(), modelName: 'unlisted' }, modelOptions), /GENERATION_MODEL_NOT_SELECTED/);
+  assert.throws(() => selectedGenerationModel(modelSettings(), { streaming: true }), /GENERATION_MODEL_OPTIONS_REQUIRED/);
+});
+
+test('profile inspection owns a stable provider/model config identity and reads current head without a key or mutation', async (t) => {
+  const f = fixture(t), input = selectedGenerationModel(modelSettings(), modelOptions);
+  const first = value(await f.invoke('inspect-profile', input));
+  assert.equal(first.current, null); assert.match(first.proposal.configId, /^desktop_[a-f0-9]{64}$/);
+  assert.equal(first.proposal.endpoint, 'https://provider.example/v1');
+  assert.equal(value(await f.invoke('inspect-profile', { ...input, endpoint: 'https://other.example', credential: { kind: 'environment', name: 'OTHER_KEY' } })).proposal.configId, first.proposal.configId);
+  for (const changes of [{ providerConfigId: 'other_settings' }, { modelId: 'second_model' }]) {
+    assert.notEqual(value(await f.invoke('inspect-profile', { ...input, ...changes })).proposal.configId, first.proposal.configId);
+  }
+  for (const changes of [{ secret: fakeSecret }, { configId: 'renderer_identity' }, { expectedVersion: 1 }]) {
+    refused(await f.invoke('inspect-profile', { ...input, ...changes }), 'GENERATION_INVALID_REQUEST');
+  }
+  f.state.record = record();
+  refused(await f.invoke('inspect-profile', input), 'GENERATION_EVIDENCE_MISMATCH');
+  assert.equal(f.calls.some(([name]) => ['register', 'credential', 'prepare', 'confirm'].includes(name)), false);
+});
+
+test('settings controller uses original main inspection/CAS then reuses the exact committed configuration', async (t) => {
+  const f = fixture(t), model = modelFixture(f);
+  await model.synchronize(); assert.equal(model.snapshot().phase, 'ready');
+  const first = f.calls.find(([name]) => name === 'register')[1];
+  assert.equal(first.proposal.expected_version, null); assert.equal(first.proposal.endpoint, 'https://provider.example/v1');
+  assert.equal(model.snapshot().profile.record.profile_version, 1);
+  await model.synchronize(); assert.equal(f.calls.filter(([name]) => name === 'register').length, 1);
+  model.select(selectedGenerationModel(modelSettings({ baseUrl: 'https://other.example/v1', credentialEnv: 'REPLACEMENT_KEY' }), modelOptions), true);
+  await model.synchronize(); assert.equal(model.snapshot().phase, 'ready');
+  const second = f.calls.filter(([name]) => name === 'register')[1][1];
+  assert.equal(second.proposal.config_id, first.proposal.config_id); assert.equal(second.proposal.expected_version, 1);
+  assert.notEqual(second.proposal.credential_ref, first.proposal.credential_ref); assert.notEqual(second.idempotency_key, first.idempotency_key);
+  assert.equal(model.snapshot().profile.record.profile_version, 2);
+  assert.equal(f.calls.some(([name]) => ['credential', 'prepare', 'confirm', 'resolve', 'dialog'].includes(name)), false);
+});
+
+test('lost backend or IPC registration replies retain the exact request and only explicit resolution can unlock it', async (t) => {
+  for (const fault of ['backend', 'ipc']) {
+    const f = fixture(t), bridge = modelBridge(f), entered = [];
+    if (fault === 'backend') { const register = f.profiles.register; f.profiles.register = async (request) => { await register(request); throw new Error('lost'); }; }
+    if (fault === 'ipc') { const register = bridge.registerGenerationProfile; bridge.registerGenerationProfile = async (request) => {
+      entered.push(request); await register(request); return { ok: false, code: 'GENERATION_CHANNEL_UNAVAILABLE' };
+    }; }
+    const model = new GenerationConfigurationModel(bridge, () => 'original_model_request');
+    const selected = selectedGenerationModel(modelSettings(), modelOptions); model.select(selected, true);
+    await model.synchronize(); assert.equal(model.snapshot().phase, 'unknown');
+    model.select({ ...selected, endpoint: 'https://replacement.example/v1' }, true);
+    await model.synchronize(); assert.equal(model.snapshot().phase, 'unknown');
+    assert.equal(f.calls.filter(([name]) => name === 'register').length, 1);
+    model.select(selected, true); await model.synchronize(); await model.resolve();
+    assert.equal(model.snapshot().phase, 'ready');
+    assert.equal(f.calls.filter(([name]) => name === 'register').length, 1);
+    assert.equal(f.calls.filter(([name]) => name === 'resolveRegister').length, fault === 'backend' ? 1 : 0);
+    assert.equal(f.calls.some(([name]) => ['credential', 'prepare', 'confirm'].includes(name)), false);
+  }
+});
+
+test('profile model restores pending mutation from real encrypted main history under a new handshake', async (t) => {
+  const j = await journalFixture(t), f = fixture(t, undefined, j.reopen());
+  const register = f.profiles.register; f.profiles.register = async (request) => { await register(request); throw new Error('lost'); };
+  const model = modelFixture(f); await model.synchronize(); const original = model.snapshot().mutation; f.ipc.close();
+  const next = fixture(t, undefined, j.reopen(), 'restarted_instance'); next.state.record = structuredClone(f.state.record);
+  const restored = modelFixture(next); await restored.synchronize();
+  assert.equal(restored.snapshot().phase, 'unknown'); assert.equal(restored.snapshot().mutation.handle, original.handle);
+  await restored.resolve(); assert.equal(restored.snapshot().phase, 'ready');
+  assert.equal(next.calls.some(([name]) => ['register', 'credential', 'prepare', 'confirm'].includes(name)), false);
+  assert.equal(next.calls.find(([name]) => name === 'resolveRegister')[1].instance_id, 'restarted_instance');
+});
+
+test('late selection changes before registration stop mutation; late registration cannot select another model', async (t) => {
+  for (const phase of ['inspect', 'register']) {
+    const f = fixture(t), entered = deferred(), gate = deferred();
+    const original = phase === 'inspect' ? f.profiles.get : f.profiles.register;
+    f.profiles[phase === 'inspect' ? 'get' : 'register'] = async (request) => { const result = await original(request); entered.resolve(); await gate.promise; return result; };
+    const model = modelFixture(f), pending = model.synchronize(); await entered.promise;
+    model.select(selectedGenerationModel({ ...modelSettings(), modelName: 'second_model' }, modelOptions), true);
+    gate.resolve(); await pending;
+    assert.equal(model.snapshot().phase, 'idle'); assert.equal(model.snapshot().profile, null);
+    assert.equal(f.calls.filter(([name]) => name === 'register').length, phase === 'register' ? 1 : 0);
+  }
+});
+
+test('registration refuses revoked heads, inactive selection mode and unavailable service without granting execution', async (t) => {
+  const f = fixture(t), model = modelFixture(f); await model.synchronize();
+  f.state.record.status = 'revoked'; f.state.record.revoked_at = '2026-12-07T00:02:00Z';
+  await model.synchronize(); assert.equal(model.snapshot().code, 'GENERATION_PROFILE_REVOKED');
+  const get = f.profiles.get; f.profiles.get = async (request) => ({ ...await get(request), selection_mode: 'registered_only' });
+  await model.synchronize(); assert.equal(model.snapshot().code, 'GENERATION_PROFILE_NOT_ACTIVE');
+  model.select(selectedGenerationModel(modelSettings(), modelOptions), false); const count = f.calls.length;
+  await model.synchronize(); await model.resolve(); assert.equal(f.calls.length, count);
+  assert.equal(f.calls.filter(([name]) => name === 'register').length, 1);
+});
+
+test('settings controller reuses the original encrypted API Key reference without decrypting it', async (t) => {
+  const f = await vaultFixture(t);
+  const input = selectedGenerationModel(modelSettings({ baseUrl: f.credential.baseUrl,
+    credentialEnv: '', credentialRef: f.credential.reference }), modelOptions);
+  const model = new GenerationConfigurationModel(modelBridge(f)); model.select(input, true);
+  await model.synchronize(); assert.equal(model.snapshot().phase, 'ready');
+  assert.deepEqual(model.snapshot().profile.credential, f.credential);
+  assert.equal(f.reads, 0);
+  assert.equal(f.calls.some(([name]) => ['credential', 'prepare', 'confirm', 'dialog'].includes(name)), false);
+});
+
+test('DeepSeek selection keeps explicit thinking/streaming and same-config active-Run refusal has no automatic retry', async (t) => {
+  const f = fixture(t), model = new GenerationConfigurationModel(modelBridge(f));
+  const input = selectedGenerationModel(modelSettings({ providerType: 'deepseek' }), { thinking: true, streaming: false });
+  model.select(input, true); await model.synchronize(); assert.equal(model.snapshot().phase, 'ready');
+  assert.equal(model.snapshot().profile.record.model_profile.api_profile, 'deepseek.chat-completions.v1');
+  const request = f.calls.find(([name]) => name === 'register')[1];
+  assert.equal(request.proposal.thinking, true); assert.equal(request.proposal.streaming, false);
+  f.profiles.register = async (body) => { f.calls.push(['register', body]); throw new ProfileHttpError('DESKTOP_PROFILE_IN_USE', 409); };
+  model.select({ ...input, thinking: false }, true); await model.synchronize();
+  assert.equal(model.snapshot().phase, 'rejected'); assert.equal(model.snapshot().code, 'DESKTOP_PROFILE_IN_USE');
+  assert.equal(f.calls.filter(([name]) => name === 'register').length, 2);
+  await model.resolve(); assert.equal(model.snapshot().phase, 'rejected');
+  assert.equal(f.calls.filter(([name]) => name === 'register').length, 2);
+  assert.equal(f.calls.some(([name]) => ['prepare', 'confirm', 'credential'].includes(name)), false);
 });

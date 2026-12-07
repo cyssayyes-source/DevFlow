@@ -9,7 +9,24 @@ Previously assigned C-BUG-002/003 keep their existing writer until handoff;
 avoid concurrent repairs. Other chat messages stay limited to necessary stable
 handoffs or blocking coordination.
 
-Latest completed round:86. Original Send attempts now have an encrypted journal
+Latest completed round:87. Selected-model configuration controller and main
+inspect-profile IPC now map explicit provider/model/options and vault/env source
+to a stable main-derived config ID, exact authenticated head and CAS registration.
+Unknown receipt stays original across settings changes and encrypted restart;
+no Run request, budget or key read occurs. Isolated main build/seven bundles/types
+passed;73 cases4.112s/no skip. Initial Node strip-only parameter-property loader
+error is documented with its27 passing cases; explicit-property fix passed.
+Evidence: desktop/docs/session-c-model-configuration.md. No commands remain.
+
+Next: mount the configuration owner in the shared SessionComposer together with
+the real loop-only wire, then actual installed acceptance. At A70 only internal
+logical-step registration is published, not compliant creation/observation.
+The frontend refresh handoff is docs/implementation/frontend-interaction-refresh.md;
+current SessionComposer and ProviderEditor paths remain shared dirty work. Preserve
+them and inspect before editing. No hidden old budgets or assumed generic SDK
+support. Normal startup stays metadata-only; full C/G3/G4/G5 remains active.
+
+Prior completed round86 is399d923. Original Send attempts now have an encrypted journal
 before prepare and exact confirmation-ID persistence before key access. Restart
 restores only the original view/resolve authority, never Send or revoke. Lost
 prepare replies retain a local handle with null status; current wire has no
@@ -20,8 +37,8 @@ Electron processes exited0, original handle/intent and one resolve with zero
 mutations/key reads. Evidence: desktop/docs/session-c-attempt-persistence.md.
 All test commands ended. C84 fake preview was left live on58327 (process37076).
 
-Next: connect selected model settings and real loop-only wire when stable,
-then actual installed acceptance. A68 d777eba/A69 15208bf are internal
+Earlier next-step record: connect selected model settings and real loop-only wire
+when stable, then actual installed acceptance. A68 d777eba/A69 15208bf are internal
 migration/accounting only. C85 profile persistence isebd9129. No hidden
 old budgets or assumed multi-Provider runtime support. Shared UI files are again
 changing independently (SessionComposer/HITL/actions/facts); inspect before edits.

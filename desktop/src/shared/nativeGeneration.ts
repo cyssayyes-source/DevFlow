@@ -13,6 +13,14 @@ export interface GenerationProfileProposal {
   readonly thinking: boolean;
   readonly streaming: boolean;
 }
+export interface GenerationModelSelection extends Omit<GenerationProfileProposal, 'requestId' | 'configId' | 'expectedVersion'> {
+  readonly providerConfigId: string;
+}
+export interface GenerationProfileInspection {
+  readonly proposal: Omit<GenerationProfileProposal, 'requestId' | 'expectedVersion'>;
+  readonly current: ProfileRecord | null;
+  readonly selectionMode: 'registered_only' | 'current_on_prepare';
+}
 export interface GenerationPrepareInput {
   readonly requestId: string;
   readonly selectionId: string;
@@ -49,6 +57,7 @@ export type GenerationReply<T> = { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly code: string };
 export interface NativeGenerationBridge {
   getGenerationState(): Promise<GenerationReply<NativeGenerationState>>;
+  inspectGenerationProfile(request: GenerationModelSelection): Promise<GenerationReply<GenerationProfileInspection>>;
   selectGenerationWorkspace(request: { readonly workspaceId: string; readonly sessionId: string }): Promise<GenerationReply<{ readonly selectionId: string }>>;
   registerGenerationProfile(request: GenerationProfileProposal): Promise<GenerationReply<GenerationProfileMutationView>>;
   revokeGenerationProfile(request: { readonly requestId: string; readonly configId: string; readonly expectedVersion: number }): Promise<GenerationReply<GenerationProfileMutationView>>;

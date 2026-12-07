@@ -9,6 +9,29 @@ earlier all-fixes delegation rule after Round76 is superseded. Already assigned
 C-BUG-002/003 keep their current writer until handoff, avoiding concurrent edits.
 This workflow update does not mark the overall C goal complete.
 
+## Round 87: selected model configuration and exact current-head CAS
+
+The renderer configuration owner maps explicit settings family/model/options and
+the original vault/environment reference to main's bounded inspect-profile IPC.
+Main derives a stable provider-config/model identity, validates the target and
+queries the authenticated current head. Original matching mappings are reused;
+changes register against that exact version. Unknown mutations keep their
+original key/body across settings changes/restart and resolve without rePOST.
+No Run request, hidden budget, credential access or model probe enters this path.
+
+Isolated main build/seven bundle checks/renderer types passed. Final73 cases
+passed4.112s/no skip, including nine new controller/main cases and the existing
+actual profile HTTP suite. Initial Node strip-only loader error (27 other tests
+passed1.559s) was corrected using an explicit error property; subsequent44 IPC
+tests passed3.613s before final additions. Evidence is in
+desktop/docs/session-c-model-configuration.md. No paid calls or cross-chat messages.
+
+C86 is399d923. Shared SessionComposer still needs this owner and the actual
+loop-only creation/observation wire, which remains unpublished at A70. All12
+Provider presets remain intact; unsupported runtime protocols are explicitly
+refused rather than inferred from brand/URL. Normal startup/distribution stay
+unchanged. Full C/G3/G4/G5 remains active.
+
 ## Round 86: persistent original Send attempts and resolution-only restart
 
 Main now persists a bounded encrypted attempt record before prepare, then the
