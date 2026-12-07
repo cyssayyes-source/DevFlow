@@ -161,3 +161,28 @@ generator; direct actual-generator ownership fixed it. A test initially expected
 a nonexistent SSE error code and was corrected to existing MODEL_SERVICE_ERROR.
 The last review found normalized native failure could lose measured usage; the
 complete-original-body guard and permanent usage/evidence test close that gap.
+
+## B76 Retry Advice and Locked Environment
+
+The candidate runner now also consumes the six existing RetryAdviceSDKTests,
+without copying their implementation or changing the Provider. Actual offline
+ChatModels cover both providers, both transport modes and both supported model
+protocols. The original 429/503 header is captured at the trusted receive clock,
+before cleanup, and only bounded sanitized advice is bound to its exact original
+request, result and artifact. Duplicate, malformed, out-of-range and nonretryable
+headers publish no advice. Successful responses never become retry hints;
+requests are sent once and original transport closure occurs once.
+
+The six added cases passed in 7.921s. The full expanded runner then passed all
+61 cases in 25.346s with no skips, using the project environment directly:
+
+```powershell
+.venv/Scripts/python.exe -m tests.models.langchain_transport_contract
+```
+
+A's dependency installation provides langchain-openai 1.8.7, langchain-deepseek
+1.2.1, langchain-core 1.9.1, openai 2.54.0, httpx 0.29.0 and the existing langsmith
+0.16.8. No isolated package-path injection is used in this run. B does not edit
+the shared dependency or lock files. A57's production factory/meter/identity and
+Gateway integration is still a separate in-progress validation, not claimed by
+these transport results. No remote requests or telemetry are performed.

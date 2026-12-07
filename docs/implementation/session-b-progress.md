@@ -2423,3 +2423,22 @@ consumer now observes RUN_AUTHORIZATION_RECEIPT_CORRUPT and storage_fault in
 factory/meter and dependency integration separately. This round changes only B
 startup history checks, tests and this record; no public/frozen contract, paid
 request or B6/B7 gate changes are included.
+
+## Round 76: LangChain Retry Advice Contract Coverage
+
+The LangChain candidate runner now reuses the six existing RetryAdviceSDKTests.
+This closes an untested candidate boundary without adding model implementation:
+original 429/503 advice, receive time before cleanup, bounded/duplicate/invalid
+header refusal, exact request/result/ref binding, sanitized evidence and single
+physical request/closure all retain the existing contract. Both providers and
+both transport modes are exercised; normal successful responses are not advice.
+
+The six additional cases passed in 7.921s, then the full expanded 61-case suite
+passed in 25.346s with no skips. This is the first full candidate run directly in
+the shared environment after A installed the pinned integration packages; no
+isolated path injection or B dependency edit is used. Package versions match
+B74, including the retained project langsmith 0.16.8. Scoped whitespace checks
+passed. A57 is covering its paired factory/meter, exact transport ownership and
+actual Gateway/reopen cases separately; this round does not duplicate that
+matrix or claim its unfinished production integration. No paid calls, public
+capabilities, frozen contracts or B6/B7 gates change.
