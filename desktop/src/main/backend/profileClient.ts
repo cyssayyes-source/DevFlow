@@ -3,9 +3,9 @@ import { checkContractJson } from './contractJson.js';
 import { DesktopLifecycleCodec, canonicalLifecycleJson, type Listening, type LifecycleErrorDocument } from './lifecycleCodec.js';
 import { lifecycleSchema } from './lifecycleContracts.generated.js';
 import { OwnerHandshakeCodec, type OwnerListening } from './ownerHandshakeCodec.js';
-import { ProfileCodec, ProfileError, canonicalProfileEndpoint, type ProfileKind, type RegisterRequest,
-  type RevokeRequest, type GetRequest, type ListRequest, type HistoryRequest, type MutationResult,
-  type RecordResult, type ProfilePage, type ProfileHistory } from './profilesCodec.js';
+import { ProfileCodec, LogicalProfilesCodec, ProfileError, canonicalProfileEndpoint, PROFILES_CAPABILITY,
+  LOGICAL_PROFILES_CAPABILITY, type ProfileKind, type RegisterRequest, type RevokeRequest, type GetRequest,
+  type ListRequest, type HistoryRequest, type ProfilesDocuments, type LogicalProfilesDocuments } from './profilesCodec.js';
 
 export interface ProfileClientOptions {
   readonly fetch?: (input: string, init: RequestInit) => Promise<Response>;
@@ -21,19 +21,25 @@ const MAX_RESPONSE_BYTES = 262_144;
 const profileErrors: Readonly<Record<string, readonly string[]>> = {
   401: ['AUTHENTICATION_REQUIRED'], 404: ['NOT_FOUND'], 405: ['METHOD_NOT_ALLOWED'],
   409: ['DESKTOP_PROFILE_REQUEST_CONFLICT', 'DESKTOP_PROFILE_VERSION_CONFLICT', 'DESKTOP_PROFILE_REVOKED',
-    'DESKTOP_PROFILE_NOT_MANAGED', 'DESKTOP_PROFILE_IN_USE', 'DESKTOP_PROFILE_PRESET_CHANGED', 'DESKTOP_PROFILE_INSTANCE_CHANGED'],
+    'DESKTOP_PROFILE_NOT_MANAGED', 'DESKTOP_PROFILE_IN_USE', 'DESKTOP_PROFILE_PRESET_CHANGED', 'DESKTOP_PROFILE_INSTANCE_CHANGED',
+    'DESKTOP_PROFILE_PROTOCOL_MISMATCH'],
   422: ['INVALID_REQUEST'], 429: ['DESKTOP_PROFILE_LIMIT'], 500: ['INTERNAL_ERROR'], 503: ['SERVICE_UNAVAILABLE'],
 };
 const desktopErrors: Readonly<Record<string, readonly string[]>> = lifecycleSchema['x-devflow-http'].error_statuses;
 type Operation = 'register' | 'resolve-register' | 'revoke' | 'resolve-revoke' | 'get' | 'list' | 'history';
+interface ProfileDocumentCodec<Documents extends ProfilesDocuments> {
+  encode<K extends ProfileKind>(kind: K, input: unknown): Buffer;
+  decode<K extends ProfileKind>(kind: K, bytes: Uint8Array): Documents[K];
+}
 
 function same(left: unknown, right: unknown): boolean {
   return canonicalLifecycleJson(left) === canonicalLifecycleJson(right);
 }
 
 /** Main-only non-secret registration and original mutation receipt queries. */
-export class DesktopProfileClient {
-  readonly #codec = new ProfileCodec();
+class ProfileHttpClient<Documents extends ProfilesDocuments> {
+  readonly #codec: ProfileDocumentCodec<Documents>;
+  readonly #prefix: '/desktop-profiles/v1' | '/desktop-profiles/v2';
   readonly #desktopCodec = new DesktopLifecycleCodec();
   readonly #origin: string;
   readonly #fetch: (input: string, init: RequestInit) => Promise<Response>;
@@ -43,7 +49,10 @@ export class DesktopProfileClient {
   #retired = false;
   readonly instanceId: string;
 
-  constructor(binding: BackendBinding, listening: Listening | OwnerListening, options: ProfileClientOptions = {}) {
+  constructor(binding: BackendBinding, listening: Listening | OwnerListening, options: ProfileClientOptions,
+    codec: ProfileDocumentCodec<Documents>, protocol: typeof PROFILES_CAPABILITY | typeof LOGICAL_PROFILES_CAPABILITY) {
+    this.#codec = codec;
+    this.#prefix = protocol === LOGICAL_PROFILES_CAPABILITY ? '/desktop-profiles/v2' : '/desktop-profiles/v1';
     try {
       checkContractJson(binding);
       checkContractJson(listening);
@@ -56,7 +65,7 @@ export class DesktopProfileClient {
       || versions.question !== 1 || versions.tools !== 2 || versions.graph !== 1) {
       throw new ProfileError('PROFILE_PROTOCOL_INCOMPATIBLE');
     }
-    if (!listening.capabilities.includes('desktop-profiles.v1')) throw new ProfileError('PROFILE_CAPABILITY_UNAVAILABLE');
+    if (!listening.capabilities.includes(protocol)) throw new ProfileError('PROFILE_CAPABILITY_UNAVAILABLE');
     this.#timeoutMs = options.requestTimeoutMs ?? 15_000;
     if (!Number.isSafeInteger(this.#timeoutMs) || this.#timeoutMs < 1 || this.#timeoutMs > 120_000) {
       throw new ProfileError('PROFILE_OPTIONS_INVALID');
@@ -67,28 +76,28 @@ export class DesktopProfileClient {
     this.instanceId = listening.instance_id;
   }
 
-  register(input: RegisterRequest, signal?: AbortSignal): Promise<MutationResult> {
+  register(input: RegisterRequest, signal?: AbortSignal): Promise<Documents['MutationResult']> {
     return this.registration('register', input, signal);
   }
 
-  resolveRegister(input: RegisterRequest, signal?: AbortSignal): Promise<MutationResult> {
+  resolveRegister(input: RegisterRequest, signal?: AbortSignal): Promise<Documents['MutationResult']> {
     return this.registration('resolve-register', input, signal);
   }
 
-  revoke(input: RevokeRequest, signal?: AbortSignal): Promise<MutationResult> {
+  revoke(input: RevokeRequest, signal?: AbortSignal): Promise<Documents['MutationResult']> {
     return this.revocation('revoke', input, signal);
   }
 
-  resolveRevoke(input: RevokeRequest, signal?: AbortSignal): Promise<MutationResult> {
+  resolveRevoke(input: RevokeRequest, signal?: AbortSignal): Promise<Documents['MutationResult']> {
     return this.revocation('resolve-revoke', input, signal);
   }
 
-  get(input: GetRequest, signal?: AbortSignal): Promise<RecordResult> {
+  get(input: GetRequest, signal?: AbortSignal): Promise<Documents['RecordResult']> {
     try {
       const body = this.encode('GetRequest', input);
       const expected = this.#codec.decode('GetRequest', body);
       return this.request('get', 'RecordResult', body, signal).then((value) => {
-        const result = this.instance(value as RecordResult);
+        const result = this.instance(value);
         const record = result.record;
         if (record && (record.proposal.config_id !== expected.config_id
           || (expected.version !== null && record.profile_version !== expected.version)
@@ -98,24 +107,24 @@ export class DesktopProfileClient {
     } catch (error) { return Promise.reject(error); }
   }
 
-  list(input: ListRequest, signal?: AbortSignal): Promise<ProfilePage> {
+  list(input: ListRequest, signal?: AbortSignal): Promise<Documents['ProfilePage']> {
     try {
       const body = this.encode('ListRequest', input);
       const expected = this.#codec.decode('ListRequest', body);
       return this.request('list', 'ProfilePage', body, signal).then((value) => {
-        const result = this.instance(value as ProfilePage);
+        const result = this.instance(value);
         if (result.items.length > expected.limit || result.items.some((item) => item.proposal.config_id <= expected.after)) this.mismatch();
         return result;
       });
     } catch (error) { return Promise.reject(error); }
   }
 
-  history(input: HistoryRequest, signal?: AbortSignal): Promise<ProfileHistory> {
+  history(input: HistoryRequest, signal?: AbortSignal): Promise<Documents['ProfileHistory']> {
     try {
       const body = this.encode('HistoryRequest', input);
       const expected = this.#codec.decode('HistoryRequest', body);
       return this.request('history', 'ProfileHistory', body, signal).then((value) => {
-        const result = this.instance(value as ProfileHistory);
+        const result = this.instance(value);
         if (result.config_id !== expected.config_id || result.items.length > expected.limit
           || result.items.some((item) => item.profile_version <= expected.after_version)) this.mismatch();
         return result;
@@ -133,13 +142,13 @@ export class DesktopProfileClient {
   }
 
   private registration(operation: 'register' | 'resolve-register', input: RegisterRequest,
-    signal?: AbortSignal): Promise<MutationResult> {
+    signal?: AbortSignal): Promise<Documents['MutationResult']> {
     try {
       const body = this.encode('RegisterRequest', input);
       const expected = this.#codec.decode('RegisterRequest', body);
       const proposal = { ...expected.proposal, endpoint: canonicalProfileEndpoint(expected.proposal.endpoint) };
       return this.request(operation, 'MutationResult', body, signal).then((value) => {
-        const result = this.instance(value as MutationResult);
+        const result = this.instance(value);
         if (result.receipt === null) {
           if (operation === 'register') this.mismatch();
         } else if (result.receipt.action !== 'register' || result.receipt.idempotency_key !== expected.idempotency_key
@@ -151,12 +160,12 @@ export class DesktopProfileClient {
   }
 
   private revocation(operation: 'revoke' | 'resolve-revoke', input: RevokeRequest,
-    signal?: AbortSignal): Promise<MutationResult> {
+    signal?: AbortSignal): Promise<Documents['MutationResult']> {
     try {
       const body = this.encode('RevokeRequest', input);
       const expected = this.#codec.decode('RevokeRequest', body);
       return this.request(operation, 'MutationResult', body, signal).then((value) => {
-        const result = this.instance(value as MutationResult);
+        const result = this.instance(value);
         if (result.receipt === null) {
           if (operation === 'revoke') this.mismatch();
         } else if (result.receipt.action !== 'revoke' || result.receipt.idempotency_key !== expected.idempotency_key
@@ -201,8 +210,8 @@ export class DesktopProfileClient {
     return new ProfileHttpError(code, status);
   }
 
-  private async request(operation: Operation, kind: ProfileKind, body: Buffer | undefined,
-    external?: AbortSignal): Promise<unknown> {
+  private async request<K extends ProfileKind>(operation: Operation, kind: K, body: Buffer | undefined,
+    external?: AbortSignal): Promise<Documents[K]> {
     this.checkOpen();
     if (external?.aborted) throw new ProfileError('PROFILE_CANCELLED');
     if (this.#active.size >= 4) throw new ProfileError('PROFILE_BUSY');
@@ -221,7 +230,7 @@ export class DesktopProfileClient {
       if (controller.signal.aborted) throw new ProfileError(timedOut ? 'PROFILE_TIMEOUT' : 'PROFILE_CANCELLED');
     };
     try {
-      const url = `${this.#origin}/desktop-profiles/v1/${operation}`;
+      const url = `${this.#origin}${this.#prefix}/${operation}`;
       const headers = { Accept: 'application/json', Authorization: `Bearer ${this.#token}`, 'Content-Type': 'application/json' };
       check();
       const pending = this.#fetch(url, { method: 'POST', headers, body: body ? Buffer.from(body) : undefined,
@@ -285,6 +294,17 @@ export class DesktopProfileClient {
       } else { void response?.body?.cancel().catch(() => undefined); }
       this.#active.delete(controller);
     }
+  }
+}
+
+export class DesktopProfileClient extends ProfileHttpClient<ProfilesDocuments> {
+  constructor(binding: BackendBinding, listening: Listening | OwnerListening, options: ProfileClientOptions = {}) {
+    super(binding, listening, options, new ProfileCodec(), PROFILES_CAPABILITY);
+  }
+}
+export class LogicalDesktopProfileClient extends ProfileHttpClient<LogicalProfilesDocuments> {
+  constructor(binding: BackendBinding, listening: Listening | OwnerListening, options: ProfileClientOptions = {}) {
+    super(binding, listening, options, new LogicalProfilesCodec(), LOGICAL_PROFILES_CAPABILITY);
   }
 }
 

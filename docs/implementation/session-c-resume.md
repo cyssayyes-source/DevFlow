@@ -9,7 +9,25 @@ Previously assigned C-BUG-002/003 keep their existing writer until handoff;
 avoid concurrent repairs. Other chat messages stay limited to necessary stable
 handoffs or blocking coordination.
 
-Latest completed round:101. LogicalGenerationBroker now reuses the original
+Latest completed round:102. Stable A89 a95d3e6/contract2.13.0 is consumed by
+LogicalProfilesCodec, LogicalDesktopProfileClient and an independently gated
+lifecycle channel. All seven fixed v2 POSTs retain original key/CAS/receipt
+semantics, mixed history and per-record limits_mode; registration_mode and
+HTTP200 do not upgrade or activate a record. A409 protocol mismatch never
+falls back or retries. Full isolated build and121 distinct tests passed
+(45/10.556s plus76/15.024s), including16 new cases, Python parity and actual
+Node loopback transport. Evidence:desktop/docs/session-c-logical-profiles.md.
+No failures/skips/paid/real secret or cross-chat message. All commands ended.
+
+Next: explicitly compose the original main agent and encrypted journals with
+logical profile/generation codecs and C96 maxLoops; preserve old/pending
+records and keep them out of new logical Send authority. Normal logical CLI
+activation/tools remain A-owned and unpublished in this baseline. No package
+change; verified package stays C97. Installer scope, installed active lifecycle
+and complete C/G3/G4/G5 remain open. Preserve unrelated shared edits and the
+superseded dirty native-dialog work; do not delete through staged junctions.
+
+Prior completed round:101,8b723af. LogicalGenerationBroker now reuses the original
 retained-intent/send/credential implementation with explicit v2 generation and
 logical observation codecs. start(handle) never opens a modal or invents old
 budgets; unknown results remain original-intent resolve-only. Consumed revoke

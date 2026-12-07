@@ -8,8 +8,12 @@ export type * from '../../shared/profileDocuments.js';
 import { generationDependencySchemas, generationSchema } from './generationContracts.generated.js';
 import { canonicalLifecycleJson, freezeLifecycle } from './lifecycleCodec.js';
 import { profilesSchema } from './profilesContracts.generated.js';
+import { logicalProfilesSchema } from './logicalProfilesContracts.generated.js';
+import type { LogicalProfilesDocuments } from '../../shared/logicalProfileDocuments.js';
+export type * from '../../shared/logicalProfileDocuments.js';
 
 export const PROFILES_CAPABILITY = 'desktop-profiles.v1';
+export const LOGICAL_PROFILES_CAPABILITY = 'desktop-profiles.v2';
 export const PROFILES_MAX_REQUEST_BYTES = 16_384;
 export const PROFILES_MAX_RESPONSE_BYTES = 262_144;
 
@@ -21,9 +25,11 @@ export class ProfilesError extends Error {
 const kinds: readonly ProfilesKind[] = ['Proposal', 'RegisterRequest', 'RevokeRequest', 'GetRequest', 'ListRequest',
   'HistoryRequest', 'ProfileRecord', 'MutationReceipt', 'MutationResult', 'RecordResult', 'ProfilePage', 'ProfileHistory', 'Error'];
 const responseKinds = new Set<ProfilesKind>(['ProfileRecord', 'MutationReceipt', 'MutationResult', 'RecordResult', 'ProfilePage', 'ProfileHistory']);
-let validators: ReadonlyMap<ProfilesKind, ValidateFunction> | undefined;
-function compiled(): ReadonlyMap<ProfilesKind, ValidateFunction> {
-  if (validators) return validators;
+type Protocol = typeof PROFILES_CAPABILITY | typeof LOGICAL_PROFILES_CAPABILITY;
+const validators = new Map<Protocol, ReadonlyMap<ProfilesKind, ValidateFunction>>();
+function compiled(protocol: Protocol): ReadonlyMap<ProfilesKind, ValidateFunction> {
+  const cached = validators.get(protocol);
+  if (cached) return cached;
   const ajv = new Ajv2020({ strict: false, allErrors: false, ownProperties: true, validateFormats: true,
     coerceTypes: false, useDefaults: false, removeAdditional: false, loopRequired: 32, loopEnum: 32 });
   addFormats.default(ajv);
@@ -31,8 +37,11 @@ function compiled(): ReadonlyMap<ProfilesKind, ValidateFunction> {
   for (const schema of generationDependencySchemas) ajv.addSchema(schema);
   ajv.addSchema(generationSchema);
   ajv.addSchema(profilesSchema);
-  validators = new Map(kinds.map((kind) => [kind, ajv.compile({ $ref: `${profilesSchema.$id}#/$defs/${kind}` })]));
-  return validators;
+  if (protocol === LOGICAL_PROFILES_CAPABILITY) ajv.addSchema(logicalProfilesSchema);
+  const schema = protocol === LOGICAL_PROFILES_CAPABILITY ? logicalProfilesSchema : profilesSchema;
+  const result = new Map(kinds.map((kind) => [kind, ajv.compile({ $ref: `${schema.$id}#/$defs/${kind}` })]));
+  validators.set(protocol, result);
+  return result;
 }
 
 function limit(kind: ProfilesKind): number {
@@ -79,21 +88,22 @@ export function canonicalProfileEndpoint(value: string): string {
     return `${parsed.protocol}//${host}${parsed.port ? `:${parsed.port}` : ''}${parsed.pathname.replace(/\/+$/, '')}`;
   } catch { throw new ProfilesError('PROFILES_INVALID_DOCUMENT'); }
 }
-function recordFacts(record: ProfileRecord): void {
+function recordFacts(record: ProfileRecord, protocol: Protocol): void {
   const proposal = record.proposal, binding = record.provider_binding, model = record.model_profile;
   endpoint(proposal.endpoint);
   if (proposal.config_id !== binding.config_id || proposal.provider_id !== binding.provider_id || proposal.endpoint !== binding.endpoint
     || proposal.credential_ref !== binding.credential_ref || binding.provider_id !== model.provider_id || binding.api_profile !== model.api_profile
     || binding.config_version !== model.config_version || proposal.model_id !== model.model_id || record.profile_version !== binding.config_version
     || binding.config_version !== (proposal.expected_version ?? 0) + 1) throw new Error();
+  if (protocol === LOGICAL_PROFILES_CAPABILITY && model.capability_version !== record.policy.policy_id) throw new Error();
 }
-function invariants(kind: ProfilesKind, value: unknown): void {
+function invariants(kind: ProfilesKind, value: unknown, protocol: Protocol): void {
   if (kind === 'Proposal') endpoint((value as Proposal).endpoint);
   else if (kind === 'RegisterRequest') endpoint((value as RegisterRequest).proposal.endpoint);
-  else if (kind === 'ProfileRecord') recordFacts(value as ProfileRecord);
+  else if (kind === 'ProfileRecord') recordFacts(value as ProfileRecord, protocol);
   else if (kind === 'RecordResult' || kind === 'MutationResult') {
     const result = value as RecordResult;
-    if (result.record) recordFacts(result.record);
+    if (result.record) recordFacts(result.record, protocol);
     if (kind === 'MutationResult') {
       const receipt = (value as MutationResult).receipt, record = result.record;
       if ((receipt === null) !== (record === null) || (receipt && record && (receipt.config_id !== record.proposal.config_id
@@ -101,13 +111,13 @@ function invariants(kind: ProfilesKind, value: unknown): void {
     }
   } else if (kind === 'ProfilePage') {
     const page = value as ProfilePage;
-    for (const item of page.items) recordFacts(item);
+    for (const item of page.items) recordFacts(item, protocol);
     if (page.items.some((item, index) => item.status === 'historical'
       || (index > 0 && page.items[index - 1]!.proposal.config_id >= item.proposal.config_id))
       || (page.next_after !== null && (!page.items.length || page.next_after !== page.items.at(-1)!.proposal.config_id))) throw new Error();
   } else if (kind === 'ProfileHistory') {
     const page = value as ProfileHistory;
-    for (const item of page.items) recordFacts(item);
+    for (const item of page.items) recordFacts(item, protocol);
     if (page.items.some((item, index) => item.proposal.config_id !== page.config_id
       || (index > 0 && page.items[index - 1]!.profile_version >= item.profile_version))
       || (page.next_after_version !== null && (!page.items.length || page.next_after_version !== page.items.at(-1)!.profile_version))) throw new Error();
@@ -115,8 +125,11 @@ function invariants(kind: ProfilesKind, value: unknown): void {
 }
 
 /** Offline document validation only; historical profiles are not silently upgraded or activated. */
-export class ProfilesCodec {
-  readonly #validators = compiled();
+class ProfilesDocumentCodec<Documents extends ProfilesDocuments> {
+  readonly #validators: ReadonlyMap<ProfilesKind, ValidateFunction>;
+  readonly #protocol: Protocol;
+
+  constructor(protocol: Protocol) { this.#protocol = protocol; this.#validators = compiled(protocol); }
 
   validate<K extends ProfilesKind>(kind: K, value: unknown): void {
     try {
@@ -124,7 +137,7 @@ export class ProfilesCodec {
       checkContractJson(value, { maxBytes: maximum, maxNodes: 100_000, maxDepth: 64 });
       if (!this.#validators.get(kind)?.(value)) throw new Error();
       exactNumbers(value);
-      invariants(kind, value);
+      invariants(kind, value, this.#protocol);
       if (Buffer.byteLength(canonicalLifecycleJson(value), 'utf8') > maximum) throw new Error();
     } catch { throw new ProfilesError('PROFILES_INVALID_DOCUMENT'); }
   }
@@ -134,7 +147,7 @@ export class ProfilesCodec {
     return Buffer.from(canonicalLifecycleJson(value), 'utf8');
   }
 
-  decode<K extends ProfilesKind>(kind: K, bytes: Uint8Array): ProfilesDocuments[K] {
+  decode<K extends ProfilesKind>(kind: K, bytes: Uint8Array): Documents[K] {
     let value: unknown;
     try {
       const maximum = limit(kind);
@@ -144,8 +157,15 @@ export class ProfilesCodec {
       });
     } catch { throw new ProfilesError('PROFILES_INVALID_DOCUMENT'); }
     this.validate(kind, value);
-    return freezeLifecycle(value) as ProfilesDocuments[K];
+    return freezeLifecycle(value) as Documents[K];
   }
+}
+
+export class ProfilesCodec extends ProfilesDocumentCodec<ProfilesDocuments> {
+  constructor() { super(PROFILES_CAPABILITY); }
+}
+export class LogicalProfilesCodec extends ProfilesDocumentCodec<LogicalProfilesDocuments> {
+  constructor() { super(LOGICAL_PROFILES_CAPABILITY); }
 }
 
 export { ProfilesCodec as ProfileCodec, ProfilesError as ProfileError };
