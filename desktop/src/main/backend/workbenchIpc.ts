@@ -8,7 +8,11 @@ import { BackendHttpError, type BackendHttpTransport } from './httpTransport.js'
 import type { SessionView, WorkspaceView, WorkbenchQuery, WorkbenchCreateResult } from '../../shared/workbench.js';
 
 export type WorkbenchConnection = Pick<BackendHttpTransport, 'request' | 'listWorkspaces'>;
-interface Entry { readonly fingerprint: string; readonly task: Promise<WorkbenchCreateResult<WorkspaceView | SessionView>> }
+interface Entry {
+  readonly fingerprint: string;
+  readonly connection: WorkbenchConnection;
+  readonly task: Promise<WorkbenchCreateResult<WorkspaceView | SessionView>>;
+}
 const readChannels = ['workbench:list-workspaces', 'workbench:list-sessions'] as const;
 const createChannels = ['workbench:create-workspace', 'workbench:create-session'] as const;
 const id = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
@@ -55,7 +59,9 @@ export class WorkbenchIpc {
       const page = channel === 'workbench:list-workspaces'
         ? await connection.listWorkspaces(query as WorkbenchQuery, { signal: owner.signal })
         : (await connection.request({ operation: 'listSessions', query: query as WorkbenchQuery }, { signal: owner.signal })).body;
-      if (this.#closed || owner !== this.#renderer || !this.valid(event)) return { ok: false, code: 'WORKBENCH_CANCELLED' };
+      if (this.#closed || owner !== this.#renderer || !this.valid(event) || this.connection(false) !== connection) {
+        return { ok: false, code: 'WORKBENCH_CANCELLED' };
+      }
       return { ok: true, page };
     } catch (error) {
       const code = this.errorCode(error, 'listSessions') ?? 'WORKBENCH_READ_FAILED';
@@ -92,19 +98,26 @@ export class WorkbenchIpc {
       request = { ...request };
       fingerprint = createHash('sha256').update(JSON.stringify([channel, ...expected.map((key) => request[key])])).digest('hex');
     } catch { return failure('WORKBENCH_INVALID_REQUEST'); }
-    const previous = this.#entries.get(request.requestId!);
-    if (previous) return previous.fingerprint === fingerprint ? previous.task : failure('WORKBENCH_REQUEST_REUSED');
+    let entry = this.#entries.get(request.requestId!);
+    if (entry && entry.fingerprint !== fingerprint) return failure('WORKBENCH_REQUEST_REUSED');
     const connection = !this.#closed && this.connection(true);
-    if (!connection) return failure('WORKBENCH_UNAVAILABLE');
-    if (this.#creating) return failure('WORKBENCH_BUSY');
-    // Retain uncertain results. A new renderer cannot accidentally replay an old POST.
-    if (this.#entries.size >= 256) return failure('WORKBENCH_HISTORY_FULL');
-    this.#creating = true;
+    if (!connection || (entry && entry.connection !== connection)) return failure('WORKBENCH_UNAVAILABLE');
     const owner = this.#renderer;
-    const task = this.dispatch(event, channel, request, owner, connection).finally(() => { this.#creating = false; });
-    this.#entries.set(request.requestId!, { fingerprint, task });
-    const result = await task;
-    if (result.outcome === 'not_sent') this.#entries.delete(request.requestId!);
+    if (!entry) {
+      if (this.#creating) return failure('WORKBENCH_BUSY');
+      // Retain uncertain results. A new renderer cannot accidentally replay an old POST.
+      if (this.#entries.size >= 256) return failure('WORKBENCH_HISTORY_FULL');
+      this.#creating = true;
+      const task = this.dispatch(event, channel, request, owner, connection).finally(() => { this.#creating = false; });
+      entry = { fingerprint, connection, task };
+      this.#entries.set(request.requestId!, entry);
+    }
+    const result = await entry.task;
+    if (result.outcome === 'not_sent' && this.#entries.get(request.requestId!) === entry) this.#entries.delete(request.requestId!);
+    // Each waiter owns its delivery, including a waiter for an already cached receipt.
+    if (this.#closed || owner !== this.#renderer || !this.valid(event) || this.connection(true) !== connection) {
+      return result.outcome === 'not_sent' ? result : { outcome: 'unknown', code: 'WORKBENCH_OUTCOME_UNKNOWN' };
+    }
     return result;
   }
 

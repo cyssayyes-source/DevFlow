@@ -2,7 +2,25 @@
 
 Updated: 2026-12-07 (Asia/Shanghai).
 
-Latest verified round: 60. A reproduced reload defect allowed a new renderer
+Latest verified round: 61. A reproduced workbench IPC defect delivered an
+accepted create receipt after renderer replacement and allowed a cached lookup
+after write-capability loss. Retained entries now bind the original connection;
+every waiter, including cached lookups, checks its current renderer/sender and
+capability. Main retains the actual result, but stale delivery returns unknown
+without entity metadata. Authorized exact-request lookup does not resend POST.
+Both list routes also reject late pages after read capability/connection loss.
+
+Electron compilation/contracts and 57 selected tests pass (2.067s/no skip),
+including an actual authenticated HTTP response delayed before IPC delivery.
+Pre-fix failures, exact digest and scope are recorded in
+desktop/docs/session-c-workbench-delivery.md. All test resources/commands exited.
+No UI or shared distribution change; C59 installed evidence is reused. A51 is
+still unpublished, with an Artifact producer planned next. Wait for its stable
+fixture/hash before actual installed positive consumption. Production
+artifacts.read/validation.read/run.control remain absent; full C/G3/G4/G5 stays
+active. Round 60 is ddbadc2.
+
+Round 60: a reproduced reload defect allowed a new renderer
 model to send a new key while main still retained the original unknown guidance.
 Main now refuses same-scope replacement keys and returns the bounded original
 command through the existing IPC result. Models preserve the unsent new draft,

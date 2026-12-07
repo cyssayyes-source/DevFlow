@@ -101,9 +101,9 @@ on startup authentication, resource ownership and snapshot/subscription control.
   remaining six-tool production assembly and trusted shell remain open.
   Validation evidence now traverses A's stable approved-process ledger in both
   execution factories; current applicability and machine acceptance remain open.
-- C4: installed read-only observation, bounded content/paging and restricted IPC
-  are verified. Actual workbench discovery/creation, trusted provider management
-  and public control binding await published backend capabilities.
+- C4: installed observation, bounded content/paging, restricted IPC and persistent
+  workspace/session discovery/creation are verified. Trusted provider management
+  and production Run creation/control await published backend capabilities.
 - C5: question/approval/control/recovery components are verified on formal
   contracts; actual command workflows, detailed Diff/log/validation body bindings
   and server evidence validation still require their production interfaces.
@@ -1216,3 +1216,28 @@ producer remains pending; B68 dcdd294 is stable internal proof. Retention is
 within the surviving main owner, not across full application restart. Remaining
 trusted generation, detailed Diff/logs, producer publication, installed active
 shutdown, restore/upgrade and C/G3/G4/G5 gates stay open. No paid request occurred.
+
+## Round 61: workbench receipts retain their original delivery owner
+
+A concrete probe reproduced a late accepted Session delivered after renderer
+reset and a cached accepted receipt returned after write capability loss. Both
+creation routes now retain the original connection and check current authority
+for cached lookups. Every waiter independently checks renderer/sender/connection/
+closure after completion. Lost delivery returns unknown without entity metadata;
+main retains the actual result for an authorized exact original-request lookup,
+without sending another POST. Both list routes also recheck their original
+connection and read capability before delivering a late page.
+
+New cases first failed against the unchanged C60 build: four top-level tests,
+18 reported failures including subtests, 1.415s/no skip. After the minimal IPC
+change, all 57 selected tests pass in 2.067s/no skip, including actual authenticated
+HTTP with delayed decoded response delivery, old/current renderer waiters,
+native directory selection and original creation/paging behavior. Electron
+TypeScript and all contract freshness checks pass. Evidence and compiled digest:
+desktop/docs/session-c-workbench-delivery.md. All test resources/commands exited.
+
+Round 60 is ddbadc2. No public protocol, capability, UI or shared distribution
+changed. Existing installed evidence is reused; no equivalent history matrix
+was added. A51 remains pending and A's next planned Artifact producer awaits a
+stable fixture/hash before installed positive consumption. All remaining
+C/G3/G4/G5 scope stays active; no paid request occurred.
