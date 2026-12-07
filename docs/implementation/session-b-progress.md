@@ -3033,3 +3033,35 @@ graph/retry and completion business integration, old-history recovery, machine
 validation, hosted capacity calibration, G3 and B6 gates remain open. No paid
 request, real credential, public capability or frozen schema changed. Routine
 coordination remains in these local records, as requested by the user.
+
+## Round 93: Default-Disabled Resource Management Child Graph
+
+Following A2's explicit minimal boundary (`48cfe56`), B introduces a plain
+ResourceGraphRuntime and independent compile_resource_graph child. It fixes
+the original resource/launch/Run/epoch, full invocation and immutable decision,
+operation and result references. Identity is devflow-run-graph-resource-v1,
+state 6, marker resource-graph.v1. No production parent or profile selects it.
+
+Inspection, one query/terminate and settlement are separate static boundaries.
+Wait performs no resource I/O. Observed-running is not settlement; unknown and
+an operation beyond the fixed ceiling remain blocked across reopening. Only
+an explicit settlement receipt returns input_sync, leaving current parent
+admission and actual cleanup/claim decisions to A. The graph invokes neither
+models nor T/C directly and creates no resource business ledger.
+
+Nine real-saver/durable-fixture tests passed together in 72.081s without skips,
+including three real child-process kills after original decision/observed/
+unknown result commit. Decisions and results are reused without repeating a
+fixture dispatch; distinct terminate, direct settlement, binding counterexamples,
+input refusal and runtime-error retention are covered. Four architecture tests
+passed in 3.340s; both new production modules pass strict mypy. Initial fixture
+digest/bytes failures and exact commands are in session-b-resource-graph.md.
+No independent review is claimed.
+
+This implements the isolated B resource graph protocol, not background process
+enablement or C stop proof. A2 still owns durable resource receipts/reservations,
+CAS/authority/rate/budget and actual C cleanup. New parent/Gateway integration,
+profile/catalog publication and full task acceptance remain open, alongside
+retry/completion business integration, old-history recovery, machine validation,
+hosted capacity, G3 and B6. No paid request, key read, frozen schema or existing
+A/C/T production file changes. Bug repairs remain with the dedicated chat.
