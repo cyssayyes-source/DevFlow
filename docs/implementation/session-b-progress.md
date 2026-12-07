@@ -3976,3 +3976,37 @@ B6 remains disabled pending source selection, release, conditional adoption,
 graph linkage and replay evidence. No credential-file read, paid call, dependency,
 frozen schema or public capability changed. Three production files, two test
 files and two B evidence documents belong to this round; the full goal is open.
+
+## Round 121: Original Preparation Blocking Is Measured And Profiled
+
+An opt-in diagnostic now reproduces B-BUG-004 without the full five-request tool
+chain. On isolated ccf3c8a it uses real logical creation/Owner/Driver and both
+stores, accepts one offline ChatOpenAI planner response, prepares the actor and
+cancels the second original request. No production source/ledger/clock or
+timeout is replaced. Ready callbacks posted by a separate thread cannot run
+until each original preparation returns.
+
+The final unprofiled run measured planner/actor preparation at 1.884s/5.801s,
+loop-thread CPU at 1.656s/4.953s and posted-notification delay at 1.879s/5.771s.
+The separate cProfile run records 1395 contract validations and 32 replay binding
+checks in actor preparation with only one accepted prior model step. Contract
+validation and replay/lineage checks are substantial synchronous CPU consumers;
+their overlapping cumulative times cannot be summed. This is neither a claim
+of exponential growth nor a full explanation of B119's longer late-history spans.
+
+Initial unprofiled/profiled execution passed in 58.712s/72.708s. Independent
+static review found two local diagnostic P2 issues: late baseline recording and
+cancellable notification cleanup. Before/after source binding and retained
+join now address them; two real-thread regressions passed in 0.224s. Final
+unprofiled execution passed in 60.973s on unchanged clean tracked sources. All
+runs had no skips, two original HTTP closes, retired attempts, one cancelled/
+not_run result and claim release. Repairs received local final review; no new
+production type-check or independent post-repair review is claimed.
+
+The production issue remains open in bug-list-b-c.md, with bounded reproduction,
+function counts, report hashes and repair constraints in session-b-responsiveness.md.
+This narrows the required repair; it does not remove validation, move work across
+ownership/thread boundaries or declare responsiveness accepted. No paid call,
+credential-file read, dependency/frozen schema or public capability changed.
+Only the diagnostic, its two-test module and three B evidence paths are included.
+B6 remains disabled and the overall B objective is unfinished.

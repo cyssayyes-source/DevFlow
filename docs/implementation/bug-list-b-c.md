@@ -26,7 +26,7 @@ replacement feature; the bugfix chat continues only defect repairs.
 | B-BUG-001 | Pause after verify_tool_group returns interrupts original observation accounting and leaves an unknown graph segment | Closed; A2 committed and verified | `34fce81`; [bugfix-observation-pause.md](bugfix-observation-pause.md); original failures 71.351s / 139.326s and narrow 38.027s preserved; real Driver regression 181.541s passed |
 | B-BUG-002 | Retry decision does not bind its supplied step/outcome to the actual active retry_gate checkpoint | Closed; A1 accepted in A65 | `e0d9278`; [model-retry-resolution-status.md](model-retry-resolution-status.md) and [bugfix-a1-a2-results.md](bugfix-a1-a2-results.md); original active adapter/coordinator proof and exact transaction comparison verified |
 | B-BUG-003 | Corrupt internal input receipt JSON escapes as caller ContractError / HTTP 422 | Closed; A1 accepted | Included in A64 `48f163b`; original duplicate-key probe took 11.408s; source faults now retain storage classification |
-| B-BUG-004 | Original logical Owner performs long synchronous graph work on its asyncio loop during a one-read/five-request task | Open; observed blocking, root cause and control latency need profiling | B119, stable `43edb99` baseline; `tests/models/test_logical_owner_read_success.py`; preparation task 92.812s and other node spans 40-60s, 600s observation timed out after reporter response. No fix assigned or production edit. |
+| B-BUG-004 | Original logical Owner performs long synchronous graph work on its asyncio loop during a one-read/five-request task | Open; B121 reproduced ready-notification delays and CPU hotspots, production repair/control acceptance still pending | B119 `43edb99`: preparation 92.812s and 600s observation timeout. B121 `ccf3c8a`: bounded two-step probe, actor ready-notification delay 5.771s without profiler; repeated contract/replay checks measured. [Diagnosis](session-b-responsiveness.md). No fix assigned or production edit. |
 | C-BUG-001 | Electron ESM top-level whenReady await prevents native test startup | Closed; C confirmed actual native window opens | Included in C78 `c98d735`; main() entry fix |
 | C-BUG-002 | Native test assertion failure can exit with code zero | Closed; source repair integrated in C82 | [C82 integration](../../desktop/docs/session-c-repair-integration.md); actual staged hidden Electron failure exited 1 through original cleanup; assertions and 120s watchdog retained; native paging excluded |
 | C-BUG-003 | Windows native confirmation truncates required digest lines and oversized summaries are not bounded by visible height | Superseded by user; replacement implementation and acceptance pending | Released to C; [bugfix-c78-handoff.md](bugfix-c78-handoff.md); production Send-to-start replaces this surface; full pagination was not accepted, failed watchdog runs remain recorded |
@@ -74,3 +74,27 @@ cleanup; caching must not weaken identity/hash/lineage validation. Raising a
 test observation timeout supplies no responsiveness fix. No source path is
 currently assigned or reserved for repair; no message was sent to the bugfix
 chat. B119's semantic result is recorded separately in session-b-progress.md.
+
+### B121 Diagnostic Follow-Up
+
+A bounded original logical Owner probe on isolated `ccf3c8a` completes one
+offline planner response, prepares the actor and then cancels its actual request.
+Final unprofiled preparation took 1.884s/5.801s, with 1.656s/4.953s loop-thread
+CPU. Another thread's posted notification could run only after those calls
+returned, delayed by 1.879s/5.771s. Original cancellation then completed with two
+HTTP closes, retired attempts, one cancelled/not_run result and released claim.
+These are ready-notification measurements, not public control-latency results.
+
+The separately perturbed actor cProfile counted 1395 contract validations,
+117 primitive/324 total replay `_stored` calls and 32 `_binding` calls for the
+only prior accepted model step. Contract validation consumed 9.224s cumulative
+inside the 15.298s profiled preparation; replay/source paths overlap that cost.
+This identifies substantial synchronous validation/replay CPU without proving
+exponential growth or accounting for the full earlier late-history workload.
+
+The optional diagnostic and its cancellation regressions are B-owned. Two
+probe-retention/baseline-reporting P2 issues found in static review were locally
+fixed and tested; they do not close the production bug. Full metrics, exact
+hashes, reproduction commands and repair constraints are recorded in
+[session-b-responsiveness.md](session-b-responsiveness.md). No A production file
+was changed, no new repair writer was assigned and no bugfix chat was messaged.
