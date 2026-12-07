@@ -40,6 +40,7 @@ from devflow.tools.registry import ToolRegistry
 from devflow.tools.validation import canonical_bytes, digest, validate_harness
 
 if TYPE_CHECKING:
+    from devflow.runtime.observation_gateway import ObservationGateway
     from devflow.runtime.patches import PatchJournal
     from devflow.runtime.processes import ProcessJournal
     from devflow.runtime.validation_records import ValidationRequest
@@ -141,7 +142,8 @@ class ReadOnlyToolGateway:
                  workspace_factory: Callable[[str], WindowsWorkspace] = WindowsWorkspace,
                  patch: PatchJournal | None = None,
                  process: ProcessJournal | None = None,
-                 call_check: Callable[[SqliteUnitOfWork, dict[str, Any], bool], None] | None = None) -> None:
+                 call_check: Callable[[SqliteUnitOfWork, dict[str, Any], bool], None] | None = None,
+                 observations: ObservationGateway | None = None) -> None:
         self._scheduler, self._runs, self._metadata, self._store = scheduler, runs, metadata, store
         self._db: SqliteDatabase = scheduler.database
         self._artifacts = SqliteArtifactRegistry(self._db)
@@ -170,6 +172,16 @@ class ReadOnlyToolGateway:
         self._patch = patch
         self._process = process
         self._call_check = call_check
+        if observations is not None:
+            if (observations.scheduler is not scheduler or observations.runs is not runs
+                    or observations.metadata is not metadata or observations.store is not store
+                    or observations._workspace_factory is not workspace_factory):
+                raise ValueError("Observations require the original Gateway dependencies")
+            if (any(observations.accepts(loads(key)) for key in self._bindings)
+                    or patch is not None and observations.accepts(loads(patch.binding.tool))
+                    or process is not None and observations.accepts(loads(process.binding.tool))):
+                raise ValueError("Observation bindings must be distinct")
+        self._observations = observations
         if patch is not None and any(patch.accepts(loads(key)) for key in self._bindings):
             raise ValueError("Read and patch bindings must be distinct")
         if process is not None and (any(process.accepts(loads(key)) for key in self._bindings)
@@ -210,6 +222,13 @@ class ReadOnlyToolGateway:
         if self._process is not None and self._process.accepts(tool):
             document = canonical_bytes(self._process.prepare(identity, call_id, tool, arguments,
                 based_input_seq=based_input_seq, context_revision=context_revision, source_ref=source_ref))
+            return PreparedToolCall(document, self._proof(document))
+        if self._observations is not None and self._observations.accepts(tool):
+            document = canonical_bytes(self._observations.prepare(identity, call_id, tool, arguments,
+                based_input_seq=based_input_seq, context_revision=context_revision, source_ref=source_ref))
+            with self._ownership_lock:
+                self._require_open(identity)
+                self._observations._reserve_capacity(identity, tool)
             return PreparedToolCall(document, self._proof(document))
         binding = self._bindings.get(canonical_bytes(tool))
         if binding is None:
@@ -459,6 +478,8 @@ class ReadOnlyToolGateway:
             with self._ownership_lock:
                 self._drained.discard(identity)
             return False
+        if not quiescent and self._observations is not None:
+            self._observations._retire(identity)
         return True
 
     def retirement_check(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> dict[str, Any]:
@@ -817,6 +838,10 @@ class ReadOnlyToolGateway:
                     return True
 
         def observe(control: ExecutionControl) -> NativeObservation:
+            if request["operation"] == "observe":
+                if self._observations is None:
+                    raise AdmissionDenied("EXECUTION_CAPABILITY_UNAVAILABLE")
+                return self._observations.observe(doc, workspace, control)
             scope = request["arguments"]["path"]
 
             def guard(path: str, operation: Literal["list", "read"]) -> bool:
@@ -879,7 +904,12 @@ class ReadOnlyToolGateway:
             if type(observation.data) is not dict:
                 raise ContractError("Successful native observation requires data")
             native_schema = {"list_files": "ListFilesData", "read_file": "ReadFileData", "search_text": "SearchTextData"}
-            validate("tools.schema.json", observation.data, native_schema[request["operation"]])
+            if request["operation"] == "observe":
+                if self._observations is None:
+                    raise AdmissionDenied("EXECUTION_CAPABILITY_UNAVAILABLE")
+                self._observations.validate_result(doc, observation)
+            else:
+                validate("tools.schema.json", observation.data, native_schema[request["operation"]])
             data = await asyncio.to_thread(put, canonical_bytes({"data": observation.data, "error_code": None}), "tool_data")
             evidence = await asyncio.to_thread(put, canonical_bytes(observation.evidence), "tool_evidence")
             return {"kind": "completed", "call_id": call_id, "tool": request["tool"], "outcome": "succeeded",
