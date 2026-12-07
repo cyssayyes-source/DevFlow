@@ -534,3 +534,17 @@ agent依赖精确新增langchain-openai1.8.7/deepseek1.2.1，lock仅增加两集
 独立review修复四项候选缺口：full drain早于planned处置、首次被动超时后状态不能自动完成、外层取消丢最终close/证据worker、历史IdempotencyConflict被误判为storage fault。49.219秒四新增与73.537秒原active/pause已先通过；23.384秒组合中三通过，第四个fixture错误期待零driver也可capture，已改保持拒绝。首question83.822秒已走到正式取消，末尾测试误查resume表run_id列，改精确question_id后最终全过。初次paused排队schedule前置拒绝及类型集合推导错误均留证，未放宽生产门。
 
 交接API、资源顺序、原失败与实际边界见execution-shutdown-status.md。本轮未改bootstrap/public生成与分发；下一活跃组装必须在false/unknown时继续持有原store/probe/目录lease，不能让ExitStack提前退出。C无需重包当前内部桥。每Run原生确认、公开启动/控制、机器适用性、旧执行owner恢复、restore/upgrade、L接线和A整体目标继续实施。
+
+### 第五十九轮：原生确认 Run 的单次内存凭据
+
+新增RunCredentialStore，原scheduler/BackendOwner/意图服务精确绑定。只有已消费且原回执闭合的queued/epoch-zero Run可以一次安装SecretValue；4096 ASCII上限，完整Provider配置核验，最多64个原槽。现有command_receipts只存intent/digest/scope/confirmation、Run/profile hash及随机内存身份，绝无secret值或secret hash。安装失败保留原创建回执，重建内存后持久安装回执阻止迟到重装，resolve/confirm replay不派发。
+
+AgentExecutionOwner显式二选一接收原secret_reader或精确credential_store，不fallback；缺内存时在claim/driver之前拒绝。实际解析仍经BoundModelCredentials与PersistentCredentialResolver前后当前配置核对，并重核原Run授权、完整dispatch profile和安装字节。同credential_ref不同Run持独立秘密；取消/源fault先永久禁新解析，延迟SDK关闭期间保留原引用，实际本地排空/终态handle清理后才释放。释放引用不宣称JS/Python/SDK字符串已物理擦除。
+
+首8个新真实SQLite/注册Windows owner单元与3实际原AgentExecutionOwner消费者整轮11项40.046秒全部通过，无skip/paid。覆盖单次安装/丢内存、scope/confirmation/大小、同ref双Run、profile替换、取值后配置撤销、损坏回执同步fault、安装commit回滚、已schedule拒绝、缺内存零claim及queued撤销。实际一SDK请求在原transport close屏障下取消被动等待，保blocked槽与claim，原close一次后正式cancelled/清空槽；SQL与原件无秘密/秘密hash。旧构造及架构6项12.825秒、两生产模块normal-import nonincremental strict通过。
+
+独立review另以实际SQL合法但语义损坏的provider v2端点复现ValueError未广播（2.162秒）。已在本轮持久配置前/后检查窄转换源StorageError；正常合法版本变化/撤销仍CredentialBindingRejected。补安装前、取值前、取值后三个永久反例，加正常撤销控制4项9.483秒通过；独立原窗口2.948秒复验关闭，无剩余具体发现。本轮共14个新增用例，不改B的通用resolver。
+
+首7项10.824秒通过；初两集成20.497秒中一通过、一处仅误把driver本地stopped当业务cancelled，改分别核原driver与持久Run后两定向26.883秒通过，最终整轮保持生产取消语义。细节和命令见run-credentials-status.md。
+
+C只读核实当前可信本地威胁模型允许复用现main-only认证loopback HTTP，暂不新增fd4；HTTP凭Bearer认证，不误称逐请求HMAC/OS peer binding。本轮先交付不可缺少的原Run凭据能力，仍未发布secret route/独立generation schema或装配bootstrap。后续专用原生确认协调器必须保留实际worker，confirm commit后无论start/回包失败均只读原receipt，不自动重新取env或续跑。公开生成/控制、实际安装态active退出、验证适用性、旧owner恢复、restore/upgrade、L接线与A总体目标未完成。

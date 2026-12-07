@@ -38,6 +38,13 @@ Withdrawal commits the original cancellation and revocation together; completed
 facts and fees remain until original cleanup. `start_confirmed` is internal;
 the native dialog and public generation lifecycle are not yet enabled.
 
+The internal [Run credential store](../docs/implementation/run-credentials-status.md)
+attaches one in-memory secret to an exact consumed native intent. Its durable
+receipt contains only non-secret binding identifiers; rebuilding the store
+cannot reinstall or start the old Run. The original execution owner blocks
+new reads before shutdown and drops its references after original cleanup.
+This source is explicit and does not inherit Provider environment variables.
+
 The internal [model dispatch](../docs/implementation/langchain-dispatch-status.md)
 selects ChatOpenAI/ChatDeepSeek only for the fixed `langchain_models_v1` adapter
 profile. Preparation and sending use the same verified request projector and

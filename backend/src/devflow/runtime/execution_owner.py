@@ -38,6 +38,7 @@ from devflow.runtime.ports.model import ModelBinding
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
 from devflow.runtime.role_candidates import RoleCandidateService
 from devflow.runtime.run_driver import RunDriver
+from devflow.runtime.run_credentials import RunCredentialStore
 from devflow.runtime.runs import RunCreationError, RunService
 from devflow.runtime.scheduler import RunScheduler, _stamp
 from devflow.runtime.tool_cycle import ToolCallVerifier, ToolCycleService
@@ -69,14 +70,20 @@ class AgentExecutionOwner:
 
     def __init__(self, scheduler: RunScheduler, runs: RunService, store: LocalArtifactStore,
                  saver: TrackedSqliteSaver, *, bindings: tuple[NativeReadBinding, ...],
-                 secret_reader: Callable[[str], str], projection_policy: ApprovalRedactionPolicy,
+                 projection_policy: ApprovalRedactionPolicy,
+                 secret_reader: Callable[[str], str] | None = None,
+                 credential_store: RunCredentialStore | None = None,
                  http_transport_factory: Callable[[FrozenModelDispatchSpec], httpx.AsyncBaseTransport] | None = None,
                  poll_interval: float = 0.1, drain_timeout: float = 5.0) -> None:
         for value, minimum, maximum in ((poll_interval, 0.01, 1), (drain_timeout, 0.001, 60)):
             if type(value) not in (int, float) or not math.isfinite(value) or not minimum <= value <= maximum:
                 raise ValueError("Execution owner timing must be bounded")
-        if not callable(secret_reader):
-            raise TypeError("A trusted secret reader is required")
+        if ((secret_reader is None) == (credential_store is None)
+                or secret_reader is not None and not callable(secret_reader)):
+            raise TypeError("Exactly one trusted credential source is required")
+        if credential_store is not None and (type(credential_store) is not RunCredentialStore
+                or credential_store.scheduler is not scheduler or credential_store.intents.runs is not runs):
+            raise ValueError("Credentials require the original Run and execution services")
         if (scheduler.owner is None or scheduler.owner.checkpoints is not saver
                 or scheduler.activity is not None or runs._database is not scheduler.database
                 or runs._health is not scheduler.health or runs._metadata._database is not scheduler.database
@@ -94,6 +101,7 @@ class AgentExecutionOwner:
         self._handles: dict[str, _RunHandle] = {}
         self._closed = False
         self._cleanup: asyncio.Task[bool] | None = None
+        self._credential_store = credential_store
         self._bindings = {canonical_bytes(loads(binding.tool)): binding for binding in bindings}
         if len(self._bindings) != len(bindings):
             raise ValueError("Duplicate native read bindings")
@@ -104,7 +112,8 @@ class AgentExecutionOwner:
                 self._fault()
                 raise
             self.configurations = SqliteProviderConfigurations(scheduler.database)
-            self.resolver = PersistentCredentialResolver(self.configurations, secret_reader=secret_reader)
+            self.resolver = (None if secret_reader is None else
+                PersistentCredentialResolver(self.configurations, secret_reader=secret_reader))
             metadata = runs._metadata
             self.sources = AgentSourceService(scheduler, store, catalog=metadata)
             self.roles = RoleCandidateService(scheduler, store, context=self.sources.role_context,
@@ -181,6 +190,8 @@ class AgentExecutionOwner:
                     if len(self._handles) >= 64:
                         raise AdmissionDenied("EXECUTION_OWNER_CAPACITY")
                     profile = self._profile(run_id)
+                    if self._credential_store is not None:
+                        self._credential_store.require_available(run_id)
                     identity = self.scheduler.schedule(run_id)
                     handle = _RunHandle(identity, profile)
                     self._handles[run_id] = handle
@@ -227,7 +238,10 @@ class AgentExecutionOwner:
             max_tool_calls=handle.profile["max_tool_calls"]), self.saver, identity)
 
     def _credentials(self, spec: FrozenModelDispatchSpec) -> BoundModelCredentials:
+        if self._credential_store is not None:
+            return self._credential_store.credentials(spec)
         value = spec.document()
+        assert self.resolver is not None
         return BoundModelCredentials(ProviderBinding(**value["provider_binding"]),
                                      ModelBinding(**value["model_binding"]), self.resolver)
 
@@ -261,6 +275,8 @@ class AgentExecutionOwner:
     def stop_all(self) -> None:
         """Seal new starts synchronously; this is not a retirement proof."""
         self._closed = True
+        if self._credential_store is not None:
+            self._credential_store.block()
         self.coordinator.stop_all()
         self.models.stop_all()
         self.tools.stop_all()
@@ -297,6 +313,8 @@ class AgentExecutionOwner:
                 self.coordinator.shutdown_check(tx)
             self.models.capture_idle()
             self.tools.capture_idle()
+            if self._credential_store is not None:
+                self._credential_store._release_all()
             return True
         except (RunCreationError, IdempotencyConflict):
             raise
@@ -321,6 +339,8 @@ class AgentExecutionOwner:
                     if not await driver.supervisor.stop_and_drain(timeout=timeout):
                         return False
                 if self._handles.get(run_id) is handle:
+                    if self._credential_store is not None:
+                        self._credential_store._release(run_id)
                     del self._handles[run_id]
                 return True
             except (RunCreationError, IdempotencyConflict):
