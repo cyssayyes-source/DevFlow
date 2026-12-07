@@ -670,3 +670,13 @@ RunActiveTime从原config hash/SQL一致性核验后的RunLimits登记，loop-on
 首11用例3.559秒通过；最终完整contracts.check --base-ref ba8e8e6共183项（12新）10.327秒全过无skip，30schema/OpenAPI/9发布baseline均核；旧冻结契约和100上限未改。初strict一处Any返回标注已补验证后cast，最终strict1过并纳正常检查列表；没有失败测试。新增合法foreign result对自身请求可过、对原请求拒绝，保完整身份而非仅测畸形输入。子agent正文为空已停止，不计独立review；所有命令结束。
 
 B已只读确认可复用SDK/ChatModels和同对象meter，后续显式Provider候选独立结果envelope、旧输出与新原请求绑定及Retry-After全请求hash接线由B负责。B100 00aef20两实际图消费者30.882秒证明A70准备来源/原receipt/limit reader，明确request_once为unsent替身，不当发送证据。本轮无存储迁移/SDK/secret/paid/分发；下一A继续attempt存储及真实计量/创建观察wire，生产loop-only尚未启用，A全部职责目标继续。
+
+### 第七十二轮：新协议 attempt 序号存储及旧历史原子升级
+
+新增0037，attempt_no存储扩至协议正safe整数，新增mode trigger只接受显式schema2/loop_only.v1和model-attempt.v1完整原Run/step/epoch/request/attempt关联；旧配置仍最多100且拒新envelope。原20个相互依赖表经事务内TEMP保存全部rowid/列，暂解step/attempt环后按原DDL重建并恢复55个原trigger；旧DDL仅attempt CHECK变化。保持FK启用，不改migration runner、不关约束或用writable_schema，不把unknown改退休。原adoption/replay触发器继续原协议限制，后续新模式仍需显式接线。
+
+6新用例加3旧limits迁移最终9项55.168秒，SQLite23项18.047秒全部通过无skip。实际原Gateway retry/adoption/用量修正、显式unknown存储行、计划/采纳/完成候选、工具关闭与实际Windows read后的回放均核逐表rowid/事实/原迁移历史/DDL完全保持；artifact hash、结果复用、FK/integrity/backup schema及重复初始化通过。三个DDL中断点完整回滚，不宣称每种历史子类型均有非空数据。旧0036测试固定原升级窗口，避免把后续合法migration当失败。
+
+首轮直接导入TestCase误收集旧用例共49项112.807秒，48通过/1新断言失败：guidance已按原结果关闭调用，不再额外生成closure。随后19.268秒定向原Provider撤销确有closure，但测试未acquire回放却要求replay行；最终拆为真实关闭历史和执行后原服务acquire回放两个用例，均通过，没有为断言改生产语义。子agent正文仍空已停止，不计独立review。scoped diff通过，所有A72命令已结束；只提交本轮5路径，无push/用户数据迁移/真实secret/paid/共享分发。
+
+B101 46ec60c已交显式langchain_attempt_v1工厂/transport和同对象meter，不重跑其38 Provider与61 LC矩阵。下一继续精确factory选择、真实无累计上限计量/event与Gateway原retry/settlement、新创建/观察wire及loop-limit终结，尚未启生产loop-only；A全部职责目标保持进行。

@@ -23,6 +23,9 @@ class RunLimitsMigrationTests(RuntimeFixture, unittest.TestCase):
         original = SqliteDatabase._migrations
         with patch.object(SqliteDatabase, "_migrations", lambda database: original(database)[:35]):
             self.setup_runtime()
+        scope = patch.object(self.db, "_migrations", return_value=original(self.db)[:36])
+        scope.start()
+        self.addCleanup(scope.stop)
         self.run = self.new_run()
         self.identity = self.scheduler.schedule(self.run["id"])
         self.now = 1000000000

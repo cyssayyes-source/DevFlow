@@ -325,3 +325,65 @@ This is a protocol release, not new-mode enablement. SQLite attempt storage,
 truthful accounting/event representation, Gateway dispatch/settlement/retry,
 Provider selection, new creation/observation wire and loop-limit finalization
 remain required. Old Run profiles and attempt histories are unchanged.
+
+## A72 Mode-Bound Attempt Storage
+
+Migration 0037 extends the stored attempt number to the protocol's positive
+safe-integer range. A new insertion guard allows that range only for explicit
+schema-2 loop-only configurations and `model-attempt.v1` requests. It checks
+the original Run, step, epoch, request ID, attempt ID and exact JSON integer.
+Legacy configurations retain their 100-attempt storage bound and cannot receive
+the new envelope. This storage capability does not select the new Provider or
+permit Gateway execution on new-mode Runs.
+
+The original cyclic model-step/attempt references and their dependent ledgers
+require rebuilding 20 tables. The migration saves every original rowid and
+column in transaction-local TEMP tables, temporarily clears the step's cyclic
+references, rebuilds the original schema and restores all saved facts before
+reinstating the original 55 triggers. The existing DDL changes only at the
+attempt-number CHECK; a separate mode guard is added. Foreign keys remain on;
+there is no `writable_schema`, constraint disabling, migration-runner change or
+implicit retirement. The original legacy adoption/replay triggers are retained;
+new-envelope adoption still requires its explicit later integration.
+
+Six new tests cover real legacy Gateway retries, adoption, usage correction and
+an explicitly inserted unknown storage row; actual plan/acceptance/completion
+history; and separate original tool closure and executed-read replay histories.
+Every stored row, rowid, original migration entry and schema object is compared
+across upgrade. Artifact hashes and original result/replay reads are retained.
+Not every historical subtype is populated by these fixtures. Three injected
+failures during rebuild, before index restoration and after the full script
+prove atomic rollback. Reinitialization, FK/integrity checks and the backup
+schema validator all pass. The previous limits-migration test is pinned to its
+original 0035-to-0036 window rather than assuming it is the latest migration.
+
+Validation, with `PYTHONPATH=backend/src`:
+
+```text
+.venv/Scripts/python.exe -m unittest tests.storage.test_model_attempt_migration tests.storage.test_run_limits_migration -v
+  Final 9 tests (6 new), 55.168s, OK, no skips
+.venv/Scripts/python.exe -m unittest tests.storage.test_sqlite -v
+  23 tests, 18.047s, OK, no skips
+git diff --check -- tests/storage/test_model_attempt_migration.py tests/storage/test_run_limits_migration.py backend/migrations/0037_model_attempt_limits.sql
+  Success
+```
+
+The first collection accidentally imported existing TestCase classes directly:
+49 tests ran in 112.807s, 48 passed and the new history assertion failed.
+Guidance had already closed the unstarted call via its original result, so it
+did not also create a tool-group closure. A second 19.268s targeted attempt
+correctly created a closure through Provider revocation but incorrectly expected
+a replay row without acquiring replay. The final tests separate these actual
+histories, acquire replay through the production service before migration and
+verify the same retained facts afterwards. No production behavior was changed
+to satisfy those expectations. Imports now compose the fixtures without
+collecting their unrelated test classes.
+
+Subagent delivery again returned an empty task and it was stopped; no independent
+review is claimed. All A72 commands ended before commit. All model HTTP in the
+history fixtures was offline; no live secrets, paid calls, user database upgrade
+or desktop distribution work occurred. B101 `46ec60c` supplies the explicit
+`langchain_attempt_v1` Provider candidate over the existing ChatModels and paired
+meter. The next integration still needs that exact factory/transport selection,
+new-mode accounting and events, Gateway retry/settlement, creation/profile wire
+and final loop-limit settlement. Production loop-only execution remains closed.
