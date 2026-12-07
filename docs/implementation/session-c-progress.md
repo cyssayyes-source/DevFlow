@@ -9,6 +9,29 @@ impact and evidence, then verifies the stable fix while continuing its feature
 integration/acceptance duties. C76 962cab2 was already committed; it is not an
 open repair request. This handoff rule does not mark the overall C goal complete.
 
+## Round 79: authenticated main workspace/session selection
+
+GenerationWorkspaceSelection resolves renderer-selected IDs through main's
+original authenticated Workspace discovery and Session listing. It retains the
+actual instance/document/connection, validates both domains and binds only the
+observed canonical root. The immutable pre-prepare context has no root identity;
+each selection has its own main-generated confirmation scope. Invalid, missing,
+archived or foreign-Workspace Sessions refuse without publishing a selection.
+
+Opaque pagination is bounded to 64 pages of 100 items and one five-second
+deadline; short pages continue until null. A new selection aborts the original
+read; document, connection or instance changes discard late replies. Current
+context disappears when its original owner changes. The main lifecycle callback
+must invalidate native prompts and the Agent together.
+
+Eight focused cases passed in 3.300s/no skip. Build/seven bundle checks and main
+TypeScript passed. Details: desktop/docs/session-c-generation-selection.md.
+This component does not yet install IPC or connect C74's prepare-root binding;
+that broker file remains owned by the bug chat during its native-presentation
+repair. No real secret, Provider request, installed test or package rebuild.
+C78 c98d735 and this selection increment remain separate commits. Full C scope
+and installed generation/active lifecycle acceptance remain unfinished.
+
 ## Round 78: original Windows native confirmation window
 
 NativeGenerationDialog parents C74's prompt to the original main window and

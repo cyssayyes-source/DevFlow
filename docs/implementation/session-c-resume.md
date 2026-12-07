@@ -9,7 +9,19 @@ and consumes its stable fix for verification. C continues feature integration
 and acceptance. Do not fix a discovered defect locally or relabel it as feature
 work. C76 was committed before this instruction; do not repeat that completed fix.
 
-Latest completed round: 78. NativeGenerationDialog now binds the original main
+Latest completed round: 79. GenerationWorkspaceSelection now resolves original
+Workspace/Session IDs through main's authenticated original WorkbenchConnection,
+validates the records and retains immutable canonical-root-only context with
+a fresh main confirmation scope. No rootIdentity is present before prepare.
+Original instance/document/connection changes reject late replies and published
+context; bounded cursor traversal and aborts prevent stale selections returning.
+Eight focused cases passed3.300s/no skip; build/seven bundles/main TS passed.
+See desktop/docs/session-c-generation-selection.md. IPC and original C74
+prepare-root composition are pending; generationBroker.ts is still exclusively
+under the bug chat's presentation repair. Do not edit it concurrently or package
+its in-progress fix. No credential, Provider, installed or shared package work.
+
+Prior round78 (c98d735): NativeGenerationDialog now binds the original main
 window/opaque document, one prompt and original invalidation lifecycle. Thirty
 selected Node cases passed2.007s/no skip; build/seven bundles/main TS passed.
 Actual Windows Escape returned cancelled with zero credential reads/uploads;
