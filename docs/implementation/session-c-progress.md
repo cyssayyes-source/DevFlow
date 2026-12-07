@@ -9,6 +9,30 @@ earlier all-fixes delegation rule after Round76 is superseded. Already assigned
 C-BUG-002/003 keep their current writer until handoff, avoiding concurrent edits.
 This workflow update does not mark the overall C goal complete.
 
+## Round 92: main-owned local embedding model verification
+
+Implemented T's published local-model selection prerequisite with exact six-file
+manifest generation, bounded hashing and a main-owned original selection task.
+Directory/weight-file input is accepted only from a trusted caller; links,
+hardlinks, missing/changed files and digest/size mismatches are refused. Native
+document invalidation, cancellation, timeout and close cannot publish a late
+replacement. Cancel/close retain the original task until it finishes; failure
+keeps the previous selection. There is no download, inference or workspace scan.
+
+Isolated main/preload build/eight contract bundles/model manifest passed.
+Final13 tests0.382s/no skip passed, including same-size mutation after hashing
+and late document invalidation. The real existing252139978-byte/six-file model
+passed both directory/weight inputs and the backend's actual locked_model check
+in2.048s. No model data was modified, no native picker window or inference was
+tested, and no network/credential/paid request occurred. Full evidence and
+limitations:desktop/docs/session-c-offline-model-selection.md.
+
+This is main infrastructure, not execution authorization. Runtime use still
+requires original backend locks and profile validation. Persistence, IPC/UI,
+explicit download/atomic installation and backend index-job composition remain
+next. C91 is773d27f; overall C/G3/G4/G5 and loop-only production delivery remain
+active. No cross-chat message or new distribution was needed.
+
 ## Round 91: consume published loop-only accounting documents
 
 A74 cc47307 and A75 ce7b744 now have an independent desktop schema bundle,

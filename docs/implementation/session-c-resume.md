@@ -9,7 +9,28 @@ Previously assigned C-BUG-002/003 keep their existing writer until handoff;
 avoid concurrent repairs. Other chat messages stay limited to necessary stable
 handoffs or blocking coordination.
 
-Latest completed round:91. Pure desktop accounting types/codec and the eighth
+Latest completed round:92. Main-only local model verifier/selection owner now
+consumes T's exact six-file manifest (generated/pinned). Original directory or
+weight-file input, bounded byte/hash/identity checks, original-task cancellation,
+timeout/close joins, stale document refusal and previous-selection retention are
+implemented. No renderer path, downloader, inference or tool activation exists.
+
+Isolated main/preload build/eight bundles/model manifest and13 tests0.382s/no skip
+passed. Real252139978-byte model validated via directory/weight inputs and
+backend locked_model in2.048s. No native picker window/model inference was tested;
+no network/paid call/model modification. Evidence and remaining lifecycle:
+desktop/docs/session-c-offline-model-selection.md. All commands ended; no review
+agent or cross-chat messages. Source.local/c92-staged-source has a node_modules
+junction; do not recursively remove through it. Other shared edits preserved.
+
+Next C-owned work: persist verified model selection, expose exact main IPC/native
+picker, then settings/progress and explicitly confirmed fixed-model download.
+Do not call this runtime enablement or start indexing; A owns configuration/job/
+Gateway composition, T owns model engine and use-time native locks. Real loop-only
+wire/creation/observation also still await A publication. C91 is773d27f. Full
+C/G3/G4/G5 remains active; existing fake C90 preview remains below.
+
+Prior completed round:91. Pure desktop accounting types/codec and the eighth
 contract bundle consume A74 cc47307/A75 ce7b744. Original logical steps,
 attempts, usage/reservations, quality and fractional seconds remain distinct;
 counter lexical types and event/payload Run identity are strict. Frozen v2
