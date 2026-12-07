@@ -9,7 +9,6 @@ import sqlite3
 from typing import TYPE_CHECKING, Any, Literal, cast
 from uuid import uuid4
 
-from contracts.tools import validate_tool_arguments
 from contracts.validation import loads, validate
 from devflow.agent.decisions import QuestionProposal
 from devflow.agent.graph_documents import decode_graph_document, encode_graph_document
@@ -27,6 +26,7 @@ from devflow.runtime.ports.storage import IdempotencyConflict
 from devflow.runtime.run_limits import read_run_limits
 from devflow.runtime.ports.graph_recovery import UnenteredWaitProof
 from devflow.runtime.runs import run_projection
+from devflow.runtime.approval_arguments import ApprovalArguments
 from devflow.runtime.scheduler import RunScheduler, _event, _stamp
 from devflow.tools.validation import canonical_bytes
 
@@ -104,7 +104,9 @@ class HumanWaitService:
         """
         for value in (request_id, call_id):
             validate("common.schema.json", value, "Id", version=2)
-        validate("api.schema.json", review, "ApprovalReview", version=2)
+        validate("../approval-v2/approval.schema.json", review, "ApprovalReview", version=2)
+        if type(review["tool_version"]) is not int:
+            raise ValueError("Approval tool version requires an integer")
         for counter in (based_input_seq, context_revision):
             if type(counter) is not int or not 0 <= counter <= 9007199254740991:
                 raise ValueError("Approval basis requires integer counters")
@@ -114,7 +116,6 @@ class HumanWaitService:
         if arguments_ref.size_bytes > 1048576:
             raise AdmissionDenied("APPROVAL_ARGUMENTS_TOO_LARGE")
         arguments = loads(self.store.read_internal(arguments_ref, run_id=identity.run_id))
-        validate_tool_arguments(review["tool_name"], review["tool_version"], arguments)
         display = review["arguments_display"]
         if display["mode"] == "reference":
             self.store.read_projection(display["content_ref"]["artifact_id"], run_id=identity.run_id)
@@ -133,12 +134,16 @@ class HumanWaitService:
             if prior["binding_hash"] != binding_hash:
                 raise IdempotencyConflict("Approval request already binds another proposal")
             return WaitRequest(**loads(prior["request"]))
+        checked_arguments = ApprovalArguments.prepare(self.database, self.store, identity,
+            worker_id=self.scheduler.worker_id, call_id=call_id, arguments_ref=arguments_ref, arguments=arguments,
+            review=review, based_input_seq=based_input_seq, context_revision=context_revision)
         record = self.store.publish_raw(identity.run_id, canonical_bytes(proposal))
         request = WaitRequest(request_id, "approval", record.reference.artifact_id, based_input_seq, context_revision)
         with self.database.transaction() as tx:
             self.scheduler._ready()
             self.scheduler._admit(tx, identity)
             run = self._run(tx, identity)
+            checked_arguments.recheck(tx, run)
             if (run["received_input_seq"], run["applied_input_seq"], run["context_revision"]) != (
                     based_input_seq, based_input_seq, context_revision):
                 raise AdmissionDenied("CONTEXT_SUPERSEDED")
@@ -501,7 +506,7 @@ class HumanWaitService:
                   "binding_hash": row["binding_hash"], "expires_at": row["expires_at"], "review": loads(row["review"])}
         if row["invalidation_reason"] is not None:
             result["invalidation_reason"] = row["invalidation_reason"]
-        validate("api.schema.json", result, "Approval", version=2)
+        validate("../approval-v2/approval.schema.json", result, "Approval", version=2)
         return result
 
     def get(self, identity: GraphIdentity, binding: WaitBinding) -> dict[str, Any]:
@@ -584,7 +589,7 @@ class HumanWaitService:
             run = self._run(tx, identity)
             response = {"approval": self._projection(self._approval(tx, identity, binding)),
                         "run": run_projection(run, loads(run["config_snapshot"])), "resume_intent_id": intent_id}
-            validate("api.schema.json", response, "ApprovalResponse", version=2)
+            validate("../approval-v2/approval.schema.json", response, "ApprovalResponse", version=2)
             tx.store_receipt(scope, idempotency_key, request, 200, response, now)
             tx.commit()
             return response

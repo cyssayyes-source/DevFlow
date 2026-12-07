@@ -178,14 +178,14 @@ class ReadOnlyToolGateway:
                     or observations._workspace_factory is not workspace_factory):
                 raise ValueError("Observations require the original Gateway dependencies")
             if (any(observations.accepts(loads(key)) for key in self._bindings)
-                    or patch is not None and observations.accepts(loads(patch.binding.tool))
+                    or patch is not None and any(observations.accepts(loads(item.tool)) for item in patch.bindings)
                     or process is not None and observations.accepts(loads(process.binding.tool))):
                 raise ValueError("Observation bindings must be distinct")
         self._observations = observations
         if patch is not None and any(patch.accepts(loads(key)) for key in self._bindings):
             raise ValueError("Read and patch bindings must be distinct")
         if process is not None and (any(process.accepts(loads(key)) for key in self._bindings)
-                or patch is not None and process.accepts(loads(patch.binding.tool))):
+                or patch is not None and any(process.accepts(loads(item.tool)) for item in patch.bindings)):
             raise ValueError("Process bindings must be distinct")
         self._closed = False
         scheduler.health.lifecycle.register_execution_owner(self)

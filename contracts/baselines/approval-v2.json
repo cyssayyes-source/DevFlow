@@ -1,0 +1,7 @@
+{
+  "format_version": 1,
+  "release": "approval-v2",
+  "files": {
+    "schemas/approval-v2/approval.schema.json": "ec4904e076ac6c71902c4f518d246b8298130ebd25f70faed4eac8f9fa31e812"
+  }
+}
