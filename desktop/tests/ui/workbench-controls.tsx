@@ -15,7 +15,7 @@ localStorage.setItem('devflow.workbench.v1', JSON.stringify(initial));
 const states: Record<string, RunStoreState> = fixture.states;
 const calls: { operation: string; request: unknown }[] = [];
 const observers = new Set<{ runId: string; callback: (update: RunObservation) => void }>();
-const control = { enabled: false, recovery: false, phase: 'ready', review: false, delay: false, finish: () => {}, result: 'unknown' };
+const control = { enabled: fixture.controlsEnabled === true, recovery: false, phase: 'ready', review: false, delay: false, finish: () => {}, result: 'unknown' };
 const send = async (operation: string, request: unknown): Promise<RunCommandResult> => {
   calls.push({ operation, request: structuredClone(request) });
   if (control.delay) await new Promise<void>((resolve) => { control.finish = resolve; });

@@ -9,7 +9,16 @@ Previously assigned C-BUG-002/003 keep their existing writer until handoff;
 avoid concurrent repairs. Other chat messages stay limited to necessary stable
 handoffs or blocking coordination.
 
-Latest completed round:83. Main now binds explicit vault/environment sources to
+Latest completed round:84. Human questions/tool approvals now appear directly
+above the conversation input with a bounded scroll region; single-choice fields
+show radio options. Original models/requests/reference review are retained.
+Isolated build/seven bundles/types and two actual Edge browser regressions passed.
+Desktop/mobile/dark screenshots were inspected. No failure or native dialog.
+Evidence: desktop/docs/session-c-conversation-interactions.md. A fake interactive
+preview remains running on127.0.0.1:58327, detached process37076; other commands
+ended. No Provider/tool executes in this preview. Installed baseline staysC62.
+
+Prior round83 `9551c94`. Main now binds explicit vault/environment sources to
 the original registered profile and reads the existing encrypted API Key only
 inside the latched Send attempt. Existing vault/save/remove IPC and DTOs are
 integrated without concurrent Provider probe/UI changes. Isolated staged-source

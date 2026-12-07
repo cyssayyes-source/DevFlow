@@ -19,6 +19,8 @@
 .hitl-options { display: flex; flex-wrap: wrap; gap: 12px 20px; }
 .hitl-options label { display: flex; gap: 8px; align-items: baseline; min-width: 0; line-height: 1.5; }
 .hitl-options input { flex: 0 0 auto; accent-color: var(--success); }
+.hitl-choice-list { display: grid; gap: 4px; }
+.hitl-choice-list label { padding: 7px 0; }
 .hitl-multiple { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
 .hitl-text { border: 0; background: transparent; color: var(--success); font: inherit; font-size: 12px; padding: 8px 8px 0 0; text-decoration: underline; cursor: pointer; }
 .hitl-interaction footer { justify-content: flex-end; margin-top: 20px; }

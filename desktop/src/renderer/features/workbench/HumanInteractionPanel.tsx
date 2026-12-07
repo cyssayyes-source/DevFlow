@@ -32,10 +32,10 @@ function QuestionInput({ field, name, value, disabled, invalid, required, onChan
     <legend>{field.title}{required && <span aria-label={t('必填')}> *</span>}</legend>
     {field.description && <p id={`${id}-description`}>{field.description}</p>}
     {field.type === 'string' && ('enum' in field && field.enum
-      ? <select aria-label={field.title} aria-invalid={invalid} aria-describedby={describedBy} value={typeof value === 'string' ? value : ''}
-        onChange={(event) => onChange(event.target.value || undefined)}>
-        <option value="">{t('请选择')}</option>{field.enum.map((option) => <option key={option} value={option}>{option}</option>)}
-      </select>
+      ? <div className="hitl-options hitl-choice-list" role="radiogroup" aria-label={field.title} aria-invalid={invalid} aria-describedby={describedBy}>
+        {field.enum.map((option) => <label key={option}><input type="radio" name={`${id}-${name}`} checked={value === option}
+          onChange={() => onChange(option)} />{option}</label>)}
+      </div>
       : <textarea aria-label={field.title} aria-invalid={invalid} aria-describedby={describedBy} rows={3}
         value={typeof value === 'string' ? value : ''} onChange={(event) => onChange(event.target.value)} />)}
     {field.type === 'boolean' && <div className="hitl-options">

@@ -59,7 +59,7 @@ try {
   await page.getByRole('button', { name: 'Submit answer', exact: true }).click();
   assert.equal(await page.locator('.hitl-error').count(), 6);
   await page.getByRole('textbox', { name: 'Repair scope' }).fill('Fix parser boundaries without changing existing user edits.');
-  await page.getByRole('combobox', { name: 'Validation mode' }).selectOption('Focused tests');
+  await page.getByRole('radiogroup', { name: 'Validation mode' }).getByRole('radio', { name: 'Focused tests', exact: true }).check();
   await page.getByRole('checkbox', { name: 'Unit', exact: true }).check();
   await page.getByRole('radio', { name: 'No', exact: true }).check();
   await page.getByRole('textbox', { name: 'Retry limit' }).fill('0');

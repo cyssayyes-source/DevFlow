@@ -9,6 +9,26 @@ earlier all-fixes delegation rule after Round76 is superseded. Already assigned
 C-BUG-002/003 keep their current writer until handoff, avoiding concurrent edits.
 This workflow update does not mark the overall C goal complete.
 
+## Round 84: conversation questions and approvals above the input
+
+Original HITL forms now appear in a bounded scrolling region directly above the
+conversation input. Single-choice questions show a radio option list. Drafts,
+original unknown commands, full reference review and independent capabilities
+retain their existing models and authority. No Windows dialog is used.
+
+Isolated C-only main build/seven bundles/renderer types passed. Both actual Edge
+workbench-controls and shared human-interaction regressions passed. New geometry
+assertions cover1365x1000,375x812 and1280x600; desktop/mobile/light/dark and
+reference screenshots were inspected with no overlap or horizontal overflow.
+No failed test; the existing Vite bundle advisory remains. A fake interactive
+preview is running on127.0.0.1:58327, process37076; no Provider/tool executes.
+Evidence: desktop/docs/session-c-conversation-interactions.md.
+
+C83 is9551c94. Active Send/model selection/persistent main mappings, real
+loop-only creation/observation, Provider expansion and installed lifecycle are
+still pending. This UI round does not close replacement production acceptance
+or C/G3/G4/G5. Shared Provider/UI/runtime changes were preserved and excluded.
+
 ## Round 83: bind existing encrypted API keys to single Send
 
 Main now retains an explicit credential source with each original registered

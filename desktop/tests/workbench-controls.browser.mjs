@@ -62,9 +62,14 @@ try {
         } catch { response.statusCode = 500; response.end('{}'); }
       });
       instance.middlewares.use('/__controls', (_request, response) => {
-        response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify({ states, workspace, sessions, display }));
+        response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify({ states, workspace, sessions, display,
+          controlsEnabled: process.argv.includes('--serve') }));
       });
     } }] });
+  if (process.argv.includes('--serve')) {
+    console.log(`Workbench fixture: http://127.0.0.1:${server.httpServer.address().port}/tests/ui/workbench-controls.html`);
+    await new Promise((resolve) => { process.once('SIGINT', resolve); process.once('SIGTERM', resolve); });
+  } else {
   const { chromium } = require(process.env.DEVFLOW_PLAYWRIGHT_MODULE || 'playwright');
   browser = await chromium.launch({ channel: process.env.DEVFLOW_BROWSER_CHANNEL || 'msedge', headless: true });
   page = await browser.newPage({ viewport: { width: 1365, height: 1000 } });
@@ -80,8 +85,39 @@ try {
   await page.evaluate(() => { window.workbenchControls.control.enabled = true; });
   const question = page.getByRole('region', { name: 'Answer question', exact: true });
   await question.waitFor();
+  await mkdir(output, { recursive: true });
+  const verifyInteractionDock = async () => {
+    const layout = await page.evaluate(() => {
+      const dock = document.querySelector('.wb-composer-interactions');
+      const draft = document.querySelector('.wb-server-draft');
+      const input = document.querySelector('#server-session-draft');
+      return { dock: dock.getBoundingClientRect().toJSON(), draft: draft.getBoundingClientRect().toJSON(),
+        input: input.getBoundingClientRect().toJSON(), height: innerHeight, width: innerWidth,
+        documentWidth: document.documentElement.scrollWidth,
+        oldPanel: document.querySelector('.wb-conversation-scroll .hitl-panel') !== null,
+        scrollable: dock.scrollHeight > dock.clientHeight };
+    });
+    assert.equal(layout.oldPanel, false);
+    assert.ok(layout.dock.height > 0 && layout.dock.bottom <= layout.draft.top);
+    assert.ok(layout.input.top >= 0 && layout.input.bottom < layout.height);
+    assert.ok(layout.documentWidth <= layout.width);
+    assert.equal(layout.scrollable, true);
+  };
+  await verifyInteractionDock();
+  await page.screenshot({ path: path.join(output, 'workbench-interaction-dock-desktop.png'), fullPage: true });
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.locator('.wb-mobile-sidebar-close').click();
+  await verifyInteractionDock();
+  await page.screenshot({ path: path.join(output, 'workbench-interaction-dock-mobile.png'), fullPage: true });
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+  await page.screenshot({ path: path.join(output, 'workbench-interaction-dock-dark-mobile.png'), fullPage: true });
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await verifyInteractionDock();
+  await page.setViewportSize({ width: 1365, height: 1000 });
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+  await page.getByRole('button', { name: 'Toggle sidebar', exact: true }).click();
   await question.getByRole('textbox', { name: 'Repair scope' }).fill('Keep user changes');
-  await question.getByRole('combobox', { name: 'Validation mode' }).selectOption('Focused tests');
+  await question.getByRole('radiogroup', { name: 'Validation mode' }).getByRole('radio', { name: 'Focused tests', exact: true }).check();
   await question.getByRole('checkbox', { name: 'Unit', exact: true }).check();
   await question.getByRole('radio', { name: 'No', exact: true }).check();
   await question.getByRole('textbox', { name: 'Retry limit' }).fill('0');
@@ -133,6 +169,9 @@ try {
   await select('reference');
   const approval = page.getByRole('region', { name: 'Tool approval', exact: true });
   await approval.getByText('Complete arguments could not be verified. Approval is unavailable', { exact: true }).waitFor();
+  await verifyInteractionDock();
+  await page.locator('.wb-composer-interactions').evaluate((element) => { element.scrollTop = 0; });
+  await page.screenshot({ path: path.join(output, 'workbench-interaction-approval-desktop.png'), fullPage: true });
   assert.equal(await approval.getByRole('button', { name: 'Approve this call', exact: true }).isDisabled(), true);
   assert.equal(await approval.getByRole('button', { name: 'Deny', exact: true }).isDisabled(), false);
   await page.evaluate(() => { window.workbenchControls.control.review = true; });
@@ -201,6 +240,7 @@ try {
   await page.screenshot({ path: path.join(output, 'workbench-controls-reloaded-mobile.png'), fullPage: true });
   assert.deepEqual(errors, []);
   console.log('Workbench controls passed: capability gate, control composition, retained original requests across sessions/local history and actual page reload, unchanged replacement draft, no automatic redispatch, stale emergency cancellation, revocation and desktop/narrow/dark.');
+  }
 } catch (error) {
   await mkdir(output, { recursive: true });
   await page?.screenshot({ path: path.join(output, 'workbench-controls-failure.png') }).catch(() => undefined);
