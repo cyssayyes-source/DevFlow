@@ -1,6 +1,14 @@
 # 可执行契约基线
 
-本目录定义 DevFlow 的数据边界和纯校验函数，当前契约发布为 2.5.0，保留冻结的 1.0.0/2.0.0/2.1.0/2.2.0/2.3.0/2.4.0。HTTP 使用 OpenAPI 3.1，数据使用 JSON Schema Draft 2020-12；这里的 schema 校验不依赖 FastAPI、LangGraph、Electron 或供应商 SDK。业务实现位于 `backend/src/devflow`，契约通过不表示执行获准。
+本目录定义 DevFlow 的数据边界和纯校验函数，当前契约发布为 2.6.0，保留冻结的 1.0.0/2.0.0/2.1.0/2.2.0/2.3.0/2.4.0/2.5.0。HTTP 使用 OpenAPI 3.1，数据使用 JSON Schema Draft 2020-12；这里的 schema 校验不依赖 FastAPI、LangGraph、Electron 或供应商 SDK。业务实现位于 `backend/src/devflow`，契约通过不表示执行获准。
+
+## 2.6 桌面模型配置
+
+新增 `schemas/desktop-profiles-v1/profiles.schema.json` 与 `desktop_profiles_v1.py`。独立 `desktop-profiles.v1` 能力下七个固定 POST 为 `register/revoke/resolve-register/resolve-revoke/get/list/history`。只接收非秘密模型提案和原操作键，不接受任意 profile、图、工具权限或凭据值。旧公开契约不变。
+
+请求上限 16 KiB，响应上限 256 KiB；list/history 每次最多 50 条，按完整记录及最终游标的实际编码大小分页。使用最后实际返回项继续，只有 null 才结束；不同页是独立观察。MutationResult 区分原历史 receipt 与本次原版本的状态；resolve 返回 null 不证明请求未在途，也不许可重传秘密。
+
+响应投影保留合法原策略和模型版本，不能把历史值改成当前默认。当前注册仍只产生 A62 固定只读策略，prepare 再核完整当前 profile；`selection_mode`、`current` 状态或注册成功都不是执行授权。显式 CLI 模式、确切错误与 C 接点见 [desktop-profile-api-status.md](../docs/implementation/desktop-profile-api-status.md)。
 
 ## 2.5 原生逐 Run 确认
 

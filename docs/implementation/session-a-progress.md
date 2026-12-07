@@ -583,6 +583,20 @@ API/原资源次序/失败记录/fixture见desktop-execution-status.md。C74 3e5
 
 B独立审阅3.625秒复现P2：snapshot以SQL先排除revoked非空值，让非法时间戳跳过校验且health保持healthy。现snapshot与注册容量计数共用stream原head校验，再排除合法撤销；新增永久实际SQL反例验证源fault/注册零写，三项定向11.900秒通过。最终完整11项registry48.004秒全过，4生产模块normal-import nonincremental strict通过；末次仅补stream重构后的list显式类型注解。A62新增总计31项。
 
-B对原P2独立复验1项3.644秒通过，确认两个入口源fault及register零写，窄review未见剩余具体问题。收到统筹接续安排后，本会话只收尾A62与session-a-handoff.md，不启动A63或其他新实现。
+B对原P2独立复验1项3.644秒通过，确认两个入口源fault及register零写，窄review未见剩余具体问题。当时收到整体接续安排，后由用户纠正为A1/A2并行分工；整体停工安排已撤销，当前归属见session-a-parallel-plan.md与superseded交接说明。
 
 初preset测试原件发布方法名与intent fixture service辅助方法遮蔽均只修测试；未放宽生产条件。接口、分页/回执语义、固定策略和失败记录见desktop-profile-status.md。本轮不发布配置HTTP域，不在默认CLI激活generation，不读环境/vault秘密、不编译前端设计会话在制路径或更换共享分发。下一轮继续认证配置交接与安装启动选择，C74原native broker继续按精确ProviderBinding绑定；每Run原生确认、机器适用性、旧owner恢复、restore/upgrade、L接线及A整体目标仍未完成。
+
+### 第六十三轮：配置 HTTP 与显式只读 Agent 正常启动
+
+按已纠正的A1/A2并行分工继续A1主线。新增DesktopProfilesApi和desktop-profiles.v1独立域，2.6.0只增加一个schema、不修改旧公开契约。七个固定POST提供register/revoke/两个原回执resolve/get/list/history，响应区分原历史回执与当次版本状态；请求16KiB、响应256KiB、最多50条按完整记录和最终游标字节分页。响应策略取原持久值；当前注册仍固定原只读preset，新prepare核当前完整profile，历史记录不被升级或当作授权。
+
+普通CLI新增显式--desktop-readonly-agent，必须叠加原--desktop/--data-dir/--owner-fd 3，默认元数据模式不变。只启用打包read@5三工具的初始disabled revision1，后续禁用/撤销不覆盖；证据先提交、三个availability再同事务生效。空注册表也能装配原BackendOwner/AgentExecutionOwner/GenerationService/ExecutionShutdown，声明profiles与generation；main登记配置后原新prepare动态读取，无需重启原owner。动态API工作保留在原spawn_control及真实thread worker内，取消/退出/capture不遗失可能提交的操作；active配置更新/撤销仍原事务拒绝。
+
+新增30项已按变更范围分组验证，无skip/真实secret/paid：14契约；6原API实际SQLite/socket71.673秒；3只读启动策略37.819秒；3实际Node fd3+Python CLI子进程/HTTP20.456秒；1动态完整bootstrap/SDK取消退出23.712秒；后补2分页与1历史HTTP反例。动态用例从空配置开始登记/prepare/confirm(fake)并发真实LangChain离线请求，active更新/撤销均409，重复取消保延迟原close/claim/lease，放行后唯一cancelled/not_run、一次请求关闭。初53.675秒用例仅最后断言误查非SQL validation_status，已改RunQueries；所有原过程及失败保留证据。
+
+C独立发现50条合法长endpoint超256KiB误422，实际HTTP/SQLite 51heads+50versions分页21.426秒通过；其后49条cursor49为262143但null为262145的页尾窗口也补入永久反例，48+1无丢项，0.257秒及C独立0.243秒通过。独立review再复现合法旧timeout59误全health storage_fault（3.507/3.892秒）；响应当前常量改为原值范围，当前snapshot仍拒策略漂移。14契约+历史/页尾16项7.407秒通过；补强当前version2健康且version1历史可读后，历史定向9.907秒通过。其余独立ownership/CLI审阅无确定剩余项。
+
+旧server/architecture/desktop资源20项16.424秒，六生产normal-import nonincremental strict通过；最终29schema/8baseline/171契约5.358秒全过。初availability证据未提交、CLI测试CRLF/自管道/503/列名和bulk placeholder错误均记录并修正，未放宽生产门。接口/命令/完整范围见desktop-profile-api-status.md。A1已给A2保留0035迁移及独立新版目录整合位置，未编辑A2工具/目录代码或依赖锁。
+
+下一由C基于稳定域接main明确Provider选择/精确环境映射、固定启动枚举和C74逐Run原生确认；本轮未改前端在制文件、未重包共享分发，不把Python/CLI证据当installed native dialog验收。公开普通run.control/HITL、机器适用性、旧执行owner恢复、restore/upgrade、L接线与A全部职责仍在目标内。

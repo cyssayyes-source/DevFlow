@@ -1,4 +1,4 @@
-"""The owned desktop child entry point; secrets arrive only through stdin."""
+"""Owned desktop child; startup authentication arrives through its private pipe."""
 
 from __future__ import annotations
 
@@ -16,17 +16,22 @@ def main() -> int:
     parser.add_argument("--desktop", action="store_true", required=True)
     parser.add_argument("--data-dir", type=Path, required=True)
     parser.add_argument("--owner-fd", type=int, choices=(3,))
+    parser.add_argument("--desktop-readonly-agent", action="store_true",
+        help="Enable the fixed read-only Agent and native-confirmation configuration APIs")
     arguments = parser.parse_args()
     owner: OwnerWatch | None = None
     try:
         if not arguments.data_dir.is_absolute():
             raise ValueError("Data directory must be absolute")
+        if arguments.desktop_readonly_agent and arguments.owner_fd != 3:
+            raise ValueError("Read-only Agent mode requires the original desktop owner pipe")
         if arguments.owner_fd is not None:
             owner = OwnerWatch(arguments.owner_fd)
         document = read_startup_pipe(sys.stdin.buffer, protocol_version=2 if owner is not None else 1)
         # Load optional runtime dependencies only after the private pipe validates.
         from devflow.bootstrap import run_desktop
-        asyncio.run(run_desktop(arguments.data_dir, document, owner_watch=owner))
+        asyncio.run(run_desktop(arguments.data_dir, document, owner_watch=owner,
+            readonly_agent=arguments.desktop_readonly_agent))
         return 0
     except KeyboardInterrupt:
         return 130

@@ -16,6 +16,7 @@ from devflow.api.content import ProjectionContentService
 from devflow.api.desktop import DesktopProtocolError, DesktopSession
 from devflow.api.generation import GenerationApi, generation_error, is_generation_path
 from devflow.api.observation import ObservationApi, error_response, is_observation_path, parse_observation
+from devflow.api.profiles import DesktopProfilesApi, is_profiles_path, profiles_error
 from devflow.api.workbench import WorkbenchApi, is_workbench_path, parse_workbench, workbench_error_code
 from devflow.runtime.queries import QueryError
 from devflow.runtime.ports.artifacts import ArtifactAccessDenied, ArtifactIntegrityError, ArtifactLimitExceeded
@@ -82,7 +83,8 @@ class DesktopHttpServer:
     def __init__(self, session: DesktopSession, content: ProjectionContentService | None = None, *,
                  limits: HttpLimits = HttpLimits(), on_safe_response: Callable[[], None] | None = None,
                  observation: ObservationApi | None = None, heartbeat_seconds: float = 15.0,
-                 workbench: WorkbenchApi | None = None, generation: GenerationApi | None = None) -> None:
+                 workbench: WorkbenchApi | None = None, generation: GenerationApi | None = None,
+                 profiles: DesktopProfilesApi | None = None) -> None:
         if isinstance(heartbeat_seconds, bool) or not 0.05 <= heartbeat_seconds <= 60:
             raise ValueError("Invalid SSE heartbeat interval")
         self._session, self._content, self._limits = session, content, limits
@@ -98,6 +100,9 @@ class DesktopHttpServer:
         if generation is not None and generation.session is not session:
             raise ValueError("Generation requires the original HTTP session")
         self._generation = generation
+        if profiles is not None and profiles.session is not session:
+            raise ValueError("Profiles require the original HTTP session")
+        self._profiles = profiles
         self._heartbeat_seconds = heartbeat_seconds
         self._streams = 0
         self._close_event = asyncio.Event()
@@ -262,7 +267,12 @@ class DesktopHttpServer:
         try:
             try:
                 request = await self._request(reader)
-                if is_generation_path(request.path):
+                if is_profiles_path(request.path):
+                    if self._profiles is None or self._closing:
+                        raise DesktopProtocolError("SERVICE_UNAVAILABLE")
+                    status, document = await self._profiles.response(request.method, request.path,
+                        request.query, request.authorization, request.body, request.last_event_id)
+                elif is_generation_path(request.path):
                     if self._generation is None or self._closing:
                         raise DesktopProtocolError("SERVICE_UNAVAILABLE")
                     response = self._generation.response(request.method, request.path,
@@ -289,12 +299,14 @@ class DesktopHttpServer:
                     if self._closing:
                         raise _Rejected("SERVICE_UNAVAILABLE")
                     kind, result = await asyncio.to_thread(self._dispatch, request)
-                if not is_workbench_path(request.path) and not is_generation_path(request.path):
+                if not (is_workbench_path(request.path) or is_generation_path(request.path) or is_profiles_path(request.path)):
                     document = desktop_to_json(kind, result)
                     status = 200
                     safe = kind == "ShutdownStatus" and result["safe_to_exit"] is True
             except Exception as error:
-                if request is not None and is_generation_path(request.path):
+                if request is not None and is_profiles_path(request.path):
+                    status, document = profiles_error(error)
+                elif request is not None and is_generation_path(request.path):
                     status, document = generation_error(error)
                 elif request is not None and is_workbench_path(request.path):
                     status, document = error_response(error.code if isinstance(error, _Rejected)

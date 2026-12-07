@@ -17,6 +17,7 @@ from devflow.infrastructure.credentials.persistent import SqliteProviderConfigur
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
 from devflow.runtime.approval_display import ApprovalRedactionPolicy
+from devflow.runtime.desktop_profiles import DesktopProfileRegistry
 from devflow.runtime.execution_owner import AgentExecutionOwner, GRAPH_VERSION, STATE_SCHEMA_VERSION
 from devflow.runtime.execution_shutdown import ExecutionShutdown
 from devflow.runtime.health import HealthGate
@@ -51,7 +52,7 @@ class DesktopExecutionOptions:
     projection_policy: ApprovalRedactionPolicy
 
     def __post_init__(self) -> None:
-        if (type(self.profiles) is not TrustedRunProfiles or not 1 <= len(self.profiles.profiles) <= 64
+        if (type(self.profiles) is not TrustedRunProfiles or not 0 <= len(self.profiles.profiles) <= 64
                 or type(self.bindings) is not tuple or len(self.bindings) > 128
                 or any(type(binding) is not NativeReadBinding for binding in self.bindings)
                 or type(self.projection_policy) is not ApprovalRedactionPolicy):
@@ -69,6 +70,7 @@ def compose_desktop_execution(options: DesktopExecutionOptions, *, database: Sql
         health: HealthGate, lease: DataDirectoryLease, store: LocalArtifactStore,
         saver: TrackedSqliteSaver, probe: BackendProcessProbe,
         observe_root: Callable[[str], WorkspaceRoot], instance_id: str,
+        profile_registry: DesktopProfileRegistry | None = None,
         http_transport_factory: Callable[[FrozenModelDispatchSpec], httpx.AsyncBaseTransport] | None = None,
         ) -> DesktopExecution:
     """Build the same original service family after startup reconciliation.
@@ -78,6 +80,13 @@ def compose_desktop_execution(options: DesktopExecutionOptions, *, database: Sql
     """
     if type(options) is not DesktopExecutionOptions:
         raise TypeError("Trusted desktop execution options are required")
+    if profile_registry is not None:
+        if (profile_registry.database is not database or profile_registry.health is not health
+                or profile_registry.lease is not lease or profile_registry.catalog.bindings != options.bindings
+                or profile_registry.snapshot() != options.profiles):
+            raise ValueError("The original registry and initial profile snapshot are required")
+    elif not options.profiles.profiles:
+        raise ValueError("Empty profiles require an original dynamic registry")
     metadata = NativeReadCatalog(database, store).metadata
     configurations = SqliteProviderConfigurations(database)
     registry = ToolRegistry(metadata.read_artifact, metadata.availability)
@@ -114,7 +123,8 @@ def compose_desktop_execution(options: DesktopExecutionOptions, *, database: Sql
     backend.register(now=datetime.now(timezone.utc))
     scheduler = RunScheduler(database, health, lease, worker_id=backend.worker_id, owner=backend)
     runs = RunService(database, metadata, observe_root=observe_root, health=health)
-    intents = RunCreationIntentService(runs, options.profiles, backend)
+    intents = RunCreationIntentService(runs, options.profiles, backend,
+        profile_loader=None if profile_registry is None else profile_registry.snapshot)
     credentials = RunCredentialStore(scheduler, intents)
     owner = AgentExecutionOwner(scheduler, runs, store, saver, bindings=options.bindings,
         projection_policy=options.projection_policy, credential_store=credentials,

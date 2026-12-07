@@ -2,9 +2,10 @@
 
 The desktop bootstrap exposes authenticated lifecycle, projection, Run
 observation and workspace/session creation and discovery routes. Internal Agent,
-model/tool and backup use cases have separate integration evidence; public Run
-creation/control and a complete executable Agent composition are not enabled by
-installation. See [workbench integration](../docs/implementation/workbench-status.md)
+model/tool and backup use cases have separate integration evidence. The explicit
+read-only Agent startup below adds configuration and per-Run generation; the
+default startup and existing installed desktop do not select it automatically.
+See [workbench integration](../docs/implementation/workbench-status.md)
 and [A progress](../docs/implementation/session-a-progress.md) for current scope.
 
 The bootstrap also publishes `artifacts.read` for the frozen, authenticated
@@ -26,8 +27,9 @@ and saver. It retains explicit starts and cleanup, with native read bindings and
 the persisted profile. Its internal [shutdown bridge](../docs/implementation/execution-shutdown-status.md)
 binds DesktopLifecycle to the original cancellation and cleanup services. The
 desktop bootstrap can now select this composition through explicit trusted
-Python options, with native confirmation for each Run. The ordinary installed
-command line still selects the metadata-only composition.
+Python options, with native confirmation for each Run. The default command line
+keeps the metadata composition; the opt-in mode below selects the packaged
+read-only policy with the same original execution/shutdown owners.
 
 The internal [creation intent ledger](../docs/implementation/run-creation-intent-status.md)
 pins a native confirmation's exact request, profile, root and message sources.
@@ -37,7 +39,8 @@ Its consumed authorization now gates original scheduling, model sending and
 tool physical claims through [Run authorization](../docs/implementation/run-authorization-status.md).
 Withdrawal commits the original cancellation and revocation together; completed
 facts and fees remain until original cleanup. `start_confirmed` is internal;
-the native dialog and public generation lifecycle are not yet enabled.
+the dedicated generation exchange invokes it only for the confirmed original
+intent. Installed main/native dialog composition remains C's next integration.
 
 The internal [Run credential store](../docs/implementation/run-credentials-status.md)
 attaches one in-memory secret to an exact consumed native intent. Its durable
@@ -58,9 +61,28 @@ stores and directory leases survive cancellation until verified shutdown.
 The internal [desktop profile registry](../docs/implementation/desktop-profile-status.md)
 now commits nonsecret model choices, fixed read-only profiles and original-key
 receipts atomically. Fresh creation intents can load a verified current snapshot;
-old confirmations keep their original profile. Authenticated main registration
-and installed activation remain separate work; renderer settings and the startup
-wire cannot supply these options.
+old confirmations keep their original profile. The new authenticated
+[profile API and CLI mode](../docs/implementation/desktop-profile-api-status.md)
+expose seven fixed POST routes under `desktop-profiles.v1`. No route accepts a
+secret, arbitrary profile, graph or tool capability. History returns original
+policy values; only new prepare loads the verified current preset.
+
+With the `agent` dependency group installed, a trusted desktop main can select:
+
+```text
+python -m devflow --desktop --data-dir <absolute-owned-directory> --owner-fd 3 --desktop-readonly-agent
+```
+
+This is an owned-child command, not an interactive shell startup: main must
+provide the private v2 startup frame and the original fd3 liveness pipe. It
+installs exact read@5 definitions, enables only their pristine initial entries,
+and mounts both `desktop-profiles.v1` and `desktop-generation.v1` even when no
+models are registered. Later operator disable/revoke decisions are preserved.
+Registration does not run a model; every Run still needs its native confirmation
+and the dedicated one-use in-memory credential exchange. The existing Electron
+launcher does not yet select this mode or supply the trusted configuration/env
+mapping. General `run.control`, writing/process tools and validation conclusions
+are not enabled by this flag.
 
 The internal [model dispatch](../docs/implementation/langchain-dispatch-status.md)
 selects ChatOpenAI/ChatDeepSeek only for the fixed `langchain_models_v1` adapter
@@ -94,8 +116,8 @@ packaged with the wheel; frozen contract JSON is included unchanged.
 
 Data paths must be trusted application-owned directories outside target
 workspaces. The desktop bootstrap owns an OS data-directory lease and reconciles
-persisted runs before readiness. Readiness only promises its advertised metadata
-and lifecycle capabilities; it does not advertise execution-ready health.
+persisted runs before readiness. Readiness promises only advertised capabilities;
+it is not a per-Run grant or proof that a particular profile is dispatchable.
 Each business UoW owns one connection, commits explicitly, and must not span an
 external operation or `await`. Artifact I/O and secret readers are synchronous
 and must be offloaded from the control event loop. Artifact metadata registration

@@ -1,6 +1,7 @@
 # Original Session A Handoff
 
 handoff_status: superseded
+ownership_mode: parallel_split
 
 ## User Correction: Parallel A Work
 
@@ -12,8 +13,14 @@ shutdown. A second A chat will receive a separate parallel scope; it does not
 replace this chat. Cross-domain composition, migration numbering, dependencies
 and contract publication remain serialized through original A.
 
-A62 `ed1c0e5` remains stable. Original A must not start new tool Gateway/catalog/
-journal or machine-validation changes until the parallel allocation is fixed.
+A62 `ed1c0e5` remains stable. The allocation is now fixed in
+`session-a-parallel-plan.md`: original A1 owns product entry, lifecycle and shared
+publication; A2 owns tool Gateway/catalog/journal and machine validation. A1
+does not edit those A2 files in parallel.
+The next A1 increment is A63, documented in `desktop-profile-api-status.md`:
+authenticated configuration API and explicit normal CLI read-only activation.
+Migration0035 is reserved for A2 in `session-a1-a2-migration-allocation.md`;
+A63 does not change the current read@5 profile or A2 production files.
 No completed code is reverted. The release/stop statements below are the
 historical draft prepared under the withdrawn instruction, not current orders
 or current ownership. The technical evidence and continuation pointers remain

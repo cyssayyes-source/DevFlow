@@ -1,0 +1,173 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.devflow.invalid/desktop-profiles/v1/profiles.schema.json",
+  "title": "DevFlow desktop non-secret profiles v1",
+  "$defs": {
+    "Id": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Id", "not": {"pattern": "[^A-Za-z0-9_-]"}},
+    "Version": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+    "Hash": {"type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$"},
+    "IdempotencyKey": {"$ref": "#/$defs/Id"},
+    "SelectionMode": {
+      "description": "Original composition selection policy only; neither registration nor current selection grants execution or credential access.",
+      "enum": ["registered_only", "current_on_prepare"]
+    },
+    "Endpoint": {
+      "description": "HTTPS SDK base URL without user information, query, fragment, escapes or dot segments. The runtime canonicalizes a valid proposal before receipt hashing.",
+      "type": "string", "minLength": 1, "maxLength": 2048,
+      "pattern": "^[Hh][Tt][Tt][Pp][Ss]://", "not": {"pattern": "[\\s\\\\?#%@]|[^!-~]"}
+    },
+    "Proposal": {
+      "type": "object", "additionalProperties": false,
+      "required": ["config_id", "expected_version", "provider_id", "endpoint", "credential_ref", "model_id", "thinking", "streaming"],
+      "properties": {
+        "config_id": {"$ref": "#/$defs/Id"},
+        "expected_version": {"oneOf": [{"type": "integer", "minimum": 1, "maximum": 9007199254740990}, {"type": "null"}]},
+        "provider_id": {"enum": ["openai", "deepseek"]},
+        "endpoint": {"$ref": "#/$defs/Endpoint"},
+        "credential_ref": {"$ref": "#/$defs/Id"},
+        "model_id": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/ModelId"},
+        "thinking": {"type": "boolean"},
+        "streaming": {"type": "boolean"}
+      },
+      "allOf": [{"if": {"properties": {"provider_id": {"const": "openai"}}}, "then": {"properties": {"thinking": {"const": false}}}}]
+    },
+    "RegisterRequest": {
+      "type": "object", "additionalProperties": false,
+      "required": ["instance_id", "idempotency_key", "proposal"],
+      "properties": {
+        "instance_id": {"$ref": "#/$defs/Id"},
+        "idempotency_key": {"$ref": "#/$defs/IdempotencyKey"},
+        "proposal": {"$ref": "#/$defs/Proposal"}
+      }
+    },
+    "RevokeRequest": {
+      "type": "object", "additionalProperties": false,
+      "required": ["instance_id", "idempotency_key", "config_id", "expected_version"],
+      "properties": {
+        "instance_id": {"$ref": "#/$defs/Id"},
+        "idempotency_key": {"$ref": "#/$defs/IdempotencyKey"},
+        "config_id": {"$ref": "#/$defs/Id"},
+        "expected_version": {"$ref": "#/$defs/Version"}
+      }
+    },
+    "GetRequest": {
+      "type": "object", "additionalProperties": false,
+      "required": ["instance_id", "config_id", "version"],
+      "properties": {
+        "instance_id": {"$ref": "#/$defs/Id"},
+        "config_id": {"$ref": "#/$defs/Id"},
+        "version": {"oneOf": [{"$ref": "#/$defs/Version"}, {"type": "null"}]}
+      }
+    },
+    "ListRequest": {
+      "type": "object", "additionalProperties": false,
+      "required": ["instance_id", "after", "limit"],
+      "properties": {
+        "instance_id": {"$ref": "#/$defs/Id"},
+        "after": {"oneOf": [{"const": ""}, {"$ref": "#/$defs/Id"}]},
+        "limit": {"type": "integer", "minimum": 1, "maximum": 50}
+      }
+    },
+    "HistoryRequest": {
+      "type": "object", "additionalProperties": false,
+      "required": ["instance_id", "config_id", "after_version", "limit"],
+      "properties": {
+        "instance_id": {"$ref": "#/$defs/Id"},
+        "config_id": {"$ref": "#/$defs/Id"},
+        "after_version": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+        "limit": {"type": "integer", "minimum": 1, "maximum": 50}
+      }
+    },
+    "Policy": {
+      "description": "Observed original policy, including older valid values. This does not select a preset or authorize new execution.",
+      "type": "object", "additionalProperties": false,
+      "required": ["policy_id", "version", "max_output_tokens", "timeout_seconds", "max_tool_calls"],
+      "properties": {
+        "policy_id": {"$ref": "#/$defs/Id"},
+        "version": {"$ref": "#/$defs/Version"},
+        "max_output_tokens": {"type": "integer", "minimum": 1, "maximum": 1048576},
+        "timeout_seconds": {"type": "integer", "minimum": 1, "maximum": 3600},
+        "max_tool_calls": {"type": "integer", "minimum": 1, "maximum": 128}
+      }
+    },
+    "ProfileRecord": {
+      "description": "Projection of the original persisted profile; profile_sha256 hashes that full profile, not this summary. Status is the current observation of this version.",
+      "type": "object", "additionalProperties": false,
+      "required": ["proposal", "provider_binding", "model_profile", "profile_id", "profile_version", "profile_sha256", "policy", "tool_catalog", "capabilities", "created_at", "status", "revoked_at"],
+      "properties": {
+        "proposal": {"$ref": "#/$defs/Proposal"},
+        "provider_binding": {"$ref": "https://schemas.devflow.invalid/desktop-generation/v1/generation.schema.json#/$defs/ProviderBinding"},
+        "model_profile": {"$ref": "https://schemas.devflow.invalid/v2/modules.schema.json#/$defs/ModelProfile"},
+        "profile_id": {"$ref": "#/$defs/Id"},
+        "profile_version": {"$ref": "#/$defs/Version"},
+        "profile_sha256": {"$ref": "#/$defs/Hash"},
+        "policy": {"$ref": "#/$defs/Policy"},
+        "tool_catalog": {"$ref": "https://schemas.devflow.invalid/tools/v2/tools.schema.json#/$defs/ToolCatalogSnapshot"},
+        "capabilities": {"type": "array", "maxItems": 1024, "uniqueItems": true, "items": {"$ref": "#/$defs/Id"}},
+        "created_at": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Timestamp"},
+        "status": {"enum": ["current", "historical", "revoked"]},
+        "revoked_at": {"oneOf": [{"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Timestamp"}, {"type": "null"}]}
+      },
+      "allOf": [{"if": {"properties": {"status": {"const": "revoked"}}}, "then": {"properties": {"revoked_at": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Timestamp"}}}, "else": {"properties": {"revoked_at": {"type": "null"}}}}]
+    },
+    "MutationReceipt": {
+      "description": "Historical mutation receipt; it does not fix the record's later status.",
+      "type": "object", "additionalProperties": false,
+      "required": ["action", "idempotency_key", "config_id", "config_version", "profile_sha256", "completed_at"],
+      "properties": {
+        "action": {"enum": ["register", "revoke"]},
+        "idempotency_key": {"$ref": "#/$defs/IdempotencyKey"},
+        "config_id": {"$ref": "#/$defs/Id"},
+        "config_version": {"$ref": "#/$defs/Version"},
+        "profile_sha256": {"$ref": "#/$defs/Hash"},
+        "completed_at": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Timestamp"}
+      }
+    },
+    "MutationResult": {
+      "type": "object", "additionalProperties": false,
+      "required": ["instance_id", "selection_mode", "receipt", "record"],
+      "properties": {
+        "instance_id": {"$ref": "#/$defs/Id"},
+        "selection_mode": {"$ref": "#/$defs/SelectionMode"},
+        "receipt": {"oneOf": [{"$ref": "#/$defs/MutationReceipt"}, {"type": "null"}]},
+        "record": {"oneOf": [{"$ref": "#/$defs/ProfileRecord"}, {"type": "null"}]}
+      }
+    },
+    "RecordResult": {
+      "type": "object", "additionalProperties": false,
+      "required": ["instance_id", "selection_mode", "record"],
+      "properties": {
+        "instance_id": {"$ref": "#/$defs/Id"},
+        "selection_mode": {"$ref": "#/$defs/SelectionMode"},
+        "record": {"oneOf": [{"$ref": "#/$defs/ProfileRecord"}, {"type": "null"}]}
+      }
+    },
+    "ProfilePage": {
+      "description": "Bounded current heads, including revoked heads, ordered by unique configuration ID. Not an atomic snapshot across pages.",
+      "type": "object", "additionalProperties": false,
+      "required": ["instance_id", "selection_mode", "items", "next_after"],
+      "properties": {
+        "instance_id": {"$ref": "#/$defs/Id"},
+        "selection_mode": {"$ref": "#/$defs/SelectionMode"},
+        "items": {"type": "array", "maxItems": 50, "items": {"$ref": "#/$defs/ProfileRecord"}},
+        "next_after": {"oneOf": [{"$ref": "#/$defs/Id"}, {"type": "null"}]}
+      }
+    },
+    "ProfileHistory": {
+      "description": "Bounded versions of one configuration, ordered by strictly increasing version; status may change between observations.",
+      "type": "object", "additionalProperties": false,
+      "required": ["instance_id", "selection_mode", "config_id", "items", "next_after_version"],
+      "properties": {
+        "instance_id": {"$ref": "#/$defs/Id"},
+        "selection_mode": {"$ref": "#/$defs/SelectionMode"},
+        "config_id": {"$ref": "#/$defs/Id"},
+        "items": {"type": "array", "maxItems": 50, "items": {"$ref": "#/$defs/ProfileRecord"}},
+        "next_after_version": {"oneOf": [{"$ref": "#/$defs/Version"}, {"type": "null"}]}
+      }
+    },
+    "Error": {
+      "type": "object", "additionalProperties": false, "required": ["error_code"],
+      "properties": {"error_code": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Z][A-Z0-9_]*$", "not": {"pattern": "[^A-Z0-9_]"}}}
+    }
+  }
+}
