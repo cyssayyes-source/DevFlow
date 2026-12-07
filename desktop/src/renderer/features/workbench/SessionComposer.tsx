@@ -10,18 +10,22 @@ import { GenerationConfigurationPanel } from './GenerationConfigurationPanel';
 import type { GenerationConfigurationModel } from './generationConfigurationModel';
 import { RunLimitPanel } from './RunLimitPanel';
 import type { CreatedSend, GenerationSendModel } from './generationSendModel';
+import type { SelectedMessageSource } from './sourceSelection';
+import { MessageSourcesPanel } from './MessageSourcesPanel';
 
 const emptySubscribe = () => () => {};
 const emptyRevision = () => 0;
 
 /** A running task and a new task share one input surface, with distinct submission contracts. */
 export function SessionComposer({ sessionId, workspaceId, draft, onDraft, settings, onSettingsChange, onManageProviders,
-  state, actions, controlAvailable, ready, error, configuration, configurationAvailable, generation, onCreated }: {
+  state, actions, controlAvailable, ready, error, configuration, configurationAvailable, generation, onCreated,
+  sources = [], sourcesLocked = false, onRemoveSource = () => {} }: {
   sessionId: string; workspaceId: string; draft: string; onDraft: (text: string) => void; settings: WorkbenchSettings;
   onSettingsChange: (patch: Partial<WorkbenchSettings>) => void; onManageProviders: () => void;
   state: RunStoreState | null; actions: RunActionsModel | null; controlAvailable: boolean; ready: boolean; error: string;
   configuration: GenerationConfigurationModel | null; configurationAvailable: boolean;
   generation: GenerationSendModel | null; onCreated: (value: CreatedSend | null) => void;
+  sources?: readonly SelectedMessageSource[]; sourcesLocked?: boolean; onRemoveSource?: (id: string | null) => void;
 }) {
   const { t } = useTranslation();
   const input = useRef<HTMLTextAreaElement>(null);
@@ -40,7 +44,7 @@ export function SessionComposer({ sessionId, workspaceId, draft, onDraft, settin
   const sendPending = generation?.pending(workspaceId, sessionId);
   const submit = () => {
     if (guidance && actions && !locked && !blocked && text.trim()) void actions.submit(state, 'guidance', controlAvailable);
-    else if (!guidance && generation && !blocked && text.trim()) void generation.send(text, settings.maxLoops).then(onCreated);
+    else if (!guidance && generation && !blocked && text.trim()) void generation.send(text, settings.maxLoops, sources.map((item) => item.id)).then(onCreated);
   };
   const status = !ready ? '本地服务未连接，草稿已保留'
     : guidance ? state?.stale ? '正在重新连接，内容已保留' : '补充要求将发送给当前任务'
@@ -59,7 +63,8 @@ export function SessionComposer({ sessionId, workspaceId, draft, onDraft, settin
         : <div className="wb-generation-selection"><ModelSelector settings={settings} onChange={onSettingsChange} onManageProviders={onManageProviders} />
           {configuration && <GenerationConfigurationPanel model={configuration} settings={settings} onSettingsChange={onSettingsChange}
             available={configurationAvailable} sessionId={sessionId} />}
-          <RunLimitPanel value={settings.maxLoops} onChange={(maxLoops) => onSettingsChange({ maxLoops })} sessionId={sessionId} /></div>}
+          <RunLimitPanel value={settings.maxLoops} onChange={(maxLoops) => onSettingsChange({ maxLoops })} sessionId={sessionId} />
+          <MessageSourcesPanel messages={sources} sessionId={sessionId} disabled={sourcesLocked} onRemove={onRemoveSource} /></div>}
         <button className="wb-send" type="submit" disabled={Boolean(blocked) || locked || !text.trim()}
           title={t(blocked ? status : guidance ? '发送补充要求' : '发送')} aria-label={t(guidance ? '发送补充要求' : '发送')}><ArrowUp size={18} /></button>
       </footer>

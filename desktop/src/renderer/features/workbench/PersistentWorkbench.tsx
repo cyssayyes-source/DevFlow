@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { Archive, ChevronFirst, ChevronLeft, ChevronRight, Folder, History, Home, PanelLeft, Plus, RefreshCw, Search, Settings2, SquarePen, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { BackendLifecycleState } from '../../../shared/backendLifecycle';
-import type { RunStoreState } from '../../../shared/runProjection';
+import type { MessageView, RunStoreState } from '../../../shared/runProjection';
 import type { SessionView, WorkspaceView } from '../../../shared/workbench';
 import type { SettingsSection, WorkbenchSettings, Workspace } from './types';
 import mark from '../../assets/devflow-mark.svg';
@@ -22,6 +22,8 @@ import type { GenerationConfigurationModel } from './generationConfigurationMode
 import { WorkspaceDialog } from './WorkspaceDialog';
 import { readSelectedSession } from './sessionRefresh';
 import { WorkbenchPageModel, readSessionDrafts, serverDraftKey, updateSessionDraft, type SessionDraft, type WorkbenchPageState } from './workbenchModel';
+import { readSourceSelections, selectableMessage, selectedMessage, sourceSelectionKey, sourceSelectionLimit,
+  updateSourceSelection, type SelectedMessageSource, type SessionSources } from './sourceSelection';
 import './PersistentWorkbench.css';
 
 function PageControls<T extends { readonly id: string }>({ model, state, label }: {
@@ -42,6 +44,12 @@ function readDraftState(): { entries: readonly SessionDraft[]; error: boolean } 
   catch { return { entries: [], error: true }; }
 }
 
+function readSourceState(): { entries: readonly SessionSources[]; error: boolean } {
+  try { return { entries: readSourceSelections(localStorage.getItem(sourceSelectionKey)), error: false }; }
+  catch { return { entries: [], error: true }; }
+}
+const noSources: readonly SelectedMessageSource[] = [];
+
 export function PersistentWorkbench({ backend, commands, configuration, generation, settings, storageError, localWorkspaces, settingsSection, onSettings, onBack, onSaveSettings, onLocalHistory }: {
   backend: BackendLifecycleState; settings: WorkbenchSettings; localWorkspaces: Workspace[]; settingsSection: SettingsSection | null;
   commands: { actions: RunActionsModel; interactions: HumanInteractionModel } | null;
@@ -56,6 +64,7 @@ export function PersistentWorkbench({ backend, commands, configuration, generati
   const workspaceModel = useMemo(() => new WorkbenchPageModel<WorkspaceView>((query) => bridge.listWorkspaces(query)), [bridge]);
   const sessionModel = useMemo(() => new WorkbenchPageModel<SessionView>((query) => bridge.listSessions(query)), [bridge]);
   const generationHistory = generation.history;
+  useSyncExternalStore(generation.subscribe, generation.revision);
   const [historyRun, setHistoryRun] = useState<HistoryRunSelection | null>(null);
   const workspacePage = useSyncExternalStore(workspaceModel.subscribe, workspaceModel.snapshot);
   const sessionPage = useSyncExternalStore(sessionModel.subscribe, sessionModel.snapshot);
@@ -69,6 +78,10 @@ export function PersistentWorkbench({ backend, commands, configuration, generati
   const [notice, setNotice] = useState('');
   const [drafts, setDrafts] = useState(readDraftState);
   const [draftError, setDraftError] = useState('');
+  const [sourceState, setSourceState] = useState(readSourceState);
+  const [sourceError, setSourceError] = useState('');
+  const sourcesRef = useRef(sourceState);
+  sourcesRef.current = sourceState;
   const [runState, setRunState] = useState<RunStoreState | null>(null);
   const [runError, setRunError] = useState('');
   const pending = useRef(false);
@@ -96,11 +109,14 @@ export function PersistentWorkbench({ backend, commands, configuration, generati
     && runState.selection.workspaceId === workspaceId ? runState : null;
   const currentRun = session?.current_run && selectedRunState?.snapshot?.run.id === session.current_run.id && !selectedRunState.stale
     ? selectedRunState.snapshot.run : session?.current_run ?? null;
-  const selectionKey = JSON.stringify([settings.selectedProviderId, settings.modelName, settings.providers, settings.generationOptions, settings.maxLoops]);
+  const sources = sourceState.entries.find((entry) => entry.sessionId === sessionId)?.messages ?? noSources;
+  const sourcesLocked = generation.busy || generation.block(settings.maxLoops) === 'GENERATION_RESOLVE_REQUIRED'
+    || Boolean(sessionId && workspaceId && generation.pending(workspaceId, sessionId));
+  const selectionKey = JSON.stringify([settings.selectedProviderId, settings.modelName, settings.providers, settings.generationOptions, settings.maxLoops, sources.map((item) => item.id)]);
   useLayoutEffect(() => {
     generation.select(sessionId && workspaceId ? { sessionId, workspaceId, selectionKey, currentRun,
-      archived: session?.archived_at !== null, available: historyAvailable && !settingsSection } : null);
-  }, [generation, sessionId, workspaceId, selectionKey, currentRun, session?.archived_at, historyAvailable, settingsSection]);
+      archived: session?.archived_at !== null, available: historyAvailable && !settingsSection && !sourceState.error } : null);
+  }, [generation, sessionId, workspaceId, selectionKey, currentRun, session?.archived_at, historyAvailable, settingsSection, sourceState.error]);
   useLayoutEffect(() => () => generation.select(null), [generation]);
   const currentSelection = useRef({ sessionId, workspaceId });
   currentSelection.current = { sessionId, workspaceId };
@@ -190,11 +206,39 @@ export function PersistentWorkbench({ backend, commands, configuration, generati
     } catch { setDraftError('草稿存储已满，请缩短草稿后重试。'); }
   };
   const saveDraft = (text: string) => { if (sessionId) saveDraftFor(sessionId, text); };
+  const saveSourcesFor = (targetSessionId: string, messages: readonly SelectedMessageSource[]) => {
+    if (sourcesRef.current.error) return;
+    try {
+      const entries = updateSourceSelection(sourcesRef.current.entries, targetSessionId, messages);
+      sourcesRef.current = { entries, error: false }; setSourceState(sourcesRef.current);
+      try { localStorage.setItem(sourceSelectionKey, JSON.stringify(entries)); setSourceError(''); }
+      catch { setSourceError('上下文选择保存失败，当前选择仅保留在此窗口。'); }
+    } catch { setSourceError('上下文选择已达上限，请移除部分消息。'); }
+  };
+  const sourceEditBlocked = () => generation.busy || sourcesRef.current.error
+    || generation.block(settings.maxLoops) === 'GENERATION_RESOLVE_REQUIRED'
+    || Boolean(sessionId && workspaceId && generation.pending(workspaceId, sessionId));
+  const removeSource = (id: string | null) => {
+    if (!sessionId || sourceEditBlocked()) return;
+    const original = sourcesRef.current.entries.find((entry) => entry.sessionId === sessionId)?.messages ?? noSources;
+    saveSourcesFor(sessionId, id === null ? [] : original.filter((item) => item.id !== id));
+  };
+  const toggleSource = (message: MessageView) => {
+    if (!sessionId || sourceEditBlocked()) return;
+    const original = sourcesRef.current.entries.find((entry) => entry.sessionId === sessionId)?.messages ?? noSources;
+    if (original.some((item) => item.id === message.id)) { removeSource(message.id); return; }
+    if (!selectableMessage(message, selectedRunState)) return;
+    if (original.length >= sourceSelectionLimit) { setSourceError('上下文选择已达上限，请移除部分消息。'); return; }
+    saveSourcesFor(sessionId, [...original, selectedMessage(message)]);
+  };
   const acceptCreated = (result: CreatedSend | null) => {
     if (!result || !mounted.current || currentSelection.current.sessionId !== result.sessionId
       || currentSelection.current.workspaceId !== result.workspaceId) return;
     setHistoryRun(result);
     if (result.text !== null && draftsRef.current.entries.find((entry) => entry.sessionId === result.sessionId)?.text === result.text) saveDraftFor(result.sessionId, '');
+    const currentSources = sourcesRef.current.entries.find((entry) => entry.sessionId === result.sessionId)?.messages ?? noSources;
+    if (result.sourceMessageIds !== null && JSON.stringify(currentSources.map((item) => item.id)) === JSON.stringify(result.sourceMessageIds))
+      saveSourcesFor(result.sessionId, []);
     sessionModel.cancel();
     void refreshSession();
   };
@@ -267,16 +311,27 @@ export function PersistentWorkbench({ backend, commands, configuration, generati
                 <RunRecoveryPanel state={selectedRunState} model={commands.actions} controlAvailable={recoveryAvailable} />
               </>}
               <RunFactsPanel key={runId} state={selectedRunState}
+              sourceSelection={historyAvailable && !session.archived_at && !sourceState.error
+                ? { ids: sources.map((item) => item.id), disabled: sourcesLocked, toggle: toggleSource } : undefined}
               artifactsAvailable={ready && backend.capabilities.includes('artifacts.read')}
               validationAvailable={ready && backend.capabilities.includes('validation.read')} /></> : <div className="wb-session-empty"><img src={mark} alt="" /><h2>{t('从这里开始')}</h2></div>}
           </div> : <div className="wb-conversation is-empty"><div className="wb-empty-state"><img src={mark} alt="" /><h2>{t(workspace ? '开始新的任务' : '添加工作区')}</h2>{workspace && <><span><Folder size={14} />{workspace.name}</span><button className="wb-button" disabled={!writable || creating || uncertain} onClick={() => void createSession()}><SquarePen size={15} />{t('新会话')}</button></>}{!workspace && <button className="wb-button" disabled={!writable} onClick={() => setDialog('workspace')}><Plus size={15} />{t('添加工作区')}</button>}</div></div>}
         </div>
         {session && <div className="wb-composer-wrap">
+          {(sourceState.error || sourceError) && <div className="wb-error" role="alert">
+            {t(sourceState.error ? '上下文选择无法读取，请清空选择后重试。' : sourceError)}
+            {sourceState.error && <button type="button" className="wb-button" onClick={() => {
+              try { localStorage.removeItem(sourceSelectionKey); sourcesRef.current = { entries: [], error: false };
+                setSourceState(sourcesRef.current); setSourceError(''); }
+              catch { setSourceError('上下文选择保存失败，当前选择仅保留在此窗口。'); }
+            }}>{t('清空选择')}</button>}
+          </div>}
           {runId && controlsDeclared && commands && <div className="wb-composer-interactions">
             <HumanInteractionPanel state={selectedRunState} model={commands.interactions} controlAvailable={controlAvailable} />
           </div>}
           <SessionComposer sessionId={session.id} workspaceId={session.workspace_id} draft={draft} onDraft={saveDraft} settings={settings}
             generation={generation} onCreated={acceptCreated}
+            sources={sources} sourcesLocked={sourcesLocked} onRemoveSource={removeSource}
             onSettingsChange={onSaveSettings}
             configuration={configuration} configurationAvailable={historyAvailable && !settingsSection}
             onManageProviders={() => onSettings('providers')} state={selectedRunState} actions={commands?.actions ?? null}

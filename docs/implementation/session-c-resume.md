@@ -9,7 +9,34 @@ Previously assigned C-BUG-002/003 keep their existing writer until handoff;
 avoid concurrent repairs. Other chat messages stay limited to necessary stable
 handoffs or blocking coordination.
 
-Latest completed round:113. Added the opt-in actual source Electron question
+Latest completed round:114. Explicit historical message selection now feeds
+the original new-task sourceMessageIds field. Eligible final user requests and
+exact terminal formal results can be selected from the existing message views;
+per-Session bounded persistence, preview/removal, original ordered IDs and
+pending/unknown locks are wired. Known creation clears only its exact sources;
+restored receipts never infer them. Corrupt selection storage requires explicit
+clear while retaining the text draft. Backend prepare/confirm remains the source
+authority. No schema/IPC/capability/backend/startup-mode changes.
+
+Final source tree88adb7c2c047f099b595087c7989282da6ef8399 passes complete isolated
+desktop build/contracts/TS and42 Node tests4.612s/no skip. Actual Edge source
+selection workflow passes, with desktop/mobile/dark/Chinese screenshots checked;
+the existing continuation regression also passed9.182s before final panel-only
+adjustments. Main IPC fixture verifies two original source IDs through unknown
+resolution. Initial test expectation/locator/locale failures are preserved in
+desktop/docs/session-c-message-sources.md. No actual backend/model source-chain
+or installed acceptance is claimed. All tests ended; only an offline preview
+is intentionally retained. No paid calls, real secrets or cross-chat messages.
+
+Next: actual question/installed active lifecycle remains gated by C-BUG-006;
+preserve20s and prior failures. A95 combined CLI remains unpublished. Normal
+A91 read-only startup is unchanged; C112 v3 client does not grant tools mode.
+Continue remaining C work against stable interfaces. C97 remains the verified
+package, C111 unaccepted; installer/upgrade/restore/wider runtime providers and
+full C/G3/G4/G5 are incomplete. Preserve unrelated shared files and do not
+recursively remove staged-source dependency junctions.
+
+Prior completed round:113. Added the opt-in actual source Electron question
 consumer to the C110 fixture, with enum options above composer, paused answer,
 reload and original managed exit assertions. This is prepared coverage, not
 accepted UI behavior: the one attempted launch failed before Send at original

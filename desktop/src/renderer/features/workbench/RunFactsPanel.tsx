@@ -7,6 +7,7 @@ import type { ProjectionContentBridge } from '../../../shared/projectionContent'
 import { ProjectionContentPanel } from './ProjectionContentPanel';
 import { RunArtifactList } from './RunArtifactList';
 import { emptyPageState, RunPageModel } from './runPageModel';
+import { selectableMessage } from './sourceSelection';
 import './RunFactsPanel.css';
 
 const labels: Readonly<Record<string, string>> = {
@@ -31,7 +32,13 @@ type Tab = typeof tabs[number]['id'];
 const emptySubscribe = () => () => {};
 const emptySnapshot = () => emptyPageState;
 
-function Message({ message, contentBridge }: { message: MessageView; contentBridge?: ProjectionContentBridge }) {
+interface SourceSelection {
+  readonly ids: readonly string[]; readonly disabled: boolean; readonly toggle: (message: MessageView) => void;
+}
+function Message({ message, contentBridge, source }: {
+  message: MessageView; contentBridge?: ProjectionContentBridge;
+  source?: { checked: boolean; disabled: boolean; toggle: () => void };
+}) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   return <article className={`run-fact-message run-chat-message ${message.role === 'user' ? 'is-user' : 'is-assistant'}`} aria-label={t(labels[message.usage_class])}>
@@ -44,6 +51,8 @@ function Message({ message, contentBridge }: { message: MessageView; contentBrid
         </details> : <p className="run-fact-muted">{t('正文以引用保存，当前页面未载入')}</p>}
     {message.partial_reason && <p>{message.partial_reason}</p>}
     {message.superseded_reason && <p>{message.superseded_reason}</p>}
+    {source && <label className="run-message-source"><input type="checkbox" checked={source.checked} disabled={source.disabled}
+      onChange={source.toggle} />{t('用于下一任务')}</label>}
     <details><summary>{t('消息来源')}</summary><dl className="run-fact-details">
       <dt>{t('消息')}</dt><dd><code>{message.id}</code></dd>
       <dt>{t('上下文版本')}</dt><dd>{message.context_revision ?? t('无')}</dd>
@@ -86,9 +95,10 @@ function ValidationRecords({ records }: { records: readonly ValidationRecordView
 }
 
 /** Read-only display of main-validated facts. A summary never proves execution or validation. */
-export function RunFactsPanel({ state, pageBridge, contentBridge, artifactsAvailable = false, validationAvailable = false }: {
+export function RunFactsPanel({ state, pageBridge, contentBridge, artifactsAvailable = false, validationAvailable = false, sourceSelection }: {
   state: RunStoreState | null; pageBridge?: RunPageBridge; contentBridge?: ProjectionContentBridge;
   artifactsAvailable?: boolean; validationAvailable?: boolean;
+  sourceSelection?: SourceSelection;
 }) {
   const { t, i18n } = useTranslation();
   const id = useId();
@@ -120,6 +130,12 @@ export function RunFactsPanel({ state, pageBridge, contentBridge, artifactsAvail
   const format = (value: number) => new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 2 }).format(value);
   const label = (value: string) => t(labels[value] ?? value);
   const result = snapshot.messages.items.find((message) => message.id === run.result_message_id && message.usage_class === 'run_result');
+  const sourceOption = (message: MessageView) => {
+    const checked = sourceSelection?.ids.includes(message.id) ?? false;
+    return sourceSelection && (checked || selectableMessage(message, state)) ? {
+      checked, disabled: sourceSelection.disabled, toggle: () => sourceSelection.toggle(message),
+    } : undefined;
+  };
   const cursors = { messages: snapshot.messages.next_cursor, tools: snapshot.next_tools_cursor,
     changes: snapshot.next_changes_cursor, validation: snapshot.next_validation_cursor, inputs: snapshot.inputs.next_after_input_seq,
     artifacts: null, currentValidation: null };
@@ -137,7 +153,7 @@ export function RunFactsPanel({ state, pageBridge, contentBridge, artifactsAvail
     <header className="run-facts-header"><h2>{t('消息')}</h2><div><span>{label(run.status)}</span>{run.pause_status !== 'active' && <span>{label(run.pause_status)}</span>}</div></header>
     {state.stale && <p className="run-facts-stale" role="status">{t('连接未同步，显示上次确认的记录')}</p>}
     {!detailsOpen && <div className="run-facts-conversation">
-      {snapshot.messages.items.map((message) => <Message key={message.id} message={message} contentBridge={contentBridge} />)}
+      {snapshot.messages.items.map((message) => <Message key={message.id} message={message} contentBridge={contentBridge} source={sourceOption(message)} />)}
       {!snapshot.messages.items.length && <p className="run-fact-muted">{t('当前页无消息记录')}</p>}
       {run.error_summary && <p className="run-facts-stale">{run.error_summary}</p>}
     </div>}
@@ -183,9 +199,9 @@ export function RunFactsPanel({ state, pageBridge, contentBridge, artifactsAvail
           <dt>{t('截止时长（秒）')}</dt><dd>{format(budget.limits.deadline_seconds)}</dd>
         </dl>
         <p className="run-fact-muted">{t('截止时间')}: <time dateTime={budget.deadline_at}>{budget.deadline_at}</time></p></>}
-        <h3>{t('正式结果')}</h3>{result ? <Message key={result.id} message={result} contentBridge={contentBridge} /> : <p className="run-fact-muted">{t(run.result_message_id ? '正式结果未在当前消息页载入' : '尚无正式结果')}</p>}
+        <h3>{t('正式结果')}</h3>{result ? <Message key={result.id} message={result} contentBridge={contentBridge} source={sourceOption(result)} /> : <p className="run-fact-muted">{t(run.result_message_id ? '正式结果未在当前消息页载入' : '尚无正式结果')}</p>}
       </>}
-      {tab === 'messages' && <>{messages.map((message) => <Message key={message.id} message={message} contentBridge={contentBridge} />)}
+      {tab === 'messages' && <>{messages.map((message) => <Message key={message.id} message={message} contentBridge={contentBridge} source={sourceOption(message)} />)}
         {!messages.length && <p>{t('当前页无消息记录')}</p>}{more('messages')}</>}
       {tab === 'inputs' && <><p className="run-fact-muted">{t('已应用 / 已接收输入')}: {format(run.applied_input_seq)} / {format(run.received_input_seq)}</p>
         {inputs.map((entry) => <InputEntry key={entry.id} entry={entry} />)}

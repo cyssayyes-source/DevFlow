@@ -633,5 +633,16 @@
   "任务已创建，正在刷新记录": "Task created, refreshing records",
   "发送暂不可用，草稿已保留": "Send is unavailable. Draft retained.",
   "草稿已保存": "Draft saved",
-  "当前会话刷新失败，请重试。": "Could not refresh this conversation. Please retry."
+  "当前会话刷新失败，请重试。": "Could not refresh this conversation. Please retry.",
+  "上下文消息": "Context messages",
+  "已选 {{count}} 条上下文消息": "Selected context messages: {{count}}",
+  "用户请求": "User request",
+  "正文以引用保存": "Content stored by reference",
+  "移除上下文消息": "Remove context message",
+  "未选择上下文消息": "No context messages selected",
+  "清空选择": "Clear selection",
+  "用于下一任务": "Use in next task",
+  "上下文选择保存失败，当前选择仅保留在此窗口。": "Context selection could not be saved. It is retained in this window.",
+  "上下文选择已达上限，请移除部分消息。": "Context selection is full. Remove some messages.",
+  "上下文选择无法读取，请清空选择后重试。": "Context selection could not be read. Clear it before retrying."
 }

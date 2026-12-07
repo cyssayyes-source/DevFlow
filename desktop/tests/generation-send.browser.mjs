@@ -55,6 +55,14 @@ const responseFor = (operation, value, mode) => {
     Object.assign(terminal.snapshot.run, state.snapshot.run, { status: 'succeeded', version: state.snapshot.run.version + 1,
       finished_at: '2026-12-08T00:02:00Z', result_message_id: 'message_formal_result' });
     for (const message of terminal.snapshot.messages.items) Object.assign(message, { run_id: session.current_run.id, session_id: session.id });
+    if (process.argv.includes('--sources')) {
+      const content = 'Original completed result with Unicode \u{1f600} and <script>literal markup</script>.';
+      const result = { ...terminal.snapshot.messages.items[0], id: `${session.current_run.id}_result`, role: 'assistant', status: 'final',
+        usage_class: 'run_result', source_input_entry_id: null, content, content_offset: [...content].length };
+      terminal.snapshot.messages.items.push(result);
+      terminal.snapshot.run.result_message_id = result.id;
+      terminal.snapshot.messages.next_cursor = null;
+    }
     for (const input of terminal.snapshot.inputs.items) input.run_id = session.current_run.id;
     delete terminal.snapshot.budget;
     Object.assign(terminal.snapshot, { contract_version: 'logical-observation.v1', accounting: state.snapshot.accounting });
@@ -86,6 +94,11 @@ const responseFor = (operation, value, mode) => {
   assert.equal(operation, 'resolve'); const entry = attempts.find((item) => item.handle === value); assert.ok(entry);
   return { ok: true, value: consumed(entry) };
 };
+if (process.argv.includes('--serve') && process.argv.includes('--sources')) {
+  attempts.push(consumed({ requestId: 'preview_context', handle: 'handle_preview_context', workspaceId: workspace.id,
+    sessionId: sessions[0].id, outcome: 'unknown', status: status() }));
+  responseFor('finish', sessions[0].id);
+}
 try {
   await build({ root: desktop, build: { outDir: temporary, emptyOutDir: false,
     rollupOptions: { input: path.join(desktop, 'tests/ui/generation-send.html') } } });
@@ -119,6 +132,70 @@ try {
     await send().click(); await page.getByRole('textbox', { name: 'Follow-up message', exact: true }).waitFor();
     assert.equal(count(), 1); assert.equal(calls.filter((item) => item.operation === 'register').length, 1);
     assert.equal(await page.evaluate(() => localStorage.getItem('devflow.workbench.server-drafts.v1')?.includes('Original task') ?? false), false);
+    if (process.argv.includes('--sources')) {
+      await page.evaluate(() => fetch('/__send', { method: 'POST', body: JSON.stringify({ operation: 'finish', value: 'session_one' }) }));
+      await page.evaluate(() => window.generationSendFixture.control.refreshRun());
+      await input().waitFor();
+      const result = () => page.getByRole('article', { name: 'Formal result', exact: true });
+      await result().getByRole('checkbox', { name: 'Use in next task', exact: true }).check();
+      const originalSource = sessions[0].current_run.result_message_id;
+      await choose('two');
+      await page.getByRole('button', { name: 'Context messages', exact: true }).click();
+      await page.getByText('No context messages selected', { exact: true }).waitFor();
+      await page.keyboard.press('Escape'); await choose('one');
+      assert.equal(await result().getByRole('checkbox').isChecked(), true);
+      await page.reload(); await choose('one');
+      assert.equal(await result().getByRole('checkbox').isChecked(), true);
+      await page.getByRole('button', { name: 'Context messages', exact: true }).click();
+      await page.getByRole('dialog', { name: 'Context messages', exact: true }).getByText('Original completed result', { exact: false }).waitFor();
+      await mkdir(output, { recursive: true }); await page.screenshot({ path: path.join(output, 'message-sources-desktop.png') });
+      await page.keyboard.press('Escape');
+      await mode('unknown'); await input().fill('Continue using the selected result'); await send().click();
+      await page.locator('.wb-composer-meta').getByText('Send result unverified', { exact: true }).waitFor();
+      assert.deepEqual(calls.filter((item) => item.operation === 'send').at(-1).value.sourceMessageIds, [originalSource]);
+      assert.equal(await result().getByRole('checkbox').isDisabled(), true);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.getByRole('complementary', { name: 'Projects and chats', exact: true })
+        .getByRole('button', { name: 'Close navigation', exact: true }).click();
+      await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+      await page.getByRole('button', { name: 'Context messages', exact: true }).click();
+      const panel = page.getByRole('dialog', { name: 'Context messages', exact: true });
+      assert.equal(await panel.getByRole('button', { name: 'Remove context message', exact: true }).isDisabled(), true);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      await page.screenshot({ path: path.join(output, 'message-sources-mobile.png') });
+      await page.keyboard.press('Escape'); await page.setViewportSize({ width: 1365, height: 1000 });
+      await page.reload(); await choose('one');
+      await page.locator('.wb-composer-receipt').getByRole('button', { name: 'Check original send result', exact: true }).click();
+      await page.getByRole('textbox', { name: 'Follow-up message', exact: true }).waitFor();
+      assert.equal(count(), 2);
+      const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('devflow.workbench.message-sources.v1')));
+      assert.deepEqual(stored[0].messages.map((item) => item.id), [originalSource], 'Reloaded receipt cannot invent original selected sources');
+      await page.evaluate(() => fetch('/__send', { method: 'POST', body: JSON.stringify({ operation: 'finish', value: 'session_one' }) }));
+      await page.evaluate(() => window.generationSendFixture.control.refreshRun()); await input().waitFor();
+      await page.getByRole('button', { name: 'Context messages', exact: true }).click();
+      await page.getByRole('button', { name: 'Remove context message', exact: true }).click();
+      await page.getByText('No context messages selected', { exact: true }).waitFor(); await page.keyboard.press('Escape');
+      await result().getByRole('checkbox').check(); await input().fill('Use the newer result'); await mode('success'); await send().click();
+      await page.getByRole('textbox', { name: 'Follow-up message', exact: true }).waitFor();
+      assert.equal(count(), 3);
+      assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('devflow.workbench.message-sources.v1'))), []);
+      await page.evaluate(() => fetch('/__send', { method: 'POST', body: JSON.stringify({ operation: 'finish', value: 'session_one' }) }));
+      await page.evaluate(() => localStorage.setItem('devflow.workbench.message-sources.v1', '{"broken":true}'));
+      await page.reload(); await choose('one'); await input().fill('Keep draft with unreadable context');
+      assert.equal(await send().isDisabled(), true);
+      await page.getByRole('button', { name: 'Clear selection', exact: true }).click();
+      await page.waitForFunction(() => !document.querySelector('button.wb-send')?.disabled);
+      assert.equal(await input().inputValue(), 'Keep draft with unreadable context'); assert.equal(count(), 3);
+      await page.evaluate(() => { const key = 'devflow.workbench.v1', data = JSON.parse(localStorage.getItem(key));
+        data.settings.locale = 'zh-CN'; localStorage.setItem(key, JSON.stringify(data)); });
+      await page.reload(); await choose('one');
+      await page.getByRole('checkbox', { name: '用于下一任务', exact: true }).check();
+      await page.getByRole('button', { name: '上下文消息', exact: true }).click();
+      await page.getByRole('dialog', { name: '上下文消息', exact: true }).getByText('已选 1 条上下文消息', { exact: true }).waitFor();
+      await page.screenshot({ path: path.join(output, 'message-sources-chinese.png') });
+      assert.deepEqual(errors, []);
+      console.log('Message source browser passed: explicit selection, per-session reload, exact Send, unknown locking and original resolve; desktop/mobile.');
+    } else {
     await choose('two'); await mode('unknown'); await input().fill('Retained task'); await send().click();
     await page.locator('.wb-composer-meta').getByText('Send result unverified', { exact: true }).waitFor();
     assert.equal(await input().inputValue(), 'Retained task'); assert.equal(await send().isDisabled(), true); assert.equal(count(), 2);
@@ -177,6 +254,7 @@ try {
     assert.deepEqual(errors, []);
     assert.deepEqual(await page.evaluate(() => window.generationSendFixture.calls.filter((item) => ['prepare', 'confirm', 'credential', 'probe'].includes(item.operation))), []);
     console.log('Single Send browser passed: exact loops, automatic metadata registration, one send, unknown reload/resolve, draft preservation and late conversation response isolation; desktop/mobile screenshots.');
+    }
   }
 } catch (error) {
   console.error('Browser fixture errors:', errors, 'operations:', calls.map((item) => item.operation));

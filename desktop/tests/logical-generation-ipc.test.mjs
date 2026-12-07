@@ -122,13 +122,15 @@ test('renderer Send owner uses original logical main profile/selection/journals/
   model.select({ workspaceId: workspace.id, sessionId: session.id, currentRun: null, selectionKey: 'original_model', archived: false, available: true });
   await new Promise((resolve) => setImmediate(resolve));
   f.state.loseConfirm = true;
-  assert.equal(await model.send('Keep original draft', 13), null);
+  assert.equal(await model.send('Keep original draft', 13, ['message_one', 'message_two']), null);
   assert.equal(model.block(13), 'GENERATION_RESOLVE_REQUIRED');
   assert.equal(await model.send('Do not substitute', 14), null);
   const resolved = await model.resolve();
-  assert.deepEqual(resolved, { workspaceId: workspace.id, sessionId: session.id, runId: 'run_one', text: 'Keep original draft' });
+  assert.deepEqual(resolved, { workspaceId: workspace.id, sessionId: session.id, runId: 'run_one', text: 'Keep original draft',
+    sourceMessageIds: ['message_one', 'message_two'] });
   assert.equal(count(f, 'register'), 1); assert.equal(count(f, 'prepare'), 1); assert.equal(count(f, 'credential'), 1); assert.equal(count(f, 'confirm'), 1);
   assert.deepEqual(f.state.summary.request.execution_limits, { mode: 'loop_only.v1', max_loops: 13 });
+  assert.deepEqual(f.state.summary.request.source_message_ids, ['message_one', 'message_two']);
   assert.equal('budget' in f.state.summary.request, false);
   assert.equal(history.snapshot().entries[0].requestId, 'original_renderer_send');
 });
