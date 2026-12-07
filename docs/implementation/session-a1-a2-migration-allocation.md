@@ -27,3 +27,19 @@ helper alone does not publish the new Run mode. A2 can prepare its isolated
 tool deadline consumers against that interface, retaining an original fixed
 per-invocation timeout and exact old catalog identities. Final catalog numbers
 are assigned at integration after checking all isolated source versions.
+
+## A68 Integration
+
+A1 integrated A2 `cd4a0ea`'s exact 0035 migration, SQL blob
+`bb3b071e7d7b69468a8f3aebc5f2e4bac9ec9211`, with its scoped 34-to-35 migration
+consumer. This does not integrate or activate the isolated observation Gateway
+or catalog. Migration 0036 now follows it and provides nullable explicit
+loop-only storage while preserving old rows, rowids, FKs and original timers.
+The three new limits upgrade tests, three actual Windows observation upgrade
+consumers and 47 old storage/active-time tests passed. Full evidence and current
+runtime limitations are in the linked loop-only status document.
+
+A2 can use A67 `4dee810`'s immutable `RunLimits` helper and this storage schema.
+Normal Run creation still emits the legacy configuration; a production
+loop-only fixture and the final catalog version allocation are pending. Do not
+mutate an old configuration to pretend it is a new-mode execution fixture.

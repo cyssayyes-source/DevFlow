@@ -638,3 +638,9 @@ AgentExecutionOwner仅在不可变profile明确选择devflow-run-graph-controlle
 用户直接选择最大loop按逻辑推理轮次，原step失败重试不重计；B97 baea127提供typed准备/limit静态门设计。新增run_limits.py，schema1精确保七预算和deadline，schema2以execution_limits={mode:loop_only.v1,max_loops}、budget字段缺省、deadline_at/SQL累计列NULL表达新模式；严格类型、原config hash/Run ID/SQL投影一致性检查，混合/缺失不视为无限。新RunLimits不发执行授权，require_time/deadline_exceeded与invocation_deadline供原owner使用；新调用按技术timeout固定deadline，旧调用仍原deadline字节。scheduler三处读取已消费，旧创建仍仅schema1，因此本轮未开放loop-only Run或变更冻结wire。
 
 初7项13.622秒、接scheduler后33项28.962秒全部通过无skip/失败测试；2生产normal-import nonincremental strict过，helper纳正常检查列表。实际SQLite旧Run读取零写、源hash/JSON/投影损坏、严格数值、调用timeout及原调度/创建并发回滚均覆盖。SQLite单行探针初因PowerShell引号失败，修正内存probe后仅证明可保FK/rowid的drop/readd方向，不冒充迁移验收。subagent两次正文为空未工作，不计独立review。精确接点/后续7项在loop-only-execution-status.md；0036留A1，0035保A2。无真实密钥/模型/新public/分发。下一需生产存储迁移、无上限active accounting/attempt序号、原step计数receipt和typed图limit、创建观察wire及A2/C接线，旧Run不迁移语义。
+
+### 第六十八轮：保留历史的显式执行限制存储
+
+集成A2 cd4a0ea的0035原SQL及其真实升级消费者，SQL blob精确为bb3b071e7d7b69468a8f3aebc5f2e4bac9ec9211；只导入存储，不启用observe目录或复制A2生产Gateway。消费者固定34到35范围，原精确DDL断言不受后续迁移影响。新增0036以原事务内TEMP保存、DROP COLUMN/re-add恢复最后列及原守卫，保父键/FK启用、原顺序/rowid/配置字节/计时总量。budget/deadline空值对只允许显式schema2及精确loop-only字段；active limit为空也需原有效新模式和claimed running身份。没有使用writable_schema、关约束或新ALTER COLUMN语法。
+
+三个新limits升级7.435秒、三个实际Windows读取/审批补丁/进程与验证历史38.089秒、47旧SQLite与活动计时55.960秒，合计53项全过无skip/失败测试。永久反例覆盖全部旧表逐行/rowid、migration history、FK/quick_check/backup布局、原timer升级后继续、重复初始化及列重建中断完整回滚。显式SQL新模式夹具仅验证存储/调度，不冒充生产创建或完整无限计时。scoped diff通过；本轮无production Python改变、不计独立review。所有命令结束，无真实secret/paid/用户数据迁移/分发。下一继续active accounting及deadline消费者，再交原step计数receipt、typed图和版本化创建观察wire；A总体目标未完成。

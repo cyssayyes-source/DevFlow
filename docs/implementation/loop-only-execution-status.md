@@ -71,12 +71,12 @@ claim that production schema migration is already complete.
 
 ## Remaining Integration
 
-1. A1 owns migration 0036 for nullable cumulative budget/Run deadline and
-   unbounded active-time accounting. A2's allocated 0035 remains separate.
-   Preserve original rowids, FKs, triggers, immutable configuration bytes and
-   receipts. Do not use writable_schema, disable constraints or depend on the
-   current workstation's newly added ALTER COLUMN syntax: Python 3.12/3.13
-   installations can include older supported SQLite versions.
+1. A68 delivers migration 0036 for nullable cumulative budget/Run deadline and
+   active-time limit storage after A2's exact allocated 0035. Runtime accounting
+   still needs the explicit new-mode integration below. Original rowids, FKs,
+   triggers, immutable configuration bytes and receipts are retained. The
+   migration uses DROP COLUMN/re-add supported since SQLite 3.35, not
+   writable_schema, disabled constraints or newly added ALTER COLUMN syntax.
 2. A1 owns versioned creation/intent/profile/observation contracts, model-step
    registration and loop-limit failure settlement. No fake BudgetLimits or
    far-future deadline may enter old frozen v2 wire documents.
@@ -126,3 +126,44 @@ normal strict check list. All A1 commands ended. Subagent task delivery returned
 empty twice and produced no review, edits or test evidence; no independent
 review is claimed. B's separate read-only design is in
 [session-b-loop-only-graph-design.md](session-b-loop-only-graph-design.md).
+
+## A68 Storage Integration
+
+A68 imports only A2 `cd4a0ea`'s `0035_tool_observation.sql` and its migration
+consumer. The SQL Git blob is exactly
+`bb3b071e7d7b69468a8f3aebc5f2e4bac9ec9211`. No A2 runtime/catalog code is
+imported and no observation tool is enabled. The consumer explicitly pins its
+34-to-35 upgrade so its exact DDL checks remain valid after later migrations.
+
+Migration 0036 changes only storage representation. It saves affected values
+in temporary tables, reconstructs the final nullable columns in their original
+order and reinstalls their immutable/accounting guards in the owning migration
+transaction. Parent keys and foreign-key enforcement stay in place. Legacy
+values and bytes remain exact. A null budget/deadline pair requires explicit
+schema 2, no budget member, a null JSON deadline and exactly the two validated
+loop-only limit members. An active-time null limit requires that same original
+new-mode configuration and original claimed running Run.
+
+The permanent upgrade test compares every old table row including rowid,
+migration history, quick_check/FKs and the backup schema; advances the original
+timer before and after upgrade; verifies repeat initialization and immutable
+guards; and injects failure after both column reconstructions to prove complete
+schema/data/history rollback. An explicit new-mode SQL fixture covers schedule
+and admission without a Run deadline. It is not a production creation test.
+
+All 53 selected cases passed without skips or failed test attempts:
+
+```text
+.venv/Scripts/python.exe -m unittest tests.storage.test_run_limits_migration -v
+  3 tests, 7.435s
+.venv/Scripts/python.exe -m unittest tests.integration.test_observation_migration -v
+  3 tests, 38.089s
+.venv/Scripts/python.exe -m unittest tests.storage.test_sqlite tests.runtime.test_active_time -v
+  47 tests, 55.960s
+```
+
+The observation upgrade covers actual Windows read, approved patch and process
+plus validation history. Scoped diff checks passed. No production Python
+changed in A68. No independent review, full loop-only runtime, new creation
+wire, model request, user data upgrade or installed desktop acceptance is
+claimed. All A1 test commands ended before the round was committed.
