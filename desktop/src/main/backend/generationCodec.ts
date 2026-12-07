@@ -1,13 +1,18 @@
 import { Ajv2020, type ValidateFunction } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import type { GenerationDocuments, GenerationKind, GenerationStatus, PreparedGeneration } from '../../shared/generationDocuments.js';
+import type { LogicalGenerationDocuments, LogicalPreparedGeneration } from '../../shared/logicalGenerationDocuments.js';
 export type * from '../../shared/generationDocuments.js';
+export type * from '../../shared/logicalGenerationDocuments.js';
 import { checkContractJson, decodeContractJson } from './contractJson.js';
 import { frozenSchemas } from './frozenContracts.generated.js';
 import { generationDependencySchemas, generationSchema } from './generationContracts.generated.js';
+import { logicalGenerationSchema } from './logicalGenerationContracts.generated.js';
+import { logicalRunSchema } from './logicalRunContracts.generated.js';
 import { canonicalLifecycleJson, freezeLifecycle } from './lifecycleCodec.js';
 
 export const GENERATION_CAPABILITY = 'desktop-generation.v1';
+export const LOGICAL_GENERATION_CAPABILITY = 'desktop-generation.v2';
 export const GENERATION_MAX_REQUEST_BYTES = 16_384;
 export const GENERATION_MAX_RESPONSE_BYTES = 262_144;
 
@@ -18,17 +23,26 @@ export class GenerationError extends Error {
 
 const kinds: readonly GenerationKind[] = ['IntentReference', 'PrepareRequest', 'PreparedGeneration', 'ConfirmRequest',
   'ResolveRequest', 'RevokeRequest', 'GenerationStatus', 'Error'];
-let validators: ReadonlyMap<GenerationKind, ValidateFunction> | undefined;
-function compiled(): ReadonlyMap<GenerationKind, ValidateFunction> {
-  if (validators) return validators;
+type Protocol = typeof GENERATION_CAPABILITY | typeof LOGICAL_GENERATION_CAPABILITY;
+type DocumentMap = { readonly [K in GenerationKind]: GenerationDocuments[K] | LogicalGenerationDocuments[K] };
+const validators = new Map<Protocol, ReadonlyMap<GenerationKind, ValidateFunction>>();
+function compiled(protocol: Protocol): ReadonlyMap<GenerationKind, ValidateFunction> {
+  const cached = validators.get(protocol);
+  if (cached) return cached;
   const ajv = new Ajv2020({ strict: false, allErrors: false, ownProperties: true, validateFormats: true,
     coerceTypes: false, useDefaults: false, removeAdditional: false, loopRequired: 32, loopEnum: 32 });
   addFormats.default(ajv);
   for (const schema of frozenSchemas) ajv.addSchema(schema);
   for (const schema of generationDependencySchemas) ajv.addSchema(schema);
   ajv.addSchema(generationSchema);
-  validators = new Map(kinds.map((kind) => [kind, ajv.compile({ $ref: `${generationSchema.$id}#/$defs/${kind}` })]));
-  return validators;
+  if (protocol === LOGICAL_GENERATION_CAPABILITY) {
+    ajv.addSchema(logicalRunSchema);
+    ajv.addSchema(logicalGenerationSchema);
+  }
+  const schema = protocol === LOGICAL_GENERATION_CAPABILITY ? logicalGenerationSchema : generationSchema;
+  const result = new Map(kinds.map((kind) => [kind, ajv.compile({ $ref: `${schema.$id}#/$defs/${kind}` })]));
+  validators.set(protocol, result);
+  return result;
 }
 
 function limit(kind: GenerationKind): number {
@@ -46,8 +60,10 @@ function statusFacts(value: GenerationStatus): void {
 }
 
 /** Strict wire validation only. Neither a prepared summary nor a status grants execution permission. */
-export class GenerationCodec {
-  readonly #validators = compiled();
+class GenerationDocumentCodec<Documents extends DocumentMap> {
+  readonly #validators: ReadonlyMap<GenerationKind, ValidateFunction>;
+
+  constructor(protocol: Protocol) { this.#validators = compiled(protocol); }
 
   validate<K extends GenerationKind>(kind: K, value: unknown): void {
     try {
@@ -57,7 +73,7 @@ export class GenerationCodec {
       exactNumbers(value);
       if (kind === 'GenerationStatus') statusFacts(value as GenerationStatus);
       if (kind === 'PreparedGeneration') {
-        const prepared = value as PreparedGeneration;
+        const prepared = value as PreparedGeneration | LogicalPreparedGeneration;
         statusFacts(prepared.status);
         const binding = prepared.provider_binding, profile = prepared.model_profile, selection = prepared.request.model;
         if (binding.provider_id !== profile.provider_id || binding.api_profile !== profile.api_profile
@@ -77,7 +93,7 @@ export class GenerationCodec {
     return Buffer.from(canonicalLifecycleJson(value), 'utf8');
   }
 
-  decode<K extends GenerationKind>(kind: K, bytes: Uint8Array): GenerationDocuments[K] {
+  decode<K extends GenerationKind>(kind: K, bytes: Uint8Array): Documents[K] {
     let value: unknown;
     try {
       const maximum = limit(kind);
@@ -87,6 +103,14 @@ export class GenerationCodec {
       });
     } catch { throw new GenerationError('GENERATION_INVALID_DOCUMENT'); }
     this.validate(kind, value);
-    return freezeLifecycle(value) as GenerationDocuments[K];
+    return freezeLifecycle(value) as Documents[K];
   }
+}
+
+export class GenerationCodec extends GenerationDocumentCodec<GenerationDocuments> {
+  constructor() { super(GENERATION_CAPABILITY); }
+}
+
+export class LogicalGenerationCodec extends GenerationDocumentCodec<LogicalGenerationDocuments> {
+  constructor() { super(LOGICAL_GENERATION_CAPABILITY); }
 }

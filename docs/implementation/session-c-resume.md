@@ -9,7 +9,27 @@ Previously assigned C-BUG-002/003 keep their existing writer until handoff;
 avoid concurrent repairs. Other chat messages stay limited to necessary stable
 handoffs or blocking coordination.
 
-Latest completed round:98. Stable A85 6773cf7/contract2.10.0 logical-run.v1 has a
+Latest completed round:99. Stable A87 5d6306c/contract2.11.0 now has an explicit
+LogicalGenerationCodec and LogicalDesktopGenerationClient. Original lifecycle
+creates/caches/retires the independently gated desktop-generation.v2 client;
+its four fixed POSTs preserve original request/intent and one-secret-attempt
+semantics. v1 remains separate; no old budget conversion/default or UI activation.
+Full isolated desktop build and final64 tests34.012s/no skip passed, including
+13 new cases and115 Python parity variants. Initial test-fixture/count failures
+and contract-only Anaconda handshake timeouts remain recorded; the unchanged
+handshake passed with actual project CPython3.12. Evidence:
+desktop/docs/session-c-logical-generation.md. All commands ended. No cross-chat
+message, real secret, paid request or package change. The isolated source has
+a node_modules junction; never recursively delete through it.
+
+Next: actual logical observation/SSE and registered profile/normal startup
+selection, then bind C96 maxLoops and model/configuration through existing
+single-Send/main/vault/journal composition, followed by active installed
+lifecycle. A87 does not activate normal CLI. Installer scope still awaits the
+user's C97 choice. Full C/G3/G4/G5 remains active; preserve other owners' work
+and superseded native-dialog dirty files.
+
+Prior completed round:98,02c303b. Stable A85 6773cf7/contract2.10.0 logical-run.v1 has a
 separate desktop readonly request type, source-pinned ninth bundle and strict
 codec. Positive exact loops/configuration/text/source order/128KiB bytes match
 the actual Python contract; old budget/generation wire rejects the new document.

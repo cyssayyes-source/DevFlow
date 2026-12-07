@@ -3,7 +3,8 @@ import { checkContractJson } from './contractJson.js';
 import { DesktopLifecycleCodec, canonicalLifecycleJson, type Listening, type LifecycleErrorDocument } from './lifecycleCodec.js';
 import { lifecycleSchema } from './lifecycleContracts.generated.js';
 import { OwnerHandshakeCodec, type OwnerListening } from './ownerHandshakeCodec.js';
-import { GenerationCodec, GenerationError, type GenerationKind, type IntentReference,
+import { GenerationCodec, LogicalGenerationCodec, GenerationError, GENERATION_CAPABILITY, LOGICAL_GENERATION_CAPABILITY,
+  type LogicalPrepareRequest, type LogicalPreparedGeneration, type GenerationKind, type IntentReference,
   type PrepareRequest, type ConfirmRequest, type ResolveRequest, type RevokeRequest,
   type PreparedGeneration, type GenerationStatus } from './generationCodec.js';
 
@@ -25,7 +26,7 @@ const generationErrors: Readonly<Record<string, readonly string[]>> = {
     'GENERATION_OPERATION_PENDING', 'RUN_CREATION_INTENT_MISMATCH', 'RUN_CREATION_INTENT_NOT_FOUND',
     'RUN_CREATION_OWNER_CHANGED', 'RUN_CREATION_INTENT_REVOKED', 'RUN_CREATION_INTENT_EXPIRED',
     'RUN_CREATION_ALREADY_CONSUMED', 'RUN_CREATION_CONFIRMATION_REUSED', 'RUN_VERSION_CONFLICT',
-    'RUN_VERSION_REQUIRED', 'RUN_AUTHORIZATION_REVOKED'],
+    'RUN_VERSION_REQUIRED', 'RUN_AUTHORIZATION_REVOKED', 'GENERATION_PROTOCOL_MISMATCH'],
   422: ['INVALID_REQUEST'], 429: ['GENERATION_CAPACITY'], 500: ['INTERNAL_ERROR'], 503: ['SERVICE_UNAVAILABLE'],
 };
 const desktopErrors: Readonly<Record<string, readonly string[]>> = lifecycleSchema['x-devflow-http'].error_statuses;
@@ -36,8 +37,10 @@ function same(left: unknown, right: unknown): boolean {
 }
 
 /** Dedicated main-only channel. Creation requires an authenticated original lifecycle binding. */
-export class DesktopGenerationClient {
-  readonly #codec = new GenerationCodec();
+class GenerationHttpClient<Request extends PrepareRequest | LogicalPrepareRequest,
+  Prepared extends PreparedGeneration | LogicalPreparedGeneration> {
+  readonly #codec: GenerationCodec | LogicalGenerationCodec;
+  readonly #prefix: string;
   readonly #desktopCodec = new DesktopLifecycleCodec();
   readonly #origin: string;
   readonly #fetch: (input: string, init: RequestInit) => Promise<Response>;
@@ -48,7 +51,10 @@ export class DesktopGenerationClient {
   #retired = false;
   readonly instanceId: string;
 
-  constructor(binding: BackendBinding, listening: Listening | OwnerListening, options: GenerationClientOptions = {}) {
+  constructor(binding: BackendBinding, listening: Listening | OwnerListening,
+    protocol: typeof GENERATION_CAPABILITY | typeof LOGICAL_GENERATION_CAPABILITY, options: GenerationClientOptions) {
+    this.#codec = protocol === LOGICAL_GENERATION_CAPABILITY ? new LogicalGenerationCodec() : new GenerationCodec();
+    this.#prefix = protocol === LOGICAL_GENERATION_CAPABILITY ? '/desktop-generation/v2' : '/desktop-generation/v1';
     try {
       checkContractJson(binding);
       checkContractJson(listening);
@@ -61,7 +67,7 @@ export class DesktopGenerationClient {
       || versions.question !== 1 || versions.tools !== 2 || versions.graph !== 1) {
       throw new GenerationError('GENERATION_PROTOCOL_INCOMPATIBLE');
     }
-    if (!listening.capabilities.includes('desktop-generation.v1')) throw new GenerationError('GENERATION_CAPABILITY_UNAVAILABLE');
+    if (!listening.capabilities.includes(protocol)) throw new GenerationError('GENERATION_CAPABILITY_UNAVAILABLE');
     this.#timeoutMs = options.requestTimeoutMs ?? 15_000;
     if (!Number.isSafeInteger(this.#timeoutMs) || this.#timeoutMs < 1 || this.#timeoutMs > 120_000) {
       throw new GenerationError('GENERATION_OPTIONS_INVALID');
@@ -72,12 +78,12 @@ export class DesktopGenerationClient {
     this.instanceId = listening.instance_id;
   }
 
-  prepare(input: PrepareRequest, signal?: AbortSignal): Promise<PreparedGeneration> {
+  prepare(input: Request, signal?: AbortSignal): Promise<Prepared> {
     try {
       const body = this.encode('PrepareRequest', input);
-      const expected = this.#codec.decode('PrepareRequest', body) as PrepareRequest;
+      const expected = this.#codec.decode('PrepareRequest', body) as Request;
       return this.request('prepare', 'PreparedGeneration', body, signal).then((value) => {
-        const result = value as PreparedGeneration;
+        const result = value as Prepared;
         if (result.instance_id !== this.instanceId || result.session_id !== expected.session_id
           || result.idempotency_key !== expected.idempotency_key || result.intent.confirmation_scope !== expected.confirmation_scope
           || !same(result.request, expected.request)) throw new GenerationError('GENERATION_EVIDENCE_MISMATCH');
@@ -186,7 +192,7 @@ export class DesktopGenerationClient {
       if (controller.signal.aborted) throw new GenerationError(timedOut ? 'GENERATION_TIMEOUT' : 'GENERATION_CANCELLED');
     };
     try {
-      const url = `${this.#origin}/desktop-generation/v1/${operation}`;
+      const url = `${this.#origin}${this.#prefix}/${operation}`;
       const headers = { Accept: 'application/json', Authorization: `Bearer ${this.#token}`, 'Content-Type': 'application/json' };
       check();
       beforeSend?.();
@@ -251,5 +257,17 @@ export class DesktopGenerationClient {
       } else { void response?.body?.cancel().catch(() => undefined); }
       this.#active.delete(controller);
     }
+  }
+}
+
+export class DesktopGenerationClient extends GenerationHttpClient<PrepareRequest, PreparedGeneration> {
+  constructor(binding: BackendBinding, listening: Listening | OwnerListening, options: GenerationClientOptions = {}) {
+    super(binding, listening, GENERATION_CAPABILITY, options);
+  }
+}
+
+export class LogicalDesktopGenerationClient extends GenerationHttpClient<LogicalPrepareRequest, LogicalPreparedGeneration> {
+  constructor(binding: BackendBinding, listening: Listening | OwnerListening, options: GenerationClientOptions = {}) {
+    super(binding, listening, LOGICAL_GENERATION_CAPABILITY, options);
   }
 }

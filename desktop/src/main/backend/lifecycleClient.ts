@@ -1,6 +1,6 @@
 import { BackendHttpTransport, type BackendBinding } from './httpTransport.js';
 import { FrozenV2BackendContractCodec } from './contractCodec.js';
-import { DesktopGenerationClient } from './generationClient.js';
+import { DesktopGenerationClient, LogicalDesktopGenerationClient } from './generationClient.js';
 import { DesktopProfilesClient } from './profileClient.js';
 import { lifecycleSchema } from './lifecycleContracts.generated.js';
 import type { OwnerListening } from './ownerHandshakeCodec.js';
@@ -33,6 +33,7 @@ export class DesktopLifecycleClient {
   readonly #active = new Set<AbortController>();
   #backendTransport: BackendHttpTransport | undefined;
   #generationClient: DesktopGenerationClient | undefined;
+  #logicalGenerationClient: LogicalDesktopGenerationClient | undefined;
   #profilesClient: DesktopProfilesClient | undefined;
   #retired = false;
   #closed = false;
@@ -85,6 +86,15 @@ export class DesktopLifecycleClient {
     const client = new DesktopProfilesClient({ host: this.#host, port: this.#port, token: this.#token },
       this.listening, { fetch: this.#fetch, requestTimeoutMs: this.#timeoutMs });
     this.#profilesClient = client;
+    return client;
+  }
+
+  createLogicalGenerationClient(): LogicalDesktopGenerationClient {
+    this.checkOpen();
+    if (this.#logicalGenerationClient) return this.#logicalGenerationClient;
+    const client = new LogicalDesktopGenerationClient({ host: this.#host, port: this.#port, token: this.#token },
+      this.listening, { fetch: this.#fetch, requestTimeoutMs: this.#timeoutMs });
+    this.#logicalGenerationClient = client;
     return client;
   }
 
@@ -146,6 +156,7 @@ export class DesktopLifecycleClient {
     this.#backendTransport?.disconnect();
     this.#backendTransport = undefined;
     this.#generationClient?.retire();
+    this.#logicalGenerationClient?.retire();
     this.#profilesClient?.retire();
   }
 
