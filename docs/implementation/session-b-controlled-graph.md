@@ -83,3 +83,46 @@ bug-fix chat. No observation/accounting node or A ledger changes are included
 here. B66 completion continuation, old-history recovery, machine applicability,
 G3 and B6 publication remain separate unfinished work. No paid calls, credential
 file access, public schema changes or dependency changes occurred.
+
+## B91 Process Death After Original Tool Result Commit
+
+Two additional tests in `tests/agent/test_controlled_graph_crash.py` exercise a
+real child-process kill, not only graceful saver reopening. The combined graph
+first consumes an explicit ready retry resolution, adopts fixture planner and
+actor outcomes, enters the first distinct approval, confirms its original
+consumption and reaches the exact nested execute_one_tool boundary.
+
+The parent closes the original saver and starts a child against the same two
+databases and full original GraphPosition. The child records its fixture dispatch
+and result, reports a marker only after that result commits, then blocks before
+returning the observation to the graph. The test verifies the child remains
+alive, kills it, waits for its actual nonzero exit and closes both pipes before
+reopening the checkpoint store. No timeout is treated as proof of process exit.
+
+In both cases the reopened root, child namespaces, tasks and checkpoint IDs
+equal the original pre-dispatch position. Its read-only stopped-boundary proof
+is unchanged. The only new fixture receipt is the original call result; original
+model, retry, plan and approval receipts remain byte-identical.
+
+- With a known result, the graph consumes that receipt without another fixture
+  dispatch. The second call has neither an approval nor a result until its own
+  separate wait is consumed. It then parks at recheck_after_wait, survives another
+  store/runtime reconstruction and proceeds once under its own fixture decision.
+  The fixture dispatch table contains each call once; no model or retry resolver
+  is invoked during recovery.
+- With an unknown result, the graph returns recovery_required without preparing
+  the second approval or dispatching another call. All fixture receipts remain
+  unchanged through that return and another store/runtime reconstruction. Unknown
+  is not converted to known or reused as authorization.
+
+The unknown case passed in 84.108s and the known case in 66.009s, separately with
+no skips or prior failed runs. Test compilation and scoped whitespace checks
+passed. No production code changed and no independent code review is claimed.
+Reproduction: `python -m unittest tests.agent.test_controlled_graph_crash -v`.
+
+The model/approval/tool business side is explicitly a durable fixture, including
+the dispatch table. There is no physical tool execution, Gateway ownership,
+production takeover, epoch migration, new authorization, paid request or G3
+claim. A's eventual combined-profile and retry-ledger consumption remains a
+separate required integration. This test does not touch the B88 observation
+pause defect owned by the bug-fix chat.

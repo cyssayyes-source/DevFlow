@@ -2972,3 +2972,33 @@ original guidance receipt returns ContractError/HTTP422 with health still
 healthy and owner unsealed. The exact fixture/SQL and source chain were sent
 to the bug-fix chat and A1. B did not edit their code or claim the fix; malformed
 stored data must remain distinct from rejected user answer values.
+
+## Round 91: Combined Graph Result Recovery After Process Death
+
+The B89 candidate now has two actual child-process kill consumers. After the
+original retry resolution, accepted planner/actor and first consumed approval,
+the child opens the same two stores at the exact execute_one_tool position.
+It commits a fixture dispatch/result and blocks before returning to the graph.
+The test requires its committed marker and live process, kills and joins that
+process, then reopens the saver and fixture runtime. The original position and
+all preexisting receipts remain unchanged.
+
+A known result is consumed without another first-call dispatch. The second
+call still needs its own original approval and remains parked through pause
+and another store reconstruction before proceeding once. An unknown result
+instead returns recovery_required; no second approval, result, dispatch or
+model request appears, and another reconstruction retains those exact facts.
+The fixture never supplies production authorization or an epoch takeover.
+
+Both targeted tests passed without skips: unknown 84.108s, known 66.009s. There
+were no initial failed runs. Compilation and scoped whitespace checks passed.
+Only tests/agent/test_controlled_graph_crash.py and B evidence changed; no
+production edits, external calls or independent review are claimed. Full
+commands, original-process checks and fixture limits are recorded in
+session-b-controlled-graph.md.
+
+This strengthens B1/B5 candidate recovery evidence. A retry transactions and
+explicit profile selection, B66 business continuation, old-owner recovery,
+machine validation, G3 and B6 remain unfinished. B88 repairs stay with the
+bug-fix chat. Following the user's coordination preference, this routine
+verified round is recorded locally without a cross-chat status broadcast.
