@@ -9,6 +9,34 @@ impact and evidence, then verifies the stable fix while continuing its feature
 integration/acceptance duties. C76 962cab2 was already committed; it is not an
 open repair request. This handoff rule does not mark the overall C goal complete.
 
+## Round 78: original Windows native confirmation window
+
+NativeGenerationDialog parents C74's prompt to the original main window and
+opaque document, permits one active prompt and aborts on main-frame navigation,
+renderer/window loss, invalidation or close. Late approval cannot transfer to a
+replacement document. Native errors are fixed codes and listeners are removed
+after the original promise settles. Entry/IPC activation is still pending.
+
+Build/seven bundle checks and main TypeScript passed. Thirty selected Node cases
+passed in 2.007s/no skip. Actual Windows inspection showed workspace/model/seven
+budgets and both buttons; Escape returned cancelled with zero credential reads
+and zero uploads, then the original Electron process exited and its private
+profile was removed. No authorization or Provider request occurred.
+
+Initial top-level-await startup failure was reproduced and repaired by the bug
+chat. The next inspection exceeded the 120-second test watchdog, failed its
+manual-cancel assertion and exposed a zero failure-exit-code defect; the bug
+chat changed the catch path, with real failing-exit verification pending. Actual
+Windows also ellipsizes profile/catalog hashes in C74's normal summary. That
+production presentation defect remains with the dedicated bug chat; complete
+native UI acceptance is not claimed. Details: desktop/docs/session-c-native-dialog.md.
+
+A64 48f163b is now stable, but this round adds no installed control/generation
+acceptance or package. A confirmed the next selection boundary: authenticated
+Workspace/Session/canonical root before prepare, root_identity only from the
+same immutable prepare receipt afterwards. Renderer identity is never accepted.
+C62 31b10c5 remains installed and all remaining C/G3/G4/G5 duties stay open.
+
 ## Round 77: A64 candidate main consumer review
 
 Read-only review found no new C/main wire blocker for the six fixed A64 control

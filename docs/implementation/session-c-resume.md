@@ -9,7 +9,25 @@ and consumes its stable fix for verification. C continues feature integration
 and acceptance. Do not fix a discovered defect locally or relabel it as feature
 work. C76 was committed before this instruction; do not repeat that completed fix.
 
-Latest completed round: 77. A64 candidate six-route/main compatibility review
+Latest completed round: 78. NativeGenerationDialog now binds the original main
+window/opaque document, one prompt and original invalidation lifecycle. Thirty
+selected Node cases passed2.007s/no skip; build/seven bundles/main TS passed.
+Actual Windows Escape returned cancelled with zero credential reads/uploads;
+original Electron/profile cleanup completed. The normal native modal ellipsizes
+profile/catalog hashes, so complete presentation acceptance remains open with
+the bug chat. It also repaired the test's top-level await startup defect and
+failure catch exit code; actual nonzero-exit revalidation is still pending.
+Read desktop/docs/session-c-native-dialog.md for original failures and evidence.
+
+A64 48f163b is stable. Next main selection may bind only authenticated Workspace,
+Session and canonical_root before prepare, then take root_identity from that
+same immutable authenticated prepare summary. Do not format WindowsIdentity in
+main or accept renderer identity. Current C74 expects identity before prepare;
+the forthcoming selection/composition feature must remove that production
+prerequisite. Main entry/IPC, trusted mapping persistence and installed active
+lifecycle remain unfinished. No shared package was rebuilt.
+
+Prior round77 (c84c812): A64 candidate six-route/main compatibility review
 found no new C wire blocker. Only docs changed; no A candidate execution,
 packaging or old matrix rerun. Exact source hashes, original receipt/control
 semantics and capacity behavior are in desktop/docs/session-c-a64-consumer-review.md.
@@ -17,7 +35,8 @@ Two bounded synthetic C diagnostics corrected an initial mismatched error
 envelope assumption: actual-source v2 classification gives a definite 413 for
 16,529-byte guidance, retaining an editable draft. No unknown-lock defect was
 reproduced. Known A64/B88 defects remain with the dedicated bug chat. Wait for
-A64 stable hash and fixture before actual producer/installed consumption.
+A64 stable hash and fixture before actual producer/installed consumption. This
+historical dependency is now satisfied by 48f163b; native activation remains gated.
 
 Prior round76 (962cab2): main recoverRun now requires the actual independent
 run.recover capability before processing and again after readiness. Both UI
@@ -40,8 +59,8 @@ consumer passed22.310s total, one injected cancel dialog/zero credential reads,
 unused intent revoke/resolve and safe exit. No installed/native UI/Provider
 request/IPC/shared package claim. See desktop/docs/session-c-desktop-profiles.md.
 
-Next integration: A64's actual six-control producer is not yet published.
-Wait for its stable API/fixture/hash before positive installed consumption.
+Next integration: A64's actual six-control producer is now stable at 48f163b.
+Use its stable API/fixture for positive producer/installed consumption.
 Frontend Provider/vault/entry/preload files remain concurrently dirty; do not
 commit or infer runtime trust from them. Main entry activation, exact selection
 and mapping persistence, actual native dialog and installed active lifecycle
