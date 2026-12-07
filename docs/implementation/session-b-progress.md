@@ -4130,3 +4130,28 @@ session-b-compaction-contract.md. No Provider/SDK matrix or long model chain was
 repeated. Six B production files, one test and two evidence documents comprise
 this round; no dependencies, frozen schema, credential or paid-call changes.
 B6 remains disabled and the full B objective is unfinished.
+
+## Round 126: Actual Formal Selection Consumer
+
+Stable A96 source-selection receipts now have a B-owned composition test into
+B125 formal metadata. The real runtime fixture registers two seeded historical
+formal results (failed inline Message and cancelled original projection), then
+prepares an actual context and reads the original source-selection receipt.
+Explicit formal_result leaves and complete original metadata survive instructed
+input, synthetic exchange parsing and rendered history, including Unicode/CRLF
+quotes. A narrative success claim does not overwrite the original terminal
+status, and changed source/message/content or rebound status cannot reuse the
+original exchange.
+
+Actual source invalidation rejects a new selection while old loaded bytes remain
+historical data. Repeated selection has one receipt; observed business and all
+checkpoint/write rows are unchanged by B's pure operations. Both cases passed
+on the first run in 21.669s without skips using an isolated worktree at 15ac50f.
+No model request or credential read occurred. Historical terminal results and
+compactor envelopes are fixture inputs, not executed or published summaries.
+
+Only one B test and two B evidence documents are in scope. No production change,
+independent review, A97 in-progress dependency, extra SDK matrix, paid call,
+dependency or schema change is claimed. Full evidence is in
+session-b-compaction-contract.md B126. A's ready/successor-link/adopted handshake
+remains outstanding; B6 and the complete B objective remain unfinished.

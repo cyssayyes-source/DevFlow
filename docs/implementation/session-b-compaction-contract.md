@@ -934,3 +934,53 @@ No Provider/SDK matrix, runtime ledger/graph change, dependency, real credential
 or paid call was added. This is not actual A96 producer integration or summary
 quality/benefit acceptance. B6 remains disabled pending the complete business
 handshake and published graph/source linkage; the full B goal stays active.
+
+## B126: Original A96 Selection Into Formal Metadata
+
+The B-owned consumer `tests/context/test_formal_selection_composition.py` now
+composes stable A96 `CompactionSelectionService.select` with B125's pure formal
+result helper. It uses the original A96 runtime fixture, real business SQLite,
+ArtifactStore, source registration, original role/context assembly and durable
+checkpoint store. The fixture seeds historical failed/cancelled terminal rows;
+this round does not claim their execution or finalization was reproduced.
+
+The first source is an inline formal Message; the second is a registered
+redacted projection loaded for its original Run. Both retain full Unicode/CRLF
+bytes. The test explicitly classifies the selected message leaves as
+formal_result, retains the original assembly/context/manifest binding, and
+computes the source-validity digest for the exact selected subset. Complete
+HistoricalRunResult values come from the authoritative selection and original
+bytes. This conversion is a test consumer, not a new production A97 producer.
+
+Two cases verify:
+
+- The same metadata facts and complete original quotes survive instructed
+  input, synthetic original request/result/output parsing and historical
+  rendering. A narrative claiming success does not replace failed/cancelled
+  status. Repeated selection returns the original single receipt; observed
+  business rows and all checkpoint/write rows remain unchanged.
+- Swapped source/message/content is rejected. A validly rebound succeeded
+  status creates a different fact binding and cannot reuse the original
+  exchange. Actual source invalidation then rejects a fresh selection, while
+  loaded old bytes still parse as historical data without granting current
+  authority. The original receipt count, graph rows and healthy state remain.
+
+The envelopes are synthetic parser fixtures. No request is submitted to a
+Gateway/Provider, and no credentials are read. There is no compactor attempt,
+ready receipt, successor measurement/link, adoption, removal or publication.
+No A97 in-progress implementation is imported or tested. B6 remains disabled.
+
+Verification on 2026-12-08 used an isolated worktree at stable `15ac50f`:
+
+```text
+C:/Users/24586/.codex/worktrees/b126-formal-selection/DevFlow
+D:/Desktop/python_learn/DevFlow/.venv/Scripts/python.exe -c
+  "import sys; sys.path[:0]=['backend/src','.']; import unittest;
+   unittest.main(module='tests.context.test_formal_selection_composition', verbosity=2)"
+  2 tests in 21.669s, OK, no skips.
+```
+
+Both cases passed on the first run. No production files or test fixtures were
+repaired, no extra Provider matrix was repeated, and no independent review is
+claimed. The test bytes in the isolated tree and shared tree match. This round
+contains only the new B consumer and the two B evidence documents.
