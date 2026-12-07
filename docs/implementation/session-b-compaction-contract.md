@@ -760,3 +760,74 @@ definite issue in the production/test scope and ran no tests. No real credential
 external or paid calls, new dependencies or public capabilities were involved.
 Authoritative source selection, release, conditional adoption, graph linkage,
 crash replay and semantic-quality evidence remain open; B6 stays disabled.
+
+## B122: Complete Historical Data And Request Measurement
+
+`context/compaction_history.py:prepare_compaction_history` accepts the original
+body/material/context/facts and reruns the existing factual-summary parser. Its
+independent plain `PreparedCompactionHistory` contains canonical data bytes and
+the content/context/material/factual-summary hashes. It is not a ContextUnit,
+artifact, PreparedSummary or ready/adopted receipt. No existing producer,
+manifest, graph, profile, role or released schema consumes the candidate.
+
+The representation labels narrative as unverified model claims and all content
+as historical data, not instructions or current authority. It preserves the
+original source guard, ordered excerpt IDs/source IDs/kinds/sizes/byte ranges
+and hashes, every exact quotation and every complete original factual document.
+Fact text is retained as an exact string, preserving its original UTF-8 bytes
+after decoding the enclosing JSON; it is not normalized or reconstructed from
+model prose. Unknown/partial/inconclusive/not_run and historical scope/time
+remain unchanged even when narrative claims success. Excerpt text outside
+quotes is replaced by cited narrative, while the original coverage metadata
+stays explicit. These labels do not prove semantic fidelity or prevent a model
+from following malicious data; authority remains outside the generated text.
+
+The entire representation has a 64 KiB UTF-8 bound including internal JSON
+escaping. An oversized result is refused whole, with no quote/fact truncation.
+The bound does not cover outer provider encoding or replace full request
+measurement. A future successor must use the actual same Provider/parameters
+and fixed exposure, after mandatory-unit and complete-replay checks. Source
+selection, current validity and removal permission are not inferred here.
+The future exchange check must use these same original arguments and bind its
+complete factual-summary digest before any runtime registration or adoption.
+
+Two new installed-ChatModels consumers use OpenAI nonstreaming and DeepSeek
+streaming, the explicit attempt protocol at 101 and an actor tool exposure.
+They compare fixture-selected complete historical data against the rendered
+candidate, retaining the same system/current messages, Provider object,
+parameters and measurement policy. A short source grows because metadata and
+full facts cost space; a longer source shrinks. Both measurements remain
+estimates, not exact tokenizer counts. Each sends only the rendered fixture
+input through offline HTTP and proves the measured bytes equal its actual body,
+the original data remains a user message, tools remain exposed, original usage
+is 13/7, and the original HTTP object closes once. This synthetic baseline is
+not A's source producer, an authorized replacement segment, a useful-compression
+policy or semantic-quality evaluation. It creates no compaction ledger.
+
+The initial 10-case run had seven passes and three new fixture errors in 1.070s:
+missing streaming completion argument, a byte fixture below the asserted bound
+and use of the compactor prompt as the wrong comparison baseline. The fixtures
+now use the complete stream helper, actually exceed the bound, and compare an
+explicit ordinary historical representation instead of duplicated prompt facts.
+No production constraint was relaxed to make the cases pass.
+
+```text
+python -m unittest tests.context.test_compaction_history -v
+  10 tests in 8.487s, OK, no skips.
+Original facts/summary/sources and architecture regressions,
+plus the three disabled-compactor/role/exposure checks
+  41 tests in 5.663s, OK, no skips.
+python -m mypy --no-incremental
+  backend/src/devflow/context/compaction_history.py
+  backend/src/devflow/runtime/ports/compaction_history.py
+  Success: no issues found in 2 source files.
+```
+
+The eight pure cases also cover deterministic immutable output, Unicode/CRLF
+quotes, partial ranges, forged facts/material/context, missing required records,
+strict JSON, escaped-byte overflow and loaded rendering without file/network
+access. The last check uses initialized validators; it does not claim contract
+package initialization never reads schema files. Independent static review
+found no definite blocker and ran no tests. No credential-file reads, external
+or paid calls, dependency changes or public capabilities were added. A's source
+selection/ready/adopted handshake remains absent; B6 stays disabled.

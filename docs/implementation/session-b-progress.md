@@ -4010,3 +4010,36 @@ ownership/thread boundaries or declare responsiveness accepted. No paid call,
 credential-file read, dependency/frozen schema or public capability changed.
 Only the diagnostic, its two-test module and three B evidence paths are included.
 B6 remains disabled and the overall B objective is unfinished.
+
+## Round 122: Complete Historical Summary Data And Measurement
+
+An independent candidate renderer now rechecks the original summary body,
+material, context and factual documents, then preserves all exact quotes,
+complete factual bytes and original coverage/version/hash metadata. Narrative
+is explicitly unverified historical data. The frozen plain output contains
+data bytes and binding hashes, not a context unit, source grant or adoption
+receipt. The whole representation must fit 64 KiB including JSON escaping;
+oversized candidates fail without clipping facts or quotations.
+
+Eight pure cases and two installed ChatModel consumers passed in 8.487s. The
+OpenAI nonstreaming/DeepSeek streaming fixtures use the same Provider meter
+before and after replacement, retain system/current messages and tool exposure,
+and show both growth for short history and savings for longer history. Each
+performs one offline request, proves exact measured/sent byte equality and
+retains original usage/close assertions. Fixture-selected history is not a
+production source selection or permission to remove a complete replay unit.
+
+The first test run exposed three fixture mistakes (stream helper argument,
+non-overflowing size example and wrong comparison baseline); all were corrected
+without changing production limits. Forty-one affected/architecture/disabled
+gate regressions passed in 5.663s, with no skips. Two production modules passed
+strict nonincremental mypy. Independent static review found no definite blocker
+and ran no tests. Detailed scope and initial failures are retained in the
+compaction contract document; semantic-quality/benefit-policy acceptance is
+not claimed.
+
+Only two new production modules, one test and these two B documents are in
+scope. The missing A selection/ready/adopted handshake was consolidated in one
+coordination message. B6 remains disabled pending that contract, publication,
+graph linkage and replay evidence. No real credentials, paid calls, dependency,
+frozen schema or public capability changed; the overall B goal stays active.
