@@ -1334,3 +1334,101 @@ Next: explicit logical desktop preset/CLI activation and A2 tool deadline/new
 catalog integration. No full installed desktop/native-tool/G3 acceptance yet.
 All A88 commands have ended; scoped diff check passed. Only this round's exact
 15 owned paths are included, with other chats' changes and staged state retained.
+
+## A89: Explicit Logical Desktop Profile Registration
+
+Contract2.13.0 adds desktop-profiles.v2. Trusted composition uses
+DesktopProfileRegistry(original_database, health, lease, installed_catalog,
+metadata, logical=True), then DesktopProfilesApi(original_session, registry,
+contract_version="desktop-profiles.v2"). The default remains the original
+budget registry/v1 API. Dynamic current_on_prepare additionally requires the
+original intent loader and matching ATTEMPT_V1 execution owner. This round
+does not change compose_desktop_execution, bootstrap or normal CLI flags.
+
+New registration builds desktop-readonly-logical-v1: FrozenRunProfile schema2,
+devflow-run-graph-loop-only-v1/state7 and langchain_attempt_v1, retaining exact
+supplied catalog/ToolRefs, provider binding, original role instructions and
+technical output4096/timeout60/tool-call4/context bounds. It has no LoopPolicy,
+budget, cumulative deadline or preset max_loops. The request chooses its actual
+max_loops later through logical-run.v1. PlanRequirements.max_steps remains the
+bounded plan document capacity, not a cumulative execution-loop gate.
+
+The original SQLite transaction, provider CAS/head, in-use check, receipt scope,
+canonical proposal and source classification are reused. Same key/body replay
+precedes the selected current policy even across modes: a logical API may
+return the exact old budget receipt. Only an explicit CAS next version changes
+policy; neither historical bytes nor old Run configurations are rewritten.
+snapshot validates all current managed source records before filtering to its
+own mode; opposite-mode profiles are not selected or silently upgraded. The
+total current-head bound spans both modes. Invalid stored FrozenRunProfile
+shape now becomes DESKTOP_PROFILE_RECORD_CORRUPT/shared storage_fault even if
+the malformed record would otherwise be excluded by mode.
+
+The seven authenticated POST paths are:
+
+```text
+/desktop-profiles/v2/register
+/desktop-profiles/v2/resolve-register
+/desktop-profiles/v2/revoke
+/desktop-profiles/v2/resolve-revoke
+/desktop-profiles/v2/get
+/desktop-profiles/v2/list
+/desktop-profiles/v2/history
+```
+
+Request/proposal/CAS/receipt/fixed error definitions reuse immutable v1.
+Responses explicitly carry contract_version=desktop-profiles.v2 and
+registration_mode=loop_only.v1; each original record carries limits_mode as
+budget.v1 or loop_only.v1. The digest still hashes the full persisted profile,
+not this summary. Read/list/history include original mixed-mode records and
+revoked heads. v1 refuses a logical record with409
+DESKTOP_PROFILE_PROTOCOL_MISMATCH without faulting healthy source storage.
+Successful registration/replay is not mode conversion, activation or a Run
+grant. Resolve is read-only; absence does not prove an in-flight writer failed,
+and does not authorize an automatic new key, other route or repeated mutation.
+
+Capability desktop-profiles.v2 is independent of generation/observation and
+v1 profiles. Request16KiB/response256KiB/page50 bounds remain. Pagination counts
+the complete versioned envelope, including the final null cursor, before
+accepting a record. Remaining records follow the last actually returned key.
+HTTP framing/auth errors retain the original desktop envelope; domain errors
+retain {error_code}. Original cancellation/worker/lifecycle ownership is reused.
+
+Validation (backend commands use PYTHONPATH=backend/src):
+
+```text
+.venv/Scripts/python.exe -m unittest tests.runtime.test_logical_desktop_profiles tests.runtime.test_desktop_profile_preset tests.runtime.test_desktop_profiles -v
+  24 tests, 192.705s, OK, no skips.
+.venv/Scripts/python.exe -m unittest contracts.tests.test_desktop_profiles_v2 tests.api.test_logical_profiles -v
+  Initial10 tests, 30.682s:9 passed,1 test-fixture failure (GET with a body).
+  Corrected only the GET request to empty body; added a source SQL consumer.
+.venv/Scripts/python.exe -m unittest tests.api.test_logical_profiles.LogicalProfilesHttpTests.test_explicit_protocol_capability_and_closed_requests_precede_mutation tests.api.test_logical_profiles.LogicalProfilesHttpTests.test_actual_source_sql_failure_faults_health_without_disclosing_details tests.api.test_desktop_profiles tests.runtime.test_desktop_profile_intents -v
+  17 tests, 172.379s, OK, no skips. Covers the corrected and added cases.
+.venv/Scripts/python.exe -m unittest tests.integration.test_architecture -v
+  4 tests, 1.276s, OK, no skips.
+.venv/Scripts/python.exe -m mypy --no-incremental contracts/desktop_profiles_v2.py backend/src/devflow/runtime/desktop_profile_preset.py backend/src/devflow/runtime/desktop_profiles.py backend/src/devflow/api/profiles.py
+  Success, four final production modules.
+.venv/Scripts/python.exe -m contracts.freeze 2.13.0
+.venv/Scripts/python.exe -m contracts.check --base-ref f7bc5fb
+  215 tests, 11.131s, OK;36 schemas/OpenAPI/15 immutable baselines.
+```
+
+Actual SQLite/HTTP evidence covers old receipt replay, explicit policy upgrade,
+mixed history, mode/capability refusal, byte-exact48+1 tail pagination, rollback
+after original receipt staging, current logical Run blocking replacement and
+revocation, source fault classification, and repeated HTTP cancellation while
+the original committed worker retains the lifecycle/lease. Run creation uses
+the real registered preset and RunService.create_profiled, with fixture-owned
+workspace identity observation; it does not dispatch an Owner, SDK or tool.
+No real credential, model HTTP request, tool invocation or paid work occurred.
+
+Independent review is not claimed: delegated task delivery was again empty,
+and the reviewer ran no commands. All commands have ended; scoped diff check
+passed. Only13 owned paths belong to this round. No migration, dependency,
+native catalog, legacy baseline or desktop package changed. Current native
+definitions are only fixture registration inputs here, not logical execution
+approval. A2's isolated read8/patch6/process5 deadline integration is pending;
+normal logical desktop activation must use its exact stable catalog and original
+owner integration, not reinterpret this round's old fixture ToolRefs. A1 next
+owns that explicit CLI/bootstrap/profile activation and observation/control
+assembly. The full A goal and installed/native-tool/G3 evidence remain open.

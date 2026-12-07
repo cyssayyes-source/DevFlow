@@ -15,7 +15,7 @@ from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
 from devflow.infrastructure.sqlite.database import request_digest
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
 from devflow.infrastructure.sqlite.tool_metadata import SqliteToolMetadata
-from devflow.runtime.desktop_profile_preset import build_desktop_read_profile
+from devflow.runtime.desktop_profile_preset import LOGICAL_POLICY_ID, build_desktop_read_profile
 from devflow.runtime.health import HealthGate
 from devflow.runtime.native_catalog import InstalledNativeCatalog
 from devflow.runtime.ports.admission import AdmissionDenied
@@ -106,13 +106,19 @@ class DesktopProfileRegistry:
 
     def __init__(self, database: SqliteDatabase, health: HealthGate, lease: DataDirectoryLease,
                  catalog: InstalledNativeCatalog, metadata: SqliteToolMetadata, *,
+                 logical: bool = False,
                  clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc)) -> None:
         if (database.path.parent != lease.directory or metadata._database is not database
-                or type(catalog) is not InstalledNativeCatalog or not callable(clock)):
+                or type(catalog) is not InstalledNativeCatalog or not callable(clock) or type(logical) is not bool):
             raise ValueError("The original data domain and installed catalog are required")
         self.database, self.health, self.lease = database, health, lease
         self.catalog, self.metadata, self.clock = catalog, metadata, clock
         self.configurations = SqliteProviderConfigurations(database)
+        self._logical = logical
+
+    @property
+    def logical(self) -> bool:
+        return self._logical
 
     @contextmanager
     def _source(self) -> Iterator[None]:
@@ -215,7 +221,7 @@ class DesktopProfileRegistry:
             status: Literal["current", "historical", "revoked"] = (
                 "revoked" if revoked is not None else "current" if current else "historical")
             return DesktopProfileRecord(proposal, profile, row["created_at"], status, revoked)
-        except (ValueError, TypeError, KeyError, AttributeError, RecursionError) as error:
+        except (ValueError, TypeError, KeyError, AttributeError, RecursionError, AdmissionDenied) as error:
             raise StorageError("DESKTOP_PROFILE_RECORD_CORRUPT") from error
 
     def _receipt(self, reader: _Reader, action: Literal["register", "revoke"], key: str,
@@ -268,7 +274,8 @@ class DesktopProfileRegistry:
             self._catalog()
             binding = proposal.binding()
             profile = build_desktop_read_profile(binding, model_id=proposal.model_id,
-                thinking=proposal.thinking, streaming=proposal.streaming, catalog=self.catalog)
+                thinking=proposal.thinking, streaming=proposal.streaming, catalog=self.catalog,
+                **({"policy_id": LOGICAL_POLICY_ID} if self.logical else {}))
             with self.database.transaction() as tx:
                 prior = self._receipt(tx, "register", idempotency_key, request)
                 if prior is not None:
@@ -405,15 +412,20 @@ class DesktopProfileRegistry:
             self._catalog()
             with self.database.snapshot() as reader:
                 profiles: list[FrozenRunProfile] = []
-                for config_id, version in self._current_heads(reader):
-                    if len(profiles) >= _MAX_CURRENT:
+                for index, (config_id, version) in enumerate(self._current_heads(reader)):
+                    if index >= _MAX_CURRENT:
                         raise StorageError("DESKTOP_PROFILE_LIMIT_CORRUPT")
                     record = self._record(reader, config_id, version)
                     if record is None:
                         raise StorageError("DESKTOP_PROFILE_HEAD_CORRUPT")
+                    value = record.profile.document()
+                    # Validate every current source before selecting this
+                    # composition's mode; another mode is not an upgrade.
+                    if (value["version"] == 2) != self.logical:
+                        continue
                     proposal = record.proposal
                     record.profile.require_current_instructions()
-                    policy_id = record.profile.document()["loop_policy"]["value"]["policy_id"]
+                    policy_id = (LOGICAL_POLICY_ID if self.logical else value["loop_policy"]["value"]["policy_id"])
                     expected = build_desktop_read_profile(proposal.binding(), model_id=proposal.model_id,
                         thinking=proposal.thinking, streaming=proposal.streaming, catalog=self.catalog,
                         policy_id=policy_id)

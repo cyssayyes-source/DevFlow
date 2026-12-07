@@ -8,6 +8,7 @@ from contracts.validation import validate
 from devflow.agent.decisions import AcceptanceCriterion, LoopPolicy, PlanRequirements
 from devflow.context.meter import ByteEstimatePolicy
 from devflow.infrastructure.models.langchain_transport import ADAPTER_VERSION
+from devflow.infrastructure.models.attempt_providers import ADAPTER_VERSION as ATTEMPT_ADAPTER_VERSION
 from devflow.runtime.execution_owner import GRAPH_VERSION, STATE_SCHEMA_VERSION
 from devflow.runtime.native_catalog import InstalledNativeCatalog
 from devflow.runtime.ports.admission import AdmissionDenied
@@ -15,6 +16,7 @@ from devflow.runtime.ports.context import CapacityPolicy
 from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
 from devflow.runtime.ports.credentials import ProviderBinding
 from devflow.runtime.ports.model import ModelBinding
+from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.runtime.run_profiles import FrozenRunProfile
 from devflow.runtime.tools import NativeReadBinding, ReadOperation
 from devflow.tools.validation import canonical_bytes
@@ -22,6 +24,7 @@ from devflow.tools.validation import canonical_bytes
 
 LEGACY_POLICY_ID = "desktop-readonly-v1"
 POLICY_ID = "desktop-readonly-v2"
+LOGICAL_POLICY_ID = "desktop-readonly-logical-v1"
 _OPERATIONS: tuple[ReadOperation, ...] = ("list_files", "read_file", "search_text")
 
 
@@ -37,10 +40,13 @@ def build_desktop_read_profile(
     if (type(binding) is not ProviderBinding or type(catalog) is not InstalledNativeCatalog or type(catalog.bindings) is not tuple
             or len(catalog.bindings) != len(_OPERATIONS) or type(catalog._snapshot) is not bytes):
         raise AdmissionDenied("DESKTOP_PROFILE_INVALID")
-    if type(policy_id) is not str or policy_id not in {LEGACY_POLICY_ID, POLICY_ID}:
+    if type(policy_id) is not str or policy_id not in {LEGACY_POLICY_ID, POLICY_ID, LOGICAL_POLICY_ID}:
         raise AdmissionDenied("DESKTOP_PROFILE_PRESET_CHANGED")
     graph_version, state_version = ((GRAPH_VERSION, STATE_SCHEMA_VERSION) if policy_id == LEGACY_POLICY_ID else
         (CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION))
+    logical = policy_id == LOGICAL_POLICY_ID
+    if logical:
+        graph_version, state_version = LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
     if type(model_id) is not str or type(thinking) is not bool or type(streaming) is not bool:
         raise AdmissionDenied("DESKTOP_MODEL_CHOICE_INVALID")
     validate("common.schema.json", model_id, "ModelId", version=2)
@@ -57,7 +63,7 @@ def build_desktop_read_profile(
     model_profile = {
         "provider_id": binding.provider_id, "model_id": model_id,
         "api_profile": binding.api_profile, "config_version": binding.config_version,
-        "adapter_version": ADAPTER_VERSION, "capability_version": policy_id,
+        "adapter_version": ATTEMPT_ADAPTER_VERSION if logical else ADAPTER_VERSION, "capability_version": policy_id,
     }
     return FrozenRunProfile.create(
         profile_id="desktop_" + sha256(binding.config_id.encode("utf-8")).hexdigest(),
@@ -76,7 +82,7 @@ def build_desktop_read_profile(
         requirements=PlanRequirements(goal_ids=frozenset({"original_request"}),
             acceptance=(AcceptanceCriterion("request_addressed", "semantic", "original_request"),),
             constraints=frozenset(), available_capabilities=frozenset({"workspace_read"}), max_steps=8),
-        loop_policy=LoopPolicy(policy_id=policy_id, version=1, max_events=128,
+        loop_policy=None if logical else LoopPolicy(policy_id=policy_id, version=1, max_events=128,
             max_step_rounds=8, max_no_progress=3, max_replans=4, max_repeated_questions=3,
             max_approval_refreshes=3, max_report_revisions=3),
     )

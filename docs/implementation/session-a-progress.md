@@ -892,3 +892,36 @@ next. This is an explicit backend read protocol, not complete A/G3 acceptance.
 Full contracts check against5d6306c passes210 tests10.759s,35 schemas and14
 immutable release baselines;2.12.0 is frozen. All commands ended and scoped diff
 check passed. Only15 exact A88 paths are committed; no other chat files staged.
+
+## A89 - Logical Desktop Profiles And Original History
+
+Released desktop-profiles.v2/contract2.13.0 with explicit logical=True registry
+and matching API/capability. New registrations pin schema2 logical graph/state7
+and langchain_attempt_v1 without LoopPolicy/budget/deadline. Original catalog,
+technical call/context bounds and immutable source hashes remain exact. Old
+key/body returns its original receipt across modes; only explicit CAS changes
+the next version. Current snapshots validate all source records then select
+their own mode, never upgrade old profiles. Invalid stored profile shape is a
+shared source fault, not a filtered-out or ordinary admission failure.
+
+The seven POST operations reuse original request/receipt/worker ownership.
+Responses expose registration_mode plus per-record limits_mode and preserve
+mixed history. v1 refuses logical records with409 without storage fault; the
+256KiB paginator counts the final versioned envelope including null cursor.
+Normal CLI/bootstrap and native activation are not changed in this round.
+
+24 runtime/preset/registry tests192.705s pass. Initial10 new contract/HTTP cases
+had9 passes and one test-only body-bearing GET expecting405 instead of the
+correct framing400. Empty GET correction plus added source SQL case and old
+API/intent regressions:17 tests172.379s pass. Architecture4/1.276s, strict4 and
+full215 contracts11.131s pass;36 schemas/15 immutable baselines, no skips.
+Real registered profile creation has SQL NULL budget/deadline and blocks active
+replacement, without model/tool dispatch. Retained HTTP worker, original
+receipt replay, rollback and exact pagination are covered; commands ended.
+
+Only13 owned paths; no migration/native version/dependency/credential/paid or
+desktop package change. No independent review claim (empty task delivery).
+Exact API/commands and limits are in loop-only-execution-status.md A89. A2 is
+working separately on read8/patch6/process5 deadlines; next A1 round consumes
+that stable catalog and performs explicit normal CLI/owner activation. Full A
+and installed/native-tool/G3 acceptance remain incomplete.

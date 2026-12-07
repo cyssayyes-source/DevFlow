@@ -1,6 +1,29 @@
 # 可执行契约基线
 
-本目录定义 DevFlow 的数据边界和纯校验函数，当前契约发布为 2.12.0，保留冻结的 1.0.0/2.0.0/2.1.0/2.2.0/2.3.0/2.4.0/2.5.0/2.6.0/2.7.0/2.8.0/2.9.0/2.10.0/2.11.0。HTTP 使用 OpenAPI 3.1，数据使用 JSON Schema Draft 2020-12；这里的 schema 校验不依赖 FastAPI、LangGraph、Electron 或供应商 SDK。业务实现位于 `backend/src/devflow`，契约通过不表示执行获准。
+本目录定义 DevFlow 的数据边界和纯校验函数，当前契约发布为 2.13.0，保留冻结的 1.0.0/2.0.0/2.1.0/2.2.0/2.3.0/2.4.0/2.5.0/2.6.0/2.7.0/2.8.0/2.9.0/2.10.0/2.11.0/2.12.0。HTTP 使用 OpenAPI 3.1，数据使用 JSON Schema Draft 2020-12；这里的 schema 校验不依赖 FastAPI、LangGraph、Electron 或供应商 SDK。业务实现位于 `backend/src/devflow`，契约通过不表示执行获准。
+
+`desktop-profiles.v2` 是独立的非秘密配置登记域，固定七个 POST：
+`/desktop-profiles/v2/{register,resolve-register,revoke,resolve-revoke,get,list,history}`。
+必须显式组装 `DesktopProfileRegistry(..., logical=True)` 和同版本
+`DesktopProfilesApi(..., contract_version="desktop-profiles.v2")`，声明同名 capability。
+默认 CLI 尚未启用；`desktop-generation.v2`、`run.observe`、旧 profiles 能力不隐含该域。
+原 instance、proposal、CAS、key、receipt 和错误文档复用冻结 v1 定义，仍不接受秘密、
+任意 graph/profile、max_loops 或预算字段。max_loops 只在创建 Run 时选择。
+请求上限16KiB，响应256KiB；固定条目上限50，并按最终完整信封字节数分页。
+尾页 null 游标也计入大小，未返回的记录从最后实际返回项的游标继续读取。
+
+新响应明确 `contract_version=desktop-profiles.v2`、`registration_mode=loop_only.v1`，
+每条原 profile 带 `limits_mode=budget.v1|loop_only.v1`。新登记固定
+`desktop-readonly-logical-v1`、`langchain_attempt_v1` 和逻辑图/state7，
+只保留每调用 output/timeout/tool-call 技术边界，没有旧 LoopPolicy 或 Run deadline。
+旧 key 在新域重放仍可返回旧预算模式原回执；必须检查条目 mode，不能将 HTTP 成功
+当作升级。只有显式 CAS 下一版本才改变 policy，原 Run、profile、ToolRef 和回执不重写。
+当前选择只载入原 registry 模式的 profile；全部 current 来源先校验再过滤，损坏不会被隐藏。
+历史查询返回两种模式原值；旧 v1 API 遇逻辑条目返回409
+`DESKTOP_PROFILE_PROTOCOL_MISMATCH`，不冒充旧格式，也不将合法跨模式读取当存储故障。
+`selection_mode` 仍只是本实例是否装配原 loader，current 条目也不保证下一次 prepare 获准。
+未知提交只能查原 key，resolve 不重发、不创建新版本；注册不读取凭据、启用工具或启动 Run。
+实际工具版本及正常 CLI 激活仍须原 Owner 的后续显式组装。
 
 `logical-observation.v1` 独立声明两个 GET：
 `/logical-observation/v1/runs/{id}` 与 `/logical-observation/v1/runs/{id}/events`。
