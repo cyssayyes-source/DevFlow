@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { createReadStream } from 'node:fs';
-import { cp, lstat, mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
+import { cp, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { verifyWindowsPackage } from '../scripts/verify-windows-package.mjs';
 
 const require = createRequire(import.meta.url);
 const { _electron: electron } = require(process.env.DEVFLOW_PLAYWRIGHT_MODULE || 'playwright');
@@ -16,21 +15,7 @@ const desktop = path.resolve(fileURLToPath(new URL('../', import.meta.url)));
 assert.equal(process.argv.length, 3, 'Pass the generated package directory');
 const original = await realpath(process.argv[2]);
 assert.equal(path.dirname(original), path.join(desktop, 'release'));
-const manifest = JSON.parse(await readFile(path.join(original, 'package-manifest.json'), 'utf8'));
-assert.equal(manifest.owner, 'devflow-windows-package');
-assert.equal(manifest.signing, 'unsigned');
-assert.equal(manifest.payload_sha256, createHash('sha256').update(JSON.stringify(manifest.files)).digest('hex'));
-assert.equal(new Set(manifest.files.map((file) => file.path)).size, manifest.files.length);
-for (const item of manifest.files) {
-  assert.ok(!item.path.includes('..') && !path.isAbsolute(item.path));
-  const target = path.join(original, item.path);
-  const stat = await lstat(target);
-  assert.ok(stat.isFile() && !stat.isSymbolicLink());
-  assert.equal(stat.size, item.size_bytes);
-  const hash = createHash('sha256');
-  for await (const chunk of createReadStream(target)) hash.update(chunk);
-  assert.equal(hash.digest('hex'), item.sha256, item.path);
-}
+const { manifest } = await verifyWindowsPackage(original);
 const entries = listPackage(path.join(original, 'resources/app.asar')).map((entry) => entry.replaceAll('\\', '/'));
 assert.ok(entries.includes('/dist/electron/main/index.js'));
 assert.ok(entries.includes('/dist/electron/preload/index.cjs'));
@@ -86,8 +71,9 @@ try {
   await close();
   await launch();
   await close();
+  await verifyWindowsPackage(installed, { expectedPayloadSha256: manifest.payload_sha256 });
   console.log(JSON.stringify({ verified: ['manifest_hashes', 'asar_allowlist', 'relocated_unicode_space_path', 'packaged_mode',
-    'private_runtime', 'environment_isolation', 'loaded_renderer_assets', 'single_instance', 'managed_exit', 'same_profile_restart'],
+    'private_runtime', 'environment_isolation', 'loaded_renderer_assets', 'single_instance', 'managed_exit', 'same_profile_restart', 'unchanged_installation'],
     package_payload_sha256: manifest.payload_sha256, backend: manifest.backend }));
 } finally {
   if (second && second.exitCode === null) { const exited = once(second, 'exit'); second.kill(); await exited; }

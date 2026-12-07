@@ -9,7 +9,33 @@ Previously assigned C-BUG-002/003 keep their existing writer until handoff;
 avoid concurrent repairs. Other chat messages stay limited to necessary stable
 handoffs or blocking coordination.
 
-Latest completed round:96. New-task SessionComposer now exposes local maxLoops
+Latest completed round:97. Complete payload checking discovered21 unlisted Python
+cache files created by C95's original -I identity probe. The -I -B repair is
+reproduced/verified; package-windows now verifies exact actual file inventory,
+hashes, links, paths and original runtime metadata before publication. Final21
+distinct launcher/verifier cases passed across groups; environment failures are
+preserved in desktop/docs/session-c-package-integrity.md. Full build passed.
+
+Actual new unsigned package has7057 files and payload
+3d17c4d53cae0671b463b10d216cc396e93ab6b6ae2b33a68acad7fef7657ba1.
+Artifact:.local/c97-staged-source/desktop/release/DevFlow-0.1.0-3d17c4d53cae-win32-x64/DevFlow.exe.
+Its backend is the original hash-verified C95 wheel/files, not current A/B code.
+Builder340.797s and actual packaged relocation/startup/single-instance/exit/restart
+127.142s passed; full post-exit inventory proves no added caches or changed files.
+All test/build sessions ended. Old C95 artifact remains with defect evidence.
+
+Next: user's pending installer-scope choice (current-user LocalAppData or all-user
+Program Files) before fixing installer policy. Isolated electron-builder26.18.0
+tooling is in.local/c97-builder only; NSIS forced-close/automatic-uninstall defaults
+must not bypass original lifecycle/upgrade coordination. No installer or registry
+change was made. A85 6773cf7 now publishes an internal logical-run.v1 request and
+real RunService creation; its public prepare/send/observation still remain next.
+Do not activate Send from that internal increment. Full C/G3/G4/G5 stays active.
+The .local/c97-staged-source has node_modules/.venv junctions; never recursively
+delete through them. Other shared dirty paths remain preserved. No cross-chat
+message, real credential or paid call was made.
+
+Prior completed round:96,3dbab85. New-task SessionComposer now exposes local maxLoops
 save/cancel/clear with strict positive safe-integer validation; missing legacy
 data stays null/unconfigured. No default budget/deadline or execution grant.
 Active/uncertain-guidance tasks hide this editor. Preference-only changes retain

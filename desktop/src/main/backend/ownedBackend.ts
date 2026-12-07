@@ -134,7 +134,7 @@ async function probePythonIdentity(plan: LaunchPlan, timeoutMs: number, cleanupM
   if (signal?.aborted) throw new LifecycleError('BACKEND_STARTUP_CANCELLED');
   let child: ChildProcessWithoutNullStreams;
   try {
-    child = spawn(plan.executable, ['-I', '-c', PYTHON_IDENTITY_SCRIPT], { cwd: plan.cwd, env: environment(),
+    child = spawn(plan.executable, ['-I', '-B', '-c', PYTHON_IDENTITY_SCRIPT], { cwd: plan.cwd, env: environment(),
       shell: false, windowsHide: true, detached: false, stdio: ['pipe', 'pipe', 'pipe'] });
   } catch { throw new BackendPythonProbeError('BACKEND_PYTHON_PROBE_FAILED', null); }
   let rootExit: BackendRootExit | null = null;

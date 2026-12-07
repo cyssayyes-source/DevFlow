@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { getEventListeners } from 'node:events';
-import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, mkdir, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -149,6 +149,25 @@ test('identity probe deadline cleans its own process and never creates the backe
   await assert.rejects(sample.launch({ probeTimeoutMs: 1 }), (error) => error.code === 'BACKEND_PYTHON_PROBE_TIMEOUT'
     && error.rootExit?.scope === 'backend_process_only' && error.rootExit.runtimeSafety === 'unverified');
   assert.equal(existsSync(path.join(sample.target.dataDirectory, 'observed.json')), false);
+});
+
+test('isolated identity probe and backend launch create no bytecode in the Python installation', async (t) => {
+  const sample = await fixture(t);
+  const installation = path.join(path.dirname(sample.target.applicationDirectory), 'private Python');
+  const source = path.dirname(await realpath(python));
+  await cp(source, installation, { recursive: true, errorOnExist: true, force: false, filter: (entry) => {
+    const parts = path.relative(source, entry).split(path.sep);
+    return !parts.includes('__pycache__') && !parts.includes('site-packages') && !entry.endsWith('.pyc');
+  } });
+  sample.target.executable = path.join(installation, path.basename(python));
+  const before = (await readdir(installation, { recursive: true })).sort();
+  const result = await sample.launch();
+  assert.equal(result.ok, true);
+  assert.equal((await result.backend.waitForExit(5000)).code, 0);
+  const after = (await readdir(installation, { recursive: true })).sort();
+  assert.deepEqual(after.filter((name) => name.includes('__pycache__') || name.endsWith('.pyc')), []);
+  assert.deepEqual(after, before);
+  assert.equal((await readdir(sample.target.applicationDirectory, { recursive: true })).some((name) => name.endsWith('.pyc')), false);
 });
 
 test('real Python starts through fixed arguments and private pipes with no token in argv/environment', async (t) => {

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { packager } from '@electron/packager';
+import { verifyWindowsPackage } from './verify-windows-package.mjs';
 
 const desktop = path.resolve(fileURLToPath(new URL('../', import.meta.url)));
 const root = path.dirname(desktop);
@@ -114,6 +115,7 @@ try {
     npm_lock_sha256: await hash(path.join(desktop, 'package-lock.json')),
     payload_sha256: payloadSha256, files };
   await writeFile(path.join(built[0], 'package-manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+  await verifyWindowsPackage(built[0], { expectedPayloadSha256: payloadSha256 });
   await mkdir(output, { recursive: true });
   if ((await lstat(output)).isSymbolicLink() || await realpath(output) !== output) throw new Error('Invalid package output directory');
   const destination = path.join(output, `DevFlow-${metadata.version}-${payloadSha256.slice(0, 12)}-win32-x64`);

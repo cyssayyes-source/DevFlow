@@ -3,6 +3,30 @@
 Updated: 2026-12-08 (Asia/Shanghai). Scope and ownership remain defined by
 `three-session-plan.md`. Component verification does not establish G1-G5 release.
 
+## Round 97: complete package inventory and read-only startup
+
+Installer preparation found a real startup defect: the isolated Python identity
+probe ignored its environment's bytecode setting and created21 unlisted .pyc
+files in the C95 application. A clean-interpreter reproduction failed10.593s.
+The probe now explicitly uses -I -B. A reusable complete package verifier checks
+all actual files, relative paths, links, original provenance and payload hashes;
+the package builder applies it before publishing. Ordinary empty directories
+remain compatible with the original files-only manifest.
+
+All21 distinct verifier/launcher cases passed across final groups; two attempts
+had one missing isolated .venv fixture, whose corrected single case passed1.015s.
+Build passed, actual new directory package passed340.797s, and strengthened
+packaged Electron startup/relocation/single-instance/exit/restart passed127.142s.
+After both original process exits, all7057 files and exact inventory still match:
+no bytecode or other new installation files. Evidence/failures and artifact:
+desktop/docs/session-c-package-integrity.md. Old C95 retains its failure evidence.
+
+The isolated artifact uses C95's exact verified backend files and the fixed C97
+desktop; it is not a later A/B wheel or shared distribution replacement. No paid
+call, credential access, capability or repository dependency change. Installer
+scope (per-user or all-users) remains the pending user choice; no installer,
+registry edit, signing or upgrade was performed. C/G3/G4/G5 remains active.
+
 ## Round 96: configurable logical loop preference
 
 The new-task composer now has a local maxLoops editor with strict nullable

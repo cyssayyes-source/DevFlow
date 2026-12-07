@@ -2,6 +2,12 @@
 
 Date: 2026-12-08.
 
+Follow-up: C97's complete-directory check found 21 unlisted Python bytecode files
+after these launches. The original 7,057 declared payload hashes still match;
+C95's check did not reject added files. See [C97 integrity repair](session-c-package-integrity.md)
+for the isolated-probe fix and stronger before/after validation. This historical
+artifact is retained with the failure evidence, not treated as immutable after use.
+
 C94 is now included in a real unsigned Windows x64 application directory built
 from immutable commit `7ee26b5b9edd823b40b489e4e8c330ed4cdfd73b`. The shared
 working tree's uncommitted runtime, telemetry and superseded native-dialog changes
