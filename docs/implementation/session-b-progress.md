@@ -115,7 +115,7 @@ contracts/transactional ports are verified.
 | Package | Current state / next acceptance |
 | --- | --- |
 | B0/B1 | Durable driver, exact stopped-boundary reads, original store binding, absence and bounded backup holds verified; graph-recovery-v1 frozen in 2.2.0; A51/A53 retained internal composition and A61 explicitly selected desktop composition are stable; recovery with existing old-epoch history remains |
-| B2 | Both SDKs pass offline Gateway/facade reconstruction and A53 production-owner native-read/formal-result consumers; ChatOpenAI/ChatDeepSeek integrate through A57 with partial/retry/cleanup consumers; B101/A73/B103 add explicit large-attempt Provider/registered dispatch, B104 pure role preparation and A76/B108 actual new-envelope Gateway accounting/retry/late-cleanup consumption; A77/A78/B109 verify new-envelope role/replay and second actual send; full new-mode graph and task/live matrix remain |
+| B2 | Both SDKs pass offline Gateway/facade reconstruction and A53 production-owner native-read/formal-result consumers; ChatOpenAI/ChatDeepSeek integrate through A57 with partial/retry/cleanup consumers; B101/A73/B103 add explicit large-attempt Provider/registered dispatch, B104 pure role preparation and A76/B108 actual new-envelope Gateway accounting/retry/late-cleanup consumption; A77/A78/B109 verify new-envelope role/replay and second actual send; A79/B111 verify the actual logical root's last-slot report, same-epoch reopen and atomic semantic finalization with OpenAI offline; full new-mode production creation/owner, tools and task/live matrix remain |
 | B3 | Deterministic builder/meter, persisted dispatch, authoritative plan/evidence and replay sources integrated; complete native-read continuation passed with both SDKs through A53's retained production owner; capacity calibration and broader task coverage remain |
 | B4a | Real approval/question ledgers, nested consumption, approved patch and same-owner pause/cancel/deadline/active-budget boundaries passed; B85/B89 controlled graph has actual-runtime approval/patch/guidance/cancellation consumers and explicit new-profile selection in A66; B88 pause window closed by A2 34fce81; prior-history recovery and new loop-only production selection remain |
 | B4b/B5 | Facade reconstruction, original mappings, bounded loop/retry accounting, actual supervisor and capture/export consumers passed; zero-dispatch old-owner recovery is separate from checkpoint migration; machine acceptance, full old-history recovery and full fault matrix remain |
@@ -3600,3 +3600,42 @@ session-b-compaction-contract.md. No old module/schema, dependency, credential,
 model call or public capability changed. This is a loaded-record parser, not
 PreparedSummary, publication, runtime fact completeness or B6 activation.
 The overall B goal remains active.
+
+## Round 111: Last Logical Slot Applies Its Original Report
+
+One offline OpenAI consumer uses stable A76 Gateway/A77 roles/A78 replay and
+A79's actual logical graph/facade with four slots fixed at fixture creation.
+All four semantic roles send through installed ChatModels, original sources and
+actual GraphCoordinator checkpoint verification. The last reporter response is
+accepted and registered before root dispatch, while no completion candidate or
+formal result yet exists. The same process drains original local objects,
+closes the saver and reconstructs services at the exact original graph position.
+
+The report then applies without another context, model preparation or send.
+Two legitimate bounded graph segments are added; four logical steps, four
+completed/retired attempts, 80 measured tokens and zero reservations remain.
+The actual stopped adapter verifies completion for RunFinalizer. An injected
+run.finished transaction failure rolls back registered terminal facts and keeps
+the claim. Original retry commits one succeeded/not_run result and releases
+the claim. Receipt replay reads neither graph nor publication capabilities and
+changes no business, model or checkpoint/write fact. No fifth step, legacy
+loop policy, budget.updated event or tool call occurs.
+
+Final test passed in 281.549s with no skips; module discovery contains exactly
+one. First two runs failed in 194.937s and 198.798s on test assumptions: the
+report candidate was already registered in ModelCall.validate_result, and the
+two report-application graph segments correctly increase graph accounting.
+Assertions now reflect those facts. Source inspection also replaced an
+unexecuted nonexistent SQL validation_status assertion with the real finished
+event field. No production implementation was changed. Independent static
+review found no definite blocker and ran no tests; local review checked the
+subsequent assertion adjustments. All command sessions and original cleanup
+completed before commit.
+
+Details and dependency boundaries are in session-b-attempt-provider.md. This
+uses explicit SQL Run/configuration creation, not a public producer or retained
+ExecutionOwner/RunDriver. Reopen is same-process/same-epoch, not process death
+or migration. Transaction rollback does not claim to remove pretransaction
+unregistered artifact files. No tools, managed supervisor, machine validation,
+full G3, real credential reads or paid requests are involved. B6 stays disabled
+and overall B responsibilities remain ongoing.

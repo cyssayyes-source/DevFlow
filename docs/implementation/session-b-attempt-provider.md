@@ -381,3 +381,76 @@ ran no tests. This round changes only the two-case consumer file and B evidence;
 no new production type-check or repeated existing Provider matrix is claimed.
 There is no tool execution, logical root, normal Run creation, public capability,
 paid call, credential-file read or complete G3 acceptance. B6 stays disabled.
+
+## B111 Last Allowed Report And Formal Completion
+
+Dependencies: A76 `5e62af7`, A77 `6f310e5`, A78 `120d813` and A79 `946a217`.
+`tests/agent/test_logical_completion.py` adds one nonstreaming OpenAI consumer
+using the installed ChatModel over offline HTTP. It composes the existing A79
+fixture without inheriting or importing its TestCase class into discovery.
+The fixture selects four logical slots before inserting the immutable Run
+configuration. Normal production Run creation and public generation are outside
+this test; the input Run/config remains the explicit SQL fixture.
+
+The target boundary is the fourth, reporter response already accepted and its
+role candidate already registered, with the root stopped before
+dispatch_decision and no completion candidate yet. Each actual GraphCoordinator
+segment owns its role origin and prepared-step check. The test retains the
+original position, checkpoint/writes, step/attempt/retirement rows and logical
+receipts, drains original objects, closes the saver, then reconstructs services
+and reopens the same store in the same process and epoch. This is not a claim
+of dead-owner recovery or checkpoint migration.
+
+After reopening, the remaining root path must apply the same report and reach
+completion_gate without context construction, logical preparation or another
+Gateway request. Its two bounded graph segments are counted normally while
+logical steps, attempts, token/time charges and reservations remain unchanged.
+The actual original stopped adapter supplies the finalizer's
+checkpoint proof. A run.finished injection tests rollback of the entire formal
+result transaction; original model facts and checkpoint/writes must remain
+unchanged. This checks registered business facts, not deletion of unregistered
+artifact files written before that transaction. Retrying the original candidate
+must publish one succeeded Run result, keep validation not_run and release its
+workspace claim. The exact completion receipt must then replay without graph
+verification, publication, another model call or any business/checkpoint write.
+
+Verification:
+
+```text
+Normal module discovery: exactly 1
+First run: 1 test, 194.937s, failed before reopen
+  The test incorrectly expected only three role_candidates at reporter dispatch.
+  ModelCall.validate_result already registers the fourth final_report candidate.
+  Corrected only the fixture assertion; no production behavior changed.
+Second run: 1 test, 198.798s, failed after reopen and completion candidate
+  The test incorrectly froze graph_steps along with model accounting.
+  The two actual report-application segments legitimately increment it by two.
+  Now exact non-graph accounting and those two original graph reservations are
+  checked separately. A source read also removed an unexecuted assertion against
+  nonexistent runs.validation_status; the real run.finished field is checked.
+Final corrected run: 1 test, 281.549s, OK, zero skips
+Scoped diff/whitespace check passed; only this consumer and B evidence changed.
+```
+
+Independent static review found no definite blocker and ran no tests. It
+identified the evidence limits around same-process reopen and unregistered
+pretransaction artifacts; those are preserved above. Local source reads
+confirmed the registration timing and graph accounting. The final accounting is
+four logical steps, four completed/retired attempts and 80 measured tokens, with zero token
+or per-attempt time reservations and no legacy budget.updated event. No tool,
+RunDriver, supervisor, required machine validation or complete G3 coverage is
+claimed. B6 remains disabled; no dependency, production schema, credential-file
+read or external/paid model request is involved.
+
+The final passing run proves exact original role-candidate reuse across reopen,
+two additional settled report-application segments, unchanged model charges and
+logical receipts, atomic rollback and successful original retry. The final
+projection is exactly `Requirement explained.`, the unique finished event is
+`succeeded`/`not_run`, and cancel/stop reasons stay absent. The completion receipt
+replays with publication and verifier calls forbidden. No registered business
+fact, model fact or checkpoint/write row changes on this receipt replay. A81's
+parallel `b4b6346` adds an optional coordinator limit reader but this consumer
+does not configure or call it; its normal graph/Provider/finalizer dependencies
+remain unchanged from A79. No new production type-check is claimed for this
+test-only round. All original local graph/Gateway cleanup completed and the
+test process exited.
