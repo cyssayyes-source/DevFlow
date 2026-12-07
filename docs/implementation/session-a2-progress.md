@@ -184,3 +184,41 @@ production source is copied to main or represented as ready before this clears.
 
 B88's separately reported control/observation defect has already been handed
 over by B; do not duplicate its repair or count B88 as proof it is fixed.
+
+### A2-2 Stable Delivery
+
+Stable isolated commit: `f71a24d` on `codex/a2-text-write-journal`, directly after
+`cd4a0ea`. Exactly 18 candidate paths were committed; the isolated worktree is
+clean. Shared handoff-only commit `8d947d7` recorded the earlier intermediate
+status; this section supersedes that candidate status. Main production sources
+were not copied or merged, and no push was performed.
+
+The bug-fix chat repaired the historical generic patch alias in
+`approval_arguments.py`, retaining exact Run/catalog/ref/schema checks and
+explicit named text-write refusal. It also calibrated the observation upgrade
+test to the actual binding document and unchanged T v1 input schema. Its two
+original patch regression tests and the observation1->2 test passed; the latter
+took 8.902s. A2 consumes those repairs and does not claim their implementation.
+
+Final affected-path acceptance:
+
+- All 9 real text Gateway cases passed in 114.383s after the repair, no skip:
+  original native confirmation/BackendOwner/lease, real SQLite/Windows,
+  approval consumption before write, create/edit exact images, BOM/CRLF/matches,
+  wrong/unconsumed refusal, revocation/replay/race, dirty files and post-write
+  unknown/no replay/claim retention.
+- Original installed native patch and real Windows foreground process
+  approval/reservation/stopped-tree/restart reuse: 2 passed, 18.153s.
+- Read/patch/observation catalog registration/restart/refusal: 13 passed,
+  101.212s. A2-1 read6->7/patch4->5/process3->4 and three text catalog cases
+  passed in the earlier 7-case run; its sole observation test-only error was
+  then repaired/passed by the bug-fix chat.
+- Contract full check against `cd4a0ea`: 161 passed, 4.068s, 29 schemas,
+  8 baselines including additive `approval-v2`; historical baselines untouched.
+- Strict normal-import/nonincremental mypy: five runtime modules passed;
+  repaired approval module passed again. `git diff --check` passed.
+
+The component schema is internal-ready. Normal named Agent/desktop selection
+still requires A1's approval producer and explicitly versioned public
+snapshot/response consumers from the handoff. This does not reopen old Runs or
+switch any B graph candidate. Subsequent defects remain assigned to `bug修复`.

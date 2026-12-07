@@ -175,3 +175,66 @@ Both defects have exact reproductions and no A2 command is running against
 those paths during repair. Stable commit and final checks are pending their
 delivery. Do not copy the candidate to main or silently switch any old Run.
 No normal desktop/Agent enablement, graph switch or G3 completion is claimed.
+
+## A2-2 Stable Increment
+
+The preceding candidate status is superseded by isolated commit `f71a24d`
+(`codex/a2-text-write-journal`, base `cd4a0ea`). The checkout is clean, production
+main is not merged, and nothing is pushed. The bug-fix chat's original generic
+patch compatibility repair and observation-test calibration are included;
+A2 did not repair them concurrently. Final 9 real named Gateway cases passed
+in 114.383s, 12 old Human cases passed, 2 production patch/process cases passed,
+13 catalog cases passed, 161 contract cases and strict typing passed. Exact
+earlier failures and scoped reruns remain in the progress record.
+
+### Construction And Provenance
+
+`NativeTextPatchCatalog(database, store).install(created_at=...)` returns
+`.snapshot`, `.tools` keyed by `write_file`/`edit_file`, and `.bindings`.
+Owner is `devflow_native_text_patch`, catalog/tools version 1, initially disabled.
+Use the original scheduler/runs/metadata/store with
+`PatchJournal(..., binding=installed.bindings[0], additional_bindings=installed.bindings[1:])`,
+then inject that journal into the original Gateway's `patch=`.
+Default `.binding` and construction with no additions stay compatible.
+RunService must explicitly allow the exact named refs as `patch_tools`; the
+catalog registration does not enable or authorize execution.
+
+T's TextWritePreflight supplies original PreparedPatch images. Persisted ToolRef
+and input arguments are unchanged; journal `operation=apply_patch` is the
+existing journal class, with explicit `patch_operation=write_file/edit_file`,
+`patch_profile=exact-text-images-v1` and manifest preflight provenance. Effective
+edit match count, including default one, is fixed. Existing reservation/claim,
+consumed approval, file ledger, guarded writer and unknown refusal remain.
+
+The new internal `ApprovalArguments` validates original call/ref/catalog input
+schema and repeats current committed authority checks in the same business
+transaction. It introduces no execution or scheduler entry. Historical empty
+tool-catalog review-only callers keep their legacy argument reader; named tools
+need their durable original call. The additive component is
+`approval-v2/approval.schema.json` (`ApprovalReview`, `Approval`, `ApprovalResponse`),
+with its own baseline. Published v1/v2 API files are unchanged.
+
+Source-bound versions are now read7, patch5, process4 and observation2. The
+original A62 fixture and new actual A2-1 Windows-source fixture prove retention
+of historical refs, metadata and availability; previous bindings cannot execute
+new bytes. New refs start disabled. Separate catalog owners are not unioned by
+this increment. No SQL migration or new dependency is introduced by A2-2.
+
+### Remaining A1 Consumers
+
+- Consume the A2-1 observation progress/cursor integration above.
+- In the original approval producer, use
+  `PatchJournal.approval_details(original_request)` for the named operation and
+  exact paths; preserve original classified display/hash/basis/expiry.
+- Publish an explicit current public snapshot/approval-response reader consuming
+  `approval-v2` before normal desktop/Agent named-tool activation. Merely using
+  the internal schema does not update old OpenAPI/RunSnapshot/renderer readers.
+- Select exact catalog/profile versions deliberately, retain native confirmation
+  and original lifecycle owners, and preserve LangGraph user control.
+
+See [text approval integration](session-a2-text-approval-contract.md) for exact
+API scope. A2's next feature queue remains process/Git/grep resource owners,
+machine-validation applicability, explicit index jobs and managed resources.
+All new bug repairs go to `bug修复`, with reproduction evidence and bounded file
+ownership; A2 accepts their delivery. No automatic A1 message authorization was
+inferred for this new increment; this shared record is the integration handoff.

@@ -1,5 +1,14 @@
 # A2 Text-Write Approval Contract Integration
 
+Stable update: isolated commit `f71a24d` supersedes the candidate/open-defect
+status below. The bug-fix chat delivered the original generic patch alias
+compatibility repair and observation-test calibration. All 9 affected actual
+text Gateway cases passed after repair (114.383s); historical patch regressions,
+12 Human cases, production patch/process checks, catalogs, 161 contracts and
+strict typing passed. Main production and public API selection remain pending
+the explicit A1 consumers below. No paid/model/SDK matrix or normal desktop
+named-tool activation is claimed.
+
 ## Current Candidate (Supersedes The Historical Proposal Below)
 
 The user explicitly asked A2 to change the internal parameter validator.
