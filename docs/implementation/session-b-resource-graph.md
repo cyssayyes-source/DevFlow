@@ -134,3 +134,62 @@ A's resource ledger/receipts, real Gateway/C execution ownership, explicit root
 composition and compatibility reader, profile/catalog publication and product
 acceptance remain required. B's remaining retry/completion business integration,
 old-history recovery, machine applicability, G3 and B6 are not closed by B93.
+
+## B94: Original Stopped Resource Reader
+
+The new independent `runtime/ports/resource_boundary.py` defines
+`StoppedResourceFacts(position, task, phase, boundary, decision, operation, result)`
+and `ResourceBoundaryReader.inspect_resource_boundary(expected)`.
+`agent/resource_boundary.py:StoppedResourceReader(original_adapter)` implements
+that plain capability over the actual retained DurableGraphAdapter. It does not
+change GraphPort, the old stopped-boundary DTO or any production compiler.
+
+This candidate only accepts the explicit resource graph/state6 and exact
+`resource -> child` task/namespace path. It requires the stopped driver, no
+active writer/failure, the actual original saver binding and the full current
+GraphPosition. Under the existing exclusive driver hold it reuses the exact
+serial checkpoint inspection, rejects pending task writes, verifies the child
+parent checkpoint/marker/root boundary, and checks the one expected branch
+channel separately from public state. Decision, operation, result and phase
+must agree; returned nested facts are detached from stored state.
+
+Phases are `inspect`, `execute`, `settle` and `blocked`. The reader preserves
+the difference between explicit unknown, an unknown operation result and a
+blocked next proposal after an observed operation. It does not certify the
+configured numeric ceiling, actual resource state, business receipt validity
+or authority. Those are independently checked by the compiler and A. It does
+not accept the root input-sync return as another resource boundary or prove
+that the parent may advance. Production parent/owner and original-result
+settlement consumption remain separate work.
+
+Six resource-reader tests and four architecture checks passed together in
+**55.738s**, without skips. Both new production modules pass strict mypy.
+Coverage includes all four phases, repeated wait after an observed result,
+direct settlement with no operation, explicit unknown, operation ceiling,
+reconstruction against the same store, stale/foreign position/namespace/task,
+non-stopped/other active driver, substituted saver, and seven child-state or
+pending-write counterexamples. Full checkpoint/write table rows are compared
+before/after reads and runtime callback counts must remain unchanged. Mutating
+a returned nested invocation cannot alter the next read.
+
+Caller cancellation is tested with an actual delayed saver read. The existing
+owned read task keeps the original thread occupied, zero-time drain cannot
+claim stopped, and another driver cannot acquire it. Only after the original
+read finishes does drain succeed; both tables and all receipts remain unchanged.
+
+The first new-reader probe incorrectly compared all raw checkpoint channels
+with the public StateSnapshot and rejected the ordinary branch channel
+(4.335s). The reader now checks the public values and exact one branch channel
+separately. The five-case intermediate suite passed in 37.241s; the two expanded
+phase cases passed in 22.846s before the final combined suite. No independent
+review is claimed because delegation returned no usable review content.
+
+```text
+python -m unittest tests.agent.test_resource_boundary tests.integration.test_architecture -v
+python -m mypy --strict --follow-imports=normal --no-incremental --cache-dir .local/mypy-b94 backend/src/devflow/runtime/ports/resource_boundary.py backend/src/devflow/agent/resource_boundary.py
+```
+
+This round adds only the new reader/port/tests and B records. The separate
+active-retry proof currently being repaired in graph_adapter.py is not part of
+this change. No production profile, public API, frozen schema, paid call or
+managed process capability is enabled.

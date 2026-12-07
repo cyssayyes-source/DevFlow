@@ -3065,3 +3065,31 @@ profile/catalog publication and full task acceptance remain open, alongside
 retry/completion business integration, old-history recovery, machine validation,
 hosted capacity, G3 and B6. No paid request, key read, frozen schema or existing
 A/C/T production file changes. Bug repairs remain with the dedicated chat.
+
+## Round 94: Read Original Stopped Resource Boundaries
+
+B adds an independent StoppedResourceReader over the actual retained adapter
+and a framework-free ResourceBoundaryReader/StoppedResourceFacts port. It
+distinguishes inspect/execute/settle/blocked at the exact original resource
+child. Root/child identity, namespace/task/checkpoint, original saver, marker,
+parent metadata, pending writes and complete decision/operation/result values
+are checked under the existing owned read. No graph node or runtime callback
+executes, and returned nested values are detached.
+
+Six actual-saver reader tests plus four architecture cases passed together in
+55.738s with no skips; the two new production modules pass strict mypy.
+Read-only table equality, reopen, seven tamper/pending-write counterexamples,
+explicit unknown versus ceiling, direct settlement and cancelled-reader task
+retention are covered. The initial raw/public branch-channel calibration and
+intermediate runs are preserved in session-b-resource-graph.md. No independent
+review is claimed. A's production resource/owner integration remains required.
+
+The user's latest bug workflow supersedes the earlier dedicated-chat-only rule:
+B directly repairs simple bugs and records complex ones in
+docs/implementation/bug-list-b-c.md, without sending them directly to the bugfix
+chat. Already assigned active-retry and observation repairs retain their current
+writers to avoid conflicting edits. B94 does not modify those files or claim
+their in-progress tests as stable evidence. Routine status stays in local docs.
+
+All broader acceptance gates listed above remain open. No actual process,
+credential, paid request, public capability, frozen schema or old graph changes.
