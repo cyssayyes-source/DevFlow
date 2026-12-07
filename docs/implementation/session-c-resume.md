@@ -2,14 +2,26 @@
 
 Updated: 2026-12-07 (Asia/Shanghai).
 
-Latest completed round: 65. The existing BoundedTraceQueue now validates and
+Latest completed round: 66, a source/actual-queue semantic handoff after the
+main plan moved Langfuse implementation to independent L. Read
+session-c-telemetry-handoff.md before telemetry work. C owns the existing tool
+facts/queue and consumer review, not the former C9a exporter. A valid ToolTrace
+may contain a restricted_raw tool.definition_ref; local validation is not an
+egress allowlist. New model/Run/wait fields require L's independent DTO adapter.
+The offline probe verified that distinction and rejection/drop of an extra model
+field. No SDK, network, schema or production change. B71 429c018 is stable
+internal withdrawal-chain evidence; A's owner assembly is still in progress.
+There is no new public generation/control/validation capability for C. Full C and
+G3/G4/G5 requirements remain active.
+
+Latest tool implementation: Round 65 (b3e4e92). The existing BoundedTraceQueue now validates and
 queues one owned JSON snapshot of its bounded canonical bytes. Real-thread
 barriers reproduced late mutation admitting restricted_raw references and an
 oversized event before the fix. All 27 harness tests passed (5.341s/no skip), as
 did nonincremental strict mypy and scoped diff checks. Evidence:
 session-c-trace-queue.md. No schema, native implementation digest source,
-ToolRef, capability, business ledger, UI or distribution changed. C9a still
-requires A6o DTO/event/config/lifecycle publication; no exporter exists yet.
+ToolRef, capability, business ledger, UI or distribution changed. Telemetry
+implementation is now L-owned; C will review its stable handoff.
 Full C/G3/G4/G5 remains active.
 
 Round 64 (d19fcd4): the Run overview now shows the three previously

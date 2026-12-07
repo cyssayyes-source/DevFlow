@@ -1328,3 +1328,27 @@ business ledger, UI or distribution changed. The queue is a prerequisite for
 C9a, not a Langfuse exporter: A6o DTO/committed-event/config/lifecycle publication
 is still pending. C64 is d19fcd4, and C62 31b10c5 remains the latest installed
 verification. Full C/G3/G4/G5 requirements remain active.
+
+## Round 66: tool telemetry handoff after ownership migration
+
+The updated main/L plans transfer former A6o/B5o/C9a implementation to L; C
+continues to own existing ToolTrace/queue/tool files and their semantic review.
+session-c-telemetry-handoff.md supplies precise current interfaces, queue limits,
+commit-owner boundaries, missing outcome/model/revision fields and egress limits.
+
+An offline actual-queue probe confirms that a valid ToolTrace can contain a
+restricted_raw tool.definition_ref while its top-level projection is redacted.
+The local validator is therefore not a wholesale remote-payload allowlist. The
+same probe confirms an extra model_step_id is rejected with one drop; L needs
+its independent DTO adapter without weakening the frozen tool schema. Gateway
+source confirms result facts commit before after-hooks, which are not a complete
+cross-domain event publisher. No SDK, secret, network, production or schema
+change was made. Source/link/diff checks are the relevant verification scope.
+
+C65 b3e4e92 remains the latest tool implementation; C64 d19fcd4 the latest UI
+implementation, and C62 31b10c5 the installed baseline. B71 429c018 now supplies
+stable internal withdrawal-chain evidence. A's AgentExecutionOwner is still in
+progress; public generation/control,
+validation/detailed bindings, active installed shutdown and remaining G3/G4/G5
+require their actual stable interfaces. The scope transfer does not mark any
+telemetry or C completion gate passed.
