@@ -2387,3 +2387,39 @@ paid calls, secrets, frozen schema changes, or B6/B7 enablement occur this round
 In parallel, A55 20af9ed closes B72's unknown-driver local shutdown issue while
 preserving unknown business history and the stricter capture/replay gates; the
 narrow independent review found no new blocker and did not repeat the long chain.
+
+## Round 75: First Start Requires an Unused Whole Thread
+
+Independent review reproduced a first-start gap using the real saver and nested
+graph fixture in 2.317s: when the root checkpoint is absent but the same thread
+has orphan writes in a child namespace, start created three new root checkpoints
+and advance executed the operation node. A root latest lookup was insufficient
+evidence that this was a new graph thread.
+
+DurableGraphAdapter.start now checks every namespace in both checkpoints and
+writes before its first ainvoke, while holding the original driver gate. The
+internal saver reader checks pending and failed operations before and after the
+query and requires the original open lease, loop and committed connection.
+It shares the existing all-namespace absence query without deserializing any
+historical payload. Repeated reader cancellation joins actual SQLite work before
+releasing its lock; a newly admitted write invalidates the read. Existing
+hold_absent_thread retains its exclusive mutation fence and live-proof lifetime.
+No graph recovery, implicit deletion or legacy checkpoint migration is added.
+
+Eight new tests passed in 12.465s without skips: root/child/deep history and orphan
+writes, real reopening, unrelated-thread success and actual node execution,
+cancelled queued writes, prior failed writes with no rows, source SQL refusal,
+repeated query cancellation and a write admitted during the read. Rejected
+starts preserve exact original rows and execute no graph node. Independent
+review rechecked three key cases in 2.076s with no findings. The 35 affected
+graph/absence/writer regressions passed in 33.553s; strict mypy passed for both
+production modules, and scoped whitespace checks passed.
+
+In parallel, A56's revocation receipt review found a persisted non-object cancel
+receipt escaped as TypeError while shared health stayed healthy. A fixed the
+original replay decoder and added its permanent regression; B's exact short
+consumer now observes RUN_AUTHORIZATION_RECEIPT_CORRUPT and storage_fault in
+1.255s. A56 is stable at 5a928c9. A is proceeding with B74's explicit LangChain
+factory/meter and dependency integration separately. This round changes only B
+startup history checks, tests and this record; no public/frozen contract, paid
+request or B6/B7 gate changes are included.

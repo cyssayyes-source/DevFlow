@@ -157,8 +157,7 @@ class DurableGraphAdapter:
             raise GraphConflict("Initial identity does not match driver")
 
         async def action() -> GraphPosition:
-            existing = await self.graph.aget_state(self.config)
-            if existing.config.get("configurable", {}).get("checkpoint_id"):
+            if not await self.saver.thread_is_unused(self.identity.graph_thread_id):
                 raise GraphConflict("Existing thread must resume its durable position")
             await self.graph.ainvoke(payload, self.config, durability="sync")
             return self._position(await self._snapshot())

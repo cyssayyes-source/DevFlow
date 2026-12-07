@@ -217,7 +217,21 @@ class TrackedSqliteSaver(AsyncSqliteSaver):
             require_reader()
             return empty
 
-    async def _inspect_absence(self, thread_id: str) -> None:
+    async def thread_is_unused(self, thread_id: str) -> bool:
+        """Check every namespace before the owning driver starts a new thread."""
+        self._validate_thread(thread_id)
+
+        def require_reader() -> None:
+            self._require_open()
+            if not self.driver_active(thread_id) or self.pending(thread_id) or self.failures(thread_id):
+                raise RuntimeError("Thread inspection requires the drained original driver")
+
+        require_reader()
+        empty = await self._thread_is_unused(thread_id)
+        require_reader()
+        return empty
+
+    async def _thread_is_unused(self, thread_id: str) -> bool:
         async with self.lock:
             self._require_open()
             if not self.is_setup or self.conn.in_transaction:
@@ -233,19 +247,9 @@ class TrackedSqliteSaver(AsyncSqliteSaver):
 
             # Keep the cursor and saver lock owned until SQLite has completed,
             # even if the caller is cancelled after its query was queued.
-            task = asyncio.create_task(read())
-            cancelled = False
-            while not task.done():
-                try:
-                    await asyncio.shield(task)
-                except asyncio.CancelledError:
-                    cancelled = True
-            empty = task.result()
-            if cancelled:
-                raise asyncio.CancelledError
+            empty = await self._join(asyncio.create_task(read()))
             self._require_open()
-            if not empty:
-                raise RuntimeError("Checkpoint thread contains checkpoints or writes")
+            return empty
 
     @asynccontextmanager
     async def hold_absent_thread(self, thread_id: str) -> AsyncIterator[CheckpointAbsence]:
@@ -264,7 +268,8 @@ class TrackedSqliteSaver(AsyncSqliteSaver):
         inspection_id = uuid4().hex
         self._inspections[thread_id] = inspection_id
         try:
-            await self._inspect_absence(thread_id)
+            if not await self._thread_is_unused(thread_id):
+                raise RuntimeError("Checkpoint thread contains checkpoints or writes")
             yield CheckpointAbsence(self.store_instance_id, thread_id, inspection_id)
             self._require_open()
         finally:
