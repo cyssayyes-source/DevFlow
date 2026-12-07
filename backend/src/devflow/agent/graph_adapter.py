@@ -25,6 +25,9 @@ from devflow.agent.graph_documents import encode_graph_document
 from devflow.infrastructure.checkpoints.sqlite import TrackedSqliteSaver
 from devflow.runtime.ports.agent import ModelRoleRequest, PreparedModelStep, WaitConsumption, WaitEntry
 from devflow.runtime.ports.checkpoint_binding import CheckpointStoreBinding
+from devflow.runtime.ports.controlled_run import (
+    CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_PROTOCOL, CONTROLLED_RUN_STATE_VERSION,
+)
 from devflow.runtime.ports.graph import (
     AppliedInputs, DrainEvidence, GraphIdentity, GraphPosition, InputBatch,
     ResumeIntent, TaskPosition, WaitBinding, WaitEvidence, WaitPosition,
@@ -52,11 +55,16 @@ class DurableGraphAdapter:
         if graph.checkpointer is not saver:
             raise ValueError("Graph must use the tracked checkpoint store")
         resolved_retry = "model_retry_resolution" in graph.channels
-        if (resolved_retry != (identity.graph_version == RETRY_RESOLUTION_GRAPH_VERSION)
+        controlled = "controlled_run_protocol" in graph.channels
+        if (controlled != (identity.graph_version == CONTROLLED_RUN_GRAPH_VERSION)
+                or controlled and (identity.state_schema_version != CONTROLLED_RUN_STATE_VERSION
+                                   or not resolved_retry or "tool_control_protocol" not in graph.channels)):
+            raise GraphConflict("Controlled compiler and graph version do not match")
+        if not controlled and (resolved_retry != (identity.graph_version == RETRY_RESOLUTION_GRAPH_VERSION)
                 or resolved_retry and identity.state_schema_version != RETRY_RESOLUTION_STATE_VERSION):
             raise GraphConflict("Retry resolution compiler and graph version do not match")
         retained_tools = "tool_control_protocol" in graph.channels
-        if (retained_tools != (identity.graph_version == TOOL_CONTROL_GRAPH_VERSION)
+        if not controlled and (retained_tools != (identity.graph_version == TOOL_CONTROL_GRAPH_VERSION)
                 or retained_tools and identity.state_schema_version != TOOL_CONTROL_STATE_VERSION):
             raise GraphConflict("Tool control compiler and graph version do not match")
         self.graph = graph
@@ -118,6 +126,9 @@ class DurableGraphAdapter:
             raise GraphConflict("Graph has no durable checkpoint")
         if snapshot.values.get("identity") != asdict(self.identity):
             raise GraphConflict("Run, thread, epoch or graph version does not match")
+        if (self.identity.graph_version == CONTROLLED_RUN_GRAPH_VERSION
+                and snapshot.values.get("controlled_run_protocol") != CONTROLLED_RUN_PROTOCOL):
+            raise GraphConflict("Controlled checkpoint lacks its original protocol marker")
         self._checkpoint_id = snapshot.config["configurable"]["checkpoint_id"]
         return snapshot
 

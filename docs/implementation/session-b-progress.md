@@ -2910,3 +2910,33 @@ The inner exception is not yet independently established and no repair is
 claimed. At handoff there were no running B test commands or uncommitted B
 implementation changes. B will consume the verified repair after its stable
 commit, without weakening the existing source or unknown-state checks.
+
+## Round 89: Compose Explicit Retry And Retained Approval Control
+
+A1 confirmed the next graph composition needs B79 retry decisions and B85
+retained approvals together. The new compile_controlled_run_graph fixes
+devflow-run-graph-controlled-v1, state 5 and controlled-run.v1. It reuses both
+original child node implementations, adds their state channels and exact
+compiler/identity/marker checks, and permits the existing strict tool-history
+reader to recognize that explicit new version. Old compilers and profiles are
+unchanged; no checkpoint is migrated.
+
+Five real-saver tests passed in targeted groups: retry wait/reopen/ready followed
+by two independently consumed and paused approvals; superseded retry returning
+to input_sync; unentered withdrawal after retry; wrong-input decision rejection;
+and the four compiler/identity combinations plus marker/version refusals. The
+two main corrected tests passed in 58.984s and the two later cases in 27.606s;
+supersession passed in the initial 17.643s run whose other two cases hit a new
+test-only async-generator helper error. Four production modules passed strict
+normal-import nonincremental mypy. Details and limits are recorded in
+session-b-controlled-graph.md.
+
+The five affected old retry/tool-control/root-flow regressions then passed
+together in 76.218s without skips. A1 confirmed the interface need but did not
+perform a code review in its current round; no independent review is claimed.
+
+This is new graph composition with deterministic fixture business decisions,
+not production retry authorization or candidate activation. B88 observation
+pause repair remains with the dedicated bug-fix chat. A's retry receipts/profile
+selection, B66, existing-history recovery, machine applicability, G3 and B6
+remain unfinished. No paid call, secret read, A/C edit or frozen schema change.

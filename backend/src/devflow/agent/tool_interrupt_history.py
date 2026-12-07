@@ -14,6 +14,7 @@ from devflow.agent.consumed_interrupt import (
 )
 from devflow.agent.graph_adapter import DurableGraphAdapter, GraphConflict
 from devflow.runtime.ports.agent import ToolGroup
+from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_GRAPH_VERSION
 from devflow.runtime.ports.tool_control import TOOL_CONTROL_GRAPH_VERSION, TOOL_CONTROL_PROTOCOL
 
 
@@ -29,6 +30,7 @@ _APPROVAL_FIELDS = {"wait_entry", "wait_binding", "wait_request", "wait_consumpt
 _APPROVAL_ROUTES = {"proceed": "inspect_call", "input_sync": "close_unexecuted_calls",
                     "paused": "return_control", "stopping": "return_control", "recovery_required": "return_control"}
 MAX_HISTORY_CHECKPOINTS = 2048
+_RETAINED_GRAPHS = frozenset({TOOL_CONTROL_GRAPH_VERSION, CONTROLLED_RUN_GRAPH_VERSION})
 
 
 async def _previous(driver: DurableGraphAdapter, record: CheckpointTuple,
@@ -132,7 +134,7 @@ async def _approval(driver: DurableGraphAdapter, snapshot: StateSnapshot, before
         from devflow.agent.unentered_tool_history import verify_unentered_child
 
         await verify_unentered_child(driver, child, completed, child_parents)
-    target = "recheck_after_wait" if driver.identity.graph_version == TOOL_CONTROL_GRAPH_VERSION else _APPROVAL_ROUTES[route]
+    target = "recheck_after_wait" if driver.identity.graph_version in _RETAINED_GRAPHS else _APPROVAL_ROUTES[route]
     _transition(before, after, snapshot, _APPROVAL_FIELDS, {target},
                 interrupt=original if consumed else None, completed_child=not consumed)
     outputs = after.checkpoint["channel_values"]
@@ -160,7 +162,7 @@ async def verify_unentered_control(driver: DurableGraphAdapter, snapshot: StateS
     except (KeyError, TypeError, ValueError):
         raise GraphConflict("Retained approval has no original tool group") from None
     task = snapshot.tasks[0]
-    if (driver.identity.graph_version != TOOL_CONTROL_GRAPH_VERSION
+    if (driver.identity.graph_version not in _RETAINED_GRAPHS
             or values.get("tool_control_protocol") != TOOL_CONTROL_PROTOCOL
             or len(group.call_ids) > 128
             or snapshot.next != ("recheck_after_wait",) or record.metadata.get("parents") != parents
@@ -184,7 +186,7 @@ async def verify_unentered_control(driver: DurableGraphAdapter, snapshot: StateS
 async def verify_tool_history(driver: DurableGraphAdapter, snapshot: StateSnapshot, record: CheckpointTuple,
                               parents: dict[str, str], original: Interrupt) -> None:
     values = record.checkpoint["channel_values"]
-    retained = driver.identity.graph_version == TOOL_CONTROL_GRAPH_VERSION
+    retained = driver.identity.graph_version in _RETAINED_GRAPHS
     if retained and values.get("tool_control_protocol") != TOOL_CONTROL_PROTOCOL:
         raise GraphConflict("Retained approval has no original control protocol")
     try:

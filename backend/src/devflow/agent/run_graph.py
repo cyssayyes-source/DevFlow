@@ -32,6 +32,7 @@ from devflow.runtime.ports.agent import (
     RunGraphError as RunGraphError,
 )
 from devflow.runtime.ports.context import Role
+from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_PROTOCOL
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.runtime.ports.model_retry_resolution import ModelRetryResolver
 from devflow.runtime.ports.tool_control import TOOL_CONTROL_PROTOCOL
@@ -61,6 +62,11 @@ class ResolvedRetryRunState(RunState, total=False):
 
 class RetainedToolRunState(RunState, total=False):
     tool_control_protocol: str
+
+
+class ControlledRunState(ResolvedRetryRunState, total=False):
+    tool_control_protocol: str
+    controlled_run_protocol: str
 
 
 def select_ready_step(snapshot: PlanSnapshot) -> str | None:
@@ -105,13 +111,23 @@ def compile_retry_resolution_run_graph(
     return _compile_run_graph(runtime, saver, max_tool_calls=max_tool_calls, resolver=retry_resolver)
 
 
+def compile_controlled_run_graph(
+    runtime: AgentRuntime, saver: TrackedSqliteSaver, *,
+    retry_resolver: ModelRetryResolver, max_tool_calls: int,
+) -> CompiledStateGraph[RunState, None, RunState, RunState]:
+    """Candidate version 5 combines explicit retries and retained approvals."""
+    if not callable(getattr(retry_resolver, "resolve_model_retry", None)):
+        raise RunGraphError("Controlled graph requires a retry resolver")
+    return _compile_run_graph(runtime, saver, max_tool_calls=max_tool_calls,
+                              resolver=retry_resolver, retain_tool_control=True)
+
+
 def _compile_run_graph(
     runtime: AgentRuntime, saver: TrackedSqliteSaver, *, max_tool_calls: int,
     resolver: ModelRetryResolver | None = None,
     retain_tool_control: bool = False,
 ) -> CompiledStateGraph[RunState, None, RunState, RunState]:
-    if resolver is not None and retain_tool_control:
-        raise RunGraphError("Retry resolution and tool control require separate graph versions")
+    controlled = resolver is not None and retain_tool_control
     model = _compile_model_call_graph(runtime, resolver)
     tools = _compile_tool_cycle_graph(runtime, max_calls=max_tool_calls, retain_control=retain_tool_control)
     human = compile_human_graph(runtime)
@@ -334,9 +350,12 @@ def _compile_run_graph(
         result: dict[str, Any] = {"boundary_kind": "boundary"}
         if retain_tool_control:
             result["tool_control_protocol"] = TOOL_CONTROL_PROTOCOL
+        if controlled:
+            result["controlled_run_protocol"] = CONTROLLED_RUN_PROTOCOL
         return result
 
-    schema = RetainedToolRunState if retain_tool_control else ResolvedRetryRunState if resolver is not None else RunState
+    schema = (ControlledRunState if controlled else RetainedToolRunState if retain_tool_control
+              else ResolvedRetryRunState if resolver is not None else RunState)
     graph = StateGraph(schema, input_schema=schema, output_schema=schema)
     for name, action in (
         ("initialize", initialize), ("require_confirmed_inputs", sync), ("inspect_plan", inspect_plan),
