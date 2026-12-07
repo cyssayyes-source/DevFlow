@@ -157,6 +157,11 @@ export function RunFactsPanel({ state, pageBridge, contentBridge, artifactsAvail
             ['model_attempts', 'max_model_attempts', '模型请求'], ['tokens', 'max_total_tokens', 'Token'],
             ['graph_steps', 'max_graph_steps', '图步骤'], ['active_seconds', 'max_active_seconds', '活跃秒数'],
           ] as const).map(([usage, limit, text]) => <tr key={usage}><th scope="row">{t(text)}</th><td>{format(budget.consumed[usage])}</td><td>{format(budget.reserved[usage])}</td><td>{format(budget.limits[limit])}</td></tr>)}</tbody></table></div>
+        <dl className="run-fact-details">
+          <dt>{t('每步骤请求上限')}</dt><dd>{format(budget.limits.max_attempts_per_step)}</dd>
+          <dt>{t('单次输出 Token 上限')}</dt><dd>{format(budget.limits.max_output_tokens_per_attempt)}</dd>
+          <dt>{t('截止时长（秒）')}</dt><dd>{format(budget.limits.deadline_seconds)}</dd>
+        </dl>
         <p className="run-fact-muted">{t('截止时间')}: <time dateTime={budget.deadline_at}>{budget.deadline_at}</time></p>
         <h3>{t('正式结果')}</h3>{result ? <Message key={result.id} message={result} contentBridge={contentBridge} /> : <p className="run-fact-muted">{t(run.result_message_id ? '正式结果未在当前消息页载入' : '尚无正式结果')}</p>}
       </>}

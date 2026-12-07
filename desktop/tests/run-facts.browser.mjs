@@ -82,6 +82,22 @@ try {
     await page.getByText('Validation not run', { exact: true }).waitFor();
     await page.getByText('Measurement quality: Unknown', { exact: true }).waitFor();
     assert.equal(await page.getByRole('row').filter({ hasText: 'Token' }).innerText(), 'Token\t120\t4,096\t32,000');
+    const checkBudgetLimits = async (locale, labels) => {
+      const format = new Intl.NumberFormat(locale);
+      const limits = active.snapshot.budget.limits;
+      const terms = page.locator('.run-fact-details dt');
+      for (const [key, label] of labels) {
+        const term = terms.getByText(label, { exact: true });
+        await term.waitFor();
+        assert.equal(await term.evaluate((element) => element.nextElementSibling?.textContent), format.format(limits[key]));
+      }
+      await page.locator(`time[datetime="${active.snapshot.budget.deadline_at}"]`).waitFor();
+    };
+    await checkBudgetLimits('en', [
+      ['max_attempts_per_step', 'Maximum attempts per step'],
+      ['max_output_tokens_per_attempt', 'Maximum output tokens per attempt'],
+      ['deadline_seconds', 'Deadline duration (seconds)'],
+    ]);
     await page.getByText('No formal result yet', { exact: true }).waitFor();
     await mkdir(output, { recursive: true });
     await page.screenshot({ path: path.join(output, 'run-facts-desktop.png'), fullPage: true });
@@ -175,11 +191,16 @@ try {
     });
     await page.getByText('连接未同步，显示上次确认的记录', { exact: true }).waitFor();
     await page.getByRole('tab', { name: '概览' }).click();
+    await checkBudgetLimits('zh-CN', [
+      ['max_attempts_per_step', '\u6bcf\u6b65\u9aa4\u8bf7\u6c42\u4e0a\u9650'],
+      ['max_output_tokens_per_attempt', '\u5355\u6b21\u8f93\u51fa Token \u4e0a\u9650'],
+      ['deadline_seconds', '\u622a\u6b62\u65f6\u957f\uff08\u79d2\uff09'],
+    ]);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     await page.screenshot({ path: path.join(output, 'run-facts-dark-mobile.png'), fullPage: true });
     await page.evaluate(() => window.runFactsPreview.setState(null));
     await page.getByText('等待任务快照', { exact: true }).waitFor();
     assert.deepEqual(failures, []);
-    console.log('Run facts browser checks passed: frozen fixtures, budget unknown/reserved, formal-result identity, sources, tool/change/validation separation, paging limits, references, stale states, keyboard tabs, escaped Unicode, English/Chinese and desktop/mobile/dark.');
+    console.log('Run facts browser checks passed: frozen fixtures, all seven budget limits and deadline, unknown/reserved accounting, formal-result identity, sources, tool/change/validation separation, paging limits, references, stale states, keyboard tabs, escaped Unicode, English/Chinese and desktop/mobile/dark.');
   }
 } finally { await browser?.close(); await server.close(); }

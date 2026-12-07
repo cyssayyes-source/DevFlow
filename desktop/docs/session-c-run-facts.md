@@ -44,3 +44,30 @@ is `node tests/run-facts.browser.mjs --serve` at its printed URL. Workspace/Sess
 discovery and control are unpublished; the component does not treat local chat IDs
 as backend IDs. Complete collection pagination, reference body loading, detailed
 Diff, current validation applicability and actual task integration remain open.
+
+## Round 64: complete frozen budget limits
+
+The overview previously showed the four cumulative budget counters and the
+absolute deadline, but omitted the existing per-step attempt cap, per-attempt
+output-token cap and original deadline duration. It now renders all three from
+the same validated snapshot, beside the unchanged consumed/reserved counters.
+All seven frozen limits are visible. These are read-only original limits, not a
+budget editor, cost estimate or generation authorization.
+
+`npm run build:desktop` passed, including TypeScript and generated contract
+freshness. `node tests/run-facts.browser.mjs` passed on actual Edge on the first
+run with the three added fields checked against the frozen-validated fixture in
+English and Chinese. Existing unknown/reserved accounting, formal result,
+reference paging, keyboard, stale and null-state checks also passed. Desktop
+English and 375px Chinese dark screenshots were inspected: labels wrap without
+overlap or horizontal overflow. Browser/test-server resources closed normally.
+
+Built renderer `dist/assets/index-BnRR7Osw.js` SHA-256:
+`29ea3fdd17505aecb854959ffdd70e058412bd7ffebb6deaa4fc32f997468864`.
+The existing Vite chunk-size advisory remains; the build succeeds.
+
+No backend, schema, IPC, capability or shared distribution changed. C62
+`31b10c5` remains the latest installed end-to-end evidence; it is not rerun for
+this display-only change. A confirmed the user's per-Run native-confirmation
+choice after C63 `e4c668d`, but the trusted generation contract and production
+creation/control remain pending. Full C/G3/G4/G5 completion is not claimed.

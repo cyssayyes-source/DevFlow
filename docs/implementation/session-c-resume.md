@@ -2,7 +2,20 @@
 
 Updated: 2026-12-07 (Asia/Shanghai).
 
-Latest completed round: 63, a read-only generation-boundary review requested by
+Latest completed round: 64. The Run overview now shows the three previously
+omitted frozen limits (attempts per step, output tokens per attempt and deadline
+seconds), completing all seven budget limits beside the existing accounting and
+absolute deadline. Build/TypeScript/contracts and the actual Edge task-facts
+browser consumer passed; desktop English and 375px Chinese dark screenshots were
+inspected. Evidence/digest: desktop/docs/session-c-run-facts.md, Round 64. No
+backend/schema/IPC/capability/shared distribution changes. Latest installed
+verification remains C62 31b10c5. Full C/G3/G4/G5 remains active.
+
+A confirmed the user's per-Run native-confirmation default; business grant/API
+publication is still pending. B70 0b6c221 is offline internal retained-driver
+pause/cancel evidence. Neither authorizes new desktop generation/control.
+
+Round 63 (e4c668d) completed a read-only generation-boundary review requested by
 A53. Evidence/recommendations: desktop/docs/session-c-generation-boundary.md.
 One immutable creation intent should be natively confirmed in main and consumed
 into one backend-owned Run grant with exact identities, original config/version/

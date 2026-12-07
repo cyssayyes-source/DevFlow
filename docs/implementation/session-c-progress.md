@@ -1288,3 +1288,24 @@ This is source/contract review only, with no new implementation, schema, UI,
 capability, tests, secret lookup or paid request. A owns the next business grant
 and startup/API contract; C will consume its stable publication. Round 62 is
 31b10c5. All remaining production and C/G3/G4/G5 requirements stay active.
+
+## Round 64: complete budget-limit display
+
+C5's existing Run overview omitted three frozen limits: attempts per step,
+output tokens per attempt and original deadline seconds. It now displays them
+from the authoritative budget projection alongside the four cumulative counters
+and absolute deadline, with English/Chinese labels. No input, authorization,
+accounting, capability or protocol behavior changed.
+
+Full desktop build/TypeScript/contracts and the extended actual Edge task-facts
+browser consumer passed on the first run. Exact field values, unknown/reserved
+accounting and existing interaction checks passed; desktop English and 375px
+Chinese dark screenshots were inspected without overflow or overlap. Evidence
+and renderer digest: desktop/docs/session-c-run-facts.md, Round 64. The browser
+test and its server exited normally; shared distribution remains unchanged.
+
+A confirmed the user's per-Run native-confirmation default after C63 e4c668d;
+its business authorization/API is still pending. B70 0b6c221 provides offline
+retained-driver pause/cancel evidence, not public execution. C62 31b10c5 remains
+the latest installed end-to-end verification. Remaining C/G3/G4/G5 scope stays
+active; this round closes only the visible budget-limit omission.
