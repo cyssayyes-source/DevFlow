@@ -1,5 +1,9 @@
 # C Tool Telemetry Handoff To L
 
+Ownership update: since C68, T owns the tool files, Hook/queue and tool semantic
+review. C retains desktop/platform and distribution consumption. The C66 text
+below is historical source evidence; Round 72 records current C consumption.
+
 Round 66, 2026-12-07. C source baseline: `b3e4e92`; installed desktop evidence
 remains C62 `31b10c5`. The current [main plan](three-session-plan.md) and
 [L plan](langfuse-session-plan.md) move the former A6o/B5o/C9a implementation to
@@ -83,3 +87,64 @@ L's DTO, white-list projection, worker/SDK behavior and real target remain its
 deliverables; A/B/C consume the resulting stable handoffs in their owned files.
 The full C desktop/tool, active shutdown, G3/G4/G5 and other production gates
 remain open as recorded in the C progress document.
+
+## Round 72: Shipped Python And Optional SDK Absence
+
+L is now stable at eb4e6fa5e85230e8dc7284559bc45ed66670ba3e. C reviewed the
+current distribution path and consumed its four exact telemetry modules with
+the existing staged interpreter, without rebuilding or replacing the shared
+runtime. stage-backend.mjs copies ordinary CPython and installs a wheel into a
+separate application directory; OwnedBackend resolves a trusted Python target
+and starts -m devflow. The present builder does not create a frozen executable.
+
+[telemetry-runtime.mjs](../../desktop/tests/telemetry-runtime.mjs) resolves that
+same launch plan, verifies the staged interpreter against its build manifest,
+and creates a private application tree from git show at the explicit commit.
+Only the package initializer and L's four modules are extracted. A guarded
+[module probe](../../desktop/tests/telemetry-runtime-probe.py) replaces __main__
+in that temporary tree; it is not the actual business bootstrap or HTTP service.
+No SDK/dependency installation or credential lookup is performed.
+
+```powershell
+cd desktop
+node tests/telemetry-runtime.mjs eb4e6fa
+```
+
+The first complete run passed (command 5.202 seconds). It used CPython 3.12.14,
+sys.frozen=false and interpreter SHA256
+1a967738a234a3bd90e8fa8b925e20a994326e1eb8b74913026a9449a933e6db.
+The extracted worker SHA256 was
+df1e9e8f2800a48f255218d833ad517329e39668b3f6a9cb4777f283ccdcd7f7;
+all four L digests matched its published local-evidence report.
+
+Observed results:
+
+- Default build_telemetry imported no SDK adapter and created no child.
+- The private environment had neither langfuse nor httpx. Explicitly enabling
+  with test-only configuration started the original multiprocessing spawn child;
+  optional SDK absence produced failed=1, exported=0 and no stderr.
+- close(0.5) returned closed=true in 0.016 seconds. A retained original process
+  HANDLE became signaled, and multiprocessing.active_children() was empty.
+- The existing runtime manifest and interpreter digests were unchanged after the
+  probe. The private application/data tree was removed by bounded checked cleanup.
+
+No network request or real telemetry target was exercised: the child fails at
+the missing optional dependency before it can create an exporter transport.
+This is a successful absence-path consumer, not a skipped positive export test.
+The original guarded module layout supports spawn in this ordinary-Python build;
+a future frozen distribution still requires its own freeze_support acceptance.
+
+The existing builder selects only the agent extra. A must explicitly publish the
+optional telemetry dependency/lock and trusted endpoint/project credential scope
+before C can stage an enabled installation. Current ProviderBinding and desktop
+connection probes are generation/probe bindings, not telemetry authorization.
+L's process close belongs after A's original business-owner drain and cannot
+prove that Run writers stopped. If close reports false, the owner must retain the
+resource and its truthful state; C must not reinterpret backend-root exit as
+successful exporter or Run cleanup.
+
+Enabled installed export, actual bootstrap drain/owner-loss integration, remote
+revisions and real target verification remain open. L's existing local SDK and
+runtime matrices are reused rather than repeated here. C changed only this
+consumer and evidence, not L source, A bootstrap, production UI or distribution.
+No message was sent to L; the shared handoff supplies this platform review.

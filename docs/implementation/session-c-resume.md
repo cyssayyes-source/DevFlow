@@ -2,7 +2,17 @@
 
 Updated: 2026-12-07 (Asia/Shanghai).
 
-Latest completed round: 71. T's native-command/exit-semantic handoff exposed a
+Latest completed round: 72. L eb4e6fa's exact telemetry modules now pass a private
+consumer under the shipped CPython 3.12.14 and actual -m devflow launch-plan
+resolver. Default off spawns nothing; explicit SDK absence starts the original
+worker, records failed=1 with no stderr/network, then signals its retained HANDLE
+and closes in 0.016s. Full command passed in 5.202s; runtime/interpreter hashes
+unchanged and temporary tree removed. See session-c-telemetry-handoff.md Round72
+and desktop/tests/telemetry-runtime.mjs. This is guarded module-layout/absence
+evidence, not actual bootstrap or positive installed export. Optional dependency,
+trusted telemetry configuration and A's production drain wiring are still needed.
+
+Round 71 (3d4eef2): T's native-command/exit-semantic handoff exposed a
 missing PowerShell environment prerequisite: minimal.v1 has no PATHEXT and the
 actual native invocation lost output/status; fixed .EXE restores them. Only the
 independent test experiment now supplies powershell_exe_probe.v1, separately
@@ -64,9 +74,9 @@ and receipt-only resolution; execution revocation/send fence, native lifecycle
 and public transport still follow later. C must not expose renderer creation
 or repackage on that internal API alone. A55 20af9ed fixes internal local drain
 through original terminal-only retirement checks; it also publishes no installed
-or public lifecycle capability. L owns
-new telemetry implementation and remains uncommitted. Do not package these
-in-progress sources or infer generation/control/validation authority. C62 remains
+or public lifecycle capability. L's eb4e6fa is committed but production telemetry
+wiring remains open. Do not package other owners' in-progress sources or infer
+generation/control/validation authority. C62 remains
 the installed baseline, and full C/G3/G4/G5 scope stays open.
 
 Round 66 dc69e69 was a source/actual-queue semantic handoff after the

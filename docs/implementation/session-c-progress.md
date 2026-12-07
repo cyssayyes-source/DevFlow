@@ -1486,3 +1486,26 @@ directory checks and cleanup completed. Later probes and final cases used origin
 Job cleanup and left no test resources. Details are in the PowerShell report.
 No production capability, contract, distribution or A/T-owned file changed.
 Full C/G3/G4/G5 remains open; stable runtime/tool publication is still required.
+
+## Round 72: consume stable telemetry with shipped CPython
+
+L eb4e6fa is stable. C's new private module-entry consumer extracts its exact
+four modules and package initializer from Git, uses the current staged CPython
+and actual trusted launch-plan resolver, then verifies default-off and explicit
+SDK-absent spawn/close behavior. It replaces only the temporary __main__ with a
+guarded probe; it does not claim production bootstrap or installed positive export.
+
+The first complete command passed in 5.202s: CPython 3.12.14 was not frozen,
+default configuration created no worker/imported no SDK adapter, explicit enabling
+without langfuse/httpx produced one failure and no stderr/network, and the original
+worker HANDLE signaled after close(0.5), which took 0.016s. Child inventory was
+empty; interpreter/build manifest hashes were unchanged and private files removed.
+Source hashes match L's local-evidence report. Node/Python syntax and scoped diff
+checks also pass. No optional dependency installed or shared package rebuilt.
+
+Current distribution is normal Python with -m devflow, so the guarded module
+layout works for spawn. A future frozen executable, enabled dependency/profile
+publication and actual bootstrap/installed telemetry shutdown remain separate
+gates. T now owns tool tracing semantics; C's platform handoff and old ownership
+wording are clarified in session-c-telemetry-handoff.md Round72. No L/A source was
+edited and no message was sent to L. All C/G3/G4/G5 requirements remain active.
