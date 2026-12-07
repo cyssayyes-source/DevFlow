@@ -232,9 +232,13 @@ task writes, exact resulting state and channel scheduling. The original approval
 must bind its completed Human child, post-wait return and await/resume receipt.
 The fixed group and ancestor namespace/identity cannot change. A new approval's
 prepared recheck_wait_entry child is independently bound to that call's request;
-an old consumption cannot authorize the new call. The history bound is 2048
-checkpoints. Unentered withdrawal of a later approval and other unproven child
-states remain rejected. Inspection never calls runtime to approve or execute.
+an old consumption cannot authorize the new call. A later unentered withdrawal
+must retain its exact preparation, recheck or original-await withdrawal,
+settlement, post-wait return and wrapper output. It carries no consumption or
+resume, and its completed wrapper never anchors the old interrupt proof: the
+reader continues back to the original consumed approval. The history bound is
+2048 checkpoints. Other unproven child states remain rejected. Inspection never
+calls runtime to approve, settle a business wait or execute a tool.
 
 `control_status` is `verified`, `not_control` or `unverified`. Only `verified`
 carries `control_reason` and the original `control_task`. Verification follows

@@ -12,8 +12,7 @@ from devflow.agent.consumed_interrupt import (
     _config, _interrupts, _plain, _record, _version, _writes, verify_await_consumption,
 )
 from devflow.agent.graph_adapter import DurableGraphAdapter, GraphConflict
-from devflow.runtime.ports.agent import ToolGroup, WaitRequest
-from devflow.runtime.ports.graph_recovery import HUMAN_WAIT_MARKER
+from devflow.runtime.ports.agent import ToolGroup
 
 
 _NODES = {
@@ -45,7 +44,8 @@ async def _previous(driver: DurableGraphAdapter, record: CheckpointTuple,
 
 
 def _transition(before: CheckpointTuple, after: CheckpointTuple, snapshot: StateSnapshot,
-                fields: set[str], branches: set[str], *, interrupt: Interrupt | None = None) -> None:
+                fields: set[str], branches: set[str], *, interrupt: Interrupt | None = None,
+                completed_child: bool = False) -> None:
     task = snapshot.tasks[0]
     writes = list(before.pending_writes or ())
     if interrupt is not None:
@@ -53,6 +53,9 @@ def _transition(before: CheckpointTuple, after: CheckpointTuple, snapshot: State
                 or not _interrupts(snapshot.interrupts, interrupt) or not _interrupts(task.interrupts, interrupt)):
             raise GraphConflict("Original approval wrapper lost its propagated interrupt")
         writes = writes[1:]
+    elif completed_child:
+        if not isinstance(task.state, StateSnapshot) or snapshot.interrupts or task.interrupts:
+            raise GraphConflict("Unentered wrapper changed its original static return")
     elif snapshot.interrupts or task.interrupts or task.state is not None:
         raise GraphConflict("Tool history has another unresolved child or interrupt")
     outputs: dict[str, Any] = {}
@@ -99,7 +102,7 @@ def _transition(before: CheckpointTuple, after: CheckpointTuple, snapshot: State
 
 
 async def _approval(driver: DurableGraphAdapter, snapshot: StateSnapshot, before: CheckpointTuple,
-                    after: CheckpointTuple, parents: dict[str, str], original: Interrupt) -> None:
+                    after: CheckpointTuple, parents: dict[str, str], original: Interrupt) -> bool:
     task = snapshot.tasks[0]
     if not isinstance(task.state, StateSnapshot):
         raise GraphConflict("Original approval lacks its completed Human child")
@@ -111,15 +114,22 @@ async def _approval(driver: DurableGraphAdapter, snapshot: StateSnapshot, before
     if (completed.config["configurable"].get("checkpoint_ns") != namespace
             or completed.metadata.get("parents") != child_parents):
         raise GraphConflict("Completed approval belongs to another original wrapper")
-    post_snapshot, post = await _previous(driver, completed, child_parents)
-    if post_snapshot.next != ("post_wait_boundary",):
-        raise GraphConflict("Completed approval lacks its original post-wait node")
     route = child.values.get("wait_route")
     if route not in _APPROVAL_ROUTES:
         raise GraphConflict("Completed approval has no valid original return route")
-    _transition(post, completed, post_snapshot, {"wait_route"}, set())
-    await verify_await_consumption(driver, post, child_parents, original)
-    _transition(before, after, snapshot, _APPROVAL_FIELDS, {_APPROVAL_ROUTES[route]}, interrupt=original)
+    consumed = bool(snapshot.interrupts or task.interrupts)
+    if consumed:
+        post_snapshot, post = await _previous(driver, completed, child_parents)
+        if post_snapshot.next != ("post_wait_boundary",):
+            raise GraphConflict("Completed approval lacks its original post-wait node")
+        _transition(post, completed, post_snapshot, {"wait_route"}, set())
+        await verify_await_consumption(driver, post, child_parents, original)
+    else:
+        from devflow.agent.unentered_tool_history import verify_unentered_child
+
+        await verify_unentered_child(driver, child, completed, child_parents)
+    _transition(before, after, snapshot, _APPROVAL_FIELDS, {_APPROVAL_ROUTES[route]},
+                interrupt=original if consumed else None, completed_child=not consumed)
     outputs = after.checkpoint["channel_values"]
     if any(_plain(outputs.get(key)) != _plain(child.values.get(key)) for key in _APPROVAL_FIELDS):
         raise GraphConflict("Approval wrapper changed its original Human output")
@@ -127,6 +137,7 @@ async def _approval(driver: DurableGraphAdapter, snapshot: StateSnapshot, before
     if (not isinstance(original_call, dict) or original_call.get("kind") != "approval"
             or _plain(original_call.get("wait_request")) != _plain(child.values.get("wait_request"))):
         raise GraphConflict("Approval no longer belongs to the original tool request")
+    return consumed
 
 
 async def verify_tool_history(driver: DurableGraphAdapter, snapshot: StateSnapshot, record: CheckpointTuple,
@@ -144,6 +155,8 @@ async def verify_tool_history(driver: DurableGraphAdapter, snapshot: StateSnapsh
             or snapshot.interrupts or task.interrupts or (task.state is not None and not static_child)):
         raise GraphConflict("Tool history still has unresolved work")
     if isinstance(task.state, StateSnapshot):
+        from devflow.agent.unentered_tool_history import verify_unentered_child
+
         child = task.state
         child_record = await _record(driver, child)
         config = record.config["configurable"]
@@ -152,15 +165,10 @@ async def verify_tool_history(driver: DurableGraphAdapter, snapshot: StateSnapsh
                 or child_record.config["configurable"].get("checkpoint_ns") != config["checkpoint_ns"] + "|approval:" + task.id
                 or child_record.metadata.get("parents") != {**parents, config["checkpoint_ns"]: config["checkpoint_id"]}
                 or child.interrupts or child.tasks[0].interrupts or child.tasks[0].state is not None
-                or child_record.pending_writes or child.next != ("recheck_wait_entry",)
-                or child.values.get("wait_protocol_marker") != HUMAN_WAIT_MARKER
-                or child.values.get("wait_consumption") is not None
                 or _plain(call.get("wait_request")) != _plain(child.values.get("wait_request"))):
             raise GraphConflict("Current unentered approval is not the new original tool request")
-        try:
-            encode_agent_document(WaitRequest(**child.values["wait_request"]))
-        except (KeyError, TypeError, ValueError):
-            raise GraphConflict("Current approval request is malformed") from None
+        await verify_unentered_child(driver, child, child_record,
+            {**parents, config["checkpoint_ns"]: config["checkpoint_id"]})
     # A bounded backwards walk proves ancestry, not authorization to execute a call.
     for _ in range(MAX_HISTORY_CHECKPOINTS):
         previous, before = await _previous(driver, record, parents)
@@ -170,11 +178,12 @@ async def verify_tool_history(driver: DurableGraphAdapter, snapshot: StateSnapsh
             raise GraphConflict("Tool history changed its immutable group or execution")
         node = previous.tasks[0].name
         if node == "approval":
-            await _approval(driver, previous, before, record, parents, original)
-            return
-        if node not in _NODES:
+            if await _approval(driver, previous, before, record, parents, original):
+                return
+        elif node not in _NODES:
             raise GraphConflict("Tool history passed beyond its supported original approval")
-        fields, branches = _NODES[node]
-        _transition(before, record, previous, fields, branches)
+        else:
+            fields, branches = _NODES[node]
+            _transition(before, record, previous, fields, branches)
         record = before
     raise GraphConflict("Tool approval history exceeds its bounded inspection limit")

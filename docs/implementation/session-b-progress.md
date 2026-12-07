@@ -2229,3 +2229,44 @@ release. All cancellation token reservations are charged conservatively without
 usage, both token/time reservations return to zero, and repeated terminal reads
 and original cancel receipts add no result, event, attempt or charge. No production
 implementation changed; this round commits only the shared test and this record.
+
+## Round 71: Later Unentered Approval Withdrawal
+
+The real two-call graph reproduced the remaining B69 rejection in 43.716s:
+after the first confirmed fixture approval executes its own call, the second
+approval can be withdrawn before entering a Human interrupt. Its actual stopped
+post_wait_boundary was rejected while the root retained the first interrupt.
+The candidate adds an exact read of this later child, including original
+prepare, recheck, optional await withdrawal, settlement and post-wait return.
+Every transition retains the original namespace/parent, dispatch/binding,
+state, task writes and channel scheduling. A completed unentered wrapper is
+not a consumption anchor; traversal continues to the first approval's exact
+await/resume/consumption proof. No node or runtime operation is invoked by reads.
+
+The first implementation correctly read the stopped child but conservatively
+rejected its completed wrapper in 45.998s. An isolated diagnostic rerun in
+46.626s showed that this never-entered wrapper retains only its output/branch
+writes, without an empty interrupt write. The check now requires those exact
+outputs and rejects any additional interrupt/resume. Two production modules
+passed strict mypy. Independent static review found no blocker and requested
+explicit original-consumption and injected-resume counterexamples; both are
+included alongside recheck/inspect withdrawal and reopen consumers.
+
+The three initial withdrawal/reopen/mutation consumers passed in 212.417s
+without skips. The final three production modules passed strict mypy; independent
+static review also confirmed that completed withdrawal output cannot anchor the
+old consumption proof. Four new cases and the original consumed-approval suite
+passed together: 18 tests in 461.640s without skips. This includes the prior
+second independently approved call, receipt/write/identity mutations, original
+read cancellation ownership, and normal Human return. Whitespace checks passed.
+Only the five B implementation/test/documentation paths belong to this commit.
+The fixture settles its own explicit test ledger; real business withdrawal and
+tool execution authorization remain with A, and public/live/B6/B7 gates are unchanged.
+
+In parallel, A requested a read-only review of its candidate execution-owner
+composition. The current release_terminal implementation retains actual driver
+or supervisor tasks and broadcasts source faults. A short real SQLite probe in
+15.567s confirmed that a missing source table closes shared health and the owner,
+model and coordinator gates while retaining the original handle; no HTTP request
+was sent. No A files were modified. This candidate review does not claim A53
+stable delivery or public generation authorization.
