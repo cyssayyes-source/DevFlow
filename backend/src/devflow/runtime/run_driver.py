@@ -265,7 +265,7 @@ class RunDriver:
         if facts.model_retry is not None:
             retry = facts.model_retry
             ready = (self.runtime.model_retries.should_advance(position, retry.step, retry.outcome)
-                     if self.identity.graph_version == CONTROLLED_RUN_GRAPH_VERSION else
+                     if self.identity.graph_version in {CONTROLLED_RUN_GRAPH_VERSION, LOGICAL_RUN_GRAPH_VERSION} else
                      self.runtime.gateway.retry_ready(self.identity, retry.step, retry.outcome))
             if not ready:
                 self.phase = "retry_wait"

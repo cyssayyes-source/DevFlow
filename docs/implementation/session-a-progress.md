@@ -774,3 +774,11 @@ RunDriver从原hash核验RunLimits读可选deadline；仅精确logical graph/sta
 接收bug修复A1A2已完成但未提交的A65-FOLLOWUP-002/003：内部receipt原request hash损坏转MODEL_RETRY_RECEIPT_CORRUPT，持久step JSON与非object attempt文档正确转源StorageError；普通调用参数拒绝仍不污染健康。原作者最后一轮已结束，源码及测试SHA256分别为529C00B905FAE0F2CB5667661D0C8F82A0EECACDF97FD8808795D5A0150B2F63、CBC3A390CA30A1A4E24F8A810FF5D3BA78C22BD98A55E2DEB17D554660465116，与当前文件完全一致。
 
 复用原作者17项30.218秒/no skip及strict1证据，不重复未受影响集成矩阵；A1只读核对最新完成记录、精确diff/hash及scoped diff check，不把接收当独立动态review。原失败5项9.453秒/2fail+9errors和测试范围保留在bugfix-a1-a2-results.md。仅提交这两实现/测试路径、原修复报告与本进度，其他会话文件保持。下一在此稳定基线上接logical模式retry，不变更旧Run策略，A总目标继续。
+
+### 第八十四轮：逻辑轮次原重试决策与 retained driver
+
+ModelRetryService显式接logical graph/state7与ATTEMPT_V1，保原active checkpoint proof/完整step与outcome。读取及重放retry receipt前复用Gateway原RunLimits/逻辑准备receipt核验；同step原退休/退避/来源与控制保持。旧预算门仍在，仅loop-only去累计attempt/token/time/deadline限制，保安全整数表示与单次技术时限。RunDriver对该新图使用持久resolver轮询，ready后仍原Gateway最终准入；不重prepare、不增loop、不伪造新attempt。
+
+4新定向64.246秒通过，actual离线101→wait→原receipt重放→ready→102仍同step/1loop；前100与图位置为明确存储/单元夹具。缺原preparation、缺计量账户、混图/协议及表示容量反例通过。2真实driver111.605秒通过：原图/AgentSourceService/Gateway/角色/active proof，退避到期同step重试后2loop/3attempt；另一真实pause+guidance在到期前supersede旧step、新planner计第二轮且不退款，两者N+1由原owner唯一failed/not_run/claim释放。初始Run及start配置hook仍A82夹具，不称production profile选择。
+
+21旧retry/架构随23组合84.860秒全过；该组合2新失败是测试额外checkpoint读取与原driver竞争GRAPH_OWNER_ACCESS_BUSY，改观察原driver读取后上述2项通过。4定向首64.355秒均setup失败，通用source缺scheduler facade，按既有focused fixture补齐后通过；生产约束未放宽。2生产strict/scoped diff过，无skip，未重复B111最后report消费者或旧长SDK链。无独立review（子agent任务正文为空未工作），命令全结束，只提交6路径，无迁移/依赖/paid/secret/public/分发。下一接production profile/Owner及创建观察，A总目标继续。

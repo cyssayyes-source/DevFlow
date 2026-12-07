@@ -945,3 +945,77 @@ are committed. No independent review, new-mode retry, full Owner/profile
 selection, public or installed-generation acceptance is claimed. Other owners'
 in-progress model_retry files are preserved. No migration, dependency, secret,
 paid request or distribution changed. The overall A objective remains active.
+
+## A84: Durable Retry Decisions In Logical Mode
+
+ModelRetryService now accepts the exact logical graph/state7 only with the
+ATTEMPT_V1 Gateway. Its original stopped polling and active checkpoint proof
+remain required. Before reading or replaying a retry receipt it verifies the
+hash-checked RunLimits and the original logical preparation receipt through
+Gateway._attempt_limits. A committed retry cannot outlive missing or corrupt
+original preparation evidence.
+
+Decision admission keeps the original owner/claim, retirement, latest attempt,
+source/input and control checks. Budget-mode Runs retain their seven-limit
+behavior. Loop-only retry has no cumulative attempt/token/time/deadline cap;
+safe-integer accounting capacity and the original per-attempt timeout still
+apply. The same step can retry beyond attempt 100 without consuming a new
+logical ordinal. Original backoff remains mandatory, and ready does not bypass
+Gateway's final reserve/send checks. RunDriver uses the durable retry resolver
+for logical mode instead of the legacy boolean readiness path.
+
+Four focused tests passed in 64.246s: actual offline attempt101 retires, commits
+wait, replays without time/source admission, then resolves ready and sends
+attempt102 on the same step/input; one logical step remains. The first hundred
+retirements and graph positions are explicit storage/unit fixtures. Missing
+logical preparation faults even during retry replay; a missing budget account
+cannot be bypassed by changed input; mixed protocol/graph and numeric accounting
+capacity are refused. Their source facade binds the original scheduler and
+source checker, matching the existing focused receipt fixture; it is not a
+production AgentSourceService composition.
+
+Two actual retained-driver cases passed in 111.605s. Both use the actual logical
+graph, AgentSourceService, role preparation/adoption, Gateway, offline
+ChatModels, coordinator active retry proof and original loop/watch tasks:
+
+- Wait/poll/rebuild preserves checkpoints, receipts and accounting before due.
+  At the original retry_at, retry reuses step1 and input, then actor uses step2.
+  Three attempts retire, two logical steps remain, and N+1 ends in exactly one
+  failed/not_run result with claim release.
+- While waiting, actual pause and guidance preserve the original attempt.
+  Continue before due records superseded and applies the input; a new planner
+  consumes step2, with no refund of step1 and no request to retry the old step.
+  N+1 reaches the same original-owner terminal path, all segments settled.
+
+Initial Run creation and start-time profile configuration remain the explicit
+A82 fixture. No production FrozenRunProfile/AgentExecutionOwner selection or
+public creation/observation is claimed by these tests.
+
+Validation with PYTHONPATH=backend/src:
+
+```text
+.venv/Scripts/python.exe -m unittest tests.runtime.test_loop_model_retry -v
+  First run: 4 setup errors in 64.355s. Reused GenericContextSourceService lacked
+  the scheduler-bearing facade required by the focused retry fixture.
+  Corrected fixture: 4 tests, 64.246s, OK, no skips.
+.venv/Scripts/python.exe -m unittest tests.runtime.test_loop_retry_driver tests.runtime.test_model_retry tests.integration.test_architecture -v
+  23 tests, 84.860s; 21 old retry/architecture tests passed. Both new tests failed
+  because their extra checkpoint inspection competed with the retained driver's
+  original read, correctly producing GRAPH_OWNER_ACCESS_BUSY.
+.venv/Scripts/python.exe -m unittest tests.runtime.test_loop_retry_driver -v
+  After observing the original driver's read instead of issuing another:
+  2 tests, 111.605s, OK, no skips.
+.venv/Scripts/python.exe -m mypy --no-incremental backend/src/devflow/runtime/model_retry.py backend/src/devflow/runtime/run_driver.py
+  Success, two source files. Scoped diff check passed.
+```
+
+Thus six new and 21 existing cases passed across the stated final groups;
+this is not a claim of one all-green combined invocation. Neither fixture
+repair weakened production admission/ownership. The review subagent again
+received an empty task and did no work, so no independent review is claimed.
+All commands ended. Only two production files, two runtime-discovered tests
+and these two A status documents are committed. No migration, dependency,
+secret, paid request, public capability or distribution changed. B111 7d36888
+separately verifies last-allowed-report finalization, and was not rerun here.
+Production profile/Owner selection and new creation/observation remain next;
+the overall A objective continues.

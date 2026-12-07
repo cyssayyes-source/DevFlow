@@ -14,12 +14,13 @@ from devflow.agent.decisions import DecisionBasis, DecisionSource, PlanDocument
 from devflow.agent.graph_documents import decode_graph_document, encode_graph_document
 from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
 from devflow.runtime.agent_sources import AgentSourceService
-from devflow.runtime.models import ModelGateway, _RETRYABLE
+from devflow.runtime.models import ModelGateway, ModelProtocol, _MAX, _RETRYABLE
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import ModelOutcome, PreparedModelStep
 from devflow.runtime.ports.artifacts import ArtifactError
 from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
 from devflow.runtime.ports.graph import GraphIdentity, GraphPosition
+from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.runtime.ports.model_retry_resolution import ModelRetryResolution
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
 from devflow.runtime.scheduler import _stamp
@@ -46,8 +47,11 @@ class ModelRetryService:
 
     def _position(self, tx: SqliteUnitOfWork, identity: GraphIdentity, *, active: bool,
                   expected: GraphPosition | None = None) -> GraphPosition:
-        if (identity.graph_version, identity.state_schema_version) != (
-                CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION):
+        version = identity.graph_version, identity.state_schema_version
+        logical = version == (LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION)
+        if (version not in {(CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION),
+                            (LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION)}
+                or logical != (self.gateway.protocol is ModelProtocol.ATTEMPT_V1)):
             raise AdmissionDenied("MODEL_RETRY_GRAPH_UNSUPPORTED")
         self.scheduler.lease.require_held()
         run = tx.execute("SELECT r.execution_epoch,r.worker_id,r.graph_thread_id,c.graph_version,c.state_schema_version "
@@ -81,6 +85,7 @@ class ModelRetryService:
             raise
         except (ValueError, TypeError, KeyError, AttributeError) as error:
             raise StorageError("MODEL_RETRY_STEP_CORRUPT") from error
+        self.gateway._attempt_limits(tx, identity, step, require_preparation=True)
         attempt = tx.execute("SELECT * FROM model_attempts WHERE id=? AND model_step_id=? AND run_id=?",
             (outcome.attempt_id, prepared.model_step_id, identity.run_id)).fetchone()
         if (outcome.kind != "retry_wait" or outcome.model_step_id != prepared.model_step_id
@@ -281,17 +286,23 @@ class ModelRetryService:
                 or tx.execute("SELECT 1 FROM model_attempts WHERE run_id=? AND local_retirement_ref IS NULL",
                               (identity.run_id,)).fetchone()):
             raise AdmissionDenied("MODEL_RETRY_NOT_AUTHORIZED")
-        limits = loads(run["budget_limits"])
+        limits = self.gateway._attempt_limits(tx, identity, step)
         account = tx.execute("SELECT * FROM budget_accounts WHERE run_id=?", (identity.run_id,)).fetchone()
         if account is None:
             raise StorageError("MODEL_RETRY_BUDGET_MISSING")
         request = loads(step["request"])
-        if (account["model_attempts"] >= limits["max_model_attempts"]
-                or attempt["attempt_no"] >= min(100, limits["max_attempts_per_step"])
-                or step["input_bound"] + request["max_output_tokens"] + account["consumed_tokens"]
-                    + account["reserved_tokens"] > limits["max_total_tokens"]
-                or request["timeout_seconds"] + account["active_seconds"] + account["reserved_seconds"] > limits["max_active_seconds"]):
+        tokens = step["input_bound"] + request["max_output_tokens"]
+        seconds = request["timeout_seconds"]
+        budget = limits.budget
+        if budget is not None and (account["model_attempts"] >= budget.max_model_attempts
+                or attempt["attempt_no"] >= min(100, budget.max_attempts_per_step)
+                or tokens + account["consumed_tokens"] + account["reserved_tokens"] > budget.max_total_tokens
+                or seconds + account["active_seconds"] + account["reserved_seconds"] > budget.max_active_seconds):
             raise AdmissionDenied("MODEL_BUDGET_EXHAUSTED")
+        if (attempt["attempt_no"] >= _MAX or account["model_attempts"] >= _MAX
+                or tokens + account["consumed_tokens"] + account["reserved_tokens"] > _MAX
+                or seconds + account["active_seconds"] + account["reserved_seconds"] > _MAX):
+            raise AdmissionDenied("MODEL_ACCOUNTING_CAPACITY_EXCEEDED")
         basis = self.gateway._basis(step)
         if (run["received_input_seq"], run["applied_input_seq"], run["context_revision"]) != (
                 basis.applied_input_seq, basis.applied_input_seq, basis.context_revision):
