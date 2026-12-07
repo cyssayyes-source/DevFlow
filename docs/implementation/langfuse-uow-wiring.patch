@@ -1,0 +1,65 @@
+diff --git a/backend/src/devflow/infrastructure/sqlite/database.py b/backend/src/devflow/infrastructure/sqlite/database.py
+--- a/backend/src/devflow/infrastructure/sqlite/database.py
++++ b/backend/src/devflow/infrastructure/sqlite/database.py
+@@ -17,6 +17,8 @@
+     CommandReceipt, IdempotencyConflict, MigrationError, StorageError,
+ )
++from devflow.runtime.ports.telemetry import TelemetryEvent, TelemetrySink
++from devflow.runtime.telemetry import decode_event, encode_event, offer_committed
+ 
+ 
+ _MIGRATION_TABLE_SQL = """CREATE TABLE IF NOT EXISTS schema_migrations (
+@@ -89,6 +91,7 @@
+         self, path: Path, *, migrations_dir: Path | None = None,
+         busy_timeout_ms: int = 5000,
++        telemetry: TelemetrySink | None = None,
+     ) -> None:
+@@ -98,6 +101,7 @@
+         self.busy_timeout_ms = busy_timeout_ms
+         self.write_barrier = storage_write_barrier(self.path)
++        self._telemetry = telemetry
+ 
+     def _connect(self, *, readonly: bool = False) -> sqlite3.Connection:
+@@ -190,7 +194,7 @@
+     def transaction(self) -> "SqliteUnitOfWork":
+-        return SqliteUnitOfWork(self._connect, self.write_barrier)
++        return SqliteUnitOfWork(self._connect, self.write_barrier, telemetry=self._telemetry)
+ 
+     @contextmanager
+@@ -235,7 +239,10 @@
+-    def __init__(self, connect: Callable[[], sqlite3.Connection], barrier: WriteBarrier) -> None:
++    def __init__(self, connect: Callable[[], sqlite3.Connection], barrier: WriteBarrier,
++                 *, telemetry: TelemetrySink | None = None) -> None:
+         self._connect, self._barrier = connect, barrier
++        self._telemetry = telemetry
++        self._telemetry_events: list[TelemetryEvent] = []
+         self._raw_connection: sqlite3.Connection | None = None
+@@ -294,6 +301,18 @@
++    def stage_telemetry(self, event: TelemetryEvent) -> bool:
++        """Optional metadata only. Rollback discards this bounded in-memory batch."""
++        if self._telemetry is None or not self._active or self._failed or len(self._telemetry_events) >= 32:
++            return False
++        try:
++            self._telemetry_events.append(decode_event(encode_event(event)))
++            return True
++        except Exception:
++            return False
++
+     def commit(self) -> None:
+         if not self._active or self._failed:
+             raise StorageError("Unit of work is inactive or failed")
+@@ -302,11 +321,18 @@
+         except BaseException:
+             self._failed = True
++            self._telemetry_events.clear()
+             raise
++        pending, self._telemetry_events = self._telemetry_events, []
++        if self._telemetry is not None:
++            for event in pending:
++                offer_committed(self._telemetry, event)
+ 
+     def rollback(self) -> None:
++        self._telemetry_events.clear()
+         if self._active:
+             self._connection.rollback()
+             self._active = False
