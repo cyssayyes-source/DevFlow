@@ -117,7 +117,7 @@ contracts/transactional ports are verified.
 | B0/B1 | Durable driver, exact stopped-boundary reads, original store binding, absence and bounded backup holds verified; graph-recovery-v1 frozen in 2.2.0; A51/A53 retained internal composition and A61 explicitly selected desktop composition are stable; recovery with existing old-epoch history remains |
 | B2 | Both SDKs pass offline Gateway/facade reconstruction and A53 production-owner native-read/formal-result consumers; fixed-profile ChatOpenAI/ChatDeepSeek now integrate through A57 with partial/retry/cleanup consumers; real DeepSeek task reached a formal semantic result with failed first attempt retained; full task/live matrix remains |
 | B3 | Deterministic builder/meter, persisted dispatch, authoritative plan/evidence and replay sources integrated; complete native-read continuation passed with both SDKs through A53's retained production owner; capacity calibration and broader task coverage remain |
-| B4a | Real approval/question ledgers, nested consumption, approved patch and same-owner pause/cancel/deadline/active-budget boundaries passed; retained internal orchestration has direct-question, post-consumption pause/continue and dual-SDK pause/cancel consumers; B85 candidate has actual-runtime original approval/patch and guidance consumers; production candidate selection/approval composition and recovery with prior execution history remain |
+| B4a | Real approval/question ledgers, nested consumption, approved patch and same-owner pause/cancel/deadline/active-budget boundaries passed; B85 candidate has actual-runtime approval/patch/guidance/cancellation and persisted-profile retained-pump consumers; production selection, the group-verification-to-observation pause window and prior-history recovery remain |
 | B4b/B5 | Facade reconstruction, original mappings, bounded loop/retry accounting, actual supervisor and capture/export consumers passed; zero-dispatch old-owner recovery is separate from checkpoint migration; machine acceptance, full old-history recovery and full fault matrix remain |
 | B6 | Disabled; requires summary contract, first closed loop, A's conditional publication transactions and replay evidence |
 | B7 | Index engines transferred to T by the user's clarification (tool-local-index-handoff.md); B consumes fixed ToolRefs/exposure/results, with no duplicate engine or executor. Runtime job/publication and retrieval acceptance gates remain |
@@ -2858,3 +2858,39 @@ Only the B consumer/evidence changed. No new paid call, secret read, production
 profile selection, public capability or frozen schema; candidate activation,
 B79/B66 business integration, machine acceptance, broader recovery/task
 coverage and B6 remain separate unfinished work.
+
+## Round 88: Retained Pump With Explicit Candidate Profile
+
+A new FrozenRunProfile fixes B85 graph/state, LangChain model, patch exposure
+and execution settings before Run creation. The actual RunDriver/Supervisor,
+activity service and original coordinator/model/tool owners consume it. A
+separate legacy Run remains untouched; there is no production preset switch.
+
+Two offline ChatDeepSeek requests reach the actual approval. After consumption,
+a real pause returns through unchanged after_wait and the pump confirms paused
+at recheck_after_wait. Wakeups leave checkpoint/segments unchanged. Continue
+preserves the original loop/watcher, approval, intent, mapping and model facts,
+and produces exactly one actual Windows patch write, authorization/reservation
+and complete group result. A second pause after the committed observation
+event prevents a new actor; actual cancellation preserves the effect and graph
+history, commits one cancelled/not_run result and releases the claim.
+
+Final test passed in 146.167s/no skips:
+`python -m unittest tests.agent.test_tool_control_driver -v`.
+The test uses a fixed semantic clock, not evidence of real-time budget behavior.
+Initial repeated-catalog CAS (3.012s) and incompatible aliased-super fixture
+(185.667s timeout, cleanup completed) were corrected without production edits.
+
+An additional control window remains open: pausing immediately after original
+verify_tool_group but before same-segment observation accounting reproduced
+unknown/GRAPH_OPERATION_UNVERIFIED and pump RUN_RECOVERY_REQUIRED twice
+(71.351s, 139.326s). Static tracing reaches AgentLedger._basis fresh admission.
+The exact observed position/error and reproduction were sent to A. The final
+positive consumer pauses after the observation event commits; this is an
+explicit scope distinction, not a fix for that window. Details are retained in
+session-b-tool-control.md for the next implementation round.
+
+Only the B test and evidence changed. Production graph selection, broader
+approval control windows, B79/B66 business integration, machine acceptance,
+old-history recovery, G3 and B6 remain unfinished. No paid request, secret read,
+dependency, frozen schema or A/C file changed.

@@ -174,3 +174,64 @@ python -m unittest tests.agent.test_tool_control_runtime.ToolControlRuntimeTests
 The earlier B86 pair was unchanged and was not rerun. This remains explicit
 candidate/manual-coordinator consumption, not production candidate activation,
 retained pump, installed generation or an existing-old-epoch recovery proof.
+
+## B88: Persisted Candidate Profile And Retained RunDriver
+
+`tests/agent/test_tool_control_driver.py` creates a new FrozenRunProfile with the
+candidate graph/state, fixed LangChain model and original patch exposure before
+Run creation. It starts the actual RunDriver, RunSupervisor, RunActivityService
+and original coordinator/model/tool owners. The separate legacy Run remains
+running and untouched. Model HTTP is offline; the Windows patch is physical.
+
+The original approval is consumed before a real pause inside after_wait. The
+actual pump confirms pause at recheck_after_wait. Repeated wakeups produce no
+new checkpoint, graph segment or model request. Continue keeps the same loop
+and watcher, rechecks the original approval and writes the original patch once.
+Original approval/intent/mapping/model records remain unchanged; the group has
+one authorization, reservation, adopted result and complete-message record.
+
+A second pause is requested only after the original observation loop update
+has committed. The pump reaches input_sync without another actor. Cancellation
+then uses the actual pump service and original owners, preserving checkpoint
+and physical results, releasing the claim and committing one cancelled/not_run
+event. No fake terminal outcome or changed after_wait return is supplied.
+The semantic-test monotonic clock is fixed; real time/budget behavior has its
+own previously recorded consumers.
+
+Final validation passed one test in 146.167s, without skips:
+
+```text
+python -m unittest tests.agent.test_tool_control_driver -v
+```
+
+Initial fixture errors are preserved: 3.012s failed a repeated availability CAS
+while creating a second workspace. The fix reuses the already installed catalog
+and creates only the separate workspace. An aliased response method containing
+super() had an incompatible test inheritance chain; its run timed out waiting
+for approval in 185.667s with cleanup completed. Planner response delegation is
+now explicit, and tables without run_id use their actual parent joins.
+
+### Open Observation Pause Window
+
+Two later runs (71.351s and 139.326s) placed the second pause immediately after
+the actual verify_tool_group returned. They reached the original candidate
+gate, continued with after_wait=proceed, and then ended refused with
+RUN_RECOVERY_REQUIRED. The final graph segment is unknown with
+GRAPH_OPERATION_UNVERIFIED, and the original position remains nested at
+verify_message_group. No reader check or unknown status was relaxed.
+
+Static tracing identifies the same-segment path from tools completion through
+record_observation to AgentLedger._basis, which re-enters scheduler admission
+after pause was requested. A received the exact observed state and this path;
+the captured graph error alone does not identify a narrower exception. This
+is still an open control-window defect. Moving the positive consumer's second
+pause to the committed observation event isolates its original-approval scope;
+it does not fix or claim coverage of pause between group verification and
+observation accounting. Reproduction: wrap runtime.verify_tool_group, await its
+original result, then submit PauseCommand at the current generation before
+returning that result, instead of the test's post-persist_loop_update hook.
+
+This round selects the candidate only in a trusted internal test profile. A's
+production AgentExecutionOwner/desktop preset still select the old graph. It
+does not activate public write tools, native generation, checkpoint migration,
+B79 retry decisions, B66 completion continuation or G3 acceptance.
