@@ -268,6 +268,7 @@ class RunService:
             self._validate_creation(session_id, request, idempotency_key)
             request = loads(_encode(request))
             with self._database.transaction() as tx:
+                self._check_creation_key(tx, session_id, idempotency_key)
                 receipt = tx.find_receipt("create_run:" + session_id, idempotency_key, request)
                 if receipt is not None:
                     return cast(dict[str, Any], receipt.response_body)
@@ -291,87 +292,112 @@ class RunService:
 
     def _create(self, session_id: str, request: dict[str, Any], *, idempotency_key: str,
                 prepared: PreparedRun | None = None) -> dict[str, Any]:
+        with self._database.transaction() as tx:
+            result = self._create_in(tx, session_id, request, idempotency_key=idempotency_key, prepared=prepared)
+            tx.commit()
+            return result
+
+    @staticmethod
+    def _check_creation_key(tx: SqliteUnitOfWork, session_id: str, key: str,
+                            creation_intent_id: str | None = None) -> None:
+        intent = tx.execute("""SELECT id, status FROM run_creation_intents
+                               WHERE session_id=? AND idempotency_key=?""",
+                            (session_id, key)).fetchone()
+        if intent is not None and intent["id"] != creation_intent_id:
+            raise RunCreationError("RUN_CREATION_INTENT_REQUIRED")
+        if creation_intent_id is not None and (intent is None or intent["status"] != "prepared"):
+            raise RunCreationError("RUN_CREATION_INTENT_CONFLICT")
+
+    def _create_in(self, tx: SqliteUnitOfWork, session_id: str, request: dict[str, Any], *,
+                   idempotency_key: str, prepared: PreparedRun | None = None,
+                   creation_intent_id: str | None = None, expected_sources: str | None = None) -> dict[str, Any]:
+        """Stage creation in the caller's transaction without committing it."""
         self._validate_creation(session_id, request, idempotency_key)
         encoded_request = _encode(request)
         request = loads(encoded_request)
         scope = "create_run:" + session_id
-        with self._database.transaction() as tx:
-            receipt = tx.find_receipt(scope, idempotency_key, request)
-            if receipt is not None:
-                return cast(dict[str, Any], receipt.response_body)
-            self._ready()
-            if (not isinstance(prepared, PreparedRun) or prepared._issuer is not self._issuer
-                    or prepared.session_id != session_id or prepared.request != encoded_request):
-                raise RunCreationError("RUN_PREFLIGHT_REQUIRED")
-            configuration = loads(prepared.configuration)
-            self._recheck(tx, session_id, configuration, prepared.binding)
-            if tx.execute("SELECT 1 FROM runs WHERE session_id=? AND status NOT IN ('succeeded','failed','cancelled')",
-                          (session_id,)).fetchone() is not None:
-                raise RunCreationError("SESSION_HAS_ACTIVE_RUN")
-            sources = self._sources(tx, session_id, request.get("source_message_ids", []))
-            now = datetime.now(timezone.utc)
-            try:
-                deadline = now + timedelta(seconds=request["budget"]["deadline_seconds"])
-            except OverflowError:
-                raise RunCreationError("BUDGET_LIMIT_UNSUPPORTED") from None
-            created_at, deadline_at = now.isoformat().replace("+00:00", "Z"), deadline.isoformat().replace("+00:00", "Z")
-            run_id, message_id = "run_" + uuid4().hex, "message_" + uuid4().hex
-            configuration.update(run_id=run_id, deadline_at=deadline_at)
-            policy = {
-                "schema_version": 1, "run_id": run_id, "workspace_id": configuration["workspace_id"],
-                "root_identity": configuration["root_identity"], "canonical_root": configuration["canonical_root"],
-                "preset": "ask", "rule_version": ("approved-process-v1" if configuration.get("process_tools")
-                    else "approved-patch-v1" if configuration.get("patch_tools") else "readonly-v1"),
-                "execution_mode": "controlled_local",
-                "catalog": configuration["catalog"], "tools": configuration["tools"],
-                "capabilities": configuration["capabilities"],
-                "network": "unrestricted_local" if configuration.get("process_tools") else "none",
-                "environment": "minimal.v1" if configuration.get("process_tools") else "none",
-                "sensitive_files": "file_tools_denied_process_unisolated" if configuration.get("process_tools") else "denied",
-                "side_effects": "approval_required" if configuration.get("patch_tools") or configuration.get("process_tools") else "unavailable",
-                "budget": configuration["budget"],
-            }
-            configuration["execution_policy"] = policy
-            configuration["execution_policy_digest"] = _hash(_encode(policy))
-            config_json = _encode(configuration)
-            tx.execute("""INSERT INTO runs (id, session_id, workspace_id, status, graph_thread_id, created_at)
-                          VALUES (?, ?, ?, 'queued', ?, ?)""",
-                       (run_id, session_id, configuration["workspace_id"], "devflow:run:" + run_id, created_at))
-            tx.execute("INSERT INTO run_configurations VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
-                run_id, prepared.binding.config_id, prepared.binding.config_version, prepared.binding.provider_id,
-                request["model"]["model_id"], prepared.binding.api_profile, configuration["graph_version"],
-                configuration["state_schema_version"], "controlled_local", "ask", configuration["execution_policy_digest"],
-                configuration["catalog_owner_id"], configuration["catalog"]["manifest_ref"]["artifact_id"],
-                config_json, _hash(config_json), _encode(request["budget"]), deadline_at,
-            ))
-            tx.append_events({"run_id": run_id, "expected_run_version": 1, "transaction_id": tx.transaction_id,
-                              "events": [{"schema_version": 2, "type": "run.created", "run_id": run_id,
-                                          "seq": 1, "run_version": 1, "occurred_at": created_at,
-                                          "payload": {"session_id": session_id, "workspace_id": configuration["workspace_id"],
-                                                      "status": "queued", "execution_mode": "controlled_local",
-                                                      "provider_id": prepared.binding.provider_id,
-                                                      "model_id": request["model"]["model_id"], "api_profile": prepared.binding.api_profile}}]})
-            message = self._messages.create(tx, {
-                "id": message_id, "session_id": session_id, "run_id": run_id, "role": "user",
-                "status": "final", "version": 1, "content": request["text"], "content_offset": len(request["text"]),
-                "content_hash": _hash(request["text"]), "created_at": created_at,
-                "source_model_step_id": None, "source_attempt_id": None, "source_input_entry_id": None,
-                "based_input_seq": 0, "context_revision": 0, "usage_class": "process", "superseded_reason": None,
-            })
-            input_json = _encode({"schema_version": 1, "run_id": run_id, "trigger_message": message,
-                                  "source_messages": sources, "selection_version": "explicit-current-v1",
-                                  "config_hash": _hash(config_json)})
-            tx.execute("INSERT INTO run_inputs VALUES (?, ?, ?, ?, ?)",
-                       (run_id, message_id, _encode(request.get("source_message_ids", [])), input_json, _hash(input_json)))
-            for ordinal, source in enumerate(sources):
-                tx.execute("INSERT INTO run_source_messages VALUES (?, ?, ?, ?)",
-                           (run_id, ordinal, source["id"], source["version"]))
-            row = tx.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
-            result = run_projection(row, configuration)
-            tx.store_receipt(scope, idempotency_key, request, 201, result, created_at)
-            self._ready()
-            tx.commit()
-            return result
+        self._check_creation_key(tx, session_id, idempotency_key, creation_intent_id)
+        if creation_intent_id is not None and tx.execute(
+            "SELECT 1 FROM command_receipts WHERE scope=? AND idempotency_key=?", (scope, idempotency_key),
+        ).fetchone() is not None:
+            raise RunCreationError("RUN_CREATION_RECEIPT_CONFLICT")
+        receipt = tx.find_receipt(scope, idempotency_key, request)
+        if receipt is not None:
+            return cast(dict[str, Any], receipt.response_body)
+        self._ready()
+        if (not isinstance(prepared, PreparedRun) or prepared._issuer is not self._issuer
+                or prepared.session_id != session_id or prepared.request != encoded_request):
+            raise RunCreationError("RUN_PREFLIGHT_REQUIRED")
+        configuration = loads(prepared.configuration)
+        self._recheck(tx, session_id, configuration, prepared.binding)
+        if tx.execute("SELECT 1 FROM runs WHERE session_id=? AND status NOT IN ('succeeded','failed','cancelled')",
+                      (session_id,)).fetchone() is not None:
+            raise RunCreationError("SESSION_HAS_ACTIVE_RUN")
+        sources = self._sources(tx, session_id, request.get("source_message_ids", []))
+        if expected_sources is not None and _encode(sources) != expected_sources:
+            raise RunCreationError("RUN_CREATION_SOURCES_CHANGED")
+        now = datetime.now(timezone.utc)
+        try:
+            deadline = now + timedelta(seconds=request["budget"]["deadline_seconds"])
+        except OverflowError:
+            raise RunCreationError("BUDGET_LIMIT_UNSUPPORTED") from None
+        created_at, deadline_at = now.isoformat().replace("+00:00", "Z"), deadline.isoformat().replace("+00:00", "Z")
+        run_id, message_id = "run_" + uuid4().hex, "message_" + uuid4().hex
+        configuration.update(run_id=run_id, deadline_at=deadline_at)
+        policy = {
+            "schema_version": 1, "run_id": run_id, "workspace_id": configuration["workspace_id"],
+            "root_identity": configuration["root_identity"], "canonical_root": configuration["canonical_root"],
+            "preset": "ask", "rule_version": ("approved-process-v1" if configuration.get("process_tools")
+                else "approved-patch-v1" if configuration.get("patch_tools") else "readonly-v1"),
+            "execution_mode": "controlled_local",
+            "catalog": configuration["catalog"], "tools": configuration["tools"],
+            "capabilities": configuration["capabilities"],
+            "network": "unrestricted_local" if configuration.get("process_tools") else "none",
+            "environment": "minimal.v1" if configuration.get("process_tools") else "none",
+            "sensitive_files": "file_tools_denied_process_unisolated" if configuration.get("process_tools") else "denied",
+            "side_effects": "approval_required" if configuration.get("patch_tools") or configuration.get("process_tools") else "unavailable",
+            "budget": configuration["budget"],
+        }
+        configuration["execution_policy"] = policy
+        configuration["execution_policy_digest"] = _hash(_encode(policy))
+        config_json = _encode(configuration)
+        tx.execute("""INSERT INTO runs (id, session_id, workspace_id, status, graph_thread_id, created_at)
+                      VALUES (?, ?, ?, 'queued', ?, ?)""",
+                   (run_id, session_id, configuration["workspace_id"], "devflow:run:" + run_id, created_at))
+        tx.execute("INSERT INTO run_configurations VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
+            run_id, prepared.binding.config_id, prepared.binding.config_version, prepared.binding.provider_id,
+            request["model"]["model_id"], prepared.binding.api_profile, configuration["graph_version"],
+            configuration["state_schema_version"], "controlled_local", "ask", configuration["execution_policy_digest"],
+            configuration["catalog_owner_id"], configuration["catalog"]["manifest_ref"]["artifact_id"],
+            config_json, _hash(config_json), _encode(request["budget"]), deadline_at,
+        ))
+        tx.append_events({"run_id": run_id, "expected_run_version": 1, "transaction_id": tx.transaction_id,
+                          "events": [{"schema_version": 2, "type": "run.created", "run_id": run_id,
+                                      "seq": 1, "run_version": 1, "occurred_at": created_at,
+                                      "payload": {"session_id": session_id, "workspace_id": configuration["workspace_id"],
+                                                  "status": "queued", "execution_mode": "controlled_local",
+                                                  "provider_id": prepared.binding.provider_id,
+                                                  "model_id": request["model"]["model_id"], "api_profile": prepared.binding.api_profile}}]})
+        message = self._messages.create(tx, {
+            "id": message_id, "session_id": session_id, "run_id": run_id, "role": "user",
+            "status": "final", "version": 1, "content": request["text"], "content_offset": len(request["text"]),
+            "content_hash": _hash(request["text"]), "created_at": created_at,
+            "source_model_step_id": None, "source_attempt_id": None, "source_input_entry_id": None,
+            "based_input_seq": 0, "context_revision": 0, "usage_class": "process", "superseded_reason": None,
+        })
+        input_json = _encode({"schema_version": 1, "run_id": run_id, "trigger_message": message,
+                              "source_messages": sources, "selection_version": "explicit-current-v1",
+                              "config_hash": _hash(config_json)})
+        tx.execute("INSERT INTO run_inputs VALUES (?, ?, ?, ?, ?)",
+                   (run_id, message_id, _encode(request.get("source_message_ids", [])), input_json, _hash(input_json)))
+        for ordinal, source in enumerate(sources):
+            tx.execute("INSERT INTO run_source_messages VALUES (?, ?, ?, ?)",
+                       (run_id, ordinal, source["id"], source["version"]))
+        row = tx.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
+        result = run_projection(row, configuration)
+        tx.store_receipt(scope, idempotency_key, request, 201, result, created_at)
+        self._ready()
+        return result
 
     def _recheck(self, tx: SqliteUnitOfWork, session_id: str, config: dict[str, Any], binding: ProviderBinding) -> None:
         workspace = tx.execute("""SELECT w.*, s.archived_at FROM sessions AS s JOIN workspaces AS w

@@ -28,7 +28,7 @@ class WorkbenchMigrationTests(unittest.TestCase):
             current.initialize()
             self.assertEqual(WorkbenchQueries(current).sessions(), before)
             with current.snapshot() as connection:
-                self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 31)
+                self.assertGreaterEqual(connection.execute("PRAGMA user_version").fetchone()[0], 31)
                 plan = connection.execute("EXPLAIN QUERY PLAN " + _SESSION_QUERY, (0, 100, 2)).fetchall()
                 self.assertTrue(any("SEARCH previous USING COVERING INDEX runs_by_session" in row[3] for row in plan), plan)
                 self.assertEqual(connection.execute("SELECT count(*) FROM runs").fetchone()[0], 0)

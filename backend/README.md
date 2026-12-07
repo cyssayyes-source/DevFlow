@@ -26,6 +26,12 @@ and saver. It retains explicit starts and cleanup, with native read bindings and
 the persisted profile. It is not yet wired into desktop generation or shutdown;
 the public grant will require native confirmation for each Run.
 
+The internal [creation intent ledger](../docs/implementation/run-creation-intent-status.md)
+pins a native confirmation's exact request, profile, root and message sources.
+Confirmation consumes the intent atomically with one queued Run and its original
+receipt. Expired intents can still resolve that receipt without creating again.
+This ledger is not yet a public dialog, generation grant or model send fence.
+
 From the repository root, with [uv](https://docs.astral.sh/uv/) installed:
 
 ```powershell

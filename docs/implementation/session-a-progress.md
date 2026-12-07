@@ -482,3 +482,13 @@ AgentRuntimeService可注入精确同对象InputService，解开组装环；Gate
 8个新增真实组装用例已分组通过，无skip/paid：初五项119.397秒中4项成功；第五项误在同Session创建第二活动Run被正确拒绝，改独立Session后5.943秒通过。配置中断重试和实际模型结果登记/采纳/确认暂停/实际checkpoint备份两项41.396秒通过。末次4项40.428秒覆盖foreign InputService、释放时真实SQL故障和既有双Run/未知历史捕获；既有facade配置与架构5项4.133秒通过，最终真实SDK取消和终态slot释放40.719秒复验通过。首轮4项在新graph ID含点号的前置创建失败29.541秒，现固定合法ID，未放宽冻结契约。三个改变生产模块nonincremental strict正常imports通过；B窄review无剩余阻断并独立复验释放源故障15.567秒。
 
 本轮不装配bootstrap/public Run生成或active桌面shutdown，不以固定profile或连接probe代替授权。用户已直接确定下一授权默认每Run原生确认模型、工作区和预算；C63已提供对应单Run边界评审。后续继续该持久授权与正式启动/API、实际active退出，以及机器适用性、旧owner恢复、restore/upgrade和最小观测接线。详细API/夹具/失败与边界见execution-owner-status.md，A整体目标保持未完成。
+
+### 第五十四轮：原生确认的持久创建意图与原子回执
+
+新增内部RunCreationIntentService与0032迁移，固定原BackendOwner/存储身份/native document scope、原request/key、完整profile/root/tool revision、所选消息有序快照及有效期。准备不读取secret、不派发；确认只接原digest和confirmation ID，重新观察目录后在同一事务核原owner/配置/来源/到期，消费意图并创建唯一queued Run、消息、输入、事件与原receipt。RunService提取不独立commit的创建核心，普通路径不能抢占intent原键或把既有Run事后认领。
+
+resolve仅读原意图及精确receipt/config/input关联，过期、provider撤销和新backend仍可用保留scope/digest查询，缺回执报源完整性故障，不补建或猜current_run。unused revoke与confirm按原SQLite事务序竞争；consumed revoke明确拒绝，尚未冒充在途停止。原创建回执hash随消费固定，重复confirmation不得换ID，单次确认不能用于第二意图。旧数据库升级仅建新账本，不回填授权。
+
+16新用例、31既有创建/profile/健康门、2迁移和4架构用例已分组通过，无skip/SDK/paid。新15项33.690秒，新增损坏document与原文件OS故障两反例均通过；既有31加来源修正一项共32项26.728秒。0031升级原数据无变化/零授权补造0.489秒。独立review复现原owner文件OSError不广播和损坏超限原件误当普通拒绝两项，已窄包装源StorageError并保永久反例。初次state/status同步窗口影响B72共享夹具、两次消息失效fixture假设及迁移graph ID假设均记录，不放宽生产约束；B72已自行改隔离稳定基线消费。
+
+本轮未更改AgentExecutionOwner构造或原fixture，也未发布native dialog、HTTP生成grant、Gateway发送授权或active桌面退出。C67已独立关闭仅凭run.control创建retry Run的路径。接下来继续正式发送/撤销准入与可信main生命周期；B72另反馈unknown图本地drain和capture条件可能混用，需独立核验，不能将unknown改settled。详细API和验证边界见run-creation-intent-status.md；A全部职责及G2-G4仍未完成。
