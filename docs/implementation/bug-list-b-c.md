@@ -32,7 +32,7 @@ replacement feature; the bugfix chat continues only defect repairs.
 | C-BUG-003 | Windows native confirmation truncates required digest lines and oversized summaries are not bounded by visible height | Superseded by user; source replacement accepted, installed acceptance pending | C108/C110 use real composer Send and original main/SDK with no generation modal; [source evidence](../../desktop/docs/session-c-logical-send-electron.md). [Original native evidence](bugfix-c78-handoff.md) remains, full pagination was never accepted. |
 | C-BUG-004 | Same-Run answer/approval receipts do not bind the original interaction target, revision and submitted decision/values | Closed; source repair integrated in C82 | [bugfix-control-receipts.md](bugfix-control-receipts.md) and [C82 integration](../../desktop/docs/session-c-repair-integration.md); seven old-code failures in 2.9007463s, author 83 cases in 4.0311118s, C isolated 83 cases in 3.078s/no skip |
 | C-BUG-005 | Destroying an Electron 45.6.1 open-dialog owner on Windows leaves the original showOpenDialog Promise pending | Mitigated in C93; programmatic dismissal remains open | Two actual 30s watchdog failures; final composition retains the visible parent/modal and joins OS Cancel. No late path is accepted. [C93 evidence](../../desktop/docs/session-c-offline-model-settings.md); current scope is offlineModelPicker.ts and its Electron test. No active external writer; do not add production Win32 automation or force-exit without lifecycle design. |
-| C-BUG-006 | Intermittent original 20-second startup timeout in C110 source Electron harness on immutable A91 read-only mode | Open investigation; later source runs passed, root cause unverified | Two starts failed before Send; exact BACKEND_STARTUP_TIMEOUT/SIGTERM captured, zero secret reads. Later instrumented Listening15.469s and complete flow73.599s. [Evidence](../../desktop/docs/session-c-logical-send-electron.md); no repair owner assigned. Test injection/host load/import cost remain possible; this does not prove the separate A95 combined-mode A-BUG-012 has the same cause. Keep20s gate. |
+| C-BUG-006 | Original 20-second backend startup timeout in source Electron and the immutable C111 logical read-only package | Open; installed startup blocked, root cause unverified | C110 source: two failures, later complete source passes. C111 package `dadca8660b9c`: two new-consumer launches and the existing packaged regression independently fail with BACKEND_STARTUP_TIMEOUT/SIGTERM, zero sends/secret reads. Separate exact-runtime CLI diagnostic Listening16.531s/398 SQLite opens passes; it is not installed acceptance. [Installed evidence](../../desktop/docs/session-c-installed-logical-send.md), [source evidence](../../desktop/docs/session-c-logical-send-electron.md). No repair owner assigned; keep20s gate. A95 combined-mode A-BUG-012 remains separate. |
 
 ## Current Coordination
 
@@ -45,7 +45,9 @@ replacement feature; the bugfix chat continues only defect repairs.
   installed acceptance is implied by those source/test closures.
 - Native Cancel only proved zero credential reads/uploads. It did not prove
   complete pagination. C110 accepts source Send replacement; installed acceptance
-  remains pending. C-BUG-006 preserves the separate startup investigation.
+  remains pending. C111 built a new immutable candidate but installed startup
+  is blocked by C-BUG-006; C97 remains the previously verified package. No
+  production path is reserved for a C-BUG-006 repair and no bugfix chat was sent.
 
 ## B-BUG-004: Logical Owner Event-Loop Blocking
 
@@ -100,3 +102,30 @@ fixed and tested; they do not close the production bug. Full metrics, exact
 hashes, reproduction commands and repair constraints are recorded in
 [session-b-responsiveness.md](session-b-responsiveness.md). No A production file
 was changed, no new repair writer was assigned and no bugfix chat was messaged.
+
+## C-BUG-006: Installed Startup Follow-Up
+
+C111 archives `a7c646df74eaab97674816ebc97646f2047e1597`, stages the locked private
+runtime and builds an unchanged ASAR application with payload
+`dadca8660b9cd8fd16d8141e5c0c7ba4e827c1e7a9ed48273f50aa018252d018`.
+Two relocated new-consumer launches fail at the original main 20-second
+BACKEND_STARTUP_TIMEOUT gate, before any Run/credential work. An independent
+run of the existing packaged-application test, without new probes, fails at the
+same gate. All three commands exit 1 and their original children exit SIGTERM.
+No backend or launcher source was modified and the timeout remains unchanged.
+
+Reproduce from `.local/c111-source/desktop` with
+`node tests/packaged-application.electron.mjs <absolute-release-directory>`;
+the full path, build hashes, new consumer, retained fixtures and screenshot are
+in [C111 evidence](../../desktop/docs/session-c-installed-logical-send.md).
+The existing test verifies the original package before launch and does not read
+a credential or send a task. This avoids relying on the newer test's probes.
+
+A bounded diagnostic on that package's private Python reaches Listening in
+16.531s, with imports9.562s, read-only preparation5.328s, execution composition
+0.828s and398 total SQLite connections. It then performs original safe shutdown.
+This separate diagnostic did not use the relocated Electron startup path, so it
+does not close the bug. Cold filesystem scanning, import/validation cost and
+host contention remain unseparated. The evidence does not establish a common
+root cause with A95's different combined-mode A-BUG-012. No repair assignment or
+startup-policy change is implied; source/installed acceptance remains distinct.

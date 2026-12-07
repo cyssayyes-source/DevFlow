@@ -9,7 +9,34 @@ Previously assigned C-BUG-002/003 keep their existing writer until handoff;
 avoid concurrent repairs. Other chat messages stay limited to necessary stable
 handoffs or blocking coordination.
 
-Latest completed round:110. Actual original Electron main/preload/renderer ->
+Latest completed round:111. Built immutable a7c646d portable candidate in
+.local/c111-source; full desktop build/contracts/locked offline dependencies,
+runtime staging and complete7,085-file verification pass. Payload dadca8660b9c;
+full hashes in desktop/docs/session-c-installed-logical-send.md. New installed
+Send/lifecycle consumer uses original ASAR/private Python and local SDK TLS only,
+but two launches fail at the unchanged20s startup gate before Send/secret reads.
+Existing packaged regression independently reproduces the same timeout without
+the new probes. All three commands exit1; original children exit SIGTERM.
+Do not call this package accepted or replace verified C97. C110 source evidence
+remains valid but does not close installed acceptance.
+
+Separate exact-runtime diagnostic reaches Listening16.531s (imports9.562s,
+read-only preparation5.328s, composition0.828s;398 SQLite opens), then safe exit0.
+Not a relocated Electron pass or root-cause proof. C-BUG-006 now records installed
+failures, immutable artifact, reproduction and unassigned repair boundary.
+Final test cleanup/reporting edits pass syntax check; downstream active assertions
+remain unexecuted. Screenshot inspected. No running test sessions/DevFlow children,
+no real secrets/paid calls, no cross-chat messages and no backend/main repair.
+
+Next: resolve installed startup reliability through the complex-bug intake before
+claiming active installed acceptance. Preserve20s gate and prior failure evidence;
+do not retry until pass, activate A95 combined mode or change existing packages.
+Other C lifecycle/UI work may continue against stable source interfaces. Installer
+scope/wider providers/full C/G3/G4/G5 remain incomplete. Preserve unrelated dirty
+owner files and superseded native-dialog edits; staged-source junctions are not
+safe recursive-cleanup targets.
+
+Prior completed round:110. Actual original Electron main/preload/renderer ->
 private A91 Python CLI/fd3/HMAC -> logical registry/one Send/vault/SDK -> original
 pause/continue/guidance/cancel/held-close/exit/restart passed76.986s (first complete
 flow73.599s; final strengthens synchronized streaming and terminal snapshot).
