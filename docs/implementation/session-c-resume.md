@@ -9,7 +9,24 @@ Previously assigned C-BUG-002/003 keep their existing writer until handoff;
 avoid concurrent repairs. Other chat messages stay limited to necessary stable
 handoffs or blocking coordination.
 
-Latest completed round:114. Explicit historical message selection now feeds
+Latest completed round:115. Added a maintained, bounded startup sampler for the
+immutable C111 private runtime, original fd3/HMAC and20s gate. One diagnostic
+reached Listening17.034s/safe exit0; Python16.968s/CPU14.984s/145 samples, package
+inventory unchanged.44 samples at SQLite _connect,41 specifically FULL pragma;
+39 connection stacks through readonly catalog preparation,4 through composition.
+Imports40 and URI validation22 are additional hotspots. Exact stack/report hashes
+and constraints are in desktop/docs/session-c-startup-diagnostic.md and C-BUG-006.
+Node syntax/Python AST and real diagnostic assertions pass; original child ended.
+No production repair, gate change, package replacement, paid request or message.
+
+Next: C-BUG-006 remains open. Samples identify repair targets, not permission to
+remove durability/source checks; the wrapper/file verification perturbs startup
+and is not cold installed Electron acceptance. No assigned repair writer. Original
+question/installed consumers await a concrete repaired condition. Preserve C111/
+C113 failures and A95's separate combined-mode blocker. Continue other stable C
+delivery; C97 remains verified, C111 unaccepted, full C/G3/G4/G5 incomplete.
+
+Prior completed round:114. Explicit historical message selection now feeds
 the original new-task sourceMessageIds field. Eligible final user requests and
 exact terminal formal results can be selected from the existing message views;
 per-Session bounded persistence, preview/removal, original ordered IDs and

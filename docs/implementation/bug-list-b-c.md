@@ -33,7 +33,7 @@ replacement feature; the bugfix chat continues only defect repairs.
 | C-BUG-003 | Windows native confirmation truncates required digest lines and oversized summaries are not bounded by visible height | Superseded by user; source replacement accepted, installed acceptance pending | C108/C110 use real composer Send and original main/SDK with no generation modal; [source evidence](../../desktop/docs/session-c-logical-send-electron.md). [Original native evidence](bugfix-c78-handoff.md) remains, full pagination was never accepted. |
 | C-BUG-004 | Same-Run answer/approval receipts do not bind the original interaction target, revision and submitted decision/values | Closed; source repair integrated in C82 | [bugfix-control-receipts.md](bugfix-control-receipts.md) and [C82 integration](../../desktop/docs/session-c-repair-integration.md); seven old-code failures in 2.9007463s, author 83 cases in 4.0311118s, C isolated 83 cases in 3.078s/no skip |
 | C-BUG-005 | Destroying an Electron 45.6.1 open-dialog owner on Windows leaves the original showOpenDialog Promise pending | Mitigated in C93; programmatic dismissal remains open | Two actual 30s watchdog failures; final composition retains the visible parent/modal and joins OS Cancel. No late path is accepted. [C93 evidence](../../desktop/docs/session-c-offline-model-settings.md); current scope is offlineModelPicker.ts and its Electron test. No active external writer; do not add production Win32 automation or force-exit without lifecycle design. |
-| C-BUG-006 | Original 20-second backend startup timeout in source Electron and the immutable C111 logical read-only package | Open; installed and new question acceptance blocked, root cause unverified | C110 source: two failures, later complete source passes. C111 package `dadca8660b9c`: two new-consumer launches and the existing packaged regression independently fail with BACKEND_STARTUP_TIMEOUT/SIGTERM, zero sends/secret reads. C113 source question launch also fails before Send. Separate exact-runtime CLI diagnostic Listening16.531s/398 SQLite opens passes; it is not installed acceptance. [Installed evidence](../../desktop/docs/session-c-installed-logical-send.md), [source evidence](../../desktop/docs/session-c-logical-send-electron.md), [question attempt](../../desktop/docs/session-c-question-electron.md). No repair owner assigned; keep20s gate. A95 combined-mode A-BUG-012 remains separate. |
+| C-BUG-006 | Original 20-second backend startup timeout in source Electron and the immutable C111 logical read-only package | Open; C115 sampled concrete startup hotspots, production repair/installed acceptance pending | C110 source: two failures, later complete source passes. C111 package `dadca8660b9c`: two new-consumer launches and the existing packaged regression independently fail with BACKEND_STARTUP_TIMEOUT/SIGTERM, zero sends/secret reads. C113 source question launch also fails before Send. C115 sampled private-runtime CLI Listening17.034s/CPU14.984s; 41/145 samples at connection FULL initialization, plus imports/URI validation. These CLI diagnostics are not installed acceptance. [Installed evidence](../../desktop/docs/session-c-installed-logical-send.md), [source evidence](../../desktop/docs/session-c-logical-send-electron.md), [question attempt](../../desktop/docs/session-c-question-electron.md), [C115 samples](../../desktop/docs/session-c-startup-diagnostic.md). No repair owner assigned; keep20s gate. A95 combined-mode A-BUG-012 remains separate. |
 
 ## Current Coordination
 
@@ -178,3 +178,25 @@ consumer corrections and an offline SDK/schema fixture check do not close the
 startup bug or establish question acceptance. Full command, source trees and
 failure screenshot are in the linked C113 evidence. No new repair assignment
 or direct message to the bugfix chat occurred.
+
+### C115 Startup Sampling Follow-Up
+
+One bounded test-owned sampling entry ran the exact C111 package's private
+Python/application and original fd3/HMAC, preserving the20s gate. It reached
+Listening17.034s and original safe shutdown/exit0; complete package hashes were
+unchanged. Python duration16.968s included14.984s process CPU and145 samples.
+Forty-four sampled main-thread frames were in SqliteDatabase._connect;41 were
+at installed line100 `PRAGMA synchronous = FULL`. Thirty-nine connect stacks
+included prepare_desktop_readonly and four included compose_desktop_execution,
+through repeated catalog registration/publication/artifact snapshot reads.
+Another40 samples were Python import path stat and22 were rfc3987.match through
+jsonschema URI-reference checking. These are concrete investigation targets,
+not a proof that durability/validation may be removed or cached without bounds.
+
+The maintained diagnostic and raw report/hash paths are in the linked C115
+evidence. It uses a sampling wrapper and verifies all installation files before
+launch, so it is neither cold relocated Electron startup nor a repair. No
+identical acceptance run was retried, no production source changed and no writer
+was assigned. Preserve C110/C111/C113 failures and the20s gate. Any optimization
+must retain original transaction and source/catalog validation semantics; the
+original installed/question consumers still need acceptance after a real repair.
