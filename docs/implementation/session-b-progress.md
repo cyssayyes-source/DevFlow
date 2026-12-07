@@ -2193,3 +2193,39 @@ consumption cases and nine stopped-boundary cases passed together: 23 tests in
 fixture business authorization, not a production tool or public Run grant.
 Whitespace checks passed. Only B implementation, tests and documentation belong
 to this round's commit.
+
+## Round 70: Retained Driver Provider Consumers
+
+This round consumes A51 6d1d2c0 with the original retained RunDriver, production
+profile/source/role/Gateway services, a Windows workspace and both SQLite stores.
+OpenAI Responses and DeepSeek Chat Completions use the same assertions through
+their actual SDKs with offline HTTP barriers and fixed non-streaming profiles.
+The injected active clock isolates ownership semantics; it does not replace the
+existing actual timer/exhaustion consumers or change production timeouts.
+
+The pause consumer requests pause during the original planner HTTP operation,
+cancels only a passive pump waiter, then releases the original response. It checks
+one accepted and retired attempt, 20 measured tokens, unchanged persisted input,
+no checkpoint writes while paused, and reuse of that same accepted attempt and
+proposal when continue reaches actor. The actor request is already in flight
+when cancelled. A second consumer holds the original transport close and checks
+that the retained turn, claim and cancelling status remain until actual cleanup;
+no formal result may appear during that hold. Both check conservative charges
+for cancellation without usage, released reservations, no retry, unique formal
+cancelled result, not_run validation, and original command/result replay.
+
+The first OpenAI close-barrier consumer passed in 48.886s. Independent static
+review found no resource ownership blocker and confirmed cleanup releases test
+I/O barriers before draining original owners and closing the saver. This is a
+same-process consumer of the internal retained pump, not public generation,
+full approval execution, paid service validation, or G3. No A/C production paths,
+frozen schemas, B6/B7 gates, live credentials or public capabilities change.
+
+The final shared consumer suite passed all four cases in 251.433s without skips.
+Each provider preserves the first planner's exact accepted attempt and request
+through pause/continue, then cancels the distinct in-flight actor. Each also
+passes original delayed transport cleanup with no premature result or claim
+release. All cancellation token reservations are charged conservatively without
+usage, both token/time reservations return to zero, and repeated terminal reads
+and original cancel receipts add no result, event, attempt or charge. No production
+implementation changed; this round commits only the shared test and this record.
