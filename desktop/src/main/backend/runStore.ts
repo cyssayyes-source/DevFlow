@@ -18,7 +18,8 @@ interface StoreOptions {
   readonly refreshDelayMs?: number;
 }
 
-type Transport = Pick<BackendHttpTransport, 'request' | 'streamEvents'> & Partial<Pick<BackendHttpTransport, 'observationProtocol'>>;
+export type RunObservationTransport = Pick<BackendHttpTransport, 'request' | 'streamEvents'> & Partial<Pick<BackendHttpTransport, 'observationProtocol'>>;
+type Transport = RunObservationTransport;
 type Listener = (state: RunStoreState) => void;
 const terminal = new Set(['succeeded', 'failed', 'cancelled']);
 const provenance = ['context_revision', 'based_input_seq', 'source_model_step_id',
@@ -53,9 +54,11 @@ function fault(error: unknown): string {
 
 /** One bounded snapshot and one subscription per selection. No commands or business transitions. */
 export class RunStore {
-  readonly #transport: Transport;
-  readonly #codec: FrozenV2BackendContractCodec | LogicalObservationCodec;
-  readonly #cursor: RunEventCursor;
+  #transport: Transport;
+  #alternative: Transport | undefined;
+  #selectionFault = false;
+  #codec: FrozenV2BackendContractCodec | LogicalObservationCodec;
+  #cursor: RunEventCursor;
   readonly #listeners = new Set<{ listener: Listener }>();
   readonly #options: Required<StoreOptions>;
   #state: RunStoreState;
@@ -68,7 +71,7 @@ export class RunStore {
   #refreshRequested = false;
   #closed = false;
 
-  constructor(selection: RunSelection, transport: Transport, options: StoreOptions = {}) {
+  constructor(selection: RunSelection, transport: Transport, options: StoreOptions = {}, alternative?: Transport) {
     if (Object.keys(selection).some((key) => !['runId', 'sessionId', 'workspaceId'].includes(key))
       || [selection.runId, selection.sessionId, selection.workspaceId].some(
         (id) => typeof id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(id))) {
@@ -80,12 +83,17 @@ export class RunStore {
       || !Number.isSafeInteger(value) || value < 1 || value > ceilings[key as keyof StoreOptions])
       || this.#options.retryDelayMs > this.#options.maxRetryDelayMs) throw new RangeError('Invalid Run store limits');
     this.#transport = transport;
+    if (alternative && (alternative.observationProtocol ?? 'frozen-v2') === (transport.observationProtocol ?? 'frozen-v2')) {
+      throw new TypeError('Distinct observation protocols required');
+    }
+    this.#alternative = alternative;
     this.#codec = transport.observationProtocol === 'logical-observation.v1' ? new LogicalObservationCodec() : new FrozenV2BackendContractCodec();
     this.#cursor = new RunEventCursor(selection.runId, transport.observationProtocol);
     this.#state = freeze({ selection: { ...selection }, snapshot: null, connection: 'idle', stale: true, error: null });
   }
 
   get state(): RunStoreState { return this.#state; }
+  get transport(): Transport | undefined { return this.#state.snapshot ? this.#transport : undefined; }
 
   subscribe(listener: Listener): () => void {
     if (this.#closed) throw new Error('RUN_STORE_CLOSED');
@@ -171,11 +179,12 @@ export class RunStore {
       let incompatible = false;
       let streaming = false;
       try {
+        if (this.#selectionFault) throw new BackendTransportError('BACKEND_INVALID_RESPONSE');
         this.publish({ connection: this.#state.snapshot ? 'refreshing' : 'loading', stale: true });
         if (!current() || transfer.signal.aborted) continue;
-        const ticket = this.#cursor.beginSnapshot();
-        const response = await this.#transport.request({ operation: 'getRun', id: this.#state.selection.runId }, { signal: transfer.signal });
+        const response = await this.snapshotResponse(transfer.signal);
         if (!current() || transfer.signal.aborted) continue;
+        const ticket = this.#cursor.beginSnapshot();
         this.#codec.validateResponse('getRun', response.status, response.body);
         const snapshot = freeze(structuredClone(response.body)) as RunSnapshotView;
         const { selection } = this.#state;
@@ -188,6 +197,7 @@ export class RunStore {
         }
         if (snapshot.run.last_event_seq < this.#minimumSequence || snapshot.run.version < this.#minimumVersion
           || !this.#cursor.acceptSnapshot(ticket, snapshot.run)) throw new BackendTransportError('BACKEND_INVALID_RESPONSE');
+        this.#alternative = undefined;
         if (this.#state.snapshot && snapshot.run.last_event_seq > this.#state.snapshot.run.last_event_seq) failures = 0;
         this.publish({ snapshot, connection: protocolReview ? 'blocked' : 'connecting',
           stale: protocolReview, error: protocolReview ? 'BACKEND_INVALID_RESPONSE' : null });
@@ -243,7 +253,7 @@ export class RunStore {
           if (code === 'BACKEND_INVALID_RESPONSE' && streaming) {
             protocolReview = true;
             refreshFromEvent = true;
-          } else if (code === 'BACKEND_INVALID_RESPONSE' || code === 'BACKEND_DISCONNECTED'
+          } else if (this.#selectionFault || code === 'BACKEND_INVALID_RESPONSE' || code === 'BACKEND_DISCONNECTED'
             || (error instanceof BackendHttpError && [400, 401, 403, 404, 422].includes(error.status))) incompatible = true;
         }
       } finally { signal.removeEventListener('abort', abort); }
@@ -264,6 +274,32 @@ export class RunStore {
       }
       this.publish({ connection: 'reconnecting', stale: true, error: this.#state.error ?? 'BACKEND_STREAM_ENDED' });
       await this.wait(Math.min(this.#options.maxRetryDelayMs, this.#options.retryDelayMs * 2 ** (failures - 1)), signal);
+    }
+  }
+
+  private async snapshotResponse(signal: AbortSignal) {
+    const request = { operation: 'getRun' as const, id: this.#state.selection.runId };
+    try { return await this.#transport.request(request, { signal }); }
+    catch (error) {
+      if (signal.aborted || this.#state.snapshot || !this.#alternative || !(error instanceof BackendHttpError) || error.status !== 409) throw error;
+      this.#codec.validateResponse('getRun', error.status, error.body);
+      if ((error.body as { error: { code: string } }).error.code !== 'RUN_OBSERVATION_PROTOCOL_MISMATCH') throw error;
+      // The authenticated server proves an immutable mode mismatch. Consult the other declared domain once.
+      const alternative = this.#alternative;
+      this.#alternative = undefined;
+      try {
+        const response = await alternative.request(request, { signal });
+        if (signal.aborted) throw new BackendTransportError('BACKEND_CANCELLED');
+        const codec = alternative.observationProtocol === 'logical-observation.v1' ? new LogicalObservationCodec() : new FrozenV2BackendContractCodec();
+        codec.validateResponse('getRun', response.status, response.body);
+        const snapshot = response.body as RunSnapshotView, selection = this.#state.selection;
+        if (snapshot.run.id !== selection.runId || snapshot.run.session_id !== selection.sessionId
+          || snapshot.run.workspace_id !== selection.workspaceId) throw new BackendTransportError('BACKEND_INVALID_RESPONSE');
+        this.#transport = alternative;
+        this.#codec = codec;
+        this.#cursor = new RunEventCursor(selection.runId, alternative.observationProtocol);
+        return response;
+      } catch (failure) { this.#selectionFault = true; throw failure; }
     }
   }
 

@@ -9,7 +9,27 @@ Previously assigned C-BUG-002/003 keep their existing writer until handoff;
 avoid concurrent repairs. Other chat messages stay limited to necessary stable
 handoffs or blocking coordination.
 
-Latest completed round:105. OwnedBackend accepts explicit logical_agent with
+Latest completed round:106. Electron main selects logical_agent and
+LogicalGenerationIpc. Original authenticated observation chooses the alternate
+domain only on validated409 RUN_OBSERVATION_PROTOCOL_MISMATCH, then fixes
+snapshot/SSE/page transport after exact original Run/Session/Workspace checks.
+Legacy budget history remains readable. Unknown events/other errors/commands
+never switch domain. Pages recheck the original selected connection. Full build
+passed;87 distinct selected tests have passing evidence (55 unchanged prior
+passes plus final32/3.159s). Initial80/87 in116.441s includes new error fixture
+missing request_id, incorrect test transport cleanup and one old preload
+whitelist assertion missing already-published methods; fixed without weakening
+production validation. Evidence:desktop/docs/session-c-logical-main.md.
+All command sessions/test sockets ended. No package/secret/paid/new message.
+
+Next: renderer single-Send attempt owner and exact request/unknown retention,
+v2 configuration/history capability gates, C96 maxLoops and draft/Run selection
+integration, then browser and installed lifecycle acceptance. SessionComposer
+still disables new-task Send; do not claim the production UI flow is complete.
+Verified artifact remains C97. Installer scope and full C/G3/G4/G5 stay open.
+Preserve unrelated changes and superseded native-dialog work.
+
+Prior completed round:105,935c073. OwnedBackend accepts explicit logical_agent with
 the fixed A91 --desktop-logical-agent flag, original fd3/20s gate and exact
 independent capabilities. ApplicationBackend exposes one retained logical
 agent/composition and separate logical observation; shutdown/root exit retire

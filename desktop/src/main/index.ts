@@ -18,7 +18,7 @@ import { ProjectionContentIpc } from './backend/projectionContentIpc.js';
 import { RunPageIpc } from './backend/runPageIpc.js';
 import { ApprovalReviewIpc } from './backend/approvalReviewIpc.js';
 import { WorkbenchIpc } from './backend/workbenchIpc.js';
-import { NativeGenerationIpc } from './backend/generationIpc.js';
+import { LogicalGenerationIpc } from './backend/generationIpc.js';
 import { GenerationCredentialReader } from './backend/generationCredentials.js';
 import { GenerationProfileJournal } from './backend/generationProfileJournal.js';
 import { GenerationAttemptJournal } from './backend/generationAttemptJournal.js';
@@ -53,7 +53,7 @@ let applicationBackend: ApplicationBackend | undefined;
 const workbench = new WorkbenchIpc(ipcMain, validObservationSender, workspaceDirectories,
   (write) => applicationBackend?.workbenchTransport(write));
 let generationDocument = {};
-const generation = new NativeGenerationIpc(ipcMain, validObservationSender, () => applicationBackend,
+const generation = new LogicalGenerationIpc(ipcMain, validObservationSender, () => applicationBackend?.logicalGenerationBackend(),
   () => mainWindow && !mainWindow.isDestroyed() ? generationDocument : null, new GenerationCredentialReader(providerCredentials),
   new GenerationProfileJournal(resolve(app.getPath('userData'), 'generation-profiles'), safeStorage),
   new GenerationAttemptJournal(resolve(app.getPath('userData'), 'generation-attempts'), safeStorage));
@@ -68,10 +68,11 @@ function bindAvailableObservations(): void {
   const backend = applicationBackend;
   if (!backend) return;
   if (!observationBound) {
-    const transport = backend.observationTransport();
+    const legacy = backend.observationTransport(), logical = backend.logicalObservationTransport();
+    const transport = logical ?? legacy;
     if (!transport) return;
-    runObservations.bind(transport);
-    runPages.bind(transport);
+    runObservations.bind(transport, logical ? legacy : undefined);
+    runPages.bind(() => runObservations.transport);
     approvalReviews.bind(backend);
     observationBound = true;
   }
@@ -312,7 +313,7 @@ if (!app.requestSingleInstanceLock()) {
     await createMainWindow();
     if (exitAllowed || exitRequest || !mainWindow || mainWindow.isDestroyed()) return;
     applicationBackend = new ApplicationBackend(app.isPackaged ? resolve(process.resourcesPath, 'backend-runtime')
-      : resolve(app.getAppPath(), '.backend-runtime'), resolve(app.getPath('userData'), 'backend'));
+      : resolve(app.getAppPath(), '.backend-runtime'), resolve(app.getPath('userData'), 'backend'), { mode: 'logical_agent' });
     projectionContent.bind(applicationBackend);
     managedExit = new ManagedExit(applicationBackend, { confirm: (state) => exitDialog(false, state),
       acknowledgeCrash: acknowledgeBackendCrash,

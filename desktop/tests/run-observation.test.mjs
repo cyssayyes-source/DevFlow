@@ -177,7 +177,11 @@ test('sandbox preload exposes concrete methods, strips Electron event objects an
   const { bridge, ipc } = preload();
   assert.deepEqual(Object.keys(bridge).sort(), ['answerQuestion', 'cancelProviderConnection', 'cancelRun', 'cancelWorkspaceDirectory', 'continueRun',
     'createSession', 'createWorkspace', 'decideApproval', 'getBackendStatus', 'listSessions', 'listWorkspaces', 'observeRun', 'pauseRun', 'prepareProviderConnection', 'readApprovalReview', 'readProjection', 'readRunPage', 'recoverRun', 'retryRun',
-    'selectWorkspaceDirectory', 'submitGuidance', 'testProviderConnection']);
+    'selectWorkspaceDirectory', 'submitGuidance', 'testProviderConnection', 'saveProviderCredential', 'removeProviderCredential',
+    'getGenerationState', 'inspectGenerationProfile', 'selectGenerationWorkspace', 'registerGenerationProfile', 'revokeGenerationProfile',
+    'resolveGenerationProfile', 'prepareGenerationRun', 'sendGenerationRun', 'confirmGenerationRun', 'resolveGenerationRun', 'revokeGenerationRun',
+    'getOfflineModelState', 'selectOfflineModel', 'verifyOfflineModelSelection', 'cancelOfflineModelOperation',
+    'downloadOfflineModel', 'forgetOfflineModelSelection'].sort());
   const updates = [];
   const stop = bridge.observeRun(selection, (update) => updates.push(update));
   const id = ipc.requests[0][1].subscriptionId;

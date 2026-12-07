@@ -8,6 +8,7 @@ import { checkContractJson } from './contractJson.js';
 
 interface Position { runId: string; version: number; sequence: number; page: number; cursor: string | null; selection: RunSelection }
 type PageTransport = Pick<BackendHttpTransport, 'request'> & Partial<Pick<BackendHttpTransport, 'observationProtocol'>>;
+type PageConnection = PageTransport | (() => PageTransport | undefined);
 const channel = 'backend:read-run-page';
 function valid(value: unknown): value is RunPageRequest {
   try { checkContractJson(value); } catch { return false; }
@@ -31,9 +32,8 @@ function pageItems(snapshot: RunSnapshotView, collection: Exclude<RunCollection,
 export class RunPageIpc {
   readonly #positions = new Map<RunCollection, Position>();
   readonly #pending = new Set<RunCollection>();
-  #codec: FrozenV2BackendContractCodec | LogicalObservationCodec = new FrozenV2BackendContractCodec();
   #renderer = new AbortController();
-  #transport: PageTransport | undefined;
+  #transport: PageConnection | undefined;
   #closed = false;
   constructor(private readonly ipc: Pick<IpcMain, 'handle' | 'removeHandler'>,
     private readonly validSender: (event: IpcMainInvokeEvent) => boolean,
@@ -42,10 +42,9 @@ export class RunPageIpc {
     private readonly validationConnection: () => PageTransport | undefined = () => undefined) {
     ipc.handle(channel, (event, ...args: unknown[]) => this.read(event, args));
   }
-  bind(transport: PageTransport): void {
+  bind(transport: PageConnection): void {
     if (this.#closed || this.#transport) throw new Error('RUN_PAGE_BINDING_EXISTS');
     this.#transport = transport;
-    this.#codec = transport.observationProtocol === 'logical-observation.v1' ? new LogicalObservationCodec() : new FrozenV2BackendContractCodec();
   }
   resetRenderer(): void {
     this.#renderer.abort();
@@ -53,6 +52,7 @@ export class RunPageIpc {
     if (!this.#closed) this.#renderer = new AbortController();
   }
   close(): void { this.#closed = true; this.resetRenderer(); this.#transport = undefined; this.ipc.removeHandler(channel); }
+  private transport(): PageTransport | undefined { return typeof this.#transport === 'function' ? this.#transport() : this.#transport; }
   private matches(request: RunPageRequest): boolean {
     const state = this.state();
     return Boolean(state?.snapshot && !state.stale && state.selection.runId === request.runId
@@ -62,7 +62,9 @@ export class RunPageIpc {
   private async read(event: IpcMainInvokeEvent, args: unknown[]): Promise<RunPageResult> {
     if (!this.validSender(event) || args.length !== 1 || !valid(args[0])) return { ok: false, code: 'RUN_PAGE_INVALID' };
     const request = structuredClone(args[0]);
-    if (this.#closed || !this.#transport) return { ok: false, code: 'RUN_PAGE_UNAVAILABLE' };
+    const transport = this.transport();
+    if (this.#closed || !transport) return { ok: false, code: 'RUN_PAGE_UNAVAILABLE' };
+    const codec = transport.observationProtocol === 'logical-observation.v1' ? new LogicalObservationCodec() : new FrozenV2BackendContractCodec();
     const connection = request.collection === 'artifacts' ? this.artifactConnection
       : request.collection === 'currentValidation' ? this.validationConnection : undefined;
     const independentTransport = connection?.();
@@ -101,8 +103,8 @@ export class RunPageIpc {
           : request.collection === 'inputs'
             ? { operation: 'listInputs', id: request.runId, query: { after_input_seq: Number(position.cursor), limit: 50 } }
             : { operation: 'getRun', id: request.runId, query: { ...query, limit: 50 } };
-        const response = await (independentTransport ?? this.#transport).request(input, { signal });
-        this.#codec.validateResponse(input.operation, response.status, response.body);
+        const response = await (independentTransport ?? transport).request(input, { signal });
+        codec.validateResponse(input.operation, response.status, response.body);
         let observed: RunSnapshotView;
         if (request.collection === 'messages' || request.collection === 'inputs' || request.collection === 'artifacts' || request.collection === 'currentValidation') {
           if (request.collection === 'currentValidation') {
@@ -127,10 +129,10 @@ export class RunPageIpc {
             this.validateInputRange(inputs, snapshot, Number(position.cursor));
             result = { items: inputs.items, cursor: inputs.next_after_input_seq === null ? null : String(inputs.next_after_input_seq) };
           }
-          const check = await this.#transport.request({ operation: 'getRun', id: request.runId }, { signal });
-          this.#codec.validateResponse('getRun', check.status, check.body);
+          const check = await transport.request({ operation: 'getRun', id: request.runId }, { signal });
+          codec.validateResponse('getRun', check.status, check.body);
           observed = check.body as RunSnapshotView;
-          if (request.collection === 'messages' || request.collection === 'inputs') this.#codec.validateResponse('getRun', 200, request.collection === 'messages'
+          if (request.collection === 'messages' || request.collection === 'inputs') codec.validateResponse('getRun', 200, request.collection === 'messages'
               ? { ...observed, messages: { items: result.items, next_cursor: result.cursor } }
               : { ...observed, inputs: response.body });
         } else {
@@ -144,7 +146,7 @@ export class RunPageIpc {
       }
       if (request.collection === 'inputs' && request.direction === 'first') this.validateInputRange(snapshot.inputs, snapshot, 0);
       if (signal.aborted || renderer !== this.#renderer || !this.validSender(event)) return { ok: false, code: 'RUN_PAGE_INTERRUPTED' };
-      if (!this.matches(request) || this.state()?.selection !== selection) return { ok: false, code: 'RUN_PAGE_CHANGED' };
+      if (!this.matches(request) || this.state()?.selection !== selection || this.transport() !== transport) return { ok: false, code: 'RUN_PAGE_CHANGED' };
       if (connection && connection() !== independentTransport) return { ok: false, code: 'RUN_PAGE_UNAVAILABLE' };
       this.#positions.set(request.collection, { runId: request.runId, version: request.version, sequence: request.sequence, page: index, cursor: result.cursor, selection });
       return { ok: true, value: { runId: request.runId, version: request.version, sequence: request.sequence,

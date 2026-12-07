@@ -1,4 +1,4 @@
-import { RunStore, type RunSelection, type RunStoreState } from './runStore.js';
+import { RunStore, type RunSelection, type RunStoreState, type RunObservationTransport } from './runStore.js';
 import type { BackendHttpTransport } from './httpTransport.js';
 import type { ObservationResult, RunObservationUpdate } from '../../shared/runObservation.js';
 
@@ -23,6 +23,7 @@ export class RunObservationBroker {
   readonly #closing = new Set<Promise<void>>();
   readonly #ackTimeoutMs: number;
   #transport: BackendHttpTransport | undefined;
+  #alternative: BackendHttpTransport | undefined;
   #store: RunStore | undefined;
   #delivery = 0;
   #closed = false;
@@ -35,12 +36,15 @@ export class RunObservationBroker {
   }
 
   /** Not an IPC method. Binding may only be supplied by the verified lifecycle owner. */
-  bind(transport: BackendHttpTransport): void {
+  bind(transport: BackendHttpTransport, alternative?: BackendHttpTransport): void {
     if (this.#closed || this.#transport) throw new Error('OBSERVATION_BINDING_EXISTS');
+    if (alternative && alternative.observationProtocol === transport.observationProtocol) throw new Error('OBSERVATION_PROTOCOL_DUPLICATED');
     this.#transport = transport;
+    this.#alternative = alternative;
   }
 
   get state(): RunStoreState | undefined { return this.#store?.state; }
+  get transport(): RunObservationTransport | undefined { return this.#store?.transport; }
 
   refresh(): void { this.#store?.refresh(); }
 
@@ -56,7 +60,7 @@ export class RunObservationBroker {
     const existing = this.#store?.state.selection;
     if (existing && (existing.runId !== selection.runId || existing.sessionId !== selection.sessionId
       || existing.workspaceId !== selection.workspaceId)) return { ok: false, code: 'RUN_SELECTION_CONFLICT' };
-    this.#store ??= new RunStore(selection, this.#transport);
+    this.#store ??= new RunStore(selection, this.#transport, {}, this.#alternative);
     const id = request.subscriptionId;
     const observer: Observer = { send, pending: null };
     this.#observers.set(id, observer);
@@ -101,6 +105,7 @@ export class RunObservationBroker {
     this.#closed = true;
     this.resetRenderer();
     this.#transport = undefined;
+    this.#alternative = undefined;
     await Promise.all(this.#closing);
   }
 
