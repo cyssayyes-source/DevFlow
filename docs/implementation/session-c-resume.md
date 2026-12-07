@@ -2,7 +2,27 @@
 
 Updated: 2026-12-07 (Asia/Shanghai).
 
-Latest verified round: 57. The frozen v2 artifact-list consumer is implemented
+Latest verified round: 58. Frozen CurrentValidation is consumed through the
+existing page IPC under independent validation.read, absent from current
+bootstrap. Main owns cursors, bounds records to 50, validates the frozen DTO and
+rechecks original Run revision/observation/connection before delivery. A confirmed
+that each page may have its own as_of; complete metadata/records replacement
+never overwrites historical run.validation_status or aggregates observation times.
+Loading/failure/stale/revocation clears the previous applicability display;
+result_ref is never a projection grant.
+
+Build/contracts and 49 selected Node cases pass (3.273s/no skip), including real
+authenticated HTTP. New validation and existing facts/artifact browser consumers
+pass with inspected desktop/narrow/light/dark screenshots. Immutable de06033
+installed ApplicationBackend/Electron workbench passed explicit validation
+transport/IPC refusal and original creation/paging/shutdown/restart behavior.
+Exact hashes, corrected test assertions and remaining scope are recorded in
+desktop/docs/session-c-current-validation.md. All test resources/commands exited.
+Next consume A's stable artifact/current-validation producers and retained Run
+driver when published; do not package in-progress A51. Full C/G3/G4/G5 remain
+active, and the shared installation/distribution is unchanged.
+
+Round 57 is f3da45a. The frozen v2 artifact-list consumer is implemented
 behind A-confirmed artifacts.read, which current bootstrap does not publish.
 Main-owned bounded pagination, current observation identity/revision checks and
 real frozen HTTP routes lead only to registered redacted projection metadata.

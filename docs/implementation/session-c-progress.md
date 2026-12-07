@@ -1116,3 +1116,33 @@ Positive artifact publication awaits A's actual producer. Current validation use
 the separately reserved validation.read for a later consumer; detailed Diff,
 original Run-driver assembly, installed active shutdown, restore/upgrade and all
 remaining C/G3/G4/G5 scope stay open. B66 2918cb3 is internal continuation proof.
+
+## Round 58: current applicability remains independent of historical validation
+
+The unchanged frozen CurrentValidation contract now has a desktop consumer under
+the independent validation.read capability. Main retains the original cursor,
+requests/accepts at most 50 records, validates the frozen DTO and rechecks the
+original Run identity/revision/observer before returning one response page.
+Capability, navigation, source errors and concurrent read limits retain the
+existing ownership boundaries. Current bootstrap still does not publish it.
+
+The new tab displays historical Run validation separately from the current
+response's status, as_of, fingerprints, reasons and records. A confirmed that
+cross-page observation times are not guaranteed equal. Each page fully replaces
+the last; loading/failure/stale/revocation removes the prior current conclusion.
+No result_ref becomes a display grant, and historical run.validation_status is
+never overwritten. No public schema or producer was added.
+
+Build/TypeScript/contracts pass. All 49 selected Node cases pass in 3.273s without
+skips, including nine new validation cases and actual authenticated HTTP. New
+current-validation plus existing Run-facts and artifact browser consumers pass;
+desktop/375px/light/dark screenshots were inspected. Immutable de06033 installed
+ApplicationBackend and Electron workbench pass, now verifying validation.read
+absence and IPC refusal alongside creation, paging and shutdown/restart. Test
+resources exited. Exact hashes, corrected test assertions and remaining scope
+are recorded in desktop/docs/session-c-current-validation.md. Round 57 is f3da45a.
+
+Positive producer/handshake integration remains pending for both artifacts and
+current validation. A51's retained driver is still in progress. No shared runtime
+or distribution was replaced and no paid request occurred. Full C/G3/G4/G5 scope
+remains active.

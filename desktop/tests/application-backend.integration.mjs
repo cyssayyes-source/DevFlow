@@ -25,6 +25,7 @@ try {
   assert.deepEqual(backend.state.capabilities, ['desktop.lifecycle', 'projection.read', 'run.observe', 'workbench.read', 'workbench.create', 'desktop.owner_watch']);
   assert.ok(backend.observationTransport());
   assert.equal(backend.artifactTransport(), undefined, 'run.observe does not grant artifacts.read');
+  assert.equal(backend.validationTransport(), undefined, 'run.observe does not grant validation.read');
   assert.equal(backend.workbenchTransport(false), backend.observationTransport());
   assert.equal(backend.workbenchTransport(true), backend.observationTransport());
   assert.ok(Object.isFrozen(backend.state));

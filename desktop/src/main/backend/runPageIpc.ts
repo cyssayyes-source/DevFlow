@@ -1,5 +1,5 @@
 import type { IpcMain, IpcMainInvokeEvent } from 'electron';
-import type { ArtifactPageView, InputPageView, RunSelection, RunSnapshotView, RunStoreState } from '../../shared/runProjection.js';
+import type { ArtifactPageView, CurrentValidationView, InputPageView, RunSelection, RunSnapshotView, RunStoreState } from '../../shared/runProjection.js';
 import type { RunCollection, RunPage, RunPageRequest, RunPageResult } from '../../shared/runPages.js';
 import { BackendHttpError, type BackendHttpTransport, type BackendRequest } from './httpTransport.js';
 import { FrozenV2BackendContractCodec } from './contractCodec.js';
@@ -15,10 +15,10 @@ function valid(value: unknown): value is RunPageRequest {
   return Object.keys(request).length === 6 && Object.keys(request).every((key) => ['runId', 'version', 'sequence', 'collection', 'direction', 'page'].includes(key))
     && typeof request.runId === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(request.runId)
     && ['version', 'sequence', 'page'].every((key) => Number.isSafeInteger(request[key]) && (request[key] as number) >= (key === 'version' ? 1 : 0))
-    && ['messages', 'inputs', 'tools', 'changes', 'validation', 'artifacts'].includes(request.collection as string)
+    && ['messages', 'inputs', 'tools', 'changes', 'validation', 'artifacts', 'currentValidation'].includes(request.collection as string)
     && ['first', 'next'].includes(request.direction as string) && (request.direction !== 'first' || request.page === 0);
 }
-function pageItems(snapshot: RunSnapshotView, collection: Exclude<RunCollection, 'artifacts'>): Pick<RunPage, 'items'> & { cursor: string | null } {
+function pageItems(snapshot: RunSnapshotView, collection: Exclude<RunCollection, 'artifacts' | 'currentValidation'>): Pick<RunPage, 'items'> & { cursor: string | null } {
   if (collection === 'messages') return { items: snapshot.messages.items, cursor: snapshot.messages.next_cursor };
   if (collection === 'inputs') return { items: snapshot.inputs.items,
     cursor: snapshot.inputs.next_after_input_seq === null ? null : String(snapshot.inputs.next_after_input_seq) };
@@ -37,7 +37,8 @@ export class RunPageIpc {
   constructor(private readonly ipc: Pick<IpcMain, 'handle' | 'removeHandler'>,
     private readonly validSender: (event: IpcMainInvokeEvent) => boolean,
     private readonly state: () => RunStoreState | undefined,
-    private readonly artifactConnection: () => PageTransport | undefined = () => undefined) {
+    private readonly artifactConnection: () => PageTransport | undefined = () => undefined,
+    private readonly validationConnection: () => PageTransport | undefined = () => undefined) {
     ipc.handle(channel, (event, ...args: unknown[]) => this.read(event, args));
   }
   bind(transport: Pick<BackendHttpTransport, 'request'>): void {
@@ -60,44 +61,56 @@ export class RunPageIpc {
     if (!this.validSender(event) || args.length !== 1 || !valid(args[0])) return { ok: false, code: 'RUN_PAGE_INVALID' };
     const request = structuredClone(args[0]);
     if (this.#closed || !this.#transport) return { ok: false, code: 'RUN_PAGE_UNAVAILABLE' };
-    const artifactTransport = request.collection === 'artifacts' ? this.artifactConnection() : undefined;
-    if (request.collection === 'artifacts' && !artifactTransport) return { ok: false, code: 'RUN_PAGE_UNAVAILABLE' };
+    const connection = request.collection === 'artifacts' ? this.artifactConnection
+      : request.collection === 'currentValidation' ? this.validationConnection : undefined;
+    const independentTransport = connection?.();
+    if (connection && !independentTransport) return { ok: false, code: 'RUN_PAGE_UNAVAILABLE' };
     if (!this.matches(request)) return { ok: false, code: 'RUN_PAGE_CHANGED' };
     if (this.#pending.size >= 2 || this.#pending.has(request.collection)) return { ok: false, code: 'RUN_PAGE_BUSY' };
     const snapshot = this.state()!.snapshot!;
     const selection = this.state()!.selection;
-    const original = request.collection === 'artifacts' ? { items: [], cursor: null } : pageItems(snapshot, request.collection);
+    const original = request.collection === 'artifacts' || request.collection === 'currentValidation'
+      ? { items: [], cursor: null } : pageItems(snapshot, request.collection);
     const previous = this.#positions.get(request.collection);
     const same = previous?.runId === request.runId && previous.version === request.version && previous.sequence === request.sequence
       && previous.selection === selection;
     const position = same ? previous : { runId: request.runId, version: request.version, sequence: request.sequence, page: 0, cursor: original.cursor };
-    if (request.collection === 'artifacts' && request.direction === 'next' && !same) return { ok: false, code: 'RUN_PAGE_CHANGED' };
+    if (connection && request.direction === 'next' && !same) return { ok: false, code: 'RUN_PAGE_CHANGED' };
     if (request.direction === 'next' && request.page !== position.page) return { ok: false, code: 'RUN_PAGE_CHANGED' };
     if (request.direction === 'next' && position.cursor === null) return { ok: false, code: 'RUN_PAGE_END' };
     const renderer = this.#renderer;
     const signal = AbortSignal.any([renderer.signal, AbortSignal.timeout(15_000)]);
-    if (request.collection === 'artifacts' && request.direction === 'first') this.#positions.delete(request.collection);
+    if (connection && request.direction === 'first') this.#positions.delete(request.collection);
     this.#pending.add(request.collection);
     try {
       let result = original;
+      let applicability: Omit<CurrentValidationView, 'records' | 'next_cursor'> | undefined;
       let index = 0;
-      if (request.direction === 'next' || request.collection === 'artifacts') {
+      if (request.direction === 'next' || connection) {
         index = request.direction === 'next' ? position.page + 1 : 0;
         if (!Number.isSafeInteger(index)) return { ok: false, code: 'RUN_PAGE_END' };
         const query = request.collection === 'tools' ? { tools_cursor: position.cursor! }
           : request.collection === 'changes' ? { changes_cursor: position.cursor! } : { validation_cursor: position.cursor! };
-        const input: BackendRequest = request.collection === 'artifacts'
-          ? { operation: 'listArtifacts', id: request.runId, query: { limit: 50, ...(request.direction === 'next' ? { cursor: position.cursor! } : {}) } }
+        const input: BackendRequest = request.collection === 'artifacts' || request.collection === 'currentValidation'
+          ? { operation: request.collection === 'artifacts' ? 'listArtifacts' : 'getCurrentValidation', id: request.runId,
+            query: { limit: 50, ...(request.direction === 'next' ? { cursor: position.cursor! } : {}) } }
           : request.collection === 'messages'
           ? { operation: 'listMessages', id: snapshot.run.session_id, query: { cursor: position.cursor!, limit: 50 } }
           : request.collection === 'inputs'
             ? { operation: 'listInputs', id: request.runId, query: { after_input_seq: Number(position.cursor), limit: 50 } }
             : { operation: 'getRun', id: request.runId, query: { ...query, limit: 50 } };
-        const response = await (artifactTransport ?? this.#transport).request(input, { signal });
+        const response = await (independentTransport ?? this.#transport).request(input, { signal });
         this.#codec.validateResponse(input.operation, response.status, response.body);
         let observed: RunSnapshotView;
-        if (request.collection === 'messages' || request.collection === 'inputs' || request.collection === 'artifacts') {
-          if (request.collection === 'artifacts') {
+        if (request.collection === 'messages' || request.collection === 'inputs' || request.collection === 'artifacts' || request.collection === 'currentValidation') {
+          if (request.collection === 'currentValidation') {
+            const current = response.body as CurrentValidationView;
+            if (current.run_id !== request.runId || current.records.length > 50
+              || new Set(current.records.map((record) => record.id)).size !== current.records.length) throw new Error('Invalid validation owner or page');
+            const { records, next_cursor, ...metadata } = current;
+            result = { items: records, cursor: next_cursor };
+            applicability = metadata;
+          } else if (request.collection === 'artifacts') {
             const artifacts = response.body as ArtifactPageView;
             if (artifacts.items.length > 50 || artifacts.items.some((item) => item.run_id !== request.runId)
               || new Set(artifacts.items.map((item) => item.id)).size !== artifacts.items.length) throw new Error('Invalid artifact owner');
@@ -115,7 +128,7 @@ export class RunPageIpc {
           const check = await this.#transport.request({ operation: 'getRun', id: request.runId }, { signal });
           this.#codec.validateResponse('getRun', check.status, check.body);
           observed = check.body as RunSnapshotView;
-          if (request.collection !== 'artifacts') this.#codec.validateResponse('getRun', 200, request.collection === 'messages'
+          if (request.collection === 'messages' || request.collection === 'inputs') this.#codec.validateResponse('getRun', 200, request.collection === 'messages'
               ? { ...observed, messages: { items: result.items, next_cursor: result.cursor } }
               : { ...observed, inputs: response.body });
         } else {
@@ -130,10 +143,11 @@ export class RunPageIpc {
       if (request.collection === 'inputs' && request.direction === 'first') this.validateInputRange(snapshot.inputs, snapshot, 0);
       if (signal.aborted || renderer !== this.#renderer || !this.validSender(event)) return { ok: false, code: 'RUN_PAGE_INTERRUPTED' };
       if (!this.matches(request) || this.state()?.selection !== selection) return { ok: false, code: 'RUN_PAGE_CHANGED' };
-      if (artifactTransport && this.artifactConnection() !== artifactTransport) return { ok: false, code: 'RUN_PAGE_UNAVAILABLE' };
+      if (connection && connection() !== independentTransport) return { ok: false, code: 'RUN_PAGE_UNAVAILABLE' };
       this.#positions.set(request.collection, { runId: request.runId, version: request.version, sequence: request.sequence, page: index, cursor: result.cursor, selection });
       return { ok: true, value: { runId: request.runId, version: request.version, sequence: request.sequence,
-        collection: request.collection, page: index, hasMore: result.cursor !== null, items: structuredClone(result.items) } as RunPage };
+        collection: request.collection, page: index, hasMore: result.cursor !== null, items: structuredClone(result.items),
+        ...(applicability ? { applicability: structuredClone(applicability) } : {}) } as RunPage };
     } catch (error) {
       return { ok: false, code: signal.aborted ? 'RUN_PAGE_INTERRUPTED'
         : error instanceof BackendHttpError && [409, 410].includes(error.status) ? 'RUN_PAGE_CHANGED' : 'RUN_PAGE_FAILED' };

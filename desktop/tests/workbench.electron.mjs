@@ -44,6 +44,9 @@ try {
   assert.ok(!status.capabilities.includes('run.control'));
   assert.ok(!status.capabilities.includes('run.create'));
   assert.ok(!status.capabilities.includes('artifacts.read'));
+  assert.ok(!status.capabilities.includes('validation.read'));
+  assert.deepEqual(await page.evaluate(() => window.devflowDesktop.readRunPage({ runId: 'run_unknown', version: 1,
+    sequence: 0, collection: 'currentValidation', direction: 'first', page: 0 })), { ok: false, code: 'RUN_PAGE_UNAVAILABLE' });
   assert.deepEqual(await page.evaluate(() => window.devflowDesktop.readRunPage({ runId: 'run_demo', version: 1,
     sequence: 0, collection: 'artifacts', direction: 'first', page: 0 })), { ok: false, code: 'RUN_PAGE_UNAVAILABLE' });
   await page.getByRole('button', { name: '本地历史', exact: true }).click();

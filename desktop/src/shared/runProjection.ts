@@ -104,6 +104,12 @@ export interface ValidationRecordView {
   readonly scope_hash: string; readonly environment_hash: string; readonly recorded_at: string; readonly result_ref?: string;
 }
 
+export interface CurrentValidationView {
+  readonly run_id: string; readonly current_validation_status: ValidationStatus; readonly as_of: string;
+  readonly scope_hash: string | null; readonly environment_hash: string | null; readonly reasons: readonly string[];
+  readonly records: readonly ValidationRecordView[]; readonly next_cursor: string | null;
+}
+
 export interface ArtifactView {
   readonly id: string; readonly run_id: string; readonly kind: string;
   readonly content_hash: string; readonly size: number; readonly created_at: string;

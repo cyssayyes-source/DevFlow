@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Activity, ChevronFirst, ChevronRight, FileCheck2, Files, GitCompareArrows, ListOrdered, MessagesSquare, RefreshCw, Terminal } from 'lucide-react';
-import type { InputEntryView, MessageView, RunStoreState } from '../../../shared/runProjection';
+import type { InputEntryView, MessageView, RunStoreState, ValidationRecordView } from '../../../shared/runProjection';
 import type { RunCollection, RunPageBridge } from '../../../shared/runPages';
 import type { ProjectionContentBridge } from '../../../shared/projectionContent';
 import { ProjectionContentPanel } from './ProjectionContentPanel';
@@ -24,6 +24,7 @@ const tabs = [
   { id: 'inputs', label: '输入历史', icon: ListOrdered },
   { id: 'tools', label: '工具调用', icon: Terminal }, { id: 'changes', label: '变更记录', icon: GitCompareArrows },
   { id: 'validation', label: '验证记录', icon: FileCheck2 },
+  { id: 'currentValidation', label: '当前适用性', icon: FileCheck2 },
   { id: 'artifacts', label: '产物', icon: Files },
 ] as const;
 type Tab = typeof tabs[number]['id'];
@@ -74,24 +75,35 @@ function InputEntry({ entry }: { entry: InputEntryView }) {
   </article>;
 }
 
+function ValidationRecords({ records }: { records: readonly ValidationRecordView[] }) {
+  const { t } = useTranslation();
+  return <>{records.map((record) => <article className="run-fact-item" key={record.id}>
+    <header><strong>{t(labels[record.observed_result])}</strong><time dateTime={record.recorded_at}>{record.recorded_at}</time></header>
+    <dl className="run-fact-details"><dt>{t('验证记录')}</dt><dd><code>{record.id}</code></dd>
+      <dt>{t('调用')}</dt><dd><code>{record.call_id ?? t('无')}</code></dd><dt>{t('验证范围摘要')}</dt><dd><code>{record.scope_hash}</code></dd>
+      <dt>{t('验证环境摘要')}</dt><dd><code>{record.environment_hash}</code></dd></dl>
+  </article>)}{!records.length && <p className="run-fact-muted">{t('暂无验证记录')}</p>}</>;
+}
+
 /** Read-only display of main-validated facts. A summary never proves execution or validation. */
-export function RunFactsPanel({ state, pageBridge, contentBridge, artifactsAvailable = false }: {
-  state: RunStoreState | null; pageBridge?: RunPageBridge; contentBridge?: ProjectionContentBridge; artifactsAvailable?: boolean;
+export function RunFactsPanel({ state, pageBridge, contentBridge, artifactsAvailable = false, validationAvailable = false }: {
+  state: RunStoreState | null; pageBridge?: RunPageBridge; contentBridge?: ProjectionContentBridge;
+  artifactsAvailable?: boolean; validationAvailable?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const id = useId();
   const [selectedTab, setTab] = useState<Tab>('overview');
-  const tab = selectedTab === 'artifacts' && !artifactsAvailable ? 'overview' : selectedTab;
-  const availableTabs = tabs.filter((item) => item.id !== 'artifacts' || artifactsAvailable);
+  const tab = (selectedTab === 'artifacts' && !artifactsAvailable) || (selectedTab === 'currentValidation' && !validationAvailable) ? 'overview' : selectedTab;
+  const availableTabs = tabs.filter((item) => (item.id !== 'artifacts' || artifactsAvailable) && (item.id !== 'currentValidation' || validationAvailable));
   const source = state?.snapshot?.run;
   const bridge = pageBridge ?? window.devflowDesktop;
   const pages = useMemo(() => bridge && source && tab !== 'overview' && !state?.stale
     ? new RunPageModel(bridge, { runId: source.id, version: source.version, sequence: source.last_event_seq, collection: tab }) : null,
-  [bridge, source?.id, source?.version, source?.last_event_seq, tab, state?.stale]);
+  [bridge, source?.id, source?.version, source?.last_event_seq, tab, state?.stale, state?.selection]);
   const pageState = useSyncExternalStore(pages?.subscribe ?? emptySubscribe, pages?.snapshot ?? emptySnapshot, emptySnapshot);
   useEffect(() => {
     let active = true;
-    if (tab === 'artifacts') queueMicrotask(() => { if (active) void pages?.load('first'); });
+    if (tab === 'artifacts' || tab === 'currentValidation') queueMicrotask(() => { if (active) void pages?.load('first'); });
     return () => { active = false; pages?.cancel(); };
   }, [pages, tab]);
   if (!state?.snapshot) return <div className="run-facts" role="status">{t(state?.connection === 'blocked' ? '任务记录暂不可用' : '等待任务快照')}</div>;
@@ -103,11 +115,13 @@ export function RunFactsPanel({ state, pageBridge, contentBridge, artifactsAvail
   const tools = page?.collection === 'tools' ? page.items : snapshot.tools;
   const changes = page?.collection === 'changes' ? page.items : snapshot.changes;
   const validation = page?.collection === 'validation' ? page.items : snapshot.validation_records;
+  const current = page?.collection === 'currentValidation' && !pageState.loading ? page : null;
   const format = (value: number) => new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 2 }).format(value);
   const label = (value: string) => t(labels[value] ?? value);
   const result = snapshot.messages.items.find((message) => message.id === run.result_message_id && message.usage_class === 'run_result');
   const cursors = { messages: snapshot.messages.next_cursor, tools: snapshot.next_tools_cursor,
-    changes: snapshot.next_changes_cursor, validation: snapshot.next_validation_cursor, inputs: snapshot.inputs.next_after_input_seq, artifacts: null };
+    changes: snapshot.next_changes_cursor, validation: snapshot.next_validation_cursor, inputs: snapshot.inputs.next_after_input_seq,
+    artifacts: null, currentValidation: null };
   const hasMore = (collection: RunCollection) => page?.collection === collection ? page.hasMore : cursors[collection] !== null;
   const more = (collection: RunCollection) => hasMore(collection) ? <p className="run-fact-muted">{t('当前快照之外还有记录')}</p> : null;
   const keyboard = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
@@ -132,7 +146,7 @@ export function RunFactsPanel({ state, pageBridge, contentBridge, artifactsAvail
         <h3>{t('运行信息')}</h3><dl className="run-fact-details">
           <dt>{t('模型')}</dt><dd>{run.provider_id} / {run.model_id}</dd>
           <dt>{t('执行环境')}</dt><dd>{label(run.execution_mode)}</dd>
-          <dt>{t('验证状态')}</dt><dd>{label(run.validation_status)}</dd>
+          <dt>{t('历史验证状态')}</dt><dd>{label(run.validation_status)}</dd>
           <dt>{t('已应用 / 已接收输入')}</dt><dd>{format(run.applied_input_seq)} / {format(run.received_input_seq)}</dd>
           <dt>{t('上下文版本')}</dt><dd>{format(run.context_revision)}</dd>
         </dl>
@@ -161,19 +175,27 @@ export function RunFactsPanel({ state, pageBridge, contentBridge, artifactsAvail
         {change.summary && <p>{change.summary}</p>}<dl className="run-fact-details"><dt>{t('变更集')}</dt><dd><code>{change.change_set_id}</code></dd>
           <dt>{t('调用')}</dt><dd><code>{change.call_id}</code></dd></dl>
       </article>)}{!changes.length && <p>{t('暂无变更记录')}</p>}{more('changes')}</>}
-      {tab === 'validation' && <><p>{t('验证状态')}: {label(run.validation_status)}</p>
-        {validation.map((record) => <article className="run-fact-item" key={record.id}>
-          <header><strong>{label(record.observed_result)}</strong><time dateTime={record.recorded_at}>{record.recorded_at}</time></header>
-          <dl className="run-fact-details"><dt>{t('验证记录')}</dt><dd><code>{record.id}</code></dd>
-            <dt>{t('调用')}</dt><dd><code>{record.call_id ?? t('无')}</code></dd><dt>{t('验证范围摘要')}</dt><dd><code>{record.scope_hash}</code></dd>
-            <dt>{t('验证环境摘要')}</dt><dd><code>{record.environment_hash}</code></dd></dl>
-        </article>)}{!validation.length && <p className="run-fact-muted">{t('暂无验证记录')}</p>}{more('validation')}</>}
+      {tab === 'validation' && <><p>{t('历史验证状态')}: {label(run.validation_status)}</p>
+        <ValidationRecords records={validation} />{more('validation')}</>}
+      {tab === 'currentValidation' && <section aria-label={t('当前适用性')}>
+        <p className="run-fact-muted">{t('历史验证状态')}: {label(run.validation_status)}</p>
+        {current ? <><dl className="run-fact-details">
+          <dt>{t('当前验证状态')}</dt><dd>{label(current.applicability.current_validation_status)}</dd>
+          <dt>{t('观察时间')}</dt><dd><time dateTime={current.applicability.as_of}>{current.applicability.as_of}</time></dd>
+          <dt>{t('当前范围摘要')}</dt><dd><code>{current.applicability.scope_hash ?? t('无')}</code></dd>
+          <dt>{t('当前环境摘要')}</dt><dd><code>{current.applicability.environment_hash ?? t('无')}</code></dd>
+        </dl>{current.applicability.reasons.length > 0 && <><h3>{t('判定原因')}</h3>
+          <ul>{current.applicability.reasons.map((reason, index) => <li key={index}><p>{reason}</p></li>)}</ul></>}
+          <h3>{t('本页验证依据')}</h3><ValidationRecords records={current.items} /></>
+          : <p role="status" className="run-fact-muted">{t(state.stale || pageState.error === 'RUN_PAGE_UNAVAILABLE'
+            ? '当前适用性暂不可用' : pageState.error ? '记录读取失败' : '正在读取记录')}</p>}
+      </section>}
       {tab === 'artifacts' && (page?.collection === 'artifacts'
         ? <>{page.items.length ? <RunArtifactList key={`${run.id}:${run.version}:${run.last_event_seq}:${page.page}`} runId={run.id} items={page.items} contentBridge={contentBridge} />
           : <p className="run-fact-muted">{t('暂无产物')}</p>}</>
         : <p className="run-fact-muted">{t(state.stale ? '连接未同步，显示上次确认的记录' : pageState.error ? '记录读取失败' : '正在读取记录')}</p>)}
       {tab !== 'overview' && <footer className="run-facts-pagination">
-        {tab === 'artifacts' && <button type="button" aria-label={t('刷新列表')} title={t('刷新列表')} disabled={!pages || pageState.loading}
+        {(tab === 'artifacts' || tab === 'currentValidation') && <button type="button" aria-label={t('刷新列表')} title={t('刷新列表')} disabled={!pages || pageState.loading}
           onClick={() => void pages?.load('first')}><RefreshCw size={16} /></button>}
         <button type="button" aria-label={t('返回第一页')} title={t('返回第一页')} disabled={!pages || pageState.loading || !page?.page}
           onClick={() => void pages?.load('first')}><ChevronFirst size={17} /></button>

@@ -124,7 +124,7 @@ try {
     await page.getByText('Partial', { exact: true }).waitFor();
     await page.getByText('Files: 2', { exact: true }).waitFor();
     await page.getByRole('tab', { name: 'Validation records' }).click();
-    await page.getByText('Validation status: Validation not run', { exact: true }).waitFor();
+    await page.getByText('Historical validation status: Validation not run', { exact: true }).waitFor();
     await page.getByText('Validation passed', { exact: true }).waitFor();
     await page.setViewportSize({ width: 375, height: 812 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
