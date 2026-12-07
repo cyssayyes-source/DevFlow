@@ -96,6 +96,8 @@ files = [
     "backend/src/devflow/runtime/workbench.py",
     "backend/src/devflow/runtime/sources.py",
     "backend/src/devflow/runtime/sources_v2.py",
+    "backend/src/devflow/runtime/compaction_selection.py",
+    "backend/src/devflow/runtime/ports/compaction_selection.py",
     "backend/src/devflow/runtime/model_dispatch.py",
     "backend/src/devflow/runtime/execution_shutdown.py",
     "backend/src/devflow/infrastructure/models/langchain_provider.py",

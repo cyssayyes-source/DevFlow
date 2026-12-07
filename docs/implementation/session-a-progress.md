@@ -1118,3 +1118,29 @@ the original20s gate. Independent final static review reports no concrete new
 blocker within the narrowed Python scope. All commands/test resources ended;
 19 A1 paths are scoped for this round, concurrent changes preserved. Full A
 remains active; no push, A2 source edit or shared package rebuild.
+
+## A96 - Original Compaction Source Selection Receipts
+
+CompactionSelectionService now retains one original role/assembly selection of
+contiguous selected optional formal-result units. Exact Workspace/Session,
+config/basis/SourceVersion and failed/cancelled terminal origin facts are bound
+in the existing command receipt. All four context documents and full original
+texts are checked outside transactions, then original control/sources are
+rechecked before committing. Concurrent same-key readers converge; changed
+selection conflicts. Sources, steps, attempts, events, claims and inputs remain
+unchanged, and no model or credential call occurs.
+
+The first boundary is deliberately a source observation, not removable-history,
+summary ready/adopted or send permission. It excludes current instructions,
+in-Run protocol replay and file/validation facts. It requires an already
+registered context; pre-registration overflow and the full successor send
+barrier remain later work. Full A and B6 remain open. Exact interface/limits and
+next producer requirements are in session-a-compaction-selection.md.
+
+Thirteen distinct source cases pass across the final12-pass group149.832s and
+corrected scheduler-fixture single9.531s; architecture4/3.042s and strict2 pass,
+no skips. Initial tuple serialization and AdmissionDenied classification bugs
+were fixed; two test setup errors and the read-only review's explicit corruption
+finding are retained in the detailed evidence. The real corruption, two-reader
+race, source-owner/wrong-byte and rollback counterexamples pass. No old schema,
+profile/compiler, migration, A2 code, dependency or public capability changes.

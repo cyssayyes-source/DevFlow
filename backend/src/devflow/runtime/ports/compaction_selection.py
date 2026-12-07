@@ -1,0 +1,55 @@
+"""Original historical-source observations, without summary or removal authority."""
+
+from dataclasses import dataclass
+
+from devflow.agent.decisions import DecisionBasis
+
+from .agent import ModelRoleRequest
+from .artifacts import ArtifactRef
+from .compaction_sources import CompactionLeafSource
+from .context import SourceVersion
+from .graph import GraphIdentity
+
+
+@dataclass(frozen=True, slots=True)
+class SelectedFormalResult:
+    unit_id: str
+    ordinal: int
+    unit_sha256: str
+    source: SourceVersion
+    origin_run_id: str
+    origin_status: str
+    message_id: str
+    message_version: int
+    size_bytes: int
+    original_ref: ArtifactRef | None
+
+
+@dataclass(frozen=True, slots=True)
+class CompactionSourceSelection:
+    """An immutable selection receipt, not permission to replace its input.
+
+    Formal result text remains a historical claim. Its original terminal status
+    is retained separately and does not establish execution/validation success.
+    """
+
+    selection_id: str
+    policy_id: str
+    identity: GraphIdentity
+    requested_role: ModelRoleRequest
+    workspace_id: str
+    session_id: str
+    config_hash: str
+    basis: DecisionBasis
+    input_ref: ArtifactRef
+    manifest_ref: ArtifactRef
+    assembly_ref: ArtifactRef
+    exposure_ref: ArtifactRef
+    units: tuple[SelectedFormalResult, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class LoadedCompactionSelection:
+    selection: CompactionSourceSelection
+    sha256: str
+    originals: tuple[CompactionLeafSource, ...]

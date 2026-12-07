@@ -152,6 +152,12 @@ original transport ownership. Existing profiles retain their SDK adapter; the
 optional `agent` dependency group pins both integrations and CI runs their shared
 contracts. This selection does not provide generation authorization.
 
+The internal [compaction source selection](../docs/implementation/session-a-compaction-selection.md)
+records exact optional formal-result units from an original registered role
+context, preserving its source scope, status, bytes and immutable receipt.
+It does not enable summarization, context replacement or adopted-memory use;
+those require the separate graph, source and conditional-publication gates.
+
 From the repository root, with [uv](https://docs.astral.sh/uv/) installed:
 
 ```powershell
