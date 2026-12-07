@@ -14,6 +14,8 @@ import { RunRecoveryPanel } from './RunRecoveryPanel';
 import { HumanInteractionPanel } from './HumanInteractionPanel';
 import type { RunActionsModel } from './runActionsModel';
 import type { HumanInteractionModel } from './humanInteractionModel';
+import { GenerationHistoryModel } from './generationHistoryModel';
+import { GenerationHistoryPanel, type HistoryRunSelection } from './GenerationHistoryPanel';
 import { SettingsPage } from './SettingsPage';
 import { WorkspaceDialog } from './WorkspaceDialog';
 import { WorkbenchPageModel, readSessionDrafts, serverDraftKey, updateSessionDraft, type SessionDraft, type WorkbenchPageState } from './workbenchModel';
@@ -47,6 +49,8 @@ export function PersistentWorkbench({ backend, commands, settings, storageError,
   const bridge = window.devflowDesktop!;
   const workspaceModel = useMemo(() => new WorkbenchPageModel<WorkspaceView>((query) => bridge.listWorkspaces(query)), [bridge]);
   const sessionModel = useMemo(() => new WorkbenchPageModel<SessionView>((query) => bridge.listSessions(query)), [bridge]);
+  const generationHistory = useMemo(() => new GenerationHistoryModel(bridge), [bridge]);
+  const [historyRun, setHistoryRun] = useState<HistoryRunSelection | null>(null);
   const workspacePage = useSyncExternalStore(workspaceModel.subscribe, workspaceModel.snapshot);
   const sessionPage = useSyncExternalStore(sessionModel.subscribe, sessionModel.snapshot);
   const [workspace, setWorkspace] = useState<WorkspaceView | null>(null);
@@ -71,9 +75,17 @@ export function PersistentWorkbench({ backend, commands, settings, storageError,
   const controlsDeclared = backend.capabilities.includes('run.control');
   const controlAvailable = connected && controlsDeclared;
   const recoveryAvailable = controlAvailable && backend.capabilities.includes('run.recover');
-  const runId = session?.current_run?.id;
+  const runId = historyRun?.sessionId === session?.id && historyRun?.workspaceId === session?.workspace_id
+    ? historyRun?.runId : session?.current_run?.id;
   const sessionId = session?.id;
   const workspaceId = session?.workspace_id;
+  const historyAvailable = ready && backend.health === 'healthy' && !backend.backendExit
+    && ['desktop-profiles.v1', 'desktop-generation.v1'].every((capability) => backend.capabilities.includes(capability));
+  useEffect(() => {
+    generationHistory.available(historyAvailable);
+    if (historyAvailable) void generationHistory.load();
+    return () => generationHistory.cancel();
+  }, [generationHistory, historyAvailable]);
   const selectedRunState = runState && runState.selection.runId === runId && runState.selection.sessionId === sessionId
     && runState.selection.workspaceId === workspaceId ? runState : null;
   const draft = drafts.entries.find((entry) => entry.sessionId === sessionId)?.text ?? '';
@@ -114,8 +126,8 @@ export function PersistentWorkbench({ backend, commands, settings, storageError,
   }, [runId, sessionId, workspaceId, canObserve, bridge]);
 
   const refresh = () => { if (ready) { void workspaceModel.load(); void sessionModel.load(); } };
-  const selectWorkspace = (value: WorkspaceView) => { setWorkspace(value); setSession(null); onBack(); };
-  const selectSession = (value: SessionView) => { setSession(value); onBack(); if (window.innerWidth < 760) setSidebarOpen(false); };
+  const selectWorkspace = (value: WorkspaceView) => { setHistoryRun(null); setWorkspace(value); setSession(null); onBack(); };
+  const selectSession = (value: SessionView) => { setHistoryRun(null); setSession(value); onBack(); if (window.innerWidth < 760) setSidebarOpen(false); };
   const newSession = () => { if (!workspace || !writable) return; setTitle(''); setFormError(''); setUncertain(false); setDialog('session'); };
   const saveDraft = (text: string) => {
     if (!sessionId) return;
@@ -181,6 +193,9 @@ export function PersistentWorkbench({ backend, commands, settings, storageError,
         <div className="wb-conversation-scroll">
           {session ? <div className="wb-server-session">
             <div className="wb-session-meta"><span>{session.archived_at ? t('归档会话') : t('会话')}</span><time dateTime={session.created_at}>{new Intl.DateTimeFormat(settings.locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(session.created_at))}</time></div>
+            <GenerationHistoryPanel model={generationHistory} workspaceId={session.workspace_id} sessionId={session.id}
+              selectedRunId={runId} currentRunId={session.current_run?.id} onCurrentRun={() => setHistoryRun(null)}
+              onOpenRun={(value) => { if (value.sessionId === session.id && value.workspaceId === session.workspace_id) setHistoryRun(value); }} />
             {runId ? <>{runError && <p className="wb-error" role="alert">{t(runError)}</p>}
               {controlsDeclared && commands && <>
                 <RunActionsPanel state={selectedRunState} model={commands.actions} controlAvailable={controlAvailable} recoveryAvailable={recoveryAvailable} />

@@ -9,6 +9,27 @@ earlier all-fixes delegation rule after Round76 is superseded. Already assigned
 C-BUG-002/003 keep their current writer until handoff, avoiding concurrent edits.
 This workflow update does not mark the overall C goal complete.
 
+## Round 88: retained Send history and authoritative task observation
+
+The conversation now exposes C86's exact main-held attempts in a bounded,
+session-specific list. Explicit resolve uses the original handle; missing prepare
+replies remain unverified without replacement actions. Original identity,
+confirmation and creation receipt cannot change. Historical task selection uses
+run.observe rather than displaying the queued receipt as current state, and
+switching sessions clears the selection. Capability loss retains visible facts.
+
+Isolated main build/seven bundle checks/renderer types and57 tests3.626s/no skip
+passed. Actual history browser9.549s and the prior workbench-controls regression
+passed. Desktop/mobile/dark screenshots and overflow checks passed. Initial
+created_at unknown type diagnostics were fixed with local validation; one browser
+launch omitted the Python path and passed after correction. These outcomes and
+the preserved shared frontend scope are in desktop/docs/session-c-send-history.md.
+
+No Provider request, secret read, public capability or package change occurred.
+C87 is39f9604. Real loop-only creation/observation, model selection delivery and
+installed acceptance remain open; current internal A71/B adapter releases do not
+enable Send. Full C/G3/G4/G5 remains active. No cross-chat message was needed.
+
 ## Round 87: selected model configuration and exact current-head CAS
 
 The renderer configuration owner maps explicit settings family/model/options and

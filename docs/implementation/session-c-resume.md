@@ -9,7 +9,24 @@ Previously assigned C-BUG-002/003 keep their existing writer until handoff;
 avoid concurrent repairs. Other chat messages stay limited to necessary stable
 handoffs or blocking coordination.
 
-Latest completed round:87. Selected-model configuration controller and main
+Latest completed round:88. Conversation Send history now reads C86's retained
+attempts, resolves exact original handles and opens historical tasks through
+authoritative run.observe. Session switching clears historical selection;
+capability withdrawal retains facts. No mutation/credential method is exposed.
+Isolated main build/seven bundles/renderer types and57 cases3.626s/no skip passed;
+new browser9.549s and old controls regression passed with desktop/mobile/dark
+screenshots inspected. Initial unknown created_at diagnostics and missing Python
+test environment were fixed and recorded. Evidence: desktop/docs/session-c-send-history.md.
+C88 used an independent index; shared frontend/B/A/L work remains preserved.
+The isolated fake preview is live at127.0.0.1:49999/tests/ui/generation-history.html,
+hidden process36616. All test commands ended; the preview is intentionally retained.
+
+Next: selected-model configuration owner plus real loop-only creation/observation
+wire, then normal startup and installed acceptance. A71 model-attempt protocol
+and B adapter remain internal dependencies. No hidden seven-budget values or
+new Send enablement. Full C/G3/G4/G5 stays active; C87 is39f9604.
+
+Prior completed round87. Selected-model configuration controller and main
 inspect-profile IPC now map explicit provider/model/options and vault/env source
 to a stable main-derived config ID, exact authenticated head and CAS registration.
 Unknown receipt stays original across settings changes and encrypted restart;
