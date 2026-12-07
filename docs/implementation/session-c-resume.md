@@ -2,7 +2,22 @@
 
 Updated: 2026-12-07 (Asia/Shanghai).
 
-Latest verified round: 54. Existing Run history is consumed through the actual
+Latest verified round: 55. Installed A50 de06033/B61 checkpoint preflight passes
+three real Electron startup refusals (foreign closed WAL, surviving WAL and hot
+rollback journal), preserving main/sidecar bytes, identity and modification time.
+Original child exit 1 remains unverified runtime safety, capabilities stay empty,
+workbench IPC refuses, business/artifact initialization never starts and both
+leases can be acquired after exit. Compatible empty schema existing only in WAL
+passes normal startup/shutdown/restart with logical schema/count preservation.
+All nine recorded checks across five launches pass. The initial test async wait
+predicate error was corrected to bounded polling, with production 20s unchanged.
+Syntax/contracts/diff checks pass and test resources/commands exited. Evidence:
+desktop/docs/session-c-checkpoint-preflight.md. Shared distribution is unchanged.
+Next inspect the fresh-failure legacy sample-history fallback visible in the
+test screenshot; A's retained production driver is still in progress. Do not
+enable Run creation/control or infer active graph recovery from this evidence.
+
+Round 54 is b0a3d74. Existing Run history is consumed through the actual
 persistent workbench UI. Render-time Workspace/Session/Run matching prevents
 stale selection state from entering the facts panel. The new installed history
 test uses immutable 998764d and the original HTTP/SSE/IPC/projection paths across

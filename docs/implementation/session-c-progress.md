@@ -1032,3 +1032,28 @@ e5974e4 stopped-boundary facts available to A's pending production driver.
 These internal interfaces do not grant model generation or open desktop Run
 creation/control. Active installed shutdown, detailed views, validation,
 restore/upgrade and fixed-distribution G3/G4 remain unfinished C dependencies.
+
+## Round 55: installed checkpoint rejection preserves original stores
+
+The existing immutable install harness now accepts --checkpoint-preflight.
+Actual Electron startup consumes A50 de06033 and B61 through the installed wheel.
+Three actual SQLite fixtures cover foreign closed WAL, surviving committed WAL
+and a hot rollback journal. All refuse before readiness with original child exit
+1, no capabilities, no business/artifact initialization and unavailable workbench
+IPC. Main/sidecar bytes, identity and modification times stay unchanged before,
+during and after the attempt. Both actual leases are available after child exit.
+
+An installed-saver schema existing only in committed WAL then passes startup,
+normal shutdown and restart, preserving exact schema and empty counts. Nine
+recorded checks across five actual desktop launches pass. The first attempt's
+async wait predicate read initial state prematurely; an explicit bounded status
+poll corrected this test-only defect. The 20s production startup gate is unchanged.
+Contract freshness, Node syntax and scoped whitespace checks pass; the screenshot
+was inspected and all test resources/commands exited. Evidence and precise hashes:
+desktop/docs/session-c-checkpoint-preflight.md. Round 54 is b0a3d74.
+
+Only C tests/evidence changed. No shared installation, production API or model
+authorization was enabled. This proves installed refusal and compatible empty
+startup, not active recovery, restore/upgrade or G3/G4. The screenshot exposed
+the old default sample-history fallback on fresh failed startup; C will inspect
+that initialization separately while A's retained production driver progresses.
