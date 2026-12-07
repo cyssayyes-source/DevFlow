@@ -2,7 +2,26 @@
 
 Updated: 2026-12-07 (Asia/Shanghai).
 
-Latest verified round: 53. A48 e7a497d workbench-v1 is now bound through fixed
+Latest verified round: 54. Existing Run history is consumed through the actual
+persistent workbench UI. Render-time Workspace/Session/Run matching prevents
+stale selection state from entering the facts panel. The new installed history
+test uses immutable 998764d and the original HTTP/SSE/IPC/projection paths across
+three launches. It verifies two-Run switching, delayed old-page refusal, Unicode
+projection paging, empty-session draft isolation, queued-owner cancellation on
+shutdown, terminal rediscovery, formal result on page two and a later current
+Run excluding old session history. No graph dispatch or model request occurs.
+
+All 37 focused Node tests pass (1.535s/no skip), as do build/TypeScript/contracts.
+The full installed retry passes after a test-only dynamic-import correction;
+the desktop screenshot was inspected and all test resources/commands exited.
+Commands, original failure and exact wheel digest are retained in
+desktop/docs/session-c-workbench.md. Shared runtime/distribution are unchanged.
+Next consume A's stable original retained driver fixture. A49 437b180 is an
+internal immutable profile, A50 de06033 is checkpoint preflight, and B63
+e5974e4 supplies stopped-boundary facts. None enables desktop Run creation or
+generation authorization. All remaining C/G3/G4/G5 scope still applies.
+
+Round 53 is 71322ee. A48 e7a497d workbench-v1 is now bound through fixed
 main-owned transport/IPC and native selectionId consumption. The persistent
 workspace/session view is the negotiated default, with separate bounded drafts
 and explicit legacy-local-history navigation. Original request fingerprints

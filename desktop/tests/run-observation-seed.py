@@ -26,6 +26,13 @@ root = Path(sys.argv[2])
 root.mkdir(parents=True, exist_ok=True)
 database = SqliteDatabase(root / "business.sqlite3")
 now = "2026-12-06T00:00:00Z"
+
+
+def observe(path):
+    workspace = WindowsWorkspace(path)
+    return WorkspaceRoot(str(workspace.root), workspace.root_identity)
+
+
 if len(sys.argv) == 6 and sys.argv[3] == "inputs":
     # Persist consumer fixtures only; this is not a public input submission path.
     run_id, count = sys.argv[4], int(sys.argv[5])
@@ -87,6 +94,29 @@ elif len(sys.argv) == 5 and sys.argv[3] == "projection":
         tx.commit()
     print(json.dumps({"messageId": message_id, "text": text, "rawId": raw.reference.artifact_id,
                       "rawHash": raw.reference.sha256}, ensure_ascii=True))
+elif len(sys.argv) == 5 and sys.argv[3] in ("related", "next"):
+    store = LocalArtifactStore(root / "artifacts", SqliteArtifactRegistry(database),
+                               catalog_registry=SqliteCatalogArtifactRegistry(database))
+    manager = CatalogArtifactManagement(database, store, owner_id="catalog")
+    service = RunService(database, manager.metadata, observe_root=observe)
+    original = service.get(sys.argv[4])
+    configuration = service.configuration(original["id"])
+    conversations = ConversationService(database)
+    related = sys.argv[3] == "related"
+    session_id = conversations.create_session(workspace_id=original["workspace_id"], title="Related fixture")["id"] \
+        if related else original["session_id"]
+    if not related:
+        assert original["status"] == "cancelled"
+    request = {"text": "Related installed task" if related else "Next installed task",
+               "execution_mode": configuration["execution_mode"], "model": configuration["model"],
+               "budget": configuration["budget"]}
+    prepared = service.prepare(session_id, request, binding=ProviderBinding(**configuration["provider_binding"]),
+                               catalog=configuration["catalog"], graph_version=configuration["graph_version"],
+                               state_schema_version=configuration["state_schema_version"], capabilities=frozenset())
+    run = service.create(session_id, request, idempotency_key="fixture_" + sys.argv[3], prepared=prepared)
+    empty = conversations.create_session(workspace_id=original["workspace_id"], title="No Run fixture") if related else None
+    print(json.dumps({"runId": run["id"], "sessionId": run["session_id"], "workspaceId": run["workspace_id"],
+                      "text": request["text"], "emptySessionId": empty["id"] if empty else None}))
 elif len(sys.argv) in (5, 6) and sys.argv[3] == "append":
     run_id = sys.argv[4]
     text = "Observed committed note: \U0001f600\u4e2d"
@@ -111,10 +141,6 @@ else:
     database.initialize()
     workspace_path = root.parent / "workspace"
     workspace_path.mkdir()
-
-    def observe(path):
-        workspace = WindowsWorkspace(path)
-        return WorkspaceRoot(str(workspace.root), workspace.root_identity)
 
     workspace = WorkspaceService(database, observe_root=observe).create(name="Consumer fixture", root=str(workspace_path))
     session = ConversationService(database).create_session(workspace_id=workspace["id"], title="Observed fixture")

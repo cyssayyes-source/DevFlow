@@ -63,6 +63,8 @@ export function PersistentWorkbench({ backend, settings, localWorkspaces, settin
   const runId = session?.current_run?.id;
   const sessionId = session?.id;
   const workspaceId = session?.workspace_id;
+  const selectedRunState = runState && runState.selection.runId === runId && runState.selection.sessionId === sessionId
+    && runState.selection.workspaceId === workspaceId ? runState : null;
   const draft = drafts.entries.find((entry) => entry.sessionId === sessionId)?.text ?? '';
   const workspaces = workspace && !workspacePage.items.some((item) => item.id === workspace.id) ? [workspace, ...workspacePage.items] : workspacePage.items;
   const pageSessions = sessionPage.items.filter((item) => item.workspace_id === workspace?.id);
@@ -164,7 +166,7 @@ export function PersistentWorkbench({ backend, settings, localWorkspaces, settin
         <div className="wb-conversation-scroll">
           {session ? <div className="wb-server-session">
             <div className="wb-session-meta"><span>{session.archived_at ? t('归档会话') : t('会话')}</span><time dateTime={session.created_at}>{new Intl.DateTimeFormat(settings.locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(session.created_at))}</time></div>
-            {runId ? <>{runError && <p className="wb-error" role="alert">{t(runError)}</p>}<RunFactsPanel key={runId} state={runState} /></> : <div className="wb-session-empty"><img src={mark} alt="" /><h2>{t('尚未开始任务')}</h2></div>}
+            {runId ? <>{runError && <p className="wb-error" role="alert">{t(runError)}</p>}<RunFactsPanel key={runId} state={selectedRunState} /></> : <div className="wb-session-empty"><img src={mark} alt="" /><h2>{t('尚未开始任务')}</h2></div>}
           </div> : <div className="wb-conversation is-empty"><div className="wb-empty-state"><img src={mark} alt="" /><h2>{t(workspace ? '选择或新建会话' : '添加工作区')}</h2>{workspace && <span><Folder size={14} />{workspace.name}</span>}{!workspace && <button className="wb-button" disabled={!writable} onClick={() => setDialog('workspace')}><Plus size={15} />{t('添加工作区')}</button>}</div></div>}
         </div>
         {session && <div className="wb-composer-wrap"><div className="wb-server-draft"><label htmlFor="server-session-draft">{t('草稿')}</label><textarea id="server-session-draft" value={draft} maxLength={20_000} onChange={(event) => saveDraft(event.target.value)} placeholder={t('描述任务')} /><footer><span>{t('任务创建暂不可用')}</span><button className="wb-send" disabled title={t('任务创建暂不可用')} aria-label={t('发送')}><ArrowUp size={18} /></button></footer>{(draftError || drafts.error) && <p className="wb-error" role="alert">{t(draftError || '原草稿数据无法读取，当前草稿尚未保存。')}</p>}</div></div>}

@@ -1,4 +1,4 @@
-# Persistent workbench consumer (Round 53)
+# Persistent workbench consumer (Rounds 53-54)
 
 Date: 2026-12-07 (Asia/Shanghai). Backend surface: A48 e7a497d, workbench-v1
 release 2.4.0. Final installed consumer baseline also includes B61 998764d.
@@ -92,6 +92,51 @@ hit the unchanged 20s startup deadline during reported whole-machine contention;
 the next same-baseline launch passed. A later restart assertion selected the
 other same-title session; the test now selects the original persisted ID and
 checks its exact stored draft instead of using title identity.
+
+## Round 54: Existing Run Navigation
+
+The selected Workspace/Session/Run identity now gates the state passed into the
+facts panel during rendering. Changing selection cannot briefly render the old
+Run before the observation effect clears its state. The original observation,
+page cursor, projection and shutdown owners are retained.
+
+The new actual Electron consumer selects existing current_run values through
+the persistent workbench UI. An isolated fixture creates two queued Runs through
+the original internal RunService and real Windows workspace identity. It adds
+registered projection content and enough stored messages to require another
+page. This is test-only preparation, without model requests or graph dispatch.
+
+```powershell
+cd desktop
+npm run build:desktop
+node --test tests/workbench-model.test.mjs tests/run-observation.test.mjs tests/run-pages.test.mjs
+$env:DEVFLOW_PLAYWRIGHT_MODULE='D:/CodexDownloads/npm-cache/_npx/31e32ef8478fbf80/node_modules/playwright'
+node tests/workbench-installed.mjs 998764d --history
+```
+
+The 37 focused Node tests passed in 1.535s without skips. Desktop build,
+TypeScript and all contract freshness checks passed. The installed Electron
+consumer passed all nine recorded checks: original current_run selection,
+switching two Runs, discarding a delayed original HTTP page after selection
+changes, 16,384-code-point projection pagination, escaped HTML-like text, empty
+Session draft isolation, real queued-owner shutdown and terminal discovery,
+formal result on the second message page, and a new current Run excluding old
+session history. The delay wraps the actual original transport after its HTTP
+response, with no substituted response. Three real application launches use the
+same isolated profile and verify persisted state across normal shutdown.
+
+The first attempt stopped at the test instrumentation because Electron's debug
+evaluation context has no dynamic-import callback. Loading the same existing
+ES module through Node's createRequire fixed that test-only issue. The complete
+retry passed; neither startup deadline nor production validation was relaxed.
+The final desktop screenshot was inspected without overlap. All test-owned
+processes, profiles, source archives, directory junctions and runtimes exited or
+were removed. No shared runtime or Windows distribution was replaced.
+
+Final source: 998764d6e92e006c1417eb5c99fd0331c86621b6. Python and dependency-lock
+digests match Round 53. This test's wheel SHA256 is
+7f098536394b45b4a361f5f1e5a988128579759e7ff49eef2f3c0b51deb36791.
+The wheel digest identifies this build; it is not a reproducible-wheel claim.
 
 ## Remaining Gates
 

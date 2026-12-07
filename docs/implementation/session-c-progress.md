@@ -1004,3 +1004,31 @@ No shared runtime or Windows distribution was rebuilt. No provider generation
 authorization or Run creation/control was enabled. Installed active shutdown,
 remaining detailed views, validation applicability, restore/upgrade and fixed-
 distribution G3/G4 remain open under the full original C scope.
+
+## Round 54: persistent workbench consumes existing Run history
+
+The selected Workspace/Session/Run now gates the facts-panel state in render,
+preventing a previous selection from appearing before the observation cleanup.
+A new installed Electron consumer uses the actual workbench UI and the original
+main/preload/HTTP/SSE/page/projection owners. Test-only internal RunService setup
+creates two queued Runs, an empty Session and a later Run in the first Session.
+Registered Unicode projection content and 55 additional messages exercise real
+paging without model requests, graph dispatch or public creation/control.
+
+The immutable 998764d runtime passes all nine checks across three launches:
+current_run discovery, selection switching, a delayed original HTTP page after
+switching, code-point projection paging, escaped text, empty-session drafts,
+queued-owner shutdown/terminal rediscovery, formal result beyond page one and
+new-current-Run isolation from old history. The initial debug-context dynamic
+import failure and its test-only correction are retained in
+desktop/docs/session-c-workbench.md with the exact final wheel digest.
+
+All 37 focused Node cases pass in 1.535s without skips. Build, TypeScript and
+contract freshness checks pass; the actual desktop screenshot was inspected.
+Test-owned resources and command sessions exited, and scoped diff checks pass.
+Round 53 is 71322ee. The shared installation/distribution remains unchanged.
+A49 437b180 profiles and A50 de06033 checkpoint preflight are stable, with B63
+e5974e4 stopped-boundary facts available to A's pending production driver.
+These internal interfaces do not grant model generation or open desktop Run
+creation/control. Active installed shutdown, detailed views, validation,
+restore/upgrade and fixed-distribution G3/G4 remain unfinished C dependencies.
