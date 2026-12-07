@@ -1509,3 +1509,32 @@ publication and actual bootstrap/installed telemetry shutdown remain separate
 gates. T now owns tool tracing semantics; C's platform handoff and old ownership
 wording are clarified in session-c-telemetry-handoff.md Round72. No L/A source was
 edited and no message was sent to L. All C/G3/G4/G5 requirements remain active.
+
+## Round 73: stable Grep owner with a live Windows Job
+
+T's stable 2bb5e3c removes the prior consumption blocker. Two new C platform
+consumers run its exact rg command under the original Windows backend and hold
+original output readers at a test barrier. The first loses process observation;
+the second loses the start receipt after actual launch. Both initially fail to
+stop, return unknown, and prove the original process HANDLE/Job still alive while
+original input locks, disposal and retirement barriers remain enforced.
+
+Late cleanup uses the original identity or original reservation, never another
+execution. It stops the real Job and drains its original readers. A collection
+barrier proves inputs remain locked even after verified native stop, until the
+original bounded output is collected. Repeated cleanup is idempotent; retirement,
+backend process disposal and temporary directory removal all complete. Original
+unknown facts are unchanged. No production source or distribution was edited.
+
+The initial two-case run failed in 1.397s on a test-only assumption of exactly one
+active Job process; the observed count was two. The corrected live assertion
+requires the original unsignaled HANDLE/FILETIME and a nonempty Job. Final zero,
+drainage and lock assertions are unchanged. Both cases passed in 1.331s/no skip;
+syntax and scoped whitespace checks pass. Evidence and exact baseline are in
+session-c-platform-handoff.md Round73. T's existing semantic matrix is reused.
+
+A57 a42cba0 remains internal profile-selected LangChain assembly, with no public
+native/main grant route or bootstrap active execution. No redundant internal
+matrix or rebuild was run. A/T still own actual Grep Gateway/capture/drain and
+immutable publication; C's portable dependency, Git scope, production shell,
+installed lifecycle and remaining C/G3/G4/G5 requirements are unfinished.

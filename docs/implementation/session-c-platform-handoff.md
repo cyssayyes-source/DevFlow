@@ -190,6 +190,60 @@ A bounded byte-input/private-snapshot design remains an alternative if this
 retained-input lifecycle cannot be supplied. C introduced no new port or schema;
 T's implementation remains read-only here and its integration is unfinished.
 
+## Round 73: Live Job And Lost Start Receipt
+
+2026-12-07. T's component revision is now stable at `2bb5e3c`. C consumes it
+without modifying T sources, runtime authorization or the existing execution
+profile. The five consumed Grep/process/directory/Windows execution/workspace
+modules matched that commit before final verification. Grep source SHA256:
+`4ae0e17945e7548267f01fc3f429427c48ea23662c439719f6a77d9b220d88fe`.
+The actual executable remains the pinned rg 15.2.0 binary recorded in Round 69.
+
+New `tests/execution/test_grep_lifetime.py` adds two platform consumers beyond
+T's earlier post-completion unknown-fact injection. Both start the exact prepared
+rg command through the original WindowsExecutionBackend and a test-owned exact
+reservation. The original output-reader threads wait at a test barrier; the real
+process can fill its pipes. Process creation, Job assignment, the second verifier,
+thread resume and the actual rg command are unchanged.
+
+- Observation failure plus unavailable immediate stop returns unknown while the
+  original process HANDLE is unsignaled, creation FILETIME still matches, and
+  the original Job has live processes.
+- A wrapper loses the start receipt after the actual original start. The
+  returned unknown facts have no ProcessIdentity. Late cleanup must find only
+  the original reservation's retained Job; no PID lookup or new execution occurs.
+
+In both cases, original file bytes remain locked against writing/deletion and
+workspace rename after the tool error returns. Backend disposal and premature
+input retirement refuse. Late cleanup verifies the original live identity,
+terminates its original Job, then unblocks its original readers. Another barrier
+holds collection after the process HANDLE is signaled and tree/writers are
+stopped: the input locks remain held, and overlapping cleanup returns BUSY.
+Only original bounded output collection releases them. Repeated stop is locally
+idempotent, retirement empties the owner, backend disposal empties its process
+records and the temporary directory is removed. Original call facts stay unknown;
+late cleanup does not rerun rg or turn that call into a successful search.
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest tests.execution.test_grep_lifetime -v
+```
+
+The first two-case command failed in 1.397s because the test assumed exactly one
+active Job process. The real Job reported two while the original root HANDLE
+was still live. The live-phase assertion now requires that exact root HANDLE
+and a nonempty Job. The final zero-process, drainage and lock-release assertions
+were not relaxed. Both corrected cases passed in 1.331s without skips. Test
+syntax and scoped whitespace checks passed. No test resources remain.
+
+This closes the C69 component-lifetime counterexample against T's stable owner
+with actual live-process evidence. It is not A's durable Gateway reservation,
+capture/drain composition, a portable bundled rg profile or installed acceptance.
+A must still retain this owner/backend through unknown, cancellation, fault,
+capture and claim-release paths, persist late evidence before retirement, and
+publish a new immutable tool binding. Existing T regex/parser matrices are reused;
+this round does not rerun or extend those semantics. No production capability,
+native catalog, desktop source or shared distribution changed.
+
 ## Existing Verification And Publication
 
 Reuse [parent-handle evidence](session-c-workspace-handles.md),

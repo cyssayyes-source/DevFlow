@@ -2,7 +2,20 @@
 
 Updated: 2026-12-07 (Asia/Shanghai).
 
-Latest completed round: 72. L eb4e6fa's exact telemetry modules now pass a private
+Latest completed round: 73. T's stable 2bb5e3c GrepInputOwner now has two C
+platform consumers proving retained inputs while the actual original rg Job is
+still live after observation or start-receipt failure. Late original stop/drain
+does not release input locks before original output collection. Both cases passed
+in 1.331s/no skip; initial 1.397s failures assumed exactly one live Job process
+and are preserved in session-c-platform-handoff.md Round73. Native stop requires
+zero processes, drained writers and collected output throughout final assertions.
+All resources are disposed and temporary directories removed. Only the new C
+test and C evidence paths changed; T source matches 2bb5e3c and remains untouched.
+A Gateway/capture/drain ownership, portable rg publication and installed acceptance
+remain open. A57 a42cba0 is stable internal LangChain dispatch only, with no new
+native/main grant route, public capability or packaging request.
+
+Round 72 (33e2269): L eb4e6fa's exact telemetry modules now pass a private
 consumer under the shipped CPython 3.12.14 and actual -m devflow launch-plan
 resolver. Default off spawns nothing; explicit SDK absence starts the original
 worker, records failed=1 with no stderr/network, then signals its retained HANDLE
