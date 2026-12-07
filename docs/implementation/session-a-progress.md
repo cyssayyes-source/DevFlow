@@ -612,3 +612,15 @@ C独立发现50条合法长endpoint超256KiB误422，实际HTTP/SQLite 51heads+5
 修复后的queued/权限/source三项34.440秒，internal键碰撞10.036秒通过；原question再次82.567秒通过，后补动态错误答案保持healthy的最终版本64.326秒通过。delayed-close SDK单例先在首次HTTP前90秒超时（总115.427秒，原因未定），同代码/原时限串行复验42.104秒通过，实际原Run claim/费用/关闭及历史回执均核。全部8个core用例在对应定向组与未受影响旧组中通过，不宣称最终一次全组合运行。最终9生产strict和scoped diff通过，所有A64命令结束；首失败与精确来源hash保留desktop-controls-status.md。本轮22新增用例，公开approval仅adapter和既有Human账本证据，不冒充新patch端到端。
 
 不改旧graph/profile、A2工具目录或冻结契约，不读真实密钥、不付费、不重建共享分发。B89 ccca184组合图仍是显式候选，后续需原retry事务回执与新profile消费；B88观察/暂停缺陷由bug会话独立处理，不能把本轮API通过记作修复。A全部职责仍未完成。
+
+### 第六十五轮：原重试决策账本与显式受控图组装
+
+新增ModelRetryService，复用command_receipts保存wait/ready/superseded原决策，绑定完整identity/prepared/outcome、原reserved checkpoint、attempt请求/结果和local retirement。相同位置重入复用原决定，后续checkpoint重核旧回执；等待只读轮询，不重复写wait。明确来源失效同事务标记旧step并保存superseded，沿原ModelCall返回input_sync；ready不预留/发送，最终Gateway仍独立重核。暂停、停止、撤销、预算不足或无法证明的来源不被当作失效。
+
+AgentExecutionOwner仅在不可变profile明确选择devflow-run-graph-controlled-v1/state5时组装B89 ccca184，原runtime/source/model/saver/driver全部复用。原active coordinator与adapter核retry_gate完整持久step/outcome、dispatch origin、无pending/failure并在读取后再次核原owner，事务再比对reserved位置；旧request_once共享读取helper但保持原语义。默认desktop只读preset、旧Run/图/profile、工具目录、迁移与依赖均不变。
+
+修复方已释放文件和全部命令，A1核对九个最终源码/测试SHA256一致并接收24个不同定向用例：九receipt17.014秒；两实际Windows BackendOwner/AgentExecutionOwner/双库/离线HTTP125.986秒；两registered source用例分次通过；三active retry gate与八旧prepared gate全部通过。最后source-plan与due-owner两项96.092秒，补原saver读取后owner变化拒绝。实际owner覆盖有界wait、同step到期重试、pause/guidance未到期失效、确认输入后fresh planner与原取消。最终五修复生产模块normal-import nonincremental strict通过；A1兼容两owner16.591秒、四architecture1.230秒、四Gateway7.628秒通过。没有把含source失败的首次组合声称为整组通过。
+
+原Session占用/tuple codec/PauseCommand测试错误，以及193.664秒实际owner两失败、source combined超时和SQL故障注入违反约束均保留。owner夹具曾与retained poller争用stopped reader，现观察原driver已完成读取，90秒等待与SDK时限未增加。source注入仅在rollback事务内移除守卫，生产trigger未改。正向plan/evidence失效证明、严格原回执和active leaf缺口由既有专门修复任务闭合；B最终窄静态review无确定新增阻断，不冒充全量独立审阅。完整命令/原失败/hash见model-retry-resolution-status.md与bugfix-a1-a2-results.md。
+
+用户最新规则已写bug-list-a1-a2.md：简单局部bug直接修，复杂bug入清单，后续不直接发给bug修复聊天。A-BUG-006至010及关联B-BUG-002按证据关闭；A2独立34fce81的B88修复不计本轮覆盖。无真实密钥/paid/新public或G3声明。下一仍需显式正常profile发布、A2工具/验证接点整合、旧执行owner恢复、restore/upgrade及L事务后接线；A总体目标继续。

@@ -286,7 +286,7 @@ class ModelGateway:
                                  row["input_artifact_id"], row["input_hash"])
 
     def _current(self, tx: SqliteUnitOfWork, identity: GraphIdentity, step: sqlite3.Row, *,
-                 starting: bool) -> sqlite3.Row:
+                 starting: bool, current_context: bool = True) -> sqlite3.Row:
         self._step_protocol(step)
         self.scheduler.lease.require_held()
         row = tx.execute("SELECT r.*,c.config_snapshot,c.budget_limits,c.deadline_at FROM runs r "
@@ -317,7 +317,7 @@ class ModelGateway:
         if (row["status"] != "running" or row["cancel_requested_at"] is not None
                 or row["stop_reason"] is not None):
             raise AdmissionDenied("RUN_STOPPING")
-        if (row["received_input_seq"] != row["applied_input_seq"]
+        if current_context and (row["received_input_seq"] != row["applied_input_seq"]
                 or row["applied_input_seq"] != basis.applied_input_seq
                 or row["context_revision"] != basis.context_revision):
             raise AdmissionDenied("MODEL_CONTEXT_SUPERSEDED")
@@ -331,7 +331,8 @@ class ModelGateway:
                               "AND h.revoked_at IS NULL", (binding["config_id"], binding["config_version"])).fetchone()
         if provider is None or any(provider[key] != value for key, value in binding.items()):
             raise AdmissionDenied("PROVIDER_BINDING_REVOKED")
-        self._sources(tx, basis, self.clock())
+        if current_context:
+            self._sources(tx, basis, self.clock())
         self._check_tools(tx, loads(step["request"]), config)
         activity = self.scheduler._activity_for(tx, identity)
         if activity is not None:

@@ -22,6 +22,16 @@ Its passive wait and drain APIs retain original cleanup across cancellation.
 This same-process entry point is not a public generation capability or a
 replacement for recovery of an old executed owner.
 
+An explicit `devflow-run-graph-controlled-v1` / state `5` profile uses the
+[original retry decision ledger](../docs/implementation/model-retry-resolution-status.md).
+Its graph gate records `wait`, `ready` or positively verified `superseded`
+decisions against the original checkpoint, prepared input, attempt and local
+retirement. Waiting does not repeatedly write receipts. A changed input returns
+through the model child to input synchronization; the final Gateway still checks
+every send. Existing profiles and the desktop read-only preset keep their
+original graph selection. This internal integration does not migrate checkpoints
+or enable additional tools.
+
 The internal [execution owner](../docs/implementation/execution-owner-status.md)
 now assembles that driver's actual shared services, original registered backend
 and saver. It retains explicit starts and cleanup, with native read bindings and

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Awaitable, Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict
 from datetime import datetime
@@ -30,6 +30,7 @@ from devflow.runtime.agent_sources import AgentSourceService
 from devflow.runtime.inputs import InputService
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, measure_dispatch
 from devflow.runtime.models import ModelGateway, ModelProtocol
+from devflow.runtime.model_retry import ModelRetryService
 from devflow.runtime.replay_sources import AcquiredReplay
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import (
@@ -75,7 +76,8 @@ class AgentRuntimeService:
 
     def __init__(self, scheduler: RunScheduler, store: LocalArtifactStore, *,
                  sources: AgentSourceService, gateway: ModelGateway, tools: ToolCycleService,
-                 inputs: InputService | None = None) -> None:
+                 inputs: InputService | None = None,
+                 retry_checkpoint_check: Callable[[GraphIdentity, PreparedModelStep, ModelOutcome], Awaitable[GraphPosition]] | None = None) -> None:
         roles = tools.roles
         if (sources.scheduler is not scheduler or sources.store is not store
                 or gateway.scheduler is not scheduler or gateway.protocol is not ModelProtocol.GENERIC_V2
@@ -90,6 +92,7 @@ class AgentRuntimeService:
             raise ValueError("Agent runtime requires the actual shared source, model and tool services")
         self.scheduler, self.database, self.store = scheduler, scheduler.database, store
         self.sources, self.gateway, self.tools, self.roles = sources, gateway, tools, roles
+        self.model_retries = ModelRetryService(gateway, sources, checkpoint_check=retry_checkpoint_check)
         self.registry = SqliteArtifactRegistry(self.database)
         self.inputs = inputs if inputs is not None else InputService(scheduler, store, tools.human)
         self.ledger = AgentLedger(scheduler, store, current_basis=sources.current_basis,

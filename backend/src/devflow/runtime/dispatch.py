@@ -16,7 +16,7 @@ from devflow.agent.graph_documents import encode_graph_document
 from devflow.context.builder import ContextError
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.agent import PreparedModelStep
+from devflow.runtime.ports.agent import ModelOutcome, PreparedModelStep
 from devflow.runtime.ports.checkpoint_binding import CheckpointBoundGraph, CheckpointStoreBinding
 from devflow.runtime.ports.graph import (
     AppliedInputs, DrainEvidence, GraphIdentity, GraphPort, GraphPosition, InputBatch,
@@ -33,6 +33,12 @@ T = TypeVar("T")
 @runtime_checkable
 class _ModelCheckpointVerifier(Protocol):
     async def verify_prepared_step(self, identity: GraphIdentity, step: PreparedModelStep) -> None: ...
+
+
+@runtime_checkable
+class _ModelRetryCheckpointVerifier(Protocol):
+    async def verify_model_retry(self, identity: GraphIdentity, step: PreparedModelStep,
+                                 outcome: ModelOutcome) -> GraphPosition: ...
 
 
 @runtime_checkable
@@ -227,6 +233,20 @@ class GraphCoordinator:
                 raise AdmissionDenied("GRAPH_ACTIVE_DRIVER_CHANGED")
 
         await self._read_owned(identity, read)
+
+    async def verify_model_retry(self, identity: GraphIdentity, step: PreparedModelStep,
+                                 outcome: ModelOutcome) -> GraphPosition:
+        async def read() -> GraphPosition:
+            owned = self._active_reader(identity)
+            if (not isinstance(owned.driver, _ModelRetryCheckpointVerifier)
+                    or not callable(owned.driver.verify_model_retry)):
+                raise AdmissionDenied("GRAPH_RETRY_VERIFIER_REQUIRED")
+            position = await owned.driver.verify_model_retry(identity, step, outcome)
+            if self._active_reader(identity) is not owned:
+                raise AdmissionDenied("GRAPH_ACTIVE_DRIVER_CHANGED")
+            return position
+
+        return await self._read_owned(identity, read)
 
     def _stopped_reader(self, expected: GraphPosition) -> _OwnedDriver:
         state = self._runs[expected.identity]

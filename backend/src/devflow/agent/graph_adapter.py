@@ -23,7 +23,7 @@ from devflow.agent.agent_documents import encode_agent_document
 from devflow.agent.dispatch import graph_dispatch, require_dispatch_position
 from devflow.agent.graph_documents import encode_graph_document
 from devflow.infrastructure.checkpoints.sqlite import TrackedSqliteSaver
-from devflow.runtime.ports.agent import ModelRoleRequest, PreparedModelStep, WaitConsumption, WaitEntry
+from devflow.runtime.ports.agent import ModelOutcome, ModelRoleRequest, PreparedModelStep, WaitConsumption, WaitEntry
 from devflow.runtime.ports.checkpoint_binding import CheckpointStoreBinding
 from devflow.runtime.ports.controlled_run import (
     CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_PROTOCOL, CONTROLLED_RUN_STATE_VERSION,
@@ -300,6 +300,18 @@ class DurableGraphAdapter:
         Runtime uses this as ModelGateway's checkpoint callback. It is not an
         admission decision and cannot authorize a standalone or historical call.
         """
+        await self._verify_model_checkpoint(identity, step)
+
+    async def verify_model_retry(self, identity: GraphIdentity, step: PreparedModelStep,
+                                 outcome: ModelOutcome) -> GraphPosition:
+        """Bind retry resolution to the original active leaf and durable values."""
+        if (identity.graph_version, identity.state_schema_version) != (
+                CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION):
+            raise GraphConflict("Retry verification requires the controlled graph")
+        return await self._verify_model_checkpoint(identity, step, outcome=outcome)
+
+    async def _verify_model_checkpoint(self, identity: GraphIdentity, step: PreparedModelStep, *,
+                                       outcome: ModelOutcome | None = None) -> GraphPosition:
         thread = self.identity.graph_thread_id
         if (identity != self.identity or self._stopped or self._active is None or self._active.done()
                 or not self.saver.driver_active(thread)):
@@ -307,13 +319,17 @@ class DurableGraphAdapter:
         try:
             encode_graph_document(identity)
             encode_agent_document(step)
+            if outcome is not None:
+                encode_agent_document(outcome)
+                if outcome.kind != "retry_wait" or outcome.model_step_id != step.model_step_id:
+                    raise ValueError("Invalid retry outcome")
             origin = require_dispatch_position(identity)
             encode_graph_document(origin)
         except (ValueError, TypeError):
             raise GraphConflict("Model request lacks its verified dispatch origin") from None
         if (origin.kind != "boundary" or origin.waits or not origin.tasks
-                or origin.tasks[-1].node != "request_once"):
-            raise GraphConflict("Model dispatch is not at its original request_once task")
+                or origin.tasks[-1].node != ("request_once" if outcome is None else "retry_gate")):
+            raise GraphConflict("Model operation is not at its original task")
         snapshot = await self._snapshot()
         if self._position(snapshot) != origin:
             raise GraphConflict("Model dispatch checkpoint changed after segment admission")
@@ -352,12 +368,15 @@ class DurableGraphAdapter:
                 raise GraphConflict("Prepared model request is missing or invalid") from None
             if (task.state is not None or values.get("identity") != asdict(identity)
                     or values.get("model_step") != asdict(step)
+                    or outcome is not None and values.get("model_outcome") != asdict(outcome)
                     or (request.request_id, request.role) != (step.request_id, step.role)):
                 raise GraphConflict("Prepared model request does not match its original step")
         latest = await self._snapshot()
-        if (self._stopped or self.saver.pending(thread) or self.saver.failures(thread)
+        if (self._stopped or self._active is None or self._active.done() or not self.saver.driver_active(thread)
+                or self.saver.pending(thread) or self.saver.failures(thread)
                 or self._position(latest) != origin):
             raise GraphConflict("Prepared model checkpoint is no longer stable")
+        return origin
 
     async def verify_completion_candidate(self, expected: GraphPosition, candidate_ref: str) -> None:
         """Verify a stopped root's exact candidate; runtime still owns termination."""

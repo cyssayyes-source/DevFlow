@@ -22,6 +22,7 @@ from devflow.runtime.finalization import RunFinalizer
 from devflow.runtime.pause import RunPauseService
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactError
+from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_GRAPH_VERSION
 from devflow.runtime.ports.graph import GraphIdentity, GraphPosition
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
 from devflow.runtime.runs import RunCreationError, RunService
@@ -251,7 +252,10 @@ class RunDriver:
             return True
         if facts.model_retry is not None:
             retry = facts.model_retry
-            if not self.runtime.gateway.retry_ready(self.identity, retry.step, retry.outcome):
+            ready = (self.runtime.model_retries.should_advance(position, retry.step, retry.outcome)
+                     if self.identity.graph_version == CONTROLLED_RUN_GRAPH_VERSION else
+                     self.runtime.gateway.retry_ready(self.identity, retry.step, retry.outcome))
+            if not ready:
                 self.phase = "retry_wait"
                 return False
         if position.next_nodes == ("input_sync",):

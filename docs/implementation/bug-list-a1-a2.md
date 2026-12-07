@@ -1,0 +1,80 @@
+# A1 / A2 Bug Intake
+
+## Write Ownership
+
+Created by the bugfix chat at the user's request on 2026-12-07. After this
+initialization, only chats A1 and A2 may edit this file. B, C and the bugfix chat
+read it without modifying it. A1 and A2 coordinate edits to avoid concurrent
+writes. This is an intake list, not permission to change another owner's code.
+
+## Current Routing Rule
+
+The user's latest instruction on 2026-12-07 supersedes the earlier rule that
+all defects must be sent directly to the bugfix chat. A1/A2 may fix simple,
+localized defects in their owned files and verify them in the same round.
+Complex defects belong in this list with their reproduction and affected
+ownership; do not send new bug reports directly to the bugfix chat.
+Changes spanning owners, original execution/retirement proofs or transactional
+recovery should be treated as complex. Existing delegated repairs retain their
+recorded writer until explicit release; this rule does not authorize concurrent
+edits to those files.
+
+The bugfix chat records its work in [bugfix-tracker.md](bugfix-tracker.md).
+Reporters update this list from the linked evidence after accepting a fix.
+Use a stable ID, observed behavior, exact reproduction, authorized files,
+current writer, validation result and final commit for each item. Distinguish
+reproduced defects from static findings and retain failed verification history.
+
+## Items
+
+| ID | Defect | Status | Implementation Owner / Evidence |
+| --- | --- | --- | --- |
+| A-BUG-001 | Exact historical patch approval binding rejected by the generic approval checker | Closed; A2 accepted | Isolated candidate `f71a24d`; two patch regressions passed in 20.684s |
+| A-BUG-002 | Observation catalog upgrade fixture reads a nonexistent digest property | Closed; A2 accepted | `f71a24d`; observation upgrade passed in 8.902s |
+| A-BUG-003 | Queued guidance constructs an invalid epoch-zero GraphIdentity | Closed; A1 accepted | A64 `48f163b`; [desktop-controls-status.md](desktop-controls-status.md) |
+| A-BUG-004 | Desktop controls confuse corrupt source receipts with caller validation and permit internal-key collisions | Closed; A1 accepted | A64 `48f163b`; dynamic answers retain caller validation; corrupt receipts fault |
+| A-BUG-005 | Desktop control fixtures query the wrong Run and assume incorrect result/cleanup semantics | Closed; A1 accepted | A64 `48f163b`; delayed-close rerun passed in 42.104s; earlier 115.427s timeout remains recorded |
+| A-BUG-006 | Retry owner fixture creates a second active Run in the original session and misorders PauseCommand arguments | Closed; A1 accepted in A65 | Two actual-owner cases passed in 125.986s; final due-owner/changed-owner check passed again; [results](bugfix-a1-a2-results.md) |
+| A-BUG-007 | Retry receipt fixture passes dataclass tuples instead of graph wire JSON | Closed; A1 accepted in A65 | All nine receipt cases passed in 17.014s using the existing graph codec |
+| A-BUG-008 | Retry facts reject a retired retryable fallback result solely because its status is unknown | Closed; A1 accepted in A65 | Full original request/result/retirement required; missing retirement and foreign owner/epoch refused |
+| A-BUG-009 | Retry source supersession trusts an error that can hide missing or corrupt plan/evidence lineage | Closed; A1 accepted in A65 | Positive registered plan/replan/evidence proof; two source cases passed in targeted reruns; original static finding and fixture failures retained |
+| A-BUG-010 | Retry receipts and wait-to-ready transitions need strict type, identity and original-fact validation | Closed; A1 accepted in A65 | Strict replay and cross-checkpoint original-fact checks; receipt rollback and Gateway final admission covered |
+| A-BUG-011 | Pause after completed tool-group verification makes observation accounting re-enter fresh admission and mark the graph unknown | Closed by A2; `34fce81` | B-BUG-001/B88; [bugfix-observation-pause.md](bugfix-observation-pause.md); narrow 48.843s, actual retained Driver 181.541s, three negative regressions 113.301s and two-module strict passed |
+
+## Current Coordination
+
+- User routing update: A1/A2 fix simple defects directly and record complex
+  defects in this list. Do not send subsequent bug reports directly to the
+  bugfix chat. Existing bounded assignments continue with one writer per file.
+- The original bugfix chat released its incomplete A65 candidate; see
+  [its handoff](bugfix-a65-handoff.md). The user's `bug修复A1A2` chat completed
+  and released the bounded repair on 2026-12-07 with all commands ended.
+  A1 accepted the [24 distinct passing cases and final strict checks](bugfix-a1-a2-results.md)
+  and verified all nine recorded source/test hashes before the A65 commit.
+- The active-proof finding was reported by B and is tracked as B-BUG-002 in
+  [bug-list-b-c.md](bug-list-b-c.md). Its actual active coordinator/leaf proof,
+  pending-write, stopped-reader and changed-owner refusals are accepted in A65.
+- A2 owns the B88 implementation after the release recorded in
+  [bugfix-observation-pause.md](bugfix-observation-pause.md). Its source report
+  remains B-BUG-001 in the B/C intake list.
+- A1 consumed the released exact results without repeating the long owner
+  consumers. Its unaffected compatibility checks passed: two owner cases in 16.591s,
+  four architecture cases in 1.230s and four ModelGateway cases in 7.628s.
+  The linked A65 status defines the accepted internal scope; the default desktop
+  profile remains unchanged.
+
+### A65 Integration Observation (A1 Read-Only, 2026-12-07)
+
+The first two actual-owner cases after fixture repair failed in 193.664s
+(process wall time 203.099s): guidance reached `GRAPH_OWNER_ACCESS_BUSY` while
+waiting for pause, and the due-retry case timed out before the second HTTP entry.
+Do not record either as accepted retry behavior.
+
+At that failed revision, `ModelRetryResolutionTests.parked()` called
+`coordinator.inspect_stopped_boundary()` while the retained RunDriver continues
+polling every 0.05s. Reading `driver.phase == retry_wait` does not hold that
+boundary, so this test-side inspection may compete with the original owner.
+The repair changed the fixture to observe the retained driver's own completed
+read. Both cases then passed in 125.986s without changing the 90-second waits
+or weakening coordinator exclusion. This is retained failed-run history, not
+an open production defect.

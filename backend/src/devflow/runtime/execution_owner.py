@@ -13,7 +13,7 @@ import httpx
 
 from contracts.validation import loads
 from devflow.agent.graph_adapter import DurableGraphAdapter
-from devflow.agent.run_graph import compile_run_graph
+from devflow.agent.run_graph import compile_controlled_run_graph, compile_run_graph
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.artifacts.catalog import SqliteCatalogArtifactRegistry
 from devflow.infrastructure.checkpoints.sqlite import TrackedSqliteSaver
@@ -33,6 +33,7 @@ from devflow.runtime.models import ModelGateway, ModelProtocol
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactError, ArtifactRecord
 from devflow.runtime.ports.credentials import ProviderBinding
+from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.runtime.ports.model import ModelBinding
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
@@ -136,7 +137,8 @@ class AgentExecutionOwner:
                 tool_check=self.sources.tool_check, provider_check=self.dispatch.check,
                 checkpoint_check=self.coordinator.verify_prepared_step, clock=scheduler.clock)
             self.runtime = AgentRuntimeService(scheduler, store, sources=self.sources,
-                gateway=self.models, tools=tool_cycle, inputs=self.inputs)
+                gateway=self.models, tools=tool_cycle, inputs=self.inputs,
+                retry_checkpoint_check=self.coordinator.verify_model_retry)
             self.activity = RunActivityService(scheduler, RunActiveTime(scheduler),
                 coordinator=self.coordinator, models=self.models, tools=self.tools)
             scheduler.health.lifecycle.register_execution_owner(self)
@@ -162,7 +164,8 @@ class AgentExecutionOwner:
         profile = self.runs.runtime_profile(run_id)
         profile.require_current_instructions()
         value = profile.document()
-        if (value["graph_version"] != GRAPH_VERSION or value["state_schema_version"] != STATE_SCHEMA_VERSION
+        if ((value["graph_version"], value["state_schema_version"]) not in {
+                (GRAPH_VERSION, STATE_SCHEMA_VERSION), (CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION)}
                 or not set(value["capabilities"]) <= {"workspace_read"}):
             raise AdmissionDenied("EXECUTION_PROFILE_UNSUPPORTED")
         try:
@@ -269,8 +272,12 @@ class AgentExecutionOwner:
         handle = self._handles.get(identity.run_id)
         if self._closed or handle is None or handle.identity != identity:
             raise AdmissionDenied("EXECUTION_RUN_NOT_OWNED")
-        return DurableGraphAdapter(compile_run_graph(self.runtime, self.saver,
-            max_tool_calls=handle.profile["max_tool_calls"]), self.saver, identity)
+        if identity.graph_version == CONTROLLED_RUN_GRAPH_VERSION:
+            graph = compile_controlled_run_graph(self.runtime, self.saver,
+                retry_resolver=self.runtime.model_retries, max_tool_calls=handle.profile["max_tool_calls"])
+        else:
+            graph = compile_run_graph(self.runtime, self.saver, max_tool_calls=handle.profile["max_tool_calls"])
+        return DurableGraphAdapter(graph, self.saver, identity)
 
     def _credentials(self, spec: FrozenModelDispatchSpec) -> BoundModelCredentials:
         if self._credential_store is not None:
