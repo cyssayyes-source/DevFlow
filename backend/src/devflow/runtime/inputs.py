@@ -24,6 +24,7 @@ from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import WaitEntry, WaitRequest
 from devflow.runtime.ports.graph import AppliedInputs, GraphIdentity, GraphPosition, InputBatch, WaitBinding
 from devflow.runtime.ports.storage import IdempotencyConflict
+from devflow.runtime.run_limits import read_run_limits
 from devflow.runtime.runs import run_projection
 from devflow.runtime.scheduler import RunScheduler, _event, _stamp
 from devflow.tools.validation import canonical_bytes
@@ -435,7 +436,7 @@ class QuestionWaitService(HumanWaitService):
         if run['cancel_requested_at'] is not None or run['stop_reason'] is not None or run['status'] == 'cancelling':
             return 'RUN_STOPPING'
         now = self.scheduler.clock()
-        if now >= datetime.fromisoformat(run['deadline_at'].replace('Z', '+00:00')):
+        if read_run_limits(tx, identity.run_id).deadline_exceeded(now):
             return 'RUN_DEADLINE_EXCEEDED'
         question = loads(row['question'])
         if 'expires_at' in question and now >= datetime.fromisoformat(question['expires_at'].replace('Z', '+00:00')):

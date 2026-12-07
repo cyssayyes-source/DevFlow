@@ -524,3 +524,73 @@ restart, public producer, machine validation or complete G3 acceptance. The
 reconstructed object is a read-only retry service over the same original owners.
 No real credentials, paid requests, dependency or schema changes are involved;
 B6 stays disabled. All test sessions and original cleanup finished before commit.
+
+## B114 Last-Slot Question, Paused Answer And Original Input Application
+
+The consumer in tests/agent/test_logical_question_limit.py composes A84's
+actual logical RunDriver/source/role/Gateway/Human/input services. It fixes
+one slot before immutable SQL fixture creation, uses the original startup
+profile callback and selects installed ChatOpenAI with offline nonstreaming
+HTTP. It does not substitute a graph checkpoint verifier. The stable isolated
+baseline is d282d39, including A85's contracts but not A86's concurrently
+implemented production Owner. Main and isolated copies of both new tests and
+both modified production files were compared by SHA256 and are identical.
+
+The first planner question is accepted/retired with one original preparation.
+Its actual entered child namespace and wait position remain fixed while the
+Run reaches confirmed paused. One answer produces a received input and pending
+original intent. Another actual driver state poll and exact answer replay
+leave checkpoint/writes, model facts, command/events and accounting unchanged;
+no resume or input application occurs while paused.
+
+After continue, context construction and Gateway sending are forbidden by the
+test. The original retained Driver and Supervisor consume the exact answer
+intent through one settled resume, then one confirmed apply_inputs segment.
+The decoded expected GraphPosition/ResumeIntent and original input batch,
+origin and applied position all match their persisted dispatch segment IDs.
+The new planner preparation returns ModelLoopLimit at consumed=1/max=1,
+without a new step or send. Original accounting remains one step/one retired
+attempt/20 tokens, with zero reservations. Input counters become 1/1 and
+context_revision=1; the blocking question clears. One failed/not_run result
+and run.finished event commit and the claim is released. Terminal Driver and
+answer receipt replay leave all checked facts unchanged.
+
+The original 28.788s failure exposed three direct deadline string parses in
+HumanWaitService._reason/after_wait and QuestionWaitService._reason. The new
+mode intentionally stores no Run deadline. These guards now consume the
+existing hash-verified read_run_limits helper; they preserve legacy deadlines,
+explicit wait expirations and original control/source ordering. The original
+failed graph remained unknown and its local owners were drained; no attempt
+was made to relabel it settled. All following tests used fresh fixtures.
+
+tests/agent/test_human_optional_limits.py adds two focused business-ledger
+cases using explicit SQL loop configuration and existing HumanFixture graph
+positions. Twenty years of fixture-clock advancement does not invent a Run
+deadline or duplicate the original approval intent. A rollback-only corrupted
+config_hash raises RUN_LIMITS_CORRUPT before changing approval/intent facts;
+after rollback the original decision remains usable. This is not a native
+approval execution or proof of global health broadcast.
+
+Verification, isolated d282d39 plus the four B114 files:
+
+```text
+Initial actual logical question: 1 test, 28.788s, ERROR (NULL deadline parse)
+After the three-guard fix: 1 test, 46.351s, OK, no skips
+Final test_human_optional_limits + test_logical_question_limit:
+  3 tests, 49.057s, OK, no skips
+Six selected legacy regressions:
+  Human expiry and paused decision
+  Question expiry and paused answer/guidance
+  Late-answer and reconciliation Run-deadline failure
+  6 tests, 57.841s, OK, no skips
+Strict mypy --no-incremental: human.py + inputs.py, success
+Normal unittest discovery: 2 optional-limit cases + 1 graph consumer
+```
+
+Independent static review covered the deadline fix and earlier consumer
+structure; it ran no tests. Its cleanup and original input-dispatch binding
+recommendations were implemented and included in the final run. All original
+Gateway/coordinator/adapter cleanup and command sessions completed. This round
+does not claim A86 Owner question integration, process restart, tool execution,
+machine validation, public generation or full G3. No real credentials, paid
+requests, dependencies or frozen schemas changed; B6 stays disabled.

@@ -115,9 +115,9 @@ contracts/transactional ports are verified.
 | Package | Current state / next acceptance |
 | --- | --- |
 | B0/B1 | Durable driver, exact stopped-boundary reads, original store binding, absence and bounded backup holds verified; graph-recovery-v1 frozen in 2.2.0; A51/A53 retained internal composition and A61 explicitly selected desktop composition are stable; recovery with existing old-epoch history remains |
-| B2 | Both SDKs pass offline Gateway/facade reconstruction and A53 production-owner native-read/formal-result consumers; ChatOpenAI/ChatDeepSeek integrate through A57 with partial/retry/cleanup consumers; B101/A73/B103 add explicit large-attempt Provider/registered dispatch, B104 pure role preparation and A76/B108 actual new-envelope Gateway accounting/retry/late-cleanup consumption; A77/A78/B109 verify new-envelope role/replay and second actual send; A79/B111 verify the actual logical root's last-slot report, same-epoch reopen and atomic semantic finalization with OpenAI offline; full new-mode production creation/owner, tools and task/live matrix remain |
+| B2 | Both SDKs pass offline Gateway/facade reconstruction and A53 production-owner native-read/formal-result consumers; ChatOpenAI/ChatDeepSeek integrate through A57 with partial/retry/cleanup consumers; B101/A73/B103 add explicit large-attempt Provider/registered dispatch, B104 pure role preparation and A76/B108 actual new-envelope Gateway accounting/retry/late-cleanup consumption; A77/A78/B109 verify new-envelope role/replay and second actual send; A79/B111 verify the actual logical root's last-slot report, same-epoch reopen and atomic semantic finalization with OpenAI offline; A85/A86 now supply stable real creation/owner with their own focused evidence; new-mode tools and complete task/live matrix remain |
 | B3 | Deterministic builder/meter, persisted dispatch, authoritative plan/evidence and replay sources integrated; complete native-read continuation passed with both SDKs through A53's retained production owner; capacity calibration and broader task coverage remain |
-| B4a | Real approval/question ledgers, nested consumption, approved patch and same-owner pause/cancel/deadline/active-budget boundaries passed; B85/B89 controlled graph has actual-runtime approval/patch/guidance/cancellation consumers and explicit new-profile selection in A66; B88 pause window closed by A2 34fce81; prior-history recovery and new loop-only production selection remain |
+| B4a | Real approval/question ledgers, nested consumption, approved patch and same-owner pause/cancel/deadline/active-budget boundaries passed; B85/B89 controlled graph has actual-runtime approval/patch/guidance/cancellation consumers and explicit new-profile selection in A66; B88 pause window closed by A2 34fce81; B114 verifies last-slot question/pause/original answer consumption/typed limit and adapts optional Run deadlines; real new-mode Owner question/tool integration and prior-history recovery remain |
 | B4b/B5 | Facade reconstruction, original mappings, bounded loop/retry accounting, actual supervisor and capture/export consumers passed; zero-dispatch old-owner recovery is separate from checkpoint migration; machine acceptance, full old-history recovery and full fault matrix remain |
 | B6 | Disabled; B105 proposes the source/publication contract, B106 verifies loaded leaf bytes/exact quotes, B107 parses narrative/references, B110 preserves four frozen factual DTO originals, and B112 binds complete original response envelopes as unwired pure candidates; authoritative input/required-fact selection and adoption checks, schema agreement/release, full coverage/lineage, first closed loop, A's conditional publication and replay evidence remain |
 | B7 | Index engines transferred to T by the user's clarification (tool-local-index-handoff.md); B consumes fixed ToolRefs/exposure/results, with no duplicate engine or executor. Runtime job/publication and retrieval acceptance gates remain |
@@ -3700,3 +3700,44 @@ production implementation/type-check, dependency or schema changed. Evidence
 and scope are in session-b-attempt-provider.md. No paid call, credential-file
 read, public capability, machine validation, process recovery or complete G3
 claim is involved. B6 stays disabled; the overall B goal remains active.
+
+## Round 114: Last Logical Question Consumes Its Original Answer
+
+The actual logical RunDriver consumer now fixes max_loops=1 before immutable
+fixture creation and accepts one planner question through offline installed
+ChatOpenAI. While paused, answering creates one original pending intent and
+received input; another actual driver poll changes no checkpoint, model,
+accounting or command fact. Continue consumes the exact original wait once and
+confirms one input application before N+1 returns the typed loop limit. No
+context rebuild or second model request is allowed. The original failure
+service creates one failed/not_run result, releases the claim, and leaves one
+logical step, one retired attempt and 20 measured tokens. Terminal receipt
+replay changes no facts.
+
+The first actual question chain failed in 28.788s: QuestionWaitService parsed
+the intentional NULL Run deadline as a string, leaving its graph segment
+unknown. Inspection found the same assumption in two HumanWaitService guards.
+All three now use the existing read_run_limits(...).deadline_exceeded helper,
+which validates the immutable configuration hash and stored projections.
+Cancellation priority, explicit question/approval expiry, pause and source
+checks retain their original ordering. This narrow fix creates no deadline,
+changes no schema and does not treat arbitrary NULL as unlimited.
+
+An initial repaired chain passed in 46.351s. The final three new tests passed
+in 49.057s with no skips, including a no-cumulative-deadline approval decision
+and a corrupt-config refusal with unchanged wait facts. Six selected legacy
+approval/question expiry, pause and Run-deadline regressions passed in 57.841s
+with no skips; strict mypy passed both changed production modules. Discovery
+contains exactly three new tests. Independent static review covered the three
+guards and found no definite remaining issue; it ran no tests. The corruption
+test establishes StorageError classification, not a HealthGate broadcast.
+
+Verification used the isolated d282d39 worktree to avoid A's concurrent Owner
+implementation; both production and both test files byte-match shared main.
+Initial Run/profile creation remains an explicit SQL/startup fixture, and the
+approval tests retain the existing synthetic graph-position evidence boundary.
+This is not production Owner question/approval acceptance, process recovery,
+native tool execution or G3. A85 6773cf7 and A86 aa59c4b are separately stable
+with their own evidence and were not rerun here. No dependency, public contract,
+real credential or paid request changed. B6 remains disabled and the overall
+B goal remains active.

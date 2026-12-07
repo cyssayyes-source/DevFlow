@@ -24,6 +24,7 @@ from devflow.runtime.ports.graph import (
     DrainEvidence, GraphIdentity, GraphPosition, ResumeIntent, WaitBinding, WaitEvidence, WaitPosition,
 )
 from devflow.runtime.ports.storage import IdempotencyConflict
+from devflow.runtime.run_limits import read_run_limits
 from devflow.runtime.ports.graph_recovery import UnenteredWaitProof
 from devflow.runtime.runs import run_projection
 from devflow.runtime.scheduler import RunScheduler, _event, _stamp
@@ -173,7 +174,7 @@ class HumanWaitService:
         request = loads(row["request"])
         if run["cancel_requested_at"] is not None or run["stop_reason"] is not None or run["status"] == "cancelling":
             return "RUN_STOPPING"
-        if self.scheduler.clock() >= datetime.fromisoformat(run["deadline_at"].replace("Z", "+00:00")):
+        if read_run_limits(tx, identity.run_id).deadline_exceeded(self.scheduler.clock()):
             return "RUN_DEADLINE_EXCEEDED"
         if row["expires_at"] and self.scheduler.clock() >= datetime.fromisoformat(row["expires_at"].replace("Z", "+00:00")):
             return "APPROVAL_EXPIRED"
@@ -641,7 +642,7 @@ class HumanWaitService:
                 return "recovery_required"
             if (run["cancel_requested_at"] is not None or run["stop_reason"] is not None
                     or run["status"] in ("cancelling", "cancelled", "failed", "succeeded")
-                    or self.scheduler.clock() >= datetime.fromisoformat(run["deadline_at"].replace("Z", "+00:00"))):
+                    or read_run_limits(tx, identity.run_id).deadline_exceeded(self.scheduler.clock())):
                 return "stopping"
             if run["pause_status"] != "active":
                 return "paused"
