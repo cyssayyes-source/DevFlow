@@ -1797,3 +1797,49 @@ six-tool/generic source consumers. All 102 selected tests passed. Whitespace
 checks passed; only the four B-owned implementation/test/progress paths belong
 to this round. B6/B7 and live-call constraints remain unchanged as reconfirmed by
 the user during this round.
+
+## Round 61: Reject Foreign Checkpoint Stores Before Initialization
+
+The direct open_checkpoint_store entry previously let SDK setup add tables and
+switch WAL on an unrelated SQLite database. Initialization now shares the exact
+pinned langgraph-checkpoint-sqlite 3.1.3 layout check with backup verification,
+including task_path, both primary keys, schema objects, user_version and
+application_id. Only an empty unowned database may receive the two tables;
+creation is atomic and the layout is checked again under BEGIN IMMEDIATE before
+WAL is enabled. Existing opaque checkpoint/write payloads are not deserialized.
+Legacy layouts are explicitly rejected; this is not an implicit migration.
+
+Independent review reproduced two additional preflight windows: opening an
+unknown hot rollback journal read/write can recover and change it before layout
+rejection, and even mode=ro can create WAL/SHM for a foreign WAL database. The
+preflight uses immutable reads when no nonempty WAL exists. With a surviving
+WAL it streams the main file and WAL into a temporary child of the original
+store directory, then lets SQLite read only that private copy. Source file
+identity, size, timestamps and sidecar presence are checked before and after;
+SHM is not copied and no payload is decoded. No backup-size limit is imposed on
+the store. This recovery-only branch requires temporary disk space for main+WAL.
+Nonempty rollback journals remain an explicit recovery refusal, not an automatic
+repair. The original store lease and trusted directory remain prerequisites.
+
+The real connect/setup/preflight/close tasks stay owned through repeated caller
+cancellation. A failed actual close retains its resource and lease in process,
+so GC or a second open cannot pretend that cleanup completed. Temporary copies
+are removed only after their actual SQLite connection closes. This is an
+internal fail-closed boundary, not a new public recovery or backup capability.
+
+Nineteen actual initialization tests cover foreign/legacy/partial/extra objects,
+versions, actual SDK schema text, empty initialization and opaque reopening,
+writer races, second-table rollback, hot-journal process death, both compatible
+and foreign schema committed only in WAL, close failure, and repeated cancelled
+initialization. The final 72 initialization/saver/absence/backup tests passed in
+88.252s, followed by 27 actual graph/binding/prepared-step/bootstrap tests in
+96.002s; no skips. All three production modules passed nonincremental strict
+mypy. Initial fixture failures were corrected: A's exact-whitespace mutation
+fixture required retaining upstream DDL spelling; the writer-lock fixture now
+acquires its competing lock after read-only preflight; its snapshot helper uses
+immutable mode so the test itself does not create sidecars. A temporary probe's
+unclosed SQLite handle was cleaned up after the child exited.
+
+A was notified that its earlier bootstrap mode=ro preflight has the same
+sidecar consideration; B did not edit A's composition. No credentials, paid
+models, frozen schema, public APIs or B6/B7 gates changed in this round.

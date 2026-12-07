@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from importlib.metadata import version
 from collections.abc import Callable
 import asyncio
 import math
@@ -14,6 +13,7 @@ import time
 
 import aiosqlite
 
+from devflow.infrastructure.checkpoints.layout import check_layout, inspect_layout
 from devflow.runtime.ports.checkpoint_backup import CheckpointBackupError
 from devflow.runtime.ports.storage import StorageError
 
@@ -52,40 +52,6 @@ class BackupBudget:
         raise StorageError("CHECKPOINT_BACKUP_SOURCE_READ_FAILED") from error
 
 
-_DDL = {
-    "checkpoints": """CREATE TABLE checkpoints (
-        thread_id TEXT NOT NULL, checkpoint_ns TEXT NOT NULL DEFAULT '',
-        checkpoint_id TEXT NOT NULL, parent_checkpoint_id TEXT, type TEXT,
-        checkpoint BLOB, metadata BLOB,
-        PRIMARY KEY (thread_id, checkpoint_ns, checkpoint_id))""",
-    "writes": """CREATE TABLE writes (
-        thread_id TEXT NOT NULL, checkpoint_ns TEXT NOT NULL DEFAULT '',
-        checkpoint_id TEXT NOT NULL, task_id TEXT NOT NULL,
-        task_path TEXT NOT NULL DEFAULT '', idx INTEGER NOT NULL,
-        channel TEXT NOT NULL, type TEXT, value BLOB,
-        PRIMARY KEY (thread_id, checkpoint_ns, checkpoint_id, task_id, idx))""",
-}
-
-
-def _normalized(sql: str) -> str:
-    return " ".join(sql.replace(")", " ) ").replace("(", " ( ").replace(",", " , ").split())
-
-
-def _check_layout(objects: list[tuple[str, str, str, str | None]], user_version: int) -> None:
-    if version("langgraph-checkpoint-sqlite") != "3.1.3" or user_version != 0:
-        raise RuntimeError("Unsupported checkpoint backup layout")
-    expected = {(name, "table") for name in _DDL}
-    expected.update(("sqlite_autoindex_" + name + "_1", "index") for name in _DDL)
-    if len(objects) != 4 or {(row[1], row[0]) for row in objects} != expected:
-        raise RuntimeError("Unsupported checkpoint backup layout")
-    for kind, name, table, sql in objects:
-        if kind == "table":
-            if table != name or sql is None or _normalized(sql) != _normalized(_DDL[name]):
-                raise RuntimeError("Unsupported checkpoint backup layout")
-        elif sql is not None or name != "sqlite_autoindex_" + table + "_1" or table not in _DDL:
-            raise RuntimeError("Unsupported checkpoint backup layout")
-
-
 async def verify_source(conn: aiosqlite.Connection, path: str,
                         budget: BackupBudget | None = None) -> None:
     try:
@@ -112,13 +78,7 @@ async def _verify_source(conn: aiosqlite.Connection, path: str) -> None:
         async with conn.execute("SELECT 1 FROM sqlite_temp_master LIMIT 1") as cursor:
             if await cursor.fetchone() is not None:
                 raise RuntimeError("Unsupported checkpoint temporary objects")
-    async with conn.execute("PRAGMA user_version") as cursor:
-        row = await cursor.fetchone()
-    async with conn.execute("SELECT type,name,tbl_name,sql FROM sqlite_master LIMIT 5") as cursor:
-        objects = await cursor.fetchall()
-    if row is None:
-        raise RuntimeError("Checkpoint backup has no layout version")
-    _check_layout([tuple(item) for item in objects], row[0])
+    await inspect_layout(conn)
 
 
 def _regular(info: os.stat_result) -> bool:
@@ -168,8 +128,9 @@ def verify_target(connection: sqlite3.Connection, path: Path, descriptor: int,
     connection.set_progress_handler(budget.progress, 1000)
     if connection.execute("PRAGMA journal_mode=DELETE").fetchone()[0] != "delete":
         raise RuntimeError("Checkpoint backup target is not standalone")
-    _check_layout(connection.execute("SELECT type,name,tbl_name,sql FROM sqlite_master LIMIT 5").fetchall(),
-                  connection.execute("PRAGMA user_version").fetchone()[0])
+    check_layout(connection.execute("SELECT type,name,tbl_name,sql FROM sqlite_master LIMIT 5").fetchall(),
+                 connection.execute("PRAGMA user_version").fetchone()[0],
+                 connection.execute("PRAGMA application_id").fetchone()[0])
     if connection.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
         raise RuntimeError("Checkpoint backup target failed SQLite integrity checking")
     _verify_target(path, descriptor)

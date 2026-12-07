@@ -17,6 +17,7 @@ from langgraph.checkpoint.base import ChannelVersions, Checkpoint, CheckpointMet
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
 from devflow.infrastructure.checkpoints.backup import BackupBudget, copy_backup, verify_source
+from devflow.infrastructure.checkpoints.layout import ReadOnlyPreflight, initialize_layout
 from devflow.runtime.ports.checkpoint_backup import FrozenCheckpointStore
 from devflow.runtime.ports.checkpoint_recovery import CheckpointAbsence
 
@@ -86,6 +87,14 @@ class TrackedSqliteSaver(AsyncSqliteSaver):
         self._freeze: object | None = None
         self._freeze_releasing = False
         self._backups: set[asyncio.Task[None]] = set()
+
+    async def setup(self) -> None:
+        async with self.lock:
+            if self.is_setup:
+                return
+            self._require_open()
+            await initialize_layout(self.conn)
+            self.is_setup = True
 
     @property
     def store_instance_id(self) -> str:
@@ -346,25 +355,64 @@ class _FrozenStore:
                                    timeout_seconds=timeout_seconds)
 
 
+# A failed close is not proof of retirement. Keep its actual resource and lease
+# reachable; reopening must fail until process teardown releases those handles.
+_FAILED_INITIALIZATIONS: list[tuple[_StoreLease, ReadOnlyPreflight | TrackedSqliteSaver]] = []
+
+
 @asynccontextmanager
 async def open_checkpoint_store(path: str | Path) -> AsyncIterator[TrackedSqliteSaver]:
     """Use a dedicated checkpoint database, never the business SQLite path."""
     resolved = Path(path).resolve()
     lease = _StoreLease(resolved.with_name(resolved.name + ".driver.lock"))
+
+    async def initialize() -> TrackedSqliteSaver:
+        inspection = ReadOnlyPreflight(resolved)
+        try:
+            try:
+                await asyncio.to_thread(inspection.inspect)
+            finally:
+                await asyncio.to_thread(inspection.close)
+            lease.require_held()
+            conn = await aiosqlite.connect(str(resolved))
+        except BaseException:
+            if inspection.connection is not None or inspection.directory is not None:
+                _FAILED_INITIALIZATIONS.append((lease, inspection))
+            else:
+                lease.close()
+            raise
+        saver = TrackedSqliteSaver(conn, lease)
+        try:
+            async with conn.execute("PRAGMA database_list") as cursor:
+                databases = await cursor.fetchall()
+            main = [row[2] for row in databases if row[1] == "main"]
+            if len(main) != 1 or not main[0] or Path(main[0]).resolve() != resolved:
+                raise RuntimeError("Checkpoint connection does not match its leased store path")
+            saver._store_path = str(Path(main[0]).resolve())
+            await saver.setup()
+            saver._require_open()
+            return saver
+        except BaseException:
+            try:
+                await saver.close()
+            except BaseException:
+                _FAILED_INITIALIZATIONS.append((lease, saver))
+                raise
+            raise
+
+    # Even cancellation during connect/setup must join the actual SQLite work
+    # and connection close before releasing the original OS lease.
+    task = asyncio.create_task(initialize())
+    cancelled = False
+    while not task.done():
+        try:
+            await asyncio.shield(task)
+        except asyncio.CancelledError:
+            cancelled = True
+    saver = task.result()
     try:
-        conn = await aiosqlite.connect(str(resolved))
-    except BaseException:
-        lease.close()
-        raise
-    saver = TrackedSqliteSaver(conn, lease)
-    try:
-        await saver.setup()
-        async with conn.execute("PRAGMA database_list") as cursor:
-            databases = await cursor.fetchall()
-        main = [row[2] for row in databases if row[1] == "main"]
-        if len(main) != 1 or not main[0] or Path(main[0]).resolve() != resolved:
-            raise RuntimeError("Checkpoint connection does not match its leased store path")
-        saver._store_path = str(Path(main[0]).resolve())
+        if cancelled:
+            raise asyncio.CancelledError
         yield saver
     finally:
         await saver.close()
