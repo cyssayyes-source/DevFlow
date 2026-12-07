@@ -9,7 +9,23 @@ Previously assigned C-BUG-002/003 keep their existing writer until handoff;
 avoid concurrent repairs. Other chat messages stay limited to necessary stable
 handoffs or blocking coordination.
 
-Latest completed round:103. LogicalDesktopAgent explicitly binds the v2
+Latest completed round:104. LogicalGenerationIpc composes the original retained
+IPC/journals with logical codecs and exact maxLoops, no budget conversion or
+modal. Authenticated selection and one credential upload remain main-owned;
+old budget receipts cannot enter logical Send selection. Lost original attempts
+reopen as resolve-only. Full isolated build and70 tests3.932s/no skip passed.
+Initial68/70 in5.473s had two new assertion errors (JSON guard error mapping and
+sticky storage fault), corrected without production changes. Evidence:
+desktop/docs/session-c-logical-ipc.md. All test/build commands ended.
+
+Next: A91 40151b4 has now published --desktop-logical-agent with profiles.v2,
+generation.v2, logical-observation.v1 and run.control. Wire this explicit mode
+into OwnedBackend/ApplicationBackend/main and C96 maxLoops composer; preserve
+legacy history and unresolved attempt identities. No installed acceptance or
+package replacement yet; verified artifact remains C97. Installer scope and
+full C/G3/G4/G5 remain open. Preserve other owners' and native-dialog edits.
+
+Prior completed round:103,4bdc322. LogicalDesktopAgent explicitly binds the v2
 profile/generation codecs and C101 logical broker. It shares the original
 mutation/selection/intent/credential implementation; only original
 limits_mode=loop_only.v1 records enable logical Send. Existing profiles.bin

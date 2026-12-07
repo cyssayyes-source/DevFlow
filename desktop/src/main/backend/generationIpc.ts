@@ -1,8 +1,10 @@
 import type { IpcMain, IpcMainInvokeEvent } from 'electron';
 import { createHash, randomUUID } from 'node:crypto';
-import type { ApplicationBackend } from './applicationBackend.js';
+import type { BackendHttpTransport } from './httpTransport.js';
+import type { GenerationPort, NativeGenerationOptions, PreparedNativeGeneration } from './generationBroker.js';
 import { checkContractJson } from './contractJson.js';
-import { GenerationCodec, GenerationError, type PrepareRequest } from './generationCodec.js';
+import { GenerationCodec, LogicalGenerationCodec, GenerationError, type PrepareRequest, type PreparedGeneration,
+  type LogicalPrepareRequest, type LogicalPreparedGeneration } from './generationCodec.js';
 import { GenerationWorkspaceSelection } from './generationSelection.js';
 import { generationCredentialSource, requireGenerationCredentialTarget, type GenerationCredentialReader } from './generationCredentials.js';
 import type { GenerationCredentialSource } from '../../shared/generationCredentials.js';
@@ -10,19 +12,31 @@ import type { GenerationProfileJournalPort, ProfileJournalEntry } from './genera
 import { validateAttemptJournal, type GenerationAttemptJournalPort, type GenerationAttemptRecord } from './generationAttemptJournal.js';
 import { canonicalLifecycleJson, freezeLifecycle } from './lifecycleCodec.js';
 import type { NativeDesktopAgent, ProfileMutationOutcome } from './nativeDesktopAgent.js';
-import { canonicalProfileEndpoint, ProfilesCodec, type RegisterRequest, type RevokeRequest } from './profilesCodec.js';
-import type { GenerationAttemptView, GenerationPrepareInput, GenerationProfileMutationView, GenerationProfileProposal,
+import { canonicalProfileEndpoint, ProfilesCodec, LogicalProfilesCodec, type RegisterRequest, type RevokeRequest } from './profilesCodec.js';
+import type { DesktopProfileClient } from './profileClient.js';
+import type { GenerationAttemptView, GenerationPrepareInput, LegacyGenerationPrepareInput, GenerationProfileMutationView, GenerationProfileProposal,
   GenerationProfileView, GenerationProfileInspection, NativeGenerationState } from '../../shared/nativeGeneration.js';
 
-type Backend = Pick<ApplicationBackend, 'profilesClient' | 'generationClient' | 'workbenchTransport' | 'createNativeAgent'>;
-interface Binding {
-  readonly backend: Backend;
+type RequestDocument = PrepareRequest | LogicalPrepareRequest;
+type PreparedDocument = PreparedGeneration | LogicalPreparedGeneration;
+type MainAgent<Request extends RequestDocument, Prepared extends PreparedDocument> = Omit<NativeDesktopAgent, 'prepare'> & {
+  prepare(configId: string, request: Request): Promise<PreparedNativeGeneration<Prepared>>;
+};
+export interface GenerationIpcBackend<Request extends RequestDocument = PrepareRequest, Prepared extends PreparedDocument = PreparedGeneration> {
+  profilesClient(): Pick<DesktopProfileClient, 'instanceId' | 'get'> | undefined;
+  generationClient(): GenerationPort<Request, Prepared> | undefined;
+  workbenchTransport(write: boolean): BackendHttpTransport | undefined;
+  createNativeAgent(options: Pick<NativeGenerationOptions, 'context' | 'resolveCredential' | 'beforeCredential'>
+    & { readonly profileJournal?: GenerationProfileJournalPort }): MainAgent<Request, Prepared>;
+}
+interface Binding<Request extends RequestDocument, Prepared extends PreparedDocument> {
+  readonly backend: GenerationIpcBackend<Request, Prepared>;
   readonly instanceId: string;
-  readonly client: NonNullable<ReturnType<Backend['generationClient']>>;
-  readonly profiles: NonNullable<ReturnType<Backend['profilesClient']>>;
-  readonly connection: NonNullable<ReturnType<Backend['workbenchTransport']>>;
+  readonly client: GenerationPort<Request, Prepared>;
+  readonly profiles: NonNullable<ReturnType<GenerationIpcBackend['profilesClient']>>;
+  readonly connection: BackendHttpTransport;
   readonly selection: GenerationWorkspaceSelection;
-  readonly agent: NativeDesktopAgent;
+  readonly agent: MainAgent<Request, Prepared>;
   restored: boolean;
 }
 interface Mutation {
@@ -32,9 +46,9 @@ interface Mutation {
   readonly credential?: GenerationCredentialSource;
   result?: GenerationProfileMutationView;
 }
-interface Attempt {
+interface Attempt<Request extends RequestDocument> {
   record: GenerationAttemptRecord;
-  readonly request?: PrepareRequest;
+  readonly request?: Request;
   readonly restored: boolean;
   brokerHandle?: string;
   failureCode?: string;
@@ -55,11 +69,13 @@ function object(value: unknown, fields: readonly string[]): Record<string, unkno
 }
 
 /** Fixed main-only composition. IPC never accepts secrets, endpoint transports or confirmation documents. */
-export class NativeGenerationIpc {
+class RetainedGenerationIpc<Request extends RequestDocument, Prepared extends PreparedDocument> {
   readonly #profiles = new Map<string, GenerationProfileView>();
   readonly #mutations = new Map<string, Mutation>();
-  readonly #attempts = new Map<string, Attempt>();
-  #binding: Binding | undefined;
+  readonly #attempts = new Map<string, Attempt<Request>>();
+  readonly #profileCodec: ProfilesCodec | LogicalProfilesCodec;
+  readonly #generationCodec: GenerationCodec | LogicalGenerationCodec;
+  #binding: Binding<Request, Prepared> | undefined;
   #busy = false;
   #closed = false;
   #revision = 0;
@@ -67,11 +83,14 @@ export class NativeGenerationIpc {
 
   constructor(private readonly ipc: Pick<IpcMain, 'handle' | 'removeHandler'>,
     private readonly valid: (event: IpcMainInvokeEvent) => boolean,
-    private readonly backend: () => Backend | undefined,
+    private readonly backend: () => GenerationIpcBackend<Request, Prepared> | undefined,
     private readonly document: () => object | null,
-    private readonly credentials?: Pick<GenerationCredentialReader, 'read'>,
-    private readonly profileJournal?: GenerationProfileJournalPort,
-    private readonly attemptJournal?: GenerationAttemptJournalPort) {
+    private readonly credentials: Pick<GenerationCredentialReader, 'read'> | undefined,
+    private readonly profileJournal: GenerationProfileJournalPort | undefined,
+    private readonly attemptJournal: GenerationAttemptJournalPort | undefined,
+    private readonly logical: boolean) {
+    this.#profileCodec = logical ? new LogicalProfilesCodec() : new ProfilesCodec();
+    this.#generationCodec = logical ? new LogicalGenerationCodec() : new GenerationCodec();
     for (const channel of channels) ipc.handle(`generation:${channel}`,
       (event, ...args: unknown[]) => this.invoke(event, channel, args));
   }
@@ -89,7 +108,7 @@ export class NativeGenerationIpc {
     for (const channel of channels) this.ipc.removeHandler(`generation:${channel}`);
   }
 
-  private bind(): Binding {
+  private bind(): Binding<Request, Prepared> {
     if (this.#closed || !this.document()) fail('GENERATION_UNAVAILABLE');
     const backend = this.backend(), client = backend?.generationClient(), connection = backend?.workbenchTransport(false);
     const profiles = backend?.profilesClient();
@@ -100,7 +119,7 @@ export class NativeGenerationIpc {
         || this.#binding.connection !== connection) fail('GENERATION_INSTANCE_CHANGED');
       return this.#binding;
     }
-    let agent: NativeDesktopAgent | undefined;
+    let agent: MainAgent<Request, Prepared> | undefined;
     const selection = new GenerationWorkspaceSelection(() => {
       const document = this.document();
       return document && this.backend() === backend && backend.generationClient() === client
@@ -120,7 +139,7 @@ export class NativeGenerationIpc {
     return this.#binding = { backend, instanceId: client.instanceId, client, profiles, connection, selection, agent, restored: false };
   }
 
-  private async restore(binding: Binding): Promise<void> {
+  private async restore(binding: Binding<Request, Prepared>): Promise<void> {
     if (binding.restored) return;
     const entries = await binding.agent.restoreProfiles();
     for (const entry of entries) {
@@ -199,14 +218,14 @@ export class NativeGenerationIpc {
     } finally { this.#busy = false; }
   }
 
-  private current(binding: Binding, event: IpcMainInvokeEvent, revision: number, document: object | null): void {
+  private current(binding: Binding<Request, Prepared>, event: IpcMainInvokeEvent, revision: number, document: object | null): void {
     if (revision !== this.#revision || document !== this.document() || !this.valid(event)
       || this.backend() !== binding.backend || binding.backend.generationClient() !== binding.client
       || binding.backend.profilesClient() !== binding.profiles
       || binding.backend.workbenchTransport(false) !== binding.connection || this.#closed) fail('GENERATION_DOCUMENT_CHANGED');
   }
 
-  private async dispatch(binding: Binding, channel: Channel, input: unknown): Promise<unknown> {
+  private async dispatch(binding: Binding<Request, Prepared>, channel: Channel, input: unknown): Promise<unknown> {
     const agent = binding.agent;
     if (channel === 'state') return this.state();
     if (channel === 'inspect-profile') return this.inspectProfile(binding, input);
@@ -241,7 +260,7 @@ export class NativeGenerationIpc {
     const status = channel === 'resolve-run'
       ? await binding.client.resolve({ instance_id: binding.instanceId, intent: view.status.intent })
       : await agent.revokeRun(entry.brokerHandle!, requestId!);
-    new GenerationCodec().validate('GenerationStatus', status);
+    this.#generationCodec.validate('GenerationStatus', status);
     if (canonicalLifecycleJson(status.intent) !== canonicalLifecycleJson(view.status.intent)
       || status.instance_id !== binding.instanceId
       || (status.confirmation_id !== null && status.confirmation_id !== entry.record.confirmationId)
@@ -252,13 +271,13 @@ export class NativeGenerationIpc {
     return entry.record.view;
   }
 
-  private async inspectProfile(binding: Binding, input: unknown): Promise<GenerationProfileInspection> {
+  private async inspectProfile(binding: Binding<Request, Prepared>, input: unknown): Promise<GenerationProfileInspection> {
     const value = object(input, ['providerConfigId', 'providerId', 'endpoint', 'modelId', 'credential', 'thinking', 'streaming']);
     identifier(value.providerConfigId);
     const credential = generationCredentialSource(value.credential);
     const endpoint = canonicalProfileEndpoint(value.endpoint as string);
     const configId = `desktop_${createHash('sha256').update(canonicalLifecycleJson([value.providerConfigId, value.modelId])).digest('hex')}`;
-    const codec = new ProfilesCodec();
+    const codec = this.#profileCodec;
     codec.validate('Proposal', { config_id: configId, expected_version: null, provider_id: value.providerId,
       endpoint, model_id: value.modelId, credential_ref: 'unbound', thinking: value.thinking, streaming: value.streaming });
     requireGenerationCredentialTarget(credential, { endpoint, purpose: 'generation', trusted_local_development: false,
@@ -273,7 +292,7 @@ export class NativeGenerationIpc {
     current: result.record, selectionMode: result.selection_mode });
   }
 
-  private async mutate(binding: Binding, channel: 'register-profile' | 'revoke-profile', input: unknown) {
+  private async mutate(binding: Binding<Request, Prepared>, channel: 'register-profile' | 'revoke-profile', input: unknown) {
     const registration = channel === 'register-profile';
     const value = object(input, registration ? ['requestId', 'configId', 'expectedVersion', 'providerId', 'endpoint',
       'modelId', 'credential', 'thinking', 'streaming'] : ['requestId', 'configId', 'expectedVersion']);
@@ -292,7 +311,7 @@ export class NativeGenerationIpc {
     if (this.#mutations.size >= 256) fail('GENERATION_CAPACITY');
     if ([...this.#mutations.values()].some((entry) => entry.configId === value.configId
       && (!entry.result || entry.result.outcome === 'unknown'))) fail('GENERATION_PROFILE_RESOLVE_REQUIRED');
-    const codec = new ProfilesCodec();
+    const codec = this.#profileCodec;
     let register: RegisterRequest | undefined;
     let revoke: RevokeRequest | undefined;
     let credential: GenerationCredentialSource | undefined;
@@ -332,17 +351,19 @@ export class NativeGenerationIpc {
   }
   private mutationResult(entry: Mutation, result: ProfileMutationOutcome): GenerationProfileMutationView {
     if (result.outcome === 'observed' && entry.credential && result.result.selection_mode === 'current_on_prepare'
-      && result.result.record?.status === 'current') {
+      && result.result.record?.status === 'current' && (this.logical
+        ? 'limits_mode' in result.result.record && result.result.record.limits_mode === 'loop_only.v1'
+        : !('limits_mode' in result.result.record))) {
       this.#profiles.set(entry.configId, freezeLifecycle({ record: result.result.record, credential: entry.credential }));
     }
     return entry.result = freezeLifecycle({ requestId: entry.requestId, configId: entry.configId,
       handle: result.handle, outcome: result.outcome, code: result.outcome === 'observed' ? null : result.code });
   }
 
-  private prepareEntry(binding: Binding, input: unknown): Attempt {
-    const value = object(input, ['requestId', 'selectionId', 'configId', 'text', 'budget', 'sourceMessageIds']);
+  private prepareEntry(binding: Binding<Request, Prepared>, input: unknown): Attempt<Request> {
+    const value = object(input, ['requestId', 'selectionId', 'configId', 'text', this.logical ? 'maxLoops' : 'budget', 'sourceMessageIds']);
     identifier(value.requestId); identifier(value.selectionId); identifier(value.configId);
-    const request = value as unknown as GenerationPrepareInput;
+    const request = value as unknown as GenerationPrepareInput | LegacyGenerationPrepareInput;
     const fingerprint = createHash('sha256').update(canonicalLifecycleJson(input)).digest('hex');
     let entry = this.#attempts.get(request.requestId);
     if (entry && entry.record.fingerprint !== fingerprint) fail('GENERATION_REQUEST_CHANGED');
@@ -358,19 +379,21 @@ export class NativeGenerationIpc {
       entry = { restored: false, record: freezeLifecycle({ fingerprint, configId: request.configId,
         sendAttempted: false, confirmationId: null, view: { requestId: request.requestId, handle: randomUUID(),
           workspaceId: selected.context.workspaceId, sessionId: selected.context.sessionId, outcome: 'unknown', status: null } }),
-        request: freezeLifecycle({ instance_id: binding.instanceId,
+        request: freezeLifecycle({ ...(this.logical ? { contract_version: 'desktop-generation.v2' } : {}), instance_id: binding.instanceId,
         session_id: selected.context.sessionId, idempotency_key: request.requestId,
         confirmation_scope: selected.context.confirmationScope, request: { text: request.text, execution_mode: 'controlled_local',
           model: { provider_id: model.provider_id, model_id: model.model_id, api_profile: model.api_profile,
-            configuration_ref: request.configId }, budget: structuredClone(request.budget),
-          source_message_ids: structuredClone(request.sourceMessageIds) } }) };
-      new GenerationCodec().validate('PrepareRequest', entry.request);
+            configuration_ref: request.configId }, ...(this.logical
+              ? { contract_version: 'logical-run.v1', execution_limits: { mode: 'loop_only.v1', max_loops: (request as GenerationPrepareInput).maxLoops } }
+              : { budget: structuredClone((request as LegacyGenerationPrepareInput).budget) }),
+          source_message_ids: structuredClone(request.sourceMessageIds) } }) as Request };
+      this.#generationCodec.validate('PrepareRequest', entry.request);
       this.#attempts.set(request.requestId, entry);
     }
     return entry;
   }
 
-  private async prepared(binding: Binding, entry: Attempt): Promise<GenerationAttemptView> {
+  private async prepared(binding: Binding<Request, Prepared>, entry: Attempt<Request>): Promise<GenerationAttemptView> {
     if (entry.restored || entry.record.view.status) return entry.record.view;
     if (entry.failureCode) fail(entry.failureCode);
     try {
@@ -387,7 +410,7 @@ export class NativeGenerationIpc {
     }
   }
 
-  private async send(binding: Binding, input: unknown): Promise<GenerationAttemptView> {
+  private async send(binding: Binding<Request, Prepared>, input: unknown): Promise<GenerationAttemptView> {
     const entry = this.prepareEntry(binding, input);
     if (entry.restored || entry.record.sendAttempted) return entry.record.view;
     entry.record = freezeLifecycle({ ...entry.record, sendAttempted: true });
@@ -404,5 +427,22 @@ export class NativeGenerationIpc {
       entry.record = freezeLifecycle({ ...entry.record, view: { ...entry.record.view, outcome: 'unknown' } });
       throw error;
     }
+  }
+}
+
+type Ipc = Pick<IpcMain, 'handle' | 'removeHandler'>;
+type Sender = (event: IpcMainInvokeEvent) => boolean;
+type Credentials = Pick<GenerationCredentialReader, 'read'>;
+export class NativeGenerationIpc extends RetainedGenerationIpc<PrepareRequest, PreparedGeneration> {
+  constructor(ipc: Ipc, valid: Sender, backend: () => GenerationIpcBackend | undefined, document: () => object | null,
+    credentials?: Credentials, profiles?: GenerationProfileJournalPort, attempts?: GenerationAttemptJournalPort) {
+    super(ipc, valid, backend, document, credentials, profiles, attempts, false);
+  }
+}
+
+export class LogicalGenerationIpc extends RetainedGenerationIpc<LogicalPrepareRequest, LogicalPreparedGeneration> {
+  constructor(ipc: Ipc, valid: Sender, backend: () => GenerationIpcBackend<LogicalPrepareRequest, LogicalPreparedGeneration> | undefined,
+    document: () => object | null, credentials?: Credentials, profiles?: GenerationProfileJournalPort, attempts?: GenerationAttemptJournalPort) {
+    super(ipc, valid, backend, document, credentials, profiles, attempts, true);
   }
 }

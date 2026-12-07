@@ -21,13 +21,16 @@ export interface GenerationProfileInspection {
   readonly current: ProfileRecord | null;
   readonly selectionMode: 'registered_only' | 'current_on_prepare';
 }
-export interface GenerationPrepareInput {
+export interface LegacyGenerationPrepareInput {
   readonly requestId: string;
   readonly selectionId: string;
   readonly configId: string;
   readonly text: string;
   readonly budget: GenerationBudget;
   readonly sourceMessageIds: readonly string[];
+}
+export interface GenerationPrepareInput extends Omit<LegacyGenerationPrepareInput, 'budget'> {
+  readonly maxLoops: number;
 }
 export interface GenerationProfileView {
   readonly record: ProfileRecord;
