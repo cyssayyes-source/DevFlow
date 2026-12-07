@@ -114,11 +114,11 @@ contracts/transactional ports are verified.
 
 | Package | Current state / next acceptance |
 | --- | --- |
-| B0/B1 | Durable driver and published graph-v1 verified; actual stopped-wait recovery proof and dual-store integration passed; graph-recovery-v1 frozen in 2.2.0; production recovery/lifecycle integration remains |
+| B0/B1 | Durable driver, exact stopped-boundary reads, original store binding, absence and bounded backup holds verified; graph-recovery-v1 frozen in 2.2.0; production pump and recovery with existing old-epoch history remain |
 | B2 | Both SDKs pass offline Gateway/facade reconstruction; real DeepSeek native-read task reached a formal semantic result with failed first attempt retained; full task/live matrix remains |
 | B3 | Deterministic builder/meter, persisted dispatch, authoritative plan/evidence and replay sources integrated; complete native-read continuation passed in A's stable facade; capacity calibration and broader task coverage remain |
-| B4a | Real approval/question ledgers, nested interrupt consumption and approved patch composition passed; production Run orchestration and A6 takeover remain |
-| B4b/B5 | Stable facade reconstruction, native-read/question limits, original mappings, adopted-model process loss, known/unknown patch reuse, original-owner cancellation/receipt recovery and actual root retry accounting verified; machine acceptance, old-owner recovery and full fault matrix remain |
+| B4a | Real approval/question ledgers, nested consumption, approved patch and same-owner pause/cancel/deadline/active-budget boundaries passed; production Run orchestration and recovery with prior execution history remain |
+| B4b/B5 | Facade reconstruction, original mappings, bounded loop/retry accounting, actual supervisor and capture/export consumers passed; zero-dispatch old-owner recovery is separate from checkpoint migration; machine acceptance, full old-history recovery and full fault matrix remain |
 | B6 | Disabled; requires summary contract, first closed loop, A's conditional publication transactions and replay evidence |
 | B7 | Disabled; requires explicit index job ports, fixed grammar/profile and retrieval baseline evaluation |
 | G3/T23 | Not accepted; no production Gateway/desktop task matrix has run; live OpenAI is deferred by user |
@@ -1931,3 +1931,49 @@ A files. Actual close failure keeps the inspection, store lease and original
 DataDirectoryLease; business initialization still follows checkpoint acceptance.
 The two selected close-failure and surviving-WAL consumer cases passed in 1.659s
 without skips. No blocking issue was found in that narrow reviewed path.
+
+## Round 64: Frozen Profile Reconstruction Across Both Providers
+
+The new profiled recovery consumer combines A49 437b180 and B63 e5974e4 with
+the actual RunGraph, role/source services, ModelGateway and both SQLite stores.
+It creates a queued Run with an explicit FrozenRunProfile, replays its original
+creation receipt even when the current preset registry is empty, and configures
+all four roles from the persisted profile. Requirements, loop policy, graph/state
+version, instruction version/hash/schema and every dispatch policy field are
+checked against that original profile. Output 777 and timeout 13 deliberately
+differ from the fixture's legacy defaults.
+
+At the original unsent model checkpoint there are no attempts, credentials or
+HTTP requests. The test closes the actual saver after drain, rebuilds services,
+reopens the same store, and verifies the exact original position and immutable
+input before progressing through planner, actor, evaluator and reporter. Every
+settled position is read through inspect_stopped_boundary. The original prepared
+step gate verifies each dispatch; four attempts retire and the graph reaches an
+exact completion candidate while Run status stays running, claim stays held and
+no run.finished event exists. Formal termination remains A's separate barrier.
+
+Coverage is OpenAI and DeepSeek, each non-streaming and streaming; DeepSeek
+streaming enables thinking. It is not a complete thinking/model matrix. HTTP
+uses actual SDKs over MockTransport, and workspace observation is an explicit
+fixture. Empty tools do not prove actor tool authorization. Same-process
+service/saver reconstruction does not prove process death, epoch takeover,
+public scheduling, the installed active lifecycle or G3 acceptance.
+
+The initial single case reached the final event assertion but used the wrong
+test table name events (95.915s); corrected to run_events without changing
+production behavior. All four initial cases then passed in 436.195s without
+skips. Independent review requested non-default dispatch parameters and explicit
+profile-to-ledger comparisons; these were added before final verification.
+All four final cases passed in 391.270s without skips. The latest independent
+read-only review found no blocking issue. Test compilation and whitespace checks
+passed. This round changes only the new B consumer and B documentation; no
+production algorithm, frozen contract or public capability changed.
+
+The provider README now reflects strict pre-SDK JSON decoding, published 2.2.0
+generic model/context boundaries, 2.3.0 retry advice and actual Gateway/facade
+consumption. The new plan's LC01-LC04 reuse requirements were reviewed: retain
+LangGraph and the currently validated SDKs; no demonstrated duplication calls
+for an extra wrapper in this round. Provider-native structured output remains
+unevaluated/disabled, distinct from strict local role-output validation. B6/B7
+and paid-call gates remain unchanged. A owns the architecture guard update for
+underscore package names; no shared plan or dependency files were edited by B.

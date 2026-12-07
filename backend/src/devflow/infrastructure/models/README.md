@@ -1,8 +1,9 @@
-# Model Adapter B0/B2 Slice
+# Model Providers
 
-This implementation is an independently testable streaming and non-streaming
-subset of B2.
-It does not certify a hosted model, complete B0/B2, or authorize an attempt.
+The streaming and non-streaming adapters have separate frozen-six-tool and
+generic-tool protocols. Both are consumed by the runtime through explicit
+configuration. An adapter does not authorize an attempt or certify a hosted
+model; the complete B2 task matrix remains outstanding.
 
 ## Boundary
 
@@ -12,17 +13,17 @@ It does not certify a hosted model, complete B0/B2, or authorize an attempt.
   its `ModelAttemptResult`. Input/output artifacts are validated with the frozen
   v2 validators. Frozen schemas, manifests and release baselines are unchanged.
 - `ModelBinding`, `ModelArtifacts`, `ModelCredentials` and `ModelToolSchemas` in
-  `runtime/ports/model.py` are candidate integration capabilities. A must review
-  their composition with its trusted configuration, artifact and credential
-  implementations. They do not expose business SQLite or Run mutation.
+  `runtime/ports/model.py` are plain integration capabilities. The runtime
+  supplies trusted configuration, artifact registration and credential
+  implementations. These ports do not expose business SQLite or Run mutation.
 - `ModelCredentials.resolve(binding)` must recheck revocation and exact endpoint,
   credential reference, profile and generation purpose on each request. The
   provider uses a defensive copy of the constructor binding; the attempt cannot
   override its endpoint or credential reference.
-- Tool schema resolution is injected. Only the frozen six-tool v2 identities are
-  accepted. The per-request provider-name mapping is retained in each opaque
-  continuation. Generic catalog/exposure digests require a newly published
-  contract and are not silently added to frozen v2.
+- Tool schema resolution is injected. The two original adapters accept only
+  frozen six-tool v2 identities. Their per-request provider-name mapping is
+  retained in each opaque continuation. The separate generic adapters below
+  consume published model-v2 and never add generic fields to frozen v2.
 
 ## Behavior
 
@@ -53,8 +54,10 @@ does not invalidate an otherwise complete result and remains `unknown`, never
 zero. Cache/reasoning subcounts are not added to native totals. HTTP errors use
 sanitized codes; retry decisions remain with ModelGateway.
 
-Continuation artifacts preserve the full SDK-decoded response, unknown protocol
-fields, output item order and private reasoning fields. They are `restricted_raw`
+Non-streaming response bytes pass through the bounded SDK response context and
+the strict contract JSON parser before SDK model parsing can collapse duplicate
+members. Continuation artifacts preserve those parsed JSON values, unknown
+protocol fields, output item order and private reasoning fields. They are `restricted_raw`
 and bound to the full profile plus source Run/step/attempt. Artifact size/hash,
 codec, source and visible-message/tool-call agreement are rechecked before replay.
 Control credential strings are rejected from request content and response
@@ -83,15 +86,15 @@ providers and transport modes; this is not a tokenizer accuracy claim.
 
 ## Verification
 
-Verified environment: CPython 3.13, `openai==2.54.0`, `httpx==0.29.0`,
-`jsonschema==4.26.0` and existing contracts dependencies. Dependency manifests
-remain under A's ownership.
+The locked runtime supports CPython 3.12/3.13 with `openai==2.54.0`,
+`httpx==0.29.0`, `jsonschema==4.26.0` and existing contracts dependencies.
+Dependency manifests remain under A's ownership; round-specific validation
+environments and evidence are recorded in the B progress document.
 
 From the repository root in PowerShell:
 
 ```powershell
-$env:PYTHONPATH = 'backend/src'
-.\.venv-b\Scripts\python.exe -m unittest tests.models.test_sdk_transport tests.models.test_streaming tests.models.test_runtime_bindings tests.models.test_request_projection tests.adapter_contracts.test_providers -v
+.\.venv\Scripts\python.exe -m unittest tests.models.test_sdk_transport tests.models.test_streaming tests.models.test_runtime_bindings tests.models.test_request_projection tests.adapter_contracts.test_providers -v
 ```
 
 The shared assertions run against both adapter classes with synthetic protocol
@@ -109,10 +112,14 @@ synthetic text, reads one generated probe file, reopens on-disk artifacts, and
 creates a second adapter to verify continuation. It is excluded from offline
 test discovery. See `docs/implementation/session-b-progress.md` for dated results.
 
-Full model-specific capability matrices, bootstrap wiring, runtime
-acceptance/retirement and G3/T23 evaluation remain unverified. Live protocol
-probes do not establish ModelGateway/ToolGateway business acceptance.
-Non-streaming artifacts serialize SDK-decoded objects;
+ModelGateway acceptance/retirement, persisted retry, original-owner cleanup,
+and actual AgentRuntime reconstruction have offline integration evidence.
+DeepSeek has also completed one actual native-read semantic result through the
+formal Finalizer; that probe is not the G3 task matrix. Production pump/bootstrap
+assembly, full model-specific capability matrices and G3/T23 evaluation remain
+outstanding. Live OpenAI is deferred and no further paid calls are currently
+authorized for this work.
+Non-streaming artifacts serialize strictly parsed response JSON values;
 streaming artifacts preserve bounded SSE body bytes, not HTTP headers or a
 complete network archive. The reducer uses a private decoder API from the
 explicitly pinned SDK, so SDK upgrades require these protocol checks again.
@@ -131,18 +138,17 @@ called during context preparation. The projection keeps every input constraint,
 rejects schema references through the catalog, and binds the exact profile and
 provider name. It omits optional descriptions. Publish returned projection bytes
 through A and bind their references to the original exposure before any request.
-Generic ToolRef calls still require a separately versioned Provider boundary;
-the current frozen-v2 adapters continue to accept only their six-tool contract.
+Generic ToolRef calls use the separately versioned Provider boundary below;
+the original frozen-v2 adapters continue to accept only their six-tool contract.
 
-## Candidate Generic Boundary
+## Generic Boundary
 
 `generic_providers.GenericOpenAIProvider` and `GenericDeepSeekProvider` consume
 the independent `model.v2` marker, never frozen six-tool request documents.
 `documents_v2` validates the corresponding request, result, input, output and
-continuation. Following A's 2.1.0 freeze, the authoritative schema lives under
-`contracts/schemas/model-v2/` and uses the shared offline registry. It remains
-unpublished: the complete-contract release check intentionally blocks until A
-reviews and publishes the new domain. It is not an enabled runtime capability.
+continuation. The authoritative schema under `contracts/schemas/model-v2/`
+uses the shared offline registry and was frozen in release 2.2.0 alongside
+context-v2 and agent-v2. Publication alone does not enable a public capability.
 
 Every step and input binds its role, full catalog, exposure artifact and digest.
 The constructor receives an authorized immutable `tool_artifacts` byte map;
@@ -166,7 +172,30 @@ opaque continuation. Token values remain explicit estimates. Stream evidence
 is also independently reduced and checked before either adapter family can
 publish completed output; incomplete evidence remains available for diagnosis.
 
-Production ModelGateway and deterministic context assembly still consume the
-frozen boundary. Publishing this candidate and integrating its persisted step
-bindings require A's separate review and release; importing this module does
-not enable generic tools in A4 or in the existing builder.
+The runtime's GenericModelDispatch, ModelGateway and GenericContextBuilder consume
+this boundary with persisted dispatch settings, measured inputs and source
+checks. RoleCandidateService assigns internal calls from the original provider
+mapping. Replay sources supply authorized accepted model/tool material. These
+services have actual dual-store, offline-SDK and native-tool consumer evidence;
+they do not independently enable public Run creation or the production pump.
+
+The separate model-retry-v1 domain was frozen in release 2.3.0. Retry-After
+advice is bounded to 0..60 seconds and bound to the original request and attempt.
+ModelGateway validates its registered artifact and fixes the original retry time;
+the Provider never waits, retries or turns a hint into dispatch permission.
+
+## Component Reuse
+
+The implementation follows three-session-plan LC01-LC04. LangGraph remains the
+graph/interrupt/checkpointer engine; langchain-core is currently used for its
+internal RunnableConfig type. No separate ChatModel, LCEL retry/fallback,
+Deep Agents scheduler or automatic output-repair loop is enabled. Existing
+prompt/schema projection code is pure and validated against published contracts.
+There is no demonstrated duplicate implementation requiring another wrapper in
+this round. A new provider integration must preserve exact projection, opaque
+continuation, native usage and cleanup evidence before replacing an SDK adapter.
+
+Current role output uses fixed trusted instructions and strict post-response
+validation. Provider-native structured-output enforcement remains a profile
+evaluation item; it is not implied by the validated local role schema. B6/B7
+summary and index functionality stays behind its existing contracts and job gates.
