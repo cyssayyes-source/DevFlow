@@ -1504,3 +1504,88 @@ explicit logical desktop composition/normal CLI activation with generation.v2,
 profiles.v2 and logical observation, preserving old versions and original
 shutdown ownership. Broader tools, installed execution and full A/G3/G4 remain
 open.
+
+## A91: Normal Logical Desktop CLI And Bootstrap
+
+The normal source CLI now supports an explicit logical read-only mode:
+
+```text
+python -m devflow --desktop --data-dir <absolute-owned-directory> --owner-fd 3 --desktop-logical-agent
+```
+
+This is the original main-owned child protocol, not an interactive shell
+command: main supplies the private v2 startup frame and fd3 liveness pipe.
+The new flag and --desktop-readonly-agent are mutually exclusive and require
+the original owner descriptor before storage is opened. Metadata-only startup
+remains the default. No startup schema, secret environment inheritance,
+arbitrary configuration path or dependency changes were introduced.
+
+DesktopExecutionOptions now explicitly selects ModelProtocol.ATTEMPT_V1 or
+the default GENERIC_V2. Composition checks the same original registry/database/
+health/lease/catalog and initial profile snapshot, including its limit mode.
+Logical profiles require schema2 and devflow-run-graph-loop-only-v1/state7;
+legacy profiles retain schema1 and their existing graph selection. The Owner
+receives this exact protocol. Neither path rewrites profiles or checkpoints.
+
+The logical CLI uses A89's current logical profile loader and the integrated
+read8 bindings. Only pristine initial catalog entries are enabled; later
+operator disable/revoke remains an explicit refusal. Initial availability
+evidence names desktop-readonly-logical-v1 and original_main_send. Registration
+does not create a Run or read a credential. The actual main send authorizes its
+original intent; the backend does not require or invoke a per-Run dialog.
+
+The original DesktopSession declares desktop-profiles.v2,
+desktop-generation.v2, logical-observation.v1 and run.control. The existing
+metadata/workbench/artifact capabilities remain for original history. Logical
+snapshot/SSE is explicitly bound to the existing LogicalObservationApi; the
+old getRun route rejects a logical Run with RUN_OBSERVATION_PROTOCOL_MISMATCH.
+The six same-Run controls reuse original Run-only receipt shapes and owners.
+No run.recover, new-Run retry, patch/process execution or machine validation
+capability is implied. Legacy startup declares its original v1 domains only.
+
+Two distinct validation layers passed. A real Node parent launches the original
+Python CLI with fd3 and HMAC-verified v2 Listening, registers a canonical v2
+profile, prepares/revokes an unused logical intent, exits safely and reopens
+the same exact profile/receipt/intent. No credential or model send occurs in
+that child test, and its audit guard rejects non-loopback connections. The
+existing 20-second child listening gate is unchanged.
+
+A separate actual run_desktop/socket consumer selects logical mode, registers
+and prepares through HTTP, uploads one fake credential and starts the original
+LangChain attempt Owner/Driver. Listening output is captured by the test and
+the model HTTP transport is offline. It validates logical accounting and every
+received schema2/schema3 SSE frame, pause/continue/guidance, active profile
+replacement/revoke refusal, cancellation and historical secretless resolve.
+Repeated bootstrap cancellation retains the original transport close worker,
+claim and directory lease with no formal result until cleanup is released.
+Then one cancelled/not_run result commits, reservations and claim are released,
+and one request/close remains. Fake secret and its hash are absent from business
+storage and artifacts. No real secret or paid provider call occurred.
+
+Validation (PYTHONPATH=backend/src):
+
+```text
+.venv/Scripts/python.exe -m unittest tests.runtime.test_logical_desktop_policy tests.runtime.test_desktop_readonly tests.integration.test_logical_desktop_bootstrap -v
+  8 tests,111.180s, OK, no skips.
+.venv/Scripts/python.exe -m unittest tests.integration.test_logical_desktop_generation -v
+  2 tests,48.511s, OK, no skips.
+.venv/Scripts/python.exe -m unittest tests.integration.test_readonly_desktop_bootstrap tests.integration.test_dynamic_desktop_generation tests.integration.test_architecture -v
+  8 tests,82.773s, OK, no skips.
+.venv/Scripts/python.exe -m mypy --no-incremental backend/src/devflow/runtime/desktop_execution.py backend/src/devflow/runtime/desktop_readonly.py backend/src/devflow/bootstrap.py backend/src/devflow/__main__.py
+  Success, four final production modules.
+```
+
+The old CLI fixture now derives its native version from the actual returned
+catalog instead of asserting obsolete read5. The shared helper adds only the
+explicit logical mode; metadata tests reject both generation/profile versions.
+The self-reviewed production diff changes four composition/entry files. No
+independent review is claimed. All commands and test resources ended, and the
+scoped diff check passed. This round contains eleven owned paths only.
+
+Actual source CLI and authenticated root/socket evidence do not constitute an
+installed Electron end-to-end run. C must select the new flag and require its
+exact capabilities, bind current profiles and credential sources, then consume
+logical observation with the original main send/unknown/exit semantics. A90's
+native read consumer is reused without repeating its model/tool matrix. Broader
+tools, recovery, telemetry composition, installed delivery and full A/G3/G4
+remain open; no release package or frozen protocol changed in A91.

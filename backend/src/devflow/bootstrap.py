@@ -137,6 +137,7 @@ class _ProjectionAccess:
 async def run_desktop(data_directory: Path, startup_document: bytes, *, owner_watch: OwnerWatch | None = None,
                       execution_options: DesktopExecutionOptions | None = None,
                       readonly_agent: bool = False,
+                      logical_agent: bool = False,
                       http_transport_factory: Callable[[FrozenModelDispatchSpec], httpx.AsyncBaseTransport] | None = None,
                       ) -> None:
     """The main process supplies the trusted directory and exclusive pipe request.
@@ -145,13 +146,15 @@ async def run_desktop(data_directory: Path, startup_document: bytes, *, owner_wa
     selects one packaged read-only policy, never arbitrary profiles or factories.
     Cancellation requests original shutdown and joins it before returning.
     """
-    if type(readonly_agent) is not bool or (readonly_agent and execution_options is not None):
+    if (type(readonly_agent) is not bool or type(logical_agent) is not bool
+            or readonly_agent and logical_agent
+            or (readonly_agent or logical_agent) and execution_options is not None):
         raise ValueError("Select one explicit desktop execution policy")
-    if execution_options is None and not readonly_agent and http_transport_factory is not None:
+    if execution_options is None and not (readonly_agent or logical_agent) and http_transport_factory is not None:
         raise ValueError("A model transport requires explicit desktop execution options")
     stop_requested = asyncio.Event()
     task = asyncio.create_task(_run_desktop(data_directory, startup_document, owner_watch=owner_watch,
-        execution_options=execution_options, readonly_agent=readonly_agent,
+        execution_options=execution_options, readonly_agent=readonly_agent, logical_agent=logical_agent,
         http_transport_factory=http_transport_factory, stop_requested=stop_requested))
     cancelled = False
     while not task.done():
@@ -168,6 +171,7 @@ async def run_desktop(data_directory: Path, startup_document: bytes, *, owner_wa
 async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_watch: OwnerWatch | None,
         execution_options: DesktopExecutionOptions | None,
         readonly_agent: bool,
+        logical_agent: bool,
         http_transport_factory: Callable[[FrozenModelDispatchSpec], httpx.AsyncBaseTransport] | None,
         stop_requested: asyncio.Event) -> None:
     health = HealthGate()
@@ -249,12 +253,16 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
         ))
         capabilities = CAPABILITIES + (("desktop.owner_watch",) if owner_watch is not None else ())
         profile_registry = None
-        if readonly_agent:
+        logical_execution = False
+        if readonly_agent or logical_agent:
             from devflow.runtime.desktop_readonly import prepare_desktop_readonly
-            execution_options, profile_registry = prepare_desktop_readonly(database, health, lease, store)
+            execution_options, profile_registry = prepare_desktop_readonly(database, health, lease, store,
+                                                                          logical=logical_agent)
         if execution_options is not None:
             from devflow.infrastructure.execution.backend_process import WindowsBackendProcessProbe
             from devflow.runtime.desktop_execution import compose_desktop_execution
+            from devflow.runtime.models import ModelProtocol
+            logical_execution = execution_options.model_protocol == ModelProtocol.ATTEMPT_V1
             probe = WindowsBackendProcessProbe()
             stack.callback(probe.close)
             execution = compose_desktop_execution(execution_options, database=database, health=health,
@@ -272,31 +280,40 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
 
             stack.push_async_callback(close_execution)
             lifecycle.bind_execution(execution.shutdown)
-            capabilities += ("desktop-generation.v1", "run.control")
+            capabilities += ("desktop-generation.v2" if logical_execution else "desktop-generation.v1", "run.control")
+            if logical_execution:
+                capabilities += ("logical-observation.v1",)
         if profile_registry is not None:
-            capabilities += ("desktop-profiles.v1",)
+            capabilities += ("desktop-profiles.v2" if logical_execution else "desktop-profiles.v1",)
         session = DesktopSession(health, lifecycle, versions=VERSIONS, capabilities=capabilities, owner_watch=owner_watch)
         content = ProjectionContentService(_ProjectionAccess(session, database), registry, store)
         generation = None
         controls = None
         profiles = None
+        logical_observation = None
         if execution is not None:
             from devflow.api.generation import GenerationApi
             from devflow.runtime.generation import GenerationService
             from devflow.api.controls import DesktopControlsApi
             from devflow.runtime.desktop_controls import DesktopControls
             generation = GenerationApi(session, GenerationService(execution.owner, execution.intents,
-                execution.shutdown, instance_id=session._instance_id))
+                execution.shutdown, instance_id=session._instance_id,
+                contract_version="desktop-generation.v2" if logical_execution else "desktop-generation.v1"))
             controls = DesktopControlsApi(session, DesktopControls(execution.owner, execution.shutdown))
+            if logical_execution:
+                from devflow.api.logical_observation import LogicalObservationApi
+                logical_observation = LogicalObservationApi(session, RunQueries(database))
             if profile_registry is not None:
                 from devflow.api.profiles import DesktopProfilesApi
-                profiles = DesktopProfilesApi(session, profile_registry, intents=execution.intents, owner=execution.owner)
+                profiles = DesktopProfilesApi(session, profile_registry, intents=execution.intents, owner=execution.owner,
+                    contract_version="desktop-profiles.v2" if logical_execution else "desktop-profiles.v1")
         if stop_requested.is_set():
             return
         workbench = WorkbenchApi(database, health, observe_root=workspace_observer)
         server = await DesktopHttpServer(session, content, on_safe_response=exit_requested.set,
                                          observation=ObservationApi(RunQueries(database), artifacts_enabled=True, health=health),
-                                         workbench=workbench, generation=generation, profiles=profiles, controls=controls).start()
+                                         workbench=workbench, generation=generation, profiles=profiles, controls=controls,
+                                         logical_observation=logical_observation).start()
         stack.push_async_callback(server.close)
         response = session.accept_startup(startup_document, host=server.host, port=server.port)
         release_allowed = False

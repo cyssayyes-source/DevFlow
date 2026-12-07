@@ -30,6 +30,7 @@ const readline=require('node:readline');
 (async()=>{
  const args=['-c',process.argv[2],'--desktop','--data-dir',process.argv[3],'--owner-fd','3'];
  if(process.argv[5]==='readonly')args.push('--desktop-readonly-agent');
+ if(process.argv[5]==='logical')args.push('--desktop-logical-agent');
  const child=spawn(process.argv[1],args,{windowsHide:true,stdio:['pipe','pipe','pipe','pipe']});
  const exited=once(child,'exit');
  const timer=setTimeout(()=>child.kill(),90000);
@@ -236,7 +237,8 @@ class ReadonlyDesktopBootstrapTests(unittest.TestCase):
         self.stop(child, directory, "first_exit")
         with closing(sqlite3.connect(Path(directory) / "business.sqlite3")) as connection:
             availability = connection.execute("SELECT * FROM tool_availability ORDER BY tool_id,version").fetchall()
-            self.assertEqual({(row[1], row[3], row[4]) for row in availability}, {(5, "enabled", 2)})
+            self.assertEqual({(row[1], row[3], row[4]) for row in availability},
+                             {(record["tool_catalog"]["version"], "enabled", 2)})
             self.assertEqual(len(availability), 3)
         reopened = self.launch(directory)
         self.assertNotEqual(reopened.listening["instance_id"], child.listening["instance_id"])
@@ -255,10 +257,12 @@ class ReadonlyDesktopBootstrapTests(unittest.TestCase):
     def test_metadata_default_does_not_advertise_or_enable_agent_routes(self):
         directory = self.enterContext(tempfile.TemporaryDirectory())
         child = self.launch(directory, readonly=False)
-        self.assertTrue({"desktop-profiles.v1", "desktop-generation.v1"}.isdisjoint(child.listening["capabilities"]))
+        self.assertTrue({"desktop-profiles.v1", "desktop-generation.v1", "desktop-profiles.v2",
+                         "desktop-generation.v2", "logical-observation.v1"}.isdisjoint(child.listening["capabilities"]))
         self.assertNotIn("run.control", child.listening["capabilities"])
         self.assertNotIn("run.recover", child.listening["capabilities"])
-        for route in ("/desktop-profiles/v1/list", "/desktop-generation/v1/prepare"):
+        for route in ("/desktop-profiles/v1/list", "/desktop-generation/v1/prepare",
+                      "/desktop-profiles/v2/list", "/desktop-generation/v2/prepare"):
             self.assertEqual(self.exchange(child, "POST", route, {}, status=503), {"error_code": "SERVICE_UNAVAILABLE"})
         self.assert_no_execution(directory, intent_count=0)
         self.stop(child, directory, "metadata_exit")

@@ -28,7 +28,7 @@ Its graph gate records `wait`, `ready` or positively verified `superseded`
 decisions against the original checkpoint, prepared input, attempt and local
 retirement. Waiting does not repeatedly write receipts. A changed input returns
 through the model child to input synchronization; the final Gateway still checks
-every send. New desktop registrations use the
+every send. Legacy desktop registrations use the
 [versioned read-only v2 policy](../docs/implementation/desktop-controlled-profile-status.md)
 to select this graph. Existing v1 profiles keep their original graph selection;
 an explicit configuration update creates a new profile version. Neither path
@@ -40,9 +40,10 @@ and saver. It retains explicit starts and cleanup, with native read bindings and
 the persisted profile. Its internal [shutdown bridge](../docs/implementation/execution-shutdown-status.md)
 binds DesktopLifecycle to the original cancellation and cleanup services. The
 desktop bootstrap can now select this composition through explicit trusted
-Python options, with native confirmation for each Run. The default command line
-keeps the metadata composition; the opt-in mode below selects the packaged
-read-only policy with the same original execution/shutdown owners.
+Python options. The default command line keeps the metadata composition; the
+explicit modes below select a packaged read-only policy with the same original
+execution/shutdown owners. Logical mode binds each Run to the original main
+send, without requiring a separate native confirmation dialog.
 
 The internal [creation intent ledger](../docs/implementation/run-creation-intent-status.md)
 pins a native confirmation's exact request, profile, root and message sources.
@@ -53,7 +54,8 @@ tool physical claims through [Run authorization](../docs/implementation/run-auth
 Withdrawal commits the original cancellation and revocation together; completed
 facts and fees remain until original cleanup. `start_confirmed` is internal;
 the dedicated generation exchange invokes it only for the confirmed original
-intent. Installed main/native dialog composition remains C's next integration.
+intent. The versioned logical exchange retains this identity and receipt
+mechanism while treating the user's main send as the authorization action.
 
 The internal [Run credential store](../docs/implementation/run-credentials-status.md)
 attaches one in-memory secret to an exact consumed native intent. Its durable
@@ -80,27 +82,48 @@ expose seven fixed POST routes under `desktop-profiles.v1`. No route accepts a
 secret, arbitrary profile, graph or tool capability. History returns original
 policy values; only new prepare loads the verified current preset.
 
-With the `agent` dependency group installed, a trusted desktop main can select:
+With the `agent` dependency group installed, a trusted desktop main can select
+the logical-loop mode:
+
+```text
+python -m devflow --desktop --data-dir <absolute-owned-directory> --owner-fd 3 --desktop-logical-agent
+```
+
+This mode declares `desktop-profiles.v2`, `desktop-generation.v2`,
+`logical-observation.v1` and `run.control`. A registered profile pins
+`langchain_attempt_v1` and the logical graph/state7. The request contains only
+the cumulative `max_loops` limit; retries of the same logical step do not consume
+another loop. Per-call/context technical limits remain. Generation preserves
+one original main send, one credential upload and its durable receipt. Unknown
+delivery is resolved without automatically resending credentials or creating
+another Run. Logical snapshots/events expose actual accounting, without a
+synthetic budget. See
+[logical execution evidence](../docs/implementation/loop-only-execution-status.md#a91-normal-logical-desktop-cli-and-bootstrap).
+
+The separate legacy budget mode remains explicit:
 
 ```text
 python -m devflow --desktop --data-dir <absolute-owned-directory> --owner-fd 3 --desktop-readonly-agent
 ```
 
 This is an owned-child command, not an interactive shell startup: main must
-provide the private v2 startup frame and the original fd3 liveness pipe. It
-installs exact read@5 definitions, enables only their pristine initial entries,
-and mounts `desktop-profiles.v1`, `desktop-generation.v1` and `run.control` even
-when no models are registered. Later operator disable/revoke decisions are preserved.
-Registration does not run a model; every Run still needs its native confirmation
-and the dedicated one-use in-memory credential exchange. The existing Electron
-entry does not yet select this mode or supply the trusted configuration/env
-mapping. C75 provides the explicit main composition
-as a separate tested component. Writing/process tools and validation conclusions
-are not enabled by this flag.
+provide the private v2 startup frame and the original fd3 liveness pipe.
+Both modes install the exact packaged read@8 definitions and enable only their
+pristine initial entries. Later operator disable/revoke decisions are preserved.
+The legacy mode mounts `desktop-profiles.v1`, `desktop-generation.v1` and
+`run.control`, retaining its original budget and confirmation contracts. The
+flags are mutually exclusive; neither rewrites existing Runs, profiles or
+checkpoints. Empty configuration starts without a model request; registration
+does not grant execution. Metadata-only startup remains the default.
+
+The logical mode has actual source CLI/fd3/restart and authenticated socket/SDK
+cleanup evidence. Installed Electron selection, trusted credential mapping and
+full desktop execution require their own integration evidence. Writing/process
+tools and machine validation conclusions are not enabled by either flag.
 
 The [same-Run controls](../docs/implementation/desktop-controls-status.md) use
 six frozen v2 POSTs for pause, continue, guidance, answer, cancel and approval.
-They require the original native-confirmed execution owner and preserve full
+They require the original authorized execution owner and preserve full
 historical receipts. HTTP acceptance does not prove graph resume or cleanup;
 the original driver and cancellation owners perform that work. Lost replies
 retain the original key/body. Requests are capped at 16 KiB, responses at 4 MiB.

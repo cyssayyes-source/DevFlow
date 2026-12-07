@@ -22,12 +22,14 @@ from devflow.runtime.execution_owner import AgentExecutionOwner, GRAPH_VERSION, 
 from devflow.runtime.execution_shutdown import ExecutionShutdown
 from devflow.runtime.health import HealthGate
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec
+from devflow.runtime.models import ModelProtocol
 from devflow.runtime.native_catalog import NativeReadCatalog
 from devflow.runtime.owners import BackendOwner
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.backend_process import BackendProcessProbe
 from devflow.runtime.ports.credentials import ProviderBinding
 from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
+from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.runtime.ports.storage import StorageError
 from devflow.runtime.run_creation_intents import RunCreationIntentService
 from devflow.runtime.run_credentials import RunCredentialStore
@@ -51,12 +53,15 @@ class DesktopExecutionOptions:
     profiles: TrustedRunProfiles
     bindings: tuple[NativeReadBinding, ...]
     projection_policy: ApprovalRedactionPolicy
+    model_protocol: ModelProtocol = ModelProtocol.GENERIC_V2
 
     def __post_init__(self) -> None:
         if (type(self.profiles) is not TrustedRunProfiles or not 0 <= len(self.profiles.profiles) <= 64
                 or type(self.bindings) is not tuple or len(self.bindings) > 128
                 or any(type(binding) is not NativeReadBinding for binding in self.bindings)
-                or type(self.projection_policy) is not ApprovalRedactionPolicy):
+                or type(self.projection_policy) is not ApprovalRedactionPolicy
+                or type(self.model_protocol) is not ModelProtocol
+                or self.model_protocol not in (ModelProtocol.GENERIC_V2, ModelProtocol.ATTEMPT_V1)):
             raise ValueError("Explicit bounded desktop execution configuration is required")
 
 
@@ -81,9 +86,11 @@ def compose_desktop_execution(options: DesktopExecutionOptions, *, database: Sql
     """
     if type(options) is not DesktopExecutionOptions:
         raise TypeError("Trusted desktop execution options are required")
+    logical = options.model_protocol == ModelProtocol.ATTEMPT_V1
     if profile_registry is not None:
         if (profile_registry.database is not database or profile_registry.health is not health
                 or profile_registry.lease is not lease or profile_registry.catalog.bindings != options.bindings
+                or profile_registry.logical != logical
                 or profile_registry.snapshot() != options.profiles):
             raise ValueError("The original registry and initial profile snapshot are required")
     elif not options.profiles.profiles:
@@ -97,8 +104,10 @@ def compose_desktop_execution(options: DesktopExecutionOptions, *, database: Sql
     for profile in options.profiles.profiles:
         profile.require_current_instructions()
         value: dict[str, Any] = profile.document()
-        if ((value["graph_version"], value["state_schema_version"]) not in {
-                (GRAPH_VERSION, STATE_SCHEMA_VERSION), (CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION)}
+        versions = ({(LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION)} if logical else {
+            (GRAPH_VERSION, STATE_SCHEMA_VERSION), (CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION)})
+        if (value["version"] != (2 if logical else 1)
+                or (value["graph_version"], value["state_schema_version"]) not in versions
                 or not set(value["capabilities"]) <= {"workspace_read"}):
             raise AdmissionDenied("EXECUTION_PROFILE_UNSUPPORTED")
         try:
@@ -130,5 +139,5 @@ def compose_desktop_execution(options: DesktopExecutionOptions, *, database: Sql
     credentials = RunCredentialStore(scheduler, intents)
     owner = AgentExecutionOwner(scheduler, runs, store, saver, bindings=options.bindings,
         projection_policy=options.projection_policy, credential_store=credentials,
-        http_transport_factory=http_transport_factory)
+        http_transport_factory=http_transport_factory, model_protocol=options.model_protocol)
     return DesktopExecution(owner, intents, ExecutionShutdown(owner))

@@ -16,14 +16,17 @@ def main() -> int:
     parser.add_argument("--desktop", action="store_true", required=True)
     parser.add_argument("--data-dir", type=Path, required=True)
     parser.add_argument("--owner-fd", type=int, choices=(3,))
-    parser.add_argument("--desktop-readonly-agent", action="store_true",
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--desktop-readonly-agent", action="store_true",
         help="Enable the fixed read-only Agent and native-confirmation configuration APIs")
+    mode.add_argument("--desktop-logical-agent", action="store_true",
+        help="Enable the logical-loop read-only Agent and main-owned send APIs")
     arguments = parser.parse_args()
     owner: OwnerWatch | None = None
     try:
         if not arguments.data_dir.is_absolute():
             raise ValueError("Data directory must be absolute")
-        if arguments.desktop_readonly_agent and arguments.owner_fd != 3:
+        if (arguments.desktop_readonly_agent or arguments.desktop_logical_agent) and arguments.owner_fd != 3:
             raise ValueError("Read-only Agent mode requires the original desktop owner pipe")
         if arguments.owner_fd is not None:
             owner = OwnerWatch(arguments.owner_fd)
@@ -31,7 +34,7 @@ def main() -> int:
         # Load optional runtime dependencies only after the private pipe validates.
         from devflow.bootstrap import run_desktop
         asyncio.run(run_desktop(arguments.data_dir, document, owner_watch=owner,
-            readonly_agent=arguments.desktop_readonly_agent))
+            readonly_agent=arguments.desktop_readonly_agent, logical_agent=arguments.desktop_logical_agent))
         return 0
     except KeyboardInterrupt:
         return 130

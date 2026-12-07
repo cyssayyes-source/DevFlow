@@ -957,3 +957,31 @@ delegated task arrived empty. Six follow-up A1 paths only, preserving concurrent
 work. No paid/network-provider call, real secret, contract/dependency change or
 desktop packaging. Next is explicit logical normal CLI and bootstrap activation;
 the full A goal remains active.
+
+## A91 - Normal Logical Desktop Startup
+
+The explicit --desktop-logical-agent source CLI now composes read8, the current
+logical profile loader, model-attempt.v1 Owner and original shutdown. It declares
+desktop-profiles.v2, desktop-generation.v2, logical-observation.v1 and run.control.
+It requires the original owner fd3 and is mutually exclusive with the old budget
+flag. Default metadata startup and old profiles/receipts remain explicit. Only
+pristine tool entries are enabled; operator disable/revoke is retained. The
+original main send authorizes the Run without a separate native dialog.
+
+Actual Node/Python CLI/HMAC/fd3 registration, logical prepare, unused revoke,
+safe exit and exact restart pass. A separate actual root/socket/one offline
+LangChain request passes logical snapshot/SSE, pause/continue/guidance, active
+profile protection, cancel and historical resolve. Held SDK close plus repeated
+bootstrap cancellation retains original claim/lease and no formal result; after
+close, unique cancelled/not_run releases the claim and reservation. No real
+secret/provider network or paid call was used. Secret/hash absence is checked.
+
+New policy/CLI plus old policy: 8 tests,111.180s; actual socket: 2 tests,48.511s;
+old CLI/generation/architecture: 8 tests,82.773s, all pass without skips. Four production modules
+pass nonincremental strict mypy. Existing CI discovery includes these modules.
+Exact commands and capabilities are in loop-only-execution-status.md A91.
+
+All commands/resources ended; eleven owned paths only. No independent review
+claim, migration/contract/dependency or shared desktop package changes. C's
+normal main selection and installed end-to-end run remain separate consumers;
+broader tools/recovery/telemetry/G3/G4 and the full A goal remain unfinished.
