@@ -4,12 +4,13 @@ import { useTranslation } from 'react-i18next';
 import type { BackendLifecycleState } from '../../../shared/backendLifecycle';
 import './BackendStatus.css';
 
-export function BackendStatus() {
+export function BackendStatus({ state: suppliedState }: { state?: BackendLifecycleState | null } = {}) {
   const { t } = useTranslation();
-  const [state, setState] = useState<BackendLifecycleState | null>(null);
+  const [observedState, setState] = useState<BackendLifecycleState | null>(null);
+  const state = suppliedState === undefined ? observedState : suppliedState;
   useEffect(() => {
     const bridge = window.devflowDesktop;
-    if (!bridge) return;
+    if (!bridge || suppliedState !== undefined) return;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const refresh = async () => {
@@ -19,7 +20,7 @@ export function BackendStatus() {
     };
     void refresh();
     return () => { stopped = true; clearTimeout(timer); };
-  }, []);
+  }, [suppliedState]);
   const label = state?.backendExit && state.phase !== 'stopped' ? '服务异常退出，下次启动须核对'
     : state?.phase === 'ready' ? '本地服务就绪' : state?.phase === 'starting' ? '本地服务启动中'
       : state?.phase === 'stopping' ? '正在核实停止状态' : state?.phase === 'reconciling' ? '正在核对恢复'

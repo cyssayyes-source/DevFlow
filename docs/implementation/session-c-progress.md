@@ -1,6 +1,6 @@
 # Session C implementation progress
 
-Updated: 2026-12-07 (Asia/Shanghai). Scope and ownership remain defined by
+Updated: 2026-12-08 (Asia/Shanghai). Scope and ownership remain defined by
 `three-session-plan.md`. Component verification does not establish G1-G5 release.
 
 Latest user workflow update on 2026-12-07: C fixes simple bugs directly. Complex
@@ -8,6 +8,28 @@ bugs go into bug-list-b-c.md without direct messages to the bugfix chat. The
 earlier all-fixes delegation rule after Round76 is superseded. Already assigned
 C-BUG-002/003 keep their current writer until handoff, avoiding concurrent edits.
 This workflow update does not mark the overall C goal complete.
+
+## Round 89: integrate provider settings and the single conversation input
+
+Integrated the released frontend/provider work: explicit provider metadata and
+encrypted references survive settings parsing/restart, twelve presets support
+bounded protocol probes, and the conversation retains one input with its original
+unknown-request semantics. Questions/approvals stay above it. Global chat pages,
+settings navigation and diagnostic disclosure are included in the same handoff.
+
+The isolated complete desktop build and142 tests passed (88 in2.671s;54 in3.663s,
+no skips). Nine browser flows and an actual two-process Electron integration
+passed, using only a local fake provider/key. Quota failure preserves the old
+credential; restart restores the exact reference; deletion removes its file.
+Desktop/mobile/light/dark screenshots were inspected. Test selector failures,
+missing Chromium launches and a concurrent Vite timeout are retained in
+desktop/docs/session-c-provider-workbench-integration.md.
+
+Independent index/source excluded superseded native-dialog work and other chats'
+backend edits. No installed rebuild or new generation capability is claimed.
+Current configuration presets are not equivalent to production SDK support.
+Real loop-only creation/observation and C87 model selection mounting remain next;
+A73 is internal dispatch, not public Send. Full C/G3/G4/G5 remains active.
 
 ## Round 88: retained Send history and authoritative task observation
 

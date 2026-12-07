@@ -144,8 +144,17 @@ export function HumanInteractionPanel({ state, model, controlAvailable, contentB
     if (!targets.some((target) => interactionKey(target) === interactionKey(uncertain))) targets.push(uncertain);
   }
   if (!targets.length) return null;
-  return <div className="hitl-panel"><div className="hitl-pause" role="status">{t(statusLabels[snapshot.run.pause_status])}</div>
-    {targets.map((target) => <InteractionBody key={interactionKey(target)} target={target} state={state} model={model}
-      available={controlAvailable} contentBridge={contentBridge} reviewBridge={reviewBridge} />)}
+  return <div className="hitl-panel">{snapshot.run.pause_status !== 'active' && <div className="hitl-pause" role="status">{t(statusLabels[snapshot.run.pause_status])}</div>}
+    {targets.map((target) => {
+      const entry = model.view(target);
+      const pending = ['preparing', 'pending'].includes(target.value.status) || entry.sending || entry.result?.outcome === 'unknown';
+      if (pending) return <InteractionBody key={interactionKey(target)} target={target} state={state} model={model}
+        available={controlAvailable} contentBridge={contentBridge} reviewBridge={reviewBridge} />;
+      return <details className="hitl-completed" key={interactionKey(target)}><summary><Check size={14} />
+        <span>{t(target.kind === 'question' ? '问题回答' : '工具审批')}</span><span>{t(statusLabels[target.value.status] ?? target.value.status)}</span>
+      </summary><p>{target.kind === 'question' ? target.value.prompt : target.value.review.policy_summary}</p>
+        {target.kind === 'approval' && <p><strong>{target.value.review.tool_name}</strong> <code>{target.value.review.cwd}</code></p>}
+      </details>;
+    })}
   </div>;
 }

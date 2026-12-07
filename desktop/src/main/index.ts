@@ -31,7 +31,8 @@ let mainWindow: BrowserWindow | null = null;
 let splashWindow: BrowserWindow | null = null;
 const workspaceDirectories = new WorkspaceDirectoryBroker();
 const providerCredentials = new ProviderCredentialVault(resolve(app.getPath('userData'), 'provider-credentials'), safeStorage);
-const providerConnections = new ProviderConnectionBroker({ fetch: (url, options) => net.fetch(url, options) });
+const providerConnections = new ProviderConnectionBroker({ fetch: (url, options) => net.fetch(url, options),
+  readCredential: (reference, request) => providerCredentials.read(reference, request) });
 let credentialWrites = 0;
 const runObservations = new RunObservationBroker();
 const runControls = new RunControlIpc(ipcMain, validObservationSender);
@@ -215,7 +216,7 @@ async function confirmProviderBinding(owner: BrowserWindow, details: ProviderBin
     type: 'question',
     title: 'DevFlow',
     message: chinese ? '允许将此凭据发送到下面的地址一次吗？' : 'Send this credential to the address below once?',
-    detail: `${details.protocol}\nGET ${details.endpoint}\n\n${chinese ? '凭据环境变量' : 'Credential environment variable'}: ${details.credentialEnv}`,
+    detail: `${details.protocol}\n${details.method ?? 'GET'} ${details.endpoint}\n\n${chinese ? '凭据环境变量' : 'Credential environment variable'}: ${details.credentialEnv}`,
     buttons: chinese ? ['取消', '允许一次'] : ['Cancel', 'Allow once'],
     defaultId: 0, cancelId: 0, noLink: true,
   });

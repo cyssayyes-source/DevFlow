@@ -34,8 +34,8 @@ const emptySnapshot = () => emptyPageState;
 function Message({ message, contentBridge }: { message: MessageView; contentBridge?: ProjectionContentBridge }) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
-  return <article className="run-fact-message" aria-label={t(labels[message.usage_class])}>
-    <header><strong>{t(message.role === 'user' ? '用户' : labels[message.usage_class])}</strong><span>{t(labels[message.status])}</span></header>
+  return <article className={`run-fact-message run-chat-message ${message.role === 'user' ? 'is-user' : 'is-assistant'}`} aria-label={t(labels[message.usage_class])}>
+    <header><strong>{message.role === 'user' ? t('用户') : 'DevFlow'}</strong>{message.status !== 'final' && <span>{t(labels[message.status])}</span>}</header>
     {message.content !== undefined ? <pre tabIndex={0}>{message.content}</pre>
       : message.run_id && message.content_ref && message.content_hash
         ? <details onToggle={(event) => setExpanded(event.currentTarget.open)}><summary>{t('查看正文')}</summary>
@@ -92,7 +92,8 @@ export function RunFactsPanel({ state, pageBridge, contentBridge, artifactsAvail
 }) {
   const { t, i18n } = useTranslation();
   const id = useId();
-  const [selectedTab, setTab] = useState<Tab>('overview');
+  const [selectedTab, setTab] = useState<Tab>('messages');
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const tab = (selectedTab === 'artifacts' && !artifactsAvailable) || (selectedTab === 'currentValidation' && !validationAvailable) ? 'overview' : selectedTab;
   const availableTabs = tabs.filter((item) => (item.id !== 'artifacts' || artifactsAvailable) && (item.id !== 'currentValidation' || validationAvailable));
   const source = state?.snapshot?.run;
@@ -133,9 +134,16 @@ export function RunFactsPanel({ state, pageBridge, contentBridge, artifactsAvail
     document.getElementById(`${id}-${availableTabs[next].id}`)?.focus();
   };
   return <section className="run-facts" aria-label={t('任务记录')}>
-    <header className="run-facts-header"><h2>{t('任务记录')}</h2><div><span>{label(run.status)}</span><span>{label(run.pause_status)}</span></div></header>
-    <div className="run-facts-identity"><code>{run.id}</code><span>{t('版本 {{version}}', { version: run.version })}</span></div>
+    <header className="run-facts-header"><h2>{t('消息')}</h2><div><span>{label(run.status)}</span>{run.pause_status !== 'active' && <span>{label(run.pause_status)}</span>}</div></header>
     {state.stale && <p className="run-facts-stale" role="status">{t('连接未同步，显示上次确认的记录')}</p>}
+    {!detailsOpen && <div className="run-facts-conversation">
+      {snapshot.messages.items.map((message) => <Message key={message.id} message={message} contentBridge={contentBridge} />)}
+      {!snapshot.messages.items.length && <p className="run-fact-muted">{t('当前页无消息记录')}</p>}
+      {run.error_summary && <p className="run-facts-stale">{run.error_summary}</p>}
+    </div>}
+    <details className="run-facts-diagnostics" onToggle={(event) => setDetailsOpen(event.currentTarget.open)}>
+    <summary>{t('任务详情')}{!detailsOpen && snapshot.messages.next_cursor !== null && <span>{t('更多消息')}</span>}</summary>
+    <div className="run-facts-identity"><code>{run.id}</code><span>{t('版本 {{version}}', { version: run.version })}</span></div>
     <div className="run-facts-tabs" role="tablist" aria-label={t('任务记录')}>
       {availableTabs.map(({ id: name, label: text, icon: Icon }, index) => <button key={name} type="button" id={`${id}-${name}`}
         role="tab" aria-selected={tab === name} aria-controls={`${id}-panel`} tabIndex={tab === name ? 0 : -1}
@@ -211,5 +219,6 @@ export function RunFactsPanel({ state, pageBridge, contentBridge, artifactsAvail
         {pageState.error && <span role="status">{t(pageState.error === 'RUN_PAGE_CHANGED' ? '记录已变化，等待最新快照' : '记录读取失败')}</span>}
       </footer>}
     </div>
+    </details>
   </section>;
 }

@@ -76,8 +76,6 @@ export function WorkspaceDialog({ onAdd, onRegister, onClose }: {
         }
       } finally { pending.current = false; if (mounted.current) setSubmitting(false); }
     }}>
-      <label htmlFor="workspace-name">{t('名称')}</label>
-      <input id="workspace-name" required maxLength={100} disabled={submitting || uncertain} value={name} onChange={(event) => setName(event.target.value)} placeholder="my-project" />
       <label htmlFor="workspace-directory">{t('工作区路径')}</label>
       <button id="workspace-directory" type="button" className={`wb-directory-picker ${directory ? 'has-value' : ''}`} title={directory?.path}
         aria-label={t(directory ? '更换文件夹' : '选择文件夹')} disabled={!desktop || selecting || submitting || uncertain} autoFocus
@@ -86,6 +84,8 @@ export function WorkspaceDialog({ onAdd, onRegister, onClose }: {
         <span>{selecting ? t('正在选择…') : directory?.path ?? t('选择文件夹')}</span>
       </button>
       {!desktop && <p className="wb-directory-hint" role="status">{t('请在 DevFlow 桌面版中选择本机文件夹。')}</p>}
+      <label htmlFor="workspace-name">{t('名称')}</label>
+      <input id="workspace-name" required maxLength={100} disabled={submitting || uncertain} value={name} onChange={(event) => setName(event.target.value)} placeholder="my-project" />
       {error && <p role="alert" className="wb-error">{t(error)}</p>}
       <footer>
         <button className="wb-button" type="button" disabled={submitting} onClick={close}>{t(uncertain ? '关闭' : '取消')}</button>

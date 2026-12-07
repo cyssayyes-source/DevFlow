@@ -1,10 +1,10 @@
 .run-actions { width: 100%; min-width: 0; color: var(--text); font-size: 14px; letter-spacing: 0; }
 .run-actions header, .run-action-commands, .run-action-result, .run-actions footer { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .run-actions header, .run-actions footer { justify-content: space-between; }
-.run-actions h2 { font-size: 18px; margin: 0; font-weight: 600; }
+.run-actions h2 { font-size: 13px; margin: 0; font-weight: 600; }
 .run-actions header > span, .run-actions footer > span { font-size: 12px; color: var(--muted); }
-.run-action-commands { align-items: flex-start; margin: 18px 0; }
-.run-action-command { flex: 1 1 140px; min-width: 0; }
+.run-action-commands { align-items: flex-start; margin: 10px 0; }
+.run-action-command { flex: 0 1 auto; min-width: 0; }
 .run-actions .wb-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; white-space: normal; }
 .run-actions .wb-button svg { flex: 0 0 auto; }
 .run-actions .wb-button:disabled { opacity: .55; cursor: default; }

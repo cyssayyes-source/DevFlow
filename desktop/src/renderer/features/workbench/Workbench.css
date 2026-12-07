@@ -148,6 +148,7 @@
 .wb-empty-state h2 { font-size: 25px; font-weight: 550; margin: 0; }
 .wb-empty-state > span { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12px; }
 .wb-storage-error { color: #9a5735; background: var(--sidebar); padding: 7px 20px; font-size: 12px; }
+.wb-history-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 24px; border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; }
 .wb-toast { position: fixed; bottom: 26px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 32px); background: var(--surface); color: var(--text); border: 1px solid var(--border); box-shadow: var(--shadow); border-radius: 7px; display: flex; align-items: center; gap: 16px; padding: 9px 12px; z-index: 50; font-size: 12px; }
 .wb-mobile-backdrop { display: none; }
 

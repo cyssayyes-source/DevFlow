@@ -26,9 +26,11 @@ export type ToolName = 'list_files' | 'read_file' | 'search_text' | 'apply_patch
 export type ProviderConfig = {
   id: string;
   name: string;
-  protocol: 'openai-compatible' | 'anthropic';
+  protocol: 'openai-compatible' | 'anthropic' | 'gemini';
   baseUrl: string;
   credentialEnv: string;
+  credentialRef?: string;
+  providerType?: 'openai' | 'deepseek' | 'openai-compatible' | 'anthropic' | 'kimi' | 'glm' | 'gemini' | 'qwen' | 'siliconflow' | 'groq' | 'mistral' | 'xai';
   models: string[];
   enabled: boolean;
 };

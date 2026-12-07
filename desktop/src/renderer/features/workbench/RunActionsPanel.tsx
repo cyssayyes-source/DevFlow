@@ -12,8 +12,8 @@ const commands = [
   { action: 'cancel', label: '取消任务', icon: Square },
 ] as const;
 
-export function RunActionsPanel({ state, model, controlAvailable, recoveryAvailable = false }: {
-  state: RunStoreState | null; model: RunActionsModel; controlAvailable: boolean; recoveryAvailable?: boolean;
+export function RunActionsPanel({ state, model, controlAvailable, recoveryAvailable = false, showGuidance = true }: {
+  state: RunStoreState | null; model: RunActionsModel; controlAvailable: boolean; recoveryAvailable?: boolean; showGuidance?: boolean;
 }) {
   const { t } = useTranslation();
   const draftId = useId();
@@ -42,18 +42,23 @@ export function RunActionsPanel({ state, model, controlAvailable, recoveryAvaila
         onClick={() => void model.retryUnknown(state, action, available(action))}><RotateCcw size={15} />{t('重试原请求')}</button>}</div>;
   };
   const newRunId = model.newRunId(run.id);
-  return <section className="run-actions" aria-label={t('任务操作')}>
-    <header><h2>{t('任务操作')}</h2><span>{t(run.pause_status === 'paused' ? '已暂停' : run.pause_status === 'requested' ? '暂停请求中' : '未暂停')}</span></header>
+  const visibleCommands = commands.filter(({ action }) => {
+    const entry = model.view(run.id, action);
+    const block = runActionBlock(state, action, true);
+    return entry.result || entry.sending || (action !== 'retry' && !['COMMAND_STATE_CHANGED', 'GENERATION_CONFIRMATION_REQUIRED'].includes(block ?? ''));
+  });
+  const hasGuidance = showGuidance && (runActionBlock(state, 'guidance', true) !== 'COMMAND_STATE_CHANGED' || Boolean(guidance.result) || guidance.sending);
+  if (!visibleCommands.length && !hasGuidance && !newRunId) return null;
+  return <section className={`run-actions${showGuidance ? '' : ' run-actions-compact'}`} aria-label={t('任务操作')}>
+    {showGuidance && <header><h2>{t('任务操作')}</h2>{run.pause_status !== 'active' && <span>{t(run.pause_status === 'paused' ? '已暂停' : '暂停请求中')}</span>}</header>}
     {!controlAvailable && <p className="run-action-warning" role="status">{t('控制操作暂不可用')}</p>}
     {state?.stale && <p className="run-action-warning" role="status">{t('连接未同步，显示上次确认的记录')}</p>}
-    <div className="run-action-commands">{commands.map(({ action, label, icon: Icon }) => {
-      const entry = model.view(run.id, action);
-      if (runActionBlock(state, action, true) === 'COMMAND_STATE_CHANGED' && !entry.result && !entry.sending) return null;
+    <div className="run-action-commands">{visibleCommands.map(({ action, label, icon: Icon }) => {
       return <div key={action} className="run-action-command"><button type="button" className="wb-button" disabled={locked(action)}
         onClick={() => void model.submit(state, action, available(action))}><Icon size={16} />{t(label)}</button>{result(action)}</div>;
     })}</div>
     {newRunId && <p>{t('新任务')} <code>{newRunId}</code></p>}
-    <form onSubmit={(event) => { event.preventDefault(); void model.submit(state, 'guidance', controlAvailable); }}>
+    {hasGuidance && <form onSubmit={(event) => { event.preventDefault(); void model.submit(state, 'guidance', controlAvailable); }}>
       <label htmlFor={draftId}>{t('运行中引导')}</label>
       <textarea id={draftId} rows={3} value={guidance.draft} disabled={guidance.sending || ['unknown', 'accepted'].includes(guidance.result?.outcome ?? '')}
         aria-invalid={Boolean(guidance.error)} aria-describedby={guidance.error ? `${draftId}-error` : undefined}
@@ -63,6 +68,6 @@ export function RunActionsPanel({ state, model, controlAvailable, recoveryAvaila
       <footer><span>{t('已应用 / 已接收输入')}: {run.applied_input_seq} / {run.received_input_seq}</span>
         <button type="submit" className="wb-button" disabled={locked('guidance')}><Send size={16} />{t('提交引导')}</button></footer>
       {result('guidance')}
-    </form>
+    </form>}
   </section>;
 }

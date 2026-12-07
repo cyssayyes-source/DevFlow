@@ -40,7 +40,7 @@ export function AccountMenu({ settings, workspace, workspaceCount, onManageProvi
         <div className="wb-account-provider-heading"><span>{t('供应商')}</span><span>{t('余额')}</span></div>
         {settings.providers.length ? <ul>
           {settings.providers.map((provider) => <li key={provider.id}>
-            <div><strong>{provider.name}</strong><span>{t(provider.enabled ? '未连接' : '已停用')}</span></div>
+            <div><strong>{provider.name}</strong><span>{t(provider.enabled ? '已启用' : '已停用')}</span></div>
             <span className="wb-account-balance" aria-label={t('余额暂不可用')} title={t('余额暂不可用')}>--</span>
           </li>)}
         </ul> : <p className="wb-account-empty">{t('尚未配置供应商')}</p>}

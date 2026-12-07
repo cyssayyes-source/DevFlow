@@ -50,7 +50,7 @@ try {
     await page.evaluate(() => window.runActionsPreview.setAvailable(true));
     await page.getByRole('button', { name: 'Pause', exact: true }).click();
     await page.getByText('Operation outcome pending confirmation', { exact: true }).waitFor();
-    await page.getByText('Not paused', { exact: true }).waitFor();
+    assert.equal(await page.getByText('Not paused', { exact: true }).count(), 0);
     await page.getByRole('button', { name: 'Submit guidance', exact: true }).click();
     assert.equal(await guidance.isDisabled(), true);
     await page.evaluate(() => window.runActionsPreview.setMounted(false));
@@ -82,7 +82,7 @@ try {
     await page.evaluate(() => window.runActionsPreview.setState(window.runActionsPreview.fixtures.recovering));
     await page.getByRole('button', { name: 'Recheck', exact: true }).click();
     await page.evaluate(() => window.runActionsPreview.setState(window.runActionsPreview.fixtures.terminal));
-    assert.equal(await page.getByRole('button', { name: 'Create retry task', exact: true }).isDisabled(), true);
+    assert.equal(await page.getByRole('button', { name: 'Create retry task', exact: true }).count(), 0);
     assert.equal(await page.getByText('run_generated_retry', { exact: true }).count(), 0);
     await page.screenshot({ path: path.join(output, 'run-actions-c67-retry-mobile.png'), fullPage: true });
     await page.evaluate(() => { window.runActionsPreview.setState(window.runActionsPreview.fixtures.second); window.runActionsPreview.setReply('rejected'); });
@@ -95,6 +95,11 @@ try {
     await guidance.fill('Review the failing test only.');
     await page.getByRole('button', { name: 'Submit guidance', exact: true }).click();
     await page.getByText('Request rejected. Draft retained', { exact: true }).waitFor();
+    assert.equal(await guidance.inputValue(), 'Review the failing test only.');
+    await page.evaluate(() => window.runActionsPreview.setShowGuidance(false));
+    await guidance.waitFor({ state: 'hidden' });
+    assert.ok(await page.getByRole('button', { name: 'Pause', exact: true }).isVisible());
+    await page.evaluate(() => window.runActionsPreview.setShowGuidance(true));
     assert.equal(await guidance.inputValue(), 'Review the failing test only.');
     await page.evaluate(() => {
       document.documentElement.dataset.theme = 'dark';

@@ -14,10 +14,12 @@ Electron + React + TypeScript 桌面客户端，沿用架构文档的 `desktop/`
 - 输入框下方直接选择「默认拒绝 / 请求审批 / 完全放开」，当前仅保存配置，尚未接入后端授权。三档行为、下一 Run 生效和执行版本门槛见[权限规范](../docs/design/06-sandbox-security.md#permission-presets)。模型菜单按启用的供应商分组，支持搜索；停用供应商或删除当前模型时清空对应选择。旧的只读权限迁移为默认拒绝。
 - 左侧头像展开本地账户信息、当前工作区和供应商余额区域。尚未接入供应商余额 API，金额显示 `--`，状态显示未连接或已停用。
 - 头像上方的设置按钮打开独立页面 `#/settings/general`。分类包含通用、供应商、工具、终端和记忆；支持供应商及记忆的增删改与启停、工具开关和终端限制。这些配置尚未连接后端执行逻辑。
-- 供应商配置只存储凭据的环境变量名称，不将 API Key 写入浏览器存储。模型列表由用户配置，不预设实际可用模型。
-- 供应商编辑窗口支持「测试连接」：先向主进程提交候选配置。携带凭据时，系统原生确认窗口显示规范化后的完整 GET 地址、接口协议和环境变量名，默认取消；确认前不读取变量。主进程随后创建 60 秒有效、仅可使用一次的绑定，测试 IPC 只接收绑定 ID，不能另传地址或变量名。空凭据配置也经过绑定校验，但无需凭据确认。
-- 测试调用 OpenAI Compatible 的 `/models` 或 Anthropic 的 `/v1/models`，显示耗时、模型数或明确失败原因；不发送生成请求，不自动保存配置或覆盖模型列表。修改字段、关闭编辑窗口、导航、renderer 退出或窗口关闭会撤销绑定并取消在途请求；迟到的原生确认不产生授权，同时只允许一个确认窗口。每次重试重新建立绑定。请求默认 10 秒超时；携带凭据的远程连接要求 HTTPS，不跟随重定向，响应最多读取 1 MiB。
-- 环境变量需在启动桌面客户端前设置，变更后关闭旧客户端并重新启动。浏览器预览会提示使用桌面版测试。
+- 供应商选择包含 OpenAI、DeepSeek、Kimi、智谱 GLM、Gemini、通义千问、Anthropic、硅基流动、Groq、Mistral、xAI 和自定义 OpenAI 兼容接口。自动填入常用地址，仍可修改以匹配地区、代理或订阅入口。OpenAI 是供应商，自定义 OpenAI 兼容接口是第三方网关/本机服务的通用协议入口。
+- API Key 可直接填写，由主进程使用 Electron `safeStorage` 加密保存到用户数据目录；浏览器存储只记录不可读引用，不保存 key。凭据绑定协议和 API 地址，编辑时不回传明文；更换地址需重新填写。系统加密不可用时拒绝持久化。保留环境变量和无需鉴权两种方式，旧环境变量配置继续可用。设置变更先保存，再清理不再引用的旧凭据。
+- 「获取模型」读取模型列表并提供可选择的真实模型 ID；不预设账户可用模型。没有列表接口或列表不完整的平台可手动添加模型 ID，例如智谱 GLM。Gemini 使用原生模型 API 并过滤不支持 `generateContent` 的模型。已选模型进入聊天菜单，支持供应商筛选和搜索；按钮显示供应商与模型名称，区分同名模型。已登记会话与本地历史共用此选择器。
+- 「测试连接」向选中的模型发送一次简短生成请求，最多请求 16 个输出 token，可能产生少量费用；返回耗时或失败原因，不保留生成内容。OpenAI Compatible 使用 Chat Completions，Anthropic 使用 Messages，Gemini 使用 generateContent。列表默认 10 秒超时，模型测试 15 秒；不自动重试、不跟随重定向，响应上限 1 MiB，携带凭据的远程连接必须 HTTPS。
+- 主进程以 60 秒有效、单次使用的绑定固定操作、地址、协议、模型和凭据。修改配置、关闭编辑窗口或 renderer 退出撤销绑定并取消请求。旧环境变量模式仍经过系统原生确认，确认前不读取变量；直接填写的 key 和与地址绑定的加密引用无需额外环境变量确认。浏览器预览不能保存 key 或发送测试。
+- 上述为桌面配置与协议测试能力。当前 LangChain 后端生产适配仅 OpenAI（Responses）和 DeepSeek（Chat Completions）；这些界面选项不会自动新增 LangChain 适配或开启尚未接通的任务生成入口。
 - 动画通过按需加载挂载，结束后释放 Canvas、字形图集与动画帧。工作台不保留后台动画；完成后的页面刷新不重播，重新启动客户端会播放。
 
 前端浏览器检查：
@@ -53,7 +55,7 @@ npm run start:desktop
 
 `npm run dev` 和 `npm run preview` 保留浏览器预览。`npm run build` 只构建渲染端并清空 `dist/`，之后启动桌面版应先执行 `npm run build:desktop`。当前提供源码运行与构建产物，尚未配置安装包或签名发布。
 
-桌面 renderer 关闭 Node 集成，开启 context isolation 和 sandbox。preload 仅暴露 `selectWorkspaceDirectory()`、`prepareProviderConnection(config)`、`testProviderConnection(bindingId)` 和 `cancelProviderConnection()`，主进程校验窗口、frame 和来源；生产资源使用受限 `devflow://app/` 协议与 CSP。候选配置不是凭据读取授权，实际绑定仅存在主进程内存，不写入 renderer 的 localStorage；凭据不会返回 renderer。原生确认只授权本次连接探针，不成为未来 Run 的供应商授权或长期凭据绑定。
+桌面 renderer 关闭 Node 集成，开启 context isolation 和 sandbox。供应商桥接仅提供 `prepareProviderConnection(config)`、`testProviderConnection(bindingId)`、`cancelProviderConnection()`、`saveProviderCredential(config)` 和 `removeProviderCredential(ref)`，不暴露通用 fetch、文件或凭据读取。主进程校验窗口、frame 和来源；生产资源使用受限 `devflow://app/` 协议与 CSP。网络操作绑定仅存在主进程内存，凭据不回传 renderer。连接测试不成为未来 Run 的供应商授权。
 
 另提供受限的 `observeRun(selection, listener)` 只读订阅及退订函数。主进程核对窗口、主 frame、来源和完整 Run/Session/Workspace 归属；每个观察者只允许一条待确认更新。K7 启动绑定尚未接入时返回 `BACKEND_UNAVAILABLE`，现有工作台仍保留本地草稿，不能据此宣称已连接业务后端。边界与检查见 [Run observation IPC](docs/session-c-observation.md)。
 
@@ -111,4 +113,6 @@ npx --yes --package @playwright/cli playwright-cli -s=devflow-check close
 
 `tests/splash.performance.playwright.js` 可通过相同的 `run-code --filename` 命令运行，在 1440×900、DPR 2 下测量两轮真实 RAF 的分阶段绘制耗时与帧间隔。使用新的浏览器会话运行，避免功能检查中暂停的模拟时钟影响结果；其数值受机器负载影响，不设置固定的跨机器通过阈值。
 
-`tests/startup.playwright.js` 在独立浏览器测试会话中验证启动时序、Canvas 非空、单轮完成、资源清理、刷新、减少动态效果与循环预览。`tests/provider-connection.playwright.js` 验证连接按钮状态、失败重试、旧响应丢弃、关闭取消、中英文和窄屏布局。网络模块的输入校验、协议、凭据、超时、取消与响应大小测试：先在 `desktop/` 执行 `npm run build:electron`，再执行 `node --test tests/provider-connection.test.mjs`。
+`tests/startup.playwright.js` 在独立浏览器测试会话中验证启动时序、Canvas 非空、单轮完成、资源清理、刷新、减少动态效果与循环预览。`tests/provider-connection.playwright.js` 验证供应商目录、密钥输入与引用、获取/选择/测试/保存模型、旧响应丢弃、同名模型、中英文和窄屏布局，覆盖已登记会话与本地历史入口。网络与凭据存储测试：先在 `desktop/` 执行 `npm run build:electron`，再执行 `node --test tests/provider-connection.test.mjs tests/provider-credentials.test.mjs`。
+
+`tests/provider-desktop.integration.mjs` 导出的 `verifyProviderDesktop(electronLauncher)` 用独立 `user-data-dir` 和本机 HTTP 模拟服务验证实际 preload/IPC、系统加密存储、重载后的凭据引用、所选模型请求和删除清理；传入 Playwright 的 `_electron`。测试不访问真实供应商账户。

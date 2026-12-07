@@ -49,6 +49,7 @@ export function FloatingPanel({ anchor, onClose, label, children, width = 300, s
 
   return createPortal(<div ref={panel} className={`wb-floating-panel ${className}`} role="dialog" aria-label={label} style={{ ...position, width }}
     onKeyDown={(event) => {
+      if (event.target instanceof HTMLSelectElement) return;
       if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
       const elements = [...(panel.current?.querySelectorAll<HTMLButtonElement>('button[role="menuitemradio"], button[role="option"]') ?? [])].filter((button) => !button.disabled);
       if (!elements.length) return;

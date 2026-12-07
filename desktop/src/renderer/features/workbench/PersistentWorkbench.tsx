@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Archive, ArrowUp, ChevronFirst, ChevronLeft, ChevronRight, Folder, History, Home, PanelLeft, Plus, RefreshCw, Settings2, SquarePen, X } from 'lucide-react';
+import { Archive, ChevronFirst, ChevronLeft, ChevronRight, Folder, History, Home, PanelLeft, Plus, RefreshCw, Search, Settings2, SquarePen, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { BackendLifecycleState } from '../../../shared/backendLifecycle';
 import type { RunStoreState } from '../../../shared/runProjection';
@@ -7,7 +7,7 @@ import type { SessionView, WorkspaceView } from '../../../shared/workbench';
 import type { SettingsSection, WorkbenchSettings, Workspace } from './types';
 import mark from '../../assets/devflow-mark.svg';
 import { BackendStatus } from './BackendStatus';
-import { Modal } from './Modal';
+import { AccountMenu } from './AccountMenu';
 import { RunFactsPanel } from './RunFactsPanel';
 import { RunActionsPanel } from './RunActionsPanel';
 import { RunRecoveryPanel } from './RunRecoveryPanel';
@@ -17,6 +17,7 @@ import type { HumanInteractionModel } from './humanInteractionModel';
 import { GenerationHistoryModel } from './generationHistoryModel';
 import { GenerationHistoryPanel, type HistoryRunSelection } from './GenerationHistoryPanel';
 import { SettingsPage } from './SettingsPage';
+import { SessionComposer } from './SessionComposer';
 import { WorkspaceDialog } from './WorkspaceDialog';
 import { WorkbenchPageModel, readSessionDrafts, serverDraftKey, updateSessionDraft, type SessionDraft, type WorkbenchPageState } from './workbenchModel';
 import './PersistentWorkbench.css';
@@ -25,6 +26,7 @@ function PageControls<T extends { readonly id: string }>({ model, state, label }
   model: WorkbenchPageModel<T>; state: WorkbenchPageState<T>; label: string;
 }) {
   const { t } = useTranslation();
+  if (!state.previous && !state.next) return null;
   return <div className="wb-catalog-pages" aria-label={label}>
     <button className="wb-icon small" disabled={state.loading || state.page === 1} aria-label={t('返回第一页')} title={t('返回第一页')} onClick={() => void model.load('first')}><ChevronFirst size={15} /></button>
     <button className="wb-icon small" disabled={state.loading || !state.previous} aria-label={t('上一页')} title={t('上一页')} onClick={() => void model.load('previous')}><ChevronLeft size={15} /></button>
@@ -56,17 +58,17 @@ export function PersistentWorkbench({ backend, commands, settings, storageError,
   const [workspace, setWorkspace] = useState<WorkspaceView | null>(null);
   const [session, setSession] = useState<SessionView | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 760);
-  const [dialog, setDialog] = useState<'workspace' | 'session' | null>(null);
-  const [title, setTitle] = useState('');
+  const [dialog, setDialog] = useState<'workspace' | null>(null);
+  const [query, setQuery] = useState('');
   const [creating, setCreating] = useState(false);
   const [uncertain, setUncertain] = useState(false);
-  const [formError, setFormError] = useState('');
   const [notice, setNotice] = useState('');
   const [drafts, setDrafts] = useState(readDraftState);
   const [draftError, setDraftError] = useState('');
   const [runState, setRunState] = useState<RunStoreState | null>(null);
   const [runError, setRunError] = useState('');
   const pending = useRef(false);
+  const searchInput = useRef<HTMLInputElement>(null);
   const mounted = useRef(true);
   const ready = backend.phase === 'ready' && backend.capabilities.includes('workbench.read');
   const writable = ready && backend.capabilities.includes('workbench.create');
@@ -90,8 +92,11 @@ export function PersistentWorkbench({ backend, commands, settings, storageError,
     && runState.selection.workspaceId === workspaceId ? runState : null;
   const draft = drafts.entries.find((entry) => entry.sessionId === sessionId)?.text ?? '';
   const workspaces = workspace && !workspacePage.items.some((item) => item.id === workspace.id) ? [workspace, ...workspacePage.items] : workspacePage.items;
-  const pageSessions = sessionPage.items.filter((item) => item.workspace_id === workspace?.id);
-  const sessions = session && session.workspace_id === workspace?.id && !pageSessions.some((item) => item.id === session.id) ? [session, ...pageSessions] : pageSessions;
+  // The API pages all chats. Filtering that global page by project would hide valid chats.
+  const pageSessions = sessionPage.items;
+  const sessions = (session && !pageSessions.some((item) => item.id === session.id) ? [session, ...pageSessions] : pageSessions)
+    .filter((item) => item.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
+  const accountWorkspace = workspace ? { id: workspace.id, name: workspace.name, path: workspace.canonical_root } : undefined;
 
   useEffect(() => {
     mounted.current = true;
@@ -107,6 +112,17 @@ export function PersistentWorkbench({ backend, commands, settings, storageError,
   useEffect(() => {
     setSession((current) => current ? sessionPage.items.find((item) => item.id === current.id) ?? current : null);
   }, [sessionPage.items]);
+  useEffect(() => {
+    const keydown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault(); setSidebarOpen(true); onBack();
+        requestAnimationFrame(() => searchInput.current?.focus());
+      }
+      if (event.key === 'Escape' && window.innerWidth < 760) setSidebarOpen(false);
+    };
+    window.addEventListener('keydown', keydown);
+    return () => window.removeEventListener('keydown', keydown);
+  }, [onBack]);
   useEffect(() => {
     setRunState(null); setRunError('');
     if (!runId || !sessionId || !workspaceId || !canObserve) return;
@@ -125,10 +141,13 @@ export function PersistentWorkbench({ backend, commands, settings, storageError,
     return () => { active = false; };
   }, [runId, sessionId, workspaceId, canObserve, bridge]);
 
-  const refresh = () => { if (ready) { void workspaceModel.load(); void sessionModel.load(); } };
+  const refresh = () => { if (ready) { setNotice(''); setUncertain(false); void workspaceModel.load(); void sessionModel.load(); } };
   const selectWorkspace = (value: WorkspaceView) => { setHistoryRun(null); setWorkspace(value); setSession(null); onBack(); };
-  const selectSession = (value: SessionView) => { setHistoryRun(null); setSession(value); onBack(); if (window.innerWidth < 760) setSidebarOpen(false); };
-  const newSession = () => { if (!workspace || !writable) return; setTitle(''); setFormError(''); setUncertain(false); setDialog('session'); };
+  const selectSession = (value: SessionView) => {
+    setHistoryRun(null);
+    setSession(value); setWorkspace(workspaces.find((item) => item.id === value.workspace_id) ?? null);
+    onBack(); if (window.innerWidth < 760) setSidebarOpen(false);
+  };
   const saveDraft = (text: string) => {
     if (!sessionId) return;
     try {
@@ -140,22 +159,26 @@ export function PersistentWorkbench({ backend, commands, settings, storageError,
     } catch { setDraftError('草稿存储已满，请缩短草稿后重试。'); }
   };
   const createSession = async () => {
-    if (!workspace || !title.trim() || !writable || pending.current || uncertain) return;
-    pending.current = true; setCreating(true); setFormError('');
+    if (!workspace) { setDialog('workspace'); return; }
+    if (!writable || pending.current || uncertain) return;
+    const targetWorkspace = workspace;
+    pending.current = true; setCreating(true); setNotice('');
     try {
-      const result = await bridge.createSession({ requestId: crypto.randomUUID(), workspaceId: workspace.id, title: title.trim() });
+      const result = await bridge.createSession({ requestId: crypto.randomUUID(), workspaceId: targetWorkspace.id, title: t('新会话') });
       if (!mounted.current) return;
-      if (result.outcome === 'accepted') { setSession(result.value); setDialog(null); void sessionModel.load(); }
+      if (result.outcome === 'accepted') {
+        setWorkspace(targetWorkspace); setSession(result.value); setQuery(''); onBack();
+        if (window.innerWidth < 760) setSidebarOpen(false);
+        void sessionModel.load();
+      }
       else {
         const unknown = result.outcome === 'unknown';
         setUncertain(unknown);
-        setFormError(unknown ? '会话创建结果待核实。请刷新列表并自行选择，不能仅凭同名确认结果。' : '会话未创建，请核对服务状态后重试。');
-        if (unknown) setNotice('会话创建结果待核实。请刷新列表并自行选择，不能仅凭同名确认结果。');
+        setNotice(unknown ? '会话创建结果待核实。请刷新列表并自行选择，不能仅凭同名确认结果。' : '会话未创建，请核对服务状态后重试。');
       }
     } catch {
       if (mounted.current) {
         setUncertain(true);
-        setFormError('会话创建结果待核实。请刷新列表并自行选择，不能仅凭同名确认结果。');
         setNotice('会话创建结果待核实。请刷新列表并自行选择，不能仅凭同名确认结果。');
       }
     } finally { pending.current = false; if (mounted.current) setCreating(false); }
@@ -167,27 +190,29 @@ export function PersistentWorkbench({ backend, commands, settings, storageError,
       <button className="wb-rail-button" title={t('本地历史')} aria-label={t('本地历史')} onClick={onLocalHistory}><History size={18} /></button>
       <div className="wb-rail-spacer" />
       <button className={`wb-rail-button ${settingsSection ? 'active' : ''}`} title={t('设置')} aria-label={t('设置')} onClick={() => onSettings()}><Settings2 size={18} /></button>
+      <AccountMenu settings={settings} workspace={accountWorkspace} workspaceCount={workspaces.length} onManageProviders={() => onSettings('providers')} onProfile={() => onSettings('general')} />
     </nav>
     {settingsSection && <SettingsPage settings={settings} persistenceError={storageError} workspaces={localWorkspaces} section={settingsSection} onSectionChange={onSettings} onBack={onBack} onSave={onSaveSettings} />}
     <div className="wb-workspace-view" hidden={Boolean(settingsSection)}>
       {sidebarOpen && <><button className="wb-mobile-backdrop" aria-label={t('关闭导航')} onClick={() => setSidebarOpen(false)} />
-        <aside className="wb-sidebar" aria-label={t('已登记工作区与会话')}>
+        <aside className="wb-sidebar" aria-label={t('项目与聊天')}>
           <div className="wb-brand"><img src={mark} alt="" /><span>DevFlow</span><button className="wb-icon" disabled={!ready || workspacePage.loading || sessionPage.loading} aria-label={t('刷新列表')} title={t('刷新列表')} onClick={refresh}><RefreshCw size={17} /></button><button className="wb-icon wb-mobile-sidebar-close" aria-label={t('关闭导航')} title={t('关闭导航')} onClick={() => setSidebarOpen(false)}><X size={17} /></button></div>
-          <button className="wb-new-chat" disabled={!workspace || !writable || creating} onClick={newSession}><SquarePen size={16} />{t('新会话')}<Plus size={15} /></button>
+          <button className="wb-new-chat" disabled={!writable || creating || uncertain} onClick={() => void createSession()}><SquarePen size={16} />{t(creating ? '正在创建' : '新会话')}<Plus size={15} /></button>
+          <div className="wb-session-search"><Search size={15} /><input ref={searchInput} type="search" aria-label={t('搜索当前列表')} placeholder={t('搜索聊天')} value={query} onChange={(event) => setQuery(event.target.value)} /></div>
           <div className="wb-sidebar-scroll">
-            <div className="wb-section-heading"><span>{t('已登记工作区')}</span><button className="wb-icon small" disabled={!writable} title={t('添加工作区')} aria-label={t('添加工作区')} onClick={() => setDialog('workspace')}><Plus size={15} /></button></div>
+            <div className="wb-section-heading"><span>{t('项目')}</span><button className="wb-icon small" disabled={!writable} title={t('添加工作区')} aria-label={t('添加工作区')} onClick={() => setDialog('workspace')}><Plus size={15} /></button></div>
             <div className="wb-projects">{workspaces.map((item) => <div key={item.id} className={`wb-project ${workspace?.id === item.id ? 'selected' : ''}`}><button aria-current={workspace?.id === item.id ? 'true' : undefined} title={item.canonical_root} onClick={() => selectWorkspace(item)}><Folder size={15} /><span>{item.name}</span></button></div>)}</div>
-            {!workspaces.length && <p className="wb-sidebar-empty">{t(workspacePage.loading ? '正在读取记录' : '暂无已登记工作区')}</p>}
+            {!workspaces.length && <p className="wb-sidebar-empty">{t(workspacePage.loading ? '正在读取记录' : '暂无项目')}</p>}
             <PageControls model={workspaceModel} state={workspacePage} label={t('工作区分页')} />
-            <div className="wb-section-heading recent"><span>{t('会话')}</span></div>
-            <div className="wb-chat-list">{sessions.map((item) => <button key={item.id} data-session-id={item.id} className={`wb-chat-item ${item.id === session?.id ? 'selected' : ''}`} onClick={() => selectSession(item)} title={item.title} aria-label={item.title} aria-current={item.id === session?.id ? 'true' : undefined}><span>{item.title}</span>{item.archived_at && <Archive size={13} aria-label={t('归档会话')} />}{drafts.entries.some((entry) => entry.sessionId === item.id) && <span className="wb-draft-dot" title={t('有草稿')} />}</button>)}</div>
-            {!sessions.length && <p className="wb-sidebar-empty">{t(sessionPage.loading ? '正在读取记录' : '当前页无会话')}</p>}
+            <div className="wb-section-heading recent"><span>{t('全部聊天')}</span></div>
+            <div className="wb-chat-list">{sessions.map((item) => <button key={item.id} data-session-id={item.id} className={`wb-chat-item ${item.id === session?.id ? 'selected' : ''}`} onClick={() => selectSession(item)} title={item.title} aria-label={item.title} aria-current={item.id === session?.id ? 'true' : undefined}><span className="wb-chat-title"><span>{item.title}</span><small>{workspaces.find((project) => project.id === item.workspace_id)?.name ?? t('项目')}</small></span>{item.archived_at && <Archive size={13} aria-label={t('归档会话')} />}{drafts.entries.some((entry) => entry.sessionId === item.id) && <span className="wb-draft-dot" title={t('有草稿')} />}</button>)}</div>
+            {!sessions.length && <p className="wb-sidebar-empty">{t(sessionPage.loading ? '正在读取记录' : query ? '当前列表没有匹配的聊天' : '暂无聊天')}</p>}
             <PageControls model={sessionModel} state={sessionPage} label={t('会话分页')} />
           </div>
           <div className="wb-sidebar-footer"><Folder size={13} /><span title={workspace?.canonical_root}>{workspace?.canonical_root ?? t('未选择工作区')}</span></div>
         </aside></>}
       <main className="wb-main">
-        <header className="wb-chat-header"><button className="wb-icon" title={t('切换侧栏')} aria-label={t('切换侧栏')} aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(!sidebarOpen)}><PanelLeft size={17} /></button><Folder size={15} className="wb-header-folder" /><h1>{session?.title ?? workspace?.name ?? t('工作台')}</h1><BackendStatus /></header>
+        <header className="wb-chat-header"><button className="wb-icon" title={t('切换侧栏')} aria-label={t('切换侧栏')} aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(!sidebarOpen)}><PanelLeft size={17} /></button><Folder size={15} className="wb-header-folder" /><h1>{session?.title ?? workspace?.name ?? t('工作台')}</h1><BackendStatus state={backend} /></header>
         {storageError && <div className="wb-storage-error" role="alert">{t(storageError)}</div>}
         {(listError || notice) && <div className="wb-catalog-alert" role="alert"><span>{t(notice || (listError === 'INVALID_WORKBENCH_CURSOR' ? '列表已过期，请刷新。' : '列表读取失败，请刷新。'))}</span><button className="wb-icon small" disabled={!ready} title={t('刷新列表')} aria-label={t('刷新列表')} onClick={refresh}><RefreshCw size={15} /></button></div>}
         <div className="wb-conversation-scroll">
@@ -198,19 +223,21 @@ export function PersistentWorkbench({ backend, commands, settings, storageError,
               onOpenRun={(value) => { if (value.sessionId === session.id && value.workspaceId === session.workspace_id) setHistoryRun(value); }} />
             {runId ? <>{runError && <p className="wb-error" role="alert">{t(runError)}</p>}
               {controlsDeclared && commands && <>
-                <RunActionsPanel state={selectedRunState} model={commands.actions} controlAvailable={controlAvailable} recoveryAvailable={recoveryAvailable} />
+                <RunActionsPanel state={selectedRunState} model={commands.actions} controlAvailable={controlAvailable} recoveryAvailable={recoveryAvailable} showGuidance={false} />
                 <RunRecoveryPanel state={selectedRunState} model={commands.actions} controlAvailable={recoveryAvailable} />
               </>}
               <RunFactsPanel key={runId} state={selectedRunState}
               artifactsAvailable={ready && backend.capabilities.includes('artifacts.read')}
-              validationAvailable={ready && backend.capabilities.includes('validation.read')} /></> : <div className="wb-session-empty"><img src={mark} alt="" /><h2>{t('尚未开始任务')}</h2></div>}
-          </div> : <div className="wb-conversation is-empty"><div className="wb-empty-state"><img src={mark} alt="" /><h2>{t(workspace ? '选择或新建会话' : '添加工作区')}</h2>{workspace && <span><Folder size={14} />{workspace.name}</span>}{!workspace && <button className="wb-button" disabled={!writable} onClick={() => setDialog('workspace')}><Plus size={15} />{t('添加工作区')}</button>}</div></div>}
+              validationAvailable={ready && backend.capabilities.includes('validation.read')} /></> : <div className="wb-session-empty"><img src={mark} alt="" /><h2>{t('从这里开始')}</h2></div>}
+          </div> : <div className="wb-conversation is-empty"><div className="wb-empty-state"><img src={mark} alt="" /><h2>{t(workspace ? '开始新的任务' : '添加工作区')}</h2>{workspace && <><span><Folder size={14} />{workspace.name}</span><button className="wb-button" disabled={!writable || creating || uncertain} onClick={() => void createSession()}><SquarePen size={15} />{t('新会话')}</button></>}{!workspace && <button className="wb-button" disabled={!writable} onClick={() => setDialog('workspace')}><Plus size={15} />{t('添加工作区')}</button>}</div></div>}
         </div>
         {session && <div className="wb-composer-wrap">
           {runId && controlsDeclared && commands && <div className="wb-composer-interactions">
             <HumanInteractionPanel state={selectedRunState} model={commands.interactions} controlAvailable={controlAvailable} />
           </div>}
-          <div className="wb-server-draft"><label htmlFor="server-session-draft">{t('草稿')}</label><textarea id="server-session-draft" value={draft} maxLength={20_000} onChange={(event) => saveDraft(event.target.value)} placeholder={t('描述任务')} /><footer><span>{t('任务创建暂不可用')}</span><button className="wb-send" disabled title={t('任务创建暂不可用')} aria-label={t('发送')}><ArrowUp size={18} /></button></footer>{(draftError || drafts.error) && <p className="wb-error" role="alert">{t(draftError || '原草稿数据无法读取，当前草稿尚未保存。')}</p>}</div>
+          <SessionComposer sessionId={session.id} draft={draft} onDraft={saveDraft} settings={settings} onSettingsChange={onSaveSettings}
+            onManageProviders={() => onSettings('providers')} state={selectedRunState} actions={commands?.actions ?? null}
+            controlAvailable={controlAvailable} ready={ready} error={draftError || (drafts.error ? '原草稿数据无法读取，当前草稿尚未保存。' : '')} />
         </div>}
       </main>
     </div>
@@ -222,10 +249,5 @@ export function PersistentWorkbench({ backend, commands, settings, storageError,
       }
       return result;
     }} />}
-    {dialog === 'session' && workspace && <Modal title={t('新会话')} onClose={() => { if (!creating) setDialog(null); }}>
-      <form className="wb-dialog-form" onSubmit={(event) => { event.preventDefault(); void createSession(); }}><label htmlFor="server-session-title">{t('会话名称')}</label><input id="server-session-title" autoFocus required maxLength={120} value={title} disabled={creating || uncertain} onChange={(event) => setTitle(event.target.value)} />
-        {formError && <p role="alert" className="wb-error">{t(formError)}</p>}<footer><button type="button" className="wb-button" disabled={creating} onClick={() => setDialog(null)}>{t(uncertain ? '关闭' : '取消')}</button>{uncertain ? <button type="button" className="wb-button" onClick={() => { setDialog(null); refresh(); }}><RefreshCw size={15} />{t('刷新列表')}</button> : <button type="submit" className="wb-button primary" disabled={creating || !writable || !title.trim()}><Plus size={15} />{t(creating ? '正在创建' : '创建')}</button>}</footer>
-      </form>
-    </Modal>}
   </div>;
 }

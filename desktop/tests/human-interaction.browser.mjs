@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { createServer } from 'vite';
+import { tmpdir } from 'node:os';
+import { build, preview } from 'vite';
 import { approvalState, codec, questionState, referenceApprovalState } from './human-interaction-fixtures.mjs';
 
 const require = createRequire(import.meta.url);
@@ -27,19 +28,20 @@ assert.equal(display.mode, 'inline');
 display.fields.push({ path: '/untrusted_text', value: { type: 'text', value: '<img src=x onerror="window.injected=true">' } },
   { path: '/redacted', value: { type: 'redacted', reason: 'credential' } });
 codec.validateResponse('getRun', 200, fixtures.approval.snapshot);
-const server = await createServer({ root: desktop, optimizeDeps: { noDiscovery: true,
-  include: ['react', 'react/jsx-dev-runtime', 'react-dom/client', 'react-i18next', 'i18next', 'lucide-react', 'ajv', 'lossless-json'] },
-  server: { host: '127.0.0.1', port: 0, strictPort: false },
-  plugins: [{ name: 'hitl-fixtures', configureServer(instance) {
+const temporary = await mkdtemp(path.join(tmpdir(), 'devflow-hitl-ui-'));
+let server;
+let browser;
+try {
+  await build({ root: desktop, build: { outDir: temporary, emptyOutDir: false,
+    rollupOptions: { input: path.join(desktop, 'tests/ui/human-interaction.html') } } });
+  server = await preview({ root: desktop, build: { outDir: temporary }, preview: { host: '127.0.0.1', port: 0, strictPort: false },
+  plugins: [{ name: 'hitl-fixtures', configurePreviewServer(instance) {
     instance.middlewares.use('/__hitl-fixtures', (_request, response) => {
       response.setHeader('Content-Type', 'application/json');
       response.setHeader('Cache-Control', 'no-store');
       response.end(JSON.stringify(fixtures));
     });
   } }] });
-let browser;
-try {
-  await server.listen();
   const address = server.httpServer.address();
   if (process.argv.includes('--serve')) {
     console.log(`Contract preview: http://127.0.0.1:${address.port}/tests/ui/human-interaction.html`);
@@ -155,7 +157,24 @@ try {
   await page.getByRole('heading', { name: '工具审批' }).waitFor();
   await page.screenshot({ path: path.join(output, 'human-interaction-approval-dark.png'), fullPage: true });
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  await page.evaluate(() => {
+    const state = structuredClone(window.hitlPreview.fixtures.approval);
+    state.snapshot.approval.status = 'approved';
+    state.snapshot.run.pause_status = 'active';
+    window.hitlPreview.setState(state);
+  });
+  await page.locator('.hitl-completed').waitFor();
+  assert.equal(await page.getByRole('button', { name: '批准此次调用', exact: true }).count(), 0);
+  assert.equal(await page.locator('.hitl-pause').count(), 0);
+  await page.locator('.hitl-completed > summary').click();
+  assert.ok(await page.locator('.hitl-completed p').first().isVisible());
   assert.deepEqual(failures, []);
   console.log('HITL browser checks passed: answers and original retries, reference complete-tree failure/reload, empty containers/array order/redactions, remount revocation, unavailable controls, escaped content and desktop/mobile/dark layouts.');
   }
-} finally { await browser?.close(); await server.close(); }
+} finally {
+  await browser?.close();
+  if (server) await new Promise((resolve) => server.httpServer.close(resolve));
+  assert.equal(path.dirname(temporary), path.resolve(tmpdir()));
+  assert.ok(path.basename(temporary).startsWith('devflow-hitl-ui-'));
+  await rm(temporary, { recursive: true, force: true });
+}

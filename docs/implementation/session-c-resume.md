@@ -1,6 +1,6 @@
 # Session C recovery checkpoint
 
-Updated: 2026-12-07 (Asia/Shanghai).
+Updated: 2026-12-08 (Asia/Shanghai).
 
 Latest user workflow update on 2026-12-07: C fixes simple bugs directly and
 records complex bugs in docs/implementation/bug-list-b-c.md. Do not directly
@@ -9,7 +9,28 @@ Previously assigned C-BUG-002/003 keep their existing writer until handoff;
 avoid concurrent repairs. Other chat messages stay limited to necessary stable
 handoffs or blocking coordination.
 
-Latest completed round:88. Conversation Send history now reads C86's retained
+Latest completed round:89. The released frontend/provider work is integrated:
+explicit provider type and encrypted reference persist, the shared single
+conversation input retains unknown guidance and approvals, and model/settings
+navigation uses the existing vault. Isolated full desktop build and142 tests
+(88/2.671s,54/3.663s, no skip), nine browser flows and an actual two-process
+Electron fake-provider integration passed. The quota-failure case preserves the
+old persisted credential. Screenshots inspected; initial test/environment
+failures recorded in desktop/docs/session-c-provider-workbench-integration.md.
+No independent subagent review: c89_provider_review returned empty and stopped.
+
+Next: mount C87 selected-model owner with real loop-only creation/observation
+wire, then installed acceptance. Latest A73 remains internal dispatch. Do not
+fill hidden seven budgets or infer twelve generation adapters from the twelve
+configuration presets. Main normal startup remains metadata-only. Other chats'
+dirty paths and superseded native-dialog pagination repairs remain untouched.
+The C89 source lives at.local/c89-staged-source with a node_modules junction;
+never recursively delete through that junction. Full C/G3/G4/G5 remains active.
+The built C89 browser preview is at http://127.0.0.1:54795 (hidden process8656).
+It is a browser-only view with no actual backend or credential bridge. All test
+commands ended; this preview is intentionally retained.
+
+Prior completed round:88. Conversation Send history now reads C86's retained
 attempts, resolves exact original handles and opens historical tasks through
 authoritative run.observe. Session switching clears historical selection;
 capability withdrawal retains facts. No mutation/credential method is exposed.

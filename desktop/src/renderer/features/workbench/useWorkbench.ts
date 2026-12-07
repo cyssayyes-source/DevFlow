@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FILE_ARTIFACTS } from './fixtures';
 import { DEFAULT_SETTINGS } from './settingsDefaults';
+import { PROVIDER_CATALOG } from './providerCatalog';
 import type { Conversation, ConversationMessage, MemoryEntry, ProviderConfig, ToolName, WorkbenchData, WorkbenchSettings, Workspace } from './types';
 
 const STORAGE_KEY = 'devflow.workbench.v1';
@@ -51,16 +52,22 @@ function serviceAddress(value: unknown): string {
 
 function parseProvider(value: unknown): ProviderConfig {
   const provider = object(value);
-  if (provider.protocol !== 'openai-compatible' && provider.protocol !== 'anthropic') throw new Error('Invalid provider protocol');
+  if (!['openai-compatible', 'anthropic', 'gemini'].includes(provider.protocol as string)) throw new Error('Invalid provider protocol');
   const credentialEnv = text(provider.credentialEnv, 128, true);
   if (credentialEnv && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(credentialEnv)) throw new Error('Invalid credential environment variable');
   const models = list(provider.models, 100, (model) => text(model, 120).trim());
   if (new Set(models).size !== models.length) throw new Error('Duplicate provider model');
-  // Persist only schema fields; credentials are referenced by environment variable name.
+  const credentialRef = provider.credentialRef === undefined ? undefined : text(provider.credentialRef, 128);
+  if (credentialRef && !/^[0-9a-f-]{36}$/i.test(credentialRef)) throw new Error('Invalid credential reference');
+  const providerType = provider.providerType as ProviderConfig['providerType'];
+  if (providerType !== undefined && !Object.hasOwn(PROVIDER_CATALOG, providerType)) throw new Error('Invalid provider type');
+  if (providerType && PROVIDER_CATALOG[providerType].protocol !== provider.protocol) throw new Error('Provider protocol mismatch');
+  if (credentialRef && credentialEnv) throw new Error('Ambiguous credential source');
+  // Explicitly copy non-secret fields; API keys never enter workbench persistence.
   return {
     id: text(provider.id, 128), name: text(provider.name, 120).trim(),
-    protocol: provider.protocol, baseUrl: serviceAddress(provider.baseUrl), credentialEnv,
-    models, enabled: boolean(provider.enabled),
+    protocol: provider.protocol as ProviderConfig['protocol'], baseUrl: serviceAddress(provider.baseUrl), credentialEnv,
+    models, enabled: boolean(provider.enabled), ...(credentialRef ? { credentialRef } : {}), ...(providerType ? { providerType } : {}),
   };
 }
 
@@ -319,7 +326,9 @@ export function useWorkbench() {
         throw new Error('设置无效，请检查服务商、模型、工具、终端和记忆配置。');
       }
     });
-  }, [commit]);
+    // Configuration changes can rotate credentials; persist them before retiring old references.
+    persist();
+  }, [commit, persist]);
 
   const activeConversation = data.conversations.find(({ id }) => id === data.activeConversationId);
   const activeWorkspace = data.workspaces.find(({ id }) => id === activeConversation?.workspaceId) ?? data.workspaces[0];
