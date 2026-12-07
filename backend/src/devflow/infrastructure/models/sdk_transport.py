@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator, Callable
+from dataclasses import replace
 from datetime import datetime, timezone
 import json
 from typing import TYPE_CHECKING, Any, Protocol
@@ -59,6 +60,14 @@ class ProviderTransportError(Exception):
         self.retry_after = retry_after
 
 
+class ResponseCancelled(asyncio.CancelledError):
+    """A decoded response survived cancellation while its original client closed."""
+
+    def __init__(self, response: JsonObject) -> None:
+        super().__init__("Model response cancelled during client close")
+        self.response = response
+
+
 class OpenAISDKTransport:
     """A client belongs to exactly one request and is closed before returning."""
 
@@ -91,6 +100,7 @@ class OpenAISDKTransport:
         streaming = self._streaming
         clock = self._clock
         retry_after: RetryAfter | None = None
+        received: JsonObject | StreamResponse | None = None
 
         class BoundedStream(httpx.AsyncByteStream):
             def __init__(self, stream: httpx.AsyncByteStream, *, captured: bool) -> None:
@@ -154,7 +164,24 @@ class OpenAISDKTransport:
                     timeout=timeout,
                     http_client=http,
                 ) as client:
-                    return await self._invoke(client, binding, payload, secret, timeout=timeout)
+                    try:
+                        received = await self._invoke(client, binding, payload, secret, timeout=timeout)
+                    except StreamCancelled as error:
+                        received = error.evidence
+                        raise
+                    return received
+        except asyncio.CancelledError:
+            # Context-manager exit can replace a completed return or an earlier
+            # partial cancellation. Preserve facts only after its cleanup joins.
+            cleanup = self._http_close.task if self._http_close is not None else None
+            if (cleanup is None or not cleanup.done() or cleanup.cancelled()
+                    or cleanup.exception() is not None):
+                raise
+            if isinstance(received, StreamResponse):
+                raise StreamCancelled(replace(received, error_code="MODEL_CANCELLED")) from None
+            if received is not None:
+                raise ResponseCancelled(received) from None
+            raise
         except (json.JSONDecodeError, UnicodeDecodeError, APIResponseValidationError):
             raise ProviderTransportError("MODEL_RESPONSE_INVALID") from None
         except APITimeoutError:

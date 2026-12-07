@@ -29,7 +29,7 @@ from devflow.runtime.ports.model import (
     ProviderCancelled, ToolSchema,
 )
 
-from .sdk_transport import OpenAISDKTransport, ProviderTransportError, _join_close
+from .sdk_transport import OpenAISDKTransport, ProviderTransportError, ResponseCancelled, _join_close
 from .retry_advice import encode_retry_advice
 from .documents import validate_model_binding
 from .request_projection import build_request_payload
@@ -335,6 +335,7 @@ class _Provider:
             "response_ref": None, "continuation_ref": None, "usage": _unknown_usage(), "error_code": "MODEL_RESPONSE_INVALID",
         }
         cancellation = False
+        received_error: str | None = None
         stream_metadata = None
         retry_after = None
         try:
@@ -344,6 +345,10 @@ class _Provider:
                 except StreamCancelled as exc:
                     cancellation = not timer.expired()
                     response = replace(exc.evidence, error_code="MODEL_CANCELLED" if cancellation else "MODEL_TIMEOUT")
+                except ResponseCancelled as exc:
+                    cancellation = not timer.expired()
+                    received_error = "MODEL_CANCELLED" if cancellation else "MODEL_TIMEOUT"
+                    response = exc.response
             if isinstance(response, StreamResponse):
                 evidence = response
                 response = evidence.response
@@ -376,6 +381,8 @@ class _Provider:
             result["usage"] = _usage(response, self.api_profile)
             if stream_metadata is None:
                 result["response_ref"] = await self._write(_encode({"codec": self.api_profile + ".evidence.1", "response": response}))
+            if received_error is not None:
+                raise ProviderProtocolError(received_error)
             text, calls, finish = self._decode(response, mapping)
             if finish not in {"stop", "tool_calls"}:
                 result.update(finish_reason=finish, error_code="MODEL_RESPONSE_INCOMPLETE")

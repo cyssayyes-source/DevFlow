@@ -221,3 +221,46 @@ independent read-only review found no blocker. No production implementation or
 shared dependencies changed. This is a model-boundary fixture with same-store
 reconstruction, not a reopened-process test, physical ToolCycle execution,
 complete AgentExecutionOwner workflow, public generation or G3 acceptance.
+
+## B80 Evidence During Final Client Close
+
+The original client context could replace a decoded response with cancellation
+while closing its HTTP transport. Four actual provider/adapter combinations
+reproduced missing response evidence and unknown usage in 6.568s, despite a
+complete stream having already arrived. This affects both the original SDK
+adapter and the LangChain adapter through their shared HTTP ownership layer.
+
+The transport now retains the original decoded response or streaming evidence
+through client-context exit. It carries that evidence on cancellation only after
+the original HTTP close task has completed successfully. Nonstream evidence uses
+an internal ResponseCancelled value; Provider validates and stores the native
+response and usage, then reports cancellation or timeout before output decoding
+or continuation creation. Streaming retains the existing raw-evidence path.
+No extra request, SDK implementation, parser, public DTO or dependency is added.
+
+A final review exposed a distinct failed-cleanup case: cancellation of the
+original close task itself must not be mistaken for completed cleanup. Four
+subcases reproduced that gap in 4.314s. The final guard checks that exact task's
+completion, cancellation and exception state. Failed or cancelled cleanup keeps
+its original failure; later aclose still refuses successful retirement. Merely
+having received a response is insufficient proof that its owner has stopped.
+
+Seven transport tests cover 26 provider/adapter subcases, including complete and
+partial streaming, nonstream responses, timeout, repeated cancellation, cleanup
+error and cancellation of the original close task. Two additional actual
+ChatModel/Gateway/dual-SQLite/ModelCall tests hold final client close after a
+length-limited response with measured usage. Repeated stop leaves the attempt,
+reservation and claim unchanged until close finishes. It then records the exact
+raw bytes, 20 measured tokens and one original retirement, without adoption,
+continuation, retry or tool planning. Repeated drain adds no records or HTTP.
+The claim remains because owner stop alone does not finalize cancellation.
+
+All nine new tests passed together after the final guard in 21.775s, without
+skips. The existing LangChain runner passed 61 cases in 15.390s and the native
+SDK/provider regression group passed 52 in 9.879s before that last guard; the
+final nine exercise its directly affected paths. Final nonincremental strict
+mypy passed all three production transport/provider modules. Independent narrow
+review found no blocker in the response-retention and cleanup-error ordering;
+the later original-close-cancellation refinement has its own permanent cases.
+This is offline transport and original Gateway settlement evidence, not a full
+AgentExecutionOwner, desktop shutdown, public generation or G3 result.

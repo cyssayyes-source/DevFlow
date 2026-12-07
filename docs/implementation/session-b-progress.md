@@ -2553,3 +2553,35 @@ were being treated as source storage faults. A corrected the classification
 and added a permanent consumer. B's narrow review of that correction and the
 retained final close/evidence worker found no remaining concrete issue; A owns
 the separate shutdown tests and release.
+
+## Round 80: Retain Received Evidence Through Final Client Close
+
+Four real offline provider/adapter combinations reproduced loss of an already
+decoded response when cancellation arrived during final HTTP client closure.
+The original SDK and LangChain adapters share this ownership layer. The thin
+transport now retains native response/stream evidence through original cleanup;
+Provider saves validated evidence and usage while still refusing output adoption
+and continuation on cancellation or timeout. LangChain continues to own model
+invocation and chunk conversion; no second model implementation is introduced.
+
+Final review also reproduced cancellation of the original close task itself.
+Evidence-bearing cancellation now requires that exact task to have completed
+successfully. Failed or cancelled cleanup retains its failure and cannot become
+proof of retirement. Seven tests cover 26 provider/adapter subcases. Two actual
+Gateway/dual-SQLite/ModelCall consumers show delayed client close keeps the
+original reservation and claim; after joined cleanup, the original cancelled
+attempt records raw bytes and 20 measured tokens exactly once, with no retry,
+adoption, continuation or tool planning. Repeated stop/drain does no new work.
+
+All nine new tests passed together in 21.775s without skips after the final
+guard. Before that guard, the existing LangChain runner passed 61 cases in
+15.390s and the native SDK/provider group passed 52 in 9.879s; directly affected
+paths are covered by the final nine. Three production modules passed final
+nonincremental strict mypy and scoped whitespace checks. Original four-case
+response-loss failures (6.568s) and four-case close-task-cancellation failures
+(4.314s) remain documented in session-b-langchain-models.md. A's independent
+narrow review found no blocker in response retention and cleanup-error ordering.
+
+A58 is separately stable at e1fa771. This round does not claim its installed
+shutdown path, a full AgentExecutionOwner workflow, public generation or G3.
+No paid requests, frozen contracts, dependency changes or B6/B7 enablement occur.
