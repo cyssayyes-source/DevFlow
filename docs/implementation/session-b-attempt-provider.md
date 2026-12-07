@@ -320,3 +320,64 @@ production type-check is claimed for this test-only round. A76 production diff
 was checked unchanged. No new public capability, dependency, credentials or
 external/paid request. Logical root dispatch, role-candidate publication/replay,
 normal loop-only creation and typed-limit termination remain separate deliveries.
+
+## B109 Accepted Replay Through A Second Registered Send
+
+Dependencies: A76 `5e62af7`, A77 `6f310e5` and A78 `120d813`.
+`tests/models/test_attempt_replay_dispatch.py` adds two nonstreaming consumers,
+one per installed ChatModel. Both retain the explicit A76 Run/configuration,
+role-origin and prepared-step callback fixtures. They use real source/context
+registration, role-candidate publication, replay registration, attempt admission,
+settlement and accounting. The second role origin is another explicit fixture
+row, not a production AgentRuntime or graph decision.
+
+The first actual offline response is accepted and registered as a step_candidate.
+Its unchanged model.v2 output and continuation belong to the original
+model-attempt.v1 request/result. After stopping/draining the first Gateway, the
+test reconstructs the source service and Gateway and reads the exact original
+replay without storage changes. Every Gateway instance remains retained for
+cleanup; reconstruction is not old-owner recovery or strict retirement evidence.
+
+The second context contains only the original replay unit and its source
+version, with no direct trigger source. The actual Attempt Provider projects
+the final input for GenericRequestMeter, using both original continuation/raw
+material and historical tool-exposure material. Original role configuration
+and exposure are reused. A second logical step is registered and its actual
+Gateway/ChatModel HTTP request contains the complete original OpenAI output
+(including encrypted reasoning) or DeepSeek assistant reasoning_content.
+Wire byte length equals the stored context measurement. Both requests complete,
+retire and publish distinct original role decisions; the first attempt and
+response/continuation bytes remain unchanged.
+
+Second-result, role and replay reads then reuse the same facts without HTTP,
+credential resolution or storage writes. This is an in-place second-result
+readback, not another post-second-attempt service reconstruction. Invalidating
+the original trigger rejects material acquisition for both registered replays,
+including the second replay whose input has only the derived response source.
+The second original role decision remains readable while its fresh decision
+check is refused. Rejection creates no attempts or accounting/events.
+
+Each test proves two physical HTTP requests, two logical steps, two attempts,
+240 measured tokens and exactly one close for each original HTTP transport.
+Actual schema3 accounting events validate and the final payload matches the
+authoritative account. No budget.updated, tool call, run.finished or formal
+result is created; the workspace claim and nonterminal Run remain.
+
+Verification in the shared installed environment:
+
+```text
+unittest ...AttemptReplayDispatchTests.test_openai_original_reasoning_reaches_second_registered_attempt -v
+  1 test, 31.240s, OK, zero skips
+unittest ...AttemptReplayDispatchTests.test_deepseek_original_reasoning_reaches_second_registered_attempt -v
+  1 test, 30.412s, OK, zero skips
+normal loadTestsFromName discovery: exactly 2
+scoped diff against stable A78: production dependencies unchanged
+```
+
+Both first runs passed. Independent static review found no definite blocker,
+confirmed the recursive-source negative case and retained cleanup ownership,
+and clarified the nonstreaming and single-reconstruction boundaries above. It
+ran no tests. This round changes only the two-case consumer file and B evidence;
+no new production type-check or repeated existing Provider matrix is claimed.
+There is no tool execution, logical root, normal Run creation, public capability,
+paid call, credential-file read or complete G3 acceptance. B6 stays disabled.

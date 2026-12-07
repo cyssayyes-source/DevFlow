@@ -3543,3 +3543,31 @@ checkpoint-callback fixture, not a logical root execution, conditional role
 publication, formal terminal result, production creation or G3. Production
 sources match stable A76; no dependencies, real secrets or external calls changed.
 The overall B goal remains active.
+
+## Round 109: Accepted Replay Into The Next Actual Attempt
+
+Two nonstreaming consumers combine stable A76 Gateway, A77 role registration
+and A78 replay with installed ChatOpenAI/ChatDeepSeek over offline HTTP. After
+first acceptance and original candidate/replay registration, they stop/drain
+the original Gateway, reconstruct the services and build a second context from
+only the original replay source. Its real Attempt Provider/meter receives the
+complete registered continuation and historical exposure material.
+
+The second actual request preserves OpenAI encrypted reasoning or DeepSeek
+reasoning_content exactly; its byte length equals the registered measurement.
+Both attempts retire and publish distinct step candidates, retaining all first
+attempt and artifact facts. Original source withdrawal then rejects both replay
+materials, including the indirect second lineage, while original decisions
+remain readable and fresh authority is refused. Two logical steps, two physical
+attempts and 240 measured tokens match validated accounting.updated events.
+No tool call, formal result, finished event or claim release is asserted.
+
+OpenAI passed in 31.240s and DeepSeek in 30.412s, each one test with no skips;
+normal module discovery contains exactly two. Independent static review found
+no definite blocker and ran no tests. It clarified that both chains are
+nonstreaming and only the first-result boundary includes reconstruction. The
+production dependency diff against A78 120d813 is empty. Exact evidence and
+fixture limits are in session-b-attempt-provider.md. No dependency, production
+code, public schema/capability, credential or paid request changed. This does
+not establish the production logical root, normal creation or G3; B6 remains
+off and overall B responsibilities remain ongoing.
