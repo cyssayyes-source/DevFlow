@@ -2,7 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
+import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { chmod, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { NativeGenerationIpc } from '../dist/electron/main/backend/generationIpc.js';
+import { GenerationCredentialReader } from '../dist/electron/main/backend/generationCredentials.js';
+import { ProviderCredentialVault } from '../dist/electron/main/providerCredentials.js';
 import { NativeDesktopAgent } from '../dist/electron/main/backend/nativeDesktopAgent.js';
 import { ProfileHttpError } from '../dist/electron/main/backend/profileClient.js';
 import { record, receipt, envelope } from './profile-fixtures.mjs';
@@ -14,11 +20,11 @@ const session = { id: 'session_one', workspace_id: workspace.id, title: 'Task', 
   archived_at: null, current_run: null };
 const proposal = () => ({ requestId: 'register_one', configId: 'config_one', expectedVersion: null,
   providerId: 'openai', endpoint: 'https://provider.example/v1', modelId: 'model_one',
-  credentialEnv: 'TEST_GENERATION_KEY', thinking: false, streaming: true });
+  credential: { kind: 'environment', name: 'TEST_GENERATION_KEY' }, thinking: false, streaming: true });
 function deferred() { let resolve; const promise = new Promise((done) => { resolve = done; }); return { promise, resolve }; }
 function value(reply) { assert.equal(reply.ok, true, JSON.stringify(reply)); return reply.value; }
 function refused(reply, code) { assert.deepEqual(reply, { ok: false, code }); }
-function fixture(t) {
+function fixture(t, credentialReader) {
   const handlers = new Map(), sender = {}, frame = {}, calls = [];
   const event = { sender, senderFrame: frame };
   const state = { document: {}, record: null, summary: null, observed: null, credential: () => fakeSecret };
@@ -92,7 +98,7 @@ function fixture(t) {
   };
   state.backend = backend;
   const ipc = new NativeGenerationIpc({ handle: (name, handler) => handlers.set(name, handler), removeHandler: (name) => handlers.delete(name) },
-    (source) => source.sender === sender && source.senderFrame === frame, () => state.backend, () => state.document);
+    (source) => source.sender === sender && source.senderFrame === frame, () => state.backend, () => state.document, credentialReader);
   t.after(() => ipc.close());
   const invoke = (channel, ...args) => handlers.get(`generation:${channel}`)(event, ...args);
   const select = async () => value(await invoke('select-workspace', { workspaceId: workspace.id, sessionId: session.id }));
@@ -129,7 +135,7 @@ test('registration binds explicit provider/env metadata without reading or prese
     assert.match(request.proposal.credential_ref, /^[0-9a-f-]{36}$/);
     assert.equal(Object.hasOwn(request, 'credentialEnv'), false);
     const state = value(await f.invoke('state'));
-    assert.equal(state.profiles[0].credentialEnv, 'TEST_GENERATION_KEY');
+    assert.deepEqual(state.profiles[0].credential, { kind: 'environment', name: 'TEST_GENERATION_KEY' });
     assert.equal(state.profiles[0].record.model_profile.provider_id, providerId);
     assert.equal(f.calls.some(([name]) => ['credential', 'confirm', 'dialog'].includes(name)), false);
   }
@@ -140,8 +146,8 @@ test('renderer cannot supply secret, root identity, complete profiles, confirmat
   for (const [field, added] of Object.entries({ secret: fakeSecret, rootIdentity: 'forged', profile: record(), url: 'https://other.example' })) {
     refused(await f.invoke('register-profile', { ...proposal(), [field]: added }), 'GENERATION_INVALID_REQUEST');
   }
-  for (const credentialEnv of ['NAME=value', '', 'X'.repeat(257)]) {
-    refused(await f.invoke('register-profile', { ...proposal(), credentialEnv }), 'GENERATION_INVALID_REQUEST');
+  for (const name of ['NAME=value', '', 'X'.repeat(257)]) {
+    refused(await f.invoke('register-profile', { ...proposal(), credential: { kind: 'environment', name } }), 'GENERATION_CONFIG_INVALID');
   }
   assert.equal((await f.invoke('register-profile', { ...proposal(), modelId: 'X'.repeat(20_000) })).ok, false);
   await f.register();
@@ -351,4 +357,104 @@ test('missing authenticated capabilities stay unavailable; close removes all cha
   f.ipc.close();
   assert.equal(f.handlers.size, 0);
   refused(await handler(f.event), 'GENERATION_INVALID_REQUEST');
+});
+
+async function vaultFixture(t) {
+  const directory = await mkdtemp(join(tmpdir(), 'devflow-generation-vault-'));
+  await chmod(directory, 0o700);
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const key = randomBytes(32); let reads = 0;
+  const storage = {
+    isEncryptionAvailable: () => true,
+    encryptString(value) {
+      const iv = randomBytes(12), cipher = createCipheriv('aes-256-gcm', key, iv);
+      const ciphertext = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
+      return Buffer.concat([iv, cipher.getAuthTag(), ciphertext]);
+    },
+    decryptString(bytes) {
+      reads++;
+      const cipher = createDecipheriv('aes-256-gcm', key, bytes.subarray(0, 12));
+      cipher.setAuthTag(bytes.subarray(12, 28));
+      return Buffer.concat([cipher.update(bytes.subarray(28)), cipher.final()]).toString('utf8');
+    },
+  };
+  const vault = new ProviderCredentialVault(directory, storage);
+  const saved = await vault.save({ protocol: 'openai-compatible', baseUrl: proposal().endpoint, apiKey: fakeSecret });
+  assert.equal(saved.ok, true);
+  const credential = { kind: 'vault', reference: saved.credentialRef, protocol: 'openai-compatible', baseUrl: proposal().endpoint };
+  const f = fixture(t, new GenerationCredentialReader(new ProviderCredentialVault(directory, storage), () => {
+    assert.fail('vault must not fall back to environment');
+  }));
+  return { ...f, vault, credential, directory, get reads() { return reads; } };
+}
+
+test('existing encrypted API Key survives vault recreation and is decrypted only by original Send', async (t) => {
+  const f = await vaultFixture(t);
+  const encrypted = await readFile(join(f.directory, `${f.credential.reference}.bin`));
+  assert.equal(encrypted.includes(Buffer.from(fakeSecret)), false);
+  const registration = await f.register({ credential: f.credential });
+  const { input } = await f.prepare();
+  assert.equal(f.reads, 0);
+  const request = f.calls.find(([name]) => name === 'register')[1];
+  assert.notEqual(request.proposal.credential_ref, f.credential.reference);
+  assert.equal(JSON.stringify(request).includes(fakeSecret), false);
+  const sent = value(await f.invoke('send-run', input));
+  assert.equal(sent.outcome, 'observed');
+  assert.equal(f.reads, 1);
+  assert.equal(f.calls.find(([name]) => name === 'confirm')[1].secret, fakeSecret);
+  assert.deepEqual(value(await f.invoke('send-run', input)), sent);
+  await f.invoke('resolve-run', sent.handle); await f.invoke('resolve-profile', registration.handle);
+  assert.equal(f.reads, 1);
+  const retained = value(await f.invoke('state'));
+  assert.deepEqual(retained.profiles[0].credential, f.credential);
+  assert.equal(JSON.stringify(retained).includes(fakeSecret), false);
+});
+
+test('vault target mismatch refuses registration before reading or mutating; corrected same key remains usable', async (t) => {
+  const f = await vaultFixture(t);
+  for (const changed of [{ protocol: 'anthropic' }, { protocol: 'gemini' }, { baseUrl: 'https://other.example/v1' }]) {
+    refused(await f.invoke('register-profile', { ...proposal(), credential: { ...f.credential, ...changed } }), 'GENERATION_CONFIG_INVALID');
+  }
+  assert.equal(f.reads, 0);
+  assert.equal(f.calls.some(([name]) => name === 'register'), false);
+  assert.equal((await f.register({ credential: f.credential })).outcome, 'observed');
+});
+
+test('a forged endpoint on a saved reference cannot transfer the stored key to another target', async (t) => {
+  const f = await vaultFixture(t), endpoint = 'https://other.example/v1';
+  await f.register({ endpoint, credential: { ...f.credential, baseUrl: endpoint } });
+  const { input } = await f.prepare();
+  const sent = value(await f.invoke('send-run', input));
+  assert.equal(sent.outcome, 'not_sent');
+  assert.equal(f.calls.some(([name]) => name === 'confirm'), false);
+  assert.equal(f.reads, 1);
+  assert.deepEqual(value(await f.invoke('send-run', input)), sent);
+  assert.equal(f.reads, 1);
+});
+
+test('deleted API Key fails once without falling back to environment or returning secret diagnostics', async (t) => {
+  const f = await vaultFixture(t);
+  await f.register({ credential: f.credential }); const { input } = await f.prepare();
+  await f.vault.remove(f.credential.reference);
+  const sent = value(await f.invoke('send-run', input));
+  assert.equal(sent.outcome, 'not_sent');
+  assert.equal(f.reads, 0);
+  assert.equal(f.calls.some(([name]) => name === 'confirm'), false);
+  assert.equal(JSON.stringify(sent).includes(fakeSecret), false);
+});
+
+test('unknown API Key registration and lost start reply retain original reference without rereading', async (t) => {
+  const f = await vaultFixture(t), register = f.profiles.register, confirm = f.generation.confirm;
+  f.profiles.register = async (request) => { await register(request); throw new Error('reply lost'); };
+  const original = await f.register({ credential: f.credential });
+  assert.equal(original.outcome, 'unknown'); assert.equal(f.reads, 0);
+  assert.equal(value(await f.invoke('resolve-profile', original.handle)).outcome, 'observed');
+  const { input, attempt } = await f.prepare();
+  f.generation.confirm = async (request) => { await confirm(request); throw new Error(fakeSecret); };
+  assert.equal(value(await f.invoke('send-run', input)).outcome, 'unknown');
+  assert.equal(value(await f.invoke('send-run', input)).outcome, 'unknown');
+  f.state.document = {}; f.ipc.resetRenderer();
+  assert.equal(value(await f.invoke('resolve-run', attempt.handle)).status.execution, 'started');
+  assert.equal(f.reads, 1);
+  assert.equal(f.calls.filter(([name]) => name === 'confirm').length, 1);
 });

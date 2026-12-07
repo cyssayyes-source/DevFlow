@@ -9,7 +9,22 @@ Previously assigned C-BUG-002/003 keep their existing writer until handoff;
 avoid concurrent repairs. Other chat messages stay limited to necessary stable
 handoffs or blocking coordination.
 
-Latest completed round:82. Integrated released C-BUG-004 receipt correlation and
+Latest completed round:83. Main now binds explicit vault/environment sources to
+the original registered profile and reads the existing encrypted API Key only
+inside the latched Send attempt. Existing vault/save/remove IPC and DTOs are
+integrated without concurrent Provider probe/UI changes. Isolated staged-source
+main build/seven bundles/renderer types passed;60 cases4.419s/no skip passed.
+Actual Windows safeStorage fake-key test exited0, one decrypt, no window/network;
+encrypted test key removed. Synchronous safeStorage deprecation warnings remain.
+See desktop/docs/session-c-generation-credentials.md. No commands remain.
+
+A67 4dee810 has internal loop-only readers, not public creation. Continue C's
+conversation interaction placement and exact settings/main binding while A
+finishes versioned wire. Do not hide/default-fill old cumulative budgets. Twelve
+UI presets still exceed two runtime adapters. Persistent mappings/restart,
+normal active startup and installed generation remain open; C62 stays installed.
+
+Prior round82 `602c2d4`. Integrated released C-BUG-004 receipt correlation and
 C-BUG-002 fixture exit handling, excluding native pagination. Full main TS and
 83 isolated control/IPC/HITL cases passed3.078s/no skip. Actual hidden Electron
 failure exited1 without opening a prompt. Initial omitted Python path caused2

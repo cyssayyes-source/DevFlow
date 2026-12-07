@@ -4,6 +4,8 @@ import type { ApplicationBackend } from './applicationBackend.js';
 import { checkContractJson } from './contractJson.js';
 import { GenerationCodec, GenerationError, type PrepareRequest } from './generationCodec.js';
 import { GenerationWorkspaceSelection } from './generationSelection.js';
+import { generationCredentialSource, requireGenerationCredentialTarget, type GenerationCredentialReader } from './generationCredentials.js';
+import type { GenerationCredentialSource } from '../../shared/generationCredentials.js';
 import { canonicalLifecycleJson, freezeLifecycle } from './lifecycleCodec.js';
 import type { NativeDesktopAgent, ProfileMutationOutcome } from './nativeDesktopAgent.js';
 import { canonicalProfileEndpoint, ProfilesCodec, type RegisterRequest, type RevokeRequest } from './profilesCodec.js';
@@ -24,7 +26,7 @@ interface Mutation {
   readonly fingerprint: string;
   readonly requestId: string;
   readonly configId: string;
-  readonly credentialEnv?: string;
+  readonly credential?: GenerationCredentialSource;
   result?: GenerationProfileMutationView;
 }
 interface Attempt {
@@ -63,7 +65,8 @@ export class NativeGenerationIpc {
   constructor(private readonly ipc: Pick<IpcMain, 'handle' | 'removeHandler'>,
     private readonly valid: (event: IpcMainInvokeEvent) => boolean,
     private readonly backend: () => Backend | undefined,
-    private readonly document: () => object | null) {
+    private readonly document: () => object | null,
+    private readonly credentials?: Pick<GenerationCredentialReader, 'read'>) {
     for (const channel of channels) ipc.handle(`generation:${channel}`,
       (event, ...args: unknown[]) => this.invoke(event, channel, args));
   }
@@ -100,7 +103,8 @@ export class NativeGenerationIpc {
         && backend.workbenchTransport(false) === connection
         ? { instanceId: client.instanceId, document, connection } : null;
     }, () => { agent?.invalidate(); });
-    agent = backend.createNativeAgent({ context: () => selection.current()?.context ?? null });
+    agent = backend.createNativeAgent({ context: () => selection.current()?.context ?? null,
+      ...(this.credentials ? { resolveCredential: this.credentials.read.bind(this.credentials) } : {}) });
     return this.#binding = { backend, instanceId: client.instanceId, client, profiles, connection, selection, agent };
   }
 
@@ -173,7 +177,7 @@ export class NativeGenerationIpc {
   private async mutate(binding: Binding, channel: 'register-profile' | 'revoke-profile', input: unknown) {
     const registration = channel === 'register-profile';
     const value = object(input, registration ? ['requestId', 'configId', 'expectedVersion', 'providerId', 'endpoint',
-      'modelId', 'credentialEnv', 'thinking', 'streaming'] : ['requestId', 'configId', 'expectedVersion']);
+      'modelId', 'credential', 'thinking', 'streaming'] : ['requestId', 'configId', 'expectedVersion']);
     identifier(value.requestId); identifier(value.configId);
     const fingerprint = canonicalLifecycleJson({ channel, input });
     const key = `${channel}:${value.requestId}`;
@@ -189,32 +193,37 @@ export class NativeGenerationIpc {
     const codec = new ProfilesCodec();
     let register: RegisterRequest | undefined;
     let revoke: RevokeRequest | undefined;
+    let credential: GenerationCredentialSource | undefined;
     if (registration) {
       const request = value as unknown as GenerationProfileProposal;
-      if (typeof request.credentialEnv !== 'string' || request.credentialEnv.length > 256
-        || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(request.credentialEnv)) fail('GENERATION_INVALID_REQUEST');
+      if (!request.credential || typeof request.credential !== 'object') fail('GENERATION_INVALID_REQUEST');
+      credential = generationCredentialSource(request.credential);
+      if (credential.kind === 'vault' && !this.credentials) fail('GENERATION_CREDENTIAL_UNAVAILABLE');
       register = { instance_id: binding.instanceId, idempotency_key: request.requestId, proposal: {
         config_id: request.configId, expected_version: request.expectedVersion, provider_id: request.providerId,
         endpoint: canonicalProfileEndpoint(request.endpoint), model_id: request.modelId, credential_ref: randomUUID(),
         thinking: request.thinking, streaming: request.streaming,
       } };
       codec.validate('RegisterRequest', register);
+      requireGenerationCredentialTarget(credential, { endpoint: register.proposal.endpoint,
+        api_profile: register.proposal.provider_id === 'openai' ? 'openai.responses.v1' : 'deepseek.chat-completions.v1',
+        purpose: 'generation', trusted_local_development: false });
     } else {
       revoke = { instance_id: binding.instanceId, idempotency_key: value.requestId,
         config_id: value.configId, expected_version: value.expectedVersion as number };
       codec.validate('RevokeRequest', revoke);
     }
     const mutation: Mutation = { fingerprint, requestId: value.requestId, configId: value.configId,
-      ...(registration ? { credentialEnv: value.credentialEnv as string } : {}) };
+      ...(credential ? { credential } : {}) };
     this.#mutations.set(key, mutation);
     this.#profiles.delete(mutation.configId);
     return this.mutationResult(mutation, register
-      ? await binding.agent.register(register, mutation.credentialEnv!) : await binding.agent.revokeProfile(revoke!));
+      ? await binding.agent.register(register, mutation.credential!) : await binding.agent.revokeProfile(revoke!));
   }
   private mutationResult(entry: Mutation, result: ProfileMutationOutcome): GenerationProfileMutationView {
-    if (result.outcome === 'observed' && entry.credentialEnv && result.result.selection_mode === 'current_on_prepare'
+    if (result.outcome === 'observed' && entry.credential && result.result.selection_mode === 'current_on_prepare'
       && result.result.record?.status === 'current') {
-      this.#profiles.set(entry.configId, freezeLifecycle({ record: result.result.record, credentialEnv: entry.credentialEnv }));
+      this.#profiles.set(entry.configId, freezeLifecycle({ record: result.result.record, credential: entry.credential }));
     }
     return entry.result = freezeLifecycle({ requestId: entry.requestId, configId: entry.configId,
       handle: result.handle, outcome: result.outcome, code: result.outcome === 'observed' ? null : result.code });

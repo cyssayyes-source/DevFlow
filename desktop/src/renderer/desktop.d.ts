@@ -1,4 +1,4 @@
-import type { ProviderConnectionBinding, ProviderConnectionRequest, ProviderConnectionResult } from '../shared/providerConnection';
+import type { ProviderConnectionBinding, ProviderConnectionRequest, ProviderConnectionResult, ProviderCredentialRequest, ProviderCredentialResult } from '../shared/providerConnection';
 import type { RunObservationBridge } from '../shared/runObservation';
 import type { RunControlBridge } from '../shared/runControl';
 import type { BackendLifecycleBridge } from '../shared/backendLifecycle';
@@ -15,6 +15,8 @@ declare global {
       prepareProviderConnection: (request: ProviderConnectionRequest) => Promise<ProviderConnectionBinding>;
       testProviderConnection: (bindingId: string) => Promise<ProviderConnectionResult>;
       cancelProviderConnection: () => Promise<void>;
+      saveProviderCredential: (request: ProviderCredentialRequest) => Promise<ProviderCredentialResult>;
+      removeProviderCredential: (reference: string) => Promise<void>;
     };
   }
 }

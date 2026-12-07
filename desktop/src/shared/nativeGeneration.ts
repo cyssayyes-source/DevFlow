@@ -1,5 +1,6 @@
 import type { GenerationBudget, GenerationStatus } from './generationDocuments.js';
 import type { ProfileRecord } from './profileDocuments.js';
+import type { GenerationCredentialSource } from './generationCredentials.js';
 
 export interface GenerationProfileProposal {
   readonly requestId: string;
@@ -8,7 +9,7 @@ export interface GenerationProfileProposal {
   readonly providerId: 'openai' | 'deepseek';
   readonly endpoint: string;
   readonly modelId: string;
-  readonly credentialEnv: string;
+  readonly credential: GenerationCredentialSource;
   readonly thinking: boolean;
   readonly streaming: boolean;
 }
@@ -22,7 +23,7 @@ export interface GenerationPrepareInput {
 }
 export interface GenerationProfileView {
   readonly record: ProfileRecord;
-  readonly credentialEnv: string;
+  readonly credential: GenerationCredentialSource;
 }
 export interface GenerationAttemptView {
   readonly requestId: string;

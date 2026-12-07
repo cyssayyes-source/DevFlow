@@ -9,6 +9,29 @@ earlier all-fixes delegation rule after Round76 is superseded. Already assigned
 C-BUG-002/003 keep their current writer until handoff, avoiding concurrent edits.
 This workflow update does not mark the overall C goal complete.
 
+## Round 83: bind existing encrypted API keys to single Send
+
+Main now retains an explicit credential source with each original registered
+profile. The existing encrypted vault and bounded save/remove IPC are integrated;
+the generation reader checks exact protocol/HTTPS target and reads only after
+the original Send latch. Duplicate/unknown receipt resolution never rereads or
+uploads; forged target, deletion or failed decryption never falls back to env.
+Backend credential_ref stays separate from the file reference. No secret enters
+generation IPC state, profile/Run metadata or error diagnostics.
+
+Isolated staged-source build/seven contract bundles/renderer types passed. Five
+selected suites passed60 cases4.419s/no skip. Actual hidden Windows Electron used
+a fake key with real safeStorage, recreated-vault reading and target/deletion
+refusals, then exited0 with one decryption. No window or network was opened.
+The key file was removed; the private profile remains. Existing synchronous
+safeStorage methods emitted deprecation warnings. Exact commands and the extra
+nonexistent test argument are recorded in session-c-generation-credentials.md.
+
+No Provider probe/UI/native-pagination candidate or A/B dirty runtime change is
+included. Normal startup remains metadata-only. A67's internal readers are not
+loop-only creation; UI/main persistence, new wire, additional Provider runtime
+support, conversation interactions and installed acceptance remain unfinished.
+
 ## Round 82: integrate released receipt and fixture-exit repairs
 
 C-BUG-004's exact target/revision/decision/value receipt checks and calibrated

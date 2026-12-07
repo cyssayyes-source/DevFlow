@@ -9,6 +9,8 @@ import { GenerationCodec, GenerationError, type ConfirmRequest, type GenerationS
 import { GenerationHttpError } from './generationClient.js';
 import { canonicalLifecycleJson, freezeLifecycle, type Readiness } from './lifecycleCodec.js';
 import type { GenerationSelectionContext } from './generationSelection.js';
+import type { GenerationCredentialSource } from '../../shared/generationCredentials.js';
+import { generationCredentialSource, requireGenerationCredentialTarget } from './generationCredentials.js';
 
 export interface GenerationPort {
   readonly instanceId: string;
@@ -24,11 +26,10 @@ export interface NativeGenerationContext extends GenerationSelectionContext {
   readonly rootIdentity?: string;
 }
 
-/** Trusted configuration maps the entire target, not an arbitrary backend reference, to an env name. */
-export interface GenerationCredentialBinding {
-  readonly provider: ProviderBinding;
-  readonly credentialEnv: string;
-}
+/** Trusted configuration maps the entire target to an explicit credential source. */
+export type GenerationCredentialBinding = { readonly provider: ProviderBinding } &
+  ({ readonly credentialEnv: string } | { readonly credential: GenerationCredentialSource });
+interface BoundCredential { readonly provider: ProviderBinding; readonly credential: GenerationCredentialSource }
 
 export interface NativeGenerationOptions {
   readonly credentialBindings: readonly GenerationCredentialBinding[];
@@ -37,6 +38,7 @@ export interface NativeGenerationOptions {
   readonly observeRun: (runId: string, signal: AbortSignal) => Promise<RunSnapshotView>;
   readonly showMessageBox?: (options: MessageBoxOptions) => Promise<{ response: number }>;
   readonly readCredential?: (environmentName: string) => string | undefined | Promise<string | undefined>;
+  readonly resolveCredential?: (source: GenerationCredentialSource, provider: ProviderBinding) => Promise<string | undefined>;
   readonly now?: () => number;
 }
 
@@ -112,7 +114,7 @@ export class NativeGenerationBroker {
   readonly #runCodec = new FrozenV2BackendContractCodec();
   readonly #client: GenerationPort;
   readonly #options: NativeGenerationOptions;
-  readonly #bindings: readonly GenerationCredentialBinding[];
+  readonly #bindings: readonly BoundCredential[];
   readonly #entries = new Map<string, Entry>();
   readonly #keys = new Map<string, Entry>();
   readonly #active = new Set<AbortController>();
@@ -123,12 +125,13 @@ export class NativeGenerationBroker {
   constructor(client: GenerationPort, options: NativeGenerationOptions) {
     checkContractJson(options.credentialBindings);
     if (!Array.isArray(options.credentialBindings) || options.credentialBindings.length > 64) fail('GENERATION_CONFIG_INVALID');
-    const bindings = structuredClone(options.credentialBindings);
-    for (const binding of bindings) {
-      if (Object.keys(binding).length !== 2 || !Object.hasOwn(binding, 'provider') || !Object.hasOwn(binding, 'credentialEnv')
-        || typeof binding.credentialEnv !== 'string' || binding.credentialEnv.length > 256
-        || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(binding.credentialEnv)) fail('GENERATION_CONFIG_INVALID');
-    }
+    const bindings = structuredClone(options.credentialBindings).map((binding) => {
+      if (Object.keys(binding).length !== 2 || !Object.hasOwn(binding, 'provider')
+        || (!Object.hasOwn(binding, 'credentialEnv') && !Object.hasOwn(binding, 'credential'))) fail('GENERATION_CONFIG_INVALID');
+      const credential = generationCredentialSource('credential' in binding ? binding.credential : binding.credentialEnv);
+      requireGenerationCredentialTarget(credential, binding.provider);
+      return { provider: binding.provider, credential };
+    });
     if (new Set(bindings.map((binding) => canonicalLifecycleJson(binding.provider))).size !== bindings.length) fail('GENERATION_CONFIG_INVALID');
     this.#bindings = freezeLifecycle(bindings);
     this.#client = client;
@@ -203,7 +206,8 @@ export class NativeGenerationBroker {
         this.unexpired(prepared);
         const binding = this.binding(prepared);
         if (prompt) {
-          const response = await this.#options.showMessageBox!(generationConfirmationOptions(prepared, binding.credentialEnv));
+          const label = binding.credential.kind === 'environment' ? binding.credential.name : `API Key ${binding.credential.reference}`;
+          const response = await this.#options.showMessageBox!(generationConfirmationOptions(prepared, label));
           if (response.response !== 1) return { outcome: 'cancelled' };
         }
         this.current(entry);
@@ -218,7 +222,10 @@ export class NativeGenerationBroker {
         let secret: string | undefined;
         let dispatched = false;
         try {
-          secret = await (this.#options.readCredential ?? ((name: string) => process.env[name]))(binding.credentialEnv);
+          if (this.#options.resolveCredential) secret = await this.#options.resolveCredential(binding.credential, binding.provider);
+          else if (binding.credential.kind === 'environment') {
+            secret = await (this.#options.readCredential ?? ((name: string) => process.env[name]))(binding.credential.name);
+          } else fail('GENERATION_CREDENTIAL_UNAVAILABLE');
           if (typeof secret !== 'string' || !/^[!-~]{1,4096}$/.test(secret)) fail('GENERATION_CREDENTIAL_UNAVAILABLE');
           this.current(entry);
           if (revision !== this.#revision || signal.aborted) fail('GENERATION_SELECTION_CHANGED');
@@ -304,7 +311,7 @@ export class NativeGenerationBroker {
     this.open();
     if (!same(this.context(), entry.context)) fail('GENERATION_SELECTION_CHANGED');
   }
-  private binding(summary: PreparedGeneration): GenerationCredentialBinding {
+  private binding(summary: PreparedGeneration): BoundCredential {
     const binding = this.#bindings.find((candidate) => same(candidate.provider, summary.provider_binding));
     if (!binding) fail('GENERATION_CONFIG_UNTRUSTED');
     return binding;

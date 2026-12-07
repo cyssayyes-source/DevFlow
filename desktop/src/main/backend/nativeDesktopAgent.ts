@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import type { GenerationCredentialSource } from '../../shared/generationCredentials.js';
+import { generationCredentialSource, requireGenerationCredentialTarget } from './generationCredentials.js';
 import { NativeGenerationBroker, type GenerationPort, type NativeGenerationOptions,
   type PreparedNativeGeneration, type NativeGenerationResult } from './generationBroker.js';
 import { GenerationCodec, GenerationError, type GenerationStatus, type PrepareRequest, type PreparedGeneration,
@@ -11,12 +13,12 @@ import { canonicalLifecycleJson, freezeLifecycle } from './lifecycleCodec.js';
 
 type ProfilesPort = Pick<DesktopProfilesClient, 'instanceId' | 'register' | 'resolveRegister' | 'revoke' | 'resolveRevoke' | 'get'>;
 type NativeOptions = Omit<NativeGenerationOptions, 'credentialBindings'>;
-type Mutation = { readonly operation: 'register'; readonly request: RegisterRequest; readonly environmentName: string }
+type Mutation = { readonly operation: 'register'; readonly request: RegisterRequest; readonly credential: GenerationCredentialSource }
   | { readonly operation: 'revoke'; readonly request: RevokeRequest };
 interface MutationEntry { readonly handle: string; readonly mutation: Mutation; busy: boolean; result?: ProfileMutationOutcome }
 export type ProfileMutationOutcome = { readonly handle: string; readonly outcome: 'observed'; readonly result: MutationResult }
   | { readonly handle: string; readonly outcome: 'unknown' | 'rejected'; readonly code: string };
-interface Selection { readonly record: ProfileRecord; readonly environmentName: string; readonly broker: NativeGenerationBroker }
+interface Selection { readonly record: ProfileRecord; readonly credential: GenerationCredentialSource; readonly broker: NativeGenerationBroker }
 interface IntentEntry {
   readonly broker: NativeGenerationBroker; readonly configId: string; readonly original: PreparedNativeGeneration;
   readonly reference: ResolveRequest;
@@ -25,7 +27,7 @@ interface IntentEntry {
 const same = (left: unknown, right: unknown): boolean => canonicalLifecycleJson(left) === canonicalLifecycleJson(right);
 function fail(code: string): never { throw new GenerationError(code); }
 
-/** Main-only composition. Probe/vault/renderer settings cannot supply trusted bindings implicitly. */
+/** Main-only composition. Only registered exact profile/credential metadata supplies a binding. */
 export class NativeDesktopAgent {
   readonly #codec = new ProfilesCodec();
   readonly #generationCodec = new GenerationCodec();
@@ -42,10 +44,13 @@ export class NativeDesktopAgent {
   }
 
   /** No secret is read by configuration registration, selection or receipt resolution. */
-  register(request: RegisterRequest, environmentName: string): Promise<ProfileMutationOutcome> {
+  register(request: RegisterRequest, credentialSource: string | GenerationCredentialSource): Promise<ProfileMutationOutcome> {
     this.#codec.validate('RegisterRequest', request);
-    this.environment(environmentName);
-    return this.mutate({ operation: 'register', request: structuredClone(request), environmentName });
+    const credential = generationCredentialSource(credentialSource);
+    requireGenerationCredentialTarget(credential, { endpoint: request.proposal.endpoint,
+      api_profile: request.proposal.provider_id === 'openai' ? 'openai.responses.v1' : 'deepseek.chat-completions.v1',
+      purpose: 'generation', trusted_local_development: false });
+    return this.mutate({ operation: 'register', request: structuredClone(request), credential });
   }
 
   revokeProfile(request: RevokeRequest): Promise<ProfileMutationOutcome> {
@@ -63,11 +68,12 @@ export class NativeDesktopAgent {
     return this.dispatchMutation(entry, true);
   }
 
-  /** Reopening requires main's original full record and env mapping plus a fresh exact backend observation. */
-  async selectProfile(record: ProfileRecord, environmentName: string): Promise<void> {
+  /** Reopening requires main's original full record and credential mapping plus a fresh exact backend observation. */
+  async selectProfile(record: ProfileRecord, credentialSource: string | GenerationCredentialSource): Promise<void> {
     this.open();
     this.#codec.validate('ProfileRecord', record);
-    this.environment(environmentName);
+    const credential = generationCredentialSource(credentialSource);
+    requireGenerationCredentialTarget(credential, record.provider_binding);
     const original = freezeLifecycle(structuredClone(record));
     const configId = original.proposal.config_id;
     if (this.pending(configId)) fail('GENERATION_PROFILE_OUTCOME_PENDING');
@@ -79,7 +85,7 @@ export class NativeDesktopAgent {
     if (this.#revisions.get(configId) !== revision || this.#revision !== document || this.pending(configId)
       || response.instance_id !== this.profiles.instanceId || response.selection_mode !== 'current_on_prepare'
       || !same(response.record, original) || original.status !== 'current') fail('GENERATION_CONFIG_UNTRUSTED');
-    this.bind(original, environmentName);
+    this.bind(original, credential);
   }
 
   async prepare(configId: string, request: PrepareRequest): Promise<PreparedNativeGeneration> {
@@ -138,9 +144,6 @@ export class NativeDesktopAgent {
     this.#selections.clear();
   }
 
-  private environment(value: string): void {
-    if (typeof value !== 'string' || value.length > 256 || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(value)) fail('GENERATION_CONFIG_INVALID');
-  }
   private open(): void { if (this.#closed) fail('GENERATION_CLOSED'); }
   private intent(handle: string): IntentEntry {
     this.open();
@@ -161,7 +164,7 @@ export class NativeDesktopAgent {
     this.#selections.get(configId)?.broker.close();
     this.#selections.delete(configId);
   }
-  private bind(record: ProfileRecord, environmentName: string): void {
+  private bind(record: ProfileRecord, credential: GenerationCredentialSource): void {
     this.retire(record.proposal.config_id);
     const original = freezeLifecycle(structuredClone(record));
     const broker = new NativeGenerationBroker({
@@ -179,8 +182,8 @@ export class NativeDesktopAgent {
       },
       resolve: (request, signal) => this.generation.resolve(request, signal),
       revoke: (request, signal) => this.generation.revoke(request, signal),
-    }, { ...this.options, credentialBindings: [{ provider: original.provider_binding, credentialEnv: environmentName }] });
-    this.#selections.set(record.proposal.config_id, { record: original, environmentName, broker });
+    }, { ...this.options, credentialBindings: [{ provider: original.provider_binding, credential }] });
+    this.#selections.set(record.proposal.config_id, { record: original, credential, broker });
   }
   private matches(record: ProfileRecord, summary: PreparedGeneration): void {
     if (!['provider_binding', 'model_profile', 'tool_catalog', 'capabilities', 'profile_id', 'profile_version', 'profile_sha256']
@@ -215,7 +218,7 @@ export class NativeDesktopAgent {
       if (result.instance_id !== this.profiles.instanceId) fail('GENERATION_EVIDENCE_MISMATCH');
       if (!result.receipt) return entry.result = freezeLifecycle({ handle: entry.handle, outcome: 'unknown', code: 'GENERATION_PROFILE_RESOLVE_REQUIRED' });
       if (mutation.operation === 'register' && result.selection_mode === 'current_on_prepare' && result.record!.status === 'current' && !this.#closed) {
-        this.bind(result.record!, mutation.environmentName);
+        this.bind(result.record!, mutation.credential);
       }
       return entry.result = freezeLifecycle({ handle: entry.handle, outcome: 'observed', result });
     } catch (error) {

@@ -1,8 +1,9 @@
-import { app, BrowserWindow, dialog, ipcMain, net, protocol, session, type IpcMainInvokeEvent, type WebContents } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, net, protocol, safeStorage, session, type IpcMainInvokeEvent, type WebContents } from 'electron';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isRendererPage, PRODUCTION_URL, registerRendererProtocol, rendererURL, secureSession } from './renderer.js';
 import { ProviderConnectionBroker, type ProviderBindingDetails } from './providerConnection.js';
+import { ProviderCredentialVault } from './providerCredentials.js';
 import { WorkspaceDirectoryBroker } from './workspaceDirectory.js';
 import { RunObservationBroker } from './backend/observationBroker.js';
 import { RunControlIpc } from './backend/controlIpc.js';
@@ -13,6 +14,7 @@ import { RunPageIpc } from './backend/runPageIpc.js';
 import { ApprovalReviewIpc } from './backend/approvalReviewIpc.js';
 import { WorkbenchIpc } from './backend/workbenchIpc.js';
 import { NativeGenerationIpc } from './backend/generationIpc.js';
+import { GenerationCredentialReader } from './backend/generationCredentials.js';
 import type { BackendLifecycleState } from '../shared/backendLifecycle.js';
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'devflow', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
@@ -26,7 +28,9 @@ const iconPath = resolve(entryURL === PRODUCTION_URL ? outputDirectory : resolve
 let mainWindow: BrowserWindow | null = null;
 let splashWindow: BrowserWindow | null = null;
 const workspaceDirectories = new WorkspaceDirectoryBroker();
+const providerCredentials = new ProviderCredentialVault(resolve(app.getPath('userData'), 'provider-credentials'), safeStorage);
 const providerConnections = new ProviderConnectionBroker({ fetch: (url, options) => net.fetch(url, options) });
+let credentialWrites = 0;
 const runObservations = new RunObservationBroker();
 const runControls = new RunControlIpc(ipcMain, validObservationSender);
 const projectionContent = new ProjectionContentIpc(ipcMain, validObservationSender);
@@ -38,7 +42,7 @@ const workbench = new WorkbenchIpc(ipcMain, validObservationSender, workspaceDir
   (write) => applicationBackend?.workbenchTransport(write));
 let generationDocument = {};
 const generation = new NativeGenerationIpc(ipcMain, validObservationSender, () => applicationBackend,
-  () => mainWindow && !mainWindow.isDestroyed() ? generationDocument : null);
+  () => mainWindow && !mainWindow.isDestroyed() ? generationDocument : null, new GenerationCredentialReader(providerCredentials));
 let managedExit: ManagedExit | undefined;
 let exitAllowed = false;
 let exitRequest: Promise<void> | undefined;
@@ -231,6 +235,23 @@ ipcMain.handle('provider:cancel-connection', (event, ...args: unknown[]) => {
   validateProviderSender(event);
   if (args.length) throw new Error('PROVIDER_CONNECTION_FAILED');
   providerConnections.cancel();
+});
+
+ipcMain.handle('provider:save-credential', async (event, ...args: unknown[]) => {
+  validateProviderSender(event);
+  if (args.length !== 1) return { ok: false, code: 'invalid_config' };
+  if (credentialWrites >= 4) return { ok: false, code: 'credential_storage' };
+  credentialWrites += 1;
+  try { return await providerCredentials.save(args[0]); }
+  finally { credentialWrites -= 1; }
+});
+
+ipcMain.handle('provider:remove-credential', async (event, ...args: unknown[]) => {
+  validateProviderSender(event);
+  if (args.length !== 1 || credentialWrites >= 4) throw new Error('PROVIDER_CREDENTIAL_STORAGE_FAILED');
+  credentialWrites += 1;
+  try { await providerCredentials.remove(args[0]); }
+  finally { credentialWrites -= 1; }
 });
 
 function validObservationSender(event: Pick<IpcMainInvokeEvent, 'sender' | 'senderFrame'>): boolean {

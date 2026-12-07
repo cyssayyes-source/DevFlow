@@ -4,6 +4,8 @@ export type ProviderConnectionRequest = {
   credentialEnv: string;
 };
 
+export type { ProviderCredentialRequest, ProviderCredentialResult } from './providerCredentials.js';
+
 export type ProviderConnectionBinding =
   | { ok: true; bindingId: string }
   | Extract<ProviderConnectionResult, { ok: false }>;

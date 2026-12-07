@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { ProviderConnectionBinding, ProviderConnectionRequest, ProviderConnectionResult } from '../shared/providerConnection.js';
+import type { ProviderConnectionBinding, ProviderConnectionRequest, ProviderConnectionResult, ProviderCredentialRequest, ProviderCredentialResult } from '../shared/providerConnection.js';
 import type { RunObservationBridge, RunObservationUpdate, ObservationResult } from '../shared/runObservation.js';
 import type { RunCommandResult, RunControlBridge } from '../shared/runControl.js';
 import type { BackendLifecycleState } from '../shared/backendLifecycle.js';
@@ -126,4 +126,6 @@ contextBridge.exposeInMainWorld('devflowDesktop', Object.freeze({
   testProviderConnection: (bindingId: string): Promise<ProviderConnectionResult> =>
     ipcRenderer.invoke('provider:test-connection', bindingId),
   cancelProviderConnection: (): Promise<void> => ipcRenderer.invoke('provider:cancel-connection'),
+  saveProviderCredential: (request: ProviderCredentialRequest): Promise<ProviderCredentialResult> => ipcRenderer.invoke('provider:save-credential', request),
+  removeProviderCredential: (reference: string): Promise<void> => ipcRenderer.invoke('provider:remove-credential', reference),
 }));
