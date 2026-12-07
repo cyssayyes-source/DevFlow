@@ -44,6 +44,11 @@ try {
   assert.ok(!status.capabilities.includes('run.control'));
   assert.ok(!status.capabilities.includes('run.create'));
   await page.getByRole('button', { name: '本地历史', exact: true }).click();
+  assert.equal(await page.locator('.wb-chat-item').count(), 0);
+  assert.equal(await page.locator('.wb-assistant-message').count(), 0);
+  await page.getByRole('button', { name: '新会话', exact: true }).click();
+  await page.getByRole('button', { name: '选择文件夹', exact: true }).click();
+  await page.getByRole('button', { name: '添加', exact: true }).click();
   await page.getByRole('textbox', { name: '任务说明', exact: true }).fill('Historical local draft');
   await page.waitForFunction(() => localStorage.getItem('devflow.workbench.v1')?.includes('Historical local draft'));
   await page.getByRole('button', { name: '已登记工作区', exact: true }).click();

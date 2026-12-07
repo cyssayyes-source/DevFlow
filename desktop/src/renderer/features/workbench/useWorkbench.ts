@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FILE_ARTIFACTS, initialData } from './fixtures';
+import { FILE_ARTIFACTS } from './fixtures';
 import { DEFAULT_SETTINGS } from './settingsDefaults';
 import type { Conversation, ConversationMessage, MemoryEntry, ProviderConfig, ToolName, WorkbenchData, WorkbenchSettings, Workspace } from './types';
 
@@ -146,7 +146,6 @@ function parseData(value: unknown): WorkbenchData {
     const workspace = object(item);
     return { id: text(workspace.id, 128), name: text(workspace.name, 100), path: text(workspace.path, 4096) };
   });
-  if (!workspaces.length) throw new Error('Missing workspace');
   uniqueIds(workspaces);
   const workspaceIds = new Set(workspaces.map(({ id }) => id));
   const conversations = list(data.conversations, MAX_CONVERSATIONS, (item): Conversation => {
@@ -173,7 +172,8 @@ function parseData(value: unknown): WorkbenchData {
 }
 
 function loadData(): { data: WorkbenchData; storageError: string | null } {
-  const fallback = () => structuredClone(initialData);
+  const fallback = (): WorkbenchData => ({ version: 1, workspaces: [], conversations: [], activeConversationId: '',
+    settings: structuredClone(DEFAULT_SETTINGS) });
   if (typeof window === 'undefined') return { data: fallback(), storageError: null };
   let stored: string | null;
   try {
@@ -186,7 +186,7 @@ function loadData(): { data: WorkbenchData; storageError: string | null } {
     if (stored.length > MAX_STORAGE_LENGTH) throw new Error('Storage is too large');
     return { data: parseData(JSON.parse(stored) as unknown), storageError: null };
   } catch {
-    return { data: fallback(), storageError: '本地会话数据格式无效，已载入初始会话；原记录尚未覆盖。' };
+    return { data: fallback(), storageError: '本地会话数据格式无效，原记录已保留；当前更改不会覆盖它。' };
   }
 }
 
@@ -198,6 +198,7 @@ export function useWorkbench() {
   const persisted = useRef(data);
 
   const persist = useCallback((reportError = true) => {
+    if (loaded.storageError) return;
     if (persisted.current === current.current) return;
     try {
       const serialized = JSON.stringify(current.current);
@@ -208,7 +209,7 @@ export function useWorkbench() {
     } catch {
       if (reportError) setStorageError('无法保存本地数据，当前更改仍保留在内存中；关闭页面后可能丢失。');
     }
-  }, []);
+  }, [loaded.storageError]);
 
   useEffect(() => {
     if (persisted.current === data) return;
@@ -242,8 +243,8 @@ export function useWorkbench() {
   const createConversation = useCallback((workspaceId?: string): string => {
     const previous = current.current;
     if (previous.conversations.length >= MAX_CONVERSATIONS) throw new Error('最多可保存 100 个会话。');
-    const selectedWorkspaceId = workspaceId ?? previous.conversations.find(({ id }) => id === previous.activeConversationId)?.workspaceId ?? previous.workspaces[0]!.id;
-    if (!previous.workspaces.some(({ id }) => id === selectedWorkspaceId)) throw new Error('工作区不存在。');
+    const selectedWorkspaceId = workspaceId ?? previous.conversations.find(({ id }) => id === previous.activeConversationId)?.workspaceId ?? previous.workspaces[0]?.id;
+    if (!selectedWorkspaceId || !previous.workspaces.some(({ id }) => id === selectedWorkspaceId)) throw new Error('工作区不存在。');
     const id = crypto.randomUUID();
     commit((state) => ({
       ...state, activeConversationId: id,
@@ -321,7 +322,7 @@ export function useWorkbench() {
   }, [commit]);
 
   const activeConversation = data.conversations.find(({ id }) => id === data.activeConversationId);
-  const activeWorkspace = data.workspaces.find(({ id }) => id === activeConversation?.workspaceId) ?? data.workspaces[0]!;
+  const activeWorkspace = data.workspaces.find(({ id }) => id === activeConversation?.workspaceId) ?? data.workspaces[0];
 
   return {
     data, activeConversation, activeWorkspace, storageError, createConversation, selectConversation,

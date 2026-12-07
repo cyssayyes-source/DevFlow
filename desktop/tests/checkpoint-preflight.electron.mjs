@@ -86,6 +86,10 @@ async function refuse(mode) {
   }
   await page.locator('.wb-backend-status.failed').waitFor();
   assert.equal(await page.getByTestId('persistent-workbench').count(), 0);
+  assert.equal(await page.locator('.wb-chat-item').count(), 0);
+  assert.equal(await page.locator('.wb-assistant-message').count(), 0);
+  assert.equal(await page.locator('.resources-preview-link').count(), 0);
+  assert.equal(await page.evaluate(() => localStorage.getItem('devflow.workbench.v1')), null);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   if (mode === 'foreign-hot-journal') {
     await mkdir(output, { recursive: true });

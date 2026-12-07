@@ -31,8 +31,9 @@ function readDraftState(): { entries: readonly SessionDraft[]; error: boolean } 
   catch { return { entries: [], error: true }; }
 }
 
-export function PersistentWorkbench({ backend, settings, localWorkspaces, settingsSection, onSettings, onBack, onSaveSettings, onLocalHistory }: {
+export function PersistentWorkbench({ backend, settings, storageError, localWorkspaces, settingsSection, onSettings, onBack, onSaveSettings, onLocalHistory }: {
   backend: BackendLifecycleState; settings: WorkbenchSettings; localWorkspaces: Workspace[]; settingsSection: SettingsSection | null;
+  storageError: string | null;
   onSettings: (section?: SettingsSection) => void; onBack: () => void;
   onSaveSettings: (settings: Partial<WorkbenchSettings>) => void; onLocalHistory: () => void;
 }) {
@@ -142,7 +143,7 @@ export function PersistentWorkbench({ backend, settings, localWorkspaces, settin
       <div className="wb-rail-spacer" />
       <button className={`wb-rail-button ${settingsSection ? 'active' : ''}`} title={t('设置')} aria-label={t('设置')} onClick={() => onSettings()}><Settings2 size={18} /></button>
     </nav>
-    {settingsSection && <SettingsPage settings={settings} workspaces={localWorkspaces} section={settingsSection} onSectionChange={onSettings} onBack={onBack} onSave={onSaveSettings} />}
+    {settingsSection && <SettingsPage settings={settings} persistenceError={storageError} workspaces={localWorkspaces} section={settingsSection} onSectionChange={onSettings} onBack={onBack} onSave={onSaveSettings} />}
     <div className="wb-workspace-view" hidden={Boolean(settingsSection)}>
       {sidebarOpen && <><button className="wb-mobile-backdrop" aria-label={t('关闭导航')} onClick={() => setSidebarOpen(false)} />
         <aside className="wb-sidebar" aria-label={t('已登记工作区与会话')}>
@@ -162,6 +163,7 @@ export function PersistentWorkbench({ backend, settings, localWorkspaces, settin
         </aside></>}
       <main className="wb-main">
         <header className="wb-chat-header"><button className="wb-icon" title={t('切换侧栏')} aria-label={t('切换侧栏')} aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(!sidebarOpen)}><PanelLeft size={17} /></button><Folder size={15} className="wb-header-folder" /><h1>{session?.title ?? workspace?.name ?? t('工作台')}</h1><BackendStatus /></header>
+        {storageError && <div className="wb-storage-error" role="alert">{t(storageError)}</div>}
         {(listError || notice) && <div className="wb-catalog-alert" role="alert"><span>{t(notice || (listError === 'INVALID_WORKBENCH_CURSOR' ? '列表已过期，请刷新。' : '列表读取失败，请刷新。'))}</span><button className="wb-icon small" disabled={!ready} title={t('刷新列表')} aria-label={t('刷新列表')} onClick={refresh}><RefreshCw size={15} /></button></div>}
         <div className="wb-conversation-scroll">
           {session ? <div className="wb-server-session">

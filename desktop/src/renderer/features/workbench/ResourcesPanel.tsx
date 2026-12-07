@@ -19,6 +19,7 @@ for (const [name, language] of Object.entries({ typescript, javascript, css, jso
 
 export interface ResourcesPanelProps {
   files: FileArtifact[];
+  preview: boolean;
   selectedFile: FileArtifact | null;
   onSelectFile: (file: FileArtifact | null) => void;
   onClose: () => void;
@@ -30,7 +31,7 @@ function filename(path: string) {
   return path.split(/[\\/]/).at(-1) || path;
 }
 
-export function ResourcesPanel({ files, selectedFile, onSelectFile, onClose }: ResourcesPanelProps) {
+export function ResourcesPanel({ files, preview, selectedFile, onSelectFile, onClose }: ResourcesPanelProps) {
   const { t } = useTranslation();
   const sectionId = useId();
   const copyRequest = useRef(0);
@@ -117,11 +118,11 @@ export function ResourcesPanel({ files, selectedFile, onSelectFile, onClose }: R
         <div className="resources-list-scroll">
           <section className="resources-section" aria-labelledby={`${sectionId}-artifacts`}>
             <h3 id={`${sectionId}-artifacts`}>{t('产物')}</h3>
-            <a className="resources-list-item resources-preview-link" href="/?view=splash" target="_blank" rel="noopener noreferrer" aria-label={t('启动动画，在新标签页打开')}>
+            {preview ? <a className="resources-list-item resources-preview-link" href="/?view=splash" target="_blank" rel="noopener noreferrer" aria-label={t('启动动画，在新标签页打开')}>
               <Play size={16} aria-hidden="true" />
               <span>{t('启动动画')}</span>
               <ExternalLink size={13} aria-hidden="true" />
-            </a>
+            </a> : <p className="resources-empty">{t('暂无产物')}</p>}
           </section>
           <section className="resources-section" aria-labelledby={`${sectionId}-sources`}>
             <h3 id={`${sectionId}-sources`}>{t('源文件')}</h3>

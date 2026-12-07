@@ -131,7 +131,8 @@ export function Workbench() {
     navigateWorkbench();
     if (window.innerWidth < 760) setSidebarOpen(false);
   });
-  const newChat = (workspaceId = workspace.id) => safely(() => {
+  const newChat = (workspaceId = workspace?.id) => safely(() => {
+    if (!workspaceId) { openDialog('workspace'); return; }
     store.createConversation(workspaceId); setArchivedView(false);
     navigateWorkbench();
     if (window.innerWidth < 760) setSidebarOpen(false);
@@ -156,7 +157,7 @@ export function Workbench() {
     finally { if (fileInput.current) fileInput.current.value = ''; }
   };
 
-  if (persistentAvailable && !localHistory && backend) return <PersistentWorkbench backend={backend} settings={data.settings}
+  if (persistentAvailable && !localHistory && backend) return <PersistentWorkbench backend={backend} settings={data.settings} storageError={store.storageError}
     localWorkspaces={data.workspaces} settingsSection={settingsSection} onSettings={openSettings} onBack={navigateWorkbench}
     onSaveSettings={store.updateSettings} onLocalHistory={() => { setLocalHistory(true); navigateWorkbench(); }} />;
 
@@ -170,7 +171,7 @@ export function Workbench() {
       <button className={`wb-rail-button ${settingsSection ? 'active' : ''}`} title={t('设置')} aria-label={t('设置')} onClick={() => openSettings()}><Settings2 size={18} /></button>
       <AccountMenu settings={data.settings} workspace={workspace} workspaceCount={data.workspaces.length} onManageProviders={() => openSettings('providers')} onProfile={() => openSettings('general')} />
     </nav>
-    {settingsSection && <SettingsPage settings={data.settings} workspaces={data.workspaces} section={settingsSection} onSectionChange={navigateSettings} onBack={navigateWorkbench} onSave={store.updateSettings} />}
+    {settingsSection && <SettingsPage settings={data.settings} persistenceError={store.storageError} workspaces={data.workspaces} section={settingsSection} onSectionChange={navigateSettings} onBack={navigateWorkbench} onSave={store.updateSettings} />}
     <div className="wb-workspace-view" hidden={Boolean(settingsSection)}>
     {sidebarOpen && <>
       <button className="wb-mobile-backdrop" aria-label={t('关闭导航')} onClick={() => setSidebarOpen(false)} />
@@ -179,20 +180,20 @@ export function Workbench() {
         <button className="wb-new-chat" onClick={() => newChat()}><SquarePen size={16} />{t('新会话')}<Plus size={15} /></button>
         <div className="wb-sidebar-scroll">
           <div className="wb-section-heading"><button onClick={() => setProjectsOpen(!projectsOpen)} aria-expanded={projectsOpen}>{t('项目')}{projectsOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}</button><button className="wb-icon small" aria-label={t('添加工作区')} title={t('添加工作区')} onClick={() => openDialog('workspace')}><Plus size={15} /></button></div>
-          {projectsOpen && <div className="wb-projects">{data.workspaces.map((project) => <div key={project.id} className={`wb-project ${project.id === workspace.id ? 'selected' : ''}`}><button title={project.path} onClick={() => {
+          {projectsOpen && <div className="wb-projects">{data.workspaces.map((project) => <div key={project.id} className={`wb-project ${project.id === workspace?.id ? 'selected' : ''}`}><button title={project.path} onClick={() => {
             const existing = data.conversations.find((chat) => chat.workspaceId === project.id && !chat.archived);
             if (existing) select(existing); else newChat(project.id);
           }}><Folder size={15} /><span>{project.name}</span></button><button className="wb-icon small" title={t('在 {{name}} 中新建会话', { name: project.name })} aria-label={t('在 {{name}} 中新建会话', { name: project.name })} onClick={() => newChat(project.id)}><Plus size={14} /></button></div>)}</div>}
           <div className="wb-section-heading recent"><button onClick={() => setRecentOpen(!recentOpen)} aria-expanded={recentOpen}>{t(archivedView ? '归档会话' : '最近会话')}{recentOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}</button><span>{chats.length}</span></div>
           {recentOpen && <div className="wb-chat-list">{chats.length ? chats.map((chat) => <button key={chat.id} className={`wb-chat-item ${chat.id === conversation?.id && !archivedView ? 'selected' : ''}`} onClick={() => select(chat)} title={chat.title}><span>{chat.title}</span>{chat.draft && <span className="wb-draft-dot" title={t('有草稿')} />}{chat.archived && <Archive size={13} />}</button>) : <p className="wb-sidebar-empty">{t(archivedView ? '暂无归档会话' : '暂无会话')}</p>}</div>}
         </div>
-        <div className="wb-sidebar-footer"><Folder size={13} /><span title={workspace.path}>{workspace.path}</span></div>
+        <div className="wb-sidebar-footer"><Folder size={13} /><span title={workspace?.path}>{workspace?.path ?? t('未选择工作区')}</span></div>
       </aside>
     </>}
 
     <main className="wb-main">
       <header className="wb-chat-header"><button className="wb-icon" title={t('切换侧栏')} aria-label={t('切换侧栏')} aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(!sidebarOpen)}><PanelLeft size={17} /></button><Folder size={15} className="wb-header-folder" /><h1>{conversation?.title ?? t('新会话')}</h1>
-        {persistentAvailable && <span className="wb-local-history-label">{t('本地历史')}</span>}
+        <span className="wb-local-history-label">{t('本地历史')}</span>
         <BackendStatus />
         <div className="wb-header-actions"><details className="wb-menu" ref={menu}><summary className="wb-icon" title={t('会话操作')} aria-label={t('会话操作')}><MoreHorizontal size={19} /></summary><div className="wb-menu-items"><button disabled={!conversation} onClick={() => openDialog('rename')}><Pencil size={14} />{t('重命名')}</button><button disabled={!conversation} onClick={() => safely(() => { if (conversation) store.archiveConversation(conversation.id); if (menu.current) menu.current.open = false; })}><Archive size={14} />{t('归档会话')}</button></div></details><button className={`wb-icon ${resourcesOpen ? 'active' : ''}`} aria-label={t('切换资源面板')} title={t('切换资源面板')} aria-expanded={resourcesOpen} onClick={() => setResourcesOpen(!resourcesOpen)}><PanelRight size={17} /></button></div>
       </header>
@@ -209,13 +210,13 @@ export function Workbench() {
               {!!message.fileIds?.length && <div className="wb-file-output"><header><FileCode2 size={17} /><strong>{t('相关文件')}</strong><span>{message.fileIds.length}</span><button onClick={() => { setSelectedFile(null); setResourcesOpen(true); }}>{t('查看全部')}<ChevronRight size={13} /></button></header><ul>{message.fileIds.map((id) => { const file = FILE_ARTIFACTS.find((item) => item.id === id); return file && <li key={id}><button onClick={() => openFile(file)}><FileCode2 size={14} /><span>{file.path.replace('desktop/src/renderer/', '')}</span><ArrowUpRight size={13} /></button></li>; })}</ul></div>}
               <div className="wb-message-actions"><button className="wb-icon small" title={t(copied === message.id ? '已复制' : '复制答复')} aria-label={t(copied === message.id ? '已复制' : '复制答复')} onClick={() => void copyMessage(message.id, message.content)}>{copied === message.id ? <Check size={14} /> : <Copy size={14} />}</button></div>
             </article>)}
-          </> : <div className="wb-empty-state"><img src={mark} alt="" /><h2>{t('从这里开始')}</h2><span><Folder size={14} />{workspace.name}</span></div>}
+          </> : <div className="wb-empty-state"><img src={mark} alt="" /><h2>{t(workspace ? '从这里开始' : '添加工作区')}</h2>{workspace ? <span><Folder size={14} />{workspace.name}</span> : <button className="wb-button" onClick={() => openDialog('workspace')}><Plus size={15} />{t('添加工作区')}</button>}</div>}
         </div>
       </div>
-      <div className="wb-composer-wrap"><Composer key={conversation?.id ?? 'empty'} draft={conversation?.draft ?? ''} onChange={(value) => safely(() => { if (conversation) store.updateDraft(conversation.id, value); else { const id = store.createConversation(workspace.id); store.updateDraft(id, value); } setSendError(''); })} onSubmit={() => setSendError('任务服务未连接，草稿已保留。')} onAttach={() => { if (!conversation) { newChat(); } fileInput.current?.click(); }} attachments={activeAttachments} onRemove={(id) => setAttachments((previous) => ({ ...previous, [conversation?.id ?? '']: activeAttachments.filter((file) => file.id !== id) }))} settings={data.settings} onSettings={() => openSettings('general')} onManageProviders={() => openSettings('providers')} onSettingsChange={(patch) => safely(() => store.updateSettings(patch))} error={sendError ? t(sendError) : ''} /></div>
+      {workspace && <div className="wb-composer-wrap"><Composer key={conversation?.id ?? 'empty'} draft={conversation?.draft ?? ''} onChange={(value) => safely(() => { if (conversation) store.updateDraft(conversation.id, value); else { const id = store.createConversation(workspace.id); store.updateDraft(id, value); } setSendError(''); })} onSubmit={() => setSendError('任务服务未连接，草稿已保留。')} onAttach={() => { if (!conversation) { newChat(); } fileInput.current?.click(); }} attachments={activeAttachments} onRemove={(id) => setAttachments((previous) => ({ ...previous, [conversation?.id ?? '']: activeAttachments.filter((file) => file.id !== id) }))} settings={data.settings} onSettings={() => openSettings('general')} onManageProviders={() => openSettings('providers')} onSettingsChange={(patch) => safely(() => store.updateSettings(patch))} error={sendError ? t(sendError) : ''} /></div>}
     </main>
 
-    {resourcesOpen && <div className="wb-resources"><ResourcesPanel files={currentFiles} selectedFile={selectedFile} onSelectFile={setSelectedFile} onClose={() => setResourcesOpen(false)} /></div>}
+    {resourcesOpen && <div className="wb-resources"><ResourcesPanel files={currentFiles} preview={Boolean(conversation?.messages.some((message) => message.preview))} selectedFile={selectedFile} onSelectFile={setSelectedFile} onClose={() => setResourcesOpen(false)} /></div>}
     </div>
     <input ref={fileInput} type="file" multiple accept=".ts,.tsx,.js,.jsx,.py,.go,.rs,.c,.cpp,.java,.md,.txt,.json,.css,.html" hidden onChange={(event) => void attachFiles(event.target.files)} />
     {notice && <div className="wb-toast" role="status">{t(notice)}<button className="wb-icon small" aria-label={t('关闭')} onClick={() => setNotice('')}><X size={14} /></button></div>}

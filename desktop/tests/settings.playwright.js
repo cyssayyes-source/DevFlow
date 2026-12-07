@@ -4,7 +4,10 @@ async (page) => {
   page.on('pageerror', (error) => errors.push(error.message));
   const base = new URL('/', page.url()).href;
   await page.goto(base);
-  await page.evaluate(() => localStorage.removeItem('devflow.workbench.v1'));
+  await page.evaluate(async () => {
+    const { initialData } = await import('/src/renderer/features/workbench/fixtures.ts');
+    localStorage.setItem('devflow.workbench.v1', JSON.stringify(initialData));
+  });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.reload();
   const persisted = async (predicate) => {

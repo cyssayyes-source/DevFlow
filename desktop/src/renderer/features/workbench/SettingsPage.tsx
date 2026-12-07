@@ -8,6 +8,7 @@ import './SettingsPage.css';
 
 export interface SettingsPageProps {
   settings: WorkbenchSettings;
+  persistenceError?: string | null;
   workspaces: Workspace[];
   section: SettingsSection;
   onSectionChange: (section: SettingsSection) => void;
@@ -53,7 +54,7 @@ function validUrl(value: string) {
   return url.toString().replace(/\/$/, '');
 }
 
-export function SettingsPage({ settings, workspaces, section, onSectionChange, onSave, onBack }: SettingsPageProps) {
+export function SettingsPage({ settings, persistenceError, workspaces, section, onSectionChange, onSave, onBack }: SettingsPageProps) {
   const { t } = useTranslation();
   const [general, setGeneral] = useState(() => generalValues(settings));
   const [tools, setTools] = useState(settings.tools);
@@ -73,7 +74,7 @@ export function SettingsPage({ settings, workspaces, section, onSectionChange, o
   const save = (patch: Partial<WorkbenchSettings>) => {
     try {
       onSave(patch);
-      setFeedback({ text: '设置已保存', error: false });
+      setFeedback({ text: persistenceError ? '设置仅保留在本次会话中' : '设置已保存', error: Boolean(persistenceError) });
       return true;
     } catch (error) {
       setFeedback({ text: error instanceof Error ? error.message : '操作失败，请重试。', error: true });
@@ -114,6 +115,7 @@ export function SettingsPage({ settings, workspaces, section, onSectionChange, o
       </nav>
       <div className="settings-page-scroll">
         <div className="settings-page-content">
+          {persistenceError && <p className="settings-feedback is-error" role="alert">{t(persistenceError)}</p>}
           <div className="settings-section-title"><h2>{t(activeSection.label)}</h2><span className="settings-service-status"><Unplug size={13} />{t('配置服务未连接')}</span></div>
 
           {section === 'general' && <form onSubmit={submitGeneral} className="settings-form">

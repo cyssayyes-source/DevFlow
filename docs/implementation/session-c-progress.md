@@ -1057,3 +1057,33 @@ authorization was enabled. This proves installed refusal and compatible empty
 startup, not active recovery, restore/upgrade or G3/G4. The screenshot exposed
 the old default sample-history fallback on fresh failed startup; C will inspect
 that initialization separately while A's retained production driver progresses.
+
+## Round 56: honest empty local history and original-storage preservation
+
+Fresh local profiles no longer load example workspaces/chats or unconditional
+splash artifacts. Settings can persist with zero workspaces; the first chat
+requires the existing native selection flow. Account/footer/composer tolerate
+the absent workspace, and actual valid legacy records remain unchanged. The
+local view explicitly remains local history rather than backend Run evidence.
+
+Malformed or unreadable initial storage blocks all writes to its original key
+for the mounted session, including debounce, pagehide and unmount. The warning
+is retained in local history, persistent workbench and settings; memory-only
+settings saves say so. No destructive recovery, migration or public API changed.
+
+Build, TypeScript and contract freshness passed, as did the new empty-history
+and existing persistent-workbench production-build browser consumers. All three
+updated legacy browser scripts passed with zero page errors across desktop and
+narrow viewports. Immutable de06033 checkpoint preflight passed all nine checks
+across five launches, now also checking absence of invented history at failure.
+Actual installed ApplicationBackend and workbench consumers passed all nine and
+13 checks, including explicit first local directory/draft creation and backend
+registration/session discovery/restart. Screenshots were inspected and all test
+resources/commands exited. Scope, exact wheel/build digests and initial test or
+runner failures are retained in desktop/docs/session-c-local-history.md.
+
+Round 55 is 9e690c0. No shared runtime/distribution replacement or paid request
+occurred. A51's retained original RunDriver remains in progress; B64 82f9b78 and
+B65 3a848e3 add stable tests/evidence only. Remaining native registration, public
+Run/trusted provider integration, detailed views, installed active shutdown,
+validation applicability, restore/upgrade and fixed-build G3/G4 remain open.

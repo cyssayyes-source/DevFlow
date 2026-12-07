@@ -4,7 +4,10 @@ async (page) => {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto(base);
-  await page.evaluate(() => localStorage.removeItem('devflow.workbench.v1'));
+  await page.evaluate(async () => {
+    const { initialData } = await import('/src/renderer/features/workbench/fixtures.ts');
+    localStorage.setItem('devflow.workbench.v1', JSON.stringify(initialData));
+  });
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.reload();
   await page.getByRole('button', { name: '新会话', exact: true }).waitFor();
@@ -28,7 +31,8 @@ async (page) => {
   await page.getByRole('button', { name: 'New chat', exact: true }).click();
   await page.getByRole('textbox', { name: 'Task description' }).fill('Keep this draft across reloads.');
   await page.getByRole('button', { name: 'Send task' }).click();
-  check(await page.getByRole('alert').innerText() === 'Local service is disconnected. Your draft is saved.\nConnection settings', 'Disconnected send was not explained');
+  check((await page.getByRole('alert').innerText()).includes('Task service is disconnected. Your draft is saved.'), 'Disconnected send was not explained');
+  check(await page.getByRole('alert').getByRole('button', { name: 'Connection settings', exact: true }).isVisible(), 'Connection settings action is missing');
   check(await page.getByRole('textbox', { name: 'Task description' }).inputValue() === 'Keep this draft across reloads.', 'Disconnected send lost draft');
   await page.reload();
   await page.getByRole('textbox', { name: 'Task description' }).waitFor();

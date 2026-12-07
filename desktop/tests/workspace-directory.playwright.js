@@ -6,7 +6,7 @@ async (page) => {
   await page.evaluate(() => localStorage.removeItem('devflow.workbench.v1'));
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.reload();
-  const open = () => page.getByRole('button', { name: '添加工作区', exact: true }).click();
+  const open = () => page.getByRole('button', { name: '添加工作区', exact: true }).first().click();
   const dialog = page.getByRole('dialog', { name: '添加工作区', exact: true });
   const add = dialog.getByRole('button', { name: '添加', exact: true });
   await open();
@@ -53,7 +53,7 @@ async (page) => {
   await add.click();
   await dialog.waitFor({ state: 'detached' });
   check(await page.locator('.wb-sidebar-footer').innerText() === 'D:\\Projects\\other', 'Selected workspace is not active');
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem('devflow.workbench.v1') || '{}').workspaces?.length === 2);
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('devflow.workbench.v1') || '{}').workspaces?.length === 1);
   await page.reload();
   check(await page.locator('.wb-sidebar-footer').innerText() === 'D:\\Projects\\other', 'Native path did not persist');
   check(await page.locator('.wb-project.selected > button').first().innerText() === 'My project', 'Custom project name did not persist');
@@ -65,7 +65,7 @@ async (page) => {
   await dialog.getByRole('button', { name: '取消', exact: true }).click();
   await page.evaluate(() => window.resolvePicker({ name: 'late', path: 'D:\\Projects\\late' }));
   check(await page.getByRole('dialog').count() === 0, 'Late native response reopened dialog');
-  check(await page.locator('.wb-project').count() === 2, 'Late response created a workspace');
+  check(await page.locator('.wb-project').count() === 1, 'Late response created a workspace');
 
   await page.setViewportSize({ width: 320, height: 568 });
   await page.reload();

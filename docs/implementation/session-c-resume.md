@@ -2,7 +2,25 @@
 
 Updated: 2026-12-07 (Asia/Shanghai).
 
-Latest verified round: 55. Installed A50 de06033/B61 checkpoint preflight passes
+Latest verified round: 56. Fresh, malformed or unreadable local history no longer
+loads invented example workspaces/chats/artifacts. Empty settings-only records
+persist/reload; explicit first directory/draft creation and existing valid legacy
+history are preserved. An initial storage read/parse failure blocks writes to the
+original key, including pagehide/unmount, and shows its warning in both workbench
+modes and settings. In-memory settings saves explicitly state their limitation.
+
+Build/TypeScript/contracts, two production-build browser consumers, all three
+updated legacy browser scripts and both immutable A50 installed consumers pass.
+Installed checkpoint refusal remains source-preserving and now shows no example
+history; actual registration/session creation/paging/restart still passes with
+explicit first local directory selection. Screenshots were inspected. Exact
+hashes, initial test/runner failures, cleanup and scope are recorded in
+desktop/docs/session-c-local-history.md. No shared distribution was replaced.
+A51 original retained driver remains in progress; next consume its stable
+fixture/hash. B64 82f9b78 and B65 3a848e3 are test/evidence only. Full C scope
+remains active; Run creation/control, generation grants and G3/G4 remain closed.
+
+Round 55 is 9e690c0. Installed A50 de06033/B61 checkpoint preflight passes
 three real Electron startup refusals (foreign closed WAL, surviving WAL and hot
 rollback journal), preserving main/sidecar bytes, identity and modification time.
 Original child exit 1 remains unverified runtime safety, capabilities stay empty,

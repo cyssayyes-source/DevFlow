@@ -7,7 +7,7 @@ import './AccountMenu.css';
 
 export interface AccountMenuProps {
   settings: WorkbenchSettings;
-  workspace: Workspace;
+  workspace: Workspace | undefined;
   workspaceCount: number;
   onManageProviders: () => void;
   onProfile: () => void;
@@ -32,8 +32,8 @@ export function AccountMenu({ settings, workspace, workspaceCount, onManageProvi
       </header>
       <section className="wb-account-workspace" aria-label={t('当前工作区')}>
         <div className="wb-account-label">{t('当前工作区')}</div>
-        <div className="wb-account-workspace-name"><Folder size={14} aria-hidden="true" /><strong>{workspace.name}</strong></div>
-        <p title={workspace.path}>{workspace.path}</p>
+        <div className="wb-account-workspace-name"><Folder size={14} aria-hidden="true" /><strong>{workspace?.name ?? t('未选择工作区')}</strong></div>
+        {workspace && <p title={workspace.path}>{workspace.path}</p>}
         <div className="wb-account-workspace-count"><span>{t('工作区数量')}</span><span>{workspaceCount}</span></div>
       </section>
       <section className="wb-account-providers" aria-label={t('供应商余额')}>
