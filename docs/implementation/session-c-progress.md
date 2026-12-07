@@ -3,6 +3,12 @@
 Updated: 2026-12-07 (Asia/Shanghai). Scope and ownership remain defined by
 `three-session-plan.md`. Component verification does not establish G1-G5 release.
 
+User workflow update after Round76: all future bug fixes go to the existing
+bug修复 chat (01a25046-06f5-7410-9ea1-7eec45260b20). C supplies reproduction,
+impact and evidence, then verifies the stable fix while continuing its feature
+integration/acceptance duties. C76 962cab2 was already committed; it is not an
+open repair request. This handoff rule does not mark the overall C goal complete.
+
 ## Round 76: independent same-Run recovery capability
 
 A64 confirmed that run.control covers only six same-Run operations. Main now

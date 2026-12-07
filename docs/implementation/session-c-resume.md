@@ -2,6 +2,13 @@
 
 Updated: 2026-12-07 (Asia/Shanghai).
 
+User workflow update: future bug fixes belong to the existing chat titled
+bug修复 (01a25046-06f5-7410-9ea1-7eec45260b20). C records reproduction steps,
+impact, original evidence and affected paths, hands the issue to that chat,
+and consumes its stable fix for verification. C continues feature integration
+and acceptance. Do not fix a discovered defect locally or relabel it as feature
+work. C76 was committed before this instruction; do not repeat that completed fix.
+
 Latest completed round: 76. Main recoverRun now requires the actual independent
 run.recover capability before processing and again after readiness. Both UI
 recovery entries use the independent gate, preserving original unknown keys,
