@@ -3249,3 +3249,44 @@ bug workflow and needs no bug-chat escalation. There are no A/C edits, dependenc
 changes, credential lookups, paid requests or public capability changes. B98
 still awaits A's real transactional logical-step/limit producer and termination;
 the overall B goal remains active.
+
+## Round 100: Real Role-Origin And Logical Preparation Receipt Consumption
+
+B100 consumes stable A70 ba8e8e6 with B98's explicit loop-only compiler and
+actual SQLite saver. New tests use the real GraphCoordinator, AgentRuntime
+role-source registration, ContextBuilder and ModelGateway preparation receipt.
+They compare each original role request against its complete settled graph
+advance origin, then compare the child/root preparation with the original
+business receipt. Rebuilding the facade and reopening the saver preserve all
+original IDs, inputs, counts and checkpoint/write rows without extra dispatch.
+
+At max_loops=2, two preparations consume ordinals 1 and 2; N+1 creates only its
+typed limit receipt. The original stopped limit proof equals that receipt
+before and after reopening. No new artifact/context/model step/attempt is
+created by the limit call, all graph segments settle, and the Run remains
+running with its original claim. Formal limit termination remains A's next
+integration, not a result inferred by the graph.
+
+The one model-effect boundary is explicitly an unsent-stale test replacement
+which first verifies the original active prepared checkpoint. There are no
+actual attempts, HTTP, usage, credentials or tools. The new-mode Run itself
+still uses A's explicit SQL setup, not production creation. These tests establish
+the preparation/source/checkpoint composition, not full loop-only execution.
+
+The first test had two fixture-only envelope-comparison failures, preserved in
+session-b-loop-only-graph-design.md. Corrected single cases passed in 9.199s and
+20.964s; the final two-case run passed in 30.882s with zero skips. No production
+module changed, so no new production type-check claim is made. Scope checks and
+whitespace checks accompany the explicit test/document commit. A secondary
+read-only review found no definite blocker in the original-position/receipt
+comparisons, saver cleanup/reopen or test composition. It ran no additional
+tests and is not full loop-only acceptance.
+
+The same round records A71's requested read-only attempt-envelope assessment in
+session-b-loop-provider-handoff.md: existing ChatModels and pure meter can be
+reused, while request/result validation, the separate result version hook,
+unchanged output/continuation binding and Retry-After request binding need an
+explicit new codec. The old <=100 contract is not widened or bypassed. A's
+stable new schema/validator remains the prerequisite for B Provider integration.
+No dependencies, public schema/profile, paid calls or other owner's files change;
+B's full goal remains active.

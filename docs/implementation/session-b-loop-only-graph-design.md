@@ -228,3 +228,42 @@ strict check, with no definite port blocker found. This is not an independent
 graph/reader review. Final joint regression results are recorded in B progress.
 No paid request, credential read, dependency change, public schema/profile
 activation or A/C production file modification occurred.
+
+## B100 Actual Runtime Preparation Consumer
+
+Stable A70 ba8e8e6 is now consumed by
+tests/agent/test_logical_runtime_composition.py. The two tests compose its
+explicit schema-2 Run fixture and production AgentRuntimeService, ContextBuilder,
+sources, ModelGateway preparation and receipt ledger. A real GraphCoordinator
+reserves/settles each segment and B's actual root/subgraph writes SQLite saver
+checkpoints. Every role request's stored origin must equal one exact settled
+advance request whose complete GraphPosition is prepare_role; no fabricated
+role_request origin is inserted by these consumers.
+
+The first test stops before request_once, compares the original checkpoint
+preparation to the business receipt, closes/reopens the saver and reconstructs
+the facade. Reading the original step preserves the receipt, input, ordinal,
+artifact/assembly counts and all checkpoint/write rows, without context rebuild
+or dispatch. The second test consumes two preparations and proves that N+1
+returns the exact ModelLoopLimit receipt at the root loop_limit_gate. The limit
+call adds only its receipt, not a step/attempt/context/artifact. The stopped
+reader equals the business receipt before and after reopening, with no writes.
+
+request_once is an explicit controlled unsent-stale fixture after checking the
+actual active prepared-step proof. It creates no attempt, result or usage and
+exists only to return the graph to the next logical preparation while A's new
+attempt envelope/accounting is unfinished. Consequently this is original-source,
+preparation and checkpoint consumption evidence, not real model dispatch,
+failure classification, retry, pump or terminal-limit acceptance. Both tests
+assert zero credential/transport/tool calls, no unknown graph segments, and
+the original nonterminal running Run/claim. No default profile is selected or
+old state migrated.
+
+Initial test-origin comparisons failed twice (8.016s and 7.792s): the test first
+compared the stored GraphPosition envelope with a raw dataclass mapping, then
+fed its tuples to the tools' strict JSON encoder. It now compares the complete
+stored envelopes after normal decoding. Production code was unchanged. The
+corrected preparation case passed in 9.199s and the limit case in 20.964s.
+After adding explicit zero-material and unchanged-checkpoint assertions, the
+final two-test command passed in 30.882s without skips. A's transaction matrix
+and B98's larger saver matrix were not duplicated.

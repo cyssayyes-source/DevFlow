@@ -160,3 +160,45 @@ provider/API families required beyond the two above. B can then extend the expli
 and thin provider adapters without changing old saved state or reconstructing
 vendor SDKs. No new test matrix or external request ran for this read-only
 round, and no already-tested full owner chain was repeated.
+
+## A71 Attempt Envelope Review
+
+A71 proposes a separate model-attempt.v1 request/result envelope with a positive
+safe-integer attempt number. The original step, input, output and continuation
+remain exactly model.v2. This is compatible with the current pure projection and
+ChatModel transport boundary, but not directly accepted by today's Provider
+validators. No attempt number may be rewritten to satisfy an old schema.
+
+The minimal integration points, based on current source inspection, are:
+
+1. A publishes independent request/result schema plus semantic validators that
+   accept the full original attempt and bind step, context, profile, exposure,
+   epoch, attempt ID/number, response flags, usage and continuation. Prefer an
+   A-owned ordinary contracts module; do not edit B's documents_v2.py. Both
+   request and result must reject mixed old/new envelopes explicitly.
+2. B adds an explicitly selected GenericProvider variant. Its request/result
+   validation uses that new codec. The shared Provider currently uses
+   _boundary_fields for result, ModelOutput and continuation, so B needs a small
+   separate result-envelope hook; changing that shared hook wholesale would
+   incorrectly version the retained output/continuation originals.
+3. ModelOutput validation currently validates the full old attempt again.
+   The candidate must validate unchanged output structure first, then bind it
+   to the already validated new original request (step/context/profile/exposure,
+   model_step_id and attempt_id). The same applies to original continuation.
+   It must not fabricate an old request with a substituted number or version.
+4. retry_advice._binding currently recognizes only model.v2 versus frozen v2.
+   B must add the explicit new request/result validation branch while retaining
+   the existing Retry-After codec and exact full-request hash. A's adoption,
+   role/replay and original request-read consumers need the matching distinction.
+5. SDK/LangChainTransport receive only ModelBinding and projected vendor payload,
+   not the outer attempt DTO. Their invocation/stream/close code and the
+   GenericRequestMeter therefore need no new protocol behavior for this change.
+   The same candidate Provider object remains the projector used by dispatch.
+   An explicit new factory selection can reuse the locked ChatModels packages.
+
+Validation after the new contract is stable should include original attempt
+101 and the safe-integer boundary, rejection by the old codec, mixed-envelope
+rejection, complete output/continuation equality, partial/Retry-After/usage and
+cancelled-close evidence. A's database sequence, retirement and final admission
+remain authoritative. This review is read-only source evidence, not a passing
+new Provider implementation, released schema or model call.
