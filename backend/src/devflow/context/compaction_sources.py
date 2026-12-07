@@ -30,7 +30,7 @@ MAX_ORIGINAL_BYTES = 8 * 1024 * 1024
 MAX_EXCERPT_BYTES = 512 * 1024
 MAX_QUOTATION_BYTES = 64 * 1024
 MAX_MATERIAL_BYTES = 1024 * 1024
-_KINDS = frozenset({"message", "input", "tool_result", "file", "validation"})
+_KINDS = frozenset({"message", "input", "tool_result", "file", "validation", "formal_result"})
 
 
 class CompactionSourceError(ValueError):

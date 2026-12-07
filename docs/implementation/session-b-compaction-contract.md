@@ -831,3 +831,106 @@ package initialization never reads schema files. Independent static review
 found no definite blocker and ran no tests. No credential-file reads, external
 or paid calls, dependency changes or public capabilities were added. A's source
 selection/ready/adopted handshake remains absent; B6 stays disabled.
+
+## B125: Original Formal-Result Metadata Survives Compaction
+
+A96 `7b7e590` supplies a stable original-source observation receipt, including
+formal message ownership and terminal Run status. It does not yet authorize
+removal or publish ready/adopted. This independent pure increment preserves those
+facts through the existing loaded compaction pipeline without deriving them from
+report prose or adding another public schema.
+
+```python
+from devflow.context.compaction_formal import prepare_formal_result_fact
+
+def prepare_formal_result_fact(
+    *, material: PreparedCompactionSources,
+    context: Mapping[str, Any], result: HistoricalRunResult,
+) -> LoadedCompactionFact: ...
+```
+
+`HistoricalRunResult` is the existing plain context.v2 DTO. Its original fields
+remain source Run ID/status, formal-result pointer/message ID/version/hash,
+Session/Workspace, complete SourceVersion and UTF-8 content, with final/run_result
+classifications. The factory uses its existing frozen codec before extracting
+metadata, so invalid enum/types, IntEnum versions and string subclasses cannot
+be normalized into valid inputs. No frozen schema or DTO is modified.
+
+The trusted source owner explicitly classifies the original leaf as the new
+unpublished `formal_result` kind. A96's `message` observations are not silently
+reclassified; A97 must establish that mapping from its original selection. The
+material still goes through `prepare_compaction_sources`, retaining the same
+source IDs/hashes and exact loaded bytes. Old message/input/tool/file/validation
+defaults and their encoded representations are unchanged.
+
+All excerpts of each formal result must jointly cover byte zero through its full
+original size without gaps. They are reconstructed by byte offset and rehashed;
+the original caller order remains the fact's excerpt reference order. Complete
+SourceVersion equality, message ID/formal pointer/version/hash, Workspace, and a
+different source Run are checked. The supplied original body must match these
+bytes exactly. Partial sources are refused, not padded or treated as complete.
+
+The returned fact has kind `FormalResultMetadata`, category execution and a
+deterministic ID over the metadata document hash. Its complete immutable content
+retains all original HistoricalRunResult fields except content, plus the source
+byte size and explicit candidate format. Text remains in the selected material,
+quotes and model narrative; it is not duplicated as an uncompressible fact body.
+The metadata hash is separate from the original message/body hash.
+
+The shared factual validator now requires exactly one such fact for every
+explicit formal_result source, rechecks its document/complete source binding,
+and refuses missing facts, duplicates, wrong kinds/categories or changed hashes.
+Each fact is subject to the existing 64KiB individual/512KiB aggregate bounds;
+the whole input and historical representation keep their existing 64KiB bounds.
+Over-limit units fail whole. No clipping, fallback to facts=(), or conversion to
+an ordinary message is performed.
+
+Pass the same returned facts tuple to original data preparation, instructed-input
+validation, exchange validation and historical rendering. Existing code carries
+the exact metadata bytes into both the compactor's user data and original_facts
+in the historical result. Every fact ID must remain in the model's observation
+references, while the actual metadata is supplied by the source owner. Model
+narrative claiming success cannot change a failed/cancelled Run status or create
+machine-validation evidence.
+
+RunContext has no Session field and a source hash does not establish Run/status
+truth. A different well-formed supplied origin, terminal status or Session forms
+a different fact catalog and cannot reuse the original input/exchange binding.
+Its factual truth still requires A's comparison with the authoritative selection
+and ledger. A's future ready receipt must fix that original selection identity,
+metadata catalog/hash and full input/exchange/history bindings. This helper
+neither loads A's receipt nor replaces source freshness, selection, provenance,
+current validation, removal, successor measurement or conditional adoption.
+
+Verification on 2026-12-08:
+
+```text
+python -m unittest tests.context.test_compaction_formal -v
+  10 tests in 0.911s, OK, no skips.
+Original pure source/summary/facts/input/response/instruction/exchange/history
+test classes, architecture, and the three original disabled-role/exposure gates
+  93 tests in 14.341s, OK, no skips.
+python -m mypy --no-incremental
+  backend/src/devflow/context/compaction_formal.py
+  backend/src/devflow/context/compaction_facts.py
+  backend/src/devflow/context/compaction_sources.py
+  backend/src/devflow/context/compaction_summary.py
+  backend/src/devflow/runtime/ports/compaction_facts.py
+  backend/src/devflow/runtime/ports/compaction_sources.py
+  Success: no issues found in 6 source files.
+```
+
+Pure cases cover all three terminal statuses, exact Unicode/CRLF quotations,
+reordered complete coverage and gaps, omission/duplication, strict original DTO
+types, malformed/rehashed metadata, foreign message/scope, both explicit attempt
+protocols, unchanged old message behavior, no file/network I/O and whole encoded
+size rejection. Validly different origin/status/session is specifically tested
+as a changed binding, not misreported as a pure-layer truth rejection. Initial
+runs passed; no failure/repair cycle is claimed. Independent final static review
+found no definite blocker and ran no tests.
+
+Only six B production files, one test and two B evidence documents are in scope.
+No Provider/SDK matrix, runtime ledger/graph change, dependency, real credential
+or paid call was added. This is not actual A96 producer integration or summary
+quality/benefit acceptance. B6 remains disabled pending the complete business
+handshake and published graph/source linkage; the full B goal stays active.

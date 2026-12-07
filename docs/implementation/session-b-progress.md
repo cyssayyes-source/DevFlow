@@ -4102,3 +4102,31 @@ its nonzero failure. No production repair, independent review, paid call,
 credential read, dependency or frozen-schema change is claimed. Only the probe,
 B/C bug list and two B evidence documents are in scope. B6 remains disabled;
 the complete B goal stays active.
+
+## Round 125: Formal Historical Result Metadata Binding
+
+The new pure prepare_formal_result_fact helper reuses the existing ordinary
+HistoricalRunResult DTO/codec and explicitly classified formal_result leaves.
+It checks complete byte coverage, original text/hash, full SourceVersion,
+message/formal pointer/version and Workspace, then retains original terminal
+Run metadata as a separate exact factual document. Old message defaults and
+existing frozen schemas remain unchanged.
+
+Every formal-result source now requires one metadata fact in the shared loaded
+pipeline. The same bytes survive instructed input, original exchange validation
+and rendered historical data; model narrative cannot overwrite failed/cancelled
+status. A well-formed different origin/status/Session changes the binding rather
+than being rejected as unknowable falsehood: A must compare it with its original
+selection/ledger. No current authority or machine acceptance comes from this
+pure representation. A96's observation receipt is stable, but ready/successor/
+adopted publication remains absent.
+
+Ten new pure tests passed in 0.911s, and 93 affected/architecture/disabled-gate
+regressions passed in 14.341s, all without skips. Six production modules passed
+strict nonincremental mypy. Initial checks passed; independent final static
+review found no definite blocker and ran no tests. The exact interface,
+original-versus-metadata hashes, bounds and A97 handoff are recorded in
+session-b-compaction-contract.md. No Provider/SDK matrix or long model chain was
+repeated. Six B production files, one test and two evidence documents comprise
+this round; no dependencies, frozen schema, credential or paid-call changes.
+B6 remains disabled and the full B objective is unfinished.

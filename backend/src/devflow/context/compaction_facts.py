@@ -19,6 +19,7 @@ from devflow.runtime.ports.compaction_sources import PreparedCompactionSources
 from devflow.runtime.ports.compaction_summary import CompactionFactReference
 
 from .builder import canonical_bytes
+from .compaction_formal import _verify_formal_result_fact
 from .compaction_summary import MAX_FACTS, _identifier, _material, _references, parse_compaction_summary
 
 
@@ -29,6 +30,7 @@ _KINDS = {
     "ChangeSummary": ("execution", "tool_result"),
     "ValidationRecord": ("validation", "validation"),
     "CurrentValidation": ("validation", "validation"),
+    "FormalResultMetadata": ("execution", "formal_result"),
 }
 
 
@@ -56,7 +58,7 @@ def _verify_facts(
     _require(all(source.workspace_id == scope["workspace_id"] for source in material.source_guard.sources))
     _require(type(facts) is tuple and len(facts) <= MAX_FACTS)
     required = {excerpt.source.source_id for excerpt in excerpts.values()
-                if excerpt.kind in ("tool_result", "validation")}
+                if excerpt.kind in ("tool_result", "validation", "formal_result")}
     supplied: set[str] = set()
     fact_ids: set[str] = set()
     total = 0
@@ -77,6 +79,10 @@ def _verify_facts(
         _require(fact.reference.projection_sha256 == original_hash)
         selected = tuple(excerpt for excerpt in excerpts.values() if excerpt.source.source_id == fact.source_id)
         _require(fact.reference.excerpt_ids == tuple(excerpt.excerpt_id for excerpt in selected))
+        if fact.kind == "FormalResultMetadata":
+            _verify_formal_result_fact(fact, selected, scope)
+            supplied.add(fact.source_id)
+            continue
         for excerpt in selected:
             _require(excerpt.kind == source_kind and excerpt.source.sha256 == original_hash
                      and excerpt.source_size_bytes == len(fact.content))

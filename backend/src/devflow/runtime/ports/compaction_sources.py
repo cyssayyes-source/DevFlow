@@ -10,7 +10,7 @@ from typing import Literal
 from .context import SourceGuard, SourceVersion
 
 
-LeafKind = Literal["message", "input", "tool_result", "file", "validation"]
+LeafKind = Literal["message", "input", "tool_result", "file", "validation", "formal_result"]
 
 
 @dataclass(frozen=True, slots=True)

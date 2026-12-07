@@ -6,14 +6,17 @@ from typing import Literal
 from .compaction_summary import CompactionFactReference, ParsedCompactionSummary
 
 
-FactDocumentKind = Literal["ToolSummary", "ChangeSummary", "ValidationRecord", "CurrentValidation"]
+FactDocumentKind = Literal["ToolSummary", "ChangeSummary", "ValidationRecord", "CurrentValidation", "FormalResultMetadata"]
 
 
 @dataclass(frozen=True, slots=True)
 class LoadedCompactionFact:
-    """One complete original v2 API DTO supplied by its trusted source owner.
+    """One complete factual document supplied by its trusted source owner.
 
-    content is the source's full UTF-8 body, not an arbitrary derived projection.
+    For v2 API DTOs content is the source's full UTF-8 body. The explicit
+    FormalResultMetadata candidate instead binds the original terminal Run and
+    message metadata to a complete formal_result leaf, without duplicating its
+    narrative. It cannot be substituted for an execution/validation API DTO.
     Runtime owns source membership, current applicability and required selection.
     """
 
