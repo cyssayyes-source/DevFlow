@@ -632,3 +632,9 @@ AgentExecutionOwner仅在不可变profile明确选择devflow-run-graph-controlle
 25项preset/registry/intent192.038秒，五项真实profile HTTP、Node fd3/CLI注册准备重开与动态bootstrap/offline SDK103.477秒全过，无skip/失败测试尝试。三个新永久用例覆盖旧policy及unknown拒绝、旧登记重开零写到显式CAS升级、旧意图服务重建后仍确认原profile。动态组装核实际Run为controlled/state5，一次原SDK发送，active配置变更拒绝，反复cancel下原close阻塞保claim/双lease，释放后唯一cancelled。三个生产模块normal-import nonincremental strict通过，A65长retry矩阵直接复用未重复。无独立外部全审阅、安装Electron或paid声明；详desktop-controlled-profile-status.md。
 
 本轮收尾时核对用户在bug修复BC中的原始新要求：点击发送直接启动，不再逐Run原生弹窗；人工审批在输入框上方；生产不设七预算，仅最大loop次数可手动配置；复用现有多供应商和API Key。此要求覆盖旧确认UI与生产预算方向。A66仅交付当前旧预算契约的版本化图发布，不冒充loop-only；下一A1负责新的真实执行限制/创建与观察wire，C负责send/UI/vault，B提供图计数与明确Provider支持。不能以隐藏表单、示例额度、极大值或假deadline宣称无限预算；旧Run仍保历史模式。其余A职责继续。
+
+### 第六十七轮：显式执行限制共享接口
+
+用户直接选择最大loop按逻辑推理轮次，原step失败重试不重计；B97 baea127提供typed准备/limit静态门设计。新增run_limits.py，schema1精确保七预算和deadline，schema2以execution_limits={mode:loop_only.v1,max_loops}、budget字段缺省、deadline_at/SQL累计列NULL表达新模式；严格类型、原config hash/Run ID/SQL投影一致性检查，混合/缺失不视为无限。新RunLimits不发执行授权，require_time/deadline_exceeded与invocation_deadline供原owner使用；新调用按技术timeout固定deadline，旧调用仍原deadline字节。scheduler三处读取已消费，旧创建仍仅schema1，因此本轮未开放loop-only Run或变更冻结wire。
+
+初7项13.622秒、接scheduler后33项28.962秒全部通过无skip/失败测试；2生产normal-import nonincremental strict过，helper纳正常检查列表。实际SQLite旧Run读取零写、源hash/JSON/投影损坏、严格数值、调用timeout及原调度/创建并发回滚均覆盖。SQLite单行探针初因PowerShell引号失败，修正内存probe后仅证明可保FK/rowid的drop/readd方向，不冒充迁移验收。subagent两次正文为空未工作，不计独立review。精确接点/后续7项在loop-only-execution-status.md；0036留A1，0035保A2。无真实密钥/模型/新public/分发。下一需生产存储迁移、无上限active accounting/attempt序号、原step计数receipt和typed图limit、创建观察wire及A2/C接线，旧Run不迁移语义。

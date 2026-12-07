@@ -16,3 +16,14 @@ A1 will integrate the shared bootstrap/owner/capture/tool_cycle changes later.
 
 This allocation responds to A2's 2026-12-07 technical handoff. A1 has made no
 changes to A2-owned tools/catalog/process/patch/validation production files.
+
+## Loop-Only Follow-Up
+
+A1 reserves **0036** for explicit loop-only configuration and accounting storage.
+It follows A2's 0035; neither number is to be repurposed. Shared helper/field
+semantics and remaining integration are recorded in
+[loop-only-execution-status.md](loop-only-execution-status.md). The shared
+helper alone does not publish the new Run mode. A2 can prepare its isolated
+tool deadline consumers against that interface, retaining an original fixed
+per-invocation timeout and exact old catalog identities. Final catalog numbers
+are assigned at integration after checking all isolated source versions.

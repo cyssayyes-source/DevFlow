@@ -16,6 +16,7 @@ from devflow.infrastructure.sqlite.instance import DataDirectoryLease
 from devflow.runtime.health import HealthGate
 from devflow.runtime.owners import BackendOwner
 from devflow.runtime.run_authorization import require_run_authorization
+from devflow.runtime.run_limits import read_run_limits
 from devflow.runtime.graph_retirement import UNRETIRED_GRAPH_SEGMENTS
 from devflow.runtime.ports.admission import (
     AdmissionDenied, AdmissionRequest, PauseStatus, RunAdmission, RunStatus,
@@ -125,8 +126,7 @@ class RunScheduler:
                 raise AdmissionDenied("RUN_NOT_QUEUED")
             if row["cancel_requested_at"] is not None or row["stop_reason"] is not None:
                 raise AdmissionDenied("RUN_STOPPING")
-            if now >= datetime.fromisoformat(row["deadline_at"].replace("Z", "+00:00")):
-                raise AdmissionDenied("RUN_DEADLINE_EXCEEDED")
+            read_run_limits(tx, run_id).require_time(now)
             if tx.execute("SELECT 1 FROM workspace_claims WHERE workspace_id=?", (row["workspace_id"],)).fetchone():
                 raise AdmissionDenied("WORKSPACE_BUSY")
             tx.execute("INSERT INTO workspace_claims VALUES (?, ?, ?)", (row["workspace_id"], run_id, _stamp(now)))
@@ -159,7 +159,7 @@ class RunScheduler:
                            row["received_input_seq"], row["applied_input_seq"], row["context_revision"],
                            row["cancel_requested_at"], row["graph_thread_id"], row["graph_version"],
                            row["state_schema_version"], row["blocking_approval_id"], row["blocking_question_id"],
-                           row["stop_reason"], datetime.fromisoformat(row["deadline_at"].replace("Z", "+00:00")))
+                           row["stop_reason"], read_run_limits(tx, identity.run_id).deadline)
         claim = tx.execute("SELECT * FROM workspace_claims WHERE workspace_id=? AND run_id=?",
                            (row["workspace_id"], identity.run_id)).fetchone()
         bound = None if claim is None else WorkspaceClaim(row["workspace_id"], identity.run_id,
@@ -203,9 +203,9 @@ class RunScheduler:
                                       "ORDER BY rowid DESC LIMIT 1", (identity.run_id,)).fetchone()
                 if previous is None or loads(previous["position"]) != request.get("expected"):
                     raise AdmissionDenied("GRAPH_POSITION_CONFLICT")
-            budget = tx.execute("SELECT budget_limits FROM run_configurations WHERE run_id=?", (identity.run_id,)).fetchone()
+            limits = read_run_limits(tx, identity.run_id)
             used = tx.execute("SELECT count(*) FROM graph_segments WHERE run_id=?", (identity.run_id,)).fetchone()[0]
-            if budget is None or used >= loads(budget["budget_limits"])["max_graph_steps"]:
+            if limits.budget is not None and used >= limits.budget.max_graph_steps:
                 raise AdmissionDenied("GRAPH_BUDGET_EXHAUSTED")
             if reservation_check is not None:
                 reservation_check(tx)
