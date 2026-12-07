@@ -760,3 +760,11 @@ GraphCoordinator显式注入绑定原stopped driver的窄reader，前后核原sa
 6新方法首167.406秒5过/1测试误查询runs.validation_status，实际终态已成功；改核run.finished后该用例45.355秒通过。完整正例用真实A79图/离线ChatModels/Gateway/role，2请求后typed limit，formal Message写后真实SQL缺表回滚保claim，同原owner重试唯一终态；2step/2attempt/40tokens不变，同interval闭合4秒，重放零新请求/计费/图库/原件。另5路径原准备/图真实，request_once明确unsent stale替身，核错位置/无reader/原receipt缺失或损坏/cancel优先/被动取消留原task。
 
 9旧capacity/deadline/active结算与架构23.693秒全过、2生产strict/scoped diff通过，无skip。子agent正文空未工作，不计独立review；命令全结束，仅5路径提交，无迁移/依赖/paid/secret/public/profile或分发变化。下一接原RunDriver限额停靠和可选deadline，new-mode retry/Owner与公开创建观察仍待完成，A总目标继续。
+
+### 第八十二轮：原 RunDriver 限额停靠
+
+RunDriver从原hash核验RunLimits读可选deadline；仅精确logical graph/state7的loop_limit_gate调用A81原件核验，随后原turn复用失败排空/终态，不先advance。暂停/继续/cancel/旧图路径次序保持，无reader明确refused并保claim。
+
+3新retained测试113.530秒全过：实际离线ChatModels两请求及原Gateway/角色/图→唯一failed/not_run，2step/2attempt/40tokens、原loop/watch不换；限额返回时提交真实pause，原checkpoint静止无失败intent，2040墙钟及idle推进后continue原位结算；无reader拒绝。后两例request_once为明确unsent stale替身。初始Run仍SQL夹具，start配置hook只核已登记四角色，未冒称生产FrozenRunProfile/Owner选择接通。真实driver.start/turn/supervisor/cleanup均保留。
+
+首10.219秒/10.843秒均3项setup失败，实际原因是复用RunService未共享原HealthGate；首次verifier顺序判断错误，已记录。仅修fixture后全过，生产约束未放宽。4旧原profile拒绝/maintenance/取消与原turn排空47.684秒全过，生产strict1/scoped diff通过、无skip。命令全结束，只提交4路径，保留他人model_retry在制修改；无独立review/paid/secret/迁移/依赖/public/分发。下一继续原retry新模式和Owner/profile、创建观察接线，A总目标保持进行。

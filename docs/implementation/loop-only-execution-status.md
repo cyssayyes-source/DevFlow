@@ -899,3 +899,49 @@ status documents are committed. No dependency, migration, real credential,
 paid request, public capability, profile selection or distribution changed.
 RunDriver/Owner selection, new-mode retry, and public creation/observation
 remain required; the overall A objective continues.
+
+## A82: Retained Driver At The Original Limit Gate
+
+RunDriver now reads the original hash-verified RunLimits for optional deadline
+handling. It recognizes loop_limit_gate only for the exact logical graph/state7
+and calls A81 before any generic boundary inspection or advance. Its following
+turn settles the recorded cause through the same retained original owners.
+Pause/continue, cancellation priority, admission and old graph paths retain
+their existing ordering. Missing reader refuses with claim and gate retained.
+
+Three new retained-loop tests passed in 113.530s, without skips. The positive
+case runs actual offline ChatModels twice through Gateway, role adoption and
+the original graph, then reaches one failed/not_run result with 2 logical
+steps/2 attempts/40 tokens, original loop/watch identity and no claim. Repeated
+wait changes no events, receipts or checkpoints. A real pause submitted as the
+original coordinator returns the limit holds that exact checkpoint with no
+failure intent; after a 2040 wall clock and idle monotonic advance, continue
+settles without another graph write or request. Missing reader refuses before
+terminal or claim release. The latter two tests use explicit unsent stale
+request_once results, with actual prepared verification and logical receipts.
+
+Initial Run/profile setup remains an explicit SQL fixture. The test's start
+hook checks the already registered four role configurations instead of claiming
+production configure_from_run support for loop-only profiles. Actual retained
+RunDriver.start, turns, supervisor, original coordinator and cleanup are used.
+
+Validation with PYTHONPATH=backend/src:
+
+```text
+.venv/Scripts/python.exe -m unittest tests.runtime.test_loop_run_driver -v
+  10.219s and 10.843s: all three stopped in fixture setup; RunService did not
+  share the original HealthGate. A first verifier-order diagnosis was incorrect.
+  After constructing the fixture RunService with that original gate:
+  3 tests, 113.530s, OK, no skips.
+.venv/Scripts/python.exe -m unittest tests.integration.test_run_driver_boundaries.RunDriverBoundaryTests.test_legacy_profile_and_foreign_verifier_refuse_before_creating_tasks tests.integration.test_run_driver_boundaries.RunDriverBoundaryTests.test_paused_idle_holds_ingress_without_giving_loop_maintenance_access tests.integration.test_run_driver_retirement.RunDriverRetirementTests.test_cancelled_paused_loop_retires_repeatedly_without_replacing_cancelled_outcome tests.integration.test_run_driver_retirement.RunDriverRetirementTests.test_cancelled_loop_cannot_retire_before_original_shielded_turn_finishes -v
+  4 tests, 47.684s, OK, no skips.
+.venv/Scripts/python.exe -m mypy --no-incremental backend/src/devflow/runtime/run_driver.py
+  Success; scoped diff check passed.
+```
+
+No production check was relaxed for those fixture failures. All commands
+ended. Only run_driver.py, its runtime-discovered test and these two documents
+are committed. No independent review, new-mode retry, full Owner/profile
+selection, public or installed-generation acceptance is claimed. Other owners'
+in-progress model_retry files are preserved. No migration, dependency, secret,
+paid request or distribution changed. The overall A objective remains active.

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import asdict, dataclass
-from datetime import datetime
 from hashlib import sha256
 import math
 import sqlite3
@@ -24,7 +23,9 @@ from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactError
 from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_GRAPH_VERSION
 from devflow.runtime.ports.graph import GraphIdentity, GraphPosition
+from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
+from devflow.runtime.run_limits import read_run_limits
 from devflow.runtime.runs import RunCreationError, RunService
 from devflow.runtime.supervision import RunSupervisor
 from devflow.tools.validation import canonical_bytes
@@ -195,7 +196,8 @@ class RunDriver:
             await self.cancellation.settle_cancel(self.identity, command_id=self._cancel_command(), timeout=self._drain_timeout)
             return True
         if run["stop_reason"] is not None:
-            if run["stop_reason"] in {"CONTEXT_LIMIT_EXCEEDED", "RUN_ACTIVE_TIME_EXCEEDED", "RUN_DEADLINE_EXCEEDED"}:
+            if run["stop_reason"] in {"CONTEXT_LIMIT_EXCEEDED", "RUN_ACTIVE_TIME_EXCEEDED",
+                                      "RUN_DEADLINE_EXCEEDED", "MODEL_LOOP_LIMIT_REACHED"}:
                 self.phase = "failing"
                 await self.failure.settle_failure(self.identity, timeout=self._drain_timeout)
                 return True
@@ -204,7 +206,9 @@ class RunDriver:
         if run["status"] in {"recovering", "recovery_required"}:
             self._refuse("RUN_RECOVERY_REQUIRED")
             return False
-        if self.scheduler.clock() >= datetime.fromisoformat(run["deadline_at"].replace("Z", "+00:00")):
+        with self.scheduler.database.transaction() as tx:
+            limits = read_run_limits(tx, self.identity.run_id)
+        if limits.deadline_exceeded(self.scheduler.clock()):
             self.failure.request_deadline_failure(self.identity)
             return True
         if self.position is not None and self.position.kind == "human_wait":
@@ -236,6 +240,14 @@ class RunDriver:
                 return False
             segment = self._segment("resume", encode_graph_document(intent))
             return self._advanced(segment, await self.coordinator.resume(position, segment, intent))
+        if position.next_nodes == ("loop_limit_gate",):
+            if (self.identity.graph_version, self.identity.state_schema_version) != (
+                    LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION):
+                self._refuse("RUN_DRIVER_LOOP_LIMIT_GRAPH_REQUIRED")
+                return False
+            self.phase = "loop_limit"
+            await self.failure.request_loop_failure(position)
+            return True
         facts = await self.coordinator.inspect_stopped_boundary(position)
         if facts.control_status == "unverified":
             self._refuse("RUN_DRIVER_CONTROL_UNVERIFIED")
