@@ -261,3 +261,31 @@ send future defects directly to the bugfix chat. After this repair, A2 continues
 sharing A1's remaining work in its tool/validation ownership. A1 currently owns
 the A65 retry integration; A2 is inspecting the existing validation journal's
 missing applicability consumer without touching A65 or production bootstrap.
+
+### A2 Validation Applicability Consumer
+
+After B88 stable repair `34fce81`, the user asked A2 to continue sharing A1's
+remaining work. A2 registered and implemented the independent
+`runtime/validation_applicability.py` and its actual integration tests. The
+read-only service consumes original validation request/capture/result and raw
+artifact closure, validates the original report and samples the original scope
+with C's existing collectors. It separates observed test outcome from current
+applicability and retains all prior uncertainty, changed requirements/inputs,
+explicit pending rerun and concurrent-state reasons. It never executes tests,
+changes historical results, grants Agent acceptance or releases claims.
+
+Four actual Windows/SQLite/Human/Gateway cases passed in 103.001s; initial
+success passed in 26.541s. The earlier 95.893s four-case run had three passes and
+one test-only fixed approval-key conflict before a second execution. The final
+rerun case tests actual pending registration, not fabricated completed history.
+Final skip/source-state checks passed in 51.992s; all five new cases passed in
+the scoped runs without skips, and final strict typing passed. All commands ended.
+Exact constructor, bounds, failure history and A1 consumers are in
+[the applicability handoff](session-a2-validation-applicability.md).
+
+This remains a single-scope current observation. Aggregate required validation,
+trusted expected child environment, Agent acceptance/finalization and public
+projection remain explicit A1/A2 integration work. The existing collector's
+parent/child mismatch is preserved, so it cannot be mistaken for production
+machine passed. No schema, catalog source version, dependencies or A65 files
+changed. A2's stable named-tool candidate is still isolated and not merged.

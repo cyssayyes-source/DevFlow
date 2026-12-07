@@ -277,3 +277,22 @@ Future simple defects are fixed directly, complex defects go to
 `bug-list-a1-a2.md`, and direct bug-chat reports stop. This supersedes earlier
 blanket bug-chat handoff statements. A2 next continues A1's remaining work via
 the owned validation applicability module; A65 remains with its current writer.
+
+## Current Validation Observation
+
+`ValidationApplicabilityService(original_scheduler, original_store).inspect(
+original_identity, validation_id, requirements_ref=current_registered_requirements)`
+now consumes the original validation ledger and actual current workspace/
+environment samples. It returns exact scope/result provenance, parsed test
+outcome and separate current status/reasons/time/fingerprints, never modifies
+the historical result or authorizes execution/acceptance. Source corruption
+uses the original health gate; ordinary absent/foreign caller references refuse.
+
+Use the existing retained worker for its bounded synchronous filesystem work.
+There is no new public endpoint or migration. Required-scope aggregation,
+expected child-environment policy and acceptance/finalization integration are
+still explicit consumers. In particular the original
+`CHILD_ENVIRONMENT_DIFFERS_FROM_PARENT` reason remains inconclusive; matching
+file hashes or exit zero cannot remove it. See
+[the applicability handoff](session-a2-validation-applicability.md) for exact
+ownership, commands, evidence and remaining boundaries.
