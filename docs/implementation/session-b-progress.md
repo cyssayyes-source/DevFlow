@@ -2009,3 +2009,51 @@ identities and timestamps with no business/artifact initialization, while the
 compatible WAL-only schema started, closed and reopened. C records nine checks
 over five launches with the unchanged startup limit. This is installed preflight
 evidence, not active Run execution or G3.
+
+## Round 66: Exact Completion Continuation Lineage
+
+The new internal CompletionContinuationInspector reads the original saved
+continuation operation after its adapter has stopped and drained. The plain
+immutable proof contains origin/prepared/current positions, candidate reference,
+continuation ID and prepared/applied phase. It changes neither GraphPort nor
+frozen schemas. Existing advance(origin, continuation_id=...) remains the only
+operation used by these tests; no new business continuation authorization is
+implemented or implied. A51's original-candidate refusal remains unchanged.
+
+Real RunGraph/saver probes establish the pinned lineage: the original completion
+checkpoint owns the deterministic aupdate_state task's four writes; its direct
+update successor clears completion, fixes continuation_id and boundary_kind;
+only that successor's original gate may set trigger_ref and reach input_sync.
+The reader accepts no further ancestor search. It checks exact task/namespace,
+identity, consecutive metadata steps, pending writes, complete state and original
+store binding. Wrong references, epoch/task changes, missing receipts, pending
+gate writes without a successor, later graph progress and payload corruption
+reject. Cancelled passive inspection retains the real read and exclusive driver
+ownership until actual drain. Same-store reopen retains the same proof without
+new model/tool effects; the runtime ledger in this test is an explicit fixture.
+
+The first five cases passed in 131.983s without skips. Independent review then
+reproduced a hidden scheduling defect: changing an unrelated channel version
+still returned a valid proof. The reader now checks exact channel_versions,
+versions_seen and updated_channels transitions and preserves unrelated metadata.
+The initial added test failed because the first check used the base checkpoint
+helper's format 2; an actual pinned RunGraph probe verified format 4 instead.
+After correction, the focused prepared/applied corruption case passed in 28.458s.
+LangGraph 1.2.25, checkpoint 4.3.2 and SQLite saver 3.1.3 are explicitly required.
+The three production modules pass strict mypy. The final six continuation cases
+and nine existing stopped-boundary cases passed together in 181.144s without
+skips. Independent narrow re-review found the channel scheduling defect closed
+and no new blocking issue. Whitespace checks passed.
+
+B's separate read-only A51 review found a retained-loop cleanup issue: after the
+original RunDriver task is cancelled at an idle paused boundary, repeated
+stop_and_drain calls propagate the historical CancelledError although original
+supervisor drain has succeeded. A real dual-store narrow probe reproduced it in
+12.492s with zero graph history/HTTP and the claim retained. A has the exact
+finding: preserve wait()'s result, but independently join original turn/cleanup
+tasks when proving drain. No A file was edited and no A51 acceptance is claimed.
+
+C56 cdfeacb independently removed demo history from fresh/damaged desktop local
+storage and repeated installed workbench/preflight checks. These are desktop
+startup observations, not active Run execution. B6/B7, public generation and
+additional paid requests remain behind their existing gates.

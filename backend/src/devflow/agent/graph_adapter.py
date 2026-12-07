@@ -31,6 +31,7 @@ from devflow.runtime.ports.graph import (
 )
 from devflow.runtime.ports.graph_recovery import HUMAN_WAIT_MARKER, UnenteredWaitProof
 from devflow.runtime.ports.graph_boundary import StoppedBoundaryFacts
+from devflow.runtime.ports.graph_continuation import CompletionContinuationProof
 
 
 T = TypeVar("T")
@@ -389,6 +390,36 @@ class DurableGraphAdapter:
             if (self.saver.pending(thread) or self.saver.failures(thread)
                     or self._position(latest) != expected):
                 raise GraphConflict("Stopped checkpoint is no longer stable")
+            self.checkpoint_store_binding()
+            return result
+
+        return await self._owned(action, passive=True)
+
+    async def inspect_completion_continuation(
+        self, origin: GraphPosition, *, candidate_ref: str, continuation_id: str,
+    ) -> CompletionContinuationProof:
+        from devflow.agent.completion_continuation import inspect_continuation
+
+        thread = self.identity.graph_thread_id
+        if (not self._stopped or (self._active is not None and not self._active.done())
+                or self.saver.driver_active(thread) or self.saver.pending(thread) or self.saver.failures(thread)):
+            raise GraphConflict("Continuation inspection requires a stopped driver and drained writers")
+        try:
+            encode_graph_document(origin)
+        except (ValueError, TypeError):
+            raise GraphConflict("Invalid original completion position") from None
+        if (origin.identity != self.identity or origin.kind != "completion_candidate" or origin.waits
+                or origin.next_nodes != ("completion_gate",) or len(origin.tasks) != 1
+                or any(type(value) is not str or not value.strip() or len(value) > 512
+                       for value in (candidate_ref, continuation_id))):
+            raise GraphConflict("Continuation requires the original candidate and stable identity")
+
+        async def action() -> CompletionContinuationProof:
+            result = await inspect_continuation(self, origin, candidate_ref=candidate_ref, continuation_id=continuation_id)
+            latest = await self._snapshot()
+            if (self.saver.pending(thread) or self.saver.failures(thread)
+                    or self._position(latest) != result.current):
+                raise GraphConflict("Continuation checkpoint is no longer stable")
             self.checkpoint_store_binding()
             return result
 

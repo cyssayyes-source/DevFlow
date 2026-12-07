@@ -225,6 +225,27 @@ recovery proof. Stopping before control_boundary runs is not_control; the empty
 node must first produce its original input_sync boundary before a current
 control reason can be verified.
 
+`await adapter.inspect_completion_continuation(origin, candidate_ref=...,
+continuation_id=...)` implements the separate plain
+`CompletionContinuationInspector`. The stopped original adapter reads either
+the exact saved continuation update (`prepared`) or its single following
+completion_gate checkpoint at input_sync (`applied`). The proof carries original,
+prepared and current GraphPosition values, candidate and continuation IDs. It
+does not update state, execute the gate, grant a continuation, or retire an
+unknown graph operation. A must bind its original business reservation and
+confirm the actual result independently.
+
+Inspection verifies the pinned engine/saver versions, root identity, consecutive
+parent checkpoints, original task writes, complete channel values and the exact
+channel-version/scheduling changes. Only the three continuation update fields
+and the following gate's trigger/branch transition may change. Pending writes
+without their successor checkpoint, changed sources/cursors, errors, missing
+receipts, incompatible versions and positions beyond that two-checkpoint window
+reject. The same live store and exclusive driver ownership protect the read;
+cancelled waiters leave the actual read owned until drain. This is a same-epoch
+local proof, not authorization to migrate an old owner or edit SQLite directly.
+The existing advance operation is unchanged; A51 does not yet consume this proof.
+
 Observation counters use the immutable tool group reference followed by
 `:observation`. Runtime verifies the original group/result and current sources
 again in the counter transaction. Reentering the same group cannot create a
