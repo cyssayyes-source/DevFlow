@@ -64,7 +64,7 @@ Saving an opaque artifact does not prove that a later request may omit it. The
 successor must pass the existing complete-replay and Provider projection checks
 after replacement; an incompatible profile yields no eligible compaction.
 
-Proposed initial technical bounds are: 128 selected complete units, 4096 leaf
+Proposed initial technical bounds are: 128 selected complete units, 1024 leaf
 source references, 256 exact quotes/protected factual records, 64 KiB model
 summary text and 1 MiB coverage/validation document each. These are finite
 contract limits, not new cumulative Run budgets. A complete unit that cannot
@@ -215,3 +215,65 @@ original retry policy, and stored continuation does not authorize its omission.
 Production sources, existing frozen schemas, source selection and current
 behavior are unchanged. No compaction codec, publication service or recovery
 matrix is claimed as implemented.
+
+## B106 Loaded Leaf And Quotation Primitive
+
+`context.compaction_sources.prepare_compaction_sources` is an independent pure
+candidate. Its plain process-local inputs and outputs are defined in
+`runtime/ports/compaction_sources.py`; neither module is wired into the builder,
+graph, role parser or runtime. No public schema or release catalog changes.
+
+The caller supplies an exact SourceGuard, context, current source versions,
+immutable UTF-8 originals, ordered byte excerpts and optional quotation spans.
+The function reuses current guard checks for workspace/context/content/validity
+and expiry, hashes every complete original and requires one exact selected
+source set with no duplicates, missing leaves or orphan originals. It validates
+all original UTF-8, including bytes outside the chosen excerpt. Every original
+must have an excerpt; overlapping/duplicate excerpts are rejected and adjacent
+ones are allowed. Excerpt order is preserved, independently of source-ID order.
+
+Quotation offsets are absolute original UTF-8 byte offsets, must lie inside the
+named excerpt and on valid character boundaries, and are rendered from those
+exact bytes. No model-supplied text or Unicode normalization is accepted.
+Prepared excerpts contain the complete original source version/hash and byte
+size, so omitted prefixes/suffixes are observable. Original CRLF, combining
+characters and quoted wording survive unchanged. The immutable result binds
+the complete original guard plus ordered excerpts/quotes in one canonical hash.
+
+This primitive uses the existing SourceGuard limit of 1024 sources, 256 excerpts,
+256 quotes, an 8 MiB aggregate loaded-original limit, 512 KiB excerpt bytes,
+64 KiB quote bytes and 1 MiB canonical material. Escaped JSON expansion is checked
+too. The earlier proposed leaf count is aligned to SourceGuard rather than
+silently accepting a larger set than today's validator can verify. These are
+local technical bounds, not a Run budget or a published compaction domain.
+
+Only message/input/tool_result/file/validation leaf categories are accepted.
+Summary, continuation, reasoning and credential categories are refused. A must
+derive categories, scope and authorized projections from original ledgers;
+this function cannot detect a caller falsely labeling an opaque artifact as a
+file. It does not prove complete/removable replay units, transitive lineage,
+mandatory-quote completeness, protected execution statuses or current Session
+ownership. Those remain the explicit selection/coverage/publication gates above.
+Its material is not itself an approved compactor prompt or an adopted summary.
+
+Verification from the shared installed environment:
+
+```text
+unittest tests.context.test_compaction_sources -v
+  10 tests, 2.998s, OK, zero skips
+mypy context/compaction_sources.py runtime/ports/compaction_sources.py
+  2 source files, success
+architecture + existing disabled compactor/parser/manifest tests
+  7 tests, 4.330s, OK, zero skips
+```
+
+These tests cover exact Unicode/newline bytes, deterministic and order-sensitive
+hashes, current source/context mutation, expiry at the exact boundary, invalid
+full originals, duplicate/missing sets, out-of-range/mid-character/overlapping
+spans, hidden whole-original corruption, JSON escaping limits and rejected
+recursive/opaque categories. No model, artifact publication, SDK, credential
+lookup or external call ran. B6 activation and full contract delivery remain
+unaccepted.
+Independent static review of the two new modules and test found no definite
+blocker. It confirmed the runtime-owned category limitation and bounded JSON
+escaping allocation; it ran no additional tests or external calls.

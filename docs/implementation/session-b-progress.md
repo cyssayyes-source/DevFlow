@@ -119,7 +119,7 @@ contracts/transactional ports are verified.
 | B3 | Deterministic builder/meter, persisted dispatch, authoritative plan/evidence and replay sources integrated; complete native-read continuation passed with both SDKs through A53's retained production owner; capacity calibration and broader task coverage remain |
 | B4a | Real approval/question ledgers, nested consumption, approved patch and same-owner pause/cancel/deadline/active-budget boundaries passed; B85/B89 controlled graph has actual-runtime approval/patch/guidance/cancellation consumers and explicit new-profile selection in A66; B88 pause window closed by A2 34fce81; prior-history recovery and new loop-only production selection remain |
 | B4b/B5 | Facade reconstruction, original mappings, bounded loop/retry accounting, actual supervisor and capture/export consumers passed; zero-dispatch old-owner recovery is separate from checkpoint migration; machine acceptance, full old-history recovery and full fault matrix remain |
-| B6 | Disabled; B105 supplies a source-based contract/publication proposal in session-b-compaction-contract.md; schema agreement/release, first closed loop, A's conditional publication transactions and replay evidence remain |
+| B6 | Disabled; B105 proposes the source/publication contract and B106 verifies loaded leaf bytes/exact quotes as an unwired pure candidate; schema agreement/release, full coverage/lineage, first closed loop, A's conditional publication and replay evidence remain |
 | B7 | Index engines transferred to T by the user's clarification (tool-local-index-handoff.md); B consumes fixed ToolRefs/exposure/results, with no duplicate engine or executor. Runtime job/publication and retrieval acceptance gates remain |
 | G3/T23 | Not accepted; no production Gateway/desktop task matrix has run; live OpenAI is deferred by user |
 
@@ -3440,3 +3440,29 @@ documents or publication/recovery behavior. Production code, frozen schemas,
 existing profiles, credentials and paid calls are untouched. B6 remains off;
 the proposed finite bounds and transaction/graph handshake require consumer
 agreement and versioned delivery before activation. Overall B work is ongoing.
+
+## Round 106: Loaded Compaction Leaf And Exact Quotation Checks
+
+The independent pure candidate in context/compaction_sources.py verifies
+runtime-supplied SourceGuard/current sources against complete immutable UTF-8
+originals, then produces ordered excerpts and exact byte quotations. Plain
+candidate values live in runtime/ports/compaction_sources.py. All selected
+sources must have matching originals and nonoverlapping excerpts; source scope,
+version, validity, expiry, whole-original hash and UTF-8 are checked first.
+Quotes retain exact original CRLF/Unicode bytes and their named excerpt range.
+The output includes original sizes/hashes and a full guard/material digest.
+
+Finite aggregate bounds also cover JSON escaping. Summary/opaque reasoning/
+continuation/credential categories are refused, while classification and
+authorization remain trusted runtime facts. This is not the complete source
+coverage contract: protocol-removal permission, transitive lineage, protected
+execution statuses, Session ownership and mandatory-quote completeness still
+need A/B selection and publication facts. It is not wired into any model call,
+graph, builder, runtime or released schema; compaction stays disabled.
+
+Ten new tests passed in 2.998s without skips, both production modules passed
+strict mypy, and seven existing architecture/disabled-gate checks passed in
+4.330s. Scope and exact limits are appended to session-b-compaction-contract.md.
+Independent static review found no definite blocker and ran no extra tests.
+No dependencies, frozen schema, A/C source, credentials or external calls
+changed. The overall B objective remains active.
