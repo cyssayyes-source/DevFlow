@@ -40,8 +40,9 @@ class ParentHandleTests(unittest.TestCase):
         try:
             buffer = ctypes.create_string_buffer(payload)
             returned = wintypes.DWORD()
-            self.assertTrue(self.kernel.DeviceIoControl(handle, control, buffer, len(payload),
-                None, 0, ctypes.byref(returned), None), ctypes.get_last_error())
+            if not self.kernel.DeviceIoControl(handle, control, buffer, len(payload),
+                    None, 0, ctypes.byref(returned), None):
+                raise ctypes.WinError(ctypes.get_last_error())
         finally:
             self.kernel.CloseHandle(handle)
 
@@ -103,6 +104,47 @@ class ParentHandleTests(unittest.TestCase):
         self.assertEqual(attempts, [True, True])
         self.assertEqual((self.outside / "secret.txt").read_bytes(), b"outside-only")
         self.assertEqual(list(self.parent.iterdir()), [])
+
+    def test_yielded_directory_path_does_not_confine_external_reads(self):
+        sentinel = self.outside / "probe.txt"
+        sentinel.write_bytes(b"outside-only")
+        with self.workspace.directory("parent") as path:
+            self.redirect_parent()
+            try:
+                self.assertEqual((path / "probe.txt").read_bytes(), b"outside-only")
+                with self.assertRaises(WorkspaceError) as refused:
+                    self.workspace.inspect_file("parent/probe.txt")
+                self.assertEqual(refused.exception.code, "PATH_LINK_UNSUPPORTED")
+            finally:
+                self.restore_parent()
+        self.assertEqual(sentinel.read_bytes(), b"outside-only")
+        self.assertEqual(list(self.parent.iterdir()), [])
+
+    def test_locked_child_preserves_nonempty_parent_until_scope_exit(self):
+        source = self.parent / "probe.txt"
+        source.write_bytes(b"original")
+        (self.outside / "probe.txt").write_bytes(b"outside-only")
+        original = self.workspace.inspect_file("parent/probe.txt").snapshot
+        with self.workspace.locked_file("parent/probe.txt") as content:
+            self.assertEqual(content, b"original")
+            with self.assertRaises(OSError) as refused:
+                self.redirect_parent()
+            self.assertEqual(refused.exception.winerror, 145)
+            for name, operation in (
+                ("write", lambda: source.write_bytes(b"changed")),
+                ("delete", source.unlink),
+                ("rename file", lambda: source.rename(self.parent / "moved.txt")),
+                ("rename parent", lambda: self.parent.rename(self.root / "moved-parent")),
+                ("rename workspace", lambda: self.root.rename(self.base / "moved-workspace")),
+            ):
+                with self.subTest(operation=name):
+                    with self.assertRaises(OSError):
+                        operation()
+            self.assertEqual(source.read_bytes(), b"original")
+            self.assertEqual(self.workspace.inspect_file("parent/probe.txt").snapshot, original)
+        source.write_bytes(b"changed after release")
+        self.assertEqual(source.read_bytes(), b"changed after release")
+        self.assertEqual((self.outside / "probe.txt").read_bytes(), b"outside-only")
 
     def test_directory_listing_and_metadata_keep_original_parent_handle(self):
         (self.outside / "secret.txt").write_bytes(b"outside-only")

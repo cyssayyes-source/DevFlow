@@ -2,7 +2,17 @@
 
 Updated: 2026-12-07 (Asia/Shanghai).
 
-Latest completed round: 68. Tools, Registry/Executor, hooks/queue and MCP have
+Latest completed round: 69. The two new actual Windows platform tests distinguish
+directory-only Path redirection from T's later held-child-file proposal. All 20
+parent-handle/workspace cases passed in 0.864s/no skip. An actual supervised rg
+15.2.0 probe verified original BOM/Chinese/CRLF matching and Job/output stop
+before guard release. A separate injected unknown-result probe of T's actual
+candidate _run confirmed premature guard release. See session-c-platform-handoff.md
+Round 69 for exact digests, scope and T/A's pending retained-input lifecycle.
+No tool code/API/production capability or distribution changed; no test process
+remains. C68's empty-directory result does not alone disprove the held-file design.
+
+Round 68 (14357be): Tools, Registry/Executor, hooks/queue and MCP have
 been transferred by the user's planning chat to independent T. C keeps desktop,
 Windows workspace/execution/Git, their ports/platform tests and shared runtime
 consumers. Read session-c-platform-handoff.md for the stable current interface
@@ -26,9 +36,13 @@ http://127.0.0.1:57981/tests/ui/run-actions.html (Node PID 25792, logs under
 output/playwright/run-actions-c67-preview.*). It performs no backend execution.
 The old C64 preview and failed dev-preview processes were closed.
 
-A53 3efa45d is stable internal assembly; B72 owns its actual dual-SDK read
-consumer. A54 internal durable creation intents are still in progress, with
-execution revocation/send fence and public lifecycle following later. L owns
+A53 3efa45d is stable internal assembly; B72 7d0e4dc now provides its actual
+dual-SDK read consumer. A54 61ad1fa supplies internal durable creation intents
+and receipt-only resolution; execution revocation/send fence, native lifecycle
+and public transport still follow later. C must not expose renderer creation
+or repackage on that internal API alone. A55 20af9ed fixes internal local drain
+through original terminal-only retirement checks; it also publishes no installed
+or public lifecycle capability. L owns
 new telemetry implementation and remains uncommitted. Do not package these
 in-progress sources or infer generation/control/validation authority. C62 remains
 the installed baseline, and full C/G3/G4/G5 scope stays open.

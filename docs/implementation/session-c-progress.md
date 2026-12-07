@@ -1404,3 +1404,32 @@ Historical acceptance remains linked rather than rerun. Documentation/API/link
 checks passed; no production changes, paid requests, secret reads or packaging.
 T-owned files and handoff were read only; no cross-chat message was sent to T.
 Full remaining C/platform/desktop/G3/G4/G5 work stays open.
+
+## Round 69: distinguish locked rg inputs and unknown cleanup
+
+T's candidate grep_search added per-file locked_file scopes, which differ from
+C68's empty held-directory Path. Two permanent Windows platform tests now prove
+the distinction: directory-only redirection remains possible, while a held child
+blocks the tested junction mutation (145), writes/deletion and file/ancestor
+rename until release. All 20 parent-handle/workspace cases passed in 0.864s,
+no skips. These tests refine the handoff without adding a platform API.
+
+An actual pinned rg 15.2.0 process under WindowsExecutionBackend matched the
+original BOM/Chinese/CRLF file with fixed candidate flags and an exact test-owned
+reservation. Original Job tree/output stop was verified before lock release;
+binary digest and fixture cleanup were checked. This is platform evidence only,
+not production Gateway/tool publication or a new installed dependency.
+
+A separate actual candidate _run probe with injected unknown ProcessFacts showed
+that its ExitStack releases all input locks on EXECUTION_STOP_UNVERIFIED. No child
+ran in that fault probe. The shared platform handoff records the exact candidate
+digest and requirement for T/A's original owner to retain guards through unknown
+and late collection. It also corrects C68's overly broad input-transfer wording:
+the old directory-only result does not rule out a fully retained-file design.
+No T file was edited and no message was sent to T.
+
+A54 61ad1fa and B72 7d0e4dc are now stable internal increments. A54 has exact
+creation-intent/receipt semantics but no public generation/native lifecycle/send
+grant, so C does not wire renderer or rebuild distribution from it. Remaining
+generation/control/validation, active installed shutdown, rg lifecycle and full
+C/G3/G4/G5 responsibilities remain open. Evidence: session-c-platform-handoff.md.

@@ -119,12 +119,71 @@ path-consumer experiment, not an rg execution test or a new vulnerability in the
 parent-relative adapter.
 
 Before implementation, T/A/C must fix the exact regex/output/encoding semantics,
-trusted rg binary/version/hash and authorized per-file source identity. C also
-needs an agreed bounded byte-input or trusted private-snapshot transfer tied to
-the exact reservation. A raw path or `--no-follow` option cannot substitute for
-that binding. No new stdin field, shell fallback, tool schema or implicit
+trusted rg binary/version/hash and authorized per-file source identity. C68
+proposed bounded byte-input or trusted private-snapshot transfer tied to the
+exact reservation. A raw path or `--no-follow` option cannot substitute for
+that binding. Round 69 below also examines T's later retained-file alternative;
+the empty-directory experiment alone does not disprove that alternative.
+No new stdin field, shell fallback, tool schema or implicit
 private staging authority is introduced by this handoff. The rg profile remains
 an explicit open C dependency, not a completed grep_search implementation.
+
+## Round 69: Retained Files And Unknown Stop
+
+2026-12-07. T's uncommitted grep.py candidate now holds every selected file with
+WindowsWorkspace.locked_file during its ForegroundProcessTool call. This is a
+different boundary from C68's directory-only Path. The inspected candidate SHA256
+was 164d0d7e599c9708464c855715ac0b0a65d3df0cf33eba98bc1e765b4f7cb112.
+It is not a published tool or stable implementation for packaging.
+
+Two permanent C platform tests in test_parent_handles.py distinguish the cases:
+
+- An empty held directory can still become a junction; an ordinary Path read
+  follows it, while the adapter refuses PATH_LINK_UNSUPPORTED.
+- With an actual child file held open, Windows rejects setting that parent
+  junction with ERROR_DIR_NOT_EMPTY (145). File write/delete/rename and parent/
+  workspace rename also fail. Original bytes and FileSnapshot remain unchanged;
+  after the scope exits, writing succeeds. This tests this local Windows volume,
+  not all reparse types or all external-reader behavior.
+
+The combined parent-handle and WindowsWorkspace suites passed all 20 cases in
+0.864 seconds, no skips. The original C68 experiment is now a regression test.
+Only the test helper's failed DeviceIoControl handling changed to raise WinError,
+so a refused mutation can be asserted while successful setup retains cleanup.
+
+A separate actual rg 15.2.0 probe used the installed immutable application binary
+at C:/Program Files/WindowsApps/OpenAI.Codex_26.1201.5006.0_x64__2p2nqsd0c76g0/
+app/resources/rg.exe, SHA256
+784194b7182cc9e7300959a9739fc6b690948fcd117a460fa546a198ec49bdde.
+WindowsExecutionBackend started it with one exact test-owned reservation and T's
+fixed JSON/no-config/no-ignore/hidden/no-follow/no-mmap/default-engine/UTF-8/
+single-thread/bounded-regex flags, explicit ./parent/probe.txt, literal needle and
+one context line. The temporary file contained a UTF-8 BOM, Chinese text and CRLF.
+The one match retained line 2 and its exact text; 1,069 output bytes contained
+begin/context/match/context/end/summary. Exit was 0, active_processes was 0,
+tree_stopped and writers_drained were true. The file remained locked through
+collect; mutation succeeded only after release. Binary digest was unchanged;
+backend, handles and temporary directory were closed and removal was asserted.
+This is platform evidence, not a Gateway reservation, distribution dependency,
+published rg profile or complete grep parser/regex acceptance.
+
+The candidate still releases inputs too early on unknown stop. A temporary
+component probe called its actual prepare/_run with WindowsWorkspace, injected
+inventory/profile and a process outcome of unknown/EXECUTION_STOP_UNVERIFIED.
+Writing the file inside the process callback failed as expected. After
+GrepExecutionError escaped _parse, writing succeeded because _run's ExitStack had
+closed the file handles. No rg or other child was launched in this fault probe;
+it demonstrates lock lifetime, not an observed live-process data leak.
+
+T/A must retain the exact input guards under the original execution owner until
+tree_stopped and writers_drained are verified, including cancellation and late
+collection after unknown. Returning an error or preserving raw ProcessFacts does
+not retain these guards. Do not fix this by waiting without a bound or releasing
+the runtime claim. Before enablement, the trusted binary binding and exact source
+manifest must also survive prepare/start and remain bound to the reservation.
+A bounded byte-input/private-snapshot design remains an alternative if this
+retained-input lifecycle cannot be supplied. C introduced no new port or schema;
+T's implementation remains read-only here and its integration is unfinished.
 
 ## Existing Verification And Publication
 
