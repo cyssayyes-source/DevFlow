@@ -9,6 +9,7 @@ from devflow.conversations.service import ConversationService
 from devflow.runtime.execution_shutdown import ExecutionShutdown
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.credentials import SecretValue
+from devflow.runtime.ports.storage import StorageError
 from devflow.runtime.run_authorization_service import RunAuthorizationService
 from devflow.runtime.run_creation_intents import RunCreationIntentService
 from devflow.runtime.run_credentials import RunCredentialStore
@@ -117,6 +118,23 @@ class RunCredentialExecutionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((f.http_requests, f.credential_reads), ([], []))
         self.assertTrue(await owner.stop_and_drain())
         self.assertEqual(self.credentials.state(f.run["id"]), "unavailable")
+
+    async def test_start_rejects_corrupt_current_configuration_as_shared_storage_fault(self):
+        self.install()
+        f = self.f
+        with f.db.transaction() as tx:
+            tx.execute("INSERT INTO provider_configurations SELECT config_id,2,provider_id,api_profile,"
+                "'file://invalid',credential_ref,purpose,trusted_local_development,created_at "
+                "FROM provider_configurations WHERE config_id='provider' AND config_version=1")
+            tx.execute("UPDATE provider_configuration_heads SET config_version=2 WHERE config_id='provider'")
+            tx.commit()
+        with self.assertRaisesRegex(StorageError, "EXECUTION_CONFIGURATION_CORRUPT"):
+            self.owner.start_confirmed(f.run["id"])
+        self.assertEqual(f.health.snapshot().status, "storage_fault")
+        self.assertTrue(self.owner._closed)
+        self.assertEqual(self.owner._handles, {})
+        self.assertEqual(self.credentials.state(f.run["id"]), "blocked")
+        self.assertEqual((f.http_requests, f.credential_reads), ([], []))
 
 
 if __name__ == "__main__":

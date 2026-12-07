@@ -1,0 +1,122 @@
+"""Opt-in desktop execution from already reviewed, persisted local profiles."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from typing import Any
+from uuid import uuid4
+
+import httpx
+
+from contracts.validation import loads
+from devflow.infrastructure.artifacts import LocalArtifactStore
+from devflow.infrastructure.checkpoints.sqlite import TrackedSqliteSaver
+from devflow.infrastructure.credentials.persistent import SqliteProviderConfigurations
+from devflow.infrastructure.sqlite import SqliteDatabase
+from devflow.infrastructure.sqlite.instance import DataDirectoryLease
+from devflow.runtime.approval_display import ApprovalRedactionPolicy
+from devflow.runtime.execution_owner import AgentExecutionOwner, GRAPH_VERSION, STATE_SCHEMA_VERSION
+from devflow.runtime.execution_shutdown import ExecutionShutdown
+from devflow.runtime.health import HealthGate
+from devflow.runtime.model_dispatch import FrozenModelDispatchSpec
+from devflow.runtime.native_catalog import NativeReadCatalog
+from devflow.runtime.owners import BackendOwner
+from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.runtime.ports.backend_process import BackendProcessProbe
+from devflow.runtime.ports.credentials import ProviderBinding
+from devflow.runtime.ports.storage import StorageError
+from devflow.runtime.run_creation_intents import RunCreationIntentService
+from devflow.runtime.run_credentials import RunCredentialStore
+from devflow.runtime.run_profiles import TrustedRunProfiles
+from devflow.runtime.runs import RunService
+from devflow.runtime.scheduler import RunScheduler
+from devflow.runtime.tools import NativeReadBinding
+from devflow.tools.registry import ToolRegistry
+from devflow.tools.validation import canonical_bytes
+from devflow.workspaces.service import WorkspaceRoot
+
+
+@dataclass(frozen=True, slots=True)
+class DesktopExecutionOptions:
+    """Trusted Python configuration, never parsed from renderer or handshake data.
+
+    Profiles and tool definitions must already be registered in this data domain.
+    This object neither registers configuration nor conveys a per-Run grant.
+    """
+
+    profiles: TrustedRunProfiles
+    bindings: tuple[NativeReadBinding, ...]
+    projection_policy: ApprovalRedactionPolicy
+
+    def __post_init__(self) -> None:
+        if (type(self.profiles) is not TrustedRunProfiles or not 1 <= len(self.profiles.profiles) <= 64
+                or type(self.bindings) is not tuple or len(self.bindings) > 128
+                or any(type(binding) is not NativeReadBinding for binding in self.bindings)
+                or type(self.projection_policy) is not ApprovalRedactionPolicy):
+            raise ValueError("Explicit bounded desktop execution configuration is required")
+
+
+@dataclass(frozen=True, slots=True)
+class DesktopExecution:
+    owner: AgentExecutionOwner
+    intents: RunCreationIntentService
+    shutdown: ExecutionShutdown
+
+
+def compose_desktop_execution(options: DesktopExecutionOptions, *, database: SqliteDatabase,
+        health: HealthGate, lease: DataDirectoryLease, store: LocalArtifactStore,
+        saver: TrackedSqliteSaver, probe: BackendProcessProbe,
+        observe_root: Callable[[str], WorkspaceRoot], instance_id: str,
+        http_transport_factory: Callable[[FrozenModelDispatchSpec], httpx.AsyncBaseTransport] | None = None,
+        ) -> DesktopExecution:
+    """Build the same original service family after startup reconciliation.
+
+    The optional transport is a trusted composition injection for offline
+    integration tests. It is not selected by any HTTP request or profile field.
+    """
+    if type(options) is not DesktopExecutionOptions:
+        raise TypeError("Trusted desktop execution options are required")
+    metadata = NativeReadCatalog(database, store).metadata
+    configurations = SqliteProviderConfigurations(database)
+    registry = ToolRegistry(metadata.read_artifact, metadata.availability)
+    bindings = {canonical_bytes(loads(binding.tool)): binding for binding in options.bindings}
+    if len(bindings) != len(options.bindings):
+        raise AdmissionDenied("EXECUTION_TOOL_BINDING_MISMATCH")
+    for profile in options.profiles.profiles:
+        profile.require_current_instructions()
+        value: dict[str, Any] = profile.document()
+        if (value["graph_version"] != GRAPH_VERSION or value["state_schema_version"] != STATE_SCHEMA_VERSION
+                or not set(value["capabilities"]) <= {"workspace_read"}):
+            raise AdmissionDenied("EXECUTION_PROFILE_UNSUPPORTED")
+        try:
+            configurations.require_current(ProviderBinding(**value["provider_binding"]))
+        except (ValueError, TypeError, KeyError) as error:
+            raise StorageError("EXECUTION_CONFIGURATION_CORRUPT") from error
+        model = value["model_binding"]["profile"]
+        selection = {key: model[key] for key in ("provider_id", "model_id", "api_profile")}
+        selection["configuration_ref"] = value["provider_binding"]["config_id"]
+        if options.profiles.select(selection) != profile:
+            raise AdmissionDenied("RUN_PROFILE_AMBIGUOUS")
+        for entry in value["actor_tools"]:
+            tool = entry["tool"]
+            binding = bindings.get(canonical_bytes(tool))
+            if binding is None:
+                raise AdmissionDenied("EXECUTION_TOOL_BINDING_UNAVAILABLE")
+            registry.register(tool)
+            definition = registry.resolve(value["tool_catalog"], tool)
+            if definition["origin"] != {"kind": "native", "handler_key": binding.handler_key,
+                    "implementation_digest": binding.implementation_digest}:
+                raise AdmissionDenied("EXECUTION_TOOL_BINDING_MISMATCH")
+    backend = BackendOwner(database, lease, saver, probe,
+        worker_id="worker_" + uuid4().hex, instance_id=instance_id)
+    backend.register(now=datetime.now(timezone.utc))
+    scheduler = RunScheduler(database, health, lease, worker_id=backend.worker_id, owner=backend)
+    runs = RunService(database, metadata, observe_root=observe_root, health=health)
+    intents = RunCreationIntentService(runs, options.profiles, backend)
+    credentials = RunCredentialStore(scheduler, intents)
+    owner = AgentExecutionOwner(scheduler, runs, store, saver, bindings=options.bindings,
+        projection_policy=options.projection_policy, credential_store=credentials,
+        http_transport_factory=http_transport_factory)
+    return DesktopExecution(owner, intents, ExecutionShutdown(owner))

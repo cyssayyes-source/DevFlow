@@ -51,12 +51,26 @@ class DesktopLifecycle:
         self._shutdown_id: str | None = None
         self._shutdown_task: asyncio.Task[None] | None = None
         self._close_task: asyncio.Task[None] | None = None
+        self._closed_facts: DrainFacts | None = None
         self._drain = DrainFacts(False, False, False, False, False, False, False)
         self._evidence: tuple[str, ...] = ()
 
     def reconcile(self) -> None:
         with self.health.lifecycle.operation():
             self._reconcile()
+
+    def bind_execution(self, execution: ExecutionShutdown) -> None:
+        """Bind once after reconcile and before publishing the desktop listener."""
+        if asyncio.get_running_loop() is not self._loop:
+            raise ValueError("Desktop execution must use the original loop")
+        with self._lock, self.health.lifecycle.operation():
+            if (not self._initialized or self._execution is not None or self._shutdown_id is not None
+                    or execution.database is not self.database or execution.health is not self.health
+                    or execution.lease is not self.lease or execution.owner._handles
+                    or execution.owner._control_tasks or execution.owner._closed):
+                raise ValueError("Desktop execution must bind the original idle composition once")
+            execution.owner._require_original()
+            self._execution = execution
 
     def _reconcile(self) -> None:
         revision = self.health.begin_reconcile()
@@ -161,18 +175,24 @@ class DesktopLifecycle:
 
     async def _close_execution(self) -> None:
         async def close() -> None:
-            facts = await self._stop_local()
-            await asyncio.to_thread(self._record_shutdown, facts)
+            if self._closed_facts is None:
+                facts = await self._stop_local()
+                if not all(value is True for value in asdict(facts).values()):
+                    raise StorageError("SHUTDOWN_DRAIN_UNVERIFIED")
+                self._closed_facts = facts
+            await asyncio.to_thread(self._record_shutdown, self._closed_facts)
 
-        if self._close_task is None:
+        if (self._close_task is None or (self._close_task.done()
+                and (self._close_task.cancelled() or self._close_task.exception() is not None))):
             self._close_task = self.health.lifecycle.spawn(close)
+        task = self._close_task
         cancelled = False
         while True:
             try:
-                await asyncio.shield(self._close_task)
+                await asyncio.shield(task)
                 break
             except asyncio.CancelledError:
-                if self._close_task.cancelled():
+                if task.cancelled():
                     raise
                 cancelled = True
         if cancelled:

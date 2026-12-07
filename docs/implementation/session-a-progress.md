@@ -560,3 +560,15 @@ owner新增最多8个原控制任务，capture拒忙，退出先封门并在控�
 25个新用例已分组通过无skip：首5服务66.989秒；2真实socket+12契约10.679秒；4控制/退出26.961秒。最终回执confirmation一致性4.507秒、真实confirm commit后shutdown保worker且不安装6.309秒；旧desktop/server合并24项56.063秒，相关旧shutdown5项23.387秒。最终六模块normal-import nonincremental strict通过；四架构0.611秒；28schema/7baseline/157契约测试3.875秒通过。初fixture prepared/revoked错误携Run及直接修改consumed intent被原trigger拒绝均记录于generation-status.md，最终改为损坏receive receipt，不放宽业务约束。
 
 C候选静态消费评审确认字段足够，四项客户端解释已纳文档；不计安装验收。本轮无真实secret/paid/新依赖/分发，bootstrap仍不声明generation或run.control。下一交付优先可信Provider配置与main确认/原active组装；验证适用性、旧执行owner恢复、restore/upgrade、L业务提交后接线及A全部职责仍在目标内。
+
+### 第六十一轮：显式桌面执行组装与原资源退出
+
+run_desktop新增显式受信Python DesktopExecutionOptions，核已有持久Provider/profile、固定图版本、workspace_read能力、精确native read定义和binding后，组装原BackendOwner/scheduler/intents/内存凭据/AgentExecutionOwner/ExecutionShutdown并声明desktop-generation.v1。生命周期先reconcile再一次绑定同loop/数据库/health/lease的空闲执行所有者。默认CLI、startup wire和已安装普通入口保持原元数据能力，不从renderer设置推导profile，不自动登记目录或继承Provider环境秘密。
+
+取消外层bootstrap会向原应用任务请求退出并持续join。原确认线程晚提交queued Run纳入第二次退出盘点，禁止退出后的凭据安装和模型发送；原SDK close未完成时持续持有claim/store/双lease。wait_shutdown返回不代表安全，必须核无active Run、全部drain严格true与持久证据；false/unknown保持draining HTTP和原资源，允许同退出ID显式重试。逆序关闭在首失败处停止，实际失败回调和依赖lease强持；失败已结束的close task可重试，已完成本地关闭但证据SQL失败时复用原DrainFacts，不重复关闭。
+
+本轮新增9项永久回归均无skip/paid：3实际bootstrap socket/原SDK用例及原配置损坏1项最终45.738秒；5资源生命周期11.575秒。默认实际CLI/图库预检/架构与初3资源用例合并10项11.279秒，旧桌面运行时及原close/evidence取消7项12.025秒通过；最终4生产模块normal-import nonincremental strict和diff check通过。原配置损坏由B独立7.034秒确认StorageError同步共享fault/slot blocked、零HTTP/handle。
+
+独立review实证两项修复：旧AsyncExitStack在saver拒close后仍释放目录lease（2.735秒），以及原close失败task使同ID永久不能重试（5.990秒）；永久反例均通过。初测试直接导入fixture TestCase导致额外发现8旧owner用例，11项110.972秒全过；已改模块alias并单独复验本轮4项，额外发现不充当新覆盖。未重复长四角色/五请求链。
+
+API/原资源次序/失败记录/fixture见desktop-execution-status.md。C74 3e5d3a5的main生成client/broker可消费该组装，但可信Provider登记、正常安装启动选择和原生对话框实际接线仍待下一轮；本轮不重建分发、不开放run.control/validation或新工具。机器适用性、旧执行owner恢复、restore/upgrade、L提交后事件与A总体职责继续实施。

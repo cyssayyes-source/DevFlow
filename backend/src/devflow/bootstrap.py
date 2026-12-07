@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import asyncio
-from contextlib import AsyncExitStack
+from collections.abc import Awaitable, Callable
+from dataclasses import asdict
 from pathlib import Path
 import stat
 import sys
+from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
 import contracts
@@ -32,6 +34,11 @@ from devflow.runtime.ports.artifacts import ArtifactAccessDenied
 from devflow.runtime.ports.storage import MigrationError, StorageError
 from devflow.workspaces.registration import WindowsWorkspaceObserver
 
+if TYPE_CHECKING:
+    import httpx
+    from devflow.runtime.desktop_execution import DesktopExecutionOptions
+    from devflow.runtime.model_dispatch import FrozenModelDispatchSpec
+
 
 VERSIONS = {"api": 2, "event": 2, "hitl": 1, "question": 1, "tools": 2, "graph": 1}
 CAPABILITIES = ("desktop.lifecycle", "projection.read", "run.observe", "workbench.read", "workbench.create", "artifacts.read")
@@ -39,6 +46,43 @@ CAPABILITIES = ("desktop.lifecycle", "projection.read", "run.observe", "workbenc
 # An unsuccessful close cannot release ownership. Keep both the actual
 # inspection and its leases reachable until process teardown or verified cleanup.
 _FAILED_CHECKPOINT_PREFLIGHTS: list[tuple[_StoreLease, ReadOnlyPreflight, DataDirectoryLease | None]] = []
+
+
+class _DesktopResources:
+    """Stop reverse cleanup on failure; dependent leases cannot be released early."""
+
+    def __init__(self) -> None:
+        self._callbacks: list[Callable[[], Awaitable[None]]] = []
+        self._task: asyncio.Task[None] | None = None
+
+    def callback(self, callback: Callable[..., Any], *args: Any) -> None:
+        async def close() -> None:
+            callback(*args)
+        self._callbacks.append(close)
+
+    def push_async_callback(self, callback: Callable[[], Awaitable[None]]) -> None:
+        self._callbacks.append(callback)
+
+    async def close(self) -> None:
+        async def close_original() -> None:
+            while self._callbacks:
+                await self._callbacks[-1]()
+                self._callbacks.pop()
+        if self._task is None or self._task.done():
+            self._task = asyncio.create_task(close_original())
+        task = self._task
+        cancelled = False
+        while not task.done():
+            try:
+                await asyncio.shield(task)
+            except asyncio.CancelledError:
+                cancelled = True
+        task.result()
+        if cancelled:
+            raise asyncio.CancelledError
+
+
+_RETAINED_DESKTOP_RESOURCES: list[_DesktopResources] = []
 
 
 def _private_file(path: Path) -> None:
@@ -90,15 +134,42 @@ class _ProjectionAccess:
                 raise ArtifactAccessDenied("Run is unavailable in this application profile")
 
 
-async def run_desktop(data_directory: Path, startup_document: bytes, *, owner_watch: OwnerWatch | None = None) -> None:
+async def run_desktop(data_directory: Path, startup_document: bytes, *, owner_watch: OwnerWatch | None = None,
+                      execution_options: DesktopExecutionOptions | None = None,
+                      http_transport_factory: Callable[[FrozenModelDispatchSpec], httpx.AsyncBaseTransport] | None = None,
+                      ) -> None:
     """The main process supplies the trusted directory and exclusive pipe request.
 
-    This composition exposes lifecycle/projection/observation capabilities. Execution APIs
-    are added only when their complete runtime use cases are wired here.
+    Execution options are an explicit trusted Python capability. The ordinary
+    command line and startup wire do not accept profiles, secrets or factories.
+    Cancellation requests original shutdown and joins it before returning.
     """
+    if execution_options is None and http_transport_factory is not None:
+        raise ValueError("A model transport requires explicit desktop execution options")
+    stop_requested = asyncio.Event()
+    task = asyncio.create_task(_run_desktop(data_directory, startup_document, owner_watch=owner_watch,
+        execution_options=execution_options, http_transport_factory=http_transport_factory, stop_requested=stop_requested))
+    cancelled = False
+    while not task.done():
+        try:
+            await asyncio.shield(task)
+        except asyncio.CancelledError:
+            cancelled = True
+            stop_requested.set()
+    task.result()
+    if cancelled:
+        raise asyncio.CancelledError
+
+
+async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_watch: OwnerWatch | None,
+        execution_options: DesktopExecutionOptions | None,
+        http_transport_factory: Callable[[FrozenModelDispatchSpec], httpx.AsyncBaseTransport] | None,
+        stop_requested: asyncio.Event) -> None:
     health = HealthGate()
     exit_requested = asyncio.Event()
-    async with AsyncExitStack() as stack:
+    stack = _DesktopResources()
+    release_allowed = True
+    try:
         lease = DataDirectoryLease(data_directory).__enter__()
         stack.callback(_close_directory_lease, lease)
         owner_task: asyncio.Task[str] | None = None
@@ -128,51 +199,128 @@ async def run_desktop(data_directory: Path, startup_document: bytes, *, owner_wa
         artifacts_path.mkdir(exist_ok=True)
         registry = SqliteArtifactRegistry(database)
         store = LocalArtifactStore(artifacts_path, registry, catalog_registry=SqliteCatalogArtifactRegistry(database))
-        saver = await stack.enter_async_context(open_checkpoint_store(checkpoint_path))
+        checkpoint_context = open_checkpoint_store(checkpoint_path)
+        try:
+            saver = await checkpoint_context.__aenter__()
+        except BaseException:
+            # Initialization owns its actual cleanup. If its original lease is
+            # still retained, preserve the enclosing data-directory lease too.
+            try:
+                check = _StoreLease(checkpoint_path.with_name(checkpoint_path.name + ".driver.lock"))
+                check.close()
+            except BaseException:
+                release_allowed = False
+            raise
+
+        async def close_checkpoints() -> None:
+            await saver.close()
+            await checkpoint_context.__aexit__(None, None, None)
+
+        stack.push_async_callback(close_checkpoints)
         # No process-capable Gateway is installed in this composition yet.
         supervisor = WindowsExecutionBackend(verify_reservation=lambda reservation: False)
         stack.callback(supervisor.close)
 
+        execution = None
+        execution_drained = False
+
         async def stop_local() -> DrainFacts:
+            nonlocal execution_drained
+            if execution is not None and not execution_drained:
+                if not await execution.owner.stop_and_drain():
+                    raise StorageError("Desktop execution cleanup is incomplete")
+                execution_drained = True
             await asyncio.to_thread(supervisor.close)
             await saver.close()
-            # All current publishers are synchronous and no execution driver was
-            # created by this composition. Persistent reservations are checked
-            # independently by DesktopLifecycle before it reports safe exit.
+            # ExecutionShutdown checks durable outcomes before this close;
+            # metadata-only startup has no execution driver of its own.
             return DrainFacts(True, True, True, True, True, True, True)
 
         lifecycle = DesktopLifecycle(database, health, lease, stop_local, instance_id="backend_" + uuid4().hex)
         lifecycle.reconcile()
-        capabilities = CAPABILITIES + (("desktop.owner_watch",) if owner_watch is not None else ())
-        session = DesktopSession(health, lifecycle, versions=VERSIONS, capabilities=capabilities, owner_watch=owner_watch)
-        content = ProjectionContentService(_ProjectionAccess(session, database), registry, store)
         workspace_observer = WindowsWorkspaceObserver(protected_roots=(
             lease.directory, Path(__file__).resolve().parents[1],
             Path(contracts.__file__).resolve().parent, Path(sys.executable).resolve().parent,
         ))
+        capabilities = CAPABILITIES + (("desktop.owner_watch",) if owner_watch is not None else ())
+        if execution_options is not None:
+            from devflow.infrastructure.execution.backend_process import WindowsBackendProcessProbe
+            from devflow.runtime.desktop_execution import compose_desktop_execution
+            probe = WindowsBackendProcessProbe()
+            stack.callback(probe.close)
+            execution = compose_desktop_execution(execution_options, database=database, health=health,
+                lease=lease, store=store, saver=saver, probe=probe, observe_root=workspace_observer,
+                instance_id=lifecycle._instance_id, http_transport_factory=http_transport_factory)
+
+            async def close_execution() -> None:
+                nonlocal execution_drained
+                assert execution is not None
+                if not execution_drained:
+                    if not await execution.owner.stop_and_drain():
+                        raise StorageError("Desktop execution cleanup is incomplete")
+                    execution_drained = True
+
+            stack.push_async_callback(close_execution)
+            lifecycle.bind_execution(execution.shutdown)
+            capabilities += ("desktop-generation.v1",)
+        session = DesktopSession(health, lifecycle, versions=VERSIONS, capabilities=capabilities, owner_watch=owner_watch)
+        content = ProjectionContentService(_ProjectionAccess(session, database), registry, store)
+        generation = None
+        if execution is not None:
+            from devflow.api.generation import GenerationApi
+            from devflow.runtime.generation import GenerationService
+            generation = GenerationApi(session, GenerationService(execution.owner, execution.intents,
+                execution.shutdown, instance_id=session._instance_id))
+        if stop_requested.is_set():
+            return
         workbench = WorkbenchApi(database, health, observe_root=workspace_observer)
         server = await DesktopHttpServer(session, content, on_safe_response=exit_requested.set,
                                          observation=ObservationApi(RunQueries(database), artifacts_enabled=True, health=health),
-                                         workbench=workbench).start()
+                                         workbench=workbench, generation=generation).start()
         stack.push_async_callback(server.close)
         response = session.accept_startup(startup_document, host=server.host, port=server.port)
-        write_listening_pipe(sys.stdout.buffer, response, protocol_version=2 if owner_watch is not None else 1)
+        release_allowed = False
         try:
-            if owner_task is None:
-                await exit_requested.wait()
-            else:
-                exit_task = asyncio.create_task(exit_requested.wait())
-                try:
-                    await asyncio.wait((exit_task, owner_task), return_when=asyncio.FIRST_COMPLETED)
-                    if owner_task.done():
-                        owner_task.result()
-                        session.owner_lost()
-                finally:
-                    exit_task.cancel()
+            write_listening_pipe(sys.stdout.buffer, response, protocol_version=2 if owner_watch is not None else 1)
+            exit_task = asyncio.create_task(exit_requested.wait())
+            stop_task = asyncio.create_task(stop_requested.wait())
+            try:
+                waits = [exit_task, stop_task] + ([owner_task] if owner_task is not None else [])
+                await asyncio.wait(waits, return_when=asyncio.FIRST_COMPLETED)
+                if owner_task is not None and owner_task.done():
+                    owner_task.result()
+                if not exit_task.done():
+                    session.owner_lost()
+            finally:
+                for waiter in (exit_task, stop_task):
+                    waiter.cancel()
                     try:
-                        await exit_task
+                        await waiter
                     except asyncio.CancelledError:
                         pass
         finally:
             health.hold("backend_exit")
+            if lifecycle._shutdown_id is None:
+                session.owner_lost()
             await lifecycle.wait_shutdown()
+            while True:
+                assert lifecycle._shutdown_id is not None
+                evidence = lifecycle.shutdown_evidence(lifecycle._shutdown_id)
+                if (not evidence.active_runs and evidence.evidence_refs
+                        and all(value is True for value in asdict(evidence.drain).values())):
+                    release_allowed = True
+                    break
+                # Unknown outcomes remain inspectable. A later explicit shutdown
+                # retry can finish, but a false drain never releases resources.
+                exit_requested.clear()
+                await exit_requested.wait()
+                await lifecycle.wait_shutdown()
+    finally:
+        if not release_allowed:
+            _RETAINED_DESKTOP_RESOURCES.append(stack)
+        else:
+            try:
+                await stack.close()
+            except BaseException:
+                _RETAINED_DESKTOP_RESOURCES.append(stack)
+                raise

@@ -165,7 +165,10 @@ class AgentExecutionOwner:
         if (value["graph_version"] != GRAPH_VERSION or value["state_schema_version"] != STATE_SCHEMA_VERSION
                 or not set(value["capabilities"]) <= {"workspace_read"}):
             raise AdmissionDenied("EXECUTION_PROFILE_UNSUPPORTED")
-        self.configurations.require_current(ProviderBinding(**value["provider_binding"]))
+        try:
+            self.configurations.require_current(ProviderBinding(**value["provider_binding"]))
+        except (ValueError, TypeError, KeyError) as error:
+            raise StorageError("EXECUTION_CONFIGURATION_CORRUPT") from error
         registry = ToolRegistry(self.runs._metadata.read_artifact, self.runs._metadata.availability)
         for entry in value["actor_tools"]:
             tool = entry["tool"]

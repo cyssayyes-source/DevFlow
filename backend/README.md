@@ -25,8 +25,9 @@ now assembles that driver's actual shared services, original registered backend
 and saver. It retains explicit starts and cleanup, with native read bindings and
 the persisted profile. Its internal [shutdown bridge](../docs/implementation/execution-shutdown-status.md)
 binds DesktopLifecycle to the original cancellation and cleanup services. The
-desktop bootstrap does not yet select this composition; public generation will
-require native confirmation for each Run.
+desktop bootstrap can now select this composition through explicit trusted
+Python options, with native confirmation for each Run. The ordinary installed
+command line still selects the metadata-only composition.
 
 The internal [creation intent ledger](../docs/implementation/run-creation-intent-status.md)
 pins a native confirmation's exact request, profile, root and message sources.
@@ -50,8 +51,12 @@ now coordinates prepare, one confirmation, read-only resolution and revocation
 on those original owners. Its dedicated authenticated HTTP adapter has a frozen
 `desktop-generation.v1` contract. Lost replies retain the original worker and
 secretless receipt; shutdown joins a confirmation that commits during exit.
-The bootstrap still does not advertise this capability. Trusted main Provider
-mapping, the native dialog and installed active composition remain separate work.
+The [opt-in desktop composition](../docs/implementation/desktop-execution-status.md)
+advertises this capability only after validating already persisted trusted
+profiles and exact native read bindings. Original confirmation, SDK cleanup,
+stores and directory leases survive cancellation until verified shutdown.
+Trusted main configuration registration and installed native generation remain
+separate work; renderer settings and the startup wire cannot supply these options.
 
 The internal [model dispatch](../docs/implementation/langchain-dispatch-status.md)
 selects ChatOpenAI/ChatDeepSeek only for the fixed `langchain_models_v1` adapter
