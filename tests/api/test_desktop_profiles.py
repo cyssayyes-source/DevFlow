@@ -168,7 +168,7 @@ class DesktopProfilesHttpTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase)
         self.assertEqual(first["record"]["proposal"]["endpoint"], "https://example.invalid/v1")
         self.assertEqual((first["record"]["status"], first["record"]["profile_version"]), ("current", 1))
         self.assertEqual(first["record"]["capabilities"], ["workspace_read"])
-        self.assertEqual(first["record"]["policy"], {"policy_id": "desktop-readonly-v1", "version": 1,
+        self.assertEqual(first["record"]["policy"], {"policy_id": "desktop-readonly-v2", "version": 1,
             "max_output_tokens": 4096, "timeout_seconds": 60, "max_tool_calls": 4})
         self.assertEqual(first["record"]["model_profile"]["adapter_version"], "langchain_models_v1")
         self.assertNotIn("instructions", json.dumps(first))

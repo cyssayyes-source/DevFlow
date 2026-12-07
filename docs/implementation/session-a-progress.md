@@ -624,3 +624,11 @@ AgentExecutionOwner仅在不可变profile明确选择devflow-run-graph-controlle
 原Session占用/tuple codec/PauseCommand测试错误，以及193.664秒实际owner两失败、source combined超时和SQL故障注入违反约束均保留。owner夹具曾与retained poller争用stopped reader，现观察原driver已完成读取，90秒等待与SDK时限未增加。source注入仅在rollback事务内移除守卫，生产trigger未改。正向plan/evidence失效证明、严格原回执和active leaf缺口由既有专门修复任务闭合；B最终窄静态review无确定新增阻断，不冒充全量独立审阅。完整命令/原失败/hash见model-retry-resolution-status.md与bugfix-a1-a2-results.md。
 
 用户最新规则已写bug-list-a1-a2.md：简单局部bug直接修，复杂bug入清单，后续不直接发给bug修复聊天。A-BUG-006至010及关联B-BUG-002按证据关闭；A2独立34fce81的B88修复不计本轮覆盖。无真实密钥/paid/新public或G3声明。下一仍需显式正常profile发布、A2工具/验证接点整合、旧执行owner恢复、restore/upgrade及L事务后接线；A总体目标继续。
+
+### 第六十六轮：正常只读入口发布版本化受控图
+
+新register与显式CAS配置更新生成desktop-readonly-v2/policy1，采用A65 e0d9278的controlled-v1/state5；原三个read@5、workspace_read、LangChain及原容量/输出/计时策略保持。内部builder只接受精确v1/v2，snapshot从原持久policy重建并逐字核验；旧v1继续原图/state3，原receipt/intent/Run不迁移。原配置更新仍受非终态Run引用阻止，新版本不替换旧确认里的profile。DesktopExecution原受信组合同时接受精确两种graph/state，不扩大工具能力。
+
+25项preset/registry/intent192.038秒，五项真实profile HTTP、Node fd3/CLI注册准备重开与动态bootstrap/offline SDK103.477秒全过，无skip/失败测试尝试。三个新永久用例覆盖旧policy及unknown拒绝、旧登记重开零写到显式CAS升级、旧意图服务重建后仍确认原profile。动态组装核实际Run为controlled/state5，一次原SDK发送，active配置变更拒绝，反复cancel下原close阻塞保claim/双lease，释放后唯一cancelled。三个生产模块normal-import nonincremental strict通过，A65长retry矩阵直接复用未重复。无独立外部全审阅、安装Electron或paid声明；详desktop-controlled-profile-status.md。
+
+本轮收尾时核对用户在bug修复BC中的原始新要求：点击发送直接启动，不再逐Run原生弹窗；人工审批在输入框上方；生产不设七预算，仅最大loop次数可手动配置；复用现有多供应商和API Key。此要求覆盖旧确认UI与生产预算方向。A66仅交付当前旧预算契约的版本化图发布，不冒充loop-only；下一A1负责新的真实执行限制/创建与观察wire，C负责send/UI/vault，B提供图计数与明确Provider支持。不能以隐藏表单、示例额度、极大值或假deadline宣称无限预算；旧Run仍保历史模式。其余A职责继续。

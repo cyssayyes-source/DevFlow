@@ -15,6 +15,7 @@ from devflow.bootstrap import run_desktop
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease, InstanceAlreadyRunning
 from devflow.runtime.queries import RunQueries
+from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
 from tests.api.test_desktop import HEADER, startup
 
 
@@ -90,6 +91,7 @@ class DynamicDesktopGenerationTests(unittest.IsolatedAsyncioTestCase):
             registered = await exchange("/desktop-profiles/v1/register", instance | {
                 "idempotency_key": "register", "proposal": proposal})
             self.assertEqual(registered["selection_mode"], "current_on_prepare")
+            self.assertEqual(registered["record"]["policy"]["policy_id"], "desktop-readonly-v2")
             place = await exchange("/api/v2/workspaces", {"name": "Workspace", "root": str(workspace)}, 201)
             session = await exchange("/api/v2/sessions", {"workspace_id": place["id"], "title": "Original"}, 201)
             request = {"text": "Inspect the workspace", "execution_mode": "controlled_local",
@@ -107,6 +109,11 @@ class DynamicDesktopGenerationTests(unittest.IsolatedAsyncioTestCase):
             run_id = started["run"]["id"]
             self.assertEqual(started["execution"], "started")
             await asyncio.wait_for(transport.sent.wait(), 90)
+            with db.snapshot() as reader:
+                self.assertEqual(tuple(reader.execute(
+                    "SELECT graph_version,state_schema_version FROM run_configurations WHERE run_id=?",
+                    (run_id,)).fetchone()), (CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION))
+                self.assertTrue(reader.execute("SELECT 1 FROM graph_segments WHERE run_id=?", (run_id,)).fetchone())
             for route, body in (("register", {"idempotency_key": "change", "proposal": proposal | {
                     "expected_version": 1, "model_id": "other"}}), ("revoke", {
                     "idempotency_key": "revoke", "config_id": "choice", "expected_version": 1})):

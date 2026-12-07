@@ -27,6 +27,7 @@ from devflow.runtime.owners import BackendOwner
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.backend_process import BackendProcessProbe
 from devflow.runtime.ports.credentials import ProviderBinding
+from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
 from devflow.runtime.ports.storage import StorageError
 from devflow.runtime.run_creation_intents import RunCreationIntentService
 from devflow.runtime.run_credentials import RunCredentialStore
@@ -96,7 +97,8 @@ def compose_desktop_execution(options: DesktopExecutionOptions, *, database: Sql
     for profile in options.profiles.profiles:
         profile.require_current_instructions()
         value: dict[str, Any] = profile.document()
-        if (value["graph_version"] != GRAPH_VERSION or value["state_schema_version"] != STATE_SCHEMA_VERSION
+        if ((value["graph_version"], value["state_schema_version"]) not in {
+                (GRAPH_VERSION, STATE_SCHEMA_VERSION), (CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION)}
                 or not set(value["capabilities"]) <= {"workspace_read"}):
             raise AdmissionDenied("EXECUTION_PROFILE_UNSUPPORTED")
         try:

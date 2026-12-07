@@ -2,6 +2,11 @@
 
 ## Delivered Scope
 
+A66 subsequently publishes the controlled graph for new registrations as
+`desktop-readonly-v2`; the original v1 records continue exact legacy selection.
+See [the versioned publication](desktop-controlled-profile-status.md). The A63
+evidence below retains its original baseline and is not a v2 acceptance claim.
+
 The `desktop-profiles.v1` domain is released in contract baseline 2.6.0.
 `DesktopProfilesApi` adapts the stable A62 `DesktopProfileRegistry`; it does not
 accept a FrozenRunProfile, tool capability, graph selection or secret. The old
@@ -52,11 +57,12 @@ calls. History positions stay bound to the requested config ID.
 
 ProfileRecord projects the original persisted profile, including original
 bounded policy, adapter and capability values. Its SHA256 covers the complete
-stored profile, not this summary. A62's current registered policy remains
+stored profile, not this summary. A62/A63's original registered policy was
 desktop-readonly-v1, version1, output4096, timeout60, tool-call limit4,
 LangChain adapter and workspace_read. A request's output budget must be at least
-4096. Older valid profiles remain readable; snapshot/prepare still reject a
-profile that differs from the exact current preset. No response value is a
+4096. A66 keeps those limits and supports both exact versioned presets.
+Older valid profiles remain readable; snapshot/prepare still reject a
+profile that differs from its exact supported preset. No response value is a
 permission grant, and no historical record is silently upgraded.
 
 `selection_mode=registered_only` describes an explicitly composed registry API.

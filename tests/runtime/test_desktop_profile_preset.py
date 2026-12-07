@@ -8,11 +8,12 @@ from unittest.mock import patch
 from contracts.validation import ContractError
 from devflow.agent.agent_documents import decode_agent_document
 from devflow.agent.decisions import AcceptanceCriterion, LoopPolicy, PlanRequirements
-from devflow.runtime.desktop_profile_preset import POLICY_ID, build_desktop_read_profile
+from devflow.runtime.desktop_profile_preset import LEGACY_POLICY_ID, POLICY_ID, build_desktop_read_profile
 from devflow.runtime.execution_owner import GRAPH_VERSION, STATE_SCHEMA_VERSION
 from devflow.runtime.native_catalog import NativeReadCatalog
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.credentials import ProviderBinding, SecretValue
+from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
 from devflow.runtime.run_profiles import FrozenRunProfile
 from devflow.tools.validation import canonical_bytes
 from tests.runtime.support import NOW, RuntimeFixture
@@ -36,7 +37,7 @@ class DesktopProfilePresetTests(RuntimeFixture, unittest.TestCase):
         self.assertEqual(document["profile_id"], "desktop_" + sha256(self.binding.config_id.encode()).hexdigest())
         self.assertEqual(document["profile_version"], self.binding.config_version)
         self.assertEqual((document["graph_version"], document["state_schema_version"]),
-                         (GRAPH_VERSION, STATE_SCHEMA_VERSION))
+                         (CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION))
         self.assertEqual(document["tool_catalog"], self.catalog.snapshot)
         self.assertEqual(document["actor_tools"], [{"provider_name": operation, "tool": self.catalog.tools[operation]}
             for operation in ("list_files", "read_file", "search_text")])
@@ -75,6 +76,19 @@ class DesktopProfilePresetTests(RuntimeFixture, unittest.TestCase):
                             self.assertIs(document["model_binding"]["thinking"], thinking)
                             self.assertEqual(document["model_binding"]["profile"]["provider_id"], binding.provider_id)
                             self.assertEqual(document["model_binding"]["profile"]["config_version"], binding.config_version)
+
+    def test_legacy_policy_remains_exact_and_unknown_policies_are_refused(self):
+        legacy = build_desktop_read_profile(self.binding, **self.choice,
+            catalog=self.catalog, policy_id=LEGACY_POLICY_ID)
+        document = legacy.document()
+        self.assertEqual((document["graph_version"], document["state_schema_version"]),
+                         (GRAPH_VERSION, STATE_SCHEMA_VERSION))
+        self.assertEqual(document["model_binding"]["profile"]["capability_version"], LEGACY_POLICY_ID)
+        self.assertEqual(document["loop_policy"]["value"]["policy_id"], LEGACY_POLICY_ID)
+        self.assertNotEqual(legacy.sha256, self.build().sha256)
+        for policy_id in ("", "desktop-readonly-v3", True, None):
+            with self.subTest(policy_id=policy_id), self.assertRaisesRegex(AdmissionDenied, "DESKTOP_PROFILE_PRESET_CHANGED"):
+                build_desktop_read_profile(self.binding, **self.choice, catalog=self.catalog, policy_id=policy_id)
 
     def test_choice_requires_exact_scalar_types(self):
         for fields in (("", False, False), ("x" * 257, False, False), (True, False, False),

@@ -3,12 +3,15 @@
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import datetime, timezone
+from functools import partial
 from threading import Barrier
 import unittest
 from unittest.mock import patch
 
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.desktop_profiles import DesktopProfileProposal, DesktopProfileRegistry
+from devflow.runtime.desktop_profile_preset import LEGACY_POLICY_ID, POLICY_ID, build_desktop_read_profile
+from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
 from devflow.runtime.native_catalog import NativeReadCatalog
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
@@ -83,6 +86,30 @@ class DesktopProfileRegistryTests(RuntimeFixture, unittest.TestCase):
         with self.assertRaisesRegex(AdmissionDenied, "DESKTOP_PROFILE_NOT_MANAGED"):
             self.register(replace(self.proposal, config_id="provider", expected_version=1), "foreign")
         self.assertEqual(before, self.dump())
+        self.assertEqual(self.health.snapshot().status, "healthy")
+
+    def test_legacy_registration_stays_original_until_explicit_cas_update(self):
+        with patch("devflow.runtime.desktop_profiles.build_desktop_read_profile",
+                   partial(build_desktop_read_profile, policy_id=LEGACY_POLICY_ID)):
+            first = self.register()
+        original = self.registry.get(self.proposal.config_id).profile
+        before = self.dump()
+        reopened = self.reopen()
+        self.assertEqual(reopened.snapshot(), TrustedRunProfiles((original,)))
+        self.assertEqual(reopened.resolve_register(self.proposal, idempotency_key="original"), first)
+        self.assertEqual(reopened.register(self.proposal, idempotency_key="original"), first)
+        self.assertEqual(self.dump(), before)
+        second = reopened.register(replace(self.proposal, expected_version=1), idempotency_key="explicit_upgrade")
+        current = reopened.get(self.proposal.config_id).profile
+        document = current.document()
+        self.assertEqual((document["graph_version"], document["state_schema_version"]),
+                         (CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION))
+        self.assertEqual(document["loop_policy"]["value"]["policy_id"], POLICY_ID)
+        self.assertEqual(second.config_version, 2)
+        self.assertNotEqual(first.profile_sha256, second.profile_sha256)
+        self.assertEqual(reopened.snapshot(), TrustedRunProfiles((current,)))
+        self.assertEqual(reopened.get(self.proposal.config_id, version=1).profile, original)
+        self.assertEqual(reopened.resolve_register(self.proposal, idempotency_key="original"), first)
         self.assertEqual(self.health.snapshot().status, "healthy")
 
     def test_failure_after_receipt_staging_rolls_back_config_profile_head_and_audit(self):

@@ -28,9 +28,11 @@ Its graph gate records `wait`, `ready` or positively verified `superseded`
 decisions against the original checkpoint, prepared input, attempt and local
 retirement. Waiting does not repeatedly write receipts. A changed input returns
 through the model child to input synchronization; the final Gateway still checks
-every send. Existing profiles and the desktop read-only preset keep their
-original graph selection. This internal integration does not migrate checkpoints
-or enable additional tools.
+every send. New desktop registrations use the
+[versioned read-only v2 policy](../docs/implementation/desktop-controlled-profile-status.md)
+to select this graph. Existing v1 profiles keep their original graph selection;
+an explicit configuration update creates a new profile version. Neither path
+migrates checkpoints or enables additional tools.
 
 The internal [execution owner](../docs/implementation/execution-owner-status.md)
 now assembles that driver's actual shared services, original registered backend

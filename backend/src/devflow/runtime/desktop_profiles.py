@@ -413,8 +413,10 @@ class DesktopProfileRegistry:
                         raise StorageError("DESKTOP_PROFILE_HEAD_CORRUPT")
                     proposal = record.proposal
                     record.profile.require_current_instructions()
+                    policy_id = record.profile.document()["loop_policy"]["value"]["policy_id"]
                     expected = build_desktop_read_profile(proposal.binding(), model_id=proposal.model_id,
-                        thinking=proposal.thinking, streaming=proposal.streaming, catalog=self.catalog)
+                        thinking=proposal.thinking, streaming=proposal.streaming, catalog=self.catalog,
+                        policy_id=policy_id)
                     if record.profile != expected:
                         raise AdmissionDenied("DESKTOP_PROFILE_PRESET_CHANGED")
                     profiles.append(record.profile)

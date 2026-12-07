@@ -3,6 +3,7 @@
 import asyncio
 from dataclasses import replace
 from datetime import datetime, timezone
+from functools import partial
 import os
 import unittest
 from unittest.mock import Mock, patch
@@ -10,6 +11,8 @@ from unittest.mock import Mock, patch
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.infrastructure.execution.backend_process import WindowsBackendProcessProbe
 from devflow.runtime.desktop_profiles import DesktopProfileProposal, DesktopProfileRegistry
+from devflow.runtime.desktop_profile_preset import LEGACY_POLICY_ID, build_desktop_read_profile
+from devflow.runtime.execution_owner import GRAPH_VERSION, STATE_SCHEMA_VERSION
 from devflow.runtime.native_catalog import NativeReadCatalog
 from devflow.runtime.owners import BackendOwner
 from devflow.runtime.ports.admission import AdmissionDenied
@@ -109,6 +112,24 @@ class DesktopProfileIntentTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase
         self.assertEqual(first.document()["configuration"], first_config)
         self.assertEqual(self.count("run_creation_intents"), 2)
         self.assertEqual(self.count("runs"), 0)
+        await self.assert_no_execution()
+
+    async def test_legacy_intent_confirmation_keeps_original_profile_after_loader_restart(self):
+        proposal = replace(self.proposal, config_id="legacy_model")
+        with patch("devflow.runtime.desktop_profiles.build_desktop_read_profile",
+                   partial(build_desktop_read_profile, policy_id=LEGACY_POLICY_ID)):
+            receipt = self.registry.register(proposal, idempotency_key="legacy_register")
+        request = self.request | {"model": self.request["model"] | {"configuration_ref": "legacy_model"}}
+        original = self.prepare(request=request, key="legacy_intent")
+        profile = original.document()["configuration"]["runtime_profile"]
+        self.assertEqual((profile["graph_version"], profile["state_schema_version"]),
+                         (GRAPH_VERSION, STATE_SCHEMA_VERSION))
+        rebuilt = self.make_intents(self.registry.snapshot)
+        self.assertEqual(self.prepare(service=rebuilt, request=request, key="legacy_intent"), original)
+        created = self.confirm(original, service=rebuilt)
+        self.assertEqual(self.runs.runtime_profile(created["id"]).document(), profile)
+        self.assertEqual(self.runs.runtime_profile(created["id"]).sha256, receipt.profile_sha256)
+        self.assertEqual(self.confirm(original, service=rebuilt), created)
         await self.assert_no_execution()
 
     async def test_original_prepare_key_replays_before_the_current_loader(self):

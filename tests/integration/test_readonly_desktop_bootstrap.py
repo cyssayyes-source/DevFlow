@@ -222,6 +222,7 @@ class ReadonlyDesktopBootstrapTests(unittest.TestCase):
         record = registered["record"]
         self.assertEqual(record["proposal"]["endpoint"], "https://example.invalid/v1")
         self.assertEqual(record["policy"]["max_output_tokens"], 4096)
+        self.assertEqual(record["policy"]["policy_id"], "desktop-readonly-v2")
         self.assertEqual(record["model_profile"]["adapter_version"], "langchain_models_v1")
         get = {"config_id": "readonly_config", "version": None}
         self.assertEqual(self.profile(child, "get", get, "RecordResult")["record"], record)
