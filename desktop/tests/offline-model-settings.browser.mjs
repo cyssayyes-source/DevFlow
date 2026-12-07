@@ -22,8 +22,8 @@ try {
   await section.getByRole('button', { name: 'Choose directory', exact: true }).click();
   await section.getByRole('progressbar').waitFor();
   assert.equal(await section.getByRole('button', { name: 'Choose weights' }).isDisabled(), true);
-  await section.getByRole('button', { name: 'Cancel verification' }).click();
-  await section.getByText('Verification cancelled', { exact: true }).waitFor();
+  await section.getByRole('button', { name: 'Cancel operation' }).click();
+  await section.getByText('Operation cancelled', { exact: true }).waitFor();
   await section.getByRole('button', { name: 'Choose weights' }).click();
   await section.getByRole('progressbar').waitFor();
   await page.evaluate(() => window.offlineFixture.finish());
@@ -42,7 +42,24 @@ try {
   await section.getByText('Disabled', { exact: true }).waitFor();
   await section.getByRole('button', { name: 'Forget model location' }).click();
   await section.getByText('Not selected', { exact: true }).waitFor();
-  assert.deepEqual(await page.evaluate(() => window.offlineFixture.calls), ['directory', 'cancel:original-operation', 'weight_file', 'verify', 'forget']);
+  await section.getByRole('button', { name: 'Download model', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Download local model' });
+  await dialog.getByText('Internet download required, approximately 252 MB.', { exact: true }).waitFor();
+  await page.screenshot({ path: path.join(output, 'offline-model-download-confirmation.png'), fullPage: true });
+  assert.equal(await page.evaluate(() => window.offlineFixture.calls.some((value) => value.startsWith('download:'))), false);
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await section.getByRole('button', { name: 'Download model', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Confirm download' }).click();
+  await section.getByRole('progressbar', { name: 'Model download progress' }).waitFor();
+  await section.getByRole('button', { name: 'Cancel operation' }).click();
+  await section.getByText('Operation cancelled', { exact: true }).waitFor();
+  await section.getByRole('button', { name: 'Download model', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Confirm download' }).click();
+  await section.getByRole('progressbar', { name: 'Model download progress' }).waitFor();
+  await page.evaluate(() => window.offlineFixture.finish());
+  await section.getByRole('alert').filter({ hasText: 'Model download failed. Retry is available.' }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.offlineFixture.calls), ['directory', 'cancel:original-operation', 'weight_file', 'verify', 'forget',
+    `download:${'a'.repeat(64)}`, 'cancel:download-operation', `download:${'a'.repeat(64)}`]);
   assert.deepEqual(errors, []);
   console.log('Offline model UI: selection, progress, cancel, reverify, forget and 1280/640/390 layouts passed; runtime stays disabled.');
 } finally {

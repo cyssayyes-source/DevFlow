@@ -8,6 +8,8 @@ import { WorkspaceDirectoryBroker } from './workspaceDirectory.js';
 import { OfflineModelSettings, offlineModelPreferences } from './offlineModelSettings.js';
 import { OfflineModelIpc } from './offlineModelIpc.js';
 import { NativeOfflineModelPicker } from './offlineModelPicker.js';
+import { OfflineModelDownload } from './offlineModelDownload.js';
+import { fetchOfflineModel } from './offlineModelHttp.js';
 import { RunObservationBroker } from './backend/observationBroker.js';
 import { RunControlIpc } from './backend/controlIpc.js';
 import { ApplicationBackend } from './backend/applicationBackend.js';
@@ -34,7 +36,8 @@ let mainWindow: BrowserWindow | null = null;
 let splashWindow: BrowserWindow | null = null;
 const workspaceDirectories = new WorkspaceDirectoryBroker();
 const offlineModels = new OfflineModelIpc(ipcMain, validObservationSender,
-  new OfflineModelSettings(offlineModelPreferences(resolve(app.getPath('userData'), 'offline-model'), safeStorage)),
+  new OfflineModelSettings(offlineModelPreferences(resolve(app.getPath('userData'), 'offline-model'), safeStorage), undefined,
+    new OfflineModelDownload(resolve(app.getPath('userData'), 'offline-model-files'), fetchOfflineModel)),
   new NativeOfflineModelPicker(() => mainWindow));
 const providerCredentials = new ProviderCredentialVault(resolve(app.getPath('userData'), 'provider-credentials'), safeStorage);
 const providerConnections = new ProviderConnectionBroker({ fetch: (url, options) => net.fetch(url, options),

@@ -15,7 +15,8 @@ export interface VerifiedOfflineModel {
 }
 export type OfflineModelErrorCode = 'OFFLINE_MODEL_INVALID_SELECTION' | 'OFFLINE_MODEL_NOT_READY'
   | 'OFFLINE_MODEL_MISMATCH' | 'OFFLINE_MODEL_CHANGED' | 'OFFLINE_MODEL_CANCELLED'
-  | 'OFFLINE_MODEL_TIMEOUT' | 'OFFLINE_MODEL_BUSY' | 'OFFLINE_MODEL_CLOSED';
+  | 'OFFLINE_MODEL_TIMEOUT' | 'OFFLINE_MODEL_BUSY' | 'OFFLINE_MODEL_CLOSED'
+  | 'OFFLINE_MODEL_DOWNLOAD_FAILED' | 'OFFLINE_MODEL_CLEANUP_FAILED' | 'OFFLINE_MODEL_STORAGE_FAILED';
 export class OfflineModelError extends Error {
   constructor(readonly code: OfflineModelErrorCode) { super(code); this.name = 'OfflineModelError'; }
 }

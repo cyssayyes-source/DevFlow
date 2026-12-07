@@ -3,6 +3,31 @@
 Updated: 2026-12-08 (Asia/Shanghai). Scope and ownership remain defined by
 `three-session-plan.md`. Component verification does not establish G1-G5 release.
 
+## Round 94: explicit offline model download and atomic installation
+
+C93's Settings / Tools model section now offers an explicit confirmation before
+downloading the pinned six-file model. The main-only downloader streams exact
+manifest URLs through a memory-only Electron session, strips credentials/cookies,
+checks redirects and response bounds, verifies every SHA-256 and publishes by
+same-volume rename. Cancel, timeout, changed staging directories and failed
+metadata saves join the original stream and only remove owned files. Semantic
+search remains disabled and no workspace index is built.
+
+Isolated build and34 tests2.193s/no skip passed. A real local HTTP Electron
+fixture covered cancellation/retry/verified install; a production Electron probe
+followed the official redirect and checked the pinned 673-byte config. A full
+explicit official-source download verified and installed all252139978 bytes in
+330986ms before the final transport hardening. Exact final source passed the full
+local HTTP fixture12.047s and official small-file probe11.893s. Browser
+confirmation/progress/cancel/retry and 1280/640/390 layouts
+passed. Evidence:desktop/docs/session-c-offline-model-download.md. No credentials,
+paid provider, inference, index build, package rebuild or cross-chat message.
+Fake preview: http://127.0.0.1:52155/tests/ui/offline-model-settings.html.
+
+This is provisioning only; use-time `locked_model`, A's bounded index job and
+Gateway registration remain separate. Full C/G3/G4/G5 and loop-only production
+creation/observation remain active.
+
 Latest user workflow update on 2026-12-07: C fixes simple bugs directly. Complex
 bugs go into bug-list-b-c.md without direct messages to the bugfix chat. The
 earlier all-fixes delegation rule after Round76 is superseded. Already assigned

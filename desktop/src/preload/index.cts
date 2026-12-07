@@ -113,6 +113,7 @@ const offlineModel = Object.freeze<OfflineModelBridge>({
   verifyOfflineModelSelection: () => ipcRenderer.invoke('offline-model:verify').catch(offlineModelFailure),
   cancelOfflineModelOperation: (id) => ipcRenderer.invoke('offline-model:cancel', id).catch(offlineModelFailure),
   forgetOfflineModelSelection: () => ipcRenderer.invoke('offline-model:forget').catch(offlineModelFailure),
+  downloadOfflineModel: (manifest) => ipcRenderer.invoke('offline-model:download', manifest).catch(offlineModelFailure),
 });
 
 contextBridge.exposeInMainWorld('devflowDesktop', Object.freeze({

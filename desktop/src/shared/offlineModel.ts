@@ -4,9 +4,9 @@ export interface OfflineModelProgress {
 }
 export interface OfflineModelView {
   readonly revision: number;
-  readonly phase: 'idle' | 'loading' | 'selecting' | 'checking' | 'saving' | 'closed';
+  readonly phase: 'idle' | 'loading' | 'selecting' | 'downloading' | 'checking' | 'installing' | 'saving' | 'closed';
   readonly operationId: string | null;
-  readonly model: { readonly name: string; readonly revision: string; readonly downloadSizeBytes: number; readonly files: number };
+  readonly model: { readonly name: string; readonly revision: string; readonly manifestSha256: string; readonly downloadSizeBytes: number; readonly files: number };
   readonly selection: { readonly id: string; readonly directory: string; readonly verifiedAt: string;
     readonly verification: 'unverified' | 'verified' | 'failed' } | null;
   readonly progress: OfflineModelProgress | null;
@@ -21,4 +21,5 @@ export interface OfflineModelBridge {
   verifyOfflineModelSelection(): Promise<OfflineModelResult>;
   cancelOfflineModelOperation(operationId: string): Promise<OfflineModelResult>;
   forgetOfflineModelSelection(): Promise<OfflineModelResult>;
+  downloadOfflineModel(manifestSha256: string): Promise<OfflineModelResult>;
 }

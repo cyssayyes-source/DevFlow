@@ -8,7 +8,7 @@ import '../../src/renderer/styles.css';
 import '../../src/renderer/features/workbench/Workbench.css';
 
 let state: OfflineModelView = { revision: 1, phase: 'idle', operationId: null, selection: null,
-  model: { name: 'sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2', revision: 'fixed', downloadSizeBytes: 252139978, files: 6 },
+  model: { name: 'sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2', revision: 'fixed', manifestSha256: 'a'.repeat(64), downloadSizeBytes: 252139978, files: 6 },
   progress: null, errorCode: null, runtimeAvailable: false };
 let release: (() => void) | undefined;
 const calls: string[] = [];
@@ -27,6 +27,12 @@ Object.assign(window, { offlineFixture: { calls, update, finish: () => release?.
   cancelOfflineModelOperation: async (id: string) => { calls.push(`cancel:${id}`); update({ errorCode: 'OFFLINE_MODEL_CANCELLED' }); release?.(); return result(); },
   verifyOfflineModelSelection: async () => { calls.push('verify'); update({ selection: { ...state.selection!, verification: 'verified' } }); return result(); },
   forgetOfflineModelSelection: async () => { calls.push('forget'); update({ selection: null, errorCode: null }); return result(); },
+  downloadOfflineModel: async (manifest: string) => {
+    calls.push(`download:${manifest}`); update({ phase: 'downloading', operationId: 'download-operation', errorCode: null,
+      progress: { checkedBytes: 126069989, totalBytes: 252139978, completedFiles: 1, totalFiles: 6, file: 'model_optimized.onnx' } });
+    await new Promise<void>((resolve) => { release = resolve; });
+    update({ phase: 'idle', operationId: null, errorCode: state.errorCode ?? 'OFFLINE_MODEL_DOWNLOAD_FAILED' }); return result();
+  },
 } });
 await i18n.changeLanguage('en');
 document.body.classList.add('wb-shell');

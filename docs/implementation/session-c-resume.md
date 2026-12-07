@@ -9,13 +9,23 @@ Previously assigned C-BUG-002/003 keep their existing writer until handoff;
 avoid concurrent repairs. Other chat messages stay limited to necessary stable
 handoffs or blocking coordination.
 
-Latest completed round:93. C92 now has encrypted metadata persistence, five fixed
-main IPC channels, production native selection/preload and a Settings / Tools
+Latest completed round:94. C92 now has encrypted metadata persistence, six fixed
+main IPC channels, production native selection/download/preload and a Settings / Tools
 panel. Restart loads only metadata as unverified; explicit reverify uses the
 original main-held directory. Cancellation/drain/save/foreign document boundaries
 are covered. Semantic search remains disabled and index disconnected.
 
-Isolated full build and24 tests0.648s, new browser5.534s, existing settings/provider
+C94 adds explicit confirmed download: manifest-only HTTPS transport, bounded
+redirects, no credentials/cookies, six-file streaming hash checks, staging identity
+guards, atomic publish and owned cleanup. Final34 tests2.193s, browser confirmation
+and real Electron local/official transport passed; full252139978-byte official
+download took330986ms before the final transport hardening. Exact final source
+passed full local HTTP installation12.047s and official small-file probe11.893s.
+No inference/index/package activation. Evidence:
+desktop/docs/session-c-offline-model-download.md.
+
+Prior completed round:93, commit70d8256. Isolated full build and24 tests0.648s,
+new browser5.534s, existing settings/provider
 browser and real two-process Electron7.557s passed. Native dialog positive selection
 uses a deterministic return; actual OS Cancel is verified. C-BUG-005 is open for
 autonomous native dismissal: destroying the hidden owner left showOpenDialog
@@ -24,12 +34,13 @@ the user's OS Cancel. No installed active-shutdown claim. Evidence:
 desktop/docs/session-c-offline-model-settings.md.
 
 No other chat was messaged; no useful independent subagent review. Test commands
-ended. Fake preview: http://127.0.0.1:52154/tests/ui/offline-model-settings.html.
-Next: explicit fixed-model download/atomic install, A index/runtime activation,
-and real loop-only wire when published. A78 120d813 still leaves production
-creation/observation/finalization outstanding. Do not use hidden old budgets.
-Full C/G3/G4/G5 remains active. Isolated source.local/c93-staged-source contains a
-node_modules junction; never recursively delete through it. Shared edits preserved.
+ended. C94 fake preview: http://127.0.0.1:52155/tests/ui/offline-model-settings.html.
+Next: A index/runtime activation and real loop-only wire when published. A's
+b4b6346 adds verified logical-limit settlement; no new production loop-only
+creation/observation wire has been established for C consumption. Do not use
+hidden old budgets. Full C/G3/G4/G5 remains active. Isolated sources
+.local/c93-staged-source and .local/c94-staged-source contain node_modules
+junctions; never recursively delete through them. Shared edits preserved.
 
 Prior completed round:92. Main-only local model verifier/selection owner now
 consumes T's exact six-file manifest (generated/pinned). Original directory or

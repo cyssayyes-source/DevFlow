@@ -607,5 +607,16 @@
   "重新校验": "Verify again",
   "清除模型位置": "Forget model location",
   "取消校验": "Cancel verification",
-  "模型操作失败": "Model operation failed"
+  "模型操作失败": "Model operation failed",
+  "模型下载失败，可重试": "Model download failed. Retry is available.",
+  "下载临时文件未能清理": "Temporary download files could not be removed",
+  "正在下载": "Downloading",
+  "正在安装": "Installing",
+  "模型下载进度": "Model download progress",
+  "下载模型": "Download model",
+  "取消操作": "Cancel operation",
+  "下载本地模型": "Download local model",
+  "需要联网下载，约 {{size}} MB。": "Internet download required, approximately {{size}} MB.",
+  "确认下载": "Confirm download",
+  "操作已取消": "Operation cancelled"
 }

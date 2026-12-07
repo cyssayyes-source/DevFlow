@@ -14,3 +14,5 @@
 .offline-model-progress { display: grid; grid-template-columns: minmax(80px, 1fr) auto; gap: 6px 12px; align-items: center; margin: 16px 0; font-size: 12px; }
 .offline-model-progress progress { width: 100%; height: 8px; accent-color: #237b66; }
 .offline-model-progress code { grid-column: 1 / -1; overflow-wrap: anywhere; }
+.offline-model-confirmation { width: min(440px, calc(100vw - 32px)); }
+.offline-model-confirmation footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24px; }

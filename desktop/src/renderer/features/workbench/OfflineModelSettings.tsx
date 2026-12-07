@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { File, FolderOpen, RefreshCw, Trash2, X } from 'lucide-react';
+import { Download, File, FolderOpen, RefreshCw, Trash2, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { OfflineModelResult, OfflineModelView } from '../../../shared/offlineModel';
 import './OfflineModelSettings.css';
+import { Modal } from './Modal';
 
 const errors: Record<string, string> = {
   OFFLINE_MODEL_STORAGE_FAILED: '模型位置未能保存',
@@ -10,9 +11,11 @@ const errors: Record<string, string> = {
   OFFLINE_MODEL_CHANGED: '校验期间模型文件发生变化',
   OFFLINE_MODEL_NOT_READY: '模型文件不完整或无法读取',
   OFFLINE_MODEL_INVALID_SELECTION: '请选择模型目录或 model_optimized.onnx',
-  OFFLINE_MODEL_CANCELLED: '校验已取消',
+  OFFLINE_MODEL_CANCELLED: '操作已取消',
   OFFLINE_MODEL_TIMEOUT: '模型校验超时',
   OFFLINE_MODEL_BUSY: '模型操作尚未结束',
+  OFFLINE_MODEL_DOWNLOAD_FAILED: '模型下载失败，可重试',
+  OFFLINE_MODEL_CLEANUP_FAILED: '下载临时文件未能清理',
 };
 
 export function OfflineModelSettings() {
@@ -22,6 +25,7 @@ export function OfflineModelSettings() {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [downloadConfirmation, setDownloadConfirmation] = useState<OfflineModelView['model'] | null>(null);
   const mounted = useRef(false);
   const apply = (result: OfflineModelResult) => {
     if (!mounted.current) return;
@@ -51,7 +55,8 @@ export function OfflineModelSettings() {
   };
   const available = Boolean(bridge?.getOfflineModelState);
   const busy = pending || Boolean(state && state.phase !== 'idle');
-  const status = state?.phase === 'checking' ? '正在校验' : state?.phase === 'saving' ? '正在保存'
+  const status = state?.phase === 'downloading' ? '正在下载' : state?.phase === 'installing' ? '正在安装'
+    : state?.phase === 'checking' ? '正在校验' : state?.phase === 'saving' ? '正在保存'
     : state?.phase === 'selecting' ? '正在选择' : state?.selection?.verification === 'verified' ? '文件已校验'
       : state?.selection?.verification === 'failed' ? '文件校验失败' : state?.selection ? '待重新校验' : '未选择';
   const failure = error ?? state?.errorCode;
@@ -62,18 +67,29 @@ export function OfflineModelSettings() {
     <dl className="offline-model-facts"><div><dt>{t('语义检索')}</dt><dd>{t('未启用')}</dd></div>
       <div><dt>{t('工作区索引')}</dt><dd>{t('未连接')}</dd></div></dl>
     {state?.selection && <div className="offline-model-location"><span>{t('模型目录')}</span><code>{state.selection.directory}</code></div>}
-    {progress && state?.phase === 'checking' && <div className="offline-model-progress">
-      <progress aria-label={t('模型校验进度')} max={progress.totalBytes} value={progress.checkedBytes} />
+    {progress && ['checking', 'downloading'].includes(state!.phase) && <div className="offline-model-progress">
+      <progress aria-label={t(state!.phase === 'downloading' ? '模型下载进度' : '模型校验进度')} max={progress.totalBytes} value={progress.checkedBytes} />
       <span>{Math.floor(progress.checkedBytes / progress.totalBytes * 100)}% · {progress.completedFiles}/{progress.totalFiles}</span>
       {progress.file && <code>{progress.file}</code>}
     </div>}
     <div className="offline-model-actions">
+      <button type="button" className="wb-button" disabled={!bridge?.downloadOfflineModel || !state || busy} onClick={() => setDownloadConfirmation(state!.model)}><Download size={15} />{t('下载模型')}</button>
       <button type="button" className="wb-button" disabled={!available || busy} onClick={() => void act(() => bridge!.selectOfflineModel('directory'))}><FolderOpen size={15} />{t('选择目录')}</button>
       <button type="button" className="wb-button" disabled={!available || busy} onClick={() => void act(() => bridge!.selectOfflineModel('weight_file'))}><File size={15} />{t('选择权重文件')}</button>
       <button type="button" className="wb-icon" title={t('重新校验')} aria-label={t('重新校验')} disabled={!state?.selection || busy} onClick={() => void act(() => bridge!.verifyOfflineModelSelection())}><RefreshCw size={16} /></button>
       <button type="button" className="wb-icon" title={t('清除模型位置')} aria-label={t('清除模型位置')} disabled={!available || busy || (!state?.selection && !failure)} onClick={() => void act(() => bridge!.forgetOfflineModelSelection())}><Trash2 size={16} /></button>
-      {state?.operationId && state.phase !== 'saving' && <button type="button" className="wb-icon" title={t('取消校验')} aria-label={t('取消校验')} disabled={cancelling} onClick={() => void act(() => bridge!.cancelOfflineModelOperation(state.operationId!), true)}><X size={16} /></button>}
+      {state?.operationId && state.phase !== 'saving' && <button type="button" className="wb-icon" title={t('取消操作')} aria-label={t('取消操作')} disabled={cancelling} onClick={() => void act(() => bridge!.cancelOfflineModelOperation(state.operationId!), true)}><X size={16} /></button>}
     </div>
     {failure && <p role={failure === 'OFFLINE_MODEL_CANCELLED' ? 'status' : 'alert'} className="settings-feedback is-error">{t(errors[failure] ?? '模型操作失败')}</p>}
+    {downloadConfirmation && <Modal title={t('下载本地模型')} onClose={() => setDownloadConfirmation(null)} className="offline-model-confirmation">
+      <p className="offline-model-name">{downloadConfirmation.name}</p>
+      <p>{t('需要联网下载，约 {{size}} MB。', { size: Math.round(downloadConfirmation.downloadSizeBytes / 1_000_000) })}</p>
+      <footer><button type="button" className="wb-button" onClick={() => setDownloadConfirmation(null)}>{t('取消')}</button>
+        <button type="button" className="wb-button primary" disabled={busy} onClick={() => {
+          const manifest = downloadConfirmation.manifestSha256;
+          setDownloadConfirmation(null);
+          void act(() => bridge!.downloadOfflineModel(manifest));
+        }}><Download size={15} />{t('确认下载')}</button></footer>
+    </Modal>}
   </section>;
 }

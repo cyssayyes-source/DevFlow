@@ -1,9 +1,11 @@
 import { isAbsolute } from 'node:path';
+import { randomUUID } from 'node:crypto';
 import type { OfflineModelView } from '../shared/offlineModel.js';
 import { EncryptedGenerationJournal } from './backend/encryptedGenerationJournal.js';
 import type { ProviderSecretStorage } from './providerCredentials.js';
 import { OfflineModelError, OfflineModelSelection } from './offlineModel.js';
 import { offlineModelBytes, offlineModelManifest, offlineModelSource } from './offlineModel.generated.js';
+import type { ModelDownloader } from './offlineModelDownload.js';
 
 export interface SavedOfflineModel {
   readonly id: string; readonly directory: string; readonly verifiedAt: string; readonly manifestSha256: string;
@@ -32,7 +34,7 @@ export function offlineModelPreferences(directory: string, storage: ProviderSecr
   return { load: () => journal.load(), save: (entries) => journal.save(entries) };
 }
 
-const model = Object.freeze({ name: offlineModelManifest.model, revision: offlineModelManifest.revision,
+const model = Object.freeze({ name: offlineModelManifest.model, revision: offlineModelManifest.revision, manifestSha256: offlineModelSource.sha256,
   downloadSizeBytes: offlineModelBytes, files: Object.keys(offlineModelManifest.files).length });
 type Picker = Parameters<OfflineModelSelection['select']>[0];
 
@@ -46,16 +48,19 @@ export class OfflineModelSettings {
   #loading: Promise<void> | undefined;
   #forgetting: Promise<void> | undefined;
   #active: { owner: OfflineModelSelection; done: Promise<void> } | null = null;
+  #download: { id: string; abort: AbortController; done: Promise<void> } | null = null;
+  #progress: OfflineModelView['progress'] = null;
   #last: OfflineModelView | undefined;
   #revision = 0;
   constructor(private readonly preferences: OfflineModelPreferences,
-    private readonly createSelection: () => OfflineModelSelection = () => new OfflineModelSelection()) {}
+    private readonly createSelection: () => OfflineModelSelection = () => new OfflineModelSelection(),
+    private readonly downloader?: ModelDownloader) {}
 
   get state(): OfflineModelView {
     const current = this.#active?.owner.state;
     const value = { phase: this.#phase === 'selecting' && current ? current.phase : this.#phase,
-      operationId: current?.operationId ?? null, model, selection: this.#selection,
-      progress: current?.progress ?? null, errorCode: this.#error, runtimeAvailable: false as const };
+      operationId: current?.operationId ?? this.#download?.id ?? null, model, selection: this.#selection,
+      progress: current?.progress ?? this.#progress, errorCode: this.#error, runtimeAvailable: false as const };
     const previous = this.#last;
     if (!previous || JSON.stringify(value) !== JSON.stringify({ ...previous, revision: undefined })) {
       this.#last = Object.freeze({ ...value, revision: ++this.#revision });
@@ -74,7 +79,7 @@ export class OfflineModelSettings {
   }
   #ready(): void {
     if (this.#closed) throw new OfflineModelError('OFFLINE_MODEL_CLOSED');
-    if (this.#phase !== 'idle' || this.#active) throw new OfflineModelError('OFFLINE_MODEL_BUSY');
+    if (this.#phase !== 'idle' || this.#active || this.#download) throw new OfflineModelError('OFFLINE_MODEL_BUSY');
   }
   async select(picker: Picker, isCurrent: () => boolean): Promise<void> {
     await this.initialize();
@@ -93,7 +98,7 @@ export class OfflineModelSettings {
   }
   #check(picker: Picker, isCurrent: () => boolean, recheck: boolean): Promise<void> {
     const owner = this.createSelection();
-    this.#error = null; this.#phase = 'selecting';
+    this.#error = null; this.#progress = null; this.#phase = 'selecting';
     if (recheck && this.#selection) this.#selection = Object.freeze({ ...this.#selection, verification: 'unverified' });
     const done = Promise.resolve().then(async () => {
       try {
@@ -129,11 +134,40 @@ export class OfflineModelSettings {
     return done;
   }
   async cancel(id: string): Promise<void> {
+    const download = this.#download;
+    if (download && download.id === id) { download.abort.abort(); await download.done; return; }
     const active = this.#active;
     if (active && active.owner.state.operationId === id) {
       await active.owner.cancel(id);
       await active.done;
     }
+  }
+  async download(manifest: string, isCurrent: () => boolean): Promise<void> {
+    await this.initialize(); this.#ready();
+    if (this.#storageFailed) throw new Error('OFFLINE_MODEL_STORAGE_FAILED');
+    if (!this.downloader || manifest !== offlineModelSource.sha256) throw new OfflineModelError('OFFLINE_MODEL_INVALID_SELECTION');
+    if (!isCurrent()) throw new OfflineModelError('OFFLINE_MODEL_CANCELLED');
+    const abort = new AbortController(), id = randomUUID();
+    this.#phase = 'downloading'; this.#error = null; this.#progress = null;
+    const done = Promise.resolve().then(async () => {
+      try {
+        if (this.#closed || !isCurrent()) abort.abort();
+        await this.downloader!.install({ signal: abort.signal,
+          phase: (phase) => { this.#phase = phase; },
+          progress: (progress) => { this.#progress = progress; },
+          accept: async (selected) => {
+            if (abort.signal.aborted || this.#closed || !isCurrent()) throw new OfflineModelError('OFFLINE_MODEL_CANCELLED');
+            this.#phase = 'saving';
+            const saved = { id: randomUUID(), directory: selected.directory, verifiedAt: selected.verifiedAt, manifestSha256: selected.manifestSha256 };
+            try { await this.preferences.save([saved]); }
+            catch { throw new OfflineModelError('OFFLINE_MODEL_STORAGE_FAILED'); }
+            this.#selection = Object.freeze({ id: saved.id, directory: saved.directory, verifiedAt: saved.verifiedAt, verification: 'verified' });
+          } });
+      } catch (error) { this.#error = error instanceof OfflineModelError ? error.code : 'OFFLINE_MODEL_STORAGE_FAILED'; }
+      finally { this.#download = null; this.#phase = this.#closed ? 'closed' : 'idle'; }
+    });
+    this.#download = { id, abort, done };
+    return done;
   }
   async forget(isCurrent: () => boolean): Promise<void> {
     await this.initialize(); this.#ready();
@@ -148,10 +182,13 @@ export class OfflineModelSettings {
   }
   async close(): Promise<void> {
     this.#closed = true;
+    const download = this.#download;
+    download?.abort.abort();
     await this.#loading;
     await this.#forgetting;
     const active = this.#active;
     if (active) { await active.owner.close(); await active.done; }
+    await download?.done;
     this.#phase = 'closed';
   }
 }
