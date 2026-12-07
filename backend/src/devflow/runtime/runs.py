@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager, nullcontext
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 import hashlib
 import sqlite3
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 from uuid import uuid4
 
 from contracts.tools_v2 import validate_tool_fact
@@ -16,11 +17,17 @@ from devflow.conversations.messages import MessageRepository
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
 from devflow.infrastructure.sqlite.database import _canonical_json
 from devflow.infrastructure.sqlite.tool_metadata import SqliteToolMetadata
+from devflow.runtime.health import HealthGate
+from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.runtime.ports.artifacts import ArtifactError
 from devflow.runtime.ports.credentials import ProviderBinding
-from devflow.runtime.ports.storage import StorageError
+from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
 from devflow.runtime.ports.tools import ToolCatalogSnapshot, ToolDefinition, ToolRef
 from devflow.tools.registry import ToolRegistry
 from devflow.workspaces.service import WorkspaceRoot
+
+if TYPE_CHECKING:
+    from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles
 
 
 _TERMINAL = frozenset({"succeeded", "failed", "cancelled"})
@@ -92,9 +99,11 @@ class RunService:
         observe_root: Callable[[str], WorkspaceRoot],
         patch_tools: tuple[ToolRef, ...] = (),
         process_tools: tuple[ToolRef, ...] = (),
+        health: HealthGate | None = None,
     ) -> None:
         self._database, self._metadata, self._observe_root = database, metadata, observe_root
         self._messages = MessageRepository(database)
+        self._health = health
         self._issuer = object()
         for tool in (*patch_tools, *process_tools):
             validate_tool_fact("ToolRef", tool)
@@ -105,6 +114,24 @@ class RunService:
         if (len(self._process_tools) != len(process_tools) or len(process_tools) > 128
                 or self._process_tools & self._patch_tools):
             raise ValueError("Duplicate, conflicting or excessive reviewed process bindings")
+
+    def _ready(self) -> None:
+        if self._health is not None:
+            state = self._health.snapshot()
+            if state.status != "healthy" or state.maintenance_reasons:
+                raise AdmissionDenied("BACKEND_NOT_READY")
+
+    @contextmanager
+    def _operation(self) -> Iterator[None]:
+        with self._health.lifecycle.operation() if self._health is not None else nullcontext():
+            try:
+                yield
+            except (RunCreationError, IdempotencyConflict):
+                raise
+            except (sqlite3.DatabaseError, StorageError, ArtifactError):
+                if self._health is not None:
+                    self._health.storage_fault("RUN_CREATION_STORAGE_FAILED")
+                raise
 
     def _supports_tool(self, tool: ToolRef, definition: ToolDefinition) -> bool:
         if definition["recovery_class"] == "read_only":
@@ -126,6 +153,17 @@ class RunService:
         catalog: ToolCatalogSnapshot, graph_version: str, state_schema_version: int,
         capabilities: frozenset[str], permission_preset: str = "ask",
     ) -> PreparedRun:
+        with self._operation():
+            return self._prepare(session_id, request, binding=binding, catalog=catalog,
+                graph_version=graph_version, state_schema_version=state_schema_version,
+                capabilities=capabilities, permission_preset=permission_preset)
+
+    def _prepare(
+        self, session_id: str, request: dict[str, Any], *, binding: ProviderBinding,
+        catalog: ToolCatalogSnapshot, graph_version: str, state_schema_version: int,
+        capabilities: frozenset[str], permission_preset: str = "ask",
+    ) -> PreparedRun:
+        self._ready()
         validate("common.schema.json", session_id, "Id", version=2)
         validate("api.schema.json", request, "CreateRunRequest", version=2)
         request_json = _encode(request)
@@ -195,16 +233,65 @@ class RunService:
         approved_process_tools = [entry["tool"] for entry in tools if _encode(entry["tool"]) in self._process_tools]
         if approved_process_tools:
             configuration["process_tools"] = approved_process_tools
+        self._ready()
         return PreparedRun(session_id, request_json, binding, _encode(configuration), self._issuer)
+
+    def prepare_profiled(self, session_id: str, request: dict[str, Any], *, profile: FrozenRunProfile) -> PreparedRun:
+        """Only trusted composition supplies a profile; HTTP supplies a selection."""
+        with self._operation():
+            return self._prepare_profiled(session_id, request, profile=profile)
+
+    def _prepare_profiled(self, session_id: str, request: dict[str, Any], *, profile: FrozenRunProfile) -> PreparedRun:
+        from devflow.runtime.run_profiles import FrozenRunProfile
+
+        self._ready()
+        if type(profile) is not FrozenRunProfile:
+            raise RunCreationError("RUN_PROFILE_REQUIRED")
+        validate("api.schema.json", request, "CreateRunRequest", version=2)
+        profile.check_request(request)
+        profile.require_current_instructions()
+        value = profile.document()
+        prepared = self._prepare(session_id, request, binding=ProviderBinding(**value["provider_binding"]),
+            catalog=value["tool_catalog"], graph_version=value["graph_version"],
+            state_schema_version=value["state_schema_version"], capabilities=frozenset(value["capabilities"]))
+        configuration = loads(prepared.configuration)
+        configured_tools = [entry["tool"] for entry in configuration["tools"]]
+        if any(entry["tool"] not in configured_tools for entry in value["actor_tools"]):
+            raise RunCreationError("RUN_PROFILE_TOOL_MISMATCH")
+        configuration["runtime_profile"] = value
+        configuration["runtime_profile_hash"] = profile.sha256
+        return PreparedRun(prepared.session_id, prepared.request, prepared.binding, _encode(configuration), self._issuer)
+
+    def create_profiled(self, session_id: str, request: dict[str, Any], *, idempotency_key: str,
+                        profiles: TrustedRunProfiles) -> dict[str, Any]:
+        with self._operation():
+            self._validate_creation(session_id, request, idempotency_key)
+            request = loads(_encode(request))
+            with self._database.transaction() as tx:
+                receipt = tx.find_receipt("create_run:" + session_id, idempotency_key, request)
+                if receipt is not None:
+                    return cast(dict[str, Any], receipt.response_body)
+            self._ready()
+            prepared = self._prepare_profiled(session_id, request, profile=profiles.select(request["model"]))
+            return self._create(session_id, request, idempotency_key=idempotency_key, prepared=prepared)
 
     def create(
         self, session_id: str, request: dict[str, Any], *, idempotency_key: str,
         prepared: PreparedRun | None = None,
     ) -> dict[str, Any]:
+        with self._operation():
+            return self._create(session_id, request, idempotency_key=idempotency_key, prepared=prepared)
+
+    @staticmethod
+    def _validate_creation(session_id: str, request: dict[str, Any], idempotency_key: str) -> None:
         validate("common.schema.json", session_id, "Id", version=2)
         validate("api.schema.json", request, "CreateRunRequest", version=2)
         if not isinstance(idempotency_key, str) or not 1 <= len(idempotency_key) <= 128:
             raise RunCreationError("IDEMPOTENCY_KEY_REQUIRED")
+
+    def _create(self, session_id: str, request: dict[str, Any], *, idempotency_key: str,
+                prepared: PreparedRun | None = None) -> dict[str, Any]:
+        self._validate_creation(session_id, request, idempotency_key)
         encoded_request = _encode(request)
         request = loads(encoded_request)
         scope = "create_run:" + session_id
@@ -212,6 +299,7 @@ class RunService:
             receipt = tx.find_receipt(scope, idempotency_key, request)
             if receipt is not None:
                 return cast(dict[str, Any], receipt.response_body)
+            self._ready()
             if (not isinstance(prepared, PreparedRun) or prepared._issuer is not self._issuer
                     or prepared.session_id != session_id or prepared.request != encoded_request):
                 raise RunCreationError("RUN_PREFLIGHT_REQUIRED")
@@ -281,6 +369,7 @@ class RunService:
             row = tx.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
             result = run_projection(row, configuration)
             tx.store_receipt(scope, idempotency_key, request, 201, result, created_at)
+            self._ready()
             tx.commit()
             return result
 
@@ -355,6 +444,27 @@ class RunService:
             if _hash(row["config_snapshot"]) != row["config_hash"]:
                 raise RunCreationError("RUN_CONFIGURATION_CORRUPT")
             return cast(dict[str, Any], loads(row["config_snapshot"]))
+
+    def runtime_profile(self, run_id: str) -> FrozenRunProfile:
+        """Read original settings; legacy Runs never inherit the current preset."""
+        from devflow.runtime.run_profiles import FrozenRunProfile
+        from devflow.tools.validation import canonical_bytes
+
+        config = self.configuration(run_id)
+        if "runtime_profile" not in config:
+            raise RunCreationError("RUN_PROFILE_REQUIRED")
+        profile = FrozenRunProfile(canonical_bytes(config["runtime_profile"]))
+        value = profile.document()
+        if (profile.sha256 != config.get("runtime_profile_hash")
+                or value["provider_binding"] != config["provider_binding"]
+                or value["tool_catalog"] != config["catalog"]
+                or any(value[key] != config[key] for key in ("graph_version", "state_schema_version", "capabilities"))
+                or any(entry["tool"] not in [item["tool"] for item in config["tools"]]
+                       for entry in value["actor_tools"])):
+            raise RunCreationError("RUN_PROFILE_MISMATCH")
+        profile.check_request({"model": config["model"], "budget": config["budget"],
+                               "execution_mode": config["execution_mode"]})
+        return profile
 
     def get(self, run_id: str) -> dict[str, Any]:
         validate("common.schema.json", run_id, "Id", version=2)

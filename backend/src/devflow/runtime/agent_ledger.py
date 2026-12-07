@@ -117,6 +117,7 @@ class AgentLedger:
                        (identity.run_id, requirements_json, policy_json, _stamp(self.scheduler.clock())))
             tx.execute("INSERT INTO agent_plan_heads(run_id) VALUES (?)", (identity.run_id,))
             tx.execute("INSERT INTO agent_loop_states(run_id,document) VALUES (?,?)", (identity.run_id, state))
+            self.scheduler._ready()
             tx.commit()
 
     @staticmethod

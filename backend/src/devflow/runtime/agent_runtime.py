@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import asdict
 from datetime import datetime
 from hashlib import sha256
@@ -9,6 +11,7 @@ import sqlite3
 from typing import Any, Literal, Mapping, cast
 
 from contracts.validation import loads, validate
+from devflow.agent.agent_documents import decode_agent_document, encode_agent_document
 from devflow.agent.decisions import (
     AcceptStep, DecisionBasis, FinalReport, LoopPolicy,
     LoopState, LoopUpdate, PlanDocument, PlanProposal, PlanRequirements,
@@ -34,14 +37,18 @@ from devflow.runtime.ports.agent import (
     PlanSnapshot, PreparedModelStep, ToolCallState, ToolGroup, ToolObservation,
     WaitConsumption, WaitEntry, WaitRequest, WaitRoute,
 )
-from devflow.runtime.ports.artifacts import ArtifactRef
+from devflow.runtime.ports.artifacts import ArtifactError, ArtifactRef
 from devflow.runtime.ports.context import CapacityPolicy, InputMeasurement, Role, ToolExposureSnapshot
 from devflow.runtime.ports.graph import GraphIdentity, GraphPosition, WaitBinding
-from devflow.runtime.ports.storage import IdempotencyConflict
+from devflow.runtime.ports.credentials import ProviderBinding
+from devflow.runtime.ports.model import ModelBinding
+from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
 from devflow.runtime.scheduler import RunScheduler, _stamp
+from devflow.runtime.runs import RunCreationError, RunService
 from devflow.runtime.sources import AcquiredSource
 from devflow.runtime.tool_cycle import ToolCycleService
 from devflow.tools.validation import canonical_bytes
+from devflow.context.meter import ByteEstimatePolicy
 
 
 _ROLES: tuple[Role, ...] = ("planner", "actor", "evaluator", "reporter")
@@ -90,9 +97,29 @@ class AgentRuntimeService:
 
     def configure(self, identity: GraphIdentity, *, requirements: PlanRequirements,
                   loop_policy: LoopPolicy, dispatches: tuple[FrozenModelDispatchSpec, ...]) -> None:
+        with self._configuration_operation():
+            self._configure(identity, requirements=requirements, loop_policy=loop_policy, dispatches=dispatches)
+
+    @contextmanager
+    def _configuration_operation(self) -> Iterator[None]:
+        with self.scheduler.health.lifecycle.operation():
+            try:
+                self.scheduler._ready()
+                yield
+            except (IdempotencyConflict, RunCreationError):
+                raise
+            except (sqlite3.DatabaseError, StorageError, ArtifactError):
+                self.scheduler.health.storage_fault("AGENT_CONFIGURATION_STORAGE_FAILED")
+                raise
+
+    def _configure(self, identity: GraphIdentity, *, requirements: PlanRequirements,
+                   loop_policy: LoopPolicy, dispatches: tuple[FrozenModelDispatchSpec, ...]) -> None:
         specs = {cast(Role, item.document()["role"]): item for item in dispatches}
         if len(dispatches) != 4 or set(specs) != set(_ROLES):
             raise AdmissionDenied("AGENT_ROLE_CONFIGURATION_REQUIRED")
+        with self.database.transaction() as tx:
+            self.ledger._identity(tx, identity)
+            self._profile_configuration(tx, identity, requirements, loop_policy, specs)
         self.ledger.configure(identity, requirements, loop_policy)
         with self.database.snapshot() as connection:
             existing = {row["role"] for row in connection.execute(
@@ -104,6 +131,7 @@ class AgentRuntimeService:
             self.scheduler._ready()
             self.scheduler._admit(tx, identity)
             run = self.sources._run(tx, identity.run_id)
+            self._profile_configuration(tx, identity, requirements, loop_policy, specs)
             now = _stamp(self.scheduler.clock())
             for role in _ROLES:
                 spec, instruction = specs[role], role_instruction(role)
@@ -125,7 +153,109 @@ class AgentRuntimeService:
                 self.registry.register(tx, publication, kind="context_instruction", created_at=now)
                 tx.execute("INSERT INTO agent_role_configurations VALUES (?,?,?,?,?,?,?,?,?)",
                     (identity.run_id, role, *values[:2], publication.reference.artifact_id, *values[2:], now))
+            self.scheduler._ready()
             tx.commit()
+
+    def _profile_configuration(self, tx: SqliteUnitOfWork, identity: GraphIdentity,
+                               requirements: PlanRequirements, policy: LoopPolicy,
+                               specs: Mapping[Role, FrozenModelDispatchSpec]) -> None:
+        from devflow.runtime.run_profiles import FrozenRunProfile
+
+        run = self.sources._run(tx, identity.run_id)
+        config = loads(run["config_snapshot"])
+        if "runtime_profile" not in config:
+            return
+        profile = FrozenRunProfile(canonical_bytes(config["runtime_profile"]))
+        value = profile.document()
+        profile.require_current_instructions()
+        profile.check_request(config)
+        if (profile.sha256 != config.get("runtime_profile_hash")
+                or value["provider_binding"] != config["provider_binding"]
+                or value["tool_catalog"] != config["catalog"]
+                or value["capabilities"] != config["capabilities"]
+                or identity.graph_version != value["graph_version"]
+                or identity.state_schema_version != value["state_schema_version"]
+                or loads(encode_agent_document(requirements)) != value["requirements"]
+                or loads(encode_agent_document(policy)) != value["loop_policy"]):
+            raise AdmissionDenied("AGENT_RUN_PROFILE_MISMATCH")
+        for role, spec in specs.items():
+            self.sources._dispatch_facts(tx, run, spec)
+            document = spec.document()
+            if any(document[key] != value[key] for key in (
+                    "provider_binding", "model_binding", "tool_catalog", "max_output_tokens",
+                    "timeout_seconds", "streaming", "capacity", "estimate_policy")):
+                raise AdmissionDenied("AGENT_RUN_PROFILE_MISMATCH")
+            exposure = self.sources._exposure(tx, run, document["tool_exposure_ref"])
+            actual = [{"provider_name": item["provider_name"], "tool": item["tool"]}
+                      for item in exposure["entries"]]
+            if exposure["role"] != role or actual != (value["actor_tools"] if role == "actor" else []):
+                raise AdmissionDenied("AGENT_RUN_PROFILE_MISMATCH")
+
+    def configure_from_run(self, identity: GraphIdentity, runs: RunService) -> None:
+        """Rebuild only the original queued configuration, before any graph write."""
+        if runs._database is not self.database or runs._health is not self.scheduler.health:
+            raise ValueError("Profile configuration requires the original stores and health gate")
+        with self._configuration_operation():
+            self._configure_from_run(identity, runs)
+
+    def _configure_from_run(self, identity: GraphIdentity, runs: RunService) -> None:
+        profile = runs.runtime_profile(identity.run_id)
+        profile.require_current_instructions()
+        value = profile.document()
+        if (identity.graph_version, identity.state_schema_version) != (value["graph_version"], value["state_schema_version"]):
+            raise AdmissionDenied("AGENT_RUN_PROFILE_MISMATCH")
+        model = ModelBinding(**value["model_binding"])
+        with self.database.transaction() as tx:
+            self.ledger._identity(tx, identity)
+            self.scheduler._ready()
+            self.scheduler._admit(tx, identity)
+            existing = {row["role"]: FrozenModelDispatchSpec(row["dispatch_spec"].encode())
+                for row in tx.execute("SELECT role,dispatch_spec FROM agent_role_configurations WHERE run_id=?",
+                                      (identity.run_id,)).fetchall()}
+            if existing and set(existing) != set(_ROLES):
+                raise AdmissionDenied("AGENT_ROLE_CONFIGURATION_REQUIRED")
+            if not existing and tx.execute("SELECT 1 FROM graph_segments WHERE run_id=? LIMIT 1", (identity.run_id,)).fetchone():
+                raise AdmissionDenied("AGENT_CONFIGURATION_TOO_LATE")
+            # A failed configuration attempt may already have registered exposures.
+            # Reuse their original references instead of minting new dispatch specs.
+            exposures = tx.execute("SELECT exposure_id,profile,exposure FROM context_tool_exposures WHERE run_id=? ORDER BY rowid",
+                                   (identity.run_id,)).fetchall() if not existing else []
+        specs: list[FrozenModelDispatchSpec] = []
+        for role in _ROLES:
+            if existing:
+                specs.append(existing[role])
+                continue
+            expected = value["actor_tools"] if role == "actor" else []
+            reference = None
+            for row in exposures:
+                exposure = loads(row["exposure"])
+                if (loads(row["profile"]) == model.profile and exposure["role"] == role
+                        and [{"provider_name": entry["provider_name"], "tool": entry["tool"]}
+                             for entry in exposure["entries"]] == expected):
+                    with self.database.transaction() as tx:
+                        run = self.sources._run(tx, identity.run_id)
+                        reference = asdict(self.sources._reference(tx, row["exposure_id"], identity.run_id, "restricted_raw"))
+                        self.sources._exposure(tx, run, reference)
+                    break
+            if reference is None:
+                publication = self.sources.prepare_exposure(identity.run_id, model_profile=model.profile, role=role,
+                    tools=tuple((item["provider_name"], item["tool"]) for item in expected))
+                with self.database.transaction() as tx:
+                    self.scheduler._ready()
+                    self.scheduler._admit(tx, identity)
+                    registered = self.sources.register_exposure(tx, identity, publication, server_now=self.scheduler.clock())
+                    self.scheduler._ready()
+                    tx.commit()
+                    reference = asdict(registered.reference)
+            specs.append(FrozenModelDispatchSpec.create(run_id=identity.run_id,
+                provider_binding=ProviderBinding(**value["provider_binding"]), model_binding=model, role=role,
+                tool_catalog=value["tool_catalog"], tool_exposure_ref=reference,
+                max_output_tokens=value["max_output_tokens"], timeout_seconds=value["timeout_seconds"],
+                streaming=value["streaming"], capacity=CapacityPolicy(**value["capacity"]),
+                estimate_policy=ByteEstimatePolicy(**value["estimate_policy"])))
+        requirements = cast(PlanRequirements, decode_agent_document(canonical_bytes(value["requirements"]), expected_type=PlanRequirements))
+        policy = cast(LoopPolicy, decode_agent_document(canonical_bytes(value["loop_policy"]), expected_type=LoopPolicy))
+        self._configure(identity, requirements=requirements, loop_policy=policy, dispatches=tuple(specs))
 
     def _settings(self, tx: SqliteUnitOfWork, identity: GraphIdentity, role: Role) -> tuple[FrozenModelDispatchSpec, ArtifactRef]:
         self.ledger._identity(tx, identity)

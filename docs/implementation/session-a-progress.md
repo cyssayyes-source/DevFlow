@@ -436,3 +436,13 @@ B评审复现获取watcher hold期间恢复失败、同目录错误图库及源�
 复用冻结Workspace/Session两个创建POST和Session列表，独立发布workbench-v1 WorkspacePage及2.4.0基线。真实bootstrap发布workbench.read/create，Windows原目录身份观察、受保护目录拒绝、生命周期与事务健康复核、稳定集合分页均已接通。迁移0031仅加Session最新Run查询索引，当前Run含终态、各页为同一读快照；重启拒旧游标。两个POST没有幂等键，不自动重试未知请求或按同名Session猜测成功。
 
 6真实HTTP、18现server/observation与CLI、31查询/Windows/契约用例通过；最终0031迁移加10查询共11项4.220秒通过。根strict 82入口通过，契约27schema/6基线/145项全过。独立跨模块review无阻断，C确认最小消费形状。实际CLI创建后关闭并重开同库，Workspace/Session不丢失，不产生Run/模型/工具动作；首次测试类名导入错误及终态fixture缺正式结果已记录并修正。细节及交接见workbench-status.md。公开Run创建/控制、生产调度、active desktop shutdown、机器验证适用性、Git catalog、restore/upgrade/GC与G2-G4继续实施，本轮不声明A整体完成。
+
+### 第四十九轮：创建时固定运行配置与精确重建
+
+新增受信FrozenRunProfile/TrustedRunProfiles，创建须显式选择配置引用和精确provider/model/API profile；容量、计量、传输、工具别名/目录、图版本、验收与loop策略、四角色指令版本/hash随原Run配置同事务固定，无新迁移或公共域。原创建回执先于当前预设选择与观察；旧Run缺profile拒绝套用新默认。RunService接同一HealthGate/lifecycle，观察前后及最终提交核准入，真实存储错误广播原owner。
+
+AgentRuntimeService.configure_from_run从原持久profile恢复四角色spec/exposure/instruction，配置中断后复用原exposure；direct configure同样拒绝换max_output/thinking/streaming和策略。真实未发送request_once关闭saver并重建服务后，保原input/step/settings，实际DeepSeek离线SDK只派发一次。独立review复现配置缺末次健康检查与存储异常不广播两项，已补角色/策略事务提交门和共享fault，并验证原件登记回滚、原claim保留、原Gateway关闭。
+
+59项选定测试均通过：既有创建20、创建门5、profile11、排队创建6、既有facade10、新实际消费7。新消费5项93.229秒，root独立113.586秒复验；新增旧profile正常拒绝与策略提交竞态两项分别通过，后者首次断言误用ADMISSION_CLOSED，改核实际BACKEND_NOT_READY后10.015秒通过。根nonincremental strict83入口、最终两个配置模块strict通过。完整边界及初次fixture问题见run-profile-status.md。
+
+profile只是可信配置，不是凭据或执行授权。本轮不启用public Run/生产图泵；下一步继续原owner调度、可信生成配置和活跃退出组装。当前只读/创建Workspace和Session能力保持既有范围，不宣称G2-G4或A整体完成。
