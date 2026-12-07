@@ -30,6 +30,7 @@ from devflow.runtime.ports.graph import (
     ResumeIntent, TaskPosition, WaitBinding, WaitEvidence, WaitPosition,
 )
 from devflow.runtime.ports.graph_recovery import HUMAN_WAIT_MARKER, UnenteredWaitProof
+from devflow.runtime.ports.graph_boundary import StoppedBoundaryFacts
 
 
 T = TypeVar("T")
@@ -367,6 +368,31 @@ class DurableGraphAdapter:
                 raise GraphConflict("Completion checkpoint writers are uncertain")
 
         await self._owned(action, passive=True)
+
+    async def inspect_stopped_boundary(self, expected: GraphPosition) -> StoppedBoundaryFacts:
+        from devflow.agent.stopped_boundary import inspect_boundary
+
+        thread = self.identity.graph_thread_id
+        if (not self._stopped or (self._active is not None and not self._active.done())
+                or self.saver.driver_active(thread) or self.saver.pending(thread) or self.saver.failures(thread)):
+            raise GraphConflict("Boundary inspection requires the stopped driver and drained writers")
+        try:
+            encode_graph_document(expected)
+        except (ValueError, TypeError):
+            raise GraphConflict("Invalid original boundary position") from None
+        if expected.waits or expected.kind == "human_wait":
+            raise GraphConflict("Use the original wait inspection for HITL boundaries")
+
+        async def action() -> StoppedBoundaryFacts:
+            result = await inspect_boundary(self, expected)
+            latest = await self._snapshot()
+            if (self.saver.pending(thread) or self.saver.failures(thread)
+                    or self._position(latest) != expected):
+                raise GraphConflict("Stopped checkpoint is no longer stable")
+            self.checkpoint_store_binding()
+            return result
+
+        return await self._owned(action, passive=True)
 
     async def inspect_unentered_wait(self, origin: GraphPosition, entry: WaitEntry) -> UnenteredWaitProof:
         thread = self.identity.graph_thread_id

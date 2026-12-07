@@ -200,6 +200,31 @@ still checks the registered report, current acceptance, control, claims and ever
 external writer before committing a terminal Run. Both methods raise GraphConflict
 on failure and leave the frozen GraphPort/GraphPosition unchanged.
 
+`await adapter.inspect_stopped_boundary(expected)` implements the independent
+plain `StoppedBoundaryReader` port. It returns the same exact position with an
+optional root completion candidate or nested retry task/PreparedModelStep/
+ModelOutcome. It never invokes readiness, resumes a wait, requests a model or
+writes a checkpoint. The adapter must be stopped with drained writers; actual
+pending writes, errors, unresolved children and changed store bindings reject.
+HITL positions use the existing wait inspection instead. A completed child may
+remain attached while its parent wrapper awaits resumption; its exact original
+namespace, identity, checkpoint and lack of tasks/interrupts/pending writes must
+be verified before this is treated as an ordinary boundary.
+
+`control_status` is `verified`, `not_control` or `unverified`. Only `verified`
+carries `control_reason` and the original `control_task`. Verification follows
+two exact root parent checkpoints, consecutive loop metadata, the original
+control-boundary task's transition write, and the preceding task's explicit
+reason/route writes. An inherited nonempty root field is insufficient. In
+particular the current human wrapper writes wait_route rather than a fresh
+control_reason, so its control return is explicitly unverified. A missing or
+unsupported lineage cannot authorize a guessed cause. Runtime remains
+responsible for retry timing, receipts, admission and every business terminal
+decision; these local facts are neither a published wire DTO nor a new epoch
+recovery proof. Stopping before control_boundary runs is not_control; the empty
+node must first produce its original input_sync boundary before a current
+control reason can be verified.
+
 Observation counters use the immutable tool group reference followed by
 `:observation`. Runtime verifies the original group/result and current sources
 again in the counter transaction. Reentering the same group cannot create a

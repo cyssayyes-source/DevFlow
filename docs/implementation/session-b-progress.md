@@ -1873,3 +1873,61 @@ showed substantial scheduling delays during this concurrent verification. Both
 builder modules passed nonincremental strict mypy. Independent read-only review
 found no blocking issue and verified four small capacity/source/protocol probes
 without repeating the long suite. No new live calls or shared contract changes.
+
+## Round 63: Read Exact Stopped Scheduler Boundaries
+
+The independent plain StoppedBoundaryReader exposes
+inspect_stopped_boundary(expected) on DurableGraphAdapter. Its frozen local
+StoppedBoundaryFacts contains the original GraphPosition, control_status,
+verified control_reason/control_task when available, an optional root completion
+candidate, and an optional ModelRetryBoundary with the original nested task,
+PreparedModelStep and ModelOutcome. GraphPort, graph-v1 and public schemas are
+unchanged. A still owns retry readiness, admission, receipts and termination.
+
+Inspection requires the actual stopped driver, live original saver binding and
+no active or uncertain writes. It holds the original driver read operation,
+checks actual saver tuples along the exact root/child namespace and task chain,
+rejects pending side effects/errors, and rechecks the latest exact position and
+store binding. Only the original task's empty ancestor static interrupt is
+allowed. HITL uses its existing typed wait inspection. Caller cancellation
+cannot detach the actual read or permit a competing driver before it drains.
+
+Root control_reason can persist after its producing node. A current verified
+cause therefore requires two actual parent links with consecutive loop metadata,
+the original control_boundary task and transition write, and the prior allowed
+node's matching reason, route and control-branch writes. Other root boundaries
+return not_control; insufficient lineage is unverified with no reason. Actual
+Human return currently carries wait_route but leaves an inherited ready field;
+the new reader explicitly returns unverified in that case. It does not invent a
+new failure cause or silently alter the existing graph version's behavior.
+
+Eight new real SQLite/LangGraph cases passed in 43.100s without skips: stopped
+and reopened current control, stale identity/position, inherited initial reason,
+nested retry without another request, exact completion/pending-write rejection,
+real withdrawn Human control, missing source receipt, corrupt retry facts, and
+cancelled-reader ownership. The initial four-case selection passed in 13.884s.
+Twenty-four existing graph/binding/prepared-gate cases passed in 89.191s without
+skips, and all three changed/new production modules passed nonincremental strict
+mypy. No model HTTP, credentials, business mutations or frozen releases were
+added by this inspection. A receives the stable port after this round's review.
+
+Independent review identified one valid boundary initially rejected: a completed
+model child remains attached to its stopped parent wrapper before the wrapper
+collects its output. The reader now checks that child's exact original namespace,
+identity and checkpoint, with no remaining tasks, interrupts or pending writes,
+before returning an ordinary boundary. A real unavailable model result can then
+finish its original wrapper and reach a verified MODEL_RESPONSE_INVALID control
+boundary without a second request. A pending write on that completed child still
+rejects. The focused case passed in 8.328s; all nine final cases passed in 42.314s
+without skips and the three production modules again passed strict mypy.
+
+C independently reverified B61's exact installed archive under the original
+20-second startup limit: two subsequent backend launches and full Electron
+workspace/session restart flow passed. The first timeout remains recorded in
+C53 71322ee; there is no confirmed B61 startup regression.
+
+B also reviewed A50's bootstrap consumption of ReadOnlyPreflight without editing
+A files. Actual close failure keeps the inspection, store lease and original
+DataDirectoryLease; business initialization still follows checkpoint acceptance.
+The two selected close-failure and surviving-WAL consumer cases passed in 1.659s
+without skips. No blocking issue was found in that narrow reviewed path.
