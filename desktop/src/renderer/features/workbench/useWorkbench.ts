@@ -115,6 +115,7 @@ function parseSettings(value: unknown, workspaceIds: Set<string>): WorkbenchSett
     displayName: text(settings.displayName === undefined ? DEFAULT_SETTINGS.displayName : settings.displayName, 120, true).trim(),
     providers, tools: parsedTools,
     generationOptions: { thinking: boolean(generationOptions.thinking), streaming: boolean(generationOptions.streaming) },
+    maxLoops: settings.maxLoops === undefined || settings.maxLoops === null ? null : integer(settings.maxLoops, 1, Number.MAX_SAFE_INTEGER),
     terminal: {
       shell: terminal.shell,
       timeoutSeconds: integer(terminal.timeoutSeconds, 1, 3600),

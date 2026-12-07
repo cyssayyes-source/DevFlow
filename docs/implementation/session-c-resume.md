@@ -9,7 +9,26 @@ Previously assigned C-BUG-002/003 keep their existing writer until handoff;
 avoid concurrent repairs. Other chat messages stay limited to necessary stable
 handoffs or blocking coordination.
 
-Latest completed round:95. C94 is built into an isolated unsigned Windows directory package
+Latest completed round:96. New-task SessionComposer now exposes local maxLoops
+save/cancel/clear with strict positive safe-integer validation; missing legacy
+data stays null/unconfigured. No default budget/deadline or execution grant.
+Active/uncertain-guidance tasks hide this editor. Preference-only changes retain
+the original model registration. Isolated full desktop build and configuration
+browser11.158s/controls18.668s/provider-settings22.675s passed. Desktop/390px dark
+screenshots inspected; initial0.883s missing Python environment attempt is recorded
+in desktop/docs/session-c-loop-preference.md. All test commands ended; no
+subagents, paid call, credential access, new API or cross-chat message.
+The fake C96 preview runs at
+http://127.0.0.1:60497/tests/ui/generation-configuration.html (hidden PID31348).
+
+Next: consume stable loop-only creation/observation, then real single Send and
+installed active lifecycle; A internal retry/driver commits do not publish that
+wire. Local maxLoops must later bind to the actual original request. Full
+C/G3/G4/G5 remains active. The isolated .local/c96-staged-source contains a
+node_modules junction; never recursively delete through it. Other owners' and
+superseded native-dialog dirty paths remain untouched.
+
+Prior completed round:95,9e8ac48. C94 is built into an isolated unsigned Windows directory package
 from immutable7ee26b5; payload a9a9acee07d7ab4b022f6c48a04c094bbf3b1d22b4e63c27572c22493877dfbf,
 7057 files. New actual packaged UI/main/preload consumer passed41.584s/no skip:
 252139978-byte install, encrypted metadata, partial-download managed exit with

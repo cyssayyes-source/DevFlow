@@ -23,10 +23,12 @@ export function GenerationConfigurationPanel({ model, settings, onSettingsChange
   const state = useSyncExternalStore(model.subscribe, model.snapshot);
   const deepseek = settings.providers.find((provider) => provider.id === settings.selectedProviderId)?.providerType === 'deepseek';
   const options = settings.generationOptions;
+  // Task preferences can change without replacing the original model configuration selection.
+  const selectionKey = JSON.stringify([settings.selectedProviderId, settings.modelName, settings.providers, deepseek, options]);
   const selected = useMemo(() => {
     try { return { value: selectedGenerationModel(settings, { thinking: deepseek && options.thinking, streaming: options.streaming }), error: null }; }
     catch (error) { return { value: null, error: error instanceof Error ? error.message : 'GENERATION_MODEL_NOT_SELECTED' }; }
-  }, [settings, deepseek, options]);
+  }, [selectionKey]);
   useEffect(() => {
     model.select(selected.value, available);
     return () => model.invalidate();

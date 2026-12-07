@@ -75,6 +75,8 @@ try {
     const open = () => page.getByRole('button', { name: 'Model configuration', exact: true }).click();
     const apply = () => panel.getByRole('button', { name: 'Apply model configuration', exact: true }).click();
     const count = () => calls.filter((item) => item.operation === 'register').length;
+    const loops = page.getByRole('dialog', { name: 'Reasoning loop limit', exact: true });
+    const openLoops = () => page.getByRole('button', { name: 'Reasoning loop limit', exact: true }).click();
     await page.goto(url); await chooseSession('one'); await open();
     assert.equal(await panel.getByLabel('Streaming output').isChecked(), true);
     assert.equal(await panel.getByLabel('DeepSeek thinking mode').isChecked(), false);
@@ -86,10 +88,39 @@ try {
     assert.deepEqual(original.credential, { kind: 'vault', reference: vault, protocol: 'openai-compatible', baseUrl: 'https://provider.example/v1' });
     assert.equal(original.thinking, true); assert.equal(original.streaming, false);
     await apply(); await panel.getByText('Model configuration registered', { exact: true }).waitFor(); assert.equal(count(), 1);
+    const configuredCalls = calls.length;
+    await page.keyboard.press('Escape'); await openLoops();
+    assert.equal(await loops.getByLabel('Maximum loops', { exact: true }).inputValue(), '');
+    assert.equal(await loops.getByRole('button', { name: 'Save', exact: true }).isDisabled(), true);
+    const loopInput = loops.getByLabel('Maximum loops', { exact: true });
+    for (const invalid of ['0', '-1', '1.5', '1e2', '9007199254740992']) {
+      await loopInput.fill(invalid);
+      assert.equal(await loops.getByRole('button', { name: 'Save', exact: true }).isDisabled(), true);
+      await loops.getByRole('alert').waitFor();
+    }
+    await loopInput.fill('32'); await loops.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await openLoops(); assert.equal(await loopInput.inputValue(), '');
+    for (const value of [1, Number.MAX_SAFE_INTEGER, 32]) {
+      await loopInput.fill(String(value)); await loops.getByRole('button', { name: 'Save', exact: true }).click();
+      await loops.waitFor({ state: 'hidden' });
+      assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('devflow.workbench.v1')).settings.maxLoops), value);
+      await openLoops(); assert.equal(await loopInput.inputValue(), String(value));
+    }
+    await page.keyboard.press('Escape'); await open();
+    await panel.getByText('Model configuration registered', { exact: true }).waitFor();
+    assert.equal(calls.length, configuredCalls, 'Changing only the loop limit must not replace or register the model selection');
     await mkdir(output, { recursive: true }); await page.screenshot({ path: path.join(output, 'model-configuration-desktop.png') });
     await page.reload(); await chooseSession('one'); await open();
     assert.equal(await panel.getByLabel('Streaming output').isChecked(), false);
     assert.equal(await panel.getByLabel('DeepSeek thinking mode').isChecked(), true);
+    await page.keyboard.press('Escape'); await openLoops();
+    assert.equal(await loopInput.inputValue(), '32');
+    await loopInput.fill(''); await loops.getByRole('button', { name: 'Save', exact: true }).click();
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('devflow.workbench.v1')).settings.maxLoops), null);
+    await openLoops(); await loopInput.fill('64'); await loopInput.press('Enter');
+    await loops.waitFor({ state: 'hidden' });
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('devflow.workbench.v1')).settings.maxLoops), 64);
+    await open();
     await apply(); await panel.getByText('Model configuration registered', { exact: true }).waitFor(); assert.equal(count(), 1);
 
     loseRegister = true; await panel.getByLabel('Streaming output').check(); await apply();
@@ -128,6 +159,9 @@ try {
 
     await page.keyboard.press('Escape'); await chooseSession('two'); await open();
     await apply(); await panel.getByText('Model configuration registered', { exact: true }).waitFor(); assert.equal(count(), 5);
+    await page.keyboard.press('Escape'); await openLoops(); await loopInput.fill('99');
+    await chooseSession('one'); await loops.waitFor({ state: 'hidden' }); await openLoops();
+    assert.equal(await loopInput.inputValue(), '64'); await page.keyboard.press('Escape'); await open();
     await page.evaluate(() => { window.generationConfigurationFixture.control.available = false; });
     await panel.waitFor({ state: 'hidden' }); await open();
     await panel.getByText('Model configuration service unavailable', { exact: true }).waitFor();
@@ -145,11 +179,29 @@ try {
     const box = await panel.boundingBox(); assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= 390 && box.y + box.height <= 844);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.screenshot({ path: path.join(output, 'model-configuration-dark-mobile.png') });
+    await page.keyboard.press('Escape'); await openLoops(); await loopInput.fill('9007199254740991');
+    const loopBox = await loops.boundingBox(); assert.ok(loopBox.x >= 0 && loopBox.y >= 0 && loopBox.x + loopBox.width <= 390 && loopBox.y + loopBox.height <= 844);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await page.screenshot({ path: path.join(output, 'run-limit-dark-mobile.png') });
+    await page.keyboard.press('Escape'); await page.setViewportSize({ width: 1365, height: 1000 });
+    await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+    await openLoops(); await page.screenshot({ path: path.join(output, 'run-limit-desktop.png') });
+    await page.keyboard.press('Escape');
     assert.equal(await page.getByRole('button', { name: 'Send', exact: true }).isDisabled(), true);
     const forbiddenCalls = await page.evaluate(() => window.generationConfigurationFixture.calls.filter((item) =>
       ['send', 'prepare', 'confirm', 'revoke-run', 'revoke-profile', 'credential', 'probe'].includes(item.operation)));
     assert.deepEqual(forbiddenCalls, []); assert.deepEqual(errors, []);
-    console.log('Model configuration browser passed: original vault/options/CAS, persistence, exact unknown resolve, stale selection, active refusal, session/capability gates and no Run or credential action.');
+    const originalSettings = await page.evaluate(() => localStorage.getItem('devflow.workbench.v1'));
+    for (const invalid of [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, '3', true, {}]) {
+      const corrupted = JSON.parse(originalSettings); corrupted.settings.maxLoops = invalid;
+      const exact = JSON.stringify(corrupted);
+      await page.evaluate((value) => localStorage.setItem('devflow.workbench.v1', value), exact);
+      await page.reload(); await page.getByTestId('persistent-workbench').waitFor();
+      await page.getByRole('alert').filter({ hasText: /Saved chats could not be read|本地会话数据/ }).waitFor();
+      assert.equal(await page.evaluate(() => localStorage.getItem('devflow.workbench.v1')), exact);
+    }
+    assert.deepEqual(errors, []);
+    console.log('Model configuration and loop preference passed: original vault/options/CAS, strict nullable integer/persistence, cancellation/session boundaries, no profile mutation for limits, corrupt storage preserved, desktop/mobile layouts and no Run or credential action.');
   }
 } finally {
   await browser?.close();

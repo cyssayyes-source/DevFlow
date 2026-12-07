@@ -618,5 +618,11 @@
   "下载本地模型": "Download local model",
   "需要联网下载，约 {{size}} MB。": "Internet download required, approximately {{size}} MB.",
   "确认下载": "Confirm download",
-  "操作已取消": "Operation cancelled"
+  "操作已取消": "Operation cancelled",
+  "推理轮次上限": "Reasoning loop limit",
+  "推理轮次上限：未设置": "Reasoning loop limit: not set",
+  "推理轮次上限：{{count}}": "Reasoning loop limit: {{count}}",
+  "最大轮次": "Maximum loops",
+  "未设置": "Not set",
+  "请输入 1 至 {{max}} 的整数": "Enter a whole number from 1 to {{max}}"
 }

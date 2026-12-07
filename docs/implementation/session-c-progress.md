@@ -3,6 +3,23 @@
 Updated: 2026-12-08 (Asia/Shanghai). Scope and ownership remain defined by
 `three-session-plan.md`. Component verification does not establish G1-G5 release.
 
+## Round 96: configurable logical loop preference
+
+The new-task composer now has a local maxLoops editor with strict nullable
+positive safe-integer persistence. Missing legacy values remain unconfigured;
+no default budget/deadline is filled. Save/clear, Cancel/Escape/Enter and session
+changes preserve the intended draft boundaries. Active/uncertain-guidance tasks
+do not expose the editor, and changing only maxLoops keeps the original model
+configuration registered without another inspection or mutation.
+
+Isolated full desktop build passed. The extended configuration browser passed
+11.158s, existing controls18.668s and settings/provider22.675s. Desktop and390px
+dark screenshots inspected. Initial controls environment failure0.883s is retained
+in desktop/docs/session-c-loop-preference.md; the corrected run passed. No secret,
+paid call, new wire/capability, package rebuild or cross-chat message. This is a
+local preference only; actual loop-only Send waits for the stable creation and
+observation interfaces. Full C/G3/G4/G5 remains active.
+
 ## Round 95: packaged offline model provisioning and download exit
 
 Built an isolated unsigned Windows application from immutable7ee26b5, using

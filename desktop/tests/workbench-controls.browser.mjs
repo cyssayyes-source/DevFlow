@@ -80,6 +80,7 @@ try {
     await page.waitForFunction((id) => document.querySelector('.run-facts-identity code')?.textContent === id, `run_${name}`); };
   const controls = page.getByRole('region', { name: 'Task actions', exact: true });
   await select('question');
+  assert.equal(await page.getByRole('button', { name: 'Reasoning loop limit', exact: true }).count(), 0);
   assert.equal(await controls.count(), 0);
   assert.equal(await page.getByRole('button', { name: 'Submit answer', exact: true }).count(), 0);
   await page.evaluate(() => { window.workbenchControls.control.enabled = true; });
@@ -202,10 +203,12 @@ try {
   assert.equal(dispatched.filter((request) => request.operation === 'recoverRun').length, 1);
   await page.screenshot({ path: path.join(output, 'workbench-controls-recovery-gated.png'), fullPage: true });
   await select('terminal');
+  assert.equal(await page.getByRole('button', { name: 'Reasoning loop limit', exact: true }).count(), 1);
   assert.equal(await controls.getByRole('button', { name: 'Create retry task', exact: true }).count(), 0);
   assert.equal(await page.getByRole('button', { name: 'Send', exact: true }).isDisabled(), true);
   await select('active');
   await page.setViewportSize({ width: 375, height: 812 });
+  assert.equal(await page.getByRole('button', { name: 'Reasoning loop limit', exact: true }).count(), 0);
   await page.locator('.wb-mobile-sidebar-close').click();
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.screenshot({ path: path.join(output, 'workbench-controls-mobile.png'), fullPage: true });

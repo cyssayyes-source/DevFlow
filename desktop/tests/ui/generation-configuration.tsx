@@ -14,6 +14,7 @@ if (!localStorage.getItem('devflow.workbench.v1')) {
   initial.settings.modelName = 'model_one';
   // Exercise the migration from settings that predate these two options.
   delete (initial.settings as Partial<typeof initial.settings>).generationOptions;
+  delete (initial.settings as Partial<typeof initial.settings>).maxLoops;
   localStorage.setItem('devflow.workbench.v1', JSON.stringify(initial));
 }
 const calls: { operation: string; value?: unknown }[] = [];

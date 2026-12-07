@@ -8,6 +8,7 @@ import { RunActionsModel, runActionBlock } from './runActionsModel';
 import { RetainedCommandNotice } from './RetainedCommandNotice';
 import { GenerationConfigurationPanel } from './GenerationConfigurationPanel';
 import type { GenerationConfigurationModel } from './generationConfigurationModel';
+import { RunLimitPanel } from './RunLimitPanel';
 
 const emptySubscribe = () => () => {};
 const emptyRevision = () => 0;
@@ -50,7 +51,8 @@ export function SessionComposer({ sessionId, draft, onDraft, settings, onSetting
       <footer>{guidance && run ? <span className="wb-running-model" title={`${run.provider_id} / ${run.model_id}`}>{run.provider_id} / {run.model_id}</span>
         : <div className="wb-generation-selection"><ModelSelector settings={settings} onChange={onSettingsChange} onManageProviders={onManageProviders} />
           {configuration && <GenerationConfigurationPanel model={configuration} settings={settings} onSettingsChange={onSettingsChange}
-            available={configurationAvailable} sessionId={sessionId} />}</div>}
+            available={configurationAvailable} sessionId={sessionId} />}
+          <RunLimitPanel value={settings.maxLoops} onChange={(maxLoops) => onSettingsChange({ maxLoops })} sessionId={sessionId} /></div>}
         <button className="wb-send" type="submit" disabled={Boolean(blocked) || locked || !text.trim()}
           title={t(blocked ? status : guidance ? '发送补充要求' : '发送')} aria-label={t(guidance ? '发送补充要求' : '发送')}><ArrowUp size={18} /></button>
       </footer>

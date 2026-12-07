@@ -1,0 +1,8 @@
+.run-limit-trigger { flex: 0 0 32px; width: 32px; height: 32px; }
+.run-limit-field { display: grid; gap: 8px; padding: 8px 9px 12px; min-width: 0; }
+.run-limit-field label { color: var(--text); }
+.run-limit-field input { width: 100%; min-width: 0; height: 34px; box-sizing: border-box; padding: 6px 9px; border: 1px solid var(--border); border-radius: 5px; background: var(--surface); }
+.run-limit-field input[aria-invalid="true"] { border-color: var(--danger, #b32935); }
+.run-limit-field p { margin: 0; overflow-wrap: anywhere; color: var(--danger, #b32935); }
+.run-limit-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 9px; border-top: 1px solid var(--border); }
+.run-limit-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 72px; }

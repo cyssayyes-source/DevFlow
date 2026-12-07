@@ -53,6 +53,7 @@ export type WorkbenchSettings = {
   displayName: string;
   providers: ProviderConfig[];
   generationOptions: { thinking: boolean; streaming: boolean };
+  maxLoops: number | null;
   tools: Record<ToolName, boolean>;
   terminal: { shell: 'powershell' | 'cmd' | 'bash'; timeoutSeconds: number; maxOutputLines: number };
   memory: { enabled: boolean; entries: MemoryEntry[] };
