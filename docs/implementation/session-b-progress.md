@@ -2712,3 +2712,45 @@ Only the common SDK transport, two B test modules and B evidence documents
 changed. No dependency, frozen contract, credential, paid call or public
 capability changed. B6 stays gated; the full task/old-history recovery matrix
 and A's explicit retry/completion continuation integration remain unfinished.
+
+## Round 84: Verify Normal Question Returns Against Original Consumption
+
+A real tracked-saver question fixture reproduced a distinct history gap in the
+normal human -> input_sync path. Removing the original await node's __resume__
+write left the completed wrapper intact, and the stopped reader still returned
+not_control. The first regression failed in 7.984s. Unlike B81's control-return
+proof, this path only checked the final child and wrapper values/writes.
+
+Normal proceed/input_sync returns now share B81's strict question proof:
+original root/child namespace, parent and request; actual await consumption or
+unentered settlement; post-wait output; exact wrapper writes and channel
+scheduling. A malformed history is unverified or rejected. SQLite source
+errors propagate to the original caller instead of becoming unverified facts.
+The current root's inherited control_reason remains irrelevant. This is only
+read evidence; A still owns fresh admission and terminal decisions. No graph
+topology, state version, ordinary GraphPort or frozen schema changed.
+
+Five new tests cover both normal routes with entered and unentered outcomes,
+unchanged checkpoint/write tables during inspection and reopen, continuation
+without a second answer consumption, missing original writes, changed child
+request/intent/marker/parent/version/scheduling, missing unentered settlement
+and a real missing-table source error. The initial expanded run had three
+fixture failures because its four cases shared one business ledger; separate
+ledger files corrected that setup without relaxing production checks.
+
+Final verification passed 26 tests in 146.870s, no skips:
+
+`python -m unittest tests.agent.test_question_return_boundary tests.agent.test_human_control_boundary tests.agent.test_consumed_boundary tests.agent.test_stopped_boundary -v`
+
+Both changed production modules passed nonincremental strict mypy. This round
+contains no model network request or installed desktop acceptance, and does not
+enable B6, migrate a checkpoint or select B79's new retry graph. The existing
+task/recovery matrix and A retry/completion business integration remain open.
+
+The parallel A62 read-only review reproduced malformed revoked_at being filtered
+out of the desktop profile snapshot before source validation (one probe, 3.625s).
+A fixed snapshot and registration capacity to validate all managed heads before
+excluding legitimate revocations. Its permanent exact consumer passed in 3.644s,
+including zero registration writes and shared storage_fault. An initial rerun
+used an incorrect test class name and executed no case; the recorded result is
+from DesktopProfileRegistryTests. B did not edit or commit A's files.
