@@ -235,3 +235,29 @@ Every management operation retains its original identity/receipt, rechecks A
 decisions, and can leave the gate only after A's committed settlement and C's
 original stopped-tree/writer evidence. Unknown retains the gate and ownership.
 No production files, new migration, graph selection or extra tests changed.
+
+### B88 Observation Pause Repair
+
+The user authorized A2 to collaborate on repairs. The bugfix chat released
+`runtime/agent_ledger.py`, `tests/agent/test_tool_control_driver.py`, focused
+observation tests, and only `ToolCycleService.progress_check` to A2. A65 files
+remain with their recorded writer. The exact release, original failure and
+repair are in [the B88 record](bugfix-observation-pause.md).
+
+A new real Gateway test reproduced `RUN_PAUSED` after complete group
+verification (38.027s). Completed observation accounting now retains original
+identity/authorization/claim/health/deadline/budget/source/adoption checks while
+avoiding fresh-action pause admission. Its original-group verifier retains
+candidate/retirement/mapping/result provenance. New action admission is unchanged.
+The repaired narrow case passed in 48.843s; the actual retained RunDriver early
+pause case passed in 181.541s with one patch, one observation, settled graph
+segments and original-owner cancellation. Two-module strict passed; all three
+focused forged-result/unknown/revocation regressions passed in 113.301s. All
+test command sessions ended. No legacy SDK matrix or paid request was repeated.
+
+The user's latest routing rule supersedes earlier blanket bug-chat handoffs:
+fix simple bugs directly; write complex bugs to `bug-list-a1-a2.md`, and do not
+send future defects directly to the bugfix chat. After this repair, A2 continues
+sharing A1's remaining work in its tool/validation ownership. A1 currently owns
+the A65 retry integration; A2 is inspecting the existing validation journal's
+missing applicability consumer without touching A65 or production bootstrap.

@@ -91,6 +91,7 @@ class ToolControlDriverTests(AgentRuntimeFixture, unittest.IsolatedAsyncioTestCa
         self.identity = self.scheduler.schedule(self.run["id"])
         self.rebuild_runtime()
         self.pause_after_approval = False
+        self.pause_before_observation = False
         self.after_calls = []
         original_after = self.runtime.after_wait
 
@@ -105,13 +106,22 @@ class ToolControlDriverTests(AgentRuntimeFixture, unittest.IsolatedAsyncioTestCa
 
         self.runtime.after_wait = after_wait
         original_persist = self.runtime.persist_loop_update
+        original_verify = self.runtime.verify_tool_group
+
+        async def verify_group(*args):
+            result = await original_verify(*args)
+            if self.pause_before_observation:
+                self.scheduler.set_pause(PauseCommand(self.run["id"], 2,
+                    idempotency_key="driver-complete-group-pause", action="pause"))
+            return result
 
         async def persist(identity, previous, update):
             await original_persist(identity, previous, update)
-            if update.state.events[-1].kind == "observation":
+            if not self.pause_before_observation and update.state.events[-1].kind == "observation":
                 self.scheduler.set_pause(PauseCommand(self.run["id"], 2,
                     idempotency_key="driver-complete-group-pause", action="pause"))
 
+        self.runtime.verify_tool_group = verify_group
         self.runtime.persist_loop_update = persist
 
     async def asyncSetUp(self):
@@ -154,6 +164,13 @@ class ToolControlDriverTests(AgentRuntimeFixture, unittest.IsolatedAsyncioTestCa
                 await asyncio.sleep(0.01)
 
     async def test_frozen_candidate_pump_continues_original_patch_then_cancels_without_replanning(self):
+        await self.exercise_original_patch()
+
+    async def test_pause_after_group_verification_settles_original_observation_without_replanning(self):
+        self.pause_before_observation = True
+        await self.exercise_original_patch()
+
+    async def exercise_original_patch(self):
         self.assertEqual(self.service.runtime_profile(self.run["id"]), self.frozen_profile)
         self.pump.start()
         await self.until(lambda: self.pump.phase == "human_wait")
@@ -207,6 +224,9 @@ class ToolControlDriverTests(AgentRuntimeFixture, unittest.IsolatedAsyncioTestCa
         self.assertEqual(self.after_calls[0][0], self.after_calls[1][0])
         self.assertEqual({name: self.rows(name) for name in original}, original)
         self.assertEqual(len(self.rows("tool_group_results")), 1)
+        loop, _ = await self.runtime.loop_snapshot(self.identity)
+        self.assertEqual(sum(event.kind == "observation" for event in loop.events), 1)
+        self.assertTrue(all(row["status"] == "settled" for row in self.rows("graph_segments")))
         self.assertEqual(len(self.rows("patch_authorizations")), 1)
         call = self.rows("tool_calls")[0]
         self.assertEqual((call["status"], call["adopted"]), ("succeeded", 1))

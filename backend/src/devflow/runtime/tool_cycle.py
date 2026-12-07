@@ -374,7 +374,8 @@ class ToolCycleService:
         mappings = self.verifier.mappings(tx, identity, group)
         if not mappings or any(mapping.source != decision.source for mapping in mappings):
             raise AdmissionDenied("TOOL_ORIGINAL_MAPPING_MISMATCH")
-        self.roles.decision_check(tx, identity, decision)
+        # original_group already verifies the adopted candidate, retirement and
+        # exact mappings. This is completed-result accounting, not a new action.
         self._fresh(tx, mappings[0])
         content = self._group_document(tx, identity, group)
         registered = tx.execute("SELECT r.document,a.kind,a.content_hash,a.size,a.classification "

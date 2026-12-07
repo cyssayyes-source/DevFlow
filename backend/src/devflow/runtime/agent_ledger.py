@@ -78,7 +78,7 @@ class AgentLedger:
 
     def _identity(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> sqlite3.Row:
         self.scheduler.lease.require_held()
-        row = tx.execute("SELECT r.*,c.graph_version,c.state_schema_version FROM runs r JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?",
+        row = tx.execute("SELECT r.*,c.graph_version,c.state_schema_version,c.deadline_at FROM runs r JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?",
                          (identity.run_id,)).fetchone()
         if row is None or (row["execution_epoch"], row["worker_id"], row["graph_thread_id"],
                            row["graph_version"], row["state_schema_version"]) != (
@@ -91,6 +91,9 @@ class AgentLedger:
         row = self._identity(tx, identity)
         self.scheduler._ready()
         self.scheduler._admit(tx, identity)
+        return self._basis_facts(tx, identity, row)
+
+    def _basis_facts(self, tx: SqliteUnitOfWork, identity: GraphIdentity, row: sqlite3.Row) -> DecisionBasis:
         current = self._current(tx, identity)
         encode_agent_document(current)
         if (current.run_id, current.execution_epoch, current.applied_input_seq, current.context_revision) != (
@@ -100,6 +103,27 @@ class AgentLedger:
         head = tx.execute("SELECT plan_id,plan_version FROM agent_plan_heads WHERE run_id=?", (identity.run_id,)).fetchone()
         pointer = None if head is None or head["plan_id"] is None else PlanPointer(head["plan_id"], head["plan_version"])
         return replace(current, plan=pointer, step_id=current.step_id if pointer else None)
+
+    def _observation_basis(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> DecisionBasis:
+        """Account for an already completed group without admitting another action."""
+        row = self._identity(tx, identity)
+        self.scheduler._ready()
+        self.scheduler._authorize_run(tx, identity.run_id)
+        if self.scheduler.owner is not None:
+            self.scheduler.owner.require_current(tx)
+        if row["status"] != "running":
+            raise AdmissionDenied("RUN_NOT_READY")
+        if row["cancel_requested_at"] is not None or row["stop_reason"] is not None:
+            raise AdmissionDenied("RUN_STOPPING")
+        if self.scheduler.clock() >= datetime.fromisoformat(row["deadline_at"].replace("Z", "+00:00")):
+            raise AdmissionDenied("RUN_DEADLINE_EXCEEDED")
+        if tx.execute("SELECT 1 FROM workspace_claims WHERE workspace_id=? AND run_id=?",
+                      (row["workspace_id"], identity.run_id)).fetchone() is None:
+            raise AdmissionDenied("WORKSPACE_CLAIM_CONFLICT")
+        activity = self.scheduler._activity_for(tx, identity)
+        if activity is not None:
+            activity.ledger.require_available(tx, identity)
+        return self._basis_facts(tx, identity, row)
 
     def configure(self, identity: GraphIdentity, requirements: PlanRequirements, policy: LoopPolicy) -> None:
         requirements_json, policy_json = _encoded(requirements), _encoded(policy)
@@ -129,6 +153,11 @@ class AgentLedger:
 
     def _adopted(self, tx: SqliteUnitOfWork, identity: GraphIdentity, decision: RoleDecision,
                  role: Role, current: DecisionBasis) -> None:
+        self._adoption_facts(tx, identity, decision, role, current)
+        self._decisions(tx, identity, decision)
+
+    def _adoption_facts(self, tx: SqliteUnitOfWork, identity: GraphIdentity, decision: RoleDecision,
+                        role: Role, current: DecisionBasis) -> None:
         validate_role_decision(role, decision, current)
         source = decision.source
         row = tx.execute("SELECT s.*,a.status AS attempt_status,a.response_ref AS attempt_response,"
@@ -140,7 +169,6 @@ class AgentLedger:
                 or row["local_retirement_ref"] is None or _decode(row["basis"], DecisionBasis) != source.basis):
             raise AdmissionDenied("AGENT_MODEL_ADOPTION_REQUIRED")
         self._sources(tx, source.basis, self.scheduler.clock())
-        self._decisions(tx, identity, decision)
 
     @staticmethod
     def _candidate(decision: RoleDecision) -> str:
@@ -528,7 +556,7 @@ class AgentLedger:
                      evidence_ref: str) -> tuple[str, str, ObservationProgress]:
         if self._tool_progress is None:
             raise AdmissionDenied("AGENT_TOOL_GROUP_LEDGER_REQUIRED")
-        current = self._basis(tx, identity)
+        current = self._observation_basis(tx, identity)
         model_step_id, progress = self._tool_progress(tx, identity, group_ref, evidence_ref)
         row = tx.execute("SELECT document FROM agent_decisions WHERE model_step_id=? AND run_id=?",
                          (model_step_id, identity.run_id)).fetchone()
@@ -537,7 +565,11 @@ class AgentLedger:
         decision = decode_agent_document(row["document"].encode())
         if not isinstance(decision, ToolDecision) or decision.group_ref != group_ref:
             raise AdmissionDenied("AGENT_TOOL_GROUP_RESULT_CONFLICT")
-        self._decision(tx, identity, decision, current)
+        # The progress verifier revalidates the original adopted candidate and
+        # every mapped result. Fresh decision admission would reject a pause
+        # between physical completion and this original group's accounting.
+        registered = self._stored_decision(tx, identity, decision)
+        self._adoption_facts(tx, identity, decision, cast(Role, registered["role"]), current)
         if current.step_id is None or not isinstance(progress, ObservationProgress):
             raise AdmissionDenied("AGENT_TOOL_GROUP_RESULT_CONFLICT")
         return model_step_id, current.step_id, progress

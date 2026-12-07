@@ -248,3 +248,32 @@ and T ledger proposal; A2 is not introducing a competing protocol. The exact
 original-boundary, per-operation receipt and A/C settlement requirements are in
 [the resource boundary](session-a2-managed-resource-boundary.md). This is an
 interface inventory and narrow candidate boundary, not production activation.
+
+## B88 Observation Pause Repair
+
+The user's collaboration authorization and the shared explicit file release
+made A2 the writer for this repair. Completed original tool-group observation
+accounting no longer re-enters fresh action admission on a pause. It retains
+identity, original native authorization/BackendOwner, health, claim, deadline,
+active budget, source, original adoption/mapping and complete-result checks.
+New plan, model, tool and graph admission still rejects paused Runs. No broad
+exception suppression, graph version switch or unknown-to-settled promotion
+was added. Other A1 paths remain owned by their existing writers.
+
+The new narrow test first reproduced `RUN_PAUSED` in 38.027s and then passed
+in 48.843s. The actual retained RunDriver test pauses immediately after group
+verification, before accounting: 181.541s passed, one actual patch and one
+observation, original approval/model/mapping retained, settled graph segments,
+then unique cancelled terminal result with cleanup before claim release.
+Three existing forged-result/unknown/revocation regressions passed in 113.301s;
+strict mypy passed both changed production files. No test command remains.
+
+Files: `runtime/agent_ledger.py`, only `progress_check` in `runtime/tool_cycle.py`,
+`tests/runtime/test_observation_pause.py`, and
+`tests/agent/test_tool_control_driver.py`. Exact reproduction and release:
+[B88 repair record](bugfix-observation-pause.md).
+
+Future simple defects are fixed directly, complex defects go to
+`bug-list-a1-a2.md`, and direct bug-chat reports stop. This supersedes earlier
+blanket bug-chat handoff statements. A2 next continues A1's remaining work via
+the owned validation applicability module; A65 remains with its current writer.
