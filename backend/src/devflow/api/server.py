@@ -15,6 +15,7 @@ from contracts.validation import ContractError
 from devflow.api.content import ProjectionContentService
 from devflow.api.desktop import DesktopProtocolError, DesktopSession
 from devflow.api.observation import ObservationApi, error_response, is_observation_path, parse_observation
+from devflow.api.workbench import WorkbenchApi, is_workbench_path, parse_workbench, workbench_error_code
 from devflow.runtime.queries import QueryError
 from devflow.runtime.ports.artifacts import ArtifactAccessDenied, ArtifactIntegrityError, ArtifactLimitExceeded
 
@@ -79,7 +80,8 @@ class DesktopHttpServer:
 
     def __init__(self, session: DesktopSession, content: ProjectionContentService | None = None, *,
                  limits: HttpLimits = HttpLimits(), on_safe_response: Callable[[], None] | None = None,
-                 observation: ObservationApi | None = None, heartbeat_seconds: float = 15.0) -> None:
+                 observation: ObservationApi | None = None, heartbeat_seconds: float = 15.0,
+                 workbench: WorkbenchApi | None = None) -> None:
         if isinstance(heartbeat_seconds, bool) or not 0.05 <= heartbeat_seconds <= 60:
             raise ValueError("Invalid SSE heartbeat interval")
         self._session, self._content, self._limits = session, content, limits
@@ -91,6 +93,7 @@ class DesktopHttpServer:
         self._port: int | None = None
         self._projection_slot = asyncio.Semaphore(1)
         self._observation = observation
+        self._workbench = workbench
         self._heartbeat_seconds = heartbeat_seconds
         self._streams = 0
         self._close_event = asyncio.Event()
@@ -159,7 +162,7 @@ class DesktopHttpServer:
         if len(fields) != 3 or fields[2] != "HTTP/1.1" or not re.fullmatch(r"[A-Z]+", fields[0]):
             raise _Rejected("INVALID_REQUEST")
         method, target, _ = fields
-        observation = is_observation_path(urlsplit(target).path)
+        observation = is_observation_path(urlsplit(target).path) or is_workbench_path(urlsplit(target).path)
         if (not target.startswith("/") or target.startswith("//") or "#" in target
                 or any(ord(value) <= 32 or ord(value) >= 127 for value in target)):
             raise _Rejected("INVALID_REQUEST", observation=observation)
@@ -255,7 +258,13 @@ class DesktopHttpServer:
         try:
             try:
                 request = await self._request(reader)
-                if is_observation_path(request.path):
+                if is_workbench_path(request.path):
+                    if self._workbench is None or self._closing:
+                        raise QueryError("SERVICE_UNAVAILABLE")
+                    parsed = parse_workbench(request.method, request.path, request.query, request.body,
+                                             request.last_event_id)
+                    status, document = await asyncio.to_thread(self._workbench.response, parsed)
+                elif is_observation_path(request.path):
                     await self._observe(request, writer)
                     return
                 elif _PROJECTION.fullmatch(request.path):
@@ -269,11 +278,15 @@ class DesktopHttpServer:
                     if self._closing:
                         raise _Rejected("SERVICE_UNAVAILABLE")
                     kind, result = await asyncio.to_thread(self._dispatch, request)
-                document = desktop_to_json(kind, result)
-                status = 200
-                safe = kind == "ShutdownStatus" and result["safe_to_exit"] is True
+                if not is_workbench_path(request.path):
+                    document = desktop_to_json(kind, result)
+                    status = 200
+                    safe = kind == "ShutdownStatus" and result["safe_to_exit"] is True
             except Exception as error:
-                if ((request is not None and is_observation_path(request.path))
+                if request is not None and is_workbench_path(request.path):
+                    status, document = error_response(error.code if isinstance(error, _Rejected)
+                                                      else workbench_error_code(error))
+                elif ((request is not None and is_observation_path(request.path))
                         or isinstance(error, _Rejected) and error.observation):
                     status, document = error_response(error.code if isinstance(error, (QueryError, _Rejected))
                                                       else self._error_code(error))

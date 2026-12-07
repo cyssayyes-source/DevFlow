@@ -426,3 +426,13 @@ B评审复现获取watcher hold期间恢复失败、同目录错误图库及源�
 消费C89e3268/8b67ed5和Ae7e8864最终实现，发布read目录5、patch目录3、process目录2，进程handler_key同步由版本生成。旧五个ToolRef/definition_ref/digest、原catalog、availability/audit和结果读取保留；新版本默认禁用，Gateway执行绑定在查Run和预留前拒绝旧引用，不能以新代码冒充旧实现。旧冻结六工具wire不变，Git没有在本轮新增catalog。
 
 三项升级测试20.810秒通过；包含真实登记/旧定义启用/新旧Registry独立解析、混版拒绝和禁publish的精确重装。16项catalog/真实批准补丁/迁移测试通过；同命令额外误列不存在模块导致loader错误已单列记录。历史migration18 fixture按原slot query和无managed timer构建，生产无降级分支。五生产模块strict通过。完整限制及C实际历史Git源码证据见native-catalog-upgrade-status.md，不重打桌面分发或开启public工具/控制。
+
+### 第四十七轮：完整冻结备份包导出
+
+稳定提交cb20b7f将原owner冻结、实际双SQLite复制、登记原件闭合、私有stage及原子发布接通。确定源故障优先于deadline/目标清理，目标失败不误关源健康；被动取消及原owner取消均保留实际copy和stage至退出。最新实现与失败修复证据见backup-export-status.md。B59 3cbefb4两家SDK/嵌套已回答暂停等待消费者和C51 edf18e2两执行工厂validation原件消费者均通过，未证明restore/升级或G4。
+
+### 第四十八轮：工作台登记与持久发现
+
+复用冻结Workspace/Session两个创建POST和Session列表，独立发布workbench-v1 WorkspacePage及2.4.0基线。真实bootstrap发布workbench.read/create，Windows原目录身份观察、受保护目录拒绝、生命周期与事务健康复核、稳定集合分页均已接通。迁移0031仅加Session最新Run查询索引，当前Run含终态、各页为同一读快照；重启拒旧游标。两个POST没有幂等键，不自动重试未知请求或按同名Session猜测成功。
+
+6真实HTTP、18现server/observation与CLI、31查询/Windows/契约用例通过；最终0031迁移加10查询共11项4.220秒通过。根strict 82入口通过，契约27schema/6基线/145项全过。独立跨模块review无阻断，C确认最小消费形状。实际CLI创建后关闭并重开同库，Workspace/Session不丢失，不产生Run/模型/工具动作；首次测试类名导入错误及终态fixture缺正式结果已记录并修正。细节及交接见workbench-status.md。公开Run创建/控制、生产调度、active desktop shutdown、机器验证适用性、Git catalog、restore/upgrade/GC与G2-G4继续实施，本轮不声明A整体完成。

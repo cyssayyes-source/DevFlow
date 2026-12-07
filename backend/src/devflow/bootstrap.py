@@ -10,12 +10,14 @@ import stat
 import sys
 from uuid import uuid4
 
+import contracts
 from devflow.api.content import ProjectionContentService
 from devflow.api.desktop import DesktopSession, DrainFacts
 from devflow.api.owner import OwnerWatch
 from devflow.api.observation import ObservationApi
 from devflow.api.pipe import write_listening_pipe
 from devflow.api.server import DesktopHttpServer
+from devflow.api.workbench import WorkbenchApi
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.artifacts.catalog import SqliteCatalogArtifactRegistry
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
@@ -28,10 +30,11 @@ from devflow.runtime.health import HealthGate
 from devflow.runtime.queries import RunQueries
 from devflow.runtime.ports.artifacts import ArtifactAccessDenied
 from devflow.runtime.ports.storage import MigrationError, StorageError
+from devflow.workspaces.registration import WindowsWorkspaceObserver
 
 
 VERSIONS = {"api": 2, "event": 2, "hitl": 1, "question": 1, "tools": 2, "graph": 1}
-CAPABILITIES = ("desktop.lifecycle", "projection.read", "run.observe")
+CAPABILITIES = ("desktop.lifecycle", "projection.read", "run.observe", "workbench.read", "workbench.create")
 
 _CHECKPOINT_DDL = {
     "checkpoints": """CREATE TABLE checkpoints (
@@ -184,8 +187,13 @@ async def run_desktop(data_directory: Path, startup_document: bytes, *, owner_wa
         capabilities = CAPABILITIES + (("desktop.owner_watch",) if owner_watch is not None else ())
         session = DesktopSession(health, lifecycle, versions=VERSIONS, capabilities=capabilities, owner_watch=owner_watch)
         content = ProjectionContentService(_ProjectionAccess(session, database), registry, store)
+        workspace_observer = WindowsWorkspaceObserver(protected_roots=(
+            lease.directory, Path(__file__).resolve().parents[1],
+            Path(contracts.__file__).resolve().parent, Path(sys.executable).resolve().parent,
+        ))
+        workbench = WorkbenchApi(database, health, observe_root=workspace_observer)
         server = await DesktopHttpServer(session, content, on_safe_response=exit_requested.set,
-                                         observation=ObservationApi(RunQueries(database))).start()
+                                         observation=ObservationApi(RunQueries(database)), workbench=workbench).start()
         stack.push_async_callback(server.close)
         response = session.accept_startup(startup_document, host=server.host, port=server.port)
         write_listening_pipe(sys.stdout.buffer, response, protocol_version=2 if owner_watch is not None else 1)

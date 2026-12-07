@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.devflow.invalid/workbench/v1/workbench.schema.json",
+  "title": "DevFlow workspace discovery v1",
+  "$defs": {
+    "ListWorkspacesQuery": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      }
+    },
+    "WorkspacePage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items", "next_cursor"],
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/Workspace"
+          }
+        },
+        "next_cursor": {
+          "$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Cursor"
+        }
+      }
+    }
+  }
+}

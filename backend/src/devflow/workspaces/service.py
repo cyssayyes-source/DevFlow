@@ -1,14 +1,19 @@
 """Workspace registration from trusted filesystem identity observations."""
 
 from collections.abc import Callable
+from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import PureWindowsPath
+import sqlite3
 from typing import Any
 from uuid import uuid4
 
 from contracts.validation import validate
 from devflow.infrastructure.sqlite import SqliteDatabase
+from devflow.runtime.health import HealthGate
+from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.runtime.ports.storage import StorageError
 from devflow.runtime.ports.workspace import FileIdentity, WorkspaceError
 
 
@@ -45,11 +50,31 @@ class WorkspaceService:
     Execution must reverify the stored identity before using a workspace.
     """
 
-    def __init__(self, database: SqliteDatabase, *, observe_root: Callable[[str], WorkspaceRoot]) -> None:
+    def __init__(self, database: SqliteDatabase, *, observe_root: Callable[[str], WorkspaceRoot],
+                 health: HealthGate | None = None) -> None:
         self._database = database
         self._observe_root = observe_root
+        self._health = health
+
+    def _ready(self) -> None:
+        if self._health is not None:
+            state = self._health.snapshot()
+            if state.status != "healthy":
+                raise AdmissionDenied("BACKEND_NOT_READY")
+            if state.maintenance_reasons:
+                raise AdmissionDenied("ADMISSION_CLOSED")
 
     def create(self, *, name: str, root: str) -> dict[str, Any]:
+        with self._health.lifecycle.operation() if self._health is not None else nullcontext():
+            try:
+                self._ready()
+                return self._create(name=name, root=root)
+            except (sqlite3.DatabaseError, StorageError):
+                if self._health is not None:
+                    self._health.storage_fault("WORKSPACE_STORAGE_FAILED")
+                raise
+
+    def _create(self, *, name: str, root: str) -> dict[str, Any]:
         validate("api.schema.json", {"name": name, "root": root}, "CreateWorkspaceRequest", version=2)
         observed = self._observe_root(root)
         if not isinstance(observed, WorkspaceRoot):
@@ -61,6 +86,7 @@ class WorkspaceService:
         }
         validate("api.schema.json", result, "Workspace", version=2)
         with self._database.transaction() as tx:
+            self._ready()
             for row in tx.execute("SELECT canonical_root, root_identity FROM workspaces"):
                 if row["root_identity"] == observed.identity_key or _overlap(row["canonical_root"], observed.canonical_root):
                     raise WorkspaceError("WORKSPACE_CONFLICT", "Workspace root is already registered or overlaps another root.")
@@ -68,15 +94,21 @@ class WorkspaceService:
                 "INSERT INTO workspaces (id, name, canonical_root, root_identity, created_at) VALUES (?, ?, ?, ?, ?)",
                 (result["id"], name, observed.canonical_root, observed.identity_key, result["created_at"]),
             )
+            self._ready()
             tx.commit()
         return result
 
     def get(self, workspace_id: str) -> dict[str, Any]:
         validate("common.schema.json", workspace_id, "Id", version=2)
-        with self._database.snapshot() as connection:
-            row = connection.execute(
-                "SELECT id, name, canonical_root, created_at FROM workspaces WHERE id=?", (workspace_id,),
-            ).fetchone()
+        try:
+            with self._database.snapshot() as connection:
+                row = connection.execute(
+                    "SELECT id, name, canonical_root, created_at FROM workspaces WHERE id=?", (workspace_id,),
+                ).fetchone()
+        except (sqlite3.DatabaseError, StorageError):
+            if self._health is not None:
+                self._health.storage_fault("WORKSPACE_STORAGE_FAILED")
+            raise
         if row is None:
             raise WorkspaceError("WORKSPACE_NOT_FOUND", "Workspace does not exist.")
         return dict(row)

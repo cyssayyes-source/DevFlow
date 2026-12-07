@@ -2,15 +2,15 @@
 
 基于 LangGraph 的本地 Coding Agent 工作台，面向个人学习、工程实践和求职作品集。
 
-当前阶段（2026-12-06）：运行时、持久 Agent 图、Windows 工具及桌面接入已完成多轮组件与内部集成验证，最新增量为可独立校验的完整备份包导出。产品启动入口仍只开放生命周期、展示投影与 Run 只读观察；公开任务创建/控制、完整桌面修复流程和 G3/G4 验收尚未完成。详见[当前进度快照](docs/implementation/2026-12-06-progress.md)。
+当前阶段（2026-12-07）：运行时、持久 Agent 图、Windows 工具及桌面接入已完成多轮组件与内部集成验证，已有完整备份包导出。产品后端现开放生命周期、展示投影、Run 只读观察及工作区/会话登记与发现；公开任务创建/控制、完整桌面修复流程和 G3/G4 验收尚未完成。新增入口见[工作台接入记录](docs/implementation/workbench-status.md)，此前整体范围见[进度快照](docs/implementation/2026-12-06-progress.md)。
 
 ## 已实现
 
-[可执行契约基线](contracts/README.md) 位于 `contracts/`，当前发布为 2.3.0，保留冻结的 1.0.0/2.0.0/2.1.0/2.2.0，包含 API、事件、图、模型、上下文、工具执行与桌面边界。检查入口为 `python -m contracts.check`；本次核对通过 26 份 schema、OpenAPI、5 份发布基线和 138 项测试。
+[可执行契约基线](contracts/README.md) 位于 `contracts/`，当前发布为 2.4.0，保留此前五份冻结基线，包含 API、事件、图、模型、上下文、工具执行、桌面与工作区发现边界。检查入口为 `python -m contracts.check`；本次核对通过 27 份 schema、OpenAPI、6 份发布基线和 145 项测试。
 
 [桌面客户端](desktop/README.md) 位于 `desktop/`，采用 Electron + React + TypeScript + Vite，主进程、受限 preload 与 renderer 分离。已接入受鉴权 HTTP/SSE、真实后端生命周期和 Run 只读观察，并实现控制、审批、问题与恢复交互组件；公开创建/控制能力和完整用户流程仍待组装验收。Windows 分发构建已有阶段验证，不能据此声明完整安装、升级和活跃任务退出已交付；最新证据见 [C 会话进度](docs/implementation/session-c-progress.md)。
 
-[后端](backend/README.md) 已实现 30 次业务迁移、事务和调度、模型/工具 Gateway、持久人工等待、原执行所有者的暂停/取消/失败收尾、预算监管、部分恢复路径，以及双库和原件的冻结、备份导出与包校验。运行 `uv sync --locked --extra dev --extra agent` 后，以 `uv run --no-sync python -m devflow.check --all` 检查各套件；命令覆盖与实际执行结果分别记录。最新范围见 [A 会话进度](docs/implementation/session-a-progress.md)和[备份导出记录](docs/implementation/backup-export-status.md)。
+[后端](backend/README.md) 已实现 31 次业务迁移、事务和调度、模型/工具 Gateway、持久人工等待、原执行所有者的暂停/取消/失败收尾、预算监管、部分恢复路径，以及双库和原件的冻结、备份导出与包校验。运行 `uv sync --locked --extra dev --extra agent` 后，以 `uv run --no-sync python -m devflow.check --all` 检查各套件；命令覆盖与实际执行结果分别记录。最新范围见 [A 会话进度](docs/implementation/session-a-progress.md)和[备份导出记录](docs/implementation/backup-export-status.md)。
 
 [Agent 与模型组件](docs/implementation/session-b-progress.md) 已实现持久 LangGraph、两家 Provider、确定性上下文、计划/工具循环及真实等待协议。已有真实 DeepSeek 调用证据，两家 SDK 离线协议和内部集成持续验证；真实 OpenAI 验证此前延期，G3 的两家固定评测矩阵尚未执行完毕。摘要压缩和语义索引仍未启用。
 

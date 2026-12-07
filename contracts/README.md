@@ -1,6 +1,12 @@
 # 可执行契约基线
 
-本目录定义 DevFlow 的数据边界和纯校验函数，当前契约发布为 2.3.0，保留冻结的 1.0.0/2.0.0/2.1.0/2.2.0。HTTP 使用 OpenAPI 3.1，数据使用 JSON Schema Draft 2020-12；这里的 schema 校验不依赖 FastAPI、LangGraph、Electron 或供应商 SDK。业务实现位于 `backend/src/devflow`，契约通过不表示执行获准。
+本目录定义 DevFlow 的数据边界和纯校验函数，当前契约发布为 2.4.0，保留冻结的 1.0.0/2.0.0/2.1.0/2.2.0/2.3.0。HTTP 使用 OpenAPI 3.1，数据使用 JSON Schema Draft 2020-12；这里的 schema 校验不依赖 FastAPI、LangGraph、Electron 或供应商 SDK。业务实现位于 `backend/src/devflow`，契约通过不表示执行获准。
+
+## 2.4 工作区发现
+
+新增 `schemas/workbench-v1/workbench.schema.json` 与 `workbench_v1.py`，只定义 `GET /workbench/v1/workspaces` 的有界查询和 WorkspacePage；Workspace 复用冻结 v2。已有 `POST /api/v2/workspaces`、`POST /api/v2/sessions`、`GET /api/v2/sessions` 沿用原契约。bootstrap 明确发布 `workbench.read` / `workbench.create`，未开放 Run 创建或控制。
+
+列表最多 100 项，默认 50；游标绑定后端实例、集合及首次查询的成员上界，重启后需重新拉取。各页投影当时的当前 Run，不承诺跨页业务状态快照。两个 POST 无幂等键，未知写入不可自动重试；完整接入和重复登记边界见 [workbench-status.md](../docs/implementation/workbench-status.md)。
 
 ## 2.3 有界重试提示
 

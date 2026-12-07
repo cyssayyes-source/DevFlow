@@ -63,6 +63,7 @@ files = [
     "backend/src/devflow/runtime/human.py",
     "backend/src/devflow/runtime/inputs.py",
     "backend/src/devflow/runtime/queries.py",
+    "backend/src/devflow/runtime/workbench.py",
     "backend/src/devflow/runtime/sources.py",
     "backend/src/devflow/runtime/sources_v2.py",
     "backend/src/devflow/runtime/model_dispatch.py",

@@ -8,6 +8,8 @@ import sys
 import tempfile
 import unittest
 
+from contracts.api import validate_http_response
+from contracts.workbench_v1 import validate_workbench
 from contracts.desktop_v1 import desktop_to_json
 from devflow.api.desktop import encode_handshake, verify_listening
 from devflow.bootstrap import VERSIONS, _checkpoint_preflight
@@ -95,6 +97,9 @@ class OwnedBackendTests(unittest.IsolatedAsyncioTestCase):
                 binding = verify_listening(desktop_to_json("StartupRequest", startup), frame[4:])
                 self.assertIsNone(child.returncode)
                 self.assertIn("run.observe", json.loads(frame[4:])["capabilities"])
+                self.assertIn("workbench.read", json.loads(frame[4:])["capabilities"])
+                self.assertIn("workbench.create", json.loads(frame[4:])["capabilities"])
+                self.assertNotIn("run.control", json.loads(frame[4:])["capabilities"])
 
                 async def request(method, route, body=None, status=200, token=None):
                     reader, writer = await asyncio.open_connection(binding.host, binding.port)
@@ -120,6 +125,27 @@ class OwnedBackendTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(failure["error"]["code"], "RUN_NOT_FOUND")
                 denied = await request("GET", "/api/v2/runs/missing", status=401, token="b" * 64)
                 self.assertEqual(denied["error"]["code"], "AUTHENTICATION_REQUIRED")
+                with tempfile.TemporaryDirectory(prefix="devflow-workbench-") as project:
+                    marker = Path(project) / "unchanged.txt"
+                    marker.write_bytes(b"original bytes")
+                    protected = await request("POST", "/api/v2/workspaces", {
+                        "name": "Backend data", "root": directory}, status=403)
+                    self.assertEqual(protected["error"]["code"], "WORKSPACE_ROOT_PROTECTED")
+                    workspace = await request("POST", "/api/v2/workspaces", {
+                        "name": "Project", "root": project}, status=201)
+                    validate_http_response("createWorkspace", 201, workspace, version=2)
+                    await request("POST", "/api/v2/workspaces", {"name": "Again", "root": project}, status=409)
+                    created = await request("POST", "/api/v2/sessions", {
+                        "workspace_id": workspace["id"], "title": "Repair"}, status=201)
+                    self.assertIsNone(created["current_run"])
+                    self.assertEqual(marker.read_bytes(), b"original bytes")
+                # Registration is a persistent identity fact, not an ongoing filesystem read.
+                page = await request("GET", "/workbench/v1/workspaces")
+                validate_workbench("WorkspacePage", page)
+                self.assertEqual(page["items"], [workspace])
+                sessions = await request("GET", "/api/v2/sessions")
+                self.assertEqual(sessions["items"], [created])
+                await request("POST", "/api/v2/sessions/" + created["id"] + "/runs", {}, status=405)
                 duplicate = await launch()
                 try:
                     await asyncio.wait_for(duplicate.wait(), 10)
@@ -142,6 +168,21 @@ class OwnedBackendTests(unittest.IsolatedAsyncioTestCase):
                 await asyncio.wait_for(child.wait(), 10)
                 self.assertEqual(child.returncode, 0)
                 self.assertEqual(await child.stderr.read(), b"")
+                child = await launch()
+                frame = await asyncio.wait_for(child.stdout.read(), 15)
+                binding = verify_listening(desktop_to_json("StartupRequest", startup), frame[4:])
+                self.assertEqual((await request("GET", "/workbench/v1/workspaces"))["items"], [workspace])
+                self.assertEqual((await request("GET", "/api/v2/sessions"))["items"], [created])
+                shutdown = await request("POST", "/desktop/v1/shutdown", {
+                    "protocol_version": 1, "request_id": "exit_reopened", "action": "cancel_and_exit"})
+                for _ in range(50):
+                    if shutdown["safe_to_exit"]:
+                        break
+                    await asyncio.sleep(0.02)
+                    shutdown = await request("GET", "/desktop/v1/shutdown")
+                self.assertTrue(shutdown["safe_to_exit"])
+                await asyncio.wait_for(child.wait(), 10)
+                self.assertEqual(child.returncode, 0)
             finally:
                 if child.returncode is None:
                     child.kill()
