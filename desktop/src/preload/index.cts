@@ -7,6 +7,7 @@ import type { ProjectionReadRequest, ProjectionReadResult } from '../shared/proj
 import type { RunPageRequest, RunPageResult } from '../shared/runPages.js';
 import type { ApprovalReviewBridge } from '../shared/approvalReview.js';
 import type { WorkspaceDirectorySelection } from '../shared/workspaceDirectory.js';
+import type { WorkbenchBridge } from '../shared/workbench.js';
 
 // Sandboxed Electron preloads cannot require local modules. Keep the small bridge inline.
 function runObservationBridge(): RunObservationBridge {
@@ -81,7 +82,15 @@ const runControls = Object.freeze<RunControlBridge>({
   retryRun: (request) => invokeControl('backend:retry-run', request),
 });
 
+const workbench = Object.freeze<WorkbenchBridge>({
+  listWorkspaces: (query) => ipcRenderer.invoke('workbench:list-workspaces', query).catch(() => ({ ok: false, code: 'WORKBENCH_READ_FAILED' })),
+  listSessions: (query) => ipcRenderer.invoke('workbench:list-sessions', query).catch(() => ({ ok: false, code: 'WORKBENCH_READ_FAILED' })),
+  createWorkspace: (request) => ipcRenderer.invoke('workbench:create-workspace', request).catch(() => ({ outcome: 'unknown', code: 'WORKBENCH_OUTCOME_UNKNOWN' })),
+  createSession: (request) => ipcRenderer.invoke('workbench:create-session', request).catch(() => ({ outcome: 'unknown', code: 'WORKBENCH_OUTCOME_UNKNOWN' })),
+});
+
 contextBridge.exposeInMainWorld('devflowDesktop', Object.freeze({
+  ...workbench,
   ...runObservationBridge(),
   ...runControls,
   readRunPage: (request: RunPageRequest): Promise<RunPageResult> => ipcRenderer.invoke('backend:read-run-page', request)

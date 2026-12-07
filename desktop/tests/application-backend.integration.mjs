@@ -8,8 +8,9 @@ import { fileURLToPath } from 'node:url';
 import { ApplicationBackend } from '../dist/electron/main/backend/applicationBackend.js';
 
 const desktop = path.resolve(fileURLToPath(new URL('../', import.meta.url)));
+const installation = path.join(process.env.DEVFLOW_TEST_APPLICATION ?? desktop, '.backend-runtime');
 const directory = await mkdtemp(path.join(tmpdir(), 'devflow-application-backend-'));
-const backend = new ApplicationBackend(path.join(desktop, '.backend-runtime'), path.join(directory, 'actual-data'), { shutdownWaitMs: 6500 });
+const backend = new ApplicationBackend(installation, path.join(directory, 'actual-data'), { shutdownWaitMs: 6500 });
 let cleaned = false;
 let locker;
 let lockExit;
@@ -18,15 +19,18 @@ try {
   assert.equal(backend.start(), first);
   assert.equal(backend.state.phase, 'starting');
   assert.equal(backend.observationTransport(), undefined);
+  assert.equal(backend.workbenchTransport(false), undefined);
   await first;
   assert.equal(backend.state.phase, 'ready', backend.state.code);
-  assert.deepEqual(backend.state.capabilities, ['desktop.lifecycle', 'projection.read', 'run.observe', 'desktop.owner_watch']);
+  assert.deepEqual(backend.state.capabilities, ['desktop.lifecycle', 'projection.read', 'run.observe', 'workbench.read', 'workbench.create', 'desktop.owner_watch']);
   assert.ok(backend.observationTransport());
+  assert.equal(backend.workbenchTransport(false), backend.observationTransport());
+  assert.equal(backend.workbenchTransport(true), backend.observationTransport());
   assert.ok(Object.isFrozen(backend.state));
   assert.ok(!JSON.stringify(backend.state).includes(directory));
   assert.equal((await backend.status()).health, 'healthy');
   const program = 'import sqlite3,sys\nc=sqlite3.connect(sys.argv[1]);c.execute("BEGIN IMMEDIATE")\nprint("locked",flush=True)\nsys.stdin.buffer.read()\nc.rollback();c.close()';
-  locker = spawn(path.join(desktop, '.backend-runtime/python/python.exe'), ['-I', '-c', program,
+  locker = spawn(path.join(installation, 'python/python.exe'), ['-I', '-c', program,
     path.join(directory, 'actual-data/business.sqlite3')], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
   lockExit = once(locker, 'exit');
   locker.stderr.resume();
@@ -37,6 +41,8 @@ try {
   assert.equal(await stopping, false, 'storage contention cannot become safe exit');
   assert.equal(backend.state.code, 'SHUTDOWN_WAIT_TIMEOUT');
   assert.equal(backend.observationTransport(), undefined);
+  assert.equal(backend.workbenchTransport(false), undefined);
+  assert.equal(backend.workbenchTransport(true), undefined);
   assert.ok(backend.state.shutdown.pendingDrain.length > 0);
   locker.stdin.end();
   assert.equal((await lockExit)[0], 0);
@@ -58,7 +64,7 @@ try {
   assert.equal(invalid.state.code, 'BACKEND_INSTALLATION_INVALID');
   assert.equal(await invalid.cancelAndExit(), true);
   cleaned = true;
-  const build = JSON.parse(await readFile(path.join(desktop, '.backend-runtime/build.json'), 'utf8'));
+  const build = JSON.parse(await readFile(path.join(installation, 'build.json'), 'utf8'));
   console.log(JSON.stringify({ verified: ['relocated_interpreter', 'installed_wheel', 'coalesced_start_and_stop',
     'readiness', 'storage_failure_retains_drain', 'explicit_shutdown_retry', 'full_shutdown_evidence',
     'missing_installation', 'invalid_installation'], build }));

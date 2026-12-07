@@ -1,0 +1,187 @@
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Archive, ArrowUp, ChevronFirst, ChevronLeft, ChevronRight, Folder, History, Home, PanelLeft, Plus, RefreshCw, Settings2, SquarePen, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import type { BackendLifecycleState } from '../../../shared/backendLifecycle';
+import type { RunStoreState } from '../../../shared/runProjection';
+import type { SessionView, WorkspaceView } from '../../../shared/workbench';
+import type { SettingsSection, WorkbenchSettings, Workspace } from './types';
+import mark from '../../assets/devflow-mark.svg';
+import { BackendStatus } from './BackendStatus';
+import { Modal } from './Modal';
+import { RunFactsPanel } from './RunFactsPanel';
+import { SettingsPage } from './SettingsPage';
+import { WorkspaceDialog } from './WorkspaceDialog';
+import { WorkbenchPageModel, readSessionDrafts, serverDraftKey, updateSessionDraft, type SessionDraft, type WorkbenchPageState } from './workbenchModel';
+import './PersistentWorkbench.css';
+
+function PageControls<T extends { readonly id: string }>({ model, state, label }: {
+  model: WorkbenchPageModel<T>; state: WorkbenchPageState<T>; label: string;
+}) {
+  const { t } = useTranslation();
+  return <div className="wb-catalog-pages" aria-label={label}>
+    <button className="wb-icon small" disabled={state.loading || state.page === 1} aria-label={t('返回第一页')} title={t('返回第一页')} onClick={() => void model.load('first')}><ChevronFirst size={15} /></button>
+    <button className="wb-icon small" disabled={state.loading || !state.previous} aria-label={t('上一页')} title={t('上一页')} onClick={() => void model.load('previous')}><ChevronLeft size={15} /></button>
+    <span>{t('第 {{page}} 页', { page: state.page })}</span>
+    <button className="wb-icon small" disabled={state.loading || !state.next} aria-label={t('下一页')} title={t('下一页')} onClick={() => void model.load('next')}><ChevronRight size={15} /></button>
+  </div>;
+}
+
+function readDraftState(): { entries: readonly SessionDraft[]; error: boolean } {
+  try { return { entries: readSessionDrafts(localStorage.getItem(serverDraftKey)), error: false }; }
+  catch { return { entries: [], error: true }; }
+}
+
+export function PersistentWorkbench({ backend, settings, localWorkspaces, settingsSection, onSettings, onBack, onSaveSettings, onLocalHistory }: {
+  backend: BackendLifecycleState; settings: WorkbenchSettings; localWorkspaces: Workspace[]; settingsSection: SettingsSection | null;
+  onSettings: (section?: SettingsSection) => void; onBack: () => void;
+  onSaveSettings: (settings: Partial<WorkbenchSettings>) => void; onLocalHistory: () => void;
+}) {
+  const { t } = useTranslation();
+  const bridge = window.devflowDesktop!;
+  const workspaceModel = useMemo(() => new WorkbenchPageModel<WorkspaceView>((query) => bridge.listWorkspaces(query)), [bridge]);
+  const sessionModel = useMemo(() => new WorkbenchPageModel<SessionView>((query) => bridge.listSessions(query)), [bridge]);
+  const workspacePage = useSyncExternalStore(workspaceModel.subscribe, workspaceModel.snapshot);
+  const sessionPage = useSyncExternalStore(sessionModel.subscribe, sessionModel.snapshot);
+  const [workspace, setWorkspace] = useState<WorkspaceView | null>(null);
+  const [session, setSession] = useState<SessionView | null>(null);
+  const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 760);
+  const [dialog, setDialog] = useState<'workspace' | 'session' | null>(null);
+  const [title, setTitle] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [uncertain, setUncertain] = useState(false);
+  const [formError, setFormError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [drafts, setDrafts] = useState(readDraftState);
+  const [draftError, setDraftError] = useState('');
+  const [runState, setRunState] = useState<RunStoreState | null>(null);
+  const [runError, setRunError] = useState('');
+  const pending = useRef(false);
+  const mounted = useRef(true);
+  const ready = backend.phase === 'ready' && backend.capabilities.includes('workbench.read');
+  const writable = ready && backend.capabilities.includes('workbench.create');
+  const canObserve = ready && backend.capabilities.includes('run.observe');
+  const runId = session?.current_run?.id;
+  const sessionId = session?.id;
+  const workspaceId = session?.workspace_id;
+  const draft = drafts.entries.find((entry) => entry.sessionId === sessionId)?.text ?? '';
+  const workspaces = workspace && !workspacePage.items.some((item) => item.id === workspace.id) ? [workspace, ...workspacePage.items] : workspacePage.items;
+  const pageSessions = sessionPage.items.filter((item) => item.workspace_id === workspace?.id);
+  const sessions = session && session.workspace_id === workspace?.id && !pageSessions.some((item) => item.id === session.id) ? [session, ...pageSessions] : pageSessions;
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; workspaceModel.cancel(); sessionModel.cancel(); };
+  }, [workspaceModel, sessionModel]);
+  useEffect(() => {
+    if (ready) { void workspaceModel.load(); void sessionModel.load(); }
+    else { workspaceModel.cancel(); sessionModel.cancel(); }
+  }, [ready, workspaceModel, sessionModel]);
+  useEffect(() => {
+    setWorkspace((current) => current ? workspacePage.items.find((item) => item.id === current.id) ?? current : workspacePage.items[0] ?? null);
+  }, [workspacePage.items]);
+  useEffect(() => {
+    setSession((current) => current ? sessionPage.items.find((item) => item.id === current.id) ?? current : null);
+  }, [sessionPage.items]);
+  useEffect(() => {
+    setRunState(null); setRunError('');
+    if (!runId || !sessionId || !workspaceId || !canObserve) return;
+    let active = true;
+    try {
+      const dispose = bridge.observeRun({ runId, sessionId, workspaceId }, (update) => {
+        if (!active) return;
+        if (update.kind === 'state') { setRunState(update.state); setRunError(''); }
+        else setRunError('任务记录暂不可用');
+      });
+      return () => { active = false; dispose(); };
+    } catch { setRunError('任务记录暂不可用'); }
+    return () => { active = false; };
+  }, [runId, sessionId, workspaceId, canObserve, bridge]);
+
+  const refresh = () => { if (ready) { void workspaceModel.load(); void sessionModel.load(); } };
+  const selectWorkspace = (value: WorkspaceView) => { setWorkspace(value); setSession(null); onBack(); };
+  const selectSession = (value: SessionView) => { setSession(value); onBack(); if (window.innerWidth < 760) setSidebarOpen(false); };
+  const newSession = () => { if (!workspace || !writable) return; setTitle(''); setFormError(''); setUncertain(false); setDialog('session'); };
+  const saveDraft = (text: string) => {
+    if (!sessionId) return;
+    try {
+      const entries = updateSessionDraft(drafts.entries, sessionId, text);
+      setDrafts({ ...drafts, entries });
+      if (drafts.error) { setDraftError('原草稿数据无法读取，当前草稿尚未保存。'); return; }
+      try { localStorage.setItem(serverDraftKey, JSON.stringify(entries)); setDraftError(''); }
+      catch { setDraftError('草稿保存失败，当前内容仅保留在此窗口。'); }
+    } catch { setDraftError('草稿存储已满，请缩短草稿后重试。'); }
+  };
+  const createSession = async () => {
+    if (!workspace || !title.trim() || !writable || pending.current || uncertain) return;
+    pending.current = true; setCreating(true); setFormError('');
+    try {
+      const result = await bridge.createSession({ requestId: crypto.randomUUID(), workspaceId: workspace.id, title: title.trim() });
+      if (!mounted.current) return;
+      if (result.outcome === 'accepted') { setSession(result.value); setDialog(null); void sessionModel.load(); }
+      else {
+        const unknown = result.outcome === 'unknown';
+        setUncertain(unknown);
+        setFormError(unknown ? '会话创建结果待核实。请刷新列表并自行选择，不能仅凭同名确认结果。' : '会话未创建，请核对服务状态后重试。');
+        if (unknown) setNotice('会话创建结果待核实。请刷新列表并自行选择，不能仅凭同名确认结果。');
+      }
+    } catch {
+      if (mounted.current) {
+        setUncertain(true);
+        setFormError('会话创建结果待核实。请刷新列表并自行选择，不能仅凭同名确认结果。');
+        setNotice('会话创建结果待核实。请刷新列表并自行选择，不能仅凭同名确认结果。');
+      }
+    } finally { pending.current = false; if (mounted.current) setCreating(false); }
+  };
+  const listError = workspacePage.error || sessionPage.error;
+  return <div className={`wb-shell wb-persistent ${sidebarOpen ? 'has-sidebar' : ''}`} data-testid="persistent-workbench">
+    <nav className="wb-rail" aria-label={t('主导航')}>
+      <button className={`wb-rail-button ${!settingsSection ? 'active' : ''}`} title={t('工作台')} aria-label={t('工作台')} onClick={() => { onBack(); setSidebarOpen(true); }}><Home size={19} /></button>
+      <button className="wb-rail-button" title={t('本地历史')} aria-label={t('本地历史')} onClick={onLocalHistory}><History size={18} /></button>
+      <div className="wb-rail-spacer" />
+      <button className={`wb-rail-button ${settingsSection ? 'active' : ''}`} title={t('设置')} aria-label={t('设置')} onClick={() => onSettings()}><Settings2 size={18} /></button>
+    </nav>
+    {settingsSection && <SettingsPage settings={settings} workspaces={localWorkspaces} section={settingsSection} onSectionChange={onSettings} onBack={onBack} onSave={onSaveSettings} />}
+    <div className="wb-workspace-view" hidden={Boolean(settingsSection)}>
+      {sidebarOpen && <><button className="wb-mobile-backdrop" aria-label={t('关闭导航')} onClick={() => setSidebarOpen(false)} />
+        <aside className="wb-sidebar" aria-label={t('已登记工作区与会话')}>
+          <div className="wb-brand"><img src={mark} alt="" /><span>DevFlow</span><button className="wb-icon" disabled={!ready || workspacePage.loading || sessionPage.loading} aria-label={t('刷新列表')} title={t('刷新列表')} onClick={refresh}><RefreshCw size={17} /></button><button className="wb-icon wb-mobile-sidebar-close" aria-label={t('关闭导航')} title={t('关闭导航')} onClick={() => setSidebarOpen(false)}><X size={17} /></button></div>
+          <button className="wb-new-chat" disabled={!workspace || !writable || creating} onClick={newSession}><SquarePen size={16} />{t('新会话')}<Plus size={15} /></button>
+          <div className="wb-sidebar-scroll">
+            <div className="wb-section-heading"><span>{t('已登记工作区')}</span><button className="wb-icon small" disabled={!writable} title={t('添加工作区')} aria-label={t('添加工作区')} onClick={() => setDialog('workspace')}><Plus size={15} /></button></div>
+            <div className="wb-projects">{workspaces.map((item) => <div key={item.id} className={`wb-project ${workspace?.id === item.id ? 'selected' : ''}`}><button aria-current={workspace?.id === item.id ? 'true' : undefined} title={item.canonical_root} onClick={() => selectWorkspace(item)}><Folder size={15} /><span>{item.name}</span></button></div>)}</div>
+            {!workspaces.length && <p className="wb-sidebar-empty">{t(workspacePage.loading ? '正在读取记录' : '暂无已登记工作区')}</p>}
+            <PageControls model={workspaceModel} state={workspacePage} label={t('工作区分页')} />
+            <div className="wb-section-heading recent"><span>{t('会话')}</span></div>
+            <div className="wb-chat-list">{sessions.map((item) => <button key={item.id} data-session-id={item.id} className={`wb-chat-item ${item.id === session?.id ? 'selected' : ''}`} onClick={() => selectSession(item)} title={item.title} aria-label={item.title} aria-current={item.id === session?.id ? 'true' : undefined}><span>{item.title}</span>{item.archived_at && <Archive size={13} aria-label={t('归档会话')} />}{drafts.entries.some((entry) => entry.sessionId === item.id) && <span className="wb-draft-dot" title={t('有草稿')} />}</button>)}</div>
+            {!sessions.length && <p className="wb-sidebar-empty">{t(sessionPage.loading ? '正在读取记录' : '当前页无会话')}</p>}
+            <PageControls model={sessionModel} state={sessionPage} label={t('会话分页')} />
+          </div>
+          <div className="wb-sidebar-footer"><Folder size={13} /><span title={workspace?.canonical_root}>{workspace?.canonical_root ?? t('未选择工作区')}</span></div>
+        </aside></>}
+      <main className="wb-main">
+        <header className="wb-chat-header"><button className="wb-icon" title={t('切换侧栏')} aria-label={t('切换侧栏')} aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(!sidebarOpen)}><PanelLeft size={17} /></button><Folder size={15} className="wb-header-folder" /><h1>{session?.title ?? workspace?.name ?? t('工作台')}</h1><BackendStatus /></header>
+        {(listError || notice) && <div className="wb-catalog-alert" role="alert"><span>{t(notice || (listError === 'INVALID_WORKBENCH_CURSOR' ? '列表已过期，请刷新。' : '列表读取失败，请刷新。'))}</span><button className="wb-icon small" disabled={!ready} title={t('刷新列表')} aria-label={t('刷新列表')} onClick={refresh}><RefreshCw size={15} /></button></div>}
+        <div className="wb-conversation-scroll">
+          {session ? <div className="wb-server-session">
+            <div className="wb-session-meta"><span>{session.archived_at ? t('归档会话') : t('会话')}</span><time dateTime={session.created_at}>{new Intl.DateTimeFormat(settings.locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(session.created_at))}</time></div>
+            {runId ? <>{runError && <p className="wb-error" role="alert">{t(runError)}</p>}<RunFactsPanel key={runId} state={runState} /></> : <div className="wb-session-empty"><img src={mark} alt="" /><h2>{t('尚未开始任务')}</h2></div>}
+          </div> : <div className="wb-conversation is-empty"><div className="wb-empty-state"><img src={mark} alt="" /><h2>{t(workspace ? '选择或新建会话' : '添加工作区')}</h2>{workspace && <span><Folder size={14} />{workspace.name}</span>}{!workspace && <button className="wb-button" disabled={!writable} onClick={() => setDialog('workspace')}><Plus size={15} />{t('添加工作区')}</button>}</div></div>}
+        </div>
+        {session && <div className="wb-composer-wrap"><div className="wb-server-draft"><label htmlFor="server-session-draft">{t('草稿')}</label><textarea id="server-session-draft" value={draft} maxLength={20_000} onChange={(event) => saveDraft(event.target.value)} placeholder={t('描述任务')} /><footer><span>{t('任务创建暂不可用')}</span><button className="wb-send" disabled title={t('任务创建暂不可用')} aria-label={t('发送')}><ArrowUp size={18} /></button></footer>{(draftError || drafts.error) && <p className="wb-error" role="alert">{t(draftError || '原草稿数据无法读取，当前草稿尚未保存。')}</p>}</div></div>}
+      </main>
+    </div>
+    {dialog === 'workspace' && <WorkspaceDialog onClose={() => setDialog(null)} onRegister={async (name, selectionId) => {
+      const result = await bridge.createWorkspace({ requestId: crypto.randomUUID(), name, selectionId });
+      if (mounted.current) {
+        if (result.outcome === 'accepted') { setWorkspace(result.value); setSession(null); void workspaceModel.load(); }
+        else if (result.outcome === 'unknown') setNotice('工作区创建结果待核实。列表中的既有目录不代表本次创建成功。');
+      }
+      return result;
+    }} />}
+    {dialog === 'session' && workspace && <Modal title={t('新会话')} onClose={() => { if (!creating) setDialog(null); }}>
+      <form className="wb-dialog-form" onSubmit={(event) => { event.preventDefault(); void createSession(); }}><label htmlFor="server-session-title">{t('会话名称')}</label><input id="server-session-title" autoFocus required maxLength={120} value={title} disabled={creating || uncertain} onChange={(event) => setTitle(event.target.value)} />
+        {formError && <p role="alert" className="wb-error">{t(formError)}</p>}<footer><button type="button" className="wb-button" disabled={creating} onClick={() => setDialog(null)}>{t(uncertain ? '关闭' : '取消')}</button>{uncertain ? <button type="button" className="wb-button" onClick={() => { setDialog(null); refresh(); }}><RefreshCw size={15} />{t('刷新列表')}</button> : <button type="submit" className="wb-button primary" disabled={creating || !writable || !title.trim()}><Plus size={15} />{t(creating ? '正在创建' : '创建')}</button>}</footer>
+      </form>
+    </Modal>}
+  </div>;
+}

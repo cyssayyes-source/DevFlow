@@ -1,4 +1,6 @@
 import { BoundedSseDecoder, SseProtocolError, type SseFrame } from './sse.js';
+import type { WorkbenchPage, WorkbenchPageQuery, WorkspaceView } from '../../shared/workbench.js';
+import { validateWorkbenchQuery, validateWorkspacePage } from './workbenchCodec.js';
 
 type PageQuery = Readonly<{ cursor?: string; limit?: number }>;
 type RunQuery = Readonly<{ tools_cursor?: string; changes_cursor?: string; validation_cursor?: string; limit?: number }>;
@@ -252,11 +254,40 @@ export class BackendHttpTransport {
     const operation = request.operation;
     const transfer = this.start(options.signal);
     try {
-      const response = await this.send(prepared.suffix, prepared.init, transfer);
+      const response = await this.send(`/api/v2${prepared.suffix}`, prepared.init, transfer);
       const body = await this.readJson(response, transfer);
       this.validateResponse(operation, response.status, body);
       if (!response.ok) throw new BackendHttpError(response.status, body);
       return { status: response.status, body };
+    } catch (error) { return this.failure(error, transfer); }
+    finally { this.finish(transfer); }
+  }
+
+  async listWorkspaces(query: WorkbenchPageQuery = {}, options: { signal?: AbortSignal } = {}): Promise<WorkbenchPage<WorkspaceView>> {
+    if (this.#closed) throw new BackendTransportError('BACKEND_DISCONNECTED');
+    try { validateWorkbenchQuery(query); }
+    catch { invalidRequest(); }
+    const limit = query.limit;
+    const parameters = new URLSearchParams();
+    if (query.cursor !== undefined) parameters.set('cursor', query.cursor);
+    if (limit !== undefined) parameters.set('limit', String(limit));
+    const path = `/workbench/v1/workspaces${parameters.size ? `?${parameters}` : ''}`;
+    const init: RequestInit = { method: 'GET', headers: { Accept: 'application/json', Authorization: `Bearer ${this.#token}` },
+      redirect: 'manual', credentials: 'omit', cache: 'no-store' };
+    const transfer = this.start(options.signal);
+    try {
+      const response = await this.send(path, init, transfer);
+      const body = await this.readJson(response, transfer);
+      if (!response.ok) {
+        this.validateResponse('listSessions', response.status, body);
+        throw new BackendHttpError(response.status, body);
+      }
+      if (response.status !== 200) throw new BackendTransportError('BACKEND_INVALID_RESPONSE', response.status);
+      try {
+        validateWorkspacePage(body);
+        if (limit !== undefined && body.items.length > limit) throw new Error();
+      } catch { throw new BackendTransportError('BACKEND_INVALID_RESPONSE', response.status); }
+      return body;
     } catch (error) { return this.failure(error, transfer); }
     finally { this.finish(transfer); }
   }
@@ -270,7 +301,7 @@ export class BackendHttpTransport {
     const transfer = this.start(options.signal);
     const decoder = new BoundedSseDecoder({ maxChunkBytes: STREAM_CHUNK_BYTES });
     try {
-      const response = await this.send(prepared.suffix, prepared.init, transfer);
+      const response = await this.send(`/api/v2${prepared.suffix}`, prepared.init, transfer);
       if (!response.ok) {
         const body = await this.readJson(response, transfer);
         this.validateResponse('streamRunEvents', response.status, body);
@@ -356,9 +387,9 @@ export class BackendHttpTransport {
     this.#active.delete(transfer);
   }
 
-  private async send(suffix: string, init: RequestInit, transfer: Transfer): Promise<Response> {
+  private async send(path: string, init: RequestInit, transfer: Transfer): Promise<Response> {
     transfer.check();
-    const url = `${this.#origin}/api/v2${suffix}`;
+    const url = `${this.#origin}${path}`;
     const response = await this.#fetch(url, { ...init, signal: transfer.controller.signal });
     try {
       transfer.check();

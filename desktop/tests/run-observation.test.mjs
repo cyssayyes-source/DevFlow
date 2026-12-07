@@ -176,7 +176,7 @@ function preload() {
 test('sandbox preload exposes concrete methods, strips Electron event objects and acknowledges state', async () => {
   const { bridge, ipc } = preload();
   assert.deepEqual(Object.keys(bridge).sort(), ['answerQuestion', 'cancelProviderConnection', 'cancelRun', 'cancelWorkspaceDirectory', 'continueRun',
-    'decideApproval', 'getBackendStatus', 'observeRun', 'pauseRun', 'prepareProviderConnection', 'readApprovalReview', 'readProjection', 'readRunPage', 'recoverRun', 'retryRun',
+    'createSession', 'createWorkspace', 'decideApproval', 'getBackendStatus', 'listSessions', 'listWorkspaces', 'observeRun', 'pauseRun', 'prepareProviderConnection', 'readApprovalReview', 'readProjection', 'readRunPage', 'recoverRun', 'retryRun',
     'selectWorkspaceDirectory', 'submitGuidance', 'testProviderConnection']);
   const updates = [];
   const stop = bridge.observeRun(selection, (update) => updates.push(update));
@@ -220,6 +220,18 @@ test('directory preload exposes fixed selection and cancellation without rendere
   await assert.rejects(bridge.selectWorkspaceDirectory(), { message: 'DIRECTORY_SELECTION_FAILED' });
   ipc.reply = Promise.reject(new Error('private filesystem details'));
   await assert.rejects(bridge.cancelWorkspaceDirectory(), { message: 'DIRECTORY_SELECTION_FAILED' });
+});
+
+test('workbench preload fixes operation channels and keeps IPC write uncertainty', async () => {
+  const { bridge, ipc } = preload();
+  for (const [method, channel] of [['listWorkspaces', 'list-workspaces'], ['listSessions', 'list-sessions'],
+    ['createWorkspace', 'create-workspace'], ['createSession', 'create-session']]) {
+    ipc.reply = Promise.reject(new Error('private transport details'));
+    const request = { requestId: 'one' };
+    assert.deepEqual(structuredClone(await bridge[method](request)), method.startsWith('list')
+      ? { ok: false, code: 'WORKBENCH_READ_FAILED' } : { outcome: 'unknown', code: 'WORKBENCH_OUTCOME_UNKNOWN' });
+    assert.deepEqual(structuredClone(ipc.requests.at(-1)), [`workbench:${channel}`, request]);
+  }
 });
 
 test('projection preload exposes one fixed method and sanitizes rejected IPC', async () => {

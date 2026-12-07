@@ -65,7 +65,7 @@ try {
   const client = owner.connection;
   owners.push({ owner, client, requestId: 'integration_exit_one' });
   assert.equal(owner.state.phase, 'listening');
-  assert.deepEqual(client.listening.capabilities, ['desktop.lifecycle', 'projection.read']);
+  assert.deepEqual(client.listening.capabilities, ['desktop.lifecycle', 'projection.read', 'run.observe', 'workbench.read', 'workbench.create']);
   assert.equal((await client.readiness()).phase, 'ready');
   await assert.rejects(client.readProjection({ run_id: 'missing_run', artifact_id: 'missing_projection',
     sha256: 'a'.repeat(64), offset: 0, limit: 1 }), { code: 'NOT_FOUND' });

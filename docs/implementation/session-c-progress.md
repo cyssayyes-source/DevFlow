@@ -972,3 +972,35 @@ commands and A's non-idempotent POST consumption rules. Round 51 is edf18e2.
 This provides C4's native selection prerequisite. A's candidate workbench-v1 was
 reviewed read-only; no unpublished capability or creation route is bound. The
 full remaining desktop/runtime/install/G3/G4 and gated extension scope persists.
+
+## Round 53: persistent workspace and session desktop consumption
+
+The desktop consumes A48 e7a497d workbench-v1 through its original authenticated
+main transport. Four fixed, bounded IPC methods discover/create workspace and
+session metadata; main alone consumes the opaque directory selection and checks
+returned identity. Process-local request fingerprints suppress duplicate POSTs,
+including after renderer replacement, without asserting server idempotency.
+Unknown receipts remain explicit and never trigger retry or same-title adoption.
+
+The persistent workbench is the capability-selected default. Old local history
+and settings remain independently accessible; new session drafts have a separate
+bounded store. One-page explicit navigation handles cursor expiry/stale replies.
+An existing current_run selects the original observation/facts surface; new
+sessions have no invented Run and task creation remains disabled.
+
+Desktop build, TypeScript and contract freshness checks passed. All 84 scoped
+Node cases passed together in 4.843s/no skip. Browser interaction checks passed
+with inspected desktop/375px screenshots. The final actual Electron consumer
+uses an immutable 998764d git archive, relocated interpreter and installed wheel:
+native selection to HTTP registration, duplicate/forged/foreign-window refusal,
+distinct same-title sessions, pagination, shutdown/restart, original IDs, expired
+cursors, saved drafts and unchanged local history all passed. ApplicationBackend
+contention/shutdown retry checks passed against the same isolated installation.
+The first cold startup timeout and test fixture/identity corrections are retained
+in desktop/docs/session-c-workbench.md with exact hashes and commands. All test
+resources/commands exited and scoped whitespace checks passed. Round 52: d7e1f38.
+
+No shared runtime or Windows distribution was rebuilt. No provider generation
+authorization or Run creation/control was enabled. Installed active shutdown,
+remaining detailed views, validation applicability, restore/upgrade and fixed-
+distribution G3/G4 remain open under the full original C scope.

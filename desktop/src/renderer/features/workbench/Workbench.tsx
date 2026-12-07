@@ -13,6 +13,8 @@ import { AccountMenu } from './AccountMenu';
 import { navigateSettings, navigateWorkbench, readSettingsSection } from './settingsNavigation';
 import { ResourcesPanel } from './ResourcesPanel';
 import { BackendStatus } from './BackendStatus';
+import { PersistentWorkbench } from './PersistentWorkbench';
+import type { BackendLifecycleState } from '../../../shared/backendLifecycle';
 import './Workbench.css';
 
 type Dialog = 'search' | 'workspace' | 'rename' | null;
@@ -22,6 +24,9 @@ export function Workbench() {
   const store = useWorkbench();
   const { data, activeConversation: conversation, activeWorkspace: workspace } = store;
   const [dialog, setDialog] = useState<Dialog>(null);
+  const [backend, setBackend] = useState<BackendLifecycleState | null>(null);
+  const [persistentAvailable, setPersistentAvailable] = useState(false);
+  const [localHistory, setLocalHistory] = useState(false);
   const [settingsSection, setSettingsSection] = useState(readSettingsSection);
   const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 760);
   const [resourcesOpen, setResourcesOpen] = useState(() => window.innerWidth >= 1180);
@@ -45,6 +50,25 @@ export function Workbench() {
   }, [conversation, activeAttachments]);
   const chats = data.conversations.filter((chat) => chat.archived === archivedView).sort((a, b) => b.updatedAt - a.updatedAt);
   const searchResults = data.conversations.filter((chat) => !chat.archived && `${chat.title} ${chat.draft} ${chat.messages.map((message) => message.content).join(' ')}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
+
+  useEffect(() => {
+    const bridge = window.devflowDesktop;
+    if (!bridge?.listWorkspaces || !bridge.listSessions) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const refresh = async () => {
+      try {
+        const value = await bridge.getBackendStatus();
+        if (!stopped) {
+          setBackend(value);
+          if (value.capabilities.includes('workbench.read')) setPersistentAvailable(true);
+        }
+      } catch { /* The status badge reports channel failure; keep the user's current view. */ }
+      if (!stopped) timer = setTimeout(() => { void refresh(); }, 2000);
+    };
+    void refresh();
+    return () => { stopped = true; clearTimeout(timer); };
+  }, []);
 
   useEffect(() => {
     void i18n.changeLanguage(data.settings.locale);
@@ -84,6 +108,7 @@ export function Workbench() {
   }, [copied]);
 
   useEffect(() => {
+    if (persistentAvailable && !localHistory) return;
     const keydown = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault(); setDialog('search'); setQuery('');
@@ -95,7 +120,7 @@ export function Workbench() {
     };
     window.addEventListener('keydown', keydown);
     return () => window.removeEventListener('keydown', keydown);
-  }, []);
+  }, [persistentAvailable, localHistory]);
 
   const safely = (operation: () => void) => { try { operation(); } catch (error) { setNotice(error instanceof Error ? error.message : '操作失败，请重试。'); } };
   const openDialog = (value: Dialog) => { setFormError(''); setDialog(value); if (menu.current) menu.current.open = false; };
@@ -131,8 +156,13 @@ export function Workbench() {
     finally { if (fileInput.current) fileInput.current.value = ''; }
   };
 
+  if (persistentAvailable && !localHistory && backend) return <PersistentWorkbench backend={backend} settings={data.settings}
+    localWorkspaces={data.workspaces} settingsSection={settingsSection} onSettings={openSettings} onBack={navigateWorkbench}
+    onSaveSettings={store.updateSettings} onLocalHistory={() => { setLocalHistory(true); navigateWorkbench(); }} />;
+
   return <div className={`wb-shell ${sidebarOpen ? 'has-sidebar' : ''} ${resourcesOpen ? 'has-resources' : ''} ${selectedFile ? 'has-file' : ''}`}>
     <nav className="wb-rail" aria-label={t('主导航')}>
+      {persistentAvailable && <button className="wb-rail-button" title={t('已登记工作区')} aria-label={t('已登记工作区')} onClick={() => { setLocalHistory(false); navigateWorkbench(); }}><Folder size={19} /></button>}
       <button className={`wb-rail-button ${!settingsSection && !archivedView ? 'active' : ''}`} title={t('工作台')} aria-label={t('工作台')} onClick={() => { navigateWorkbench(); setArchivedView(false); setSidebarOpen(true); }}><Home size={19} /></button>
       <button className={`wb-rail-button ${!settingsSection && archivedView ? 'active' : ''}`} title={t('归档会话')} aria-label={t('归档会话')} onClick={() => { navigateWorkbench(); setArchivedView(true); setSidebarOpen(true); }}><Archive size={18} /></button>
       <a className="wb-rail-button" title={t('启动动画')} aria-label={t('启动动画')} href="/?view=splash" target="_blank" rel="noreferrer"><SquareTerminal size={18} /></a>
@@ -162,6 +192,7 @@ export function Workbench() {
 
     <main className="wb-main">
       <header className="wb-chat-header"><button className="wb-icon" title={t('切换侧栏')} aria-label={t('切换侧栏')} aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(!sidebarOpen)}><PanelLeft size={17} /></button><Folder size={15} className="wb-header-folder" /><h1>{conversation?.title ?? t('新会话')}</h1>
+        {persistentAvailable && <span className="wb-local-history-label">{t('本地历史')}</span>}
         <BackendStatus />
         <div className="wb-header-actions"><details className="wb-menu" ref={menu}><summary className="wb-icon" title={t('会话操作')} aria-label={t('会话操作')}><MoreHorizontal size={19} /></summary><div className="wb-menu-items"><button disabled={!conversation} onClick={() => openDialog('rename')}><Pencil size={14} />{t('重命名')}</button><button disabled={!conversation} onClick={() => safely(() => { if (conversation) store.archiveConversation(conversation.id); if (menu.current) menu.current.open = false; })}><Archive size={14} />{t('归档会话')}</button></div></details><button className={`wb-icon ${resourcesOpen ? 'active' : ''}`} aria-label={t('切换资源面板')} title={t('切换资源面板')} aria-expanded={resourcesOpen} onClick={() => setResourcesOpen(!resourcesOpen)}><PanelRight size={17} /></button></div>
       </header>

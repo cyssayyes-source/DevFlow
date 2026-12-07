@@ -11,6 +11,7 @@ import { ManagedExit } from './backend/managedExit.js';
 import { ProjectionContentIpc } from './backend/projectionContentIpc.js';
 import { RunPageIpc } from './backend/runPageIpc.js';
 import { ApprovalReviewIpc } from './backend/approvalReviewIpc.js';
+import { WorkbenchIpc } from './backend/workbenchIpc.js';
 import type { BackendLifecycleState } from '../shared/backendLifecycle.js';
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'devflow', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
@@ -31,6 +32,8 @@ const projectionContent = new ProjectionContentIpc(ipcMain, validObservationSend
 const runPages = new RunPageIpc(ipcMain, validObservationSender, () => runObservations.state);
 const approvalReviews = new ApprovalReviewIpc(ipcMain, validObservationSender, () => runObservations.state);
 let applicationBackend: ApplicationBackend | undefined;
+const workbench = new WorkbenchIpc(ipcMain, validObservationSender, workspaceDirectories,
+  (write) => applicationBackend?.workbenchTransport(write));
 let managedExit: ManagedExit | undefined;
 let exitAllowed = false;
 let exitRequest: Promise<void> | undefined;
@@ -85,6 +88,7 @@ function requestApplicationExit(): void {
   exitRequest = (async () => {
     if (managedExit && !await managedExit.request()) return;
     workspaceDirectories.resetRenderer();
+    workbench.close();
     projectionContent.close();
     runPages.close();
     approvalReviews.close();
@@ -135,10 +139,10 @@ async function createMainWindow() {
   window.setMenu(null);
   restrictNavigation(window.webContents);
   window.webContents.on('did-start-navigation', (_event, _url, isInPlace, isMainFrame) => {
-    if (isMainFrame && !isInPlace) { workspaceDirectories.resetRenderer(); providerConnections.cancel(); runControls.resetRenderer(); runObservations.resetRenderer(); projectionContent.resetRenderer(); runPages.resetRenderer(); approvalReviews.resetRenderer(); }
+    if (isMainFrame && !isInPlace) { workspaceDirectories.resetRenderer(); workbench.resetRenderer(); providerConnections.cancel(); runControls.resetRenderer(); runObservations.resetRenderer(); projectionContent.resetRenderer(); runPages.resetRenderer(); approvalReviews.resetRenderer(); }
   });
-  window.webContents.on('render-process-gone', () => { workspaceDirectories.resetRenderer(); providerConnections.cancel(); runControls.resetRenderer(); runObservations.resetRenderer(); projectionContent.resetRenderer(); runPages.resetRenderer(); approvalReviews.resetRenderer(); });
-  window.on('closed', () => { workspaceDirectories.resetRenderer(); providerConnections.cancel(); runControls.resetRenderer(); runObservations.resetRenderer(); projectionContent.resetRenderer(); runPages.resetRenderer(); approvalReviews.resetRenderer(); mainWindow = null; if (splashWindow && !splashWindow.isDestroyed()) splashWindow.close(); });
+  window.webContents.on('render-process-gone', () => { workspaceDirectories.resetRenderer(); workbench.resetRenderer(); providerConnections.cancel(); runControls.resetRenderer(); runObservations.resetRenderer(); projectionContent.resetRenderer(); runPages.resetRenderer(); approvalReviews.resetRenderer(); });
+  window.on('closed', () => { workspaceDirectories.resetRenderer(); workbench.resetRenderer(); providerConnections.cancel(); runControls.resetRenderer(); runObservations.resetRenderer(); projectionContent.resetRenderer(); runPages.resetRenderer(); approvalReviews.resetRenderer(); mainWindow = null; if (splashWindow && !splashWindow.isDestroyed()) splashWindow.close(); });
   const startupURL = new URL(entryURL);
   startupURL.searchParams.set('startup', '1');
   await window.loadURL(startupURL.href);

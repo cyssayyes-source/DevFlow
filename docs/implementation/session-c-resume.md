@@ -2,26 +2,34 @@
 
 Updated: 2026-12-07 (Asia/Shanghai).
 
-Latest verified round: 52. Desktop main now retains native selected paths behind
-opaque selectionId with bigint identity, five-minute expiration and one-shot
-take. Original document generation is checked through async picker/identity
-work; navigation/close/modal cancellation revoke stale choices. The existing
-picker and local workspace flow still work. No backend registration is wired.
-All 29 scoped Node tests pass (4.205s/no skip); desktop build/contracts, final
-renderer type check, actual Electron directory and observation tests pass.
-The initial Electron test callback syntax error was corrected before launch.
-Screenshot inspected, processes/profiles cleaned and whitespace checks passed.
-Evidence: desktop/docs/session-c-workspace-directory.md.
+Latest verified round: 53. A48 e7a497d workbench-v1 is now bound through fixed
+main-owned transport/IPC and native selectionId consumption. The persistent
+workspace/session view is the negotiated default, with separate bounded drafts
+and explicit legacy-local-history navigation. Original request fingerprints
+prevent repeated IPC from resending a POST; unknown creation never automatically
+retries or claims a same-name existing entity. No Run creation/control is enabled.
 
-A is implementing workbench.read/workbench.create with independent WorkspacePage
-plus frozen createWorkspace/createSession/listSessions. C reviewed the candidate
-query/page schema with no additional field demand; await stable published hash
-before public transport binding. Registration must consume main selectionId and
-never renderer path. POSTs are not idempotent; no automatic retry after unknown.
-Session title is not enough to claim that uncertain creation succeeded. Preserve
-A's schema/API/bootstrap work. Next C round implements actual transport/IPC/list
-and creation consumption, retaining old local data separately. All original C
-gates remain open until their actual production and installed checks pass.
+All 84 scoped Node tests pass (4.843s/no skip); desktop build/contracts/TypeScript
+and actual browser desktop/375px checks pass. Final installed consumer tests use
+an immutable 998764d archive rather than shared A/B in-progress sources. Actual
+ApplicationBackend and Electron tests verify registration/discovery, safe idle
+shutdown/restart, duplicate roots, distinct same-title sessions, foreign-window
+and forged-path rejection, cursor expiry, original identities and draft/local
+history retention. Screenshots inspected; test resources and sessions cleaned.
+Initial Chromium/Vite setup failures, one cold 20s startup timeout and test-only
+local storage/title identity assumptions are documented, not erased. Evidence:
+desktop/docs/session-c-workbench.md, including installed wheel/source hashes.
+Shared .backend-runtime and the Windows distribution were not replaced.
+
+Round 52 d7e1f38 retains the native selection/identity/generation prerequisite;
+see desktop/docs/session-c-workspace-directory.md. A is preparing production Run
+ownership and trusted profile admission. C confirmed provider settings remain
+renderer-local with env-variable names; main ProviderConnectionBroker holds only
+a 60-second one-use GET /models probe binding. Its cancellation generation is
+not generation authorization, and no secret vault or trusted Run grant exists.
+Do not promote probe results or renderer provider settings to execution authority.
+Next consume A's stable original-owner fixture before any public Run create/
+control binding. Preserve A/B files and all original unfinished C gates.
 
 Round 51 is edf18e2. The shared validation consumer now uses A's stable
 cb20b7f BackupExporter and B's be1179c bounded checkpoint backup. Both factories

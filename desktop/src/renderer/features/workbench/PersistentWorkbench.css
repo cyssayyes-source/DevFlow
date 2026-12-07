@@ -1,0 +1,25 @@
+.wb-persistent .wb-chat-header h1 { flex: 1; min-width: 0; }
+.wb-persistent .wb-project.selected { background: var(--hover); }
+.wb-persistent .wb-section-heading > span { padding: 0; font-size: 12px; }
+.wb-catalog-pages { display: flex; align-items: center; justify-content: center; gap: 3px; min-height: 30px; color: var(--muted); margin: 8px 0; }
+.wb-catalog-pages > span { min-width: 56px; text-align: center; font-size: 11px; }
+.wb-catalog-alert { display: flex; align-items: center; gap: 10px; padding: 8px 20px; color: #9b4c3b; background: var(--sidebar); }
+.wb-catalog-alert > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.wb-server-session { max-width: 1100px; margin: auto; padding: 12px 24px 28px; }
+.wb-session-meta { display: flex; flex-wrap: wrap; gap: 10px; color: var(--muted); font-size: 11px; margin-bottom: 14px; }
+.wb-session-empty { min-height: 180px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 16px; }
+.wb-session-empty img { width: 40px; height: 40px; }
+.wb-session-empty h2, .wb-persistent .wb-empty-state h2 { font-size: 18px; font-weight: 550; margin: 0; text-align: center; overflow-wrap: anywhere; }
+.wb-server-draft { max-width: 850px; margin: 0 auto; border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+.wb-server-draft label { display: block; color: var(--muted); font-size: 11px; margin-bottom: 7px; }
+.wb-server-draft textarea { display: block; width: 100%; min-height: 72px; max-height: 200px; resize: vertical; background: transparent; color: var(--text); border: 0; font: inherit; line-height: 1.7; }
+.wb-server-draft footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 7px; color: var(--muted); font-size: 11px; }
+.wb-server-draft .wb-error { margin-bottom: 0; }
+.wb-local-history-label { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 11px; }
+.wb-persistent .wb-mobile-sidebar-close { display: none; }
+@media (max-width: 759px) {
+  .wb-persistent .wb-brand .wb-mobile-sidebar-close { display: inline-flex; margin-left: 0; }
+  .wb-server-session { padding: 10px 12px 22px; }
+  .wb-catalog-alert { padding: 8px 12px; font-size: 12px; }
+  .wb-server-draft { padding: 10px; }
+}

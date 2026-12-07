@@ -58,8 +58,8 @@ try {
   assert.equal(Object.hasOwn(result.status, 'token'), false);
   assert.equal(Object.hasOwn(result.status, 'port'), false);
   assert.deepEqual(result.controls, Array.from({ length: 8 }, () => ({ outcome: 'not_sent', code: 'BACKEND_UNAVAILABLE' })));
-  assert.deepEqual(result.keys, ['answerQuestion', 'cancelProviderConnection', 'cancelRun', 'cancelWorkspaceDirectory', 'continueRun', 'decideApproval',
-    'getBackendStatus', 'observeRun', 'pauseRun', 'prepareProviderConnection', 'readApprovalReview', 'readProjection', 'readRunPage', 'recoverRun', 'retryRun', 'selectWorkspaceDirectory',
+  assert.deepEqual(result.keys, ['answerQuestion', 'cancelProviderConnection', 'cancelRun', 'cancelWorkspaceDirectory', 'continueRun', 'createSession', 'createWorkspace', 'decideApproval',
+    'getBackendStatus', 'listSessions', 'listWorkspaces', 'observeRun', 'pauseRun', 'prepareProviderConnection', 'readApprovalReview', 'readProjection', 'readRunPage', 'recoverRun', 'retryRun', 'selectWorkspaceDirectory',
     'submitGuidance', 'testProviderConnection']);
 
   await application.evaluate(async ({ BrowserWindow }, preload) => {

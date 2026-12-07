@@ -84,7 +84,7 @@ try {
   assert.notEqual(afterNavigation.selectionId, next.selectionId);
   assert.equal(await page.evaluate(() => typeof window.require), 'undefined');
   await page.locator('.wb-shell').waitFor({ state: 'visible', timeout: 20_000 });
-  await page.getByRole('button', { name: '添加工作区', exact: true }).click();
+  await page.getByRole('button', { name: '添加工作区', exact: true }).first().click();
   await page.getByRole('button', { name: '选择文件夹', exact: true }).click();
   await page.waitForFunction(() => document.querySelector('#workspace-name')?.value === 'selected');
   assert.equal(await page.locator('#workspace-directory').textContent(), first.path);

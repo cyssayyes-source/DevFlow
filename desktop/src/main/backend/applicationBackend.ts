@@ -43,6 +43,12 @@ export class ApplicationBackend {
     return this.#client.createBackendTransport();
   }
 
+  workbenchTransport(write: boolean): BackendHttpTransport | undefined {
+    if (!this.#client || this.#status.phase !== 'ready' || this.#requestId || this.#child?.state.rootExit
+      || !this.#status.capabilities.includes(write ? 'workbench.create' : 'workbench.read')) return undefined;
+    return this.#client.createBackendTransport();
+  }
+
   async readProjection(request: ProjectionReadRequest, signal: AbortSignal): Promise<ProjectionPage> {
     if (!this.#client || this.#requestId || this.#child?.state.rootExit
       || !this.#status.capabilities.includes('projection.read')) throw new LifecycleError('PROJECTION_UNAVAILABLE');
