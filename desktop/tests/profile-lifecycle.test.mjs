@@ -41,10 +41,12 @@ test('root retirement cancels original profile work and prohibits further authen
 });
 
 test('application main mode is explicit and native composition cannot exist before original readiness', () => {
-  for (const mode of ['metadata', 'readonly_agent']) {
+  for (const mode of ['metadata', 'readonly_agent', 'logical_agent']) {
     const backend = new ApplicationBackend(tmpdir(), tmpdir(), { mode });
     assert.equal(backend.profilesClient(), undefined);
     assert.equal(backend.generationClient(), undefined);
+    assert.equal(backend.logicalGenerationBackend(), undefined);
+    assert.equal(backend.logicalObservationTransport(), undefined);
     assert.throws(() => backend.createNativeAgent({}), { code: 'GENERATION_UNAVAILABLE' });
   }
   assert.throws(() => new ApplicationBackend(tmpdir(), tmpdir(), { mode: 'renderer_selected' }), /Invalid backend startup mode/);

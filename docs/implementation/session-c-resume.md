@@ -9,7 +9,28 @@ Previously assigned C-BUG-002/003 keep their existing writer until handoff;
 avoid concurrent repairs. Other chat messages stay limited to necessary stable
 handoffs or blocking coordination.
 
-Latest completed round:104. LogicalGenerationIpc composes the original retained
+Latest completed round:105. OwnedBackend accepts explicit logical_agent with
+the fixed A91 --desktop-logical-agent flag, original fd3/20s gate and exact
+independent capabilities. ApplicationBackend exposes one retained logical
+agent/composition and separate logical observation; shutdown/root exit retire
+old references. Full isolated build passed;34 distinct selected cases passed
+across final groups (19/2.814s;14 launcher passes15.296s plus corrected fixture
+1/1.064s). First strict inference error and missing isolated venv fixture are
+recorded. Actual original ApplicationBackend/CLI/HTTP/IPC empty registration,
+prepare7/unused revoke/safe exit/restart/original encrypted intent resolve
+passed48.596s, zero credential reads/model requests. Evidence:
+desktop/docs/session-c-logical-application.md. All command sessions ended.
+
+Next: wire mixed-history observation, main/index logical startup/IPC and the
+maxLoops Send owner/UI. A explicitly confirmed one alternate read only after
+validated409 RUN_OBSERVATION_PROTOCOL_MISMATCH on the original Run/connection
+with both capabilities; fix the successful protocol for snapshot/SSE/pages.
+Never fallback on other errors/events/commands. No new schema. Main/index still
+uses metadata/v1 IPC until this composition is complete. Verified artifact
+remains C97; installed active lifecycle, installer scope and full C/G3/G4/G5
+remain open. Preserve unrelated work and superseded native-dialog changes.
+
+Prior completed round:104,d2b789f. LogicalGenerationIpc composes the original retained
 IPC/journals with logical codecs and exact maxLoops, no budget conversion or
 modal. Authenticated selection and one credential upload remain main-owned;
 old budget receipts cannot enter logical Send selection. Lost original attempts

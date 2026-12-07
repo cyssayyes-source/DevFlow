@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import { OwnedBackend, resolveTrustedBackendTarget } from '../dist/electron/main/backend/ownedBackend.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const candidate = path.join(root, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
+const candidate = process.env.DEVFLOW_TEST_VENV_PYTHON ?? path.join(root, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
 const python = process.env.DEVFLOW_CONTRACT_PYTHON ?? execFileSync(candidate,
   ['-c', 'import sys; print(sys._base_executable)'], { encoding: 'utf8' }).trim();
 const negotiation = { supportedVersions: { api: [2], event: [2], hitl: [1], question: [1], tools: [2], graph: [1] },
@@ -100,6 +100,17 @@ test('trusted target resolution emits only the agreed Python or packaged argumen
   assert.equal(agent.mode, 'readonly_agent');
   await assert.rejects(OwnedBackend.launch({ ...sample.target, mode: 'readonly_agent' }, negotiation),
     { code: 'BACKEND_AGENT_NEGOTIATION_REQUIRED' });
+  const logical = await resolveTrustedBackendTarget({ ...sample.target, mode: 'logical_agent' });
+  assert.deepEqual(logical.arguments, [...plan.arguments, '--desktop-logical-agent']);
+  assert.equal(logical.mode, 'logical_agent');
+  const logicalCapabilities = ['desktop-profiles.v2', 'desktop-generation.v2', 'logical-observation.v1', 'run.control'];
+  for (const missing of logicalCapabilities) {
+    await assert.rejects(OwnedBackend.launch({ ...sample.target, mode: 'logical_agent' }, { ...negotiation,
+      protocolVersion: 2, requiredCapabilities: logicalCapabilities.filter((value) => value !== missing) }),
+    { code: 'BACKEND_AGENT_NEGOTIATION_REQUIRED' });
+  }
+  await assert.rejects(OwnedBackend.launch({ ...sample.target, mode: 'logical_agent' }, { ...negotiation,
+    protocolVersion: 1, requiredCapabilities: logicalCapabilities }), { code: 'BACKEND_AGENT_NEGOTIATION_REQUIRED' });
 });
 
 test('target fields cannot add executable arguments, shell flags or relative paths', async (t) => {

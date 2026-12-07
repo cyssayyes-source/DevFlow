@@ -5,14 +5,16 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { decodeContractJson } from './contractJson.js';
 import { LifecycleError, freezeLifecycle, type Readiness, type ShutdownStatus } from './lifecycleCodec.js';
 import type { DesktopLifecycleClient } from './lifecycleClient.js';
-import { BackendPythonProbeError, OwnedBackend } from './ownedBackend.js';
+import { BACKEND_AGENT_CAPABILITIES, BackendPythonProbeError, OwnedBackend, type BackendStartupMode } from './ownedBackend.js';
 import type { BackendLifecycleState } from '../../shared/backendLifecycle.js';
 import type { ProjectionPage, ProjectionReadRequest } from '../../shared/projectionContent.js';
 import type { BackendHttpTransport } from './httpTransport.js';
 import type { DesktopGenerationClient } from './generationClient.js';
 import type { DesktopProfilesClient } from './profileClient.js';
-import { NativeDesktopAgent } from './nativeDesktopAgent.js';
+import { LogicalDesktopAgent, NativeDesktopAgent } from './nativeDesktopAgent.js';
 import type { NativeGenerationOptions } from './generationBroker.js';
+import type { LogicalPrepareRequest, LogicalPreparedGeneration } from './generationCodec.js';
+import type { GenerationIpcBackend } from './generationIpc.js';
 import type { GenerationProfileJournalPort } from './generationProfileJournal.js';
 import type { RunSnapshotView } from '../../shared/runProjection.js';
 
@@ -21,7 +23,7 @@ export class ApplicationBackend {
   readonly #installation: string;
   readonly #data: string;
   readonly #waitMs: number;
-  readonly #mode: 'metadata' | 'readonly_agent';
+  readonly #mode: BackendStartupMode;
   #start: Promise<void> | undefined;
   #child: OwnedBackend | undefined;
   #client: DesktopLifecycleClient | undefined;
@@ -32,40 +34,41 @@ export class ApplicationBackend {
   #requestId: string | undefined;
   #safe = false;
   #launchUnverified = false;
-  #agent: NativeDesktopAgent | undefined;
+  #agent: NativeDesktopAgent | LogicalDesktopAgent | undefined;
+  #logicalGeneration: GenerationIpcBackend<LogicalPrepareRequest, LogicalPreparedGeneration> | undefined;
 
   constructor(installation: string, dataDirectory: string,
-    options: { shutdownWaitMs?: number; mode?: 'metadata' | 'readonly_agent' } = {}) {
+    options: { shutdownWaitMs?: number; mode?: BackendStartupMode } = {}) {
     if (!isAbsolute(installation) || !isAbsolute(dataDirectory)) throw new Error('Invalid application backend paths');
     this.#installation = installation;
     this.#data = dataDirectory;
     this.#waitMs = options.shutdownWaitMs ?? 15_000;
     this.#mode = options.mode ?? 'metadata';
-    if (!['metadata', 'readonly_agent'].includes(this.#mode)) throw new Error('Invalid backend startup mode');
+    if (!['metadata', 'readonly_agent', 'logical_agent'].includes(this.#mode)) throw new Error('Invalid backend startup mode');
     if (!Number.isSafeInteger(this.#waitMs) || this.#waitMs < 1 || this.#waitMs > 60_000) throw new Error('Invalid shutdown deadline');
   }
 
   get state(): BackendLifecycleState { return this.#status; }
 
   profilesClient(): DesktopProfilesClient | undefined {
-    if (!this.agentAvailable()) return undefined;
+    if (!this.agentAvailable('readonly_agent')) return undefined;
     return this.#client!.createProfilesClient();
   }
 
   generationClient(): DesktopGenerationClient | undefined {
-    if (!this.agentAvailable()) return undefined;
+    if (!this.agentAvailable('readonly_agent')) return undefined;
     return this.#client!.createGenerationClient();
   }
 
   async generationReadiness(signal: AbortSignal): Promise<Readiness> {
-    if (!this.agentAvailable()) throw new LifecycleError('GENERATION_UNAVAILABLE');
+    if (!this.agentAvailable('readonly_agent')) throw new LifecycleError('GENERATION_UNAVAILABLE');
     return this.#client!.readiness(signal);
   }
 
   /** Trusted main supplies document selection and credential access; renderer cannot construct this composition. */
   createNativeAgent(options: Pick<NativeGenerationOptions, 'context' | 'showMessageBox' | 'readCredential' | 'resolveCredential' | 'beforeCredential' | 'now'>
     & { readonly profileJournal?: GenerationProfileJournalPort }): NativeDesktopAgent {
-    if (!this.agentAvailable()) throw new LifecycleError('GENERATION_UNAVAILABLE');
+    if (!this.agentAvailable('readonly_agent')) throw new LifecycleError('GENERATION_UNAVAILABLE');
     if (this.#agent) throw new LifecycleError('GENERATION_BINDING_EXISTS');
     this.#agent = new NativeDesktopAgent(this.profilesClient()!, this.generationClient()!, {
       ...options,
@@ -79,10 +82,45 @@ export class ApplicationBackend {
     return this.#agent;
   }
 
-  private agentAvailable(): boolean {
-    return this.#mode === 'readonly_agent' && !!this.#client && this.#status.phase === 'ready'
+  /** Stable main-only composition; a legacy capability or restored journal cannot select this mode. */
+  logicalGenerationBackend(): GenerationIpcBackend<LogicalPrepareRequest, LogicalPreparedGeneration> | undefined {
+    if (!this.agentAvailable('logical_agent')) return undefined;
+    this.#logicalGeneration ??= Object.freeze<GenerationIpcBackend<LogicalPrepareRequest, LogicalPreparedGeneration>>({
+      profilesClient: () => this.agentAvailable('logical_agent') ? this.#client!.createLogicalProfilesClient() : undefined,
+      generationClient: () => this.agentAvailable('logical_agent') ? this.#client!.createLogicalGenerationClient() : undefined,
+      workbenchTransport: (write: boolean) => this.workbenchTransport(write),
+      createNativeAgent: (options) => {
+        if (!this.agentAvailable('logical_agent')) throw new LifecycleError('GENERATION_UNAVAILABLE');
+        if (this.#agent) throw new LifecycleError('GENERATION_BINDING_EXISTS');
+        const agent = new LogicalDesktopAgent(this.#client!.createLogicalProfilesClient(), this.#client!.createLogicalGenerationClient(), {
+          ...options,
+          readiness: (signal) => {
+            if (!this.agentAvailable('logical_agent')) throw new LifecycleError('GENERATION_UNAVAILABLE');
+            return this.#client!.readiness(signal);
+          },
+          observeRun: async (runId, signal) => {
+            const transport = this.logicalObservationTransport();
+            if (!transport) throw new LifecycleError('GENERATION_UNAVAILABLE');
+            return (await transport.request({ operation: 'getRun', id: runId }, { signal })).body as RunSnapshotView;
+          },
+        });
+        this.#agent = agent;
+        return agent;
+      },
+    });
+    return this.#logicalGeneration;
+  }
+
+  private agentAvailable(mode: Exclude<BackendStartupMode, 'metadata'>): boolean {
+    return this.#mode === mode && !!this.#client && this.#status.phase === 'ready'
       && !this.#requestId && !this.#child?.state.rootExit
-      && ['desktop-profiles.v1', 'desktop-generation.v1'].every((capability) => this.#status.capabilities.includes(capability));
+      && BACKEND_AGENT_CAPABILITIES[mode].every((capability) => this.#status.capabilities.includes(capability));
+  }
+
+  logicalObservationTransport(): BackendHttpTransport | undefined {
+    if (!this.#client || this.#status.phase !== 'ready' || this.#requestId || this.#child?.state.rootExit
+      || !this.#status.capabilities.includes('logical-observation.v1')) return undefined;
+    return this.#client.createLogicalObservationTransport();
   }
 
   /** Main-only negotiated read capability, available after actual startup readiness. */
@@ -178,7 +216,7 @@ export class ApplicationBackend {
         protocolVersion: 2,
         supportedVersions: { api: [2], event: [2], hitl: [1], question: [1], tools: [2], graph: [1] },
         requiredCapabilities: ['desktop.lifecycle', 'projection.read', 'desktop.owner_watch',
-          ...(this.#mode === 'readonly_agent' ? ['desktop-profiles.v1', 'desktop-generation.v1'] : [])],
+          ...BACKEND_AGENT_CAPABILITIES[this.#mode]],
       }, { startupTimeoutMs: 20_000 });
       this.#child = result.backend;
       if (!result.ok) {
