@@ -6,6 +6,12 @@ records the existing streaming ChatModel owner consumers. A65 e0d9278 supplies
 the original controlled retry decision service; A66 0183b74 publishes its graph
 for new profiles. Neither is a loop-only mode.
 
+Subsequent A1 confirmation: the user selected logical reasoning steps; failed
+attempt retries do not consume loops. The new mode has no cumulative budget,
+deadline or hidden retry cap; the original step may wait/retry until cancellation.
+This resolves the retry choice discussed below. B97's concrete graph/ordinary
+port proposal is in [session-b-loop-only-graph-design.md](session-b-loop-only-graph-design.md).
+
 A1 reported the product direction as send-to-start without a second native
 confirmation, one configurable max_loops limit instead of the seven cumulative
 budgets, and reuse of multiple provider/API-key configurations. A/C own those
@@ -97,14 +103,13 @@ graph fault. A new narrow result/port or explicit graph-owned conversion is
 needed before implementation. No parallel B ledger or graph-segment count is
 required. Existing unknown-writer/effect rules remain independent.
 
-Retries are the remaining product decision: under logical-step counting, a
+The original review identified the following retry tradeoff: under logical-step counting, a
 retryable failure can create more attempts without spending more loops. Removing
 both the old per-step retry cap and deadline therefore leaves max_loops unable
-to bound repeated 429/timeouts. A must explicitly choose the finite transport
-retry behavior or intentionally allow waiting/retries until cancellation. Do
-not silently retain a removed cumulative budget under a technical label. An
-alternative attempt-counted loop would bound requests, but would contradict
-the stated step-counting proposal and requires an explicit different policy.
+to bound repeated 429/timeouts. The subsequent user confirmation explicitly
+selects waiting/retries until cancellation. No removed cumulative cap is retained
+under a technical label; per-attempt timeout, retirement and current admission
+remain. An attempt-counted loop would contradict this selected policy.
 
 A new graph/state/profile must select this mode explicitly. Old graphs keep
 their old LoopPolicy and budgets. The new mode cannot silently consult old
@@ -148,9 +153,9 @@ request boundary; no raw key belongs in graph state or this handoff.
 
 ## Implementation Gate
 
-Before B changes code, A should fix the proposed logical-step unit (including
-cancelled-before-send steps and the separate retry behavior), the new mode/schema
-and typed registration receipt/outcome. A/C should also name any additional
+Before B changes code, A should publish the new mode/schema and typed
+registration receipt/outcome for the now-selected logical-step semantics.
+A/C should also name any additional
 provider/API families required beyond the two above. B can then extend the explicit graph/profile
 and thin provider adapters without changing old saved state or reconstructing
 vendor SDKs. No new test matrix or external request ran for this read-only

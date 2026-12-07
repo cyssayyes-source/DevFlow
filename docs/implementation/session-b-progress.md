@@ -3151,3 +3151,26 @@ policy activation. No new matrix, dependency, credential lookup, external call,
 schema or A/C production edit was made. Source links and scoped whitespace were
 checked; no independent review is claimed. Existing broader acceptance gates
 remain open, and B's newly authorized bug workflow is unchanged.
+
+## Round 97: Typed Logical Preparation And Limit Boundary Design
+
+A1 relayed the user's final logical-step choice: retries do not consume loops;
+the new mode has no cumulative deadline/budget or hidden per-step retry cap.
+The B96 handoff now marks that tradeoff resolved. B97 documents the minimum
+separate preparation capability, original prepared versus limit receipts,
+new graph/state selection, stale-channel clearing and an effect-free root
+limit gate. The proposed stopped reader binds original child/parent transitions
+and the exact refusal; A still owns receipt verification and formal termination.
+
+The design explicitly excludes old LoopPolicy admission caps from the new mode,
+preserves original tool/HITL/usage/cleanup and the final admitted step, and leaves
+old graph/profile behavior unchanged. It identifies existing active prepared/
+retry verifier version checks that must evolve together with the new compiler.
+Eight focused acceptance areas distinguish actual-saver proof, A transactional
+counting, final-loop behavior and pump settlement from a mere counter fixture.
+
+Only session-b-loop-only-graph-design.md, the previous handoff and this progress
+record change. Local source links and scoped whitespace were checked. This is
+a design handoff, not executable delivery, a passing new test suite, public
+activation or goal completion. Implementation waits for A's stable limits helper
+and exact receipt contract as requested; no paid request or other owner's edit.
