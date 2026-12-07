@@ -23,6 +23,7 @@ from devflow.runtime.ports.graph import (
     ResumeIntent, WaitBinding, WaitEvidence,
 )
 from devflow.runtime.ports.graph_boundary import StoppedBoundaryFacts, StoppedBoundaryReader
+from devflow.runtime.ports.logical_model import ModelLoopLimitReader, StoppedModelLoopLimit
 from devflow.runtime.ports.storage import StorageError
 from devflow.runtime.scheduler import Operation, RunScheduler, SegmentReservation
 
@@ -117,12 +118,14 @@ class GraphCoordinator:
 
     def __init__(self, scheduler: RunScheduler, factory: Callable[[GraphIdentity], GraphPort], *,
                  drain_timeout: float = 10.0, human: HumanWaitLedger | None = None,
-                 inputs: InputApplicationLedger | None = None) -> None:
+                 inputs: InputApplicationLedger | None = None,
+                 loop_limit_reader: Callable[[GraphPort], ModelLoopLimitReader] | None = None) -> None:
         if not 0 < drain_timeout <= 60:
             raise ValueError("Drain timeout must be in (0, 60]")
         self._scheduler, self._factory, self._timeout = scheduler, factory, drain_timeout
         self._human = human
         self._inputs = inputs
+        self._loop_limit_reader = loop_limit_reader
         self._cleanup: set[asyncio.Task[Any]] = set()
         self._runs: dict[GraphIdentity, _RunOwnership] = {}
         self._closed = False
@@ -294,6 +297,21 @@ class GraphCoordinator:
                 raise AdmissionDenied("GRAPH_STOPPED_READER_CHANGED")
 
         await self._read_owned(expected.identity, read)
+
+    async def inspect_model_loop_limit(self, expected: GraphPosition) -> StoppedModelLoopLimit:
+        """Composition binds the narrow reader to this original stopped driver."""
+        async def read() -> StoppedModelLoopLimit:
+            owned = self._stopped_reader(expected)
+            if self._loop_limit_reader is None:
+                raise AdmissionDenied("GRAPH_LOOP_LIMIT_READER_REQUIRED")
+            result = await self._loop_limit_reader(owned.driver).inspect_model_loop_limit(expected)
+            if (self._stopped_reader(expected) is not owned or type(result) is not StoppedModelLoopLimit
+                    or result.position != expected or expected.tasks != (result.task,)
+                    or result.limit.identity != expected.identity):
+                raise AdmissionDenied("GRAPH_STOPPED_READER_CHANGED")
+            return result
+
+        return await self._read_owned(expected.identity, read)
 
     def stop_all(self) -> None:
         self._closed = True

@@ -10,6 +10,8 @@ import sqlite3
 from typing import Any, cast
 
 from contracts.validation import loads
+from devflow.agent.graph_documents import decode_graph_document, encode_graph_document
+from devflow.agent.logical_model import preparation
 from devflow.conversations.messages import MessageRepository
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
@@ -18,12 +20,20 @@ from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.models import ModelGateway
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactError
-from devflow.runtime.ports.graph import GraphIdentity
+from devflow.runtime.ports.graph import DrainEvidence, GraphIdentity, GraphPosition
+from devflow.runtime.ports.logical_model import ModelLoopLimit
 from devflow.runtime.ports.storage import StorageError
 from devflow.runtime.run_limits import read_run_limits
 from devflow.runtime.scheduler import RunScheduler, _event, _stamp
 from devflow.runtime.termination import commit_terminal, execution_basis
 from devflow.runtime.tools import ReadOnlyToolGateway
+from devflow.tools.validation import canonical_bytes
+
+
+_LOOP_LIMIT = "MODEL_LOOP_LIMIT_REACHED"
+_CAUSES = frozenset({
+    "CONTEXT_LIMIT_EXCEEDED", "RUN_DEADLINE_EXCEEDED", "RUN_ACTIVE_TIME_EXCEEDED", _LOOP_LIMIT,
+})
 
 
 class RunFailureService:
@@ -155,19 +165,111 @@ class RunFailureService:
         run = self._run(tx, identity)
         row = tx.execute("SELECT response_body FROM command_receipts WHERE scope=? AND idempotency_key=?",
                          ("failure:" + identity.run_id, identity.run_id)).fetchone()
-        if (row is None or run["stop_reason"] not in {"CONTEXT_LIMIT_EXCEEDED", "RUN_DEADLINE_EXCEEDED", "RUN_ACTIVE_TIME_EXCEEDED"}
+        if (row is None or run["stop_reason"] not in _CAUSES
                 or run["cancel_requested_at"] is not None):
             raise AdmissionDenied("FAILURE_INTENT_REQUIRED")
-        document = cast(dict[str, Any], loads(row[0]))
-        if document.get("identity") != asdict(identity):
-            raise AdmissionDenied("FAILURE_CAUSE_UNVERIFIED")
+        try:
+            document = loads(row[0])
+            if (type(document) is not dict or set(document) != {"identity", "origin", "run_version"}
+                    or document["identity"] != asdict(identity)
+                    or type(document["run_version"]) is not int or document["run_version"] < 1):
+                raise ValueError("Invalid original failure receipt")
+            prior = tx.find_receipt("failure:" + identity.run_id, identity.run_id,
+                                    {"identity": asdict(identity), "origin": document["origin"]})
+            if prior is None or prior.response_status != 202:
+                raise ValueError("Invalid original failure receipt status")
+        except (ValueError, TypeError, KeyError, StorageError) as error:
+            raise StorageError("FAILURE_RECEIPT_CORRUPT") from error
         if run["stop_reason"] == "RUN_DEADLINE_EXCEEDED":
             self._deadline_origin(run, document.get("origin"))
         elif run["stop_reason"] == "RUN_ACTIVE_TIME_EXCEEDED":
             self._active_origin(tx, identity, document.get("origin"))
+        elif run["stop_reason"] == _LOOP_LIMIT:
+            self._loop_origin(tx, identity, document.get("origin"))
         elif document.get("origin") != self.coordinator.failure_origin(tx, identity):
             raise AdmissionDenied("FAILURE_CAUSE_UNVERIFIED")
-        return document
+        return cast(dict[str, Any], document)
+
+    def _loop_origin(self, tx: SqliteUnitOfWork, identity: GraphIdentity, origin: Any) -> dict[str, Any]:
+        try:
+            if (type(origin) is not dict or set(origin) != {"error_code", "segment_id", "position", "limit"}
+                    or origin["error_code"] != _LOOP_LIMIT):
+                raise ValueError("Invalid original loop limit")
+            position = decode_graph_document(canonical_bytes(origin["position"]), expected_type=GraphPosition)
+            limit = preparation(origin["limit"])
+            if (position.identity != identity or position.kind != "boundary" or position.waits
+                    or position.next_nodes != ("loop_limit_gate",) or len(position.tasks) != 1
+                    or position.tasks[0].node != "loop_limit_gate" or position.tasks[0].checkpoint_namespace != ""
+                    or not isinstance(limit, ModelLoopLimit) or limit.identity != identity
+                    or canonical_bytes(asdict(limit)) != canonical_bytes(origin["limit"])):
+                raise ValueError("Invalid original loop limit binding")
+            segment = tx.execute("SELECT * FROM graph_segments WHERE run_id=? ORDER BY rowid DESC LIMIT 1",
+                                 (identity.run_id,)).fetchone()
+            if (segment is None or segment["id"] != origin["segment_id"] or segment["status"] != "settled"
+                    or segment["execution_epoch"] != identity.execution_epoch or segment["worker_id"] != self.scheduler.worker_id
+                    or segment["position"] != encode_graph_document(position).decode()):
+                raise AdmissionDenied("MODEL_LOOP_LIMIT_POSITION_CHANGED")
+            drain = decode_graph_document(segment["drain"].encode(), expected_type=DrainEvidence)
+            if (drain.identity != identity or drain.checkpoint_id != position.checkpoint_id
+                    or not drain.driver_stopped or not drain.writers_stopped or drain.pending_writes or drain.write_failures):
+                raise ValueError("Invalid original loop limit drain")
+            original = self.models.logical_steps.prior(tx, identity, limit.request)
+            if original != limit:
+                raise StorageError("LOGICAL_MODEL_RECEIPT_CORRUPT")
+            return cast(dict[str, Any], origin)
+        except (ValueError, TypeError, KeyError, AttributeError) as error:
+            raise StorageError("MODEL_LOOP_LIMIT_ORIGIN_CORRUPT") from error
+
+    async def request_loop_failure(self, expected: GraphPosition) -> dict[str, Any]:
+        """Original checkpoint proof plus original logical receipt, never count alone."""
+        identity = expected.identity
+        with self.scheduler.health.lifecycle.operation():
+            try:
+                with self.database.transaction() as tx:
+                    run = self._run(tx, identity)
+                    response = self._loop_replay(tx, expected, run)
+                    if response is None:
+                        self.scheduler._ready()
+                        self.scheduler._admit(tx, identity)
+                if response is None:
+                    proof = await self.coordinator.inspect_model_loop_limit(expected)
+                    with self.database.transaction() as tx:
+                        run = self._run(tx, identity)
+                        response = self._loop_replay(tx, expected, run)
+                        if response is None:
+                            self.scheduler._ready()
+                            self.scheduler._admit(tx, identity)
+                            if (run["status"] != "running" or run["cancel_requested_at"] is not None
+                                    or run["stop_reason"] is not None):
+                                raise AdmissionDenied("FAILURE_INTENT_CONFLICT")
+                            segment = tx.execute("SELECT id FROM graph_segments WHERE run_id=? ORDER BY rowid DESC LIMIT 1",
+                                                 (identity.run_id,)).fetchone()
+                            origin = {"error_code": _LOOP_LIMIT, "segment_id": None if segment is None else segment[0],
+                                      "position": loads(encode_graph_document(expected)), "limit": asdict(proof.limit)}
+                            self._loop_origin(tx, identity, origin)
+                            now = _stamp(self.scheduler.clock())
+                            tx.execute("UPDATE runs SET stop_reason=?,status='recovering',recovery_reason=?,version=version+1 WHERE id=?",
+                                       (_LOOP_LIMIT, _LOOP_LIMIT, identity.run_id))
+                            _event(tx, identity.run_id, "run.status_changed", {"from": run["status"], "to": "recovering"}, now)
+                            response = {"identity": asdict(identity), "origin": origin, "run_version": run["version"] + 1}
+                            tx.store_receipt("failure:" + identity.run_id, identity.run_id,
+                                             {"identity": asdict(identity), "origin": origin}, 202, response, now)
+                            tx.commit()
+            except (StorageError, sqlite3.DatabaseError, ArtifactError):
+                self.scheduler.health.storage_fault("FAILURE_STORAGE_UNAVAILABLE")
+                self.signal_stop(identity)
+                raise
+            self.signal_stop(identity)
+            return response
+
+    def _loop_replay(self, tx: SqliteUnitOfWork, expected: GraphPosition,
+                     run: sqlite3.Row) -> dict[str, Any] | None:
+        if run["stop_reason"] != _LOOP_LIMIT:
+            return None
+        response = self._intent(tx, expected.identity)
+        if canonical_bytes(response["origin"]["position"]) != encode_graph_document(expected):
+            raise AdmissionDenied("MODEL_LOOP_LIMIT_POSITION_CHANGED")
+        return response
 
     def _active_origin(self, tx: SqliteUnitOfWork, identity: GraphIdentity, origin: Any) -> dict[str, Any]:
         fields = {"error_code", "mode", "ledger_version", "interval_id", "owner_token", "high_water_ns",
@@ -282,11 +384,16 @@ class RunFailureService:
     async def _begin_settlement(self, identity: GraphIdentity, *, timeout: float) -> dict[str, Any]:
         if isinstance(timeout, bool) or not math.isfinite(timeout) or not 0 < timeout <= 60:
             raise ValueError("Failure drain timeout must be in (0, 60]")
-        with self.database.transaction() as tx:
-            prior = self._prior(tx, identity)
-            if prior is not None:
-                return prior
-            self._intent(tx, identity)
+        try:
+            with self.database.transaction() as tx:
+                prior = self._prior(tx, identity)
+                if prior is not None:
+                    return prior
+                self._intent(tx, identity)
+        except (StorageError, sqlite3.DatabaseError, ArtifactError):
+            self.scheduler.health.storage_fault("FAILURE_STORAGE_UNAVAILABLE")
+            self.signal_stop(identity)
+            raise
         task = self._settlements.get(identity)
         if task is None or task.done():
             task = self.scheduler.health.lifecycle.spawn(lambda: self._settle(identity, timeout))
@@ -338,6 +445,7 @@ class RunFailureService:
             cause = intent["origin"]["error_code"]
             explanation = ("The fixed Run deadline has elapsed." if cause == "RUN_DEADLINE_EXCEEDED"
                            else "The fixed Run active-time budget is exhausted." if cause == "RUN_ACTIVE_TIME_EXCEEDED"
+                           else "The configured number of logical model steps has been reached." if cause == _LOOP_LIMIT
                            else "Mandatory context exceeds the fixed capacity.")
             return await commit_terminal(self.scheduler, self.store, coordinator=self.coordinator,
                 messages=self.messages, policy=self.policy, identity=identity, basis=basis,
@@ -355,7 +463,7 @@ class RunFailureService:
                 with self.database.transaction() as tx:
                     run = self._run(tx, identity)
                     if (run["status"] == "recovering" and run["cancel_requested_at"] is None
-                            and run["stop_reason"] in {"CONTEXT_LIMIT_EXCEEDED", "RUN_DEADLINE_EXCEEDED", "RUN_ACTIVE_TIME_EXCEEDED"}
+                            and run["stop_reason"] in _CAUSES
                             and code != "FAILURE_BASIS_CHANGED"):
                         tx.execute("UPDATE runs SET status='recovery_required',recovery_reason=?,version=version+1 WHERE id=?",
                             (code, identity.run_id))

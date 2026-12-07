@@ -846,3 +846,56 @@ acceptance. Only supervision.py, its new runtime-discovered test and these two
 status files are committed. No migration, dependency, paid request, credential,
 user data or distribution changed. New-mode retry and original typed-limit
 terminal settlement remain required before production activation.
+
+## A81: Original Typed Limit And Terminal Settlement
+
+GraphCoordinator accepts an explicit narrow loop-limit reader factory. The
+reader receives only the original stopped driver; original identity, saver,
+latest settled segment, position and quiescence are checked before and after
+the read. No reader is inferred for an existing composition.
+
+RunFailureService.request_loop_failure(expected) consumes that checkpoint
+proof, then in the original business transaction checks the exact latest
+segment/drain and LogicalModelSteps receipt. Count alone is insufficient.
+It records MODEL_LOOP_LIMIT_REACHED and recovering before signalling the
+original model/tool/graph owners. Replay reuses that original position and
+receipt. Settlement reuses the retained drain, activity closure and terminal
+barrier: original evidence, one formal failed/not_run result and claim release
+are committed atomically. Cancellation remains prior to failure. Failure
+receipt decoding/hash/status errors are source StorageError, including before
+the retained settlement task starts; health faults and original owners stop.
+
+Six new methods passed across the initial suite and one corrected rerun. The
+full positive case uses the actual A79 graph/ChatModels/Gateway/role chain and
+two offline model requests, without reopening any execution owner. After the
+original typed refusal, actual missing-table SQL following formal Message
+insertion rolls back terminal state/result/claim release. The same original
+owner retries successfully, retaining 2 steps/2 attempts/40 tokens and closing
+the original interval at 4 seconds. Reentry has no new graph write, request,
+event, artifact or charge. The five focused refusal/cancellation cases use real
+preparation/graph receipts with an explicitly unsent stale request_once fixture:
+wrong position/missing reader, missing logical receipt, malformed failure
+receipt, cancellation priority and passive settlement cancellation all preserve
+their required claim/owner boundaries. No production creation is claimed.
+
+Validation with PYTHONPATH=backend/src:
+
+```text
+.venv/Scripts/python.exe -m unittest tests.runtime.test_loop_failure -v
+  6 tests, 167.406s; 5 passed, one test queried nonexistent runs.validation_status.
+.venv/Scripts/python.exe -m unittest tests.runtime.test_loop_failure.LoopFailureTests.test_actual_requests_limit_terminal_rollback_and_original_retry -v
+  1 test, 45.355s, OK after checking the actual run.finished event instead.
+.venv/Scripts/python.exe -m unittest tests.integration.test_run_failure.RunFailureTests.test_capacity_failure_atomic_result_retirement_and_lifecycle_without_replay tests.integration.test_run_failure.RunFailureTests.test_missing_cause_or_fresh_owner_cannot_fail_a_run tests.integration.test_run_deadline.RunDeadlineTests.test_deadline_boundary_exact_replay_and_atomic_failed_result tests.integration.test_active_budget_failure.ActiveBudgetFailureTests.test_before_and_exact_limit_original_proof_replays_without_clock tests.integration.test_active_budget_failure.ActiveBudgetFailureTests.test_terminal_rollback_retains_claim_and_original_cause tests.integration.test_architecture -v
+  9 tests, 23.693s, OK, no skips.
+.venv/Scripts/python.exe -m mypy --no-incremental backend/src/devflow/runtime/dispatch.py backend/src/devflow/runtime/failure.py
+  Success; scoped diff check passed.
+```
+
+The only test failure was the test's projection/SQL mismatch; production
+settlement had already succeeded. No independent review is claimed: the
+review subagent received an empty task and performed no work. All commands
+ended. Only dispatch.py, failure.py, the runtime-discovered test and these two
+status documents are committed. No dependency, migration, real credential,
+paid request, public capability, profile selection or distribution changed.
+RunDriver/Owner selection, new-mode retry, and public creation/observation
+remain required; the overall A objective continues.

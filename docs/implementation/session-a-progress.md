@@ -752,3 +752,11 @@ RunSupervisor从原hash核验RunLimits读取可选deadline，仅在原ledger lim
 4新实际SQLite/saver/GraphCoordinator初始化/原activity与三owner用例15.495秒全过：10000活动秒及2040墙钟不生成失败；被动等待取消保原task；暂停后百万秒不计；三存储门内完整业务dump和图库行零写，释放前同interval补至10005秒；原config hash损坏保claim/无formal result。零model/tool请求，初始Run仍明确SQL夹具，不称完整原Driver或桌面启用。
 
 8旧原owner监督/到期/冻结恢复/延迟SDK清理故障广播47.805秒全过，生产strict1/scoped diff通过，无失败/skip。无独立review，所有命令结束，仅四路径提交，无迁移/依赖/paid/secret/public/分发；生产profile未切换。下一继续原loop-limit终态证明与Driver接线，新模式retry及公开创建观察仍待完成，A总目标继续。
+
+### 第八十一轮：原 typed loop limit 终态结算
+
+GraphCoordinator显式注入绑定原stopped driver的窄reader，前后核原saver/owner/最新settled位置和静止。RunFailureService.request_loop_failure在原图证明后，同事务再核完整逻辑准备receipt与原segment/drain，记录MODEL_LOOP_LIMIT_REACHED才停原三owner；重复请求保原position/cause。终态复用原retained drain/activity/terminal barrier，只有原任务排空后才唯一failed/not_run和claim释放；cancel仍优先。原失败receipt解码/hash/status损坏统一源StorageError，在settlement task创建前也广播并停原owner。
+
+6新方法首167.406秒5过/1测试误查询runs.validation_status，实际终态已成功；改核run.finished后该用例45.355秒通过。完整正例用真实A79图/离线ChatModels/Gateway/role，2请求后typed limit，formal Message写后真实SQL缺表回滚保claim，同原owner重试唯一终态；2step/2attempt/40tokens不变，同interval闭合4秒，重放零新请求/计费/图库/原件。另5路径原准备/图真实，request_once明确unsent stale替身，核错位置/无reader/原receipt缺失或损坏/cancel优先/被动取消留原task。
+
+9旧capacity/deadline/active结算与架构23.693秒全过、2生产strict/scoped diff通过，无skip。子agent正文空未工作，不计独立review；命令全结束，仅5路径提交，无迁移/依赖/paid/secret/public/profile或分发变化。下一接原RunDriver限额停靠和可选deadline，new-mode retry/Owner与公开创建观察仍待完成，A总目标继续。
