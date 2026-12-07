@@ -9,6 +9,27 @@ earlier all-fixes delegation rule after Round76 is superseded. Already assigned
 C-BUG-002/003 keep their current writer until handoff, avoiding concurrent edits.
 This workflow update does not mark the overall C goal complete.
 
+## Round 91: consume published loop-only accounting documents
+
+A74 cc47307 and A75 ce7b744 now have an independent desktop schema bundle,
+readonly document types and pure codec. Logical steps and actual attempts stay
+separate; fractional seconds, original usage/reservations and quality are
+preserved. Strict counter spelling, exact event/payload Run identity, byte
+limits, immutable output and local-only errors are checked. The old v2 event
+reader is unchanged. No route, capability, IPC, UI or append API is invented.
+
+Isolated main/preload compilation and eight bundle checks passed. The eight new
+tests plus existing frozen/generation/profile tests passed:44 tests10.590s,
+no skips. More than200 document variants were compared against the published
+Python codecs. Initial generator path correction and JavaScript's stricter
+lossy-number policy are recorded in desktop/docs/session-c-accounting-codec.md.
+No long runtime matrix, credential access, model request, packaging or routine
+cross-chat message. C90 is45ec072; its fake interactive preview remains available.
+
+Actual loop-only creation/observation and finalization remain unpublished.
+Send and normal installed activation await those interfaces; no hidden budgets
+or inferred public capability. Full C/G3/G4/G5 remains active.
+
 ## Round 90: mount selected-model configuration in the conversation
 
 C87's configuration owner now lives in Workbench and is mounted in the shared

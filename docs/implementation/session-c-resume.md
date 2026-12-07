@@ -9,7 +9,27 @@ Previously assigned C-BUG-002/003 keep their existing writer until handoff;
 avoid concurrent repairs. Other chat messages stay limited to necessary stable
 handoffs or blocking coordination.
 
-Latest completed round:90. The shared composer now mounts C87 configuration:
+Latest completed round:91. Pure desktop accounting types/codec and the eighth
+contract bundle consume A74 cc47307/A75 ce7b744. Original logical steps,
+attempts, usage/reservations, quality and fractional seconds remain distinct;
+counter lexical types and event/payload Run identity are strict. Frozen v2
+observation stays unchanged, with no invented HTTP/IPC/capability or append API.
+
+Isolated main/preload build/eight bundle checks and44 tests10.590s/no skip
+passed. Over200 Python/TypeScript document variants plus existing legacy,
+generation and profile regressions passed. Details, initial generator-path
+correction and explicit lossy-float limits:desktop/docs/session-c-accounting-codec.md.
+All test commands ended. No subagent/cross-chat messages or new preview needed.
+The independent source.local/c91-staged-source contains a node_modules junction;
+never recursively delete through it. Other shared dirty paths remain preserved.
+
+Next: actual new observation negotiation and loop-only creation/finalization
+when published, then normal startup/installed active lifecycle. A75 is only
+transactional accounting events; its document alone does not enable Send.
+No hidden seven budgets or inferred runtime Provider support. Full C/G3/G4/G5
+remains active. C90 is45ec072 and its interactive fake preview remains below.
+
+Prior completed round:90. The shared composer now mounts C87 configuration:
 strict persisted streaming/DeepSeek thinking, explicit model family, original
 main inspection/CAS and exact unknown resolve. Workbench owns its lifetime;
 session/settings/navigation/selection/capability changes invalidate old replies.
