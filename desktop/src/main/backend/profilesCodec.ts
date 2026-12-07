@@ -11,9 +11,13 @@ import { profilesSchema } from './profilesContracts.generated.js';
 import { logicalProfilesSchema } from './logicalProfilesContracts.generated.js';
 import type { LogicalProfilesDocuments } from '../../shared/logicalProfileDocuments.js';
 export type * from '../../shared/logicalProfileDocuments.js';
+import { combinedProfilesSchema } from './combinedProfilesContracts.generated.js';
+import type { CombinedProfilesDocuments } from '../../shared/combinedProfileDocuments.js';
+export type * from '../../shared/combinedProfileDocuments.js';
 
 export const PROFILES_CAPABILITY = 'desktop-profiles.v1';
 export const LOGICAL_PROFILES_CAPABILITY = 'desktop-profiles.v2';
+export const COMBINED_PROFILES_CAPABILITY = 'desktop-profiles.v3';
 export const PROFILES_MAX_REQUEST_BYTES = 16_384;
 export const PROFILES_MAX_RESPONSE_BYTES = 262_144;
 
@@ -25,7 +29,9 @@ export class ProfilesError extends Error {
 const kinds: readonly ProfilesKind[] = ['Proposal', 'RegisterRequest', 'RevokeRequest', 'GetRequest', 'ListRequest',
   'HistoryRequest', 'ProfileRecord', 'MutationReceipt', 'MutationResult', 'RecordResult', 'ProfilePage', 'ProfileHistory', 'Error'];
 const responseKinds = new Set<ProfilesKind>(['ProfileRecord', 'MutationReceipt', 'MutationResult', 'RecordResult', 'ProfilePage', 'ProfileHistory']);
-type Protocol = typeof PROFILES_CAPABILITY | typeof LOGICAL_PROFILES_CAPABILITY;
+const schemas = { [PROFILES_CAPABILITY]: profilesSchema, [LOGICAL_PROFILES_CAPABILITY]: logicalProfilesSchema,
+  [COMBINED_PROFILES_CAPABILITY]: combinedProfilesSchema };
+type Protocol = keyof typeof schemas;
 const validators = new Map<Protocol, ReadonlyMap<ProfilesKind, ValidateFunction>>();
 function compiled(protocol: Protocol): ReadonlyMap<ProfilesKind, ValidateFunction> {
   const cached = validators.get(protocol);
@@ -37,8 +43,8 @@ function compiled(protocol: Protocol): ReadonlyMap<ProfilesKind, ValidateFunctio
   for (const schema of generationDependencySchemas) ajv.addSchema(schema);
   ajv.addSchema(generationSchema);
   ajv.addSchema(profilesSchema);
-  if (protocol === LOGICAL_PROFILES_CAPABILITY) ajv.addSchema(logicalProfilesSchema);
-  const schema = protocol === LOGICAL_PROFILES_CAPABILITY ? logicalProfilesSchema : profilesSchema;
+  const schema = schemas[protocol];
+  if (protocol !== PROFILES_CAPABILITY) ajv.addSchema(schema);
   const result = new Map(kinds.map((kind) => [kind, ajv.compile({ $ref: `${schema.$id}#/$defs/${kind}` })]));
   validators.set(protocol, result);
   return result;
@@ -95,7 +101,7 @@ function recordFacts(record: ProfileRecord, protocol: Protocol): void {
     || proposal.credential_ref !== binding.credential_ref || binding.provider_id !== model.provider_id || binding.api_profile !== model.api_profile
     || binding.config_version !== model.config_version || proposal.model_id !== model.model_id || record.profile_version !== binding.config_version
     || binding.config_version !== (proposal.expected_version ?? 0) + 1) throw new Error();
-  if (protocol === LOGICAL_PROFILES_CAPABILITY && model.capability_version !== record.policy.policy_id) throw new Error();
+  if (protocol !== PROFILES_CAPABILITY && model.capability_version !== record.policy.policy_id) throw new Error();
 }
 function invariants(kind: ProfilesKind, value: unknown, protocol: Protocol): void {
   if (kind === 'Proposal') endpoint((value as Proposal).endpoint);
@@ -166,6 +172,9 @@ export class ProfilesCodec extends ProfilesDocumentCodec<ProfilesDocuments> {
 }
 export class LogicalProfilesCodec extends ProfilesDocumentCodec<LogicalProfilesDocuments> {
   constructor() { super(LOGICAL_PROFILES_CAPABILITY); }
+}
+export class CombinedProfilesCodec extends ProfilesDocumentCodec<CombinedProfilesDocuments> {
+  constructor() { super(COMBINED_PROFILES_CAPABILITY); }
 }
 
 export { ProfilesCodec as ProfileCodec, ProfilesError as ProfileError };

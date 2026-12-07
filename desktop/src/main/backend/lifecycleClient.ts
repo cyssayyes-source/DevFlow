@@ -1,7 +1,7 @@
 import { BackendHttpTransport, type BackendBinding } from './httpTransport.js';
 import { FrozenV2BackendContractCodec } from './contractCodec.js';
 import { DesktopGenerationClient, LogicalDesktopGenerationClient } from './generationClient.js';
-import { DesktopProfilesClient, LogicalDesktopProfileClient } from './profileClient.js';
+import { DesktopProfilesClient, LogicalDesktopProfileClient, CombinedDesktopProfileClient } from './profileClient.js';
 import { LogicalObservationCodec, LOGICAL_OBSERVATION_CAPABILITY } from './logicalObservationCodec.js';
 import { lifecycleSchema } from './lifecycleContracts.generated.js';
 import type { OwnerListening } from './ownerHandshakeCodec.js';
@@ -38,6 +38,7 @@ export class DesktopLifecycleClient {
   #logicalGenerationClient: LogicalDesktopGenerationClient | undefined;
   #profilesClient: DesktopProfilesClient | undefined;
   #logicalProfilesClient: LogicalDesktopProfileClient | undefined;
+  #combinedProfilesClient: CombinedDesktopProfileClient | undefined;
   #retired = false;
   #closed = false;
   #healthRevision = -1;
@@ -122,6 +123,15 @@ export class DesktopLifecycleClient {
     return client;
   }
 
+  createCombinedProfilesClient(): CombinedDesktopProfileClient {
+    this.checkOpen();
+    if (this.#combinedProfilesClient) return this.#combinedProfilesClient;
+    const client = new CombinedDesktopProfileClient({ host: this.#host, port: this.#port, token: this.#token },
+      this.listening, { fetch: this.#fetch, requestTimeoutMs: this.#timeoutMs });
+    this.#combinedProfilesClient = client;
+    return client;
+  }
+
   async readiness(signal?: AbortSignal): Promise<Readiness> {
     const state = await this.request('GET', route('GET', 'Readiness'), 'Readiness', undefined, signal) as Readiness;
     if (state.instance_id !== this.listening.instance_id || state.compatible !== this.listening.compatible
@@ -185,6 +195,7 @@ export class DesktopLifecycleClient {
     this.#logicalGenerationClient?.retire();
     this.#profilesClient?.retire();
     this.#logicalProfilesClient?.retire();
+    this.#combinedProfilesClient?.retire();
   }
 
   private shutdownEvidence(result: ShutdownStatus): ShutdownStatus {

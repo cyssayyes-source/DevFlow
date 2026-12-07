@@ -9,7 +9,27 @@ Previously assigned C-BUG-002/003 keep their existing writer until handoff;
 avoid concurrent repairs. Other chat messages stay limited to necessary stable
 handoffs or blocking coordination.
 
-Latest completed round:111. Built immutable a7c646d portable candidate in
+Latest completed round:112. A95 f3dfa48 desktop-profiles.v3 is consumed by
+CombinedProfilesCodec/CombinedDesktopProfileClient and an independently gated
+original lifecycle channel. Seven fixed v3 POSTs retain request/key/CAS/receipt
+binding, bounded reads and unknown resolution without fallback or redispatch.
+Budget/logical-read/combined history remains original; registration metadata is
+not activation/grant. Original v1/v2 bundles stay unchanged. No IPC/UI/CLI/agent
+mode or package change. Full isolated desktop build/contracts and78 tests16.735s
+pass/no skips, including12 new v3 and existing profile/lifecycle regressions.
+Python parity and actual Node loopback verified. Evidence:
+desktop/docs/session-c-combined-profiles.md. All commands ended; no secrets,
+model requests, cross-chat messages or in-progress backend files consumed.
+
+Next: normal combined CLI remains unpublished; do not guess startup mode or
+activate write/process tools from the v3 client. C111 installed startup remains
+blocked by C-BUG-006 and its20s gate stays. Continue remaining C lifecycle/UI
+delivery using stable APIs; actual installed active lifecycle/installer/
+upgrade/restore/wider provider runtimes/full C/G3/G4/G5 are still open. Preserve
+shared dirty telemetry and superseded native-dialog edits. Verified package is
+still C97; C111 is a failed-acceptance candidate.
+
+Prior completed round:111. Built immutable a7c646d portable candidate in
 .local/c111-source; full desktop build/contracts/locked offline dependencies,
 runtime staging and complete7,085-file verification pass. Payload dadca8660b9c;
 full hashes in desktop/docs/session-c-installed-logical-send.md. New installed

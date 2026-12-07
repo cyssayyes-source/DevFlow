@@ -3,9 +3,9 @@ import { checkContractJson } from './contractJson.js';
 import { DesktopLifecycleCodec, canonicalLifecycleJson, type Listening, type LifecycleErrorDocument } from './lifecycleCodec.js';
 import { lifecycleSchema } from './lifecycleContracts.generated.js';
 import { OwnerHandshakeCodec, type OwnerListening } from './ownerHandshakeCodec.js';
-import { ProfileCodec, LogicalProfilesCodec, ProfileError, canonicalProfileEndpoint, PROFILES_CAPABILITY,
-  LOGICAL_PROFILES_CAPABILITY, type ProfileKind, type RegisterRequest, type RevokeRequest, type GetRequest,
-  type ListRequest, type HistoryRequest, type ProfilesDocuments, type LogicalProfilesDocuments } from './profilesCodec.js';
+import { ProfileCodec, LogicalProfilesCodec, CombinedProfilesCodec, ProfileError, canonicalProfileEndpoint, PROFILES_CAPABILITY,
+  LOGICAL_PROFILES_CAPABILITY, COMBINED_PROFILES_CAPABILITY, type ProfileKind, type RegisterRequest, type RevokeRequest, type GetRequest,
+  type ListRequest, type HistoryRequest, type ProfilesDocuments, type LogicalProfilesDocuments, type CombinedProfilesDocuments } from './profilesCodec.js';
 
 export interface ProfileClientOptions {
   readonly fetch?: (input: string, init: RequestInit) => Promise<Response>;
@@ -27,6 +27,8 @@ const profileErrors: Readonly<Record<string, readonly string[]>> = {
 };
 const desktopErrors: Readonly<Record<string, readonly string[]>> = lifecycleSchema['x-devflow-http'].error_statuses;
 type Operation = 'register' | 'resolve-register' | 'revoke' | 'resolve-revoke' | 'get' | 'list' | 'history';
+const prefixes = { [PROFILES_CAPABILITY]: '/desktop-profiles/v1', [LOGICAL_PROFILES_CAPABILITY]: '/desktop-profiles/v2',
+  [COMBINED_PROFILES_CAPABILITY]: '/desktop-profiles/v3' } as const;
 interface ProfileDocumentCodec<Documents extends ProfilesDocuments> {
   encode<K extends ProfileKind>(kind: K, input: unknown): Buffer;
   decode<K extends ProfileKind>(kind: K, bytes: Uint8Array): Documents[K];
@@ -39,7 +41,7 @@ function same(left: unknown, right: unknown): boolean {
 /** Main-only non-secret registration and original mutation receipt queries. */
 class ProfileHttpClient<Documents extends ProfilesDocuments> {
   readonly #codec: ProfileDocumentCodec<Documents>;
-  readonly #prefix: '/desktop-profiles/v1' | '/desktop-profiles/v2';
+  readonly #prefix: typeof prefixes[keyof typeof prefixes];
   readonly #desktopCodec = new DesktopLifecycleCodec();
   readonly #origin: string;
   readonly #fetch: (input: string, init: RequestInit) => Promise<Response>;
@@ -50,9 +52,9 @@ class ProfileHttpClient<Documents extends ProfilesDocuments> {
   readonly instanceId: string;
 
   constructor(binding: BackendBinding, listening: Listening | OwnerListening, options: ProfileClientOptions,
-    codec: ProfileDocumentCodec<Documents>, protocol: typeof PROFILES_CAPABILITY | typeof LOGICAL_PROFILES_CAPABILITY) {
+    codec: ProfileDocumentCodec<Documents>, protocol: keyof typeof prefixes) {
     this.#codec = codec;
-    this.#prefix = protocol === LOGICAL_PROFILES_CAPABILITY ? '/desktop-profiles/v2' : '/desktop-profiles/v1';
+    this.#prefix = prefixes[protocol];
     try {
       checkContractJson(binding);
       checkContractJson(listening);
@@ -305,6 +307,11 @@ export class DesktopProfileClient extends ProfileHttpClient<ProfilesDocuments> {
 export class LogicalDesktopProfileClient extends ProfileHttpClient<LogicalProfilesDocuments> {
   constructor(binding: BackendBinding, listening: Listening | OwnerListening, options: ProfileClientOptions = {}) {
     super(binding, listening, options, new LogicalProfilesCodec(), LOGICAL_PROFILES_CAPABILITY);
+  }
+}
+export class CombinedDesktopProfileClient extends ProfileHttpClient<CombinedProfilesDocuments> {
+  constructor(binding: BackendBinding, listening: Listening | OwnerListening, options: ProfileClientOptions = {}) {
+    super(binding, listening, options, new CombinedProfilesCodec(), COMBINED_PROFILES_CAPABILITY);
   }
 }
 
