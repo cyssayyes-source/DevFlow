@@ -41,13 +41,14 @@ function command(operation, changes = {}) {
     ...(['answerQuestion', 'decideApproval'].includes(operation) ? { targetId: sample.id } : {}), ...changes };
 }
 function setup(t, operation = 'pauseRun') {
-  const context = { state: fixture(operation), calls: [], refreshes: 0,
+  const context = { state: fixture(operation), calls: [], refreshes: 0, available: true,
     referenceVerified: false, readiness: async () => ready,
     respond: async () => ({ status: http[operation].status, body: clone(http[operation].response) }) };
   const broker = new RunControlBroker({ request: async (request, options) => {
     context.calls.push({ request: clone(request), signal: options.signal });
     return context.respond(options.signal);
-  } }, { state: () => context.state, readiness: (signal) => context.readiness(signal), refresh: () => { context.refreshes += 1; },
+  } }, { state: () => context.state, available: () => context.available,
+    readiness: (signal) => context.readiness(signal), refresh: () => { context.refreshes += 1; },
     referenceApprovalVerified: () => context.referenceVerified });
   t.after(() => broker.close());
   return { context, broker };
@@ -165,11 +166,49 @@ test('selection/version changes while readiness is in flight prevent dispatch', 
   const pending = deferred();
   context.readiness = () => pending.promise;
   const attempt = broker.execute('pauseRun', command('pauseRun'));
-  context.state = fixture('pauseRun');
+  context.state = { ...fixture('pauseRun'), selection: context.state.selection };
   context.state.snapshot.run.pause_generation += 1;
   pending.resolve(ready);
   assert.equal((await attempt).code, 'COMMAND_VERSION_CHANGED');
   assert.equal(context.calls.length, 0);
+});
+
+test('an identical Run reopened under a new observer cannot receive an earlier pending intent', async (t) => {
+  const { context, broker } = setup(t);
+  const pending = deferred();
+  context.readiness = () => pending.promise;
+  const attempt = broker.execute('pauseRun', command('pauseRun'));
+  context.state = fixture('pauseRun');
+  pending.resolve(ready);
+  assert.equal((await attempt).code, 'RUN_NOT_SELECTED');
+  assert.equal(context.calls.length, 0);
+});
+
+test('current trusted capability is checked before readiness and again before dispatch', async (t) => {
+  const { context, broker } = setup(t);
+  context.available = false;
+  context.readiness = () => assert.fail('unavailable connection cannot read readiness');
+  assert.equal((await broker.execute('pauseRun', command('pauseRun'))).code, 'BACKEND_UNAVAILABLE');
+  context.available = true;
+  context.readiness = async () => { context.available = false; return ready; };
+  assert.equal((await broker.execute('pauseRun', command('pauseRun'))).code, 'BACKEND_UNAVAILABLE');
+  assert.equal(context.calls.length, 0);
+  context.readiness = () => assert.fail('cancel bypasses readiness but not capability');
+  assert.equal((await broker.execute('cancelRun', command('cancelRun'))).code, 'BACKEND_UNAVAILABLE');
+  assert.equal(context.calls.length, 0);
+});
+
+test('capability withdrawal retains unknown identity and requires the same original request when restored', async (t) => {
+  const { context, broker } = setup(t);
+  context.respond = async () => { throw new BackendTransportError('BACKEND_CONNECTION_FAILED'); };
+  assert.equal((await broker.execute('pauseRun', command('pauseRun'))).outcome, 'unknown');
+  context.available = false;
+  assert.equal((await broker.execute('pauseRun', command('pauseRun'))).code, 'BACKEND_UNAVAILABLE');
+  context.available = true;
+  assert.equal((await broker.execute('pauseRun', command('pauseRun', { body: { expected_pause_generation: 20 } }))).code, 'IDEMPOTENCY_KEY_REUSED');
+  context.respond = async () => ({ status: http.pauseRun.status, body: clone(http.pauseRun.response) });
+  assert.equal((await broker.execute('pauseRun', command('pauseRun'))).outcome, 'accepted');
+  assert.deepEqual(context.calls[0].request, context.calls[1].request);
 });
 
 test('new intent cannot approve or answer a resource outside the selected snapshot', async (t) => {

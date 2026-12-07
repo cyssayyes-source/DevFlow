@@ -2,7 +2,28 @@
 
 Updated: 2026-12-07 (Asia/Shanghai).
 
-Latest verified round: 58. Frozen CurrentValidation is consumed through the
+Latest verified round: 59. Existing frozen question/approval/Run-action/recovery
+controls are composed into PersistentWorkbench, with command models retained at
+Workbench scope across session/workspace/local-history navigation. Main binds
+once to the original verified backend/transport only with run.control, rechecks
+availability and exact observation ownership before dispatch, and supplies the
+real lifecycle readiness and ApprovalReviewIpc.verified proof. Unknown requests
+retain their original body/key. Stale/reconciling emergency cancel preserves its
+existing behavior; this does not grant creation, profile or generation authority.
+
+Build/contracts and all 97 selected Node cases pass (7.201s/no skip), including
+three real HMAC/HTTP/IPC binding cases with only process launch substituted.
+The complete workbench browser consumer passes with inspected desktop/mobile/
+dark screenshots. Immutable de06033 installed ApplicationBackend, ordinary
+workbench and three-launch history consumers all pass. Actual production
+run.control remains absent; explicit UI/transport/IPC refusal is verified.
+Exact digests and initial fixture/assertion failures are recorded in
+desktop/docs/session-c-workbench-controls.md. All test resources/commands exited.
+A51 remains in progress; consume its stable original owner/publication before
+positive installed controls or active shutdown. Shared distribution is unchanged
+and the full remaining C/G3/G4/G5 scope stays active.
+
+Round 58 is 60a5aef. Frozen CurrentValidation is consumed through the
 existing page IPC under independent validation.read, absent from current
 bootstrap. Main owns cursors, bounds records to 50, validates the frozen DTO and
 rechecks original Run revision/observation/connection before delivery. A confirmed

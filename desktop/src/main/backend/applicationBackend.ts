@@ -3,7 +3,7 @@ import { lstat, mkdir, readFile, realpath } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { decodeContractJson } from './contractJson.js';
-import { LifecycleError, freezeLifecycle, type ShutdownStatus } from './lifecycleCodec.js';
+import { LifecycleError, freezeLifecycle, type Readiness, type ShutdownStatus } from './lifecycleCodec.js';
 import type { DesktopLifecycleClient } from './lifecycleClient.js';
 import { BackendPythonProbeError, OwnedBackend } from './ownedBackend.js';
 import type { BackendLifecycleState } from '../../shared/backendLifecycle.js';
@@ -57,6 +57,18 @@ export class ApplicationBackend {
   validationTransport(): BackendHttpTransport | undefined {
     if (!this.#status.capabilities.includes('validation.read')) return undefined;
     return this.observationTransport();
+  }
+
+  /** Existing controls, including emergency cancellation, do not grant execution admission. */
+  controlTransport(): BackendHttpTransport | undefined {
+    if (!this.#client || !['ready', 'reconciling'].includes(this.#status.phase) || this.#requestId || this.#child?.state.rootExit
+      || !this.#status.capabilities.includes('run.control')) return undefined;
+    return this.#client.createBackendTransport();
+  }
+
+  async controlReadiness(signal: AbortSignal): Promise<Readiness> {
+    if (!this.controlTransport()) throw new LifecycleError('CONTROL_UNAVAILABLE');
+    return this.#client!.readiness(signal);
   }
 
   async readProjection(request: ProjectionReadRequest, signal: AbortSignal): Promise<ProjectionPage> {

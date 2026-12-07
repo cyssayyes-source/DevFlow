@@ -23,6 +23,7 @@ interface Entry {
 }
 export interface RunControlSource {
   state(): RunStoreState | undefined;
+  available?(): boolean;
   readiness(signal: AbortSignal): Promise<Readiness>;
   refresh(): void;
   referenceApprovalVerified?(approval: ApprovalView): boolean;
@@ -44,7 +45,7 @@ export class RunControlBroker {
   }
 
   async execute(operation: RunControlOperation, input: unknown): Promise<RunCommandResult> {
-    if (this.#closed) return fail('BACKEND_UNAVAILABLE');
+    if (this.#closed || this.#source.available?.() === false) return fail('BACKEND_UNAVAILABLE');
     if (!operations.includes(operation)) return fail('INVALID_COMMAND');
     let command: Command;
     let request: BackendRequest;
@@ -131,7 +132,8 @@ export class RunControlBroker {
       if (signal.aborted || this.#closed) return fail('COMMAND_CANCELLED');
       const current = this.#source.state();
       if (!current?.snapshot || current.selection.runId !== command.runId
-        || current.selection.sessionId !== initial.selection.sessionId || current.selection.workspaceId !== initial.selection.workspaceId) return fail('RUN_NOT_SELECTED');
+        || current.selection !== initial.selection) return fail('RUN_NOT_SELECTED');
+      if (this.#source.available?.() === false) return fail('BACKEND_UNAVAILABLE');
       if (!retryUnknown && ((current.stale && operation !== 'cancelRun') || !this.matchesSnapshot(operation, command, current))) return fail('COMMAND_VERSION_CHANGED');
       if (!retryUnknown && operation === 'decideApproval' && command.body.decision === 'approve') {
         const approval = current.snapshot.approval;

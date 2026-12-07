@@ -7,6 +7,7 @@
 .wb-catalog-alert > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .wb-server-session { max-width: 1100px; margin: auto; padding: 12px 24px 28px; }
 .wb-session-meta { display: flex; flex-wrap: wrap; gap: 10px; color: var(--muted); font-size: 11px; margin-bottom: 14px; }
+.wb-server-session > .hitl-panel, .wb-server-session > .run-actions, .wb-server-session > .run-recovery { padding-bottom: 24px; margin-bottom: 24px; border-bottom: 1px solid var(--border); }
 .wb-session-empty { min-height: 180px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 16px; }
 .wb-session-empty img { width: 40px; height: 40px; }
 .wb-session-empty h2, .wb-persistent .wb-empty-state h2 { font-size: 18px; font-weight: 550; margin: 0; text-align: center; overflow-wrap: anywhere; }

@@ -59,6 +59,10 @@ try {
   assert.equal(initial.find((item) => item.id === original.sessionId).current_run.id, original.runId);
   assert.equal(initial.find((item) => item.id === related.emptySessionId).current_run, null);
   await select(original);
+  assert.equal(await page.getByRole('region', { name: '任务操作', exact: true }).count(), 0);
+  assert.equal(await page.getByRole('region', { name: '工具审批', exact: true }).count(), 0);
+  assert.deepEqual(await page.evaluate((runId) => window.devflowDesktop.cancelRun({ runId, idempotencyKey: 'unavailable_control',
+    body: { expected_run_version: 1 } }), original.runId), { outcome: 'not_sent', code: 'BACKEND_UNAVAILABLE' });
   await messages();
   await page.getByText('Observe persisted fixture', { exact: true }).waitFor();
   await page.getByText('查看正文', { exact: true }).click();

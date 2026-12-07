@@ -49,6 +49,7 @@ export class RunControlIpc {
       return transport.request(request, { ...options, signal });
     } }, {
       state: () => source.state(),
+      available: () => source.available?.() !== false,
       refresh: () => source.refresh(),
       referenceApprovalVerified: (approval) => source.referenceApprovalVerified?.(approval) === true,
       readiness: async (command) => {

@@ -1,0 +1,158 @@
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import { build, preview } from 'vite';
+import { approvalState, codec, questionState, referenceApprovalState } from './human-interaction-fixtures.mjs';
+import { runActionState } from './run-actions-fixtures.mjs';
+
+const require = createRequire(import.meta.url);
+const desktop = fileURLToPath(new URL('../', import.meta.url));
+const output = path.resolve(desktop, '../output/playwright');
+const temporary = await mkdtemp(path.join(tmpdir(), 'devflow-workbench-controls-'));
+const states = { question: questionState(), active: runActionState(), approval: approvalState(),
+  reference: referenceApprovalState(), recovery: runActionState('recovery_required', 'paused'), terminal: runActionState('failed') };
+for (const [name, state] of Object.entries(states)) {
+  const id = `run_${name}`, session = `session_${name}`;
+  state.selection.runId = state.snapshot.run.id = id;
+  state.selection.sessionId = state.snapshot.run.session_id = session;
+  for (const message of state.snapshot.messages.items) { message.run_id = id; message.session_id = session; }
+  for (const input of state.snapshot.inputs.items) input.run_id = id;
+  if (state.snapshot.question) state.snapshot.question.run_id = id;
+  if (state.snapshot.approval) state.snapshot.approval.run_id = id;
+  codec.validateResponse('getRun', 200, state.snapshot);
+}
+states.recovery.snapshot.tools = [{ call_id: 'call_unverified', tool_name: 'process', tool_version: 2, status: 'unknown', context_revision: 0, based_input_seq: 0 }];
+codec.validateResponse('getRun', 200, states.recovery.snapshot);
+const workspace = { id: states.active.selection.workspaceId, name: 'Registered Project', canonical_root: 'C:\\projects\\registered', created_at: '2026-12-07T00:00:00Z' };
+const sessions = Object.entries(states).map(([name, state]) => ({ id: state.selection.sessionId, workspace_id: workspace.id,
+  title: `${name} task`, created_at: workspace.created_at, archived_at: null, current_run: state.snapshot.run }));
+codec.validateResponse('listSessions', 200, { items: sessions, next_cursor: null });
+const review = states.reference.snapshot.approval.review;
+const display = { format: 'devflow.approval-display.v1', arguments_hash: review.arguments_hash,
+  redaction_policy_version: review.redaction_policy_version, complete: true, containers: [{ path: '', type: 'object', size: 1 }],
+  fields: [{ path: '/patch', value: { type: 'text', value: '<script>window.injected=true</script>' } }] };
+let server, browser, page;
+const errors = [];
+try {
+  await build({ root: desktop, build: { outDir: temporary, emptyOutDir: false,
+    rollupOptions: { input: path.join(desktop, 'tests/ui/workbench-controls.html') } } });
+  server = await preview({ root: desktop, build: { outDir: temporary }, preview: { host: '127.0.0.1', port: 0 },
+    plugins: [{ name: 'control-fixture', configurePreviewServer(instance) {
+      instance.middlewares.use('/__controls', (_request, response) => {
+        response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify({ states, workspace, sessions, display }));
+      });
+    } }] });
+  const { chromium } = require(process.env.DEVFLOW_PLAYWRIGHT_MODULE || 'playwright');
+  browser = await chromium.launch({ channel: process.env.DEVFLOW_BROWSER_CHANNEL || 'msedge', headless: true });
+  page = await browser.newPage({ viewport: { width: 1365, height: 1000 } });
+  page.setDefaultTimeout(15_000);
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/tests/ui/workbench-controls.html`);
+  const select = async (name) => { await page.locator(`[data-session-id="session_${name}"]`).click();
+    await page.waitForFunction((id) => document.querySelector('.run-facts-identity code')?.textContent === id, `run_${name}`); };
+  const controls = page.getByRole('region', { name: 'Task actions', exact: true });
+  await select('question');
+  assert.equal(await controls.count(), 0);
+  assert.equal(await page.getByRole('button', { name: 'Submit answer', exact: true }).count(), 0);
+  await page.evaluate(() => { window.workbenchControls.control.enabled = true; });
+  const question = page.getByRole('region', { name: 'Answer question', exact: true });
+  await question.waitFor();
+  await question.getByRole('textbox', { name: 'Repair scope' }).fill('Keep user changes');
+  await question.getByRole('combobox', { name: 'Validation mode' }).selectOption('Focused tests');
+  await question.getByRole('checkbox', { name: 'Unit', exact: true }).check();
+  await question.getByRole('radio', { name: 'No', exact: true }).check();
+  await question.getByRole('textbox', { name: 'Retry limit' }).fill('0');
+  await question.getByRole('textbox', { name: 'Coverage threshold' }).fill('87.5');
+  await question.getByRole('button', { name: 'Submit answer', exact: true }).click();
+  await question.getByText('Submission outcome is unknown. Draft retained', { exact: true }).waitFor();
+  await select('active');
+  assert.equal(await question.count(), 0);
+  await select('question');
+  assert.equal(await question.getByRole('textbox', { name: 'Repair scope' }).inputValue(), 'Keep user changes');
+  await page.getByRole('button', { name: 'Local history', exact: true }).click();
+  assert.equal(await controls.count(), 0);
+  await page.getByRole('button', { name: 'Registered workspaces', exact: true }).click();
+  await select('question');
+  assert.equal(await question.getByRole('textbox', { name: 'Repair scope' }).isDisabled(), true);
+  await question.getByRole('button', { name: 'Retry original request', exact: true }).click();
+  let calls = await page.evaluate(() => window.workbenchControls.calls);
+  assert.deepEqual(calls[0], calls[1]);
+  assert.ok(calls.every((call) => call.operation === 'answerQuestion'));
+  await mkdir(output, { recursive: true });
+  await page.screenshot({ path: path.join(output, 'workbench-controls-question-desktop.png'), fullPage: true });
+  await select('active');
+  const guidance = controls.getByRole('textbox', { name: 'Guidance', exact: true });
+  await guidance.fill('Preserve original scope');
+  await page.evaluate(() => { window.workbenchControls.control.delay = true; });
+  await controls.getByRole('button', { name: 'Submit guidance', exact: true }).click();
+  await controls.getByText('Submitting', { exact: true }).waitFor();
+  await select('approval');
+  await page.evaluate(() => { window.workbenchControls.control.delay = false; window.workbenchControls.control.finish(); });
+  await select('active');
+  assert.equal(await guidance.inputValue(), 'Preserve original scope');
+  assert.equal(await guidance.isDisabled(), true);
+  await page.evaluate(() => { window.workbenchControls.failObservation(); window.workbenchControls.control.phase = 'reconciling'; });
+  await controls.getByText('Connection is not synchronized. Showing last confirmed records', { exact: true }).waitFor();
+  assert.equal(await controls.getByRole('button', { name: 'Pause', exact: true }).isDisabled(), true);
+  assert.equal(await controls.getByRole('button', { name: 'Cancel task', exact: true }).isDisabled(), false);
+  await page.waitForFunction(async () => (await window.devflowDesktop.getBackendStatus()).phase === 'reconciling');
+  await controls.getByRole('button', { name: 'Cancel task', exact: true }).click();
+  await controls.getByText('Operation outcome pending confirmation', { exact: true }).waitFor();
+  await page.evaluate(() => { window.workbenchControls.control.phase = 'ready'; window.workbenchControls.control.enabled = false; });
+  await controls.waitFor({ state: 'detached' });
+  await page.evaluate(() => { window.workbenchControls.control.enabled = true; window.workbenchControls.publish('active'); });
+  await controls.waitFor();
+  assert.equal(await guidance.inputValue(), 'Preserve original scope');
+  await controls.locator('form').getByRole('button', { name: 'Retry original request', exact: true }).click();
+  calls = await page.evaluate(() => window.workbenchControls.calls);
+  const guidanceCalls = calls.filter((call) => call.operation === 'submitGuidance');
+  assert.deepEqual(guidanceCalls[0], guidanceCalls[1]);
+  await select('reference');
+  const approval = page.getByRole('region', { name: 'Tool approval', exact: true });
+  await approval.getByText('Complete arguments could not be verified. Approval is unavailable', { exact: true }).waitFor();
+  assert.equal(await approval.getByRole('button', { name: 'Approve this call', exact: true }).isDisabled(), true);
+  assert.equal(await approval.getByRole('button', { name: 'Deny', exact: true }).isDisabled(), false);
+  await page.evaluate(() => { window.workbenchControls.control.review = true; });
+  await approval.getByRole('button', { name: 'Reload content', exact: true }).click();
+  await approval.getByText('<script>window.injected=true</script>', { exact: true }).waitFor();
+  await approval.getByRole('button', { name: 'Approve this call', exact: true }).click();
+  assert.equal(await page.evaluate(() => window.injected), undefined);
+  await select('recovery');
+  const recovery = page.getByRole('region', { name: 'Recovery', exact: true });
+  await recovery.getByRole('combobox', { name: 'Call to assess', exact: true }).selectOption('call_unverified');
+  await recovery.getByRole('combobox', { name: 'User judgment', exact: true }).selectOption('unknown');
+  await recovery.locator('.run-recovery-reference input').fill('manual_observation_fixture');
+  await recovery.getByRole('textbox', { name: 'Assessment explanation', exact: true }).fill('Original process identity is unavailable');
+  await recovery.getByRole('button', { name: 'Submit assessment', exact: true }).click();
+  await recovery.getByText('Submission outcome is unknown. Draft retained', { exact: true }).waitFor();
+  await select('terminal');
+  await controls.getByRole('button', { name: 'Create retry task', exact: true }).click();
+  assert.equal(await page.getByRole('button', { name: 'Send', exact: true }).isDisabled(), true);
+  await select('active');
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.locator('.wb-mobile-sidebar-close').click();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.screenshot({ path: path.join(output, 'workbench-controls-mobile.png'), fullPage: true });
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+  await page.screenshot({ path: path.join(output, 'workbench-controls-dark-mobile.png'), fullPage: true });
+  calls = await page.evaluate(() => window.workbenchControls.calls);
+  for (const { operation, request } of calls) codec.validateRequest({ operation, id: request.targetId ?? request.runId,
+    idempotencyKey: request.idempotencyKey, body: request.body });
+  assert.ok(calls.some((call) => call.operation === 'recoverRun'));
+  assert.ok(calls.every((call) => !['createRun', 'continueRun'].includes(call.operation)));
+  assert.deepEqual(errors, []);
+  console.log('Workbench controls passed: capability gate, question/approval/guidance/recovery/retry composition, original unknown requests across sessions/local history, stale emergency cancellation, revocation, desktop/narrow/dark and no generation grant.');
+} catch (error) {
+  await mkdir(output, { recursive: true });
+  await page?.screenshot({ path: path.join(output, 'workbench-controls-failure.png') }).catch(() => undefined);
+  throw error;
+} finally {
+  await browser?.close();
+  if (server) await new Promise((resolve) => server.httpServer.close(resolve));
+  assert.equal(path.dirname(temporary), path.resolve(tmpdir()));
+  assert.ok(path.basename(temporary).startsWith('devflow-workbench-controls-'));
+  await rm(temporary, { recursive: true, force: true });
+}

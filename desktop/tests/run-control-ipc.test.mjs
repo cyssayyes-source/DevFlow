@@ -37,7 +37,7 @@ function setup(t, operation = 'pauseRun', { bind = true } = {}) {
     snapshot.run.blocking_approval_id = http[operation].id;
   }
   const context = {
-    selected, handlers, calls: [], refreshes: 0,
+    selected, handlers, calls: [], refreshes: 0, available: true,
     state: { selection: { runId: snapshot.run.id, sessionId: snapshot.run.session_id, workspaceId: snapshot.run.workspace_id },
       snapshot, connection: 'streaming', stale: false, error: null },
     readiness: async () => ({ compatible: true, admission_open: true, phase: 'ready' }),
@@ -49,7 +49,8 @@ function setup(t, operation = 'pauseRun', { bind = true } = {}) {
     context.calls.push({ request: clone(request), signal: options.signal });
     return context.respond(options.signal);
   } };
-  const source = { state: () => context.state, readiness: (signal) => context.readiness(signal), refresh: () => { context.refreshes += 1; } };
+  const source = { state: () => context.state, available: () => context.available,
+    readiness: (signal) => context.readiness(signal), refresh: () => { context.refreshes += 1; } };
   if (bind) owner.bind(transport, source);
   t.after(() => owner.close());
   return { owner, context, transport, source, invoke: (channel, ...args) => handlers.get(channel)(context.selected, ...args) };
@@ -134,6 +135,15 @@ test('cancel still reaches runtime when stale and readiness is unavailable', asy
   const { context, invoke } = setup(t, 'cancelRun');
   context.state.stale = true;
   context.readiness = () => assert.fail('cancel must bypass readiness');
+  assert.equal((await invoke('backend:cancel-run', command('cancelRun'))).outcome, 'accepted');
+});
+
+test('bound IPC cannot bypass withdrawn trusted backend availability', async (t) => {
+  const { context, invoke } = setup(t, 'cancelRun');
+  context.available = false;
+  assert.deepEqual(await invoke('backend:cancel-run', command('cancelRun')), { outcome: 'not_sent', code: 'BACKEND_UNAVAILABLE' });
+  assert.equal(context.calls.length, 0);
+  context.available = true;
   assert.equal((await invoke('backend:cancel-run', command('cancelRun'))).outcome, 'accepted');
 });
 

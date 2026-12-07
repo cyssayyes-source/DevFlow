@@ -14,6 +14,8 @@ import { navigateSettings, navigateWorkbench, readSettingsSection } from './sett
 import { ResourcesPanel } from './ResourcesPanel';
 import { BackendStatus } from './BackendStatus';
 import { PersistentWorkbench } from './PersistentWorkbench';
+import { RunActionsModel } from './runActionsModel';
+import { HumanInteractionModel } from './humanInteractionModel';
 import type { BackendLifecycleState } from '../../../shared/backendLifecycle';
 import './Workbench.css';
 
@@ -25,6 +27,8 @@ export function Workbench() {
   const { data, activeConversation: conversation, activeWorkspace: workspace } = store;
   const [dialog, setDialog] = useState<Dialog>(null);
   const [backend, setBackend] = useState<BackendLifecycleState | null>(null);
+  const bridge = window.devflowDesktop;
+  const commands = useMemo(() => bridge ? { actions: new RunActionsModel(bridge), interactions: new HumanInteractionModel(bridge) } : null, [bridge]);
   const [persistentAvailable, setPersistentAvailable] = useState(false);
   const [localHistory, setLocalHistory] = useState(false);
   const [settingsSection, setSettingsSection] = useState(readSettingsSection);
@@ -158,6 +162,7 @@ export function Workbench() {
   };
 
   if (persistentAvailable && !localHistory && backend) return <PersistentWorkbench backend={backend} settings={data.settings} storageError={store.storageError}
+    commands={commands}
     localWorkspaces={data.workspaces} settingsSection={settingsSection} onSettings={openSettings} onBack={navigateWorkbench}
     onSaveSettings={store.updateSettings} onLocalHistory={() => { setLocalHistory(true); navigateWorkbench(); }} />;
 

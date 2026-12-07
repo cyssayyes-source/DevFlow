@@ -9,6 +9,11 @@ import mark from '../../assets/devflow-mark.svg';
 import { BackendStatus } from './BackendStatus';
 import { Modal } from './Modal';
 import { RunFactsPanel } from './RunFactsPanel';
+import { RunActionsPanel } from './RunActionsPanel';
+import { RunRecoveryPanel } from './RunRecoveryPanel';
+import { HumanInteractionPanel } from './HumanInteractionPanel';
+import type { RunActionsModel } from './runActionsModel';
+import type { HumanInteractionModel } from './humanInteractionModel';
 import { SettingsPage } from './SettingsPage';
 import { WorkspaceDialog } from './WorkspaceDialog';
 import { WorkbenchPageModel, readSessionDrafts, serverDraftKey, updateSessionDraft, type SessionDraft, type WorkbenchPageState } from './workbenchModel';
@@ -31,8 +36,9 @@ function readDraftState(): { entries: readonly SessionDraft[]; error: boolean } 
   catch { return { entries: [], error: true }; }
 }
 
-export function PersistentWorkbench({ backend, settings, storageError, localWorkspaces, settingsSection, onSettings, onBack, onSaveSettings, onLocalHistory }: {
+export function PersistentWorkbench({ backend, commands, settings, storageError, localWorkspaces, settingsSection, onSettings, onBack, onSaveSettings, onLocalHistory }: {
   backend: BackendLifecycleState; settings: WorkbenchSettings; localWorkspaces: Workspace[]; settingsSection: SettingsSection | null;
+  commands: { actions: RunActionsModel; interactions: HumanInteractionModel } | null;
   storageError: string | null;
   onSettings: (section?: SettingsSection) => void; onBack: () => void;
   onSaveSettings: (settings: Partial<WorkbenchSettings>) => void; onLocalHistory: () => void;
@@ -60,7 +66,10 @@ export function PersistentWorkbench({ backend, settings, storageError, localWork
   const mounted = useRef(true);
   const ready = backend.phase === 'ready' && backend.capabilities.includes('workbench.read');
   const writable = ready && backend.capabilities.includes('workbench.create');
-  const canObserve = ready && backend.capabilities.includes('run.observe');
+  const connected = !backend.backendExit && ['ready', 'reconciling'].includes(backend.phase);
+  const canObserve = connected && backend.capabilities.includes('run.observe');
+  const controlsDeclared = backend.capabilities.includes('run.control');
+  const controlAvailable = connected && controlsDeclared;
   const runId = session?.current_run?.id;
   const sessionId = session?.id;
   const workspaceId = session?.workspace_id;
@@ -93,7 +102,10 @@ export function PersistentWorkbench({ backend, settings, storageError, localWork
       const dispose = bridge.observeRun({ runId, sessionId, workspaceId }, (update) => {
         if (!active) return;
         if (update.kind === 'state') { setRunState(update.state); setRunError(''); }
-        else setRunError('任务记录暂不可用');
+        else {
+          setRunError('任务记录暂不可用');
+          setRunState((current) => current ? { ...current, stale: true, connection: 'blocked' } : null);
+        }
       });
       return () => { active = false; dispose(); };
     } catch { setRunError('任务记录暂不可用'); }
@@ -168,7 +180,13 @@ export function PersistentWorkbench({ backend, settings, storageError, localWork
         <div className="wb-conversation-scroll">
           {session ? <div className="wb-server-session">
             <div className="wb-session-meta"><span>{session.archived_at ? t('归档会话') : t('会话')}</span><time dateTime={session.created_at}>{new Intl.DateTimeFormat(settings.locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(session.created_at))}</time></div>
-            {runId ? <>{runError && <p className="wb-error" role="alert">{t(runError)}</p>}<RunFactsPanel key={runId} state={selectedRunState}
+            {runId ? <>{runError && <p className="wb-error" role="alert">{t(runError)}</p>}
+              {controlsDeclared && commands && <>
+                <HumanInteractionPanel state={selectedRunState} model={commands.interactions} controlAvailable={controlAvailable} />
+                <RunActionsPanel state={selectedRunState} model={commands.actions} controlAvailable={controlAvailable} />
+                <RunRecoveryPanel state={selectedRunState} model={commands.actions} controlAvailable={controlAvailable} />
+              </>}
+              <RunFactsPanel key={runId} state={selectedRunState}
               artifactsAvailable={ready && backend.capabilities.includes('artifacts.read')}
               validationAvailable={ready && backend.capabilities.includes('validation.read')} /></> : <div className="wb-session-empty"><img src={mark} alt="" /><h2>{t('尚未开始任务')}</h2></div>}
           </div> : <div className="wb-conversation is-empty"><div className="wb-empty-state"><img src={mark} alt="" /><h2>{t(workspace ? '选择或新建会话' : '添加工作区')}</h2>{workspace && <span><Folder size={14} />{workspace.name}</span>}{!workspace && <button className="wb-button" disabled={!writable} onClick={() => setDialog('workspace')}><Plus size={15} />{t('添加工作区')}</button>}</div></div>}

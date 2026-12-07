@@ -26,6 +26,8 @@ try {
   assert.ok(backend.observationTransport());
   assert.equal(backend.artifactTransport(), undefined, 'run.observe does not grant artifacts.read');
   assert.equal(backend.validationTransport(), undefined, 'run.observe does not grant validation.read');
+  assert.equal(backend.controlTransport(), undefined, 'run.observe does not grant run.control');
+  await assert.rejects(backend.controlReadiness(new AbortController().signal), { code: 'CONTROL_UNAVAILABLE' });
   assert.equal(backend.workbenchTransport(false), backend.observationTransport());
   assert.equal(backend.workbenchTransport(true), backend.observationTransport());
   assert.ok(Object.isFrozen(backend.state));

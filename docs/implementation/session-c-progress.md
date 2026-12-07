@@ -1146,3 +1146,40 @@ Positive producer/handshake integration remains pending for both artifacts and
 current validation. A51's retained driver is still in progress. No shared runtime
 or distribution was replaced and no paid request occurred. Full C/G3/G4/G5 scope
 remains active.
+
+## Round 59: original Run controls in the persistent workbench
+
+The persistent workbench composes the existing frozen human-interaction,
+Run-action and recovery components. Root-lived models preserve drafts and
+original pending/unknown request bodies and keys across session/workspace/local
+history navigation. Observation errors mark retained state stale; reconcile
+retains the original known observation for emergency cancellation.
+
+Main binds controls once only from the actual trusted run.control handshake,
+original backend/transport and selected Run. Availability is rechecked before
+dispatch and replacing even an identical Run observer invalidates a pending
+intent. Real lifecycle readiness binds the original instance; reference approval
+requires exact ApprovalReviewIpc.verified proof. No public capability/schema or
+generation/profile/credential/createRun authority was added.
+
+Build, TypeScript and contract freshness pass; 97 selected Node cases pass in
+7.201s without skips. Three new real HMAC/HTTP/IPC binding cases replace only
+process launch and verify capability refusal, original reference proof,
+readiness identity, storage/reconcile cancel, unknown same-request retry and
+root exit. The complete workbench browser consumer passes desktop/mobile/dark,
+navigation, delayed response, recovery, stale/revoked and escaped-content checks.
+
+Immutable de06033 installed ApplicationBackend and ordinary workbench pass nine
+and thirteen recorded checks; the history consumer passes nine across three
+launches. The actual handshake still lacks run.control: transport/readiness/IPC
+refuse and selected-Run UI contains no control or approval region. Existing
+registration, paging, projections, queued shutdown and restart reads remain valid.
+Screenshots were inspected and all test resources/commands exited. Exact digests,
+initial fixture/assertion failures and limitations are recorded in
+desktop/docs/session-c-workbench-controls.md. Round 58 is 60a5aef.
+
+A51 remains in progress, so positive installed control and active-shutdown
+integration await the stable original owner/publication. Artifact/validation
+producers, detailed Diff, trusted generation, Run creation, restore/upgrade and
+remaining C/G3/G4/G5 scope remain open. No shared distribution was replaced and
+no paid request occurred.

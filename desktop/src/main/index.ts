@@ -40,15 +40,31 @@ let exitAllowed = false;
 let exitRequest: Promise<void> | undefined;
 let statusRequests = 0;
 let observationBound = false;
+let controlBound = false;
 
 function bindAvailableObservations(): void {
-  if (observationBound) return;
-  const transport = applicationBackend?.observationTransport();
-  if (!transport) return;
-  runObservations.bind(transport);
-  runPages.bind(transport);
-  if (applicationBackend) approvalReviews.bind(applicationBackend);
-  observationBound = true;
+  const backend = applicationBackend;
+  if (!backend) return;
+  if (!observationBound) {
+    const transport = backend.observationTransport();
+    if (!transport) return;
+    runObservations.bind(transport);
+    runPages.bind(transport);
+    approvalReviews.bind(backend);
+    observationBound = true;
+  }
+  if (!controlBound) {
+    const transport = backend.controlTransport();
+    if (!transport) return;
+    runControls.bind(transport, {
+      state: () => runObservations.state,
+      available: () => backend === applicationBackend && backend.controlTransport() === transport,
+      readiness: (signal) => backend.controlReadiness(signal),
+      refresh: () => runObservations.refresh(),
+      referenceApprovalVerified: (approval) => approvalReviews.verified(approval),
+    });
+    controlBound = true;
+  }
 }
 
 async function exitDialog(retry: boolean, state: BackendLifecycleState): Promise<boolean> {
