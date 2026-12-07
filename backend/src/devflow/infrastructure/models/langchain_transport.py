@@ -158,6 +158,8 @@ def _chat_model(client: AsyncOpenAI, binding: ModelBinding, secret: str, payload
 class LangChainTransport(OpenAISDKTransport):
     """Candidate transport; explicit construction never switches an existing Run."""
 
+    _adapter_version = ADAPTER_VERSION
+
     def __init__(self, *, http_transport: httpx.AsyncBaseTransport | None = None,
                  max_response_bytes: int = 8 * 1024 * 1024, streaming: bool = False,
                  clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc)) -> None:
@@ -172,7 +174,7 @@ class LangChainTransport(OpenAISDKTransport):
         return self._capture.inner
 
     async def send(self, binding: ModelBinding, secret: str, payload: JsonObject, *, timeout: float) -> JsonObject | StreamResponse:
-        if binding.profile["adapter_version"] != ADAPTER_VERSION:
+        if binding.profile["adapter_version"] != self._adapter_version:
             raise ProviderTransportError("MODEL_BINDING_MISMATCH")
         if self._capture.exchange is not None:
             raise ProviderTransportError("MODEL_PROVIDER_BUSY")

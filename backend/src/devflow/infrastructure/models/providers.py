@@ -327,7 +327,7 @@ class _Provider:
         if _contains_secret(payload, secret):
             raise ProviderProtocolError("MODEL_SECRET_IN_INPUT")
         result: JsonObject = {
-            **self._boundary_fields(step),
+            **self._result_fields(step),
             "status": "failed", "context": deepcopy(step["context"]), "model_profile": deepcopy(step["model_profile"]),
             "model_step_id": step["model_step_id"], "attempt_id": request["attempt_id"],
             "attempt_no": request["attempt_no"], "execution_epoch": request["execution_epoch"],
@@ -449,6 +449,9 @@ class _Provider:
 
     def _boundary_fields(self, step: JsonObject) -> JsonObject:
         return {}
+
+    def _result_fields(self, step: JsonObject) -> JsonObject:
+        return self._boundary_fields(step)
 
     def _validate_request(self, request: JsonObject) -> None:
         validate_module_request("model.request", request)

@@ -202,3 +202,28 @@ rejection, complete output/continuation equality, partial/Retry-After/usage and
 cancelled-close evidence. A's database sequence, retirement and final admission
 remain authoritative. This review is read-only source evidence, not a passing
 new Provider implementation, released schema or model call.
+
+## B101 Stable Candidate Interface
+
+A71 `66c1db0` now supplies the frozen codec. B's explicit candidate is
+`attempt_providers.create_attempt_provider` with adapter version
+`langchain_attempt_v1`; its exact transport type is `AttemptLangChainTransport`.
+The factory has the old LangChain factory's arguments and supplied-HTTP
+ownership contract. Existing factories/profile selection remain unchanged.
+Use the same returned Provider object with `GenericRequestMeter` and retain
+the original HTTP identity checks when A adds dispatch selection.
+
+The unchanged `model.v2` originals bind to the new request through
+`attempt_documents.validate_attempt_output(output, request=original)` and
+`validate_attempt_continuation(continuation, request=original)`. Result validation
+still uses A's new codec to bind fields absent from those originals, including
+the actual attempt number. Retry-After now supports the new envelope explicitly
+and preserves the canonical full-request digest. No attempt renumbering occurs.
+
+Both providers and stream modes passed original 101/max-safe-integer, meter,
+continuation, mixed-envelope, partial, advice and cancelled-close cases. Final
+38 Provider/document/retry tests and the existing official 61-case LangChain
+runner passed separately without skips; five modules passed strict mypy.
+The exact evidence, initial runner-invocation failure and scope are in
+[session-b-attempt-provider.md](session-b-attempt-provider.md). This does not
+select a production profile or establish A's new-mode accounting/pump/termination.

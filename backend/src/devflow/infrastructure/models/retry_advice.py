@@ -10,6 +10,7 @@ import math
 from typing import NoReturn
 
 from contracts.modules_v2 import validate_module_request, validate_module_response
+from contracts import model_attempt_v1
 from contracts.validation import ContractError, loads, validate
 from devflow.runtime.ports.model import JsonObject
 from devflow.runtime.ports.model_retry import RetryAfter
@@ -77,7 +78,10 @@ def _canonical(value: JsonObject) -> bytes:
 
 
 def _binding(request: JsonObject, result: JsonObject) -> JsonObject:
-    if request.get("contract_version") == "model.v2":
+    if request.get("contract_version") == model_attempt_v1.CONTRACT_VERSION:
+        model_attempt_v1.validate_attempt_request(request)
+        model_attempt_v1.validate_attempt_result(result, request=request)
+    elif request.get("contract_version") == "model.v2":
         validate_model_document("ModelAttemptRequest", request)
         validate_model_document("ModelAttemptResult", result, request=request)
     else:

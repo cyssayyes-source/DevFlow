@@ -3290,3 +3290,38 @@ explicit new codec. The old <=100 contract is not widened or bypassed. A's
 stable new schema/validator remains the prerequisite for B Provider integration.
 No dependencies, public schema/profile, paid calls or other owner's files change;
 B's full goal remains active.
+
+## Round 101: Explicit Large-Attempt ChatModel Provider
+
+B101 consumes A71 66c1db0's published model-attempt.v1 outer request/result
+without rewriting an original number or widening old model.v2. The independent
+create_attempt_provider factory requires langchain_attempt_v1 and returns the
+same object used by GenericRequestMeter. A small result-fields hook leaves
+input/output/continuation at model.v2. AttemptLangChainTransport reuses the
+pinned ChatOpenAI/ChatDeepSeek invocation, streaming and actual cleanup; its
+exact adapter identity is separate from the old default.
+
+New ordinary validators bind unchanged output/continuation originals to the
+full new validated request. Retry-After selects the new codec explicitly and
+retains the full canonical request hash. A still owns original-request/result
+registration, attempt sequencing, retirement, source/adoption, runtime retry,
+accounting, factory selection and limit termination. No runtime, public profile,
+package lock or other owner's file changes in this increment.
+
+Seven new test methods cover both providers/modes, original attempt 101 and
+maximum safe integer, same-object wire measurement, reopened native replay,
+old/new/mixed refusal, complete available source fields, partial evidence,
+Retry-After and repeated cancellation during original client cleanup. The
+initial suite passed in 12.861s; final Provider/document/retry suite passed
+38 tests in 22.578s, and the official LangChain runner passed 61 in 37.587s,
+all without skips. Five changed/new production modules passed strict mypy.
+The suites overlap and are not claimed as 99 distinct cases.
+
+The first joint command invoked the opt-in LangChain tests without the runner's
+fixed profile injection: 50 cases in 27.673s, 47 passed and three failed. The
+official runner corrected that command, with no production workaround. A
+secondary narrow static review found no blocker; its old-version negative
+case suggestion was applied before final verification. Detailed interfaces and
+evidence are in session-b-attempt-provider.md. No credentials or external/paid
+requests were used. Full loop-only runtime execution and B's overall goal
+remain incomplete.
