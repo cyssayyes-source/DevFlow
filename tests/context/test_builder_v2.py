@@ -196,6 +196,69 @@ class GenericContextBuilderTests(unittest.IsolatedAsyncioTestCase):
             builder.build(**args)
         await adapter.aclose()
 
+    async def test_expanded_optional_union_over_wire_limit_is_verified_then_trimmed(self):
+        adapter, request, artifacts, credentials, _, fixture = await make_generic_provider("deepseek")
+        self.addAsyncCleanup(adapter.aclose)
+        bundle = loads(await artifacts.read(request["step"]["input_ref"]))
+        args = build_arguments(request, bundle, fixture)
+        goal = args["units"][0]
+        seen = []
+
+        async def handler(http_request):
+            seen.append(http_request)
+            response = tool_response("deepseek", call_id="call_" + str(len(seen)))
+            response["choices"][0]["message"]["reasoning_content"] = "r" * 4_500_000
+            return httpx.Response(200, json=response)
+
+        adapter._transport = OpenAISDKTransport(http_transport=httpx.MockTransport(handler))
+        groups, references = [], []
+        for index in (1, 2):
+            original = deepcopy(request)
+            original["step"]["model_step_id"] = "step_" + str(index)
+            original.update(attempt_id="attempt_" + str(index), request_id="request_" + str(index))
+            result = await adapter.request(original)
+            self.assertEqual(result["status"], "completed", result.get("error"))
+            message = loads(await artifacts.read(result["response_ref"]))["message"]
+            groups.append(ContextUnit("group_" + str(index), index, (
+                message, wrapper("tool", content="Original result", tool_call_id="call_" + str(index),
+                                 tool_outcome="succeeded"),
+            ), goal.source_ids, False, index))
+            references.append(result["continuation_ref"]["artifact"])
+        request_meter = meter(adapter, request, artifacts)
+        snapshot = exposure(request, fixture)
+        builder = GenericContextBuilder(request_meter, tool_exposure_ref=request["step"]["tool_exposure_ref"])
+        baseline = builder.build(**args)
+        combined = {**bundle, "messages": [*goal.messages, *(message for group in groups for message in group.messages)]}
+        with self.assertRaises(ContextError) as hard_limit:
+            request_meter.measure(combined, snapshot)
+        self.assertEqual(hard_limit.exception.code, "CONTEXT_LIMIT_EXCEEDED")
+        self.assertLess(len(canonical_bytes(combined)), args["capacity"].max_request_bytes)
+
+        args["units"] = (groups[1], goal, groups[0])
+        prepared = builder.build(**args)
+        self.assertEqual(prepared.input_bytes, baseline.input_bytes)
+        self.assertEqual(prepared.measurement, baseline.measurement)
+        self.assertEqual(prepared, builder.build(**args))
+        self.assertEqual([(unit["unit_id"], unit["reason"]) for unit in loads(prepared.manifest_bytes)["units"]],
+                         [("goal", "mandatory"), ("group_1", "capacity"), ("group_2", "capacity")])
+        for reference in references:
+            for missing in (False, True):
+                material = dict(artifacts.contents)
+                if missing:
+                    material.pop(reference["artifact_id"])
+                else:
+                    material[reference["artifact_id"]] += b" "
+                broken = GenericContextBuilder(meter(adapter, request, artifacts, artifacts=material),
+                    tool_exposure_ref=request["step"]["tool_exposure_ref"])
+                with self.subTest(reference=reference["artifact_id"], missing=missing), self.assertRaises(ContractError):
+                    broken.build(**args)
+        args["units"] = (goal, *(replace(group, mandatory=True) for group in groups))
+        with self.assertRaises(ContextError) as mandatory_limit:
+            builder.build(**args)
+        self.assertEqual(mandatory_limit.exception.code, "CONTEXT_LIMIT_EXCEEDED")
+        self.assertEqual(len(seen), 2)
+        self.assertEqual(len(credentials.bindings), 2)
+
     async def test_build_performs_no_artifact_credential_or_transport_operation(self):
         adapter, request, artifacts, credentials, transport, fixture = await make_generic_provider("deepseek")
         bundle = loads(await artifacts.read(request["step"]["input_ref"]))

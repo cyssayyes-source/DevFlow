@@ -1843,3 +1843,33 @@ unclosed SQLite handle was cleaned up after the child exited.
 A was notified that its earlier bootstrap mode=ro preflight has the same
 sidecar consideration; B did not edit A's composition. No credentials, paid
 models, frozen schema, public APIs or B6/B7 gates changed in this round.
+
+## Round 62: Trim Optional Replay Groups After Projected Capacity Refusal
+
+Two legal optional DeepSeek tool continuations, each with 4.5 million reasoning
+characters, expanded a small model input bundle beyond the meter's fixed 8 MiB
+wire limit. ContextBuilder previously propagated that capacity refusal before
+its deterministic whole-unit trimming, even though mandatory context fit.
+
+The builder now handles only the meter's explicit CONTEXT_LIMIT_EXCEEDED as a
+reason to try whole-unit selection. Before removing any unit after a rejected
+union, it measures and validates each unit independently, including its opaque
+continuation. Source, protocol, profile and invalid-measurement errors still
+propagate. A single unit that cannot be independently verified within the meter
+limit still fails closed. Mandatory overflow, fixed limits, priority ordering,
+chronology, source guards and Provider dispatch are unchanged.
+
+The permanent regression obtains two completed responses through the actual SDK
+against offline HTTP, preserving distinct steps, attempts and call mappings.
+It confirms the union really exceeds the meter hard limit, both optional groups
+are omitted as complete units, output equals the mandatory-only baseline, and
+the manifest is deterministic. Missing or modified artifacts in either group
+remain rejected; making both groups mandatory still fails. Building never adds
+requests or credential reads beyond the two fixture response acquisitions.
+
+The new case passed in 21.772s. The full 57-case old/generic builder, both meter
+and generic composition selection passed in 553.606s without skips; the host
+showed substantial scheduling delays during this concurrent verification. Both
+builder modules passed nonincremental strict mypy. Independent read-only review
+found no blocking issue and verified four small capacity/source/protocol probes
+without repeating the long suite. No new live calls or shared contract changes.

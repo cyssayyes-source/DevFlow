@@ -275,13 +275,19 @@ class DeterministicContextBuilder:
             # Candidate unions may exceed the Provider's message contract even
             # though each unit is valid. Trim whole units before that boundary.
             if len(assembly_bytes) <= capacity.max_request_bytes and len(bundle["messages"]) <= capacity.max_messages:
-                measurement = self._meter.measure(loads(data.decode("utf-8")), exposure)
-                self._measurement(measurement, profile_hash)
-                replay_checked = True
-                if measurement.input_tokens <= budget and measurement.request_bytes <= capacity.max_request_bytes:
-                    break
-            elif not replay_checked:
-                # Omitted units still need their opaque continuation verified.
+                try:
+                    measurement = self._meter.measure(loads(data.decode("utf-8")), exposure)
+                except ContextError as error:
+                    if error.code != "CONTEXT_LIMIT_EXCEEDED":
+                        raise
+                else:
+                    self._measurement(measurement, profile_hash)
+                    replay_checked = True
+                    if measurement.input_tokens <= budget and measurement.request_bytes <= capacity.max_request_bytes:
+                        break
+            if not replay_checked:
+                # A compact bundle can expand past the meter's wire limit. Do
+                # not discard any unit until its full replay has been checked.
                 for unit in selected:
                     unit_bundle = {**bundle_fields, "messages": normalized[unit.unit_id]}
                     self._measurement(self._meter.measure(loads(canonical_bytes(unit_bundle)), exposure), profile_hash)
