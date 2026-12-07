@@ -3174,3 +3174,44 @@ record change. Local source links and scoped whitespace were checked. This is
 a design handoff, not executable delivery, a passing new test suite, public
 activation or goal completion. Implementation waits for A's stable limits helper
 and exact receipt contract as requested; no paid request or other owner's edit.
+
+## Round 98: Explicit Logical-Loop Graph And Original Limit Proof
+
+A67 4dee810 fixed the shared limits representation and authorized B's independent
+candidate. B98 adds plain PreparedLogicalModel/ModelLoopLimit values, the
+LogicalModelRuntime preparation capability and StoppedModelLoopLimit reader
+port. Limits bind the original config hash and opaque business receipt, without
+fabricating a step/attempt/ModelOutcome for refusal. The new compiler explicitly
+requires devflow-run-graph-loop-only-v1/state7/logical-loops.v1. Legacy graph
+versions/profiles, frozen schemas and producers do not change.
+
+New role preparation clears old model/retry/completion channels. The limit path
+does no model/tool/decision parsing and parks at an inert root loop_limit_gate.
+The new compiler never calls old LoopPolicy counter/limit or repeated-question
+admission methods. Original plan/evidence, observation, Human and retained
+ToolCycle semantics remain. Active request/retry proofs bind the new exact
+preparation, parent request/role and original child namespace.
+
+StoppedModelLoopReader reads the original stopped adapter/saver and proves the
+root wrapper, completed preparation child, exact receipt and complete parent
+writes/channel versions. Reopen is read-only; foreign/corrupt request, count,
+receipt, configuration digest, old outcome and pending errors refuse. Cancelled
+inspection retains its original task/store hold through completion. A must
+still verify its business receipt and own final termination/claim release.
+
+The final joint command passed 40 tests in 270.418s without skips: 11 new port/
+actual-saver cases, nine legacy workflow cases, five controlled graph cases,
+eight prepared-gate cases, three retry-gate cases and four architecture checks.
+Eight affected production modules passed strict mypy; scoped whitespace passed.
+The new tests include an actual killed child after fixture preparation commit,
+same ordinal/request reuse on reopening, repeated original retry, final report,
+final question, two separately confirmed approvals with pause/continue, no I/O
+at limit, inert gate advances and retained cancelled-reader ownership.
+
+Initial fixture failures and their corrections are preserved in
+session-b-loop-only-graph-design.md. A secondary port-only check passed two
+tests/one strict module and found no definite port blocker; no independent
+whole-graph/reader review is claimed. No paid/credential/network call, dependency,
+public capability, A/C source edit or production loop-only completion claim.
+Actual A transaction concurrency/receipt, model accounting and formal limit
+settlement remain future consumers. Overall B completion gates stay open.

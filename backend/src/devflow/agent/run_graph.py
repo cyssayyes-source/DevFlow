@@ -25,6 +25,7 @@ from devflow.agent.model_call import (
     PreparedModelStep, _compile_model_call_graph,
 )
 from devflow.agent.tool_cycle import ToolCycleState, _compile_tool_cycle_graph
+from devflow.agent.logical_model import preparation
 from devflow.infrastructure.checkpoints.sqlite import TrackedSqliteSaver
 from devflow.runtime.ports.agent import (
     AcceptanceEvidence as AcceptanceEvidence, AgentRuntime as AgentRuntime,
@@ -35,6 +36,9 @@ from devflow.runtime.ports.context import Role
 from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_PROTOCOL
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.runtime.ports.model_retry_resolution import ModelRetryResolver
+from devflow.runtime.ports.logical_model import (
+    LOGICAL_RUN_PROTOCOL, LogicalModelRuntime, ModelLoopLimit,
+)
 from devflow.runtime.ports.tool_control import TOOL_CONTROL_PROTOCOL
 
 
@@ -67,6 +71,11 @@ class RetainedToolRunState(RunState, total=False):
 class ControlledRunState(ResolvedRetryRunState, total=False):
     tool_control_protocol: str
     controlled_run_protocol: str
+
+
+class LogicalRunState(ControlledRunState, total=False):
+    logical_model_preparation: dict[str, Any] | None
+    logical_loop_protocol: str
 
 
 def select_ready_step(snapshot: PlanSnapshot) -> str | None:
@@ -126,9 +135,10 @@ def _compile_run_graph(
     runtime: AgentRuntime, saver: TrackedSqliteSaver, *, max_tool_calls: int,
     resolver: ModelRetryResolver | None = None,
     retain_tool_control: bool = False,
+    logical_runtime: LogicalModelRuntime | None = None,
 ) -> CompiledStateGraph[RunState, None, RunState, RunState]:
     controlled = resolver is not None and retain_tool_control
-    model = _compile_model_call_graph(runtime, resolver)
+    model = _compile_model_call_graph(runtime, resolver, logical_runtime)
     tools = _compile_tool_cycle_graph(runtime, max_calls=max_tool_calls, retain_control=retain_tool_control)
     human = compile_human_graph(runtime)
 
@@ -136,6 +146,8 @@ def _compile_run_graph(
         return GraphIdentity(**state["identity"])
 
     async def count(state: RunState, *events: LoopEvent) -> frozenset[str]:
+        if logical_runtime is not None:
+            return frozenset()
         previous, policy = await runtime.loop_snapshot(identity(state))
         if previous.run_id != identity(state).run_id:
             raise RunGraphError("Loop counters belong to another Run")
@@ -198,21 +210,33 @@ def _compile_run_graph(
         return {"role": "reporter" if ready else "planner", "step_id": None, "route": "role"}
 
     async def prepare_role(state: RunState) -> dict[str, Any]:
-        previous, policy = await runtime.loop_snapshot(identity(state))
-        if previous.run_id != identity(state).run_id:
-            raise RunGraphError("Loop counters belong to another Run")
-        limits = loop_limits_reached(previous, policy, step_id=state.get("step_id"))
-        blocking = limits - ({"no_progress"} if state["role"] == "evaluator" else set())
-        if blocking:
-            return limited(frozenset(blocking))
+        if logical_runtime is None:
+            previous, policy = await runtime.loop_snapshot(identity(state))
+            if previous.run_id != identity(state).run_id:
+                raise RunGraphError("Loop counters belong to another Run")
+            limits = loop_limits_reached(previous, policy, step_id=state.get("step_id"))
+            blocking = limits - ({"no_progress"} if state["role"] == "evaluator" else set())
+            if blocking:
+                return limited(frozenset(blocking))
         request = await runtime.prepare_role_request(identity(state), state["role"], state["trigger_ref"], state.get("step_id"))
         if not isinstance(request, ModelRoleRequest) or request.role != state["role"]:
             raise RunGraphError("Role request changed the selected role")
-        return {"model_request": asdict(request), "route": "model"}
+        result: dict[str, Any] = {"model_request": asdict(request), "route": "model"}
+        if logical_runtime is not None:
+            result.update(model_step=None, model_outcome=None, model_retry_resolution=None,
+                          model_retry_ready=False, logical_model_preparation=None, completion=None)
+        return result
 
     async def model_wrapper(state: RunState) -> dict[str, Any]:
         result = await model.ainvoke({"identity": state["identity"], "model_request": state["model_request"]})
         output = {key: result[key] for key in ("model_step", "model_outcome")}
+        if logical_runtime is not None:
+            receipt = preparation(result["logical_model_preparation"])
+            if receipt.identity != identity(state) or asdict(receipt.request) != state["model_request"]:
+                raise RunGraphError("Logical model return changed its original request")
+            output["logical_model_preparation"] = asdict(receipt)
+            output["model_retry_ready"] = result.get("model_retry_ready", False)
+            output["route"] = "loop_limit" if isinstance(receipt, ModelLoopLimit) else "dispatch"
         if resolver is not None:
             output["model_retry_resolution"] = result.get("model_retry_resolution")
         return output
@@ -254,7 +278,7 @@ def _compile_run_graph(
                     source.model_step_id + ":plan-revision", "replan", "run", digest,
                     current.sources.source_validity_digest, current.evidence_digest,
                 ))
-        elif isinstance(decision, QuestionProposal):
+        elif isinstance(decision, QuestionProposal) and logical_runtime is None:
             comparison = await runtime.question_comparison_digest(identity(state), decision)
             if (not isinstance(comparison, str) or len(comparison) != 64
                     or any(char not in "0123456789abcdef" for char in comparison)):
@@ -352,9 +376,11 @@ def _compile_run_graph(
             result["tool_control_protocol"] = TOOL_CONTROL_PROTOCOL
         if controlled:
             result["controlled_run_protocol"] = CONTROLLED_RUN_PROTOCOL
+        if logical_runtime is not None:
+            result["logical_loop_protocol"] = LOGICAL_RUN_PROTOCOL
         return result
 
-    schema = (ControlledRunState if controlled else RetainedToolRunState if retain_tool_control
+    schema = (LogicalRunState if logical_runtime is not None else ControlledRunState if controlled else RetainedToolRunState if retain_tool_control
               else ResolvedRetryRunState if resolver is not None else RunState)
     graph = StateGraph(schema, input_schema=schema, output_schema=schema)
     for name, action in (
@@ -376,7 +402,14 @@ def _compile_run_graph(
     })
     graph.add_conditional_edges("inspect_plan", lambda state: state["route"], {"role": "prepare_role", "input_sync": "input_sync"})
     graph.add_conditional_edges("prepare_role", lambda state: state["route"], {"model": "model", "control": "control_boundary"})
-    graph.add_edge("model", "dispatch_decision")
+    if logical_runtime is None:
+        graph.add_edge("model", "dispatch_decision")
+    else:
+        graph.add_node("loop_limit_gate", lambda _: {})
+        graph.add_edge("loop_limit_gate", "loop_limit_gate")
+        graph.add_conditional_edges("model", lambda state: state["route"], {
+            "dispatch": "dispatch_decision", "loop_limit": "loop_limit_gate",
+        })
     graph.add_conditional_edges("dispatch_decision", lambda state: state["route"], {
         "role": "prepare_role", "tools": "tools", "human": "human", "input_sync": "input_sync",
         "control": "control_boundary", "completion": "completion_boundary",
@@ -394,6 +427,7 @@ def _compile_run_graph(
     graph.add_edge("completion_gate", "input_sync")
     return graph.compile(
         checkpointer=saver, name="RunGraph",
-        interrupt_before=["input_sync", "prepare_role", "dispatch_decision", "completion_gate"],
-        interrupt_after=["initialize", "dispatch_decision", "record_observation", "control_boundary", "completion_boundary"],
+        interrupt_before=["input_sync", "prepare_role", "dispatch_decision", "completion_gate"] + (["loop_limit_gate"] if logical_runtime is not None else []),
+        # The limit self-loop is an inert boundary even under accidental advance.
+        interrupt_after=["initialize", "dispatch_decision", "record_observation", "control_boundary", "completion_boundary"] + (["loop_limit_gate"] if logical_runtime is not None else []),
     )

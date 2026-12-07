@@ -16,6 +16,10 @@ from devflow.runtime.ports.agent import (
 )
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.runtime.ports.model_retry_resolution import ModelRetryResolution, ModelRetryResolver
+from devflow.runtime.ports.logical_model import (
+    LOGICAL_RUN_PROTOCOL, LogicalModelRuntime, ModelLoopLimit, PreparedLogicalModel,
+)
+from devflow.agent.logical_model import preparation
 
 
 class ModelCallState(TypedDict, total=False):
@@ -30,18 +34,36 @@ class ResolvedModelCallState(ModelCallState, total=False):
     model_retry_resolution: dict[str, Any] | None
 
 
+class LogicalModelCallState(ResolvedModelCallState, total=False):
+    logical_model_preparation: dict[str, Any]
+    logical_loop_protocol: str
+
+
 def compile_model_call_graph(runtime: ModelCallRuntime) -> CompiledStateGraph[ModelCallState, None, ModelCallState, ModelCallState]:
     return _compile_model_call_graph(runtime)
 
 
 def _compile_model_call_graph(
     runtime: ModelCallRuntime, resolver: ModelRetryResolver | None = None,
+    logical_runtime: LogicalModelRuntime | None = None,
 ) -> CompiledStateGraph[ModelCallState, None, ModelCallState, ModelCallState]:
     def identity(state: ModelCallState) -> GraphIdentity:
         return GraphIdentity(**state["identity"])
 
     async def prepare(state: ModelCallState) -> dict[str, Any]:
         request = ModelRoleRequest(**state["model_request"])
+        if logical_runtime is not None:
+            result = await logical_runtime.prepare_logical_model_step(identity(state), request)
+            if not isinstance(result, (PreparedLogicalModel, ModelLoopLimit)):
+                raise ModelGraphError("Logical preparation requires a typed receipt")
+            checked = preparation(asdict(result))
+            if checked.identity != identity(state) or checked.request != request:
+                raise ModelGraphError("Logical preparation changed its request or identity")
+            return {"logical_model_preparation": asdict(checked),
+                    "logical_loop_protocol": LOGICAL_RUN_PROTOCOL,
+                    "model_step": asdict(checked.step) if isinstance(checked, PreparedLogicalModel) else None,
+                    "model_outcome": None, "model_retry_ready": False,
+                    "model_retry_resolution": None}
         step = await runtime.prepare_model_step(identity(state), request)
         if not isinstance(step, PreparedModelStep) or (step.request_id, step.role) != (request.request_id, request.role):
             raise ModelGraphError("Prepared step changed its request or role")
@@ -103,14 +125,18 @@ def _compile_model_call_graph(
             raise ModelGraphError("Decision does not belong to the adopted model attempt")
         return {}
 
-    schema = ResolvedModelCallState if resolver is not None else ModelCallState
+    schema = LogicalModelCallState if logical_runtime is not None else ResolvedModelCallState if resolver is not None else ModelCallState
     graph = StateGraph(schema, input_schema=schema, output_schema=schema)
     graph.add_node("prepare_model_step", prepare)
     graph.add_node("request_once", request_once)
     graph.add_node("retry_gate", retry_gate)
     graph.add_node("validate_result", validate_result)
     graph.add_edge(START, "prepare_model_step")
-    graph.add_edge("prepare_model_step", "request_once")
+    if logical_runtime is None:
+        graph.add_edge("prepare_model_step", "request_once")
+    else:
+        graph.add_conditional_edges("prepare_model_step", lambda state: isinstance(
+            preparation(state["logical_model_preparation"]), PreparedLogicalModel), {True: "request_once", False: END})
     graph.add_conditional_edges("request_once", lambda state: state["model_outcome"]["kind"], {
         "accepted": "validate_result", "retry_wait": "retry_gate",
         "stale": END, "unavailable": END, "fault": END,

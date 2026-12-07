@@ -1,13 +1,16 @@
 # B97: Logical Loop Graph Boundary
 
-Date: 2026-12-07. Status: design only, pending A's limits helper and receipt
-contract. This follows the user's logical-step counting decision relayed by A1:
+Date: 2026-12-07. B97 was design only. B98 now implements the independent
+candidate described below, following A67's stable limits helper; A's actual
+step/receipt producer and final settlement remain pending. This follows the
+user's logical-step counting decision relayed by A1:
 one new model_step consumes one loop, failed attempts of that step do not,
 and no old cumulative budget/deadline/retry cap remains in the new mode.
 Per-operation timeout, protocol size/capacity and original ownership still apply.
 
-This proposal changes no executable source, frozen DTO/schema, old profile or
-saved graph. The preceding factual inventory and provider support matrix are
+The B97 proposal changed no executable source. B98 adds explicit candidate
+source without changing frozen DTO/schema, old profiles or saved graphs.
+The preceding factual inventory and provider support matrix are
 in [session-b-loop-provider-handoff.md](session-b-loop-provider-handoff.md).
 
 ## Minimal Ordinary Port
@@ -161,3 +164,67 @@ These are planned checks, not passing evidence. No new test matrix was run in
 this design round. A's exact helper/receipt publication is the implementation
 dependency; A2's tool-mode consumption is separate. B will implement only its
 new ordinary types, graph branches, exact reader and corresponding focused tests.
+
+## B98 Implemented Candidate
+
+The signatures above are now implemented in
+`runtime/ports/logical_model.py`, with `limits_ref` fixed to the original
+64-lowercase-hex Run configuration hash and `decision_ref` an opaque business
+receipt. Counts are exact positive integers bounded by the existing safe-integer
+representation; a boolean/float is not a count. The independent compiler is
+`agent.logical_run.compile_logical_run_graph(runtime, saver, *, logical_runtime,
+retry_resolver, max_tool_calls)`. It requires explicit
+`devflow-run-graph-loop-only-v1`, state 7, marker `logical-loops.v1`.
+Old compiler/version checks remain exact. The resource candidate is not combined
+with this graph in this round.
+
+`StoppedModelLoopReader(original_adapter).inspect_model_loop_limit(expected)`
+implements the separate stopped capability. Its result is
+`StoppedModelLoopLimit(position, task, limit)`. It holds the actual saver through
+the existing retained read task, checks the original root/model/preparation
+chain, complete node writes/channel versions, root/child request and null old
+result fields. Reopening is read-only. Inert limit-gate self-transitions may be
+traversed up to 2048 checkpoints; this is a read-size safety bound, not an
+execution retry or reasoning-loop cap. The existing per-operation graph recursion
+bound is likewise unchanged and does not count total Run steps.
+
+The active prepared/retry proofs accept the new version explicitly and require
+its original typed preparation, exact model child namespace, root request and
+selected role. They still reject stopped/history-only proofs and pending writes.
+The new compiler skips old LoopPolicy reads/persistence and repeated-question
+comparison admission. It retains actual observation verification, plan/evidence
+validation, source/control checks and original Human/ToolCycle work. The last
+logical step's approved tools and question can still execute/enter wait; no
+extra reporter call is granted after exhaustion.
+
+The graph tests use actual SQLite saver and durable fixture receipt rows. They
+do not implement or certify A's transaction concurrency/CAS, actual Provider
+accounting, formal limit termination or public bootstrap. A must add the live
+reader to its original coordinator/pump and verify the business receipt before
+settlement. The generic stopped reader's `not_control` at this new gate is not a
+license to advance; the new loop-limit capability is required.
+
+### B98 Verification Record
+
+Initial four graph cases passed in 50.552s and the eight affected production
+modules passed strict mypy. Three added reader/approval cases initially had one
+test helper error (`tuple` over an async generator); the cancellation and two
+original approvals passed. The corrected reader plus two port tests passed in
+12.705s. Two additional crash/question cases first failed because the test chose
+an already-prepared root position and inherited an approval binding for a
+question. After correcting those fixtures, the question passed; the crash test
+then correctly observed a newer persisted prepare child and required that exact
+position instead of the prior root. Final crash plus active retry proof cases
+passed together in 23.181s. No production refusal was bypassed.
+
+An exploratory checkpoint-shape script observed exact original transitions but
+misused IsolatedAsyncioTestCase cleanup outside its runner and printed a temporary
+receipt-file cleanup error at process exit. That script is not test evidence;
+the permanent subprocess test kills/joins the exact child and the normal test
+runner owns both stores. All permanent tests retain their original cleanup.
+
+The port-only secondary check passed two cases in 3.056s and its single-module
+strict check, with no definite port blocker found. This is not an independent
+graph/reader review. Final joint regression results are recorded in B progress.
+No paid request, credential read, dependency change, public schema/profile
+activation or A/C production file modification occurred.
