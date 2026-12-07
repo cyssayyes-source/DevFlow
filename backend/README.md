@@ -157,6 +157,11 @@ records exact optional formal-result units from an original registered role
 context, preserving its source scope, status, bytes and immutable receipt.
 It does not enable summarization, context replacement or adopted-memory use;
 those require the separate graph, source and conditional-publication gates.
+The internal [preparation stage](../docs/implementation/session-a-compaction-preparation.md)
+can register that original task context before counting its model step, and bind
+complete formal-result material to its original terminal metadata. Migration40
+adds compactor preparation storage only; current runtime/profile entry points
+still refuse that role. No summary request or history replacement is enabled.
 
 From the repository root, with [uv](https://docs.astral.sh/uv/) installed:
 

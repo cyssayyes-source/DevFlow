@@ -1144,3 +1144,40 @@ were fixed; two test setup errors and the read-only review's explicit corruption
 finding are retained in the detailed evidence. The real corruption, two-reader
 race, source-owner/wrong-byte and rollback counterexamples pass. No old schema,
 profile/compiler, migration, A2 code, dependency or public capability changes.
+
+## A97 - Original Context And Bound Compaction Material
+
+CompactionPreparationService registers the original role context before a model
+step is counted, reuses its input and typed logical-limit receipt, and rechecks
+original sources/control/count after I/O. Existing graphs do not invoke the new
+pre-model boundary. Its material producer consumes only A96's original selected
+formal results and B125's complete-data/metadata checks: failed/cancelled status,
+Run/message/Session/SourceVersion and exact prose stay bound. The final UoW
+rechecks the original selection; the receipt stores hashes/lengths/references,
+not duplicated prose. Material preparation adds no step, attempt, artifact,
+source or graph write; original context registration retains its normal artifacts.
+
+Migration40 extends only model_steps and agent_role_configurations preparation
+role CHECKs. Its22-table FK rebuild preserves original rowids, all rows/indexes
+and62 triggers; candidate/decision/context-snapshot tables stay four-role and
+old runtime/Gateway still refuse compactor. No profile/compiler/public selection
+changes, SDK calls or user-data migrations occur in this round.
+
+All7 migration and14 preparation cases pass across the recorded final groups
+and corrected fixture reruns, without skips. Latest material5 cases pass in the
+41.958s group; the legal multibyte capacity case and actual pre-model origin pass
+14.088s. A96 reentry/concurrency/corrupt receipt plus architecture7 pass33.050s;
+existing SQLite/architecture27 pass20.343s, disabled-compactor3 pass2.674s, and
+strict3 passes. Initial fixture failures are preserved in
+session-a-compaction-preparation.md; no checks or constraints were weakened.
+Independent migration review found no blocker and compared an empty-memory
+schema/FK closure, without repeating populated histories or claiming crash proof.
+Follow-up read-only service/material review likewise found no concrete blocker;
+it did not independently execute the tests or broaden the delivery scope.
+
+This is source/material preparation, not compactor dispatch or ready/adopted.
+Next requires a separate compaction-context binding, trusted logical request,
+explicit profile/graph/active verifier, and real accepted-result ready before
+successor linkage/publication. Initial overflow before context registration also
+remains unsupported. Full A/B6 stay active; combined installed startup remains
+blocked by A-BUG-012, with the unchanged20-second gate.

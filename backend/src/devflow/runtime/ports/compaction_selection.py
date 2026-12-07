@@ -6,7 +6,9 @@ from devflow.agent.decisions import DecisionBasis
 
 from .agent import ModelRoleRequest
 from .artifacts import ArtifactRef
-from .compaction_sources import CompactionLeafSource
+from .compaction_sources import CompactionLeafSource, PreparedCompactionSources
+from .compaction_facts import LoadedCompactionFact
+from .compaction_input import PreparedCompactionData
 from .context import SourceVersion
 from .graph import GraphIdentity
 
@@ -53,3 +55,15 @@ class LoadedCompactionSelection:
     selection: CompactionSourceSelection
     sha256: str
     originals: tuple[CompactionLeafSource, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class PreparedCompactionSelection:
+    """Original whole-source material and facts, without summary/send authority."""
+
+    original: CompactionSourceSelection
+    selection_sha256: str
+    material: PreparedCompactionSources
+    facts: tuple[LoadedCompactionFact, ...]
+    data: PreparedCompactionData
+    sha256: str

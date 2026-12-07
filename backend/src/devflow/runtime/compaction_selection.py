@@ -37,6 +37,11 @@ _CORRUPT = "COMPACTION_SELECTION_CORRUPT"
 _MAX_BYTES = 512 * 1024
 
 
+def _command(identity: GraphIdentity, request: ModelRoleRequest, unit_ids: tuple[str, ...]) -> dict[str, Any]:
+    return {"identity": asdict(identity), "request": asdict(request),
+            "unit_ids": list(unit_ids), "policy_id": POLICY_ID}
+
+
 class CompactionSelectionService:
     """Retain exact existing sources at an admitted, settled business boundary."""
 
@@ -59,8 +64,7 @@ class CompactionSelectionService:
             raise ValueError("A bounded original role and ordered unit selection are required")
         for identifier in (identity.run_id, request.request_id, request.purpose_ref, *unit_ids):
             validate("common.schema.json", identifier, "Id", version=2)
-        command = {"identity": asdict(identity), "request": asdict(request),
-                   "unit_ids": list(unit_ids), "policy_id": POLICY_ID}
+        command = _command(identity, request, unit_ids)
         with self.scheduler.health.lifecycle.operation():
             try:
                 return self._select(identity, request, unit_ids, command)
@@ -81,6 +85,27 @@ class CompactionSelectionService:
     def _fault(self) -> None:
         if self.scheduler.health.snapshot().status != "storage_fault":
             self.scheduler.health.storage_fault("COMPACTION_SELECTION_STORAGE_FAILED")
+
+    def check_current(self, tx: SqliteUnitOfWork, loaded: LoadedCompactionSelection) -> None:
+        """Recheck the original receipt/source facts in the caller's final UoW.
+
+        The caller owns storage-fault handling. This reads registered metadata;
+        it cannot replace the original artifact I/O performed by select().
+        """
+        selection = loaded.selection
+        units = tuple(unit.unit_id for unit in selection.units)
+        command = _command(selection.identity, selection.requested_role, units)
+        current, _, _ = self._snapshot(tx, selection.identity, selection.requested_role,
+                                      units, command, self.scheduler.clock())
+        if current != selection:
+            raise AdmissionDenied("COMPACTION_CONTEXT_CHANGED")
+        body = {"format": _FORMAT, "selection": asdict(selection)}
+        digest = sha256(canonical_bytes(body)).hexdigest()
+        receipt = tx.find_receipt("compaction_selection:" + selection.identity.run_id,
+                                  selection.requested_role.request_id, command)
+        if (digest != loaded.sha256 or receipt is None or receipt.response_status != 201
+                or canonical_bytes(receipt.response_body) != canonical_bytes({"sha256": digest, **body})):
+            raise StorageError(_CORRUPT)
 
     def _scope(self, tx: SqliteUnitOfWork, identity: GraphIdentity, request: ModelRoleRequest) -> sqlite3.Row:
         self.scheduler._ready()
