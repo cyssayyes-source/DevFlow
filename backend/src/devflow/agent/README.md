@@ -210,6 +210,12 @@ HITL positions use the existing wait inspection instead. A completed child may
 remain attached while its parent wrapper awaits resumption; its exact original
 namespace, identity, checkpoint and lack of tasks/interrupts/pending writes must
 be verified before this is treated as an ordinary boundary.
+An uncalled nested graph instead has the SDK's exact empty StateSnapshot without
+a checkpoint ID. It is accepted only with the original saver/thread/derived task
+namespace, no parent writes, and no checkpoints or writes in that namespace or
+any descendant. The read runs under the original driver and saver lock and joins
+actual SQLite work on cancellation. This is not evidence that an unknown prior
+execution never happened, nor permission to retire or restart it.
 
 `control_status` is `verified`, `not_control` or `unverified`. Only `verified`
 carries `control_reason` and the original `control_task`. Verification follows

@@ -183,6 +183,40 @@ class TrackedSqliteSaver(AsyncSqliteSaver):
         operation = super().adelete_thread
         await self._write(str(thread_id), lambda: operation(thread_id))
 
+    async def namespace_is_unused(self, thread_id: str, namespace: str) -> bool:
+        """Inspect a not-yet-started child under the original driver's ownership."""
+        self._validate_thread(thread_id)
+        if type(namespace) is not str or not namespace or len(namespace) > 4096 or "\0" in namespace:
+            raise ValueError("Invalid child checkpoint namespace")
+
+        def require_reader() -> None:
+            self._require_open()
+            if not self.driver_active(thread_id) or self.pending(thread_id) or self.failures(thread_id):
+                raise RuntimeError("Namespace inspection requires the drained original driver")
+
+        require_reader()
+        async with self.lock:
+            require_reader()
+            if not self.is_setup or self.conn.in_transaction:
+                raise RuntimeError("Checkpoint store is not at a committed inspection boundary")
+            descendant = namespace + "|"
+
+            async def read() -> bool:
+                async with self.conn.execute(
+                    "SELECT EXISTS(SELECT 1 FROM checkpoints WHERE thread_id=? AND "
+                    "(checkpoint_ns=? OR substr(checkpoint_ns,1,?)=?)), "
+                    "EXISTS(SELECT 1 FROM writes WHERE thread_id=? AND "
+                    "(checkpoint_ns=? OR substr(checkpoint_ns,1,?)=?))",
+                    (thread_id, namespace, len(descendant), descendant,
+                     thread_id, namespace, len(descendant), descendant),
+                ) as cursor:
+                    row = await cursor.fetchone()
+                return row is not None and tuple(row) == (0, 0)
+
+            empty = await self._join(asyncio.create_task(read()))
+            require_reader()
+            return empty
+
     async def _inspect_absence(self, thread_id: str) -> None:
         async with self.lock:
             self._require_open()

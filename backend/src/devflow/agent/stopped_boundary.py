@@ -35,6 +35,18 @@ async def _stored(driver: DurableGraphAdapter, snapshot: StateSnapshot, *, compl
     return stored
 
 
+async def _unstarted_child(driver: DurableGraphAdapter, snapshot: StateSnapshot,
+                           namespace: str, parent: CheckpointTuple) -> None:
+    expected = {"configurable": {"__pregel_checkpointer": driver.saver,
+        "thread_id": driver.identity.graph_thread_id, "checkpoint_ns": namespace}}
+    if (snapshot.config != expected or snapshot.values != {} or snapshot.next or snapshot.tasks
+            or snapshot.interrupts or snapshot.metadata is not None or snapshot.created_at is not None
+            or snapshot.parent_config is not None or parent.pending_writes):
+        raise GraphConflict("Unstarted child does not match its original empty task")
+    if not await driver.saver.namespace_is_unused(driver.identity.graph_thread_id, namespace):
+        raise GraphConflict("Unstarted child has checkpoint or pending write history")
+
+
 async def _parent(driver: DurableGraphAdapter, child: CheckpointTuple) -> tuple[StateSnapshot, CheckpointTuple] | None:
     if child.parent_config is None:
         return None
@@ -120,13 +132,16 @@ async def inspect_boundary(driver: DurableGraphAdapter, expected: GraphPosition)
                 raise GraphConflict("Boundary child checkpoint is unresolved")
             current = task.state
         elif isinstance(task.state, StateSnapshot):
-            child = await _stored(driver, task.state, completed=True)
-            child_config = child.config["configurable"]
             namespace = target.checkpoint_namespace
             expected_namespace = (namespace + "|" if namespace else "") + task.name + ":" + task.id
-            if (child_config.get("checkpoint_ns") != expected_namespace
-                    or not _text(child_config.get("checkpoint_id"))):
-                raise GraphConflict("Completed child does not belong to the original wrapper")
+            if "checkpoint_id" not in task.state.config.get("configurable", {}):
+                await _unstarted_child(driver, task.state, expected_namespace, stored)
+            else:
+                child = await _stored(driver, task.state, completed=True)
+                child_config = child.config["configurable"]
+                if (child_config.get("checkpoint_ns") != expected_namespace
+                        or not _text(child_config.get("checkpoint_id"))):
+                    raise GraphConflict("Completed child does not belong to the original wrapper")
         elif task.state is not None:
             raise GraphConflict("Boundary leaf still has an unresolved child")
         leaf = stored

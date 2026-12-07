@@ -2057,3 +2057,40 @@ C56 cdfeacb independently removed demo history from fresh/damaged desktop local
 storage and repeated installed workbench/preflight checks. These are desktop
 startup observations, not active Run execution. B6/B7, public generation and
 additional paid requests remain behind their existing gates.
+
+## Round 67: Uncalled Human Child Boundary
+
+A51's real question consumer exposed a valid pre-wait boundary rejected by B63.
+The pinned engine attaches an empty StateSnapshot to the human wrapper before
+its first invocation. B reproduced the failure in 13.169s with an actual
+RunGraph and SQLite saver; the child had no checkpoint ID, metadata or state.
+The old reader mistook it for a completed stored child.
+
+The reader now distinguishes that exact empty shape, binding the original
+saver, thread and parent-task-derived namespace. Parent pending writes must be
+entirely empty. The saver checks both checkpoints and writes in the exact child
+namespace and all delimiter-separated descendants; orphan writes and descendant
+records reject, while similarly prefixed sibling history does not. The query
+requires the original drained driver, actual lease, committed store and saver
+lock. Cancellation joins the actual query before releasing its resources. This
+is a local ordinary-boundary fact, not old-owner recovery or unknown retirement.
+
+The four new cases cover store reopen/no effects, actual wait entry/consumption,
+orphan/descendant/parent writes, malformed empty snapshots and cancellation of
+a real blocked SQLite query. Initial tests had an async-generator rows helper
+and an invalid injected checkpoint ID, corrected without relaxing production
+checks. Three new rejection/ownership cases passed in the next 40.881s run; its
+positive case reached consumption and exposed the separate post-consumption
+parent-interrupt issue recorded below. With the positive assertion scoped to
+this entry fix, it passed in 16.227s. Nine old stopped-boundary cases passed in
+the initial combined run, and 25 saver/absence cases passed in 19.996s, no skips.
+Both changed production modules passed strict mypy. Independent narrow review
+found no blocker in the empty-child/query checks.
+
+The follow-on B68 defect is not closed by this commit: after original resume,
+the child has a durable wait_consumption and next=post_wait_boundary, but its
+unfinished parent wrapper still carries the original interrupt. The generic
+reader currently rejects it. A51 must wait for exact consumed-interrupt proof;
+neither B nor A bypasses that check. A's detached-turn SQL fault fix was separately
+reverified in 14.136s, with synchronous storage_fault after the outer loop was
+cancelled. No A files, public contracts or paid-call settings changed.
