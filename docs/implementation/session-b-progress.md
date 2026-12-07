@@ -119,7 +119,7 @@ contracts/transactional ports are verified.
 | B3 | Deterministic builder/meter, persisted dispatch, authoritative plan/evidence and replay sources integrated; complete native-read continuation passed with both SDKs through A53's retained production owner; capacity calibration and broader task coverage remain |
 | B4a | Real approval/question ledgers, nested consumption, approved patch and same-owner pause/cancel/deadline/active-budget boundaries passed; B85/B89 controlled graph has actual-runtime approval/patch/guidance/cancellation consumers and explicit new-profile selection in A66; B88 pause window closed by A2 34fce81; prior-history recovery and new loop-only production selection remain |
 | B4b/B5 | Facade reconstruction, original mappings, bounded loop/retry accounting, actual supervisor and capture/export consumers passed; zero-dispatch old-owner recovery is separate from checkpoint migration; machine acceptance, full old-history recovery and full fault matrix remain |
-| B6 | Disabled; B105 proposes the source/publication contract and B106 verifies loaded leaf bytes/exact quotes as an unwired pure candidate; schema agreement/release, full coverage/lineage, first closed loop, A's conditional publication and replay evidence remain |
+| B6 | Disabled; B105 proposes the source/publication contract, B106 verifies loaded leaf bytes/exact quotes, and B107 parses narrative/reference structure as unwired pure candidates; complete response/required factual projection validation, schema agreement/release, full coverage/lineage, first closed loop, A's conditional publication and replay evidence remain |
 | B7 | Index engines transferred to T by the user's clarification (tool-local-index-handoff.md); B consumes fixed ToolRefs/exposure/results, with no duplicate engine or executor. Runtime job/publication and retrieval acceptance gates remain |
 | G3/T23 | Not accepted; no production Gateway/desktop task matrix has run; live OpenAI is deferred by user |
 
@@ -3466,3 +3466,35 @@ strict mypy, and seven existing architecture/disabled-gate checks passed in
 Independent static review found no definite blocker and ran no extra tests.
 No dependencies, frozen schema, A/C source, credentials or external calls
 changed. The overall B objective remains active.
+
+## Round 107: Structured Compaction Narrative And Reference Parsing
+
+The new independent parser in context/compaction_summary.py accepts bounded
+UTF-8 JSON, B106's prepared material and trusted original fact references. It
+requires explicit narrative sections, original excerpt citations, the complete
+ordered fact/quote reference sets and coverage of all selected excerpts. Model
+fields cannot supply outcome/status, permissions, tool calls or publication
+identities. Original quotations and fact references remain separate from model
+narrative; the canonical result binds original body/material/catalog hashes.
+
+Material dataclasses are revalidated rather than trusting their stored digest:
+source shape, exact excerpt bytes/hash/ranges, same-source sizes/kinds, original
+quote slices and canonical material hash are checked. The shared encoding helper
+preserves B106's digest format. Global item/reference and byte limits apply.
+Plain values live in runtime/ports/compaction_summary.py, with no framework or
+runtime dependencies. No graph, builder or role dispatcher consumes the result.
+
+This is ParsedCompactionSummary, not PreparedSummary or ready/adopted. Actual
+projection bytes/status, completeness of runtime-selected facts, full original
+response/request/adoption, current source applicability and publication still
+need their later explicit validators/transactions. Valid citations cannot prove
+natural-language truth; a permanent test makes that limitation observable.
+
+Twelve new methods plus ten B106 regressions initially passed in 3.006s and
+finally in 3.086s without skips. Three production modules passed strict mypy;
+seven architecture/disabled-role/parser/manifest checks passed in 4.751s.
+Independent static review found no definite blocker and ran no tests. Exact
+shape, bounds and limitations are recorded in session-b-compaction-contract.md.
+No new dependency, public schema/capability, other owner's implementation,
+credential lookup or model request. B6 stays disabled and the overall goal
+remains active.

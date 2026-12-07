@@ -277,3 +277,92 @@ unaccepted.
 Independent static review of the two new modules and test found no definite
 blocker. It confirmed the runtime-owned category limitation and bounded JSON
 escaping allocation; it ran no additional tests or external calls.
+
+## B107 Structured Body And Reference Parser
+
+`context.compaction_summary.parse_compaction_summary` is the next independent
+pure candidate. It accepts bounded UTF-8 `body` bytes, B106's
+`PreparedCompactionSources` and an ordered tuple of plain
+`CompactionFactReference` values. It returns immutable `ParsedCompactionSummary`.
+This is not the proposed complete `prepare_summary_output` API: it neither
+consumes a model result nor proves a complete stop, adopted attempt or source
+publication. The compactor role, builders, graph and public catalog stay closed.
+
+The unpublished local JSON shape requires all nine keys. Empty sections must
+be explicit; extra keys, duplicate JSON members, fences and non-UTF-8 input
+are rejected:
+
+```json
+{
+  "goals": [{"text": "Historical goal", "excerpt_ids": ["excerpt_0"]}],
+  "constraints": [],
+  "decisions": [],
+  "unresolved_work": [],
+  "risks": [],
+  "omissions": [],
+  "execution_observations": ["original_fact_id"],
+  "validation_observations": [],
+  "quote_ids": ["original_quote_id"]
+}
+```
+
+Narrative items can supply text and unique original excerpt IDs only. The two
+observation arrays must equal the runtime-selected fact IDs in their original
+category and order. All selected quote IDs must likewise be present in order;
+the returned quotations come from the original prepared material, never model
+text. Every selected excerpt must be cited by narrative, a fact reference or a
+quote; otherwise the caller must obtain an explicit cited omission in the body.
+This is citation coverage, not proof that every semantic fact was retained.
+
+Each `CompactionFactReference` carries fact_id, execution/validation category,
+original excerpt IDs and projection_sha256. It has no model-provided outcome,
+permission or completion field. A must select the complete required catalog
+from original ledgers and verify the projection bytes and current applicability.
+This parser binds those references but does not load their projection bodies or
+validate actual execution/validation statuses. There is no automatic trusted
+mapping from a label such as `unknown_call` to a status. Required factual
+projection validation remains a separate missing PreparedSummary requirement.
+
+The parser rechecks material's canonical hash, SourceGuard shape, excerpt
+hashes/lengths/nonoverlap, consistent source sizes/kinds, and exact quotation
+UTF-8 byte slices. A fully selected original also has its source hash rechecked.
+The shared `_material_bytes` extraction preserves B106's canonical document
+and digest. Original bytes outside excerpts and current source validity are
+unavailable here, so this does not repeat B106's whole-original/current-source
+proof. Runtime must retain that original acquisition and recheck before use.
+
+The returned canonical bytes bind the exact input body hash, material hash and
+ordered fact-reference catalog hash. They preserve all original selected quote
+bytes and factual references separately from the untrusted narrative. The
+output is a process-local parsing result, not a prompt, context unit, memory
+artifact or ready/adopted receipt. A valid citation does not prove text such as
+"everything succeeded" true; one test deliberately preserves that distinction.
+No natural-language truth detector or arbitrary outcome inference is added.
+
+Bounds: 64 KiB raw body, 256 total narrative items, 4096 characters per item,
+32 excerpt references per narrative item or fact, 256 facts and 4096 references
+globally across narrative, fact-to-excerpt links, fact mentions and quote
+mentions. B106's material limits remain. Canonical output is capped at 1 MiB,
+including JSON escaping. Rejections expose only COMPACTION_SUMMARY_INVALID and
+a fixed message, never supplied source or model text.
+
+Verification from the shared installed environment:
+
+```text
+unittest tests.context.test_compaction_summary tests.context.test_compaction_sources -v
+  first: 22 tests, 3.006s, OK, zero skips
+  final (including same-source kind mutation): 22 tests, 3.086s, OK, zero skips
+mypy context/compaction_sources.py context/compaction_summary.py runtime/ports/compaction_summary.py
+  3 source files, success
+architecture + existing disabled compactor/parser/manifest tests
+  7 tests, 4.751s, OK, zero skips
+```
+
+Twelve new test methods cover exact hashes/quotations, explicit sections,
+injected authority/status fields, duplicate/invalid JSON, original citation
+and fact/quote ordering, missing coverage, rehashed material/quote mutations,
+fact-catalog binding and aggregate bounds. Independent static review found no
+definite blocker; it ran no tests. No dependency, released schema, A/C/L source,
+model call, credential or publication changes. Full response validation,
+required factual records, scope/lineage, conditional publication and task replay
+remain open gates; B6 is still disabled.

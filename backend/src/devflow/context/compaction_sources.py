@@ -58,6 +58,18 @@ def _span(start: int, end: int, *, lower: int, upper: int) -> None:
     _require(type(start) is int and type(end) is int and lower <= start < end <= upper)
 
 
+def _material_bytes(
+    source_guard: SourceGuard, excerpts: tuple[PreparedExcerpt, ...],
+    quotations: tuple[PreparedQuotation, ...],
+) -> bytes:
+    document = {"format": "devflow.compaction-sources.candidate.v1", "source_guard": asdict(source_guard),
+                "excerpts": [asdict(value) for value in excerpts],
+                "quotations": [asdict(value) for value in quotations]}
+    content = canonical_bytes(document)
+    _require(len(content) <= MAX_MATERIAL_BYTES)
+    return content
+
+
 def _prepare(
     *, source_guard: SourceGuard, context: Mapping[str, Any],
     current_sources: tuple[SourceVersion, ...], originals: tuple[CompactionLeafSource, ...],
@@ -135,11 +147,7 @@ def _prepare(
     # Caller order is the authorized semantic order; never sort it by source ID.
     selected = tuple(prepared.values())
     quoted = tuple(prepared_quotes)
-    document = {"format": "devflow.compaction-sources.candidate.v1", "source_guard": asdict(source_guard),
-                "excerpts": [asdict(value) for value in selected],
-                "quotations": [asdict(value) for value in quoted]}
-    content = canonical_bytes(document)
-    _require(len(content) <= MAX_MATERIAL_BYTES)
+    content = _material_bytes(source_guard, selected, quoted)
     return PreparedCompactionSources(source_guard, selected, quoted, sha256(content).hexdigest())
 
 
