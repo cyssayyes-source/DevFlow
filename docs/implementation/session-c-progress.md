@@ -1378,3 +1378,29 @@ stable internal owner assembly; A54 persistent intents remain in progress.
 Actual generated Run creation/control, active installed shutdown, remaining
 validation/Diff bindings and C/G3/G4/G5 requirements remain open. C62 31b10c5 is
 still the installed baseline; shared distribution and A/B/L paths are untouched.
+
+## Round 68: platform handoff after tool ownership migration
+
+The user-created T session now owns Registry/schema/Executor, tools/tests,
+ToolTrace/Hook/queue and tool-side MCP under tool-session-plan.md. C retains
+Windows workspace/execution, fixed Git profiles, their ports/platform tests,
+desktop and shared execution consumers. session-c-platform-handoff.md records
+the current constructors, exact binding/identity limits, guarded writes, stop
+evidence, existing test entry points and immutable catalog publication boundary.
+
+A private real Windows path-consumer probe confirmed that a Path yielded while
+directory handles are retained can still follow an attribute-only reparse
+redirection; the adapter's original parent-relative inspect rejects it with
+PATH_LINK_UNSUPPORTED. Original contents/identity scope were restored and the
+fixture cleaned up. This changes the next grep_search integration step: the
+requested supervised rg profile needs an agreed bounded byte-input or trusted
+snapshot boundary, not only validated path strings. Current ExecutionSpec has
+no input-pipe capability. No new execution or tool contract was invented.
+
+Actual backend construction confirmed foreground process_tree/timeout/output/
+environment support and explicit refusal of shell/background/isolation/CPU/
+memory capabilities. This is capability evidence, not another process suite.
+Historical acceptance remains linked rather than rerun. Documentation/API/link
+checks passed; no production changes, paid requests, secret reads or packaging.
+T-owned files and handoff were read only; no cross-chat message was sent to T.
+Full remaining C/platform/desktop/G3/G4/G5 work stays open.

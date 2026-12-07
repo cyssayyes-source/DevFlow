@@ -1,0 +1,161 @@
+# Platform Handoff To Tool Session T
+
+Round 68, 2026-12-07. Source baseline: C67 `0e7271d`, A53 `3efa45d` and the
+current [tool ownership plan](tool-session-plan.md). The user-created T session
+now owns tools/, tests/tools/, runtime/ports/tools.py and tool-side MCP. C keeps
+Windows workspace/execution, fixed Git profiles, their ports/platform tests,
+desktop and the shared execution-consumer assertions. This handoff changes no
+production interface, definition, grant or capability.
+
+The C-owned platform paths were clean when inspected. T should consume these
+existing APIs and request a precise owner change where a required capability is
+missing. Tool implementation is no longer C-owned; the earlier C65 queue fix and
+[C66 telemetry report](session-c-telemetry-handoff.md) remain historical evidence,
+with subsequent tool Hook/queue changes now owned by T.
+
+## Workspace Entry Points
+
+[Workspace facts](../../backend/src/devflow/runtime/ports/workspace.py) and
+[WindowsWorkspace](../../backend/src/devflow/infrastructure/workspace/windows.py)
+provide the following current interfaces:
+
+| Entry | Actual result and consumer boundary |
+| --- | --- |
+| `WindowsWorkspace(root, *, max_file_bytes=8*1024*1024, write_guard=None)` | Windows local-volume adapter; configured file limit is 1 byte through 64 MiB. Captures the original native root identity. Construction is not runtime authorization. |
+| `inspect_file(relative_path)` | `FileObservation(snapshot, content)` with exact bytes/hash/size and root/parent/file identities. An absent leaf has `exists=False`, `identity=None`, `sha256=None`, `content=None`; absence is not an empty file. |
+| `scandir(relative_directory='.')` | Context-managed `DirectoryScan`: bounded native enumeration pages and explicit `stat(name)` for one child. Iterator/stat reject after context exit. The caller still owns total entries/depth/time/output limits and access policy. |
+| `stat(relative_path='.')` | Metadata from the opened handle; returns Python `os.stat_result`. Its device/inode representation must not be compared directly with native `FileIdentity` fields. |
+| `locked_file(relative_path)` | Context-managed bounded immutable bytes while the original read/parent handles remain held. It does not grant another process a safe path or file handle. |
+| `directory(relative_directory='.')` | Retains directory/ancestor handles and yields a `Path`. That string path is not a capability confining external child traversal; see the actual probe below. |
+| `write_file(expected_snapshot, content)` | Guarded single-file mutation with current before-image/identity rechecks and after-image verification. `content=None` is deletion, not an empty write. `FileWriteResult` remains applied/not_applied/unknown. |
+
+Paths use bounded slash-separated relative components, not Windows absolute
+paths, traversal, alternate streams, device aliases, globs or backslashes.
+Native child opens are relative to retained parent handles and reject reparse
+traversal, unsupported aliases and hardlinks. `decode_text(bytes)` supports
+strict UTF-8 and BOM-marked UTF-16 variants; it does not normalize original
+bytes, newlines or BOM and rejects unsupported/binary text. New write/edit tools
+must preserve their declared encoding policy and pass exact after-image bytes.
+
+`WriteEvidenceGuard.verify(FileWritePlan)` is injected by the trusted runtime.
+It must verify admission and committed journal/before-image evidence for that
+exact plan. Tool arguments, an approval boolean or an artifact ID cannot replace
+it. T should continue using A's PatchService/PreparedPatch integration rather
+than constructing a permissive guard. Mutation uncertainty must remain unknown;
+the adapter does not provide an all-files atomic patch or filesystem sandbox.
+
+## Execution Entry Points
+
+[Execution port](../../backend/src/devflow/runtime/ports/execution.py) and
+[Windows backend](../../backend/src/devflow/infrastructure/execution/windows.py)
+remain the foreground execution boundary. Use
+`WindowsExecutionBackend(verify_reservation=..., environment_profiles=...)`;
+the verifier checks the exact durable reservation before creation and before
+resume. It must be bounded and cannot call back into the backend.
+
+`prepare(...)` binds Run, Workspace, epoch, root identity, policy/environment
+digests and required capabilities without executing repository code. The exact
+`ExecutionSpec` and `ExecutionReservation` go to `start`; use
+`execution_spec_digest(spec)` without rebuilding a partial digest. Arguments,
+cwd, profile, timeout and output quota are part of that binding. Current limits
+include at most 256 argv strings/30,000 total characters, timeout at most 3,600
+seconds and combined output at most 1 MiB. The executable must be absolute .exe;
+named shell hosts are explicitly refused. Profiles are main-owned allowlisted
+environment mappings, not inherited arbitrary environment or tool-supplied keys.
+
+Keep the returned full `ProcessIdentity` and original owner for
+`stop/inspect/collect`; `stop_reservation` covers cancellation before a PID.
+The concrete `wait` helper does not replace `collect` and retirement. Only
+verified `tree_stopped` plus `writers_drained` establish local stop evidence.
+Parent exit, integer PID, exit zero, HTTP abort or an abandoned waiter do not.
+`dispose`/`close` must follow the original runtime cleanup and retained claims.
+Only A's runtime can settle reservation/accounting or release a Run claim.
+
+The actual capability probe in this round reported:
+
+- Supported: process_tree, timeout, bounded_output, environment_allowlist.
+- Unsupported: network_isolation, filesystem_isolation, memory_limit,
+  cpu_limit, background, shell.
+
+The backend therefore cannot complete background manage_process or an explicit
+shell interpreter mode yet. A's resource ledger, B's graph gates and new C
+platform evidence are prerequisites; changing the tool name grants none of them.
+`ExecutionSpec` currently has no stdin or inherited-input-handle field.
+
+## Fixed Git Profile
+
+[GitObserver](../../backend/src/devflow/infrastructure/workspace/git.py) takes
+the workspace, a trusted absolute executable outside it, its SHA256 and an
+injected supervised `GitCommand -> GitCommandResult` runner. There is no default
+runner. The runner must use A's reservation and the original C Job ownership.
+Its environment profile must equal `GIT_ENVIRONMENT` plus the backend's minimal
+Windows environment.
+
+`observe(kind, paths=(), max_output_bytes=...)` accepts status, diff_worktree,
+diff_index and head. Paths are literal, at most 100 distinct filters; output is
+1 byte through 1 MiB. The accepted binary version remains
+`git version 2.53.0.windows.1`. Fixed flags disable external diff/textconv,
+hooks, pager interaction, auto maintenance, submodule recursion and transport.
+Unsupported metadata/configuration is refused. The result includes profile and
+binary versions, HEAD, before/after index hashes, truncation and original output.
+It does not initialize repositories or create authorization, journal or artifacts.
+
+## Missing rg Boundary And Actual Probe
+
+T's handoff requests a pinned supervised rg profile with authorized file scope.
+No such profile or safe input-transfer capability exists in the current C code.
+The generic foreground backend does not confine filesystem reads. Merely
+enumerating permitted paths and passing them to rg cannot establish that it read
+the same files later.
+
+This round reused `ParentHandleTests` only in a private temporary fixture. While
+`workspace.directory('parent')` retained its handles, the fixture changed that
+directory into a reparse target containing a test-owned sentinel. A normal
+`Path.read_bytes()` through the yielded path returned the outside sentinel;
+`workspace.inspect_file('parent/probe.txt')` refused with PATH_LINK_UNSUPPORTED.
+The original directory was restored and remained empty; the sentinel was
+unchanged and all temporary files/handles were cleaned up. This was a Windows
+path-consumer experiment, not an rg execution test or a new vulnerability in the
+parent-relative adapter.
+
+Before implementation, T/A/C must fix the exact regex/output/encoding semantics,
+trusted rg binary/version/hash and authorized per-file source identity. C also
+needs an agreed bounded byte-input or trusted private-snapshot transfer tied to
+the exact reservation. A raw path or `--no-follow` option cannot substitute for
+that binding. No new stdin field, shell fallback, tool schema or implicit
+private staging authority is introduced by this handoff. The rg profile remains
+an explicit open C dependency, not a completed grep_search implementation.
+
+## Existing Verification And Publication
+
+Reuse [parent-handle evidence](session-c-workspace-handles.md),
+[Git result validation](session-c-git-boundary.md),
+[foreground/runtime consumers](session-c-execution-runtime.md) and
+[native version impact](session-c-catalog-upgrade.md). The corresponding current
+entry points are:
+
+| Area | Existing tests |
+| --- | --- |
+| Files/encoding/guard/identity | `tests.workspace.test_windows_workspace`, `tests.workspace.test_parent_handles` |
+| Fixed Git observation | `tests.workspace.test_git_observer`; T now owns tool-level `tests.tools.test_process` |
+| Real Job/limits/identity/stop | `tests.execution.test_windows`, `tests.execution.test_supervisor_crash`, `tests.execution.test_contract_v2` |
+| Shared backend substitution | `tests.adapter_contracts.test_execution_backend`, `test_runtime_execution`, `test_runtime_validation` |
+
+ControlledExecutionBackend is a test double; it supplies no real process or
+isolation evidence. The runtime suites use original A services and both stores,
+but are not substitutes for installed active shutdown or fixed-build G3/T24.
+
+This round ran the new path-consumer probe and actual capability construction;
+it did not rerun historical suites or claim new platform acceptance. The final
+check resolved all 16 documented methods and 11 local links, verified the absent
+stdin field and repeated the path probe with explicit successful cleanup and
+temporary-directory absence assertions. No model request, secret
+lookup, SDK export, production data or external filesystem content was used.
+
+A owns immutable catalog publication. Changes to implementation digest sources
+require new definitions/versions; old references must remain readable and must
+not silently execute new code. The stable native upgrade is `34c801f`
+(read catalog 5, patch catalog 3, process catalog 2), while public capability
+publication and T's independently named tools remain separate decisions. C's
+desktop/actual platform integration, rg dependency, active shutdown, installation,
+upgrade and remaining G3/G4/G5 responsibilities continue after this handoff.

@@ -2,7 +2,18 @@
 
 Updated: 2026-12-07 (Asia/Shanghai).
 
-Latest completed round: 67. Ordinary run.control no longer reaches frozen
+Latest completed round: 68. Tools, Registry/Executor, hooks/queue and MCP have
+been transferred by the user's planning chat to independent T. C keeps desktop,
+Windows workspace/execution/Git, their ports/platform tests and shared runtime
+consumers. Read session-c-platform-handoff.md for the stable current interface
+map, evidence and remaining rg dependency. A real temporary Windows probe
+confirms that a retained directory's yielded Path is not confinement for an
+external consumer; the actual adapter rejects redirection. Current ExecutionSpec
+has no stdin transport, and shell/background/isolation remain unsupported.
+No new platform or tool contract was introduced. T's files remain read-only to C;
+coordination with T/L uses shared documents, not unauthorized messages.
+
+Round 67 (0e7271d): Ordinary run.control no longer reaches frozen
 retryRun, which creates another Run and requires its own native generation
 confirmation. Main refuses before readiness/HTTP; the model disables the action,
 allocates no key and cannot replay new-Run creation. Same-Run unknown commands
