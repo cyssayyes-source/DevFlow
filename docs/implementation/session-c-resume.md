@@ -9,7 +9,27 @@ Previously assigned C-BUG-002/003 keep their existing writer until handoff;
 avoid concurrent repairs. Other chat messages stay limited to necessary stable
 handoffs or blocking coordination.
 
-Latest completed round:102. Stable A89 a95d3e6/contract2.13.0 is consumed by
+Latest completed round:103. LogicalDesktopAgent explicitly binds the v2
+profile/generation codecs and C101 logical broker. It shares the original
+mutation/selection/intent/credential implementation; only original
+limits_mode=loop_only.v1 records enable logical Send. Existing profiles.bin
+loads mixed v1/v2 receipts without rewrite or automatic upgrade. Old or pending
+registrations remain original-receipt/resolve-only facts. Exact maxLoops and
+one credential read/upload survive actual Node loopback and encrypted vault
+mapping reopen. Full isolated build passed. First80 tests:79 pass/one fixture
+path-list failure7.246s; corrected only the missing pre-send resolve expectation.
+Final13 new tests2.576s/no skip;67 unchanged prior regressions already passed,
+80 distinct passing cases overall. Evidence:desktop/docs/session-c-logical-agent.md.
+No real secret/paid/cross-chat action; all commands ended.
+
+Next: logical generation IPC/ApplicationBackend composition and C96 composer
+maxLoops, preserving original attempt journals and mixed history. A90 ea341fe
+is internal logical Owner/tools only; normal logical CLI/bootstrap is still
+unpublished and A-owned. Do not choose old read5 or guess activation. Current
+verified artifact remains C97. Installed active lifecycle, installer scope and
+full C/G3/G4/G5 remain open. Other owners' and native-dialog dirty work stays.
+
+Prior completed round:102,c343100. Stable A89 a95d3e6/contract2.13.0 is consumed by
 LogicalProfilesCodec, LogicalDesktopProfileClient and an independently gated
 lifecycle channel. All seven fixed v2 POSTs retain original key/CAS/receipt
 semantics, mixed history and per-record limits_mode; registration_mode and

@@ -1,27 +1,38 @@
 import { randomUUID } from 'node:crypto';
 import type { GenerationCredentialSource } from '../../shared/generationCredentials.js';
 import { generationCredentialSource, requireGenerationCredentialTarget } from './generationCredentials.js';
-import { NativeGenerationBroker, type GenerationPort, type NativeGenerationOptions,
+import { NativeGenerationBroker, LogicalGenerationBroker, type GenerationPort, type NativeGenerationOptions,
   type PreparedNativeGeneration, type NativeGenerationResult } from './generationBroker.js';
-import { GenerationCodec, GenerationError, type GenerationStatus, type PrepareRequest, type PreparedGeneration,
+import { GenerationCodec, LogicalGenerationCodec, GenerationError, type GenerationStatus, type PrepareRequest, type PreparedGeneration,
+  type LogicalPrepareRequest, type LogicalPreparedGeneration,
   type ResolveRequest } from './generationCodec.js';
-import { ProfilesCodec, type ProfileRecord, type RegisterRequest, type RevokeRequest } from './profilesCodec.js';
+import { ProfilesCodec, LogicalProfilesCodec, type ProfileRecord, type RegisterRequest, type RevokeRequest } from './profilesCodec.js';
 import { DesktopProfilesHttpError } from './profileClient.js';
-import type { DesktopProfilesClient } from './profileClient.js';
+import type { DesktopProfilesClient, LogicalDesktopProfileClient } from './profileClient.js';
 import { canonicalLifecycleJson, freezeLifecycle } from './lifecycleCodec.js';
 import { validateProfileJournal, type GenerationProfileJournalPort, type ProfileJournalEntry,
   type ProfileMutation, type ProfileMutationOutcome } from './generationProfileJournal.js';
 export type { ProfileMutationOutcome } from './generationProfileJournal.js';
 
 type ProfilesPort = Pick<DesktopProfilesClient, 'instanceId' | 'register' | 'resolveRegister' | 'revoke' | 'resolveRevoke' | 'get'>;
+type LogicalProfilesPort = Pick<LogicalDesktopProfileClient, keyof ProfilesPort>;
 export type NativeDesktopAgentOptions = Omit<NativeGenerationOptions, 'credentialBindings'> & {
   readonly profileJournal?: GenerationProfileJournalPort;
 };
+export type LogicalDesktopAgentOptions = Omit<NativeDesktopAgentOptions, 'showMessageBox'>;
 type Mutation = ProfileMutation;
+type RequestDocument = PrepareRequest | LogicalPrepareRequest;
+type PreparedDocument = PreparedGeneration | LogicalPreparedGeneration;
+type AgentBroker<Request extends RequestDocument, Prepared extends PreparedDocument> = Pick<NativeGenerationBroker,
+  'start' | 'confirm' | 'revoke' | 'invalidate' | 'close'> & {
+  prepare(request: Request): Promise<PreparedNativeGeneration<Prepared>>;
+};
 interface MutationEntry { readonly handle: string; readonly mutation: Mutation; busy: boolean; result?: ProfileMutationOutcome }
-interface Selection { readonly record: ProfileRecord; readonly credential: GenerationCredentialSource; readonly broker: NativeGenerationBroker }
-interface IntentEntry {
-  readonly broker: NativeGenerationBroker; readonly configId: string; readonly original: PreparedNativeGeneration;
+interface Selection<Request extends RequestDocument, Prepared extends PreparedDocument> {
+  readonly record: ProfileRecord; readonly credential: GenerationCredentialSource; readonly broker: AgentBroker<Request, Prepared>;
+}
+interface IntentEntry<Request extends RequestDocument, Prepared extends PreparedDocument> {
+  readonly broker: AgentBroker<Request, Prepared>; readonly configId: string; readonly original: PreparedNativeGeneration<Prepared>;
   readonly reference: ResolveRequest;
   confirmationId?: string;
 }
@@ -29,20 +40,23 @@ const same = (left: unknown, right: unknown): boolean => canonicalLifecycleJson(
 function fail(code: string): never { throw new GenerationError(code); }
 
 /** Main-only composition. Only registered exact profile/credential metadata supplies a binding. */
-export class NativeDesktopAgent {
-  readonly #codec = new ProfilesCodec();
-  readonly #generationCodec = new GenerationCodec();
-  readonly #selections = new Map<string, Selection>();
+class RetainedDesktopAgent<Request extends RequestDocument, Prepared extends PreparedDocument> {
+  readonly #codec: ProfilesCodec | LogicalProfilesCodec;
+  readonly #generationCodec: GenerationCodec | LogicalGenerationCodec;
+  readonly #selections = new Map<string, Selection<Request, Prepared>>();
   readonly #mutations = new Map<string, MutationEntry>();
-  readonly #intents = new Map<string, IntentEntry>();
+  readonly #intents = new Map<string, IntentEntry<Request, Prepared>>();
   readonly #revisions = new Map<string, number>();
   #revision = 0;
   #closed = false;
   #restore: Promise<void> | undefined;
   #journalFault = false;
 
-  constructor(private readonly profiles: ProfilesPort, private readonly generation: GenerationPort,
-    private readonly options: NativeDesktopAgentOptions) {
+  constructor(private readonly profiles: ProfilesPort, private readonly generation: GenerationPort<Request, Prepared>,
+    private readonly options: NativeDesktopAgentOptions, private readonly mode: 'budget.v1' | 'loop_only.v1',
+    private readonly createBroker: (port: GenerationPort<Request, Prepared>, options: NativeGenerationOptions) => AgentBroker<Request, Prepared>) {
+    this.#codec = mode === 'loop_only.v1' ? new LogicalProfilesCodec() : new ProfilesCodec();
+    this.#generationCodec = mode === 'loop_only.v1' ? new LogicalGenerationCodec() : new GenerationCodec();
     if (profiles.instanceId !== generation.instanceId) fail('GENERATION_INSTANCE_CHANGED');
   }
 
@@ -85,6 +99,7 @@ export class NativeDesktopAgent {
     this.open();
     if (this.#revision !== document) fail('GENERATION_CONFIG_UNTRUSTED');
     this.#codec.validate('ProfileRecord', record);
+    if (!this.modeMatches(record)) fail('GENERATION_CONFIG_UNTRUSTED');
     const credential = generationCredentialSource(credentialSource);
     requireGenerationCredentialTarget(credential, record.provider_binding);
     const original = freezeLifecycle(structuredClone(record));
@@ -101,7 +116,7 @@ export class NativeDesktopAgent {
     this.bind(original, credential);
   }
 
-  async prepare(configId: string, request: PrepareRequest): Promise<PreparedNativeGeneration> {
+  async prepare(configId: string, request: Request): Promise<PreparedNativeGeneration<Prepared>> {
     const document = this.#revision;
     await this.restoreProfiles();
     this.storageHealthy();
@@ -110,7 +125,7 @@ export class NativeDesktopAgent {
     if (!this.#selections.has(configId) && !this.pending(configId)) {
       const retained = [...this.#mutations.values()].filter((entry) => this.config(entry.mutation) === configId).at(-1);
       if (retained?.mutation.operation === 'register' && retained.result?.outcome === 'observed'
-        && retained.result.result.record?.status === 'current') {
+        && retained.result.result.record?.status === 'current' && this.modeMatches(retained.result.result.record)) {
         await this.selectProfile(retained.result.result.record, retained.mutation.credential);
       }
     }
@@ -212,7 +227,7 @@ export class NativeDesktopAgent {
   }
 
   private open(): void { if (this.#closed) fail('GENERATION_CLOSED'); }
-  private intent(handle: string): IntentEntry {
+  private intent(handle: string): IntentEntry<Request, Prepared> {
     this.open();
     const entry = typeof handle === 'string' ? this.#intents.get(handle) : undefined;
     if (!entry) fail('GENERATION_HANDLE_INVALID');
@@ -231,10 +246,16 @@ export class NativeDesktopAgent {
     this.#selections.get(configId)?.broker.close();
     this.#selections.delete(configId);
   }
+  private modeMatches(record: ProfileRecord): boolean {
+    return this.mode === 'loop_only.v1'
+      ? 'limits_mode' in record && record.limits_mode === 'loop_only.v1'
+      : !('limits_mode' in record);
+  }
   private bind(record: ProfileRecord, credential: GenerationCredentialSource): void {
+    if (!this.modeMatches(record)) fail('GENERATION_CONFIG_UNTRUSTED');
     this.retire(record.proposal.config_id);
     const original = freezeLifecycle(structuredClone(record));
-    const broker = new NativeGenerationBroker({
+    const broker = this.createBroker({
       instanceId: this.generation.instanceId,
       prepare: async (request, signal) => {
         const summary = await this.generation.prepare(request, signal);
@@ -252,7 +273,7 @@ export class NativeDesktopAgent {
     }, { ...this.options, credentialBindings: [{ provider: original.provider_binding, credential }] });
     this.#selections.set(record.proposal.config_id, { record: original, credential, broker });
   }
-  private matches(record: ProfileRecord, summary: PreparedGeneration): void {
+  private matches(record: ProfileRecord, summary: Prepared): void {
     if (!['provider_binding', 'model_profile', 'tool_catalog', 'capabilities', 'profile_id', 'profile_version', 'profile_sha256']
       .every((key) => same(record[key as keyof ProfileRecord], summary[key as keyof PreparedGeneration]))
       || summary.thinking !== record.proposal.thinking || summary.streaming !== record.proposal.streaming) fail('GENERATION_CONFIG_UNTRUSTED');
@@ -295,10 +316,25 @@ export class NativeDesktopAgent {
       }
       await this.persistProfiles();
       if (mutation.operation === 'register' && entry.result.outcome === 'observed'
-        && entry.result.result.selection_mode === 'current_on_prepare' && entry.result.result.record!.status === 'current' && !this.#closed) {
+        && entry.result.result.selection_mode === 'current_on_prepare' && entry.result.result.record!.status === 'current'
+        && this.modeMatches(entry.result.result.record!) && !this.#closed) {
         this.bind(entry.result.result.record!, mutation.credential);
       }
       return entry.result;
     } finally { entry.busy = false; }
+  }
+}
+
+export class NativeDesktopAgent extends RetainedDesktopAgent<PrepareRequest, PreparedGeneration> {
+  constructor(profiles: ProfilesPort, generation: GenerationPort, options: NativeDesktopAgentOptions) {
+    super(profiles, generation, options, 'budget.v1', (port, settings) => new NativeGenerationBroker(port, settings));
+  }
+}
+
+/** Explicit logical composition; mixed historical receipts never grant a new logical Send. */
+export class LogicalDesktopAgent extends RetainedDesktopAgent<LogicalPrepareRequest, LogicalPreparedGeneration> {
+  constructor(profiles: LogicalProfilesPort, generation: GenerationPort<LogicalPrepareRequest, LogicalPreparedGeneration>,
+    options: LogicalDesktopAgentOptions) {
+    super(profiles, generation, options, 'loop_only.v1', (port, settings) => new LogicalGenerationBroker(port, settings));
   }
 }

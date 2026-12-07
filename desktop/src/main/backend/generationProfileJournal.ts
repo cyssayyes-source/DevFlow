@@ -5,11 +5,12 @@ import { EncryptedGenerationJournal } from './encryptedGenerationJournal.js';
 import { generationCredentialSource, requireGenerationCredentialTarget } from './generationCredentials.js';
 import { GenerationError } from './generationCodec.js';
 import { canonicalLifecycleJson, freezeLifecycle } from './lifecycleCodec.js';
-import { ProfilesCodec, canonicalProfileEndpoint, type RegisterRequest, type RevokeRequest, type MutationResult } from './profilesCodec.js';
+import { ProfilesCodec, LogicalProfilesCodec, canonicalProfileEndpoint, type RegisterRequest, type RevokeRequest,
+  type MutationResult, type LogicalProfileMutationResult } from './profilesCodec.js';
 
 export type ProfileMutation = { readonly operation: 'register'; readonly request: RegisterRequest; readonly credential: GenerationCredentialSource }
   | { readonly operation: 'revoke'; readonly request: RevokeRequest };
-export type ProfileMutationOutcome = { readonly handle: string; readonly outcome: 'observed'; readonly result: MutationResult }
+export type ProfileMutationOutcome = { readonly handle: string; readonly outcome: 'observed'; readonly result: MutationResult | LogicalProfileMutationResult }
   | { readonly handle: string; readonly outcome: 'unknown' | 'rejected'; readonly code: string };
 export interface ProfileJournalEntry {
   readonly handle: string;
@@ -63,7 +64,10 @@ export function validateProfileJournal(input: unknown): readonly ProfileJournalE
         fields(outcome, (outcome as ProfileMutationOutcome)?.outcome === 'observed' ? ['handle', 'outcome', 'result'] : ['handle', 'outcome', 'code']);
         if (outcome.handle !== value.handle) failure();
         if (outcome.outcome === 'observed') {
-          codec.validate('MutationResult', outcome.result);
+          // Protocol is an original response field, never inferred from current registration policy.
+          const resultCodec = outcome.result && typeof outcome.result === 'object' && Object.hasOwn(outcome.result, 'contract_version')
+            ? new LogicalProfilesCodec() : codec;
+          resultCodec.validate('MutationResult', outcome.result);
           const result = outcome.result as MutationResult, receipt = result.receipt;
           if (!receipt || receipt.action !== original.operation || receipt.idempotency_key !== original.request.idempotency_key
             || receipt.config_id !== configId) failure();
