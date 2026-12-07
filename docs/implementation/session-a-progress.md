@@ -690,3 +690,13 @@ B101 46ec60c已交显式langchain_attempt_v1工厂/transport和同对象meter，
 首5项48.518秒为4过/DeepSeek timeout，定向16.252秒及完整SSE buffer16.680秒仍timeout。独立ChatModels冷导入4.507秒，夹具改测试准备阶段加载包，仍原5秒请求门、不改生产。随后10项94.065秒9过/1失败暴露SSE漏model/object，严格parser正确拒绝；补真实字段后单项17.844秒通过。末7项34.356秒通过，不声称最终一次全组合绿或冷启动性能验收，不重复B长Provider矩阵。无独立review；scoped diff通过，命令全部结束，无真实secret/paid/目录或正常profile切换/分发。
 
 下一先完成真实loop-only计量/事件表示，再接Gateway reserve/send/settle/retry与正式创建、原graph limit终结。当前仅准备/存储/分发接点稳定，生产无限同step重试和完整loop-only尚未启用；A全部职责继续。
+
+### 第七十四轮：独立真实计量投影
+
+发布2.8.0独立run-accounting.v1，16KiB纯codec严格校验原Run/config hash、唯一max_loops及逻辑step/attempt/token/graph segment/活动秒与未退休预留。计数精确安全整数，秒可有限非负小数；不伪造七预算或deadline，不把attempt序号或已预留attempt数说成HTTP发送次数。原冻结Budget/事件/RunSnapshot和已有release指纹保持。
+
+新增read_loop_accounting要求原snapshot/UoW、核原RunLimits及account对实际attempt计数/charge/预留一致，原active投影对纳秒总量及null limit一致。保取消/失效step计数，读取不采样时钟、不写回。6实际SQLite测试覆盖A70原准备receipt重放、失效不退款、N+1无attempt、queued零值、原Budget保持、计时回滚、损坏ledger拒绝及并发提交下旧快照。retry/retirement/晚usage使用明确SQL存储夹具，不冒充新Gateway执行；ordinal1/101计2次attempt、1次逻辑轮。
+
+最终contracts.check --base-ref 64ed944共190项（7新）9.858秒，31schema/OpenAPI/10baseline通过；runtime6项11.452秒无skip，2生产strict通过。初13项10.426秒10过/3测试夹具误读ArtifactRecord.id，改原reference字段后3项3.009秒通过；最终runtime复验含计时投影损坏和精确预留核对。无独立review，子agent再收空正文未工作。所有命令结束，正常discovery/strict已纳新文件，只提交本轮路径，无push/模型/secret/paid/目录或共享分发。
+
+事件表仍限定schema2，公开快照仍要求旧Budget，所以下一需显式事件存储/codec与观察协商后再接activity和Gateway生产者。本轮不绕过旧验证器，不声称公开loop-only可用；新预留发送/结算/重试及正式创建/limit终态接线继续，A全部职责目标保持进行。

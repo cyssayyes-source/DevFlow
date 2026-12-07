@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.devflow.invalid/run-accounting/v1/accounting.schema.json",
+  "title": "Persisted loop-only Run accounting",
+  "$ref": "#/$defs/RunAccounting",
+  "$defs": {
+    "Counter": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+    "Seconds": {"type": "number", "minimum": 0, "maximum": 9007199254740991},
+    "RunAccounting": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract_version", "run_id", "limits_ref", "limits", "consumed", "reserved", "measurement_quality"],
+      "properties": {
+        "contract_version": {"const": "run-accounting.v1"},
+        "run_id": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Id"},
+        "limits_ref": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Hash"},
+        "limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mode", "max_loops"],
+          "properties": {
+            "mode": {"const": "loop_only.v1"},
+            "max_loops": {"type": "integer", "minimum": 1, "maximum": 9007199254740991}
+          }
+        },
+        "consumed": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["logical_steps", "model_attempts", "tokens", "graph_steps", "active_seconds"],
+          "properties": {
+            "logical_steps": {"$ref": "#/$defs/Counter"},
+            "model_attempts": {"$ref": "#/$defs/Counter"},
+            "tokens": {"$ref": "#/$defs/Counter"},
+            "graph_steps": {"$ref": "#/$defs/Counter"},
+            "active_seconds": {"$ref": "#/$defs/Seconds"}
+          }
+        },
+        "reserved": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["tokens", "active_seconds"],
+          "properties": {
+            "tokens": {"$ref": "#/$defs/Counter"},
+            "active_seconds": {"$ref": "#/$defs/Seconds"}
+          }
+        },
+        "measurement_quality": {"enum": ["measured", "estimated", "unknown"]}
+      }
+    }
+  }
+}

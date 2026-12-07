@@ -1,6 +1,20 @@
 # 可执行契约基线
 
-本目录定义 DevFlow 的数据边界和纯校验函数，当前契约发布为 2.7.0，保留冻结的 1.0.0/2.0.0/2.1.0/2.2.0/2.3.0/2.4.0/2.5.0/2.6.0。HTTP 使用 OpenAPI 3.1，数据使用 JSON Schema Draft 2020-12；这里的 schema 校验不依赖 FastAPI、LangGraph、Electron 或供应商 SDK。业务实现位于 `backend/src/devflow`，契约通过不表示执行获准。
+本目录定义 DevFlow 的数据边界和纯校验函数，当前契约发布为 2.8.0，保留冻结的 1.0.0/2.0.0/2.1.0/2.2.0/2.3.0/2.4.0/2.5.0/2.6.0/2.7.0。HTTP 使用 OpenAPI 3.1，数据使用 JSON Schema Draft 2020-12；这里的 schema 校验不依赖 FastAPI、LangGraph、Electron 或供应商 SDK。业务实现位于 `backend/src/devflow`，契约通过不表示执行获准。
+
+`run-accounting.v1` 是显式 `loop_only.v1` 的独立计量文档，使用
+`run_accounting_v1.encode_accounting/decode_accounting`，上限 16 KiB。
+`limits_ref` 为原 Run 完整配置的 SHA256，唯一累计限制是 `limits.max_loops`。
+`consumed.logical_steps` 计已提交的逻辑 step，取消或失效不退还；
+`model_attempts` 计已登记的实际 attempt，含尚未发送的预留，不是 attempt 序号或
+HTTP 发送次数。`tokens` 是原保守计费或可信用量修正后的累计值，允许修正减少；
+`measurement_quality` 仅表示这些 token 用量的质量，零 attempt 为 measured。
+`graph_steps` 计保留的 graph segment；`active_seconds` 是已落账活动时间，
+读取不采样时钟。`reserved` 只列仍未退休 attempt 的 token 与技术 timeout 预留。
+计数必须为精确安全整数，秒允许有限非负小数，逻辑轮次不得超过原上限。
+该文档没有七预算、Run deadline、单独全局 revision 或执行授权；调用者须持有
+同一数据库快照/UoW，跨快照排序由将来的外层观察游标定义。旧 `Budget`、v2
+事件及 RunSnapshot 不接受新文档，本轮没有新增 HTTP 路由或启用生产新模式。
 
 ## 2.7 逻辑轮次的请求尝试
 

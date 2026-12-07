@@ -444,3 +444,69 @@ scoped diff checks passed, and only A73 paths are committed. There are no live
 calls, real secrets, dependency/catalog/profile releases or desktop package
 changes. Accounting/event representation, Gateway reserve/send/settle/retry and
 new-mode production creation/finalization remain required.
+
+## A74 Independent Persisted Accounting
+
+Release 2.8.0 adds `run-accounting.v1`, a bounded 16 KiB document and pure
+`contracts.run_accounting_v1.encode_accounting/decode_accounting` functions.
+It carries the original Run ID, full configuration hash as `limits_ref`, the
+sole cumulative limit `max_loops`, and separate logical-step, attempt, token,
+graph-segment and persisted active-time counters. Reserved tokens and technical
+timeout seconds remain accounting facts, not cumulative execution limits.
+Counters are exact safe integers; seconds may be finite nonnegative fractions.
+No seven-budget values, fake deadline, global accounting revision or execution
+authorization is introduced. Original frozen schemas and release fingerprints
+remain unchanged.
+
+`runtime.accounting.read_loop_accounting(reader, run_id)` requires the caller's
+original SQLite snapshot/UoW and explicit hash-verified loop-only configuration.
+It counts all retained `model_steps`, including cancelled/superseded ones, and
+all committed `model_attempts`, including unsent reservations. An attempt's
+ordinal is not its count. Account attempts, charged tokens and outstanding
+reservations must match the original attempt rows; an enrolled active-time
+projection must match the original persisted nanosecond total and null limit.
+Missing or inconsistent ledgers fail as source errors. The reader does not
+sample a clock, write, decode model payloads, verify graph receipts or authorize
+future work. Token quality is unknown before retirement or where original
+usage remains unknown; credible correction may reduce charged tokens.
+
+Six runtime tests use actual SQLite/artifact storage. One consumes the actual
+A70 logical preparation service: original receipt replay counts once,
+supersession does not refund, and the N+1 limit receipt creates no attempt.
+Others cover queued zeros, unchanged legacy Budget, persisted monotonic time
+and rollback, missing/damaged accounting, and snapshot consistency while a
+second connection commits. Retry/retirement/usage mutations are explicitly SQL
+storage fixtures, not the future new-mode Gateway. Their original attempt
+ordinals 1 and 101 count as two attempts and one logical step. There is no SDK,
+HTTP, credential lookup or production creation in this round.
+
+Validation, with `PYTHONPATH=backend/src` for runtime tests:
+
+```text
+.venv/Scripts/python.exe -m contracts.freeze 2.8.0
+  New baseline only; original published fingerprints verified
+.venv/Scripts/python.exe -m contracts.check --base-ref 64ed944
+  Final 190 tests (7 new), 9.858s, OK, no skips
+  31 schemas, OpenAPI and 10 release baselines verified
+.venv/Scripts/python.exe -m unittest tests.runtime.test_loop_accounting -v
+  Final 6 tests, 11.452s, OK, no skips
+.venv/Scripts/python.exe -m mypy --no-incremental contracts/run_accounting_v1.py backend/src/devflow/runtime/accounting.py
+  Final 2 modules, success
+```
+
+Initial combined validation ran 13 tests in 10.426s: ten passed and three
+fixtures incorrectly accessed `ArtifactRecord.id` instead of its nested
+reference. The corrected three passed in 3.009s. The final runtime run above
+also covers the added persisted active-time mismatch case and exact reservation
+comparison. No production behavior was changed to accommodate the fixture.
+Normal contract/runtime discovery and strict configuration include the new
+files. Subagent delivery was empty again and no independent review is claimed.
+All A74 commands ended before commit; other chats' files remain untouched.
+
+Events are deliberately a subsequent integration: the business table currently
+requires event schema 2 and public RunSnapshot requires legacy Budget. New-mode
+events need explicit versioned storage/validation and observation negotiation;
+the new document cannot be sent through the old frozen interfaces. Activity and
+Gateway producers, new reservation/settlement/retry, loop-limit finalization
+and production creation/profile selection remain outstanding. No public
+capability, catalog, dependency, paid call or desktop distribution changed.
