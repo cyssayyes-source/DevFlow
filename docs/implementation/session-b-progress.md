@@ -116,7 +116,7 @@ contracts/transactional ports are verified.
 | --- | --- |
 | B0/B1 | Durable driver, exact stopped-boundary reads, original store binding, absence and bounded backup holds verified; graph-recovery-v1 frozen in 2.2.0; A51/A53 retained internal composition and A61 explicitly selected desktop composition are stable; recovery with existing old-epoch history remains |
 | B2 | Both SDKs pass offline Gateway/facade reconstruction and A53 production-owner native-read/formal-result consumers; ChatOpenAI/ChatDeepSeek integrate through A57 with partial/retry/cleanup consumers; B101/A73/B103 add explicit large-attempt Provider/registered dispatch, B104 pure role preparation and A76/B108 actual new-envelope Gateway accounting/retry/late-cleanup consumption; A77/A78/B109 verify new-envelope role/replay and second actual send; A79/B111 verify the actual logical root's last-slot report, same-epoch reopen and atomic semantic finalization with OpenAI offline; A85/A86 supply real creation/owner and B118 adds DeepSeek streaming four-role formal success with unchanged terminal replay; new-mode tools and complete task/live matrix remain |
-| B3 | Deterministic builder/meter, persisted dispatch, authoritative plan/evidence and replay sources integrated; complete native-read continuation passed with both SDKs through A53's retained production owner; capacity calibration and broader task coverage remain |
+| B3 | Deterministic builder/meter, persisted dispatch, authoritative plan/evidence and replay sources integrated; complete native-read continuation passed with both SDKs through A53's retained production owner; A90/B119 add actual logical Owner read8 to original DeepSeek streaming continuation and formal success; capacity calibration, B-BUG-004 responsiveness and broader task coverage remain |
 | B4a | Real approval/question ledgers, nested consumption, approved patch and same-owner pause/cancel/deadline/active-budget boundaries passed; B85/B89 controlled graph has actual-runtime approval/patch/guidance/cancellation consumers and explicit new-profile selection in A66; B88 pause window closed by A2 34fce81; B114 adapts optional Run deadlines and B115 verifies real creation/Owner last-slot question, paused original answer consumption and typed limit with both offline ChatModels; new-mode native-tool integration, public/installed question flow and prior-history recovery remain |
 | B4b/B5 | Facade reconstruction, original mappings, bounded loop/retry accounting, actual supervisor and capture/export consumers passed; zero-dispatch old-owner recovery is separate from checkpoint migration; machine acceptance, full old-history recovery and full fault matrix remain |
 | B6 | Disabled; B105 proposes the source/publication contract, B106/B107/B110 validate material/narrative/factual originals, B112/B116 bind original response/input, and B117 composes the exchange with installed offline ChatModel consumers; authoritative selection/adoption, schema agreement/release, full coverage/lineage, first closed loop, A's conditional publication and replay evidence remain |
@@ -3893,3 +3893,55 @@ Owner start is not public/native generation, installed execution, process
 recovery, machine validation or G3. No real credential, external/paid call,
 dependency, frozen schema or public capability changed. B6 remains disabled
 and the overall B goal is unfinished.
+
+## Round 119: Logical Native Read Continues To Formal Success
+
+The new single consumer extends A90's last-slot read/limit evidence through the
+next actual model request and final success. It creates one logical Run via
+the real registered profile and RunService, using exact read8, five allowed
+logical steps and installed ChatDeepSeek streaming. The original production
+Owner/Driver, Windows workspace, source services, both SQLite stores and
+Finalizer remain in use. There is no fixed clock or replacement model/tool/
+source/graph service; only provider response bytes use offline HTTP fixtures.
+
+One original native read is adopted and its completed group verified once.
+The second actor's persisted input retains the exact original assistant output
+and continuation. Actual HTTP carries the same original tool call/private
+reasoning and complete registered result data with the original provider/internal
+call identities. The test reads and compares original SSE and terminal/DONE
+evidence, full mapping/group/replay rows and unchanged workspace bytes. Legacy
+LoopPolicy methods are forbidden, and no legacy loop rows/events are created.
+
+All five logical steps/attempts are accepted and locally retired, with 100
+measured tokens, zero reservations and one close per original transport. The
+last permitted reporter produces one exact formal succeeded/not_run Message,
+one finished event and one completion candidate; the claim is released. Original
+wait/start/tool-result replay preserves the complete business database and both
+checkpoint tables without a sixth request. Terminal-owner release adds no
+business facts.
+
+The first run failed in 85.657s because the test borrowed a no-tool workspace
+beneath the control data directory. The production overlap refusal was correct;
+the fixture now registers an independent Windows directory before Run creation.
+The second run reached reporter response but exceeded the 600s passive wait,
+ending in 615.822s with original cleanup complete. Local static review also
+corrected the test to decode the existing outcome/content wrapper before its
+inner tool-history JSON; the timed-out run had not reached that assertion.
+Final verification passed one test in 795.052s, with no skips, using the existing
+full LangChain consumer's 1800s observation bound. Production clocks, request
+timeouts and all semantic assertions remain unchanged.
+
+All verification used isolated 43edb99 and identical final test bytes. Independent
+static review after the workspace fix found no definite issue and ran no tests;
+final wrapper/observation-bound review was local. No production type-check or
+repeat of A's limit/old-SDK matrices is claimed. Repeated unyielding graph work
+(including 92.812s and 93.406s preparation spans) is recorded as open complex
+B-BUG-004. This functional pass is not a responsiveness fix or a full performance
+acceptance. No bugfix chat was messaged.
+
+Only one B test, two B evidence documents and B/C's bug intake belong to this
+round. Subsequent A91 CLI/A92 patch Owner commits are outside the tested baseline.
+Public generation, installed execution, patch/process success, old-owner recovery,
+machine validation and G3 remain separate. No real credential, paid call,
+dependency, production schema or capability changed. B6 remains disabled and
+the full B goal stays active.

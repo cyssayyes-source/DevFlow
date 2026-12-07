@@ -713,3 +713,69 @@ and validated here; no tool continuation is exercised. Native-tool Owner work
 in shared main, public grants, HTTP/installed controls, old-owner recovery,
 machine acceptance and G3 remain separate. B6 stays disabled; no real secret,
 paid request, dependency or frozen contract changes are part of this round.
+
+## B119 Logical Native Read And Original Streaming Continuation
+
+tests/models/test_logical_owner_read_success.py consumes A90 ea341fe and
+A2 c073b90 on the immutable 43edb99 baseline. Its only Run is created through
+RunService.create_profiled with a registered DeepSeek binding, explicit
+langchain_attempt_v1 streaming profile, logical graph/state7, max_loops=5 and
+the exact installed read8 ToolRef. The real Windows workspace is registered
+outside the control data directory before Run creation. No Run row, accepted
+model response, tool mapping, source fact or graph checkpoint is fabricated.
+
+Original AgentExecutionOwner runs planner, actor tool call, actor continuation,
+evaluator and reporter. Only provider response bytes use fixture HTTP. The
+native Gateway/WindowsWorkspace reads hello.txt through its original guards;
+observation and execution spies delegate to the actual implementations.
+Legacy loop-policy reads/writes are forbidden by test sentinels. The original
+single-call timeout and clocks remain unchanged; the long test's passive
+result-observation bound is independent of those production settings.
+
+Acceptance requires one adopted physical read and exact correspondence between
+the original actor attempt, provider_call_id, internal call/group, complete
+group evidence and replay-source rows. The next actor's persisted input must
+contain the byte-bound original output/continuation. Its actual HTTP message
+must retain the original assistant tool call and private reasoning, plus the
+original tool outcome and complete result data under the existing two-layer
+JSON framing. Original raw SSE/terminal/DONE evidence is read through the
+registered refs; no ref is reconstructed from untrusted text.
+
+The target terminal assertions require five accepted/retired attempts and
+logical steps, 100 measured tokens, zero reservations, five original HTTP
+closes, settled graph segments, no legacy loop state/events and a released
+claim. The report must be one exact formal succeeded/not_run Message and
+run.finished event. Original wait/start/tool-result replay must preserve the
+entire business database and checkpoint/write tables without another request.
+These assertions do not turn semantic acceptance into machine validation.
+
+Verification record:
+
+```text
+Baseline: 43edb99, isolated b119-logical-read worktree
+Command: python -m unittest tests.models.test_logical_owner_read_success -v
+First: 1 test, 85.657s, FAIL with CONTROL_DATA_WORKSPACE_OVERLAP.
+  Fixture inherited a no-tool workspace under its control directory.
+  Corrected by registering a separate temporary Windows workspace; original
+  guard and refusal remain unchanged. Original Owner cleanup completed.
+Second: 1 test, 615.822s, ERROR from the passive 600s result wait.
+  Reached reporter response; original cleanup completed. Production timeout
+  and clock were not changed. Final run uses the existing full LangChain
+  consumer's 1800s observation bound, not a Run execution budget.
+Local static correction before final run:
+  Decode tool outcome/content envelope before nested tool-history content.
+  The second run timed out before this assertion; no passed claim is made.
+Final: 1 test, 795.052s, OK, no skips; all original cleanup completed.
+Shared/isolated final test SHA256:
+  3899d0710275ecf2aaba544ab749ea441cfbd02be5fdea58e0434e64b9cfe165
+```
+
+Independent static review found no definite issue after the workspace fix;
+it ran no tests. Final nested-content assertion review is local. No production
+edits, strict production type-check or repeat of A's last-slot limit/old SDK
+matrices is claimed. The observed long unyielding graph tasks are separately
+recorded as B-BUG-004 in bug-list-b-c.md; this semantic pass does not close that
+responsiveness issue. Public/native grants, installed execution, write tools,
+process recovery, machine acceptance and G3 remain outside this case. B6 is
+disabled. No real credentials, paid endpoint, dependency or frozen schema
+changes are involved.

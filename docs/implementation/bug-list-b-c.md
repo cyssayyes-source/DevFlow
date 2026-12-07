@@ -26,6 +26,7 @@ replacement feature; the bugfix chat continues only defect repairs.
 | B-BUG-001 | Pause after verify_tool_group returns interrupts original observation accounting and leaves an unknown graph segment | Closed; A2 committed and verified | `34fce81`; [bugfix-observation-pause.md](bugfix-observation-pause.md); original failures 71.351s / 139.326s and narrow 38.027s preserved; real Driver regression 181.541s passed |
 | B-BUG-002 | Retry decision does not bind its supplied step/outcome to the actual active retry_gate checkpoint | Closed; A1 accepted in A65 | `e0d9278`; [model-retry-resolution-status.md](model-retry-resolution-status.md) and [bugfix-a1-a2-results.md](bugfix-a1-a2-results.md); original active adapter/coordinator proof and exact transaction comparison verified |
 | B-BUG-003 | Corrupt internal input receipt JSON escapes as caller ContractError / HTTP 422 | Closed; A1 accepted | Included in A64 `48f163b`; original duplicate-key probe took 11.408s; source faults now retain storage classification |
+| B-BUG-004 | Original logical Owner performs long synchronous graph work on its asyncio loop during a one-read/five-request task | Open; observed blocking, root cause and control latency need profiling | B119, stable `43edb99` baseline; `tests/models/test_logical_owner_read_success.py`; preparation task 92.812s and other node spans 40-60s, 600s observation timed out after reporter response. No fix assigned or production edit. |
 | C-BUG-001 | Electron ESM top-level whenReady await prevents native test startup | Closed; C confirmed actual native window opens | Included in C78 `c98d735`; main() entry fix |
 | C-BUG-002 | Native test assertion failure can exit with code zero | Closed; source repair integrated in C82 | [C82 integration](../../desktop/docs/session-c-repair-integration.md); actual staged hidden Electron failure exited 1 through original cleanup; assertions and 120s watchdog retained; native paging excluded |
 | C-BUG-003 | Windows native confirmation truncates required digest lines and oversized summaries are not bounded by visible height | Superseded by user; replacement implementation and acceptance pending | Released to C; [bugfix-c78-handoff.md](bugfix-c78-handoff.md); production Send-to-start replaces this surface; full pagination was not accepted, failed watchdog runs remain recorded |
@@ -43,3 +44,33 @@ replacement feature; the bugfix chat continues only defect repairs.
   installed acceptance is implied by those source/test closures.
 - Native Cancel only proved zero credential reads/uploads. It did not prove
   complete pagination. The replacement flow still needs production acceptance.
+
+## B-BUG-004: Logical Owner Event-Loop Blocking
+
+Observed on the immutable 43edb99 worktree (A90 ea341fe plus B118), with installed
+ChatDeepSeek streaming over offline MockTransport, real SQLite/Windows native
+read and original Owner. The test has five bounded fixture model responses and
+one read of a 22-byte file; no paid endpoint or deliberate transport delay is
+involved. asyncio debug output reports individual RunnableCallable task steps
+of 22.421s, 56.125s and 92.812s returning logical-model preparation. Other graph
+steps report 40.500s, 50.782s and 60.453s. A 600s passive result wait expired
+after reporter response (whole test 615.822s); original cleanup completed.
+The final run independently observed preparation steps of 22.750s, 58.704s and
+93.406s; it passed the functional assertions in 795.052s under a longer passive
+observation bound. The functional pass does not close this issue.
+
+`agent/model_call.py:prepare` awaits the ordinary runtime port, while
+`runtime/agent_runtime.py:prepare_logical_model_step` calls the synchronous
+`_prepare_model_step` directly on that loop. This is a concrete unyielding-work
+path. The debug durations establish observed loop blocking, not a CPU profile:
+time spent in schema/lineage checks, SQLite, artifact reads and host contention
+has not yet been separated. Cancellation/HTTP notification latency has not been
+measured and no data-loss or false terminal result is claimed.
+
+This needs a scoped profile plus a heartbeat/control-latency reproducer before
+choosing a repair. Any off-loop work must preserve original lifecycle admission,
+transaction/thread ownership, source freshness, cancellation retention and
+cleanup; caching must not weaken identity/hash/lineage validation. Raising a
+test observation timeout supplies no responsiveness fix. No source path is
+currently assigned or reserved for repair; no message was sent to the bugfix
+chat. B119's semantic result is recorded separately in session-b-progress.md.
