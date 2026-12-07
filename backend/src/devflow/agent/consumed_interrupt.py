@@ -70,7 +70,7 @@ def _config(driver: DurableGraphAdapter, value: RunnableConfig, parents: Any) ->
     return config
 
 
-async def _record(driver: DurableGraphAdapter, snapshot: StateSnapshot) -> CheckpointTuple:
+async def _record(driver: DurableGraphAdapter, snapshot: StateSnapshot, *, completed: bool = False) -> CheckpointTuple:
     record = await driver.saver.aget_tuple(snapshot.config)
     config = snapshot.config["configurable"]
     if (record is None or record.config["configurable"] != config
@@ -79,10 +79,14 @@ async def _record(driver: DurableGraphAdapter, snapshot: StateSnapshot) -> Check
             or _plain(record.checkpoint["channel_values"].get("identity")) != _plain(asdict(driver.identity))
             or _plain(snapshot.values.get("identity")) != _plain(asdict(driver.identity))
             or snapshot.metadata != record.metadata
-            or snapshot.created_at != record.checkpoint["ts"]
-            or len(snapshot.tasks) != 1 or snapshot.next != (snapshot.tasks[0].name,)
-            or snapshot.tasks[0].error is not None):
+            or snapshot.created_at != record.checkpoint["ts"]):
         raise GraphConflict("Consumed interrupt checkpoint or task changed")
+    if completed:
+        if snapshot.next or snapshot.tasks or snapshot.interrupts or record.pending_writes:
+            raise GraphConflict("Consumed wait child has not completed")
+    elif (len(snapshot.tasks) != 1 or snapshot.next != (snapshot.tasks[0].name,)
+            or snapshot.tasks[0].error is not None):
+        raise GraphConflict("Consumed interrupt has no exact original task")
     if (type(record.checkpoint["v"]) is not int or record.checkpoint["v"] != 4
             or record.metadata.get("source") != "loop" or type(record.metadata.get("step")) is not int):
         raise GraphConflict("Consumed interrupt checkpoint format or origin changed")
@@ -141,6 +145,12 @@ async def consumed_interrupt(driver: DurableGraphAdapter, root: StateSnapshot) -
         config, task = record.config["configurable"], current.tasks[0]
         if record.metadata.get("parents") != parents:
             raise GraphConflict("Consumed wait is attached to another parent checkpoint")
+        if (parents and isinstance(task.state, StateSnapshot) and not current.interrupts
+                and not task.interrupts and "group_ref" in record.checkpoint["channel_values"]):
+            from devflow.agent.tool_interrupt_history import verify_tool_history
+
+            await verify_tool_history(driver, current, record, parents, original)
+            return original
         if not isinstance(task.state, StateSnapshot):
             break
         if (not _interrupts(current.interrupts, original) or not _interrupts(task.interrupts, original)
@@ -154,10 +164,24 @@ async def consumed_interrupt(driver: DurableGraphAdapter, root: StateSnapshot) -
         current = task.state
     else:
         raise GraphConflict("Consumed wait ancestry exceeds the supported bound")
+    if current.next != ("post_wait_boundary",) and parents:
+        from devflow.agent.tool_interrupt_history import verify_tool_history
+
+        await verify_tool_history(driver, current, record, parents, original)
+        return original
     if (current.next != ("post_wait_boundary",) or task.state is not None
             or current.interrupts or task.interrupts or record.pending_writes
             or record.parent_config is None or not parents):
         raise GraphConflict("Propagated interrupt has no original post-wait consumption")
+    await verify_await_consumption(driver, record, parents, original)
+    return original
+
+
+async def verify_await_consumption(driver: DurableGraphAdapter, record: CheckpointTuple,
+                                  parents: dict[str, str], original: Interrupt) -> None:
+    if record.parent_config is None:
+        raise GraphConflict("Consumed wait has no awaiting parent")
+    config = record.config["configurable"]
     previous = await driver.graph.aget_state(record.parent_config, subgraphs=True)
     before = await _record(driver, previous)
     old_config = before.config["configurable"]
@@ -200,4 +224,3 @@ async def consumed_interrupt(driver: DurableGraphAdapter, root: StateSnapshot) -
             (old_task.id, "branch:to:post_wait_boundary", None)])):
         raise GraphConflict("Original await task lacks its exact resume and consumption writes")
     _transition(before, record)
-    return original

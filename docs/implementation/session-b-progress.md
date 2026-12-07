@@ -2142,3 +2142,54 @@ post_wait_boundary, not that later history. It remains rejected pending exact
 original ancestry proof. A51 covers direct questions and does not claim the
 later nested approval path. No A/C files, frozen schemas, public capabilities,
 paid requests or B6/B7 gates are changed.
+
+## Round 69: Original Tool Approval Descendants
+
+The fixed one-call and two-call consumers reproduced the B68 limitation against
+dcdd294 in 17.843s: after post_wait_boundary, the outer original interrupt remains
+while ToolCycle reaches inspect_call, execute_one_tool and verify_message_group.
+The earlier concurrent run saw a missing in-progress module and is not counted
+as the baseline failure. The new candidate walks only consecutive original
+checkpoint parents in that same namespace and immutable tool group, with a
+2048-checkpoint hard bound. Each permitted node must have complete original
+task writes, matching resulting state, channel versions and scheduling. The
+anchor must retain its exact completed Human child, post-wait return and original
+await/resume/consumption proof. It never grants an approval or executes a tool.
+
+The real one-call probe passed in 12.836s. Two positive consumers including store
+reopen after the first result passed in 47.374s. Three original-receipt, intervening
+state/write/version/parent and passive-cancellation cases passed in 114.798s.
+Denial and stale remaining calls passed in a separate case in 66.861s: denial
+executes zero calls, and stale closes the remaining group after only the first
+physical fixture result. Three production modules passed strict mypy.
+
+Independent review then found a second-call static boundary gap: the outer old
+interrupt survives while the next Human child is prepared but not entered. The
+candidate now separately verifies the old original ToolCycle history and the
+new child's exact parent/task/request and absence of interrupt or consumption.
+The permanent test uses distinct persistent wait/call receipts and requires
+each original resume and confirmation before that call's fixture authorization.
+A requested a temporary pause in new long test matrices while its retained
+five-request question test was repaired and completed; B finished its already
+running tests and resumed only after A released that scheduling hold.
+No public capability, paid request or B6/B7 gate changes.
+
+A51 is now stable at 6d1d2c0. A reports the final direct-question consumer passed
+in 413.556s with five accepted attempts, the original answer intent and input,
+one formal succeeded result and claim release. That semantic test uses an
+injected active clock; production budgets/timeouts are unchanged and separate
+timer tests remain authoritative. Its earlier timeouts and test-cleanup failures
+remain recorded by A. This closes the actual B68 consumer, not a G3 result.
+
+After A released the temporary test scheduling hold, B69's distinct second-call
+approval case passed in 60.495s. It proves that the second call enters, resumes
+and confirms its own wait before fixture authorization. All three affected
+production modules passed strict mypy again. Independent static re-review found
+no blocker within this scope. Later unentered-withdrawal child variants remain
+explicitly rejected, with no inferred approval or guessed recovery evidence.
+The final three ToolCycle consumers, four history/mutation cases, seven original
+consumption cases and nine stopped-boundary cases passed together: 23 tests in
+364.084s without skips. The tests use real graph/checkpoint SQLite and explicit
+fixture business authorization, not a production tool or public Run grant.
+Whitespace checks passed. Only B implementation, tests and documentation belong
+to this round's commit.
