@@ -119,17 +119,21 @@ class SchemaCatalog:
         if key in self._cache:
             self._cache.move_to_end(key)
             return Draft202012Validator(loads(self._cache[key]), registry=_INLINE_REGISTRY)
+        self.check_document(schema)
+        compiled = Draft202012Validator(schema, registry=_INLINE_REGISTRY)
+        self._cache[key] = data
+        if len(self._cache) > self._cache_size:
+            self._cache.popitem(last=False)
+        return compiled
+
+    def check_document(self, schema: Any) -> None:
+        """Validate unregistered discovery material with the same offline subset."""
         canonical_bytes(schema, 65536)
         self._check_subset(schema)
         try:
             Draft202012Validator.check_schema(schema)
         except Exception as exc:
             raise ContractError("Invalid tool schema", "TOOL_SCHEMA_UNSUPPORTED") from exc
-        compiled = Draft202012Validator(schema, registry=_INLINE_REGISTRY)
-        self._cache[key] = data
-        if len(self._cache) > self._cache_size:
-            self._cache.popitem(last=False)
-        return compiled
 
     def _check_subset(self, schema: Any) -> None:
         pending = [(schema, 0)]

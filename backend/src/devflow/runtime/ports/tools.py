@@ -1,4 +1,4 @@
-"""Candidate C-owned tool ports; G0 consumer review is required before release."""
+"""T-owned plain tool ports matching the published v2 harness facts."""
 
 from __future__ import annotations
 

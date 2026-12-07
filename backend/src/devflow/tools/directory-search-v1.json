@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "status": "candidate_not_published",
+  "tools": {
+    "list_directory": {
+      "input": {
+        "$id": "https://schemas.devflow.invalid/native-directory-search/v1/list_directory/input",
+        "type": "object", "additionalProperties": false,
+        "required": ["path", "max_depth", "max_entries"],
+        "properties": {
+          "path": {"type": "string", "minLength": 1, "maxLength": 1024},
+          "max_depth": {"type": "integer", "minimum": 1, "maximum": 64},
+          "max_entries": {"type": "integer", "minimum": 1, "maximum": 1000},
+          "cursor": {"type": "string", "minLength": 1, "maxLength": 2048}
+        }
+      },
+      "output": {
+        "$id": "https://schemas.devflow.invalid/native-directory-search/v1/list_directory/output",
+        "type": "object", "additionalProperties": false,
+        "required": ["entries", "next_cursor", "scope", "max_depth", "coverage"],
+        "properties": {
+          "entries": {"type": "array", "maxItems": 1000, "items": {"type": "object", "additionalProperties": false,
+            "required": ["path", "kind", "depth"], "properties": {
+              "path": {"type": "string", "minLength": 1, "maxLength": 1024},
+              "kind": {"type": "string", "enum": ["file", "directory", "link", "unsupported"], "maxLength": 11},
+              "depth": {"type": "integer", "minimum": 1, "maximum": 64}
+            }}},
+          "next_cursor": {"type": ["string", "null"], "maxLength": 2048},
+          "scope": {"type": "string", "minLength": 1, "maxLength": 1024},
+          "max_depth": {"type": "integer", "minimum": 1, "maximum": 64},
+          "coverage": {"type": "object", "additionalProperties": false,
+            "required": ["scanned_entries", "excluded_entries", "depth_limited_directories", "incomplete_reasons"],
+            "properties": {
+              "scanned_entries": {"type": "integer", "minimum": 0, "maximum": 100000},
+              "excluded_entries": {"type": "integer", "minimum": 0, "maximum": 100000},
+              "depth_limited_directories": {"type": "integer", "minimum": 0, "maximum": 100000},
+              "incomplete_reasons": {"type": "array", "maxItems": 3, "items": {"type": "string", "enum": ["page_limit", "access_excluded", "depth_limit"], "maxLength": 15}}
+            }}
+        }
+      }
+    },
+    "glob_search": {
+      "input": {
+        "$id": "https://schemas.devflow.invalid/native-directory-search/v1/glob_search/input",
+        "type": "object", "additionalProperties": false,
+        "required": ["scope", "patterns", "max_depth", "max_results"],
+        "properties": {
+          "scope": {"type": "string", "minLength": 1, "maxLength": 1024},
+          "patterns": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"type": "string", "minLength": 1, "maxLength": 128}},
+          "max_depth": {"type": "integer", "minimum": 1, "maximum": 64},
+          "max_results": {"type": "integer", "minimum": 1, "maximum": 1000},
+          "cursor": {"type": "string", "minLength": 1, "maxLength": 2048}
+        }
+      },
+      "output": {
+        "$id": "https://schemas.devflow.invalid/native-directory-search/v1/glob_search/output",
+        "type": "object", "additionalProperties": false,
+        "required": ["entries", "next_cursor", "scope", "max_depth", "coverage"],
+        "properties": {
+          "entries": {"type": "array", "maxItems": 1000, "items": {"type": "object", "additionalProperties": false,
+            "required": ["path", "kind", "depth"], "properties": {
+              "path": {"type": "string", "minLength": 1, "maxLength": 1024},
+              "kind": {"type": "string", "enum": ["file"], "maxLength": 4},
+              "depth": {"type": "integer", "minimum": 1, "maximum": 64}
+            }}},
+          "next_cursor": {"type": ["string", "null"], "maxLength": 2048},
+          "scope": {"type": "string", "minLength": 1, "maxLength": 1024},
+          "max_depth": {"type": "integer", "minimum": 1, "maximum": 64},
+          "coverage": {"type": "object", "additionalProperties": false,
+            "required": ["scanned_entries", "excluded_entries", "depth_limited_directories", "incomplete_reasons"],
+            "properties": {
+              "scanned_entries": {"type": "integer", "minimum": 0, "maximum": 100000},
+              "excluded_entries": {"type": "integer", "minimum": 0, "maximum": 100000},
+              "depth_limited_directories": {"type": "integer", "minimum": 0, "maximum": 100000},
+              "incomplete_reasons": {"type": "array", "maxItems": 3, "items": {"type": "string", "enum": ["page_limit", "access_excluded", "depth_limit"], "maxLength": 15}}
+            }}
+        }
+      }
+    }
+  }
+}

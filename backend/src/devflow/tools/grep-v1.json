@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "status": "candidate_not_published",
+  "input": {
+    "$id": "https://schemas.devflow.invalid/native-grep/v1/grep_search/input",
+    "type": "object", "additionalProperties": false,
+    "required": ["scope", "pattern", "mode", "case_sensitive", "context_lines", "max_matches", "timeout_seconds", "max_output_bytes"],
+    "properties": {
+      "scope": {"type": "string", "minLength": 1, "maxLength": 1024},
+      "pattern": {"type": "string", "minLength": 1, "maxLength": 1024},
+      "mode": {"type": "string", "enum": ["literal", "regex"], "maxLength": 7},
+      "case_sensitive": {"type": "boolean"},
+      "context_lines": {"type": "integer", "minimum": 0, "maximum": 3},
+      "max_matches": {"type": "integer", "minimum": 1, "maximum": 500},
+      "timeout_seconds": {"type": "integer", "minimum": 1, "maximum": 30},
+      "max_output_bytes": {"type": "integer", "minimum": 4096, "maximum": 1048576}
+    }
+  },
+  "output": {
+    "$id": "https://schemas.devflow.invalid/native-grep/v1/grep_search/output",
+    "type": "object", "additionalProperties": false,
+    "required": ["matches", "scope", "coverage"],
+    "properties": {
+      "scope": {"type": "string", "minLength": 1, "maxLength": 1024},
+      "matches": {"type": "array", "maxItems": 500, "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["path", "line", "text", "before", "after", "sha256"],
+        "properties": {
+          "path": {"type": "string", "minLength": 1, "maxLength": 1024},
+          "line": {"type": "integer", "minimum": 1},
+          "text": {"type": "string", "maxLength": 65536},
+          "before": {"type": "array", "maxItems": 3, "items": {"type": "string", "maxLength": 65536}},
+          "after": {"type": "array", "maxItems": 3, "items": {"type": "string", "maxLength": 65536}},
+          "sha256": {"type": "string", "minLength": 64, "maxLength": 64}
+        }
+      }},
+      "coverage": {"type": "object", "additionalProperties": false,
+        "required": ["excluded_entries", "unsupported_entries", "files_searched", "incomplete"],
+        "properties": {
+          "excluded_entries": {"type": "integer", "minimum": 0, "maximum": 100000},
+          "unsupported_entries": {"type": "integer", "minimum": 0, "maximum": 100000},
+          "files_searched": {"type": "integer", "minimum": 0, "maximum": 128},
+          "incomplete": {"type": "boolean"}
+        }
+      }
+    }
+  }
+}

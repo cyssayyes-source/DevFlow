@@ -10,7 +10,7 @@ from time import monotonic
 from typing import Any, Callable, Literal, Protocol
 
 from contracts.validation import ContractError, loads
-from devflow.runtime.ports.tools import AdapterResult, ArtifactRef, ReservedInvocation, ToolCatalogSnapshot, UnknownResult
+from devflow.runtime.ports.tools import AdapterResult, ArtifactRef, McpOrigin, ReservedInvocation, ToolCatalogSnapshot, ToolRef, UnknownResult
 
 from .registry import ToolRegistry
 from .validation import ArtifactReader, canonical_bytes, digest, read_artifact, validate_harness
@@ -59,6 +59,7 @@ class ToolExecutor:
         self._mode = execution_mode
         self._capabilities = capabilities
         self._handlers: dict[tuple[str, str], ToolHandler] = {}
+        self._mcp_handlers: dict[bytes, ToolHandler] = {}
 
     def register_handler(self, key: str, implementation_digest: str, handler: ToolHandler) -> None:
         identity = (key, implementation_digest)
@@ -66,14 +67,29 @@ class ToolExecutor:
             raise ContractError("Invalid handler registration", "TOOL_HANDLER_CONFLICT")
         self._handlers[identity] = handler
 
+    def register_mcp_handler(self, tool: ToolRef, origin: McpOrigin, handler: ToolHandler) -> None:
+        """Trusted composition binds an already verified server/tool profile.
+
+        Registration neither connects a transport nor grants availability. MCP
+        dispatch retains the exact catalog, arguments and reservation checks.
+        """
+        validate_harness("McpOrigin", origin)
+        if self._registry.definition(tool)["origin"] != origin:
+            raise ContractError("MCP handler origin mismatch", "TOOL_HANDLER_CONFLICT")
+        identity = canonical_bytes(tool)
+        if identity in self._mcp_handlers or len(self._mcp_handlers) >= 1024 or not callable(handler):
+            raise ContractError("Invalid MCP handler registration", "TOOL_HANDLER_CONFLICT")
+        self._mcp_handlers[identity] = handler
+
     async def execute(self, catalog: ToolCatalogSnapshot, invocation: ReservedInvocation) -> AdapterResult:
         validate_harness("ReservedInvocation", invocation)
         invocation = deepcopy(invocation)
         definition = self._registry.resolve(catalog, invocation["tool"])
         origin = definition["origin"]
-        if origin["kind"] != "native":
-            raise ContractError("MCP execution is unavailable", "EXECUTION_CAPABILITY_UNAVAILABLE")
-        handler = self._handlers.get((origin["handler_key"], origin["implementation_digest"]))
+        if origin["kind"] == "native":
+            handler = self._handlers.get((origin["handler_key"], origin["implementation_digest"]))
+        else:
+            handler = self._mcp_handlers.get(canonical_bytes(invocation["tool"]))
         if handler is None or self._mode not in definition["execution_modes"] or not set(definition["required_capabilities"]) <= self._capabilities:
             raise ContractError("Tool execution capability unavailable", "EXECUTION_CAPABILITY_UNAVAILABLE")
         limits = invocation["limits"]
