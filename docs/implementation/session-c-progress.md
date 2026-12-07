@@ -3,6 +3,22 @@
 Updated: 2026-12-08 (Asia/Shanghai). Scope and ownership remain defined by
 `three-session-plan.md`. Component verification does not establish G1-G5 release.
 
+## Round 98: published logical Run request codec
+
+Consumes stable A85 6773cf7/contract2.10.0 with a separate readonly request type,
+generated schema/semantic hashes and strict codec. Exact loop count, required
+configuration, original source order and128KiB bytes are preserved; legacy budget,
+deadline, secrets and caller-selected profile/tool fields refuse. The normal
+build checks this ninth contract bundle. Existing generation wire is unchanged.
+
+Isolated full desktop build and23 tests6.804s/no skip passed, including more
+than90 Python/TypeScript request variants with exact canonical bytes and existing
+accounting/generation regressions. Evidence:desktop/docs/session-c-logical-run-codec.md.
+No guessed route/capability/IPC or production Send activation, no paid call,
+credential read, package rebuild or cross-chat message. C96 maxLoops remains a
+local preference until actual public creation/observation is published. C97 is
+ab191e1; installer scope still awaits the pending choice. Full C/G3/G4/G5 active.
+
 ## Round 97: complete package inventory and read-only startup
 
 Installer preparation found a real startup defect: the isolated Python identity

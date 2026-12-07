@@ -9,7 +9,24 @@ Previously assigned C-BUG-002/003 keep their existing writer until handoff;
 avoid concurrent repairs. Other chat messages stay limited to necessary stable
 handoffs or blocking coordination.
 
-Latest completed round:97. Complete payload checking discovered21 unlisted Python
+Latest completed round:98. Stable A85 6773cf7/contract2.10.0 logical-run.v1 has a
+separate desktop readonly request type, source-pinned ninth bundle and strict
+codec. Positive exact loops/configuration/text/source order/128KiB bytes match
+the actual Python contract; old budget/generation wire rejects the new document.
+Isolated full desktop build and23 tests6.804s/no skip passed, including more
+than90 cross-language variants and canonical bytes. Evidence:
+desktop/docs/session-c-logical-run-codec.md. No UI/IPC/HTTP/capability/secret/paid
+action or cross-chat message. No new package; C97 stays the verified artifact.
+
+Next: consume actual public logical prepare/send/observation when released,
+bind C96's local maxLoops and original model/configuration through single Send,
+then actual active installed lifecycle. A85 is not those public endpoints.
+Installer scope remains the pending user choice from C97; do not assume approval.
+Full C/G3/G4/G5 remains active. All commands ended; .local/c98-staged-source has
+a node_modules junction that must not be recursively deleted through. Shared
+backend/telemetry and superseded native-dialog dirty paths remain untouched.
+
+Prior completed round:97,ab191e1. Complete payload checking discovered21 unlisted Python
 cache files created by C95's original -I identity probe. The -I -B repair is
 reproduced/verified; package-windows now verifies exact actual file inventory,
 hashes, links, paths and original runtime metadata before publication. Final21
