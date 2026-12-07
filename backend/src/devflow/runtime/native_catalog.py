@@ -20,7 +20,7 @@ from devflow.tools.validation import canonical_bytes, digest, validate_harness
 
 
 _OWNER = "devflow_native_readonly"
-_VERSION = 5
+_VERSION = 8
 _OPERATIONS: tuple[ReadOperation, ...] = ("list_files", "read_file", "search_text")
 _DESCRIPTIONS = {
     "list_files": "List bounded workspace entries without following links; cursors expire on restart or inventory changes.",
@@ -73,7 +73,7 @@ def _implementation_digest(operation: ReadOperation) -> str:
     # Fixed package resources only: configuration cannot select imported code.
     package = files("devflow")
     sources = {name: hashlib.sha256(package.joinpath(name).read_bytes()).hexdigest() for name in (
-        "runtime/tools.py", "tools/readonly.py", "infrastructure/workspace/windows.py",
+        "runtime/tools.py", "runtime/run_limits.py", "tools/readonly.py", "infrastructure/workspace/windows.py",
     )}
     return digest({"implementation": "devflow.native.readonly", "version": _VERSION,
                    "operation": operation, "native_contract_version": 1, "output_envelope_version": 1,

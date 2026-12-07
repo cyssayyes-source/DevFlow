@@ -31,7 +31,7 @@ NOW = "2026-12-06T00:00:00Z"
 LATER = "2026-12-06T00:01:00Z"
 _TABLES = ("tool_definitions", "tool_definition_artifacts", "tool_availability", "tool_availability_audit")
 _RESOURCES = (
-    "runtime/tools.py", "tools/readonly.py", "infrastructure/workspace/windows.py",
+    "runtime/tools.py", "runtime/run_limits.py", "tools/readonly.py", "infrastructure/workspace/windows.py",
     "runtime/patches.py", "tools/patch.py", "runtime/processes.py", "tools/process.py",
     "infrastructure/execution/windows.py",
 )
@@ -162,14 +162,23 @@ class NativeCatalogUpgradeTests(unittest.TestCase):
                 restarted.install(created_at=LATER)
         self.assertEqual(self.state(version=previous_version), previous_state)
 
-    def test_read_catalog_v4_to_v5_retains_previous_enabled_definition(self):
-        self.check_upgrade(native_catalog, native_catalog.NativeReadCatalog, 4, 5)
+    def test_read_catalog_v7_to_v8_retains_previous_enabled_definition(self):
+        self.check_upgrade(native_catalog, native_catalog.NativeReadCatalog, 7, 8)
 
-    def test_patch_catalog_v2_to_v3_retains_previous_enabled_definition(self):
-        self.check_upgrade(native_patch_catalog, native_patch_catalog.NativePatchCatalog, 2, 3)
+    def test_read_catalog_v5_to_v8_retains_main_version(self):
+        self.check_upgrade(native_catalog, native_catalog.NativeReadCatalog, 5, 8)
 
-    def test_process_catalog_v1_to_v2_retains_previous_enabled_definition(self):
-        self.check_upgrade(native_process_catalog, native_process_catalog.NativeProcessCatalog, 1, 2)
+    def test_patch_catalog_v5_to_v6_retains_previous_enabled_definition(self):
+        self.check_upgrade(native_patch_catalog, native_patch_catalog.NativePatchCatalog, 5, 6)
+
+    def test_patch_catalog_v3_to_v6_retains_main_version(self):
+        self.check_upgrade(native_patch_catalog, native_patch_catalog.NativePatchCatalog, 3, 6)
+
+    def test_process_catalog_v4_to_v5_retains_previous_enabled_definition(self):
+        self.check_upgrade(native_process_catalog, native_process_catalog.NativeProcessCatalog, 4, 5)
+
+    def test_process_catalog_v2_to_v5_retains_main_version(self):
+        self.check_upgrade(native_process_catalog, native_process_catalog.NativeProcessCatalog, 2, 5)
 
 
 if __name__ == "__main__":

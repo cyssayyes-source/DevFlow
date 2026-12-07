@@ -28,9 +28,10 @@ from devflow.runtime.ports.agent import WaitRequest
 from devflow.runtime.ports.artifacts import ArtifactError, ArtifactRecord, ArtifactRef
 from devflow.runtime.ports.execution import ExecutionBackend, ExecutionError, ExecutionReservation, ExecutionSpec, ExecutionWorkspace, ReservationVerifier
 from devflow.runtime.ports.graph import GraphIdentity
-from devflow.runtime.ports.storage import IdempotencyConflict
+from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
 from devflow.runtime.ports.tools import AdapterResult, ArtifactRef as WireRef, ToolRef
 from devflow.runtime.runs import RunService
+from devflow.runtime.run_limits import read_run_limits
 from devflow.runtime.scheduler import RunScheduler, _stamp
 from devflow.runtime.tools import _permitted
 from devflow.tools.executor import ExecutionControl
@@ -323,10 +324,12 @@ class ProcessJournal:
                     return False
                 row = connection.execute("SELECT c.*,p.spec,p.spec_digest,p.environment_digest,p.workspace,"
                     "r.execution_epoch AS current_epoch,r.worker_id AS current_worker,r.status AS run_status,"
-                    "r.cancel_requested_at,r.stop_reason,k.deadline_at,k.execution_policy_digest AS current_policy "
+                    "r.cancel_requested_at,r.stop_reason,k.execution_policy_digest AS current_policy "
                     "FROM tool_calls c JOIN process_plans p ON p.call_id=c.id JOIN process_authorizations a ON a.call_id=c.id "
                     "JOIN runs r ON r.id=c.run_id JOIN run_configurations k ON k.run_id=c.run_id "
                     "JOIN workspace_claims w ON w.run_id=r.id AND w.workspace_id=r.workspace_id WHERE c.id=?", (reservation.call_id,)).fetchone()
+                if row is not None:
+                    read_run_limits(connection, reservation.run_id).require_time(self.scheduler.clock())
             if row is None:
                 return False
             spec = _spec(loads(row["spec"]))
@@ -336,9 +339,8 @@ class ProcessJournal:
                 and row["environment_digest"] == self._environment_digest
                 and row["spec_digest"] == reservation.spec_digest and row["current_policy"] == reservation.execution_policy_digest
                 and row["current_epoch"] == reservation.run_epoch and row["current_worker"] == self.scheduler.worker_id
-                and row["run_status"] == "running" and row["cancel_requested_at"] is None and row["stop_reason"] is None
-                and self.scheduler.clock() < datetime.fromisoformat(row["deadline_at"].replace("Z", "+00:00")))
-        except sqlite3.DatabaseError:
+                and row["run_status"] == "running" and row["cancel_requested_at"] is None and row["stop_reason"] is None)
+        except (StorageError, sqlite3.DatabaseError):
             self.scheduler.health.storage_fault("PROCESS_STORAGE_UNAVAILABLE")
             return False
         except Exception:

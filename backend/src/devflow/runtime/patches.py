@@ -23,10 +23,11 @@ from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import WaitRequest
 from devflow.runtime.ports.artifacts import ArtifactError, ArtifactRecord, ArtifactRef
 from devflow.runtime.ports.graph import GraphIdentity
-from devflow.runtime.ports.storage import IdempotencyConflict
+from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
 from devflow.runtime.ports.tools import AdapterResult, ArtifactRef as WireRef, ToolRef
 from devflow.runtime.ports.workspace import FileIdentity, FileSnapshot, FileWritePlan, FileWriteResult, WorkspaceError
 from devflow.runtime.runs import RunService
+from devflow.runtime.run_limits import read_run_limits
 from devflow.runtime.scheduler import RunScheduler, _event, _stamp
 from devflow.runtime.tools import _permitted
 from devflow.tools.executor import ExecutionControl
@@ -288,8 +289,11 @@ class PatchJournal:
                 or not tx.execute("SELECT 1 FROM workspace_claims WHERE run_id=? AND workspace_id=?",
                                   (row["run_id"], config["workspace_id"])).fetchone()):
             raise AdmissionDenied("RUN_STOPPING")
-        if self.scheduler.clock() >= datetime.fromisoformat(config["deadline_at"].replace("Z", "+00:00")):
-            raise AdmissionDenied("RUN_DEADLINE_EXCEEDED")
+        try:
+            read_run_limits(tx, row["run_id"]).require_time(self.scheduler.clock())
+        except (StorageError, sqlite3.DatabaseError):
+            self.scheduler.health.storage_fault("PATCH_STORAGE_UNAVAILABLE")
+            raise
         return cast(sqlite3.Row, row)
 
     def _event(self, tx: SqliteUnitOfWork, doc: dict[str, Any], item: dict[str, Any], status: str) -> None:

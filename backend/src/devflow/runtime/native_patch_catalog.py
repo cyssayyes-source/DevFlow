@@ -18,7 +18,7 @@ from devflow.tools.validation import canonical_bytes, digest, validate_harness
 
 
 _OWNER = "devflow_native_patch"
-_VERSION = 3
+_VERSION = 6
 
 
 def _schemas() -> tuple[dict[str, Any], dict[str, Any]]:
@@ -45,7 +45,7 @@ def _schemas() -> tuple[dict[str, Any], dict[str, Any]]:
 def _implementation_digest() -> str:
     package = files("devflow")
     sources = {name: hashlib.sha256(package.joinpath(name).read_bytes()).hexdigest() for name in (
-        "runtime/tools.py", "runtime/patches.py", "tools/patch.py", "infrastructure/workspace/windows.py",
+        "runtime/tools.py", "runtime/patches.py", "runtime/run_limits.py", "tools/patch.py", "infrastructure/workspace/windows.py",
     )}
     return digest({"implementation": "devflow.native.patch", "version": _VERSION,
                    "native_contract_version": 1, "output_envelope_version": 1, "sources": sources})

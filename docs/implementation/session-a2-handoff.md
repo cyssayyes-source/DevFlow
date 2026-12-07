@@ -365,3 +365,33 @@ not merged. A1/A2 must choose fresh versions beyond those occupied candidates
 before publishing changed source; old ToolRefs must not bind new bytes. A2 has
 not changed those sources, versions, schemas or A1's limit implementation as
 part of this coordination record.
+
+## A2 Loop-Only Tool Candidate
+
+A1 released the exact five consumers after A85-A88 and reserved
+read8/patch6/process5. A2 implemented them in the isolated
+`codex/a2-loop-only-tools` worktree based on `f7bc5fb`. Owned paths are
+runtime tools/patches/processes, their three native catalogs, the existing
+catalog version/upgrade tests, new `tests/integration/test_logical_tool_gateway.py`
+and A2 handoff/progress/evidence documentation. The shared worktree retains its
+old read5 and no old profile/Run is changed. The earlier `f71a24d` candidate is
+not merged here; its observation/text catalog bytes and versions stay unchanged.
+Future composition with this candidate requires fresh versions for those
+source-bound catalogs as well. New limits readers consume A1's committed
+configuration hash/projections and never create another limit policy.
+
+The candidate is ready for explicit A1 consumption. All five deadline readers
+use the original Run limits: budget calls preserve their original deadline
+bytes; loop-only calls receive only their definition's technical invocation
+deadline. Run deadline/budget remain NULL. All three implementation digests now
+include `runtime/run_limits.py` as well as the original sources.
+
+31 distinct focused tests passed without skips (11 in the new Gateway module,
+17 existing catalog/legacy consumers, three additional main-version catalog
+transitions). Strict nonincremental mypy passed all six production modules.
+Actual logical creation, Windows reads/writes/processes, approval consumption,
+timeout/drain, original result replay, revocation/unknown and corrupt-limit
+retention are covered. The approval graph uses deterministic model fixtures;
+this does not prove production Agent/Owner tool assembly or last-loop model
+completion. All commands ended. Exact tests, source hashes and limitations are
+in [the loop-only tool handoff](session-a2-loop-only-tools.md).

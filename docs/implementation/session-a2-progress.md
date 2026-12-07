@@ -320,3 +320,30 @@ policy/helper. The source/digest/version collisions with isolated `f71a24d`
 and the original targeted compatibility tests are recorded in the handoff.
 No production code or tests changed during this read-only dependency inventory;
 A1 owns the common policy/schema and must fix that interface before A2 wires it.
+
+### A2 Loop-Only Tool Integration
+
+A1 released the stable A85-A88 helper/creation boundary and reserved
+read8/patch6/process5. A2 created `codex/a2-loop-only-tools` from `f7bc5fb`,
+independently of the unmerged `f71a24d` named-tool candidate. The five owned
+Gateway/patch/process readers now use the original `read_run_limits`. Legacy
+deadline bytes remain exact; loop-only invocations receive only the original
+tool definition's technical timeout and never populate the Run deadline or
+budget. Invalid persisted limit projections fault the shared health gate and
+retain unsettled ownership. The helper's source joins all three catalog digests.
+
+The actual creation/SQLite/Windows consumer tests passed: eight initial new
+cases in 135.266s, three additional boundaries in 35.988s, 17 catalog/legacy
+regressions in 137.191s and three main-version catalog transitions in 30.199s.
+All 31 distinct cases passed without skips; six-module strict nonincremental
+mypy and scoped diff checks passed. Initial fixture failures (26.544s) were a
+wrong model table name and an example Run identity in deterministic graph
+decisions; only the fixture was corrected. No SDK/paid request was made.
+
+The stable candidate retains default-disabled installation and exact original
+ToolRefs. Production profile/Owner/CLI selection stays with A1. The real Human
+approval graph uses deterministic model fixtures, so this narrow increment
+does not claim a complete Agent tool chain or consumed-model-loop completion.
+Source hashes, construction and follow-on assembly boundaries are in
+[the dedicated handoff](session-a2-loop-only-tools.md). All commands ended;
+only A2's candidate paths are committed, with the shared workspace untouched.
