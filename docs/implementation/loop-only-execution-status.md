@@ -1733,3 +1733,109 @@ No paid call, real secret, new dependency, migration, A2 implementation change,
 catalog republishing or shared desktop package is included. Combined catalogs,
 explicit write/process presets and installed approval/exit remain subsequent
 delivery work; full A/G3/G4 is still incomplete.
+
+## A94: One Explicit Catalog For Reads, Patch And Process
+
+NativeAgentCatalog(database, store).install(created_at=...) publishes the new
+devflow_native_agent@1 catalog. It first reopens the packaged read8/patch6/
+process5 definitions through their original managers, then publishes read9,
+patch7 and process6 ToolRefs under the combined owner. Description, schemas,
+effect, permission, verifier and definition resources all belong to that owner.
+The schema bytes/IDs, executable handler and implementation digest remain the
+original component values. This is a new immutable publication of the same
+reviewed implementation, not a replacement of an old definition or a union of
+foreign-owner references. Future component upgrades require explicit review
+and new combined publication versions; the pinned component check rejects them.
+
+All five definitions start disabled. Installation/reopen preserves original
+component definitions and availability and never reenables a combined entry.
+Like the existing component managers, installation uses multiple transactions;
+a failure may retain committed disabled definitions or artifacts. No atomic
+whole-install or failure-zero-write claim is made. The caller holds the original
+data-directory lease. New catalog APIs are trusted local composition only.
+
+InstalledAgentCatalog returns immutable read bindings, patch_binding,
+process_binding and copy-on-read tools/snapshot. build_desktop_agent_profile
+selects desktop-agent-logical-v1, the existing logical graph/state7 and
+langchain_attempt_v1, five actor tools in the existing exposure's canonical
+name order, and workspace_read/workspace_write/process_execute capabilities.
+Its profile ID has a separate desktop_agent_ prefix. The unchanged technical
+request capacity/output/timeout/tool-call settings are shared with the read
+builder; there is no cumulative seven-budget or old LoopPolicy. Construction
+performs no storage, credential or HTTP work. Old read profile values remain
+unchanged.
+
+DesktopExecutionOptions adds optional agent_catalog. It requires ATTEMPT_V1,
+that exact catalog's read bindings and explicit static profiles. The existing
+dynamic read registry is rejected in this mode. compose_desktop_execution
+requires the profile's exact combined snapshot, checks each original native
+handler/digest, constructs combined-owner metadata, and gives the original
+RunService exact patch/process allowlists. The same original Owner then owns
+the PatchJournal, ProcessJournal and Windows backend from A92/A93. No new
+executor, reservation, authorization or cleanup chain is introduced. Actual
+availability is still enforced by prepare/confirm/start and each invocation.
+
+Normal CLI, desktop profile registry, public contracts and renderer choices
+remain read-only in this round. This static Python composition does not
+silently grant existing configurations write/process authority. Public preset
+registration, explicit startup activation and installed approval/exit will
+consume this new catalog separately; full A/G3/G4 remains incomplete.
+
+The first combined startup rejected before any
+model request with AGENT_RUN_PROFILE_MISMATCH because the new preset placed
+patch/process after reads while freeze_tool_exposure sorts provider names.
+The new builder now uses that same ordering, preserving the strict equality
+check and all old presets. The 33.410s failed test and its original shutdown
+completed. Initial test-only failures also retained: four directory tests used
+the nonexistent tool_audit table (correct table tool_availability_audit); a
+refusal assertion expected TOOL_ while the actual prepare error was
+EXECUTION_CAPABILITY_UNAVAILABLE. Neither production refusal was weakened.
+
+An independent narrow static reviewer inspected the three production modules,
+reported no concrete blocker and explicitly noted partial installation. It did
+not run tests or verify installed/public execution. Its follow-up also checked
+the canonical order correction, the new consumer and the type-check entry.
+
+The final actual consumer uses compose_desktop_execution, original
+prepare/confirm/credential installation, registered Windows BackendOwner,
+dual SQLite, logical Driver and two offline ChatOpenAI requests. The final
+actor returns three original calls, in read/patch/process order. The read sees
+the original file; the patch waits for its own approval and changes it once;
+the process waits for a separate approval and reads the patched bytes in one
+real Windows Job. All three original calls succeed and are adopted. The
+original process evidence proves tree stop, writer drain, disposal and exact
+stdout. Only then does N+1 typed limit produce one failed/not_run result and
+release the claim, with two steps/attempts and no third model request. Original
+tool results and Driver result replay without database writes. This is internal
+trusted composition with an offline model/secret and actual native tools, not
+an installed desktop or provider-network result. A92/A93 retain the separate
+pause/cancellation/unknown/lifetime evidence; those matrices were not repeated.
+
+Validation (PYTHONPATH=backend/src):
+
+```text
+.venv/Scripts/python.exe -m unittest tests.runtime.test_native_agent_catalog tests.runtime.test_desktop_profile_preset -v
+  Initial 11 tests,84.460s: seven old preset cases passed; four new fixture setup errors as described above.
+.venv/Scripts/python.exe -m unittest tests.runtime.test_native_agent_catalog tests.integration.test_desktop_agent_composition.DesktopAgentCompositionTests.test_combined_catalog_requires_explicit_mode_and_exact_original_bindings tests.integration.test_desktop_agent_composition.DesktopAgentCompositionTests.test_composition_grants_no_availability_and_confirm_rechecks_revocation -v
+  Six tests,185.542s: four catalog cases and exact binding refusal passed; the refusal-code assertion failed as described above.
+.venv/Scripts/python.exe -m unittest tests.runtime.test_native_agent_catalog.NativeAgentCatalogTests.test_explicit_profile_is_pure_logical_and_has_a_distinct_policy_identity tests.integration.test_desktop_agent_composition.DesktopAgentCompositionTests.test_composition_grants_no_availability_and_confirm_rechecks_revocation tests.runtime.test_logical_desktop_policy tests.integration.test_architecture -v
+  Final nine tests,86.179s, OK, no skips.
+.venv/Scripts/python.exe -m unittest tests.integration.test_desktop_agent_composition.DesktopAgentCompositionTests.test_last_actor_executes_all_three_original_tools_before_the_loop_limit -v
+  Final one test,223.977s, OK, no skips; initial ordering refusal33.410s retained above.
+.venv/Scripts/python.exe -m mypy --no-incremental backend/src/devflow/runtime/native_agent_catalog.py backend/src/devflow/runtime/desktop_profile_preset.py backend/src/devflow/runtime/desktop_execution.py
+  Final success, three production modules. Initial three static typing issues were corrected before final validation.
+```
+
+Seven new distinct methods and fourteen old preset/policy/architecture methods
+passed across these runs. Existing CI discovers both new test modules; the new
+catalog is also in the strict mypy file list. All command sessions and native
+test resources ended. Eight A1-owned paths only; no A2 implementation,
+dependency version, migration, public wire or shared desktop package changed.
+
+Next product entry work is explicit combined profile registration/selection and
+normal startup activation. It must freeze a new profile for new Runs, preserve
+old catalog/profile receipts, retain operator disable/revoke and advertise only
+the actually composed execution capabilities. C's mixed-history protocol choice
+remains: only exact authenticated RUN_OBSERVATION_PROTOCOL_MISMATCH plus an
+independently advertised alternate observation capability permits one alternate
+snapshot GET, followed by a pinned per-Run protocol. Commands never fallback.

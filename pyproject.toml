@@ -105,6 +105,7 @@ files = [
     "backend/src/devflow/runtime/activity.py",
     "backend/src/devflow/runtime/supervision.py",
     "backend/src/devflow/runtime/native_catalog.py",
+    "backend/src/devflow/runtime/native_agent_catalog.py",
     "backend/src/devflow/runtime/native_patch_catalog.py",
     "backend/src/devflow/runtime/approval_display.py",
     "backend/src/devflow/runtime/agent_ledger.py",

@@ -1,4 +1,4 @@
-"""Pure construction of the fixed native desktop read-only Run policy."""
+"""Pure construction of explicitly selected native desktop Run policies."""
 
 from __future__ import annotations
 
@@ -11,11 +11,13 @@ from devflow.infrastructure.models.langchain_transport import ADAPTER_VERSION
 from devflow.infrastructure.models.attempt_providers import ADAPTER_VERSION as ATTEMPT_ADAPTER_VERSION
 from devflow.runtime.execution_owner import GRAPH_VERSION, STATE_SCHEMA_VERSION
 from devflow.runtime.native_catalog import InstalledNativeCatalog
+from devflow.runtime.native_agent_catalog import InstalledAgentCatalog
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.context import CapacityPolicy
 from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
 from devflow.runtime.ports.credentials import ProviderBinding
 from devflow.runtime.ports.model import ModelBinding
+from devflow.runtime.ports.tools import ToolCatalogSnapshot, ToolRef
 from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.runtime.run_profiles import FrozenRunProfile
 from devflow.runtime.tools import NativeReadBinding, ReadOperation
@@ -25,6 +27,7 @@ from devflow.tools.validation import canonical_bytes
 LEGACY_POLICY_ID = "desktop-readonly-v1"
 POLICY_ID = "desktop-readonly-v2"
 LOGICAL_POLICY_ID = "desktop-readonly-logical-v1"
+AGENT_POLICY_ID = "desktop-agent-logical-v1"
 _OPERATIONS: tuple[ReadOperation, ...] = ("list_files", "read_file", "search_text")
 
 
@@ -47,11 +50,7 @@ def build_desktop_read_profile(
     logical = policy_id == LOGICAL_POLICY_ID
     if logical:
         graph_version, state_version = LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
-    if type(model_id) is not str or type(thinking) is not bool or type(streaming) is not bool:
-        raise AdmissionDenied("DESKTOP_MODEL_CHOICE_INVALID")
-    validate("common.schema.json", model_id, "ModelId", version=2)
-    if thinking and binding.provider_id != "deepseek":
-        raise AdmissionDenied("DESKTOP_MODEL_THINKING_UNSUPPORTED")
+    _model_choice(binding, model_id, thinking, streaming)
     if any(type(item) is not NativeReadBinding or type(item.tool) is not bytes for item in catalog.bindings):
         raise AdmissionDenied("DESKTOP_PROFILE_CATALOG_INVALID")
     if {item.operation for item in catalog.bindings} != set(_OPERATIONS):
@@ -60,18 +59,53 @@ def build_desktop_read_profile(
     if any(tools[operation]["tool_id"] != "native." + operation for operation in _OPERATIONS):
         raise AdmissionDenied("DESKTOP_PROFILE_CATALOG_INVALID")
 
+    return _build_profile(binding, model_id=model_id, thinking=thinking, streaming=streaming,
+        catalog=catalog.snapshot, actor_tools=tuple((operation, tools[operation]) for operation in _OPERATIONS),
+        capabilities=frozenset({"workspace_read"}), policy_id=policy_id, logical=logical,
+        graph_version=graph_version, state_version=state_version, profile_prefix="desktop_")
+
+
+def build_desktop_agent_profile(
+    binding: ProviderBinding, *, model_id: str, thinking: bool,
+    streaming: bool, catalog: InstalledAgentCatalog,
+) -> FrozenRunProfile:
+    """Freeze the combined logical policy without enabling tools or execution."""
+    if type(binding) is not ProviderBinding or type(catalog) is not InstalledAgentCatalog:
+        raise AdmissionDenied("DESKTOP_PROFILE_INVALID")
+    _model_choice(binding, model_id, thinking, streaming)
+    tools = catalog.tools
+    return _build_profile(binding, model_id=model_id, thinking=thinking, streaming=streaming,
+        catalog=catalog.snapshot, actor_tools=tuple((name, tools[name]) for name in sorted(tools)),
+        capabilities=frozenset({"workspace_read", "workspace_write", "process_execute"}),
+        policy_id=AGENT_POLICY_ID, logical=True, graph_version=LOGICAL_RUN_GRAPH_VERSION,
+        state_version=LOGICAL_RUN_STATE_VERSION, profile_prefix="desktop_agent_")
+
+
+def _model_choice(binding: ProviderBinding, model_id: str, thinking: bool, streaming: bool) -> None:
+    if type(model_id) is not str or type(thinking) is not bool or type(streaming) is not bool:
+        raise AdmissionDenied("DESKTOP_MODEL_CHOICE_INVALID")
+    validate("common.schema.json", model_id, "ModelId", version=2)
+    if thinking and binding.provider_id != "deepseek":
+        raise AdmissionDenied("DESKTOP_MODEL_THINKING_UNSUPPORTED")
+
+
+def _build_profile(binding: ProviderBinding, *, model_id: str, thinking: bool, streaming: bool,
+        catalog: ToolCatalogSnapshot, actor_tools: tuple[tuple[str, ToolRef], ...],
+        capabilities: frozenset[str], policy_id: str, logical: bool, graph_version: str,
+        state_version: int, profile_prefix: str) -> FrozenRunProfile:
+
     model_profile = {
         "provider_id": binding.provider_id, "model_id": model_id,
         "api_profile": binding.api_profile, "config_version": binding.config_version,
         "adapter_version": ATTEMPT_ADAPTER_VERSION if logical else ADAPTER_VERSION, "capability_version": policy_id,
     }
     return FrozenRunProfile.create(
-        profile_id="desktop_" + sha256(binding.config_id.encode("utf-8")).hexdigest(),
+        profile_id=profile_prefix + sha256(binding.config_id.encode("utf-8")).hexdigest(),
         profile_version=binding.config_version, provider_binding=binding,
         model_binding=ModelBinding(binding.endpoint, binding.credential_ref, model_profile,
                                    thinking=thinking),
-        catalog=catalog.snapshot, actor_tools=tuple((operation, tools[operation]) for operation in _OPERATIONS),
-        capabilities=frozenset({"workspace_read"}), graph_version=graph_version,
+        catalog=catalog, actor_tools=actor_tools,
+        capabilities=capabilities, graph_version=graph_version,
         state_schema_version=state_version, max_tool_calls=4, max_output_tokens=4096,
         timeout_seconds=60, streaming=streaming,
         capacity=CapacityPolicy(context_tokens=32768, input_limit_tokens=24576,
@@ -81,7 +115,7 @@ def build_desktop_read_profile(
             message_overhead_tokens=32, tool_overhead_tokens=64),
         requirements=PlanRequirements(goal_ids=frozenset({"original_request"}),
             acceptance=(AcceptanceCriterion("request_addressed", "semantic", "original_request"),),
-            constraints=frozenset(), available_capabilities=frozenset({"workspace_read"}), max_steps=8),
+            constraints=frozenset(), available_capabilities=capabilities, max_steps=8),
         loop_policy=None if logical else LoopPolicy(policy_id=policy_id, version=1, max_events=128,
             max_step_rounds=8, max_no_progress=3, max_replans=4, max_repeated_questions=3,
             max_approval_refreshes=3, max_report_revisions=3),

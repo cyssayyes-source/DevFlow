@@ -24,6 +24,9 @@ from devflow.runtime.health import HealthGate
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec
 from devflow.runtime.models import ModelProtocol
 from devflow.runtime.native_catalog import NativeReadCatalog
+from devflow.runtime.native_agent_catalog import InstalledAgentCatalog, NativeAgentCatalog
+from devflow.runtime.patches import NativePatchBinding
+from devflow.runtime.processes import NativeProcessBinding
 from devflow.runtime.owners import BackendOwner
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.backend_process import BackendProcessProbe
@@ -54,6 +57,7 @@ class DesktopExecutionOptions:
     bindings: tuple[NativeReadBinding, ...]
     projection_policy: ApprovalRedactionPolicy
     model_protocol: ModelProtocol = ModelProtocol.GENERIC_V2
+    agent_catalog: InstalledAgentCatalog | None = None
 
     def __post_init__(self) -> None:
         if (type(self.profiles) is not TrustedRunProfiles or not 0 <= len(self.profiles.profiles) <= 64
@@ -63,6 +67,10 @@ class DesktopExecutionOptions:
                 or type(self.model_protocol) is not ModelProtocol
                 or self.model_protocol not in (ModelProtocol.GENERIC_V2, ModelProtocol.ATTEMPT_V1)):
             raise ValueError("Explicit bounded desktop execution configuration is required")
+        if self.agent_catalog is not None and (type(self.agent_catalog) is not InstalledAgentCatalog
+                or self.model_protocol != ModelProtocol.ATTEMPT_V1
+                or self.bindings != self.agent_catalog.bindings):
+            raise ValueError("The original logical agent catalog and read bindings are required")
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,6 +95,9 @@ def compose_desktop_execution(options: DesktopExecutionOptions, *, database: Sql
     if type(options) is not DesktopExecutionOptions:
         raise TypeError("Trusted desktop execution options are required")
     logical = options.model_protocol == ModelProtocol.ATTEMPT_V1
+    agent_catalog = options.agent_catalog
+    if agent_catalog is not None and profile_registry is not None:
+        raise ValueError("A combined catalog requires explicit static profiles")
     if profile_registry is not None:
         if (profile_registry.database is not database or profile_registry.health is not health
                 or profile_registry.lease is not lease or profile_registry.catalog.bindings != options.bindings
@@ -95,12 +106,19 @@ def compose_desktop_execution(options: DesktopExecutionOptions, *, database: Sql
             raise ValueError("The original registry and initial profile snapshot are required")
     elif not options.profiles.profiles:
         raise ValueError("Empty profiles require an original dynamic registry")
-    metadata = NativeReadCatalog(database, store).metadata
+    metadata = (NativeReadCatalog(database, store).metadata if agent_catalog is None
+                else NativeAgentCatalog(database, store).metadata)
     configurations = SqliteProviderConfigurations(database)
     registry = ToolRegistry(metadata.read_artifact, metadata.availability)
-    bindings = {canonical_bytes(loads(binding.tool)): binding for binding in options.bindings}
+    bindings: dict[bytes, NativeReadBinding | NativePatchBinding | NativeProcessBinding] = {
+        canonical_bytes(loads(binding.tool)): binding for binding in options.bindings}
     if len(bindings) != len(options.bindings):
         raise AdmissionDenied("EXECUTION_TOOL_BINDING_MISMATCH")
+    capabilities = {"workspace_read"}
+    if agent_catalog is not None:
+        for extra_binding in (agent_catalog.patch_binding, agent_catalog.process_binding):
+            bindings[canonical_bytes(loads(extra_binding.tool))] = extra_binding
+        capabilities.update(("workspace_write", "process_execute"))
     for profile in options.profiles.profiles:
         profile.require_current_instructions()
         value: dict[str, Any] = profile.document()
@@ -108,8 +126,10 @@ def compose_desktop_execution(options: DesktopExecutionOptions, *, database: Sql
             (GRAPH_VERSION, STATE_SCHEMA_VERSION), (CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION)})
         if (value["version"] != (2 if logical else 1)
                 or (value["graph_version"], value["state_schema_version"]) not in versions
-                or not set(value["capabilities"]) <= {"workspace_read"}):
+                or not set(value["capabilities"]) <= capabilities):
             raise AdmissionDenied("EXECUTION_PROFILE_UNSUPPORTED")
+        if agent_catalog is not None and value["tool_catalog"] != agent_catalog.snapshot:
+            raise AdmissionDenied("EXECUTION_TOOL_BINDING_MISMATCH")
         try:
             configurations.require_current(ProviderBinding(**value["provider_binding"]))
         except (ValueError, TypeError, KeyError) as error:
@@ -133,11 +153,15 @@ def compose_desktop_execution(options: DesktopExecutionOptions, *, database: Sql
         worker_id="worker_" + uuid4().hex, instance_id=instance_id)
     backend.register(now=datetime.now(timezone.utc))
     scheduler = RunScheduler(database, health, lease, worker_id=backend.worker_id, owner=backend)
-    runs = RunService(database, metadata, observe_root=observe_root, health=health)
+    runs = RunService(database, metadata, observe_root=observe_root, health=health,
+        patch_tools=() if agent_catalog is None else (agent_catalog.tools["apply_patch"],),
+        process_tools=() if agent_catalog is None else (agent_catalog.tools["execute_process"],))
     intents = RunCreationIntentService(runs, options.profiles, backend,
         profile_loader=None if profile_registry is None else profile_registry.snapshot)
     credentials = RunCredentialStore(scheduler, intents)
     owner = AgentExecutionOwner(scheduler, runs, store, saver, bindings=options.bindings,
+        patch_binding=None if agent_catalog is None else agent_catalog.patch_binding,
+        process_binding=None if agent_catalog is None else agent_catalog.process_binding,
         projection_policy=options.projection_policy, credential_store=credentials,
         http_transport_factory=http_transport_factory, model_protocol=options.model_protocol)
     return DesktopExecution(owner, intents, ExecutionShutdown(owner))

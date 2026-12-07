@@ -1043,3 +1043,42 @@ source/catalog/migration/dependency/public CLI or packaging change. Independent
 review is not claimed because task delivery was unreadable. Next is explicit
 combined tooling/profile activation; the normal CLI remains read-only and the
 full A goal remains active.
+
+## A94 - Explicit Combined Catalog And Desktop Owner Composition
+
+NativeAgentCatalog publishes devflow_native_agent@1 with read9/patch7/process6
+references. All definition resources belong to that owner; executable handlers,
+schema bytes and implementation digests remain those of original read8/patch6/
+process5. Component versions are pinned. Old definitions remain exact and all
+new entries default disabled; reopen retains operator disable/revoke. Installation
+uses the existing multiple transactions and may retain disabled artifacts after
+failure, not an atomic whole-install claim.
+
+build_desktop_agent_profile freezes a distinct logical-only policy and five
+tools. DesktopExecutionOptions.agent_catalog explicitly selects original
+combined metadata, exact patch/process RunService allowlists and A92/A93 Owner
+journals. Dynamic read registries and mixed modes/catalogs are refused. Existing
+read presets and normal CLI behavior are unchanged; public write activation and
+installed delivery remain subsequent work.
+
+The actual compose/prepare/confirm/credential/Windows Owner/dual-SQLite/logical
+Driver consumer passes in223.977s: two offline ChatOpenAI requests; final actor
+reads, receives two independent approvals, patches once and runs one actual
+Windows Job over the new bytes. Three original calls succeed/adopt; stop/drain/
+disposal and stdout are verified before N+1 limit, unique failed/not_run result
+and claim release. Result replay adds no write or request. No paid/provider call.
+
+Seven new distinct cases plus fourteen old preset/policy/architecture cases pass
+across the recorded runs, without skips. Final nine-case group86.179s and strict
+three modules pass. The first startup33.410s correctly refused the new preset's
+noncanonical tool order; the new builder now matches freeze_tool_exposure order.
+Two fixture assertion/setup mistakes and three initial typing issues are recorded
+in loop-only-execution-status.md A94, not counted as passing evidence. Independent
+narrow static review and follow-up found no remaining concrete blocker; it did
+not run tests or validate installation. Existing A92/A93 lifecycle evidence is
+reused without a repeated long matrix.
+
+All commands/resources ended, scoped diff passed; eight owned paths only, no A2
+implementation, migration, dependency version, public wire or shared package
+change. Full A remains active. Next is explicit combined profile/normal startup
+activation while preserving old selections and revocation.
