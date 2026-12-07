@@ -89,3 +89,48 @@ All six changed production/port modules passed nonincremental strict mypy with
 an isolated cache. Scoped whitespace checks passed. These results do not claim
 that A has selected the candidate in a production profile or supplied the full
 native approval/RunDriver integration. That remains a separate explicit step.
+
+## B86: Actual Approval, Patch And Input Consumers
+
+`tests/agent/test_tool_control_runtime.py` explicitly selects the candidate for
+a new Run before creation, then uses the actual AgentRuntimeService, sources,
+role registration, ToolCallVerifier, PatchJournal, HumanWaitService, ModelGateway,
+GraphCoordinator and RunPauseService. ChatDeepSeek runs through the locked
+LangChain adapter with offline HTTP. Only the planner and actor are requested.
+The Windows workspace and patch write are real.
+
+After the original approval resume is settled, the admitted post-wait node
+requests an actual pause before calling the unchanged after_wait implementation.
+The candidate retains the original group at recheck_after_wait. Pause confirmation
+and repeated exact stopped inspection leave checkpoint/write tables unchanged;
+advance is refused specifically with RUN_PAUSED. The original resume segment is
+settled with validated driver/writer stop evidence and zero pending writes.
+
+Continue uses the original approved mapping, request, intent and two accepted
+attempts, produces one reservation/authorization and one physical patch write,
+then registers the full group. Receipt and known-result replay add no write,
+authorization or group result. A separate real guidance case first commits
+InputService's input_superseded disposition and not_applied file journal. The
+candidate preserves that disposition in the complete group before input_sync;
+there is no reservation, patch authorization, file write or input application.
+
+The first continuation case passed in 35.500s. The initial guidance case failed
+in 28.539s because the test incorrectly expected a tool_group_closures row and
+not_executed value. InputService had already cancelled the unreserved call in
+its own transaction. The corrected assertions bind its actual input ID,
+input_superseded result, file journal and complete original provider mapping.
+The pair then passed in 86.347s. Independent static review found no blocker and
+recommended tighter paused-error, resume-proof and cleanup checks. Those were
+added; all original graph/model/tool owners now drain before saver context exit.
+
+Final validation passed two tests in 76.507s, without skips:
+
+```text
+python -m unittest tests.agent.test_tool_control_runtime -v
+```
+
+No production code, fixed profile, public capability, dependency or schema
+changed. This is a manually driven actual-runtime consumer with explicit
+fixture configuration, not a FrozenRunProfile/retained RunDriver selection,
+installed native generation, full role workflow or G3 acceptance. Both live
+providers remain untouched; B6 and all remaining publication gates stay closed.

@@ -117,7 +117,7 @@ contracts/transactional ports are verified.
 | B0/B1 | Durable driver, exact stopped-boundary reads, original store binding, absence and bounded backup holds verified; graph-recovery-v1 frozen in 2.2.0; A51/A53 retained internal composition and A61 explicitly selected desktop composition are stable; recovery with existing old-epoch history remains |
 | B2 | Both SDKs pass offline Gateway/facade reconstruction and A53 production-owner native-read/formal-result consumers; fixed-profile ChatOpenAI/ChatDeepSeek now integrate through A57 with partial/retry/cleanup consumers; real DeepSeek task reached a formal semantic result with failed first attempt retained; full task/live matrix remains |
 | B3 | Deterministic builder/meter, persisted dispatch, authoritative plan/evidence and replay sources integrated; complete native-read continuation passed with both SDKs through A53's retained production owner; capacity calibration and broader task coverage remain |
-| B4a | Real approval/question ledgers, nested consumption, approved patch and same-owner pause/cancel/deadline/active-budget boundaries passed; retained internal orchestration has direct-question, post-consumption pause/continue and dual-SDK pause/cancel consumers; production approval composition and recovery with prior execution history remain |
+| B4a | Real approval/question ledgers, nested consumption, approved patch and same-owner pause/cancel/deadline/active-budget boundaries passed; retained internal orchestration has direct-question, post-consumption pause/continue and dual-SDK pause/cancel consumers; B85 candidate has actual-runtime original approval/patch and guidance consumers; production candidate selection/approval composition and recovery with prior execution history remain |
 | B4b/B5 | Facade reconstruction, original mappings, bounded loop/retry accounting, actual supervisor and capture/export consumers passed; zero-dispatch old-owner recovery is separate from checkpoint migration; machine acceptance, full old-history recovery and full fault matrix remain |
 | B6 | Disabled; requires summary contract, first closed loop, A's conditional publication transactions and replay evidence |
 | B7 | Index engines transferred to T by the user's clarification (tool-local-index-handoff.md); B consumes fixed ToolRefs/exposure/results, with no duplicate engine or executor. Runtime job/publication and retrieval acceptance gates remain |
@@ -2795,3 +2795,39 @@ No paid request, credential access, public capability, frozen schema or A/C
 file changed. Production candidate selection, remaining recovery/task matrix,
 B79/B66 business integration and B6 publication gates remain unfinished. T's
 index-engine ownership remains separate from B's fixed-tool consumption.
+
+## Round 86: Actual Runtime Consumption Of Retained Tool Control
+
+Two new tests select B85's graph/state before Run creation and compose the real
+source, role, mapping, approval, patch, model, coordinator and pause services.
+ChatDeepSeek uses the locked LangChain adapter with offline HTTP; the Windows
+workspace and patch effect are actual. Only planner/actor requests are made.
+
+After the original approved resume is settled, pause is requested inside the
+admitted post-wait node. The unmodified after_wait returns paused; the original
+group stops at recheck_after_wait. Actual pause confirmation, exact read-only
+inspection and a RUN_PAUSED rejection preserve the same checkpoint/write rows.
+The resume ledger's original driver/writer stop proof is decoded and checked.
+
+Continue executes the same mapped call exactly once, with one reservation and
+authorization, actual file journal and complete group result. Original approval,
+intent, mapping and accepted attempts remain unchanged; known-result/receipt
+replay adds nothing. With actual guidance instead, InputService first retires
+the unreserved call as input_superseded and files as not_applied. The candidate
+registers that complete original group before input_sync, without a write,
+reservation, authorization or premature input application.
+
+The continuation case first passed in 35.500s. An initial guidance assertion
+incorrectly expected a separate closure row and failed in 28.539s; the actual
+InputService disposition was already committed. Corrected exact assertions
+passed both tests in 86.347s. Independent static review recommended explicit
+pause-code, original resume proof and cleanup checks; after adding them the
+final pair passed in 76.507s/no skips. All original owners drain before saver
+exit, with driver/writer stopped and zero pending writes required.
+
+Command: `python -m unittest tests.agent.test_tool_control_runtime -v`.
+Detailed scope is in session-b-tool-control.md. This round changes only the B
+consumer and evidence, not production selection, a frozen profile, retained
+pump, public generation or full workflow acceptance. No paid request or secret
+access occurred. B79/B66 business integration, B6, recovery and the broader
+task matrix remain open.
