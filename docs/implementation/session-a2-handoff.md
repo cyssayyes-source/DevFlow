@@ -238,3 +238,13 @@ machine-validation applicability, explicit index jobs and managed resources.
 All new bug repairs go to `bug修复`, with reproduction evidence and bounded file
 ownership; A2 accepts their delivery. No automatic A1 message authorization was
 inferred for this new increment; this shared record is the integration handoff.
+
+## Managed Resource Coordination
+
+A2 currently has no ManagedResource transaction/receipt implementation.
+The existing ProcessJournal is foreground-only. B's proposed default-disabled
+resource-only graph can reuse the existing ManagedProcessRef/ProcessStartedResult
+and T ledger proposal; A2 is not introducing a competing protocol. The exact
+original-boundary, per-operation receipt and A/C settlement requirements are in
+[the resource boundary](session-a2-managed-resource-boundary.md). This is an
+interface inventory and narrow candidate boundary, not production activation.

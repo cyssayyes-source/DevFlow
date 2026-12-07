@@ -222,3 +222,16 @@ The component schema is internal-ready. Normal named Agent/desktop selection
 still requires A1's approval producer and explicitly versioned public
 snapshot/response consumers from the handoff. This does not reopen old Runs or
 switch any B graph candidate. Subsequent defects remain assigned to `bug修复`.
+
+### Managed Resource Interface Inventory
+
+B asked whether A2 already has managed-resource transactions/receipts. Source
+inspection confirms it does not: the stable ProcessJournal is foreground-only;
+T supplies the original ManagedProcessRef/ProcessStartedResult and an ordinary
+ManagedProcessLedger consumer port. The bounded shared response is
+`session-a2-managed-resource-boundary.md`. It supports an independent disabled
+B resource graph candidate without defining another A-side graph protocol.
+Every management operation retains its original identity/receipt, rechecks A
+decisions, and can leave the gate only after A's committed settlement and C's
+original stopped-tree/writer evidence. Unknown retains the gate and ownership.
+No production files, new migration, graph selection or extra tests changed.
