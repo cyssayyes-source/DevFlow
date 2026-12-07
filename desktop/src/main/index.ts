@@ -12,6 +12,7 @@ import { ProjectionContentIpc } from './backend/projectionContentIpc.js';
 import { RunPageIpc } from './backend/runPageIpc.js';
 import { ApprovalReviewIpc } from './backend/approvalReviewIpc.js';
 import { WorkbenchIpc } from './backend/workbenchIpc.js';
+import { NativeGenerationIpc } from './backend/generationIpc.js';
 import type { BackendLifecycleState } from '../shared/backendLifecycle.js';
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'devflow', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
@@ -35,6 +36,9 @@ const approvalReviews = new ApprovalReviewIpc(ipcMain, validObservationSender, (
 let applicationBackend: ApplicationBackend | undefined;
 const workbench = new WorkbenchIpc(ipcMain, validObservationSender, workspaceDirectories,
   (write) => applicationBackend?.workbenchTransport(write));
+let generationDocument = {};
+const generation = new NativeGenerationIpc(ipcMain, validObservationSender, () => applicationBackend,
+  () => mainWindow && !mainWindow.isDestroyed() ? generationDocument : null);
 let managedExit: ManagedExit | undefined;
 let exitAllowed = false;
 let exitRequest: Promise<void> | undefined;
@@ -110,6 +114,7 @@ function requestApplicationExit(): void {
     projectionContent.close();
     runPages.close();
     approvalReviews.close();
+    generation.close();
     await runControls.close();
     await runObservations.close();
     exitAllowed = true;
@@ -136,6 +141,11 @@ function restrictNavigation(contents: WebContents) {
   });
 }
 
+function invalidateGenerationDocument(): void {
+  generationDocument = {};
+  generation.resetRenderer();
+}
+
 function openSplash(url: string) {
   if (splashWindow && !splashWindow.isDestroyed()) { splashWindow.focus(); return; }
   const window = new BrowserWindow({ width: 1100, height: 720, show: false, title: 'DevFlow', icon: iconPath, backgroundColor: '#F1F2F4', webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true } });
@@ -157,10 +167,10 @@ async function createMainWindow() {
   window.setMenu(null);
   restrictNavigation(window.webContents);
   window.webContents.on('did-start-navigation', (_event, _url, isInPlace, isMainFrame) => {
-    if (isMainFrame && !isInPlace) { workspaceDirectories.resetRenderer(); workbench.resetRenderer(); providerConnections.cancel(); runControls.resetRenderer(); runObservations.resetRenderer(); projectionContent.resetRenderer(); runPages.resetRenderer(); approvalReviews.resetRenderer(); }
+    if (isMainFrame && !isInPlace) { invalidateGenerationDocument(); workspaceDirectories.resetRenderer(); workbench.resetRenderer(); providerConnections.cancel(); runControls.resetRenderer(); runObservations.resetRenderer(); projectionContent.resetRenderer(); runPages.resetRenderer(); approvalReviews.resetRenderer(); }
   });
-  window.webContents.on('render-process-gone', () => { workspaceDirectories.resetRenderer(); workbench.resetRenderer(); providerConnections.cancel(); runControls.resetRenderer(); runObservations.resetRenderer(); projectionContent.resetRenderer(); runPages.resetRenderer(); approvalReviews.resetRenderer(); });
-  window.on('closed', () => { workspaceDirectories.resetRenderer(); workbench.resetRenderer(); providerConnections.cancel(); runControls.resetRenderer(); runObservations.resetRenderer(); projectionContent.resetRenderer(); runPages.resetRenderer(); approvalReviews.resetRenderer(); mainWindow = null; if (splashWindow && !splashWindow.isDestroyed()) splashWindow.close(); });
+  window.webContents.on('render-process-gone', () => { invalidateGenerationDocument(); workspaceDirectories.resetRenderer(); workbench.resetRenderer(); providerConnections.cancel(); runControls.resetRenderer(); runObservations.resetRenderer(); projectionContent.resetRenderer(); runPages.resetRenderer(); approvalReviews.resetRenderer(); });
+  window.on('closed', () => { invalidateGenerationDocument(); workspaceDirectories.resetRenderer(); workbench.resetRenderer(); providerConnections.cancel(); runControls.resetRenderer(); runObservations.resetRenderer(); projectionContent.resetRenderer(); runPages.resetRenderer(); approvalReviews.resetRenderer(); mainWindow = null; if (splashWindow && !splashWindow.isDestroyed()) splashWindow.close(); });
   const startupURL = new URL(entryURL);
   startupURL.searchParams.set('startup', '1');
   await window.loadURL(startupURL.href);

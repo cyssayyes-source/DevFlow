@@ -9,6 +9,31 @@ earlier all-fixes delegation rule after Round76 is superseded. Already assigned
 C-BUG-002/003 keep their current writer until handoff, avoiding concurrent edits.
 This workflow update does not mark the overall C goal complete.
 
+## Round 81: fixed main Send and IPC composition
+
+The user's new Send-to-start requirement supersedes per-Run native prompts.
+Broker/Agent.start now use the original intent without a dialog, retain all
+identity/readiness/expiry and one-shot upload checks, and support asynchronous
+credential reads with post-read revalidation. Ten fixed IPC channels compose
+the original authenticated selection and Agent; legacy confirm-run refuses,
+duplicate Send keeps its original result and unknown outcomes never reupload.
+Main lifecycle/preload wiring is present, but startup remains metadata-only.
+
+Pure generation/profile DTOs moved to shared modules after the initial renderer
+check exposed Node dependencies through main codecs. Existing type exports are
+preserved. Final isolated staged-source build/seven bundles and renderer types
+passed; 114 related tests passed14.527s/no skip. Shared preliminary 49 passed
+9.089s. No paid/native UI/installed or package claim. Detailed evidence and
+initial failure: desktop/docs/session-c-send-ipc.md.
+
+The new loop-only requirement needs A's real versioned limits/wire; C will not
+fill old budgets with hidden example/extreme values. Provider settings already
+have12 presets/API Key storage, whereas current generation has two factories.
+Vault integration, exact Provider capability selection, conversation Send and
+approval layout, trusted startup and installed acceptance remain unfinished.
+The B/C bug intake was reconciled with stable B commits and released C fixes;
+fixed-but-uncommitted repairs are not called integrated. Full C goal stays active.
+
 ## Round 80: bind root identity from the original prepare summary
 
 C79's authenticated Workspace/Session/root context now feeds the existing native

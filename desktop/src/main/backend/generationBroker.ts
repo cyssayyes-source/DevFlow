@@ -35,8 +35,8 @@ export interface NativeGenerationOptions {
   readonly context: () => NativeGenerationContext | null;
   readonly readiness: (signal: AbortSignal) => Promise<Readiness>;
   readonly observeRun: (runId: string, signal: AbortSignal) => Promise<RunSnapshotView>;
-  readonly showMessageBox: (options: MessageBoxOptions) => Promise<{ response: number }>;
-  readonly readCredential?: (environmentName: string) => string | undefined;
+  readonly showMessageBox?: (options: MessageBoxOptions) => Promise<{ response: number }>;
+  readonly readCredential?: (environmentName: string) => string | undefined | Promise<string | undefined>;
   readonly now?: () => number;
 }
 
@@ -177,6 +177,16 @@ export class NativeGenerationBroker {
   }
 
   async confirm(handle: string): Promise<NativeGenerationResult> {
+    if (!this.#options.showMessageBox) fail('GENERATION_SEND_REQUIRED');
+    return this.dispatch(handle, true);
+  }
+
+  /** A main-owned Send action uses the original prepared intent without a second prompt. */
+  start(handle: string): Promise<NativeGenerationResult> {
+    return this.dispatch(handle, false);
+  }
+
+  private async dispatch(handle: string, prompt: boolean): Promise<NativeGenerationResult> {
     const entry = this.entry(handle);
     if (entry.attempted) fail('GENERATION_RESOLVE_ONLY');
     if (this.#promptOpen) fail('GENERATION_CONFIRMATION_PENDING');
@@ -192,8 +202,10 @@ export class NativeGenerationBroker {
         this.current(entry);
         this.unexpired(prepared);
         const binding = this.binding(prepared);
-        const response = await this.#options.showMessageBox(generationConfirmationOptions(prepared, binding.credentialEnv));
-        if (response.response !== 1) return { outcome: 'cancelled' };
+        if (prompt) {
+          const response = await this.#options.showMessageBox!(generationConfirmationOptions(prepared, binding.credentialEnv));
+          if (response.response !== 1) return { outcome: 'cancelled' };
+        }
         this.current(entry);
         if (revision !== this.#revision || signal.aborted) fail('GENERATION_SELECTION_CHANGED');
         await this.ready(signal);
@@ -206,10 +218,14 @@ export class NativeGenerationBroker {
         let secret: string | undefined;
         let dispatched = false;
         try {
-          secret = (this.#options.readCredential ?? ((name: string) => process.env[name]))(binding.credentialEnv);
+          secret = await (this.#options.readCredential ?? ((name: string) => process.env[name]))(binding.credentialEnv);
           if (typeof secret !== 'string' || !/^[!-~]{1,4096}$/.test(secret)) fail('GENERATION_CREDENTIAL_UNAVAILABLE');
           this.current(entry);
           if (revision !== this.#revision || signal.aborted) fail('GENERATION_SELECTION_CHANGED');
+          await this.ready(signal);
+          this.current(entry);
+          if (revision !== this.#revision || signal.aborted) fail('GENERATION_SELECTION_CHANGED');
+          this.unexpired(prepared);
           const request: ConfirmRequest = { ...this.reference(entry), confirmation_id: entry.confirmationId, secret };
           this.#codec.validate('ConfirmRequest', request);
           dispatched = true;

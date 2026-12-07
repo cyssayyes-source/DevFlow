@@ -8,6 +8,7 @@ import type { RunPageRequest, RunPageResult } from '../shared/runPages.js';
 import type { ApprovalReviewBridge } from '../shared/approvalReview.js';
 import type { WorkspaceDirectorySelection } from '../shared/workspaceDirectory.js';
 import type { WorkbenchBridge } from '../shared/workbench.js';
+import type { NativeGenerationBridge } from '../shared/nativeGeneration.js';
 
 // Sandboxed Electron preloads cannot require local modules. Keep the small bridge inline.
 function runObservationBridge(): RunObservationBridge {
@@ -89,8 +90,23 @@ const workbench = Object.freeze<WorkbenchBridge>({
   createSession: (request) => ipcRenderer.invoke('workbench:create-session', request).catch(() => ({ outcome: 'unknown', code: 'WORKBENCH_OUTCOME_UNKNOWN' })),
 });
 
+const generationFailure = () => ({ ok: false as const, code: 'GENERATION_CHANNEL_UNAVAILABLE' });
+const generation = Object.freeze<NativeGenerationBridge>({
+  getGenerationState: () => ipcRenderer.invoke('generation:state').catch(generationFailure),
+  selectGenerationWorkspace: (request) => ipcRenderer.invoke('generation:select-workspace', request).catch(generationFailure),
+  registerGenerationProfile: (request) => ipcRenderer.invoke('generation:register-profile', request).catch(generationFailure),
+  revokeGenerationProfile: (request) => ipcRenderer.invoke('generation:revoke-profile', request).catch(generationFailure),
+  resolveGenerationProfile: (handle) => ipcRenderer.invoke('generation:resolve-profile', handle).catch(generationFailure),
+  prepareGenerationRun: (request) => ipcRenderer.invoke('generation:prepare-run', request).catch(generationFailure),
+  sendGenerationRun: (request) => ipcRenderer.invoke('generation:send-run', request).catch(generationFailure),
+  confirmGenerationRun: (handle) => ipcRenderer.invoke('generation:confirm-run', handle).catch(generationFailure),
+  resolveGenerationRun: (handle) => ipcRenderer.invoke('generation:resolve-run', handle).catch(generationFailure),
+  revokeGenerationRun: (request) => ipcRenderer.invoke('generation:revoke-run', request).catch(generationFailure),
+});
+
 contextBridge.exposeInMainWorld('devflowDesktop', Object.freeze({
   ...workbench,
+  ...generation,
   ...runObservationBridge(),
   ...runControls,
   readRunPage: (request: RunPageRequest): Promise<RunPageResult> => ipcRenderer.invoke('backend:read-run-page', request)

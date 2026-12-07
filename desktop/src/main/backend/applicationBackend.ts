@@ -61,7 +61,7 @@ export class ApplicationBackend {
     return this.#client!.readiness(signal);
   }
 
-  /** Trusted main supplies document selection and native UI; renderer cannot construct this composition. */
+  /** Trusted main supplies document selection and credential access; renderer cannot construct this composition. */
   createNativeAgent(options: Pick<NativeGenerationOptions, 'context' | 'showMessageBox' | 'readCredential' | 'now'>): NativeDesktopAgent {
     if (!this.agentAvailable()) throw new LifecycleError('GENERATION_UNAVAILABLE');
     if (this.#agent) throw new LifecycleError('GENERATION_BINDING_EXISTS');

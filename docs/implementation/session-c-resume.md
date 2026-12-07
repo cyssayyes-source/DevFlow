@@ -9,7 +9,25 @@ Previously assigned C-BUG-002/003 keep their existing writer until handoff;
 avoid concurrent repairs. Other chat messages stay limited to necessary stable
 handoffs or blocking coordination.
 
-Latest completed round: 80. NativeGenerationBroker accepts C79's authenticated
+Latest completed round: 81. Broker/Agent.start dispatch the original prepared
+intent without a native dialog. Fixed main IPC/preload and original lifecycle
+invalidation are implemented; normal startup remains metadata-only. Isolated
+staged-source build/seven bundles/renderer types passed;114 tests14.527s/no skip.
+See desktop/docs/session-c-send-ipc.md for exact scope and earlier failures.
+
+Latest USER requirements supersede older notes below: Send itself starts the
+Run, no second generation confirmation; concrete approvals/questions above the
+conversation input; production only configurable maximum loop count; reuse
+existing multi-Provider/API Key settings. A acknowledged the real loop_only
+versioned runtime/wire dependency; do not hide/fabricate old seven budgets.
+Current generation/profile still has two factories versus12 UI presets. C must
+finish exact vault binding, runtime Provider support, UI, startup and installed
+acceptance. No new package or paid request. Native presentation acceptance is
+superseded, not a fully passed UI matrix. Bugfix paths have been released to C;
+controlBroker/run-control tests and native exit fix remain awaiting integration.
+No subagent work or command session is needed to complete this round.
+
+Prior round80. NativeGenerationBroker accepts C79's authenticated
 four-field root-only context; optional independent rootIdentity still must match.
 The original prepare summary owns its immutable identity, same-key replacement
 refuses and late selection/document/connection changes cannot publish a handle.

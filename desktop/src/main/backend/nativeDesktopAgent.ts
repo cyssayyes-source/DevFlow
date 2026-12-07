@@ -104,6 +104,12 @@ export class NativeDesktopAgent {
     return entry.broker.confirm(handle);
   }
 
+  start(handle: string): Promise<NativeGenerationResult> {
+    const entry = this.intent(handle);
+    if (this.#selections.get(entry.configId)?.broker !== entry.broker || this.pending(entry.configId)) fail('GENERATION_CONFIG_UNTRUSTED');
+    return entry.broker.start(handle);
+  }
+
   /** Original references survive closing a broker after configuration replacement or revocation. */
   async resolve(handle: string): Promise<GenerationStatus> {
     const entry = this.intent(handle);
