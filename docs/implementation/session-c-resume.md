@@ -2,7 +2,25 @@
 
 Updated: 2026-12-07 (Asia/Shanghai).
 
-Latest verified round: 56. Fresh, malformed or unreadable local history no longer
+Latest verified round: 57. The frozen v2 artifact-list consumer is implemented
+behind A-confirmed artifacts.read, which current bootstrap does not publish.
+Main-owned bounded pagination, current observation identity/revision checks and
+real frozen HTTP routes lead only to registered redacted projection metadata.
+The UI loads one preview on explicit selection and binds its original hash/size/
+rule version. Source IDs are not raw-read capabilities; result_ref is not inferred.
+
+Final 51 Node tests passed (4.325s/no skip), as did build/contracts and new artifact
+plus existing Run-facts browser checks. Immutable de06033 installed Application-
+Backend/Electron workbench passed, explicitly refusing artifacts when only
+run.observe is declared. Positive list publication still uses a validated fixture.
+Evidence, precise hashes, initial cleanup/Vite test failures and remaining scope:
+desktop/docs/session-c-artifacts.md. All test resources/commands exited.
+Next consume A's stable artifact producer or prepare the independently reserved
+validation.read consumer. A51 retained driver is still in progress; B66 2918cb3
+adds an internal continuation proof, not public execution. Full C/G3/G4/G5 remain
+active, and the shared installation/distribution is unchanged.
+
+Round 56 is cdfeacb. Fresh, malformed or unreadable local history no longer
 loads invented example workspaces/chats/artifacts. Empty settings-only records
 persist/reload; explicit first directory/draft creation and existing valid legacy
 history are preserved. An initial storage read/parse failure blocks writes to the

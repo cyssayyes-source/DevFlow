@@ -1,10 +1,11 @@
 import { useEffect, useId, useMemo, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Activity, ChevronFirst, ChevronRight, FileCheck2, GitCompareArrows, ListOrdered, MessagesSquare, Terminal } from 'lucide-react';
+import { Activity, ChevronFirst, ChevronRight, FileCheck2, Files, GitCompareArrows, ListOrdered, MessagesSquare, RefreshCw, Terminal } from 'lucide-react';
 import type { InputEntryView, MessageView, RunStoreState } from '../../../shared/runProjection';
 import type { RunCollection, RunPageBridge } from '../../../shared/runPages';
 import type { ProjectionContentBridge } from '../../../shared/projectionContent';
 import { ProjectionContentPanel } from './ProjectionContentPanel';
+import { RunArtifactList } from './RunArtifactList';
 import { emptyPageState, RunPageModel } from './runPageModel';
 import './RunFactsPanel.css';
 
@@ -23,6 +24,7 @@ const tabs = [
   { id: 'inputs', label: '输入历史', icon: ListOrdered },
   { id: 'tools', label: '工具调用', icon: Terminal }, { id: 'changes', label: '变更记录', icon: GitCompareArrows },
   { id: 'validation', label: '验证记录', icon: FileCheck2 },
+  { id: 'artifacts', label: '产物', icon: Files },
 ] as const;
 type Tab = typeof tabs[number]['id'];
 const emptySubscribe = () => () => {};
@@ -73,19 +75,25 @@ function InputEntry({ entry }: { entry: InputEntryView }) {
 }
 
 /** Read-only display of main-validated facts. A summary never proves execution or validation. */
-export function RunFactsPanel({ state, pageBridge, contentBridge }: {
-  state: RunStoreState | null; pageBridge?: RunPageBridge; contentBridge?: ProjectionContentBridge;
+export function RunFactsPanel({ state, pageBridge, contentBridge, artifactsAvailable = false }: {
+  state: RunStoreState | null; pageBridge?: RunPageBridge; contentBridge?: ProjectionContentBridge; artifactsAvailable?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const id = useId();
-  const [tab, setTab] = useState<Tab>('overview');
+  const [selectedTab, setTab] = useState<Tab>('overview');
+  const tab = selectedTab === 'artifacts' && !artifactsAvailable ? 'overview' : selectedTab;
+  const availableTabs = tabs.filter((item) => item.id !== 'artifacts' || artifactsAvailable);
   const source = state?.snapshot?.run;
   const bridge = pageBridge ?? window.devflowDesktop;
   const pages = useMemo(() => bridge && source && tab !== 'overview' && !state?.stale
     ? new RunPageModel(bridge, { runId: source.id, version: source.version, sequence: source.last_event_seq, collection: tab }) : null,
   [bridge, source?.id, source?.version, source?.last_event_seq, tab, state?.stale]);
   const pageState = useSyncExternalStore(pages?.subscribe ?? emptySubscribe, pages?.snapshot ?? emptySnapshot, emptySnapshot);
-  useEffect(() => () => pages?.cancel(), [pages]);
+  useEffect(() => {
+    let active = true;
+    if (tab === 'artifacts') queueMicrotask(() => { if (active) void pages?.load('first'); });
+    return () => { active = false; pages?.cancel(); };
+  }, [pages, tab]);
   if (!state?.snapshot) return <div className="run-facts" role="status">{t(state?.connection === 'blocked' ? '任务记录暂不可用' : '等待任务快照')}</div>;
   const { snapshot } = state;
   const { run, budget } = snapshot;
@@ -99,23 +107,23 @@ export function RunFactsPanel({ state, pageBridge, contentBridge }: {
   const label = (value: string) => t(labels[value] ?? value);
   const result = snapshot.messages.items.find((message) => message.id === run.result_message_id && message.usage_class === 'run_result');
   const cursors = { messages: snapshot.messages.next_cursor, tools: snapshot.next_tools_cursor,
-    changes: snapshot.next_changes_cursor, validation: snapshot.next_validation_cursor, inputs: snapshot.inputs.next_after_input_seq };
+    changes: snapshot.next_changes_cursor, validation: snapshot.next_validation_cursor, inputs: snapshot.inputs.next_after_input_seq, artifacts: null };
   const hasMore = (collection: RunCollection) => page?.collection === collection ? page.hasMore : cursors[collection] !== null;
   const more = (collection: RunCollection) => hasMore(collection) ? <p className="run-fact-muted">{t('当前快照之外还有记录')}</p> : null;
   const keyboard = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
-    const next = event.key === 'ArrowRight' ? (index + 1) % tabs.length : event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length
-      : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : null;
+    const next = event.key === 'ArrowRight' ? (index + 1) % availableTabs.length : event.key === 'ArrowLeft' ? (index + availableTabs.length - 1) % availableTabs.length
+      : event.key === 'Home' ? 0 : event.key === 'End' ? availableTabs.length - 1 : null;
     if (next === null) return;
     event.preventDefault();
-    setTab(tabs[next].id);
-    document.getElementById(`${id}-${tabs[next].id}`)?.focus();
+    setTab(availableTabs[next].id);
+    document.getElementById(`${id}-${availableTabs[next].id}`)?.focus();
   };
   return <section className="run-facts" aria-label={t('任务记录')}>
     <header className="run-facts-header"><h2>{t('任务记录')}</h2><div><span>{label(run.status)}</span><span>{label(run.pause_status)}</span></div></header>
     <div className="run-facts-identity"><code>{run.id}</code><span>{t('版本 {{version}}', { version: run.version })}</span></div>
     {state.stale && <p className="run-facts-stale" role="status">{t('连接未同步，显示上次确认的记录')}</p>}
     <div className="run-facts-tabs" role="tablist" aria-label={t('任务记录')}>
-      {tabs.map(({ id: name, label: text, icon: Icon }, index) => <button key={name} type="button" id={`${id}-${name}`}
+      {availableTabs.map(({ id: name, label: text, icon: Icon }, index) => <button key={name} type="button" id={`${id}-${name}`}
         role="tab" aria-selected={tab === name} aria-controls={`${id}-panel`} tabIndex={tab === name ? 0 : -1}
         onClick={() => setTab(name)} onKeyDown={(event) => keyboard(event, index)}><Icon size={15} aria-hidden="true" />{t(text)}</button>)}
     </div>
@@ -160,7 +168,13 @@ export function RunFactsPanel({ state, pageBridge, contentBridge }: {
             <dt>{t('调用')}</dt><dd><code>{record.call_id ?? t('无')}</code></dd><dt>{t('验证范围摘要')}</dt><dd><code>{record.scope_hash}</code></dd>
             <dt>{t('验证环境摘要')}</dt><dd><code>{record.environment_hash}</code></dd></dl>
         </article>)}{!validation.length && <p className="run-fact-muted">{t('暂无验证记录')}</p>}{more('validation')}</>}
+      {tab === 'artifacts' && (page?.collection === 'artifacts'
+        ? <>{page.items.length ? <RunArtifactList key={`${run.id}:${run.version}:${run.last_event_seq}:${page.page}`} runId={run.id} items={page.items} contentBridge={contentBridge} />
+          : <p className="run-fact-muted">{t('暂无产物')}</p>}</>
+        : <p className="run-fact-muted">{t(state.stale ? '连接未同步，显示上次确认的记录' : pageState.error ? '记录读取失败' : '正在读取记录')}</p>)}
       {tab !== 'overview' && <footer className="run-facts-pagination">
+        {tab === 'artifacts' && <button type="button" aria-label={t('刷新列表')} title={t('刷新列表')} disabled={!pages || pageState.loading}
+          onClick={() => void pages?.load('first')}><RefreshCw size={16} /></button>}
         <button type="button" aria-label={t('返回第一页')} title={t('返回第一页')} disabled={!pages || pageState.loading || !page?.page}
           onClick={() => void pages?.load('first')}><ChevronFirst size={17} /></button>
         <span>{t('第 {{page}} 页', { page: (page?.page ?? 0) + 1 })}</span>

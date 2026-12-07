@@ -45,6 +45,7 @@ export class ProjectionContentModel {
         || !Number.isSafeInteger(page.size_bytes) || page.size_bytes < 0
         || (this.#reference.size_bytes !== undefined && page.size_bytes !== this.#reference.size_bytes)
         || (this.#reference.total_code_points !== undefined && page.total_code_points !== this.#reference.total_code_points)
+        || (this.#reference.projection_rule_version !== undefined && page.projection_rule_version !== this.#reference.projection_rule_version)
         || points > this.limit || !Number.isSafeInteger(page.total_code_points) || end > page.total_code_points
         || page.total_code_points > page.size_bytes || new TextEncoder().encode(page.text).length > page.size_bytes
         || page.next_offset !== (end < page.total_code_points ? end : null) || page.truncated !== (end < page.total_code_points)

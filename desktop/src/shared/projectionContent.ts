@@ -28,6 +28,7 @@ export interface ProjectionReference {
 export type ProjectionContentReference = Omit<ProjectionReference, 'size_bytes'> & {
   readonly size_bytes?: number;
   readonly total_code_points?: number;
+  readonly projection_rule_version?: number;
 };
 export type ProjectionReadResult = { readonly ok: true; readonly page: ProjectionPage }
   | { readonly ok: false; readonly code: 'PROJECTION_INVALID_REQUEST' | 'PROJECTION_UNAVAILABLE'

@@ -29,7 +29,8 @@ const providerConnections = new ProviderConnectionBroker({ fetch: (url, options)
 const runObservations = new RunObservationBroker();
 const runControls = new RunControlIpc(ipcMain, validObservationSender);
 const projectionContent = new ProjectionContentIpc(ipcMain, validObservationSender);
-const runPages = new RunPageIpc(ipcMain, validObservationSender, () => runObservations.state);
+const runPages = new RunPageIpc(ipcMain, validObservationSender, () => runObservations.state,
+  () => applicationBackend?.artifactTransport());
 const approvalReviews = new ApprovalReviewIpc(ipcMain, validObservationSender, () => runObservations.state);
 let applicationBackend: ApplicationBackend | undefined;
 const workbench = new WorkbenchIpc(ipcMain, validObservationSender, workspaceDirectories,

@@ -1087,3 +1087,32 @@ occurred. A51's retained original RunDriver remains in progress; B64 82f9b78 and
 B65 3a848e3 add stable tests/evidence only. Remaining native registration, public
 Run/trusted provider integration, detailed views, installed active shutdown,
 validation applicability, restore/upgrade and fixed-build G3/G4 remain open.
+
+## Round 57: bounded artifact metadata and projection consumer
+
+The existing frozen v2 ArtifactPage and desktop projection reader now have a
+desktop consumer. A confirmed artifacts.read as an independent capability;
+current bootstrap does not publish it. Main requires the actual capability and
+original ready/alive observation transport. The existing page IPC owns cursors,
+requests/accepts at most 50 entries, rechecks original Run ownership/revision and
+observation instance, shares concurrency/deadline limits and rejects raw/foreign/
+duplicate/malformed metadata. Navigation and revoked capability drop late pages.
+
+The task-records tab retains one page and lazily opens one bounded escaped text
+preview. Its hash/size/projection-rule binding comes from the validated metadata.
+Sources remain IDs; ToolSummary/ValidationRecord result_ref never grants a read.
+No new schema, backend producer, generic IPC or actual public capability appears.
+
+Build/TypeScript/contracts pass; final 51 focused Node tests pass in 4.325s without
+skips, including actual authenticated loopback HTTP. New artifact and existing
+Run-facts browser consumers pass desktop/mobile/translated/stale/delayed-response
+checks. Immutable de06033 installed ApplicationBackend/Electron workbench tests
+pass with explicit absence/refusal of artifacts.read, plus existing discovery,
+creation, paging and restart behavior. Screenshots were inspected and all test
+resources exited. Exact hashes, test cleanup/Vite failures and evidence boundaries
+are in desktop/docs/session-c-artifacts.md. Round 56 is cdfeacb.
+
+Positive artifact publication awaits A's actual producer. Current validation uses
+the separately reserved validation.read for a later consumer; detailed Diff,
+original Run-driver assembly, installed active shutdown, restore/upgrade and all
+remaining C/G3/G4/G5 scope stay open. B66 2918cb3 is internal continuation proof.

@@ -43,6 +43,9 @@ try {
   assert.ok(status.capabilities.includes('workbench.create'));
   assert.ok(!status.capabilities.includes('run.control'));
   assert.ok(!status.capabilities.includes('run.create'));
+  assert.ok(!status.capabilities.includes('artifacts.read'));
+  assert.deepEqual(await page.evaluate(() => window.devflowDesktop.readRunPage({ runId: 'run_demo', version: 1,
+    sequence: 0, collection: 'artifacts', direction: 'first', page: 0 })), { ok: false, code: 'RUN_PAGE_UNAVAILABLE' });
   await page.getByRole('button', { name: '本地历史', exact: true }).click();
   assert.equal(await page.locator('.wb-chat-item').count(), 0);
   assert.equal(await page.locator('.wb-assistant-message').count(), 0);

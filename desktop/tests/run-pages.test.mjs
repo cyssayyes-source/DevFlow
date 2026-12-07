@@ -27,7 +27,7 @@ test('fixed page IPC rejects foreign senders, injected cursors/URLs and unavaila
   assert.deepEqual([...handlers.keys()], ['backend:read-run-page']);
   assert.equal((await handlers.get('backend:read-run-page')({}, request)).code, 'RUN_PAGE_INVALID');
   for (const extra of [{ cursor: 'injected' }, { url: 'http://foreign' }, { version: 1.5 }, { sequence: -1 },
-    { collection: 'artifacts' }, { direction: 'first', page: 1 }, { runId: '../private' }]) {
+    { collection: 'private' }, { direction: 'first', page: 1 }, { runId: '../private' }]) {
     assert.equal((await invoke({ ...request, ...extra })).code, 'RUN_PAGE_INVALID');
   }
   const getter = { ...request };

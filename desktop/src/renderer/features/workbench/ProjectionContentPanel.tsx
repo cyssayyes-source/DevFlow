@@ -12,9 +12,9 @@ export function ProjectionContentPanel({ runId, reference, bridge }: {
 }) {
   const { t } = useTranslation();
   const source = bridge ?? window.devflowDesktop ?? unavailable;
-  const { artifact_id, sha256, size_bytes, classification, total_code_points } = reference;
-  const model = useMemo(() => new ProjectionContentModel(source, runId, { artifact_id, sha256, size_bytes, classification, total_code_points }),
-    [source, runId, artifact_id, sha256, size_bytes, classification, total_code_points]);
+  const { artifact_id, sha256, size_bytes, classification, total_code_points, projection_rule_version } = reference;
+  const model = useMemo(() => new ProjectionContentModel(source, runId, { artifact_id, sha256, size_bytes, classification, total_code_points, projection_rule_version }),
+    [source, runId, artifact_id, sha256, size_bytes, classification, total_code_points, projection_rule_version]);
   const state = useSyncExternalStore(model.subscribe, model.snapshot, model.snapshot);
   useEffect(() => { void model.load(); return () => model.cancel(); }, [model]);
   const page = state.page;

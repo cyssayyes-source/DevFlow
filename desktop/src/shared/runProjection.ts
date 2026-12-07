@@ -104,6 +104,14 @@ export interface ValidationRecordView {
   readonly scope_hash: string; readonly environment_hash: string; readonly recorded_at: string; readonly result_ref?: string;
 }
 
+export interface ArtifactView {
+  readonly id: string; readonly run_id: string; readonly kind: string;
+  readonly content_hash: string; readonly size: number; readonly created_at: string;
+  readonly classification: 'redacted_projection'; readonly source_artifact_id: string;
+  readonly projection_rule_version: number; readonly media_type?: string; readonly display_name?: string;
+}
+export interface ArtifactPageView { readonly items: readonly ArtifactView[]; readonly next_cursor: string | null }
+
 export interface RunSelection {
   readonly runId: string;
   readonly sessionId: string;

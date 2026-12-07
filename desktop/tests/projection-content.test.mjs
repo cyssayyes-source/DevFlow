@@ -157,3 +157,11 @@ test('viewer rejects reference size mismatch and renders a valid empty projectio
   await empty.load();
   assert.equal(empty.snapshot().phase, 'ready');
 });
+
+test('artifact list rule version binds the first content page before display', async () => {
+  const model = new ProjectionContentModel({ readProjection: async (req) => ({ ok: true, page: page(req) }) },
+    'run_one', { ...reference, projection_rule_version: 2 });
+  await model.load();
+  assert.equal(model.snapshot().page, null);
+  assert.equal(model.snapshot().code, 'PROJECTION_CONTENT_CHANGED');
+});

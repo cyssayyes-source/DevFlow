@@ -49,6 +49,11 @@ export class ApplicationBackend {
     return this.#client.createBackendTransport();
   }
 
+  artifactTransport(): BackendHttpTransport | undefined {
+    if (!this.#status.capabilities.includes('artifacts.read')) return undefined;
+    return this.observationTransport();
+  }
+
   async readProjection(request: ProjectionReadRequest, signal: AbortSignal): Promise<ProjectionPage> {
     if (!this.#client || this.#requestId || this.#child?.state.rootExit
       || !this.#status.capabilities.includes('projection.read')) throw new LifecycleError('PROJECTION_UNAVAILABLE');

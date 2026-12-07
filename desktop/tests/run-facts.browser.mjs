@@ -53,7 +53,9 @@ fixtures.lastInputs = [{ ...inputBase, id: 'input_three', input_seq: 3, kind: 'a
   question_id: 'question_current', question_revision: 2, disposition: 'submitted', values: { confirmed: false, retries: 0, notes: '', suites: [] } }];
 codec.validateResponse('getRun', 200, { ...inputHistory.snapshot, inputs: { ...inputHistory.snapshot.inputs, items: fixtures.lastInputs, next_after_input_seq: null } });
 codec.validateResponse('getRun', 200, { ...active.snapshot, tools: fixtures.lastTools, next_tools_cursor: null });
-const server = await createServer({ root: desktop, server: { host: '127.0.0.1', port: 0, strictPort: false },
+const server = await createServer({ root: desktop,
+  optimizeDeps: { noDiscovery: true, include: ['react', 'react-dom/client', 'react-i18next', 'i18next', 'lucide-react'] },
+  server: { host: '127.0.0.1', port: 0, strictPort: false, watch: null },
   plugins: [{ name: 'run-facts-fixtures', configureServer(instance) {
     instance.middlewares.use('/__run-facts', (_request, response) => {
       response.setHeader('Content-Type', 'application/json'); response.setHeader('Cache-Control', 'no-store');
