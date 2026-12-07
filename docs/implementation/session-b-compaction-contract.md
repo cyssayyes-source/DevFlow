@@ -984,3 +984,117 @@ Both cases passed on the first run. No production files or test fixtures were
 repaired, no extra Provider matrix was repeated, and no independent review is
 claimed. The test bytes in the isolated tree and shared tree match. This round
 contains only the new B consumer and the two B evidence documents.
+
+## B127: Candidate Original Role Preparation Boundary
+
+A97 `6118ac9` can prepare the original ordinary context before counting its
+model step, but existing released graphs do not stop between role-request
+creation and entry into the model child. B127 adds that stop only in an explicit
+candidate compiler. No A runtime/profile selects it in this round.
+
+```python
+from devflow.agent.role_preparation import (
+    compile_role_preparation_run_graph, StoppedRolePreparationReader,
+)
+from devflow.runtime.ports.role_preparation import (
+    ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION,
+    StoppedRolePreparation,
+)
+
+graph = compile_role_preparation_run_graph(
+    runtime, saver, logical_runtime=logical_runtime,
+    retry_resolver=retry_resolver, max_tool_calls=max_tool_calls,
+)
+# Construct the original adapter with the explicit candidate identity.
+# After its original segment is settled and the adapter is actually stopped:
+facts = await StoppedRolePreparationReader(original_adapter).inspect_role_preparation(
+    original_position,
+)
+```
+
+The exact identity is `devflow-run-graph-role-preparation-v1`, state version8,
+with marker `role-preparation.v1`. The existing logical/controlled/retained-tool
+markers remain required. Compiler/version/state mismatch is rejected; old
+compilers, profiles, GraphPort and frozen schemas are unchanged. No migration of
+old positions or checkpoints is supplied.
+
+Only this compiler adds `prepare_role` to interrupt_after. Its next root task
+is the original model wrapper, whose namespace has no checkpoint or write,
+including orphan/descendant writes. The original ModelRoleRequest is durable;
+the graph has not entered logical model preparation for this request. Prior
+business-side preparation still requires A's independent check. A later normal
+advance uses the existing logical preparation path and
+counts exactly its original step. No context service or compactor call is
+inserted into the graph.
+
+The ordinary immutable `StoppedRolePreparation` contains `position`, direct
+parent `origin`, complete `request`, `trigger_ref`, optional `step_id`,
+`applied_input_seq` and `context_revision`. The plain RolePreparationReader
+Protocol depends only on ordinary ports. The implementation requires the actual
+stopped/drained adapter, exact identity/position/marker and pinned LangGraph
+1.2.25/checkpoint4.3.2/SQLite saver3.1.3. It proves the consecutive parent
+prepare_role task, complete original outputs, branch, pending writes, unchanged
+values and channel scheduling. Only ordinary planner/actor/evaluator/reporter
+requests are accepted. Role/purpose/trigger/step/input cursor remain bound, while
+old model/retry/logical/completion values are proven cleared.
+
+Inspection does not write graph or business data. It retains the original saver
+ownership if its caller is cancelled and rechecks the exact position, write
+failures and actual store binding before returning. Historical unrelated model
+namespaces do not imply this child was entered. Existing logical prepared/retry
+gates, typed loop-limit reader and retained approval history recognize only the
+explicit new version in addition to their previous versions; no weaker generic
+fallback is introduced.
+
+These are historical graph facts, not permission to prepare/send a model or
+replace a context. A must obtain them from its original retained coordinator,
+verify the matching settled segment and registered role request, and independently
+check current owner/control/sources, original context, limits and all receipts.
+A97 consumption of this compiler is not tested here. A's future compactor,
+ready/successor-link/adopted handshake and explicit profile publication remain
+necessary. B6 remains disabled.
+
+The nine new real-saver cases cover stopped original role/no early count,
+reopen/read-only equality, compiler/version/marker rejection, exact request and
+parent/channel tampering, original namespace orphan writes, root pending writes,
+passive reader cancellation, original active prepared/retry proofs, two retained
+approvals with pause/continue followed by limit, and all four ordinary roles
+through the final reporter completion. Business receipts are existing fixture
+receipts; there is no A compaction ledger, Provider request or paid model call.
+
+Initial verification ran eight cases in103.513s: six passed, one failed and one
+errored. Both were test-construction errors: pending-write injection omitted
+the actual checkpoint namespace/id, and the fixture's role request id is derived
+only from role/purpose, so a superseded retry cannot establish a fresh logical
+request. Injection now uses the original root config; retry checks return to
+input_sync with no recount, while the independent approval test proves limit.
+Those two corrected cases passed in11.818s. No production repair was needed.
+The ninth completion case was then added, and all nine passed in73.426s without
+skips. Six production modules passed strict nonincremental mypy. Independent
+final static review found no definite blocker; it read the initial eight cases
+and did not run tests or claim the later completion test as its own evidence.
+
+Affected old-version regressions passed20 cases in109.774s without skips:
+all8 prepared-model gates, all3 retry gates,5 logical-graph tests (explicit
+version/return binding, retry reopen, read-only limit lineage, two approvals
+before limit, and final report), and all4 architecture checks. The unchanged
+old logical compiler still completes with its original ordinal and proof rules.
+
+Reproduction from the repository root uses the existing locked environment and
+`backend/src` plus the root on sys.path:
+
+```text
+tests.agent.test_role_preparation_boundary
+tests.agent.test_prepared_model_gate
+tests.agent.test_model_retry_gate
+tests.agent.test_logical_run.LogicalRunTests.test_candidate_version_and_return_binding_are_explicit
+tests.agent.test_logical_run.LogicalRunTests.test_retry_reopen_keeps_original_ordinal_and_active_proofs
+tests.agent.test_logical_run.LogicalRunTests.test_reader_reopens_without_writes_and_rejects_changed_lineage
+tests.agent.test_logical_run.LogicalRunTests.test_last_tool_round_retains_both_original_approvals_before_limit
+tests.agent.test_logical_run.LogicalRunTests.test_last_admitted_report_reaches_completion_without_legacy_limits
+tests.integration.test_architecture
+```
+
+Scope is six B production files, one test and these two B evidence documents.
+There are no A/C file, dependency, frozen-schema, credential or public-capability
+changes. This is not a full B6 or G3 completion.

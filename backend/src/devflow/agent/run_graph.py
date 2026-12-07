@@ -40,6 +40,7 @@ from devflow.runtime.ports.logical_model import (
     LOGICAL_RUN_PROTOCOL, LogicalModelRuntime, ModelLoopLimit,
 )
 from devflow.runtime.ports.tool_control import TOOL_CONTROL_PROTOCOL
+from devflow.runtime.ports.role_preparation import ROLE_PREPARATION_PROTOCOL
 
 
 class RunState(ToolCycleState, total=False):
@@ -76,6 +77,10 @@ class ControlledRunState(ResolvedRetryRunState, total=False):
 class LogicalRunState(ControlledRunState, total=False):
     logical_model_preparation: dict[str, Any] | None
     logical_loop_protocol: str
+
+
+class RolePreparationRunState(LogicalRunState, total=False):
+    role_preparation_protocol: str
 
 
 def select_ready_step(snapshot: PlanSnapshot) -> str | None:
@@ -136,7 +141,10 @@ def _compile_run_graph(
     resolver: ModelRetryResolver | None = None,
     retain_tool_control: bool = False,
     logical_runtime: LogicalModelRuntime | None = None,
+    stop_after_role: bool = False,
 ) -> CompiledStateGraph[RunState, None, RunState, RunState]:
+    if stop_after_role and logical_runtime is None:
+        raise RunGraphError("Role preparation boundary requires the logical graph")
     controlled = resolver is not None and retain_tool_control
     model = _compile_model_call_graph(runtime, resolver, logical_runtime)
     tools = _compile_tool_cycle_graph(runtime, max_calls=max_tool_calls, retain_control=retain_tool_control)
@@ -378,9 +386,11 @@ def _compile_run_graph(
             result["controlled_run_protocol"] = CONTROLLED_RUN_PROTOCOL
         if logical_runtime is not None:
             result["logical_loop_protocol"] = LOGICAL_RUN_PROTOCOL
+        if stop_after_role:
+            result["role_preparation_protocol"] = ROLE_PREPARATION_PROTOCOL
         return result
 
-    schema = (LogicalRunState if logical_runtime is not None else ControlledRunState if controlled else RetainedToolRunState if retain_tool_control
+    schema = (RolePreparationRunState if stop_after_role else LogicalRunState if logical_runtime is not None else ControlledRunState if controlled else RetainedToolRunState if retain_tool_control
               else ResolvedRetryRunState if resolver is not None else RunState)
     graph = StateGraph(schema, input_schema=schema, output_schema=schema)
     for name, action in (
@@ -429,5 +439,5 @@ def _compile_run_graph(
         checkpointer=saver, name="RunGraph",
         interrupt_before=["input_sync", "prepare_role", "dispatch_decision", "completion_gate"] + (["loop_limit_gate"] if logical_runtime is not None else []),
         # The limit self-loop is an inert boundary even under accidental advance.
-        interrupt_after=["initialize", "dispatch_decision", "record_observation", "control_boundary", "completion_boundary"] + (["loop_limit_gate"] if logical_runtime is not None else []),
+        interrupt_after=["initialize", "dispatch_decision", "record_observation", "control_boundary", "completion_boundary"] + (["loop_limit_gate"] if logical_runtime is not None else []) + (["prepare_role"] if stop_after_role else []),
     )

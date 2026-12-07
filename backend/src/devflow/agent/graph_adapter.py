@@ -43,6 +43,9 @@ from devflow.runtime.ports.logical_model import (
     LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION, LOGICAL_RUN_PROTOCOL,
     PreparedLogicalModel,
 )
+from devflow.runtime.ports.role_preparation import (
+    ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION, ROLE_PREPARATION_PROTOCOL,
+)
 
 
 T = TypeVar("T")
@@ -61,12 +64,17 @@ class DurableGraphAdapter:
         resolved_retry = "model_retry_resolution" in graph.channels
         controlled = "controlled_run_protocol" in graph.channels
         logical = "logical_loop_protocol" in graph.channels
-        if (logical != (identity.graph_version == LOGICAL_RUN_GRAPH_VERSION)
-                or logical and (identity.state_schema_version != LOGICAL_RUN_STATE_VERSION
+        role_preparation = "role_preparation_protocol" in graph.channels
+        logical_version = ROLE_PREPARATION_STATE_VERSION if role_preparation else LOGICAL_RUN_STATE_VERSION
+        if (role_preparation != (identity.graph_version == ROLE_PREPARATION_GRAPH_VERSION)
+                or role_preparation and (identity.state_schema_version != ROLE_PREPARATION_STATE_VERSION or not logical)):
+            raise GraphConflict("Role preparation compiler and graph version do not match")
+        if (logical != (identity.graph_version in {LOGICAL_RUN_GRAPH_VERSION, ROLE_PREPARATION_GRAPH_VERSION})
+                or logical and (identity.state_schema_version != logical_version
                                 or not controlled or "logical_model_preparation" not in graph.channels)):
             raise GraphConflict("Logical loop compiler and graph version do not match")
-        if (controlled != (identity.graph_version in {CONTROLLED_RUN_GRAPH_VERSION, LOGICAL_RUN_GRAPH_VERSION})
-                or controlled and (identity.state_schema_version != (LOGICAL_RUN_STATE_VERSION if logical else CONTROLLED_RUN_STATE_VERSION)
+        if (controlled != (identity.graph_version in {CONTROLLED_RUN_GRAPH_VERSION, LOGICAL_RUN_GRAPH_VERSION, ROLE_PREPARATION_GRAPH_VERSION})
+                or controlled and (identity.state_schema_version != (logical_version if logical else CONTROLLED_RUN_STATE_VERSION)
                                    or not resolved_retry or "tool_control_protocol" not in graph.channels)):
             raise GraphConflict("Controlled compiler and graph version do not match")
         if not controlled and (resolved_retry != (identity.graph_version == RETRY_RESOLUTION_GRAPH_VERSION)
@@ -135,12 +143,15 @@ class DurableGraphAdapter:
             raise GraphConflict("Graph has no durable checkpoint")
         if snapshot.values.get("identity") != asdict(self.identity):
             raise GraphConflict("Run, thread, epoch or graph version does not match")
-        if (self.identity.graph_version in {CONTROLLED_RUN_GRAPH_VERSION, LOGICAL_RUN_GRAPH_VERSION}
+        if (self.identity.graph_version in {CONTROLLED_RUN_GRAPH_VERSION, LOGICAL_RUN_GRAPH_VERSION, ROLE_PREPARATION_GRAPH_VERSION}
                 and snapshot.values.get("controlled_run_protocol") != CONTROLLED_RUN_PROTOCOL):
             raise GraphConflict("Controlled checkpoint lacks its original protocol marker")
-        if (self.identity.graph_version == LOGICAL_RUN_GRAPH_VERSION
+        if (self.identity.graph_version in {LOGICAL_RUN_GRAPH_VERSION, ROLE_PREPARATION_GRAPH_VERSION}
                 and snapshot.values.get("logical_loop_protocol") != LOGICAL_RUN_PROTOCOL):
             raise GraphConflict("Logical checkpoint lacks its original protocol marker")
+        if (self.identity.graph_version == ROLE_PREPARATION_GRAPH_VERSION
+                and snapshot.values.get("role_preparation_protocol") != ROLE_PREPARATION_PROTOCOL):
+            raise GraphConflict("Role preparation checkpoint lacks its original protocol marker")
         self._checkpoint_id = snapshot.config["configurable"]["checkpoint_id"]
         return snapshot
 
@@ -319,7 +330,8 @@ class DurableGraphAdapter:
         """Bind retry resolution to the original active leaf and durable values."""
         if (identity.graph_version, identity.state_schema_version) not in {
                 (CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION),
-                (LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION)}:
+                (LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION),
+                (ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION)}:
             raise GraphConflict("Retry verification requires the controlled graph")
         return await self._verify_model_checkpoint(identity, step, outcome=outcome)
 
@@ -384,7 +396,7 @@ class DurableGraphAdapter:
                     or outcome is not None and values.get("model_outcome") != asdict(outcome)
                     or (request.request_id, request.role) != (step.request_id, step.role)):
                 raise GraphConflict("Prepared model request does not match its original step")
-            if identity.graph_version == LOGICAL_RUN_GRAPH_VERSION:
+            if identity.graph_version in {LOGICAL_RUN_GRAPH_VERSION, ROLE_PREPARATION_GRAPH_VERSION}:
                 from devflow.agent.logical_model import preparation
 
                 try:

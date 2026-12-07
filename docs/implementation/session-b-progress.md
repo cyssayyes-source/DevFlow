@@ -4155,3 +4155,37 @@ independent review, A97 in-progress dependency, extra SDK matrix, paid call,
 dependency or schema change is claimed. Full evidence is in
 session-b-compaction-contract.md B126. A's ready/successor-link/adopted handshake
 remains outstanding; B6 and the complete B objective remain unfinished.
+
+## Round 127: Original Role Preparation Candidate Stop
+
+The independent role-preparation-v1/state8 compiler stops after original
+prepare_role and before its model child is entered. The ordinary immutable
+StoppedRolePreparation DTO and reader bind the exact current position, direct
+parent task, complete original ModelRoleRequest, trigger/step and input cursor.
+The reader checks actual stopped ownership, original empty child namespace,
+pending writes and complete consecutive state/channel transition. It performs
+no graph/business writes and retains the actual read on passive cancellation.
+
+Only the explicit candidate extends logical prepared/retry proof, typed limit
+reading and retained approval history. Existing compilers and profiles keep
+their behavior. No A runtime/profile selects the candidate, no context service
+or compactor is invoked, and its facts grant no source/adoption/send authority.
+A97 6118ac9 supplies the business preparation context for this missing stop;
+actual A97 integration remains a later consumer, not evidence from this round.
+
+Nine new actual saver cases passed in 73.426s without skips, including each
+ordinary role before count and a final reporter completion. Twenty affected
+old prepared/retry/logical/architecture cases passed in 109.774s without skips.
+Six production modules passed strict nonincremental mypy. Initial eight-case
+verification had two fixture errors in 103.513s (missing checkpoint config in
+write injection, and a fixture request key reused after superseded retry).
+Both corrected cases passed in 11.818s before the final nine-case run; no
+production repair was needed. Independent final static review found no definite
+blocker, ran no tests and did not claim the later completion test as its work.
+
+Exact interface, version, tests and original failure record are centralized in
+session-b-compaction-contract.md B127. This round contains six B production
+files, one B test and the two B documents only. No Provider/SDK matrix, paid
+call, credential read, dependency or frozen-schema change is included. B6
+remains disabled pending A's ready/successor-link/adopted handshake; the full B
+goal remains active.
