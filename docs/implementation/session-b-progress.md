@@ -2442,3 +2442,36 @@ passed. A57 is covering its paired factory/meter, exact transport ownership and
 actual Gateway/reopen cases separately; this round does not duplicate that
 matrix or claim its unfinished production integration. No paid calls, public
 capabilities, frozen contracts or B6/B7 gates change.
+
+## Round 77: Capacity Omission Reasons for Duplicate Context Groups
+
+Independent review reproduced a valid optional duplicate group failing final
+manifest validation after its retained representative was removed for capacity.
+The duplicate reason requires a selected unit with the same complete message
+hash and source IDs; keeping that reason after removing its representative made
+both context versions reject an otherwise valid mandatory-only request.
+
+The builder now records each duplicate's original representative. After whole
+unit trimming, only a representative omitted for capacity propagates that reason
+to its duplicates. Mandatory representatives, groups with different source IDs,
+selection order, replay validation and the manifest contract remain unchanged.
+No content or source authorization is inferred from a discarded duplicate.
+
+Three permanent tests reproduced ten failing subcases in 3.990s before the fix
+and passed in 5.259s afterward. They cover token, request-byte and message limits,
+deterministic output, selected versus candidate source sets, same text under
+different sources, and retained mandatory duplicates. The generic test uses
+both actual Provider projectors/meters with no credential resolution or HTTP.
+All 79 affected builder, document and meter tests passed in 46.122s without
+skips, and the production builder passed strict mypy. An initial unittest
+discovery command rejected the namespace test directory before collecting any
+tests; the final run explicitly names the six existing test modules.
+Independent review of the final six-line production change and its regressions
+found no remaining issue.
+
+A57's new explicit LangChain factory and transport checks received a narrow
+read-only review. A is separately verifying its fixed original HTTP inner
+object and cleanup against pointer replacement, and owns the production
+integration commit. This round does not duplicate those Gateway tests or claim
+A57 is stable before that commit. No paid calls, dependency edits, public or
+frozen contracts, or B6/B7 gate changes are included.

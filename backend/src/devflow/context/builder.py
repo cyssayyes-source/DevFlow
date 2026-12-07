@@ -255,11 +255,13 @@ class DeterministicContextBuilder:
         selected = list(ordered)
         omitted: dict[str, str] = {}
         duplicates: dict[tuple[str, tuple[str, ...]], ContextUnit] = {}
+        duplicate_of: dict[str, str] = {}
         for candidate in sorted(ordered, key=lambda unit: (not unit.mandatory, unit.ordinal)):
             identity = (_digest(normalized[candidate.unit_id]), tuple(sorted(candidate.source_ids)))
             if identity in duplicates:
                 selected.remove(candidate)
                 omitted[candidate.unit_id] = "duplicate"
+                duplicate_of[candidate.unit_id] = duplicates[identity].unit_id
             else:
                 duplicates[identity] = candidate
         # Drop low-priority optional units, oldest first; retain original chronology.
@@ -297,6 +299,10 @@ class DeterministicContextBuilder:
             removed = removable.pop(0)
             selected.remove(removed)
             omitted[removed.unit_id] = "capacity"
+        # A duplicate reason requires its representative in the final selection.
+        for unit_id, representative_id in duplicate_of.items():
+            if omitted.get(representative_id) == "capacity":
+                omitted[unit_id] = "capacity"
         self._validate_bundle(bundle)
         selected_sources = tuple(sorted(
             (source_map[source_id] for source_id in {source_id for unit in selected for source_id in unit.source_ids}),

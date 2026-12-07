@@ -102,6 +102,43 @@ class GenericContextBuilderTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(raised.exception.code, "CONTEXT_LIMIT_EXCEEDED")
         await adapter.aclose()
 
+    async def test_actual_meter_trims_duplicate_groups_without_dangling_manifest_reasons(self):
+        for provider in PROVIDERS:
+            with self.subTest(provider=provider):
+                adapter, request, artifacts, credentials, transport, fixture = await make_generic_provider(provider)
+                self.addAsyncCleanup(adapter.aclose)
+                bundle = loads(await artifacts.read(request["step"]["input_ref"]))
+                builder = GenericContextBuilder(meter(adapter, request, artifacts),
+                                                tool_exposure_ref=request["step"]["tool_exposure_ref"])
+                args = build_arguments(request, bundle, fixture)
+                baseline = builder.build(**args)
+                capacity = args["capacity"]
+                optional_source = replace(args["sources"][0], source_id="source_optional")
+                optional = ContextUnit("optional_old", 1, (wrapper(content="optional evidence " * 20),),
+                                       (optional_source.source_id,), False, 0)
+                args["units"] += (optional, replace(optional, unit_id="optional_new", ordinal=2))
+                args["sources"] += (optional_source,)
+                transport.send = AsyncMock(side_effect=AssertionError("Unexpected model request"))
+                roomy = builder.build(**args)
+                self.assertEqual([item["reason"] for item in loads(roomy.manifest_bytes)["units"]],
+                                 ["mandatory", "within_capacity", "duplicate"])
+                for limit in (
+                    {"input_limit_tokens": baseline.measurement.input_tokens},
+                    {"max_request_bytes": max(len(baseline.assembly_bytes), baseline.measurement.request_bytes)},
+                    {"max_messages": len(bundle["messages"])},
+                ):
+                    with self.subTest(limit=limit):
+                        args["capacity"] = replace(capacity, **limit)
+                        prepared = builder.build(**args)
+                        validate_prepared_context(prepared)
+                        self.assertEqual(prepared.input_bytes, baseline.input_bytes)
+                        self.assertEqual(prepared.measurement, baseline.measurement)
+                        self.assertEqual(prepared.source_guard.sources, baseline.source_guard.sources)
+                        self.assertEqual([item["reason"] for item in loads(prepared.manifest_bytes)["units"]],
+                                         ["mandatory", "capacity", "capacity"])
+                self.assertEqual(credentials.bindings, [])
+                transport.send.assert_not_called()
+
     async def test_tool_group_is_verified_and_omitted_as_one_unit(self):
         for provider in PROVIDERS:
             adapter, request, artifacts, _, _, fixture = await make_generic_provider(provider)

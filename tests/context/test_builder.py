@@ -205,6 +205,46 @@ class ContextBuilderTests(unittest.TestCase):
         self.assertEqual(len(json.loads(prepared.input_bytes)["messages"]), 1)
         self.assertEqual(json.loads(prepared.manifest_bytes)["units"][0]["reason"], "duplicate")
 
+    def test_trimmed_duplicate_group_has_capacity_reasons_and_no_selected_source(self):
+        baseline = self.build()
+        original = unit("optional_old", 1, messages=[wrapper(content="optional evidence" * 10)],
+                        mandatory=False, sources=("source_optional",))
+        duplicate = replace(original, unit_id="optional_new", ordinal=2)
+        arguments = {"units": (duplicate, unit(), original),
+                     "sources": (source(), source("source_optional"))}
+        roomy = self.build(**arguments)
+        self.assertEqual([item["reason"] for item in json.loads(roomy.manifest_bytes)["units"]],
+                         ["mandatory", "within_capacity", "duplicate"])
+        for limit in (
+            {"input_limit_tokens": baseline.measurement.input_tokens},
+            {"max_request_bytes": max(len(baseline.assembly_bytes), baseline.measurement.request_bytes)},
+            {"max_messages": 1},
+        ):
+            with self.subTest(limit=limit):
+                arguments["capacity"] = replace(CapacityPolicy(1000, 1000, 100, 100), **limit)
+                prepared = self.build(**arguments)
+                self.assertEqual(prepared, self.build(**arguments))
+                self.assertEqual(prepared.input_bytes, baseline.input_bytes)
+                self.assertEqual(prepared.source_guard.sources, (source(),))
+                manifest = json.loads(prepared.manifest_bytes)
+                self.assertEqual([item["reason"] for item in manifest["units"]],
+                                 ["mandatory", "capacity", "capacity"])
+                self.assertEqual([item["selected"] for item in manifest["units"]], [True, False, False])
+                self.assertEqual(len(manifest["candidate_sources"]), 2)
+
+    def test_duplicate_capacity_reason_does_not_cross_source_identity(self):
+        original = unit("optional_old", 1, mandatory=False, sources=("source_optional",))
+        duplicate = replace(original, unit_id="optional_new", ordinal=2)
+        mandatory_copy = unit("mandatory_copy", 3)
+        prepared = self.build(
+            units=(unit(), original, duplicate, mandatory_copy),
+            sources=(source(), source("source_optional")),
+            capacity=CapacityPolicy(1000, 1000, 100, 100, max_messages=1),
+        )
+        self.assertEqual([item["reason"] for item in json.loads(prepared.manifest_bytes)["units"]],
+                         ["mandatory", "capacity", "capacity", "duplicate"])
+        self.assertEqual(prepared.source_guard.sources, (source(),))
+
     def test_tool_exposure_changes_the_immutable_assembly_hash(self):
         first = self.build(exposure=exposure(entries=(entry(version=1),)))
         second = self.build(exposure=exposure(entries=(entry(version=2),)))
