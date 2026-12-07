@@ -3215,3 +3215,37 @@ whole-graph/reader review is claimed. No paid/credential/network call, dependenc
 public capability, A/C source edit or production loop-only completion claim.
 Actual A transaction concurrency/receipt, model accounting and formal limit
 settlement remain future consumers. Overall B completion gates stay open.
+
+## Round 99: Validate Oversized Optional Replay Before Whole-Unit Omission
+
+A confirmed B3 defect remained after B62: a single optional ContextUnit could
+contain multiple complete original replay groups whose expanded request exceeded
+8 MiB. The builder rejected that individual unit during replay validation before
+it could omit it, although the mandatory goal fit. The permanent regression
+first failed in 36.544s with two actual SDK/MockTransport DeepSeek responses and
+their original continuation material; no external endpoint was contacted.
+
+Both meters now count the complete projected JSON without retaining a wire
+copy, validating its full shape, UTF-8, finite values and history before emitting
+the specific ValidatedRequestOverflow. The builder rechecks the measurement's
+profile and values, permits only optional whole-unit omission, and still rejects
+mandatory overflow, ordinary unverified capacity errors, malformed projected
+tails and missing/tampered original replay. Normal byte measurements, counter
+identities, RequestMeter method signatures and public schemas remain unchanged.
+
+The final selected context suite passed 82 tests in 95.114s without skips:
+both builders/meters, the three new overflow tests, and both document codecs.
+Coverage includes actual two-provider SDK byte parity/continuation, separate
+versus combined replay units, both original-artifact corruption positions,
+mandatory overflow and invalid JSON following an oversized prefix. Four changed
+production modules passed strict mypy; scoped whitespace passed. The first
+corrected actual-replay test separately passed in 35.396s; the three new tests
+passed in 5.615s before the joint suite.
+
+A secondary read-only review of the four production modules and focused tests
+found no definite blocker; it ran no additional tests and does not establish
+wider runtime acceptance. This simple B-local correction follows the current
+bug workflow and needs no bug-chat escalation. There are no A/C edits, dependency
+changes, credential lookups, paid requests or public capability changes. B98
+still awaits A's real transactional logical-step/limit producer and termination;
+the overall B goal remains active.

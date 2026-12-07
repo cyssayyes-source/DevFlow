@@ -271,28 +271,39 @@ class GenericContextBuilderTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(hard_limit.exception.code, "CONTEXT_LIMIT_EXCEEDED")
         self.assertLess(len(canonical_bytes(combined)), args["capacity"].max_request_bytes)
 
-        args["units"] = (groups[1], goal, groups[0])
-        prepared = builder.build(**args)
-        self.assertEqual(prepared.input_bytes, baseline.input_bytes)
-        self.assertEqual(prepared.measurement, baseline.measurement)
-        self.assertEqual(prepared, builder.build(**args))
-        self.assertEqual([(unit["unit_id"], unit["reason"]) for unit in loads(prepared.manifest_bytes)["units"]],
-                         [("goal", "mandatory"), ("group_1", "capacity"), ("group_2", "capacity")])
-        for reference in references:
-            for missing in (False, True):
-                material = dict(artifacts.contents)
-                if missing:
-                    material.pop(reference["artifact_id"])
-                else:
-                    material[reference["artifact_id"]] += b" "
-                broken = GenericContextBuilder(meter(adapter, request, artifacts, artifacts=material),
-                    tool_exposure_ref=request["step"]["tool_exposure_ref"])
-                with self.subTest(reference=reference["artifact_id"], missing=missing), self.assertRaises(ContractError):
-                    broken.build(**args)
-        args["units"] = (goal, *(replace(group, mandatory=True) for group in groups))
-        with self.assertRaises(ContextError) as mandatory_limit:
-            builder.build(**args)
-        self.assertEqual(mandatory_limit.exception.code, "CONTEXT_LIMIT_EXCEEDED")
+        joined = ContextUnit("joined_groups", 1, tuple(
+            message for group in groups for message in group.messages
+        ), goal.source_ids, False, 1)
+        for selected, expected in (
+            ((groups[1], goal, groups[0]), [("goal", "mandatory"), ("group_1", "capacity"), ("group_2", "capacity")]),
+            ((joined, goal), [("goal", "mandatory"), ("joined_groups", "capacity")]),
+        ):
+            args["units"] = selected
+            with self.subTest(units=[unit.unit_id for unit in selected]):
+                prepared = builder.build(**args)
+                self.assertEqual(prepared.input_bytes, baseline.input_bytes)
+                self.assertEqual(prepared.measurement, baseline.measurement)
+                self.assertEqual(prepared, builder.build(**args))
+                self.assertEqual([(unit["unit_id"], unit["reason"]) for unit in loads(prepared.manifest_bytes)["units"]], expected)
+        for selected in ((groups[1], goal, groups[0]), (joined, goal)):
+            args["units"] = selected
+            for reference in references:
+                for missing in (False, True):
+                    material = dict(artifacts.contents)
+                    if missing:
+                        material.pop(reference["artifact_id"])
+                    else:
+                        material[reference["artifact_id"]] += b" "
+                    broken = GenericContextBuilder(meter(adapter, request, artifacts, artifacts=material),
+                        tool_exposure_ref=request["step"]["tool_exposure_ref"])
+                    with self.subTest(units=len(selected), reference=reference["artifact_id"], missing=missing), self.assertRaises(ContractError):
+                        broken.build(**args)
+        for required in ((goal, *(replace(group, mandatory=True) for group in groups)),
+                         (goal, replace(joined, mandatory=True))):
+            args["units"] = required
+            with self.subTest(required=[unit.unit_id for unit in required]), self.assertRaises(ContextError) as mandatory_limit:
+                builder.build(**args)
+            self.assertEqual(mandatory_limit.exception.code, "CONTEXT_LIMIT_EXCEEDED")
         self.assertEqual(len(seen), 2)
         self.assertEqual(len(credentials.bindings), 2)
 

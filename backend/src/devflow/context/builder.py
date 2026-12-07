@@ -27,6 +27,14 @@ class ContextError(ValueError):
         self.code = code
 
 
+class ValidatedRequestOverflow(ContextError):
+    """A complete, valid replay whose measured wire request exceeds its limit."""
+
+    def __init__(self, measurement: InputMeasurement) -> None:
+        super().__init__("CONTEXT_LIMIT_EXCEEDED", "Projected request exceeds the hard byte limit")
+        self.measurement = measurement
+
+
 _HASH = re.compile(r"[0-9a-f]{64}\Z")
 _ROLES = frozenset({"planner", "actor", "evaluator", "reporter", "compactor"})
 _SOURCE_LIMIT = 1024
@@ -292,7 +300,14 @@ class DeterministicContextBuilder:
                 # not discard any unit until its full replay has been checked.
                 for unit in selected:
                     unit_bundle = {**bundle_fields, "messages": normalized[unit.unit_id]}
-                    self._measurement(self._meter.measure(loads(canonical_bytes(unit_bundle)), exposure), profile_hash)
+                    try:
+                        checked = self._meter.measure(loads(canonical_bytes(unit_bundle)), exposure)
+                    except ValidatedRequestOverflow as error:
+                        self._measurement(error.measurement, profile_hash)
+                        if unit.mandatory:
+                            raise
+                    else:
+                        self._measurement(checked, profile_hash)
                 replay_checked = True
             if not removable:
                 raise ContextError("CONTEXT_LIMIT_EXCEEDED", "Mandatory context or replay units exceed the fixed capacity")

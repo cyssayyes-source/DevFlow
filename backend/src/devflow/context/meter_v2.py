@@ -8,14 +8,14 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from hashlib import sha256
-import json
 from typing import Any, Protocol
 
 from contracts.tools_v2 import tool_fact_to_json
 from contracts.validation import ContractError, loads
-from devflow.context.builder import ContextError, canonical_bytes
+from devflow.context.builder import ContextError, ValidatedRequestOverflow, canonical_bytes
 from devflow.context.documents import ContextDocumentError, encode_context_document
 from devflow.context.meter import ByteEstimatePolicy
+from devflow.context.projected_request import projected_request_bytes
 from devflow.infrastructure.models.documents_v2 import encode_model_document
 from devflow.infrastructure.models.request_projection import project_wire_request
 from devflow.runtime.ports.context import InputMeasurement, Role, ToolExposureSnapshot
@@ -119,30 +119,20 @@ class GenericRequestMeter:
             "type": "enabled" if self._thinking else "disabled",
         }:
             raise ContextError("CONTEXT_CAPABILITY_UNAVAILABLE", "Provider thinking mode differs from the fixed measurement policy")
-        try:
-            # Match httpx JSON options and preserve the Provider's property order.
-            encoder = json.JSONEncoder(ensure_ascii=False, separators=(",", ":"), allow_nan=False)
-            wire = bytearray()
-            for chunk in encoder.iterencode(body):
-                part = chunk.encode("utf-8")
-                if len(wire) + len(part) > _MAX_REQUEST_BYTES:
-                    raise ContextError("CONTEXT_LIMIT_EXCEEDED", "Projected request exceeds the hard byte limit")
-                wire.extend(part)
-        except (ValueError, TypeError, UnicodeError, RecursionError) as exc:
-            if isinstance(exc, ContextError):
-                raise
-            raise ContextError("CONTEXT_INVALID", "Projected request is not finite UTF-8 JSON") from None
-        loads(bytes(wire))
+        request_bytes = projected_request_bytes(body)
         history = body.get("input") if self._profile["provider_id"] == "openai" else body.get("messages")
         if type(history) is not list:
             raise ContextError("CONTEXT_CAPABILITY_UNAVAILABLE", "Provider request has no projected history")
         policy = self._policy
         estimate = (
-            len(wire) * policy.tokens_per_byte + policy.request_overhead_tokens
+            request_bytes * policy.tokens_per_byte + policy.request_overhead_tokens
             + len(history) * policy.message_overhead_tokens
             + len(projection["entries"]) * policy.tool_overhead_tokens
         )
-        return InputMeasurement(estimate, "estimated", self._counter_version, self._profile_hash, len(wire))
+        measurement = InputMeasurement(estimate, "estimated", self._counter_version, self._profile_hash, request_bytes)
+        if request_bytes > _MAX_REQUEST_BYTES:
+            raise ValidatedRequestOverflow(measurement)
+        return measurement
 
     def _validate_exposure(self, snapshot: ToolExposureSnapshot) -> dict[str, Any]:
         reference = self._boundary["tool_exposure_ref"]

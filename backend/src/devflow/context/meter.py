@@ -10,13 +10,13 @@ from collections.abc import Mapping
 from copy import deepcopy
 from dataclasses import dataclass
 from hashlib import sha256
-import json
 import re
 from typing import Any, Protocol
 
 from contracts.modules_v2 import SCHEMA, validate_model_input
 from contracts.validation import ContractError, loads, validate
-from devflow.context.builder import ContextError, canonical_bytes, freeze_tool_exposure
+from devflow.context.builder import ContextError, ValidatedRequestOverflow, canonical_bytes, freeze_tool_exposure
+from devflow.context.projected_request import projected_request_bytes
 from devflow.infrastructure.models.request_projection import project_wire_request
 from devflow.runtime.ports.context import InputMeasurement, ToolExposureSnapshot
 
@@ -139,26 +139,22 @@ class FrozenV2RequestMeter:
             max_output_tokens=self._max_output_tokens,
         )
         body = project_wire_request(payload, streaming=self._streaming)
-        try:
-            # The pinned httpx transport uses these exact JSON serialization options.
-            wire = json.dumps(body, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
-        except (ValueError, TypeError, UnicodeError, RecursionError):
-            raise ContextError("CONTEXT_INVALID", "Projected request is not finite UTF-8 JSON") from None
-        if len(wire) > _MAX_REQUEST_BYTES:
-            raise ContextError("CONTEXT_LIMIT_EXCEEDED", "Projected request exceeds the hard byte limit")
-        loads(wire)
+        request_bytes = projected_request_bytes(body)
         history = body.get("input") if self._profile["api_profile"] == "openai.responses.v1" else body.get("messages")
         if not isinstance(history, list):
             raise ContextError("CONTEXT_CAPABILITY_UNAVAILABLE", "Provider request has no projected history")
         policy = self._policy
         estimate = (
-            len(wire) * policy.tokens_per_byte + policy.request_overhead_tokens
+            request_bytes * policy.tokens_per_byte + policy.request_overhead_tokens
             + len(history) * policy.message_overhead_tokens
             + len(self._tools) * policy.tool_overhead_tokens
         )
-        return InputMeasurement(
-            estimate, "estimated", self._counter_version, self._profile_hash, len(wire),
+        measurement = InputMeasurement(
+            estimate, "estimated", self._counter_version, self._profile_hash, request_bytes,
         )
+        if request_bytes > _MAX_REQUEST_BYTES:
+            raise ValidatedRequestOverflow(measurement)
+        return measurement
 
     def _validate_exposure(self, snapshot: ToolExposureSnapshot) -> dict[str, Any]:
         if (

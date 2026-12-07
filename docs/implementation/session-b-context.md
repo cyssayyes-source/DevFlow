@@ -148,3 +148,33 @@ The 74 context tests cover old/new rejection, whole-group trimming, immutable
 exposure, source invalidation, historical failed/cancelled status and actual SDK
 byte parity after Provider reconstruction. New domains require A's consumer
 review and release baseline; model compaction and indexes remain disabled.
+
+## Round 99: Oversized Atomic Replay Units
+
+The B62 trimming rule handled an oversized union when every individual unit
+fit the wire bound. B99 reproduced a remaining case: one optional ContextUnit
+containing two complete, individually valid tool replay groups expanded past
+8 MiB through original DeepSeek reasoning material. The compact bundle fit,
+and the mandatory goal alone fit, but per-unit measurement raised before that
+optional unit could be omitted. The extended actual SDK/MockTransport regression
+failed in 36.544s at builder.py's per-unit measurement before the correction.
+
+Both request meters now complete Provider replay validation and count the whole
+projected JSON with the original HTTP encoding options. They retain only the
+current encoded scalar, not a full expanded wire copy. JSON types, nesting,
+Unicode, finite numbers and projected history are checked before reporting a
+ValidatedRequestOverflow carrying the original profile's measurement. The
+builder validates that measurement and may discard the entire optional unit.
+Ordinary capacity errors are not proof of valid replay and remain failures;
+mandatory overflow also remains a failure. The 8 MiB wire and all existing
+candidate/capacity bounds remain, with no partial replay or hidden truncation.
+
+The permanent regression covers separate and combined units, deterministic
+omission, missing or modified originals from either group, and mandatory
+overflow in both arrangements. Focused tests also cover both meters with an
+oversized prefix followed by invalid JSON, a missing history, wrong-profile
+measurements and an uncertified capacity error. Successful wire byte counts,
+counter identities and published context schemas are unchanged. A narrow
+independent static review found no definite blocker; it did not run tests or
+claim wider integration acceptance. Final verification is recorded in B's
+Round 99 progress entry.
