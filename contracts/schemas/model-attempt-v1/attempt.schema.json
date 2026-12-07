@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.devflow.invalid/model-attempt/v1/attempt.schema.json",
+  "title": "DevFlow logical-step model attempt protocol v1",
+  "description": "Explicit attempt envelopes for logical-loop Runs. The nested step and all model artifacts retain model.v2. Attempt counters are representation bounds, not retry authorization or a cumulative retry policy. Original admission, request binding, artifact integrity and retirement must be verified separately.",
+  "$ref": "#/$defs/ModelAttemptRequest",
+  "$defs": {
+    "AttemptNumber": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "ModelAttemptRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract_version", "step", "attempt_id", "attempt_no", "execution_epoch",
+        "request_id", "budget_reservation_id", "credential_ref"
+      ],
+      "properties": {
+        "contract_version": {"const": "model-attempt.v1"},
+        "step": {"$ref": "https://schemas.devflow.invalid/model/v2/model.schema.json#/$defs/ModelStepRequest"},
+        "attempt_id": {"$ref": "https://schemas.devflow.invalid/model/v2/model.schema.json#/$defs/ModelAttemptRequest/properties/attempt_id"},
+        "attempt_no": {"$ref": "#/$defs/AttemptNumber"},
+        "execution_epoch": {"$ref": "https://schemas.devflow.invalid/model/v2/model.schema.json#/$defs/ModelAttemptRequest/properties/execution_epoch"},
+        "request_id": {"$ref": "https://schemas.devflow.invalid/model/v2/model.schema.json#/$defs/ModelAttemptRequest/properties/request_id"},
+        "budget_reservation_id": {"$ref": "https://schemas.devflow.invalid/model/v2/model.schema.json#/$defs/ModelAttemptRequest/properties/budget_reservation_id"},
+        "credential_ref": {"$ref": "https://schemas.devflow.invalid/model/v2/model.schema.json#/$defs/ModelAttemptRequest/properties/credential_ref"}
+      }
+    },
+    "ModelAttemptResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract_version", "status", "context", "model_profile", "role",
+        "tool_catalog", "tool_exposure_ref", "tool_exposure_digest", "model_step_id",
+        "attempt_id", "attempt_no", "execution_epoch", "response_complete", "local_finished_at",
+        "finish_reason", "response_ref", "continuation_ref", "usage", "error_code"
+      ],
+      "properties": {
+        "contract_version": {"const": "model-attempt.v1"},
+        "status": {"$ref": "https://schemas.devflow.invalid/model/v2/model.schema.json#/$defs/ModelAttemptResult/properties/status"},
+        "context": {"$ref": "https://schemas.devflow.invalid/model/v2/model.schema.json#/$defs/ModelAttemptResult/properties/context"},
+        "model_profile": {"$ref": "https://schemas.devflow.invalid/model/v2/model.schema.json#/$defs/ModelAttemptResult/properties/model_profile"},
+        "role": {"$ref": "https://schemas.devflow.invalid/model/v2/model.schema.json#/$defs/ModelAttemptResult/properties/role"},
+        "tool_catalog": {"$ref": "https://schemas.devflow.invalid/model/v2/model.schema.json#/$defs/ModelAttemptResult/properties/tool_catalog"},
+        "tool_exposure_ref": {"$ref": "https://schemas.devflow.invalid/model/v2/model.schema.json#/$defs/ModelAttemptResult/properties/tool_exposure_ref"},
+        "tool_exposure_digest": {"$ref": "https://schemas.devflow.invalid/model/v2/model.schema.json#/$defs/ModelAttemptResult/properties/tool_exposure_digest"},
+        "model_step_id": {"$ref": "https://schemas.devflow.invalid/model/v2/model.schema.json#/$defs/ModelAttemptResult/properties/model_step_id"},
+        "attempt_id": {"$ref": "https://schemas.devflow.invalid/model/v2/model.schema.json#/$defs/ModelAttemptResult/properties/attempt_id"},
+        "attempt_no": {"$ref": "#/$defs/AttemptNumber"},
+        "execution_epoch": {"$ref": "https://schemas.devflow.invalid/model/v2/model.schema.json#/$defs/ModelAttemptResult/properties/execution_epoch"},
+        "response_complete": {"$ref": "https://schemas.devflow.invalid/model/v2/model.schema.json#/$defs/ModelAttemptResult/properties/response_complete"},
+        "local_finished_at": {"$ref": "https://schemas.devflow.invalid/model/v2/model.schema.json#/$defs/ModelAttemptResult/properties/local_finished_at"},
+        "finish_reason": {"$ref": "https://schemas.devflow.invalid/model/v2/model.schema.json#/$defs/ModelAttemptResult/properties/finish_reason"},
+        "response_ref": {"$ref": "https://schemas.devflow.invalid/model/v2/model.schema.json#/$defs/ModelAttemptResult/properties/response_ref"},
+        "continuation_ref": {"$ref": "https://schemas.devflow.invalid/model/v2/model.schema.json#/$defs/ModelAttemptResult/properties/continuation_ref"},
+        "usage": {"$ref": "https://schemas.devflow.invalid/model/v2/model.schema.json#/$defs/ModelAttemptResult/properties/usage"},
+        "error_code": {"$ref": "https://schemas.devflow.invalid/model/v2/model.schema.json#/$defs/ModelAttemptResult/properties/error_code"}
+      },
+      "allOf": [
+        {"$ref": "https://schemas.devflow.invalid/model/v2/model.schema.json#/$defs/ModelAttemptResult/allOf/0"},
+        {"$ref": "https://schemas.devflow.invalid/model/v2/model.schema.json#/$defs/ModelAttemptResult/allOf/1"},
+        {"$ref": "https://schemas.devflow.invalid/model/v2/model.schema.json#/$defs/ModelAttemptResult/allOf/2"}
+      ]
+    }
+  }
+}

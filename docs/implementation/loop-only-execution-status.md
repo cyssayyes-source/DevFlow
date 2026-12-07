@@ -270,3 +270,58 @@ settlement remain separate work. In particular, the new stopped gate must be
 read with B's `StoppedModelLoopReader` and checked against this original receipt
 before A's terminal barrier; it must not be blindly advanced. Old Run histories,
 public contracts, catalogs, packages and desktop distribution are unchanged.
+
+## A71 Independent Attempt Envelope
+
+Release 2.7.0 adds only `model-attempt.v1` request/result envelopes and a pure
+`contracts.model_attempt_v1` codec. Both envelopes preserve the real positive
+safe-integer attempt number, including 101. The nested step and input/output/
+continuation artifacts remain exact `model.v2`. Old codecs and schemas still
+reject new envelopes and old-protocol attempt 101. No request is rewritten or
+renumbered to pass an old validator.
+
+The new schema references the immutable old property schemas and all three
+original result conditionals. The semantic codec checks original input hash,
+epoch, profile, context, tool catalog/exposure, usage and continuation scope;
+result validation with `request=original` additionally binds the complete
+request identity. Exact counters, closed objects, canonical UTF-8, duplicate
+members and the 8 MiB document bound are enforced. Errors use a fixed code and
+do not echo payload values. `budget_reservation_id` retains its original field
+name as the attempt's accounting reservation identity; it is not a claim that
+seven cumulative budgets exist in the new mode.
+
+B's narrow consumability review confirms SDK/ChatModels send and the paired
+meter need no rewrite. Stable B100 `00aef20` separately verifies A70 preparation
+through actual graph role origins and the B98 limit reader; its request-once
+is an explicit unsent substitute, not Provider dispatch evidence. The next B
+adapter must select the new envelope explicitly, bind old output/continuation
+to that full original request, and add an explicit Retry-After codec branch
+using its unchanged full canonical request hash. It must not change the shared
+output/continuation version when constructing a result envelope.
+
+Validation:
+
+```text
+.venv/Scripts/python.exe -m unittest contracts.tests.test_model_attempt_v1 -v
+  Initial 11 tests, 3.559s, OK, no skips
+.venv/Scripts/python.exe -m contracts.freeze 2.7.0
+  New baseline only; original published fingerprints verified
+.venv/Scripts/python.exe -m contracts.check --base-ref ba8e8e6
+  Final 183 tests (12 new), 10.327s, OK, no skips
+  30 schemas, OpenAPI and 9 release baselines verified
+.venv/Scripts/python.exe -m mypy --no-incremental contracts/model_attempt_v1.py
+  Final 1 module, success
+```
+
+The initial strict check found an `Any` return annotation mismatch; an explicit
+cast after validated object decoding fixed it. No test failed. An extra case
+binds an internally valid foreign result to its own request and then proves it
+cannot bind the original request. The pure codec is in the normal strict check
+list. Scoped diff checks passed. Subagent delivery was empty and it was stopped;
+no independent implementation review is claimed. No SDK request, secret read,
+storage migration or desktop packaging occurred; all A71 commands ended.
+
+This is a protocol release, not new-mode enablement. SQLite attempt storage,
+truthful accounting/event representation, Gateway dispatch/settlement/retry,
+Provider selection, new creation/observation wire and loop-limit finalization
+remain required. Old Run profiles and attempt histories are unchanged.

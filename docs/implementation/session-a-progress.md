@@ -662,3 +662,11 @@ RunActiveTime从原config hash/SQL一致性核验后的RunLimits登记，loop-on
 首轮8项8.053秒均在setup因复用占用Session失败，现独立Session修正；初strict一处union窄化错误已修，随后8项52.490秒通过，最终补强后上述12项通过。夹具是独立schema2 Run/role-request存储记录及真实trigger，不修改旧Run，也不冒充生产创建/原GraphCoordinator角色来源或模型执行。subagent正文为空、无代码/测试工作，不计独立审阅。所有命令已结束，明确路径提交，无push/用户数据迁移/paid/分发。
 
 下一继续attempt序号/同step无累计retry上限、版本化计量与创建观察wire、实际profile/pump及typed limit终态barrier；A2技术调用deadline与目录版本尚需统一接线。当前不宣称生产loop-only已可用，完整边界见loop-only-execution-status.md A70，A全部职责目标仍继续。
+
+### 第七十一轮：独立请求尝试协议
+
+发布2.7.0，新增model-attempt.v1外层Request/Result与contracts.model_attempt_v1纯codec，attempt_no保真实正safe整数含101，不把同step重试改号或冒充旧model.v2。嵌套step、input/output/continuation继续原model.v2；schema复用原属性与三个结果条件，语义层核原hash/epoch/context/profile/目录暴露/用量/续接以及完整原请求关联。原budget_reservation_id仅保同次实际请求的计量预留身份，不恢复新模式七预算。文档有界8MiB，拒float/bool混用、重复键、未知字段、非法UTF-8，错误不回显正文。
+
+首11用例3.559秒通过；最终完整contracts.check --base-ref ba8e8e6共183项（12新）10.327秒全过无skip，30schema/OpenAPI/9发布baseline均核；旧冻结契约和100上限未改。初strict一处Any返回标注已补验证后cast，最终strict1过并纳正常检查列表；没有失败测试。新增合法foreign result对自身请求可过、对原请求拒绝，保完整身份而非仅测畸形输入。子agent正文为空已停止，不计独立review；所有命令结束。
+
+B已只读确认可复用SDK/ChatModels和同对象meter，后续显式Provider候选独立结果envelope、旧输出与新原请求绑定及Retry-After全请求hash接线由B负责。B100 00aef20两实际图消费者30.882秒证明A70准备来源/原receipt/limit reader，明确request_once为unsent替身，不当发送证据。本轮无存储迁移/SDK/secret/paid/分发；下一A继续attempt存储及真实计量/创建观察wire，生产loop-only尚未启用，A全部职责目标继续。

@@ -1,6 +1,16 @@
 # 可执行契约基线
 
-本目录定义 DevFlow 的数据边界和纯校验函数，当前契约发布为 2.6.0，保留冻结的 1.0.0/2.0.0/2.1.0/2.2.0/2.3.0/2.4.0/2.5.0。HTTP 使用 OpenAPI 3.1，数据使用 JSON Schema Draft 2020-12；这里的 schema 校验不依赖 FastAPI、LangGraph、Electron 或供应商 SDK。业务实现位于 `backend/src/devflow`，契约通过不表示执行获准。
+本目录定义 DevFlow 的数据边界和纯校验函数，当前契约发布为 2.7.0，保留冻结的 1.0.0/2.0.0/2.1.0/2.2.0/2.3.0/2.4.0/2.5.0/2.6.0。HTTP 使用 OpenAPI 3.1，数据使用 JSON Schema Draft 2020-12；这里的 schema 校验不依赖 FastAPI、LangGraph、Electron 或供应商 SDK。业务实现位于 `backend/src/devflow`，契约通过不表示执行获准。
+
+## 2.7 逻辑轮次的请求尝试
+
+新增 `schemas/model-attempt-v1/attempt.schema.json` 与 `model_attempt_v1.py`。仅外层 `ModelAttemptRequest/ModelAttemptResult` 选择 `contract_version=model-attempt.v1`，`attempt_no` 为 1..9007199254740991 的精确整数。该上界是计数表示边界，不是产品重试次数设置。旧 `model.v2` 仍拒绝大于 100 的编号，不通过改号或混用版本绕过。
+
+原 `ModelStepRequest`、模型输入/输出和 `ContinuationRef` 保留 `model.v2`。新请求继续携带原 `budget_reservation_id` 字段，它标识同一次实际请求的计量预留，不代表七项预算仍适用于新 Run。语义 codec 检查完整上下文、模型/profile、工具目录/暴露、原 step/attempt/epoch、用量及续接来源；schema 检查必须与语义 codec 一起使用。文档上限 8 MiB，拒绝重复键、浮点计数、未知字段及非法 UTF-8，错误不回显正文。
+
+`validate_attempt_request`、`validate_attempt_result(result, request=original)` 与 `encode_attempt_document/decode_attempt_document` 是明确的新入口。原 `model-retry.v1` 提示可继续携完整新请求的 canonical SHA256，但适配器必须显式选择新校验分支。不得将新请求改为旧版本或将编号改为 1 后校验模型输出；后续 Provider 消费须单独核旧输出/续接与原新请求的完整关联。
+
+本次只冻结协议，不启用生产 loop-only、Provider 选择、SQLite 大编号或公开创建。实际发送、当前准入、原件完整性、计量与原请求退休仍由原运行时负责。接点与验证见 [loop-only-execution-status.md](../docs/implementation/loop-only-execution-status.md)。
 
 ## 2.6 桌面模型配置
 

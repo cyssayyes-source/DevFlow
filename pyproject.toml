@@ -44,6 +44,7 @@ contracts = ["*.json", "schemas/*.json", "schemas/*/*.json", "baselines/*.json"]
 python_version = "3.12"
 strict = true
 files = [
+    "contracts/model_attempt_v1.py",
     "backend/src/devflow/runtime/ports/admission.py",
     "backend/src/devflow/runtime/ports/control.py",
     "backend/src/devflow/runtime/ports/storage.py",
