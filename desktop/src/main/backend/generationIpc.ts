@@ -53,7 +53,7 @@ interface Attempt<Request extends RequestDocument> {
   brokerHandle?: string;
   failureCode?: string;
 }
-const channels = ['state', 'inspect-profile', 'select-workspace', 'register-profile', 'revoke-profile', 'resolve-profile',
+const channels = ['state', 'invalidate-selection', 'inspect-profile', 'select-workspace', 'register-profile', 'revoke-profile', 'resolve-profile',
   'prepare-run', 'send-run', 'confirm-run', 'resolve-run', 'revoke-run'] as const;
 type Channel = typeof channels[number];
 const idPattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
@@ -191,8 +191,12 @@ class RetainedGenerationIpc<Request extends RequestDocument, Prepared extends Pr
       attempts: [...this.#attempts.values()].map((entry) => entry.record.view) });
   }
   private async invoke(event: IpcMainInvokeEvent, channel: Channel, args: unknown[]) {
-    if (this.#closed || !this.valid(event) || args.length !== (channel === 'state' ? 0 : 1)) {
+    if (this.#closed || !this.valid(event) || args.length !== (channel === 'state' || channel === 'invalidate-selection' ? 0 : 1)) {
       return { ok: false, code: 'GENERATION_INVALID_REQUEST' };
+    }
+    if (channel === 'invalidate-selection') {
+      this.resetRenderer();
+      return { ok: true, value: null };
     }
     if (channel === 'confirm-run') return { ok: false, code: 'GENERATION_SEND_REQUIRED' };
     const revision = this.#revision, document = this.document();

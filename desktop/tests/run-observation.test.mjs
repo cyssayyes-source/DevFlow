@@ -179,7 +179,7 @@ test('sandbox preload exposes concrete methods, strips Electron event objects an
     'createSession', 'createWorkspace', 'decideApproval', 'getBackendStatus', 'listSessions', 'listWorkspaces', 'observeRun', 'pauseRun', 'prepareProviderConnection', 'readApprovalReview', 'readProjection', 'readRunPage', 'recoverRun', 'retryRun',
     'selectWorkspaceDirectory', 'submitGuidance', 'testProviderConnection', 'saveProviderCredential', 'removeProviderCredential',
     'getGenerationState', 'inspectGenerationProfile', 'selectGenerationWorkspace', 'registerGenerationProfile', 'revokeGenerationProfile',
-    'resolveGenerationProfile', 'prepareGenerationRun', 'sendGenerationRun', 'confirmGenerationRun', 'resolveGenerationRun', 'revokeGenerationRun',
+    'resolveGenerationProfile', 'prepareGenerationRun', 'sendGenerationRun', 'confirmGenerationRun', 'resolveGenerationRun', 'revokeGenerationRun', 'invalidateGenerationSelection',
     'getOfflineModelState', 'selectOfflineModel', 'verifyOfflineModelSelection', 'cancelOfflineModelOperation',
     'downloadOfflineModel', 'forgetOfflineModelSelection'].sort());
   const updates = [];

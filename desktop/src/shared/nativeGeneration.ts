@@ -60,6 +60,7 @@ export type GenerationReply<T> = { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly code: string };
 export interface NativeGenerationBridge {
   getGenerationState(): Promise<GenerationReply<NativeGenerationState>>;
+  invalidateGenerationSelection(): Promise<GenerationReply<null>>;
   inspectGenerationProfile(request: GenerationModelSelection): Promise<GenerationReply<GenerationProfileInspection>>;
   selectGenerationWorkspace(request: { readonly workspaceId: string; readonly sessionId: string }): Promise<GenerationReply<{ readonly selectionId: string }>>;
   registerGenerationProfile(request: GenerationProfileProposal): Promise<GenerationReply<GenerationProfileMutationView>>;

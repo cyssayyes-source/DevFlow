@@ -119,11 +119,11 @@ function fixture(t, credentialReader, profileJournal, instanceId = 'desktop_inst
   return { ipc, handlers, event, invoke, select, register, prepare, calls, state, profiles, generation, connection, backend };
 }
 
-test('eleven fixed channels reject foreign sender/frame and additional arguments before composition', async (t) => {
+test('twelve fixed channels reject foreign sender/frame and additional arguments before composition', async (t) => {
   const f = fixture(t);
-  assert.equal(f.handlers.size, 11);
+  assert.equal(f.handlers.size, 12);
   for (const [name, handler] of f.handlers) {
-    const args = name.endsWith(':state') ? [] : [{}];
+    const args = name.endsWith(':state') || name.endsWith(':invalidate-selection') ? [] : [{}];
     for (const event of [{ ...f.event, sender: {} }, { ...f.event, senderFrame: {} }]) {
       refused(await handler(event, ...args), 'GENERATION_INVALID_REQUEST');
     }
@@ -327,12 +327,12 @@ test('sandboxed preload exposes only fixed generation methods and redacts IPC fa
         } } };
     },
   });
-  const methods = { getGenerationState: 'state', inspectGenerationProfile: 'inspect-profile', selectGenerationWorkspace: 'select-workspace',
+  const methods = { getGenerationState: 'state', invalidateGenerationSelection: 'invalidate-selection', inspectGenerationProfile: 'inspect-profile', selectGenerationWorkspace: 'select-workspace',
     registerGenerationProfile: 'register-profile', revokeGenerationProfile: 'revoke-profile', resolveGenerationProfile: 'resolve-profile',
     prepareGenerationRun: 'prepare-run', sendGenerationRun: 'send-run', confirmGenerationRun: 'confirm-run', resolveGenerationRun: 'resolve-run', revokeGenerationRun: 'revoke-run' };
   assert.equal(Object.isFrozen(bridge), true);
   for (const [method, channel] of Object.entries(methods)) {
-    const args = method === 'getGenerationState' ? [] : ['original_handle_or_body'];
+    const args = ['getGenerationState', 'invalidateGenerationSelection'].includes(method) ? [] : ['original_handle_or_body'];
     await bridge[method](...args);
     assert.deepEqual(calls.at(-1), [`generation:${channel}`, ...args]);
     reject = true;

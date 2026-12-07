@@ -94,6 +94,7 @@ const workbench = Object.freeze<WorkbenchBridge>({
 const generationFailure = () => ({ ok: false as const, code: 'GENERATION_CHANNEL_UNAVAILABLE' });
 const generation = Object.freeze<NativeGenerationBridge>({
   getGenerationState: () => ipcRenderer.invoke('generation:state').catch(generationFailure),
+  invalidateGenerationSelection: () => ipcRenderer.invoke('generation:invalidate-selection').catch(generationFailure),
   inspectGenerationProfile: (request) => ipcRenderer.invoke('generation:inspect-profile', request).catch(generationFailure),
   selectGenerationWorkspace: (request) => ipcRenderer.invoke('generation:select-workspace', request).catch(generationFailure),
   registerGenerationProfile: (request) => ipcRenderer.invoke('generation:register-profile', request).catch(generationFailure),

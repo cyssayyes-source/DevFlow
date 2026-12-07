@@ -123,7 +123,7 @@ async function journals(t) {
 test('logical fixed channels reject foreign frames and old confirm without opening composition', async (t) => {
   const f = fixture(t);
   for (const [channel, handler] of f.handlers) {
-    const args = channel.endsWith(':state') ? [] : [{}];
+    const args = channel.endsWith(':state') || channel.endsWith(':invalidate-selection') ? [] : [{}];
     refused(await handler({ ...f.event, sender: {} }, ...args), 'GENERATION_INVALID_REQUEST');
     refused(await handler({ ...f.event, senderFrame: {} }, ...args), 'GENERATION_INVALID_REQUEST');
     refused(await handler(f.event, ...args, {}), 'GENERATION_INVALID_REQUEST');
@@ -190,8 +190,26 @@ test('prepare-only state never confirms and navigation invalidates a pending Sen
   f.generation.prepare = async (input) => { entered.resolve(); await release.promise; return prepare(input); };
   const next = await f.input({ requestId: 'second_request' });
   const sending = f.invoke('send-run', next); await entered.promise;
-  f.ipc.resetRenderer(); release.resolve();
+  assert.deepEqual(await f.invoke('invalidate-selection'), { ok: true, value: null }); release.resolve();
   assert.equal((await sending).ok, false); assert.equal(count(f, 'credential'), 0); assert.equal(count(f, 'confirm'), 0);
+  const history = value(await f.invoke('state'));
+  assert.equal(history.attempts.length, 2);
+  assert.equal(history.attempts[1].requestId, 'second_request');
+  refused(await f.invoke('send-run', next), 'GENERATION_SELECTION_CHANGED');
+});
+
+test('selection invalidation needs no backend and refuses payloads or foreign frames without changing a valid selection', async (t) => {
+  const f = fixture(t);
+  assert.deepEqual(await f.invoke('invalidate-selection'), { ok: true, value: null });
+  assert.equal(f.calls.length, 0);
+  await f.register(); const request = await f.input();
+  refused(await f.invoke('invalidate-selection', {}), 'GENERATION_INVALID_REQUEST');
+  refused(await f.handlers.get('generation:invalidate-selection')({ ...f.event, senderFrame: {} }), 'GENERATION_INVALID_REQUEST');
+  assert.equal(value(await f.invoke('send-run', request)).outcome, 'observed');
+  const before = value(await f.invoke('state'));
+  assert.deepEqual(await f.invoke('invalidate-selection'), { ok: true, value: null });
+  assert.deepEqual(value(await f.invoke('state')), before);
+  assert.equal(count(f, 'confirm'), 1);
 });
 
 test('encrypted profile and attempt journals reopen a lost upload as original receipt-only lookup', async (t) => {

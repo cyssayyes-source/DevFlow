@@ -9,7 +9,21 @@ Previously assigned C-BUG-002/003 keep their existing writer until handoff;
 avoid concurrent repairs. Other chat messages stay limited to necessary stable
 handoffs or blocking coordination.
 
-Latest completed round:106. Electron main selects logical_agent and
+Latest completed round: 107. Fixed zero-argument generation selection invalidation
+is exposed through the sandboxed preload and validated in main before the busy
+gate. It invalidates a pending original selection/agent without erasing attempts
+or receipts. Full isolated desktop build passed. 79 distinct cases passed across
+78 unchanged first-run passes (5.370s) and one corrected old channel-count test
+(1.148s). Evidence: desktop/docs/session-c-selection-invalidation.md.
+No command sessions, package, secret reads, paid requests or cross-chat messages.
+
+Next: renderer single-Send owner, v2 capability gates and exact maxLoops/draft
+integration. Use this invalidation barrier for React conversation/model changes,
+retain unknown requests and query original receipts only. SessionComposer still
+disables new-task Send. Verified artifact remains C97; installer scope and full
+C/G3/G4/G5 are unfinished. Preserve unrelated staged work/native-dialog edits.
+
+Prior completed round:106,26e3c6f. Electron main selects logical_agent and
 LogicalGenerationIpc. Original authenticated observation chooses the alternate
 domain only on validated409 RUN_OBSERVATION_PROTOCOL_MISMATCH, then fixes
 snapshot/SSE/page transport after exact original Run/Session/Workspace checks.
