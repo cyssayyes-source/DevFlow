@@ -82,6 +82,11 @@ shell interpreter mode yet. A's resource ledger, B's graph gates and new C
 platform evidence are prerequisites; changing the tool name grants none of them.
 `ExecutionSpec` currently has no stdin or inherited-input-handle field.
 
+C70's independent [PowerShell prototype](session-c-powershell-prototype.md)
+now verifies the original Windows Job lifecycle with a fixed Windows PowerShell
+5.1 profile and exact test-only admission. Production shell remains unsupported;
+new catalog/approval binding and installed acceptance are separate owner work.
+
 ## Fixed Git Profile
 
 [GitObserver](../../backend/src/devflow/infrastructure/workspace/git.py) takes

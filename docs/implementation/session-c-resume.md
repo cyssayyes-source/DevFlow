@@ -2,7 +2,18 @@
 
 Updated: 2026-12-07 (Asia/Shanghai).
 
-Latest completed round: 69. The two new actual Windows platform tests distinguish
+Latest completed round: 70. A authorized an independent PowerShell platform
+prototype only. tests/execution/powershell_profile_experiment.py requires explicit
+executable/version/hash and uses the original Job lifecycle under exact test-only
+admission. Final Windows PowerShell 5.1.26100.9818 tests: 10 passed in 2.718s/no
+skip, with all resources cleaned up. The separate packaged pwsh 7.7.0 attempt
+failed at the WindowsApps ancestor-handle gate before launch; no guard relaxed.
+Read session-c-powershell-prototype.md for exact hashes, commands and limitations.
+No production source/digest/catalog/schema/capability/package changed. Shell
+remains unsupported outside this opt-in test module; A/T/C production binding
+and immutable publication are still required. No message was sent to T.
+
+Round 69 (c109225): The two new actual Windows platform tests distinguish
 directory-only Path redirection from T's later held-child-file proposal. All 20
 parent-handle/workspace cases passed in 0.864s/no skip. An actual supervised rg
 15.2.0 probe verified original BOM/Chinese/CRLF matching and Job/output stop

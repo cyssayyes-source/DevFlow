@@ -1433,3 +1433,31 @@ creation-intent/receipt semantics but no public generation/native lifecycle/send
 grant, so C does not wire renderer or rebuild distribution from it. Remaining
 generation/control/validation, active installed shutdown, rg lifecycle and full
 C/G3/G4/G5 responsibilities remain open. Evidence: session-c-platform-handoff.md.
+
+## Round 70: independent PowerShell platform prototype
+
+A explicitly scoped this increment to a standalone C experiment while production
+generation authorization remains in progress. The opt-in experiment requires
+exact executable/version/SHA256, retains binary and ancestor handles, then uses
+the original WindowsExecutionBackend Job lifecycle with a test-only exact-command
+admission override. The actual process root is PowerShell. Default production
+refusal is tested and no existing source/digest/catalog/schema/capability changed.
+
+Windows PowerShell 5.1.26100.9818 passed the initial 9 cases in 3.139s and final
+10 cases in 2.718s/no skip (3.031s with version probe). Tests cover exact/replayed
+reservations, wrong digest, pre-resume revocation, failed supervision, quoting/
+Unicode, noninteractive refusal, fake environment exclusion, bounded output,
+timeout, parent-exited/live-child cancellation and unknown observation refusal.
+Original child HANDLE/time and Job/output evidence are retained through cleanup.
+
+The packaged PowerShell 7.7.0 attempt failed before launch because opening the
+WindowsApps ancestor directory with required rights/sharing was refused. That
+failure and the read-only diagnostic are preserved, with no guard relaxation.
+Both observed system binaries have two hard links, so the independent binary
+guard explicitly records them while denying all writes/deletes through the held
+handle; repository hard-link policy is unchanged. All test resources exited.
+
+Exact commands, hashes, trust limits and pending production/version/approval/
+packaging work: session-c-powershell-prototype.md. The prototype's local test
+ledger is not A's durable Gateway. T receives only the shared report. Existing
+native.execute_process stays direct-only; full C and G3/G4/G5 remain unfinished.
