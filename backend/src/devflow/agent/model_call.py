@@ -15,6 +15,7 @@ from devflow.runtime.ports.agent import (
     PreparedModelStep as PreparedModelStep,
 )
 from devflow.runtime.ports.graph import GraphIdentity
+from devflow.runtime.ports.model_retry_resolution import ModelRetryResolution, ModelRetryResolver
 
 
 class ModelCallState(TypedDict, total=False):
@@ -25,7 +26,17 @@ class ModelCallState(TypedDict, total=False):
     model_retry_ready: bool
 
 
+class ResolvedModelCallState(ModelCallState, total=False):
+    model_retry_resolution: dict[str, Any] | None
+
+
 def compile_model_call_graph(runtime: ModelCallRuntime) -> CompiledStateGraph[ModelCallState, None, ModelCallState, ModelCallState]:
+    return _compile_model_call_graph(runtime)
+
+
+def _compile_model_call_graph(
+    runtime: ModelCallRuntime, resolver: ModelRetryResolver | None = None,
+) -> CompiledStateGraph[ModelCallState, None, ModelCallState, ModelCallState]:
     def identity(state: ModelCallState) -> GraphIdentity:
         return GraphIdentity(**state["identity"])
 
@@ -34,7 +45,10 @@ def compile_model_call_graph(runtime: ModelCallRuntime) -> CompiledStateGraph[Mo
         step = await runtime.prepare_model_step(identity(state), request)
         if not isinstance(step, PreparedModelStep) or (step.request_id, step.role) != (request.request_id, request.role):
             raise ModelGraphError("Prepared step changed its request or role")
-        return {"model_step": asdict(step)}
+        prepared: dict[str, Any] = {"model_step": asdict(step)}
+        if resolver is not None:
+            prepared["model_retry_resolution"] = None
+        return prepared
 
     async def request_once(state: ModelCallState) -> dict[str, Any]:
         step = PreparedModelStep(**state["model_step"])
@@ -45,9 +59,23 @@ def compile_model_call_graph(runtime: ModelCallRuntime) -> CompiledStateGraph[Mo
 
     async def retry_gate(state: ModelCallState) -> dict[str, Any]:
         outcome = ModelOutcome(**state["model_outcome"])
-        if outcome.kind != "retry_wait":
+        step = PreparedModelStep(**state["model_step"])
+        if outcome.kind != "retry_wait" or outcome.model_step_id != step.model_step_id:
             raise ModelGraphError("Retry gate requires a durable retry record")
-        ready = await runtime.model_retry_ready(identity(state), PreparedModelStep(**state["model_step"]), outcome)
+        if resolver is not None:
+            resolution = await resolver.resolve_model_retry(identity(state), step, outcome)
+            if (not isinstance(resolution, ModelRetryResolution)
+                    or resolution.identity != identity(state) or resolution.step != step
+                    or resolution.original_outcome != outcome):
+                raise ModelGraphError("Retry resolution changed its original binding")
+            update: dict[str, Any] = {"model_retry_resolution": asdict(resolution)}
+            if resolution.disposition == "superseded":
+                update["model_outcome"] = asdict(ModelOutcome(
+                    step.model_step_id, "stale", outcome.attempt_id,
+                    error_code="MODEL_RETRY_SUPERSEDED",
+                ))
+            return update
+        ready = await runtime.model_retry_ready(identity(state), step, outcome)
         if type(ready) is not bool:
             raise ModelGraphError("Invalid retry readiness")
         return {"model_retry_ready": ready}
@@ -75,7 +103,8 @@ def compile_model_call_graph(runtime: ModelCallRuntime) -> CompiledStateGraph[Mo
             raise ModelGraphError("Decision does not belong to the adopted model attempt")
         return {}
 
-    graph = StateGraph(ModelCallState, input_schema=ModelCallState, output_schema=ModelCallState)
+    schema = ResolvedModelCallState if resolver is not None else ModelCallState
+    graph = StateGraph(schema, input_schema=schema, output_schema=schema)
     graph.add_node("prepare_model_step", prepare)
     graph.add_node("request_once", request_once)
     graph.add_node("retry_gate", retry_gate)
@@ -86,7 +115,12 @@ def compile_model_call_graph(runtime: ModelCallRuntime) -> CompiledStateGraph[Mo
         "accepted": "validate_result", "retry_wait": "retry_gate",
         "stale": END, "unavailable": END, "fault": END,
     })
-    graph.add_conditional_edges("retry_gate", lambda state: state["model_retry_ready"], {True: "request_once", False: "retry_gate"})
+    if resolver is None:
+        graph.add_conditional_edges("retry_gate", lambda state: state["model_retry_ready"], {True: "request_once", False: "retry_gate"})
+    else:
+        graph.add_conditional_edges("retry_gate", lambda state: state["model_retry_resolution"]["disposition"], {
+            "wait": "retry_gate", "ready": "request_once", "superseded": END,
+        })
     graph.add_edge("validate_result", END)
     return graph.compile(
         name="ModelCallGraph", interrupt_before=["request_once", "retry_gate"],

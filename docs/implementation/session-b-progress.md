@@ -2511,3 +2511,45 @@ RoleCandidateService/ToolCycle or full AgentExecutionOwner execution proof;
 empty mapping tables are only a refusal assertion at this model boundary.
 No public capability, paid request, frozen contract, dependency edit or B6/B7
 enablement is included. A58's original-owner desktop shutdown remains separate.
+
+## Round 79: Explicit Original Retry Resolution Candidate
+
+A approved an independent plain retry-resolution boundary. The frozen value
+binds the entire original identity, prepared input and retry outcome to one
+runtime decision receipt. A owns wait/ready/superseded admission and immutable
+receipt semantics. The graph does not infer supersession from an error string,
+and runtime failures never fall back to the legacy boolean method.
+
+An explicit candidate compiler uses graph version
+devflow-run-graph-retry-resolution-v1/state 4. The adapter rejects old/new
+compiler and identity mixing before graph I/O. The original nested retry_gate
+consumes the decision: wait remains parked, ready returns to the original
+request_once, superseded emits stale with the original attempt and follows the
+existing parent input_sync route. A separate model_retry_resolution channel
+retains the entire original retry and receipt; frozen ModelOutcome/GraphPort
+and existing compilation behavior are not rewritten.
+
+Seven new graph/port cases passed across the initial six successes and one
+corrected test rerun. The initial 54.027s run included one test misuse of a
+reader that requires a driver hold; the correction uses the existing absence
+context and passed in 5.559s. Cases include real two-store reopen, wrong original
+bindings, explicit refusal, unchanged old behavior, and an actual child process
+killed after receipt commit but before graph save. Reentry reuses the original
+position/receipt without another request. The 26 existing workflow, boundary
+reader and prepared-step gate regressions passed in 92.900s without skips.
+Strict mypy passed all four production modules with an isolated nonincremental
+cache; an earlier shared-cache mypy internal dependency-fixup failure returned
+no source diagnostics. Scoped whitespace checks passed.
+
+A's current production retained pump still uses its existing boolean retry
+gate. This candidate is not active authorization or a completed stale-source
+business continuation: A must implement and persist the decisions, select the
+new profile explicitly, and construct the next fresh role request. Details are
+in session-b-retry-resolution.md. No public/frozen contract, paid call,
+dependency edit or B6/B7 gate changes occur.
+
+In parallel, A58 shutdown review found historical business/idempotency conflicts
+were being treated as source storage faults. A corrected the classification
+and added a permanent consumer. B's narrow review of that correction and the
+retained final close/evidence worker found no remaining concrete issue; A owns
+the separate shutdown tests and release.

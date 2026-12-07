@@ -22,7 +22,7 @@ from devflow.agent.decisions import (
 from devflow.agent.human import WaitRequest, compile_human_graph
 from devflow.agent.model_call import (
     ModelOutcome, ModelRoleRequest,
-    PreparedModelStep, compile_model_call_graph,
+    PreparedModelStep, _compile_model_call_graph,
 )
 from devflow.agent.tool_cycle import ToolCycleState, compile_tool_cycle_graph
 from devflow.infrastructure.checkpoints.sqlite import TrackedSqliteSaver
@@ -33,6 +33,7 @@ from devflow.runtime.ports.agent import (
 )
 from devflow.runtime.ports.context import Role
 from devflow.runtime.ports.graph import GraphIdentity
+from devflow.runtime.ports.model_retry_resolution import ModelRetryResolver
 
 
 class RunState(ToolCycleState, total=False):
@@ -51,6 +52,10 @@ class RunState(ToolCycleState, total=False):
     route: str
     control_reason: str
     loop_limits: list[str]
+
+
+class ResolvedRetryRunState(RunState, total=False):
+    model_retry_resolution: dict[str, Any] | None
 
 
 def select_ready_step(snapshot: PlanSnapshot) -> str | None:
@@ -76,7 +81,24 @@ def select_ready_step(snapshot: PlanSnapshot) -> str | None:
 
 
 def compile_run_graph(runtime: AgentRuntime, saver: TrackedSqliteSaver, *, max_tool_calls: int) -> CompiledStateGraph[RunState, None, RunState, RunState]:
-    model = compile_model_call_graph(runtime)
+    return _compile_run_graph(runtime, saver, max_tool_calls=max_tool_calls)
+
+
+def compile_retry_resolution_run_graph(
+    runtime: AgentRuntime, saver: TrackedSqliteSaver, *,
+    retry_resolver: ModelRetryResolver, max_tool_calls: int,
+) -> CompiledStateGraph[RunState, None, RunState, RunState]:
+    """Candidate version 4 state; requires explicit runtime retry decisions."""
+    if not callable(getattr(retry_resolver, "resolve_model_retry", None)):
+        raise RunGraphError("Candidate graph requires a retry resolver")
+    return _compile_run_graph(runtime, saver, max_tool_calls=max_tool_calls, resolver=retry_resolver)
+
+
+def _compile_run_graph(
+    runtime: AgentRuntime, saver: TrackedSqliteSaver, *, max_tool_calls: int,
+    resolver: ModelRetryResolver | None = None,
+) -> CompiledStateGraph[RunState, None, RunState, RunState]:
+    model = _compile_model_call_graph(runtime, resolver)
     tools = compile_tool_cycle_graph(runtime, max_calls=max_tool_calls)
     human = compile_human_graph(runtime)
 
@@ -160,7 +182,10 @@ def compile_run_graph(runtime: AgentRuntime, saver: TrackedSqliteSaver, *, max_t
 
     async def model_wrapper(state: RunState) -> dict[str, Any]:
         result = await model.ainvoke({"identity": state["identity"], "model_request": state["model_request"]})
-        return {key: result[key] for key in ("model_step", "model_outcome")}
+        output = {key: result[key] for key in ("model_step", "model_outcome")}
+        if resolver is not None:
+            output["model_retry_resolution"] = result.get("model_retry_resolution")
+        return output
 
     async def dispatch(state: RunState) -> dict[str, Any]:
         outcome = ModelOutcome(**state["model_outcome"])
@@ -294,7 +319,8 @@ def compile_run_graph(runtime: AgentRuntime, saver: TrackedSqliteSaver, *, max_t
             raise RunGraphError("Initial Run snapshot requires a stable trigger reference")
         return {"boundary_kind": "boundary"}
 
-    graph = StateGraph(RunState, input_schema=RunState, output_schema=RunState)
+    schema = ResolvedRetryRunState if resolver is not None else RunState
+    graph = StateGraph(schema, input_schema=schema, output_schema=schema)
     for name, action in (
         ("initialize", initialize), ("require_confirmed_inputs", sync), ("inspect_plan", inspect_plan),
         ("prepare_role", prepare_role), ("model", model_wrapper), ("dispatch_decision", dispatch),

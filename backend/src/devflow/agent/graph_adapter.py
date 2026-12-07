@@ -32,6 +32,9 @@ from devflow.runtime.ports.graph import (
 from devflow.runtime.ports.graph_recovery import HUMAN_WAIT_MARKER, UnenteredWaitProof
 from devflow.runtime.ports.graph_boundary import StoppedBoundaryFacts
 from devflow.runtime.ports.graph_continuation import CompletionContinuationProof
+from devflow.runtime.ports.model_retry_resolution import (
+    RETRY_RESOLUTION_GRAPH_VERSION, RETRY_RESOLUTION_STATE_VERSION,
+)
 
 
 T = TypeVar("T")
@@ -47,6 +50,10 @@ class DurableGraphAdapter:
             raise ValueError("Invalid recursion limit")
         if graph.checkpointer is not saver:
             raise ValueError("Graph must use the tracked checkpoint store")
+        resolved_retry = "model_retry_resolution" in graph.channels
+        if (resolved_retry != (identity.graph_version == RETRY_RESOLUTION_GRAPH_VERSION)
+                or resolved_retry and identity.state_schema_version != RETRY_RESOLUTION_STATE_VERSION):
+            raise GraphConflict("Retry resolution compiler and graph version do not match")
         self.graph = graph
         self.saver = saver
         self._original_saver = saver
