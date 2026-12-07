@@ -522,3 +522,15 @@ agent依赖精确新增langchain-openai1.8.7/deepseek1.2.1，lock仅增加两集
 原Gateway测试使用实际来源、嵌套ModelCall图库、角色解析及原续接/20tokens/重建复用；只曝光native tool，没有物理工具执行，不等于完整AgentExecutionOwner或G3。首轮fixture读错role_tool_calls表已改实际role_tool_mappings；初strict缺transport协议类型缩窄已修。独立检查新增inner替换和清理跟随可变指针窗口均有永久反例。具体命令和最终验证见langchain-dispatch-status.md。
 
 本轮没有paid请求、默认模型变更、凭据读取或桌面重打包。用户已确认逐Run原生确认模型、工作区和七项预算，接下来继续可信main授权/公开启动控制及原owner桌面退出；机器验证适用性、执行过的旧owner恢复、restore/upgrade、L接线和A整体目标仍未完成。
+
+### 第五十八轮：原执行所有者的桌面退出桥
+
+新增内部ExecutionShutdown，DesktopLifecycle显式绑定原AgentExecutionOwner、业务库/health/lease和原服务族。一次退出请求先事务保存原GraphIdentity绑定的取消回执，再停止原执行入口、等待原turn/supervisor/settlement，沿既有取消服务完成正式结果与claim释放。未启动queued复用原事务；缺原handle的已执行历史只保存停止意图并拒绝关闭。最终回调之前反向检查全库活跃Run/claim、图和模型退休、工具/文件/进程未知事实、预算预留和open计时，不能用空registry证明安全。
+
+被动超时/取消保留原SDK清理和终态出版；单次POST后的finish持续跟随原pending任务，完成后状态可查询，无需第二次退出请求。计划但未reserved调用先由原Gateway记录not_started，再做最终退休。最终close与退出证据线程另由唯一原task保留，外层重复取消也join，不重复关闭资源。RuntimeCapture接受精确同owner的空闲退出桥，未实际建立图库绑定仍拒绝捕获。
+
+15新真实组装消费者与5既有DesktopLifecycle/8桌面协议共28项最终176.072秒通过，无skip/paid。覆盖实际一请求planner问题、确认暂停、原capture、退出撤回而不resume且checkpoint/writes逐行不变；在途SDK延迟close、partial startup、计划未执行处置、事务回滚、原receipt损坏、原callback/evidence线程取消与历史业务拒绝。三个生产模块normal-import nonincremental strict通过。固定计划用例只隔离proposal verifier以验证取消次序，不冒充完整审批工具链。
+
+独立review修复四项候选缺口：full drain早于planned处置、首次被动超时后状态不能自动完成、外层取消丢最终close/证据worker、历史IdempotencyConflict被误判为storage fault。49.219秒四新增与73.537秒原active/pause已先通过；23.384秒组合中三通过，第四个fixture错误期待零driver也可capture，已改保持拒绝。首question83.822秒已走到正式取消，末尾测试误查resume表run_id列，改精确question_id后最终全过。初次paused排队schedule前置拒绝及类型集合推导错误均留证，未放宽生产门。
+
+交接API、资源顺序、原失败与实际边界见execution-shutdown-status.md。本轮未改bootstrap/public生成与分发；下一活跃组装必须在false/unknown时继续持有原store/probe/目录lease，不能让ExitStack提前退出。C无需重包当前内部桥。每Run原生确认、公开启动/控制、机器适用性、旧执行owner恢复、restore/upgrade、L接线和A整体目标继续实施。

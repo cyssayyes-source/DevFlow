@@ -8,6 +8,7 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 import json
 from threading import RLock
+from typing import TYPE_CHECKING
 from uuid import uuid4
 
 from devflow.api.desktop import ActiveRun, DrainFacts, ShutdownEvidence, StartupEvidence
@@ -20,6 +21,9 @@ from devflow.runtime.ports.storage import StorageError
 from devflow.runtime.queued_cancellation import cancel_never_started_in, never_started_in
 from devflow.runtime.scheduler import _event, _stamp
 
+if TYPE_CHECKING:
+    from devflow.runtime.execution_shutdown import ExecutionShutdown
+
 
 _ACTIVE = "status NOT IN ('succeeded','failed','cancelled')"
 
@@ -27,13 +31,18 @@ _ACTIVE = "status NOT IN ('succeeded','failed','cancelled')"
 class DesktopLifecycle:
     """Composition-owned lifecycle, with no authority derived from client facts.
 
-    Only never-dispatched queued Runs can terminate here. Started Runs retain
-    their claims until the execution-specific recovery use cases prove safety.
+    Started Runs can terminate only through their original execution owner.
+    Without that binding only never-dispatched queued Runs can terminate here.
     """
 
     def __init__(self, database: SqliteDatabase, health: HealthGate, lease: DataDirectoryLease,
-                 stop_local: Callable[[], Awaitable[DrainFacts]], *, instance_id: str) -> None:
+                 stop_local: Callable[[], Awaitable[DrainFacts]], *, instance_id: str,
+                 execution: ExecutionShutdown | None = None) -> None:
+        if execution is not None and (execution.database is not database or execution.health is not health
+                                      or execution.lease is not lease):
+            raise ValueError("Desktop shutdown requires the original execution and storage owners")
         self.database, self.health, self.lease = database, health, lease
+        self._execution = execution
         self._stop_local = stop_local
         self._instance_id = instance_id
         self._loop = asyncio.get_running_loop()
@@ -41,6 +50,7 @@ class DesktopLifecycle:
         self._initialized = False
         self._shutdown_id: str | None = None
         self._shutdown_task: asyncio.Task[None] | None = None
+        self._close_task: asyncio.Task[None] | None = None
         self._drain = DrainFacts(False, False, False, False, False, False, False)
         self._evidence: tuple[str, ...] = ()
 
@@ -124,6 +134,16 @@ class DesktopLifecycle:
             tx.commit()
 
     async def _shutdown(self) -> None:
+        if self._execution is not None:
+            try:
+                assert self._shutdown_id is not None
+                if not await self._execution.finish(self._shutdown_id):
+                    return
+                await self._close_execution()
+            except Exception:
+                if self.health.snapshot().status != "storage_fault":
+                    self.health.storage_fault("SHUTDOWN_EXECUTION_UNVERIFIED")
+            return
         # Stop local activity even when persisting the cancellation intent fails.
         intents_saved = False
         try:
@@ -138,6 +158,25 @@ class DesktopLifecycle:
             await asyncio.to_thread(self._record_shutdown, facts)
         except Exception:
             self.health.storage_fault("SHUTDOWN_DRAIN_UNVERIFIED")
+
+    async def _close_execution(self) -> None:
+        async def close() -> None:
+            facts = await self._stop_local()
+            await asyncio.to_thread(self._record_shutdown, facts)
+
+        if self._close_task is None:
+            self._close_task = self.health.lifecycle.spawn(close)
+        cancelled = False
+        while True:
+            try:
+                await asyncio.shield(self._close_task)
+                break
+            except asyncio.CancelledError:
+                if self._close_task.cancelled():
+                    raise
+                cancelled = True
+        if cancelled:
+            raise asyncio.CancelledError
 
     def _record_shutdown(self, facts: DrainFacts) -> None:
         evidence_id = "shutdown_" + uuid4().hex

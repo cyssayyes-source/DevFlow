@@ -76,6 +76,7 @@ files = [
     "backend/src/devflow/runtime/sources.py",
     "backend/src/devflow/runtime/sources_v2.py",
     "backend/src/devflow/runtime/model_dispatch.py",
+    "backend/src/devflow/runtime/execution_shutdown.py",
     "backend/src/devflow/infrastructure/models/langchain_provider.py",
     "backend/src/devflow/infrastructure/models/langchain_transport.py",
     "backend/src/devflow/runtime/patches.py",

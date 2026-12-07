@@ -23,8 +23,10 @@ replacement for recovery of an old executed owner.
 The internal [execution owner](../docs/implementation/execution-owner-status.md)
 now assembles that driver's actual shared services, original registered backend
 and saver. It retains explicit starts and cleanup, with native read bindings and
-the persisted profile. It is not yet wired into desktop generation or shutdown;
-the public grant will require native confirmation for each Run.
+the persisted profile. Its internal [shutdown bridge](../docs/implementation/execution-shutdown-status.md)
+binds DesktopLifecycle to the original cancellation and cleanup services. The
+desktop bootstrap does not yet select this composition; public generation will
+require native confirmation for each Run.
 
 The internal [creation intent ledger](../docs/implementation/run-creation-intent-status.md)
 pins a native confirmation's exact request, profile, root and message sources.

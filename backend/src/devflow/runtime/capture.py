@@ -26,6 +26,7 @@ from devflow.infrastructure.write_barrier import WriteFreeze
 from devflow.runtime.activity import RunActivityService
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.execution_owner import AgentExecutionOwner
+from devflow.runtime.execution_shutdown import ExecutionShutdown
 from devflow.runtime.graph_retirement import UNRETIRED_GRAPH_SEGMENTS
 from devflow.runtime.lifecycle_gate import LifecycleHold
 from devflow.runtime.models import ModelGateway
@@ -196,6 +197,11 @@ class RuntimeCapture:
                 scheduler = owner.scheduler
                 if (owner.activity is not self.activity or owner.coordinator is not self.activity.coordinator
                         or isinstance(owner, AgentExecutionOwner) and owner.saver is not self.checkpoints):
+                    raise AdmissionDenied("CAPTURE_OWNER_BINDING_REQUIRED")
+            elif isinstance(owner, ExecutionShutdown):
+                scheduler = owner.owner.scheduler
+                if (owner.owner not in ingress.execution_owners or owner.owner.activity is not self.activity
+                        or owner.owner.saver is not self.checkpoints):
                     raise AdmissionDenied("CAPTURE_OWNER_BINDING_REQUIRED")
             else:
                 raise AdmissionDenied("CAPTURE_OWNER_UNSUPPORTED")
