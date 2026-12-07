@@ -744,3 +744,11 @@ AgentRuntimeService允许显式ATTEMPT_V1 Gateway，原scheduler/source/role/too
 2新用例47.093秒通过：原planner准备后关闭/重开saver和facade，原context/receipt/checkpoint逐项不变；随后planner/actor各实际一次请求、退休、角色登记，actor上下文消费原planner回放；第3个evaluator返回typed limit，无第3 step/attempt/HTTP。计量2逻辑轮/2attempt/40tokens/0预留，所有段settled，limit重放不增加原件/事件/回执。初始Run为独立SQL夹具，Run仍running/claim保留/无formal result，不称生产创建、retry或终态闭环。
 
 8旧配置/来源撤销/B100准备/架构用例50.307秒全部通过，生产strict1/scoped diff通过，无失败/skip。旧LoopPolicy读取被新消费者明确禁止，重试不在本轮范围。子审阅再收到空正文，仅读状态与文档，无代码结论，不计独立review；所有命令结束，仅五路径提交，不动他人model_retry修改，无paid/secret/迁移/依赖/public/分发。下一继续新模式原retry、supervisor/driver/Owner及typed limit终态与创建观察接线，A全部职责目标保持进行。
+
+### 第八十轮：无累计时间上限的原 supervisor
+
+RunSupervisor从原hash核验RunLimits读取可选deadline，仅在原ledger limit_ns非空时判断活动时间耗尽。loop-only继续原周期计量、被动wait取消隔离、冻结ack与释放补计，不伪造时间预算；旧模式精确到期/结算保持，配置损坏仍立即storage_fault并关闭共享owner。
+
+4新实际SQLite/saver/GraphCoordinator初始化/原activity与三owner用例15.495秒全过：10000活动秒及2040墙钟不生成失败；被动等待取消保原task；暂停后百万秒不计；三存储门内完整业务dump和图库行零写，释放前同interval补至10005秒；原config hash损坏保claim/无formal result。零model/tool请求，初始Run仍明确SQL夹具，不称完整原Driver或桌面启用。
+
+8旧原owner监督/到期/冻结恢复/延迟SDK清理故障广播47.805秒全过，生产strict1/scoped diff通过，无失败/skip。无独立review，所有命令结束，仅四路径提交，无迁移/依赖/paid/secret/public/分发；生产profile未切换。下一继续原loop-limit终态证明与Driver接线，新模式retry及公开创建观察仍待完成，A总目标继续。

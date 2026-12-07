@@ -16,6 +16,7 @@ from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactError
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.runtime.ports.storage import StorageError
+from devflow.runtime.run_limits import read_run_limits
 
 
 class SupervisorUpdateHold:
@@ -173,8 +174,9 @@ class RunSupervisor:
                 self.failure.models.quiescence_check(tx, self.identity)
                 self.failure.tools.quiescence_check(tx, self.identity)
                 facts = self.activity.checkpoint_in(tx, self.identity)
-                deadline = datetime.fromisoformat(run["deadline_at"].replace("Z", "+00:00"))
-                if facts["total_ns"] >= facts["limit_ns"] or self.failure.scheduler.clock() >= deadline:
+                limits = read_run_limits(tx, self.identity.run_id)
+                if (facts["limit_ns"] is not None and facts["total_ns"] >= facts["limit_ns"]
+                        or limits.deadline_exceeded(self.failure.scheduler.clock())):
                     raise AdmissionDenied("SUPERVISOR_FAILURE_DUE")
                 self._maintenance(owner)
                 tx.commit()
@@ -182,13 +184,13 @@ class RunSupervisor:
         except AdmissionDenied as error:
             acknowledgement.set_exception(error)
 
-    def _checkpoint(self) -> tuple[dict[str, Any], datetime, str | None, bool] | None:
+    def _checkpoint(self) -> tuple[dict[str, Any], datetime | None, str | None, bool] | None:
         with self.failure.database.transaction() as tx:
             run = self.failure._run(tx, self.identity)
             if run["status"] in {"succeeded", "failed", "cancelled"}:
                 return None
             facts = self.activity.checkpoint_in(tx, self.identity)
-            deadline = datetime.fromisoformat(run["deadline_at"].replace("Z", "+00:00"))
+            deadline = read_run_limits(tx, self.identity.run_id).deadline
             stopping, cancelled = run["stop_reason"], run["cancel_requested_at"] is not None
             tx.commit()
         return facts, deadline, stopping, cancelled
@@ -209,10 +211,11 @@ class RunSupervisor:
                 pending_failure = False
                 now = self.failure.scheduler.clock()
                 if not cancelled and reason in {None, "RUN_ACTIVE_TIME_EXCEEDED", "RUN_DEADLINE_EXCEEDED"}:
-                    if reason == "RUN_ACTIVE_TIME_EXCEEDED" or reason is None and facts["total_ns"] >= facts["limit_ns"]:
+                    if reason == "RUN_ACTIVE_TIME_EXCEEDED" or (reason is None and facts["limit_ns"] is not None
+                                                               and facts["total_ns"] >= facts["limit_ns"]):
                         self.failure.request_active_failure(self.identity)
                         pending_failure = True
-                    elif reason == "RUN_DEADLINE_EXCEEDED" or now >= deadline:
+                    elif reason == "RUN_DEADLINE_EXCEEDED" or deadline is not None and now >= deadline:
                         self.failure.request_deadline_failure(self.identity)
                         pending_failure = True
                     if pending_failure:
@@ -231,9 +234,10 @@ class RunSupervisor:
                 self._resumed()
                 delay = self._flush
                 if not cancelled and reason is None and not pending_failure:
-                    delay = min(delay, max(0.001, (deadline - now).total_seconds()))
+                    if deadline is not None:
+                        delay = min(delay, max(0.001, (deadline - now).total_seconds()))
                     interval = facts["interval"]
-                    if interval is not None and interval["status"] == "open":
+                    if facts["limit_ns"] is not None and interval is not None and interval["status"] == "open":
                         delay = min(delay, max(0.001, (facts["limit_ns"] - facts["total_ns"]) / 1_000_000_000))
                 try:
                     async with asyncio.timeout(delay):

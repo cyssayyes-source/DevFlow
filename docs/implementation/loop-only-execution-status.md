@@ -807,3 +807,42 @@ public capabilities or distribution changes. ModelRetryService's separately
 owned changes were left untouched. Remaining production work includes new-mode
 retry, supervisor/driver/Owner profile selection, typed-limit terminal proof,
 and versioned creation/observation plus desktop activation.
+
+## A80: Original Watcher With Optional Time Limits
+
+RunSupervisor reads the hash-verified RunLimits for its original deadline and
+compares active time only when the original ledger has a nonnull limit_ns.
+Loop-only mode keeps periodic measurement, the original monotonic interval,
+passive-wait cancellation, freeze acknowledgements/resume and original cleanup.
+It does not invent a deadline or active-time budget. Old budget mode retains
+both exact due checks and the same original failure settlement. Corrupt original
+configuration still broadcasts storage_fault and stops all shared owners.
+
+The four new cases use A79's explicit SQL Run and real tracked graph initialize,
+GraphCoordinator/ModelGateway/tool owners and RunActivityService. They perform
+no model or tool request. They demonstrate 10,000 active seconds and a 2040 wall
+clock without failure; cancelling a passive wait keeps the watcher; unchanged
+ticks add no event. Confirmed pause excludes 1,000,000 idle seconds. With all
+three actual store gates held, the complete business dump and checkpoint/write
+rows remain unchanged; release accounts the same original interval to 10,005
+seconds before returning. A corrupt config hash closes shared owners while
+preserving the Run claim and absence of a formal result.
+
+Validation with PYTHONPATH=backend/src:
+
+```text
+.venv/Scripts/python.exe -m unittest tests.runtime.test_loop_supervision -v
+  4 tests, 15.495s, OK, no skips.
+.venv/Scripts/python.exe -m unittest tests.integration.test_run_supervision.RunSupervisionTests tests.integration.test_supervisor_freeze.SupervisorFreezeTests.test_due_budget_refuses_freeze_then_original_watch_finishes tests.integration.test_supervisor_freeze.SupervisorFreezeTests.test_budget_reached_while_held_is_processed_before_release_returns tests.integration.test_run_supervision.StreamingRunSupervisionTests.test_teardown_storage_fault_broadcasts_before_delayed_sdk_cleanup -v
+  8 existing actual-owner tests, 47.805s, OK, no skips.
+.venv/Scripts/python.exe -m mypy --no-incremental backend/src/devflow/runtime/supervision.py
+  Success; scoped diff check passed.
+```
+
+No failed test or independent review is claimed. All commands ended. The
+default owner/profile/desktop remains unchanged; this is not a full retained
+loop-only RunDriver, real model lifecycle, public or installed-generation
+acceptance. Only supervision.py, its new runtime-discovered test and these two
+status files are committed. No migration, dependency, paid request, credential,
+user data or distribution changed. New-mode retry and original typed-limit
+terminal settlement remain required before production activation.
