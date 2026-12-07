@@ -632,5 +632,6 @@
   "此会话仍有未结束的任务": "This conversation has an unfinished task",
   "任务已创建，正在刷新记录": "Task created, refreshing records",
   "发送暂不可用，草稿已保留": "Send is unavailable. Draft retained.",
-  "草稿已保存": "Draft saved"
+  "草稿已保存": "Draft saved",
+  "当前会话刷新失败，请重试。": "Could not refresh this conversation. Please retry."
 }

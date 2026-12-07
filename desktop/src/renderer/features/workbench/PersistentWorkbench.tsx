@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Archive, ChevronFirst, ChevronLeft, ChevronRight, Folder, History, Home, PanelLeft, Plus, RefreshCw, Search, Settings2, SquarePen, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { BackendLifecycleState } from '../../../shared/backendLifecycle';
@@ -20,6 +20,7 @@ import { SettingsPage } from './SettingsPage';
 import { SessionComposer } from './SessionComposer';
 import type { GenerationConfigurationModel } from './generationConfigurationModel';
 import { WorkspaceDialog } from './WorkspaceDialog';
+import { readSelectedSession } from './sessionRefresh';
 import { WorkbenchPageModel, readSessionDrafts, serverDraftKey, updateSessionDraft, type SessionDraft, type WorkbenchPageState } from './workbenchModel';
 import './PersistentWorkbench.css';
 
@@ -103,13 +104,18 @@ export function PersistentWorkbench({ backend, commands, configuration, generati
   useLayoutEffect(() => () => generation.select(null), [generation]);
   const currentSelection = useRef({ sessionId, workspaceId });
   currentSelection.current = { sessionId, workspaceId };
+  const selectionScope = useMemo(() => ({}), [sessionId, workspaceId, ready]);
+  const currentScope = useRef(selectionScope);
+  currentScope.current = selectionScope;
+  const refreshRevision = useRef(0);
   const draftsRef = useRef(drafts);
   draftsRef.current = drafts;
   const draft = drafts.entries.find((entry) => entry.sessionId === sessionId)?.text ?? '';
   const workspaces = workspace && !workspacePage.items.some((item) => item.id === workspace.id) ? [workspace, ...workspacePage.items] : workspacePage.items;
   // The API pages all chats. Filtering that global page by project would hide valid chats.
   const pageSessions = sessionPage.items;
-  const sessions = (session && !pageSessions.some((item) => item.id === session.id) ? [session, ...pageSessions] : pageSessions)
+  const sessions = (session ? pageSessions.some((item) => item.id === session.id)
+    ? pageSessions.map((item) => item.id === session.id ? session : item) : [session, ...pageSessions] : pageSessions)
     .filter((item) => item.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   const accountWorkspace = workspace ? { id: workspace.id, name: workspace.name, path: workspace.canonical_root } : undefined;
 
@@ -124,9 +130,6 @@ export function PersistentWorkbench({ backend, commands, configuration, generati
   useEffect(() => {
     setWorkspace((current) => current ? workspacePage.items.find((item) => item.id === current.id) ?? current : workspacePage.items[0] ?? null);
   }, [workspacePage.items]);
-  useEffect(() => {
-    setSession((current) => current ? sessionPage.items.find((item) => item.id === current.id) ?? current : null);
-  }, [sessionPage.items]);
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
@@ -156,11 +159,24 @@ export function PersistentWorkbench({ backend, commands, configuration, generati
     return () => { active = false; };
   }, [runId, sessionId, workspaceId, canObserve, bridge]);
 
-  const refresh = () => { if (ready) { setNotice(''); setUncertain(false); void workspaceModel.load(); void sessionModel.load(); } };
+  const refreshSession = useCallback(async () => {
+    if (!ready || !sessionId || !workspaceId) return;
+    const revision = ++refreshRevision.current;
+    const current = () => mounted.current && currentScope.current === selectionScope && refreshRevision.current === revision;
+    const result = await readSelectedSession((query) => bridge.listSessions(query), { sessionId, workspaceId }, current);
+    if (!current()) return;
+    if (result.ok) setSession(result.session);
+    else setNotice('当前会话刷新失败，请重试。');
+  }, [ready, sessionId, workspaceId, selectionScope, bridge]);
+  useEffect(() => { void refreshSession(); }, [refreshSession]);
+  const refresh = () => {
+    if (ready) { setNotice(''); setUncertain(false); void workspaceModel.load(); void sessionModel.load(); void refreshSession(); }
+  };
   const selectWorkspace = (value: WorkspaceView) => { setHistoryRun(null); setWorkspace(value); setSession(null); onBack(); };
   const selectSession = (value: SessionView) => {
     setHistoryRun(null);
-    setSession(value); setWorkspace(workspaces.find((item) => item.id === value.workspace_id) ?? null);
+    setSession((current) => current?.id === value.id && current.workspace_id === value.workspace_id ? current : value);
+    setWorkspace(workspaces.find((item) => item.id === value.workspace_id) ?? null);
     onBack(); if (window.innerWidth < 760) setSidebarOpen(false);
   };
   const saveDraftFor = (targetSessionId: string, text: string) => {
@@ -179,7 +195,8 @@ export function PersistentWorkbench({ backend, commands, configuration, generati
       || currentSelection.current.workspaceId !== result.workspaceId) return;
     setHistoryRun(result);
     if (result.text !== null && draftsRef.current.entries.find((entry) => entry.sessionId === result.sessionId)?.text === result.text) saveDraftFor(result.sessionId, '');
-    void sessionModel.load();
+    sessionModel.cancel();
+    void refreshSession();
   };
   const createSession = async () => {
     if (!workspace) { setDialog('workspace'); return; }

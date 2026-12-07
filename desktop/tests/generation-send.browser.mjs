@@ -22,7 +22,7 @@ const sessions = ['one', 'two', 'three', 'four'].map((value) => ({ id: `session_
 const providers = [{ id: 'settings_openai', name: 'OpenAI', providerType: 'openai', protocol: 'openai-compatible',
   baseUrl: 'https://provider.example/v1', credentialEnv: '', credentialRef: '15544ddc-c70a-4d56-914a-4fa975c917fb', models: ['model_one'], enabled: true }];
 const profiles = [], mutations = [], attempts = [], calls = [], errors = [], states = new Map();
-let selected = null, serial = 0, server, browser, page;
+let selected = null, serial = 0, pageSize = 100, server, browser, page;
 const proposal = (input) => ({ configId: 'config_one', providerId: input.providerId, endpoint: input.endpoint,
   modelId: input.modelId, credential: input.credential, thinking: input.thinking, streaming: input.streaming });
 const consumed = (entry) => {
@@ -44,7 +44,25 @@ const consumed = (entry) => {
 };
 const responseFor = (operation, value, mode) => {
   calls.push({ operation, value });
-  if (operation === 'sessions') return { ok: true, page: { items: sessions, next_cursor: null } };
+  if (operation === 'sessions') {
+    const offset = value?.cursor ? Number(value.cursor) : 0;
+    return { ok: true, page: { items: sessions.slice(offset, offset + pageSize), next_cursor: offset + pageSize < sessions.length ? String(offset + pageSize) : null } };
+  }
+  if (operation === 'finish') {
+    const session = sessions.find((item) => item.id === value), state = states.get(session.current_run.id);
+    const terminal = runActionState('succeeded');
+    terminal.selection = structuredClone(state.selection);
+    Object.assign(terminal.snapshot.run, state.snapshot.run, { status: 'succeeded', version: state.snapshot.run.version + 1,
+      finished_at: '2026-12-08T00:02:00Z', result_message_id: 'message_formal_result' });
+    for (const message of terminal.snapshot.messages.items) Object.assign(message, { run_id: session.current_run.id, session_id: session.id });
+    for (const input of terminal.snapshot.inputs.items) input.run_id = session.current_run.id;
+    delete terminal.snapshot.budget;
+    Object.assign(terminal.snapshot, { contract_version: 'logical-observation.v1', accounting: state.snapshot.accounting });
+    new LogicalObservationCodec().validateResponse('getRun', 200, terminal.snapshot);
+    states.set(session.current_run.id, terminal); session.current_run = terminal.snapshot.run;
+    return { ok: true, value: null };
+  }
+  if (operation === 'paginate') { pageSize = 2; return { ok: true, value: null }; }
   if (operation === 'observe') return { kind: 'state', state: states.get(value.runId) };
   if (operation === 'invalidate') { selected = null; return { ok: true, value: null }; }
   if (operation === 'history') return { ok: true, value: { profiles, mutations, attempts } };
@@ -129,6 +147,28 @@ try {
     assert.equal(count(), 4); await choose('three');
     const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('devflow.workbench.server-drafts.v1') || '[]'));
     assert.ok(JSON.stringify(stored).includes('Newer draft')); assert.ok(JSON.stringify(stored).includes('Leave this draft'));
+    if (process.argv.includes('--continuation')) {
+      const fixtureControl = (operation, value) => page.evaluate(({ operation, value }) => fetch('/__send', {
+        method: 'POST', body: JSON.stringify({ operation, value }) }).then((response) => response.json()), { operation, value });
+      await fixtureControl('finish', 'session_four'); await fixtureControl('paginate');
+      await page.getByRole('button', { name: 'Refresh lists', exact: true }).click();
+      await page.getByLabel('Session pages', { exact: true }).getByRole('button', { name: 'Next page', exact: true }).click();
+      await choose('four'); await mode('success'); await input().fill('New task after completion');
+      await send().click(); await page.getByRole('textbox', { name: 'Follow-up message', exact: true }).waitFor();
+      assert.equal(count(), 5);
+      await choose('four');
+      await page.getByRole('textbox', { name: 'Follow-up message', exact: true }).waitFor();
+      await page.getByLabel('Session pages', { exact: true }).getByRole('button', { name: 'Back to first page', exact: true }).click();
+      await page.getByLabel('Session pages', { exact: true }).getByRole('button', { name: 'Next page', exact: true }).click();
+      await choose('three'); await choose('four');
+      await page.getByRole('textbox', { name: 'Follow-up message', exact: true }).waitFor();
+      assert.equal(count(), 5, 'Catalog navigation or reselect cannot replace the newly created current Run');
+      await fixtureControl('finish', 'session_four'); await page.evaluate(() => window.generationSendFixture.control.refreshRun());
+      await input().fill('Another task after completion');
+      await page.waitForFunction(() => !document.querySelector('button.wb-send')?.disabled);
+      assert.equal(count(), 5, 'Terminal observation must not automatically send another task');
+      await page.screenshot({ path: path.join(output, 'single-send-terminal-next-task.png') });
+    }
     await page.setViewportSize({ width: 390, height: 844 });
     await choose('three');
     await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });

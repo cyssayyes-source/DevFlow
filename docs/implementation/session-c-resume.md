@@ -9,7 +9,24 @@ Previously assigned C-BUG-002/003 keep their existing writer until handoff;
 avoid concurrent repairs. Other chat messages stay limited to necessary stable
 handoffs or blocking coordination.
 
-Latest completed round: 108. Persistent workbench Send now synchronizes existing
+Latest completed round: 109. Selected Session refresh now traverses bounded
+original listSessions pages independently of the visible catalog. Off-page Send
+updates the exact current Run; late catalog/selection reads and same-row reselect
+cannot restore an old record. Explicit Refresh retries reads without substituting
+creation receipts. Reproduced C108 terminal-next-task block in actual Edge before
+fixing. Full isolated build9.578s,27 Node tests0.349s/no skip and actual Edge
+five-Send/second-page/reselect/navigation/terminal flow passed. One test locator
+failure corrected; all failures/evidence in desktop/docs/session-c-session-refresh.md.
+Screenshots inspected. No package replacement, real secrets, paid requests or
+cross-chat messages; no running test command sessions.
+
+Next: actual source Electron Send/observation/control/held-cleanup lifecycle
+acceptance, then stable-input packaging. Verified artifact remains C97; full
+C/G3/G4/G5, installer scope and wider runtime providers remain unfinished.
+A94 combined read/write/process catalog is internal only; normal CLI stays
+A91 read-only. Preserve unrelated shared changes and old native-dialog edits.
+
+Prior completed round: 108,f4c0a0b. Persistent workbench Send now synchronizes existing
 nonsecret model configuration and calls the original main single-Send with exact
 maxLoops. No native modal/hidden budget. Retained owner/history lock uncertain
 attempts across navigation/reload; only original receipt resolution is allowed.
