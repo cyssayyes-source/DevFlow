@@ -76,6 +76,7 @@ files = [
     "backend/src/devflow/runtime/desktop_profiles.py",
     "backend/src/devflow/runtime/desktop_readonly.py",
     "backend/src/devflow/runtime/models.py",
+    "backend/src/devflow/runtime/logical_steps.py",
     "backend/src/devflow/runtime/tools.py",
     "backend/src/devflow/runtime/human.py",
     "backend/src/devflow/runtime/inputs.py",

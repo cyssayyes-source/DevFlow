@@ -43,9 +43,11 @@ from devflow.runtime.ports.context import CapacityPolicy, InputMeasurement, Role
 from devflow.runtime.ports.graph import GraphIdentity, GraphPosition, WaitBinding
 from devflow.runtime.ports.credentials import ProviderBinding
 from devflow.runtime.ports.model import ModelBinding
+from devflow.runtime.ports.logical_model import ModelLoopLimit, PreparedLogicalModel
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
 from devflow.runtime.scheduler import RunScheduler, _stamp
 from devflow.runtime.runs import RunCreationError, RunService
+from devflow.runtime.run_limits import read_run_limits
 from devflow.runtime.sources import AcquiredSource
 from devflow.runtime.tool_cycle import ToolCycleService
 from devflow.tools.validation import canonical_bytes
@@ -424,12 +426,49 @@ class AgentRuntimeService:
             tx.commit()
 
     async def prepare_model_step(self, identity: GraphIdentity, request: ModelRoleRequest) -> PreparedModelStep:
+        return cast(PreparedModelStep, self._prepare_model_step(identity, request, logical=False))
+
+    async def prepare_logical_model_step(self, identity: GraphIdentity,
+                                         request: ModelRoleRequest) -> PreparedLogicalModel | ModelLoopLimit:
+        with self.scheduler.health.lifecycle.operation():
+            try:
+                return cast(PreparedLogicalModel | ModelLoopLimit,
+                            self._prepare_model_step(identity, request, logical=True))
+            except IdempotencyConflict:
+                raise
+            except (StorageError, sqlite3.DatabaseError, ArtifactError):
+                if self.scheduler.health.snapshot().status != "storage_fault":
+                    self.scheduler.health.storage_fault("LOGICAL_MODEL_STORAGE_FAILED")
+                raise
+
+    def _prepare_model_step(self, identity: GraphIdentity, request: ModelRoleRequest, *,
+                            logical: bool) -> PreparedModelStep | PreparedLogicalModel | ModelLoopLimit:
         with self.database.transaction() as tx:
             original = self._request(tx, identity, request)
             spec, instruction = self._settings(tx, identity, request.role)
-            known = self._read_step(tx, identity, request, spec)
-            if known is not None:
-                return known
+            if logical:
+                prior = self.gateway.logical_steps.prior(tx, identity, request)
+                if prior is not None:
+                    if isinstance(prior, PreparedLogicalModel) and self._read_step(tx, identity, request, spec) != prior.step:
+                        raise StorageError("LOGICAL_MODEL_RECEIPT_CORRUPT")
+                    return prior
+                self.gateway._require_open(identity)
+                self.sources._dispatch_facts(tx, self.sources._run(tx, identity.run_id), spec)
+                state = self.sources._state(tx, identity, request.request_id, request.role,
+                    original["plan_step_id"], self.scheduler.clock())
+                if (state["based_input_seq"], state["context_revision"]) != (
+                        original["based_input_seq"], original["context_revision"]):
+                    raise AdmissionDenied("AGENT_CONTEXT_SUPERSEDED")
+                limited = self.gateway.logical_steps.limit(tx, identity, request)
+                if limited is not None:
+                    tx.commit()
+                    return limited
+            else:
+                if read_run_limits(tx, identity.run_id).max_loops is not None:
+                    raise AdmissionDenied("LOGICAL_MODEL_PREPARATION_REQUIRED")
+                known = self._read_step(tx, identity, request, spec)
+                if known is not None:
+                    return known
             assembly = tx.execute("SELECT 1 FROM generic_context_assemblies WHERE assembly_id=? AND run_id=?",
                                   (request.request_id, identity.run_id)).fetchone()
         if assembly is None:
@@ -453,6 +492,10 @@ class AgentRuntimeService:
             "input_ref": asdict(registered.input_ref), "input_hash": registered.input_ref.sha256,
             "max_output_tokens": value["max_output_tokens"], "timeout_seconds": value["timeout_seconds"]}
         measurement = manifest["measurement"]
+        if logical:
+            return self.gateway.register_logical_step(identity, request, step,
+                expected_output_schema=role_instruction(request.role).expected_schema, basis=basis,
+                input_token_bound=measurement["input_tokens"], counter_version=measurement["counter_version"])
         return self.gateway.register_step(identity, request.request_id, step, role=request.role,
             expected_output_schema=role_instruction(request.role).expected_schema, basis=basis,
             input_token_bound=measurement["input_tokens"], counter_version=measurement["counter_version"])

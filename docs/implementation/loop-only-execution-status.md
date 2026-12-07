@@ -203,3 +203,70 @@ events and `RunSupervisor` still expects old limits; they need a versioned
 accounting/observation representation before new-mode enablement. No hidden
 seven-budget values or fake deadline were introduced. Subagent output was empty
 and it was stopped; no independent review is claimed. All commands ended.
+
+## A70 Transactional Logical Preparation
+
+B98 `038e885` is the stable plain DTO/compiler dependency. The new internal
+`AgentRuntimeService.prepare_logical_model_step(identity, request)` implements
+that preparation port. `ModelGateway.register_logical_step` shares the original
+input validation, source/catalog checks and step insertion with legacy
+registration. `LogicalModelSteps` stores the receipt in `command_receipts`,
+scoped by original Run and role-request ID, in the same `BEGIN IMMEDIATE` UoW
+as the step. Its reference binds the full original identity, role request,
+retained role row and original configuration hash. Reentry verifies the full
+receipt, immutable step fingerprint, original ordinal and retained count.
+
+Counting uses retained `model_steps` for the Run. It does not count calls to a
+method, attempts, artifacts or graph checkpoints. Concurrent requests serialize
+on the original SQLite transaction: only one can take the last ordinal;
+repeated original requests return the same decision. Cancelled/superseded steps
+remain counted. An insertion/receipt/commit rollback counts zero.
+
+At capacity, the facade validates the original role request, current source,
+Provider/catalog binding and control before writing `ModelLoopLimit`. It does
+not build another context or create a model step/attempt/outcome. A concurrent
+last-slot race is rechecked in Gateway's final transaction. Existing prepared
+and limit receipts remain historical facts, including after Provider revocation;
+they are not fresh send or termination authorization. The old preparation and
+registration APIs refuse new-mode records rather than bypass their receipt.
+Model preparation consumes the optional deadline helper and enforces the old
+output budget only for old-mode Runs; technical dispatch limits remain checked
+against the real registered context and original spec.
+
+Eleven new tests exercise actual SQLite, artifact/source registration,
+GenericContextBuilder, ModelGateway and AgentRuntimeService. The fixture inserts
+separate explicit schema-2 Run and role-request records, with a real new trigger
+and independent Session. It does not claim production creation, a reserved
+GraphCoordinator role origin or model dispatch. New tests perform no HTTP,
+credential read or provider allocation. The commit-failure test leaves FK
+enforcement enabled and defers a deliberately invalid reference so SQLite's
+actual COMMIT fails; both step and receipt disappear and shared health faults.
+Missing/malformed/type-substituted receipts never cause a second charge.
+
+Validation, with `PYTHONPATH=backend/src`:
+
+```text
+.venv/Scripts/python.exe -m unittest tests.runtime.test_logical_preparation tests.runtime.test_agent_runtime.AgentRuntimeTests.test_real_preparation_rebuild_keeps_original_request_context_and_instructions -v
+  Final 12 tests, 70.427s, OK, no skips
+.venv/Scripts/python.exe -m unittest tests.runtime.test_logical_preparation.LogicalPreparationTests.test_actual_commit_failure_rolls_back_receipt_and_step_and_faults tests.runtime.test_logical_preparation.LogicalPreparationTests.test_missing_receipt_and_type_substitution_never_recount tests.runtime.test_models tests.runtime.test_agent_runtime.AgentRuntimeTests.test_real_preparation_rebuild_keeps_original_request_context_and_instructions tests.runtime.test_agent_runtime.AgentRuntimeTests.test_role_request_requires_actual_reserved_prepare_position tests.runtime.test_loop_active_time -v
+  40 tests, 62.723s, OK, no skips
+.venv/Scripts/python.exe -m mypy --no-incremental backend/src/devflow/runtime/logical_steps.py backend/src/devflow/runtime/models.py backend/src/devflow/runtime/agent_runtime.py
+  Final 3 modules, success
+```
+
+There are 49 distinct cases across the final and compatibility runs (11 new,
+38 old). An earlier eight-case run passed in 52.490s. The first fixture run
+failed all eight setup paths in 8.053s because it reused an occupied Session;
+the fixture now creates an independent Session. The initial mypy pass found
+one union-narrowing error in the new return path; it was corrected before the
+successful checks. Subagent task delivery was empty and produced no review or
+edits; no independent review is claimed. Scoped diff checks passed and all A1
+commands ended before commit.
+
+This increment does not enable production loop-only execution. Attempt-number
+storage, uncapped same-step retry, accounting/observation wire, creation/profile
+selection, activity/supervisor consumers and the actual stopped-loop-limit
+settlement remain separate work. In particular, the new stopped gate must be
+read with B's `StoppedModelLoopReader` and checked against this original receipt
+before A's terminal barrier; it must not be blindly advanced. Old Run histories,
+public contracts, catalogs, packages and desktop distribution are unchanged.

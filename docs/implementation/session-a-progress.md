@@ -652,3 +652,13 @@ RunActiveTime从原config hash/SQL一致性核验后的RunLimits登记，loop-on
 6新真实SQLite反例11.631秒、28旧计时与选定实际图失败/到期结算66.741秒全过，无skip/失败测试；2生产normal-import nonincremental strict和scoped diff通过。新夹具插入独立schema2记录，不修改旧Run冒充新模式，不能计生产创建或原生执行验收。实际空闲Graph/Model/Tool owner用于核零调度/零回执/健康保持及source fault，所有factory禁用。子审阅消息为空且已停止，不计独立审阅。
 
 本轮保留公开契约边界：activity仍产生旧Budget事件、supervisor仍消费旧时间字段，后续先补版本化计量表示再启新模式；未虚构七预算/远期deadline、未启生产loop-only。命令全部结束，无paid/secret/分发，下一继续真实step计数/typed limit与创建观察wire及A2工具消费者。
+
+### 第七十轮：逻辑轮次与原 step 同事务登记
+
+消费B98 038e885普通端口，AgentRuntimeService增加prepare_logical_model_step，ModelGateway增加显式register_logical_step并复用原输入/来源/目录/step插入链。LogicalModelSteps以原Run保留的model_steps计数，完整role request、identity、原role行hash和config_hash绑定原command_receipt；step与prepared receipt同一BEGIN IMMEDIATE事务提交。最后一个轮次并发只可有一个新step，同原请求重放复用原ordinal；cancelled/superseded不退还，插入或commit回滚计零。到限先核当前role/source/Provider/catalog/控制，仅写typed limit，不构造新context/step/attempt/outcome；旧入口明确拒绝新模式绕过。原receipt可读不等于新发送或终态授权。
+
+11新真实SQLite/source/ContextBuilder/Gateway/facade用例最终与1旧真实准备组合12项70.427秒全过；此前含2新+38旧的模型/上下文/计时组合40项62.723秒全过，共49不同用例、无skip。三个生产模块normal-import nonincremental strict通过，helper已纳正常检查列表。永久反例覆盖最后名额三线程竞争、原回执重建、源码冲突、暂停/配置撤销、新旧入口、取消不退费、回执缺失/错误类型，以及保持FK启用的真实deferred COMMIT失败后step/receipt全回滚并广播storage_fault。新测试零HTTP/secret/provider构造。
+
+首轮8项8.053秒均在setup因复用占用Session失败，现独立Session修正；初strict一处union窄化错误已修，随后8项52.490秒通过，最终补强后上述12项通过。夹具是独立schema2 Run/role-request存储记录及真实trigger，不修改旧Run，也不冒充生产创建/原GraphCoordinator角色来源或模型执行。subagent正文为空、无代码/测试工作，不计独立审阅。所有命令已结束，明确路径提交，无push/用户数据迁移/paid/分发。
+
+下一继续attempt序号/同step无累计retry上限、版本化计量与创建观察wire、实际profile/pump及typed limit终态barrier；A2技术调用deadline与目录版本尚需统一接线。当前不宣称生产loop-only已可用，完整边界见loop-only-execution-status.md A70，A全部职责目标仍继续。

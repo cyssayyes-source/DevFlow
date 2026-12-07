@@ -25,13 +25,16 @@ from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork, requ
 from devflow.infrastructure.models.documents_v2 import validate_model_document
 from devflow.infrastructure.models.retry_advice import RETRY_CODEC, decode_retry_advice
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.agent import ModelOutcome, PreparedModelStep
-from devflow.runtime.ports.artifacts import ArtifactRef, InternalArtifactReader
+from devflow.runtime.ports.agent import ModelOutcome, ModelRoleRequest, PreparedModelStep
+from devflow.runtime.ports.artifacts import ArtifactError, ArtifactRef, InternalArtifactReader
 from devflow.runtime.ports.context import Role
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.runtime.ports.model import ModelProvider, ProviderCancelled
 from devflow.runtime.ports.model_retry import RetryAfter
-from devflow.runtime.ports.storage import IdempotencyConflict
+from devflow.runtime.ports.logical_model import ModelLoopLimit, PreparedLogicalModel
+from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
+from devflow.runtime.logical_steps import LogicalModelSteps
+from devflow.runtime.run_limits import read_run_limits
 from devflow.runtime.scheduler import RunScheduler, _event, _stamp
 
 
@@ -120,6 +123,7 @@ class ModelGateway:
         self._drained: set[GraphIdentity] = set()
         self._owned_attempts: dict[GraphIdentity, set[str]] = {}
         self._closed = False
+        self.logical_steps = LogicalModelSteps(scheduler)
         scheduler.health.lifecycle.register_execution_owner(self)
         scheduler.health.register_fault_handler(self.stop_all)
 
@@ -323,8 +327,7 @@ class ModelGateway:
             raise AdmissionDenied("MODEL_CONTEXT_SUPERSEDED")
         if row["blocking_approval_id"] is not None or row["blocking_question_id"] is not None:
             raise AdmissionDenied("RUN_WAIT_NOT_CONSUMED")
-        if self.clock() >= datetime.fromisoformat(row["deadline_at"].replace("Z", "+00:00")):
-            raise AdmissionDenied("RUN_DEADLINE_EXCEEDED")
+        read_run_limits(tx, identity.run_id).require_time(self.clock())
         binding = config["provider_binding"]
         provider = tx.execute("SELECT p.* FROM provider_configurations p JOIN provider_configuration_heads h "
                               "USING(config_id,config_version) WHERE p.config_id=? AND p.config_version=? "
@@ -351,6 +354,34 @@ class ModelGateway:
         input_token_bound: int, counter_version: str,
     ) -> PreparedModelStep:
         """Persist a trusted ContextBuilder result before a checkpoint uses it."""
+        return cast(PreparedModelStep, self._register_step(identity, request_id, request,
+            role=role, expected_output_schema=expected_output_schema, basis=basis,
+            input_token_bound=input_token_bound, counter_version=counter_version))
+
+    def register_logical_step(
+        self, identity: GraphIdentity, role_request: ModelRoleRequest, request: dict[str, Any], *,
+        expected_output_schema: str, basis: DecisionBasis, input_token_bound: int, counter_version: str,
+    ) -> PreparedLogicalModel | ModelLoopLimit:
+        """Commit the original model step and logical preparation receipt together."""
+        with self.scheduler.health.lifecycle.operation():
+            try:
+                self._require_open(identity)
+                return cast(PreparedLogicalModel | ModelLoopLimit, self._register_step(
+                    identity, role_request.request_id, request, role=role_request.role,
+                    expected_output_schema=expected_output_schema, basis=basis,
+                    input_token_bound=input_token_bound, counter_version=counter_version,
+                    logical_request=role_request))
+            except IdempotencyConflict:
+                raise
+            except (StorageError, sqlite3.DatabaseError, ArtifactError):
+                self.scheduler.health.storage_fault("LOGICAL_MODEL_STORAGE_FAILED")
+                raise
+
+    def _register_step(
+        self, identity: GraphIdentity, request_id: str, request: dict[str, Any], *,
+        role: Role, expected_output_schema: str, basis: DecisionBasis,
+        input_token_bound: int, counter_version: str, logical_request: ModelRoleRequest | None = None,
+    ) -> PreparedModelStep | PreparedLogicalModel | ModelLoopLimit:
         self._validate("ModelStepRequest", request)
         validate("common.schema.json", request_id, "Id", version=2)
         validate("https://schemas.devflow.invalid/context/v1/context.schema.json", counter_version, "Id")
@@ -361,6 +392,10 @@ class ModelGateway:
             raise ValueError("Invalid trusted model preparation")
         if self.protocol is ModelProtocol.GENERIC_V2 and request["role"] != role:
             raise AdmissionDenied("MODEL_ROLE_BINDING_MISMATCH")
+        if logical_request is not None and (self.protocol is not ModelProtocol.GENERIC_V2
+                or request["model_step_id"] != logical_request.request_id
+                or basis.sources.assembly_id != logical_request.request_id):
+            raise AdmissionDenied("LOGICAL_MODEL_PREPARATION_MISMATCH")
         if self.protocol is ModelProtocol.FROZEN_V2 and role != "actor" and request["tools"]:
             raise AdmissionDenied("MODEL_ROLE_TOOL_EXPOSURE")
         encoded, encoded_basis = _encode(request), encode_agent_document(basis).decode()
@@ -380,6 +415,28 @@ class ModelGateway:
                                       "schema": expected_output_schema, "bound": input_token_bound,
                                       "counter": counter_version})
         with self.database.transaction() as tx:
+            limits = read_run_limits(tx, identity.run_id)
+            if logical_request is None and limits.max_loops is not None:
+                raise AdmissionDenied("LOGICAL_MODEL_PREPARATION_REQUIRED")
+            if logical_request is not None:
+                prior = self.logical_steps.prior(tx, identity, logical_request)
+                if prior is not None:
+                    if isinstance(prior, PreparedLogicalModel):
+                        row = self._read_step(tx, prior.step)
+                        if row["request_hash"] != fingerprint:
+                            raise IdempotencyConflict("Logical request already has different immutable input")
+                    return prior
+                self.scheduler._ready()
+                self.scheduler._admit(tx, identity)
+                original = tx.execute("SELECT based_input_seq,context_revision FROM agent_role_requests WHERE id=?",
+                                      (request_id,)).fetchone()
+                if original is None or tuple(original) != (basis.applied_input_seq, basis.context_revision):
+                    raise AdmissionDenied("AGENT_CONTEXT_SUPERSEDED")
+                self._sources(tx, basis, self.clock())
+                limited = self.logical_steps.limit(tx, identity, logical_request)
+                if limited is not None:
+                    tx.commit()
+                    return limited
             existing = tx.execute("SELECT * FROM model_steps WHERE run_id=? AND request_id=?",
                                   (identity.run_id, request_id)).fetchone()
             if existing is not None:
@@ -403,11 +460,15 @@ class ModelGateway:
                     any(profile[key] != config["model"][key] for key in ("provider_id", "model_id", "api_profile")) or
                     profile["config_version"] != config["provider_binding"]["config_version"]):
                 raise AdmissionDenied("MODEL_PROFILE_BINDING_MISMATCH")
-            if request["max_output_tokens"] > config["budget"]["max_output_tokens_per_attempt"]:
+            if limits.budget is not None and request["max_output_tokens"] > limits.budget.max_output_tokens_per_attempt:
                 raise AdmissionDenied("MODEL_OUTPUT_LIMIT")
             tx.execute("INSERT INTO budget_accounts(run_id) VALUES(?) ON CONFLICT DO NOTHING", (identity.run_id,))
+            prepared = self._prepared(row)
+            result: PreparedModelStep | PreparedLogicalModel = prepared
+            if logical_request is not None:
+                result = self.logical_steps.prepared(tx, identity, logical_request, prepared)
             tx.commit()
-            return self._prepared(row)
+            return result
 
     def _read_step(self, tx: SqliteUnitOfWork, step: PreparedModelStep) -> sqlite3.Row:
         row = tx.execute("SELECT * FROM model_steps WHERE id=?", (step.model_step_id,)).fetchone()
