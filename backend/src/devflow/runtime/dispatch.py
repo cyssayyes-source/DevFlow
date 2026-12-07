@@ -135,6 +135,13 @@ class GraphCoordinator:
             if state.operations or state.cleanup or state.drivers or state.confirmations or state.reads:
                 raise AdmissionDenied("CAPTURE_GRAPH_BUSY")
 
+    def shutdown_check(self, tx: SqliteUnitOfWork) -> None:
+        """Recheck all original local retirements, without authorizing capture or replay."""
+        if not self._closed or any(not task.done() for task in self._cleanup):
+            raise AdmissionDenied("GRAPH_RETIREMENT_UNVERIFIED")
+        for identity in self._runs:
+            self._retirement_facts(tx, identity, terminal=True)
+
     def capture_checkpoint_binding(self) -> CheckpointStoreBinding | None:
         """Return the actual driver's store, never a caller-supplied path."""
         if self._checkpoint_unbound:

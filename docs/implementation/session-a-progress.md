@@ -492,3 +492,9 @@ resolve仅读原意图及精确receipt/config/input关联，过期、provider撤
 16新用例、31既有创建/profile/健康门、2迁移和4架构用例已分组通过，无skip/SDK/paid。新15项33.690秒，新增损坏document与原文件OS故障两反例均通过；既有31加来源修正一项共32项26.728秒。0031升级原数据无变化/零授权补造0.489秒。独立review复现原owner文件OSError不广播和损坏超限原件误当普通拒绝两项，已窄包装源StorageError并保永久反例。初次state/status同步窗口影响B72共享夹具、两次消息失效fixture假设及迁移graph ID假设均记录，不放宽生产约束；B72已自行改隔离稳定基线消费。
 
 本轮未更改AgentExecutionOwner构造或原fixture，也未发布native dialog、HTTP生成grant、Gateway发送授权或active桌面退出。C67已独立关闭仅凭run.control创建retry Run的路径。接下来继续正式发送/撤销准入与可信main生命周期；B72另反馈unknown图本地drain和capture条件可能混用，需独立核验，不能将unknown改settled。详细API和验证边界见run-creation-intent-status.md；A全部职责及G2-G4仍未完成。
+
+### 第五十五轮：未知图段的本地排空条件修正
+
+B72原工作区嵌入数据目录被正确拒绝，暴露A53末尾误用capture_idle：unknown原driver即使停止也必须保留，不能按成功checkpoint压缩，因此本地shutdown永久false。现coordinator.shutdown_check在关闭后逐个重核全部原identity的既有terminal-only retirement；owner末尾用该检查替代capture条件，原model/tool及实际清理门不变。没有把unknown改settled，也不确认回执、终结、释放claim或授权备份/重放。
+
+两新增真实root/双库/原owner反例与既有空owner、配置中断回归共4项44.659秒无skip通过；验证writer proof不全仍false，原proof完成后可重试true，原unknown事实/claim/handle保持且严格retirement/capture继续拒绝。初次22.694秒两测试误只计一段，实际start settled后advance unknown两段，修正断言，生产无额外放宽。两个生产模块normal-import nonincremental strict通过。详见execution-owner-status.md A55；零SDK/paid/公开能力变化。

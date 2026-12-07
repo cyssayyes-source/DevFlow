@@ -285,7 +285,8 @@ class AgentExecutionOwner:
                     drained = current and drained
             if not drained:
                 return False
-            self.coordinator.capture_idle()
+            with self.scheduler.database.transaction() as tx:
+                self.coordinator.shutdown_check(tx)
             self.models.capture_idle()
             self.tools.capture_idle()
             return True

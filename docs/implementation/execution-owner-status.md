@@ -106,3 +106,39 @@ machine validation, stale-retry/completion continuation, old executed-owner
 recovery, or installed active shutdown. Bootstrap must replace its current
 no-execution drain composition before it can publish execution capabilities.
 This round is not G3/G4 or completion of A's full responsibilities.
+
+## A55 Local Retirement Correction
+
+B72's original read-chain fixture correctly refused a workspace nested inside
+the backend data directory. It left a locally stopped graph with an unknown
+business segment. A53's final `coordinator.capture_idle()` check nevertheless
+kept returning false from owner shutdown: unknown drivers retain their original
+stop proof and cannot be compacted as successful checkpoint operations.
+
+`GraphCoordinator.shutdown_check(tx)` now checks every original local graph
+identity through the existing terminal-only retirement verifier after all
+actual owner drain operations have completed. The coordinator must already be
+closed and have no remaining global cleanup. `AgentExecutionOwner` uses that
+check for shutdown; model/tool idle gates remain in place. This verifies local
+writers only. It does not relabel unknown segments, confirm pending receipts,
+record a terminal proof, release claims, or authorize a capture/replay.
+
+The two new `tests.integration.test_execution_owner_retirement` cases use the
+real A53 composition and original persistent RunGraph. An injected node refusal
+creates the actual settled-start/unknown-advance sequence without SDK calls.
+Verified original writer retirement allows repeated local shutdown while the
+strict retirement/capture gates continue to reject and all original unknown
+facts/claim/handle remain. An unverified writer proof still rejects; retry with
+the original driver's real proof succeeds. Both cases and existing empty-owner
+and interrupted-configuration cases passed together: four tests, 44.659 seconds,
+no skips. Both changed production modules passed normal-import nonincremental
+strict mypy.
+
+The initial two cases failed only because the test assumed one graph segment;
+the actual root first saves its start boundary before the failing advance.
+The 22.694-second failure is retained; the corrected assertion requires exactly
+the settled and unknown pair. No provider request, public gate, frozen protocol,
+terminal authorization or backup eligibility changed.
+
+B and its independent reviewer inspected the final narrow production diff and
+found no blocking issue. They did not repeat the long B72 model/tool matrix.
