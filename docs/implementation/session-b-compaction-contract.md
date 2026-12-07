@@ -366,3 +366,85 @@ definite blocker; it ran no tests. No dependency, released schema, A/C/L source,
 model call, credential or publication changes. Full response validation,
 required factual records, scope/lineage, conditional publication and task replay
 remain open gates; B6 is still disabled.
+
+## B110 Loaded Factual DTO Preservation
+
+`context.compaction_facts.parse_factual_compaction_summary` is an independent
+pure candidate layered over B106/B107. It accepts the original body, prepared
+material, exact original Run context and an ordered tuple of
+`LoadedCompactionFact(reference, source_id, kind, content)`. Its plain return is
+`ParsedFactualCompactionSummary(summary, context_sha256, facts, sha256)`, where
+summary is the unchanged B107 parsed value and facts retain the exact immutable
+UTF-8 originals. The combined digest binds the original context, summary and
+ordered factual catalog including source, document kind and raw-byte hash/size.
+
+Only these existing frozen v2 API DTO definitions are accepted:
+
+| Fact kind | Reference category | Source leaf kind |
+| --- | --- | --- |
+| ToolSummary | execution | tool_result |
+| ChangeSummary | execution | tool_result |
+| ValidationRecord | validation | validation |
+| CurrentValidation | validation | validation |
+
+Every selected tool_result/validation source must have exactly one full original
+fact, with the complete ordered set of that source's selected excerpt IDs. All
+ordinary material/body checks still run. The fact reference projection_sha256
+must equal both the complete original bytes' SHA-256 and SourceVersion.sha256;
+the original size and each excerpt byte slice must also agree. This is a check
+of full source DTOs, not arbitrary projection extraction from a larger artifact.
+An excerpt may be short, but the whole original record is retained outside the
+model narrative. Unknown record formats are refused, including raw tool text.
+
+Strict UTF-8/duplicate-rejecting JSON and the existing schema validate every
+record. Validation Run IDs must match the bound context, and CurrentValidation
+reuses the existing API semantic validator for nested-record Run ownership.
+Non-null next_cursor is refused. A null cursor alone cannot establish that this
+was the first page or that the full validation ledger was selected; runtime
+must still establish required-fact and pagination completeness. Tool/change
+DTOs lack a Run ID, so their original ownership must come from runtime's source
+ledger. There is no inferred ownership from a name, hash or call ID.
+
+All status, uncertainty, scope/environment hashes, result references, reasons,
+timestamps and record bytes remain unchanged. CurrentValidation's current
+assessment is not recalculated from historical records: different historical
+scope/environment hashes are allowed. Likewise exit success, model narrative,
+or an old passed record never becomes fresh machine acceptance. Duplicate
+source entries and fact IDs are rejected, but a ToolSummary and ChangeSummary
+for the same call, or a validation record also included in its historical view,
+remain distinct facts. Model citations cannot omit or replace selected facts.
+
+Bounds are at most 256 facts, 64 KiB per original DTO and 512 KiB total factual
+bytes, in addition to B106/B107 material/body/reference limits. These are local
+technical bounds, not new cumulative Run budgets. Errors return only
+COMPACTION_FACT_INVALID and a fixed message. No I/O, current ledger lookup,
+schema publication, role instruction, builder/graph integration or adoption is
+performed. Runtime must still classify trusted records, obtain current sources,
+prove required selection and removable replay coverage, and conditionally
+publish against the original complete model response and graph link. The
+candidate is not a prompt, context unit, public projection or PreparedSummary.
+
+Verification:
+
+```text
+unittest tests.context.test_compaction_facts -v
+  12 methods, 3.243s, OK, zero skips
+unittest tests.context.test_compaction_summary tests.context.test_compaction_sources tests.integration.test_architecture -v
+  26 methods, 4.608s, OK, zero skips
+existing disabled compactor instruction/parser and context fixture gates
+  3 methods, 2.719s, OK, zero skips
+mypy --no-incremental context/compaction_facts.py runtime/ports/compaction_facts.py
+  Success: 2 source files
+```
+
+All first runs passed. New cases cover full original bytes/hash bindings,
+ordered excerpt/fact coverage, every published status, contradictory model
+narrative, shortened excerpts with hidden-record checks, malformed/duplicate
+JSON, schema rejection despite matching hashes, cross-Run validation/context,
+retained historical scope, explicit pagination limitation, exact input types
+and individual/aggregate bounds. Independent design review identified category
+pairing, raw-byte hashing, pagination completeness and historical-scope limits;
+these are reflected above and in permanent tests. It ran no tests and is not
+claimed as implementation review. Final implementation was locally inspected.
+No existing production module, frozen schema, dependency, credential, model
+call or public capability changed; B6 remains disabled.

@@ -115,11 +115,11 @@ contracts/transactional ports are verified.
 | Package | Current state / next acceptance |
 | --- | --- |
 | B0/B1 | Durable driver, exact stopped-boundary reads, original store binding, absence and bounded backup holds verified; graph-recovery-v1 frozen in 2.2.0; A51/A53 retained internal composition and A61 explicitly selected desktop composition are stable; recovery with existing old-epoch history remains |
-| B2 | Both SDKs pass offline Gateway/facade reconstruction and A53 production-owner native-read/formal-result consumers; ChatOpenAI/ChatDeepSeek integrate through A57 with partial/retry/cleanup consumers; B101/A73/B103 add explicit large-attempt Provider/registered dispatch, B104 pure role preparation and A76/B108 actual new-envelope Gateway accounting/retry/late-cleanup consumption; full new-mode graph/role publication and task/live matrix remain |
+| B2 | Both SDKs pass offline Gateway/facade reconstruction and A53 production-owner native-read/formal-result consumers; ChatOpenAI/ChatDeepSeek integrate through A57 with partial/retry/cleanup consumers; B101/A73/B103 add explicit large-attempt Provider/registered dispatch, B104 pure role preparation and A76/B108 actual new-envelope Gateway accounting/retry/late-cleanup consumption; A77/A78/B109 verify new-envelope role/replay and second actual send; full new-mode graph and task/live matrix remain |
 | B3 | Deterministic builder/meter, persisted dispatch, authoritative plan/evidence and replay sources integrated; complete native-read continuation passed with both SDKs through A53's retained production owner; capacity calibration and broader task coverage remain |
 | B4a | Real approval/question ledgers, nested consumption, approved patch and same-owner pause/cancel/deadline/active-budget boundaries passed; B85/B89 controlled graph has actual-runtime approval/patch/guidance/cancellation consumers and explicit new-profile selection in A66; B88 pause window closed by A2 34fce81; prior-history recovery and new loop-only production selection remain |
 | B4b/B5 | Facade reconstruction, original mappings, bounded loop/retry accounting, actual supervisor and capture/export consumers passed; zero-dispatch old-owner recovery is separate from checkpoint migration; machine acceptance, full old-history recovery and full fault matrix remain |
-| B6 | Disabled; B105 proposes the source/publication contract, B106 verifies loaded leaf bytes/exact quotes, and B107 parses narrative/reference structure as unwired pure candidates; complete response/required factual projection validation, schema agreement/release, full coverage/lineage, first closed loop, A's conditional publication and replay evidence remain |
+| B6 | Disabled; B105 proposes the source/publication contract, B106 verifies loaded leaf bytes/exact quotes, B107 parses narrative/references, and B110 preserves four frozen factual DTO originals as unwired pure candidates; complete response validation, authoritative required-fact selection, schema agreement/release, full coverage/lineage, first closed loop, A's conditional publication and replay evidence remain |
 | B7 | Index engines transferred to T by the user's clarification (tool-local-index-handoff.md); B consumes fixed ToolRefs/exposure/results, with no duplicate engine or executor. Runtime job/publication and retrieval acceptance gates remain |
 | G3/T23 | Not accepted; no production Gateway/desktop task matrix has run; live OpenAI is deferred by user |
 
@@ -3571,3 +3571,32 @@ fixture limits are in session-b-attempt-provider.md. No dependency, production
 code, public schema/capability, credential or paid request changed. This does
 not establish the production logical root, normal creation or G3; B6 remains
 off and overall B responsibilities remain ongoing.
+
+## Round 110: Original Factual DTOs Alongside Summary Narrative
+
+The new independent context/compaction_facts.py candidate validates complete
+runtime-supplied ToolSummary, ChangeSummary, ValidationRecord and
+CurrentValidation originals using frozen v2 schemas and existing API semantics.
+Plain input/output values live in runtime/ports/compaction_facts.py. Each fact
+binds the exact raw bytes/hash/size, selected SourceVersion, source category and
+all its ordered excerpt ranges. Every selected factual source must be supplied;
+model narrative cannot substitute status or omit its required reference.
+
+Original bytes remain separate from B107 narrative, retaining unknown/partial/
+inconclusive/not_run and all other original statuses, scope/environment hashes,
+timestamps and reasons. Historical validation scope need not equal a current
+assessment. The parser neither recomputes current status nor proves model text
+true. Context/workspace and validation Run IDs are checked, while tool/change
+Run ownership and complete required selection remain runtime responsibilities.
+A null pagination cursor is explicitly insufficient to prove a full snapshot.
+
+Twelve new methods passed in 3.243s; 26 B106/B107 and architecture regressions
+passed in 4.608s; three existing disabled-role/context gates passed in 2.719s.
+All had no skips and both new production modules passed strict mypy. Independent
+design review clarified category/hash/pagination/scope boundaries; it ran no
+tests and is not an implementation review. Final code was locally inspected.
+Exact API, limits, evidence and unresolved gates are recorded in
+session-b-compaction-contract.md. No old module/schema, dependency, credential,
+model call or public capability changed. This is a loaded-record parser, not
+PreparedSummary, publication, runtime fact completeness or B6 activation.
+The overall B goal remains active.
