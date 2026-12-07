@@ -2,7 +2,29 @@
 
 Updated: 2026-12-07 (Asia/Shanghai).
 
-Latest verified round: 59. Existing frozen question/approval/Run-action/recovery
+Latest verified round: 60. A reproduced reload defect allowed a new renderer
+model to send a new key while main still retained the original unknown guidance.
+Main now refuses same-scope replacement keys and returns the bounded original
+command through the existing IPC result. Models preserve the unsent new draft,
+show the original body/key and require explicit original-request retry. IPC also
+retains an accepted receipt whose delivery was interrupted and withholds retained
+contents from a replaced renderer. Independent emergency cancel remains usable.
+
+Build/contracts and final 112 selected Node cases pass (35.517s/no skip), including
+actual authenticated HTTP with only process launch substituted. The complete
+Workbench browser test now uses a retained real broker and an actual page reload:
+replacement dispatch is zero, the new draft remains and explicit retry matches
+the original exactly. Narrow screenshot inspected; all resources/commands exited.
+Evidence, initial fixture/navigation corrections and exact digests are in
+desktop/docs/session-c-command-reload.md. This is surviving-main retention,
+not a durable cross-app-restart journal or an exactly-once guarantee.
+
+C59 immutable installed evidence is reused; no redundant history chain or shared
+distribution rebuild. A still has no detailed Diff/log binding or public control
+producer. A51 remains pending; B68 dcdd294 is internal proof only. Full remaining
+C/G3/G4/G5 scope stays active.
+
+Round 59 is 8e6d7e9. Existing frozen question/approval/Run-action/recovery
 controls are composed into PersistentWorkbench, with command models retained at
 Workbench scope across session/workspace/local-history navigation. Main binds
 once to the original verified backend/transport only with run.control, rechecks

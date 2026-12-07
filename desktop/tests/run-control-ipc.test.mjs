@@ -6,6 +6,9 @@ import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { RunControlIpc } from '../dist/electron/main/backend/controlIpc.js';
 import { BackendTransportError } from '../dist/electron/main/backend/httpTransport.js';
+import { RunActionsModel } from '../src/renderer/features/workbench/runActionsModel.ts';
+import { HumanInteractionModel } from '../src/renderer/features/workbench/humanInteractionModel.ts';
+import { questionState, validDraft } from './human-interaction-fixtures.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const candidate = path.join(root, '.venv-contracts', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
@@ -106,6 +109,95 @@ test('navigation aborts HTTP without cancelling the Run or losing unknown key/bo
   assert.ok(context.calls.every(({ request }) => request.operation === 'pauseRun'));
 });
 
+test('renderer reset restores unknown guidance without sending the replacement draft', async (t) => {
+  const { owner, context, invoke } = setup(t, 'submitGuidance');
+  const bridge = { submitGuidance: (input) => invoke('backend:submit-guidance', input) };
+  context.respond = async () => { throw new BackendTransportError('BACKEND_CONNECTION_FAILED'); };
+  const first = new RunActionsModel(bridge, () => 'before_reload');
+  const runId = context.state.selection.runId;
+  first.editGuidance(runId, 'Original instruction');
+  await first.submit(context.state, 'guidance', true);
+  assert.equal(context.calls.length, 1);
+  owner.resetRenderer();
+  context.state = { ...context.state, selection: { ...context.state.selection } };
+  const replacement = new RunActionsModel(bridge, () => 'after_reload');
+  replacement.editGuidance(runId, 'Different unsent draft');
+  await replacement.submit(context.state, 'guidance', true);
+  const retained = replacement.view(runId, 'guidance');
+  assert.equal(retained.result.outcome, 'unknown');
+  assert.equal(retained.restored, true);
+  assert.equal(retained.draft, 'Different unsent draft');
+  assert.equal(retained.attempt.request.idempotencyKey, 'before_reload');
+  assert.equal(retained.attempt.request.body.text, 'Original instruction');
+  assert.equal(context.calls.length, 1);
+  context.respond = async () => ({ status: http.submitGuidance.status, body: clone(http.submitGuidance.response) });
+  await replacement.retryUnknown(context.state, 'guidance', true);
+  assert.equal(context.calls.length, 2);
+  assert.deepEqual(context.calls[1].request, context.calls[0].request);
+  assert.equal(replacement.view(runId, 'guidance').result.outcome, 'accepted');
+  const receipt = http.submitGuidance.response.run ?? http.submitGuidance.response;
+  Object.assign(context.state.snapshot.run, { version: receipt.version, last_event_seq: receipt.last_event_seq });
+  replacement.reconcile(context.state);
+  assert.equal(replacement.view(runId, 'guidance').draft, 'Different unsent draft');
+  assert.equal(replacement.view(runId, 'guidance').attempt, undefined);
+  assert.equal(context.calls.length, 2);
+  context.respond = async () => { throw new BackendTransportError('BACKEND_CONNECTION_FAILED'); };
+  await replacement.submit(context.state, 'guidance', true);
+  assert.equal(context.calls.length, 3);
+  assert.equal(context.calls[2].request.idempotencyKey, 'after_reload');
+  assert.equal(context.calls[2].request.body.text, 'Different unsent draft');
+  assert.equal(replacement.view(runId, 'guidance').restored, false);
+});
+
+test('renderer reset restores the original approval decision and cannot send an opposite replacement', async (t) => {
+  const { owner, context, invoke } = setup(t, 'decideApproval');
+  Object.assign(context.state.snapshot.run, { status: 'waiting_approval', blocking_question_id: null });
+  const target = { kind: 'approval', value: context.state.snapshot.approval };
+  const bridge = { decideApproval: (input) => invoke('backend:decide-approval', input) };
+  context.respond = async () => { throw new BackendTransportError('BACKEND_CONNECTION_FAILED'); };
+  const first = new HumanInteractionModel(bridge, () => 'decision_before_reload');
+  await first.submit(context.state, target, true, 'deny');
+  assert.equal(context.calls.length, 1);
+  owner.resetRenderer();
+  const replacement = new HumanInteractionModel(bridge, () => 'decision_after_reload');
+  replacement.setApprovalVerified(target, true);
+  await replacement.submit(context.state, target, true, 'approve');
+  const retained = replacement.view(target);
+  assert.equal(retained.result.outcome, 'unknown');
+  assert.equal(retained.restored, true);
+  assert.equal(retained.attempt.request.body.decision, 'deny');
+  assert.equal(retained.attempt.request.idempotencyKey, 'decision_before_reload');
+  assert.equal(context.calls.length, 1);
+  await replacement.retry(context.state, target, true);
+  assert.equal(context.calls.length, 2);
+  assert.deepEqual(context.calls[1].request, context.calls[0].request);
+});
+
+test('renderer reset retains original numeric and boolean answers while keeping the new draft unsent', async (t) => {
+  const { owner, context, invoke } = setup(t, 'answerQuestion');
+  context.state = questionState();
+  const target = { kind: 'question', value: context.state.snapshot.question };
+  const bridge = { answerQuestion: (input) => invoke('backend:answer-question', input) };
+  context.respond = async () => { throw new BackendTransportError('BACKEND_CONNECTION_FAILED'); };
+  const first = new HumanInteractionModel(bridge, () => 'answer_before_reload');
+  for (const [name, value] of Object.entries(validDraft)) first.edit(target, name, value);
+  await first.submit(context.state, target, true, 'submit');
+  owner.resetRenderer();
+  const replacement = new HumanInteractionModel(bridge, () => 'answer_after_reload');
+  for (const [name, value] of Object.entries({ ...validDraft, summary: 'Different answer draft', confirmed: true })) replacement.edit(target, name, value);
+  await replacement.submit(context.state, target, true, 'submit');
+  assert.equal(context.calls.length, 1);
+  const retained = replacement.view(target);
+  assert.equal(retained.restored, true);
+  assert.equal(retained.draft.summary, 'Different answer draft');
+  assert.equal(retained.attempt.request.body.values.confirmed, false);
+  assert.equal(retained.attempt.request.body.values.retries, 0);
+  assert.equal(retained.attempt.request.body.values.threshold, 87.5);
+  await replacement.retry(context.state, target, true);
+  assert.equal(context.calls.length, 2);
+  assert.deepEqual(context.calls[1].request, context.calls[0].request);
+});
+
 test('a readiness implementation that ignores cancellation cannot dispatch after renderer replacement', async (t) => {
   const { owner, context, invoke } = setup(t);
   let complete;
@@ -174,6 +266,20 @@ test('late receipts are withheld from a sender that no longer owns the main fram
   context.selected = {};
   complete({ status: http.pauseRun.status, body: clone(http.pauseRun.response) });
   assert.deepEqual(await result, { outcome: 'unknown', code: 'COMMAND_DELIVERY_INTERRUPTED' });
+  const replacement = await invoke('backend:pause-run', command('pauseRun', { idempotencyKey: 'after_lost_receipt' }));
+  assert.equal(replacement.code, 'COMMAND_OUTCOME_PENDING');
+  assert.deepEqual(replacement.retained.request, command('pauseRun'));
+  assert.equal(context.calls.length, 1);
   assert.equal((await invoke('backend:pause-run', command('pauseRun'))).outcome, 'accepted');
+  assert.equal(context.calls.length, 1);
+});
+
+test('retained command contents are withheld when renderer ownership changes before delivery', async (t) => {
+  const { owner, context, invoke } = setup(t, 'submitGuidance');
+  context.respond = async () => { throw new BackendTransportError('BACKEND_CONNECTION_FAILED'); };
+  await invoke('backend:submit-guidance', command('submitGuidance'));
+  const result = invoke('backend:submit-guidance', command('submitGuidance', { idempotencyKey: 'replacement' }));
+  owner.resetRenderer();
+  assert.deepEqual(await result, { outcome: 'unknown', code: 'COMMAND_DELIVERY_INTERRUPTED' });
   assert.equal(context.calls.length, 1);
 });

@@ -19,7 +19,12 @@ export type RecoveryBody = VersionBody & ({ readonly action: 'recheck' | 'finish
     readonly evidence_refs: readonly string[]; readonly explanation: string });
 
 export type RunCommandResult = { readonly outcome: 'accepted'; readonly status: number; readonly receipt: unknown }
-  | { readonly outcome: 'not_sent' | 'rejected' | 'unknown'; readonly code: string };
+  | { readonly outcome: 'not_sent' | 'rejected' | 'unknown'; readonly code: string }
+  | { readonly outcome: 'not_sent'; readonly code: 'COMMAND_OUTCOME_PENDING'; readonly retained: RetainedRunCommand };
+
+export type RetainedRunCommand = {
+  [Operation in keyof RunControlBridge]: { readonly operation: Operation; readonly request: Parameters<RunControlBridge[Operation]>[0] }
+}[keyof RunControlBridge];
 
 export interface RunControlBridge {
   pauseRun(request: RunCommand<PauseBody>): Promise<RunCommandResult>;

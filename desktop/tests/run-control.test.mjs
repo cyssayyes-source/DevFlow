@@ -67,6 +67,52 @@ function deferred() {
 }
 
 for (const operation of operations) {
+  test(`${operation} refuses a replacement key while its original outcome is unknown`, async (t) => {
+    const { context, broker } = setup(t, operation);
+    context.referenceVerified = true;
+    context.respond = async () => { throw new BackendTransportError('BACKEND_CONNECTION_FAILED'); };
+    const original = command(operation);
+    assert.equal((await broker.execute(operation, original)).outcome, 'unknown');
+    const replacement = command(operation, { idempotencyKey: 'after_reload' });
+    if (operation === 'submitGuidance') replacement.body.text = 'A different unsent draft';
+    if (operation === 'decideApproval') replacement.body.decision = original.body.decision === 'approve' ? 'deny' : 'approve';
+    const refusal = await broker.execute(operation, replacement);
+    assert.equal(refusal.outcome, 'not_sent');
+    assert.equal(refusal.code, 'COMMAND_OUTCOME_PENDING');
+    assert.deepEqual(refusal.retained, { operation, request: original });
+    assert.equal(context.calls.length, 1);
+    assert.equal(Object.isFrozen(refusal.retained.request.body), true);
+    assert.equal((await broker.execute(operation, refusal.retained.request)).outcome, 'unknown');
+    assert.equal(context.calls.length, 2);
+    assert.deepEqual(context.calls[0].request, context.calls[1].request);
+  });
+}
+
+test('an in-flight original rejects a replacement key before another request starts', async (t) => {
+  const { context, broker } = setup(t, 'submitGuidance');
+  const pending = deferred();
+  context.respond = async () => { await pending.promise; throw new BackendTransportError('BACKEND_CONNECTION_FAILED'); };
+  const first = broker.execute('submitGuidance', command('submitGuidance'));
+  await until(() => context.calls.length === 1);
+  assert.equal((await broker.execute('submitGuidance', command('submitGuidance', { idempotencyKey: 'replacement' }))).code, 'COMMAND_IN_FLIGHT');
+  assert.equal(context.calls.length, 1);
+  pending.resolve();
+  assert.equal((await first).outcome, 'unknown');
+});
+
+test('pending guidance does not block cancellation or return another Runs original command', async (t) => {
+  const { context, broker } = setup(t, 'submitGuidance');
+  context.respond = async () => { throw new BackendTransportError('BACKEND_CONNECTION_FAILED'); };
+  await broker.execute('submitGuidance', command('submitGuidance'));
+  assert.equal((await broker.execute('cancelRun', command('cancelRun', { idempotencyKey: 'independent_cancel',
+    body: { expected_run_version: context.state.snapshot.run.version } }))).outcome, 'unknown');
+  context.state = fixture('submitGuidance');
+  context.state.selection.runId = context.state.snapshot.run.id = 'another_run';
+  assert.equal((await broker.execute('submitGuidance', command('submitGuidance', { runId: 'another_run', idempotencyKey: 'another_guidance' }))).outcome, 'unknown');
+  assert.equal(context.calls.length, 3);
+});
+
+for (const operation of operations) {
   test(`${operation} consumes its frozen request and returns a bound receipt without rewriting lifecycle`, async (t) => {
     const { context, broker } = setup(t, operation);
     const before = clone(context.state);
@@ -148,16 +194,22 @@ test('a local failure while retrying unknown acceptance does not erase the earli
 test('in-flight commands and unresolved command history have explicit capacity limits', async (t) => {
   const { context, broker } = setup(t);
   const pending = deferred();
-  context.readiness = () => pending.promise;
-  const attempts = Array.from({ length: 4 }, (_, index) => broker.execute('pauseRun', command('pauseRun', { idempotencyKey: `key_${index}` })));
-  assert.equal((await broker.execute('pauseRun', command('pauseRun', { idempotencyKey: 'extra' }))).code, 'COMMAND_BUSY');
-  context.respond = () => { throw new BackendTransportError('BACKEND_NETWORK_ERROR'); };
+  context.respond = async () => { await pending.promise; throw new BackendTransportError('BACKEND_NETWORK_ERROR'); };
+  const attempts = ['pauseRun', 'continueRun', 'cancelRun', 'retryRun'].map((operation, index) => broker.execute(operation,
+    command(operation, { idempotencyKey: `key_${index}`, body: ['pauseRun', 'continueRun'].includes(operation)
+      ? { expected_pause_generation: context.state.snapshot.run.pause_generation } : { expected_run_version: context.state.snapshot.run.version } })));
+  await until(() => context.calls.length === 4);
+  assert.equal((await broker.execute('submitGuidance', command('submitGuidance', { idempotencyKey: 'extra' }))).code, 'COMMAND_BUSY');
   pending.resolve(ready);
   await Promise.all(attempts);
   for (let index = 4; index < 64; index += 1) {
-    assert.equal((await broker.execute('pauseRun', command('pauseRun', { idempotencyKey: `key_${index}` }))).outcome, 'unknown');
+    context.state = fixture('pauseRun');
+    context.state.selection.runId = context.state.snapshot.run.id = `run_${index}`;
+    assert.equal((await broker.execute('pauseRun', command('pauseRun', { runId: `run_${index}`, idempotencyKey: `key_${index}` }))).outcome, 'unknown');
   }
-  assert.equal((await broker.execute('pauseRun', command('pauseRun', { idempotencyKey: 'over_capacity' }))).code, 'COMMAND_HISTORY_FULL');
+  context.state = fixture('pauseRun');
+  context.state.selection.runId = context.state.snapshot.run.id = 'run_over_capacity';
+  assert.equal((await broker.execute('pauseRun', command('pauseRun', { runId: 'run_over_capacity', idempotencyKey: 'over_capacity' }))).code, 'COMMAND_HISTORY_FULL');
   assert.equal(context.calls.length, 64);
 });
 
@@ -251,7 +303,7 @@ test('server rejection exposes only a validated code; uncertain and malformed re
   context.respond = () => { throw new BackendHttpError(503, body); };
   assert.equal((await broker.execute('pauseRun', command('pauseRun', { idempotencyKey: 'two' }))).outcome, 'unknown');
   context.respond = async () => ({ status: 202, body: {} });
-  assert.equal((await broker.execute('pauseRun', command('pauseRun', { idempotencyKey: 'three' }))).outcome, 'unknown');
+  assert.equal((await broker.execute('pauseRun', command('pauseRun', { idempotencyKey: 'two' }))).outcome, 'unknown');
 });
 
 test('foreign response Run is never accepted and mutable renderer input cannot retarget an in-flight request', async (t) => {

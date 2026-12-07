@@ -1183,3 +1183,36 @@ integration await the stable original owner/publication. Artifact/validation
 producers, detailed Diff, trusted generation, Run creation, restore/upgrade and
 remaining C/G3/G4/G5 scope remain open. No shared distribution was replaced and
 no paid request occurred.
+
+## Round 60: renderer reload cannot replace an unknown original command
+
+A concrete probe reproduced two identical guidance HTTP requests with different
+keys after rebuilding only the renderer model while retaining main. Main now
+binds unresolved commands to Workspace/Session/Run/operation and exact question/
+approval target revisions. It refuses a replacement key, returns the original
+bounded command through existing IPC, and never automatically sends it. In-flight
+commands also reject replacement keys; unrelated cancel remains independent.
+
+Models retain the original key/body, preserve the new unsent draft and show an
+explicit original-request notice/retry. Opposite approval decisions and numeric
+answers retain their exact original semantics. Known accepted receipts whose
+renderer delivery was interrupted remain protected from replacement/eviction;
+explicit original confirmation returns the cached receipt without HTTP replay.
+Retained content is withheld from stale renderer owners. No public route,
+capability, automatic retry or durable command storage was added.
+
+Build/TypeScript/contracts pass. Final 112 combined cases pass in 35.517s/no skip,
+including real authenticated HTTP, IPC reset, new renderer models, all eight
+operation scopes, original bodies, independent cancellation, draft preservation
+and late receipt boundaries. The complete Workbench browser consumer uses a
+retained real broker across actual page reload and verifies zero replacement
+dispatch, the exact explicit original retry, preserved new text and mobile/dark
+layout. Screenshot inspected; all commands/test resources exited. Evidence,
+initial fixture/navigation failures and digests: desktop/docs/session-c-command-reload.md.
+
+Round 59 is 8e6d7e9. Its actual immutable installed checks are reused; no equivalent
+history chain, shared installation or distribution was rebuilt. A51/public
+producer remains pending; B68 dcdd294 is stable internal proof. Retention is
+within the surviving main owner, not across full application restart. Remaining
+trusted generation, detailed Diff/logs, producer publication, installed active
+shutdown, restore/upgrade and C/G3/G4/G5 gates stay open. No paid request occurred.

@@ -4,7 +4,7 @@ import { checkContractJson } from './contractJson.js';
 import { BackendHttpError, BackendTransportError, type BackendHttpTransport, type BackendRequest } from './httpTransport.js';
 import { canonicalLifecycleJson, freezeLifecycle, type Readiness } from './lifecycleCodec.js';
 import type { RunStoreState } from '../../shared/runProjection.js';
-import type { RunControlBridge, RunCommandResult } from '../../shared/runControl.js';
+import type { RunControlBridge, RunCommandResult, RetainedRunCommand } from '../../shared/runControl.js';
 import type { ApprovalView } from '../../shared/humanInteraction.js';
 
 export type RunControlOperation = keyof RunControlBridge;
@@ -18,6 +18,9 @@ interface Command {
 }
 interface Entry {
   readonly fingerprint: string;
+  readonly scope: string;
+  readonly retained: RetainedRunCommand;
+  deliveryInterrupted?: boolean;
   task?: Promise<RunCommandResult>;
   result?: RunCommandResult;
 }
@@ -72,15 +75,25 @@ export class RunControlBroker {
     if (previous && previous.fingerprint !== fingerprint) return fail('IDEMPOTENCY_KEY_REUSED');
     if (previous?.task) return previous.task;
     if (previous?.result && previous.result.outcome !== 'unknown') return previous.result;
+    // Main outlives renderer reloads; a new key cannot replace its unresolved original.
+    const scope = canonicalLifecycleJson([state.selection.workspaceId, state.selection.sessionId, command.runId, operation,
+      command.targetId ?? null, operation === 'answerQuestion' ? [command.body.question_revision, command.body.expected_question_version]
+        : operation === 'decideApproval' ? [command.body.approval_revision, command.body.expected_approval_version] : null]);
+    if (!previous) {
+      const pending = [...this.#entries.values()].find((entry) => entry.scope === scope
+        && (entry.task || entry.result?.outcome === 'unknown' || entry.deliveryInterrupted));
+      if (pending?.task) return fail('COMMAND_IN_FLIGHT');
+      if (pending) return freezeLifecycle({ outcome: 'not_sent', code: 'COMMAND_OUTCOME_PENDING', retained: structuredClone(pending.retained) });
+    }
     if (!previous && operation !== 'cancelRun' && (state.stale || state.connection === 'blocked')) return fail('RUN_SNAPSHOT_STALE');
     if (!previous && !this.matchesSnapshot(operation, command, state)) return fail('COMMAND_VERSION_CHANGED');
     if (this.#active.size >= 4) return fail('COMMAND_BUSY');
     if (!previous && this.#entries.size >= 64) {
-      const disposable = [...this.#entries].find(([, entry]) => entry.result && entry.result.outcome !== 'unknown');
+      const disposable = [...this.#entries].find(([, entry]) => entry.result && entry.result.outcome !== 'unknown' && !entry.deliveryInterrupted);
       if (!disposable) return fail('COMMAND_HISTORY_FULL');
       this.#entries.delete(disposable[0]);
     }
-    const entry = previous ?? { fingerprint };
+    const entry = previous ?? { fingerprint, scope, retained: freezeLifecycle({ operation, request: structuredClone(command) } as RetainedRunCommand) };
     const priorResult = entry.result;
     this.#entries.set(command.idempotencyKey, entry);
     const controller = new AbortController();
@@ -100,6 +113,13 @@ export class RunControlBroker {
     this.#closed = true;
     for (const controller of this.#active) controller.abort();
     await Promise.all([...this.#entries.values()].map((entry) => entry.task));
+  }
+
+  /** IPC can lose a known receipt while the original command still needs confirmation. */
+  receiptDelivery(input: unknown, delivered: boolean): void {
+    if (!input || typeof input !== 'object' || !('idempotencyKey' in input) || typeof input.idempotencyKey !== 'string') return;
+    const entry = this.#entries.get(input.idempotencyKey);
+    if (entry?.result?.outcome === 'accepted') entry.deliveryInterrupted = !delivered;
   }
 
   private matchesSnapshot(operation: RunControlOperation, command: Command, state: RunStoreState): boolean {

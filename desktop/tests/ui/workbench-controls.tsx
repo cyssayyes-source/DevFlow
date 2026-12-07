@@ -19,7 +19,8 @@ const control = { enabled: false, phase: 'ready', review: false, delay: false, f
 const send = async (operation: string, request: unknown): Promise<RunCommandResult> => {
   calls.push({ operation, request: structuredClone(request) });
   if (control.delay) await new Promise<void>((resolve) => { control.finish = resolve; });
-  return { outcome: control.result === 'rejected' ? 'rejected' : 'unknown', code: 'COMMAND_OUTCOME_UNKNOWN' };
+  return fetch('/__command', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ operation, request }) }).then((response) => response.json());
 };
 const controls: RunControlBridge = {
   pauseRun: (request) => send('pauseRun', request), continueRun: (request) => send('continueRun', request),

@@ -8,6 +8,7 @@ import type { ApprovalReviewBridge } from '../../../shared/approvalReview';
 import { ProjectionContentPanel } from './ProjectionContentPanel';
 import { ApprovalReviewPanel } from './ApprovalReviewPanel';
 import { ReviewLeaf } from './ReviewLeaf';
+import { RetainedCommandNotice } from './RetainedCommandNotice';
 import { HumanInteractionModel, interactionBlock, interactionKey, type DraftValue, type Interaction } from './humanInteractionModel';
 import './HumanInteractionPanel.css';
 
@@ -116,6 +117,7 @@ function InteractionBody({ target, state, model, available, contentBridge, revie
     {entry.errors.includes('$capacity') && <p role="alert" className="hitl-error">{t('待处理草稿已达上限')}</p>}
     {entry.sending && <p role="status">{t('正在提交')}</p>}
     {!entry.sending && result && <div role="status" className="hitl-result">
+      {entry.restored && result.outcome === 'unknown' && entry.attempt && <RetainedCommandNotice request={entry.attempt.request} />}
       <span>{t(result.outcome === 'accepted' ? '已接收，等待任务状态更新'
         : result.outcome === 'unknown' ? '提交结果待确认，草稿已保留'
           : result.outcome === 'rejected' ? '请求被拒绝，草稿已保留' : '尚未发送，草稿已保留')}</span>

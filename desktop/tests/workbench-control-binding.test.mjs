@@ -14,6 +14,7 @@ import { OwnerHandshakeCodec } from '../dist/electron/main/backend/ownerHandshak
 import { canonicalLifecycleJson } from '../dist/electron/main/backend/lifecycleCodec.js';
 import { RunControlIpc } from '../dist/electron/main/backend/controlIpc.js';
 import { ApprovalReviewIpc } from '../dist/electron/main/backend/approvalReviewIpc.js';
+import { RunActionsModel } from '../src/renderer/features/workbench/runActionsModel.ts';
 import { codec, referenceApprovalState } from './human-interaction-fixtures.mjs';
 
 async function setup(t, enabled = true) {
@@ -177,4 +178,25 @@ test('reconciling cancellation bypasses failed readiness and root exit revokes t
   assert.equal(backend.controlTransport(), undefined);
   assert.equal((await invoke('backend:cancel-run', { ...command, idempotencyKey: 'after_exit' })).code, 'BACKEND_UNAVAILABLE');
   assert.equal(context.calls.length, reads + 2);
+});
+
+test('a new renderer model cannot replace a dropped original HTTP cancellation after IPC reset', async (t) => {
+  const { context, control, invoke } = await setup(t);
+  const bridge = { cancelRun: (request) => invoke('backend:cancel-run', request) };
+  context.dropResponse = true;
+  const first = new RunActionsModel(bridge, () => 'cancel_before_reload');
+  await first.submit(context.state, 'cancel', true);
+  assert.equal(first.view(context.state.selection.runId, 'cancel').result.outcome, 'unknown');
+  control.resetRenderer();
+  context.state = { ...context.state, selection: { ...context.state.selection } };
+  const second = new RunActionsModel(bridge, () => 'cancel_after_reload');
+  await second.submit(context.state, 'cancel', true);
+  assert.equal(second.view(context.state.selection.runId, 'cancel').attempt.request.idempotencyKey, 'cancel_before_reload');
+  assert.equal(context.calls.filter((call) => call.method === 'POST').length, 1);
+  context.dropResponse = false;
+  await second.retryUnknown(context.state, 'cancel', true);
+  const posts = context.calls.filter((call) => call.method === 'POST');
+  assert.equal(posts.length, 2);
+  assert.deepEqual(posts[0], posts[1]);
+  assert.equal(second.view(context.state.selection.runId, 'cancel').result.outcome, 'accepted');
 });

@@ -1,0 +1,4 @@
+.retained-command { width: 100%; min-width: 0; margin-top: 12px; font-size: 12px; line-height: 1.6; }
+.retained-command p, .retained-command code { overflow-wrap: anywhere; }
+.retained-command details > code { display: block; color: var(--muted); margin-top: 8px; }
+.retained-command pre { max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0; }

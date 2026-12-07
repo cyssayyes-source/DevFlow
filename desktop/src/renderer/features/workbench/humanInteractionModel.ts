@@ -16,6 +16,7 @@ interface Entry {
   attempt?: Attempt;
   result?: RunCommandResult;
   sending: boolean;
+  restored?: boolean;
   errors: readonly string[];
 }
 const ajv = new Ajv({ strict: false, allErrors: true, coerceTypes: false, useDefaults: false, ownProperties: true });
@@ -140,6 +141,7 @@ export class HumanInteractionModel {
     if (!entry || entry.sending || ['accepted', 'unknown'].includes(entry.result?.outcome ?? '')) return;
     const block = interactionBlock(state, target, available);
     if (block) { entry.result = { outcome: 'not_sent', code: block }; this.changed(); return; }
+    entry.restored = false;
     const common = { runId: target.value.run_id, idempotencyKey: this.#newKey() };
     if (target.kind === 'question') {
       if (action !== 'submit' && action !== 'skip') return;
@@ -183,6 +185,14 @@ export class HumanInteractionModel {
       const result = attempt.operation === 'answerQuestion'
         ? await this.#bridge.answerQuestion(structuredClone(attempt.request))
         : await this.#bridge.decideApproval(structuredClone(attempt.request));
+      if ('retained' in result && result.retained.operation === attempt.operation
+        && result.retained.request.runId === attempt.request.runId && 'targetId' in result.retained.request
+        && result.retained.request.targetId === attempt.request.targetId) {
+        entry.attempt = structuredClone(result.retained) as Attempt;
+        entry.restored = true;
+        entry.result = { outcome: 'unknown', code: 'COMMAND_OUTCOME_UNKNOWN' };
+        return;
+      }
       entry.result = previous?.outcome === 'unknown' && result.outcome === 'not_sent' ? previous : result;
     } catch { entry.result = { outcome: 'unknown', code: 'COMMAND_OUTCOME_UNKNOWN' }; }
     finally { entry.sending = false; this.changed(); }

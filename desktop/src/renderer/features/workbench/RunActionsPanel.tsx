@@ -3,6 +3,7 @@ import { Pause, Play, RotateCcw, SearchCheck, Send, Square } from 'lucide-react'
 import { useTranslation } from 'react-i18next';
 import type { RunStoreState } from '../../../shared/runProjection';
 import { RunActionsModel, runActionBlock, type RunAction } from './runActionsModel';
+import { RetainedCommandNotice } from './RetainedCommandNotice';
 import './RunActionsPanel.css';
 
 const commands = [
@@ -35,6 +36,7 @@ export function RunActionsPanel({ state, model, controlAvailable }: {
         : entry.result.outcome === 'rejected' ? '请求被拒绝，草稿已保留' : '尚未发送，草稿已保留'
         : entry.result.outcome === 'unknown' ? '操作结果待确认' : entry.result.outcome === 'rejected' ? '操作请求被拒绝' : '操作尚未发送';
     return <div className="run-action-result" role="status"><span>{t(message)}</span>
+      {entry.restored && entry.result.outcome === 'unknown' && entry.attempt && <RetainedCommandNotice request={entry.attempt.request} />}
       {entry.result.outcome === 'unknown' && <button className="wb-button" type="button" disabled={!controlAvailable}
         onClick={() => void model.retryUnknown(state, action, controlAvailable)}><RotateCcw size={15} />{t('重试原请求')}</button>}</div>;
   };

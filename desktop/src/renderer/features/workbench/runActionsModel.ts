@@ -21,6 +21,7 @@ const emptyRecovery: RecoveryDraft = Object.freeze({ action: 'resolve_call', jud
 interface Entry {
   readonly runId: string; readonly action: RunAction;
   draft: string; recovery?: RecoveryDraft; sending: boolean; error: string | null; attempt?: Attempt; result?: RunCommandResult;
+  restored?: boolean;
 }
 const terminal = new Set(['succeeded', 'failed', 'cancelled']);
 const accepting = new Set(['queued', 'running', 'waiting_input', 'waiting_approval', 'recovering', 'recovery_required']);
@@ -131,7 +132,11 @@ export class RunActionsModel {
       const accepted = receiptRun(entry.result);
       if (accepted?.id === run.id && Number.isSafeInteger(accepted.version) && Number.isSafeInteger(accepted.last_event_seq)
         && run.version >= (accepted.version as number) && run.last_event_seq >= (accepted.last_event_seq as number)) {
-        this.#entries.delete(id); removed = true;
+        if (entry.restored && ((entry.action === 'guidance' && entry.attempt?.operation === 'submitGuidance'
+          && entry.draft !== entry.attempt.request.body.text) || entry.recovery)) {
+          entry.attempt = undefined; entry.result = undefined; entry.restored = false;
+        } else this.#entries.delete(id);
+        removed = true;
       }
     }
     if (removed) this.changed();
@@ -175,6 +180,7 @@ export class RunActionsModel {
     return this.#entries.get(id);
   }
   private retainAttempt(entry: Entry, attempt: Attempt): void {
+    entry.restored = false;
     if ('evidence_refs' in attempt.request.body) Object.freeze(attempt.request.body.evidence_refs);
     Object.freeze(attempt.request.body); Object.freeze(attempt.request); Object.freeze(attempt);
     entry.attempt = attempt;
@@ -190,6 +196,12 @@ export class RunActionsModel {
       else if (attempt.operation === 'recoverRun') result = await this.#bridge.recoverRun(structuredClone(attempt.request));
       else if (attempt.operation === 'submitGuidance') result = await this.#bridge.submitGuidance(structuredClone(attempt.request));
       else throw new Error('INVALID_ACTION');
+      if ('retained' in result && result.retained.operation === attempt.operation && result.retained.request.runId === entry.runId) {
+        this.retainAttempt(entry, structuredClone(result.retained) as Attempt);
+        entry.restored = true;
+        entry.result = { outcome: 'unknown', code: 'COMMAND_OUTCOME_UNKNOWN' };
+        return;
+      }
       entry.result = previous?.outcome === 'unknown' && result.outcome === 'not_sent' ? previous : structuredClone(result);
     } catch { entry.result = { outcome: 'unknown', code: 'COMMAND_OUTCOME_UNKNOWN' }; }
     finally { entry.sending = false; this.changed(); }

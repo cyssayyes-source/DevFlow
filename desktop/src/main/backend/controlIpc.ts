@@ -85,8 +85,10 @@ export class RunControlIpc {
     try {
       const result = await this.#broker.execute(operation, args[0]);
       if (this.#closed || renderer !== this.#renderer || !this.#validSender(event)) {
-        return result.outcome === 'not_sent' ? result : { outcome: 'unknown', code: 'COMMAND_DELIVERY_INTERRUPTED' };
+        if (result.outcome === 'accepted') this.#broker.receiptDelivery(args[0], false);
+        return result.outcome === 'not_sent' && !('retained' in result) ? result : { outcome: 'unknown', code: 'COMMAND_DELIVERY_INTERRUPTED' };
       }
+      if (result.outcome === 'accepted') this.#broker.receiptDelivery(args[0], true);
       return result;
     } catch { return { outcome: 'unknown', code: 'COMMAND_OUTCOME_UNKNOWN' }; }
     finally { this.#pending -= 1; }

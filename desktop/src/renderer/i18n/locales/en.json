@@ -472,5 +472,8 @@
   "工作区创建结果待核实。列表中的既有目录不代表本次创建成功。": "Workspace creation is unconfirmed. An existing directory in the list does not confirm this request succeeded.",
   "原草稿数据无法读取，当前草稿尚未保存。": "Saved draft data could not be read. The current draft has not been saved.",
   "草稿保存失败，当前内容仅保留在此窗口。": "Draft saving failed. The current text is only retained in this window.",
-  "草稿存储已满，请缩短草稿后重试。": "Draft storage is full. Shorten the draft and try again."
+  "草稿存储已满，请缩短草稿后重试。": "Draft storage is full. Shorten the draft and try again.",
+  "原请求待确认": "Original request pending confirmation",
+  "先前请求结果待确认，本次请求未发送。": "An earlier request is unresolved. This request was not sent.",
+  "原请求内容": "Original request"
 }

@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useSyncExternalStore } from 'react';
+import { RetainedCommandNotice } from './RetainedCommandNotice';
 import { ChevronFirst, ChevronRight, Plus, RotateCcw, Send, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { RunStoreState } from '../../../shared/runProjection';
@@ -103,6 +104,7 @@ export function RunRecoveryPanel({ state, model, controlAvailable, pageBridge }:
       <footer><button className="wb-button" type="submit" disabled={locked || Boolean(runActionBlock(state, 'recheck', controlAvailable)) || entry.error === 'COMMAND_HISTORY_FULL'}>
         <Send size={16} />{t(draft.action === 'resolve_call' ? '提交核实' : '请求终结')}</button></footer>
       {entry.sending && <p role="status">{t('正在提交')}</p>}
+      {entry.restored && outcome === 'unknown' && entry.attempt && <RetainedCommandNotice request={entry.attempt.request} />}
       {outcome && <div className="run-recovery-result" role="status"><span>{t(outcome === 'accepted' ? '已接收，等待任务状态更新'
         : outcome === 'unknown' ? '提交结果待确认，草稿已保留' : outcome === 'rejected' ? '请求被拒绝，草稿已保留' : '尚未发送，草稿已保留')}</span>
         {outcome === 'unknown' && <button className="wb-button" type="button" disabled={!controlAvailable || entry.sending}
