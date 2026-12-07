@@ -45,12 +45,15 @@ class RunCreationIntentService:
     """
 
     def __init__(self, runs: RunService, profiles: TrustedRunProfiles, owner: BackendOwner, *,
-                 clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc)) -> None:
+                 clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
+                 profile_loader: Callable[[], TrustedRunProfiles] | None = None) -> None:
         if (runs._database is not owner.database or runs._health is None
-                or type(profiles) is not TrustedRunProfiles or not callable(clock)):
+                or type(profiles) is not TrustedRunProfiles or not callable(clock)
+                or (profile_loader is not None and not callable(profile_loader))):
             raise ValueError("Creation intents require the original registered owner and shared health")
         self.runs, self.profiles, self.owner = runs, profiles, owner
         self.database, self.clock = owner.database, clock
+        self._profile_loader = profile_loader
 
     def _now(self) -> datetime:
         value = self.clock()
@@ -117,8 +120,11 @@ class RunCreationIntentService:
                 existing = self._existing(tx, session_id, idempotency_key, request, confirmation_scope)
                 if existing is not None:
                     return existing
+            profiles = self.profiles if self._profile_loader is None else self._profile_loader()
+            if type(profiles) is not TrustedRunProfiles:
+                raise AdmissionDenied("RUN_PROFILE_LOADER_INVALID")
             prepared = self.runs.prepare_profiled(session_id, request,
-                profile=self.profiles.select(request["model"]))
+                profile=profiles.select(request["model"]))
             configuration = loads(prepared.configuration)
             with self.database.transaction() as tx:
                 self.runs._ready()

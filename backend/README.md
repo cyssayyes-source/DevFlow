@@ -55,8 +55,12 @@ The [opt-in desktop composition](../docs/implementation/desktop-execution-status
 advertises this capability only after validating already persisted trusted
 profiles and exact native read bindings. Original confirmation, SDK cleanup,
 stores and directory leases survive cancellation until verified shutdown.
-Trusted main configuration registration and installed native generation remain
-separate work; renderer settings and the startup wire cannot supply these options.
+The internal [desktop profile registry](../docs/implementation/desktop-profile-status.md)
+now commits nonsecret model choices, fixed read-only profiles and original-key
+receipts atomically. Fresh creation intents can load a verified current snapshot;
+old confirmations keep their original profile. Authenticated main registration
+and installed activation remain separate work; renderer settings and the startup
+wire cannot supply these options.
 
 The internal [model dispatch](../docs/implementation/langchain-dispatch-status.md)
 selects ChatOpenAI/ChatDeepSeek only for the fixed `langchain_models_v1` adapter

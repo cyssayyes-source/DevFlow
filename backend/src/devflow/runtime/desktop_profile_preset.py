@@ -1,0 +1,76 @@
+"""Pure construction of the fixed native desktop read-only Run policy."""
+
+from __future__ import annotations
+
+from hashlib import sha256
+
+from contracts.validation import validate
+from devflow.agent.decisions import AcceptanceCriterion, LoopPolicy, PlanRequirements
+from devflow.context.meter import ByteEstimatePolicy
+from devflow.infrastructure.models.langchain_transport import ADAPTER_VERSION
+from devflow.runtime.execution_owner import GRAPH_VERSION, STATE_SCHEMA_VERSION
+from devflow.runtime.native_catalog import InstalledNativeCatalog
+from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.runtime.ports.context import CapacityPolicy
+from devflow.runtime.ports.credentials import ProviderBinding
+from devflow.runtime.ports.model import ModelBinding
+from devflow.runtime.run_profiles import FrozenRunProfile
+from devflow.runtime.tools import NativeReadBinding, ReadOperation
+from devflow.tools.validation import canonical_bytes
+
+
+POLICY_ID = "desktop-readonly-v1"
+_OPERATIONS: tuple[ReadOperation, ...] = ("list_files", "read_file", "search_text")
+
+
+def build_desktop_read_profile(
+    binding: ProviderBinding, *, model_id: str, thinking: bool,
+    streaming: bool, catalog: InstalledNativeCatalog,
+) -> FrozenRunProfile:
+    """Freeze one config version's choice; the registry enforces its uniqueness.
+
+    Catalog references are supplied by trusted composition. This function neither
+    installs/enables tools nor obtains credentials or grants Run execution.
+    """
+    if (type(binding) is not ProviderBinding or type(catalog) is not InstalledNativeCatalog or type(catalog.bindings) is not tuple
+            or len(catalog.bindings) != len(_OPERATIONS) or type(catalog._snapshot) is not bytes):
+        raise AdmissionDenied("DESKTOP_PROFILE_INVALID")
+    if type(model_id) is not str or type(thinking) is not bool or type(streaming) is not bool:
+        raise AdmissionDenied("DESKTOP_MODEL_CHOICE_INVALID")
+    validate("common.schema.json", model_id, "ModelId", version=2)
+    if thinking and binding.provider_id != "deepseek":
+        raise AdmissionDenied("DESKTOP_MODEL_THINKING_UNSUPPORTED")
+    if any(type(item) is not NativeReadBinding or type(item.tool) is not bytes for item in catalog.bindings):
+        raise AdmissionDenied("DESKTOP_PROFILE_CATALOG_INVALID")
+    if {item.operation for item in catalog.bindings} != set(_OPERATIONS):
+        raise AdmissionDenied("DESKTOP_PROFILE_CATALOG_INVALID")
+    tools = catalog.tools
+    if any(tools[operation]["tool_id"] != "native." + operation for operation in _OPERATIONS):
+        raise AdmissionDenied("DESKTOP_PROFILE_CATALOG_INVALID")
+
+    model_profile = {
+        "provider_id": binding.provider_id, "model_id": model_id,
+        "api_profile": binding.api_profile, "config_version": binding.config_version,
+        "adapter_version": ADAPTER_VERSION, "capability_version": POLICY_ID,
+    }
+    return FrozenRunProfile.create(
+        profile_id="desktop_" + sha256(binding.config_id.encode("utf-8")).hexdigest(),
+        profile_version=binding.config_version, provider_binding=binding,
+        model_binding=ModelBinding(binding.endpoint, binding.credential_ref, model_profile,
+                                   thinking=thinking),
+        catalog=catalog.snapshot, actor_tools=tuple((operation, tools[operation]) for operation in _OPERATIONS),
+        capabilities=frozenset({"workspace_read"}), graph_version=GRAPH_VERSION,
+        state_schema_version=STATE_SCHEMA_VERSION, max_tool_calls=4, max_output_tokens=4096,
+        timeout_seconds=60, streaming=streaming,
+        capacity=CapacityPolicy(context_tokens=32768, input_limit_tokens=24576,
+            max_output_tokens=4096, margin_tokens=1024),
+        estimate_policy=ByteEstimatePolicy(profile_sha256=sha256(canonical_bytes(model_profile)).hexdigest(),
+            version="desktop-byte-estimate-v1", tokens_per_byte=1, request_overhead_tokens=1024,
+            message_overhead_tokens=32, tool_overhead_tokens=64),
+        requirements=PlanRequirements(goal_ids=frozenset({"original_request"}),
+            acceptance=(AcceptanceCriterion("request_addressed", "semantic", "original_request"),),
+            constraints=frozenset(), available_capabilities=frozenset({"workspace_read"}), max_steps=8),
+        loop_policy=LoopPolicy(policy_id=POLICY_ID, version=1, max_events=128,
+            max_step_rounds=8, max_no_progress=3, max_replans=4, max_repeated_questions=3,
+            max_approval_refreshes=3, max_report_revisions=3),
+    )

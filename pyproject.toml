@@ -70,6 +70,8 @@ files = [
     "backend/src/devflow/runtime/dispatch.py",
     "backend/src/devflow/runtime/desktop_runtime.py",
     "backend/src/devflow/runtime/desktop_execution.py",
+    "backend/src/devflow/runtime/desktop_profile_preset.py",
+    "backend/src/devflow/runtime/desktop_profiles.py",
     "backend/src/devflow/runtime/models.py",
     "backend/src/devflow/runtime/tools.py",
     "backend/src/devflow/runtime/human.py",

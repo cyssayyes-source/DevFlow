@@ -572,3 +572,17 @@ run_desktop新增显式受信Python DesktopExecutionOptions，核已有持久Pro
 独立review实证两项修复：旧AsyncExitStack在saver拒close后仍释放目录lease（2.735秒），以及原close失败task使同ID永久不能重试（5.990秒）；永久反例均通过。初测试直接导入fixture TestCase导致额外发现8旧owner用例，11项110.972秒全过；已改模块alias并单独复验本轮4项，额外发现不充当新覆盖。未重复长四角色/五请求链。
 
 API/原资源次序/失败记录/fixture见desktop-execution-status.md。C74 3e5d3a5的main生成client/broker可消费该组装，但可信Provider登记、正常安装启动选择和原生对话框实际接线仍待下一轮；本轮不重建分发、不开放run.control/validation或新工具。机器适用性、旧执行owner恢复、restore/upgrade、L提交后事件与A总体职责继续实施。
+
+### 第六十二轮：桌面模型配置与固定 Profile 的持久登记
+
+新增内部DesktopProfileRegistry及0034迁移，将非秘密Provider配置、固定只读profile、当前head/audit和原key回执同事务提交。一config_id对应一model choice，修改产生新不可变version；显式openai/deepseek派生原协议，不按hostname/探针推断。最多64个未撤销选择，历史与撤销记录可独立分页读取，原回执在后续更新/撤销后保持。任何非终态Run引用该配置时拒更新和撤销，普通CAS/容量/in-use为业务拒绝，持久来源损坏同步共享storage fault。
+
+纯preset固定LangChain适配、原三个native read工具及workspace_read能力、四角色原指令hash和有界循环/容量策略；这些是明确的本地估算和上限，不冒充供应商容量承诺或machine passed。snapshot核精确原目录/实际登记/当前Provider和完整profile字节；有效旧策略仍可历史读取，当前策略不匹配明确拒绝，不重写旧Run。RunCreationIntentService增加受信可选loader，仅新prepare读取当前选择，原key先复用；confirm仍只重核意图原版本，已消费回执不调用loader。
+
+首30新增用例已分组通过无skip/SDK/paid：6纯preset19.600秒；10registry首轮9通过48.609秒，缺head反例先被原retention trigger拒绝，修测试故障注入后4.069秒通过；回执/CAS两项9.216秒通过。4真实Registry/IntentService/双库/Windows原owner29.781秒，新增queued引用阻止修改1项6.390秒。9新存储组合/升级与7旧配置测试共16项4.057秒；0033→0034全部旧表行不变、无自动回填。旧profile/创建/原意图/架构37项69.408秒通过，4改变生产模块normal-import nonincremental strict通过。
+
+B独立审阅3.625秒复现P2：snapshot以SQL先排除revoked非空值，让非法时间戳跳过校验且health保持healthy。现snapshot与注册容量计数共用stream原head校验，再排除合法撤销；新增永久实际SQL反例验证源fault/注册零写，三项定向11.900秒通过。最终完整11项registry48.004秒全过，4生产模块normal-import nonincremental strict通过；末次仅补stream重构后的list显式类型注解。A62新增总计31项。
+
+B对原P2独立复验1项3.644秒通过，确认两个入口源fault及register零写，窄review未见剩余具体问题。收到统筹接续安排后，本会话只收尾A62与session-a-handoff.md，不启动A63或其他新实现。
+
+初preset测试原件发布方法名与intent fixture service辅助方法遮蔽均只修测试；未放宽生产条件。接口、分页/回执语义、固定策略和失败记录见desktop-profile-status.md。本轮不发布配置HTTP域，不在默认CLI激活generation，不读环境/vault秘密、不编译前端设计会话在制路径或更换共享分发。下一轮继续认证配置交接与安装启动选择，C74原native broker继续按精确ProviderBinding绑定；每Run原生确认、机器适用性、旧owner恢复、restore/upgrade、L接线及A整体目标仍未完成。

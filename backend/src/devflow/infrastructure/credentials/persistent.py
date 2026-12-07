@@ -5,10 +5,11 @@ from datetime import datetime, timezone
 import sqlite3
 from typing import cast, Literal
 
-from devflow.infrastructure.sqlite import SqliteDatabase
+from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
 from devflow.runtime.ports.credentials import (
     CredentialBindingRejected, CredentialUnavailable, ProviderBinding, SecretValue,
 )
+from devflow.runtime.ports.storage import StorageError
 
 
 def _timestamp() -> str:
@@ -25,6 +26,18 @@ def _binding(row: sqlite3.Row) -> ProviderBinding:
     )
 
 
+def _validate_expected_version(expected_version: int) -> None:
+    if type(expected_version) is not int or not 1 <= expected_version <= 9007199254740991:
+        raise CredentialBindingRejected("CREDENTIAL_CONFIG_VERSION_CONFLICT")
+
+
+def _validate_registration(binding: ProviderBinding, expected_version: int | None) -> None:
+    if not isinstance(binding, ProviderBinding):
+        raise CredentialBindingRejected("CREDENTIAL_BINDING_INVALID")
+    if expected_version is not None:
+        _validate_expected_version(expected_version)
+
+
 class SqliteProviderConfigurations:
     """Immutable versions plus a CAS-controlled current and revocation pointer.
 
@@ -36,77 +49,88 @@ class SqliteProviderConfigurations:
         self._database = database
 
     def register(self, binding: ProviderBinding, *, expected_version: int | None) -> None:
-        if not isinstance(binding, ProviderBinding):
-            raise CredentialBindingRejected("CREDENTIAL_BINDING_INVALID")
-        if expected_version is not None and (
-            type(expected_version) is not int or not 1 <= expected_version <= 9007199254740991
-        ):
-            raise CredentialBindingRejected("CREDENTIAL_CONFIG_VERSION_CONFLICT")
+        _validate_registration(binding, expected_version)
         with self._database.transaction() as tx:
-            current = tx.execute(
-                "SELECT config_version, revoked_at FROM provider_configuration_heads WHERE config_id=?",
-                (binding.config_id,),
-            ).fetchone()
-            if current is None:
-                if expected_version is not None:
-                    raise CredentialBindingRejected("CREDENTIAL_CONFIG_VERSION_CONFLICT")
-            else:
-                if expected_version != current["config_version"]:
-                    raise CredentialBindingRejected("CREDENTIAL_CONFIG_VERSION_CONFLICT")
-                if binding.config_version <= current["config_version"]:
-                    existing = tx.execute(
-                        "SELECT * FROM provider_configurations WHERE config_id=? AND config_version=?",
-                        (binding.config_id, binding.config_version),
-                    ).fetchone()
-                    if (
-                        existing is not None and binding.config_version == current["config_version"]
-                        and current["revoked_at"] is None and _binding(existing) == binding
-                    ):
-                        return
-                    raise CredentialBindingRejected("CREDENTIAL_CONFIG_VERSION_CONFLICT")
-            now = _timestamp()
-            tx.execute(
-                """INSERT INTO provider_configurations
-                (config_id, config_version, provider_id, api_profile, endpoint, credential_ref,
-                 purpose, trusted_local_development, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (binding.config_id, binding.config_version, binding.provider_id, binding.api_profile,
-                 binding.endpoint, binding.credential_ref, binding.purpose,
-                 int(binding.trusted_local_development), now),
-            )
-            if current is None:
-                tx.execute(
-                    "INSERT INTO provider_configuration_heads VALUES (?, ?, NULL)",
-                    (binding.config_id, binding.config_version),
-                )
-            else:
-                tx.execute(
-                    "UPDATE provider_configuration_heads SET config_version=?, revoked_at=NULL WHERE config_id=?",
-                    (binding.config_version, binding.config_id),
-                )
-            tx.execute(
-                """INSERT INTO provider_configuration_audit (config_id, config_version, action, occurred_at)
-                VALUES (?, ?, 'registered', ?)""", (binding.config_id, binding.config_version, now),
-            )
+            self.register_in(tx, binding, expected_version=expected_version)
             tx.commit()
 
-    def revoke(self, config_id: str, *, expected_version: int) -> None:
-        if type(expected_version) is not int or not 1 <= expected_version <= 9007199254740991:
-            raise CredentialBindingRejected("CREDENTIAL_CONFIG_VERSION_CONFLICT")
-        with self._database.transaction() as tx:
-            current = tx.execute(
-                "SELECT config_version, revoked_at FROM provider_configuration_heads WHERE config_id=?", (config_id,),
-            ).fetchone()
-            if current is None or current["config_version"] != expected_version:
+    def _require_transaction(self, tx: SqliteUnitOfWork) -> None:
+        if (type(tx) is not SqliteUnitOfWork or tx._connect != self._database._connect
+                or tx._barrier is not self._database.write_barrier):
+            raise StorageError("CREDENTIAL_CONFIGURATION_TRANSACTION_MISMATCH")
+
+    def register_in(self, tx: SqliteUnitOfWork, binding: ProviderBinding, *, expected_version: int | None) -> None:
+        """Stage an immutable binding and its head/audit in the caller's original UoW."""
+        self._require_transaction(tx)
+        _validate_registration(binding, expected_version)
+        current = tx.execute(
+            "SELECT config_version, revoked_at FROM provider_configuration_heads WHERE config_id=?",
+            (binding.config_id,),
+        ).fetchone()
+        if current is None:
+            if expected_version is not None:
                 raise CredentialBindingRejected("CREDENTIAL_CONFIG_VERSION_CONFLICT")
-            if current["revoked_at"] is not None:
-                return
-            now = _timestamp()
-            tx.execute("UPDATE provider_configuration_heads SET revoked_at=? WHERE config_id=?", (now, config_id))
+        else:
+            if expected_version != current["config_version"]:
+                raise CredentialBindingRejected("CREDENTIAL_CONFIG_VERSION_CONFLICT")
+            if binding.config_version <= current["config_version"]:
+                existing = tx.execute(
+                    "SELECT * FROM provider_configurations WHERE config_id=? AND config_version=?",
+                    (binding.config_id, binding.config_version),
+                ).fetchone()
+                if (
+                    existing is not None and binding.config_version == current["config_version"]
+                    and current["revoked_at"] is None and _binding(existing) == binding
+                ):
+                    return
+                raise CredentialBindingRejected("CREDENTIAL_CONFIG_VERSION_CONFLICT")
+        now = _timestamp()
+        tx.execute(
+            """INSERT INTO provider_configurations
+            (config_id, config_version, provider_id, api_profile, endpoint, credential_ref,
+             purpose, trusted_local_development, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (binding.config_id, binding.config_version, binding.provider_id, binding.api_profile,
+             binding.endpoint, binding.credential_ref, binding.purpose,
+             int(binding.trusted_local_development), now),
+        )
+        if current is None:
             tx.execute(
-                """INSERT INTO provider_configuration_audit (config_id, config_version, action, occurred_at)
-                VALUES (?, ?, 'revoked', ?)""", (config_id, expected_version, now),
+                "INSERT INTO provider_configuration_heads VALUES (?, ?, NULL)",
+                (binding.config_id, binding.config_version),
             )
+        else:
+            tx.execute(
+                "UPDATE provider_configuration_heads SET config_version=?, revoked_at=NULL WHERE config_id=?",
+                (binding.config_version, binding.config_id),
+            )
+        tx.execute(
+            """INSERT INTO provider_configuration_audit (config_id, config_version, action, occurred_at)
+            VALUES (?, ?, 'registered', ?)""", (binding.config_id, binding.config_version, now),
+        )
+
+    def revoke(self, config_id: str, *, expected_version: int) -> None:
+        _validate_expected_version(expected_version)
+        with self._database.transaction() as tx:
+            self.revoke_in(tx, config_id, expected_version=expected_version)
             tx.commit()
+
+    def revoke_in(self, tx: SqliteUnitOfWork, config_id: str, *, expected_version: int) -> None:
+        """Stage revocation without committing the caller's other durable facts."""
+        self._require_transaction(tx)
+        _validate_expected_version(expected_version)
+        current = tx.execute(
+            "SELECT config_version, revoked_at FROM provider_configuration_heads WHERE config_id=?", (config_id,),
+        ).fetchone()
+        if current is None or current["config_version"] != expected_version:
+            raise CredentialBindingRejected("CREDENTIAL_CONFIG_VERSION_CONFLICT")
+        if current["revoked_at"] is not None:
+            return
+        now = _timestamp()
+        tx.execute("UPDATE provider_configuration_heads SET revoked_at=? WHERE config_id=?", (now, config_id))
+        tx.execute(
+            """INSERT INTO provider_configuration_audit (config_id, config_version, action, occurred_at)
+            VALUES (?, ?, 'revoked', ?)""", (config_id, expected_version, now),
+        )
 
     def get(self, config_id: str, *, version: int | None = None) -> ProviderBinding | None:
         """Read history explicitly; a historical binding never implies authorization."""
