@@ -114,10 +114,10 @@ contracts/transactional ports are verified.
 
 | Package | Current state / next acceptance |
 | --- | --- |
-| B0/B1 | Durable driver, exact stopped-boundary reads, original store binding, absence and bounded backup holds verified; graph-recovery-v1 frozen in 2.2.0; production pump and recovery with existing old-epoch history remain |
-| B2 | Both SDKs pass offline Gateway/facade reconstruction; real DeepSeek native-read task reached a formal semantic result with failed first attempt retained; full task/live matrix remains |
-| B3 | Deterministic builder/meter, persisted dispatch, authoritative plan/evidence and replay sources integrated; complete native-read continuation passed in A's stable facade; capacity calibration and broader task coverage remain |
-| B4a | Real approval/question ledgers, nested consumption, approved patch and same-owner pause/cancel/deadline/active-budget boundaries passed; production Run orchestration and recovery with prior execution history remain |
+| B0/B1 | Durable driver, exact stopped-boundary reads, original store binding, absence and bounded backup holds verified; graph-recovery-v1 frozen in 2.2.0; A51 retained pump and A53 internal production composition are stable; recovery with existing old-epoch history remains |
+| B2 | Both SDKs pass offline Gateway/facade reconstruction and A53 production-owner native-read/formal-result consumers; real DeepSeek task reached a formal semantic result with failed first attempt retained; full task/live matrix remains |
+| B3 | Deterministic builder/meter, persisted dispatch, authoritative plan/evidence and replay sources integrated; complete native-read continuation passed with both SDKs through A53's retained production owner; capacity calibration and broader task coverage remain |
+| B4a | Real approval/question ledgers, nested consumption, approved patch and same-owner pause/cancel/deadline/active-budget boundaries passed; retained internal orchestration has direct-question and dual-SDK pause/cancel consumers; production approval composition and recovery with prior execution history remain |
 | B4b/B5 | Facade reconstruction, original mappings, bounded loop/retry accounting, actual supervisor and capture/export consumers passed; zero-dispatch old-owner recovery is separate from checkpoint migration; machine acceptance, full old-history recovery and full fault matrix remain |
 | B6 | Disabled; requires summary contract, first closed loop, A's conditional publication transactions and replay evidence |
 | B7 | Disabled; requires explicit index job ports, fixed grammar/profile and retrieval baseline evaluation |
@@ -2270,3 +2270,52 @@ or supervisor tasks and broadcasts source faults. A short real SQLite probe in
 model and coordinator gates while retaining the original handle; no HTTP request
 was sent. No A files were modified. This candidate review does not claim A53
 stable delivery or public generation authorization.
+
+## Round 72: Production Execution Owner Read Consumers
+
+A53 is now stable at 3efa45d. This round consumes AgentExecutionOwner's actual
+service construction, original registered BackendOwner, data-directory lease,
+checkpoint store, Windows workspace, immutable Run profile and retained pump.
+B does not assemble separate Source/Role/Gateway services or replace a checkpoint
+callback after construction. An explicit internal start remains a trusted test
+capability; no public generation grant or installed active execution is claimed.
+
+One shared case uses each real SDK with offline HTTP, sequentially. The intended
+path is planner, native read tool call, original actor continuation, evaluator
+and reporter, followed by the pump's actual Finalizer. The consumer checks file
+bytes, provider call/output pairing, DeepSeek original reasoning continuation,
+registered original mapping/replay, accepted and retired attempts, settled
+reservations, one observation and one formal result with not_run validation.
+Repeated start/wait and terminal handle release must add no business facts.
+The semantic test injects a fixed active clock; production limits and existing
+real-clock timer consumers remain unchanged. Cleanup always drains the original
+owner before closing the saver. DeepSeek uses its own frozen binding and Run;
+the unrelated OpenAI queued Run remains untouched.
+
+Independent static review found no blocker in provider binding, original replay
+assertions or cleanup ordering. The first real consumer exposed a test fixture
+mistake: A's no-tool fixture workspace is beneath its data directory. The first
+tool preparation correctly refused CONTROL_DATA_WORKSPACE_OVERLAP after two
+completed model steps, leaving eleven settled graph segments, one unknown
+segment and no tool execution. The B fixture now registers a separate temporary
+workspace and a new Run, retaining the original queued Run. The original test's
+owner drain did not finish and its confirmed test processes were stopped; this
+failed attempt is not acceptance evidence. A is reviewing the retained unknown
+driver versus capture-idle distinction in local owner cleanup.
+
+The next attempt failed during fixture creation in 7.941s because A54's in-flight
+creation-intent query used a column name different from its new migration. A
+confirmed and fixed that shared-tree integration window. B continued against an
+isolated 3efa45d worktree, verifying every imported devflow/contracts/tests module
+comes from that baseline and loading only the new B consumer externally. Thus
+the round does not depend on uncommitted A54 code. The corrected OpenAI consumer
+passed in 322.163s; DeepSeek then passed in 328.928s, two distinct cases with no
+skips. Both assert all five attempts accepted and retired, 100 native tokens,
+zero reservations, original call/result replay, one observation, one formal
+succeeded result with not_run validation, claim release and unchanged business
+facts after terminal handle release. Independent review confirmed the separate
+workspace's cleanup follows original owner/saver/data-lease cleanup and the
+DeepSeek binding/profile/meter digest remain consistent. Whitespace checks passed.
+No A/C/L paths, public or frozen contracts, remote telemetry, paid calls, or
+B6/B7 gates are changed. This is internal production composition consumption,
+not public generation or the G3 task matrix.
