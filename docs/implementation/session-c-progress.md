@@ -1265,3 +1265,26 @@ history/late-page matrices were reused, and no shared runtime/distribution was
 replaced. A51 6d1d2c0 and B69 3745f51 are stable internal work, not public Run
 assembly. validation.read/run.control/generation and detailed Diff/log bindings,
 active installed shutdown, restore/upgrade and C/G3/G4/G5 completion remain open.
+
+## Round 63: trusted generation boundary review
+
+At A53's request, C inspected the current main probe/directory/workbench owners,
+frozen createRun contract, original RunService receipt/commit path, immutable
+profiles, config/resolver and ModelGateway fences. The stable review is
+desktop/docs/session-c-generation-boundary.md. It recommends one native-confirmed
+immutable creation intent consumed into an exact Run grant with original
+config/version/endpoint, source/workspace identity and all seven budget limits.
+
+Important handoff gaps are explicit: main currently has no trusted new-Run
+selection or generation grant; configuration_ref alone carries no config version;
+budget limits provide no monetary cap; retry into a new Run needs new authority.
+The existing createRun receipt can be reused before current profile selection,
+but an expired/revoked grant cannot create a missing Run. Full main-restart
+reconciliation still needs a durable exact operation association/read contract.
+In-flight remote usage and original owner drainage remain separate from revoking
+future dispatch. Navigation cannot silently recreate budgets or renew a grant.
+
+This is source/contract review only, with no new implementation, schema, UI,
+capability, tests, secret lookup or paid request. A owns the next business grant
+and startup/API contract; C will consume its stable publication. Round 62 is
+31b10c5. All remaining production and C/G3/G4/G5 requirements stay active.

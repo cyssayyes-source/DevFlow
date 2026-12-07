@@ -2,7 +2,19 @@
 
 Updated: 2026-12-07 (Asia/Shanghai).
 
-Latest verified round: 62. A52 6b10e9b actual listArtifacts producer and bootstrap
+Latest completed round: 63, a read-only generation-boundary review requested by
+A53. Evidence/recommendations: desktop/docs/session-c-generation-boundary.md.
+One immutable creation intent should be natively confirmed in main and consumed
+into one backend-owned Run grant with exact identities, original config/version/
+endpoint/profile and seven budgets. The current probe and FrozenRunProfile are
+not grants; main has no trusted new-Run selection yet. Unknown creation must keep
+its original key/body and resolve the exact receipt; expiry/revocation cannot
+create a missing Run. Full restart reconciliation still needs a durable exact
+intent/read contract. New-Run retry needs fresh authority; token budgets provide
+no monetary cap. A owns those business/API decisions; no implementation/schema/
+test/secret/network action was added in this review. Full C/G3/G4/G5 stays open.
+
+Latest runtime verification remains Round 62 (31b10c5). A52 6b10e9b actual listArtifacts producer and bootstrap
 artifacts.read now pass the C57 consumer in an isolated immutable installation.
 No C production change was needed. The separate --artifacts test uses actual
 RunService and LocalArtifactStore/Registry fixtures plus real HTTP/main/preload/UI.
