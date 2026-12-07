@@ -31,6 +31,7 @@ from tests.runtime.support import RuntimeFixture
 class ExecutionReadContract(RuntimeFixture):
     native_read = True
     streaming = False
+    result_wait_timeout = 900
     question_before_plan = False
     create_run = owner_fixture.ExecutionOwnerTests.create_run
     secret = owner_fixture.ExecutionOwnerTests.secret
@@ -105,7 +106,7 @@ class ExecutionReadContract(RuntimeFixture):
         for role, request in self.requests:
             body = loads(request.content)
             self.assertEqual(body["model"], self.profile["model_id"])
-            self.assertIs(body["stream"], False)
+            self.assertIs(body["stream"], self.streaming)
             self.assertEqual(bool(body.get("tools")), role == "actor")
 
     async def test_original_native_read_and_continuation_reach_unique_formal_result(self):
@@ -118,7 +119,7 @@ class ExecutionReadContract(RuntimeFixture):
         with patch.object(owner.activity.ledger, "_clock", return_value=0):
             driver = owner.start(self.run["id"])
             self.assertIs(owner.start(self.run["id"]), driver)
-            result = await asyncio.wait_for(driver.wait(), 900)
+            result = await asyncio.wait_for(driver.wait(), self.result_wait_timeout)
             self.assertEqual((result.status, result.reason), ("succeeded", None), repr(result))
             await asyncio.wait_for(driver.supervisor.wait(), 10)
             self.assertEqual([role for role, _ in self.requests],

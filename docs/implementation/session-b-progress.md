@@ -3093,3 +3093,36 @@ their in-progress tests as stable evidence. Routine status stays in local docs.
 
 All broader acceptance gates listed above remain open. No actual process,
 credential, paid request, public capability, frozen schema or old graph changes.
+
+## Round 95: Full Streaming ChatModel Owner Consumption
+
+The B72 full production-owner read contract now also runs with explicitly frozen
+langchain_models_v1 streaming profiles. Both actual ChatOpenAI and ChatDeepSeek
+use the original AgentExecutionOwner, runtime services, Windows workspace,
+dual SQLite stores, retained RunDriver and formal Finalizer. Read-only test
+wrappers observe real model construction and the same Provider's measurements;
+they return the original implementations' results. No production factory,
+checkpoint callback, dependency or graph selection is replaced.
+
+OpenAI passed in 693.263s and DeepSeek in 663.007s, sequentially without skips.
+Each verifies five accepted/retired requests and 100 measured tokens, a real
+native read, original tool/reasoning continuation, exact original SSE bytes,
+one close per HTTP transport, one observation, one formal succeeded/not_run
+result, claim release and idempotent handle release. The first OpenAI attempt
+reached completion but exceeded its 900-second test observation wait; its
+925.257s failed run remains recorded. B95 alone uses a 1800-second test wait;
+the old SDK fixture stays at 900 and all production limits remain unchanged.
+
+Production and fixture imports were verified against isolated a9baa7e; only
+the two B test modules were loaded from the shared tree. This excludes A65's
+then-uncommitted retry changes. Final compilation and scoped whitespace checks
+passed. Exact fixture boundaries and version evidence are recorded in
+session-b-langchain-models.md. No independent review or paid/live/public/G3
+acceptance is claimed.
+
+A65 subsequently delivered e0d9278 separately. B's requested narrow static
+inspection of its active retry proof found no definite added blocker, without
+running its matrix or treating its previously in-progress evidence as stable.
+The broader B completion/resource/recovery/validation/capacity/G3/B6 gates
+remain open. New loop-only/product changes are a separate versioned handoff;
+they are not silently applied to this verified old-profile consumer.

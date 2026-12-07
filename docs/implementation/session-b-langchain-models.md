@@ -356,3 +356,56 @@ No production or dependency code changed and no independent code review is
 claimed. Native SDK usage coverage, A57's measured-usage matrix and B78/B80/B83
 failure/cleanup matrices were not repeated. No paid request, real credential,
 production graph selection, public capability or G3 completion is implied.
+
+## B95 Full Internal Owner With Streaming ChatModels
+
+The consumer reuses B72's production AgentExecutionOwner/native Windows file
+read/formal-result assertions, with an explicit langchain_models_v1 streaming
+profile for each provider. Only the shared replay assertion becomes sensitive
+to its fixture's declared streaming mode; the original SDK cases stay false.
+The five original requests run through planner, actor tool call, actor replay,
+evaluator and reporter, followed by the retained pump's actual Finalizer.
+
+The new fixture observes the real ChatOpenAI/ChatDeepSeek construction and the
+same Provider's dispatch measurements without replacing either implementation.
+Each outgoing request must match its measured byte count, frozen profile and
+original HTTP transport. Original stream bytes and terminal evidence are checked
+against every registered continuation after the full result. The inherited
+assertions retain exact tool mapping, file contents, usage, reservations,
+original cleanup, one observation, one formal result, claim release and
+idempotent terminal-handle release. A fixed active clock isolates these semantic
+assertions from machine load; this round does not replace timer tests.
+
+Production code and fixtures are isolated at a9baa7e in
+`C:/Users/24586/.codex/worktrees/b95-langchain-owner/DevFlow`. The shared locked
+environment supplies dependencies. The runner prepends the isolated root and
+backend/src, verifies devflow/contracts/tests import roots, and explicitly loads
+only the two B test modules from the shared tree. Providers run sequentially.
+A65's in-progress retry/source changes are excluded from this baseline.
+
+The first OpenAI run reached the completion candidate but exceeded the inherited
+900-second observation timeout (925.257s including original-owner cleanup).
+It is a failed attempt, not acceptance evidence. Only B95's test wait is now
+1800 seconds; the SDK fixture remains at 900. Production model timeout, budget,
+clock policy and successful-result assertions are unchanged. No production
+defect is inferred from this timeout.
+
+The corrected OpenAI case passed in 693.263s and DeepSeek then passed in
+663.007s, two distinct cases without skips. Both include every inherited
+result/ownership assertion and the new ChatModel/meter/raw-stream checks:
+five accepted and retired attempts, 100 measured tokens, no reservations,
+one actual native read, original call/reasoning replay, one formal succeeded
+result with not_run validation, released claim, and unchanged business facts
+after terminal-handle release. Each original HTTP transport closes once.
+
+The classes are OpenAILangChainExecutionTests and DeepSeekLangChainExecutionTests
+in tests.models.test_langchain_execution_owner. On the verified baseline with
+these B test changes, either class can be run with `python -m unittest
+tests.models.test_langchain_execution_owner.<class> -v`; the two invocations
+above used the explicit isolated import procedure. Compilation and scoped
+whitespace checks passed. No independent review is claimed. Runtime metadata
+still reports langchain-openai 1.8.7, langchain-deepseek 1.2.1,
+langchain-core 1.9.1, openai 2.54.0, httpx 0.29.0 and saver 3.1.3.
+
+All HTTP uses a local transport; there is no real secret, paid request, public
+generation consent, installed application execution or G3 claim.
