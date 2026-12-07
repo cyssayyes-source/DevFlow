@@ -20,7 +20,7 @@ from devflow.tools.validation import canonical_bytes, digest, validate_harness
 
 
 _OWNER = "devflow_native_readonly"
-_VERSION = 6
+_VERSION = 7
 _OPERATIONS: tuple[ReadOperation, ...] = ("list_files", "read_file", "search_text")
 _DESCRIPTIONS = {
     "list_files": "List bounded workspace entries without following links; cursors expire on restart or inventory changes.",

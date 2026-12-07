@@ -7,7 +7,7 @@ from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import PureWindowsPath
 import sqlite3
-from typing import Any, cast
+from typing import Any, Literal, cast
 from uuid import uuid4
 
 from contracts.execution_v2 import execution_from_wire, execution_to_wire, validate_file_write_binding
@@ -31,6 +31,7 @@ from devflow.runtime.scheduler import RunScheduler, _event, _stamp
 from devflow.runtime.tools import _permitted
 from devflow.tools.executor import ExecutionControl
 from devflow.tools.patch import PatchPreflight
+from devflow.tools.text_write import TextWritePreflight
 from devflow.tools.registry import ToolRegistry
 from devflow.tools.validation import canonical_bytes, digest, validate_harness
 
@@ -40,9 +41,16 @@ class NativePatchBinding:
     tool: bytes
     handler_key: str
     implementation_digest: str
+    operation: Literal["apply_patch", "write_file", "edit_file"] = "apply_patch"
 
     def __post_init__(self) -> None:
-        validate_harness("ToolRef", loads(self.tool))
+        if type(self.tool) is not bytes:
+            raise TypeError("An immutable exact patch ToolRef is required")
+        tool = loads(self.tool)
+        validate_harness("ToolRef", tool)
+        if (canonical_bytes(tool) != self.tool or self.operation not in {"apply_patch", "write_file", "edit_file"}
+                or self.operation != "apply_patch" and tool["tool_id"] != "native." + self.operation):
+            raise ValueError("An exact named patch binding is required")
         validate("common.schema.json", self.implementation_digest, "Hash", version=2)
         validate("common.schema.json", self.handler_key, "Id", version=2)
 
@@ -106,30 +114,39 @@ class PatchJournal:
     """
 
     def __init__(self, scheduler: RunScheduler, runs: RunService, metadata: SqliteToolMetadata,
-                 store: LocalArtifactStore, *, binding: NativePatchBinding) -> None:
+                 store: LocalArtifactStore, *, binding: NativePatchBinding,
+                 additional_bindings: tuple[NativePatchBinding, ...] = ()) -> None:
         self.scheduler, self.runs, self.metadata, self.store = scheduler, runs, metadata, store
         self.database = scheduler.database
         self.registry = SqliteArtifactRegistry(self.database)
         self.binding = binding
+        if (type(additional_bindings) is not tuple or len(additional_bindings) > 127
+                or any(type(item) is not NativePatchBinding for item in (binding, *additional_bindings))):
+            raise ValueError("Bounded trusted patch bindings are required")
+        self.bindings = (binding, *additional_bindings)
+        self._bindings = {item.tool: item for item in self.bindings}
+        if len(self._bindings) != len(self.bindings):
+            raise ValueError("Duplicate patch bindings")
 
     def accepts(self, tool: ToolRef) -> bool:
-        return canonical_bytes(tool) == self.binding.tool
+        return canonical_bytes(tool) in self._bindings
 
     def prepare(self, identity: GraphIdentity, call_id: str, tool: ToolRef, arguments: dict[str, Any], *,
                 based_input_seq: int, context_revision: int, source_ref: WireRef) -> dict[str, Any]:
         validate("common.schema.json", call_id, "Id", version=2)
         validate_harness("ToolRef", tool)
         validate_harness("ArtifactRef", source_ref)
-        if not self.accepts(tool):
+        binding = self._bindings.get(canonical_bytes(tool))
+        if binding is None:
             raise AdmissionDenied("EXECUTION_CAPABILITY_UNAVAILABLE")
         for counter in (based_input_seq, context_revision):
             if type(counter) is not int or not 0 <= counter <= 9007199254740991:
                 raise ValueError("Patch basis requires integer counters")
-        validate_tool_arguments("apply_patch", 1, arguments)
+        arguments = loads(canonical_bytes(arguments, 1048576))
+        if binding.operation == "apply_patch":
+            validate_tool_arguments("apply_patch", 1, arguments)
         if "reverts_change_set_id" in arguments:
             raise AdmissionDenied("PATCH_REVERT_UNAVAILABLE")
-        if any(not _permitted(item["path"]) for item in arguments["operations"]):
-            raise AdmissionDenied("FILE_ACCESS_DENIED")
         config = self.runs.configuration(identity.run_id)
         if (config["permission_preset"] != "ask" or config["execution_policy"]["rule_version"] not in {"approved-patch-v1", "approved-process-v1"}
                 or config["execution_policy"]["side_effects"] != "approval_required"
@@ -139,11 +156,15 @@ class PatchJournal:
         registry.register(tool)
         definition = registry.resolve(config["catalog"], tool)
         if (definition["recovery_class"] != "verifiable_write" or definition["cancellation"] != "cooperative"
-                or definition["origin"] != {"kind": "native", "handler_key": self.binding.handler_key,
-                                            "implementation_digest": self.binding.implementation_digest}):
+                or definition["origin"] != {"kind": "native", "handler_key": binding.handler_key,
+                                            "implementation_digest": binding.implementation_digest}):
             raise AdmissionDenied("EXECUTION_CAPABILITY_UNAVAILABLE")
         registry.schemas.validate(definition["input_schema"], arguments, definition["limits"]["max_argument_bytes"])
-        if len(arguments["operations"]) > definition["limits"]["max_items"]:
+        paths = ([item["path"] for item in arguments["operations"]] if binding.operation == "apply_patch"
+                 else [arguments["path"]])
+        if any(not _permitted(path) for path in paths):
+            raise AdmissionDenied("FILE_ACCESS_DENIED")
+        if len(paths) > definition["limits"]["max_items"]:
             raise AdmissionDenied("TOOL_LIMIT_EXCEEDED")
         root, data = PureWindowsPath(config["canonical_root"]), PureWindowsPath(self.database.path.parent)
         if root == data or root in data.parents or data in root.parents:
@@ -154,6 +175,9 @@ class PatchJournal:
         request = {"identity": asdict(identity), "call_id": call_id, "tool": tool, "arguments": arguments,
                    "operation": "apply_patch", "based_input_seq": based_input_seq,
                    "context_revision": context_revision, "source_ref": source_ref}
+        if binding.operation != "apply_patch":
+            request["patch_operation"] = binding.operation
+            request["patch_profile"] = "exact-text-images-v1"
         with self.database.snapshot() as connection:
             prior = connection.execute("SELECT request FROM tool_calls WHERE id=?", (call_id,)).fetchone()
         if prior is not None:
@@ -168,8 +192,15 @@ class PatchJournal:
         workspace = WindowsWorkspace(config["canonical_root"])
         if f"{workspace.root_identity.volume}:{workspace.root_identity.file_id}" != config["root_identity"]:
             raise AdmissionDenied("WORKSPACE_IDENTITY_CHANGED")
-        prepared = PatchPreflight(workspace, lambda path, operation: _permitted(path), self.scheduler._ready,
-                                  max_file_bytes=min(8 * 1024 * 1024, definition["limits"]["max_artifact_bytes"])).prepare(arguments)
+        maximum = min(8 * 1024 * 1024, definition["limits"]["max_artifact_bytes"])
+        if binding.operation == "apply_patch":
+            prepared = PatchPreflight(workspace, lambda path, operation: path in paths and _permitted(path),
+                self.scheduler._ready, max_file_bytes=maximum).prepare(arguments)
+        else:
+            preflight = TextWritePreflight(workspace, lambda path, operation: path in paths and _permitted(path),
+                self.scheduler._ready, max_file_bytes=maximum, max_total_image_bytes=maximum * 2)
+            prepared = (preflight.write_file(arguments) if binding.operation == "write_file"
+                        else preflight.edit_file(arguments))
         records: list[tuple[ArtifactRecord, str]] = []
         files = []
         for item in prepared.files:
@@ -188,6 +219,10 @@ class PatchJournal:
                     "root_identity": config["root_identity"], "execution_policy_digest": config["execution_policy_digest"],
                     "coverage": {"scope": "patch_targets", "repository_complete": False, "git": "not_observed"},
                     "files": files}
+        if binding.operation != "apply_patch":
+            manifest["preflight"] = {"operation": binding.operation, "profile": "exact-text-images-v1",
+                "schema_version": 1,
+                "expected_matches": arguments.get("expected_matches", 1) if binding.operation == "edit_file" else None}
         publication = self.store.publish_raw(identity.run_id, canonical_bytes(manifest))
         records.append((publication, "patch_manifest"))
         request["patch_manifest"] = _wire(publication)
@@ -237,14 +272,24 @@ class PatchJournal:
             context_revision=call["context_revision"], expires_at=expires_at)
 
     @staticmethod
+    def approval_details(request: dict[str, Any]) -> tuple[str, tuple[str, ...]]:
+        """Named operation and exact paths for the original approval producer."""
+        operation = request.get("patch_operation", "apply_patch")
+        if operation not in {"apply_patch", "write_file", "edit_file"} or request["operation"] != "apply_patch":
+            raise AdmissionDenied("EXECUTION_CAPABILITY_UNAVAILABLE")
+        arguments = request["arguments"]
+        paths = tuple(item["path"] for item in arguments["operations"]) if operation == "apply_patch" else (arguments["path"],)
+        return operation, paths
+
+    @staticmethod
     def _review(review: dict[str, Any], request: dict[str, Any], config: dict[str, Any]) -> None:
-        validate("api.schema.json", review, "ApprovalReview", version=2)
-        paths = [item["path"] for item in request["arguments"]["operations"]]
-        if (review["tool_name"] != "apply_patch" or review["tool_version"] != 1 or review["cwd"] != "."
+        validate("../approval-v2/approval.schema.json", review, "ApprovalReview", version=2)
+        operation, paths = PatchJournal.approval_details(request)
+        if (review["tool_name"] != operation or review["tool_version"] != 1 or review["cwd"] != "."
                 or review["arguments_hash"] != digest(request["arguments"])
                 or review["execution_policy_digest"] != config["execution_policy_digest"]
                 or len(review["permissions"]) != 1 or review["permissions"][0]["capability"] != "filesystem_write"
-                or review["permissions"][0]["scope"] != "paths" or review["permissions"][0]["paths"] != paths):
+                or review["permissions"][0]["scope"] != "paths" or review["permissions"][0]["paths"] != list(paths)):
             raise AdmissionDenied("APPROVAL_REVIEW_MISMATCH")
 
     def require_approval(self, tx: SqliteUnitOfWork, doc: dict[str, Any]) -> None:

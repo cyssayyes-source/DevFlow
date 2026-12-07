@@ -19,7 +19,7 @@ from devflow.tools.validation import canonical_bytes, digest, validate_harness
 
 
 _OWNER = "devflow_native_observations"
-_VERSION = 1
+_VERSION = 2
 _PROFILE = "directory-depth-v1"
 
 

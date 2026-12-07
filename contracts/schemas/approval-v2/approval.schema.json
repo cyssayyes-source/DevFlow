@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.devflow.invalid/approval-v2/approval.schema.json",
+  "title": "Catalog-bound tool approval",
+  "$defs": {
+    "ApprovalReview": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tool_name", "tool_version", "arguments_hash", "arguments_display", "cwd", "execution_policy_digest", "policy_summary", "permissions", "redaction_policy_version"],
+      "properties": {
+        "tool_name": {"anyOf": [{"$ref": "../v2/common.schema.json#/$defs/Id"}, {"$ref": "../tools/v2/tools.schema.json#/$defs/ToolId"}]},
+        "tool_version": {"$ref": "../v2/common.schema.json#/$defs/PositiveInteger"},
+        "arguments_hash": {"$ref": "../v2/common.schema.json#/$defs/Hash"},
+        "arguments_display": {"$ref": "../v2/api.schema.json#/$defs/ArgumentReview"},
+        "cwd": {"$ref": "../v1/tools.schema.json#/$defs/RelativePath"},
+        "execution_policy_digest": {"$ref": "../v2/common.schema.json#/$defs/Hash"},
+        "policy_summary": {"type": "string", "minLength": 1, "maxLength": 4096},
+        "permissions": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"$ref": "../v2/api.schema.json#/$defs/PermissionScope"}},
+        "redaction_policy_version": {"$ref": "../v2/common.schema.json#/$defs/Id"}
+      },
+      "description": "Display identity is checked against the original durable ToolRef and catalog input schema. Shape validation and approval alone never authorize execution. Historical native apply_patch and execute_process short names retain input version 1."
+    },
+    "Approval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "run_id", "call_id", "approval_revision", "version", "status", "decision", "context_revision", "based_input_seq", "binding_hash", "expires_at", "review"],
+      "properties": {
+        "id": {"$ref": "../v2/common.schema.json#/$defs/Id"},
+        "run_id": {"$ref": "../v2/common.schema.json#/$defs/Id"},
+        "call_id": {"$ref": "../v2/common.schema.json#/$defs/Id"},
+        "approval_revision": {"$ref": "../v2/common.schema.json#/$defs/PositiveInteger"},
+        "version": {"$ref": "../v2/common.schema.json#/$defs/PositiveInteger"},
+        "status": {"enum": ["preparing", "pending", "approved", "denied", "invalidated", "expired"]},
+        "decision": {"enum": ["approve", "deny", null]},
+        "context_revision": {"$ref": "../v2/common.schema.json#/$defs/NonNegativeInteger"},
+        "based_input_seq": {"$ref": "../v2/common.schema.json#/$defs/NonNegativeInteger"},
+        "binding_hash": {"$ref": "../v2/common.schema.json#/$defs/Hash"},
+        "expires_at": {"$ref": "../v2/common.schema.json#/$defs/NullableTimestamp"},
+        "decided_at": {"$ref": "../v2/common.schema.json#/$defs/NullableTimestamp"},
+        "invalidation_reason": {"$ref": "../v2/common.schema.json#/$defs/Summary"},
+        "summary": {"$ref": "../v2/common.schema.json#/$defs/Summary"},
+        "review": {"$ref": "#/$defs/ApprovalReview"}
+      },
+      "allOf": [
+        {"if": {"properties": {"status": {"enum": ["approved", "denied"]}}}, "then": {"required": ["decided_at"], "properties": {"decided_at": {"$ref": "../v2/common.schema.json#/$defs/Timestamp"}}}},
+        {"if": {"properties": {"status": {"const": "approved"}}}, "then": {"properties": {"decision": {"const": "approve"}}}},
+        {"if": {"properties": {"status": {"const": "denied"}}}, "then": {"properties": {"decision": {"const": "deny"}}}},
+        {"if": {"properties": {"status": {"enum": ["preparing", "pending"]}}}, "then": {"properties": {"decision": {"type": "null"}, "decided_at": {"type": "null"}}}}
+      ]
+    },
+    "ApprovalResponse": {
+      "type": "object", "additionalProperties": false,
+      "required": ["approval", "run", "resume_intent_id"],
+      "properties": {
+        "approval": {"allOf": [{"$ref": "#/$defs/Approval"}, {"properties": {"status": {"enum": ["approved", "denied"]}}}]},
+        "run": {"$ref": "../v2/common.schema.json#/$defs/Run"},
+        "resume_intent_id": {"$ref": "../v2/common.schema.json#/$defs/Id"}
+      }
+    }
+  }
+}
