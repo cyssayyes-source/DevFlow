@@ -323,3 +323,45 @@ The exact DTO, limits, source-failure semantics, query race handling and remaini
 A1 trusted policy/public query/finalization consumers are in
 [the required-scopes handoff](session-a2-validation-requirements.md). This is
 an additive read capability, not production acceptance or an API release.
+
+## A1 Coordination And Loop-Only Tool Boundary
+
+The user now authorizes A2 to notify A1 of stable increments. A2 sent A1
+`281e2a8` with its exact constructor, 12 passing cases, strict result and the
+remaining public-query/acceptance consumers on 2026-12-07. This authorization
+does not extend to automatically messaging other chats. Complex defects still
+go to `bug-list-a1-a2.md` and simple defects are repaired directly.
+
+A1 is implementing the user's send-to-start and explicit loop-only direction.
+A2 offered the following owned integration boundary and is waiting for A1's
+shared policy/helper and catalog version selection before editing these paths:
+
+| A2 path | Exact existing consumer | Required distinction |
+| --- | --- | --- |
+| `runtime/tools.py` | `_basis(..., reserved=True)` | Original reserved work must consult the explicit Run mode instead of unconditionally parsing a cumulative deadline. |
+| `runtime/tools.py` | `_execute_call` ReservedInvocation construction | The frozen tool port still requires an absolute `deadline_at`; an actual per-call timeout may supply this for a no-Run-deadline mode, without inventing a fake Run deadline. A1 must select the policy and binding. |
+| `runtime/tools.py` | `_finish` adoption | Completed original tool facts must remain adoptable after the last admitted model attempt; no removed cumulative deadline/loop admission may discard them. Other current authority/source/control checks remain. |
+| `runtime/patches.py` | `_running` | Keep original approval/claim/journal checks and per-call control; distinguish optional Run deadline by the explicit policy. |
+| `runtime/processes.py` | `verify_reservation` | Read exact original Run policy with the committed reservation; keep original process/epoch/authority/stop evidence. |
+
+`validation_records.py`'s `collection_seconds`, `ToolExecutor`'s definition
+timeout/output bounds and original execution stop/drain are per-operation
+technical limits, not the seven removed cumulative Run budgets. A2 does not
+remove them or modify T's Executor/port. The legacy Run mode retains its old
+deadline behavior and historical execution facts.
+
+Targeted existing compatibility consumers are
+`ToolGatewayTests.test_late_deadline_retains_success_without_adoption`,
+`PatchGatewayTests.test_deadline_after_first_file_stops_remaining_work`, the
+`ProcessGatewayTests.test_real_approval_spec_reservation_stop_and_restart_reuse`
+and native catalog upgrade tests. No tests were rerun for this read-only
+inventory. New-mode cases require A1's real creation/policy fixture,
+not edited configuration rows or an invented unlimited budget.
+
+All three native catalog implementation digests include `runtime/tools.py`;
+patch/process also include their respective journals. Main currently has
+read5/patch3/process2, while isolated `f71a24d` has read7/patch5/process4 and is
+not merged. A1/A2 must choose fresh versions beyond those occupied candidates
+before publishing changed source; old ToolRefs must not bind new bytes. A2 has
+not changed those sources, versions, schemas or A1's limit implementation as
+part of this coordination record.

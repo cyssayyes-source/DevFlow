@@ -309,3 +309,14 @@ machine evidence retains the original environment uncertainty and remains
 inconclusive. No repeated long matrix or paid request was needed. Construction,
 limits and remaining integration are in
 [the required-scopes handoff](session-a2-validation-requirements.md).
+
+### A1 Stage Notifications And Next Shared Increment
+
+The user explicitly authorized stage notifications to A1. A2 sent the stable
+`281e2a8` delivery and precise acceptance limits to A1, then inspected A1's
+current send-to-start/loop-only work. A2 identified five owned tool/journal
+deadline consumers and offered to implement them against A1's shared explicit
+policy/helper. The source/digest/version collisions with isolated `f71a24d`
+and the original targeted compatibility tests are recorded in the handoff.
+No production code or tests changed during this read-only dependency inventory;
+A1 owns the common policy/schema and must fix that interface before A2 wires it.
