@@ -4043,3 +4043,36 @@ scope. The missing A selection/ready/adopted handshake was consolidated in one
 coordination message. B6 remains disabled pending that contract, publication,
 graph linkage and replay evidence. No real credentials, paid calls, dependency,
 frozen schema or public capability changed; the overall B goal stays active.
+
+## Round 123: Authenticated Logical HTTP Success Consumer
+
+An independent consumer now follows actual logical desktop bootstrap and its
+default registered profile through authenticated workspace/session creation,
+original generation prepare/confirm, four roles, formal result, SSE replay,
+projection reads and safe shutdown. Installed ChatDeepSeek streaming receives
+only offline fixture responses. No original source, role, graph, accounting,
+capacity, timeout or completion implementation is replaced. The actor exposes
+its original read tools but does not invoke them; max_loops=4 is explicit input.
+
+The first isolated run passed four accepted/retired attempts, 80 tokens, exact
+succeeded/not_run report, immutable generation receipt, event replay and claim
+release assertions. It then timed out because the test omitted the shutdown GET
+that delivers safe_to_exit; original cleanup completed. Static review found two
+additional test defects: expecting a CLI exit code from the coroutine and
+unconditional deletion after failed close. The fixture now follows the actual
+exit protocol and preserves diagnostic directories until original task and
+lease release are verified. Two short cleanup counterexamples accompany the
+consumer. Final isolated verification passed all 3 tests in 393.031s without
+skips. Independent static review confirmed the narrow repairs and ran no tests;
+the lease counterexample's method name was clarified afterward without changing
+its behavior, followed by 2 cleanup tests passing in 2.568s. Complete commands,
+the first failure and evidence limits are in
+session-b-attempt-provider.md. No production type-check or duplicate model/tool
+matrix is claimed.
+
+Only the new B test and two B evidence documents are in scope. This is
+in-process authenticated HTTP evidence, not installed Electron, paid model
+quality, machine acceptance or complete G3. B-BUG-004 remains open despite
+semantic success. B6 remains disabled pending A's authoritative handshake;
+the full B goal remains active. No production, dependency or frozen schema
+changes are included.

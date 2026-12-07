@@ -779,3 +779,63 @@ responsiveness issue. Public/native grants, installed execution, write tools,
 process recovery, machine acceptance and G3 remain outside this case. B6 is
 disabled. No real credentials, paid endpoint, dependency or frozen schema
 changes are involved.
+
+## B123 Authenticated HTTP Generation Through Formal Success
+
+The new tests/models/test_logical_http_success.py uses the immutable a0b5826
+baseline, including A94 41ec491, in the isolated b123-logical-http worktree.
+It starts the actual logical run_desktop bootstrap and uses authenticated
+loopback sockets for profile registration, workspace/session creation, the
+original prepare/confirm request, observation, message/projection reads and
+shutdown. Only the listening-pipe sink and model HTTP responses are fixtures.
+The original desktop profile capacity, single-call timeout and clocks remain
+unchanged. max_loops=4 is explicit request input; no cumulative budget or
+deadline is synthesized. The fixture uses no real credential file or endpoint.
+
+Installed ChatDeepSeek streaming performs planner, actor, evaluator and reporter
+through the original Owner/Driver, source/role registration and semantic
+acceptance. Actor receives its original read-only exposure but requests no
+tools. The test requires one succeeded/not_run formal result, exact report
+projection, four logical steps/attempts, 80 measured tokens, zero reservations,
+four original transport closes, no legacy loop rows and released claim. The
+original generation receipt and SSE history must replay without another model
+request. Synthetic credentials and their hash must not appear in the database;
+the credential must not appear in artifact bytes. Final cleanup requires the
+original shutdown ID, safe_to_exit evidence, bootstrap completion and reacquired
+data-directory lease before temporary directories are removed.
+
+Initial execution passed all formal-result, HTTP replay, accounting and model
+retirement assertions, then failed at the passive bootstrap exit wait:
+1 test, 526.585s, ERROR/TimeoutError. The test issued the shutdown POST but omitted
+the GET that observes safe_to_exit and acknowledges the safe response. Original
+cleanup completed after the waiter expired. Static review also identified an
+incorrect expected coroutine return value (0 instead of None), and unconditional
+TemporaryDirectory cleanup after a failed original close. The test now follows
+the existing shutdown protocol and retains diagnostic directories if the actual
+close or lease-release proof fails. Two short cleanup counterexamples accompany
+the full consumer. Production code, timeouts and acceptance assertions were not
+relaxed.
+
+Final verification on unchanged isolated tracked sources: 3 tests, 393.031s,
+OK, no skips. This includes the full authenticated consumer and both cleanup
+counterexamples. Independent static review confirmed the narrow repairs and
+ran no tests. The lease counterexample checks the independent lease gate with
+no bootstrap task; it is not an injected failure of the production bootstrap.
+Its method name was subsequently clarified, without changing its assertions.
+Those two cleanup tests were then rerun: 2 tests, 2.568s, OK, no skips.
+No production type-check or repeated Provider/tool matrix is claimed.
+
+```text
+Baseline: a0b5826; isolated b123-logical-http worktree
+Command: shared .venv/Scripts/python.exe with sys.path=['backend/src','.']
+  unittest.main(module='tests.models.test_logical_http_success', verbosity=2)
+Final combined run: 3 tests, 393.031s, OK
+Final shared/isolated test SHA256 after method-name clarification:
+  875044045e8aea111f43937250960bda5f89147535f6e397f7c54bc56098a50b
+```
+
+This covers the in-process authenticated API and ordinary semantic result, not
+installed Electron, model quality, machine validation, tools or full G3. Long
+synchronous preparation remains B-BUG-004. B6 remains disabled pending the
+authoritative selection/publication/adoption handshake. No dependency, frozen
+schema, public capability or production source changed in this round.
