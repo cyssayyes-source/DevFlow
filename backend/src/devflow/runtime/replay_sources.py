@@ -12,15 +12,18 @@ from types import MappingProxyType
 from typing import Any, TYPE_CHECKING, cast
 
 from contracts.validation import loads
+from contracts.model_attempt_v1 import validate_attempt_request, validate_attempt_result
 from devflow.agent.agent_documents import decode_agent_document, encode_agent_document
 from devflow.agent.decisions import DecisionBasis, DecisionSource
 from devflow.infrastructure.models.documents_v2 import validate_model_document
+from devflow.infrastructure.models.attempt_documents import validate_attempt_output
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.runtime.ports.context import ContextUnit, SourceVersion
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.runtime.sources import _Fact, _time
+from devflow.runtime.run_limits import read_run_limits
 from devflow.tools.validation import canonical_bytes, validate_harness
 
 if TYPE_CHECKING:
@@ -96,6 +99,7 @@ class ReplaySourceService:
     def _binding(self, tx: SqliteUnitOfWork, run: sqlite3.Row, step_id: str,
                  now: datetime | None) -> dict[str, Any]:
         row = tx.execute("SELECT s.*,a.request AS attempt_request,a.result AS attempt_result,"
+            "a.attempt_no AS attempt_no,a.request_id AS attempt_request_id,"
             "a.status AS attempt_status,a.response_ref AS attempt_response,a.execution_epoch AS attempt_epoch,"
             "a.worker_id AS attempt_worker,a.local_finished_at,r.id AS retirement_id,r.execution_epoch AS retirement_epoch,"
             "r.worker_id AS retirement_worker,r.request_task_done,r.provider_closed FROM model_steps s "
@@ -109,10 +113,20 @@ class ReplaySourceService:
                 or (row["attempt_epoch"], row["attempt_worker"]) != (row["retirement_epoch"], row["retirement_worker"])):
             raise AdmissionDenied("CONTEXT_REPLAY_ADOPTION_REQUIRED")
         request, result, step = loads(row["attempt_request"]), loads(row["attempt_result"]), loads(row["request"])
-        validate_model_document("ModelAttemptRequest", request)
-        validate_model_document("ModelAttemptResult", result, request=request)
+        attempt_protocol = request.get("contract_version") == "model-attempt.v1"
+        if (read_run_limits(tx, run["id"]).mode == "loop_only.v1") != attempt_protocol:
+            raise AdmissionDenied("CONTEXT_REPLAY_PROTOCOL_MISMATCH")
+        if attempt_protocol:
+            validate_attempt_request(request)
+            validate_attempt_result(result, request=request)
+        else:
+            validate_model_document("ModelAttemptRequest", request)
+            validate_model_document("ModelAttemptResult", result, request=request)
         step["expected_step_version"] = request["step"]["expected_step_version"]
         if (step != request["step"] or result["status"] != "completed" or not result["response_complete"]
+                or request["attempt_id"] != row["accepted_attempt_id"]
+                or request["attempt_no"] != row["attempt_no"] or request["request_id"] != row["attempt_request_id"]
+                or request["execution_epoch"] != row["attempt_epoch"]
                 or result["response_ref"]["artifact_id"] != row["response_ref"]):
             raise AdmissionDenied("CONTEXT_REPLAY_ADOPTION_MISMATCH")
         basis = cast(DecisionBasis, decode_agent_document(row["basis"].encode(), expected_type=DecisionBasis))
@@ -135,8 +149,10 @@ class ReplaySourceService:
                 raise AdmissionDenied("CONTEXT_REPLAY_GROUP_INCOMPLETE")
             original = loads(group["document"])
             expected_source = DecisionSource(basis, step_id, row["accepted_attempt_id"], row["response_ref"])
-            scope = {key: result[key] for key in ("contract_version", "context", "model_profile", "model_step_id",
+            scope = {key: result[key] for key in ("context", "model_profile", "model_step_id",
                                                 "attempt_id", "tool_catalog", "tool_exposure_ref", "tool_exposure_digest")}
+            # Native mappings describe the unchanged output artifact, not its outer attempt envelope.
+            scope["contract_version"] = request["step"]["contract_version"]
             if (group["attempt_id"] != row["accepted_attempt_id"] or not mappings
                     or len(mappings) != len(original["calls"]) or len(mappings) > 128
                     or original["source"] != loads(encode_agent_document(expected_source)) or original["scope"] != scope):
@@ -203,7 +219,7 @@ class ReplaySourceService:
     def _document(self, run_id: str, binding: dict[str, Any]) -> dict[str, Any]:
         output_bytes = self._read(run_id, binding["response_ref"])
         output = loads(output_bytes)
-        validate_model_document("ModelOutput", output, request=binding["request"])
+        self._output(output, binding)
         assistant = output["message"]
         if assistant["continuation_ref"] != binding["result"]["continuation_ref"]:
             raise AdmissionDenied("CONTEXT_REPLAY_CONTINUATION_MISMATCH")
@@ -242,6 +258,13 @@ class ReplaySourceService:
         if len(canonical_bytes(document)) > _MAX_GROUP_BYTES:
             raise AdmissionDenied("CONTEXT_REPLAY_GROUP_TOO_LARGE")
         return document
+
+    @staticmethod
+    def _output(output: dict[str, Any], binding: dict[str, Any]) -> None:
+        if binding["request"]["contract_version"] == "model-attempt.v1":
+            validate_attempt_output(output, request=binding["request"])
+        else:
+            validate_model_document("ModelOutput", output, request=binding["request"])
 
     @staticmethod
     def _messages(binding: dict[str, Any], output: dict[str, Any], data_contents: dict[str, Any]) -> tuple[list[Any], list[Any]]:
@@ -357,6 +380,7 @@ class ReplaySourceService:
                 or sha256(document["output_bytes"].encode()).hexdigest() != binding["response_ref"]["sha256"]
                 or loads(document["output_bytes"]) != document["output"]):
             raise AdmissionDenied("CONTEXT_REPLAY_BINDING_MISMATCH")
+        self._output(document["output"], binding)
         continuation = document["output"]["message"]["continuation_ref"]
         envelope = document["continuation_document"]
         references = [continuation["artifact"]]

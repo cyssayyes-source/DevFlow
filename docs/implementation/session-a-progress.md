@@ -728,3 +728,11 @@ RoleCandidateService按原model-attempt.v1请求与hash核验的loop-only配置�
 7新增方法最终分组通过：5项73.820秒；SQL直接拒混版/无退休19.733秒；旧candidate/mapping真实升级和禁止原件读取18.260秒。另11项联合110.258秒中10过，包含迁移复验、5旧OpenAI/DeepSeek采纳消费者与4架构；唯一失败为新增SQL反例先触已存在CHECK，改原retirement引用后上述定向通过。生产strict1、scoped diff通过，无skip。初五项73.791秒4方法失败包含未发布SQL误检查result.request_id及夹具trigger/参数错误，已修；旧升级首18.764秒失败为复用helper写额外receipt，改直接读回后通过。完整命令与边界见loop-only-execution-status.md A77。
 
 新模式用真实A76 Gateway/源/SQLite及离线ChatModels；role origin/prepared checkpoint和前100历史均为明确夹具，不称全图或工具执行。子agent仍收空正文已停止，不计独立review；所有命令结束，仅五路径提交，无push/paid/secret/依赖/分发/公开能力。回放源和生产owner选择尚未接，下一轮接完整原请求的历史回放，不把本轮当完整loop-only发布；A总目标继续。
+
+### 第七十八轮：新 attempt 完整历史回放
+
+ReplaySourceService按原envelope和hash核验Run模式选择request/result codec，核实际attempt编号/request ID/epoch/accepted step，B101完整request绑定原model.v2 output；工具group scope仍精确对应原v2输出，不混外层model-attempt.v1。缓存重读仍核输出/原绑定。完整组/原件/续接/来源撤销门保持，未完成组拒绝；原ToolCycle可在guidance后关闭尚未预留的原组，再登记完整not_executed历史。
+
+4新增方法分组通过：首65.372秒3过/1计量夹具缺续接材料失败，补材料后22.215秒仍缺历史tool exposure，最终用回放服务返回的两类原件定向23.884秒通过。101真实Gateway响应进入原候选/回放/重建source及下一实际计量登记上下文，前100/role origin/checkpoint仍为明确夹具；工具组使用原close/verify，物理调用为零。8旧Windows读取/unknown/来源撤销及架构79.828秒全过，无skip，生产strict1/scoped diff过。
+
+无独立review、不重复全矩阵，所有命令结束，仅四路径提交，无依赖/paid/secret/迁移/公开/分发变化。真实生产Owner/新compiler选择、retry limits、typed loop limit终态与新创建观察域仍待接，继续A总体目标，不宣称完整生产loop-only。

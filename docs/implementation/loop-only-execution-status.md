@@ -710,3 +710,54 @@ business table rows and original readback. No independent review: the attempted
 review subagent again received empty messages and was interrupted. All commands
 ended. No dependency, public capability, paid call, real credential, user-data
 upgrade or distribution change. Only the five A77 paths are committed.
+
+## A78: Original New-Attempt Replay
+
+ReplaySourceService now selects the new request/result codec by the original
+envelope and hash-verified Run mode. It binds actual attempt number, request ID,
+epoch and accepted step before acquiring history, and validates unchanged v2
+outputs with B101's full-request binding. A native tool group's scope continues
+to describe model.v2 output, independently of model-attempt.v1 on the outer
+result. Stored replay readback also validates the output against that original
+request. No rewriting, request renumbering or new replay schema/migration is used.
+
+The original whole-group, raw artifact, continuation, source lineage and
+revocation checks remain in force. A missing tool-group result cannot become a
+replay unit; the actual original ToolCycle may close an unreserved group after
+guidance and then register its complete not-executed history. Replay material
+never grants another tool execution.
+
+Validation with PYTHONPATH=backend/src:
+
+```text
+.venv/Scripts/python.exe -m unittest tests.runtime.test_attempt_replay -v
+  4 tests, 65.372s; 3 passed, next-context fixture lacked continuation material.
+.venv/Scripts/python.exe -m unittest tests.runtime.test_attempt_replay.AttemptReplayTests.test_attempt_101_replay_and_next_measured_context_keep_original_continuation -v
+  22.215s failed: fixture still lacked historical tool-exposure material.
+  23.884s passed after both returned material sets were supplied.
+.venv/Scripts/python.exe -m unittest tests.runtime.test_replay_sources.OpenAIReplayTests.test_full_group_has_exact_original_sources_and_restarts tests.runtime.test_replay_sources.DeepSeekReplayTests.test_unexecuted_input_superseded_group_retains_reason tests.runtime.test_replay_sources.OpenAIReplayTests.test_unknown_or_incomplete_groups_never_become_replay tests.runtime.test_replay_sources.DeepSeekReplayTests.test_original_source_revocation_rejects_acquired_replay_without_poisoning tests.integration.test_architecture -v
+  8 tests, 79.828s, OK, no skips.
+.venv/Scripts/python.exe -m mypy --no-incremental backend/src/devflow/runtime/replay_sources.py
+  Success; scoped diff check passed.
+```
+
+Four new methods passed in these focused runs. The 101 response goes through
+actual A76 Gateway settlement and A77 role registration, replay registration and
+source reconstruction, then a real GenericContextBuilder/meter and registered
+next context with original continuation bytes. Pre-101 rows, role origin and
+fixed checkpoint verification remain explicit A76/A77 fixtures. The native case
+uses original ToolCycle closure and result registration, with zero physical
+tool calls. Corrupt original request/cached binding/output and invalidated
+ancestors are rejected without another HTTP call. Existing legacy tests include
+actual Windows reads and unknown-result rejection. These are focused consumers,
+not full production loop-only RunGraph or desktop generation evidence.
+
+The two failures were fixture material preparation: both original continuation
+bytes and historical tool material are required by the unchanged strict
+projector. Tests now feed the actual ReplaySourceService result; no checks were
+relaxed. No independent review or full final repeated matrix is claimed. All
+commands ended; only replay_sources.py, its new test and these two status files
+are committed. No dependencies, paid calls, real credentials, public capability,
+user-data upgrade or distribution changed. AgentRuntime/Owner selection,
+retry-mode policy, loop-limit finalization and public creation/observation remain
+separate required increments before production activation.
