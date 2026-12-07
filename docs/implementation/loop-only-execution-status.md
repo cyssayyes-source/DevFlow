@@ -577,3 +577,77 @@ until the new observation wire and original Gateway/limit settlement are wired.
 B104 `13dbc5f` now supplies independent attempt-role parsing, but A must bind
 the complete original request/result before role adoption; output alone has no
 attempt number or request ID. The overall A goal remains active.
+
+## A76 Explicit Attempt Gateway
+
+`ModelGateway(protocol=ModelProtocol.ATTEMPT_V1)` now uses the independent
+`model-attempt.v1` request/result and B101's exact `langchain_attempt_v1` profile.
+The nested step/input/output remain model.v2. Full original attempt/result
+validation and `validate_attempt_output(request=original_request)` bind retained
+output and continuation; mixed old/new envelopes or adapter versions are refused.
+Trusted source/tool/provider checks remain mandatory. Old constructors retain
+their original protocol and production owner/profile selection is unchanged.
+
+The existing reservation, physical send, cancellation, retained cleanup,
+retirement, accounting and retry implementation is reused. Original hash-checked
+RunLimits must match the selected attempt protocol. New reservations and sends
+also verify the original logical preparation receipt against its exact role
+request, step, limits hash and ordinal. Explicit loop-only mode has no cumulative
+attempt/token/time budget or Run deadline; integer/accounting representability
+and original per-call technical bounds remain. Every same-step retry retains the
+original input, receives its actual increasing attempt number, and must wait for
+original retirement and backoff. Logical steps are not counted again. Old mode
+retains all seven cumulative budget checks and its original deadline.
+
+Existing attempt state/usage and new accounting events commit in one UoW.
+Complete missing-usage responses remain accepted once with conservative charge;
+trusted late usage changes only the original charge by a single delta. Cancelling
+a passive caller keeps the original runner/cleanup and outstanding reservation
+until actual close. Unknown/late cleanup cannot create adoption or retry.
+Current logical receipt verification belongs at new reservation/send/readiness;
+late original retirement and fees can still settle after the Run epoch changes,
+without granting adoption under the new epoch.
+
+`tests.runtime.test_attempt_gateway` uses real SQLite, A70 logical preparation,
+registered sources/context/artifacts, GenericModelDispatch and the actual
+OpenAI LangChain adapter with offline HTTP. Run/role configuration and origin are
+explicit storage fixtures; the checkpoint callback verifies a fixed prepared
+step, not an actual GraphCoordinator. The 101 test seeds 100 explicit retired
+storage records, then actually requests 101 (429/Retry-After), reopens the
+Gateway, waits until the original due time and requests 102 successfully.
+It does not claim 102 physical sends or a recovered old process owner.
+
+Nine new methods passed in focused runs, with runtime `PYTHONPATH=backend/src`:
+
+```text
+tests.runtime.test_attempt_gateway.AttemptGatewayTests
+  Initial six methods: 53.524s, all setup failed on missing role-configuration FK
+  Completed/rebuild method after fixture correction: 18.661s, OK
+  Other original five methods: 59.702s, OK
+  New accounting-rollback and concurrent/send-fence methods: 27.657s, OK
+  Late-epoch method plus receipt-refusal recheck: 28.305s, OK
+.venv/Scripts/python.exe -m unittest tests.runtime.test_models tests.runtime.test_logical_preparation tests.runtime.test_sources_v2.GenericSourceTests.test_real_meter_context_register_restart_exact_reuse_and_tool_material tests.integration.test_architecture -v
+  46 existing affected tests, 109.142s, OK, no skips
+.venv/Scripts/python.exe -m unittest tests.runtime.test_sources_v2.GenericSourceTests.test_paired_factory_real_sdk_retry_and_reuse_keep_original_spec tests.runtime.test_sources_v2.GenericSourceTests.test_factory_validation_precedes_http_allocation_and_owned_failure_closes -v
+  2 actual legacy generic SDK consumers, 27.863s, OK, no skips
+.venv/Scripts/python.exe -m mypy --no-incremental backend/src/devflow/runtime/models.py
+  Final production module, success
+```
+
+The initial new fixture lacked `agent_role_configurations`; the actual FK
+correctly stopped all six before dispatch. The fixture now registers the exact
+instruction artifact/spec and required parent records. During local review,
+current receipt validation was restricted to new admission so it cannot prevent
+original late retirement after epoch replacement; the actual blocked-HTTP epoch
+case above passed. No failed production run is claimed for that static finding.
+An attempted subagent again received empty content and was interrupted, so no
+independent review is claimed. New tests enter existing runtime discovery, and
+the production module already belongs to strict checks. All commands ended.
+
+This round does not alter AgentRuntimeService/AgentExecutionOwner selection,
+ModelRetryService's graph gate, role-candidate/adoption SQL triggers, replay
+acquisition, public observation/creation or the loop-limit terminal barrier.
+Those need explicit consumers before normal loop-only generation can be enabled.
+No new migration, dependency, public capability, paid request, actual credential,
+user-data upgrade or distribution is part of A76. Only its four paths are
+committed; the overall A objective continues.

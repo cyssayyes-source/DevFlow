@@ -710,3 +710,13 @@ B101 46ec60c已交显式langchain_attempt_v1工厂/transport和同对象meter，
 15新方法首跑19.118秒11过/4夹具方法失败：两存储方法误用sessions.name，另两activity遗漏原enrollment trigger的零时长事件。只修夹具后4项3.980秒通过，新增第二事件SQL失败断言后该方法5.255秒通过。41旧SQLite/逻辑准备/Gateway/实际计时回归94.560秒全过；6生产模块strict过；完整contracts.check --base-ref cc47307共195项10.404秒、32schema/OpenAPI/11baseline通过，无skip。精确命令/迁移原子回滚/backup核验与证据边界见loop-only-execution-status.md A75，不冒称一次最终全组合绿。
 
 无独立review、真实secret/paid/用户数据迁移/共享分发，全部命令结束，仅本轮路径提交。B104 13dbc5f独立attempt角色解析接点已记录，后续A须核完整原request/result才采纳。下一继续新attempt Gateway原预留/退休/重试/采纳、观察及创建wire和typed limit终态，生产loop-only仍未启用，A全部职责目标继续。
+
+### 第七十六轮：新 attempt Gateway 原预留与结算
+
+新增显式ModelProtocol.ATTEMPT_V1，仅接受model-attempt.v1及精确langchain_attempt_v1，嵌套step/input/output仍原model.v2。完整原request/result及B101 output helper绑定输出/续接，不改号、不由输出摘要推采纳。新预留/发送/ready核原loop-only配置和A70完整逻辑准备receipt；同step retry复用原input、原退休和退避，真实attempt递增不增加逻辑轮。移除新模式累计attempt/token/time/deadline门，保表示容量、技术单次时限和旧模式七预算；复用原唯一预留/CAS/send/cleanup/计费/事件事务链。
+
+9新方法分组通过：成功重建18.661秒；101→真实429/Retry-After→到期102、取消清理、缺usage晚账单及协议/receipt拒绝五项59.702秒；事件SQL失败回滚和双线程预留/撤销发送两项27.657秒；旧epoch晚结果结算+receipt拒绝复验28.305秒。实际SQLite/A70/context/GenericModelDispatch/LangChain离线HTTP，Run/role来源与前100退休记录为明确存储夹具，checkpoint为固定prepared验证，非生产完整图；旧epoch晚到只退休计费不采纳。原46模型/逻辑准备/source/架构109.142秒与2旧generic实际SDK27.863秒全过无skip，最终生产strict1通过。
+
+首六项53.524秒全部因夹具缺角色配置FK在setup失败，补精确原instruction/spec及父记录后通过，未改FK。本地审阅将当前逻辑receipt验证留在新准入，避免旧epoch原结算受阻，并新增实际屏障反例；未把静态发现称为动态失败。子agent正文仍为空已停止，不计独立review。完整命令及范围在loop-only-execution-status.md A76，命令全结束，仅四路径提交，无paid/secret/迁移/依赖/分发或public变化。
+
+AgentRuntime/Owner尚未选择新Gateway，角色候选SQL/回放、ModelRetryService新图门、创建观察wire及loop-limit终态仍待接线。本轮不宣称完整loop-only或桌面发送可用；下一消费B104完整原request/result角色采纳，并继续生产组装与公开入口，A全部职责目标继续。

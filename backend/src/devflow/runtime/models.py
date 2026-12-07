@@ -17,12 +17,14 @@ import time
 from typing import Any, cast
 from uuid import uuid4
 
+from contracts import model_attempt_v1
 from contracts.modules_v2 import validate_model_input, validate_model_output, validate_module_request, validate_module_response
 from contracts.validation import loads, validate
 from devflow.agent.agent_documents import decode_agent_document, encode_agent_document
 from devflow.agent.decisions import DecisionBasis, DecisionSource
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork, request_digest
 from devflow.infrastructure.models.documents_v2 import validate_model_document
+from devflow.infrastructure.models.attempt_documents import validate_attempt_output
 from devflow.infrastructure.models.retry_advice import RETRY_CODEC, decode_retry_advice
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import ModelOutcome, ModelRoleRequest, PreparedModelStep
@@ -34,7 +36,7 @@ from devflow.runtime.ports.model_retry import RetryAfter
 from devflow.runtime.ports.logical_model import ModelLoopLimit, PreparedLogicalModel
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
 from devflow.runtime.logical_steps import LogicalModelSteps
-from devflow.runtime.run_limits import read_run_limits
+from devflow.runtime.run_limits import RunLimits, read_run_limits
 from devflow.runtime.scheduler import RunScheduler, _event, _stamp
 
 
@@ -52,6 +54,7 @@ _ROLE_SCHEMAS = {
 class ModelProtocol(Enum):
     FROZEN_V2 = "modules.v2"
     GENERIC_V2 = "model.v2"
+    ATTEMPT_V1 = "model-attempt.v1"
 
 
 def _encode(value: Any) -> str:
@@ -107,7 +110,7 @@ class ModelGateway:
     ) -> None:
         if database is not scheduler.database or not 0 < retirement_timeout <= 60:
             raise ValueError("Gateway requires the scheduler database and bounded retirement timeout")
-        if type(protocol) is not ModelProtocol or (protocol is ModelProtocol.GENERIC_V2
+        if type(protocol) is not ModelProtocol or (protocol is not ModelProtocol.FROZEN_V2
                 and (tool_check is None or provider_check is None)):
             raise ValueError("Generic protocol requires trusted tool and provider binding checks")
         self.database, self.scheduler, self.artifacts = database, scheduler, artifacts
@@ -143,6 +146,24 @@ class ModelGateway:
                 loop.call_soon_threadsafe(event.set)
 
     def _validate(self, kind: str, value: dict[str, Any], *, request: dict[str, Any] | None = None) -> None:
+        if self.protocol is ModelProtocol.ATTEMPT_V1:
+            if kind == "ModelAttemptRequest":
+                model_attempt_v1.validate_attempt_request(value)
+                profile = value["step"]["model_profile"]
+            elif kind == "ModelAttemptResult":
+                model_attempt_v1.validate_attempt_result(value, request=request)
+                profile = value["model_profile"]
+            elif kind == "ModelOutput":
+                if request is None:
+                    raise AdmissionDenied("MODEL_ORIGINAL_REQUEST_REQUIRED")
+                validate_attempt_output(value, request=request)
+                profile = value["model_profile"]
+            else:
+                validate_model_document(kind, value, request=request)
+                profile = value["model_profile"]
+            if profile["adapter_version"] != "langchain_attempt_v1":
+                raise AdmissionDenied("MODEL_PROTOCOL_MISMATCH")
+            return
         if (value.get("contract_version") == "model.v2") != (self.protocol is ModelProtocol.GENERIC_V2):
             raise AdmissionDenied("MODEL_PROTOCOL_MISMATCH")
         if self.protocol is ModelProtocol.GENERIC_V2:
@@ -343,7 +364,7 @@ class ModelGateway:
         return cast(sqlite3.Row, row)
 
     def _check_tools(self, tx: SqliteUnitOfWork, request: dict[str, Any], config: dict[str, Any]) -> None:
-        if self.protocol is ModelProtocol.GENERIC_V2 or request["tools"]:
+        if self.protocol is not ModelProtocol.FROZEN_V2 or request["tools"]:
             if self._tools is None:
                 raise AdmissionDenied("MODEL_TOOL_CATALOG_BINDING_REQUIRED")
             self._tools(tx, request, config)
@@ -390,9 +411,9 @@ class ModelGateway:
                 or expected_output_schema != _ROLE_SCHEMAS.get(role)
                 or request["expected_step_version"] != 1):
             raise ValueError("Invalid trusted model preparation")
-        if self.protocol is ModelProtocol.GENERIC_V2 and request["role"] != role:
+        if self.protocol is not ModelProtocol.FROZEN_V2 and request["role"] != role:
             raise AdmissionDenied("MODEL_ROLE_BINDING_MISMATCH")
-        if logical_request is not None and (self.protocol is not ModelProtocol.GENERIC_V2
+        if logical_request is not None and (self.protocol is ModelProtocol.FROZEN_V2
                 or request["model_step_id"] != logical_request.request_id
                 or basis.sources.assembly_id != logical_request.request_id):
             raise AdmissionDenied("LOGICAL_MODEL_PREPARATION_MISMATCH")
@@ -416,6 +437,8 @@ class ModelGateway:
                                       "counter": counter_version})
         with self.database.transaction() as tx:
             limits = read_run_limits(tx, identity.run_id)
+            if self.protocol is ModelProtocol.ATTEMPT_V1 and limits.max_loops is None:
+                raise AdmissionDenied("MODEL_LIMITS_PROTOCOL_MISMATCH")
             if logical_request is None and limits.max_loops is not None:
                 raise AdmissionDenied("LOGICAL_MODEL_PREPARATION_REQUIRED")
             if logical_request is not None:
@@ -477,6 +500,22 @@ class ModelGateway:
         self._step_protocol(row)
         return cast(sqlite3.Row, row)
 
+    def _attempt_limits(self, tx: SqliteUnitOfWork, identity: GraphIdentity, step: sqlite3.Row, *,
+                        require_preparation: bool = False) -> RunLimits:
+        limits = read_run_limits(tx, identity.run_id)
+        if (limits.mode == "loop_only.v1") != (self.protocol is ModelProtocol.ATTEMPT_V1):
+            raise AdmissionDenied("MODEL_LIMITS_PROTOCOL_MISMATCH")
+        if require_preparation and limits.mode == "loop_only.v1":
+            role = tx.execute("SELECT role,purpose_ref FROM agent_role_requests WHERE run_id=? AND id=?",
+                              (identity.run_id, step["request_id"])).fetchone()
+            if role is None:
+                raise StorageError("LOGICAL_MODEL_RECEIPT_CORRUPT")
+            original = ModelRoleRequest(step["request_id"], role["role"], role["purpose_ref"])
+            preparation = self.logical_steps.prior(tx, identity, original)
+            if not isinstance(preparation, PreparedLogicalModel) or preparation.step != self._prepared(step):
+                raise StorageError("LOGICAL_MODEL_RECEIPT_CORRUPT")
+        return limits
+
     def _existing(self, tx: SqliteUnitOfWork, identity: GraphIdentity, row: sqlite3.Row) -> ModelOutcome | None:
         self._step_protocol(row)
         if row["accepted_attempt_id"] is not None:
@@ -497,6 +536,7 @@ class ModelGateway:
     async def request_once(self, identity: GraphIdentity, step: PreparedModelStep) -> ModelOutcome:
         with self.database.transaction() as tx:
             row = self._read_step(tx, step)
+            self._attempt_limits(tx, identity, row)
             known = self._existing(tx, identity, row)
             if known is not None:
                 return known
@@ -529,6 +569,7 @@ class ModelGateway:
         self._require_open(identity)
         with self.database.transaction() as tx:
             step = self._read_step(tx, prepared)
+            limits = self._attempt_limits(tx, identity, step, require_preparation=True)
             known = self._existing(tx, identity, step)
             if known is not None:
                 return known
@@ -546,7 +587,6 @@ class ModelGateway:
             if tx.execute("SELECT 1 FROM model_attempts WHERE run_id=? AND local_retirement_ref IS NULL",
                           (identity.run_id,)).fetchone() is not None:
                 raise AdmissionDenied("MODEL_ATTEMPT_UNSETTLED")
-            limits = loads(run["budget_limits"])
             activity = self.scheduler._activity_for(tx, identity)
             if activity is not None:
                 activity.before_reservation(tx, identity)
@@ -555,19 +595,24 @@ class ModelGateway:
             request = loads(step["request"])
             tokens = step["input_bound"] + request["max_output_tokens"]
             seconds = request["timeout_seconds"]
-            if (account["model_attempts"] >= limits["max_model_attempts"]
-                    or attempt_no > min(100, limits["max_attempts_per_step"])
-                    or tokens + account["consumed_tokens"] + account["reserved_tokens"] > limits["max_total_tokens"]
-                    or seconds + account["active_seconds"] + account["reserved_seconds"] > limits["max_active_seconds"]):
+            budget = limits.budget
+            if budget is not None and (account["model_attempts"] >= budget.max_model_attempts
+                    or attempt_no > min(100, budget.max_attempts_per_step)
+                    or tokens + account["consumed_tokens"] + account["reserved_tokens"] > budget.max_total_tokens
+                    or seconds + account["active_seconds"] + account["reserved_seconds"] > budget.max_active_seconds):
                 raise AdmissionDenied("MODEL_BUDGET_EXHAUSTED")
+            if (attempt_no > _MAX or account["model_attempts"] >= _MAX
+                    or tokens + account["consumed_tokens"] + account["reserved_tokens"] > _MAX
+                    or seconds + account["active_seconds"] + account["reserved_seconds"] > _MAX):
+                raise AdmissionDenied("MODEL_ACCOUNTING_CAPACITY_EXCEEDED")
             attempt_id = _new("attempt_")
             config = loads(run["config_snapshot"])
             actual = {"step": request, "attempt_id": attempt_id, "attempt_no": attempt_no,
                       "execution_epoch": identity.execution_epoch, "request_id": _new("request_"),
                       "budget_reservation_id": _new("reservation_"), "credential_ref": config["provider_binding"]["credential_ref"]}
             actual["step"]["expected_step_version"] = step["version"]
-            if self.protocol is ModelProtocol.GENERIC_V2:
-                actual["contract_version"] = "model.v2"
+            if self.protocol is not ModelProtocol.FROZEN_V2:
+                actual["contract_version"] = self.protocol.value
             self._validate("ModelAttemptRequest", actual)
             tx.execute("INSERT INTO model_attempts(id,run_id,model_step_id,attempt_no,execution_epoch,worker_id,"
                        "request_id,request,status,reserved_tokens,reserved_seconds,reserved_at) "
@@ -601,7 +646,7 @@ class ModelGateway:
                     or row["stop_reason"] is not None or row["execution_epoch"] != identity.execution_epoch
                     or row["worker_id"] != self.scheduler.worker_id):
                 raise AdmissionDenied("MODEL_SEND_FENCED")
-            if (self.clock() >= datetime.fromisoformat(row["deadline_at"].replace("Z", "+00:00"))
+            if (read_run_limits(tx, identity.run_id).deadline_exceeded(self.clock())
                     or tx.execute("SELECT 1 FROM workspace_claims WHERE run_id=? AND workspace_id=?",
                                   (identity.run_id, row["workspace_id"])).fetchone() is None):
                 raise AdmissionDenied("MODEL_SEND_FENCED")
@@ -612,6 +657,7 @@ class ModelGateway:
             step = tx.execute("SELECT * FROM model_steps WHERE id=?", (request["step"]["model_step_id"],)).fetchone()
             assert step is not None
             self._step_protocol(step)
+            self._attempt_limits(tx, identity, step, require_preparation=True)
             self._sources(tx, self._basis(step), self.clock())
             self._check_tools(tx, request["step"], loads(row["config_snapshot"]))
             activity = self.scheduler._activity_for(tx, identity)
@@ -636,9 +682,10 @@ class ModelGateway:
                     "input_tokens": 0 if unsent else None, "output_tokens": 0 if unsent else None,
                     "cached_input_tokens": 0 if unsent else None, "measurement_quality": "measured" if unsent else "unknown"},
                 "error_code": code}
-        if self.protocol is ModelProtocol.GENERIC_V2:
+        if self.protocol is not ModelProtocol.FROZEN_V2:
             result.update({key: request["step"][key] for key in (
-                "contract_version", "role", "tool_catalog", "tool_exposure_ref", "tool_exposure_digest")})
+                "role", "tool_catalog", "tool_exposure_ref", "tool_exposure_digest")})
+            result["contract_version"] = self.protocol.value
         return result
 
     async def _execute(self, identity: GraphIdentity, request: dict[str, Any], cancel: asyncio.Event) -> ModelOutcome:
@@ -784,6 +831,8 @@ class ModelGateway:
             step = tx.execute("SELECT * FROM model_steps WHERE id=?", (request["step"]["model_step_id"],)).fetchone()
             assert attempt is not None and step is not None
             self._step_protocol(step)
+            # Original fees/retirement still settle after the Run changes epoch.
+            self._attempt_limits(tx, identity, step)
             if attempt["local_retirement_ref"] is not None:
                 known = self._existing(tx, identity, step)
                 return known or ModelOutcome(step["id"], "unavailable", attempt["id"], error_code="MODEL_ALREADY_RETIRED")
@@ -911,6 +960,7 @@ class ModelGateway:
         """No sleeping: the scheduler retries only after a fresh complete check."""
         with self.database.transaction() as tx:
             step = self._read_step(tx, prepared)
+            self._attempt_limits(tx, identity, step, require_preparation=True)
             self._current(tx, identity, step, starting=True)
             attempt = tx.execute("SELECT * FROM model_attempts WHERE id=? AND model_step_id=?",
                                  (outcome.attempt_id, prepared.model_step_id)).fetchone()
