@@ -1,5 +1,6 @@
 """Real root reconstruction preserves bounded provider advice and original input."""
 
+from dataclasses import replace
 from datetime import datetime, timedelta
 import unittest
 from unittest.mock import patch
@@ -7,6 +8,7 @@ from unittest.mock import patch
 import httpx
 
 from contracts.validation import loads
+from devflow.agent.graph_adapter import GraphConflict
 from devflow.infrastructure.models.retry_advice import decode_retry_advice
 from devflow.infrastructure.models.sdk_transport import OpenAISDKTransport
 from devflow.runtime.ports.artifacts import ArtifactRef
@@ -35,6 +37,32 @@ class FacadeRetryAdviceContract:
                 headers={"Retry-After": "12", "Date": "Tue, 01 Jan 2030 00:00:00 GMT"})
         return super().response(spec, request)
 
+    async def original_retry_boundary(self, prepared, attempt):
+        before = (self.records(), self.gateway.budget(self.identity.run_id),
+            len(self.requests), len(self.credential_reads), len(self.transports))
+        with patch.object(self.runtime, "model_retry_ready", side_effect=AssertionError("Inspection cannot check readiness")):
+            facts = await self.driver.inspect_stopped_boundary(self.position)
+            self.assertEqual(await self.driver.inspect_stopped_boundary(self.position), facts)
+            with self.assertRaises(GraphConflict):
+                await self.driver.inspect_stopped_boundary(replace(self.position,
+                    identity=replace(self.identity, execution_epoch=self.identity.execution_epoch + 1)))
+        self.assertEqual((self.records(), self.gateway.budget(self.identity.run_id),
+            len(self.requests), len(self.credential_reads), len(self.transports)), before)
+        self.assertEqual(facts.position, self.position)
+        self.assertEqual(facts.control_status, "not_control")
+        self.assertIsNone(facts.control_reason)
+        self.assertIsNone(facts.completion_candidate_ref)
+        retry = facts.model_retry
+        self.assertIsNotNone(retry)
+        self.assertEqual(retry.task, self.position.tasks[-1])
+        self.assertEqual(retry.task.node, "retry_gate")
+        self.assertTrue(retry.task.checkpoint_namespace)
+        self.assertEqual(retry.step, prepared)
+        self.assertEqual((retry.outcome.model_step_id, retry.outcome.attempt_id, retry.outcome.kind,
+            retry.outcome.retry_ref, retry.outcome.error_code),
+            (prepared.model_step_id, attempt["id"], "retry_wait", attempt["retry_ref"], "MODEL_RATE_LIMITED"))
+        return facts
+
     async def test_original_advice_survives_rebuild_and_exact_due_retry(self):
         request, prepared = await self.prepare_first_request()
         original_init = OpenAISDKTransport.__init__
@@ -61,17 +89,27 @@ class FacadeRetryAdviceContract:
             active_seconds = connection.execute("SELECT active_seconds FROM budget_accounts").fetchone()[0]
             self.assertGreaterEqual(active_seconds, 12)
             usage = [tuple(row) for row in connection.execute("SELECT * FROM model_usage_evidence")]
+        original_boundary = await self.original_retry_boundary(prepared, first)
         await self.reconstruct(request, prepared)
+        self.assertEqual(await self.original_retry_boundary(prepared, first), original_boundary)
         self.now = due - timedelta(microseconds=1)
         with patch.object(self.gateway, "_jitter", side_effect=AssertionError("must reuse original retry time")):
             await self.next_segment()
             self.assert_no_second_attempt(original_step, first)
+        waiting = await self.original_retry_boundary(prepared, first)
+        self.assertNotEqual(waiting.model_retry.task.checkpoint_id, original_boundary.model_retry.task.checkpoint_id)
+        self.assertEqual(waiting.model_retry.outcome, original_boundary.model_retry.outcome)
         with self.db.snapshot() as connection:
             self.assertEqual(connection.execute("SELECT active_seconds FROM budget_accounts").fetchone()[0], active_seconds)
             self.assertEqual([tuple(row) for row in connection.execute("SELECT * FROM model_usage_evidence")], usage)
         self.now = due
+        self.assertEqual(await self.original_retry_boundary(prepared, first), waiting)
         await self.to_request_boundary()
         self.assert_no_second_attempt(original_step, first)
+        ready = await self.driver.inspect_stopped_boundary(self.position)
+        self.assertIsNone(ready.model_retry)
+        with self.assertRaises(GraphConflict):
+            await self.driver.inspect_stopped_boundary(waiting.position)
         await self.next_segment()
         current, attempts = self.records()
         self.assertEqual(attempts[0], first)

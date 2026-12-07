@@ -1977,3 +1977,35 @@ for an extra wrapper in this round. Provider-native structured output remains
 unevaluated/disabled, distinct from strict local role-output validation. B6/B7
 and paid-call gates remain unchanged. A owns the architecture guard update for
 underscore package names; no shared plan or dependency files were edited by B.
+
+## Round 65: Stopped Retry Facts Against The Actual Attempt Ledger
+
+The existing dual-provider Retry-After consumer now reads B63's stopped boundary
+at the real nested retry_gate. It compares the complete original PreparedModelStep,
+provider attempt, retry reference, error code, task and namespace with the actual
+ModelGateway records. Repeated inspection never invokes model_retry_ready and
+does not change attempts, budget, credentials, transport count or HTTP requests.
+A mismatched epoch is rejected. Rebuilt services over the same saver return the
+same stopped facts; this is not a process-restart or new-epoch recovery test.
+
+One microsecond before the stored 12-second deadline, executing the original
+retry_gate creates its new checkpoint but retains the same attempt/outcome and
+does not send HTTP. At the exact deadline, read-only inspection still returns
+the same facts. Only actual Gateway readiness and subsequent graph advancement
+reach request_once; its boundary contains no retry fact, and the previous
+position is rejected as stale. The existing assertions then prove exactly two
+physical requests, identical original input, distinct attempts, preserved first
+retirement/advice, exact combined token charge and idempotent accepted replay.
+
+Both actual streaming SDK consumers passed in 31.052s without skips, using
+MockTransport and fixture clocks. Test compilation and whitespace checks passed.
+No Provider, graph algorithm, retry timing, frozen schema or A service changed.
+The stable dependencies are B63 e5974e4 and the existing A retry consumer bd9db41;
+the in-progress A RunDriver and coordinator read wrappers are not invoked.
+
+C55 9e690c0 independently consumed installed A50 de06033/B61 initialization:
+three real Electron rejections preserved foreign-WAL/hot-journal source bytes,
+identities and timestamps with no business/artifact initialization, while the
+compatible WAL-only schema started, closed and reopened. C records nine checks
+over five launches with the unchanged startup limit. This is installed preflight
+evidence, not active Run execution or G3.
