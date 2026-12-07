@@ -211,9 +211,16 @@ test('renderer reset retains original numeric and boolean answers while keeping 
   assert.equal(retained.attempt.request.body.values.confirmed, false);
   assert.equal(retained.attempt.request.body.values.retries, 0);
   assert.equal(retained.attempt.request.body.values.threshold, 87.5);
+  context.respond = async () => {
+    const body = clone(http.answerQuestion.response);
+    Object.assign(body.input, { question_id: target.value.question_id, question_revision: target.value.question_revision,
+      disposition: 'submitted', values: clone(retained.attempt.request.body.values) });
+    return { status: http.answerQuestion.status, body };
+  };
   await replacement.retry(context.state, target, true);
   assert.equal(context.calls.length, 2);
   assert.deepEqual(context.calls[1].request, context.calls[0].request);
+  assert.equal(replacement.view(target).result.outcome, 'accepted');
 });
 
 test('a readiness implementation that ignores cancellation cannot dispatch after renderer replacement', async (t) => {

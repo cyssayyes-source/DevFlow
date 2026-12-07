@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { RunControlBroker } from '../dist/electron/main/backend/controlBroker.js';
+import { FrozenV2BackendContractCodec } from '../dist/electron/main/backend/contractCodec.js';
 import { BackendHttpError, BackendTransportError } from '../dist/electron/main/backend/httpTransport.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -365,6 +366,55 @@ test('foreign response Run is never accepted and mutable renderer input cannot r
   assert.equal(context.calls[0].request.id, http.pauseRun.id);
 });
 
+for (const [operation, label, change] of [
+  ['answerQuestion', 'question identity', (body) => { body.input.question_id = 'another_question'; body.run.blocking_question_id = 'another_question'; }],
+  ['answerQuestion', 'question revision', (body) => { body.input.question_revision += 1; }],
+  ['answerQuestion', 'answer disposition', (body) => { body.input.disposition = 'skipped'; delete body.input.values; }],
+  ['answerQuestion', 'answer values', (body) => { body.input.values = { other_answer: 'different' }; }],
+  ['decideApproval', 'approval identity', (body) => { body.approval.id = 'another_approval'; body.run.blocking_approval_id = 'another_approval'; }],
+  ['decideApproval', 'approval revision', (body) => { body.approval.approval_revision += 1; }],
+  ['decideApproval', 'approval decision', (body) => { body.approval.decision = 'deny'; body.approval.status = 'denied'; }],
+]) {
+  test(`same-Run ${label} mismatch preserves uncertainty and the original retry`, async (t) => {
+    const { context, broker } = setup(t, operation);
+    context.referenceVerified = true;
+    const original = command(operation);
+    const receipt = clone(http[operation].response);
+    change(receipt);
+    new FrozenV2BackendContractCodec().validateResponse(operation, http[operation].status, receipt);
+    context.respond = async () => ({ status: http[operation].status, body: receipt });
+    assert.deepEqual(await broker.execute(operation, original), { outcome: 'unknown', code: 'BACKEND_INVALID_RESPONSE' });
+    const replacement = await broker.execute(operation, { ...original, idempotencyKey: 'replacement' });
+    assert.equal(replacement.code, 'COMMAND_OUTCOME_PENDING');
+    assert.deepEqual(replacement.retained.request, original);
+    assert.equal(context.calls.length, 1);
+    context.state.stale = true;
+    context.respond = async () => ({ status: http[operation].status, body: clone(http[operation].response) });
+    assert.equal((await broker.execute(operation, original)).outcome, 'accepted');
+    assert.deepEqual(context.calls[0].request, context.calls[1].request);
+  });
+}
+
+test('matching skip and submitted answer receipts accept original values independent of object key order', async (t) => {
+  for (const disposition of ['skipped', 'submitted']) {
+    const { context, broker } = setup(t, 'answerQuestion');
+    const original = command('answerQuestion');
+    original.body.disposition = disposition;
+    const receipt = clone(http.answerQuestion.response);
+    receipt.input.disposition = disposition;
+    if (disposition === 'skipped') {
+      delete original.body.values;
+      delete receipt.input.values;
+    } else {
+      original.body.values = { ...original.body.values, confirmed: false, retries: 0, suites: ['Unit', 'Integration'] };
+      receipt.input.values = Object.fromEntries(Object.entries(original.body.values).reverse());
+    }
+    context.respond = async () => ({ status: http.answerQuestion.status, body: receipt });
+    assert.equal((await broker.execute('answerQuestion', original)).outcome, 'accepted');
+    assert.deepEqual(context.calls[0].request.body, original.body);
+  }
+});
+
 test('navigation aborts pending command transport and preserves uncertainty instead of cancelling the Run locally', async (t) => {
   const { context, broker } = setup(t);
   context.respond = (signal) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(new BackendTransportError('BACKEND_CANCELLED')), { once: true }));
@@ -392,6 +442,11 @@ test('reference approvals require a main-owned verification fact at dispatch; de
   pending.resolve(ready);
   assert.equal((await attempt).code, 'APPROVAL_REVIEW_REQUIRED');
   context.readiness = async () => ready;
+  context.respond = async () => {
+    const body = clone(http.decideApproval.response);
+    Object.assign(body.approval, { decision: 'deny', status: 'denied' });
+    return { status: http.decideApproval.status, body };
+  };
   assert.equal((await broker.execute('decideApproval', { ...input, body: { ...input.body, decision: 'deny' } })).outcome, 'accepted');
   assert.equal(context.calls.length, 1);
 });

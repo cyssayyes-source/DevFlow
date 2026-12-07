@@ -144,6 +144,21 @@ export class RunControlBroker {
     return true;
   }
 
+  private matchesInteractionReceipt(operation: RunControlOperation, command: Command, receipt: Record<string, unknown>): boolean {
+    if (operation === 'answerQuestion') {
+      const input = receipt.input as Record<string, unknown>;
+      return input.kind === 'answer' && input.question_id === command.targetId
+        && input.question_revision === command.body.question_revision && input.disposition === command.body.disposition
+        && (input.disposition === 'skipped' || canonicalLifecycleJson(input.values) === canonicalLifecycleJson(command.body.values));
+    }
+    if (operation === 'decideApproval') {
+      const approval = receipt.approval as Record<string, unknown>;
+      return approval.id === command.targetId && approval.approval_revision === command.body.approval_revision
+        && approval.decision === command.body.decision;
+    }
+    return true;
+  }
+
   private async dispatch(request: BackendRequest, command: Command, operation: RunControlOperation,
     initial: RunStoreState, retryUnknown: boolean, signal: AbortSignal): Promise<RunCommandResult> {
     let sent = false;
@@ -172,7 +187,8 @@ export class RunControlBroker {
       const receipt = response.body as Record<string, unknown>;
       const run = (receipt.run ?? receipt) as Record<string, unknown>;
       if (run.session_id !== initial.selection.sessionId || run.workspace_id !== initial.selection.workspaceId
-        || (operation === 'retryRun' ? run.retry_of_run_id !== command.runId || run.id === command.runId : run.id !== command.runId)) {
+        || (operation === 'retryRun' ? run.retry_of_run_id !== command.runId || run.id === command.runId : run.id !== command.runId)
+        || !this.matchesInteractionReceipt(operation, command, receipt)) {
         throw new BackendTransportError('BACKEND_INVALID_RESPONSE');
       }
       return { outcome: 'accepted', status: response.status, receipt: structuredClone(response.body) };

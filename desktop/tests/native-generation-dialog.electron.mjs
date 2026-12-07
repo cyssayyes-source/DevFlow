@@ -5,8 +5,9 @@ import { NativeGenerationBroker } from '../dist/electron/main/backend/generation
 import { prepared, prepareRequest, status } from './generation-fixtures.mjs';
 
 async function main() {
+  const verifyFailureExit = process.argv.includes('--verify-failure-exit');
   await app.whenReady();
-  const owner = new BrowserWindow({ width: 760, height: 420, title: 'DevFlow C78 native confirmation test',
+  const owner = new BrowserWindow({ show: !verifyFailureExit, width: 760, height: 420, title: 'DevFlow C78 native confirmation test',
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } });
   owner.setMenu(null);
   await owner.loadURL('data:text/html,<title>DevFlow C78 native confirmation test</title><h1>DevFlow</h1><p>Native confirmation test</p>');
@@ -28,19 +29,21 @@ async function main() {
   });
   const timeout = setTimeout(() => { native.close(); }, 120_000);
   try {
+    if (verifyFailureExit) assert.fail('TEST_EXPECTED_ENTRY_FAILURE');
     const item = await broker.prepare(prepareRequest());
     console.log(JSON.stringify({ event: 'native_prompt_opening', credentialReads: reads, providerUploads: sends }));
     const result = await broker.confirm(item.handle);
+    console.log(JSON.stringify({ event: 'native_result', result, credentialReads: reads, providerUploads: sends }));
     assert.deepEqual(result, { outcome: 'cancelled' });
     assert.equal(reads, 0); assert.equal(sends, 0);
     console.log(JSON.stringify({ event: 'native_cancel_verified', result, credentialReads: reads, providerUploads: sends }));
   } finally {
     clearTimeout(timeout); broker.close(); native.close();
-    owner.destroy(); app.quit();
+    owner.destroy();
   }
 }
 
-void main().catch((error) => {
+void main().then(() => app.exit(0)).catch((error) => {
   console.error(error);
   process.exitCode = 1;
   app.exit(1);

@@ -27,9 +27,9 @@ replacement feature; the bugfix chat continues only defect repairs.
 | B-BUG-002 | Retry decision does not bind its supplied step/outcome to the actual active retry_gate checkpoint | Closed; A1 accepted in A65 | `e0d9278`; [model-retry-resolution-status.md](model-retry-resolution-status.md) and [bugfix-a1-a2-results.md](bugfix-a1-a2-results.md); original active adapter/coordinator proof and exact transaction comparison verified |
 | B-BUG-003 | Corrupt internal input receipt JSON escapes as caller ContractError / HTTP 422 | Closed; A1 accepted | Included in A64 `48f163b`; original duplicate-key probe took 11.408s; source faults now retain storage classification |
 | C-BUG-001 | Electron ESM top-level whenReady await prevents native test startup | Closed; C confirmed actual native window opens | Included in C78 `c98d735`; main() entry fix |
-| C-BUG-002 | Native test assertion failure can exit with code zero | Fixed and verified; awaiting C integration | Released to C; [bugfix-c78-handoff.md](bugfix-c78-handoff.md); actual hidden Electron failure exited 1 through original cleanup; assertions and 120s watchdog retained |
+| C-BUG-002 | Native test assertion failure can exit with code zero | Closed; source repair integrated in C82 | [C82 integration](../../desktop/docs/session-c-repair-integration.md); actual staged hidden Electron failure exited 1 through original cleanup; assertions and 120s watchdog retained; native paging excluded |
 | C-BUG-003 | Windows native confirmation truncates required digest lines and oversized summaries are not bounded by visible height | Superseded by user; replacement implementation and acceptance pending | Released to C; [bugfix-c78-handoff.md](bugfix-c78-handoff.md); production Send-to-start replaces this surface; full pagination was not accepted, failed watchdog runs remain recorded |
-| C-BUG-004 | Same-Run answer/approval receipts do not bind the original interaction target, revision and submitted decision/values | Fixed; 83 tests passed; awaiting C integration | Released to C; [bugfix-control-receipts.md](bugfix-control-receipts.md); seven old-code failures in 2.9007463s, final 83 cases in 4.0311118s/no skip; no commit yet |
+| C-BUG-004 | Same-Run answer/approval receipts do not bind the original interaction target, revision and submitted decision/values | Closed; source repair integrated in C82 | [bugfix-control-receipts.md](bugfix-control-receipts.md) and [C82 integration](../../desktop/docs/session-c-repair-integration.md); seven old-code failures in 2.9007463s, author 83 cases in 4.0311118s, C isolated 83 cases in 3.078s/no skip |
 
 ## Current Coordination
 
@@ -38,7 +38,7 @@ replacement feature; the bugfix chat continues only defect repairs.
 - All generation feature paths and the C-BUG-002/003 repair paths are released
   to C. Send-to-start, API Key integration and conversation approval UI are C's
   feature work, not pending work for the bugfix chat.
-- C-BUG-004's three control broker/test paths are released to C. Its source
-  repair is verified but remains uncommitted; do not describe integration as done.
+- C-BUG-002/004 source integration is completed in C82. No installed rebuild or
+  installed acceptance is implied by those source/test closures.
 - Native Cancel only proved zero credential reads/uploads. It did not prove
   complete pagination. The replacement flow still needs production acceptance.

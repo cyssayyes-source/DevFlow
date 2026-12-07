@@ -9,6 +9,21 @@ earlier all-fixes delegation rule after Round76 is superseded. Already assigned
 C-BUG-002/003 keep their current writer until handoff, avoiding concurrent edits.
 This workflow update does not mark the overall C goal complete.
 
+## Round 82: integrate released receipt and fixture-exit repairs
+
+C-BUG-004's exact target/revision/decision/value receipt checks and calibrated
+fixtures are integrated. C-BUG-002's test-only exit handling is integrated
+separately from native pagination. Isolated staged-source full main TypeScript
+passed;83 control/IPC/HITL cases passed3.078s/no skip. Actual hidden Electron
+failure exited1 with expected marker/no native prompt. Initial fixture Python
+path omission caused2 loader failures alongside47 passing cases; corrected
+environment rerun is documented, not concealed.
+
+The two bug entries now record source integration complete; production/installed
+claims remain separate. See desktop/docs/session-c-repair-integration.md.
+No native UI, real credential, paid request or package rebuild. The Send feature
+baseline is C81 `0b308ef`; loop-only/vault/Provider/UI/startup duties remain active.
+
 ## Round 81: fixed main Send and IPC composition
 
 The user's new Send-to-start requirement supersedes per-Run native prompts.
