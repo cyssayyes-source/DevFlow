@@ -119,7 +119,7 @@ contracts/transactional ports are verified.
 | B3 | Deterministic builder/meter, persisted dispatch, authoritative plan/evidence and replay sources integrated; complete native-read continuation passed with both SDKs through A53's retained production owner; A90/B119 add actual logical Owner read8 to original DeepSeek streaming continuation and formal success; capacity calibration, B-BUG-004 responsiveness and broader task coverage remain |
 | B4a | Real approval/question ledgers, nested consumption, approved patch and same-owner pause/cancel/deadline/active-budget boundaries passed; B85/B89 controlled graph has actual-runtime approval/patch/guidance/cancellation consumers and explicit new-profile selection in A66; B88 pause window closed by A2 34fce81; B114 adapts optional Run deadlines and B115 verifies real creation/Owner last-slot question, paused original answer consumption and typed limit with both offline ChatModels; new-mode native-tool integration, public/installed question flow and prior-history recovery remain |
 | B4b/B5 | Facade reconstruction, original mappings, bounded loop/retry accounting, actual supervisor and capture/export consumers passed; zero-dispatch old-owner recovery is separate from checkpoint migration; machine acceptance, full old-history recovery and full fault matrix remain |
-| B6 | Disabled; B105 proposes the source/publication contract, B106/B107/B110 validate material/narrative/factual originals, B112/B116 bind original response/input, and B117 composes the exchange with installed offline ChatModel consumers; authoritative selection/adoption, schema agreement/release, full coverage/lineage, first closed loop, A's conditional publication and replay evidence remain |
+| B6 | Disabled; B105 proposes the source/publication contract, B106/B107/B110 validate material/narrative/factual originals, B112/B116 bind original response/input, B117 composes the exchange, and B120 supplies fixed schema-derived instructions with exact original-input checks and installed offline ChatModel consumers; authoritative selection/adoption, schema agreement/release, full coverage/lineage, first closed loop, A's conditional publication and replay evidence remain |
 | B7 | Index engines transferred to T by the user's clarification (tool-local-index-handoff.md); B consumes fixed ToolRefs/exposure/results, with no duplicate engine or executor. Runtime job/publication and retrieval acceptance gates remain |
 | G3/T23 | Not accepted; no production Gateway/desktop task matrix has run; live OpenAI is deferred by user |
 
@@ -3945,3 +3945,34 @@ Public generation, installed execution, patch/process success, old-owner recover
 machine validation and G3 remain separate. No real credential, paid call,
 dependency, production schema or capability changed. B6 remains disabled and
 the full B goal stays active.
+
+## Round 120: Fixed Compactor Instructions Bind To Original Input
+
+The new independent candidate renderer combines code-owned rules with the exact
+local schema used by the existing summary parser. It accepts no source text or
+caller instructions. The bounded immutable result retains version, schema,
+content and hash. Rules preserve exact fact/quote IDs and order, excerpt coverage,
+aggregate limits and historical uncertainty; source instructions remain data.
+
+A companion parser first performs B116's original strict protocol, request,
+ref/hash and material/fact checks, then requires exactly the current system
+instruction and original user data message. Changed text or schema, additional
+system messages and fabricated process provenance fail even when the input ref
+is validly rebound. Its digest includes the original parsed input, instruction
+version/hash and schema hash. No old role, graph, profile or producer is changed.
+
+Twelve new tests passed in 7.342s, including installed ChatOpenAI nonstreaming and
+ChatDeepSeek streaming with offline HTTP. Both assert exact instruction/data
+bytes, same-Provider measurement, original attempt 101, one call/close and retained
+13/7 usage/output/continuation. Sixty-nine affected/architecture/disabled-gate
+regressions passed in 22.162s, all without skips. Three production modules passed
+strict nonincremental mypy. Independent static review found no definite issue
+and ran no tests; initial checks passed without a repair cycle.
+
+This proves fixed instruction/input correspondence, not model adherence,
+semantic fidelity, source authority or summary publication. B117 exchange
+composition still requires the same full original input/material/facts binding.
+B6 remains disabled pending source selection, release, conditional adoption,
+graph linkage and replay evidence. No credential-file read, paid call, dependency,
+frozen schema or public capability changed. Three production files, two test
+files and two B evidence documents belong to this round; the full goal is open.

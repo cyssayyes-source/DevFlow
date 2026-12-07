@@ -55,6 +55,15 @@ _SCHEMA = {
 _VALIDATOR = Draft202012Validator(_SCHEMA)
 
 
+def compaction_summary_schema() -> bytes:
+    """Return the local parser's exact shape, not a published role contract.
+
+    Citation coverage, original fact/quote order and aggregate limits are
+    semantic checks in this module and are not established by this schema.
+    """
+    return canonical_bytes(_VALIDATOR.schema)
+
+
 class CompactionSummaryError(ValueError):
     code = "COMPACTION_SUMMARY_INVALID"
 

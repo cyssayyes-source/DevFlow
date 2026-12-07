@@ -692,3 +692,71 @@ result despite complete text, malformed summary, fixed nonleaking errors and
 immutable returned facts. This is not a full provider-mode matrix, actual
 Run/compaction ledger, semantic-quality evaluation or closed-loop publication.
 All commands ended; only the two new modules, test and B evidence are in scope.
+
+## B120: Fixed Instruction And Original Input Correspondence
+
+`context/compaction_instruction.py` adds two independent, unpublished entries:
+
+```python
+compaction_instruction() -> CompactionInstruction
+parse_instructed_compaction_input(
+    *, protocol, request, input_bytes, material, facts,
+) -> ParsedInstructedCompactionInput
+```
+
+The renderer accepts no source text or caller instruction. It combines fixed
+code-owned rules with `compaction_summary_schema()`, which returns canonical
+bytes of the same local schema used by the existing summary parser. The rules
+cover allowed narrative fields/citations, exact fact and quote ID order,
+complete excerpt coverage, aggregate reference/item/UTF-8 bounds and preserved
+historical uncertainty. Source instructions remain data. The frozen instruction
+retains its version, schema, full content and hash; its encoded size is bounded
+to 64 KiB. This is not a published role schema or a second independent schema.
+
+The input entry first invokes B116's strict original protocol/request/ref and
+material/fact checks. It then requires exactly two messages: the byte-identical
+current system instruction with neutral process provenance, followed by the
+one original data message. Extra system messages, changed ordering, fabricated
+provenance and even a validly rehashed input with altered instruction text are
+refused. The binding digest includes the complete original parsed-input digest,
+instruction version/hash and schema hash. The original request is not coerced
+before strict-type validation. Errors are fixed and contain no supplied text.
+
+An independent frozen port carries these values without framework imports or
+ready/adopted flags. B117 remains unchanged: future consumers must pass the same
+original request/input/material/facts to the instructed-input and exchange
+checks, and compare their complete parsed-input bindings. Neither entry grants
+selection, source access, dispatch, business adoption or publication authority.
+No role dispatcher, source producer, profile, graph or frozen schema enables B6.
+
+Two new consumers reuse the installed ChatOpenAI nonstreaming and ChatDeepSeek
+streaming exchange fixture. Each proves the actual HTTP system message equals
+the fixed instruction, while the original user data remains exact. The same
+Provider measures the sent bytes, attempt 101 is retained, and each original
+HTTP object is called/closed once. Original 13/7 usage, model.v2 output and
+continuation, and repeated pure exchange parsing retain their prior assertions.
+The responses are offline fixtures; these checks do not evaluate model adherence
+to instructions, narrative truth, useful compression or current source validity.
+
+```text
+python -m unittest tests.context.test_compaction_instruction -v
+  12 tests in 7.342s, OK, no skips.
+Affected exchange/input/summary/facts/response and architecture regressions,
+plus the three original disabled-compactor/role/exposure gates
+  69 tests in 22.162s, OK, no skips.
+python -m mypy --no-incremental
+  backend/src/devflow/context/compaction_instruction.py
+  backend/src/devflow/context/compaction_summary.py
+  backend/src/devflow/runtime/ports/compaction_instruction.py
+  Success: no issues found in 3 source files.
+```
+
+The pure cases also cover same-schema versus semantic validation, Unicode and
+instruction-like source bytes, schema/content/version alteration, extra/missing
+messages, forged provenance, modified facts/material, IntEnum/string-subclass
+rejection, immutable return values and loaded-byte parsing without I/O. Initial
+checks passed; no repair cycle is claimed. Independent static review found no
+definite issue in the production/test scope and ran no tests. No real credentials,
+external or paid calls, new dependencies or public capabilities were involved.
+Authoritative source selection, release, conditional adoption, graph linkage,
+crash replay and semantic-quality evidence remain open; B6 stays disabled.

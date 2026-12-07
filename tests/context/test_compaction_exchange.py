@@ -168,7 +168,8 @@ def frames(text, *, complete):
 
 
 class CompactionChatModelTests(unittest.IsolatedAsyncioTestCase):
-    async def exchange(self, provider, *, streaming=False, complete=True):
+    async def exchange(self, provider, *, streaming=False, complete=True,
+                       instruction=b"Fixture compaction instruction"):
         factual = facts_support.fixture(partial=True)
         data = prepare_compaction_data(**{key: factual[key] for key in ("material", "context", "facts")})
         original_profile = generic_fixtures.profile
@@ -182,7 +183,7 @@ class CompactionChatModelTests(unittest.IsolatedAsyncioTestCase):
         request.update(contract_version="model-attempt.v1", attempt_no=101)
         bundle = loads(await artifacts.read(request["step"]["input_ref"]))
         bundle["context"] = request["step"]["context"] = deepcopy(factual["context"])
-        bundle["messages"] = [wrapper("system", content="Fixture compaction instruction"),
+        bundle["messages"] = [wrapper("system", content=instruction.decode()),
                               wrapper(content=data.content.decode())]
         input_bytes = canonical_bytes(bundle)
         input_ref = await artifacts.write(input_bytes, classification="restricted_raw")
@@ -214,6 +215,9 @@ class CompactionChatModelTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(measured.quality, "estimated")
         sent = loads(seen[0].content)
         history = sent["input" if provider == "openai" else "messages"]
+        systems = [value for value in history if value["role"] == "system"]
+        self.assertEqual(len(systems), 1)
+        self.assertEqual(systems[0]["content"].encode(), instruction)
         users = [value for value in history if value["role"] == "user"]
         self.assertEqual(len(users), 1)
         self.assertEqual(users[0]["content"].encode(), data.content)
@@ -257,6 +261,7 @@ class CompactionChatModelTests(unittest.IsolatedAsyncioTestCase):
         if wire is not None:
             self.assertTrue(wire.closed)
         self.assertEqual((len(seen), transport.close_count), (1, 1))
+        return arguments
 
     async def test_openai_original_input_meter_and_complete_output(self):
         await self.exchange("openai")
