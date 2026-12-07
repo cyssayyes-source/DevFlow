@@ -7,6 +7,14 @@ creation/control and a complete executable Agent composition are not enabled by
 installation. See [workbench integration](../docs/implementation/workbench-status.md)
 and [A progress](../docs/implementation/session-a-progress.md) for current scope.
 
+The internal [retained Run driver](../docs/implementation/run-driver-status.md)
+uses an original persisted profile and the shared graph/model/tool owners. It
+advances verified boundaries, waits outside the graph for retries and human
+input, and delegates formal outcomes to the existing termination services.
+Its passive wait and drain APIs retain original cleanup across cancellation.
+This same-process entry point is not a public generation capability or a
+replacement for recovery of an old executed owner.
+
 From the repository root, with [uv](https://docs.astral.sh/uv/) installed:
 
 ```powershell

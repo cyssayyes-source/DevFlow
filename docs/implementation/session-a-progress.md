@@ -452,3 +452,15 @@ profile只是可信配置，不是凭据或执行授权。本轮不启用public 
 消费B61 998764d的ReadOnlyPreflight，替换bootstrap直接mode=ro读取源库的路径。原图库lease覆盖检查和实际close；无WAL走immutable，有非空WAL只在副本由SQLite解释，hot rollback journal明确拒绝。外来布局/版本拒绝仍先于业务初始化和artifacts创建。所有源main/WAL/SHM/journal核普通私有文件，正常清理后才允许正式saver打开。
 
 close失败强持原inspection、图库lease和DataDirectoryLease，ExitStack不提前释放目录所有权。6新+2旧预检测试6.731秒通过，真实入口握手/单实例/持久登记/安全退出30.286秒通过，模块nonincremental strict通过。B独立核资源边界无阻断，真实close失败/合法存活WAL两项1.659秒复验通过。详见bootstrap-preflight-status.md；无公共协议、新能力、恢复覆盖或安装态升级声明。
+
+### 第五十一轮：原执行所有者的内部 Run 驱动
+
+RunDriver从原持久profile和零执行历史启动唯一保留循环与预算supervisor；每个实际turn进入生命周期门，空闲等待不持维护特权。GraphCoordinator固定同Run原active adapter及最新stopped reader，提供实际prepared-step、停止边界和completion核验；被动取消保留读取任务并纳入capture/drain。真实重试只读原durable due，人工回答保留原intent且不绕过pause，正常完成/原取消/已授权失败复用既有正式终结事务。
+
+独立review复现历史loop取消永久阻断drain，以及取消后原turn异常handler的源SQL错误未广播；现将执行结果与原任务排空分开，存储保护覆盖整个handled turn。A再复现同tick loop取消与已完成源错误竞争时引用被清除，现仅清成功turn；4永久反例52.737秒通过，保原异常、共享健康关闭和claim。原wait仍保留取消结果，不因排空成功改写业务终态。
+
+20个新增用例均已分组通过：7原owner读取125.867秒；完整成功、原retry及被动wait取消3项；5准入/maintenance/输入竞争/原取消边界；4retirement；最后五请求问答链413.556秒通过，无skip。完成候选新输入竞争271.201秒通过。原图派发和lifecycle receipts各3项也通过；根nonincremental strict84入口及最终两模块strict通过。问答最终核实原暂停位置和answer intent、continue后仅一次消费/应用、5个accepted请求、唯一正式succeeded/not_run与claim释放。详见run-driver-status.md，无paid请求。
+
+真实问答consumer先后暴露未启动child、已消费父interrupt及正常human返回误分类，由B67 9c79c0d/B68 dcdd294严格证明原namespace空历史、消费链和原分支写入后修正；A没有跳过读取器。941.276秒四项初跑中3项成功、问答失败；80.741秒、70.312秒两个后续窗口保留。366.076秒运行到reporter后超过300秒测试等待，改480秒后仍超时，总591.162秒；夹具首个drain断言又跳过其余原owner，导致saver活跃/临时目录锁和两个残留测试进程。核对命令后已结束残留进程，夹具改为原drain重试、所有owner清理后统一报错，不凭诊断超时提前释放lease。该问答语义用例现仅在启动前注入固定monotonic；生产模型10秒、原持久active预算600秒、实际asyncio等待和五请求/终态断言不变，真实计时/耗尽另有专项覆盖。
+
+重试期间来源变化、完成候选遇新输入仍明确refused并保留原位置/事实/claim；更深ToolCycle的已完成Human历史传播尚未验收，本轮不声明完整审批工具闭环。公开Run创建/控制、可信生成授权、bootstrap活跃退出、机器适用性、旧执行owner恢复和restore/upgrade仍是后续门。独立架构检查补丁fa701b6已禁止plain ports导入langchain_/deepagents_包族，4项0.981秒通过，无新增依赖或实际违规；见architecture-port-status.md。

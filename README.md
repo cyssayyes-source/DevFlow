@@ -10,7 +10,7 @@
 
 [桌面客户端](desktop/README.md) 位于 `desktop/`，采用 Electron + React + TypeScript + Vite，主进程、受限 preload 与 renderer 分离。已接入受鉴权 HTTP/SSE、真实后端生命周期和 Run 只读观察，并实现控制、审批、问题与恢复交互组件；公开创建/控制能力和完整用户流程仍待组装验收。Windows 分发构建已有阶段验证，不能据此声明完整安装、升级和活跃任务退出已交付；最新证据见 [C 会话进度](docs/implementation/session-c-progress.md)。
 
-[后端](backend/README.md) 已实现 31 次业务迁移、事务和调度、模型/工具 Gateway、持久人工等待、原执行所有者的暂停/取消/失败收尾、预算监管、部分恢复路径，以及双库和原件的冻结、备份导出与包校验。创建时固定的[运行配置](docs/implementation/run-profile-status.md)可在排队后精确重建，生产调度与生成授权仍待接入。运行 `uv sync --locked --extra dev --extra agent` 后，以 `uv run --no-sync python -m devflow.check --all` 检查各套件；命令覆盖与实际执行结果分别记录。最新范围见 [A 会话进度](docs/implementation/session-a-progress.md)和[备份导出记录](docs/implementation/backup-export-status.md)。
+[后端](backend/README.md) 已实现 31 次业务迁移、事务和调度、模型/工具 Gateway、持久人工等待、原执行所有者的暂停/取消/失败收尾、预算监管、部分恢复路径，以及双库和原件的冻结、备份导出与包校验。创建时固定的[运行配置](docs/implementation/run-profile-status.md)可在排队后精确重建，[内部 Run 驱动](docs/implementation/run-driver-status.md)接通原图、重试、人工等待和正式终结；产品启动组装与生成授权仍待接入。运行 `uv sync --locked --extra dev --extra agent` 后，以 `uv run --no-sync python -m devflow.check --all` 检查各套件；命令覆盖与实际执行结果分别记录。最新范围见 [A 会话进度](docs/implementation/session-a-progress.md)和[备份导出记录](docs/implementation/backup-export-status.md)。
 
 [Agent 与模型组件](docs/implementation/session-b-progress.md) 已实现持久 LangGraph、两家 Provider、确定性上下文、计划/工具循环及真实等待协议。已有真实 DeepSeek 调用证据，两家 SDK 离线协议和内部集成持续验证；真实 OpenAI 验证此前延期，G3 的两家固定评测矩阵尚未执行完毕。摘要压缩和语义索引仍未启用。
 

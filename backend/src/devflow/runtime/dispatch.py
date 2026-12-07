@@ -7,21 +7,42 @@ import hashlib
 import json
 import math
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine
 from dataclasses import asdict, dataclass, field
-from typing import Any, Protocol
+from typing import Any, Protocol, TypeVar, runtime_checkable
 
 from contracts.validation import loads
 from devflow.agent.graph_documents import encode_graph_document
 from devflow.context.builder import ContextError
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.runtime.ports.agent import PreparedModelStep
 from devflow.runtime.ports.checkpoint_binding import CheckpointBoundGraph, CheckpointStoreBinding
 from devflow.runtime.ports.graph import (
     AppliedInputs, DrainEvidence, GraphIdentity, GraphPort, GraphPosition, InputBatch,
     ResumeIntent, WaitBinding, WaitEvidence,
 )
+from devflow.runtime.ports.graph_boundary import StoppedBoundaryFacts, StoppedBoundaryReader
+from devflow.runtime.ports.storage import StorageError
 from devflow.runtime.scheduler import Operation, RunScheduler, SegmentReservation
+
+
+T = TypeVar("T")
+
+
+@runtime_checkable
+class _ModelCheckpointVerifier(Protocol):
+    async def verify_prepared_step(self, identity: GraphIdentity, step: PreparedModelStep) -> None: ...
+
+
+@runtime_checkable
+class _CompletionCheckpointVerifier(Protocol):
+    async def verify_completion_candidate(self, expected: GraphPosition, candidate_ref: str) -> None: ...
+
+
+@runtime_checkable
+class _StoppedCheckpointReader(StoppedBoundaryReader, Protocol):
+    pass
 
 
 class HumanWaitLedger(Protocol):
@@ -77,6 +98,8 @@ class _RunOwnership:
     segments: dict[str, _OwnedSegment] = field(default_factory=dict)
     stopped_drivers: int = 0
     confirmations: dict[str, tuple[tuple[WaitEvidence, ...], AppliedInputs | None]] = field(default_factory=dict)
+    reader: _OwnedDriver | None = None
+    reads: set[asyncio.Task[Any]] = field(default_factory=set)
 
 
 class GraphCoordinator:
@@ -109,7 +132,7 @@ class GraphCoordinator:
             raise AdmissionDenied("CAPTURE_GRAPH_BUSY")
         for identity, state in self._runs.items():
             self._compact(identity, state)
-            if state.operations or state.cleanup or state.drivers or state.confirmations:
+            if state.operations or state.cleanup or state.drivers or state.confirmations or state.reads:
                 raise AdmissionDenied("CAPTURE_GRAPH_BUSY")
 
     def capture_checkpoint_binding(self) -> CheckpointStoreBinding | None:
@@ -121,6 +144,129 @@ class GraphCoordinator:
             if current != self._checkpoint_binding:
                 raise AdmissionDenied("CAPTURE_GRAPH_STORE_CHANGED")
         return self._checkpoint_binding
+
+    async def _read_owned(self, identity: GraphIdentity, action: Callable[[], Coroutine[Any, Any, T]]) -> T:
+        state = self._runs.get(identity)
+        if state is None:
+            raise AdmissionDenied("GRAPH_OWNER_REQUIRED")
+        if state.reads:
+            raise AdmissionDenied("GRAPH_OWNER_ACCESS_BUSY")
+
+        async def run() -> T:
+            try:
+                return await action()
+            except (StorageError, sqlite3.DatabaseError, OSError):
+                if self._scheduler.health.snapshot().status != "storage_fault":
+                    self._scheduler.health.storage_fault("GRAPH_OWNER_STORAGE_FAULT")
+                raise
+
+        task = self._scheduler.health.lifecycle.spawn(run)
+        state.reads.add(task)
+        self._retain_cleanup(task)
+        task.add_done_callback(state.reads.discard)
+        return await asyncio.shield(task)
+
+    def _owner_identity(self, connection: sqlite3.Connection, identity: GraphIdentity) -> None:
+        self._scheduler._ready()
+        current = connection.execute(
+            "SELECT r.execution_epoch,r.worker_id,r.graph_thread_id,c.graph_version,c.state_schema_version "
+            "FROM runs r JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?", (identity.run_id,),
+        ).fetchone()
+        if current is None or tuple(current) != (
+                identity.execution_epoch, self._scheduler.worker_id, identity.graph_thread_id,
+                identity.graph_version, identity.state_schema_version):
+            raise AdmissionDenied("EXECUTION_EPOCH_CONFLICT")
+
+    def _bound_reader(self, owned: _OwnedDriver) -> None:
+        if (not isinstance(owned.driver, CheckpointBoundGraph) or self._checkpoint_binding is None
+                or owned.driver.checkpoint_store_binding() != self._checkpoint_binding):
+            raise AdmissionDenied("GRAPH_CHECKPOINT_STORE_CHANGED")
+
+    def _active_reader(self, identity: GraphIdentity) -> _OwnedDriver:
+        state = self._runs[identity]
+        if self._closed or state.closed:
+            raise AdmissionDenied("GRAPH_DISPATCH_STOPPED")
+        candidates = [owned for owned in state.drivers.values()
+                      if not owned.operation.done() and owned.cleanup is None and owned.segment is not None]
+        if len(candidates) != 1 or len(state.operations) != 1:
+            raise AdmissionDenied("GRAPH_ACTIVE_DRIVER_REQUIRED")
+        owned = candidates[0]
+        segment = owned.segment
+        assert segment is not None
+        if owned.operation not in state.operations or segment.reservation.identity != identity:
+            raise AdmissionDenied("GRAPH_ACTIVE_DRIVER_REQUIRED")
+        self._bound_reader(owned)
+        with self._scheduler.database.snapshot() as connection:
+            self._owner_identity(connection, identity)
+            row = connection.execute("SELECT * FROM graph_segments WHERE run_id=? ORDER BY rowid DESC LIMIT 1",
+                                     (identity.run_id,)).fetchone()
+            reservation = segment.reservation
+            if row is None or (row["id"], row["status"], row["execution_epoch"], row["worker_id"],
+                               row["request_hash"], row["operation"]) != (
+                    reservation.segment_id, "reserved", identity.execution_epoch, self._scheduler.worker_id,
+                    reservation.request_hash, reservation.operation):
+                raise AdmissionDenied("GRAPH_ACTIVE_DRIVER_REQUIRED")
+        return owned
+
+    async def verify_prepared_step(self, identity: GraphIdentity, step: PreparedModelStep) -> None:
+        """Check the unique original driver from inside its actual model request."""
+        async def read() -> None:
+            owned = self._active_reader(identity)
+            if (not isinstance(owned.driver, _ModelCheckpointVerifier)
+                    or not callable(owned.driver.verify_prepared_step)):
+                raise AdmissionDenied("GRAPH_MODEL_VERIFIER_REQUIRED")
+            await owned.driver.verify_prepared_step(identity, step)
+            if self._active_reader(identity) is not owned:
+                raise AdmissionDenied("GRAPH_ACTIVE_DRIVER_CHANGED")
+
+        await self._read_owned(identity, read)
+
+    def _stopped_reader(self, expected: GraphPosition) -> _OwnedDriver:
+        state = self._runs[expected.identity]
+        self._compact(expected.identity, state)
+        owned = state.reader
+        if (owned is None or owned.segment is None or not owned.operation.done()
+                or owned.cleanup is None or not owned.cleanup.done()
+                or not self._verified(owned.proof, expected.identity) or owned.proof is None
+                or owned.proof.checkpoint_id != expected.checkpoint_id):
+            raise AdmissionDenied("GRAPH_STOPPED_READER_REQUIRED")
+        self._bound_reader(owned)
+        with self._scheduler.database.snapshot() as connection:
+            self._owner_identity(connection, expected.identity)
+            self._retirement_facts(connection, expected.identity, quiescent=not state.closed,
+                                   reader=asyncio.current_task())
+            row = connection.execute("SELECT * FROM graph_segments WHERE run_id=? ORDER BY rowid DESC LIMIT 1",
+                                     (expected.identity.run_id,)).fetchone()
+            if (row is None or row["id"] != owned.segment.reservation.segment_id
+                    or row["status"] != "settled" or row["position"] != encode_graph_document(expected).decode()
+                    or row["drain"] != encode_graph_document(owned.proof).decode()):
+                raise AdmissionDenied("GRAPH_STOPPED_READER_CHANGED")
+        return owned
+
+    async def inspect_stopped_boundary(self, expected: GraphPosition) -> StoppedBoundaryFacts:
+        async def read() -> StoppedBoundaryFacts:
+            owned = self._stopped_reader(expected)
+            if (not isinstance(owned.driver, _StoppedCheckpointReader)
+                    or not callable(owned.driver.inspect_stopped_boundary)):
+                raise AdmissionDenied("GRAPH_BOUNDARY_READER_REQUIRED")
+            result = await owned.driver.inspect_stopped_boundary(expected)
+            if self._stopped_reader(expected) is not owned or type(result) is not StoppedBoundaryFacts or result.position != expected:
+                raise AdmissionDenied("GRAPH_STOPPED_READER_CHANGED")
+            return result
+
+        return await self._read_owned(expected.identity, read)
+
+    async def verify_completion_candidate(self, expected: GraphPosition, candidate_ref: str) -> None:
+        async def read() -> None:
+            owned = self._stopped_reader(expected)
+            if (not isinstance(owned.driver, _CompletionCheckpointVerifier)
+                    or not callable(owned.driver.verify_completion_candidate)):
+                raise AdmissionDenied("GRAPH_COMPLETION_VERIFIER_REQUIRED")
+            await owned.driver.verify_completion_candidate(expected, candidate_ref)
+            if self._stopped_reader(expected) is not owned:
+                raise AdmissionDenied("GRAPH_STOPPED_READER_CHANGED")
+
+        await self._read_owned(expected.identity, read)
 
     def stop_all(self) -> None:
         self._closed = True
@@ -209,7 +355,7 @@ class GraphCoordinator:
         attempted: set[int] = set()
         while True:
             self._compact(identity, state)
-            pending: set[asyncio.Future[Any]] = set(state.operations) | set(state.cleanup)
+            pending: set[asyncio.Future[Any]] = set(state.operations) | set(state.cleanup) | set(state.reads)
             for key, owned in tuple(state.drivers.items()):
                 if owned.cleanup is None or owned.cleanup.done():
                     if key in attempted:
@@ -224,7 +370,7 @@ class GraphCoordinator:
             stopped = not state.drivers or (terminal and all(
                 owned.operation.done() and owned.cleanup is not None and owned.cleanup.done()
                 and self._verified(owned.proof, identity) for owned in state.drivers.values()))
-            if not state.operations and not state.cleanup and stopped:
+            if not state.operations and not state.cleanup and not state.reads and stopped:
                 # Unknown segments remain unsafe even if their local driver stopped.
                 if not terminal and any(item.drain_sha256 is None for item in state.segments.values()):
                     return False
@@ -263,7 +409,7 @@ class GraphCoordinator:
         while True:
             if self._closed or state.closed:
                 return False
-            pending = set(state.operations) | set(state.cleanup)
+            pending = set(state.operations) | set(state.cleanup) | set(state.reads)
             if not pending:
                 break
             _, unfinished = await asyncio.wait(pending, timeout=max(0.0, deadline - asyncio.get_running_loop().time()))
@@ -302,13 +448,15 @@ class GraphCoordinator:
         raise AdmissionDenied("FAILURE_CAUSE_UNVERIFIED")
 
     def _retirement_facts(self, tx: SqliteUnitOfWork | sqlite3.Connection,
-                           identity: GraphIdentity, *, terminal: bool = False, quiescent: bool = False) -> dict[str, Any]:
+                           identity: GraphIdentity, *, terminal: bool = False, quiescent: bool = False,
+                           reader: asyncio.Task[Any] | None = None) -> dict[str, Any]:
         state = self._runs.get(identity)
         if quiescent and (self._closed or state is None or state.closed or state.confirmations):
             raise AdmissionDenied("GRAPH_QUIESCENCE_UNVERIFIED")
         if (state is None or (not quiescent and (
                 not state.closed or not (state.terminal_drained if terminal else state.drained)))
-                or state.operations or state.cleanup or (state.drivers and not terminal)):
+                or state.operations or state.cleanup or any(task is not reader for task in state.reads)
+                or (state.drivers and not terminal)):
             raise AdmissionDenied("GRAPH_RETIREMENT_UNVERIFIED")
         if terminal and any(not owned.operation.done() or owned.cleanup is None or not owned.cleanup.done()
                             or not self._verified(owned.proof, identity) for owned in state.drivers.values()):
@@ -480,6 +628,8 @@ class GraphCoordinator:
         state = self._runs.setdefault(identity, _RunOwnership())
         if self._closed or state.closed:
             raise AdmissionDenied("GRAPH_DISPATCH_STOPPED")
+        if state.reads:
+            raise AdmissionDenied("GRAPH_OWNER_ACCESS_BUSY")
         state.drained = False
         state.terminal_drained = False
         task = asyncio.current_task()
@@ -567,6 +717,7 @@ class GraphCoordinator:
             self._scheduler.settle(reservation, position, drain)
             segment.position_sha256 = hashlib.sha256(encode_graph_document(position)).hexdigest()
             segment.drain_sha256 = hashlib.sha256(encode_graph_document(drain)).hexdigest()
+            state.reader = owned
         except BaseException as error:
             if isinstance(error, ContextError) and error.code == "CONTEXT_LIMIT_EXCEEDED":
                 segment.failure_code = error.code
