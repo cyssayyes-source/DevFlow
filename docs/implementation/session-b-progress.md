@@ -119,7 +119,7 @@ contracts/transactional ports are verified.
 | B3 | Deterministic builder/meter, persisted dispatch, authoritative plan/evidence and replay sources integrated; complete native-read continuation passed with both SDKs through A53's retained production owner; capacity calibration and broader task coverage remain |
 | B4a | Real approval/question ledgers, nested consumption, approved patch and same-owner pause/cancel/deadline/active-budget boundaries passed; B85/B89 controlled graph has actual-runtime approval/patch/guidance/cancellation consumers and explicit new-profile selection in A66; B88 pause window closed by A2 34fce81; prior-history recovery and new loop-only production selection remain |
 | B4b/B5 | Facade reconstruction, original mappings, bounded loop/retry accounting, actual supervisor and capture/export consumers passed; zero-dispatch old-owner recovery is separate from checkpoint migration; machine acceptance, full old-history recovery and full fault matrix remain |
-| B6 | Disabled; requires summary contract, first closed loop, A's conditional publication transactions and replay evidence |
+| B6 | Disabled; B105 supplies a source-based contract/publication proposal in session-b-compaction-contract.md; schema agreement/release, first closed loop, A's conditional publication transactions and replay evidence remain |
 | B7 | Index engines transferred to T by the user's clarification (tool-local-index-handoff.md); B consumes fixed ToolRefs/exposure/results, with no duplicate engine or executor. Runtime job/publication and retrieval acceptance gates remain |
 | G3/T23 | Not accepted; no production Gateway/desktop task matrix has run; live OpenAI is deferred by user |
 
@@ -3414,3 +3414,29 @@ no tests. Detailed API, scope and command history are recorded in
 session-b-attempt-provider.md. No frozen schema, dependency, paid request or
 other owner's implementation changes; B6 remains disabled and the full B goal
 is still active.
+
+## Round 105: Compaction Contract And Publication Prerequisites
+
+B105 records the missing B6 handshake in session-b-compaction-contract.md,
+grounded in current source and design 11/12. The independent-domain proposal
+separates original leaf coverage and approved semantic material, model summary
+text, immutable memory content and validity projection, prepared candidate,
+successor input link, stopped graph proof and A's adoption receipt. It identifies
+the existing components that can be reused and the exact facts they cannot
+prove. No candidate schema is added to the active public catalog.
+
+The proposal aligns compactor steps with the user-selected logical-loop count
+and distinguishes original same-step retry from repeatedly preparing a fresh
+summary over unchanged sources. It also specifies a typed limit before creating
+any successor link, mandatory/protocol-required content exclusions, source
+revocation and exact commit/checkpoint recovery windows. Independent static
+review identified three ambiguities, corrected in the document: limit return
+type/no false adoption, retryable partial-stream handling, and the distinction
+between storing continuation and being allowed to omit it from a later request.
+
+Three existing disabled-role/parser/context-manifest tests passed in 2.842s
+without skips. They confirm today's gate only, not implementation of the new
+documents or publication/recovery behavior. Production code, frozen schemas,
+existing profiles, credentials and paid calls are untouched. B6 remains off;
+the proposed finite bounds and transaction/graph handshake require consumer
+agreement and versioned delivery before activation. Overall B work is ongoing.

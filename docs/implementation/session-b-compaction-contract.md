@@ -1,0 +1,217 @@
+# B6 Compaction Contract Preparation
+
+Status: B105 source-based interface proposal, not a published schema or enabled
+feature. The first-loop, conditional-publication and replay gates remain open.
+This document prepares those dependencies; it does not authorize summarization.
+
+## Current Integration Boundary
+
+The current source was checked after B104 `13dbc5f` and A73 `64ed944`:
+
+| Existing component | What can be reused | What it does not establish |
+| --- | --- | --- |
+| `runtime/ports/context.py` SourceVersion/SourceGuard | Original content/validity versions and assembly identity | Session scope, leaf coverage, immutable memory lifecycle |
+| `context/builder.py` / `builder_v2.py` | Deterministic whole-unit selection and exact protected input | Summary eligibility, summary lineage or publication |
+| `context/documents_v2.py` | Original model.v2 input and immutable exposure binding | A compaction-enabled manifest; frozen context.v2 explicitly requires false |
+| `agent/decisions.py` SummaryCandidate | A candidate/source/coverage reference shape | Summary content validation, ready/adopted or current-summary selection |
+| `agent/role_output.py` / `role_instructions.py` | Strict four-role proposals and trusted instructions | Compactor schema or instruction; both deliberately reject that role |
+| `runtime/ports/logical_model.py` | Original logical-step receipt and typed loop limit | A compaction task, source deduplication or publication receipt |
+| `runtime/replay_sources.py` | Accepted-model/complete-tool history and original dependencies | Summary source kind; it currently also validates old attempt envelopes |
+| `agent/graph_adapter.py` and stopped readers | Exact original position, task lineage and stopped saver inspection | Compaction-link proof, cross-epoch migration or adoption authority |
+
+New large-attempt artifacts retain model.v2 input/output/continuation, so no
+compaction-specific Provider transport is needed. B104's role helper is not a
+compactor parser and will stay closed until a separate role contract exists.
+The current A role/replay services need explicit new-attempt adoption support
+independently of this work; broad protocol fallback would not establish it.
+
+## Candidate Documents
+
+Use an independent `context-compaction.v1` domain when A and B agree its final
+schema. Do not alter context.v1/context.v2, agent.v1/agent.v2, graph.v1, the
+logical-loops.v1 marker or an existing Run profile. During development keep the
+candidate outside the released schema catalog; A owns publication/package data.
+The following are proposed field groups, not new accepted wire payloads.
+
+| Document | Fixed by trusted runtime | Pure B checks |
+| --- | --- | --- |
+| CompactionSelection | compaction_id; full GraphIdentity; workspace/session; current DecisionBasis; original requested ModelRoleRequest; config hash; policy version; selected coverage; optional predecessor | Exact types/IDs/digests; requested role is not compactor; scope consistency; bounded unique ordered coverage |
+| CompactionCoverage | Ordered complete source units; each original SourceVersion and immutable ref; original Run/step/call/message identity as applicable; transitive leaf source refs; exact quote spans; protected factual records | Complete unit boundaries; no duplicate leaves or invented refs; byte/hash/range consistency using already loaded originals; bounded noncyclic lineage |
+| CompactionMaterial | Approved semantic projection for those units; original projection refs/hashes; exact quotes and protected factual records | Every projection maps to covered leaves; no hidden source read; payload is bounded; no raw continuation or credential fields are part of this document |
+| SummaryOutput | Model may supply section text and citations only | Strict JSON/schema; exact fields; size; citations restricted to supplied identifiers; explicit empty sections; no tools/question/role/authority fields |
+| PreparedSummary | Selection hash; exact original model request/result/response hashes; validated output bytes; coverage and validation hashes; measured original/replacement sizes | Complete stop output; original request/result and source binding; all required factual records/quotes retained; deterministic bytes |
+| MemoryEntry | memory_id/version; run or session scope with exact Workspace/Session/Run IDs; content/ref/hash; coverage; generation step/attempt/config; policy/created time; optional predecessor | Immutable version/content binding; bounded leaf references; scope consistency; no inferred cross-Run applicability |
+| MemoryValidity | Original memory ID/version; validity version; candidate/active/stale/superseded/deleted; reason; verified time/expiry and replacement if applicable | Exact shape/time/identity; A verifies current ledger facts and invalidation dependencies, never the model |
+| CompactionLink | Exact ready candidate/coverage/selection hashes, successor role request, prepared input/manifest/assembly and prepared model step | No mutation of prior step/input; successor request matches the saved original role/purpose; selection and candidate are the same objects throughout |
+| StoppedCompactionLink | Full GraphPosition, original child TaskPosition, immutable CompactionLink and exact parent lineage | Actual stopped adapter/store, expected position, new marker/version, matching node writes/channel versions and no unresolved side effects |
+| AdoptedCompaction | A's immutable publication receipt bound to the complete link and original selection | Shape and exact binding only; runtime remains responsible for current applicability |
+
+SourceVersion by itself is insufficient: its source_id/hash does not say which
+part of a message was covered, that a source is a terminal formal result, or
+which original call had an unknown outcome. The coverage document must carry
+those explicit original facts, produced by their owning ledgers. B must not
+infer them from the source text or a filename.
+
+Material and protocol evidence are separate. To verify a complete tool unit B
+may consume preloaded original replay evidence under its existing validators;
+only A's approved semantic projection enters the compactor prompt. Opaque
+reasoning/continuation remains an immutable protocol artifact and is never
+rewritten, summarized, treated as a source quote, or carried across Runs.
+Eligibility additionally requires a profile-verified removable replay boundary:
+only an older continuous closed segment may be selected. Current mandatory
+units and protocol-required continuation stay outside the replacement coverage.
+Saving an opaque artifact does not prove that a later request may omit it. The
+successor must pass the existing complete-replay and Provider projection checks
+after replacement; an incompatible profile yields no eligible compaction.
+
+Proposed initial technical bounds are: 128 selected complete units, 4096 leaf
+source references, 256 exact quotes/protected factual records, 64 KiB model
+summary text and 1 MiB coverage/validation document each. These are finite
+contract limits, not new cumulative Run budgets. A complete unit that cannot
+fit is refused, never split; larger upstream material is not an invitation to
+raise the old model/context document limits. Final values require consumer
+review before schema publication.
+
+## Summary And Source Rules
+
+The model's structured body has explicit sections for goals/constraints,
+decisions, execution observations, validation observations, unresolved work,
+risks and omissions. Every item cites original leaf IDs from the supplied
+selection. The model cannot assign compaction_id, memory_id, source versions,
+artifact refs, validity status, plan completion or publication state.
+
+Exact quotes are represented by trusted quote IDs and byte ranges into an
+identified immutable source. Rendering uses the original bytes, not a model
+paraphrase. Active constraints and unfinished instructions remain mandatory in
+the ordinary input even when a historical quote also mentions them; being
+applied does not mean an instruction is completed or no longer binding.
+
+Execution and validation observations reference trusted factual record IDs.
+Their outcome, applicable file/environment version and uncertainty are copied
+from those records into the validated summary representation. Required failed,
+cancelled, unknown, partial and unresolved records must remain present. Model
+text cannot replace these status fields or turn exit zero into machine passed.
+An optional narrative is still a model claim and cannot authorize an action.
+
+Checks establish structural coverage and factual bindings, not semantic
+equivalence of natural language. Contradictory paraphrases, omitted context and
+misleading implications remain evaluation risks. The actual task replay suite
+must measure these before enabling summary use; original evidence remains
+available for high-risk decisions.
+
+An adopted summary is historical data in an ordinary context unit. It cannot
+be a system instruction, tool result, fake assistant continuation or public
+redacted projection merely because it is a summary. Workspace memory, automatic
+cross-project memory and deletion/GC services are outside this first increment.
+Session reuse requires explicit formal-result scope and live leaf validity; an
+adopted current-Run summary is not automatically eligible in another Run.
+
+## Runtime And Graph Handshake
+
+Proposed plain capabilities, pending A's transaction design:
+
+```python
+# A: original identity/selection, receipts, registration and current checks.
+prepare_compaction(identity, requested_role) -> PreparedCompaction | CompactionUnavailable
+prepare_summary_step(identity, selection) -> PreparedLogicalModel | ModelLoopLimit
+register_summary_ready(identity, selection, prepared_summary) -> ReadySummary
+prepare_summary_link(identity, ready, requested_role) -> CompactionLink | ModelLoopLimit
+confirm_summary_adopted(identity, stopped_link) -> AdoptedCompaction
+require_summary_adopted(identity, link) -> AdoptedCompaction
+acquire_summary_source(identity, adopted, server_now) -> AcquiredSummary
+
+# B: pure loaded-byte validation and actual original stopped graph evidence.
+prepare_summary_output(selection, material, request, result, response) -> PreparedSummary
+inspect_compaction_link(expected_position) -> StoppedCompactionLink
+```
+
+`PreparedCompaction` reuses one durable compaction_id and exact selection.
+`CompactionUnavailable` is an explicit bounded disposition, not a blanket
+exception fallback. Storage corruption, lost owner or uncertain writers remain
+fault/recovery paths. The graph never fabricates ready/adopted from a nonempty
+reference, elapsed time or absence of a pending task.
+
+The graph has separate persisted stops after preparing the summary step,
+receiving its one-attempt outcome, ready registration and successor link. The
+coordinator drains the actual writer before reading the stopped link. It then
+confirms adoption outside the graph and only a later admitted segment can pass
+`require_summary_adopted` and send the successor request. A registration call
+returning does not prove that its following graph checkpoint was saved.
+
+A's conditional adoption transaction must recheck original claim/epoch/owner,
+current control and applied/received watermarks, source validity including
+expiry, predecessor applicability, original response adoption and the exact
+candidate/input/step graph link. The transaction cannot await model or artifact
+I/O. A must reserve the successor step without permitting send before adoption;
+the existing step-preparation path alone is not yet this guarantee.
+The resulting memory content version is immutable. A's acquired source binds
+the current MemoryValidity version and all leaf dependencies into SourceGuard;
+deletion/expiry/revocation excludes it from future assembly without modifying
+already fixed historical inputs. No validity transition is inferred from the
+presence of the summary artifact or its creation timestamp.
+
+For new loop-only Runs, the compactor is one new logical model step and counts
+once under the same max_loops. Its same-step retries do not count again and
+gain no hidden retry cap. The original subsequent task step consumes its own
+normal admission; a summary does not reserve or promise that slot. If the next
+step reaches the typed limit, record that normal limit without claiming the
+underlying task completed. This branch retains the ready candidate as evidence,
+creates no successor step or CompactionLink, and does not confirm adopted.
+No synthetic seven-budget or Run deadline is added.
+Existing budget-mode Runs retain their frozen accounting policy. Per-call
+timeout, input/output capacity, source checks and original attempt retirement
+remain independent in both modes.
+
+The design's no-repeat rule refers to new logical summary tasks over unchanged
+sources after validation failure or insufficient benefit. It does not override
+the user's same-step retry policy for a retryable physical transport failure.
+This distinction belongs in A's persistent deduplication key and disposition.
+
+## Recovery And Verification
+
+| Persisted window or change | Required next action and evidence |
+| --- | --- |
+| Selection committed, graph not saved | Reload exact selection/compaction_id; do not choose history again |
+| Summary attempt accepted, candidate not ready | Reuse original accepted response and usage; no second generation |
+| Ready committed, graph not saved | Reload original candidate/ref and prepared bytes; do not re-summarize |
+| Successor prepared, link not checkpointed | Reuse original step/input/receipt; send remains forbidden |
+| Link checkpointed, adopted not committed | Inspect actual original stopped chain, then conditionally confirm |
+| Adopted committed, acknowledgement not checkpointed | Read original receipt, validate exact link, reuse existing input |
+| New guidance/source expiry/pause/cancel before adoption | Preserve original response/usage; apply original control priority; no stale adoption or successor send |
+| Retryable incomplete stream or other Gateway retry_wait | Preserve original attempt/usage and retry receipt; wait/retry the same summary step under normal control, without a new logical count or hidden retry cap |
+| Final unavailable response, length/tools, complete malformed summary or no benefit | Preserve evidence and deterministic fallback; no fresh logical summarization of unchanged sources; never treat this as ready |
+| Damaged/missing original leaf or protected quote | Refuse adoption; optional omission must be an explicit new selection, never a silently repaired original |
+| Old epoch with existing checkpoint history | Existing recovery gate remains; no new adapter or summary receipt substitutes for migration/old-writer proof |
+
+The implementation suite must include byte-for-byte quotes (including Unicode
+boundaries), source/coverage/hash/version mutation, foreign Workspace/Session,
+complete tool groups, mandatory inputs, missing leaf/lineage cycles, source
+expiry without context_revision changes, native continuation exclusion, both
+attempt envelopes, mixed-schema refusal and no I/O in pure preparation. Actual
+dual-database tests must cover every commit/checkpoint window above, rollback,
+reentry, cancelled cleanup, one logical count and unchanged old codecs. Task
+replay must compare outcomes with uncompressed history and retain negative
+facts; token reduction alone is not a passing criterion.
+
+## Delivery Gate
+
+1. A/B review the source facts, successor preparation barrier and final finite
+   bounds; B supplies independent schema/codec fixtures, A publishes the domain.
+2. A implements original selection/ready/adopted receipts, source acquisition,
+   registration and conditional publication. B implements the strict pure role
+   parser and matching explicit graph/state/marker with real saver proofs.
+3. Both consume the same artifacts and original owner through recovery tests.
+   Only then add an explicitly selected new profile/context manifest version.
+4. Run first-loop and summary task replay acceptance before enabling the feature.
+
+B105 ran no model, paid request, new schema release or runtime activation.
+Verification inspected the listed components and design 11 sections 4/6/9
+plus design 12's disabled compaction gate. The existing disabled-role instruction,
+disabled-role parser and context-manifest refusal tests passed: 3 tests in
+2.842s, no skips. These verify today's gate, not the proposed feature. Independent
+static review found three proposal ambiguities, now clarified above: a successor
+typed limit creates no link/adoption, retryable partial streams retain their
+original retry policy, and stored continuation does not authorize its omission.
+Production sources, existing frozen schemas, source selection and current
+behavior are unchanged. No compaction codec, publication service or recovery
+matrix is claimed as implemented.
