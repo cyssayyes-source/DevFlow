@@ -1,0 +1,141 @@
+# A2 Handoff: Tool Runtime And Validation
+
+Date: 2026-12-07 (Asia/Shanghai).
+Status: A2-1 verified candidate, awaiting A1 review and explicit integration.
+Ownership: [A parallel plan](session-a-parallel-plan.md).
+Evidence and exact scope: [A2 progress](session-a2-progress.md).
+
+Candidate branch: `codex/a2-observation-gateway`.
+Stable code commit: `cd4a0ea` (15 A2 files, including allocated 0035).
+Checkout: `C:/Users/24586/.codex/worktrees/a2-observation/DevFlow`.
+No merge, push, shared production copy or user-data migration has occurred.
+
+## Composition
+
+```python
+installed = NativeObservationCatalog(database, store).install(created_at=now)
+observations = ObservationGateway(scheduler, runs, metadata, store,
+    bindings=installed.bindings, workspace_factory=workspace_factory)
+gateway = ReadOnlyToolGateway(scheduler, runs, metadata, store, bindings=(),
+    observations=observations, workspace_factory=workspace_factory)
+```
+
+Imports are from `runtime.observation_catalog`, `runtime.observation_gateway`
+and `runtime.tools`. `metadata` is the catalog manager's `metadata`; use exactly
+the same scheduler, RunService, metadata reader, artifact store and workspace
+factory for both Gateway components. Existing `call_check`, hooks, patch and
+process parameters retain their meaning. The observation binding cannot overlap
+any legacy/patch/process binding. Production must retain the original
+ToolCallVerifier and original model group; the internal fixture does not grant
+an alternative model execution path.
+
+`ObservationBinding` is an immutable exact ToolRef/definition plus profile,
+scope/item-limit/integer-field policies and a trusted synchronous handler
+factory. `DirectoryObservation` delegates to T's `DirectorySearchTools`.
+Handlers receive workspace/control capabilities, never business stores. They
+must finish all original work before return/raise and cannot detach I/O.
+
+## Catalog And Compatibility
+
+| Catalog | Previous | Candidate |
+| --- | --- | --- |
+| Native read | 5 | 6 |
+| Native patch | 3 | 4 |
+| Native process | 2 | 3 |
+| `devflow_native_observations` | absent | 1 |
+
+Observation tool: `native.list_directory`, version 1,
+handler `devflow_observe_list_directory_v1`, profile `directory-depth-v1`.
+Implementation digest of the tested Windows CRLF package:
+`d2306800b12075e3e10378f90cd3f17678edab4f7126979a9e8191e7244d36ad`.
+The existing digest policy hashes actual package bytes; a different source
+packaging/line-ending transform changes this digest and must not replace an
+already installed same-version definition. New sources match the existing
+Windows checkout convention. Migration SQL remains LF per `.gitattributes`.
+
+Consume `installed.tools["native.list_directory"]`, `installed.bindings` and
+`installed.snapshot` as exact installation-local references. Artifact identities
+belong to that store; do not construct a ToolRef from name/version or copy refs
+from another test store. The original T input schema is unchanged, and the
+runtime output envelope is `{data, error_code}`. Definition/profile/source
+digests pin depth 64, scan 10000, case sensitivity, hidden entries and guard-only
+exclusions. Availability starts disabled; catalog install never authorizes a Run.
+
+All three existing catalogs include `runtime/tools.py` in their digests, so this
+optional hook requires explicit versions, not old-source hash substitution.
+Actual A62-source tests retain all old definitions, artifacts and availability,
+resolve old metadata, reject old/new mixing and refuse unsupported old execution
+bindings before Run access. This is historical read compatibility, not permission
+to resume an old Run on new implementation bytes.
+
+The observation catalog has its own owner. The accepted internal Run deliberately
+uses its single-tool snapshot. Combining owners into a desktop profile is not an
+implicit union and is not implemented by this increment. A1 must select explicit
+reviewed catalog/profile composition before exposing the new tool. A63's current
+read@5 profiles and sources remain untouched in the shared checkout.
+
+## Migration And Lifetime
+
+A1 allocated `0035_tool_observation.sql` in
+[the migration allocation](session-a1-a2-migration-allocation.md). Only the
+operation CHECK changes semantically. The original migration runner owns the
+atomic transaction and keeps foreign keys enabled throughout. Its 13-table
+dependency reconstruction preserves old rowids, schema objects and results;
+validation reverse links are copied, cleared within the transaction and restored
+before the original triggers are recreated. No migration-runner changes exist.
+
+Requests retain exact original ToolRef/arguments/source/basis and add
+`operation="observe"`, `observation_profile="directory-depth-v1"`.
+The original Gateway exclusively plans, reserves, claims, executes, registers
+artifacts and finishes. T runs inside its original retained worker after claim.
+Success/replay, native revocation, hook veto, unknown and repeated cancellation
+have actual SQLite/Windows evidence.
+
+Observer instances are keyed by original GraphIdentity and exact binding, with
+1024 bounded entries. Preflight verifies graph identity and reserves capacity
+under the original Gateway owner lock; it does not invoke the handler. Factory
+construction happens only after claim. Per-call authority replaces earlier
+workspace/guard/control values while preserving T's instance cursor key.
+
+Retain this component with its original Gateway. Ordinary idle/quiescence does
+not discard cursors. `signal_stop(identity)` followed by verified
+`drain_run(identity)` retires its cache; unknown/unsettled work cannot retire or
+release the original claim. Source SQL/artifact/config corruption broadcasts
+shared storage fault. Missing Run, foreign reference, ordinary schema refusal
+and capacity rejection do not close unrelated Runs.
+
+## A1 Consumption Gates
+
+1. Review/publish 0035 and select an explicit catalog/profile upgrade window.
+   Do not install read@6/patch@4/process@3 under persisted old references.
+2. Construct `ObservationGateway` beside the original Gateway and inject its
+   optional `observations` argument with identical dependencies. Keep original
+   execution owner, verifier, capture and stop/drain ownership.
+3. `runtime/tool_cycle.py:_semantic_result` still rejects `observe` with
+   `AGENT_TOOL_PROGRESS_UNSUPPORTED`. `_semantic_action` and result normalization
+   only strip cursor authentication for `list_files`. Before Agent enablement,
+   A1 must add a generic exact-binding/profile progress consumer at these two
+   existing methods. It must consume the original `_body` material/current
+   authority checks, normalize T's `cursor`/`next_cursor` facts consistently,
+   retain coverage/profile/inventory evidence and preserve ordinary error facts.
+   No per-tool-name graph branch or guessed callback is supplied by this release.
+4. Keep this as an internal Gateway increment until the preceding generic
+   consumer and production bootstrap are validated. B85's graph candidate is a
+   separate explicit version decision; this increment does not switch graphs.
+
+## Reproduction
+
+From the isolated checkout, use the existing environment with its source path:
+
+```powershell
+$env:PYTHONPATH='C:\Users\24586\.codex\worktrees\a2-observation\DevFlow\backend\src'
+& 'D:\Desktop\python_learn\DevFlow\.venv\Scripts\python.exe' -m unittest tests.integration.test_observation_gateway tests.integration.test_observation_migration -v
+& 'D:\Desktop\python_learn\DevFlow\.venv\Scripts\python.exe' -m unittest tests.runtime.test_observation_catalog tests.runtime.test_native_catalog_upgrade -v
+& 'D:\Desktop\python_learn\DevFlow\.venv\Scripts\python.exe' -m mypy --strict --follow-imports=normal --no-incremental backend/src/devflow/runtime/observation_bindings.py backend/src/devflow/runtime/observation_catalog.py backend/src/devflow/runtime/observation_gateway.py backend/src/devflow/runtime/tools.py
+```
+
+These are reproduction commands, not a request to repeat already passed long
+matrices. See progress for grouped final evidence and corrected test-only errors.
+No model/SDK/paid request, installed desktop acceptance or G3/G4 completion is
+claimed. Remaining A2 queue: write/edit journal, process/Git/grep retained owners,
+validation applicability, explicit index jobs and managed resources.
