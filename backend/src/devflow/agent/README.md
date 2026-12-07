@@ -217,6 +217,18 @@ any descendant. The read runs under the original driver and saver lock and joins
 actual SQLite work on cancellation. This is not evidence that an unknown prior
 execution never happened, nor permission to retire or restart it.
 
+After an original resume, unfinished wrappers may still retain the propagated
+interrupt while their Human child is stopped at post_wait_boundary. The reader
+accepts that specific current chain only after checking every original wrapper
+task/namespace/parent map and its single interrupt write, then the direct
+await_human predecessor's exact resume target, interrupt, consumption and branch
+writes. Complete channel state and the pinned channel scheduling transition must
+match. Unknown writes, missing receipts, mismatched bindings and another child
+position reject. Read cancellation preserves the original driver until actual
+drain. These are graph consumption facts, not business confirmation or approval.
+The later ToolCycle boundaries after its Human child has finished still require
+separate original-history proof and remain rejected in this version.
+
 `control_status` is `verified`, `not_control` or `unverified`. Only `verified`
 carries `control_reason` and the original `control_task`. Verification follows
 two exact root parent checkpoints, consecutive loop metadata, the original
@@ -230,6 +242,10 @@ decision; these local facts are neither a published wire DTO nor a new epoch
 recovery proof. Stopping before control_boundary runs is not_control; the empty
 node must first produce its original input_sync boundary before a current
 control reason can be verified.
+An ordinary human return directly to input_sync is not_control only when its
+exact completed child and original wrapper's wait_route, consumption and branch
+writes match the new root state. A stale inherited control_reason cannot change
+that classification, and missing or changed return evidence is unverified.
 
 `await adapter.inspect_completion_continuation(origin, candidate_ref=...,
 continuation_id=...)` implements the separate plain

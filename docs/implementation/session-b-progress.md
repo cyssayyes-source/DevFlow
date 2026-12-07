@@ -2094,3 +2094,51 @@ reader currently rejects it. A51 must wait for exact consumed-interrupt proof;
 neither B nor A bypasses that check. A's detached-turn SQL fault fix was separately
 reverified in 14.136s, with synchronous storage_fault after the outer loop was
 cancelled. No A files, public contracts or paid-call settings changed.
+
+## Round 68: Original Consumed Interrupt At The Stopped Boundary
+
+Two real graph/saver cases reproduced B63's refusal after original resume in
+8.687s. The Human child was already at post_wait_boundary with its consumption
+saved, while each unfinished wrapper retained the same original interrupt.
+The new reader verifies the current bounded ancestor chain, exact task-derived
+namespaces and full parent maps, then the direct await_human predecessor's
+original resume target, interrupt, receipt and branch writes. The child state
+may change only consumption and the branch. Pinned checkpoint format, channel
+versions and scheduling are checked; the proof grants no business confirmation,
+approval, side-effect execution or old-owner recovery authority.
+
+The real SDK historical snapshot injects its original saver and checkpoint_map;
+initial shape assertions rejected these valid additions and were corrected to
+verify their exact identities. The two positive cases then passed in 12.243s.
+Five original-consumption/mutation/cancellation cases passed in 41.342s.
+Independent review reproduced an ancestor format gap; every record now requires
+the pinned format, loop source, integer step and valid versions. Six expanded
+cases passed in 52.886s, and strict checks passed for both production modules.
+Interrupt and resume comparisons preserve JSON types, including True versus 1.
+Original stopped-boundary/unstarted/Human/Workflow regression passed 29 cases
+in 138.150s without skips. Passive read cancellation retains the actual task and
+exclusive driver until completion; repeated reads and store reopen add no effects.
+
+A's first real retained-question rerun reached the reader successfully but
+returned RUN_DRIVER_CONTROL_UNVERIFIED after 70.312s. The historical human
+wrapper's residual interrupt prevented classifying an ordinary input_sync
+return. A kept its refusal. B now checks the exact direct parent, completed
+original child, normal wait_route, original consumption, wrapper output/branch
+writes and unchanged remaining root state before reporting not_control. Missing
+return writes or a changed pause route remain unverified; inherited raw reason
+is unused. The real RunGraph positive and mutation case passed in 14.165s.
+The final seven new cases plus nine stopped-boundary cases passed together in
+94.374s without skips. A second narrow review reproduced a Python equality gap
+in normal-return original/child evidence; both comparisons now preserve JSON
+types. The added original interrupt and child receipt True-versus-1 mutations
+passed with the real RunGraph positive case in 16.673s. Both changed production
+modules passed strict mypy again. A's final five-request consumer is independent
+and still running at this round's commit; no acceptance is inferred from it.
+
+The following B69 gap is explicitly open: after a nested Human child finishes,
+its outer ToolCycle wrapper may retain the original interrupt across later
+inspect/execute/verify boundaries. This round proves only the current
+post_wait_boundary, not that later history. It remains rejected pending exact
+original ancestry proof. A51 covers direct questions and does not claim the
+later nested approval path. No A/C files, frozen schemas, public capabilities,
+paid requests or B6/B7 gates are changed.
