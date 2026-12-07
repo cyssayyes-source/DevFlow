@@ -25,6 +25,7 @@ from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.infrastructure.write_barrier import WriteFreeze
 from devflow.runtime.activity import RunActivityService
 from devflow.runtime.dispatch import GraphCoordinator
+from devflow.runtime.execution_owner import AgentExecutionOwner
 from devflow.runtime.graph_retirement import UNRETIRED_GRAPH_SEGMENTS
 from devflow.runtime.lifecycle_gate import LifecycleHold
 from devflow.runtime.models import ModelGateway
@@ -34,6 +35,7 @@ from devflow.runtime.ports.checkpoint_backup import CheckpointBackupPort, Frozen
 from devflow.runtime.ports.checkpoint_binding import CheckpointStoreBinding
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.runtime.ports.storage import StorageError
+from devflow.runtime.run_driver import RunDriver
 from devflow.runtime.supervision import RunSupervisor, SupervisorUpdateHold
 from devflow.runtime.tools import ReadOnlyToolGateway
 
@@ -190,6 +192,11 @@ class RuntimeCapture:
                 scheduler = owner.scheduler
             elif isinstance(owner, (GraphCoordinator, ReadOnlyToolGateway)):
                 scheduler = owner._scheduler
+            elif isinstance(owner, (RunDriver, AgentExecutionOwner)):
+                scheduler = owner.scheduler
+                if (owner.activity is not self.activity or owner.coordinator is not self.activity.coordinator
+                        or isinstance(owner, AgentExecutionOwner) and owner.saver is not self.checkpoints):
+                    raise AdmissionDenied("CAPTURE_OWNER_BINDING_REQUIRED")
             else:
                 raise AdmissionDenied("CAPTURE_OWNER_UNSUPPORTED")
             if scheduler.database is not self.database or scheduler.lease is not self.scheduler.lease:

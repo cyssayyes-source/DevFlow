@@ -20,6 +20,12 @@ Its passive wait and drain APIs retain original cleanup across cancellation.
 This same-process entry point is not a public generation capability or a
 replacement for recovery of an old executed owner.
 
+The internal [execution owner](../docs/implementation/execution-owner-status.md)
+now assembles that driver's actual shared services, original registered backend
+and saver. It retains explicit starts and cleanup, with native read bindings and
+the persisted profile. It is not yet wired into desktop generation or shutdown;
+the public grant will require native confirmation for each Run.
+
 From the repository root, with [uv](https://docs.astral.sh/uv/) installed:
 
 ```powershell

@@ -74,7 +74,8 @@ class AgentRuntimeService:
     """
 
     def __init__(self, scheduler: RunScheduler, store: LocalArtifactStore, *,
-                 sources: AgentSourceService, gateway: ModelGateway, tools: ToolCycleService) -> None:
+                 sources: AgentSourceService, gateway: ModelGateway, tools: ToolCycleService,
+                 inputs: InputService | None = None) -> None:
         roles = tools.roles
         if (sources.scheduler is not scheduler or sources.store is not store
                 or gateway.scheduler is not scheduler or gateway.protocol is not ModelProtocol.GENERIC_V2
@@ -83,12 +84,14 @@ class AgentRuntimeService:
                 or roles._context != sources.role_context or roles._sources != sources.source_check
                 or roles._question_sources != sources.question_source_check
                 or tools.verifier.source_check != sources.source_check
-                or tools.human.question_source_check != roles.question_check):
+                or tools.human.question_source_check != roles.question_check
+                or inputs is not None and (inputs.scheduler is not scheduler or inputs.store is not store
+                                           or inputs.human is not tools.human)):
             raise ValueError("Agent runtime requires the actual shared source, model and tool services")
         self.scheduler, self.database, self.store = scheduler, scheduler.database, store
         self.sources, self.gateway, self.tools, self.roles = sources, gateway, tools, roles
         self.registry = SqliteArtifactRegistry(self.database)
-        self.inputs = InputService(scheduler, store, tools.human)
+        self.inputs = inputs if inputs is not None else InputService(scheduler, store, tools.human)
         self.ledger = AgentLedger(scheduler, store, current_basis=sources.current_basis,
             source_check=sources.ledger_source_check, decision_check=roles.decision_check,
             acceptance_check=sources.acceptance_check, tool_progress_check=tools.progress_check,

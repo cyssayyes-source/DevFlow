@@ -472,3 +472,13 @@ RunDriver从原持久profile和零执行历史启动唯一保留循环与预算s
 15查询+5真实HTTP新增用例由独立审阅62.260秒全部通过无skip、无阻断；5新HTTP加10既有观察/K6回归29.109秒通过。SQL authorizer真实源故障关闭共享health，查询超时/游标失效不误关门。三个生产模块nonincremental strict及最终增量strict通过。真实后端子进程握手、鉴权路由、单实例、安全退出和重启验证新能力，validation.read/run.control仍不声明。夹具raw登记顺序及重复发现测试类问题已记录，未放宽生产来源规则。
 
 具体构造、fixture与消费边界见artifact-listing-status.md。无新契约、迁移、依赖或分发重建；C的正向安装消费将在稳定提交后独立完成。当前验证适用性、详细Diff语义、生成授权/公开Run、active桌面退出、restore/upgrade与A整体职责继续推进。
+
+### 第五十三轮：原 Agent 执行服务的正式内部组装
+
+AgentExecutionOwner以已登记BackendOwner、原saver/业务库/原件注册表、共享scheduler与HealthGate构造Source/Role/Human/Input/Tool/Model/Graph/Activity全套实际服务。显式start先核原profile、当前provider、精确native read binding及固定devflow-run-graph-v1/state3，再claim并强持原RunDriver；无启动扫描、默认模型、工具enable或提前secret读取。配置中断后保留原claim/epoch/driver并重试，最多64个保留槽只在终态与原清理完成后释放。
+
+AgentRuntimeService可注入精确同对象InputService，解开组装环；Gateway构造时直接绑定原coordinator.verify_prepared_step，不再后置替换。模型原件经RunModelArtifacts同Run登记，凭据经完整原ProviderBinding与PersistentCredentialResolver解析，采用共享UTC时钟与唯一active计时。stop/drain保留原cleanup，区分本地排空与正式终态；源码存储错误立即广播，不丢原handle。RuntimeCapture新增两类精确owner绑定，原静止/全库未结算历史门保留。
+
+8个新增真实组装用例已分组通过，无skip/paid：初五项119.397秒中4项成功；第五项误在同Session创建第二活动Run被正确拒绝，改独立Session后5.943秒通过。配置中断重试和实际模型结果登记/采纳/确认暂停/实际checkpoint备份两项41.396秒通过。末次4项40.428秒覆盖foreign InputService、释放时真实SQL故障和既有双Run/未知历史捕获；既有facade配置与架构5项4.133秒通过，最终真实SDK取消和终态slot释放40.719秒复验通过。首轮4项在新graph ID含点号的前置创建失败29.541秒，现固定合法ID，未放宽冻结契约。三个改变生产模块nonincremental strict正常imports通过；B窄review无剩余阻断并独立复验释放源故障15.567秒。
+
+本轮不装配bootstrap/public Run生成或active桌面shutdown，不以固定profile或连接probe代替授权。用户已直接确定下一授权默认每Run原生确认模型、工作区和预算；C63已提供对应单Run边界评审。后续继续该持久授权与正式启动/API、实际active退出，以及机器适用性、旧owner恢复、restore/upgrade和最小观测接线。详细API/夹具/失败与边界见execution-owner-status.md，A整体目标保持未完成。

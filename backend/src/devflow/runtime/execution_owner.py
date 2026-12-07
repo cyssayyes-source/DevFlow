@@ -1,0 +1,321 @@
+"""Trusted composition of the original services for explicitly started Runs."""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Callable
+from dataclasses import dataclass
+import math
+import sqlite3
+from typing import Any
+
+import httpx
+
+from contracts.validation import loads
+from devflow.agent.graph_adapter import DurableGraphAdapter
+from devflow.agent.run_graph import compile_run_graph
+from devflow.infrastructure.artifacts import LocalArtifactStore
+from devflow.infrastructure.artifacts.catalog import SqliteCatalogArtifactRegistry
+from devflow.infrastructure.checkpoints.sqlite import TrackedSqliteSaver
+from devflow.infrastructure.credentials.persistent import PersistentCredentialResolver, SqliteProviderConfigurations
+from devflow.infrastructure.models.runtime_bindings import BoundModelCredentials, RunModelArtifacts
+from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
+from devflow.runtime.active_time import RunActiveTime
+from devflow.runtime.activity import RunActivityService
+from devflow.runtime.agent_runtime import AgentRuntimeService
+from devflow.runtime.agent_sources import AgentSourceService
+from devflow.runtime.approval_display import ApprovalDisplayService, ApprovalRedactionPolicy
+from devflow.runtime.dispatch import GraphCoordinator
+from devflow.runtime.human import HumanWaitService
+from devflow.runtime.inputs import InputService
+from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, GenericModelDispatch
+from devflow.runtime.models import ModelGateway, ModelProtocol
+from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.runtime.ports.artifacts import ArtifactError, ArtifactRecord
+from devflow.runtime.ports.credentials import ProviderBinding
+from devflow.runtime.ports.graph import GraphIdentity
+from devflow.runtime.ports.model import ModelBinding
+from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
+from devflow.runtime.role_candidates import RoleCandidateService
+from devflow.runtime.run_driver import RunDriver
+from devflow.runtime.runs import RunCreationError, RunService
+from devflow.runtime.scheduler import RunScheduler, _stamp
+from devflow.runtime.tool_cycle import ToolCallVerifier, ToolCycleService
+from devflow.runtime.tools import NativeReadBinding, ReadOnlyToolGateway
+from devflow.tools.registry import ToolRegistry
+from devflow.tools.validation import canonical_bytes
+
+
+GRAPH_VERSION = "devflow-run-graph-v1"
+STATE_SCHEMA_VERSION = 3
+_TERMINAL = frozenset({"succeeded", "failed", "cancelled"})
+
+
+@dataclass(slots=True)
+class _RunHandle:
+    identity: GraphIdentity
+    profile: dict[str, Any]
+    driver: RunDriver | None = None
+    started: bool = False
+
+
+class AgentExecutionOwner:
+    """One local service family and strong ownership of its Run drivers.
+
+    Construction and start are trusted internal capabilities, not HTTP handlers
+    or credential grants. The caller owns the original store/probe/lease and may
+    close them only after successful drain. No queued Run is started implicitly.
+    """
+
+    def __init__(self, scheduler: RunScheduler, runs: RunService, store: LocalArtifactStore,
+                 saver: TrackedSqliteSaver, *, bindings: tuple[NativeReadBinding, ...],
+                 secret_reader: Callable[[str], str], projection_policy: ApprovalRedactionPolicy,
+                 http_transport_factory: Callable[[FrozenModelDispatchSpec], httpx.AsyncBaseTransport] | None = None,
+                 poll_interval: float = 0.1, drain_timeout: float = 5.0) -> None:
+        for value, minimum, maximum in ((poll_interval, 0.01, 1), (drain_timeout, 0.001, 60)):
+            if type(value) not in (int, float) or not math.isfinite(value) or not minimum <= value <= maximum:
+                raise ValueError("Execution owner timing must be bounded")
+        if not callable(secret_reader):
+            raise TypeError("A trusted secret reader is required")
+        if (scheduler.owner is None or scheduler.owner.checkpoints is not saver
+                or scheduler.activity is not None or runs._database is not scheduler.database
+                or runs._health is not scheduler.health or runs._metadata._database is not scheduler.database
+                or not isinstance(store._registry, SqliteArtifactRegistry)
+                or store._registry._database is not scheduler.database
+                or not isinstance(store._catalog_registry, SqliteCatalogArtifactRegistry)
+                or store._catalog_registry._database is not scheduler.database
+                or store._root.resolve() != scheduler.lease.directory.resolve() / "artifacts"):
+            raise ValueError("Execution owner requires the original stores, registered owner and shared health")
+        if type(bindings) is not tuple or any(type(binding) is not NativeReadBinding for binding in bindings):
+            raise ValueError("Only explicit immutable native read bindings are supported")
+        self.scheduler, self.runs, self.store, self.saver = scheduler, runs, store, saver
+        self._loop = asyncio.get_running_loop()
+        self._policy, self._poll, self._timeout = projection_policy, float(poll_interval), float(drain_timeout)
+        self._handles: dict[str, _RunHandle] = {}
+        self._closed = False
+        self._cleanup: asyncio.Task[bool] | None = None
+        self._bindings = {canonical_bytes(loads(binding.tool)): binding for binding in bindings}
+        if len(self._bindings) != len(bindings):
+            raise ValueError("Duplicate native read bindings")
+        with scheduler.health.lifecycle.operation():
+            try:
+                self._require_original()
+            except (StorageError, sqlite3.DatabaseError, ArtifactError):
+                self._fault()
+                raise
+            self.configurations = SqliteProviderConfigurations(scheduler.database)
+            self.resolver = PersistentCredentialResolver(self.configurations, secret_reader=secret_reader)
+            metadata = runs._metadata
+            self.sources = AgentSourceService(scheduler, store, catalog=metadata)
+            self.roles = RoleCandidateService(scheduler, store, context=self.sources.role_context,
+                source_check=self.sources.source_check, question_source_check=self.sources.question_source_check)
+            verifier = ToolCallVerifier(self.roles, self.sources.source_check)
+            self.tools = ReadOnlyToolGateway(scheduler, runs, metadata, store, bindings=bindings, call_check=verifier)
+            self.human = HumanWaitService(scheduler, store, question_source_check=self.roles.question_check)
+            self.inputs = InputService(scheduler, store, self.human)
+            display = ApprovalDisplayService(scheduler.database, store, store, policy=projection_policy)
+            tool_cycle = ToolCycleService(scheduler, self.roles, self.tools, self.human, store,
+                verifier=verifier, display=display)
+            self.coordinator = GraphCoordinator(scheduler, self._graph, human=self.human, inputs=self.inputs,
+                                                drain_timeout=drain_timeout)
+            self.dispatch = GenericModelDispatch(self.sources, artifacts_factory=self._artifacts,
+                credentials_factory=self._credentials, http_transport_factory=http_transport_factory)
+            self.models = ModelGateway(scheduler.database, scheduler, store, self.dispatch.factory,
+                protocol=ModelProtocol.GENERIC_V2, source_check=self.sources.source_check,
+                tool_check=self.sources.tool_check, provider_check=self.dispatch.check,
+                checkpoint_check=self.coordinator.verify_prepared_step, clock=scheduler.clock)
+            self.runtime = AgentRuntimeService(scheduler, store, sources=self.sources,
+                gateway=self.models, tools=tool_cycle, inputs=self.inputs)
+            self.activity = RunActivityService(scheduler, RunActiveTime(scheduler),
+                coordinator=self.coordinator, models=self.models, tools=self.tools)
+            scheduler.health.lifecycle.register_execution_owner(self)
+            scheduler.health.register_fault_handler(self.stop_all)
+
+    def _fault(self) -> None:
+        if self.scheduler.health.snapshot().status != "storage_fault":
+            self.scheduler.health.storage_fault("EXECUTION_OWNER_STORAGE_UNAVAILABLE")
+
+    def _require_loop(self) -> None:
+        if asyncio.get_running_loop() is not self._loop:
+            raise AdmissionDenied("EXECUTION_OWNER_LOOP_CONFLICT")
+
+    def _require_original(self) -> None:
+        self._require_loop()
+        self.scheduler._ready()
+        self.saver._require_open()
+        assert self.scheduler.owner is not None
+        with self.scheduler.database.transaction() as tx:
+            self.scheduler.owner.require_current(tx)
+
+    def _profile(self, run_id: str) -> dict[str, Any]:
+        profile = self.runs.runtime_profile(run_id)
+        profile.require_current_instructions()
+        value = profile.document()
+        if (value["graph_version"] != GRAPH_VERSION or value["state_schema_version"] != STATE_SCHEMA_VERSION
+                or not set(value["capabilities"]) <= {"workspace_read"}):
+            raise AdmissionDenied("EXECUTION_PROFILE_UNSUPPORTED")
+        self.configurations.require_current(ProviderBinding(**value["provider_binding"]))
+        registry = ToolRegistry(self.runs._metadata.read_artifact, self.runs._metadata.availability)
+        for entry in value["actor_tools"]:
+            tool = entry["tool"]
+            binding = self._bindings.get(canonical_bytes(tool))
+            if binding is None:
+                raise AdmissionDenied("EXECUTION_TOOL_BINDING_UNAVAILABLE")
+            registry.register(tool)
+            definition = registry.resolve(value["tool_catalog"], tool)
+            if definition["origin"] != {"kind": "native", "handler_key": binding.handler_key,
+                                        "implementation_digest": binding.implementation_digest}:
+                raise AdmissionDenied("EXECUTION_TOOL_BINDING_MISMATCH")
+        return value
+
+    def start(self, run_id: str) -> RunDriver:
+        """Explicitly claim a queued Run once and retain partial startup on failure."""
+        self._require_loop()
+        with self.scheduler.health.lifecycle.operation():
+            if self._closed:
+                raise AdmissionDenied("EXECUTION_OWNER_CLOSED")
+            try:
+                self._require_original()
+                handle = self._handles.get(run_id)
+                if handle is None:
+                    if len(self._handles) >= 64:
+                        raise AdmissionDenied("EXECUTION_OWNER_CAPACITY")
+                    profile = self._profile(run_id)
+                    identity = self.scheduler.schedule(run_id)
+                    handle = _RunHandle(identity, profile)
+                    self._handles[run_id] = handle
+                if handle.driver is None:
+                    handle.driver = RunDriver(self.runtime, self.runs, self.activity, handle.identity,
+                        projection_policy=self._policy, poll_interval=self._poll, drain_timeout=self._timeout)
+                if handle.driver._task is not None:
+                    handle.started = True
+                if not handle.started:
+                    if handle.driver.supervisor._task is not None:
+                        raise AdmissionDenied("EXECUTION_STARTUP_INCOMPLETE")
+                    # Current revocation and bindings still apply to interrupted configuration.
+                    if self._profile(run_id) != handle.profile:
+                        raise AdmissionDenied("EXECUTION_PROFILE_CHANGED")
+                    handle.driver.start()
+                    handle.started = True
+                return handle.driver
+            except (RunCreationError, IdempotencyConflict):
+                raise
+            except (StorageError, sqlite3.DatabaseError, ArtifactError):
+                self._fault()
+                raise
+
+    def get(self, run_id: str) -> RunDriver:
+        self._require_loop()
+        handle = self._handles.get(run_id)
+        if handle is None or handle.driver is None:
+            raise AdmissionDenied("EXECUTION_RUN_NOT_OWNED")
+        return handle.driver
+
+    def _graph(self, identity: GraphIdentity) -> DurableGraphAdapter:
+        handle = self._handles.get(identity.run_id)
+        if self._closed or handle is None or handle.identity != identity:
+            raise AdmissionDenied("EXECUTION_RUN_NOT_OWNED")
+        return DurableGraphAdapter(compile_run_graph(self.runtime, self.saver,
+            max_tool_calls=handle.profile["max_tool_calls"]), self.saver, identity)
+
+    def _credentials(self, spec: FrozenModelDispatchSpec) -> BoundModelCredentials:
+        value = spec.document()
+        return BoundModelCredentials(ProviderBinding(**value["provider_binding"]),
+                                     ModelBinding(**value["model_binding"]), self.resolver)
+
+    def _artifacts(self, spec: FrozenModelDispatchSpec) -> RunModelArtifacts:
+        run_id: str = spec.document()["run_id"]
+
+        async def register(record: ArtifactRecord) -> None:
+            if record.run_id != run_id or record.reference.classification != "restricted_raw":
+                raise AdmissionDenied("MODEL_ARTIFACT_SCOPE_MISMATCH")
+            try:
+                with self.scheduler.database.transaction() as tx:
+                    self.scheduler.lease.require_held()
+                    assert self.scheduler.owner is not None
+                    self.scheduler.owner.require_current(tx)
+                    SqliteArtifactRegistry(self.scheduler.database).register(tx, record, kind="model",
+                        created_at=_stamp(self.scheduler.clock()))
+                    tx.commit()
+            except (StorageError, sqlite3.DatabaseError, ArtifactError):
+                self._fault()
+                raise
+
+        return RunModelArtifacts(run_id, reader=self.store, writer=self.store, register=register)
+
+    def capture_idle(self) -> None:
+        if self._cleanup is not None and not self._cleanup.done():
+            raise AdmissionDenied("CAPTURE_EXECUTION_OWNER_BUSY")
+        for handle in tuple(self._handles.values()):
+            if handle.driver is not None:
+                handle.driver.capture_idle()
+
+    def stop_all(self) -> None:
+        """Seal new starts synchronously; this is not a retirement proof."""
+        self._closed = True
+        self.coordinator.stop_all()
+        self.models.stop_all()
+        self.tools.stop_all()
+        for handle in tuple(self._handles.values()):
+            if handle.driver is not None:
+                handle.driver.notify()
+
+    async def stop_and_drain(self, *, timeout: float = 5.0) -> bool:
+        self._require_loop()
+        if type(timeout) not in (int, float) or not math.isfinite(timeout) or not 0 < timeout <= 60:
+            raise ValueError("Execution drain timeout must be in (0, 60]")
+        with self.scheduler.health.lifecycle.operation():
+            self.stop_all()
+            if self._cleanup is None or self._cleanup.done():
+                self._cleanup = self.scheduler.health.lifecycle.spawn(lambda: self._drain(float(timeout)))
+            return await asyncio.shield(self._cleanup)
+
+    async def _drain(self, timeout: float) -> bool:
+        expires = self._loop.time() + timeout
+        drained = True
+        try:
+            for handle in tuple(self._handles.values()):
+                driver = handle.driver
+                remaining = max(0.001, expires - self._loop.time())
+                if driver is not None and driver._task is not None:
+                    current = await driver.stop_and_drain(timeout=remaining)
+                    drained = current and drained
+                elif driver is not None and driver.supervisor._task is not None:
+                    current = await driver.supervisor.stop_and_drain(timeout=remaining)
+                    drained = current and drained
+            if not drained:
+                return False
+            self.coordinator.capture_idle()
+            self.models.capture_idle()
+            self.tools.capture_idle()
+            return True
+        except (RunCreationError, IdempotencyConflict):
+            raise
+        except (StorageError, sqlite3.DatabaseError, ArtifactError):
+            self._fault()
+            raise
+        except AdmissionDenied:
+            return False
+
+    async def release_terminal(self, run_id: str, *, timeout: float = 5.0) -> bool:
+        """Release a retained slot only after terminal facts and original cleanup."""
+        self._require_loop()
+        with self.scheduler.health.lifecycle.operation():
+            try:
+                driver = self.get(run_id)
+                if self.runs.get(run_id)["status"] not in _TERMINAL:
+                    raise AdmissionDenied("EXECUTION_RUN_NOT_TERMINAL")
+                handle = self._handles[run_id]
+                if driver._task is not None and not await driver.stop_and_drain(timeout=timeout):
+                    return False
+                if driver._task is None and driver.supervisor._task is not None:
+                    if not await driver.supervisor.stop_and_drain(timeout=timeout):
+                        return False
+                if self._handles.get(run_id) is handle:
+                    del self._handles[run_id]
+                return True
+            except (RunCreationError, IdempotencyConflict):
+                raise
+            except (StorageError, sqlite3.DatabaseError, ArtifactError):
+                self._fault()
+                raise
