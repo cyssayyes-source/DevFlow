@@ -148,3 +148,48 @@ not repeat or replace B101's actual ChatModel/MockTransport stream and cleanup
 evidence, and it does not establish a new-mode Gateway composition. No public
 profile, dependency, credential file, paid request, A/C file or production module
 changes. No new production type-check result or independent review is claimed.
+
+## B103 Registered Dispatch Failure Evidence
+
+Dependency: A73 `64ed944`, with A72 `6b9ffa5` attempt storage and B101's Provider.
+`tests/models/test_attempt_dispatch_evidence.py` adds four focused consumers:
+both providers with an incomplete stream, and both providers cancelled repeatedly
+while the original HTTP client's close is blocked. It composes A73's actual
+source registration, persisted dispatch spec, same-object meter/Provider,
+SQLite artifact registry and `RunModelArtifacts` with installed ChatModels and
+offline HTTP. The underlying request retains attempt 101 and its original bytes.
+
+The partial cases verify that no executable message or continuation is published,
+the exact SSE bytes are registered as restricted raw evidence, and received usage
+is retained. OpenAI without the terminal usage event remains unknown rather than
+zero. The cleanup cases wait at the real injected HTTP close, cancel the request
+twice, prove the request remains pending, then release and join the original
+close before checking `ProviderCancelled` and its measured usage. All four cases
+verify one HTTP request, one credential resolution and one actual HTTP close.
+Repeated owner close neither sends again nor closes a replacement resource.
+
+The actual registry row is compared with each original raw reference's Run,
+hash, byte size and classification. The entire original attempt row and accepted
+pointer remain unchanged throughout: the explicit fixture reservation is still
+reserved, without a local retirement ref, result or accepted attempt. Artifact
+registration and Provider return are therefore not claimed as Gateway settlement
+or business adoption. Production creation, actual attempt reservation/send fence,
+accounting/retry and formal loop-limit termination still require A's integration.
+
+Final verification:
+
+```text
+.venv/Scripts/python.exe -m unittest tests.models.test_attempt_dispatch_evidence -v
+  4 tests, 46.248s, OK, zero skips
+```
+
+The first four-case run took 44.556s and failed: three final registry assertions
+used DTO field names `sha256/size_bytes` instead of actual SQL
+`content_hash/size`; the first DeepSeek case reached close without an HTTP request
+and did not exercise its intended cancellation window. Test package loading is
+now explicit before the original 5s request timer, consistent with A73's measured
+cold-import finding. No production timeout/parser was changed; this round makes
+no cold-start performance claim. Each original task is released/joined in
+`finally`, including failed assertions. Final production files match A73's
+committed diff. No new production change, type-check claim, independent review,
+paid request, real credential access or public capability is included.

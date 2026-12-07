@@ -115,9 +115,9 @@ contracts/transactional ports are verified.
 | Package | Current state / next acceptance |
 | --- | --- |
 | B0/B1 | Durable driver, exact stopped-boundary reads, original store binding, absence and bounded backup holds verified; graph-recovery-v1 frozen in 2.2.0; A51/A53 retained internal composition and A61 explicitly selected desktop composition are stable; recovery with existing old-epoch history remains |
-| B2 | Both SDKs pass offline Gateway/facade reconstruction and A53 production-owner native-read/formal-result consumers; fixed-profile ChatOpenAI/ChatDeepSeek now integrate through A57 with partial/retry/cleanup consumers; real DeepSeek task reached a formal semantic result with failed first attempt retained; full task/live matrix remains |
+| B2 | Both SDKs pass offline Gateway/facade reconstruction and A53 production-owner native-read/formal-result consumers; ChatOpenAI/ChatDeepSeek integrate through A57 with partial/retry/cleanup consumers; B101/A73/B103 add explicit large-attempt Provider/registered dispatch, with new-mode Gateway accounting still pending; full task/live matrix remains |
 | B3 | Deterministic builder/meter, persisted dispatch, authoritative plan/evidence and replay sources integrated; complete native-read continuation passed with both SDKs through A53's retained production owner; capacity calibration and broader task coverage remain |
-| B4a | Real approval/question ledgers, nested consumption, approved patch and same-owner pause/cancel/deadline/active-budget boundaries passed; B85 candidate has actual-runtime approval/patch/guidance/cancellation and persisted-profile retained-pump consumers; production selection, the group-verification-to-observation pause window and prior-history recovery remain |
+| B4a | Real approval/question ledgers, nested consumption, approved patch and same-owner pause/cancel/deadline/active-budget boundaries passed; B85/B89 controlled graph has actual-runtime approval/patch/guidance/cancellation consumers and explicit new-profile selection in A66; B88 pause window closed by A2 34fce81; prior-history recovery and new loop-only production selection remain |
 | B4b/B5 | Facade reconstruction, original mappings, bounded loop/retry accounting, actual supervisor and capture/export consumers passed; zero-dispatch old-owner recovery is separate from checkpoint migration; machine acceptance, full old-history recovery and full fault matrix remain |
 | B6 | Disabled; requires summary contract, first closed loop, A's conditional publication transactions and replay evidence |
 | B7 | Index engines transferred to T by the user's clarification (tool-local-index-handoff.md); B consumes fixed ToolRefs/exposure/results, with no duplicate engine or executor. Runtime job/publication and retrieval acceptance gates remain |
@@ -3353,3 +3353,38 @@ review is claimed for this test-only round. No A/C source, dependencies,
 credential file or paid requests changed. The overall B goal remains active;
 new-mode runtime accounting/dispatch/limit termination and existing gated work
 still require their respective producers and acceptance evidence.
+
+## Round 103: Attempt Evidence Through Registered Dispatch Ownership
+
+Four new B consumers compose stable A73 64ed944's source/spec/dispatch owner with
+B101's attempt Provider, actual SQLite/artifact registration and installed
+ChatModels over offline HTTP. Both providers preserve original attempt 101 and
+its bytes. The two incomplete-stream cases retain exact raw evidence and known
+usage without an executable output or continuation. The two repeated-cancel
+cases block the actual HTTP client's close, retain the original request through
+both cancellations, then join cleanup and return received usage through
+ProviderCancelled. Each case observes one request, one credential resolution
+and one close; repeated owner close does not replay the operation.
+
+These use A73's explicit SQL Run/attempt setup, not new production reservation.
+The entire attempt row and accepted pointer remain unchanged, including during
+blocked cleanup; raw artifact registration is checked against its original Run,
+hash, size and classification. A returned partial/cancelled result is not a
+Gateway retirement, adoption or formal Run result. New-mode accounting/events,
+reservation/send/settle/retry and final limit termination remain pending.
+
+Final four tests passed in 46.248s without skips. The first run failed in
+44.556s: three final SQL assertions used wire DTO column names, and the first
+DeepSeek case closed before any HTTP so did not reach its intended window.
+The fixture now uses the real SQL columns and explicitly loads installed
+ChatModels before the unchanged 5s request timer. No production timeout or
+protocol parser changed, and no cold-start performance claim is made. Original
+tasks are released/joined in finally on failures. The A production diff was
+compared with stable 64ed944 before committing B's independent paths.
+
+Detailed evidence is appended to session-b-attempt-provider.md. No production
+module, A/C source, dependency, public capability, credential file or paid call
+changes. No fresh production type-check or independent review is claimed.
+The B inventory now records A66's explicit controlled-profile selection and
+A2's accepted B88 fix, without erasing the remaining recovery/loop-only gates.
+Overall B completion remains unproven and the original goal stays active.
