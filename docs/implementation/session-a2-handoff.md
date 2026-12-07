@@ -139,3 +139,39 @@ matrices. See progress for grouped final evidence and corrected test-only errors
 No model/SDK/paid request, installed desktop acceptance or G3/G4 completion is
 claimed. Remaining A2 queue: write/edit journal, process/Git/grep retained owners,
 validation applicability, explicit index jobs and managed resources.
+
+## A2-2 Candidate Update (Not Yet Stable)
+
+Branch `codex/a2-text-write-journal` remains isolated in the same checkout,
+based on `cd4a0ea`. Do not integrate or expose its named tools yet.
+See [text approval integration](session-a2-text-approval-contract.md) for the
+exact user-authorized internal Human/schema extension and A1 consumers.
+
+The named write/edit original Gateway path has passed actual approval
+consumption, Windows mutation/images, BOM/CRLF/match counts, unconsumed refusal,
+dirty-file refusal and post-write unknown/no-replay/claim retention. Twelve
+legacy Human wait cases passed. Internal exact-name/version/call/arguments
+negative checks, revocation/replay and revocation between external preparation
+and transactional commit passed. Contract check against `cd4a0ea` passed
+161 cases and all historical baselines; strict five-module mypy passed.
+Real installed native patch write and real foreground Windows process
+approval/reservation/stop/restart reuse passed together (2 cases, 18.153s).
+
+The new A2-1 original-source fixture supplements A62 evidence. Read6->7,
+patch4->5 and process3->4 compatibility tests passed; the new observation1->2
+case reached a test-only nonexistent ObservationBinding attribute and is handed
+over for calibration, not counted as passed. Three text-catalog cases passed.
+
+User instruction: all subsequent defect repairs belong to the `bug修复` chat
+(`01a25046-06f5-7410-9ea1-7eec45260b20`). A2 keeps new feature work and acceptance.
+That chat temporarily owns only these two isolated candidate paths:
+
+- `backend/src/devflow/runtime/approval_arguments.py`: original trusted
+  `native.test_patch@1` explicit `apply_patch@1` review compatibility.
+- `tests/runtime/test_native_catalog_upgrade.py`: observation binding test
+  reads implementation_digest through its actual document API.
+
+Both defects have exact reproductions and no A2 command is running against
+those paths during repair. Stable commit and final checks are pending their
+delivery. Do not copy the candidate to main or silently switch any old Run.
+No normal desktop/Agent enablement, graph switch or G3 completion is claimed.

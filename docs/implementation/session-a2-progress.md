@@ -102,3 +102,85 @@ their original sources until an explicit upgrade.
 A2's remaining queue is unchanged: write/edit through the existing journal;
 managed process/Git/grep owners; machine-validation applicability; explicit
 index jobs and managed resources. This increment does not complete G3/G4.
+
+## A2-2 In Progress
+
+Next branch: `codex/a2-text-write-journal`, based on stable `cd4a0ea`.
+Reserved additions: `runtime/text_patch_catalog.py` under backend/src/devflow,
+`tests/integration/test_text_write_gateway.py` and optional
+focused binding/catalog tests in the existing A2 patch suites. Implementation
+extends A2-owned `patches.py`/`native_patch_catalog.py` and the original Gateway's
+binding collision checks only as needed; no shared A1 production path is edited.
+
+T's `TextWritePreflight` returns the existing `PreparedPatch`, so writes use
+the original internal `apply_patch` journal operation with separately fixed
+`patch_operation=write_file/edit_file` and exact named ToolRef/original arguments.
+This is an explicit journal-class mapping, not substitution of an old ToolRef
+or an ad hoc diff. Manifest, approval, match-count profile and history must retain
+that named provenance. Source-digest changes require explicit catalog versions
+and compatibility evidence before integration; A2-1 remains separately available.
+
+B86 `1542064` is received dependency evidence for B85 candidate pause/continue
+and guidance semantics. A2 has not independently reviewed it and does not select
+that graph in production. It does not prove FrozenRunProfile/bootstrap/G3.
+
+Actual dispatch is blocked by v2 ApprovalReview's alias to the frozen v1
+six-tool name enum. The first six actual fixtures produce one refusal pass and
+five pre-write contract errors in 26.597s. No validator mock or name alias is
+used. Exact A1 contract/producers/test proposal is in
+[the text approval dependency](session-a2-text-approval-contract.md).
+
+User steering questions the six-name freeze. The proposal now removes that
+current-interface enum in favor of bounded generic identity/version and original
+ToolRef/catalog/schema authority. A second actual gate exists in A1-owned
+`human.py:stage_approval`'s legacy argument validator, so deleting only the enum
+is insufficient. Historical v1 evidence remains readable. No approval to edit
+A1 shared paths or send this new coordination request has been inferred.
+
+Independent preparation: 3 catalog cases and 2 original patch approval/write
+cases passed in 16.402s; 3 existing-catalog upgrade cases and the actual new
+directory observation regression passed in 19.408s. Three changed production
+modules passed strict normal-import nonincremental mypy; static review found no
+new concrete defect. The six named Gateway cases remain blocked by real shared
+approval validation. Candidate files remain uncommitted and isolated.
+
+### Direct Internal Validation And Bug Ownership
+
+The user's later instruction explicitly authorizes A2 to implement the narrow
+internal approval argument check instead of waiting for A1 to edit the old
+six-name validator. This supersedes the earlier no-shared-path-edit statement
+for this candidate's `runtime/human.py` integration only. The isolated candidate
+adds `runtime/approval_arguments.py`, `contracts/schemas/approval-v2/approval.schema.json`,
+its additive component baseline and `contracts/tests/test_approval_v2.py`.
+Published v1/v2 API schemas and their historical baselines are not rewritten.
+
+Actual named write/create and edit/BOM/CRLF, unconsumed approval, dirty-file
+refusal and post-write unknown/no-replay cases now pass. Twelve old Human wait
+cases pass. The first combined 21-case run took 92.243s with one new negative
+test expectation failure: display/source mismatch correctly preceded the
+expected call mismatch. The test now uses its own matching classified display;
+the two updated negative/precondition cases passed. Contract check against
+`cd4a0ea` passed 161 tests, 29 schemas and 8 baselines in 4.068s. Strict normal-import,
+nonincremental mypy passed all five changed runtime modules.
+
+New source-compatibility evidence uses original `cd4a0ea2333feaedab6a74cefc2f7283abdf3b4d`
+Windows checkout bytes, encoded/hash-verified in
+`tests/runtime/fixtures/native-catalog-a2-1.json`. Read6->7, patch4->5,
+process3->4 and observation1->2 preserve earlier exact refs and availability;
+the associated tests are in progress. This supplements the A62 source fixture.
+
+The user then assigned all future bug fixes to the `bug修复` chat
+(`01a25046-06f5-7410-9ea1-7eec45260b20`). A2 retains feature implementation,
+reproduction and acceptance. Confirmed defects are handed to that chat with
+specific files and evidence; A2 does not patch them concurrently.
+
+One candidate compatibility defect has been handed over: old legitimate
+`native.test_patch@1` uses an explicit PatchJournal binding with the `apply_patch@1`
+review, which the new exact-name heuristic rejects. The original two patch
+cases failed before write in a 4-case/12.920s run; both new negative cases
+passed. `runtime/approval_arguments.py` in the isolated checkout is temporarily
+owned exclusively by the bug-fix chat until its fix is delivered. No A2
+production source is copied to main or represented as ready before this clears.
+
+B88's separately reported control/observation defect has already been handed
+over by B; do not duplicate its repair or count B88 as proof it is fixed.
