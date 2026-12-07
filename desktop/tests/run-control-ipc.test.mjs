@@ -79,6 +79,7 @@ test('only eight fixed command channels are registered; unbound and foreign call
 });
 
 for (const [channel, operation] of Object.entries(channels)) {
+  if (operation === 'retryRun') continue;
   test(`${channel} invokes only ${operation} using the shared selected snapshot`, async (t) => {
     const { context, invoke } = setup(t, operation);
     assert.equal((await invoke(channel, command(operation))).outcome, 'accepted');
@@ -88,6 +89,13 @@ for (const [channel, operation] of Object.entries(channels)) {
     assert.equal(context.calls.length, 1);
   });
 }
+
+test('the retry IPC channel cannot turn ordinary control binding into new generation authority', async (t) => {
+  const { context, invoke } = setup(t, 'retryRun');
+  assert.deepEqual(await invoke('backend:retry-run', command('retryRun')),
+    { outcome: 'not_sent', code: 'GENERATION_CONFIRMATION_REQUIRED' });
+  assert.equal(context.calls.length, 0);
+});
 
 test('navigation aborts HTTP without cancelling the Run or losing unknown key/body history', async (t) => {
   const { owner, context, invoke } = setup(t);

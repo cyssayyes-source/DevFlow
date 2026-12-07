@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { createServer } from 'vite';
+import { build, preview } from 'vite';
 import { runActionState } from './run-actions-fixtures.mjs';
 import { codec } from './human-interaction-fixtures.mjs';
 
@@ -15,16 +16,18 @@ const fixtures = { active: runActionState(), paused: runActionState('running', '
 fixtures.second.selection.runId = fixtures.second.snapshot.run.id = 'run_second';
 fixtures.second.snapshot.messages.items.forEach((message) => { message.run_id = 'run_second'; });
 for (const state of Object.values(fixtures)) codec.validateResponse('getRun', 200, state.snapshot);
-const server = await createServer({ root: desktop, server: { host: '127.0.0.1', port: 0, strictPort: false },
-  plugins: [{ name: 'run-actions-fixtures', configureServer(instance) {
-    instance.middlewares.use('/__run-actions', (_request, response) => {
-      response.setHeader('Content-Type', 'application/json'); response.setHeader('Cache-Control', 'no-store');
-      response.end(JSON.stringify(fixtures));
-    });
-  } }] });
-let browser;
+const temporary = await mkdtemp(path.join(tmpdir(), 'devflow-run-actions-'));
+let server, browser;
 try {
-  await server.listen();
+  await build({ root: desktop, build: { outDir: temporary, emptyOutDir: false,
+    rollupOptions: { input: path.join(desktop, 'tests/ui/run-actions.html') } } });
+  server = await preview({ root: desktop, build: { outDir: temporary }, preview: { host: '127.0.0.1', port: 0 },
+    plugins: [{ name: 'run-actions-fixtures', configurePreviewServer(instance) {
+      instance.middlewares.use('/__run-actions', (_request, response) => {
+        response.setHeader('Content-Type', 'application/json'); response.setHeader('Cache-Control', 'no-store');
+        response.end(JSON.stringify(fixtures));
+      });
+    } }] });
   const address = server.httpServer.address();
   if (process.argv.includes('--serve')) {
     console.log(`Task actions preview: http://127.0.0.1:${address.port}/tests/ui/run-actions.html`);
@@ -79,9 +82,9 @@ try {
     await page.evaluate(() => window.runActionsPreview.setState(window.runActionsPreview.fixtures.recovering));
     await page.getByRole('button', { name: 'Recheck', exact: true }).click();
     await page.evaluate(() => window.runActionsPreview.setState(window.runActionsPreview.fixtures.terminal));
-    await page.getByRole('button', { name: 'Create retry task', exact: true }).click();
-    await page.getByText('run_generated_retry', { exact: true }).waitFor();
     assert.equal(await page.getByRole('button', { name: 'Create retry task', exact: true }).isDisabled(), true);
+    assert.equal(await page.getByText('run_generated_retry', { exact: true }).count(), 0);
+    await page.screenshot({ path: path.join(output, 'run-actions-c67-retry-mobile.png'), fullPage: true });
     await page.evaluate(() => { window.runActionsPreview.setState(window.runActionsPreview.fixtures.second); window.runActionsPreview.setReply('rejected'); });
     await guidance.fill('  \n');
     await page.getByRole('button', { name: 'Submit guidance', exact: true }).click();
@@ -101,11 +104,18 @@ try {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     await page.screenshot({ path: path.join(output, 'run-actions-dark-mobile.png'), fullPage: true });
     const finalCalls = await page.evaluate(() => window.runActionsPreview.calls);
+    assert.ok(finalCalls.every((call) => call.operation !== 'retryRun'));
     for (const { operation, request, result } of finalCalls) {
       codec.validateRequest({ operation, id: request.runId, idempotencyKey: request.idempotencyKey, body: request.body });
       if (result?.outcome === 'accepted') codec.validateResponse(operation, result.status, result.receipt);
     }
     assert.deepEqual(failures, []);
-    console.log('Run actions browser passed: frozen requests/receipts, unavailable gates, unknown key/body retention across remount, guidance limits/rejection, stale cancellation, recovery recheck, distinct retry Run, escaped text and desktop/mobile/dark.');
+    console.log('Run actions browser passed: frozen requests/receipts, unavailable gates, unknown key/body retention across remount, guidance limits/rejection, stale cancellation, recovery recheck, new Run retry refused without generation confirmation, escaped text and desktop/mobile/dark.');
   }
-} finally { await browser?.close(); await server.close(); }
+} finally {
+  await browser?.close();
+  if (server) await new Promise((resolve) => server.httpServer.close(resolve));
+  assert.equal(path.dirname(temporary), path.resolve(tmpdir()));
+  assert.ok(path.basename(temporary).startsWith('devflow-run-actions-'));
+  await rm(temporary, { recursive: true, force: true });
+}

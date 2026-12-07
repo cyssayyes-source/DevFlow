@@ -147,7 +147,7 @@ try {
   await recovery.getByRole('button', { name: 'Submit assessment', exact: true }).click();
   await recovery.getByText('Submission outcome is unknown. Draft retained', { exact: true }).waitFor();
   await select('terminal');
-  await controls.getByRole('button', { name: 'Create retry task', exact: true }).click();
+  assert.equal(await controls.getByRole('button', { name: 'Create retry task', exact: true }).isDisabled(), true);
   assert.equal(await page.getByRole('button', { name: 'Send', exact: true }).isDisabled(), true);
   await select('active');
   await page.setViewportSize({ width: 375, height: 812 });
@@ -160,7 +160,7 @@ try {
   for (const { operation, request } of calls) codec.validateRequest({ operation, id: request.targetId ?? request.runId,
     idempotencyKey: request.idempotencyKey, body: request.body });
   assert.ok(calls.some((call) => call.operation === 'recoverRun'));
-  assert.ok(calls.every((call) => !['createRun', 'continueRun'].includes(call.operation)));
+  assert.ok(calls.every((call) => !['createRun', 'retryRun', 'continueRun'].includes(call.operation)));
   const originalGuidance = dispatched.find((request) => request.operation === 'submitGuidance');
   const beforeReload = dispatched.length;
   await page.setViewportSize({ width: 1365, height: 1000 });

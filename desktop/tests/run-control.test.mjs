@@ -13,7 +13,7 @@ const { http } = JSON.parse(execFileSync(process.env.DEVFLOW_CONTRACT_PYTHON ?? 
   [path.join(root, 'desktop/tests/backend-codec-reference.py'), '--fixtures'], {
     cwd: root, encoding: 'utf8', env: { ...process.env, PYTHONPATH: root, PYTHONUTF8: '1' }, maxBuffer: 16 * 1024 * 1024,
   }));
-const operations = ['pauseRun', 'continueRun', 'submitGuidance', 'answerQuestion', 'cancelRun', 'decideApproval', 'recoverRun', 'retryRun'];
+const operations = ['pauseRun', 'continueRun', 'submitGuidance', 'answerQuestion', 'cancelRun', 'decideApproval', 'recoverRun'];
 const clone = (value) => structuredClone(value);
 const ready = { phase: 'ready', compatible: true, admission_open: true };
 function fixture(operation) {
@@ -135,6 +135,17 @@ test('invalid operations, foreign targets and privilege fields never reach readi
   assert.equal(context.calls.length, 0);
 });
 
+test('retryRun requires new generation confirmation even with a valid current control binding', async (t) => {
+  const { context, broker } = setup(t, 'retryRun');
+  context.readiness = () => assert.fail('ordinary control readiness cannot authorize generation');
+  for (const idempotencyKey of ['original_retry', 'original_retry', 'replacement_retry']) {
+    assert.deepEqual(await broker.execute('retryRun', command('retryRun', { idempotencyKey })),
+      { outcome: 'not_sent', code: 'GENERATION_CONFIRMATION_REQUIRED' });
+  }
+  assert.equal(context.calls.length, 0);
+  assert.equal(context.refreshes, 0);
+});
+
 test('duplicate submissions share the in-flight request and committed receipt', async (t) => {
   const { context, broker } = setup(t);
   const pending = deferred();
@@ -195,11 +206,13 @@ test('in-flight commands and unresolved command history have explicit capacity l
   const { context, broker } = setup(t);
   const pending = deferred();
   context.respond = async () => { await pending.promise; throw new BackendTransportError('BACKEND_NETWORK_ERROR'); };
-  const attempts = ['pauseRun', 'continueRun', 'cancelRun', 'retryRun'].map((operation, index) => broker.execute(operation,
+  const attempts = ['pauseRun', 'continueRun', 'cancelRun', 'submitGuidance'].map((operation, index) => broker.execute(operation,
     command(operation, { idempotencyKey: `key_${index}`, body: ['pauseRun', 'continueRun'].includes(operation)
-      ? { expected_pause_generation: context.state.snapshot.run.pause_generation } : { expected_run_version: context.state.snapshot.run.version } })));
+      ? { expected_pause_generation: context.state.snapshot.run.pause_generation }
+      : operation === 'submitGuidance' ? http.submitGuidance.body : { expected_run_version: context.state.snapshot.run.version } })));
   await until(() => context.calls.length === 4);
-  assert.equal((await broker.execute('submitGuidance', command('submitGuidance', { idempotencyKey: 'extra' }))).code, 'COMMAND_BUSY');
+  assert.equal((await broker.execute('recoverRun', command('recoverRun', { idempotencyKey: 'extra',
+    body: { action: 'recheck', expected_run_version: context.state.snapshot.run.version } }))).code, 'COMMAND_BUSY');
   pending.resolve(ready);
   await Promise.all(attempts);
   for (let index = 4; index < 64; index += 1) {

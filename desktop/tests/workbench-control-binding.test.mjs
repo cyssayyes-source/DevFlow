@@ -60,7 +60,14 @@ async function setup(t, enabled = true) {
     if (context.dropResponse) { response.destroy(); return; }
     const run = { ...state.snapshot.run, version: state.snapshot.run.version + 1, last_event_seq: state.snapshot.run.last_event_seq + 1 };
     let receipt;
-    if (incoming.url.endsWith('/cancel')) {
+    if (incoming.url.endsWith('/retry')) {
+      Object.assign(run, { id: 'run_unconfirmed_retry', status: 'queued', version: 1, last_event_seq: 0,
+        retry_of_run_id: state.snapshot.run.id, pause_status: 'active', pause_generation: 0,
+        blocking_approval_id: null, blocking_question_id: null, finished_at: null, result_message_id: null,
+        cancel_requested_at: null });
+      codec.validateResponse('retryRun', 201, run);
+      response.statusCode = 201; response.end(JSON.stringify(run)); return;
+    } else if (incoming.url.endsWith('/cancel')) {
       Object.assign(run, { status: 'cancelling', cancel_requested_at: '2026-12-07T00:00:00Z' });
       receipt = run;
       codec.validateResponse('cancelRun', 202, receipt);
@@ -126,6 +133,23 @@ test('a verified read-only handshake never binds commands or exposes command rea
   assert.deepEqual(await invoke('backend:cancel-run', { runId: context.state.selection.runId, idempotencyKey: 'cancel_unknown',
     body: { expected_run_version: context.state.snapshot.run.version } }), { outcome: 'not_sent', code: 'BACKEND_UNAVAILABLE' });
   assert.equal(context.calls.filter((call) => call.method === 'POST').length, 0);
+});
+
+test('run.control alone cannot authorize a retry that creates another Run', async (t) => {
+  const { context, backend, invoke } = await setup(t);
+  assert.ok(backend.controlTransport());
+  Object.assign(context.state.snapshot.run, { status: 'failed', finished_at: '2026-12-07T00:00:00Z',
+    result_message_id: 'message_formal_result', blocking_approval_id: null });
+  context.state.snapshot.approval = null;
+  context.state.snapshot.messages.next_cursor = 'fixture_result_not_loaded';
+  context.state.connection = 'idle';
+  codec.validateResponse('getRun', 200, context.state.snapshot);
+  const before = context.calls.length;
+  const command = { runId: context.state.selection.runId, idempotencyKey: 'retry_requires_new_confirmation',
+    body: { expected_run_version: context.state.snapshot.run.version } };
+  const result = await invoke('backend:retry-run', command);
+  assert.equal(context.calls.length, before, 'a new Run must not be sent through ordinary control authority');
+  assert.deepEqual(result, { outcome: 'not_sent', code: 'GENERATION_CONFIRMATION_REQUIRED' });
 });
 
 test('real lifecycle/HTTP and main proof bind reference approval to the original backend and Run', async (t) => {

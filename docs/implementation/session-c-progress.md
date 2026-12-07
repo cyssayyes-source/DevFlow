@@ -1352,3 +1352,29 @@ progress; public generation/control,
 validation/detailed bindings, active installed shutdown and remaining G3/G4/G5
 require their actual stable interfaces. The scope transfer does not mark any
 telemetry or C completion gate passed.
+
+## Round 67: ordinary controls cannot create a retry Run
+
+The C59 run.control composition still exposed frozen retryRun, which creates
+another Run and bypassed the subsequently confirmed per-Run native-confirmation
+requirement. A confirmed the correction. A real HMAC/HTTP/ApplicationBackend/IPC
+regression reproduced readiness plus retry POST without generation authority.
+Main now returns GENERATION_CONFIRMATION_REQUIRED before readiness or dispatch;
+the action model disables new-Run retry, allocates no key and cannot replay it.
+Unknown commands for the same Run retain their exact original key/body.
+
+Build/TypeScript/generated contracts and 104 selected tests passed in 6.835s,
+no skips. After validating the terminal fixture, the five HTTP binding tests
+passed again in 5.330s. Complete actions and persistent-workbench Edge consumers
+passed, including actual reload, zero retry creation and desktop/narrow/dark
+checks. Initial fixture-codec failure, actual pre-fix reproduction, dev-browser
+loading failures and an additional preview capture timeout remain documented in
+desktop/docs/session-c-generation-boundary.md. The action fixture now uses the
+existing build/preview pattern; its complete final Edge run passed in 4.110s.
+No timeouts were increased.
+
+No frozen API/schema, trusted grant or capability is introduced. A53 3efa45d is
+stable internal owner assembly; A54 persistent intents remain in progress.
+Actual generated Run creation/control, active installed shutdown, remaining
+validation/Diff bindings and C/G3/G4/G5 requirements remain open. C62 31b10c5 is
+still the installed baseline; shared distribution and A/B/L paths are untouched.

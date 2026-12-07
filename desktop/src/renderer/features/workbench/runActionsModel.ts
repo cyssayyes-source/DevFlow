@@ -33,7 +33,7 @@ export function runActionBlock(state: RunStoreState | null, action: RunAction, a
   if (!run || run.id !== state.selection.runId) return 'RUN_NOT_SELECTED';
   if (action !== 'cancel' && (state.stale || !['streaming', 'connecting', 'idle'].includes(state.connection))) return 'RUN_SNAPSHOT_STALE';
   if (action === 'cancel') return terminal.has(run.status) ? 'COMMAND_STATE_CHANGED' : null;
-  if (action === 'retry') return ['failed', 'cancelled'].includes(run.status) ? null : 'COMMAND_STATE_CHANGED';
+  if (action === 'retry') return ['failed', 'cancelled'].includes(run.status) ? 'GENERATION_CONFIRMATION_REQUIRED' : 'COMMAND_STATE_CHANGED';
   if (action === 'recheck') return ['recovering', 'recovery_required'].includes(run.status) ? null : 'COMMAND_STATE_CHANGED';
   if (!accepting.has(run.status)) return 'COMMAND_STATE_CHANGED';
   if (action === 'pause' && run.pause_status !== 'active') return 'COMMAND_STATE_CHANGED';
@@ -167,6 +167,7 @@ export class RunActionsModel {
     await this.dispatch(entry);
   }
   async retryUnknown(state: RunStoreState | null, action: RunAction, available: boolean): Promise<void> {
+    if (action === 'retry') return;
     const entry = state && this.#entries.get(key(state.selection.runId, action));
     if (!entry || entry.sending || entry.result?.outcome !== 'unknown' || !entry.attempt || !available) return;
     await this.dispatch(entry);

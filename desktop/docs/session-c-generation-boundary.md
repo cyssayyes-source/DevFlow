@@ -141,3 +141,57 @@ installed artifacts and earlier history/control evidence remain unchanged.
 This closes the requested review only. Generation provisioning, public creation/
 control, active installed shutdown and the full remaining C/G3/G4/G5 goal are
 still incomplete.
+
+## Round 67: Refuse New-Run Retry Through Ordinary Controls
+
+2026-12-07. The earlier C59 composition let a run.control binding invoke frozen
+retryRun. This operation creates a different Run, so it did not enforce the
+subsequently confirmed requirement for native confirmation of every new Run.
+A confirmed the correction while defining its internal A54 creation intents.
+
+RunControlBroker now rejects retryRun with GENERATION_CONFIRMATION_REQUIRED
+after validating its shape and before readiness, command retention or HTTP.
+RunActionsModel disables that new-Run command, allocates no key and cannot replay
+it through retryUnknown. Existing same-Run unknown-command retries keep their
+original immutable key/body. This is a refusal on the old control path, not a
+generation-grant implementation. No frozen route/schema or capability changes.
+
+The authenticated ApplicationBackend/HMAC/HTTP/IPC consumer reproduced the old
+path: an initial readiness call was followed by command readiness and a POST to
+the retry route. Its server returned a frozen-valid 201 new-Run receipt. The
+new regression requires zero additional requests. An initial test attempt used
+the existing pause fallback and failed codec validation; the explicit retry
+fixture then reproduced the actual authorization defect (3 requests versus 1).
+The final source snapshot is also validated as a terminal Run.
+
+Validation:
+
+- npm run build:desktop passed TypeScript, Vite and all generated contract checks.
+- 104 selected command/IPC/action/recovery/HITL/real-HTTP cases passed in 6.835s,
+  no skips. After validating the terminal fixture, all five HTTP/IPC binding
+  cases passed again in 5.330s.
+- Both the complete Run-actions and persistent-workbench Edge browser consumers
+  passed, including disabled new-Run retry, unchanged original-command replay,
+  actual page reload, desktop/narrow layout and dark mode. The inspected mobile
+  screenshots have no horizontal overflow or text overlap.
+- The first Vite test server stopped
+  responding (a direct 10-second request received zero bytes); its test process
+  and the old C64 preview were closed. The isolated-cache retry reached browser
+  navigation but timed out loading dependencies and then closed normally.
+  The subsequent cached run passed, but an additional preview screenshot again
+  timed out loading the dev page. The action fixture now follows the existing
+  workbench consumer's build/preview pattern, using a private temporary output
+  and checked cleanup. Its complete final Edge run passed in 4.110s, including
+  a terminal disabled-retry mobile screenshot. No browser navigation or
+  production startup timeout was increased. All earlier unsuccessful attempts
+  are preserved as failures, not counted as passing UI runs.
+
+Built main broker SHA256:
+464d639ac03919d20a1ec50c24523117cb39a988363491654fac267f3df383ba.
+Built renderer index-gvruarvE.js SHA256:
+3287a7d00aea360566656e74e2a23df30a0e203a7eb3fab29a696b397c6c46ce.
+
+A53 3efa45d is stable internal assembly. A54 intents are still in progress and
+will not by themselves publish execution revocation, the send fence or desktop
+generation. Installed verification remains C62 31b10c5; no package is rebuilt
+from shared in-progress sources. Full C/G3/G4/G5 scope remains unfinished.

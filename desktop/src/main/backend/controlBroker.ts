@@ -69,6 +69,8 @@ export class RunControlBroker {
       request = structuredClone(request);
       fingerprint = createHash('sha256').update(canonicalLifecycleJson({ runId: command.runId, request })).digest('hex');
     } catch { return fail('INVALID_COMMAND'); }
+    // A retry creates another Run; ordinary controls cannot supply its native generation confirmation.
+    if (operation === 'retryRun') return fail('GENERATION_CONFIRMATION_REQUIRED');
     const state = this.#source.state();
     if (!state?.snapshot || state.selection.runId !== command.runId || state.snapshot.run.id !== command.runId) return fail('RUN_NOT_SELECTED');
     const previous = this.#entries.get(command.idempotencyKey);

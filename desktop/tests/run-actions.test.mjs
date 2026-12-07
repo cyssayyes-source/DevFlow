@@ -17,6 +17,7 @@ function setup() {
 }
 
 for (const [action, operation] of Object.entries(actions)) {
+  if (action === 'retry') continue;
   test(`${action} uses its frozen body and original Run without optimistic state changes`, async () => {
     const { model, context } = setup();
     const source = action === 'retry' ? state('failed') : action === 'recheck' ? state('recovery_required') : state('running', action === 'continue' ? 'paused' : 'active');
@@ -110,15 +111,19 @@ test('accepted commands wait for the receipt revision in a fresh snapshot before
   assert.equal(model.view(run.id, 'guidance').result, undefined);
 });
 
-test('retry returns a separately identified new Run and cannot reopen or mutate the source', async () => {
+test('new Run retry requires generation confirmation and cannot allocate a key or call the bridge', async () => {
   const { model, context } = setup();
   const source = state('cancelled'); const before = structuredClone(source);
   context.next = { outcome: 'accepted', status: 201, receipt: { ...source.snapshot.run, id: 'run_retry', status: 'queued', retry_of_run_id: source.selection.runId } };
   await model.submit(source, 'retry', true);
-  assert.equal(model.newRunId(source.selection.runId), 'run_retry');
+  assert.equal(model.newRunId(source.selection.runId), null);
+  assert.deepEqual(model.view(source.selection.runId, 'retry').result,
+    { outcome: 'not_sent', code: 'GENERATION_CONFIRMATION_REQUIRED' });
   model.reconcile(source);
   await model.submit(source, 'retry', true);
-  assert.equal(context.calls.length, 1);
+  await model.retryUnknown(source, 'retry', true);
+  assert.equal(context.calls.length, 0);
+  assert.equal(context.keys, 0);
   assert.deepEqual(source, before);
 });
 

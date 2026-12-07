@@ -44,6 +44,12 @@ requests. Receipts do not invent a Run transition or automatically continue it.
 Frozen retryRun remains an explicit server-controlled operation, not createRun,
 profile configuration or credential/generation authorization.
 
+Round 67 correction: that original control composition still exposed retryRun,
+which creates a new Run. It is now refused by main and disabled in the model
+until the separate per-Run native generation authorization is implemented. The
+frozen transport/codec remains available for future authorized integration;
+run.control alone is insufficient. See session-c-generation-boundary.md.
+
 ## Verification
 
 ```powershell

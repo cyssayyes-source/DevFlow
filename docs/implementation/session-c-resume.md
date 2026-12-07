@@ -2,7 +2,27 @@
 
 Updated: 2026-12-07 (Asia/Shanghai).
 
-Latest completed round: 66, a source/actual-queue semantic handoff after the
+Latest completed round: 67. Ordinary run.control no longer reaches frozen
+retryRun, which creates another Run and requires its own native generation
+confirmation. Main refuses before readiness/HTTP; the model disables the action,
+allocates no key and cannot replay new-Run creation. Same-Run unknown commands
+retain original key/body. Build/contracts, 104 selected tests (6.835s/no skip),
+five final HTTP binding tests (5.330s) and both complete Edge browser consumers
+passed. Initial fixture/HTTP reproduction and browser loading failures are
+preserved in desktop/docs/session-c-generation-boundary.md. A confirmed the fix.
+All test sessions exited. The replacement static fixture preview remains at
+http://127.0.0.1:57981/tests/ui/run-actions.html (Node PID 25792, logs under
+output/playwright/run-actions-c67-preview.*). It performs no backend execution.
+The old C64 preview and failed dev-preview processes were closed.
+
+A53 3efa45d is stable internal assembly; B72 owns its actual dual-SDK read
+consumer. A54 internal durable creation intents are still in progress, with
+execution revocation/send fence and public lifecycle following later. L owns
+new telemetry implementation and remains uncommitted. Do not package these
+in-progress sources or infer generation/control/validation authority. C62 remains
+the installed baseline, and full C/G3/G4/G5 scope stays open.
+
+Round 66 dc69e69 was a source/actual-queue semantic handoff after the
 main plan moved Langfuse implementation to independent L. Read
 session-c-telemetry-handoff.md before telemetry work. C owns the existing tool
 facts/queue and consumer review, not the former C9a exporter. A valid ToolTrace
