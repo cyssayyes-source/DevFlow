@@ -663,3 +663,53 @@ was needed. All original cleanup and commands finished. This closes the
 internal Owner question boundary, not public grants, HTTP/installed controls,
 native tools, process death, machine acceptance or complete G3. No real
 credential was read and no external/paid call was made; B6 stays disabled.
+
+## B118 Streaming DeepSeek Reaches The Formal Last-Slot Report
+
+tests/models/test_logical_owner_success.py composes the stable logical Owner
+fixture on 8b723af. Before creating its sole Run, it fixes the actual registered
+DeepSeek binding, profile2, langchain_attempt_v1, streaming=true, logical
+graph/state7, empty actor exposure and max_loops=4. It uses actual
+RunService.create_profiled and exact creation replay, not an inserted schema2
+row. The committed configuration has NULL budget/deadline projections.
+
+Original production configuration, active checkpoint proof, source and role
+validation, semantic acceptance and RunFinalizer execute all four roles. The
+same original Driver/Supervisor reaches succeeded without an extra model step.
+The existing OpenAI nonstreaming four-role test is not duplicated. Installed
+ChatDeepSeek and its official client run only over the original offline
+MockTransport; model output is explicit fixture data, not a quality evaluation.
+
+The consumer checks:
+
+- Four distinct original Providers and actual HTTP bodies, each using its own
+  original transport and repeated same-object measurement matching sent bytes.
+- Original attempt request/result validity and accepted-step correspondence;
+  four completed, locally retired attempts, all with their unchanged number 1.
+- Exact output/continuation binding to each original request, terminal/DONE
+  evidence, complete raw SSE bytes and preserved private fixture reasoning.
+  Each original wire and transport is closed once.
+- Four logical steps/attempts, 80 measured tokens and zero reservations; no
+  legacy loop-state rows, tool calls, failure receipt or surviving claim.
+- One completion candidate, one exact formal report/hash and one succeeded/
+  not_run event. Repeated wait/start/result reads add no request or database/
+  checkpoint/write change. Original terminal-owner release also adds no
+  business facts.
+
+```text
+Baseline: 8b723af, isolated b118-logical-success worktree
+Command: python -m unittest tests.models.test_logical_owner_success -v
+Result: 1 test, 316.788s, OK, no skips; no earlier failed run
+Shared/isolated test SHA256:
+  698a1a5685e6ef3e68514b441fb0411e31100051f8bea24353a6d3fc8cb0c30c
+Independent static review: no definite issue; no tests run by reviewer
+Production edits/type-check: none
+```
+
+The fixture keeps the original production timeout and clock. Cleanup retains
+the original Owner until it drains before closing saver/leases. The larger
+runtime/artifact/SDK matrices were not repeated. Continuation bytes are retained
+and validated here; no tool continuation is exercised. Native-tool Owner work
+in shared main, public grants, HTTP/installed controls, old-owner recovery,
+machine acceptance and G3 remain separate. B6 stays disabled; no real secret,
+paid request, dependency or frozen contract changes are part of this round.

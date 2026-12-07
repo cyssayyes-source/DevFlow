@@ -115,7 +115,7 @@ contracts/transactional ports are verified.
 | Package | Current state / next acceptance |
 | --- | --- |
 | B0/B1 | Durable driver, exact stopped-boundary reads, original store binding, absence and bounded backup holds verified; graph-recovery-v1 frozen in 2.2.0; A51/A53 retained internal composition and A61 explicitly selected desktop composition are stable; recovery with existing old-epoch history remains |
-| B2 | Both SDKs pass offline Gateway/facade reconstruction and A53 production-owner native-read/formal-result consumers; ChatOpenAI/ChatDeepSeek integrate through A57 with partial/retry/cleanup consumers; B101/A73/B103 add explicit large-attempt Provider/registered dispatch, B104 pure role preparation and A76/B108 actual new-envelope Gateway accounting/retry/late-cleanup consumption; A77/A78/B109 verify new-envelope role/replay and second actual send; A79/B111 verify the actual logical root's last-slot report, same-epoch reopen and atomic semantic finalization with OpenAI offline; A85/A86 now supply stable real creation/owner with their own focused evidence; new-mode tools and complete task/live matrix remain |
+| B2 | Both SDKs pass offline Gateway/facade reconstruction and A53 production-owner native-read/formal-result consumers; ChatOpenAI/ChatDeepSeek integrate through A57 with partial/retry/cleanup consumers; B101/A73/B103 add explicit large-attempt Provider/registered dispatch, B104 pure role preparation and A76/B108 actual new-envelope Gateway accounting/retry/late-cleanup consumption; A77/A78/B109 verify new-envelope role/replay and second actual send; A79/B111 verify the actual logical root's last-slot report, same-epoch reopen and atomic semantic finalization with OpenAI offline; A85/A86 supply real creation/owner and B118 adds DeepSeek streaming four-role formal success with unchanged terminal replay; new-mode tools and complete task/live matrix remain |
 | B3 | Deterministic builder/meter, persisted dispatch, authoritative plan/evidence and replay sources integrated; complete native-read continuation passed with both SDKs through A53's retained production owner; capacity calibration and broader task coverage remain |
 | B4a | Real approval/question ledgers, nested consumption, approved patch and same-owner pause/cancel/deadline/active-budget boundaries passed; B85/B89 controlled graph has actual-runtime approval/patch/guidance/cancellation consumers and explicit new-profile selection in A66; B88 pause window closed by A2 34fce81; B114 adapts optional Run deadlines and B115 verifies real creation/Owner last-slot question, paused original answer consumption and typed limit with both offline ChatModels; new-mode native-tool integration, public/installed question flow and prior-history recovery remain |
 | B4b/B5 | Facade reconstruction, original mappings, bounded loop/retry accounting, actual supervisor and capture/export consumers passed; zero-dispatch old-owner recovery is separate from checkpoint migration; machine acceptance, full old-history recovery and full fault matrix remain |
@@ -3851,3 +3851,45 @@ adoption/retirement, semantic benefit, publication and crash replay remain
 unfinished. B6 stays disabled. No paid request, real credential, SDK rewrite,
 dependency, frozen schema or public capability changed. Only two new production
 files, their test and two B documents are included; the full B goal stays active.
+
+## Round 118: Created Logical Owner Completes With Streaming DeepSeek
+
+One focused consumer fills the remaining provider/mode gap beside A86's existing
+OpenAI nonstreaming four-role success case. It creates the only Run through the
+real profile factory/service with max_loops=4, explicit attempt protocol,
+logical graph/state7 and no cumulative budget/deadline. The original registered
+Windows BackendOwner, two stores, AgentExecutionOwner, Driver and Supervisor
+execute planner, actor, evaluator and the last permitted reporter. No SQL Run
+insertion, production clock, request timeout, role verifier or finalizer is
+replaced. Original legacy loop-policy methods are forbidden by test sentinels.
+
+Installed ChatDeepSeek streaming uses offline HTTP. The exact Provider measured
+at dispatch owns the captured original transport, and repeated measurements
+equal its actual sent byte length and fixed profile hash. All four accepted
+attempts validate against their original request/result protocol. Retained
+model.v2 output/continuation preserves the complete request binding, terminal
+and DONE evidence, original raw SSE and private fixture reasoning. Each wire
+and original HTTP transport closes once. This checks continuation retention;
+it is not a native-tool replay test.
+
+Finalization produces one succeeded/not_run result with the exact report bytes
+and hash, one run.finished event and no failure receipt. Four logical steps,
+four retired attempts and 80 measured tokens remain, with zero reservations,
+no tools/legacy loop rows and no workspace claim. Terminal wait/start/read
+replay preserves the entire business database and both checkpoint tables,
+with no fifth credential lookup/request. The original Owner releases its
+terminal handle through actual cleanup.
+
+The single new test passed on its first run in 316.788s with no skips, using
+the isolated 8b723af worktree and the existing locked virtual environment.
+Shared and tested file hashes match. Independent static review found no
+definite issue and ran no tests; normal module execution discovered exactly
+one case. Scoped final whitespace/source checks completed. No production
+type-check or repeat of the existing OpenAI/tool matrices is claimed.
+
+Only the new B test and two B evidence documents are included. A's simultaneous
+native-tool Owner integration is outside this evidence. Internal trusted
+Owner start is not public/native generation, installed execution, process
+recovery, machine validation or G3. No real credential, external/paid call,
+dependency, frozen schema or public capability changed. B6 remains disabled
+and the overall B goal is unfinished.
