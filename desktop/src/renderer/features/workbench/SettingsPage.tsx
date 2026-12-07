@@ -4,6 +4,7 @@ import { ArrowLeft, Brain, Check, ChevronRight, Globe2, Laptop, Moon, Pencil, Pl
 import { Modal } from './Modal';
 import type { MemoryEntry, ProviderConfig, SettingsSection, ToolName, WorkbenchSettings, Workspace } from './types';
 import { ProviderEditor } from './ProviderEditor';
+import { OfflineModelSettings } from './OfflineModelSettings';
 import { retireProviderCredential } from './providerCatalog';
 import { SETTINGS_NAVIGATION_EVENT } from './settingsNavigation';
 import './SettingsPage.css';
@@ -171,10 +172,10 @@ export function SettingsPage({ settings, persistenceError, workspaces, section, 
             </div>{feedbackNode}
           </>}
 
-          {section === 'tools' && <form onSubmit={(event) => { event.preventDefault(); save({ tools }); }} className="settings-form">
+          {section === 'tools' && <><form onSubmit={(event) => { event.preventDefault(); save({ tools }); }} className="settings-form">
             <div className="settings-tool-list">{TOOLS.map((tool) => <label className="settings-tool-row" key={tool.id}><span className="settings-list-description"><strong>{t(tool.label)}</strong><span>{t(tool.description)}</span></span><span className="settings-toggle"><input type="checkbox" aria-label={t(tool.label)} checked={tools[tool.id]} onChange={(event) => setTools({ ...tools, [tool.id]: event.target.checked })} /><span /></span></label>)}</div>
             <div className="settings-save-row">{feedbackNode}<button className="wb-button primary" type="submit" disabled={!toolsDirty}>{t('保存设置')}</button></div>
-          </form>}
+          </form><OfflineModelSettings /></>}
 
           {section === 'terminal' && <form onSubmit={submitTerminal} className="settings-form">
             <section className="settings-group"><h3>{t('执行环境')}</h3><div className="settings-field"><label htmlFor="settings-shell">{t('默认终端')}</label><select id="settings-shell" value={terminal.shell} onChange={(event) => setTerminal({ ...terminal, shell: event.target.value as WorkbenchSettings['terminal']['shell'] })}><option value="powershell">PowerShell</option><option value="cmd">Command Prompt</option><option value="bash">Bash</option></select></div></section>

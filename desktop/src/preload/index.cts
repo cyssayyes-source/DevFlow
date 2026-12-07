@@ -9,6 +9,7 @@ import type { ApprovalReviewBridge } from '../shared/approvalReview.js';
 import type { WorkspaceDirectorySelection } from '../shared/workspaceDirectory.js';
 import type { WorkbenchBridge } from '../shared/workbench.js';
 import type { NativeGenerationBridge } from '../shared/nativeGeneration.js';
+import type { OfflineModelBridge } from '../shared/offlineModel.js';
 
 // Sandboxed Electron preloads cannot require local modules. Keep the small bridge inline.
 function runObservationBridge(): RunObservationBridge {
@@ -105,7 +106,17 @@ const generation = Object.freeze<NativeGenerationBridge>({
   revokeGenerationRun: (request) => ipcRenderer.invoke('generation:revoke-run', request).catch(generationFailure),
 });
 
+const offlineModelFailure = () => ({ ok: false as const, code: 'OFFLINE_MODEL_UNAVAILABLE' });
+const offlineModel = Object.freeze<OfflineModelBridge>({
+  getOfflineModelState: () => ipcRenderer.invoke('offline-model:state').catch(offlineModelFailure),
+  selectOfflineModel: (kind) => ipcRenderer.invoke('offline-model:select', kind).catch(offlineModelFailure),
+  verifyOfflineModelSelection: () => ipcRenderer.invoke('offline-model:verify').catch(offlineModelFailure),
+  cancelOfflineModelOperation: (id) => ipcRenderer.invoke('offline-model:cancel', id).catch(offlineModelFailure),
+  forgetOfflineModelSelection: () => ipcRenderer.invoke('offline-model:forget').catch(offlineModelFailure),
+});
+
 contextBridge.exposeInMainWorld('devflowDesktop', Object.freeze({
+  ...offlineModel,
   ...workbench,
   ...generation,
   ...runObservationBridge(),

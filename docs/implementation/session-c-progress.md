@@ -9,6 +9,29 @@ earlier all-fixes delegation rule after Round76 is superseded. Already assigned
 C-BUG-002/003 keep their current writer until handoff, avoiding concurrent edits.
 This workflow update does not mark the overall C goal complete.
 
+## Round 93: persisted local model selection and settings
+
+C92 is connected to production main/preload and Settings / Tools through five
+fixed document-bound IPC channels. Native directory/weight selection, progress,
+cancel, explicit reverify and Forget use only the main-held path. A single encrypted
+atomic metadata record survives restart as unverified; no startup model scan occurs.
+File readiness, disabled semantic search and disconnected index remain separate.
+
+Isolated full desktop build/eight bundles/model manifest and final24 tests0.648s
+passed. New browser5.534s and existing settings/provider browsers passed, including
+narrow layouts; screenshots inspected. Actual production main/preload plus real
+252MB model and two-process safeStorage restart passed7.557s. Real native picker
+Cancel also passed. Earlier debugger startup and hidden-owner cancellation failures
+are retained in desktop/docs/session-c-offline-model-settings.md.
+
+C-BUG-005 records Electron's non-settling native dialog after owner destruction.
+Production now retains the visible parent/modal and joins actual OS Cancel; it
+does not promise automatic dismissal. This platform improvement remains open.
+No download/inference/index job, backend capability or installed package changed.
+All test commands ended; no independent review or cross-chat messages. Preview:
+http://127.0.0.1:52154/tests/ui/offline-model-settings.html (fake, no file access).
+Full C/G3/G4/G5 and actual loop-only production delivery remain active.
+
 ## Round 92: main-owned local embedding model verification
 
 Implemented T's published local-model selection prerequisite with exact six-file

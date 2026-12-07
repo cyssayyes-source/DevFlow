@@ -5,6 +5,9 @@ import { isRendererPage, PRODUCTION_URL, registerRendererProtocol, rendererURL, 
 import { ProviderConnectionBroker, type ProviderBindingDetails } from './providerConnection.js';
 import { ProviderCredentialVault } from './providerCredentials.js';
 import { WorkspaceDirectoryBroker } from './workspaceDirectory.js';
+import { OfflineModelSettings, offlineModelPreferences } from './offlineModelSettings.js';
+import { OfflineModelIpc } from './offlineModelIpc.js';
+import { NativeOfflineModelPicker } from './offlineModelPicker.js';
 import { RunObservationBroker } from './backend/observationBroker.js';
 import { RunControlIpc } from './backend/controlIpc.js';
 import { ApplicationBackend } from './backend/applicationBackend.js';
@@ -30,6 +33,9 @@ const iconPath = resolve(entryURL === PRODUCTION_URL ? outputDirectory : resolve
 let mainWindow: BrowserWindow | null = null;
 let splashWindow: BrowserWindow | null = null;
 const workspaceDirectories = new WorkspaceDirectoryBroker();
+const offlineModels = new OfflineModelIpc(ipcMain, validObservationSender,
+  new OfflineModelSettings(offlineModelPreferences(resolve(app.getPath('userData'), 'offline-model'), safeStorage)),
+  new NativeOfflineModelPicker(() => mainWindow));
 const providerCredentials = new ProviderCredentialVault(resolve(app.getPath('userData'), 'provider-credentials'), safeStorage);
 const providerConnections = new ProviderConnectionBroker({ fetch: (url, options) => net.fetch(url, options),
   readCredential: (reference, request) => providerCredentials.read(reference, request) });
@@ -124,6 +130,7 @@ function requestApplicationExit(): void {
     runPages.close();
     approvalReviews.close();
     generation.close();
+    await offlineModels.close();
     await runControls.close();
     await runObservations.close();
     exitAllowed = true;
@@ -151,6 +158,7 @@ function restrictNavigation(contents: WebContents) {
 }
 
 function invalidateGenerationDocument(): void {
+  offlineModels.resetRenderer();
   generationDocument = {};
   generation.resetRenderer();
 }

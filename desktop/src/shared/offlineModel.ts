@@ -1,0 +1,24 @@
+export interface OfflineModelProgress {
+  readonly checkedBytes: number; readonly totalBytes: number;
+  readonly completedFiles: number; readonly totalFiles: number; readonly file: string | null;
+}
+export interface OfflineModelView {
+  readonly revision: number;
+  readonly phase: 'idle' | 'loading' | 'selecting' | 'checking' | 'saving' | 'closed';
+  readonly operationId: string | null;
+  readonly model: { readonly name: string; readonly revision: string; readonly downloadSizeBytes: number; readonly files: number };
+  readonly selection: { readonly id: string; readonly directory: string; readonly verifiedAt: string;
+    readonly verification: 'unverified' | 'verified' | 'failed' } | null;
+  readonly progress: OfflineModelProgress | null;
+  readonly errorCode: string | null;
+  readonly runtimeAvailable: false;
+}
+export type OfflineModelResult = { readonly ok: true; readonly state: OfflineModelView }
+  | { readonly ok: false; readonly code: string };
+export interface OfflineModelBridge {
+  getOfflineModelState(): Promise<OfflineModelResult>;
+  selectOfflineModel(kind: 'directory' | 'weight_file'): Promise<OfflineModelResult>;
+  verifyOfflineModelSelection(): Promise<OfflineModelResult>;
+  cancelOfflineModelOperation(operationId: string): Promise<OfflineModelResult>;
+  forgetOfflineModelSelection(): Promise<OfflineModelResult>;
+}
