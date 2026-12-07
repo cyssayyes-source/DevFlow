@@ -454,3 +454,73 @@ does not configure or call it; its normal graph/Provider/finalizer dependencies
 remain unchanged from A79. No new production type-check is claimed for this
 test-only round. All original local graph/Gateway cleanup completed and the
 test process exited.
+
+## B113 Incomplete Stream Through The Original Logical Retry Gate
+
+Dependencies: A79 `946a217`, A80 `8235fdd`, A81 `b4b6346`, A82 `b44a44f`
+and A84 `dccb418`, retaining the previous new-envelope Gateway/role/replay
+dependencies. `tests/agent/test_logical_stream_retry.py` composes A82's fixture
+without importing its TestCase into discovery. The fixture fixes one logical
+slot and streaming dispatch specifications before immutable registration. Its
+initial Run/configuration is still an explicit SQL fixture and startup profile
+loading is still the existing fixture callback, not normal production creation.
+
+One installed ChatOpenAI consumer receives a text delta without the final
+completion event over an offline HTTP transport. Actual source/context services,
+GraphCoordinator, logical root/subgraph, Gateway, ModelRetryService, RunDriver
+and supervisor own execution. The incomplete attempt closes its original HTTP
+objects once, persists the exact captured SSE and partial response artifact,
+charges its original reservation because usage is unknown, and reaches the
+original stopped retry leaf. It produces no role candidate, plan, replay source
+or tool call, and cannot supply an adopted decision source.
+
+The actual gate commits a wait receipt. A reconstructed retry service and an
+additional original-driver poll preserve checkpoint/write rows, receipts and
+accounting. A fixed fixture clock prevents the initial 0.5-second backoff from
+elapsing during inspection; it is advanced only to the persisted retry_at.
+The original driver then obtains ready, reuses the same model step/input and
+byte-identical HTTP body, and accepts only the completed second planner attempt.
+No context rebuild or legacy retry/loop policy is allowed. Both complete retry
+receipts retain the exact original step/outcome/identity, identical physical
+attempt facts and distinct original graph positions. Each origin matches one
+actual settled advance's expected position through the formal GraphPosition
+codec, not a fabricated graph-state fixture.
+
+The accepted plan is applied at the last slot; actor preparation returns the
+typed N+1 limit without another model step or request. The original loop and
+watcher finish with one failed/not_run event and claim release. Assertions keep
+one logical step, two retired attempts, original unknown-usage charge plus 20
+measured retry tokens, zero reservations, only one accepted planner candidate,
+two HTTP sends and two original closes. The first attempt and raw/partial
+artifact bytes stay unchanged. All graph segments are settled, accounting
+events validate as schema3, no legacy budget.updated occurs, and a repeated
+driver wait changes neither business/checkpoint facts nor accounting.
+
+Verification:
+
+```text
+unittest tests.agent.test_logical_stream_retry -v
+  Initial assertions: 1 test, 45.960s, OK, zero skips
+  Standard SSE delta fields completed after static review:
+    1 test, 44.054s, OK, zero skips
+  Added exact receipt-origin assertions: 1 test, 55.082s, ERROR
+    Test incorrectly read a versioned GraphPosition envelope as a flat object.
+    Corrected the assertion to use the existing formal decoder.
+  Final complete consumer: 1 test, 44.362s, OK, zero skips
+normal loadTestsFromName discovery: exactly 1
+```
+
+Independent static review ran no tests. It identified the missing fixture delta
+fields, suggested exact receipt-origin checks and noted that the inherited
+cleanup could skip graph cleanup on a pump drain failure. This B-owned consumer
+now attempts original graph cleanup in finally. The final assertion/cleanup
+adjustments were inspected locally and exercised in the final passing run.
+There was no production defect/change and no new production type-check is
+claimed. This adds the retained-loop boundary missing from B108's Gateway-only
+stream test, not a repeat of A84's nonstreaming HTTP-429 matrix.
+
+The round covers only OpenAI streaming, no tools, human input, service/process
+restart, public producer, machine validation or complete G3 acceptance. The
+reconstructed object is a read-only retry service over the same original owners.
+No real credentials, paid requests, dependency or schema changes are involved;
+B6 stays disabled. All test sessions and original cleanup finished before commit.

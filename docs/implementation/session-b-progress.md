@@ -3670,3 +3670,33 @@ an explicit negative-authority test and is not inferred from equal context.
 All B6 gates remain closed. Details are in session-b-compaction-contract.md;
 no old dispatcher/schema, dependency, real credential or public capability
 changed. The overall B goal remains active.
+
+## Round 113: Original Incomplete Stream Retries Within One Logical Slot
+
+A single offline installed-ChatOpenAI consumer now joins B108 stream evidence
+to stable A84's actual durable retry gate and retained RunDriver. Its explicit
+SQL fixture selects streaming and max_loops=1 before immutable registration;
+normal Run/profile creation remains outside this consumer. The actual first
+partial response is stored and retired but cannot publish a plan or decision.
+Its original SSE bytes and conservative unknown-usage charge remain intact.
+
+The original wait receipt and graph position survive a reconstructed read-only
+retry service and another driver poll unchanged. At the persisted due time,
+ready reuses the same input/model step and exact HTTP body, with no context
+rebuild. Complete step/outcome/identity and both original receipt origins match
+the corresponding actual settled graph advances. Only the second response
+publishes a planner candidate and plan. Actor N+1 preparation reaches the typed
+loop gate, producing one failed/not_run event and releasing the claim. Two
+retired attempts count as one logical step; HTTP objects close once each and
+all model charges/reservations and original artifacts are verified.
+
+Final test passed in 44.362s with no skips; normal discovery finds exactly one.
+Earlier versions passed in 45.960s and 44.054s, then an added receipt assertion
+failed in 55.082s because it read the versioned GraphPosition envelope as flat
+JSON. It now uses the formal decoder. Independent static review ran no tests;
+it also prompted complete SSE delta fields and a finally-based cleanup path.
+Final adjustments were inspected locally and verified by the final run. No
+production implementation/type-check, dependency or schema changed. Evidence
+and scope are in session-b-attempt-provider.md. No paid call, credential-file
+read, public capability, machine validation, process recovery or complete G3
+claim is involved. B6 stays disabled; the overall B goal remains active.
