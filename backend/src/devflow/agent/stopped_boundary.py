@@ -132,6 +132,17 @@ async def _control(driver: DurableGraphAdapter, root: CheckpointTuple,
     task = snapshot.tasks[0]
     if task.state is not None or control.pending_writes != [(task.id, "branch:to:input_sync", None)]:
         return "unverified", None, None
+    if control.parent_config is not None:
+        source_snapshot = await driver.graph.aget_state(control.parent_config, subgraphs=True)
+        if source_snapshot.next == ("human",):
+            from devflow.agent.human_control import question_control_reason
+
+            try:
+                human_reason = await question_control_reason(driver, root)
+            except GraphConflict:
+                return "unverified", None, None
+            config = control.config["configurable"]
+            return "verified", human_reason, TaskPosition(task.id, task.name, "", config["checkpoint_id"])
     values = root.checkpoint["channel_values"]
     control_values = control.checkpoint["channel_values"]
     reason = values.get("control_reason")
@@ -143,8 +154,7 @@ async def _control(driver: DurableGraphAdapter, root: CheckpointTuple,
         return "unverified", None, None
     before, original = source
     origin = before.tasks[0]
-    # The human wrapper currently writes wait_route, not control_reason. Its
-    # inherited reason is deliberately not promoted into a current cause.
+    # Other control producers must write their reason on this exact transition.
     if (origin.name not in {"require_confirmed_inputs", "prepare_role", "dispatch_decision", "record_observation"}
             or origin.state is not None):
         return "unverified", None, None

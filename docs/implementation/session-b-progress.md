@@ -2585,3 +2585,54 @@ narrow review found no blocker in response retention and cleanup-error ordering.
 A58 is separately stable at e1fa771. This round does not claim its installed
 shutdown path, a full AgentExecutionOwner workflow, public generation or G3.
 No paid requests, frozen contracts, dependency changes or B6/B7 enablement occur.
+
+## Round 81: Verify the Original Question Control Return
+
+The stopped-boundary reader deliberately rejected Human control returns because
+the root retained an older control_reason. Actual consumed-question and
+withdrawn-unentered fixtures reproduced the resulting pause/continue gap:
+both returned unverified even though the original completed Human child had
+returned paused. The two corrected reproduction tests failed in 14.508s.
+An earlier test helper mistakenly constructed an async generator as a tuple;
+that setup error was fixed before the production failure was measured.
+
+The reader now proves the exact question child, its request, namespace and
+parent; the original await consumption or unentered settlement; its post-wait
+output; and the two root transitions through control_boundary to input_sync.
+It reuses the pinned checkpoint/channel-version verifier. Only that child's
+paused, stopping or recovery_required route becomes a verified control fact.
+The root's inherited reason remains irrelevant. Missing or changed proof stays
+unverified, while actual source read errors still propagate. The shared
+unentered helper retains approval as its default and requires an explicit
+question kind for this new caller.
+
+No node, graph state, GraphPort or business authorization changes. A must still
+read current pause/cancel/source/budget facts before continuing. The new reader
+does not finalize a Run or approve any model/tool execution. Existing stopped
+positions can be read without checkpoint migration, and a reopened consumed
+question continues to the original prepare_role boundary without consuming its
+answer again.
+
+Five new tests include exact full-table read-only/reopen checks, both unentered
+and consumed paths, stopping/recovery facts, missing original writes, changed
+question/intent/marker/parent and invalid channel/package versions. Mutation
+helpers restore the original raw write rows, including task_path and index;
+two initial end-of-test restoration mismatches were helper failures, while all
+production rejection assertions passed. Final verification is recorded below.
+
+The final combined run passed all 25 new and affected stopped/consumed/withdrawn
+boundary tests in 207.753s without skips. All three production modules passed
+nonincremental strict mypy after correcting two explicit type-narrowing errors;
+no suppressions were added. Scoped whitespace checks passed. This is actual
+tracked-saver/root-graph evidence with a durable fixture ledger, not a new
+five-request production driver or installed-desktop acceptance run. No model
+network, paid call, dependency/public contract change or B6/B7 enablement occurs.
+
+In parallel, A59's narrow credential review found one startup path decoding a
+corrupt persistent Provider configuration as ValueError without closing shared
+health. The original short fixture reproduced healthy/unsealed/installed state
+in 7.770s with no HTTP or driver handle. A added the narrow
+EXECUTION_CONFIGURATION_CORRUPT conversion; its permanent consumer passed in
+7.034s with storage_fault, original owner sealed and credential slot blocked.
+No remaining concrete issue was found in the reviewed credential lifetime.
+A's independent static review of the new question proof found no blocker.

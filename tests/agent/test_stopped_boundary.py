@@ -133,9 +133,9 @@ class StoppedBoundaryTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(snapshot.values["control_reason"], "ready")
             await driver.stop_and_drain(timeout=2)
             facts = await driver.inspect_stopped_boundary(position)
-            self.assertEqual(facts.control_status, "unverified")
-            self.assertIsNone(facts.control_reason)
-            self.assertIsNone(facts.control_task)
+            self.assertEqual(facts.control_status, "verified")
+            self.assertEqual(facts.control_reason, "paused")
+            self.assertEqual(facts.control_task.node, "control_boundary")
 
     async def test_missing_control_source_receipt_is_explicitly_unverified(self):
         runtime = self.runtime()

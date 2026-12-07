@@ -1,6 +1,7 @@
 """Verify a later Human child without borrowing an earlier approval receipt."""
 
 from dataclasses import asdict
+from typing import Literal
 
 from langgraph.checkpoint.base import CheckpointTuple
 from langgraph.types import StateSnapshot
@@ -27,7 +28,8 @@ def _entry(record: CheckpointTuple, binding: WaitBinding, outcome: str) -> WaitE
 
 
 async def verify_unentered_child(driver: DurableGraphAdapter, snapshot: StateSnapshot,
-                                 record: CheckpointTuple, parents: dict[str, str]) -> None:
+                                 record: CheckpointTuple, parents: dict[str, str], *,
+                                 expected_kind: Literal["approval", "question"] = "approval") -> None:
     # Import at the call boundary: both proof paths share the same pinned transition rules.
     from devflow.agent.tool_interrupt_history import _previous, _transition
 
@@ -39,7 +41,7 @@ async def verify_unentered_child(driver: DurableGraphAdapter, snapshot: StateSna
         encode_graph_document(binding)
     except (KeyError, TypeError, ValueError):
         raise GraphConflict("Unentered approval has malformed prepared evidence") from None
-    if (request.kind != "approval" or binding.kind != request.kind
+    if (request.kind != expected_kind or binding.kind != request.kind
             or values.get("wait_protocol_marker") != HUMAN_WAIT_MARKER
             or values.get("wait_consumption") is not None or snapshot.interrupts or record.pending_writes):
         raise GraphConflict("Unentered approval has consumption or unresolved writes")
