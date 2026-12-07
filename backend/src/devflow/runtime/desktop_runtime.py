@@ -6,7 +6,6 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict
 from datetime import datetime, timezone
-import hashlib
 import json
 from threading import RLock
 from uuid import uuid4
@@ -18,6 +17,7 @@ from devflow.infrastructure.sqlite.instance import DataDirectoryLease
 from devflow.runtime.health import HealthGate
 from devflow.runtime.graph_retirement import UNRETIRED_GRAPH_SEGMENTS
 from devflow.runtime.ports.storage import StorageError
+from devflow.runtime.queued_cancellation import cancel_never_started_in, never_started_in
 from devflow.runtime.scheduler import _event, _stamp
 
 
@@ -110,42 +110,17 @@ class DesktopLifecycle:
         with self.database.transaction() as tx:
             self.lease.require_held()
             for row in tx.execute(f"SELECT * FROM runs WHERE {_ACTIVE}").fetchall():
-                never_started = row["status"] == "queued" and row["execution_epoch"] == 0
-                if never_started:
-                    for table in ("workspace_claims", "graph_segments", "model_steps", "tool_calls"):
-                        if tx.execute(f"SELECT 1 FROM {table} WHERE run_id=? LIMIT 1", (row["id"],)).fetchone():
-                            never_started = False
-                            break
-                target = "cancelled" if never_started else "cancelling"
+                if never_started_in(tx, row):
+                    cancel_never_started_in(tx, row, now=now, messages=messages)
+                    continue
+                target = "cancelling"
                 if row["status"] == target and row["cancel_requested_at"] is not None:
                     continue
                 tx.execute("UPDATE runs SET status=?,cancel_requested_at=coalesce(cancel_requested_at,?),"
                            "finished_at=?,version=version+1 WHERE id=?",
-                           (target, now, now if never_started else None, row["id"]))
+                           (target, now, None, row["id"]))
                 if row["status"] != target:
                     _event(tx, row["id"], "run.status_changed", {"from": row["status"], "to": target}, now)
-                if never_started:
-                    inputs = tx.execute("SELECT id,input_seq FROM run_input_entries WHERE run_id=? AND status='received' ORDER BY input_seq",
-                                        (row["id"],)).fetchall()
-                    for entry in inputs:
-                        reason = "RUN_CANCELLED_BEFORE_START"
-                        tx.execute("UPDATE run_input_entries SET status='not_applied',not_applied_reason=? WHERE id=?",
-                                   (reason, entry["id"]))
-                        _event(tx, row["id"], "input.not_applied", {"input_id": entry["id"],
-                               "input_seq": entry["input_seq"], "status": "not_applied", "reason": reason}, now)
-                    content = "Cancelled before execution started."
-                    message_id = "message_" + uuid4().hex
-                    messages.create(tx, {
-                        "id": message_id, "session_id": row["session_id"], "run_id": row["id"],
-                        "role": "assistant", "status": "final", "version": 1, "content": content,
-                        "content_offset": len(content), "content_hash": hashlib.sha256(content.encode()).hexdigest(),
-                        "created_at": now, "source_model_step_id": None, "source_attempt_id": None,
-                        "source_input_entry_id": None, "based_input_seq": row["applied_input_seq"],
-                        "context_revision": row["context_revision"], "usage_class": "run_result", "superseded_reason": None,
-                    })
-                    tx.execute("UPDATE runs SET result_message_id=? WHERE id=?", (message_id, row["id"]))
-                    _event(tx, row["id"], "run.finished", {"status": "cancelled", "validation_status": "not_run",
-                           "finished_at": now, "result_message_id": message_id}, now)
             tx.commit()
 
     async def _shutdown(self) -> None:

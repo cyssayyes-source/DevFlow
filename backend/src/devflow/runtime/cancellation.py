@@ -71,31 +71,11 @@ class RunCancellationService:
 
     def _request_cancel(self, identity: GraphIdentity, *, expected_run_version: int,
                         idempotency_key: str) -> dict[str, Any]:
-        validate("api.schema.json", {"expected_run_version": expected_run_version}, "VersionRequest", version=2)
-        if not isinstance(idempotency_key, str) or not 1 <= len(idempotency_key) <= 128:
-            raise ValueError("A bounded idempotency key is required")
-        request = {"identity": asdict(identity), "expected_run_version": expected_run_version}
         try:
             with self.database.transaction() as tx:
-                row = self._run(tx, identity)
-                prior = tx.find_receipt("cancel:" + identity.run_id, idempotency_key, request)
-                if prior is not None:
-                    response = cast(dict[str, Any], prior.response_body)
-                else:
-                    if row["version"] != expected_run_version:
-                        raise AdmissionDenied("RUN_VERSION_CONFLICT")
-                    now = _stamp(self.scheduler.clock())
-                    if row["status"] not in _TERMINAL:
-                        tx.execute("UPDATE runs SET status='cancelling',cancel_requested_at=coalesce(cancel_requested_at,?),"
-                            "version=version+1 WHERE id=?", (now, identity.run_id))
-                        if row["status"] != "cancelling":
-                            _event(tx, identity.run_id, "run.status_changed", {"from": row["status"], "to": "cancelling"}, now)
-                    response = {"identity": asdict(identity), "command_id": idempotency_key,
-                        "run_id": identity.run_id, "status": row["status"] if row["status"] in _TERMINAL else "cancelling",
-                        "run_version": row["version"] + int(row["status"] not in _TERMINAL)}
-                    tx.store_receipt("cancel:" + identity.run_id, idempotency_key, request,
-                        200 if row["status"] in _TERMINAL else 202, response, now)
-                    tx.commit()
+                response = self._request_cancel_in(tx, identity, expected_run_version=expected_run_version,
+                    idempotency_key=idempotency_key)
+                tx.commit()
         except IdempotencyConflict:
             raise
         except (StorageError, sqlite3.DatabaseError):
@@ -104,6 +84,32 @@ class RunCancellationService:
             raise
         if response["status"] == "cancelling":
             self.signal_stop(identity)
+        return response
+
+    def _request_cancel_in(self, tx: SqliteUnitOfWork, identity: GraphIdentity, *,
+                           expected_run_version: int, idempotency_key: str) -> dict[str, Any]:
+        """Stage the original cancellation intent without committing or signalling."""
+        validate("api.schema.json", {"expected_run_version": expected_run_version}, "VersionRequest", version=2)
+        if not isinstance(idempotency_key, str) or not 1 <= len(idempotency_key) <= 128:
+            raise ValueError("A bounded idempotency key is required")
+        request = {"identity": asdict(identity), "expected_run_version": expected_run_version}
+        row = self._run(tx, identity)
+        prior = tx.find_receipt("cancel:" + identity.run_id, idempotency_key, request)
+        if prior is not None:
+            return cast(dict[str, Any], prior.response_body)
+        if row["version"] != expected_run_version:
+            raise AdmissionDenied("RUN_VERSION_CONFLICT")
+        now = _stamp(self.scheduler.clock())
+        if row["status"] not in _TERMINAL:
+            tx.execute("UPDATE runs SET status='cancelling',cancel_requested_at=coalesce(cancel_requested_at,?),"
+                "version=version+1 WHERE id=?", (now, identity.run_id))
+            if row["status"] != "cancelling":
+                _event(tx, identity.run_id, "run.status_changed", {"from": row["status"], "to": "cancelling"}, now)
+        response = {"identity": asdict(identity), "command_id": idempotency_key,
+            "run_id": identity.run_id, "status": row["status"] if row["status"] in _TERMINAL else "cancelling",
+            "run_version": row["version"] + int(row["status"] not in _TERMINAL)}
+        tx.store_receipt("cancel:" + identity.run_id, idempotency_key, request,
+            200 if row["status"] in _TERMINAL else 202, response, now)
         return response
 
     def _intent(self, tx: SqliteUnitOfWork, identity: GraphIdentity, command_id: str) -> None:

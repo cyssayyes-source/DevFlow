@@ -30,7 +30,11 @@ The internal [creation intent ledger](../docs/implementation/run-creation-intent
 pins a native confirmation's exact request, profile, root and message sources.
 Confirmation consumes the intent atomically with one queued Run and its original
 receipt. Expired intents can still resolve that receipt without creating again.
-This ledger is not yet a public dialog, generation grant or model send fence.
+Its consumed authorization now gates original scheduling, model sending and
+tool physical claims through [Run authorization](../docs/implementation/run-authorization-status.md).
+Withdrawal commits the original cancellation and revocation together; completed
+facts and fees remain until original cleanup. `start_confirmed` is internal;
+the native dialog and public generation lifecycle are not yet enabled.
 
 From the repository root, with [uv](https://docs.astral.sh/uv/) installed:
 

@@ -310,6 +310,7 @@ class ModelGateway:
             health = self.scheduler.health.snapshot()
             if health.status != "healthy":
                 raise AdmissionDenied("BACKEND_NOT_READY")
+            self.scheduler._authorize_run(tx, identity.run_id)
         if tx.execute("SELECT 1 FROM workspace_claims WHERE run_id=? AND workspace_id=?",
                       (identity.run_id, row["workspace_id"])).fetchone() is None:
             raise AdmissionDenied("WORKSPACE_CLAIM_CONFLICT")
@@ -531,6 +532,7 @@ class ModelGateway:
         # revocation still fence physical sending at this local coordination point.
         with self.database.transaction() as tx:
             self.scheduler._ready()
+            self.scheduler._authorize_run(tx, identity.run_id)
             row = tx.execute("SELECT r.*,c.config_snapshot,c.deadline_at FROM runs r JOIN run_configurations c ON c.run_id=r.id "
                              "WHERE r.id=?", (identity.run_id,)).fetchone()
             if (row is None or row["status"] != "running" or row["cancel_requested_at"] is not None

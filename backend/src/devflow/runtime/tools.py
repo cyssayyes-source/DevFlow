@@ -276,6 +276,7 @@ class ReadOnlyToolGateway:
         self._require_open(identity)
         if reserved:
             self._scheduler.lease.require_held()
+            self._scheduler._authorize_run(tx, identity.run_id)
             if self._scheduler.health.snapshot().status != "healthy":
                 raise AdmissionDenied("BACKEND_NOT_READY")
         else:
@@ -1073,6 +1074,11 @@ class ReadOnlyToolGateway:
             with self._ownership_lock:
                 adopted = adopted and not self._closed and GraphIdentity(**request["identity"]) not in self._stopped
             identity = GraphIdentity(**request["identity"])
+            if adopted:
+                try:
+                    self._scheduler._authorize_run(tx, identity.run_id)
+                except AdmissionDenied:
+                    adopted = False
             activity = self._scheduler._activity_for(tx, identity)
             if activity is not None:
                 activity.checkpoint_in(tx, identity)

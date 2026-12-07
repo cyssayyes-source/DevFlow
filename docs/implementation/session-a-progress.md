@@ -498,3 +498,15 @@ resolve仅读原意图及精确receipt/config/input关联，过期、provider撤
 B72原工作区嵌入数据目录被正确拒绝，暴露A53末尾误用capture_idle：unknown原driver即使停止也必须保留，不能按成功checkpoint压缩，因此本地shutdown永久false。现coordinator.shutdown_check在关闭后逐个重核全部原identity的既有terminal-only retirement；owner末尾用该检查替代capture条件，原model/tool及实际清理门不变。没有把unknown改settled，也不确认回执、终结、释放claim或授权备份/重放。
 
 两新增真实root/双库/原owner反例与既有空owner、配置中断回归共4项44.659秒无skip通过；验证writer proof不全仍false，原proof完成后可重试true，原unknown事实/claim/handle保持且严格retirement/capture继续拒绝。初次22.694秒两测试误只计一段，实际start settled后advance unknown两段，修正断言，生产无额外放宽。两个生产模块normal-import nonincremental strict通过。详见execution-owner-status.md A55；零SDK/paid/公开能力变化。
+
+### 第五十六轮：已确认 Run 的派发授权与原子撤销
+
+共享授权读取核原配置hash、intent双向标记、consumed状态、原创建回执/输入及已登记backend/storage身份。原调度与图预留、模型最终发送、工具reserved物理claim和结果采纳/重试均核已消费授权；内部start不能绕过标记Run，新增start_confirmed拒绝未标记历史Run。已消费授权不因五分钟确认期限结束而失效，仍受原Run预算限制。
+
+0033新增不可变撤销账本，不回填旧Run。RunAuthorizationService将原cancel receipt、cancelling与撤销同事务保存，提交后停止原owners；原创建意图与回执仍可读。queued且无原执行历史时复用抽出的桌面取消事务，一次写正式cancelled/输入处置，不制造epoch/claim/driver；schedule先赢则沿原cancel流程排空。完整结果/费用/原清理保留，撤销仅阻断新执行和采纳。新backend只能复读原撤销回执，不能借此接管。
+
+20新增用例已分组通过，无skip/paid：11真实授权账本、4实际SDK/Windows Gateway发送与采纳门、3取消事务组合、2真实0032升级。最终既有65调度/桌面/model/tool回归和新增scope/version测试在167.214秒组合全过；该组合额外history反例初次试图降低epoch被原trigger拒绝，改只错标queued后3.846秒通过。16原creation intent回归27.354秒通过；8项损坏回执/事务/架构3.007秒，10改变生产模块normal-import nonincremental strict通过。
+
+B窄审复现原cancel receipt合法JSON为[]时TypeError未广播P1，现统一形状/绑定/字节核对为StorageError，B独立1.255秒复验关闭。初次artifact fixture缺store/目录、同Session创建legacy冲突、完整配置多出Run字段，以及SDK关闭前误当Provider完成、无效JSON注入被SQL拒绝均保留在run-authorization-status.md，未放宽原执行/费用/存储规则。
+
+本轮仍是原native caller的内部接点，不发布对话框、HTTP生成授权、run.control、bootstrap活跃退出或安装态生成能力。后续先按B74 e374a3d锁定显式LangChain adapter与同对象计量，再继续可信main授权/公开生命周期组装；旧Run不静默切换模型适配器。机器适用性、已执行旧owner恢复、restore/upgrade及A整体职责仍未完成。

@@ -204,6 +204,14 @@ class AgentExecutionOwner:
                 self._fault()
                 raise
 
+    def start_confirmed(self, run_id: str) -> RunDriver:
+        """Start only a Run bound to this original owner's native confirmation."""
+        self._require_loop()
+        with self.scheduler.health.lifecycle.operation():
+            with self.scheduler.database.transaction() as tx:
+                self.scheduler._authorize_run(tx, run_id, require_native=True)
+            return self.start(run_id)
+
     def get(self, run_id: str) -> RunDriver:
         self._require_loop()
         handle = self._handles.get(run_id)

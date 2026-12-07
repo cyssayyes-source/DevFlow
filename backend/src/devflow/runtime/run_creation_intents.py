@@ -11,12 +11,12 @@ from uuid import uuid4
 
 from contracts.validation import loads, validate
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
-from devflow.infrastructure.sqlite.database import request_digest
 from devflow.runtime.owners import BackendOwner
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
 from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles
-from devflow.runtime.runs import RunCreationError, RunService, _encode, _hash
+from devflow.runtime.run_authorization import creation_document, creation_receipt
+from devflow.runtime.runs import RunService, _encode, _hash
 from devflow.runtime.scheduler import _stamp
 
 
@@ -66,22 +66,7 @@ class RunCreationIntentService:
     def _intent(row: sqlite3.Row) -> RunCreationIntent:
         return RunCreationIntent(row["id"], row["document_hash"], row["document"].encode("utf-8"))
 
-    @staticmethod
-    def _document(row: sqlite3.Row) -> dict[str, Any]:
-        try:
-            if (len(row["document"].encode("utf-8")) > 8 * 1024 * 1024
-                    or _hash(row["document"]) != row["document_hash"]):
-                raise ValueError("Stored intent bytes differ")
-            document = loads(row["document"])
-            if (not isinstance(document, dict) or _encode(document) != row["document"]
-                    or document["version"] != "devflow.run-creation-intent.v1"
-                    or any(document[key] != row[key] for key in (
-                        "id", "session_id", "idempotency_key", "worker_id", "instance_id",
-                        "confirmation_scope", "created_at", "expires_at"))):
-                raise ValueError("Stored intent binding differs")
-            return cast(dict[str, Any], document)
-        except (ValueError, KeyError, TypeError, RunCreationError) as error:
-            raise StorageError("RUN_CREATION_INTENT_CORRUPT") from error
+    _document = staticmethod(creation_document)
 
     def _load(self, reader: SqliteUnitOfWork | sqlite3.Connection, intent_id: str, *,
               digest: str, confirmation_scope: str) -> tuple[sqlite3.Row, dict[str, Any]]:
@@ -224,30 +209,7 @@ class RunCreationIntentService:
             raise AdmissionDenied("RUN_CREATION_CONFIRMATION_MISMATCH")
         return self._receipt(reader, row, document)
 
-    def _receipt(self, reader: SqliteUnitOfWork | sqlite3.Connection, row: sqlite3.Row,
-                 document: dict[str, Any]) -> dict[str, Any]:
-        receipt = reader.execute("SELECT * FROM command_receipts WHERE scope=? AND idempotency_key=?",
-            ("create_run:" + row["session_id"], row["idempotency_key"])).fetchone()
-        config = reader.execute("SELECT * FROM run_configurations WHERE run_id=?", (row["run_id"],)).fetchone()
-        inputs = reader.execute("SELECT * FROM run_inputs WHERE run_id=?", (row["run_id"],)).fetchone()
-        if (receipt is None or config is None or inputs is None
-                or receipt["response_status"] != 201 or receipt["request_hash"] != request_digest(document["request"])
-                or _hash(receipt["response_body"]) != row["receipt_hash"]
-                or _hash(config["config_snapshot"]) != config["config_hash"]
-                or _hash(inputs["input_snapshot"]) != inputs["input_hash"]):
-            raise StorageError("RUN_CREATION_RECEIPT_CORRUPT")
-        original, configuration, source = (loads(receipt["response_body"]),
-            loads(config["config_snapshot"]), loads(inputs["input_snapshot"]))
-        if (original.get("id") != row["run_id"] or original.get("session_id") != row["session_id"]
-                or configuration.get("creation_intent_id") != row["id"]
-                or configuration.get("creation_intent_hash") != row["document_hash"]
-                or any(_encode(configuration.get(key)) != _encode(value)
-                       for key, value in document["configuration"].items())
-                or _encode(source.get("source_messages")) != _encode(document["sources"])
-                or source.get("trigger_message", {}).get("content") != document["request"]["text"]
-                or source.get("config_hash") != config["config_hash"]):
-            raise StorageError("RUN_CREATION_RECEIPT_CORRUPT")
-        return cast(dict[str, Any], original)
+    _receipt = staticmethod(creation_receipt)
 
     def resolve(self, intent_id: str, *, digest: str, confirmation_scope: str) -> CreationResolution:
         """Read only the original intent/receipt, including after expiry or restart.

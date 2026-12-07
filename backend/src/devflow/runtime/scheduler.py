@@ -6,6 +6,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 import json
+import sqlite3
 from typing import TYPE_CHECKING, Any, Literal, cast
 
 from contracts.validation import loads, validate
@@ -14,6 +15,7 @@ from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork, requ
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
 from devflow.runtime.health import HealthGate
 from devflow.runtime.owners import BackendOwner
+from devflow.runtime.run_authorization import require_run_authorization
 from devflow.runtime.graph_retirement import UNRETIRED_GRAPH_SEGMENTS
 from devflow.runtime.ports.admission import (
     AdmissionDenied, AdmissionRequest, PauseStatus, RunAdmission, RunStatus,
@@ -100,6 +102,13 @@ class RunScheduler:
         with self.health.lifecycle.operation():
             return self._schedule(run_id)
 
+    def _authorize_run(self, tx: SqliteUnitOfWork, run_id: str, *, require_native: bool = False) -> None:
+        try:
+            require_run_authorization(tx, run_id, owner=self.owner, require_native=require_native)
+        except (StorageError, sqlite3.DatabaseError):
+            self.health.storage_fault("RUN_AUTHORIZATION_STORAGE_UNAVAILABLE")
+            raise
+
     def _schedule(self, run_id: str) -> GraphIdentity:
         validate("common.schema.json", run_id, "Id", version=2)
         with self.database.transaction() as tx:
@@ -111,6 +120,7 @@ class RunScheduler:
             ).fetchone()
             if row is None:
                 raise AdmissionDenied("RUN_CONFIGURATION_UNAVAILABLE")
+            self._authorize_run(tx, run_id)
             if row["status"] != "queued" or row["pause_status"] != "active":
                 raise AdmissionDenied("RUN_NOT_QUEUED")
             if row["cancel_requested_at"] is not None or row["stop_reason"] is not None:
@@ -133,6 +143,7 @@ class RunScheduler:
             return identity
 
     def _admit(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> None:
+        self._authorize_run(tx, identity.run_id)
         if self.owner is not None:
             self.owner.require_current(tx)
         row = tx.execute(

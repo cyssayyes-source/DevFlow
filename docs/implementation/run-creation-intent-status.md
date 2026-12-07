@@ -66,9 +66,11 @@ the original confirmation ID is also receipt-only after consumption.
 
 `revoke` withdraws only an unused intent and races confirmation in the same
 SQLite write order. A consumed intent returns `RUN_CREATION_ALREADY_CONSUMED`;
-this API does not pretend to stop or revoke an executing Run. Gateway authority,
-revocation/cancellation coupling, public grants and native main lifecycle are
-the next integration increment.
+this API does not stop or revoke an executing Run. A56's separate
+[RunAuthorizationService](run-authorization-status.md) now couples consumed
+authority withdrawal to the original cancellation transaction and checks the
+Gateway send/physical-claim boundaries. Public grants and native main lifecycle
+remain subsequent integration work.
 
 ## Verification
 
