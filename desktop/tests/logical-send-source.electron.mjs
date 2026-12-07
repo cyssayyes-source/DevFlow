@@ -1,0 +1,207 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
+import { cp, mkdtemp, mkdir, readFile, realpath, readdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { DEFAULT_SETTINGS } from '../src/renderer/features/workbench/settingsDefaults.ts';
+
+const require = createRequire(import.meta.url);
+const { _electron: electron } = require(process.env.DEVFLOW_PLAYWRIGHT_MODULE || 'playwright');
+const desktop = fileURLToPath(new URL('../', import.meta.url));
+const repository = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: desktop, encoding: 'utf8', windowsHide: true }).trim();
+const python = process.env.DEVFLOW_CONTRACT_PYTHON ?? path.join(repository, '.venv/Scripts/python.exe');
+const interpreter = execFileSync(python, ['-I', '-B', '-c', 'import sys;print(sys._base_executable)'], { encoding: 'utf8', windowsHide: true }).trim();
+const baseline = execFileSync('git', ['rev-parse', '40151b4^{commit}'], { cwd: repository, encoding: 'utf8', windowsHide: true }).trim();
+const directory = await mkdtemp(path.join(tmpdir(), 'devflow-electron-send-'));
+const appRoot = path.join(directory, 'application'), runtime = path.join(appRoot, '.backend-runtime');
+const sourceRoot = path.join(directory, 'source'), profile = path.join(directory, 'profile'), project = path.join(directory, 'workspace');
+const output = path.resolve(desktop, '../output/playwright');
+let application, page, runId, childPid, passed = false;
+const errors = [], started = performance.now();
+const marker = 'c110-offline-key';
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+async function until(read, predicate, label, timeout = 30_000) {
+  const deadline = performance.now() + timeout;
+  let value;
+  do { value = await read(); if (predicate(value)) return value; await pause(100); } while (performance.now() < deadline);
+  assert.fail(`${label}: ${JSON.stringify(value)}`);
+}
+async function transport() {
+  try { return JSON.parse(await readFile(path.join(directory, 'transport.json'), 'utf8')); }
+  catch (error) { if (error.code === 'ENOENT') return null; throw error; }
+}
+function database() {
+  const db = new DatabaseSync(path.join(profile, 'backend/business.sqlite3'), { readOnly: true });
+  try { db.exec('PRAGMA busy_timeout=1000'); return {
+    runs: db.prepare('SELECT id,status,pause_status,received_input_seq FROM runs').all().map((row) => ({ ...row })),
+    claims: db.prepare('SELECT count(*) AS n FROM workspace_claims').get().n,
+    finished: db.prepare("SELECT count(*) AS n FROM run_events WHERE type='run.finished'").get().n,
+    configurations: db.prepare('SELECT budget_limits,deadline_at FROM run_configurations').all().map((row) => ({ ...row })),
+  }; } finally { db.close(); }
+}
+async function launch() {
+  const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE; delete env.DEVFLOW_RENDERER_URL;
+  application = await electron.launch({ executablePath: require('electron'), args: [appRoot, `--user-data-dir=${profile}`],
+    cwd: directory, env, timeout: 30_000 });
+  page = await application.firstWindow(); page.setDefaultTimeout(15_000);
+  page.on('pageerror', (error) => errors.push(error.message));
+  await until(() => page.evaluate(() => window.devflowDesktop?.getBackendStatus()), (state) => state?.phase === 'ready', 'Backend ready');
+  childPid = await application.evaluate(() => process._getActiveHandles().find((item) => item.constructor.name === 'ChildProcess'
+    && item.spawnargs?.includes('--owner-fd'))?.pid);
+  assert.ok(childPid);
+  return page;
+}
+async function mainFacts() { return application.evaluate(() => structuredClone(globalThis.c110Facts)); }
+async function close() {
+  const current = application;
+  await current.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((window) => !window.isDestroyed())?.close());
+  await current.waitForEvent('close', { timeout: 60_000 });
+  application = undefined;
+}
+async function assertNoMarker(root) {
+  for (const item of await readdir(root, { withFileTypes: true })) {
+    const file = path.join(root, item.name);
+    if (item.isDirectory()) await assertNoMarker(file);
+    else if (item.isFile()) {
+      const bytes = await readFile(file);
+      assert.ok(!bytes.includes(Buffer.from(marker)), `Plaintext marker in ${item.name}`);
+      assert.ok(!bytes.includes(Buffer.from(createHash('sha256').update(marker).digest('hex'))), `Secret digest in ${item.name}`);
+    }
+  }
+}
+try {
+  await mkdir(runtime, { recursive: true }); await mkdir(sourceRoot); await mkdir(project);
+  await writeFile(path.join(project, 'original.txt'), 'Original workspace');
+  const pythonSource = path.dirname(await realpath(interpreter));
+  await cp(pythonSource, path.join(runtime, 'python'), { recursive: true, errorOnExist: true, force: false,
+    filter: (entry) => !path.relative(pythonSource, entry).split(path.sep).some((part) => ['__pycache__', 'site-packages'].includes(part)) && !entry.endsWith('.pyc') });
+  await writeFile(path.join(runtime, 'build.json'), JSON.stringify({ owner: 'devflow-desktop-runtime', format: 1,
+    platform: process.platform, python_sha256: createHash('sha256').update(await readFile(path.join(runtime, 'python/python.exe'))).digest('hex') }));
+  const archive = path.join(directory, 'source.tar');
+  execFileSync('git', ['archive', '--format=tar', '--output', archive, baseline, 'backend/src/devflow', 'backend/migrations', 'contracts'], { cwd: repository, windowsHide: true });
+  execFileSync('tar', ['-xf', archive, '-C', sourceRoot], { windowsHide: true });
+  const source = path.join(sourceRoot, 'backend/src/devflow'), bridge = path.join(runtime, 'application/devflow');
+  await mkdir(bridge, { recursive: true });
+  await writeFile(path.join(bridge, '__init__.py'), `import sys,importlib.util\nsys.path[:0]=[${JSON.stringify(sourceRoot)},${JSON.stringify(path.join(repository, '.venv/Lib/site-packages'))}]\n`
+    + `__path__=[${JSON.stringify(bridge)},${JSON.stringify(source)}]\n__file__=${JSON.stringify(path.join(source, '__init__.py'))}\n`
+    + `__spec__=importlib.util.spec_from_file_location('devflow',__file__,submodule_search_locations=__path__)\n__loader__=__spec__.loader\n`);
+  await writeFile(path.join(bridge, '__main__.py'), `import importlib.util,runpy\nspec=importlib.util.spec_from_file_location('c110_transport',${JSON.stringify(path.join(desktop, 'tests/fixtures/logical-electron-transport.py'))})\n`
+    + `fixture=importlib.util.module_from_spec(spec)\nspec.loader.exec_module(fixture)\nfixture.install(${JSON.stringify(directory)})\nrunpy.run_path(${JSON.stringify(path.join(source, '__main__.py'))},run_name='__main__')\n`);
+  const mainURL = pathToFileURL(path.join(desktop, 'dist/electron/main/index.js')).href;
+  const readerURL = pathToFileURL(path.join(desktop, 'dist/electron/main/backend/generationCredentials.js')).href;
+  const observationURL = pathToFileURL(path.join(desktop, 'dist/electron/main/backend/observationBroker.js')).href;
+  await writeFile(path.join(appRoot, 'package.json'), JSON.stringify({ name: 'devflow-source-acceptance', type: 'module', main: 'entry.mjs' }));
+  await writeFile(path.join(appRoot, 'entry.mjs'), `import { dialog,ipcMain } from 'electron';\nimport { GenerationCredentialReader } from ${JSON.stringify(readerURL)};\n`
+    + `import { RunObservationBroker } from ${JSON.stringify(observationURL)};\n`
+    + `const facts=globalThis.c110Facts={reads:0,dialogs:[],calls:{},historyReplies:[]};\nconst read=GenerationCredentialReader.prototype.read;\n`
+    + `GenerationCredentialReader.prototype.read=function(...args){facts.reads++;return read.apply(this,args)};\n`
+    + `const observe=RunObservationBroker.prototype.observe;RunObservationBroker.prototype.observe=function(request,send){return observe.call(this,request,(update)=>{if(update.kind==='state'){const s=update.state;facts.observation={stale:s.stale,connection:s.connection,error:s.error,runId:s.snapshot?.run.id,status:s.snapshot?.run.status,inputSeq:s.snapshot?.run.received_input_seq,limits:s.snapshot?.accounting?.limits}};send(update)})};\n`
+    + `const handle=ipcMain.handle.bind(ipcMain);ipcMain.handle=(name,listener)=>handle(name,async(...args)=>{facts.calls[name]=(facts.calls[name]??0)+1;const result=await listener(...args);if(name==='generation:state')facts.historyReplies.push(result.ok?'ok':result.code);return result});\n`
+    + `dialog.showOpenDialog=async()=>({canceled:false,filePaths:[${JSON.stringify(project)}]});\n`
+    + `dialog.showMessageBox=async(...args)=>{const options=args.at(-1);facts.dialogs.push(options.message);if(!/Cancel unfinished tasks|Safe shutdown|backend has exited|取消未结束任务|尚未确认安全退出|后端已异常退出/.test(options.message))throw Error('Unexpected modal');return {response:1,checkboxChecked:false}};\n`
+    + `await import(${JSON.stringify(mainURL)});\n`);
+  await launch();
+  console.log('Original Electron and A91 backend ready.');
+  const setup = await page.evaluate(async ({ marker, defaults }) => {
+    const bridge = window.devflowDesktop;
+    const credential = await bridge.saveProviderCredential({ protocol: 'openai-compatible', baseUrl: 'https://example.invalid/v1', apiKey: marker });
+    if (!credential.ok) throw new Error(credential.code);
+    const selection = await bridge.selectWorkspaceDirectory();
+    const workspace = await bridge.createWorkspace({ requestId: 'c110_workspace', name: 'Offline acceptance', selectionId: selection.selectionId });
+    if (workspace.outcome !== 'accepted') throw new Error(workspace.code);
+    const session = await bridge.createSession({ requestId: 'c110_session', workspaceId: workspace.value.id, title: 'Original Electron task' });
+    if (session.outcome !== 'accepted') throw new Error(session.code);
+    const data = JSON.parse(localStorage.getItem('devflow.workbench.v1'))
+      ?? { version: 1, workspaces: [], conversations: [], activeConversationId: '', settings: defaults };
+    Object.assign(data.settings, { locale: 'en', selectedProviderId: 'c110_openai', modelName: 'offline-model', maxLoops: 2,
+      generationOptions: { thinking: false, streaming: false }, providers: [{ id: 'c110_openai', providerType: 'openai', name: 'OpenAI',
+        protocol: 'openai-compatible', baseUrl: 'https://example.invalid/v1', credentialEnv: '', credentialRef: credential.credentialRef,
+        models: ['offline-model'], enabled: true }] });
+    localStorage.setItem('devflow.workbench.v1', JSON.stringify(data));
+    return { workspace: workspace.value, session: session.value };
+  }, { marker, defaults: DEFAULT_SETTINGS });
+  await page.reload();
+  await page.getByRole('button', { name: setup.session.title, exact: true }).click();
+  await page.getByRole('textbox', { name: 'Task description', exact: true }).fill('Inspect original.txt without changing it');
+  assert.equal((await mainFacts()).reads, 0);
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  console.log('Clicked original workbench Send.');
+  await until(transport, (state) => state?.requests === 1, 'Original SDK request', 90_000);
+  await page.getByRole('textbox', { name: 'Follow-up message', exact: true }).waitFor();
+  const created = await page.evaluate(() => window.devflowDesktop.getGenerationState());
+  assert.equal(created.ok, true, JSON.stringify(created)); assert.equal(created.value.attempts.length, 1);
+  runId = created.value.attempts[0].status.run.id;
+  assert.equal(created.value.attempts[0].status.run.status, 'queued', 'Creation receipt is immutable history');
+  const initial = await mainFacts();
+  assert.equal(initial.reads, 1); assert.equal(initial.calls['generation:send-run'], 1); assert.deepEqual(initial.dialogs, []);
+  assert.equal(initial.calls['generation:confirm-run'], undefined);
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  await until(database, (state) => state.runs[0]?.pause_status === 'requested', 'Original pause');
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await until(database, (state) => state.runs[0]?.pause_status === 'active', 'Original continue');
+  await page.getByRole('textbox', { name: 'Follow-up message', exact: true }).fill('Keep the original workspace');
+  await page.getByRole('button', { name: 'Send follow-up', exact: true }).click();
+  await until(database, (state) => state.runs[0]?.received_input_seq === 1, 'Original guidance');
+  const observed = await until(mainFacts, (value) => value.observation?.runId === runId && !value.observation.stale
+    && value.observation.connection === 'streaming' && value.observation.inputSeq === 1, 'Synchronized original input observation');
+  assert.deepEqual(observed.observation.limits, { mode: 'loop_only.v1', max_loops: 2 });
+  await mkdir(output, { recursive: true });
+  await page.screenshot({ path: path.join(output, 'logical-send-source-active.png') });
+  await page.getByRole('button', { name: 'Cancel task', exact: true }).click();
+  await until(transport, (state) => state?.closes === 1, 'Original SDK close');
+  const held = database();
+  assert.equal(held.runs[0].status, 'cancelling'); assert.equal(held.claims, 1); assert.equal(held.finished, 0);
+  assert.deepEqual(held.configurations, [{ budget_limits: null, deadline_at: null }]);
+  const exit = close();
+  await until(mainFacts, (value) => value.dialogs.length === 1, 'Native managed exit');
+  await pause(300);
+  assert.equal(page.isClosed(), false); assert.equal(database().claims, 1);
+  await writeFile(path.join(directory, 'release-close'), 'release original close');
+  await exit;
+  const final = database();
+  assert.equal(final.runs[0].status, 'cancelled'); assert.equal(final.claims, 0); assert.equal(final.finished, 1);
+  assert.deepEqual(await transport(), { requests: 1, closes: 1, released: true });
+  assert.equal(await readFile(path.join(project, 'original.txt'), 'utf8'), 'Original workspace');
+  await assertNoMarker(path.join(profile, 'backend'));
+  await assertNoMarker(path.join(profile, 'provider-credentials'));
+  await assertNoMarker(path.join(profile, 'generation-profiles'));
+  await assertNoMarker(path.join(profile, 'generation-attempts'));
+  await launch();
+  await page.getByRole('button', { name: setup.session.title, exact: true }).click();
+  await page.getByRole('textbox', { name: 'Task description', exact: true }).waitFor();
+  await until(mainFacts, (value) => value.observation?.runId === runId && !value.observation.stale
+    && value.observation.status === 'cancelled', 'Original terminal snapshot after restart');
+  const restored = await page.evaluate(() => window.devflowDesktop.getGenerationState());
+  assert.equal(restored.ok, true); assert.equal(restored.value.attempts[0].status.run.id, runId);
+  assert.equal((await mainFacts()).reads, 0); assert.equal((await mainFacts()).calls['generation:send-run'], undefined);
+  assert.equal((await transport()).requests, 1);
+  await page.screenshot({ path: path.join(output, 'logical-send-source-reopened.png') });
+  await close();
+  assert.deepEqual(errors, []);
+  passed = true;
+  console.log(JSON.stringify({ baseline, elapsedMs: Math.round(performance.now() - started), sourceElectron: true,
+    installedArtifact: false, modelRequests: 1, credentialReads: 1, paid: false,
+    verified: ['original_main_preload_renderer', 'original_python_cli_fd3_hmac', 'encrypted_fake_key', 'single_send_without_modal',
+      'logical_snapshot_sse', 'pause_continue_guidance_cancel', 'held_close_claim_and_window', 'unique_terminal', 'same_profile_restart'] }));
+} catch (error) {
+  console.error('Original acceptance failure:', error);
+  if (page && !page.isClosed()) {
+    console.error('Backend status:', await page.evaluate(() => window.devflowDesktop.getBackendStatus()));
+    console.error(await page.locator('body').innerText());
+    console.error('Main facts:', await mainFacts());
+    await mkdir(output, { recursive: true }); await page.screenshot({ path: path.join(output, 'logical-send-source-failure.png') });
+  }
+  console.error('Retained source fixture:', directory);
+  console.error('Startup timing:', await readFile(path.join(directory, 'startup.json'), 'utf8').catch(() => 'unavailable'));
+  throw error;
+} finally {
+  await writeFile(path.join(directory, 'release-close'), 'cleanup release');
+  if (application) await close();
+  assert.equal(path.dirname(directory), path.resolve(tmpdir()));
+  assert.ok(path.basename(directory).startsWith('devflow-electron-send-'));
+  if (passed) await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+}

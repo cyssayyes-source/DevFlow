@@ -72,6 +72,7 @@ export class GenerationSendModel {
       if (revision !== this.#revision) return;
       this.#barrierReady = ok;
       if (!ok) this.#code = 'GENERATION_SELECTION_CHANGED';
+      else if (this.#context?.available) void this.history.load();
       this.publish();
     });
     this.publish();

@@ -9,7 +9,28 @@ Previously assigned C-BUG-002/003 keep their existing writer until handoff;
 avoid concurrent repairs. Other chat messages stay limited to necessary stable
 handoffs or blocking coordination.
 
-Latest completed round: 109. Selected Session refresh now traverses bounded
+Latest completed round:110. Actual original Electron main/preload/renderer ->
+private A91 Python CLI/fd3/HMAC -> logical registry/one Send/vault/SDK -> original
+pause/continue/guidance/cancel/held-close/exit/restart passed76.986s (first complete
+flow73.599s; final strengthens synchronized streaming and terminal snapshot).
+One fake-key read, one model request, no generation modal; actual encryption,
+no plaintext/digest in backend/journals, original claim/window retained during
+held close and unique cancelled terminal after release. Reopen performs no Send
+or credential read. Full build and36 tests3.062s/no skip plus C109 Edge regression
+passed. Simple selected-document/history race fixed by read-only refresh after
+invalidation acknowledgement; old-code counterexample failed as expected.
+Evidence:desktop/docs/session-c-logical-send-electron.md. Startup timeouts are
+preserved as C-BUG-006 investigation;20s gate unchanged. No paid/real secrets,
+package replacement or cross-chat messages. All test sessions ended.
+
+Next: stable-input portable packaging and real installed active lifecycle;
+source acceptance is now proven, installed artifact remains C97. Preserve A91
+read-only normal mode: A95 f3dfa48 publishes profiles.v3 only in explicit Python
+combined composition, no normal CLI flag; do not activate guessed tools mode.
+Installer scope/wider provider runtimes/full C/G3/G4/G5 remain incomplete.
+Preserve unrelated owner files and superseded dirty native-dialog edits.
+
+Prior completed round:109,4ca6680. Selected Session refresh now traverses bounded
 original listSessions pages independently of the visible catalog. Off-page Send
 updates the exact current Run; late catalog/selection reads and same-row reselect
 cannot restore an old record. Explicit Refresh retries reads without substituting

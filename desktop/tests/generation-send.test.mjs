@@ -37,6 +37,18 @@ async function fixture() {
 }
 const count = (fixture, operation) => fixture.calls.filter(([value]) => value === operation).length;
 
+test('selection invalidation refreshes an interrupted original history read without sending or retrying commands', async () => {
+  const f = await fixture(), held = deferred(); let reads = 0;
+  f.bridge.getGenerationState = async () => ++reads === 1 ? held.promise
+    : { ok: true, value: { profiles: [], mutations: [], attempts: [] } };
+  const initial = f.history.load();
+  f.model.select({ ...context, sessionId: 'session_two' }); await tick();
+  held.resolve({ ok: false, code: 'GENERATION_DOCUMENT_CHANGED' });
+  await initial; await tick();
+  assert.equal(reads, 2); assert.equal(f.history.snapshot().error, null);
+  assert.equal(f.model.block(2), null); assert.equal(count(f, 'send'), 0); assert.equal(count(f, 'select'), 0);
+});
+
 test('single Send preserves exact text/loops and only an observed receipt can select the created Run', async () => {
   const f = await fixture(), gate = deferred(); f.state.synchronize = () => gate.promise;
   const original = f.model.send('  original text\n', 7);

@@ -29,9 +29,10 @@ replacement feature; the bugfix chat continues only defect repairs.
 | B-BUG-004 | Original logical Owner performs long synchronous graph work on its asyncio loop during a one-read/five-request task | Open; B121 reproduced ready-notification delays and CPU hotspots, production repair/control acceptance still pending | B119 `43edb99`: preparation 92.812s and 600s observation timeout. B121 `ccf3c8a`: bounded two-step probe, actor ready-notification delay 5.771s without profiler; repeated contract/replay checks measured. [Diagnosis](session-b-responsiveness.md). No fix assigned or production edit. |
 | C-BUG-001 | Electron ESM top-level whenReady await prevents native test startup | Closed; C confirmed actual native window opens | Included in C78 `c98d735`; main() entry fix |
 | C-BUG-002 | Native test assertion failure can exit with code zero | Closed; source repair integrated in C82 | [C82 integration](../../desktop/docs/session-c-repair-integration.md); actual staged hidden Electron failure exited 1 through original cleanup; assertions and 120s watchdog retained; native paging excluded |
-| C-BUG-003 | Windows native confirmation truncates required digest lines and oversized summaries are not bounded by visible height | Superseded by user; replacement implementation and acceptance pending | Released to C; [bugfix-c78-handoff.md](bugfix-c78-handoff.md); production Send-to-start replaces this surface; full pagination was not accepted, failed watchdog runs remain recorded |
+| C-BUG-003 | Windows native confirmation truncates required digest lines and oversized summaries are not bounded by visible height | Superseded by user; source replacement accepted, installed acceptance pending | C108/C110 use real composer Send and original main/SDK with no generation modal; [source evidence](../../desktop/docs/session-c-logical-send-electron.md). [Original native evidence](bugfix-c78-handoff.md) remains, full pagination was never accepted. |
 | C-BUG-004 | Same-Run answer/approval receipts do not bind the original interaction target, revision and submitted decision/values | Closed; source repair integrated in C82 | [bugfix-control-receipts.md](bugfix-control-receipts.md) and [C82 integration](../../desktop/docs/session-c-repair-integration.md); seven old-code failures in 2.9007463s, author 83 cases in 4.0311118s, C isolated 83 cases in 3.078s/no skip |
 | C-BUG-005 | Destroying an Electron 45.6.1 open-dialog owner on Windows leaves the original showOpenDialog Promise pending | Mitigated in C93; programmatic dismissal remains open | Two actual 30s watchdog failures; final composition retains the visible parent/modal and joins OS Cancel. No late path is accepted. [C93 evidence](../../desktop/docs/session-c-offline-model-settings.md); current scope is offlineModelPicker.ts and its Electron test. No active external writer; do not add production Win32 automation or force-exit without lifecycle design. |
+| C-BUG-006 | Intermittent original 20-second startup timeout in C110 source Electron harness on immutable A91 read-only mode | Open investigation; later source runs passed, root cause unverified | Two starts failed before Send; exact BACKEND_STARTUP_TIMEOUT/SIGTERM captured, zero secret reads. Later instrumented Listening15.469s and complete flow73.599s. [Evidence](../../desktop/docs/session-c-logical-send-electron.md); no repair owner assigned. Test injection/host load/import cost remain possible; this does not prove the separate A95 combined-mode A-BUG-012 has the same cause. Keep20s gate. |
 
 ## Current Coordination
 
@@ -43,7 +44,8 @@ replacement feature; the bugfix chat continues only defect repairs.
 - C-BUG-002/004 source integration is completed in C82. No installed rebuild or
   installed acceptance is implied by those source/test closures.
 - Native Cancel only proved zero credential reads/uploads. It did not prove
-  complete pagination. The replacement flow still needs production acceptance.
+  complete pagination. C110 accepts source Send replacement; installed acceptance
+  remains pending. C-BUG-006 preserves the separate startup investigation.
 
 ## B-BUG-004: Logical Owner Event-Loop Blocking
 
