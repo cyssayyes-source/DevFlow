@@ -296,3 +296,30 @@ still explicit consumers. In particular the original
 file hashes or exit zero cannot remove it. See
 [the applicability handoff](session-a2-validation-applicability.md) for exact
 ownership, commands, evidence and remaining boundaries.
+
+## Required Validation Scopes
+
+A2 owns the new `runtime/validation_requirements.py`,
+`tests/runtime/test_validation_requirements.py`,
+`tests/integration/test_validation_requirements.py`, and
+`session-a2-validation-requirements.md`. This increment aggregates an explicit
+trusted set of full ValidationRequest templates through the existing
+ValidationApplicabilityService. It does not edit A1's queries, acceptance,
+bootstrap, schema or profile selection. Required scopes are bounded, frozen
+for the query and matched to original request specifications; explicit rerun
+lineage and a final whole-query state check prevent partial/obsolete evidence
+from becoming an aggregate pass.
+
+The stable construction is `ValidationRequirementsService(original_applicability)
+.inspect(original_identity, requirements_ref=current_registered_requirements,
+scopes=(required_request, ...))`. It returns immutable per-scope provenance,
+status/reasons, unresolved scope IDs and a policy digest. All-scope pass is
+required; an applicable definite failure retains precedence and the missing
+scope list. Original parent/child environment uncertainty remains inconclusive.
+
+Seven policy and five real Windows/SQLite/Gateway cases passed together in
+77.140s without skips; strict normal-import/nonincremental typing passed.
+The exact DTO, limits, source-failure semantics, query race handling and remaining
+A1 trusted policy/public query/finalization consumers are in
+[the required-scopes handoff](session-a2-validation-requirements.md). This is
+an additive read capability, not production acceptance or an API release.

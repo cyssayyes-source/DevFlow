@@ -289,3 +289,23 @@ projection remain explicit A1/A2 integration work. The existing collector's
 parent/child mismatch is preserved, so it cannot be mistaken for production
 machine passed. No schema, catalog source version, dependencies or A65 files
 changed. A2's stable named-tool candidate is still isolated and not merged.
+
+### A2 Required Validation Scopes
+
+The user's next request to continue sharing A1 work is implemented in the new
+`runtime/validation_requirements.py` and its owned policy/integration tests.
+The service aggregates complete trusted ValidationRequest templates through
+the original applicability reader. Full specifications, explicit supersession,
+current requirements and whole-query Run/history checks determine the result;
+one passed scope cannot cover another missing/different required scope.
+Immutable per-scope provenance and unresolved IDs make the public query and
+formal acceptance consumers smaller without moving their A1 ownership.
+
+All 12 new cases passed in 77.140s without skips: seven policy cases and five
+actual Windows/SQLite/Gateway cases. Strict normal-import/nonincremental mypy
+passed. No existing production source, schema, catalog version or old profile
+changed. The positive aggregate policy tests use synthetic observations; real
+machine evidence retains the original environment uncertainty and remains
+inconclusive. No repeated long matrix or paid request was needed. Construction,
+limits and remaining integration are in
+[the required-scopes handoff](session-a2-validation-requirements.md).
