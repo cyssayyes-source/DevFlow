@@ -1751,3 +1751,49 @@ known-publication cases (4.848s); a separate source-failure-after-repeated-owner
 cancel probe (2.125s); and three copied-registry/original-raw cases (11.510s).
 No remaining concrete issue was identified in those reviewed windows. A retains
 the production changes and their permanent regressions in cb20b7f.
+
+## Round 60: Reject Ambiguous Non-Streaming Provider JSON Before SDK Parsing
+
+Two independent actual-SDK probes reproduced a B2 defect: duplicate completion,
+output or usage members in a successful non-streaming HTTP body were collapsed
+by SDK JSON parsing before the Provider's strict validation. Both providers
+could report completed output with an opaque continuation despite contradictory
+original members. Streaming already rejected such ambiguity.
+
+The shared SDK transport now obtains the bounded original response bytes through
+the SDK response context and decodes them with the existing strict contract JSON
+parser. Duplicate members (including escaped aliases), non-finite numbers,
+invalid Unicode, excess nesting and non-object documents become the existing
+MODEL_RESPONSE_INVALID failure before publication. Successful documents retain
+their original JSON values and private continuation fields. Request generation,
+no-retry settings, HTTP status and Retry-After handling remain with the SDK;
+direct body-read timeout/connection errors keep the original unknown outcome.
+Repeated cancellation still joins actual response and transport cleanup.
+
+The new shared tests/adapter_contracts/test_runtime_providers.py runs identical
+assertions against both actual providers, AgentRuntime, ModelGateway and nested
+persistent graph using offline HTTP. Ambiguous completion and usage cannot
+produce role candidates, plans, executable calls, continuation or formal results.
+The original attempt retires, unknown usage charges its reservation once, and
+neither repeated segment delivery nor rebuilt Gateway dispatch resends HTTP.
+This is controlled protocol-fault evidence, not hosted model or G3 acceptance.
+
+Initial execution exposed two test-only assumptions: asyncio.gather normalizes
+cancelled-task exception subclasses, and the production Gateway returns fault
+for a terminal failed step rather than unavailable. The tests now await the
+original cancelled task directly and assert the existing failed-step contract;
+no production Gateway or cancellation behavior was changed for those failures.
+The first 20-test selection had two cancellation assertion failures (7.819s),
+and four root cases reached only the incorrect final replay assertion (30.448s).
+
+The final 66-case Provider/SDK/streaming/retry/projection selection passed in
+17.180s without skips, and the modified production module passed nonincremental
+strict mypy. Independent read-only review found no blocking issue and separately
+verified both providers' body-read timeout/connection faults and repeated
+cancellation during response close. No real credentials or paid endpoints were
+used. The final 36-case production Gateway/source integration selection passed
+in 177.554s without skips, including all four new shared root cases and existing
+six-tool/generic source consumers. All 102 selected tests passed. Whitespace
+checks passed; only the four B-owned implementation/test/progress paths belong
+to this round. B6/B7 and live-call constraints remain unchanged as reconfirmed by
+the user during this round.

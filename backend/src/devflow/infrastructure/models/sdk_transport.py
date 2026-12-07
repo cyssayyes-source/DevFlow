@@ -12,9 +12,8 @@ if TYPE_CHECKING:
     import httpx
     from openai import AsyncOpenAI
     from openai._response import AsyncAPIResponse
-    from openai.types.chat import ChatCompletion
-    from openai.types.responses import Response
 
+from contracts.validation import ContractError, loads
 from devflow.runtime.ports.model import JsonObject, ModelBinding
 from devflow.runtime.ports.model_retry import RetryAfter
 from .retry_advice import parse_retry_after
@@ -157,18 +156,25 @@ class OpenAISDKTransport:
                 ) as client:
                     if self._streaming:
                         return await self._read_stream(client, binding, payload, secret, timeout=timeout)
-                    response: Response | ChatCompletion
-                    if binding.profile["api_profile"] == "openai.responses.v1":
-                        response = await client.responses.create(**payload, stream=False)
-                    else:
-                        response = await client.chat.completions.create(**payload, stream=False)
-                    if not hasattr(response, "model_dump"):
-                        raise ProviderTransportError("MODEL_RESPONSE_INVALID")
-                    return response.model_dump(mode="json", exclude_unset=True)
+                    method = client.responses if binding.profile["api_profile"] == "openai.responses.v1" else client.chat.completions
+                    async with method.with_streaming_response.create(**payload, stream=False) as response:
+                        # Decode the bounded original bytes before SDK model parsing
+                        # can collapse duplicate status, call or usage members.
+                        try:
+                            document = loads(await response.read())
+                        except ContractError:
+                            raise ProviderTransportError("MODEL_RESPONSE_INVALID") from None
+                        if not isinstance(document, dict):
+                            raise ProviderTransportError("MODEL_RESPONSE_INVALID")
+                        return document
         except (json.JSONDecodeError, UnicodeDecodeError, APIResponseValidationError):
             raise ProviderTransportError("MODEL_RESPONSE_INVALID") from None
         except APITimeoutError:
             raise ProviderTransportError("MODEL_TIMEOUT") from None
+        except httpx.TimeoutException:
+            raise ProviderTransportError("MODEL_TIMEOUT") from None
+        except httpx.TransportError:
+            raise ProviderTransportError("MODEL_CONNECTION_ERROR") from None
         except APIConnectionError as exc:
             if isinstance(exc.__cause__, ProviderTransportError):
                 raise exc.__cause__ from None
