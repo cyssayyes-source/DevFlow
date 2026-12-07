@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable, Coroutine
+from contextlib import ExitStack
 from dataclasses import dataclass
 import math
 import sqlite3
@@ -20,6 +21,7 @@ from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.artifacts.catalog import SqliteCatalogArtifactRegistry
 from devflow.infrastructure.checkpoints.sqlite import TrackedSqliteSaver
 from devflow.infrastructure.credentials.persistent import PersistentCredentialResolver, SqliteProviderConfigurations
+from devflow.infrastructure.execution.windows import WindowsExecutionBackend
 from devflow.infrastructure.models.runtime_bindings import BoundModelCredentials, RunModelArtifacts
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime.active_time import RunActiveTime
@@ -37,10 +39,12 @@ from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactError, ArtifactRecord
 from devflow.runtime.ports.credentials import ProviderBinding
 from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
+from devflow.runtime.ports.execution import ExecutionError
 from devflow.runtime.ports.graph import GraphIdentity, GraphPort
 from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.runtime.ports.model import ModelBinding
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
+from devflow.runtime.processes import NativeProcessBinding, ProcessJournal
 from devflow.runtime.role_candidates import RoleCandidateService
 from devflow.runtime.run_driver import RunDriver
 from devflow.runtime.run_credentials import RunCredentialStore
@@ -78,6 +82,7 @@ class AgentExecutionOwner:
                  saver: TrackedSqliteSaver, *, bindings: tuple[NativeReadBinding, ...],
                  projection_policy: ApprovalRedactionPolicy,
                  patch_binding: NativePatchBinding | None = None,
+                 process_binding: NativeProcessBinding | None = None,
                  secret_reader: Callable[[str], str] | None = None,
                  credential_store: RunCredentialStore | None = None,
                  http_transport_factory: Callable[[FrozenModelDispatchSpec], httpx.AsyncBaseTransport] | None = None,
@@ -110,15 +115,21 @@ class AgentExecutionOwner:
                 raise ValueError("An exact native patch binding requires the logical execution owner")
             if canonical_bytes(loads(patch_binding.tool)).decode() not in runs._patch_tools:
                 raise ValueError("The original Run service must admit the exact native patch binding")
+        if process_binding is not None:
+            if type(process_binding) is not NativeProcessBinding or model_protocol != ModelProtocol.ATTEMPT_V1:
+                raise ValueError("An exact native process binding requires the logical execution owner")
+            if canonical_bytes(loads(process_binding.tool)).decode() not in runs._process_tools:
+                raise ValueError("The original Run service must admit the exact native process binding")
         self.scheduler, self.runs, self.store, self.saver = scheduler, runs, store, saver
         self._loop = asyncio.get_running_loop()
         self._policy, self._poll, self._timeout = projection_policy, float(poll_interval), float(drain_timeout)
         self._handles: dict[str, _RunHandle] = {}
         self._closed = False
         self._cleanup: asyncio.Task[bool] | None = None
+        self._process_close: asyncio.Task[None] | None = None
         self._control_tasks: set[asyncio.Task[Any]] = set()
         self._credential_store = credential_store
-        self._bindings: dict[bytes, NativeReadBinding | NativePatchBinding] = {
+        self._bindings: dict[bytes, NativeReadBinding | NativePatchBinding | NativeProcessBinding] = {
             canonical_bytes(loads(binding.tool)): binding for binding in bindings}
         if len(self._bindings) != len(bindings):
             raise ValueError("Duplicate native read bindings")
@@ -127,8 +138,15 @@ class AgentExecutionOwner:
             if key in self._bindings:
                 raise ValueError("Read and patch bindings must be distinct")
             self._bindings[key] = patch_binding
-        self._capabilities = frozenset({"workspace_read", "workspace_write"} if patch_binding is not None else {"workspace_read"})
-        with scheduler.health.lifecycle.operation():
+        if process_binding is not None:
+            key = canonical_bytes(loads(process_binding.tool))
+            if key in self._bindings:
+                raise ValueError("Process bindings must be distinct")
+            self._bindings[key] = process_binding
+        self._capabilities = frozenset({"workspace_read"}
+            | ({"workspace_write"} if patch_binding is not None else set())
+            | ({"process_execute"} if process_binding is not None else set()))
+        with scheduler.health.lifecycle.operation(), ExitStack() as initialization:
             try:
                 self._require_original()
             except (StorageError, sqlite3.DatabaseError, ArtifactError):
@@ -138,6 +156,11 @@ class AgentExecutionOwner:
             self.resolver = (None if secret_reader is None else
                 PersistentCredentialResolver(self.configurations, secret_reader=secret_reader))
             metadata = runs._metadata
+            process = (None if process_binding is None else
+                ProcessJournal(scheduler, runs, metadata, store, binding=process_binding,
+                    backend_factory=lambda verifier: WindowsExecutionBackend(verify_reservation=verifier)))
+            if process is not None:
+                initialization.callback(process.close)
             self.sources = AgentSourceService(scheduler, store, catalog=metadata)
             self.roles = RoleCandidateService(scheduler, store, context=self.sources.role_context,
                 source_check=self.sources.source_check, question_source_check=self.sources.question_source_check)
@@ -145,7 +168,7 @@ class AgentExecutionOwner:
             journal = (None if patch_binding is None else
                        PatchJournal(scheduler, runs, metadata, store, binding=patch_binding))
             self.tools = ReadOnlyToolGateway(scheduler, runs, metadata, store, bindings=bindings,
-                patch=journal, call_check=verifier)
+                patch=journal, process=process, call_check=verifier)
             self.human = HumanWaitService(scheduler, store, question_source_check=self.roles.question_check)
             self.inputs = InputService(scheduler, store, self.human)
             display = ApprovalDisplayService(scheduler.database, store, store, policy=projection_policy)
@@ -167,6 +190,7 @@ class AgentExecutionOwner:
                 coordinator=self.coordinator, models=self.models, tools=self.tools)
             scheduler.health.lifecycle.register_execution_owner(self)
             scheduler.health.register_fault_handler(self.stop_all)
+            initialization.pop_all()
 
     def _fault(self) -> None:
         if self.scheduler.health.snapshot().status != "storage_fault":
@@ -345,6 +369,9 @@ class AgentExecutionOwner:
     def capture_idle(self) -> None:
         if self._control_tasks or (self._cleanup is not None and not self._cleanup.done()):
             raise AdmissionDenied("CAPTURE_EXECUTION_OWNER_BUSY")
+        if self._process_close is not None and (not self._process_close.done()
+                or self._process_close.cancelled() or self._process_close.exception() is not None):
+            raise AdmissionDenied("CAPTURE_EXECUTION_OWNER_BUSY")
         for handle in tuple(self._handles.values()):
             if handle.driver is not None:
                 handle.driver.capture_idle()
@@ -395,12 +422,19 @@ class AgentExecutionOwner:
                 elif driver is not None and driver.supervisor._task is not None:
                     current = await driver.supervisor.stop_and_drain(timeout=remaining)
                     drained = current and drained
-            if not drained:
+            if not drained and self.tools._process is None:
                 return False
             with self.scheduler.database.transaction() as tx:
                 self.coordinator.shutdown_check(tx)
             self.models.capture_idle()
             self.tools.capture_idle()
+            # Only retired original tasks may yield their process backend to
+            # close; physical cleanup does not rewrite an unknown tool result.
+            if self.tools._process is not None:
+                if not await self._close_process(max(0.001, expires - self._loop.time())):
+                    return False
+            if not drained:
+                return False
             if self._credential_store is not None:
                 self._credential_store._release_all()
             return True
@@ -411,6 +445,30 @@ class AgentExecutionOwner:
             raise
         except AdmissionDenied:
             return False
+
+    async def _close_process(self, timeout: float) -> bool:
+        process = self.tools._process
+        assert process is not None
+        prior = self._process_close
+        if prior is None or (prior.done() and (prior.cancelled() or prior.exception() is not None)):
+            async def close() -> None:
+                worker = asyncio.create_task(asyncio.to_thread(process.close))
+                while not worker.done():
+                    try:
+                        await asyncio.shield(worker)
+                    except asyncio.CancelledError:
+                        continue
+                worker.result()
+            self._process_close = self.scheduler.health.lifecycle.spawn(close)
+        assert self._process_close is not None
+        _, pending = await asyncio.wait({self._process_close}, timeout=timeout)
+        if pending or self._process_close.cancelled():
+            return False
+        try:
+            self._process_close.result()
+        except ExecutionError:
+            return False
+        return True
 
     async def release_terminal(self, run_id: str, *, timeout: float = 5.0) -> bool:
         """Release a retained slot only after terminal facts and original cleanup."""

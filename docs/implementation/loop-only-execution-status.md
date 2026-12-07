@@ -1655,3 +1655,81 @@ A/G3/G4 remain subsequent work.
 All A92 commands and test resources ended. The scoped diff check passed; only
 the Owner, its new logical patch consumer and these two A records are included.
 Concurrent changes from other sessions remain outside this round.
+
+## A93: Original Process Journal And Windows Job Lifetime
+
+AgentExecutionOwner adds optional process_binding: NativeProcessBinding | None.
+It requires ATTEMPT_V1, the original RunService's exact process allowlist and a
+ToolRef distinct from read/patch bindings. Profile capability, availability,
+handler and implementation checks still precede claim. The Owner constructs the
+original ProcessJournal with WindowsExecutionBackend and that journal's real
+committed-reservation verifier. The same journal is passed into the original
+Gateway; ToolCycle uses its existing process approval path. This does not add a
+second executor, call ledger or approval mechanism. Process5 and its immutable
+source digest are unchanged. Direct foreground commands only are supported;
+shells, public execution and the A91 read-only CLI remain outside this round.
+
+Construction closes the unused process backend if later composition fails.
+After stop, actual original graph/model/tool work must retire before backend
+close begins. Close runs in a retained lifecycle task that joins its physical
+thread despite repeated cancellation. Timeout returns false while retaining the
+task; an unverified close retains the original backend for a later explicit
+drain attempt. Capture refuses the pending/failed close, and ExecutionShutdown
+includes it in the actual pending work inventory. A successful close is reused.
+Physical cleanup does not manufacture or change an unknown persisted result.
+Existing no-process drain behavior is preserved.
+
+Two actual create_profiled/Windows BackendOwner/dual SQLite/logical Driver
+consumers use two offline ChatOpenAI requests each. The positive case reaches
+the final actor's real process approval, pauses after original consumption with
+no process started, then continues the same driver/watcher. It starts exactly
+one Windows Job, verifies PID/FILETIME, stopped tree, drained writers, exit0,
+original stdout bytes and disposed resources. Only then does N+1 typed limit
+finalize failed/not_run and release the claim. Two logical steps/attempts and
+40 measured tokens remain, with zero reservations and NULL budget/deadline.
+Original approval/mapping and result/driver replay remain unchanged.
+
+The shutdown case starts an actual sleeping Python process. Desktop shutdown
+stops that same Job, while a barrier retains the real output collector after
+tree stop. Passive timeout/cancellation leaves Run cancelling, the started call,
+claim and original worker in place; backend close has not begun. Releasing the
+collector permits original result/disposal, one cancelled/not_run result and
+claim release, followed by exactly one backend close. Replaying shutdown and
+the original result produces no new facts or execution.
+
+Validation (PYTHONPATH=backend/src):
+
+```text
+.venv/Scripts/python.exe -m unittest tests.integration.test_logical_execution_process.LogicalExecutionProcessTests.test_process_binding_requires_original_allowlist_and_logical_mode tests.integration.test_logical_execution_process.LogicalExecutionProcessTests.test_missing_process_binding_refuses_before_claim tests.integration.test_logical_execution_process.LogicalExecutionProcessTests.test_changed_process_digest_refuses_before_claim tests.integration.test_logical_execution_process.LogicalExecutionProcessTests.test_backend_close_is_retained_through_timeout_and_repeated_cancellation tests.integration.test_logical_execution_process.LogicalExecutionProcessTests.test_unverified_backend_close_refuses_and_retries_original_backend -v
+  5 tests,58.207s, OK, no skips.
+.venv/Scripts/python.exe -m unittest tests.integration.test_logical_execution_process.LogicalExecutionProcessTests.test_failed_composition_closes_original_unused_backend -v
+  1 test,10.170s, OK, no skips.
+.venv/Scripts/python.exe -m unittest tests.integration.test_logical_execution_process.LogicalExecutionProcessTests.test_last_actor_process_approval_pause_and_original_job_finish_before_limit -v
+  Final 1 test,193.320s, OK, no skips.
+.venv/Scripts/python.exe -m unittest tests.integration.test_logical_execution_process.LogicalExecutionProcessTests.test_backend_close_is_retained_through_timeout_and_repeated_cancellation tests.integration.test_logical_execution_process.LogicalExecutionProcessTests.test_unverified_backend_close_refuses_and_retries_original_backend tests.integration.test_architecture -v
+  Final 6 tests,22.160s, OK, no skips.
+.venv/Scripts/python.exe -m unittest tests.integration.test_logical_execution_process.LogicalExecutionProcessTests.test_desktop_shutdown_retains_original_job_output_worker_and_claim -v
+  1 test,159.546s, OK, no skips.
+.venv/Scripts/python.exe -m unittest tests.integration.test_execution_shutdown.ExecutionShutdownTests.test_queued_shutdown_never_constructs_driver_and_replays_without_stores tests.integration.test_execution_shutdown.ExecutionShutdownTests.test_partial_configuration_shutdown_uses_original_claim_without_graph_start tests.integration.test_execution_shutdown.ExecutionShutdownTests.test_historical_business_conflict_does_not_become_a_storage_fault -v
+  3 tests,30.462s, OK, no skips.
+.venv/Scripts/python.exe -m mypy --no-incremental backend/src/devflow/runtime/execution_owner.py backend/src/devflow/runtime/execution_shutdown.py
+  Success, two final production modules.
+```
+
+The first positive test failed in149.197s because its continue command reused
+pause generation0. The service correctly returned PAUSE_GENERATION_CONFLICT;
+no process had started. Its old local-only test cleanup also returned false
+with the planned call still present. The fixture now reads the current pause
+generation and uses the original ExecutionShutdown for nonterminal cleanup.
+The successful rerun above uses those exact paths; the failure is not counted
+as process execution evidence. Test SQL field names were checked before that
+rerun. No production admission was relaxed to make it pass.
+
+Eight new distinct methods and seven compatibility/architecture cases passed.
+All command sessions and resources ended; scoped diff check passed. Five owned
+paths only, preserving concurrent work. The delegated reviewer again received
+an unreadable task and did not review, so no independent-review claim is made.
+No paid call, real secret, new dependency, migration, A2 implementation change,
+catalog republishing or shared desktop package is included. Combined catalogs,
+explicit write/process presets and installed approval/exit remain subsequent
+delivery work; full A/G3/G4 is still incomplete.

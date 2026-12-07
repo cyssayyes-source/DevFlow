@@ -1013,3 +1013,33 @@ No A2 source, catalog version, migration, dependency, public capability, paid
 request or desktop package changes are included. Full A remains active.
 All commands/resources ended and the scoped diff check passed. This round
 contains four owned paths only; concurrent work is preserved.
+
+## A93 - Original Logical Process Owner And Retained Close
+
+Optional process_binding selects the exact original process5 definition only
+for ATTEMPT_V1 and the original RunService allowlist. The Owner composes one
+ProcessJournal/WindowsExecutionBackend with the real reservation verifier and
+the existing Gateway/ToolCycle approval path. Failed construction closes its
+unused backend. Original task retirement precedes retained backend close;
+timeout/repeated cancellation cannot abandon the physical worker, failed close
+retains the same backend, capture refuses it, and shutdown follows that task.
+
+Actual logical Owner/Driver/two offline ChatOpenAI requests finish the last
+actor's approved process through pause/continue, then N+1 typed limit. One real
+Job, exact stdout, stopped/drained/disposed facts,40tokens and unique formal
+result/claim release pass. A separate actual Job shutdown holds the original
+output collector after tree stop: no early result/claim release/backend close;
+after release, unique cancelled/not_run and original backend close pass.
+
+Eight new methods pass (five initial58.207s, construction10.170s, final native
+process193.320s, actual shutdown159.546s). Final two close cases plus four
+architecture checks22.160s and three old shutdown cases30.462s pass; strict2
+passes. First positive149.197s failed on the test's stale pause generation and
+nonterminal cleanup; exact failure/correction and commands are retained in
+loop-only-execution-status.md A93. No weakened admission or paid request.
+
+All commands/resources ended and scoped diff passed. Five A1 paths only; no A2
+source/catalog/migration/dependency/public CLI or packaging change. Independent
+review is not claimed because task delivery was unreadable. Next is explicit
+combined tooling/profile activation; the normal CLI remains read-only and the
+full A goal remains active.

@@ -76,7 +76,7 @@ class ExecutionShutdown:
 
     def _pending(self) -> set[asyncio.Task[Any]]:
         tasks: set[asyncio.Task[Any] | None] = {
-            self._task, self.owner._cleanup, *self.owner.models._tasks,
+            self._task, self.owner._cleanup, self.owner._process_close, *self.owner.models._tasks,
             *self.owner.tools._tasks, *self.owner.coordinator._cleanup,
             *self._cancel._settlements.values(), *self.owner._control_tasks,
         }
