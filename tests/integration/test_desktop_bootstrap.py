@@ -99,6 +99,8 @@ class OwnedBackendTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("run.observe", json.loads(frame[4:])["capabilities"])
                 self.assertIn("workbench.read", json.loads(frame[4:])["capabilities"])
                 self.assertIn("workbench.create", json.loads(frame[4:])["capabilities"])
+                self.assertIn("artifacts.read", json.loads(frame[4:])["capabilities"])
+                self.assertNotIn("validation.read", json.loads(frame[4:])["capabilities"])
                 self.assertNotIn("run.control", json.loads(frame[4:])["capabilities"])
 
                 async def request(method, route, body=None, status=200, token=None):
@@ -120,7 +122,8 @@ class OwnedBackendTests(unittest.IsolatedAsyncioTestCase):
 
                 ready = await request("GET", "/desktop/v1/readiness")
                 self.assertEqual(ready["phase"], "ready")
-                for route in ("/api/v2/runs/missing", "/api/v2/runs/missing/inputs", "/api/v2/runs/missing/events"):
+                for route in ("/api/v2/runs/missing", "/api/v2/runs/missing/inputs", "/api/v2/runs/missing/events",
+                              "/api/v2/runs/missing/artifacts"):
                     failure = await request("GET", route, status=404)
                     self.assertEqual(failure["error"]["code"], "RUN_NOT_FOUND")
                 denied = await request("GET", "/api/v2/runs/missing", status=401, token="b" * 64)

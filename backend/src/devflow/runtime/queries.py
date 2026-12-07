@@ -5,9 +5,11 @@ from __future__ import annotations
 import base64
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+import hashlib
 import hmac
 import secrets
 import sqlite3
+from time import monotonic
 from typing import Any, cast
 
 from contracts.api import validate_http_response
@@ -17,6 +19,7 @@ from devflow.conversations.messages import _document
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.database import _canonical_json
 from devflow.runtime.budgets import read_budget
+from devflow.runtime.ports.artifacts import ArtifactClassification, ArtifactRecord, ArtifactRef
 from devflow.runtime.ports.storage import StorageError
 from devflow.runtime.runs import run_projection
 
@@ -97,6 +100,139 @@ class RunQueries:
         if value[1:3] != [row["version"], row["last_event_seq"]]:
             raise QueryError("SNAPSHOT_CHANGED")
         return cast(int, value[4])
+
+    def _artifact_cursor(self, row: sqlite3.Row, after: int, high_water: int, fingerprint: str) -> str:
+        raw = _canonical_json([
+            row["id"], row["version"], row["last_event_seq"], "artifacts", after, high_water, fingerprint,
+        ]).encode()
+        signature = hmac.digest(self._cursor_key, raw, "sha256")
+        return base64.urlsafe_b64encode(signature + raw).decode().rstrip("=")
+
+    def _artifact_after(self, row: sqlite3.Row, cursor: str | None) -> tuple[int, int, str | None]:
+        if cursor is None:
+            return 0, 0, None
+        try:
+            if type(cursor) is not str or not 1 <= len(cursor) <= 2048:
+                raise ValueError
+            raw = base64.b64decode(cursor + "=" * (-len(cursor) % 4), altchars=b"-_", validate=True)
+            if len(raw) <= 32 or not hmac.compare_digest(raw[:32], hmac.digest(self._cursor_key, raw[32:], "sha256")):
+                raise ValueError
+            value = loads(raw[32:])
+            if (type(value) is not list or len(value) != 7 or value[0] != row["id"] or value[3] != "artifacts"
+                    or any(type(value[index]) is not int or value[index] < 1 for index in (1, 2, 4, 5))
+                    or value[4] > value[5]):
+                raise ValueError
+            validate("common.schema.json", value[6], "Hash", version=2)
+        except (ValueError, TypeError):
+            raise QueryError("INVALID_SNAPSHOT_CURSOR") from None
+        if value[1:3] != [row["version"], row["last_event_seq"]]:
+            raise QueryError("SNAPSHOT_CHANGED")
+        return value[4], value[5], value[6]
+
+    @staticmethod
+    def _artifact(row: sqlite3.Row, run_id: str) -> tuple[dict[str, Any], dict[str, Any]]:
+        fields = ("id", "run_id", "kind", "content_hash", "size", "created_at", "classification",
+                  "source_artifact_id", "projection_rule_version")
+        item = {key: row[key] for key in fields}
+        source = {key: row["source_" + key] for key in fields}
+        try:
+            if (type(row["ordinal"]) is not int or row["ordinal"] < 1
+                    or item["run_id"] != run_id or item["classification"] != "redacted_projection"
+                    or source["id"] != item["source_artifact_id"] or source["run_id"] != run_id
+                    or source["classification"] != "restricted_raw"
+                    or row["projection_is_catalog"] or row["source_is_catalog"]):
+                raise ValueError
+            for metadata in (item, source):
+                ArtifactRecord(metadata["run_id"], ArtifactRef(
+                    metadata["id"], metadata["content_hash"], metadata["size"],
+                    cast(ArtifactClassification, metadata["classification"]),
+                ), metadata["source_artifact_id"], metadata["projection_rule_version"])
+                if type(metadata["kind"]) is not str or not 1 <= len(metadata["kind"]) <= 128:
+                    raise ValueError
+                validate("common.schema.json", metadata["created_at"], "Timestamp", version=2)
+            validate("api.schema.json", item, "Artifact", version=2)
+        except (ValueError, TypeError):
+            raise QueryError("RUN_PROJECTION_INCONSISTENT") from None
+        return item, source
+
+    def artifacts(self, run_id: str, *, cursor: str | None = None, limit: int = 50) -> dict[str, Any]:
+        """List registered projections without granting access to their raw sources.
+
+        The cursor fixes the ordered projection/source metadata collection as
+        well as the Run revision. Registration need not advance the Run, so any
+        collection change requires a fresh page, including a reused SQLite rowid.
+        Only metadata is scanned; page memory and serialized bytes stay bounded.
+        The SQL scan and per-row validation have a five-second work deadline.
+        """
+        _limit(limit)
+        deadline = monotonic() + 5.0
+        interrupted = False
+
+        def progress() -> int:
+            nonlocal interrupted
+            if monotonic() >= deadline:
+                interrupted = True
+                return 1
+            return 0
+
+        def check_deadline() -> None:
+            if monotonic() >= deadline:
+                raise QueryError("ARTIFACT_QUERY_TIMEOUT")
+
+        with self.database.snapshot() as connection:
+            connection.set_progress_handler(progress, 1000)
+            try:
+                check_deadline()
+                run = self._run(connection, run_id)
+                after, expected_high_water, expected_fingerprint = self._artifact_after(run, cursor)
+                rows = connection.execute(
+                    "SELECT a.rowid AS ordinal,a.*,s.id AS source_id,s.run_id AS source_run_id,"
+                    "s.kind AS source_kind,s.content_hash AS source_content_hash,s.size AS source_size,"
+                    "s.created_at AS source_created_at,s.classification AS source_classification,"
+                    "s.source_artifact_id AS source_source_artifact_id,"
+                    "s.projection_rule_version AS source_projection_rule_version,"
+                    "EXISTS(SELECT 1 FROM catalog_artifacts c WHERE c.id=a.id) AS projection_is_catalog,"
+                    "EXISTS(SELECT 1 FROM catalog_artifacts c WHERE c.id=s.id) AS source_is_catalog "
+                    "FROM artifacts a LEFT JOIN artifacts s ON s.id=a.source_artifact_id "
+                    "WHERE a.run_id=? AND a.classification='redacted_projection' ORDER BY a.rowid",
+                    (run_id,),
+                )
+                fingerprint = hashlib.sha256()
+                items: list[dict[str, Any]] = []
+                size = 0
+                high_water = 0
+                last = after
+                more = False
+                for row in rows:
+                    check_deadline()
+                    item, source = self._artifact(row, run_id)
+                    high_water = row["ordinal"]
+                    fingerprint.update(_canonical_json([high_water, item, source]).encode() + b"\n")
+                    if high_water <= after or more:
+                        continue
+                    length = len(_canonical_json(item).encode()) + 1
+                    if len(items) >= limit or size + length > 1024 * 1024:
+                        if not items:
+                            raise QueryError("RUN_PROJECTION_INCONSISTENT")
+                        more = True
+                        continue
+                    items.append(item)
+                    size += length
+                    last = high_water
+                check_deadline()
+                digest = fingerprint.hexdigest()
+                if expected_fingerprint is not None and (expected_high_water != high_water or expected_fingerprint != digest):
+                    raise QueryError("SNAPSHOT_CHANGED")
+                result = {"items": items, "next_cursor": self._artifact_cursor(run, last, high_water, digest) if more else None}
+                validate_http_response("listArtifacts", 200, result, version=2)
+                check_deadline()
+                return result
+            except sqlite3.DatabaseError as exc:
+                if interrupted and getattr(exc, "sqlite_errorcode", None) == sqlite3.SQLITE_INTERRUPT:
+                    raise QueryError("ARTIFACT_QUERY_TIMEOUT") from exc
+                raise
+            finally:
+                connection.set_progress_handler(None, 0)
 
     @staticmethod
     def _inputs(connection: sqlite3.Connection, run: sqlite3.Row, after: int, limit: int) -> dict[str, Any]:

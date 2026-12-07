@@ -7,6 +7,11 @@ creation/control and a complete executable Agent composition are not enabled by
 installation. See [workbench integration](../docs/implementation/workbench-status.md)
 and [A progress](../docs/implementation/session-a-progress.md) for current scope.
 
+The bootstrap also publishes `artifacts.read` for the frozen, authenticated
+Run artifact list. It returns registered display metadata only; bounded text
+still uses `projection.read` with the original hash and Run identity. See the
+[listing evidence](../docs/implementation/artifact-listing-status.md).
+
 The internal [retained Run driver](../docs/implementation/run-driver-status.md)
 uses an original persisted profile and the shared graph/model/tool owners. It
 advances verified boundaries, waits outside the graph for retries and human

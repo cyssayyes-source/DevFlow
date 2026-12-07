@@ -464,3 +464,11 @@ RunDriver从原持久profile和零执行历史启动唯一保留循环与预算s
 真实问答consumer先后暴露未启动child、已消费父interrupt及正常human返回误分类，由B67 9c79c0d/B68 dcdd294严格证明原namespace空历史、消费链和原分支写入后修正；A没有跳过读取器。941.276秒四项初跑中3项成功、问答失败；80.741秒、70.312秒两个后续窗口保留。366.076秒运行到reporter后超过300秒测试等待，改480秒后仍超时，总591.162秒；夹具首个drain断言又跳过其余原owner，导致saver活跃/临时目录锁和两个残留测试进程。核对命令后已结束残留进程，夹具改为原drain重试、所有owner清理后统一报错，不凭诊断超时提前释放lease。该问答语义用例现仅在启动前注入固定monotonic；生产模型10秒、原持久active预算600秒、实际asyncio等待和五请求/终态断言不变，真实计时/耗尽另有专项覆盖。
 
 重试期间来源变化、完成候选遇新输入仍明确refused并保留原位置/事实/claim；更深ToolCycle的已完成Human历史传播尚未验收，本轮不声明完整审批工具闭环。公开Run创建/控制、可信生成授权、bootstrap活跃退出、机器适用性、旧执行owner恢复和restore/upgrade仍是后续门。独立架构检查补丁fa701b6已禁止plain ports导入langchain_/deepagents_包族，4项0.981秒通过，无新增依赖或实际违规；见architecture-port-status.md。
+
+### 第五十二轮：已登记展示产物的公开只读列表
+
+真实bootstrap发布独立artifacts.read并显式装配冻结listArtifacts，run.observe不隐含该能力。列表仅返回同Run已提交redacted_projection及原hash/size/source/rule；核source原raw归属、catalog身份隔离和完整元数据，正文继续由既有K6独立校验。HMAC游标绑定Run版本/事件及完整有序集合，未推进Run事件的登记、删除和rowid复用也拒绝旧页。单读快照、1..100条及现1MiB页界；全集合元数据核验有5秒SQL/Python工作上限，不返回超时部分页。
+
+15查询+5真实HTTP新增用例由独立审阅62.260秒全部通过无skip、无阻断；5新HTTP加10既有观察/K6回归29.109秒通过。SQL authorizer真实源故障关闭共享health，查询超时/游标失效不误关门。三个生产模块nonincremental strict及最终增量strict通过。真实后端子进程握手、鉴权路由、单实例、安全退出和重启验证新能力，validation.read/run.control仍不声明。夹具raw登记顺序及重复发现测试类问题已记录，未放宽生产来源规则。
+
+具体构造、fixture与消费边界见artifact-listing-status.md。无新契约、迁移、依赖或分发重建；C的正向安装消费将在稳定提交后独立完成。当前验证适用性、详细Diff语义、生成授权/公开Run、active桌面退出、restore/upgrade与A整体职责继续推进。

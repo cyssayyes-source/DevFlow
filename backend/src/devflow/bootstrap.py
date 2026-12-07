@@ -34,7 +34,7 @@ from devflow.workspaces.registration import WindowsWorkspaceObserver
 
 
 VERSIONS = {"api": 2, "event": 2, "hitl": 1, "question": 1, "tools": 2, "graph": 1}
-CAPABILITIES = ("desktop.lifecycle", "projection.read", "run.observe", "workbench.read", "workbench.create")
+CAPABILITIES = ("desktop.lifecycle", "projection.read", "run.observe", "workbench.read", "workbench.create", "artifacts.read")
 
 # An unsuccessful close cannot release ownership. Keep both the actual
 # inspection and its leases reachable until process teardown or verified cleanup.
@@ -152,7 +152,8 @@ async def run_desktop(data_directory: Path, startup_document: bytes, *, owner_wa
         ))
         workbench = WorkbenchApi(database, health, observe_root=workspace_observer)
         server = await DesktopHttpServer(session, content, on_safe_response=exit_requested.set,
-                                         observation=ObservationApi(RunQueries(database)), workbench=workbench).start()
+                                         observation=ObservationApi(RunQueries(database), artifacts_enabled=True, health=health),
+                                         workbench=workbench).start()
         stack.push_async_callback(server.close)
         response = session.accept_startup(startup_document, host=server.host, port=server.port)
         write_listening_pipe(sys.stdout.buffer, response, protocol_version=2 if owner_watch is not None else 1)

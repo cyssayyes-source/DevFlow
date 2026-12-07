@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import re
+import sqlite3
 from typing import Any
 from urllib.parse import parse_qsl
 from uuid import uuid4
@@ -12,12 +13,15 @@ from contracts.api import validate_http_request, validate_http_response
 from contracts.events import validate_cursor
 from contracts.validation import ContractError
 from devflow.infrastructure.sqlite.database import _canonical_json
+from devflow.runtime.health import HealthGate
+from devflow.runtime.ports.storage import StorageError
 from devflow.runtime.queries import EventPage, QueryError, RunQueries
 
 
 _ROUTES = (
     (re.compile(r"/runs/([A-Za-z0-9][A-Za-z0-9_-]{0,127})\Z"), "getRun"),
     (re.compile(r"/runs/([A-Za-z0-9][A-Za-z0-9_-]{0,127})/inputs\Z"), "listInputs"),
+    (re.compile(r"/runs/([A-Za-z0-9][A-Za-z0-9_-]{0,127})/artifacts\Z"), "listArtifacts"),
     (re.compile(r"/runs/([A-Za-z0-9][A-Za-z0-9_-]{0,127})/events\Z"), "streamRunEvents"),
     (re.compile(r"/sessions/([A-Za-z0-9][A-Za-z0-9_-]{0,127})/messages\Z"), "listMessages"),
 )
@@ -29,6 +33,7 @@ _STATUS = {"RUN_NOT_FOUND": 404, "INVALID_SNAPSHOT_CURSOR": 422, "INVALID_INPUT_
            "INVALID_EVENT_CURSOR": 422, "INVALID_PAGE_LIMIT": 422, "SNAPSHOT_CHANGED": 409,
            "EVENT_CURSOR_EXPIRED": 410, "EVENT_HISTORY_INCONSISTENT": 503,
            "RUN_PROJECTION_INCONSISTENT": 503, "METHOD_NOT_ALLOWED": 405,
+           "ARTIFACT_QUERY_TIMEOUT": 503,
            "INVALID_REQUEST": 422, "AUTHENTICATION_REQUIRED": 401, "ORIGIN_FORBIDDEN": 403,
            "SERVICE_UNAVAILABLE": 503, "STREAM_CAPACITY_EXCEEDED": 429, "NOT_FOUND": 404,
            "PAYLOAD_TOO_LARGE": 413, "INTERNAL_ERROR": 500, "REQUEST_TIMEOUT": 408,
@@ -98,8 +103,14 @@ def error_response(code: str) -> tuple[int, bytes]:
 
 
 class ObservationApi:
-    def __init__(self, queries: RunQueries) -> None:
+    def __init__(self, queries: RunQueries, *, artifacts_enabled: bool = False, health: HealthGate | None = None) -> None:
+        if type(artifacts_enabled) is not bool:
+            raise ValueError("Artifact listing capability must be explicit")
+        if artifacts_enabled and health is None:
+            raise ValueError("Artifact listing requires the shared health gate")
         self.queries = queries
+        self._artifacts_enabled = artifacts_enabled
+        self._health = health
 
     def response(self, request: ObservationRequest) -> bytes:
         if request.operation == "getRun":
@@ -108,6 +119,18 @@ class ObservationApi:
             body = self.queries.inputs(request.identifier, **request.query)
         elif request.operation == "listMessages":
             body = self.queries.messages(request.identifier, **request.query)
+        elif request.operation == "listArtifacts":
+            if not self._artifacts_enabled:
+                raise QueryError("NOT_FOUND")
+            try:
+                body = self.queries.artifacts(request.identifier, **request.query)
+            except QueryError:
+                raise
+            except (sqlite3.DatabaseError, StorageError):
+                assert self._health is not None
+                if self._health.snapshot().status != "storage_fault":
+                    self._health.storage_fault("ARTIFACT_QUERY_STORAGE_FAILED")
+                raise QueryError("SERVICE_UNAVAILABLE") from None
         else:
             raise QueryError("INVALID_REQUEST")
         document = _canonical_json(body).encode()
