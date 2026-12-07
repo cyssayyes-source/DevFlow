@@ -107,3 +107,44 @@ This is Provider-level evidence. Gateway selection, database ordinals above 100,
 uncapped same-step runtime retry, usage/event representation, loop-only public
 creation, original owner pumping and formal limit termination require A's
 separate integration. It is not full loop-only execution or G3 acceptance.
+
+## B102 Shared Replacement Assertions
+
+The shared `tests/adapter_contracts/test_providers.py` now runs the same twelve
+assertion methods for frozen modules-v2, generic model.v2 and model-attempt.v1.
+Each concrete suite covers both providers; the new envelope keeps its original
+attempt number 101. Test-only factories select the codec, immutable generic tool
+material and expected complete invocation without changing production code.
+
+The common checks cover exact result/output binding, known and unknown usage,
+partial response refusal, malformed/unexposed/duplicate arguments, pre-secret
+binding checks, corrupt input, native opaque continuation and wrong-source
+refusal, one physical fixture request on failure, cancellation cleanup, echoed
+secret exclusion and artifact-write failure. Complete calls are compared with
+the entire expected invocation, including the generic ToolRef. The duplicate
+argument case otherwise conforms to its tool schema, so missing mandatory
+fields cannot mask an incorrect last-value-wins JSON parser. The original
+request is also compared before and after a successful request.
+
+All factories register adapter cleanup. The cancellation test bounds entry and
+releases/joins its original request in `finally`, including an assertion failure.
+No variant skips or weakens a common assertion. The existing frozen-suite class
+name remains available, and the normal unittest discovery used by `devflow.check`
+finds all three concrete suites without a new runner or CI configuration.
+
+Verification from the shared installed environment:
+
+```text
+.venv/Scripts/python.exe -m unittest tests.adapter_contracts.test_providers -v
+  initial: 36 tests, 14.495s, OK, zero skips
+  final after the duplicate-argument assertion improvement:
+  36 tests, 14.476s, OK, zero skips
+unittest discovery: tests/adapter_contracts, pattern=test_providers.py
+  36 cases discovered
+```
+
+The transport here is the existing offline FixtureTransport. This round does
+not repeat or replace B101's actual ChatModel/MockTransport stream and cleanup
+evidence, and it does not establish a new-mode Gateway composition. No public
+profile, dependency, credential file, paid request, A/C file or production module
+changes. No new production type-check result or independent review is claimed.

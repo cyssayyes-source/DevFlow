@@ -3325,3 +3325,31 @@ case suggestion was applied before final verification. Detailed interfaces and
 evidence are in session-b-attempt-provider.md. No credentials or external/paid
 requests were used. Full loop-only runtime execution and B's overall goal
 remain incomplete.
+
+## Round 102: One Provider Replacement Contract Across All Envelopes
+
+The existing shared Provider assertion set now runs unchanged semantic checks
+against frozen modules-v2, generic model.v2 and the explicit model-attempt.v1
+Provider from B101. Each suite covers both providers, with original attempt 101
+for the new envelope. Test-only factories supply each protocol's validators,
+original tool material and complete expected invocation. No production behavior,
+SDK, public profile or runtime accounting changes.
+
+The common cases retain exact identity and usage, partial/no-executable-output,
+pre-secret refusal, original input/continuation integrity, one-request failure,
+local cancellation cleanup, echoed-secret exclusion and storage-failure behavior.
+The tool assertion now checks the full invocation. Duplicate JSON arguments are
+otherwise schema-valid, preventing an unrelated missing-field error from masking
+the actual duplicate-key boundary. All adapters have registered cleanup and the
+cancelled original request is joined in finally.
+
+Initial and final runs each passed 36 tests without skips in 14.495s and 14.476s.
+Standard discovery confirms 36 cases, preserving the original suite class and
+the existing shared runner. Detailed scope is appended to
+session-b-attempt-provider.md. These are offline FixtureTransport contracts;
+B101's separate actual ChatModel HTTP/stream evidence is not duplicated or
+promoted to full runtime acceptance. No production type-check or independent
+review is claimed for this test-only round. No A/C source, dependencies,
+credential file or paid requests changed. The overall B goal remains active;
+new-mode runtime accounting/dispatch/limit termination and existing gated work
+still require their respective producers and acceptance evidence.
