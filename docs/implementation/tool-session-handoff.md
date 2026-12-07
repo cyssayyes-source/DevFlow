@@ -34,7 +34,7 @@ and fixed Git profiles. L owns telemetry DTO/exporter. No frozen schemas change.
 | list/glob/grep | [Search handoff](tool-search-handoff.md): independent JSON schemas, pinned matcher/rg, exact manifest/spec. GrepInputOwner must be retained by A capture/drain until original stop and collection. |
 | Git/foreground | [Terminal handoff](tool-terminal-handoff.md): independent schemas, original reserved execution. git_diff requires C/A real ExactGitDiffScope; current test lease is not production. |
 | PowerShell priority | [PowerShell boundary](tool-powershell-handoff.md): user selected Windows PowerShell 5.1 and original-script/actual-exit-code behavior; fixed flags/profile exist in tool. C70/C71 experiments require explicit new PATHEXT/encoding semantics, production shell and A exact approval/process binding remain pending. |
-| semantic/symbol | [Index proposal](tool-index-proposal.md) and [local engine/product handoff](tool-local-index-handoff.md): T implements real offline ONNX/sqlite-vec and bounded Tree-sitter. Vector search defaults off; enablement offers confirmed ~252 MB download or existing weights. A/C settings, explicit index-job and generic Gateway composition remain; no B engine dependency. |
+| semantic/symbol | [Index proposal](tool-index-proposal.md) and [local engine/product handoff](tool-local-index-handoff.md): T implements real offline ONNX/LanceDB and bounded Tree-sitter. Vector search defaults off; enablement offers confirmed ~252 MB download or existing weights. A/C settings, explicit index-job and generic Gateway composition remain; no B engine dependency. |
 | managed process | [Managed resource handoff](tool-managed-process-handoff.md): ManageProcessTool.observe consumes A ledger, original reservation and original resource identity; mock evidence only. |
 | MCP | [MCP handoff](tool-mcp-handoff.md): official SDK 2.3.0 memory protocol component; no bounded authorized HTTP/stdio production transport exists. |
 
@@ -65,7 +65,7 @@ T also independently consumed C's unchanged pinned Windows PowerShell 5.1
 experiment: twelve cases passed in 13.502s without skips. Test-owned admission
 does not enable the production shell or satisfy new-tool Gateway acceptance.
 
-Follow-up engine evidence: 17 actual Windows/Tree-sitter/ONNX/sqlite-vec tests
+Earlier engine evidence: 17 actual Windows/Tree-sitter/ONNX/sqlite-vec tests
 passed in 38.636s without skips, and the four new modules pass strict mypy.
 The developer model is downloaded and verified. Product download UI/service
 and new-tool formal Gateway acceptance remain unimplemented; engine evidence
@@ -75,3 +75,13 @@ in tool-local-index-handoff.md; per-tool Agent name branches are not required.
 Independent review's blocked-IPC cancellation and event-loop shutdown findings
 are closed by real suspended-child/loop-shutdown regressions. Original query
 consumer regression also passed 20 cases in 0.613s without skips.
+
+LanceDB correction: the implementation plan and design/13 selected LanceDB. T's
+sqlite-vec choice has been replaced, preserving the ordinary tool interfaces and
+offline model. A's optional dependency publication must use lancedb==0.42.1 and
+pyarrow==26.0.1 instead of adding sqlite-vec for this tool. Existing transitive
+sqlite-vec required by LangGraph checkpointing is unrelated and remains owned
+by A. See the local index handoff for new acceptance, snapshot format and limits.
+Current LanceDB evidence: 19 real engine/lifecycle cases in 48.869s, 20 ordinary
+consumer regressions in 0.584s, no skips, and four-module strict mypy passed.
+This supersedes sqlite-vec engine evidence, not formal Gateway/desktop acceptance.

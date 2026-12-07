@@ -133,17 +133,18 @@ class/function/method declarations, decorated/async/nested definitions, bounded
 diagnostics and original-byte hashes for UTF-8/UTF-16 sources. The parse child
 has a 256 MiB process limit and a maximum 60-second lifetime.
 
-LocalSemanticIndex uses real FastEmbed CPU vectors and sqlite-vec exact cosine
+LocalSemanticIndex uses real FastEmbed CPU vectors and LanceDB exact cosine
 retrieval. Authorized snapshots are chunked with actual tokenizer offsets,
 96 tokens per chunk and 16-token overlap. The baseline bounds are 128 files,
 8 MiB total source and 4096 chunks; exceeding them is an explicit error. Source
 bodies are not stored in the derived cache. The manifest, profile, coverage,
-vectors and revision are verified on restore; the caller must supply the
+file hashes and revision are verified on restore; native schema and vector
+records are verified in the worker before retrieval. The caller must supply the
 trusted artifact SHA-256, never a hash learned from an untrusted repository.
 Current read scope is applied before ranking and rechecked before return.
 IndexQueryTools still verifies snippets against live authorized source bytes.
 
-Tokenization, embedding and SQLite construction/retrieval run in fixed private
+Tokenization, embedding and LanceDB construction/retrieval run in fixed private
 workers with a 1536 MiB process memory limit, one-process Windows Job, parent
 death watchdog, at most two workers and at most 60 seconds per operation.
 Cancellation joins the original child before returning. Model files and parent
@@ -155,3 +156,24 @@ restore; a permanent forged-cache counterexample now passes. Moving build work
 into a child exposed tokenizer thread-pool memory pressure under the hard Job
 limit; tokenizer parallelism is now disabled and CPU library threads are capped.
 Neither failed run was counted as acceptance.
+
+## LanceDB selection correction
+
+The system architecture, three-session-plan B7 and design/13 line 112 specify
+LanceDB after evaluation. T's first sqlite-vec implementation departed from that
+selection without approval. It has been replaced with pinned LanceDB 0.42.1 and
+PyArrow 26.0.1; the ordinary ports, offline model and resource/authorization rules
+are preserved. No sqlite fallback or old cache interpretation remains. LanceDB
+stores actual fixed-size float32 vectors in a native chunks.lance dataset and
+performs cosine retrieval with bypass_vector_index and prefilter=True. This
+baseline deliberately evaluates exact retrieval; ANN indexes require separate
+recall and performance evidence before changing the profile.
+
+Snapshot artifacts contain bounded, uncompressed native Lance files and hashed
+metadata. Queries materialize those preexisting files into a parent-owned
+temporary directory, open the original dataset and clean it only after the
+original worker exits. They do not reconstruct vectors or build a new table.
+Source snapshots and snippets are not included in the persisted dataset.
+Historical sqlite-vec test evidence above is not LanceDB acceptance. Current
+LanceDB evidence and remaining production composition are recorded in the local
+index handoff.

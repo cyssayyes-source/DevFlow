@@ -1,14 +1,18 @@
 import asyncio
 from dataclasses import replace
 import hashlib
+import io
 from multiprocessing import active_children
 import os
 from pathlib import Path
-import sqlite3
 import struct
 import tempfile
 from time import monotonic
 import unittest
+from unittest.mock import patch
+import zipfile
+
+import lancedb
 
 from contracts.validation import ContractError, loads
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
@@ -70,21 +74,28 @@ class ActualSemanticTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(result.data["matches"][0]["sha256"], hashlib.sha256(self.raw[expected]).hexdigest())
         self.assertEqual(active_children(), [])
 
-    async def test_sqlite_ranking_matches_independent_exact_cosine(self):
+    async def test_lancedb_ranking_matches_independent_exact_cosine(self):
         query = "SQL database customer transaction"
         vector, = await self.model.embed((query,), self.control)
         values = struct.unpack("<384f", vector)
-        db = sqlite3.connect(":memory:")
-        try:
-            db.deserialize(self.snapshot)
+        with tempfile.TemporaryDirectory() as temporary:
+            with zipfile.ZipFile(io.BytesIO(self.snapshot)) as archive:
+                for name in archive.namelist():
+                    if name != "metadata.json":
+                        target = Path(temporary) / name
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        target.write_bytes(archive.read(name))
+            connection = lancedb.connect(temporary)
+            try:
+                rows = connection.open_table("chunks").to_arrow().to_pylist()
+            finally:
+                connection.close()
             exact = []
-            for path, packed in db.execute("SELECT path,vector FROM chunks"):
-                candidate = struct.unpack("<384f", packed)
+            for row in rows:
+                path, candidate = row["path"], row["vector"]
                 cosine = sum(a * b for a, b in zip(values, candidate)) / (
                     sum(a * a for a in values) * sum(b * b for b in candidate)) ** .5
                 exact.append((path, cosine))
-        finally:
-            db.close()
         page = await self.index.query(self.request(query), self.control)
         exact.sort(key=lambda item: (-item[1], item[0]))
         self.assertEqual([hit.path for hit in page.hits], [path for path, score in exact])
@@ -97,8 +108,9 @@ class ActualSemanticTests(unittest.IsolatedAsyncioTestCase):
         restored = LocalSemanticIndex.restore(self.snapshot, hashlib.sha256(self.snapshot).hexdigest(),
             self.identity, self.model, access_guard=guard)
         self.addCleanup(restored.close)
-        page = await restored.query(self.request("save customer database records"), self.control)
+        page = await restored.query(self.request("save customer database records", top_k=1), self.control)
         self.assertNotIn("database.py", [hit.path for hit in page.hits])
+        self.assertEqual(len(page.hits), 1)
         self.assertEqual(page.coverage.excluded_files, 1)
         self.assertFalse(page.coverage.complete)
         denied.clear()
@@ -115,24 +127,31 @@ class ActualSemanticTests(unittest.IsolatedAsyncioTestCase):
     async def test_cache_hash_profile_and_revision_binding_cannot_be_forged(self):
         with self.assertRaises(ContractError):
             LocalSemanticIndex.restore(self.snapshot, "0" * 64, self.identity, self.model, access_guard=lambda *args: True)
-        for field in ("workspace", "profile", "revision", "coverage"):
-            db = sqlite3.connect(":memory:")
-            try:
-                db.deserialize(self.snapshot)
-                metadata = loads(db.execute("SELECT document FROM metadata").fetchone()[0])
-                if field == "workspace":
-                    metadata[field]["workspace_id"] = "foreign"
-                elif field == "profile":
-                    metadata[field]["embedding_sha256"] = "0" * 64
-                elif field == "coverage":
-                    metadata[field]["indexed_files"] = -1
-                else:
-                    metadata[field] = "0" * 64
-                db.execute("UPDATE metadata SET document=?", (canonical_bytes(metadata),))
-                db.commit()
-                changed = db.serialize()
-            finally:
-                db.close()
+        with zipfile.ZipFile(io.BytesIO(self.snapshot)) as archive:
+            original_files = {name: archive.read(name) for name in archive.namelist()}
+        for field in ("workspace", "profile", "revision", "coverage", "files", "chunk_count"):
+            files = dict(original_files)
+            metadata = loads(files["metadata.json"])
+            if field == "workspace":
+                metadata[field]["workspace_id"] = "foreign"
+            elif field == "profile":
+                metadata[field]["embedding_sha256"] = "0" * 64
+            elif field == "coverage":
+                metadata[field]["indexed_files"] = -1
+            elif field == "files":
+                metadata[field][0][2] = "0" * 64
+            elif field == "chunk_count":
+                metadata[field] = 4097
+            else:
+                metadata[field] = "0" * 64
+            if field != "revision":
+                metadata["revision"] = digest({key: value for key, value in metadata.items() if key != "revision"})
+            files["metadata.json"] = canonical_bytes(metadata)
+            output = io.BytesIO()
+            with zipfile.ZipFile(output, "w") as archive:
+                for name, raw in files.items():
+                    archive.writestr(name, raw)
+            changed = output.getvalue()
             with self.subTest(field=field), self.assertRaises(ContractError):
                 LocalSemanticIndex.restore(changed, hashlib.sha256(changed).hexdigest(), self.identity,
                     self.model, access_guard=lambda *args: True)
@@ -175,6 +194,50 @@ class ActualSemanticTests(unittest.IsolatedAsyncioTestCase):
             await self.model.embed(("database " * 200,), self.control)
         self.assertEqual(caught.exception.code, "INDEX_EMBEDDING_LIMIT")
         self.assertEqual(active_children(), [])
+
+    async def test_empty_dataset_and_parent_owned_cache_cleanup(self):
+        with tempfile.TemporaryDirectory() as cache_root, patch("tempfile.tempdir", cache_root):
+            empty = await LocalSemanticIndex.build(self.identity, (), self.model, self.control,
+                access_guard=lambda *args: True)
+            try:
+                page = await empty.query(self.request("customer persistence"), self.control)
+                self.assertEqual(page.hits, ())
+                self.assertEqual(page.coverage.indexed_files, 0)
+                self.assertTrue(page.coverage.complete)
+                self.assertEqual(list(Path(cache_root).iterdir()), [])
+            finally:
+                empty.close()
+            task = asyncio.create_task(LocalSemanticIndex.build(self.identity, self.sources, self.model, self.control,
+                access_guard=lambda *args: True))
+            await asyncio.sleep(.05)
+            task.cancel()
+            with self.assertRaises((ContractError, asyncio.CancelledError)):
+                await task
+            self.assertEqual(list(Path(cache_root).iterdir()), [])
+            self.assertEqual(active_children(), [])
+
+    async def test_archive_payload_corruption_and_path_traversal_are_rejected(self):
+        with zipfile.ZipFile(io.BytesIO(self.snapshot)) as archive:
+            files = {name: archive.read(name) for name in archive.namelist()}
+        payload = next(name for name in files if name != "metadata.json")
+        for mutation in ("content", "traversal", "duplicate", "compressed", "old_sqlite"):
+            if mutation == "old_sqlite":
+                changed = b"SQLite format 3\x00" + b"\x00" * 100
+            else:
+                output = io.BytesIO()
+                with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED if mutation == "compressed" else zipfile.ZIP_STORED) as archive:
+                    for name, raw in files.items():
+                        if name == payload and mutation == "content":
+                            raw += b"changed"
+                        if name == payload and mutation == "traversal":
+                            name = "../outside.lance"
+                        archive.writestr(name, raw)
+                    if mutation == "duplicate":
+                        archive.writestr(payload.upper(), files[payload])
+                changed = output.getvalue()
+            with self.subTest(mutation=mutation), self.assertRaises(ContractError):
+                LocalSemanticIndex.restore(changed, hashlib.sha256(changed).hexdigest(), self.identity,
+                    self.model, access_guard=lambda *args: True)
 
 
 class SemanticSettingsTests(unittest.TestCase):

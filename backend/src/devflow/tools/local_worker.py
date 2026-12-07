@@ -64,6 +64,8 @@ def _child(child_handle: int, operation: _Operation, lifetime: float) -> None:
         os.environ["OMP_NUM_THREADS"] = "2"
         os.environ["OPENBLAS_NUM_THREADS"] = "2"
         os.environ["MKL_NUM_THREADS"] = "2"
+        os.environ["TOKIO_WORKER_THREADS"] = "2"
+        os.environ["RAYON_NUM_THREADS"] = "2"
         request = loads(connection.recv_bytes(48 * 1048576))
         result: Any
         if operation == "symbols":

@@ -32,7 +32,7 @@ Ownership follows tool-session-plan.md; historical C work is reused.
 | list_directory | directory_search.py + directory-search-v1.json | A named binding/catalog; B fixed exposure pending | Real Windows depth/pages/access/link tests pass |
 | glob_search | directory_search.py, pinned pathspec 1.1.1 | A dependency/lock and catalog pending | Real Windows hidden/case/recursive/pattern limits pass |
 | grep_search | grep.py + grep-v1.json; original supervised process | A original-input owner/capture/drain/Gateway binding pending | Actual rg 15.2.0 regex/literal/no-match/error/stop tests; C69 unknown-lock issue fixed |
-| semantic_search | index_queries.py consumer; local_embeddings.py + semantic_index.py actual local engine | Product defaults off; A generic Gateway/config/index-job composition pending | Pinned offline model downloaded; real ONNX/sqlite-vec English/Chinese ranking, exact cosine/cache/scope/hash/cancellation checks pass; no B engine dependency |
+| semantic_search | index_queries.py consumer; local_embeddings.py + semantic_index.py actual local LanceDB engine | Product defaults off; A generic Gateway/config/index-job composition pending | Pinned offline model downloaded; real ONNX/LanceDB English/Chinese ranking, exact cosine/cache/scope/hash/cancellation checks; no B engine dependency |
 | get_symbols | index_queries.py consumer; symbol_index.py actual Tree-sitter engine | A generic Gateway/catalog composition pending | Actual pinned Python grammar, decorated/async/nested/UTF-16, diagnostics and bounded worker cleanup pass; no B engine dependency |
 | execute_shell | terminal.py foreground/spec adapter + independent schema | A new binding pending; C production shell capability absent | Actual argv success/cancel/timeout pass; user selects Windows PowerShell 5.1 with original-script/actual-exit semantics; C70/C71 prototype only |
 | manage_process | managed_process.py ledger consumer/input/output proposals | A ledger/B graph/C background gates absent | Fixture identity/authorization/log/unknown tests only; no background management claim |
@@ -147,7 +147,8 @@ six-file model in C:/Users/24586/.codex/tmp/devflow-t-index-model. Desktop setti
 download service and formal Gateway composition are not claimed as implemented.
 
 The pinned real model is multilingual MiniLM-L12-v2, quantized ONNX CPU, with
-384-dimensional vectors; sqlite-vec performs exact cosine ranking. Tree-sitter
+384-dimensional vectors; the first implementation used sqlite-vec for exact
+cosine ranking, corrected to LanceDB in the follow-up below. Tree-sitter
 uses the real pinned Python grammar. Source snapshots, hashes and current access
 guards remain mandatory. CPU work runs in fixed bounded Windows child Jobs;
 original children are joined on cancellation and model files remain locked while
@@ -171,3 +172,30 @@ joining the transfer is mandatory. Actual suspended-child/loop-shutdown
 regressions pass, and independent re-review closed both findings. One failed
 repair trial was terminated and not counted as acceptance. Existing query
 consumer regression passed 20 cases in 0.613s, no skips.
+
+## LanceDB correction required by the implementation plan
+
+The user correctly identified the planned vector store: architecture/01,
+three-session-plan B7 and design/13 line 112 all select LanceDB after evaluation.
+Choosing sqlite-vec was T's unauthorized implementation deviation. The real
+storage/query implementation now uses LanceDB 0.42.1/PyArrow 26.0.1 with the same
+offline model, ordinary ports and admission boundaries. Existing sqlite cache
+artifacts are explicitly rejected, not silently migrated or used as fallback.
+The shared uv.lock sqlite-vec entry is independently required by
+langgraph-checkpoint-sqlite and must not be removed as part of this correction.
+
+LanceDB native datasets, sealed file manifests, fixed float32 vector schema and
+exact cosine prefiltered queries replace SQLite construction/search. Parent-owned
+temporary directories are removed after the original limited worker exits,
+including cancellation. No cached source bodies are persisted. Tests now read
+the actual Lance dataset for independent cosine comparison and reject forged
+metadata/files, compressed/duplicate/traversing archives and old SQLite bytes.
+The original default-off/download/manual-weight product requirement is unchanged.
+
+Final LanceDB round: 19 actual engine/lifecycle cases passed in 48.869s, no skips;
+20 ordinary query-consumer regressions passed in 0.584s. Strict mypy passed all
+four index modules. Native-vector cosine comparison, multilingual ranking,
+permission prefilter top_k=1, empty dataset and parent-owned cache cleanup pass.
+The initial Windows socketpair ordering failure and archive-path exception
+classification failure were corrected and retained as failed-run history in the
+local index handoff. No shared dependency/lock or other owner's code was edited.

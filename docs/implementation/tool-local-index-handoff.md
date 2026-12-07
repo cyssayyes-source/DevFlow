@@ -76,7 +76,8 @@ optional dependency publication, exact direct engine versions used here are:
 | tree-sitter | 0.27.0 |
 | tree-sitter-python | 0.25.0 |
 | fastembed | 0.9.1 |
-| sqlite-vec | 0.1.9 |
+| lancedb | 0.42.1 |
+| pyarrow | 26.0.1 |
 | onnxruntime | 1.32.0 |
 | tokenizers | 0.23.3 |
 | numpy | 2.5.5 |
@@ -97,7 +98,7 @@ The optional engine suite fails if its required model or packages are missing;
 it never silently downloads or skips. It is intentionally separate from default
 tool discovery, as with the optional official MCP SDK tests.
 
-Latest real-engine run: 17 cases passed in 38.636 seconds, no skips. It executes
+Earlier pre-correction engine run: 17 cases passed in 38.636 seconds, no skips. It executes
 actual Tree-sitter grammar and offline ONNX inference on Windows, English and
 Chinese semantic ranking, independent exact-cosine comparison, live source hash
 checks, permission filtering, forged cache rejection, original worker cleanup
@@ -117,6 +118,58 @@ order and was terminated as a failed run; the final 17-case run above passed.
 Independent re-review confirmed both original blockers closed. The existing
 20-case query-consumer regression also passed in 0.613 seconds, no skips.
 
+That run used sqlite-vec and is not LanceDB acceptance. The current native
+LanceDB implementation is described below.
+
 This bounded baseline loads the model per private operation. Reuse/caching and
 larger index limits need separate lifecycle and performance evidence; no claim
 of persistent warm-worker latency or whole-repository coverage is made here.
+
+## LanceDB correction and publication
+
+The user identified that the agreed implementation plan selects LanceDB.
+The initial sqlite-vec choice was a T deviation and is removed from this tool.
+Architecture/01 line 156, three-session-plan B7 and design/13 line 112 remain the
+selection authority; T does not rewrite those specifications to justify a
+different store. A should publish the two pinned optional dependencies listed
+above. No shared dependency/lock file is edited by T. The sqlite-vec lock entry
+from langgraph-checkpoint-sqlite is unrelated and must remain.
+
+Native LanceDB datasets store explicit ordinal/path/hash/line metadata and
+384-dimensional float32 vectors, with no source bodies. Exact cosine retrieval
+uses bypass_vector_index, a prefilter containing only validated integer chunk
+ordinals and deterministic tie ordering. This evaluates correctness against an
+independent exact-vector baseline. It does not claim ANN recall/performance or
+large-repository acceptance.
+
+The snapshot format is devflow.lancedb.snapshot.v1: an uncompressed, bounded
+archive of native chunks.lance files and hashed metadata. Maximum total bytes,
+entry count, paths, duplicates and per-file hashes are checked before extraction.
+The original trusted artifact hash, workspace/profile/coverage and revision must
+match. Native schema/row count/vector digest are checked inside the limited
+worker before retrieval. Old SQLite bytes are rejected; there is no fallback.
+Parent-owned ephemeral directories keep native files outside the execution
+workspace and are cleaned after original child exit, including cancellation.
+Persist this snapshot through existing artifacts, not arbitrary repository paths.
+
+The first LanceDB run found its Windows asyncio background loop needed a local
+socketpair after inference had disabled socket connects. LanceDB's local loop is
+now initialized before embedding installs that guard; inference keeps its prior
+connection restrictions. A separate path-traversal test was initially rejected
+with WorkspaceError and now maps that rejection consistently to the index-cache
+error. Neither failed test run is counted as acceptance.
+
+Final LanceDB acceptance: the complete optional engine suite passed 19 cases in
+48.869s without skips; current query-consumer regression passed 20 cases in
+0.584s, and strict mypy passed all four index production modules. Evidence
+includes actual persisted LanceDB vectors, independent cosine agreement,
+English/Chinese ranking, prefiltering with top_k=1 under read denial, empty
+native datasets, corrupted/traversing/duplicate/compressed/old-format cache
+rejection, parent-owned directory cleanup and original worker cancellation.
+These results supersede the old sqlite-vec component evidence only. Formal
+Gateway/configuration/desktop/packaged distribution acceptance remains open.
+Independent narrow review found no reproducible blocker. It separately checked
+native dataset sealing/restoration, query cancellation with temporary-directory
+cleanup and LanceDB prefilter top_k=1 using a fixed query vector. That additional
+prefilter check is query-engine evidence only; real embedding acceptance remains
+the full suite above.
