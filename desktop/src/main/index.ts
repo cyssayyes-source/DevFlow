@@ -1,9 +1,9 @@
 import { app, BrowserWindow, dialog, ipcMain, net, protocol, session, type IpcMainInvokeEvent, type WebContents } from 'electron';
-import { realpath, stat } from 'node:fs/promises';
-import { basename, isAbsolute, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isRendererPage, PRODUCTION_URL, registerRendererProtocol, rendererURL, secureSession } from './renderer.js';
 import { ProviderConnectionBroker, type ProviderBindingDetails } from './providerConnection.js';
+import { WorkspaceDirectoryBroker } from './workspaceDirectory.js';
 import { RunObservationBroker } from './backend/observationBroker.js';
 import { RunControlIpc } from './backend/controlIpc.js';
 import { ApplicationBackend } from './backend/applicationBackend.js';
@@ -23,7 +23,7 @@ const preloadPath = fileURLToPath(new URL('../preload/index.cjs', import.meta.ur
 const iconPath = resolve(entryURL === PRODUCTION_URL ? outputDirectory : resolve(app.getAppPath(), 'public'), 'assets', process.platform === 'win32' ? 'devflow.ico' : 'devflow.png');
 let mainWindow: BrowserWindow | null = null;
 let splashWindow: BrowserWindow | null = null;
-let choosingDirectory = false;
+const workspaceDirectories = new WorkspaceDirectoryBroker();
 const providerConnections = new ProviderConnectionBroker({ fetch: (url, options) => net.fetch(url, options) });
 const runObservations = new RunObservationBroker();
 const runControls = new RunControlIpc(ipcMain, validObservationSender);
@@ -84,6 +84,7 @@ function requestApplicationExit(): void {
   if (exitAllowed || exitRequest) return;
   exitRequest = (async () => {
     if (managedExit && !await managedExit.request()) return;
+    workspaceDirectories.resetRenderer();
     projectionContent.close();
     runPages.close();
     approvalReviews.close();
@@ -134,10 +135,10 @@ async function createMainWindow() {
   window.setMenu(null);
   restrictNavigation(window.webContents);
   window.webContents.on('did-start-navigation', (_event, _url, isInPlace, isMainFrame) => {
-    if (isMainFrame && !isInPlace) { providerConnections.cancel(); runControls.resetRenderer(); runObservations.resetRenderer(); projectionContent.resetRenderer(); runPages.resetRenderer(); approvalReviews.resetRenderer(); }
+    if (isMainFrame && !isInPlace) { workspaceDirectories.resetRenderer(); providerConnections.cancel(); runControls.resetRenderer(); runObservations.resetRenderer(); projectionContent.resetRenderer(); runPages.resetRenderer(); approvalReviews.resetRenderer(); }
   });
-  window.webContents.on('render-process-gone', () => { providerConnections.cancel(); runControls.resetRenderer(); runObservations.resetRenderer(); projectionContent.resetRenderer(); runPages.resetRenderer(); approvalReviews.resetRenderer(); });
-  window.on('closed', () => { providerConnections.cancel(); runControls.resetRenderer(); runObservations.resetRenderer(); projectionContent.resetRenderer(); runPages.resetRenderer(); approvalReviews.resetRenderer(); mainWindow = null; if (splashWindow && !splashWindow.isDestroyed()) splashWindow.close(); });
+  window.webContents.on('render-process-gone', () => { workspaceDirectories.resetRenderer(); providerConnections.cancel(); runControls.resetRenderer(); runObservations.resetRenderer(); projectionContent.resetRenderer(); runPages.resetRenderer(); approvalReviews.resetRenderer(); });
+  window.on('closed', () => { workspaceDirectories.resetRenderer(); providerConnections.cancel(); runControls.resetRenderer(); runObservations.resetRenderer(); projectionContent.resetRenderer(); runPages.resetRenderer(); approvalReviews.resetRenderer(); mainWindow = null; if (splashWindow && !splashWindow.isDestroyed()) splashWindow.close(); });
   const startupURL = new URL(entryURL);
   startupURL.searchParams.set('startup', '1');
   await window.loadURL(startupURL.href);
@@ -152,17 +153,13 @@ ipcMain.handle('workspace:select-directory', async (event, ...args: unknown[]) =
     || event.senderFrame !== owner.webContents.mainFrame || !isRendererPage(event.senderFrame.url, entryURL)) {
     throw new Error('DIRECTORY_SELECTION_FAILED');
   }
-  if (choosingDirectory) return null;
-  choosingDirectory = true;
-  try {
-    const result = await dialog.showOpenDialog(owner, { properties: ['openDirectory'] });
-    if (result.canceled || owner.isDestroyed()) return null;
-    if (result.filePaths.length !== 1 || !isAbsolute(result.filePaths[0]!)) throw new Error('Invalid directory selection');
-    const path = await realpath(result.filePaths[0]!);
-    if (!(await stat(path)).isDirectory()) throw new Error('Selected path is not a directory');
-    return { path, name: basename(path) || path };
-  } catch { throw new Error('DIRECTORY_SELECTION_FAILED'); }
-  finally { choosingDirectory = false; }
+  return workspaceDirectories.select(() => dialog.showOpenDialog(owner, { properties: ['openDirectory'] }),
+    () => owner === mainWindow && validObservationSender(event));
+});
+
+ipcMain.handle('workspace:cancel-directory', (event, ...args: unknown[]) => {
+  if (!validObservationSender(event) || args.length) throw new Error('DIRECTORY_SELECTION_FAILED');
+  workspaceDirectories.resetRenderer();
 });
 
 function validateProviderSender(event: IpcMainInvokeEvent) {

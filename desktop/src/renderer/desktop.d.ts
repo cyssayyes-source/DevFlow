@@ -5,11 +5,11 @@ import type { BackendLifecycleBridge } from '../shared/backendLifecycle';
 import type { ProjectionContentBridge } from '../shared/projectionContent';
 import type { RunPageBridge } from '../shared/runPages';
 import type { ApprovalReviewBridge } from '../shared/approvalReview';
+import type { WorkspaceDirectoryBridge } from '../shared/workspaceDirectory';
 
 declare global {
   interface Window {
-    devflowDesktop?: RunObservationBridge & RunControlBridge & BackendLifecycleBridge & ProjectionContentBridge & RunPageBridge & ApprovalReviewBridge & {
-      selectWorkspaceDirectory: () => Promise<{ path: string; name: string } | null>;
+    devflowDesktop?: RunObservationBridge & RunControlBridge & BackendLifecycleBridge & ProjectionContentBridge & RunPageBridge & ApprovalReviewBridge & WorkspaceDirectoryBridge & {
       prepareProviderConnection: (request: ProviderConnectionRequest) => Promise<ProviderConnectionBinding>;
       testProviderConnection: (bindingId: string) => Promise<ProviderConnectionResult>;
       cancelProviderConnection: () => Promise<void>;

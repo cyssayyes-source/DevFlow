@@ -1,6 +1,6 @@
 # Session C implementation progress
 
-Updated: 2026-12-06 (Asia/Shanghai). Scope and ownership remain defined by
+Updated: 2026-12-07 (Asia/Shanghai). Scope and ownership remain defined by
 `three-session-plan.md`. Component verification does not establish G1-G5 release.
 
 ## Round 1: native tool facts
@@ -950,3 +950,25 @@ Only C's consumer test and evidence changed. No public capability, schema or
 distribution was enabled. Restore/upgrade, installed active shutdown, actual
 desktop discovery/create/control, validation applicability, detailed views and
 fixed-build G3/G4 remain separate unfinished gates under the original C scope.
+
+## Round 52: native directory selection retained in main
+
+The desktop now retains the actual native directory selection in main with an
+opaque ID, five-minute monotonic expiry, bigint directory identity and single-use
+consumption. Navigation/renderer loss/close and modal cancellation revoke it;
+late native results cannot authorize another document. A successful replacement
+revokes the old selection, while cancelled pickers retain its original deadline.
+Preload exposes only fixed selection/cancellation methods. The local UI and its
+stored history remain unchanged; actual registration awaits A's stable API.
+
+Desktop build/contracts and the final renderer type check passed. All 29 focused
+Node tests passed in 4.205s without skips. Actual Electron directory-boundary and
+existing observation/control regression checks passed; the screenshot was
+inspected without overlap. An initial test-only missing async was corrected
+before app launch. All test-owned resources and commands exited; diff checks
+passed. See desktop/docs/session-c-workspace-directory.md for trust limitations,
+commands and A's non-idempotent POST consumption rules. Round 51 is edf18e2.
+
+This provides C4's native selection prerequisite. A's candidate workbench-v1 was
+reviewed read-only; no unpublished capability or creation route is bound. The
+full remaining desktop/runtime/install/G3/G4 and gated extension scope persists.

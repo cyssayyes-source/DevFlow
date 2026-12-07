@@ -1,8 +1,29 @@
 # Session C recovery checkpoint
 
-Updated: 2026-12-06 (Asia/Shanghai).
+Updated: 2026-12-07 (Asia/Shanghai).
 
-Latest verified round: 51. The shared validation consumer now uses A's stable
+Latest verified round: 52. Desktop main now retains native selected paths behind
+opaque selectionId with bigint identity, five-minute expiration and one-shot
+take. Original document generation is checked through async picker/identity
+work; navigation/close/modal cancellation revoke stale choices. The existing
+picker and local workspace flow still work. No backend registration is wired.
+All 29 scoped Node tests pass (4.205s/no skip); desktop build/contracts, final
+renderer type check, actual Electron directory and observation tests pass.
+The initial Electron test callback syntax error was corrected before launch.
+Screenshot inspected, processes/profiles cleaned and whitespace checks passed.
+Evidence: desktop/docs/session-c-workspace-directory.md.
+
+A is implementing workbench.read/workbench.create with independent WorkspacePage
+plus frozen createWorkspace/createSession/listSessions. C reviewed the candidate
+query/page schema with no additional field demand; await stable published hash
+before public transport binding. Registration must consume main selectionId and
+never renderer path. POSTs are not idempotent; no automatic retry after unknown.
+Session title is not enough to claim that uncertain creation succeeded. Preserve
+A's schema/API/bootstrap work. Next C round implements actual transport/IPC/list
+and creation consumption, retaining old local data separately. All original C
+gates remain open until their actual production and installed checks pass.
+
+Round 51 is edf18e2. The shared validation consumer now uses A's stable
 cb20b7f BackupExporter and B's be1179c bounded checkpoint backup. Both factories
 prove destination failure preserves the original validation/Run; retry exports
 registered evidence and both stores without process or collector replay. The

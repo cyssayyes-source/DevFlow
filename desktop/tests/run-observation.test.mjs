@@ -175,7 +175,7 @@ function preload() {
 
 test('sandbox preload exposes concrete methods, strips Electron event objects and acknowledges state', async () => {
   const { bridge, ipc } = preload();
-  assert.deepEqual(Object.keys(bridge).sort(), ['answerQuestion', 'cancelProviderConnection', 'cancelRun', 'continueRun',
+  assert.deepEqual(Object.keys(bridge).sort(), ['answerQuestion', 'cancelProviderConnection', 'cancelRun', 'cancelWorkspaceDirectory', 'continueRun',
     'decideApproval', 'getBackendStatus', 'observeRun', 'pauseRun', 'prepareProviderConnection', 'readApprovalReview', 'readProjection', 'readRunPage', 'recoverRun', 'retryRun',
     'selectWorkspaceDirectory', 'submitGuidance', 'testProviderConnection']);
   const updates = [];
@@ -209,6 +209,17 @@ test('read-only status has no renderer parameters and redacts IPC failures', asy
   assert.equal(result.code, 'BACKEND_STATUS_UNAVAILABLE');
   assert.equal(result.backendExit, null);
   assert.ok(!JSON.stringify(result).includes('private'));
+});
+
+test('directory preload exposes fixed selection and cancellation without renderer path arguments', async () => {
+  const { bridge, ipc } = preload();
+  await bridge.selectWorkspaceDirectory({ path: 'forbidden' });
+  await bridge.cancelWorkspaceDirectory({ path: 'forbidden' });
+  assert.deepEqual(structuredClone(ipc.requests), [['workspace:select-directory'], ['workspace:cancel-directory']]);
+  ipc.reply = Promise.reject(new Error('private filesystem details'));
+  await assert.rejects(bridge.selectWorkspaceDirectory(), { message: 'DIRECTORY_SELECTION_FAILED' });
+  ipc.reply = Promise.reject(new Error('private filesystem details'));
+  await assert.rejects(bridge.cancelWorkspaceDirectory(), { message: 'DIRECTORY_SELECTION_FAILED' });
 });
 
 test('projection preload exposes one fixed method and sanitizes rejected IPC', async () => {

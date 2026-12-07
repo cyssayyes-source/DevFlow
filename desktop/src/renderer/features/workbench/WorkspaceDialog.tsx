@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { FolderOpen, FolderPlus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Modal } from './Modal';
+import type { WorkspaceDirectorySelection } from '../../../shared/workspaceDirectory';
 
 export function WorkspaceDialog({ onAdd, onClose }: {
   onAdd: (name: string, path: string) => void;
@@ -9,7 +10,7 @@ export function WorkspaceDialog({ onAdd, onClose }: {
 }) {
   const { t } = useTranslation();
   const [name, setName] = useState('');
-  const [directory, setDirectory] = useState<{ path: string; name: string } | null>(null);
+  const [directory, setDirectory] = useState<WorkspaceDirectorySelection | null>(null);
   const [selecting, setSelecting] = useState(false);
   const [error, setError] = useState('');
   const mounted = useRef(true);
@@ -18,7 +19,10 @@ export function WorkspaceDialog({ onAdd, onClose }: {
 
   useEffect(() => {
     mounted.current = true;
-    return () => { mounted.current = false; };
+    return () => {
+      mounted.current = false;
+      void window.devflowDesktop?.cancelWorkspaceDirectory?.().catch(() => undefined);
+    };
   }, []);
 
   const selectDirectory = async () => {

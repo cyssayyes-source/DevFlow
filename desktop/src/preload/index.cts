@@ -6,6 +6,7 @@ import type { BackendLifecycleState } from '../shared/backendLifecycle.js';
 import type { ProjectionReadRequest, ProjectionReadResult } from '../shared/projectionContent.js';
 import type { RunPageRequest, RunPageResult } from '../shared/runPages.js';
 import type { ApprovalReviewBridge } from '../shared/approvalReview.js';
+import type { WorkspaceDirectorySelection } from '../shared/workspaceDirectory.js';
 
 // Sandboxed Electron preloads cannot require local modules. Keep the small bridge inline.
 function runObservationBridge(): RunObservationBridge {
@@ -91,8 +92,10 @@ contextBridge.exposeInMainWorld('devflowDesktop', Object.freeze({
     ipcRenderer.invoke('backend:read-approval-review', request).catch(() => ({ ok: false, code: 'APPROVAL_REVIEW_UNAVAILABLE' })),
   getBackendStatus: (): Promise<BackendLifecycleState> => ipcRenderer.invoke('backend:status')
     .catch(() => ({ phase: 'unavailable', health: null, capabilities: [], code: 'BACKEND_STATUS_UNAVAILABLE', backendExit: null, shutdown: null })),
-  selectWorkspaceDirectory: (): Promise<{ path: string; name: string } | null> =>
-    ipcRenderer.invoke('workspace:select-directory'),
+  selectWorkspaceDirectory: (): Promise<WorkspaceDirectorySelection | null> =>
+    ipcRenderer.invoke('workspace:select-directory').catch(() => { throw new Error('DIRECTORY_SELECTION_FAILED'); }),
+  cancelWorkspaceDirectory: (): Promise<void> =>
+    ipcRenderer.invoke('workspace:cancel-directory').catch(() => { throw new Error('DIRECTORY_SELECTION_FAILED'); }),
   prepareProviderConnection: (request: ProviderConnectionRequest): Promise<ProviderConnectionBinding> =>
     ipcRenderer.invoke('provider:prepare-connection', request),
   testProviderConnection: (bindingId: string): Promise<ProviderConnectionResult> =>
