@@ -4076,3 +4076,29 @@ quality, machine acceptance or complete G3. B-BUG-004 remains open despite
 semantic success. B6 remains disabled pending A's authoritative handshake;
 the full B goal remains active. No production, dependency or frozen schema
 changes are included.
+
+## Round 124: Committed Replan Replay Diagnostic
+
+An opt-in same-owner probe now retains the exact actor dispatch checkpoint,
+invokes its original node to commit a real replan without a saver write, checks
+adapter reconstruction and exact ledger replay, then lets the original
+coordinator reenter that checkpoint. The first dispatch returns the committed
+reason, but replay preserves the old trigger in the next planner's purpose_ref.
+The production defect is open as B-BUG-005 in the B/C intake list.
+
+The initial weaker test passed in 102.158s without checking that purpose. Adding
+the binding assertion failed in 89.634s. The final opt-in diagnostic places it
+after all terminal/cleanup assertions and failed again in 89.206s, without skips.
+It verified two offline ChatOpenAI requests, two logical steps/40 tokens, one
+replan/invalidation, one finished event, typed loop-limit failure/not_run,
+released claim and two original transport closes. No third context/request was
+built, so downstream prompt content or unsafe action is not established.
+
+All runs used isolated 3f7d770; final probe bytes match the shared file. This is
+controlled business/checkpoint replay, not process-kill or epoch recovery.
+session-b-logical-replan.md records exact refs, hashes, command and repair
+constraints. The probe is excluded from normal test-name discovery and retains
+its nonzero failure. No production repair, independent review, paid call,
+credential read, dependency or frozen-schema change is claimed. Only the probe,
+B/C bug list and two B evidence documents are in scope. B6 remains disabled;
+the complete B goal stays active.

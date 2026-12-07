@@ -27,6 +27,7 @@ replacement feature; the bugfix chat continues only defect repairs.
 | B-BUG-002 | Retry decision does not bind its supplied step/outcome to the actual active retry_gate checkpoint | Closed; A1 accepted in A65 | `e0d9278`; [model-retry-resolution-status.md](model-retry-resolution-status.md) and [bugfix-a1-a2-results.md](bugfix-a1-a2-results.md); original active adapter/coordinator proof and exact transaction comparison verified |
 | B-BUG-003 | Corrupt internal input receipt JSON escapes as caller ContractError / HTTP 422 | Closed; A1 accepted | Included in A64 `48f163b`; original duplicate-key probe took 11.408s; source faults now retain storage classification |
 | B-BUG-004 | Original logical Owner performs long synchronous graph work on its asyncio loop during a one-read/five-request task | Open; B121 reproduced ready-notification delays and CPU hotspots, production repair/control acceptance still pending | B119 `43edb99`: preparation 92.812s and 600s observation timeout. B121 `ccf3c8a`: bounded two-step probe, actor ready-notification delay 5.771s without profiler; repeated contract/replay checks measured. [Diagnosis](session-b-responsiveness.md). No fix assigned or production edit. |
+| B-BUG-005 | Committed replan replay retains the old graph trigger instead of the original replan reason in the next planner request | Open; B124 reproduced on isolated `3f7d770` | Final opt-in probe fails only its purpose/ref assertion in 89.206s after terminal/accounting/cleanup assertions; [evidence and repair constraints](session-b-logical-replan.md). Cross-owner graph/receipt repair, no implementation assigned. |
 | C-BUG-001 | Electron ESM top-level whenReady await prevents native test startup | Closed; C confirmed actual native window opens | Included in C78 `c98d735`; main() entry fix |
 | C-BUG-002 | Native test assertion failure can exit with code zero | Closed; source repair integrated in C82 | [C82 integration](../../desktop/docs/session-c-repair-integration.md); actual staged hidden Electron failure exited 1 through original cleanup; assertions and 120s watchdog retained; native paging excluded |
 | C-BUG-003 | Windows native confirmation truncates required digest lines and oversized summaries are not bounded by visible height | Superseded by user; source replacement accepted, installed acceptance pending | C108/C110 use real composer Send and original main/SDK with no generation modal; [source evidence](../../desktop/docs/session-c-logical-send-electron.md). [Original native evidence](bugfix-c78-handoff.md) remains, full pagination was never accepted. |
@@ -102,6 +103,40 @@ fixed and tested; they do not close the production bug. Full metrics, exact
 hashes, reproduction commands and repair constraints are recorded in
 [session-b-responsiveness.md](session-b-responsiveness.md). No A production file
 was changed, no new repair writer was assigned and no bugfix chat was messaged.
+
+## B-BUG-005: Committed Replan Loses Its Trigger On Graph Replay
+
+B124 reproduces a business-commit/checkpoint-write window using the original
+logical Owner, real SQLite stores and two offline installed ChatOpenAI calls on
+isolated `3f7d770`. The exact actor dispatch node commits one replan and its plan
+invalidation without a saver write. Reentering that unchanged checkpoint with
+the original coordinator then stores the previous trigger as the next planner
+request's `purpose_ref`, instead of the committed replan's `reason_ref`.
+
+The first invocation returns the correct reason. The real ledger also replays
+that exact reason and rejects a changed reason, without adding another row.
+However, `run_graph.dispatch` checks the fresh decision basis before reaching
+`record_replan`; the committed invalidation makes the original basis stale and
+the early input-sync return does not restore the committed trigger. The next
+role preparation persists the old checkpoint value. This is a reproduced
+binding defect, not merely a static possibility.
+
+The final diagnostic failed in 89.206s after verifying two logical steps, two
+attempts, 40 tokens, one finished event, typed loop-limit failure/not_run,
+released claim, no tool calls, two original transport closes and terminal-owner
+release. No third request/context was built: max_loops=2 stops that next planner
+before dispatch. Consequently this evidence does not establish a downstream
+prompt omission, unsafe action, process-kill recovery or epoch takeover.
+
+This is a complex shared graph/business receipt boundary. B owns the graph and
+probe; A owns the replan ledger/facade. No repair writer is assigned, no production
+file was edited and no report was sent to the bugfix chat. Repair must distinguish
+the exact committed receipt from an uncommitted stale proposal, preserving the
+original identity/decision/source binding and current authorization before any
+new action. Broadly accepting stale role decisions is not an acceptable fix.
+Keep replay idempotency, changed-ref rejection, no duplicate counters and the
+ordinary stale-without-receipt case as regression requirements. Full command,
+hash, initial weaker pass and subsequent failures are in the linked evidence.
 
 ## C-BUG-006: Installed Startup Follow-Up
 
