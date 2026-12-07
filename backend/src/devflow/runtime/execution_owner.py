@@ -13,6 +13,8 @@ import httpx
 
 from contracts.validation import loads
 from devflow.agent.graph_adapter import DurableGraphAdapter
+from devflow.agent.logical_run import compile_logical_run_graph
+from devflow.agent.model_loop_limit import StoppedModelLoopReader
 from devflow.agent.run_graph import compile_controlled_run_graph, compile_run_graph
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.artifacts.catalog import SqliteCatalogArtifactRegistry
@@ -34,7 +36,8 @@ from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactError, ArtifactRecord
 from devflow.runtime.ports.credentials import ProviderBinding
 from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
-from devflow.runtime.ports.graph import GraphIdentity
+from devflow.runtime.ports.graph import GraphIdentity, GraphPort
+from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.runtime.ports.model import ModelBinding
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
 from devflow.runtime.role_candidates import RoleCandidateService
@@ -76,7 +79,10 @@ class AgentExecutionOwner:
                  secret_reader: Callable[[str], str] | None = None,
                  credential_store: RunCredentialStore | None = None,
                  http_transport_factory: Callable[[FrozenModelDispatchSpec], httpx.AsyncBaseTransport] | None = None,
+                 model_protocol: ModelProtocol = ModelProtocol.GENERIC_V2,
                  poll_interval: float = 0.1, drain_timeout: float = 5.0) -> None:
+        if type(model_protocol) is not ModelProtocol or model_protocol not in (ModelProtocol.GENERIC_V2, ModelProtocol.ATTEMPT_V1):
+            raise ValueError("Execution owner requires an explicit supported model protocol")
         for value, minimum, maximum in ((poll_interval, 0.01, 1), (drain_timeout, 0.001, 60)):
             if type(value) not in (int, float) or not math.isfinite(value) or not minimum <= value <= maximum:
                 raise ValueError("Execution owner timing must be bounded")
@@ -129,11 +135,12 @@ class AgentExecutionOwner:
             tool_cycle = ToolCycleService(scheduler, self.roles, self.tools, self.human, store,
                 verifier=verifier, display=display)
             self.coordinator = GraphCoordinator(scheduler, self._graph, human=self.human, inputs=self.inputs,
-                                                drain_timeout=drain_timeout)
+                drain_timeout=drain_timeout,
+                loop_limit_reader=self._loop_limit_reader if model_protocol == ModelProtocol.ATTEMPT_V1 else None)
             self.dispatch = GenericModelDispatch(self.sources, artifacts_factory=self._artifacts,
                 credentials_factory=self._credentials, http_transport_factory=http_transport_factory)
             self.models = ModelGateway(scheduler.database, scheduler, store, self.dispatch.factory,
-                protocol=ModelProtocol.GENERIC_V2, source_check=self.sources.source_check,
+                protocol=model_protocol, source_check=self.sources.source_check,
                 tool_check=self.sources.tool_check, provider_check=self.dispatch.check,
                 checkpoint_check=self.coordinator.verify_prepared_step, clock=scheduler.clock)
             self.runtime = AgentRuntimeService(scheduler, store, sources=self.sources,
@@ -164,10 +171,15 @@ class AgentExecutionOwner:
         profile = self.runs.runtime_profile(run_id)
         profile.require_current_instructions()
         value = profile.document()
-        if ((value["graph_version"], value["state_schema_version"]) not in {
-                (GRAPH_VERSION, STATE_SCHEMA_VERSION), (CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION)}
+        logical = self.models.protocol == ModelProtocol.ATTEMPT_V1
+        versions = ({(LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION)} if logical else
+                    {(GRAPH_VERSION, STATE_SCHEMA_VERSION), (CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION)})
+        if (value["version"] != (2 if logical else 1)
+                or (value["graph_version"], value["state_schema_version"]) not in versions
                 or not set(value["capabilities"]) <= {"workspace_read"}):
             raise AdmissionDenied("EXECUTION_PROFILE_UNSUPPORTED")
+        if logical and value["actor_tools"]:
+            raise AdmissionDenied("EXECUTION_LOGICAL_TOOLS_UNAVAILABLE")
         try:
             self.configurations.require_current(ProviderBinding(**value["provider_binding"]))
         except (ValueError, TypeError, KeyError) as error:
@@ -272,7 +284,10 @@ class AgentExecutionOwner:
         handle = self._handles.get(identity.run_id)
         if self._closed or handle is None or handle.identity != identity:
             raise AdmissionDenied("EXECUTION_RUN_NOT_OWNED")
-        if identity.graph_version == CONTROLLED_RUN_GRAPH_VERSION:
+        if identity.graph_version == LOGICAL_RUN_GRAPH_VERSION:
+            graph = compile_logical_run_graph(self.runtime, self.saver, logical_runtime=self.runtime,
+                retry_resolver=self.runtime.model_retries, max_tool_calls=handle.profile["max_tool_calls"])
+        elif identity.graph_version == CONTROLLED_RUN_GRAPH_VERSION:
             graph = compile_controlled_run_graph(self.runtime, self.saver,
                 retry_resolver=self.runtime.model_retries, max_tool_calls=handle.profile["max_tool_calls"])
         else:
@@ -286,6 +301,11 @@ class AgentExecutionOwner:
         assert self.resolver is not None
         return BoundModelCredentials(ProviderBinding(**value["provider_binding"]),
                                      ModelBinding(**value["model_binding"]), self.resolver)
+
+    def _loop_limit_reader(self, driver: GraphPort) -> StoppedModelLoopReader:
+        if type(driver) is not DurableGraphAdapter or driver.saver is not self.saver:
+            raise AdmissionDenied("EXECUTION_GRAPH_BINDING_MISMATCH")
+        return StoppedModelLoopReader(driver)
 
     def _artifacts(self, spec: FrozenModelDispatchSpec) -> RunModelArtifacts:
         run_id: str = spec.document()["run_id"]

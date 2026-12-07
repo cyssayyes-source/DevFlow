@@ -807,3 +807,35 @@ Actual creation is now covered without SQL-inserting the Run/configuration;
 Owner/configure_from_run and desktop send/observation still need explicit
 new-mode composition. The overall A objective continues; this is not full
 loop-only/public execution acceptance. All this round's commands have ended.
+
+## A86 - Original Owner Executes Real Logical Profiles
+
+AgentRuntime/AgentLedger now configure profile2 from the immutable Run without
+legacy LoopPolicy or agent_loop_states. The explicit ATTEMPT_V1 Owner fixes the
+original Gateway, logical compiler and exact-saver limit reader at construction;
+the default retains profile1/GENERIC_V2. Mixed profiles and logical native tools
+are refused before claim/request. Actual A85 creation replaces the earlier
+SQL-created Run and configure hook in this consumer.
+
+Six new integration cases passed in three final groups: three refusal/replay
+cases29.773s, original two-request limit and delayed-close cancellation136.170s,
+last-allowed-report303.945s. The report case exercises four actual offline
+ChatOpenAI requests through the real Owner/Driver, unique succeeded/not_run,
+registered result projection and claim release without a fifth step. Its first
+336.144s invocation reached terminal success then failed in a test-only SQL
+query on command_receipts.run_id; corrected to the original receipt scope,
+with the 360s wait unchanged. Eight selected old ledger/owner/architecture cases
+28.624s and final production strict3 passed; no skips or new timing claim.
+
+Only agent_ledger.py, agent_runtime.py, execution_owner.py, the new integration
+test and these two A documents are committed. Independent review is not claimed
+because the subagent received an empty task and did no work. All commands have
+ended. No migration/catalog/dependency/paid/credential/public/packaging change.
+Tool integration remains explicitly closed; A2's helper, real-creation fixture
+and fresh read8/patch6/process5 candidate versions are specified in
+loop-only-execution-status.md. B114 owns human.py/inputs.py's narrow deadline
+compatibility fix; A1 does not edit those paths concurrently.
+
+Next is the independent logical generation wire using the original intent,
+credential, start and revoke flow. Public observation/CLI/profile activation
+and actual tool exposure remain separate integration work. A's goal is active.

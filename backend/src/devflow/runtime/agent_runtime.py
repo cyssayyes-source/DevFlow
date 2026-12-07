@@ -10,6 +10,7 @@ from hashlib import sha256
 import sqlite3
 from typing import Any, Literal, Mapping, cast
 
+from contracts.logical_run_v1 import CONTRACT_VERSION as LOGICAL_RUN_CONTRACT
 from contracts.validation import loads, validate
 from devflow.agent.agent_documents import decode_agent_document, encode_agent_document
 from devflow.agent.decisions import (
@@ -105,7 +106,7 @@ class AgentRuntimeService:
             question_comparison_check=self._question_comparison_tx)
 
     def configure(self, identity: GraphIdentity, *, requirements: PlanRequirements,
-                  loop_policy: LoopPolicy, dispatches: tuple[FrozenModelDispatchSpec, ...]) -> None:
+                  loop_policy: LoopPolicy | None, dispatches: tuple[FrozenModelDispatchSpec, ...]) -> None:
         with self._configuration_operation():
             self._configure(identity, requirements=requirements, loop_policy=loop_policy, dispatches=dispatches)
 
@@ -122,7 +123,7 @@ class AgentRuntimeService:
                 raise
 
     def _configure(self, identity: GraphIdentity, *, requirements: PlanRequirements,
-                   loop_policy: LoopPolicy, dispatches: tuple[FrozenModelDispatchSpec, ...]) -> None:
+                   loop_policy: LoopPolicy | None, dispatches: tuple[FrozenModelDispatchSpec, ...]) -> None:
         specs = {cast(Role, item.document()["role"]): item for item in dispatches}
         if len(dispatches) != 4 or set(specs) != set(_ROLES):
             raise AdmissionDenied("AGENT_ROLE_CONFIGURATION_REQUIRED")
@@ -166,26 +167,35 @@ class AgentRuntimeService:
             tx.commit()
 
     def _profile_configuration(self, tx: SqliteUnitOfWork, identity: GraphIdentity,
-                               requirements: PlanRequirements, policy: LoopPolicy,
+                               requirements: PlanRequirements, policy: LoopPolicy | None,
                                specs: Mapping[Role, FrozenModelDispatchSpec]) -> None:
         from devflow.runtime.run_profiles import FrozenRunProfile
 
         run = self.sources._run(tx, identity.run_id)
         config = loads(run["config_snapshot"])
         if "runtime_profile" not in config:
+            if policy is None:
+                raise AdmissionDenied("RUN_PROFILE_REQUIRED")
             return
         profile = FrozenRunProfile(canonical_bytes(config["runtime_profile"]))
         value = profile.document()
         profile.require_current_instructions()
-        profile.check_request(config)
+        logical = value["version"] == 2
+        profile.check_request(config | ({"contract_version": LOGICAL_RUN_CONTRACT} if logical else {}))
+        if logical:
+            limits = read_run_limits(tx, identity.run_id)
+            if policy is not None or limits.mode != "loop_only.v1" or self.gateway.protocol != ModelProtocol.ATTEMPT_V1:
+                raise AdmissionDenied("AGENT_RUN_PROFILE_MISMATCH")
+        elif (self.gateway.protocol != ModelProtocol.GENERIC_V2 or policy is None
+              or loads(encode_agent_document(policy)) != value["loop_policy"]):
+            raise AdmissionDenied("AGENT_RUN_PROFILE_MISMATCH")
         if (profile.sha256 != config.get("runtime_profile_hash")
                 or value["provider_binding"] != config["provider_binding"]
                 or value["tool_catalog"] != config["catalog"]
                 or value["capabilities"] != config["capabilities"]
                 or identity.graph_version != value["graph_version"]
                 or identity.state_schema_version != value["state_schema_version"]
-                or loads(encode_agent_document(requirements)) != value["requirements"]
-                or loads(encode_agent_document(policy)) != value["loop_policy"]):
+                or loads(encode_agent_document(requirements)) != value["requirements"]):
             raise AdmissionDenied("AGENT_RUN_PROFILE_MISMATCH")
         for role, spec in specs.items():
             self.sources._dispatch_facts(tx, run, spec)
@@ -212,6 +222,9 @@ class AgentRuntimeService:
         profile.require_current_instructions()
         value = profile.document()
         if (identity.graph_version, identity.state_schema_version) != (value["graph_version"], value["state_schema_version"]):
+            raise AdmissionDenied("AGENT_RUN_PROFILE_MISMATCH")
+        expected_protocol = ModelProtocol.ATTEMPT_V1 if value["version"] == 2 else ModelProtocol.GENERIC_V2
+        if self.gateway.protocol != expected_protocol:
             raise AdmissionDenied("AGENT_RUN_PROFILE_MISMATCH")
         model = ModelBinding(**value["model_binding"])
         with self.database.transaction() as tx:
@@ -263,7 +276,8 @@ class AgentRuntimeService:
                 streaming=value["streaming"], capacity=CapacityPolicy(**value["capacity"]),
                 estimate_policy=ByteEstimatePolicy(**value["estimate_policy"])))
         requirements = cast(PlanRequirements, decode_agent_document(canonical_bytes(value["requirements"]), expected_type=PlanRequirements))
-        policy = cast(LoopPolicy, decode_agent_document(canonical_bytes(value["loop_policy"]), expected_type=LoopPolicy))
+        policy = (None if value["version"] == 2 else
+                  cast(LoopPolicy, decode_agent_document(canonical_bytes(value["loop_policy"]), expected_type=LoopPolicy)))
         self._configure(identity, requirements=requirements, loop_policy=policy, dispatches=tuple(specs))
 
     def _settings(self, tx: SqliteUnitOfWork, identity: GraphIdentity, role: Role) -> tuple[FrozenModelDispatchSpec, ArtifactRef]:

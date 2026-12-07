@@ -26,7 +26,9 @@ from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import AcceptanceEvidence, ObservationProgress, PlanSnapshot
 from devflow.runtime.ports.context import Role
 from devflow.runtime.ports.graph import GraphIdentity
+from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.runtime.ports.storage import IdempotencyConflict
+from devflow.runtime.run_limits import read_run_limits
 from devflow.runtime.scheduler import RunScheduler, _stamp
 from devflow.tools.validation import canonical_bytes
 
@@ -125,11 +127,22 @@ class AgentLedger:
             activity.ledger.require_available(tx, identity)
         return self._basis_facts(tx, identity, row)
 
-    def configure(self, identity: GraphIdentity, requirements: PlanRequirements, policy: LoopPolicy) -> None:
-        requirements_json, policy_json = _encoded(requirements), _encoded(policy)
-        state = _encoded(LoopState(identity.run_id, policy.policy_id, policy.version))
+    def configure(self, identity: GraphIdentity, requirements: PlanRequirements, policy: LoopPolicy | None) -> None:
+        requirements_json = _encoded(requirements)
+        state = None if policy is None else _encoded(LoopState(identity.run_id, policy.policy_id, policy.version))
         with self.database.transaction() as tx:
             self._identity(tx, identity)
+            if policy is None:
+                limits = read_run_limits(tx, identity.run_id)
+                if (limits.mode != "loop_only.v1" or (identity.graph_version, identity.state_schema_version) !=
+                        (LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION)):
+                    raise AdmissionDenied("AGENT_LOOP_MODE_MISMATCH")
+                config_hash = tx.execute("SELECT config_hash FROM run_configurations WHERE run_id=?",
+                                         (identity.run_id,)).fetchone()[0]
+                policy_json = canonical_bytes({"mode": "loop_only.v1", "limits_ref": config_hash,
+                                               "max_loops": limits.max_loops}).decode()
+            else:
+                policy_json = _encoded(policy)
             prior = tx.execute("SELECT requirements,loop_policy FROM agent_configurations WHERE run_id=?", (identity.run_id,)).fetchone()
             if prior is not None:
                 if tuple(prior) != (requirements_json, policy_json):
@@ -140,7 +153,8 @@ class AgentLedger:
             tx.execute("INSERT INTO agent_configurations VALUES (?,?,?,?)",
                        (identity.run_id, requirements_json, policy_json, _stamp(self.scheduler.clock())))
             tx.execute("INSERT INTO agent_plan_heads(run_id) VALUES (?)", (identity.run_id,))
-            tx.execute("INSERT INTO agent_loop_states(run_id,document) VALUES (?,?)", (identity.run_id, state))
+            if state is not None:
+                tx.execute("INSERT INTO agent_loop_states(run_id,document) VALUES (?,?)", (identity.run_id, state))
             self.scheduler._ready()
             tx.commit()
 

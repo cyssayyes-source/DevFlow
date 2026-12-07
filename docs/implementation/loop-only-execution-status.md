@@ -1087,3 +1087,104 @@ reader. Public prepare/send/observation and A2 technical invocation deadlines
 remain separate outstanding work. B111 7d36888 supplies independent last-report
 finalization evidence on the earlier fixture and was not rerun. All commands
 ended before this round's commit; the overall A objective remains active.
+
+## A86: Original Execution Owner And Real Profile Configuration
+
+AgentExecutionOwner now accepts an explicit constructor model_protocol. The
+default retains GENERIC_V2/profile1; ATTEMPT_V1 accepts only profile2 and the
+exact logical graph/state7. Construction fixes the whole service family,
+including the actual Gateway, compiler, original coordinator and stopped
+loop-limit reader. It does not switch a live owner or choose a protocol from
+an HTTP request. The reader requires the original DurableGraphAdapter/saver.
+
+AgentRuntime.configure_from_run reads the actual immutable profile and creates
+the original four role configurations and exposure. Profile2 requires no
+LoopPolicy and the ATTEMPT_V1 Gateway; profile1 retains the original policy.
+AgentLedger stores an explicit loop_only.v1 marker with the original limits
+hash and max_loops in agent_configurations, with no agent_loop_states row.
+Original configuration replay creates no new facts, exposure or model work.
+
+The new integration fixture delegates only platform/storage/response setup to
+the existing Owner fixture. It creates the Run through A85's real profile
+factory and RunService before constructing the production Owner. It does not
+insert a Run/configuration or replace configure_from_run. Windows BackendOwner,
+both SQLite stores, source/role services, actual offline ChatOpenAI, retained
+Driver/Supervisor and original finalizers are exercised. The original scheduler
+and activity clocks are retained; this is not new timing accuracy evidence.
+
+Already completed validation, PYTHONPATH=backend/src:
+
+```text
+.venv/Scripts/python.exe -m unittest tests.integration.test_logical_execution_owner.LogicalExecutionOwnerTests.test_default_owner_refuses_logical_profile_before_any_claim_or_request tests.integration.test_logical_execution_owner.LogicalExecutionOwnerTests.test_logical_owner_refuses_legacy_profile_and_unintegrated_native_tools tests.integration.test_logical_execution_owner.LogicalExecutionOwnerTests.test_logical_profile_cannot_be_reconfigured_with_legacy_loop_policy -v
+  3 tests, 29.773s, OK, no skips.
+.venv/Scripts/python.exe -m unittest tests.integration.test_logical_execution_owner.LogicalExecutionOwnerTests.test_created_run_uses_original_profile_and_reaches_limit_with_two_actual_requests tests.integration.test_logical_execution_owner.LogicalExecutionOwnerTests.test_original_cancel_keeps_claim_until_actual_transport_cleanup -v
+  2 tests, 136.170s, OK, no skips.
+.venv/Scripts/python.exe -m unittest tests.runtime.test_agent_ledger.AgentLedgerTests.test_semantic_plan_acceptance_restart_and_candidate_never_terminalize tests.runtime.test_agent_ledger.AgentLedgerTests.test_loop_cas_duplicate_and_restart_keep_original_counts tests.integration.test_execution_owner.ExecutionOwnerTests.test_construction_never_starts_queued_work_and_empty_cleanup_changes_no_facts tests.integration.test_execution_owner.ExecutionOwnerTests.test_partial_configuration_retries_original_claim_and_retained_driver tests.integration.test_architecture -v
+  8 tests, 28.624s, OK, no skips.
+.venv/Scripts/python.exe -m mypy --no-incremental backend/src/devflow/runtime/agent_ledger.py backend/src/devflow/runtime/agent_runtime.py backend/src/devflow/runtime/execution_owner.py
+  First run rejected a concrete reader constructor at the GraphPort factory
+  boundary. The explicit original-adapter wrapper fixes this; final strict3 OK.
+```
+
+Two actual requests consume two logical steps and 40 tokens; N+1 reaches the
+typed gate and the original failure service produces one failed/not_run result
+and releases the claim. Delayed transport close retains the original claim and
+reservation; original cancellation settles and retires once after cleanup.
+The last-allowed-report consumer completed through the production Owner and
+retained Driver: planner/actor/evaluator/reporter use exactly four attempts and
+80 tokens, the fourth report reaches formal succeeded/not_run, one registered
+projection contains the expected original report bytes/hash, one run.finished
+event and result remain, and the original claim is released. No fifth step,
+legacy loop counter or failure receipt is created; original Driver/Owner
+re-entry changes no facts or HTTP calls.
+
+```text
+.venv/Scripts/python.exe -m unittest tests.integration.test_logical_execution_owner.LogicalExecutionOwnerTests.test_last_allowed_report_finishes_through_original_owner_without_an_extra_step -v
+  First run: 336.144s, error after successful terminal/accounting assertions.
+  The test incorrectly queried command_receipts with the Run-scoped rows helper;
+  that table has no run_id. Changed only the assertion to the original failure
+  scope, and read the result through its registered projection reference.
+  Final: 1 test, 303.945s, OK, no skips; original 360s wait unchanged.
+```
+
+All six new cases and eight selected existing cases passed in the stated
+groups, not one combined invocation. All commands ended before commit.
+
+This owner currently refuses nonempty logical actor_tools with
+EXECUTION_LOGICAL_TOOLS_UNAVAILABLE before claiming or requesting. The tool
+Gateway and observation accounting still need their explicit mode consumers.
+There is no new public generation/observation/CLI capability or desktop package.
+No independent review is claimed: the review subagent received an empty task
+and did not run commands or edit files. No migration, dependency, tool version,
+real credential or paid request changed. The overall A objective remains active.
+
+### A2 Tool Deadline Integration Handoff
+
+The stable helper is runtime.run_limits.read_run_limits(reader, run_id). It
+checks the original configuration hash and its SQL budget/deadline projections.
+Use require_time(now) for the optional cumulative deadline, and
+invocation_deadline(now=..., timeout_ms=original_definition_timeout) for the
+frozen ReservedInvocation string. Budget mode returns its original deadline
+bytes; loop_only.v1 derives only that call's technical deadline. Do not persist
+a fabricated Run deadline or re-admit a model step while settling a tool.
+
+A2 owns tools._basis/_execute_call/_finish, patches._running and
+processes.verify_reservation plus their focused consumers. A1 retains
+AgentLedger._observation_basis, Owner/profile selection and shared releases.
+The A85 create_profiled path is the real creation fixture; no SQL-edited Run or
+invented budget is needed. Original reservation, approval, source, retirement,
+unknown effects, cancellation and per-call timeout rules remain in force.
+
+Reserve fresh native versions read8/patch6/process5 for this integration,
+beyond isolated f71a24d's read7/patch5/process4. A2 should keep the candidate
+isolated until its exact source digests and compatibility evidence are ready;
+do not replace shared read5 or rewrite old ToolRefs. Additional isolated
+observation/text catalogs affected by the shared tools.py digest need their own
+next exact versions in A2's candidate, not an implicit union into the desktop
+profile. Catalog installation remains disabled by default. A1 will explicitly
+consume the final candidate and enable a new profile in a later round.
+
+B114 separately owns the three loop-only deadline consumers in human.py and
+inputs.py after a real question-path NULL deadline failure. A1 will consume its
+stable narrow fix and evidence; those files are not part of A86 or A2's tool
+assignment. No question-chain acceptance is inferred from this semantic test.
