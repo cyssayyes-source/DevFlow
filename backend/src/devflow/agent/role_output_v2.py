@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Any, cast
+from typing import Any, TypeVar, cast
 
 from contracts.validation import ContractError, loads, validate
 from devflow.agent import role_output as common
@@ -26,6 +26,9 @@ ROLE_OUTPUT_SCHEMA_URI = "https://schemas.devflow.invalid/agent/v2/role-output.s
 @dataclass(frozen=True, slots=True)
 class PreparedGenericRoleOutput(common.PreparedRoleOutput):
     """Distinct process-local type; neither old nor new binders infer a protocol."""
+
+
+_Prepared = TypeVar("_Prepared", bound=common.PreparedRoleOutput)
 
 
 def encode_tool_candidate(value: Mapping[str, Any]) -> bytes:
@@ -68,11 +71,34 @@ def prepare_generic_role_output(
     ToolRefs, catalog, exposure, profile and continuation. Accompanying text is
     retained as evidence and cannot become a second role action.
     """
+    return _prepare_role_output(
+        role=role, expected_schema=expected_schema, source=source, current_basis=current_basis,
+        request=request, response_ref=response_ref, response_bytes=response_bytes,
+        known_evidence_ids=known_evidence_ids, current_criteria=current_criteria,
+        plan_pointer=plan_pointer, plan_requirements=plan_requirements, question_key=question_key,
+        encode_request=lambda value: encode_model_document("ModelAttemptRequest", dict(value)),
+        decode_output=lambda content, original: decode_model_document("ModelOutput", content, request=original),
+        prepared_type=PreparedGenericRoleOutput,
+    )
+
+
+def _prepare_role_output(
+    *, role: Role, expected_schema: str, source: DecisionSource,
+    current_basis: DecisionBasis, request: Mapping[str, Any],
+    response_ref: Mapping[str, Any], response_bytes: bytes,
+    known_evidence_ids: frozenset[str], current_criteria: tuple[AcceptanceCriterion, ...],
+    plan_pointer: PlanPointer | None, plan_requirements: PlanRequirements | None,
+    question_key: str | None,
+    encode_request: Callable[[Mapping[str, Any]], bytes],
+    decode_output: Callable[[bytes, dict[str, Any]], dict[str, Any]],
+    prepared_type: type[_Prepared],
+) -> _Prepared:
+    """Share role rules after each explicit entry point selects its codecs."""
     try:
         common._require(expected_schema == common.role_output_schema(role))
         source_bytes = encode_agent_document(source)
         require_current_basis(source.basis, current_basis)
-        request_bytes = encode_model_document("ModelAttemptRequest", dict(request))
+        request_bytes = encode_request(request)
         original = loads(request_bytes)
         step = original["step"]
         common._require(role == step["role"])
@@ -81,7 +107,7 @@ def prepare_generic_role_output(
         common._require(type(response_bytes) is bytes and 0 < len(response_bytes) <= common.MAX_CANDIDATE_BYTES)
         response = common._artifact(response_ref, response_bytes)
         common._require(response["artifact_id"] == source.response_ref)
-        output = decode_model_document("ModelOutput", response_bytes, request=original)
+        output = decode_output(response_bytes, original)
         common._context_matches(source, output["context"])
         common._known_ids(known_evidence_ids)
         if output["finish_reason"] == "tool_calls":
@@ -98,8 +124,8 @@ def prepare_generic_role_output(
                 known_evidence_ids=known_evidence_ids, current_criteria=current_criteria,
                 plan_pointer=plan_pointer, plan_requirements=plan_requirements, question_key=question_key,
             )
-        return PreparedGenericRoleOutput(role, kind, candidate, common._hash(candidate),
-                                         common._hash(source_bytes), common._hash(request_bytes), common._hash(response_bytes))
+        return prepared_type(role, kind, candidate, common._hash(candidate),
+                             common._hash(source_bytes), common._hash(request_bytes), common._hash(response_bytes))
     except (ContractError, ValueError, TypeError, KeyError, AttributeError, UnicodeError, RecursionError):
         raise common.RoleOutputError() from None
 

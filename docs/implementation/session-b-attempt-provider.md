@@ -193,3 +193,55 @@ no cold-start performance claim. Each original task is released/joined in
 `finally`, including failed assertions. Final production files match A73's
 committed diff. No new production change, type-check claim, independent review,
 paid request, real credential access or public capability is included.
+
+## B104 Explicit Role Consumption
+
+`agent.role_output_attempt` adds `prepare_attempt_role_output(...)` and
+`bind_attempt_role_output(...)`, with the same arguments as the generic role
+entry points. Its distinct immutable `PreparedAttemptRoleOutput` is rejected
+by both old binders; the new binder likewise rejects old prepared types.
+The new entry point validates the complete original model-attempt.v1 request,
+decodes the unchanged model.v2 output, and applies B101's explicit original
+output/continuation binding. Original request numbers are never rewritten.
+
+The generic entry point retains its original codec and now shares a private
+preparation helper with the new entry point. Both use the same four-role
+text/requirements rules and agent.v2 native-tool candidate format. Original
+ToolRefs, catalog, exposure and provider-call IDs remain intact; A assigns
+internal calls/groups. Registered-byte/source checks and group cardinality
+remain the existing binder's responsibility, without granting execution rights.
+There is no model, artifact, credential or business I/O during preparation.
+
+The result retains a SHA-256 of the **entire canonical original request**.
+Fields such as attempt_no, request_id, budget_reservation_id and credential_ref
+are absent from ModelOutput: changing them changes this digest but cannot be
+disproved from that output alone. A must validate the actual adopted result
+against its immutable original request, compare the returned digests, and
+register the candidate conditionally. The current RoleCandidateService still
+accepts only model.v2; this increment does not change that producer or claim
+new-mode adoption, continuation publication or finalization is integrated.
+
+Verification:
+
+```text
+tests.agent.test_role_output_attempt:
+  initial: 8 tests, 8.136s, OK, zero skips
+  final: 8 tests, 7.859s, OK, zero skips
+old role output / generic role output / trusted instruction regression:
+  25 real tests passed; combined command also had one test-loader error
+  from the nonexistent tests.architecture.test_boundaries module (12.150s)
+corrected tests.integration.test_architecture: 4 tests, 1.212s, OK, zero skips
+mypy role_output_v2.py + role_output_attempt.py: 2 source files, success
+```
+
+The eight new tests use both B101 Providers with offline FixtureTransport,
+original attempt 101, all four role branches and the safe-integer maximum.
+They cover complete-request hashes, invalid numbers, old/new rejection even at
+attempt 1, original source/artifact/profile/catalog/exposure, continuation and
+provenance corruption, invented evidence/authority and registered-byte refusal.
+These are pure role-consumer checks, not another ChatModel HTTP matrix.
+Final fixture cleanup uses a fresh transport for the attempt Provider instead
+of reusing the already closed generic-fixture transport; all assertions remain.
+A separate static review of the two production modules and new test found no
+definite blocker and ran no tests. No frozen schema, dependency, old profile,
+runtime owner, credential file or paid request changed; compaction stays closed.

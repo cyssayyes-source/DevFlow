@@ -115,7 +115,7 @@ contracts/transactional ports are verified.
 | Package | Current state / next acceptance |
 | --- | --- |
 | B0/B1 | Durable driver, exact stopped-boundary reads, original store binding, absence and bounded backup holds verified; graph-recovery-v1 frozen in 2.2.0; A51/A53 retained internal composition and A61 explicitly selected desktop composition are stable; recovery with existing old-epoch history remains |
-| B2 | Both SDKs pass offline Gateway/facade reconstruction and A53 production-owner native-read/formal-result consumers; ChatOpenAI/ChatDeepSeek integrate through A57 with partial/retry/cleanup consumers; B101/A73/B103 add explicit large-attempt Provider/registered dispatch, with new-mode Gateway accounting still pending; full task/live matrix remains |
+| B2 | Both SDKs pass offline Gateway/facade reconstruction and A53 production-owner native-read/formal-result consumers; ChatOpenAI/ChatDeepSeek integrate through A57 with partial/retry/cleanup consumers; B101/A73/B103 add explicit large-attempt Provider/registered dispatch and B104 adds pure role preparation, with new-mode Gateway accounting/adoption still pending; full task/live matrix remains |
 | B3 | Deterministic builder/meter, persisted dispatch, authoritative plan/evidence and replay sources integrated; complete native-read continuation passed with both SDKs through A53's retained production owner; capacity calibration and broader task coverage remain |
 | B4a | Real approval/question ledgers, nested consumption, approved patch and same-owner pause/cancel/deadline/active-budget boundaries passed; B85/B89 controlled graph has actual-runtime approval/patch/guidance/cancellation consumers and explicit new-profile selection in A66; B88 pause window closed by A2 34fce81; prior-history recovery and new loop-only production selection remain |
 | B4b/B5 | Facade reconstruction, original mappings, bounded loop/retry accounting, actual supervisor and capture/export consumers passed; zero-dispatch old-owner recovery is separate from checkpoint migration; machine acceptance, full old-history recovery and full fault matrix remain |
@@ -3388,3 +3388,29 @@ changes. No fresh production type-check or independent review is claimed.
 The B inventory now records A66's explicit controlled-profile selection and
 A2's accepted B88 fix, without erasing the remaining recovery/loop-only gates.
 Overall B completion remains unproven and the original goal stays active.
+
+## Round 104: Explicit Large-Attempt Role Preparation
+
+The new role_output_attempt entry points consume A71's explicit envelope and
+B101's unchanged model.v2 output/continuation without renumbering requests.
+The original generic entry point keeps its codecs; a private typed helper
+shares four-role requirements and native-tool candidate generation. A distinct
+immutable prepared type prevents automatic protocol selection in either binder.
+Complete original request/source/response hashes accompany the candidate.
+
+Output artifacts cannot themselves prove request-only fields such as attempt
+number or request ID. A must still verify the adopted result, immutable request
+and conditional registration. Its current RoleCandidateService remains on the
+old protocol; this round neither changes that producer nor declares new-mode
+Gateway settlement/adoption integrated. Native call mapping stays A-owned.
+
+Eight new offline Provider-to-role checks initially passed in 8.136s and passed
+again in 7.859s with a fresh owned fixture transport; 25 existing role and
+instruction regressions passed, while their combined command contained one
+incorrect architecture-module loader error. The corrected four architecture
+checks passed separately in 1.212s. Both changed/new production modules passed
+strict mypy. Independent static diff review found no definite blocker and ran
+no tests. Detailed API, scope and command history are recorded in
+session-b-attempt-provider.md. No frozen schema, dependency, paid request or
+other owner's implementation changes; B6 remains disabled and the full B goal
+is still active.
