@@ -1,6 +1,19 @@
 # 可执行契约基线
 
-本目录定义 DevFlow 的数据边界和纯校验函数，当前契约发布为 2.13.0，保留冻结的 1.0.0/2.0.0/2.1.0/2.2.0/2.3.0/2.4.0/2.5.0/2.6.0/2.7.0/2.8.0/2.9.0/2.10.0/2.11.0/2.12.0。HTTP 使用 OpenAPI 3.1，数据使用 JSON Schema Draft 2020-12；这里的 schema 校验不依赖 FastAPI、LangGraph、Electron 或供应商 SDK。业务实现位于 `backend/src/devflow`，契约通过不表示执行获准。
+本目录定义 DevFlow 的数据边界和纯校验函数，当前契约发布为 2.14.0，保留冻结的 1.0.0/2.0.0/2.1.0/2.2.0/2.3.0/2.4.0/2.5.0/2.6.0/2.7.0/2.8.0/2.9.0/2.10.0/2.11.0/2.12.0/2.13.0。HTTP 使用 OpenAPI 3.1，数据使用 JSON Schema Draft 2020-12；这里的 schema 校验不依赖 FastAPI、LangGraph、Electron 或供应商 SDK。业务实现位于 `backend/src/devflow`，契约通过不表示执行获准。
+
+`desktop-profiles.v3` 为显式组合工具 profile 提供独立能力和七个固定 POST：
+`/desktop-profiles/v3/{register,resolve-register,revoke,resolve-revoke,get,list,history}`。
+请求字段、16KiB/256KiB 限额、CAS 和原回执规则复用 v1；响应版本为 v3。
+新登记固定 `desktop-agent-logical-v1`，原组合目录 `devflow_native_agent@1`
+及 read9/patch7/process6；只读逻辑和旧预算历史保持原值。旧 key 重放不是升级，
+只有显式新 key/CAS 版本才选择新策略。v2 读取组合历史返回409
+`DESKTOP_PROFILE_PROTOCOL_MISMATCH`，旧 schema 和基线保持原样。
+原 capabilities/policy/catalog 字段表达实际执行范围，不接受客户端指定工具权限。
+v3 只在可信 Python `run_desktop(logical_tools_agent=True)` 组装后声明，
+不隐含生成、控制或每次工具审批；生成仍走独立 `desktop-generation.v2`。
+正常 CLI 新开关暂未发布，受 [A-BUG-012](../docs/implementation/bug-list-a1-a2.md)
+原20秒启动门阻塞；不要由该契约推断已完成安装态桌面接入。
 
 `desktop-profiles.v2` 是独立的非秘密配置登记域，固定七个 POST：
 `/desktop-profiles/v2/{register,resolve-register,revoke,resolve-revoke,get,list,history}`。

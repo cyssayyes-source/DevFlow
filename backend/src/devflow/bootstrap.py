@@ -138,23 +138,26 @@ async def run_desktop(data_directory: Path, startup_document: bytes, *, owner_wa
                       execution_options: DesktopExecutionOptions | None = None,
                       readonly_agent: bool = False,
                       logical_agent: bool = False,
+                      logical_tools_agent: bool = False,
                       http_transport_factory: Callable[[FrozenModelDispatchSpec], httpx.AsyncBaseTransport] | None = None,
                       ) -> None:
     """The main process supplies the trusted directory and exclusive pipe request.
 
     Execution options are an explicit trusted Python capability. The opt-in CLI
-    selects one packaged read-only policy, never arbitrary profiles or factories.
+    selects one packaged policy, never arbitrary profiles or factories. Combined
+    tooling is an explicit Python option pending normal CLI startup validation.
     Cancellation requests original shutdown and joins it before returning.
     """
-    if (type(readonly_agent) is not bool or type(logical_agent) is not bool
-            or readonly_agent and logical_agent
-            or (readonly_agent or logical_agent) and execution_options is not None):
+    if (any(type(mode) is not bool for mode in (readonly_agent, logical_agent, logical_tools_agent))
+            or sum((readonly_agent, logical_agent, logical_tools_agent)) > 1
+            or (readonly_agent or logical_agent or logical_tools_agent) and execution_options is not None):
         raise ValueError("Select one explicit desktop execution policy")
-    if execution_options is None and not (readonly_agent or logical_agent) and http_transport_factory is not None:
+    if execution_options is None and not (readonly_agent or logical_agent or logical_tools_agent) and http_transport_factory is not None:
         raise ValueError("A model transport requires explicit desktop execution options")
     stop_requested = asyncio.Event()
     task = asyncio.create_task(_run_desktop(data_directory, startup_document, owner_watch=owner_watch,
         execution_options=execution_options, readonly_agent=readonly_agent, logical_agent=logical_agent,
+        logical_tools_agent=logical_tools_agent,
         http_transport_factory=http_transport_factory, stop_requested=stop_requested))
     cancelled = False
     while not task.done():
@@ -172,6 +175,7 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
         execution_options: DesktopExecutionOptions | None,
         readonly_agent: bool,
         logical_agent: bool,
+        logical_tools_agent: bool,
         http_transport_factory: Callable[[FrozenModelDispatchSpec], httpx.AsyncBaseTransport] | None,
         stop_requested: asyncio.Event) -> None:
     health = HealthGate()
@@ -254,7 +258,10 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
         capabilities = CAPABILITIES + (("desktop.owner_watch",) if owner_watch is not None else ())
         profile_registry = None
         logical_execution = False
-        if readonly_agent or logical_agent:
+        if logical_tools_agent:
+            from devflow.runtime.desktop_agent import prepare_desktop_agent
+            execution_options, profile_registry = prepare_desktop_agent(database, health, lease, store)
+        elif readonly_agent or logical_agent:
             from devflow.runtime.desktop_readonly import prepare_desktop_readonly
             execution_options, profile_registry = prepare_desktop_readonly(database, health, lease, store,
                                                                           logical=logical_agent)
@@ -284,7 +291,8 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
             if logical_execution:
                 capabilities += ("logical-observation.v1",)
         if profile_registry is not None:
-            capabilities += ("desktop-profiles.v2" if logical_execution else "desktop-profiles.v1",)
+            capabilities += ("desktop-profiles.v3" if execution_options is not None and execution_options.agent_catalog is not None
+                             else "desktop-profiles.v2" if logical_execution else "desktop-profiles.v1",)
         session = DesktopSession(health, lifecycle, versions=VERSIONS, capabilities=capabilities, owner_watch=owner_watch)
         content = ProjectionContentService(_ProjectionAccess(session, database), registry, store)
         generation = None
@@ -306,7 +314,8 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
             if profile_registry is not None:
                 from devflow.api.profiles import DesktopProfilesApi
                 profiles = DesktopProfilesApi(session, profile_registry, intents=execution.intents, owner=execution.owner,
-                    contract_version="desktop-profiles.v2" if logical_execution else "desktop-profiles.v1")
+                    contract_version="desktop-profiles.v3" if execution_options is not None and execution_options.agent_catalog is not None
+                    else "desktop-profiles.v2" if logical_execution else "desktop-profiles.v1")
         if stop_requested.is_set():
             return
         workbench = WorkbenchApi(database, health, observe_root=workspace_observer)

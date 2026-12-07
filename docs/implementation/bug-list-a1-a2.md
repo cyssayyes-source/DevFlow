@@ -40,6 +40,41 @@ reproduced defects from static findings and retain failed verification history.
 | A-BUG-009 | Retry source supersession trusts an error that can hide missing or corrupt plan/evidence lineage | Closed; A1 accepted in A65 | Positive registered plan/replan/evidence proof; two source cases passed in targeted reruns; original static finding and fixture failures retained |
 | A-BUG-010 | Retry receipts and wait-to-ready transitions need strict type, identity and original-fact validation | Closed; A1 accepted in A65 | Strict replay and cross-checkpoint original-fact checks; receipt rollback and Gateway final admission covered |
 | A-BUG-011 | Pause after completed tool-group verification makes observation accounting re-enter fresh admission and mark the graph unknown | Closed by A2; `34fce81` | B-BUG-001/B88; [bugfix-observation-pause.md](bugfix-observation-pause.md); narrow 48.843s, actual retained Driver 181.541s, three negative regressions 113.301s and two-module strict passed |
+| A-BUG-012 | Combined catalog initialization exceeds the original owned desktop 20-second startup gate | Open; reproduced in A95 candidate; CLI switch not published | A1 storage/catalog startup lifecycle; exact measurements below |
+
+### A-BUG-012 - Combined Catalog Cold Startup (2026-12-08)
+
+A95 candidate normal CLI with an original Node-owned fd3 child and HMAC v2
+startup failed at the unchanged 20-second Listening wait twice: the first
+five-case run took36.228s including cleanup (also contained one unrelated test
+assertion error), and the isolated one-case repeat took35.173s including cleanup.
+No real secret, outbound HTTP, Run or tool execution occurred. All original
+test child processes were closed; no timeout was increased.
+
+The same combined Python bootstrap/socket composition completes and passes
+generation/control/retained shutdown in72.771s, but that test is not evidence
+for the external20-second startup gate. It logged24.454s of synchronous setup.
+A dedicated actual SQLite/artifact profiling run of prepare_desktop_agent after
+RuntimeFixture setup measured22.712s: NativeAgentCatalog.install21.149s,
+SqliteDatabase._connect1464 calls14.437s, snapshot2780 entries15.130s, and SQLite
+execute13.864s. Components are installed/verified and their exact resources
+republished; many committed-source checks repeat opens and schema preparation.
+
+Affected ownership: A1 native_agent_catalog/desktop_agent/bootstrap and shared
+SQLite/artifact metadata; component installers remain A2. Any optimization must
+retain committed-source verification, original transaction boundaries, failed
+read/close handling, lease lifetime and disabled/revoked decisions. Do not add
+an unchecked cache, drop verification, raise the startup gate, or publish
+readiness/capabilities before the original execution owner exists.
+
+No implementation writer has been assigned for this complex optimization.
+A95 removes its candidate CLI switch and leaves __main__.py and original CLI
+tests unchanged. The verified internal dynamic composition/v3 contract may be
+consumed explicitly; it is not normal CLI or installed acceptance. Reproduction
+can call run_desktop(logical_tools_agent=True) in the existing original-owner
+fixture and time startup, or run the original _OwnedChild fixed-mode harness
+with an isolated candidate flag. The actual cProfile measurement used the
+existing RuntimeFixture and prepare_desktop_agent, then closed all resources.
 
 ## Current Coordination
 

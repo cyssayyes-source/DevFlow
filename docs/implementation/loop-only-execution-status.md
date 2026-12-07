@@ -1839,3 +1839,92 @@ the actually composed execution capabilities. C's mixed-history protocol choice
 remains: only exact authenticated RUN_OBSERVATION_PROTOCOL_MISMATCH plus an
 independently advertised alternate observation capability permits one alternate
 snapshot GET, followed by a pinned per-Run protocol. Commands never fallback.
+
+## A95 - Combined Dynamic Profiles And Explicit Python Bootstrap
+
+The A94 combined catalog can now back DesktopProfileRegistry with logical=True.
+The registry verifies all five exact original definitions/handler/digests and
+builds desktop-agent-logical-v1. Original budget/read-only profiles and receipts
+remain readable; another valid policy is excluded from selection, unknown policy
+is refused, and changing policy requires a new explicit key/CAS version. Replaying
+an old key returns the original historical profile, never an implicit upgrade.
+The dynamic Owner composition checks the original data/health/lease/catalog and
+initial snapshot before installing its original profile loader.
+
+prepare_desktop_agent enables only pristine combined disabled@1 entries, with
+same-owner committed evidence followed by one availability transaction. A later
+disable/revoke prevents any partial activation. Component catalog availability
+and old Runs remain unchanged. Installation itself retains A94's multi-transaction
+semantics; failure can retain disabled metadata/artifacts. No atomic installation
+claim is made.
+
+Release2.14.0 adds desktop-profiles.v3 and its seven fixed routes under
+/desktop-profiles/v3/. Request fields, body limits, CAS, original-key resolution,
+bounded pages and errors retain their original semantics. Responses identify v3
+and allow original budget/logical-read/combined records. Frozen v2 restricts
+logical policy to readonly, so it is not changed: reading a valid combined record
+through v2 returns409 DESKTOP_PROFILE_PROTOCOL_MISMATCH with healthy storage.
+V3's matching policy/capability_version remains exact. No desktop generated bundle
+or C source is changed; C must consume the independent capability explicitly.
+
+Trusted Python run_desktop(logical_tools_agent=True) creates the dynamic registry,
+original Owner/journals and v3 API; it retains generation.v2/logical-observation.v1
+and the original six same-Run controls. The normal CLI remains unchanged.
+
+### Verification And Failed Candidate
+
+Commands use PYTHONPATH=backend/src and .venv/Scripts/python.exe from repo root.
+
+```powershell
+.venv/Scripts/python.exe -m unittest contracts.tests.test_desktop_profiles_v2 tests.runtime.test_desktop_agent_policy tests.runtime.test_logical_desktop_policy -v
+.venv/Scripts/python.exe -m unittest contracts.tests.test_desktop_profiles_v3 contracts.tests.test_desktop_profiles_v2 tests.integration.test_desktop_agent_composition.DesktopAgentCompositionTests.test_combined_catalog_requires_explicit_mode_and_exact_original_bindings -v
+.venv/Scripts/python.exe -m unittest tests.api.test_combined_profiles -v
+.venv/Scripts/python.exe -m unittest tests.integration.test_logical_desktop_generation.CombinedDesktopGenerationTests -v
+.venv/Scripts/python.exe -m mypy --strict --follow-imports=normal --no-incremental contracts/desktop_profiles_v3.py backend/src/devflow/api/profiles.py backend/src/devflow/runtime/desktop_agent.py backend/src/devflow/runtime/desktop_profiles.py backend/src/devflow/runtime/desktop_execution.py backend/src/devflow/bootstrap.py backend/src/devflow/__main__.py
+.venv/Scripts/python.exe -m contracts.freeze 2.14.0
+.venv/Scripts/python.exe -m contracts.check --base-ref 41ec491
+.venv/Scripts/python.exe -m unittest tests.integration.test_logical_desktop_bootstrap.LogicalDesktopBootstrapTests tests.integration.test_architecture -v
+```
+
+- Initial13 checks176.270s passed: four new actual registry/activation cases,
+  three original policy cases, and six codec cases at the temporary candidate.
+  One temporary v2 policy-extension case was then removed when the immutable
+  baseline rule required independent v3. Final v2 source/schema/tests are unchanged.
+- Final nine-case group24.359s passed: three v3 codec cases, five original v2
+  cases and A94 exact composition refusal. Original runtime proofs are reused.
+- Two new actual HTTP cases plus five original logical HTTP cases86.262s passed:
+  original receipt/CAS/canonical profile, mixed history pagination, all seven
+  routes, revoke/resolve, old-reader409 without fault, capability/auth/instance/
+  secret/size refusals, and zero Run/model/tool creation. The five old cases were
+  picked up by an imported TestCase name; import was changed to a module to avoid
+  repeated discovery. No runtime/test semantics changed by that correction.
+- Combined Python bootstrap/socket two cases72.771s passed: real dynamic register,
+  prepare/main send, original credential/SDK task, current observation/events,
+  pause/continue/guidance, in-use profile mutation rejection, cancel and retained
+  shutdown/claim. Original HTTP close is held before final accounting/claim
+  release; one request/one close, unique cancelled/not_run and no secret persistence.
+  The same unchanged source consumer now runs for read-only and combined modes.
+- Strict seven modules passed. Full contracts check passed218 tests12.467s,
+  37 schemas/OpenAPI and16 immutable baselines. No skips in the reported groups.
+- Original logical read-only CLI and architecture six cases36.199s passed,
+  including actual Node fd3/HMAC startup, registration/prepare/revoke, safe exit,
+  restart and exact original profile/availability. Original20s gate is unchanged.
+- Independent narrow static review of the final v3/registry/helper/bootstrap
+  diff found no concrete new blocker. The reviewer ran no tests and made no
+  installed/CLI claim. All original command sessions and native resources ended.
+
+The first v3 test wrongly expected unchanged Proposal to be rejected by the old
+codec; corrected its test classification. The combined CLI candidate failed the
+original20-second startup gate twice (36.228s five-case run including cleanup;
+35.173s isolated repeat). No gate was increased. Actual cProfile measured the
+helper22.712s, including21.149s combined install and1464 SQLite opens14.437s.
+This complex connection/verification cost is A-BUG-012 in bug-list-a1-a2.md.
+Candidate __main__ and CLI test changes were removed, not published as passing
+normal startup. The72.771s socket test does not substitute for that external gate.
+
+Next: resolve the recorded startup cost with preserved original source/transaction/
+close/lease semantics before publishing a normal combined CLI mode and C installed
+selection. A94's actual read/patch/process approvals and A92/A93 lifecycle evidence
+remain valid and were not repeated. Full A, G3/G4, additional providers and machine
+validation success remain unfinished. No paid call, user-data migration, A2 source
+edit or shared package rebuild is part of this round.

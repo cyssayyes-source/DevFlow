@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from contracts import desktop_generation_v2, desktop_profiles_v2, logical_observation_v1
+from contracts import desktop_generation_v2, desktop_profiles_v2, desktop_profiles_v3, logical_observation_v1
 from contracts.api import validate_http_response
 from contracts.desktop_v1 import desktop_to_json
 from devflow.bootstrap import run_desktop
@@ -23,6 +23,7 @@ from tests.integration import test_dynamic_desktop_generation as support
 
 @unittest.skipUnless(os.name == "nt", "Actual Windows desktop ownership and authenticated loopback")
 class LogicalDesktopGenerationTests(unittest.IsolatedAsyncioTestCase):
+    logical_tools_agent = False
     async def test_current_profile_send_observation_controls_and_retained_shutdown(self):
         data = Path(self.enterContext(tempfile.TemporaryDirectory()))
         workspace = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -31,6 +32,8 @@ class LogicalDesktopGenerationTests(unittest.IsolatedAsyncioTestCase):
         db = SqliteDatabase(data / "business.sqlite3")
         ready, binding, transport = asyncio.Event(), {}, support._Transport()
         secret = "logical-desktop-private-marker"
+        profiles_codec = desktop_profiles_v3 if self.logical_tools_agent else desktop_profiles_v2
+        profiles_route = "/desktop-profiles/v3/" if self.logical_tools_agent else "/desktop-profiles/v2/"
 
         def listening(stream, value, *, protocol_version):
             binding.update(value)
@@ -38,8 +41,9 @@ class LogicalDesktopGenerationTests(unittest.IsolatedAsyncioTestCase):
 
         with patch("devflow.bootstrap.write_listening_pipe", listening):
             boot = asyncio.create_task(run_desktop(data, desktop_to_json("StartupRequest", startup(
-                required_capabilities=["desktop-profiles.v2", "desktop-generation.v2", "logical-observation.v1", "run.control"])),
-                logical_agent=True, http_transport_factory=lambda spec: transport))
+                required_capabilities=[profiles_codec.CONTRACT_VERSION, "desktop-generation.v2", "logical-observation.v1", "run.control"])),
+                logical_agent=not self.logical_tools_agent, logical_tools_agent=self.logical_tools_agent,
+                http_transport_factory=lambda spec: transport))
 
             async def finish():
                 transport.release.set()
@@ -83,9 +87,13 @@ class LogicalDesktopGenerationTests(unittest.IsolatedAsyncioTestCase):
             proposal = {"config_id": "logical_choice", "expected_version": None, "provider_id": "openai",
                 "endpoint": "https://example.invalid/v1", "credential_ref": "opaque", "model_id": "offline",
                 "thinking": False, "streaming": False}
-            registered = await exchange("POST", "/desktop-profiles/v2/register", instance | {
+            registered = await exchange("POST", profiles_route + "register", instance | {
                 "idempotency_key": "register", "proposal": proposal})
-            desktop_profiles_v2.validate_profiles("MutationResult", registered)
+            profiles_codec.validate_profiles("MutationResult", registered)
+            self.assertEqual(registered["record"]["policy"]["policy_id"],
+                "desktop-agent-logical-v1" if self.logical_tools_agent else "desktop-readonly-logical-v1")
+            self.assertEqual(set(registered["record"]["capabilities"]),
+                {"workspace_read", "workspace_write", "process_execute"} if self.logical_tools_agent else {"workspace_read"})
             place = await exchange("POST", "/api/v2/workspaces", {"name": "Workspace", "root": str(workspace)}, 201)
             session = await exchange("POST", "/api/v2/sessions", {"workspace_id": place["id"], "title": "Send"}, 201)
             request = {"contract_version": "logical-run.v1", "text": "Inspect the workspace", "execution_mode": "controlled_local",
@@ -141,7 +149,7 @@ class LogicalDesktopGenerationTests(unittest.IsolatedAsyncioTestCase):
             for operation, body in (("register", {"idempotency_key": "change", "proposal": proposal | {
                     "expected_version": 1, "model_id": "other"}}), ("revoke", {
                     "idempotency_key": "revoke", "config_id": "logical_choice", "expected_version": 1})):
-                rejected = await exchange("POST", "/desktop-profiles/v2/" + operation, instance | body, 409)
+                rejected = await exchange("POST", profiles_route + operation, instance | body, 409)
                 self.assertEqual(rejected["error_code"], "DESKTOP_PROFILE_IN_USE")
             current = await exchange("GET", route)
             cancel_body = {"expected_run_version": current["run"]["version"]}
@@ -187,10 +195,16 @@ class LogicalDesktopGenerationTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_conflicting_or_untyped_composition_selection_is_rejected_before_io(self):
         with tempfile.TemporaryDirectory() as directory:
-            for flags in ({"logical_agent": True, "readonly_agent": True}, {"logical_agent": 1}):
+            for flags in ({"logical_agent": True, "readonly_agent": True}, {"logical_agent": 1},
+                    {"logical_tools_agent": 1}, {"logical_tools_agent": True, "logical_agent": True},
+                    {"logical_tools_agent": True, "readonly_agent": True}):
                 with self.subTest(flags=flags), self.assertRaises(ValueError):
                     await run_desktop(Path(directory), b"", **flags)
             self.assertEqual(list(Path(directory).iterdir()), [])
+
+
+class CombinedDesktopGenerationTests(LogicalDesktopGenerationTests):
+    logical_tools_agent = True
 
 
 if __name__ == "__main__":

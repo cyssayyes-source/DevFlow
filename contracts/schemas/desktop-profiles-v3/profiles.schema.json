@@ -1,0 +1,370 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.devflow.invalid/desktop-profiles/v3/profiles.schema.json",
+  "title": "DevFlow combined logical desktop profile registration v3",
+  "$defs": {
+    "ContractVersion": {
+      "const": "desktop-profiles.v3"
+    },
+    "Id": {
+      "$ref": "https://schemas.devflow.invalid/desktop-profiles/v1/profiles.schema.json#/$defs/Id"
+    },
+    "Version": {
+      "$ref": "https://schemas.devflow.invalid/desktop-profiles/v1/profiles.schema.json#/$defs/Version"
+    },
+    "SelectionMode": {
+      "$ref": "https://schemas.devflow.invalid/desktop-profiles/v1/profiles.schema.json#/$defs/SelectionMode"
+    },
+    "RegistrationMode": {
+      "description": "Mode of newly registered profiles in this original composition. Replayed receipts retain their original mode. No activation or Run grant is implied.",
+      "const": "loop_only.v1"
+    },
+    "Proposal": {
+      "$ref": "https://schemas.devflow.invalid/desktop-profiles/v1/profiles.schema.json#/$defs/Proposal"
+    },
+    "RegisterRequest": {
+      "$ref": "https://schemas.devflow.invalid/desktop-profiles/v1/profiles.schema.json#/$defs/RegisterRequest"
+    },
+    "RevokeRequest": {
+      "$ref": "https://schemas.devflow.invalid/desktop-profiles/v1/profiles.schema.json#/$defs/RevokeRequest"
+    },
+    "GetRequest": {
+      "$ref": "https://schemas.devflow.invalid/desktop-profiles/v1/profiles.schema.json#/$defs/GetRequest"
+    },
+    "ListRequest": {
+      "$ref": "https://schemas.devflow.invalid/desktop-profiles/v1/profiles.schema.json#/$defs/ListRequest"
+    },
+    "HistoryRequest": {
+      "$ref": "https://schemas.devflow.invalid/desktop-profiles/v1/profiles.schema.json#/$defs/HistoryRequest"
+    },
+    "MutationReceipt": {
+      "$ref": "https://schemas.devflow.invalid/desktop-profiles/v1/profiles.schema.json#/$defs/MutationReceipt"
+    },
+    "Error": {
+      "$ref": "https://schemas.devflow.invalid/desktop-profiles/v1/profiles.schema.json#/$defs/Error"
+    },
+    "ProfileRecord": {
+      "description": "Original immutable profile projection. Its hash covers the full stored profile, not this summary. Logical policy limits are per call or per context; max_loops is chosen only on Run creation.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "limits_mode",
+        "proposal",
+        "provider_binding",
+        "model_profile",
+        "profile_id",
+        "profile_version",
+        "profile_sha256",
+        "policy",
+        "tool_catalog",
+        "capabilities",
+        "created_at",
+        "status",
+        "revoked_at"
+      ],
+      "properties": {
+        "limits_mode": {
+          "enum": [
+            "budget.v1",
+            "loop_only.v1"
+          ]
+        },
+        "proposal": {
+          "$ref": "#/$defs/Proposal"
+        },
+        "provider_binding": {
+          "$ref": "https://schemas.devflow.invalid/desktop-generation/v1/generation.schema.json#/$defs/ProviderBinding"
+        },
+        "model_profile": {
+          "$ref": "https://schemas.devflow.invalid/v2/modules.schema.json#/$defs/ModelProfile"
+        },
+        "profile_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "profile_version": {
+          "$ref": "#/$defs/Version"
+        },
+        "profile_sha256": {
+          "$ref": "https://schemas.devflow.invalid/desktop-profiles/v1/profiles.schema.json#/$defs/Hash"
+        },
+        "policy": {
+          "$ref": "https://schemas.devflow.invalid/desktop-profiles/v1/profiles.schema.json#/$defs/Policy"
+        },
+        "tool_catalog": {
+          "$ref": "https://schemas.devflow.invalid/tools/v2/tools.schema.json#/$defs/ToolCatalogSnapshot"
+        },
+        "capabilities": {
+          "$ref": "https://schemas.devflow.invalid/desktop-profiles/v1/profiles.schema.json#/$defs/ProfileRecord/properties/capabilities"
+        },
+        "created_at": {
+          "$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Timestamp"
+        },
+        "status": {
+          "enum": [
+            "current",
+            "historical",
+            "revoked"
+          ]
+        },
+        "revoked_at": {
+          "oneOf": [
+            {
+              "$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "revoked"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "revoked_at": {
+                "$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Timestamp"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "revoked_at": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "limits_mode": {
+                "const": "loop_only.v1"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "model_profile": {
+                "properties": {
+                  "adapter_version": {
+                    "const": "langchain_attempt_v1"
+                  },
+                  "capability_version": {
+                    "enum": [
+                      "desktop-readonly-logical-v1",
+                      "desktop-agent-logical-v1"
+                    ]
+                  }
+                }
+              },
+              "policy": {
+                "properties": {
+                  "policy_id": {
+                    "enum": [
+                      "desktop-readonly-logical-v1",
+                      "desktop-agent-logical-v1"
+                    ]
+                  },
+                  "version": {
+                    "const": 1
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "model_profile": {
+                "properties": {
+                  "adapter_version": {
+                    "const": "langchain_models_v1"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "MutationResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract_version",
+        "registration_mode",
+        "instance_id",
+        "selection_mode",
+        "receipt",
+        "record"
+      ],
+      "properties": {
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "registration_mode": {
+          "$ref": "#/$defs/RegistrationMode"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "selection_mode": {
+          "$ref": "#/$defs/SelectionMode"
+        },
+        "receipt": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/MutationReceipt"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "record": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ProfileRecord"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "RecordResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract_version",
+        "registration_mode",
+        "instance_id",
+        "selection_mode",
+        "record"
+      ],
+      "properties": {
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "registration_mode": {
+          "$ref": "#/$defs/RegistrationMode"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "selection_mode": {
+          "$ref": "#/$defs/SelectionMode"
+        },
+        "record": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ProfileRecord"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "ProfilePage": {
+      "description": "All current heads, including the opposite mode and revoked heads. Keyset pages are separate observations, not a global snapshot.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract_version",
+        "registration_mode",
+        "instance_id",
+        "selection_mode",
+        "items",
+        "next_after"
+      ],
+      "properties": {
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "registration_mode": {
+          "$ref": "#/$defs/RegistrationMode"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "selection_mode": {
+          "$ref": "#/$defs/SelectionMode"
+        },
+        "items": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/ProfileRecord"
+          }
+        },
+        "next_after": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "ProfileHistory": {
+      "description": "Original versions of one configuration, including explicitly registered mode changes; no historical profile is upgraded on read.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract_version",
+        "registration_mode",
+        "instance_id",
+        "selection_mode",
+        "config_id",
+        "items",
+        "next_after_version"
+      ],
+      "properties": {
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "registration_mode": {
+          "$ref": "#/$defs/RegistrationMode"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "selection_mode": {
+          "$ref": "#/$defs/SelectionMode"
+        },
+        "config_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "items": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/ProfileRecord"
+          }
+        },
+        "next_after_version": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Version"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

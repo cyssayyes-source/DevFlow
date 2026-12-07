@@ -23,7 +23,7 @@ from devflow.runtime.execution_shutdown import ExecutionShutdown
 from devflow.runtime.health import HealthGate
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec
 from devflow.runtime.models import ModelProtocol
-from devflow.runtime.native_catalog import NativeReadCatalog
+from devflow.runtime.native_catalog import InstalledNativeCatalog, NativeReadCatalog
 from devflow.runtime.native_agent_catalog import InstalledAgentCatalog, NativeAgentCatalog
 from devflow.runtime.patches import NativePatchBinding
 from devflow.runtime.processes import NativeProcessBinding
@@ -96,11 +96,12 @@ def compose_desktop_execution(options: DesktopExecutionOptions, *, database: Sql
         raise TypeError("Trusted desktop execution options are required")
     logical = options.model_protocol == ModelProtocol.ATTEMPT_V1
     agent_catalog = options.agent_catalog
-    if agent_catalog is not None and profile_registry is not None:
-        raise ValueError("A combined catalog requires explicit static profiles")
     if profile_registry is not None:
-        if (profile_registry.database is not database or profile_registry.health is not health
+        if (type(profile_registry) is not DesktopProfileRegistry
+                or profile_registry.database is not database or profile_registry.health is not health
                 or profile_registry.lease is not lease or profile_registry.catalog.bindings != options.bindings
+                or (type(profile_registry.catalog) is not InstalledNativeCatalog if agent_catalog is None
+                    else profile_registry.catalog != agent_catalog)
                 or profile_registry.logical != logical
                 or profile_registry.snapshot() != options.profiles):
             raise ValueError("The original registry and initial profile snapshot are required")

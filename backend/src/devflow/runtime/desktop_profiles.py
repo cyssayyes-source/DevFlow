@@ -15,9 +15,12 @@ from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
 from devflow.infrastructure.sqlite.database import request_digest
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
 from devflow.infrastructure.sqlite.tool_metadata import SqliteToolMetadata
-from devflow.runtime.desktop_profile_preset import LOGICAL_POLICY_ID, build_desktop_read_profile
+from devflow.runtime.desktop_profile_preset import (
+    AGENT_POLICY_ID, LOGICAL_POLICY_ID, build_desktop_agent_profile, build_desktop_read_profile,
+)
 from devflow.runtime.health import HealthGate
 from devflow.runtime.native_catalog import InstalledNativeCatalog
+from devflow.runtime.native_agent_catalog import InstalledAgentCatalog
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactError
 from devflow.runtime.ports.credentials import ProviderBinding
@@ -105,11 +108,13 @@ class DesktopProfileRegistry:
     """
 
     def __init__(self, database: SqliteDatabase, health: HealthGate, lease: DataDirectoryLease,
-                 catalog: InstalledNativeCatalog, metadata: SqliteToolMetadata, *,
+                 catalog: InstalledNativeCatalog | InstalledAgentCatalog, metadata: SqliteToolMetadata, *,
                  logical: bool = False,
                  clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc)) -> None:
         if (database.path.parent != lease.directory or metadata._database is not database
-                or type(catalog) is not InstalledNativeCatalog or not callable(clock) or type(logical) is not bool):
+                or type(catalog) not in (InstalledNativeCatalog, InstalledAgentCatalog)
+                or not callable(clock) or type(logical) is not bool
+                or isinstance(catalog, InstalledAgentCatalog) and not logical):
             raise ValueError("The original data domain and installed catalog are required")
         self.database, self.health, self.lease = database, health, lease
         self.catalog, self.metadata, self.clock = catalog, metadata, clock
@@ -150,15 +155,30 @@ class DesktopProfileRegistry:
             expected = self.catalog.tools
             if tuple(registry.catalog_tools(self.catalog.snapshot)) != tuple(expected.values()):
                 raise StorageError("DESKTOP_PROFILE_CATALOG_MISMATCH")
-            for binding in self.catalog.bindings:
-                tool = expected[binding.operation]
+            bindings = [(loads(binding.tool), binding.handler_key, binding.implementation_digest)
+                        for binding in self.catalog.bindings]
+            if isinstance(self.catalog, InstalledAgentCatalog):
+                bindings.extend((loads(binding.tool), binding.handler_key, binding.implementation_digest)
+                    for binding in (self.catalog.patch_binding, self.catalog.process_binding))
+            for tool, handler_key, implementation_digest in bindings:
+                if tool not in expected.values():
+                    raise StorageError("DESKTOP_PROFILE_CATALOG_MISMATCH")
                 definition = registry.inspect_definition(tool)
                 if (canonical_bytes(definition) != canonical_bytes(self.metadata.definition(tool))
-                        or definition["origin"] != {"kind": "native", "handler_key": binding.handler_key,
-                            "implementation_digest": binding.implementation_digest}):
+                        or definition["origin"] != {"kind": "native", "handler_key": handler_key,
+                            "implementation_digest": implementation_digest}):
                     raise StorageError("DESKTOP_PROFILE_CATALOG_MISMATCH")
         except (ValueError, TypeError, KeyError, AttributeError, RecursionError) as error:
             raise StorageError("DESKTOP_PROFILE_CATALOG_CORRUPT") from error
+
+    def _profile(self, proposal: DesktopProfileProposal, *, policy_id: str | None = None) -> FrozenRunProfile:
+        if isinstance(self.catalog, InstalledAgentCatalog):
+            return build_desktop_agent_profile(proposal.binding(), model_id=proposal.model_id,
+                thinking=proposal.thinking, streaming=proposal.streaming, catalog=self.catalog)
+        return build_desktop_read_profile(proposal.binding(), model_id=proposal.model_id,
+            thinking=proposal.thinking, streaming=proposal.streaming, catalog=self.catalog,
+            **({"policy_id": policy_id} if policy_id is not None else
+               {"policy_id": LOGICAL_POLICY_ID} if self.logical else {}))
 
     @staticmethod
     def _head(reader: _Reader, config_id: str) -> sqlite3.Row | None:
@@ -273,9 +293,7 @@ class DesktopProfileRegistry:
             self._ready()
             self._catalog()
             binding = proposal.binding()
-            profile = build_desktop_read_profile(binding, model_id=proposal.model_id,
-                thinking=proposal.thinking, streaming=proposal.streaming, catalog=self.catalog,
-                **({"policy_id": LOGICAL_POLICY_ID} if self.logical else {}))
+            profile = self._profile(proposal)
             with self.database.transaction() as tx:
                 prior = self._receipt(tx, "register", idempotency_key, request)
                 if prior is not None:
@@ -423,12 +441,17 @@ class DesktopProfileRegistry:
                     # composition's mode; another mode is not an upgrade.
                     if (value["version"] == 2) != self.logical:
                         continue
+                    if self.logical:
+                        selected_policy = AGENT_POLICY_ID if isinstance(self.catalog, InstalledAgentCatalog) else LOGICAL_POLICY_ID
+                        actual_policy = value["model_binding"]["profile"]["capability_version"]
+                        if actual_policy not in (AGENT_POLICY_ID, LOGICAL_POLICY_ID):
+                            raise AdmissionDenied("DESKTOP_PROFILE_PRESET_CHANGED")
+                        if actual_policy != selected_policy:
+                            continue
                     proposal = record.proposal
                     record.profile.require_current_instructions()
                     policy_id = (LOGICAL_POLICY_ID if self.logical else value["loop_policy"]["value"]["policy_id"])
-                    expected = build_desktop_read_profile(proposal.binding(), model_id=proposal.model_id,
-                        thinking=proposal.thinking, streaming=proposal.streaming, catalog=self.catalog,
-                        policy_id=policy_id)
+                    expected = self._profile(proposal, policy_id=policy_id)
                     if record.profile != expected:
                         raise AdmissionDenied("DESKTOP_PROFILE_PRESET_CHANGED")
                     profiles.append(record.profile)

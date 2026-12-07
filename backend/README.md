@@ -121,6 +121,22 @@ cleanup evidence. Installed Electron selection, trusted credential mapping and
 full desktop execution require their own integration evidence. Writing/process
 tools and machine validation conclusions are not enabled by either flag.
 
+The explicit Python option `run_desktop(..., logical_tools_agent=True)` now
+composes A94's combined read9/patch7/process6 catalog with the original dynamic
+profile registry, journals and execution owner. It advertises the independent
+`desktop-profiles.v3` domain and keeps `desktop-generation.v2`, logical
+observation and same-Run controls. Initial combined tool activation never
+overwrites later operator disable/revoke; effectful calls still require their
+original per-call approvals. Old profile receipts/history remain unchanged;
+changing policy requires a new explicit CAS registration.
+
+This Python composition is verified over authenticated sockets, not released
+as a new normal CLI flag. Combined catalog initialization currently exceeds the
+original owned-child20-second startup gate; [A-BUG-012](../docs/implementation/bug-list-a1-a2.md)
+records both failures and profiling. Existing CLI modes and their gate remain
+unchanged. Neither registration nor this contract adds machine-validation
+success, new providers, secret discovery or recovery authorization.
+
 The [same-Run controls](../docs/implementation/desktop-controls-status.md) use
 six frozen v2 POSTs for pause, continue, guidance, answer, cancel and approval.
 They require the original authorized execution owner and preserve full

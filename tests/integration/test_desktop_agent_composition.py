@@ -130,7 +130,7 @@ class DesktopAgentCompositionTests(RuntimeFixture, unittest.IsolatedAsyncioTestC
             replace(self.options, model_protocol=ModelProtocol.GENERIC_V2)
         with self.assertRaises(ValueError):
             replace(self.options, bindings=self.catalog.bindings[:2])
-        with self.assertRaisesRegex(ValueError, "static profiles"):
+        with self.assertRaisesRegex(ValueError, "original registry"):
             self.compose(profile_registry=object())
         with self.assertRaisesRegex(AdmissionDenied, "EXECUTION_PROFILE_UNSUPPORTED"):
             self.compose(replace(self.options, agent_catalog=None))

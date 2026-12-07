@@ -8,12 +8,13 @@ import json
 import sqlite3
 from typing import TYPE_CHECKING, Any
 
-from contracts import desktop_profiles_v1, desktop_profiles_v2
+from contracts import desktop_profiles_v1, desktop_profiles_v2, desktop_profiles_v3
 from contracts.desktop_profiles_v1 import MAX_RESPONSE_BYTES, profiles_to_json
 from contracts.validation import ContractError
 from devflow.api.desktop import DesktopProtocolError, DesktopSession
 from devflow.runtime.desktop_runtime import DesktopLifecycle
 from devflow.runtime.models import ModelProtocol
+from devflow.runtime.native_agent_catalog import InstalledAgentCatalog
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactError
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
@@ -26,7 +27,9 @@ if TYPE_CHECKING:
 
 CAPABILITY = "desktop-profiles.v1"
 LOGICAL_CAPABILITY = "desktop-profiles.v2"
-_PREFIXES = {CAPABILITY: "/desktop-profiles/v1/", LOGICAL_CAPABILITY: "/desktop-profiles/v2/"}
+AGENT_CAPABILITY = "desktop-profiles.v3"
+_PREFIXES = {CAPABILITY: "/desktop-profiles/v1/", LOGICAL_CAPABILITY: "/desktop-profiles/v2/",
+             AGENT_CAPABILITY: "/desktop-profiles/v3/"}
 _REQUESTS = {"register": "RegisterRequest", "resolve-register": "RegisterRequest",
     "revoke": "RevokeRequest", "resolve-revoke": "RevokeRequest", "get": "GetRequest",
     "list": "ListRequest", "history": "HistoryRequest"}
@@ -66,7 +69,8 @@ class DesktopProfilesApi:
                  intents: RunCreationIntentService | None = None, owner: AgentExecutionOwner | None = None,
                  contract_version: str = CAPABILITY) -> None:
         if (contract_version not in _PREFIXES
-                or registry.logical != (contract_version == LOGICAL_CAPABILITY)):
+                or registry.logical != (contract_version != CAPABILITY)
+                or isinstance(registry.catalog, InstalledAgentCatalog) != (contract_version == AGENT_CAPABILITY)):
             raise ValueError("The explicit profile protocol must match the original registry mode")
         if (not isinstance(session._runtime, DesktopLifecycle)
                 or session._runtime.database is not registry.database or session._health is not registry.health
@@ -83,7 +87,8 @@ class DesktopProfilesApi:
         self._owner = owner
         self._capability = contract_version
         self._prefix = _PREFIXES[contract_version]
-        self._codec = desktop_profiles_v2 if registry.logical else desktop_profiles_v1
+        self._codec = (desktop_profiles_v3 if contract_version == AGENT_CAPABILITY else
+                       desktop_profiles_v2 if registry.logical else desktop_profiles_v1)
         self.selection_mode = "registered_only" if intents is None else "current_on_prepare"
 
     def _record(self, record: DesktopProfileRecord | None) -> dict[str, Any] | None:
@@ -94,6 +99,9 @@ class DesktopProfilesApi:
             logical = value["version"] == 2
             if logical and self._capability == CAPABILITY:
                 raise AdmissionDenied("DESKTOP_PROFILE_PROTOCOL_MISMATCH")
+            if (logical and self._capability == LOGICAL_CAPABILITY
+                    and value["model_binding"]["profile"]["capability_version"] == "desktop-agent-logical-v1"):
+                raise AdmissionDenied("DESKTOP_PROFILE_PROTOCOL_MISMATCH")
             policy = ({"policy_id": value["model_binding"]["profile"]["capability_version"], "version": 1}
                       if logical else value["loop_policy"]["value"])
             result = {"proposal": asdict(record.proposal), "provider_binding": value["provider_binding"],
@@ -103,7 +111,7 @@ class DesktopProfilesApi:
                 "policy": {"policy_id": policy["policy_id"], "version": policy["version"],
                     **{key: value[key] for key in ("max_output_tokens", "timeout_seconds", "max_tool_calls")}},
                 "created_at": record.created_at, "status": record.status, "revoked_at": record.revoked_at}
-            if self._capability == LOGICAL_CAPABILITY:
+            if self._capability != CAPABILITY:
                 result["limits_mode"] = "loop_only.v1" if logical else "budget.v1"
             self._codec.profiles_to_json("ProfileRecord", result)
             return result
@@ -148,8 +156,8 @@ class DesktopProfilesApi:
         from devflow.runtime.desktop_profiles import DesktopProfileProposal
 
         common = {"instance_id": self.session._instance_id, "selection_mode": self.selection_mode}
-        if self._capability == LOGICAL_CAPABILITY:
-            common |= {"contract_version": LOGICAL_CAPABILITY, "registration_mode": "loop_only.v1"}
+        if self._capability != CAPABILITY:
+            common |= {"contract_version": self._capability, "registration_mode": "loop_only.v1"}
         with self.registry._source(), self.registry.health.lifecycle.operation():
             if operation in {"register", "resolve-register"}:
                 proposal = DesktopProfileProposal(**request["proposal"])

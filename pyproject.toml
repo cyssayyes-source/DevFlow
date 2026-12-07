@@ -45,6 +45,7 @@ python_version = "3.12"
 strict = true
 files = [
     "contracts/desktop_profiles_v2.py",
+    "contracts/desktop_profiles_v3.py",
     "contracts/logical_observation_v1.py",
     "backend/src/devflow/api/logical_observation.py",
     "contracts/desktop_generation_v2.py",
@@ -85,6 +86,7 @@ files = [
     "backend/src/devflow/runtime/desktop_profile_preset.py",
     "backend/src/devflow/runtime/desktop_profiles.py",
     "backend/src/devflow/runtime/desktop_readonly.py",
+    "backend/src/devflow/runtime/desktop_agent.py",
     "backend/src/devflow/runtime/models.py",
     "backend/src/devflow/runtime/logical_steps.py",
     "backend/src/devflow/runtime/tools.py",

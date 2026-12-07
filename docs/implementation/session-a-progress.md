@@ -1082,3 +1082,39 @@ All commands/resources ended, scoped diff passed; eight owned paths only, no A2
 implementation, migration, dependency version, public wire or shared package
 change. Full A remains active. Next is explicit combined profile/normal startup
 activation while preserving old selections and revocation.
+
+## A95 - Combined Dynamic Profile Domain And Python Bootstrap
+
+DesktopProfileRegistry now accepts the exact A94 combined catalog for logical
+mode, checks all five executable bindings and selects only the matching policy.
+Old key replay/history remains original; new policy requires explicit key/CAS.
+prepare_desktop_agent activates only pristine combined entries and preserves
+later disable/revoke. Dynamic compose retains the original registry/lease/data/
+health/catalog and profile loader, with original patch/process journals.
+
+Release2.14.0 adds independent desktop-profiles.v3. Frozen v2 stays unchanged;
+v3 reads original budget/read/combined history, and old v2 refuses combined
+records with protocol409 instead of a source fault. Only explicit trusted Python
+run_desktop(logical_tools_agent=True) composes this API with generation.v2,
+logical observation and same-Run controls. No normal CLI switch is published.
+
+Four new runtime cases and three original policy cases pass; final three v3 plus
+five v2 codec/one original binding check pass24.359s. Two new actual HTTP plus
+five original HTTP regressions pass86.262s. Real combined bootstrap/socket send,
+controls, delayed SDK close and retained claim/shutdown pass two cases72.771s.
+Strict7 and full contracts218 tests12.467s pass. Initial test classification and
+the accidental old-TestCase discovery were corrected; exact commands and scope
+are retained in loop-only-execution-status.md A95.
+
+The planned normal combined CLI failed the unchanged20-second Listening gate
+twice, including isolated retry. Profiling found22.712s helper time, dominated by
+1464 SQLite opens/committed source checks. This complex startup optimization is
+recorded as A-BUG-012; candidate CLI edits were removed. No timeout, source check
+or readiness evidence was weakened. This is an explicit delivery blocker, not a
+passing installed/normal-startup claim. Existing read-only CLI remains unchanged.
+
+Final original read-only CLI/restart and architecture six cases36.199s pass with
+the original20s gate. Independent final static review reports no concrete new
+blocker within the narrowed Python scope. All commands/test resources ended;
+19 A1 paths are scoped for this round, concurrent changes preserved. Full A
+remains active; no push, A2 source edit or shared package rebuild.
