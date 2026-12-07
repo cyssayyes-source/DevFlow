@@ -9,7 +9,29 @@ Previously assigned C-BUG-002/003 keep their existing writer until handoff;
 avoid concurrent repairs. Other chat messages stay limited to necessary stable
 handoffs or blocking coordination.
 
-Latest completed round:89. The released frontend/provider work is integrated:
+Latest completed round:90. The shared composer now mounts C87 configuration:
+strict persisted streaming/DeepSeek thinking, explicit model family, original
+main inspection/CAS and exact unknown resolve. Workbench owns its lifetime;
+session/settings/navigation/selection/capability changes invalidate old replies.
+No secret, probe, Run request or budget action. This optional Apply operation is
+not a new required Send confirmation; future single Send must use the same owner.
+
+Isolated desktop build,65 tests4.832s/no skip, final new browser9.709s, control
+composition and settings/provider browsers passed. Screenshots inspected and
+final renderer types passed. Evidence/failures:
+desktop/docs/session-c-model-configuration-ui.md. Source.local/c90-staged-source
+contains a node_modules junction; never recursively remove through it. No
+independent subagent review or routine cross-chat message.
+The fake C90 interactive preview runs at
+http://127.0.0.1:52153/tests/ui/generation-configuration.html (hidden process36316).
+All verification command sessions ended; preview is intentionally retained.
+
+Next: consume real loop-only wire when published, then normal startup/installed
+acceptance. A74 cc47307 adds accounting document/reader only; no public producer,
+new-mode RunSnapshot, creation or finalization. C90 does not guess that wire or
+fill hidden budgets. Other dirty paths remain preserved; full C/G3/G4/G5 active.
+
+Prior completed round:89. The released frontend/provider work is integrated:
 explicit provider type and encrypted reference persist, the shared single
 conversation input retains unknown guidance and approvals, and model/settings
 navigation uses the existing vault. Isolated full desktop build and142 tests

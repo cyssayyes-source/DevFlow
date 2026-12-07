@@ -9,6 +9,27 @@ earlier all-fixes delegation rule after Round76 is superseded. Already assigned
 C-BUG-002/003 keep their current writer until handoff, avoiding concurrent edits.
 This workflow update does not mark the overall C goal complete.
 
+## Round 90: mount selected-model configuration in the conversation
+
+C87's configuration owner now lives in Workbench and is mounted in the shared
+composer's compact model panel. Streaming/DeepSeek thinking persist as strict
+visible options; original main inspection/CAS and unknown receipt resolution
+are reused. Session/navigation/selection/capability changes invalidate old
+publication without discarding committed history. No secret, probe, prepare,
+Run request, hidden budget or new confirmation modal is introduced.
+
+Isolated full desktop build and65 tests4.832s/no skip passed. Final new browser
+9.709s, existing control composition and both settings/provider browser flows
+passed; final renderer types and desktop/mobile/dark inspection passed. Two
+test-harness failures, the translation fix and actual backend error-code
+alignment are recorded in desktop/docs/session-c-model-configuration-ui.md.
+
+This is optional nonsecret configuration, not a new pre-Send confirmation step.
+Single Send will consume the same owner when loop-only creation is published.
+A74's accounting document still has no negotiated public producer; new-mode
+creation/observation/finalization and installed delivery remain outstanding.
+No cross-chat message or independent subagent review; full C/G3/G4/G5 active.
+
 ## Round 89: integrate provider settings and the single conversation input
 
 Integrated the released frontend/provider work: explicit provider metadata and

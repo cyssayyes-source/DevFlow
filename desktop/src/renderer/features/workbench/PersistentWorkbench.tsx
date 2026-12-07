@@ -18,6 +18,7 @@ import { GenerationHistoryModel } from './generationHistoryModel';
 import { GenerationHistoryPanel, type HistoryRunSelection } from './GenerationHistoryPanel';
 import { SettingsPage } from './SettingsPage';
 import { SessionComposer } from './SessionComposer';
+import type { GenerationConfigurationModel } from './generationConfigurationModel';
 import { WorkspaceDialog } from './WorkspaceDialog';
 import { WorkbenchPageModel, readSessionDrafts, serverDraftKey, updateSessionDraft, type SessionDraft, type WorkbenchPageState } from './workbenchModel';
 import './PersistentWorkbench.css';
@@ -40,9 +41,10 @@ function readDraftState(): { entries: readonly SessionDraft[]; error: boolean } 
   catch { return { entries: [], error: true }; }
 }
 
-export function PersistentWorkbench({ backend, commands, settings, storageError, localWorkspaces, settingsSection, onSettings, onBack, onSaveSettings, onLocalHistory }: {
+export function PersistentWorkbench({ backend, commands, configuration, settings, storageError, localWorkspaces, settingsSection, onSettings, onBack, onSaveSettings, onLocalHistory }: {
   backend: BackendLifecycleState; settings: WorkbenchSettings; localWorkspaces: Workspace[]; settingsSection: SettingsSection | null;
   commands: { actions: RunActionsModel; interactions: HumanInteractionModel } | null;
+  configuration: GenerationConfigurationModel | null;
   storageError: string | null;
   onSettings: (section?: SettingsSection) => void; onBack: () => void;
   onSaveSettings: (settings: Partial<WorkbenchSettings>) => void; onLocalHistory: () => void;
@@ -236,6 +238,7 @@ export function PersistentWorkbench({ backend, commands, settings, storageError,
             <HumanInteractionPanel state={selectedRunState} model={commands.interactions} controlAvailable={controlAvailable} />
           </div>}
           <SessionComposer sessionId={session.id} draft={draft} onDraft={saveDraft} settings={settings} onSettingsChange={onSaveSettings}
+            configuration={configuration} configurationAvailable={historyAvailable && !settingsSection}
             onManageProviders={() => onSettings('providers')} state={selectedRunState} actions={commands?.actions ?? null}
             controlAvailable={controlAvailable} ready={ready} error={draftError || (drafts.error ? '原草稿数据无法读取，当前草稿尚未保存。' : '')} />
         </div>}

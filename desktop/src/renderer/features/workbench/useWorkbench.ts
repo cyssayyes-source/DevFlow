@@ -81,6 +81,7 @@ function parseSettings(value: unknown, workspaceIds: Set<string>): WorkbenchSett
   }
   const providers = list(settings.providers === undefined ? DEFAULT_SETTINGS.providers : settings.providers, 20, parseProvider);
   uniqueIds(providers);
+  const generationOptions = object(settings.generationOptions === undefined ? DEFAULT_SETTINGS.generationOptions : settings.generationOptions);
   const tools = object(settings.tools === undefined ? DEFAULT_SETTINGS.tools : settings.tools);
   const parsedTools = Object.fromEntries(TOOL_NAMES.map((name) => [name, boolean(tools[name])])) as Record<ToolName, boolean>;
   const terminal = object(settings.terminal === undefined ? DEFAULT_SETTINGS.terminal : settings.terminal);
@@ -113,6 +114,7 @@ function parseSettings(value: unknown, workspaceIds: Set<string>): WorkbenchSett
     serviceUrl: serviceAddress(settings.serviceUrl),
     displayName: text(settings.displayName === undefined ? DEFAULT_SETTINGS.displayName : settings.displayName, 120, true).trim(),
     providers, tools: parsedTools,
+    generationOptions: { thinking: boolean(generationOptions.thinking), streaming: boolean(generationOptions.streaming) },
     terminal: {
       shell: terminal.shell,
       timeoutSeconds: integer(terminal.timeoutSeconds, 1, 3600),

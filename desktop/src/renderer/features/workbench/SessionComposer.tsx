@@ -6,16 +6,19 @@ import type { WorkbenchSettings } from './types';
 import { ModelSelector } from './ModelSelector';
 import { RunActionsModel, runActionBlock } from './runActionsModel';
 import { RetainedCommandNotice } from './RetainedCommandNotice';
+import { GenerationConfigurationPanel } from './GenerationConfigurationPanel';
+import type { GenerationConfigurationModel } from './generationConfigurationModel';
 
 const emptySubscribe = () => () => {};
 const emptyRevision = () => 0;
 
 /** A running task and a new task share one input surface, with distinct submission contracts. */
 export function SessionComposer({ sessionId, draft, onDraft, settings, onSettingsChange, onManageProviders,
-  state, actions, controlAvailable, ready, error }: {
+  state, actions, controlAvailable, ready, error, configuration, configurationAvailable }: {
   sessionId: string; draft: string; onDraft: (text: string) => void; settings: WorkbenchSettings;
   onSettingsChange: (patch: Partial<WorkbenchSettings>) => void; onManageProviders: () => void;
   state: RunStoreState | null; actions: RunActionsModel | null; controlAvailable: boolean; ready: boolean; error: string;
+  configuration: GenerationConfigurationModel | null; configurationAvailable: boolean;
 }) {
   const { t } = useTranslation();
   const input = useRef<HTMLTextAreaElement>(null);
@@ -45,7 +48,9 @@ export function SessionComposer({ sessionId, draft, onDraft, settings, onSetting
         placeholder={t(guidance ? '补充要求，或调整当前任务的方向…' : '向 DevFlow 描述你的任务…')}
         onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); submit(); } }} />
       <footer>{guidance && run ? <span className="wb-running-model" title={`${run.provider_id} / ${run.model_id}`}>{run.provider_id} / {run.model_id}</span>
-        : <ModelSelector settings={settings} onChange={onSettingsChange} onManageProviders={onManageProviders} />}
+        : <div className="wb-generation-selection"><ModelSelector settings={settings} onChange={onSettingsChange} onManageProviders={onManageProviders} />
+          {configuration && <GenerationConfigurationPanel model={configuration} settings={settings} onSettingsChange={onSettingsChange}
+            available={configurationAvailable} sessionId={sessionId} />}</div>}
         <button className="wb-send" type="submit" disabled={Boolean(blocked) || locked || !text.trim()}
           title={t(blocked ? status : guidance ? '发送补充要求' : '发送')} aria-label={t(guidance ? '发送补充要求' : '发送')}><ArrowUp size={18} /></button>
       </footer>

@@ -52,6 +52,7 @@ export type WorkbenchSettings = {
   selectedProviderId: string;
   displayName: string;
   providers: ProviderConfig[];
+  generationOptions: { thinking: boolean; streaming: boolean };
   tools: Record<ToolName, boolean>;
   terminal: { shell: 'powershell' | 'cmd' | 'bash'; timeoutSeconds: number; maxOutputLines: number };
   memory: { enabled: boolean; entries: MemoryEntry[] };
