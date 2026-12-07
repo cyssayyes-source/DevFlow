@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.devflow.invalid/accounting-events/v1/events.schema.json",
+  "title": "Explicit loop-only accounting events",
+  "$ref": "#/$defs/AccountingEvent",
+  "$defs": {
+    "AccountingEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "type", "run_id", "seq", "run_version", "occurred_at", "payload"],
+      "properties": {
+        "schema_version": {"const": 3},
+        "type": {"const": "accounting.updated"},
+        "run_id": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Id"},
+        "seq": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/PositiveInteger"},
+        "run_version": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Version"},
+        "occurred_at": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Timestamp"},
+        "payload": {"$ref": "https://schemas.devflow.invalid/run-accounting/v1/accounting.schema.json#/$defs/RunAccounting"}
+      }
+    },
+    "AppendAccountingEvents": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["transaction_id", "run_id", "expected_run_version", "events"],
+      "properties": {
+        "transaction_id": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Id"},
+        "run_id": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Id"},
+        "expected_run_version": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Version"},
+        "events": {"type": "array", "minItems": 1, "maxItems": 100, "items": {"$ref": "#/$defs/AccountingEvent"}}
+      }
+    }
+  }
+}

@@ -700,3 +700,13 @@ B101 46ec60c已交显式langchain_attempt_v1工厂/transport和同对象meter，
 最终contracts.check --base-ref 64ed944共190项（7新）9.858秒，31schema/OpenAPI/10baseline通过；runtime6项11.452秒无skip，2生产strict通过。初13项10.426秒10过/3测试夹具误读ArtifactRecord.id，改原reference字段后3项3.009秒通过；最终runtime复验含计时投影损坏和精确预留核对。无独立review，子agent再收空正文未工作。所有命令结束，正常discovery/strict已纳新文件，只提交本轮路径，无push/模型/secret/paid/目录或共享分发。
 
 事件表仍限定schema2，公开快照仍要求旧Budget，所以下一需显式事件存储/codec与观察协商后再接activity和Gateway生产者。本轮不绕过旧验证器，不声称公开loop-only可用；新预留发送/结算/重试及正式创建/limit终态接线继续，A全部职责目标保持进行。
+
+### 第七十五轮：原事务内版本化计量事件
+
+发布2.9.0独立accounting-events.v1，仅schema3 accounting.updated携带原run-accounting.v1；单事件32KiB、批次256KiB/100项，严格Run/版本/连续游标/数值。0038只重建run_events并保原rowid/历史，新增原loop-only配置/hash/max_loops守卫，不关闭FK或修改迁移runner。UoW新append_accounting_events复用原staging，旧append_events继续拒新事件；第二事件SQL失败亦毒化整事务，捕获后不能半提交。
+
+原activity的begin/tick/close和逻辑step准备同事务产生实际计量；原receipt重放/N+1 limit不重复计数或事件。ModelGateway仅事件hook按原配置选择，旧Run仍budget.updated，新Gateway预留/发送/结算未声称接通。schema2生命周期与schema3计量可共存于原序列；公开v2 reader仍拒新事件，未提前声明能力。
+
+15新方法首跑19.118秒11过/4夹具方法失败：两存储方法误用sessions.name，另两activity遗漏原enrollment trigger的零时长事件。只修夹具后4项3.980秒通过，新增第二事件SQL失败断言后该方法5.255秒通过。41旧SQLite/逻辑准备/Gateway/实际计时回归94.560秒全过；6生产模块strict过；完整contracts.check --base-ref cc47307共195项10.404秒、32schema/OpenAPI/11baseline通过，无skip。精确命令/迁移原子回滚/backup核验与证据边界见loop-only-execution-status.md A75，不冒称一次最终全组合绿。
+
+无独立review、真实secret/paid/用户数据迁移/共享分发，全部命令结束，仅本轮路径提交。B104 13dbc5f独立attempt角色解析接点已记录，后续A须核完整原request/result才采纳。下一继续新attempt Gateway原预留/退休/重试/采纳、观察及创建wire和typed limit终态，生产loop-only仍未启用，A全部职责目标继续。

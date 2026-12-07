@@ -510,3 +510,70 @@ the new document cannot be sent through the old frozen interfaces. Activity and
 Gateway producers, new reservation/settlement/retry, loop-limit finalization
 and production creation/profile selection remain outstanding. No public
 capability, catalog, dependency, paid call or desktop distribution changed.
+
+## A75 Transactional Accounting Events
+
+Release 2.9.0 adds the independent `accounting-events.v1` codec and schema.
+Its only event is schema-version 3 `accounting.updated`, carrying the original
+`run-accounting.v1` projection. The limits are 32 KiB per event and 256 KiB per
+append, with at most 100 events. Exact counters, Run identity, contiguous
+sequence and one batch Run version are validated without changing frozen v2
+events. A loop-only Run may retain v2 lifecycle events and v3 accounting events
+in the same persisted sequence; this is not a complete replacement event catalog.
+
+Migration 0038 rebuilds only `run_events`, preserving all original rowids and
+columns in the original migration transaction. A new INSERT guard requires the
+original explicit loop-only configuration, null cumulative budget/deadline and
+matching Run/config hash/max_loops. It does not disable foreign keys or modify
+the migration runner. `SqliteUnitOfWork.append_accounting_events` validates the
+new envelope then shares the existing transaction/version/cursor staging logic.
+The frozen `append_events` method still rejects it. Validation or SQL failure
+poisons the UoW even when the caller catches the error, including a second-event
+trigger failure after the first event was staged.
+
+`runtime.accounting_events.append_accounting_update` selects the original
+hash-verified mode inside the caller's UoW. Legacy Runs retain `budget.updated`.
+RunActivityService emits new accounting for actual persisted begin/tick/close
+changes; logical preparation appends after its original step and receipt in the
+same transaction. Receipt replay does not append again, and an N+1 limit receipt
+does not change the count. ModelGateway's existing event hook uses the same
+selector, but new-mode reservation/send/settlement is still not implemented.
+
+New storage tests cover exact migration history/row/schema preservation,
+foreign-key and integrity checks, backup schema verification, reinitialization,
+and failures after table drop and after migration completion with full rollback.
+Actual activity/logical-preparation consumers cover event sequence, original
+clock accounting, receipt reuse and rollback of both the state and event on
+failure, with shared storage-fault handling. Closure proof uses the existing
+explicit fixture; this is not full new-mode Agent execution.
+
+Validation (`PYTHONPATH=backend/src` for runtime/storage tests):
+
+```text
+.venv/Scripts/python.exe -m unittest contracts.tests.test_accounting_events_v1 tests.storage.test_accounting_events tests.runtime.test_loop_accounting_events -v
+  Initial 15 methods, 19.118s: 11 passed, 4 fixture methods failed
+  Corrected 4 methods: 3.980s, OK, no skips
+  Strengthened failed-batch method (second event SQL guard): 5.255s, OK
+.venv/Scripts/python.exe -m mypy --no-incremental contracts/accounting_events_v1.py backend/src/devflow/infrastructure/sqlite/database.py backend/src/devflow/runtime/accounting_events.py backend/src/devflow/runtime/activity.py backend/src/devflow/runtime/logical_steps.py backend/src/devflow/runtime/models.py
+  6 production modules, success
+.venv/Scripts/python.exe -m unittest tests.storage.test_sqlite tests.runtime.test_logical_preparation tests.runtime.test_models.ModelGatewayTests.test_retry_wait_persists_retirement_backoff_and_original_input tests.runtime.test_models.ModelGatewayTests.test_usage_revision_is_delta_and_idempotent_even_after_run_terminal tests.runtime.test_models.ModelGatewayTests.test_unknown_retains_budget_until_late_actual_cleanup tests.runtime.test_models.ModelGatewayTests.test_completed_response_reused_after_restart_without_second_request tests.runtime.test_models.ModelGatewayTests.test_pause_after_reservation_allows_settlement_but_blocks_new_attempt tests.integration.test_active_time_boundaries.ActiveTimeBoundaryTests.test_pause_tail_counts_but_confirmed_idle_and_continue_only_do_not tests.integration.test_active_time_boundaries.ActiveTimeBoundaryTests.test_formal_cancellation_closes_original_time_once -v
+  41 existing affected tests, 94.560s, OK, no skips
+.venv/Scripts/python.exe -m contracts.freeze 2.9.0
+  New baseline only; original fingerprints preserved
+.venv/Scripts/python.exe -m contracts.check --base-ref cc47307
+  195 tests, 10.404s, OK; 32 schemas/OpenAPI/11 baselines verified
+```
+
+The initial storage fixture used `sessions.name` instead of `title`; two activity
+fixtures overlooked the real enrollment trigger's initial zero-duration event.
+Only fixture expectations were corrected. All 15 new methods have passed in
+the recorded runs; no single final combined run is claimed. No independent
+review, paid calls, real credentials, user-data migration or desktop packaging
+occurred. Commands ended before commit; only A75 paths are included.
+
+The public v2 observation reader still rejects these new envelopes. Production
+loop-only creation, profile selection and capability negotiation remain closed
+until the new observation wire and original Gateway/limit settlement are wired.
+B104 `13dbc5f` now supplies independent attempt-role parsing, but A must bind
+the complete original request/result before role adoption; output alone has no
+attempt number or request ID. The overall A goal remains active.

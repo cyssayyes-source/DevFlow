@@ -10,6 +10,7 @@ from devflow.agent.agent_documents import encode_agent_document
 from devflow.agent.graph_documents import encode_graph_document
 from devflow.agent.logical_model import preparation
 from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
+from devflow.runtime.accounting_events import append_accounting_update
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import ModelRoleRequest, PreparedModelStep
 from devflow.runtime.ports.graph import GraphIdentity
@@ -139,4 +140,5 @@ class LogicalModelSteps:
         tx.store_receipt("logical_step:" + identity.run_id, request.request_id, document, 201,
             {"format": _FORMAT, "preparation": asdict(result), "step_request_hash": row["request_hash"]},
             _stamp(self.scheduler.clock()))
+        append_accounting_update(tx, identity.run_id, _stamp(self.scheduler.clock()))
         return result

@@ -17,6 +17,16 @@ repetition and otherwise stages a receipt in the same transaction. Include the
 command name, resource identity, version preconditions, and complete body in the
 hashed request. JSON object key order is canonicalized; values are not coerced.
 
+`append_accounting_events(request)` is the separate `accounting-events.v1`
+entry point. It accepts only `accounting.updated` with event schema 3 and a
+`run-accounting.v1` payload. The transaction ID, expected Run version and
+continuous cursor have the same staging/commit semantics as the legacy method;
+both use the same Run sequence. Migration 0038 preserves original event rows,
+rowids and payload bytes, and permits new events only against the original
+loop-only configuration hash and maximum. Legacy `append_events` still rejects
+the new envelope. This does not enable a public observation protocol or SSE
+consumer for new-mode Runs; those must explicitly negotiate the new events.
+
 The initial schema is an A0 concurrency foundation, not complete production Run
 creation or finalization. Trusted low-level fixtures insert the minimal rows.
 Real workspace identity and overlap inspection belong to C's workspace adapter;

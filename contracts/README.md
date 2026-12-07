@@ -1,6 +1,6 @@
 # 可执行契约基线
 
-本目录定义 DevFlow 的数据边界和纯校验函数，当前契约发布为 2.8.0，保留冻结的 1.0.0/2.0.0/2.1.0/2.2.0/2.3.0/2.4.0/2.5.0/2.6.0/2.7.0。HTTP 使用 OpenAPI 3.1，数据使用 JSON Schema Draft 2020-12；这里的 schema 校验不依赖 FastAPI、LangGraph、Electron 或供应商 SDK。业务实现位于 `backend/src/devflow`，契约通过不表示执行获准。
+本目录定义 DevFlow 的数据边界和纯校验函数，当前契约发布为 2.9.0，保留冻结的 1.0.0/2.0.0/2.1.0/2.2.0/2.3.0/2.4.0/2.5.0/2.6.0/2.7.0/2.8.0。HTTP 使用 OpenAPI 3.1，数据使用 JSON Schema Draft 2020-12；这里的 schema 校验不依赖 FastAPI、LangGraph、Electron 或供应商 SDK。业务实现位于 `backend/src/devflow`，契约通过不表示执行获准。
 
 `run-accounting.v1` 是显式 `loop_only.v1` 的独立计量文档，使用
 `run_accounting_v1.encode_accounting/decode_accounting`，上限 16 KiB。
@@ -15,6 +15,16 @@ HTTP 发送次数。`tokens` 是原保守计费或可信用量修正后的累计
 该文档没有七预算、Run deadline、单独全局 revision 或执行授权；调用者须持有
 同一数据库快照/UoW，跨快照排序由将来的外层观察游标定义。旧 `Budget`、v2
 事件及 RunSnapshot 不接受新文档，本轮没有新增 HTTP 路由或启用生产新模式。
+
+`accounting-events.v1` 独立描述 `type=accounting.updated/schema_version=3`，
+payload 仅为上述原 `run-accounting.v1`，不能将旧预算改名后投递。
+`accounting_events_v1` 提供单事件编码/解码及 `validate_accounting_append`，
+单事件32KiB、批次256KiB、最多100个连续事件；校验精确整数、同Run/payload身份、
+同一事务Run版本与连续seq。它不是完整v3事件目录，也不改变旧v1/v2验证器。
+SQLite新追加入口保留原事务ID、当前Run版本、游标和失败后禁止提交约束，
+schema3事件还必须绑定原loop-only配置hash及上限。原schema2生命周期事件
+与新计量事件共用一个持久Run序列；支持新Run的观察协议必须显式处理两类，
+不能静默跳过未知事件。当前公开v2观察接口仍不接受新事件，没有提前声明能力。
 
 ## 2.7 逻辑轮次的请求尝试
 

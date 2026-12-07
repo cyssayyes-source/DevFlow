@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, ContextManager
 from uuid import uuid4
 
+from contracts.accounting_events_v1 import validate_accounting_append
 from contracts.modules_v2 import validate_module_request
 from contracts.validation import loads
 from devflow.infrastructure.write_barrier import WriteBarrier, storage_write_barrier
@@ -315,6 +316,18 @@ class SqliteUnitOfWork:
 
     def _append_events(self, request: dict[str, Any]) -> dict[str, Any]:
         validate_module_request("storage.append_events", request)
+        return self._stage_events(request)
+
+    def append_accounting_events(self, request: dict[str, Any]) -> dict[str, Any]:
+        """Explicit new envelope; old append_events never accepts these events."""
+        try:
+            validate_accounting_append(request)
+            return self._stage_events(request)
+        except BaseException:
+            self._failed = True
+            raise
+
+    def _stage_events(self, request: dict[str, Any]) -> dict[str, Any]:
         if request["transaction_id"] != self.transaction_id:
             raise StorageError("Event append belongs to another transaction")
         row = self.execute("SELECT version, last_event_seq FROM runs WHERE id = ?", (request["run_id"],)).fetchone()

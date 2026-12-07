@@ -46,7 +46,9 @@ strict = true
 files = [
     "contracts/model_attempt_v1.py",
     "contracts/run_accounting_v1.py",
+    "contracts/accounting_events_v1.py",
     "backend/src/devflow/runtime/accounting.py",
+    "backend/src/devflow/runtime/accounting_events.py",
     "backend/src/devflow/runtime/ports/admission.py",
     "backend/src/devflow/runtime/ports/control.py",
     "backend/src/devflow/runtime/ports/storage.py",

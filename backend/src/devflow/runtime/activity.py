@@ -10,13 +10,13 @@ from typing import Any
 from devflow.agent.graph_documents import encode_graph_document
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.active_time import RunActiveTime
-from devflow.runtime.budgets import read_budget
+from devflow.runtime.accounting_events import append_accounting_update
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.models import ModelGateway
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.graph import GraphIdentity, GraphPosition
 from devflow.runtime.ports.storage import StorageError
-from devflow.runtime.scheduler import RunScheduler, _event, _stamp
+from devflow.runtime.scheduler import RunScheduler, _stamp
 from devflow.runtime.tools import ReadOnlyToolGateway
 from devflow.tools.validation import canonical_bytes
 
@@ -63,7 +63,7 @@ class RunActivityService:
 
     def _changed(self, tx: SqliteUnitOfWork, identity: GraphIdentity, version: int) -> None:
         if self.ledger.snapshot(tx, identity)["version"] != version:
-            _event(tx, identity.run_id, "budget.updated", read_budget(tx, identity.run_id), _stamp(self.scheduler.clock()))
+            append_accounting_update(tx, identity.run_id, _stamp(self.scheduler.clock()))
 
     def checkpoint_in(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> dict[str, Any]:
         version = self.ledger.snapshot(tx, identity)["version"]

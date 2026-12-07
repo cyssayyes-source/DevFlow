@@ -900,7 +900,8 @@ class ModelGateway:
         return read_budget(tx, run_id)
 
     def _budget_event(self, tx: SqliteUnitOfWork, run_id: str) -> None:
-        _event(tx, run_id, "budget.updated", self._budget(tx, run_id), _stamp(self.clock()))
+        from devflow.runtime.accounting_events import append_accounting_update
+        append_accounting_update(tx, run_id, _stamp(self.clock()))
 
     def budget(self, run_id: str) -> dict[str, Any]:
         with self.database.transaction() as tx:
