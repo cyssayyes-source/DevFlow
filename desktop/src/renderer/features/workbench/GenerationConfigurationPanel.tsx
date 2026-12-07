@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Check, LoaderCircle, RefreshCw, Save, SlidersHorizontal } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { FloatingPanel } from './FloatingPanel';
@@ -29,7 +29,7 @@ export function GenerationConfigurationPanel({ model, settings, onSettingsChange
     try { return { value: selectedGenerationModel(settings, { thinking: deepseek && options.thinking, streaming: options.streaming }), error: null }; }
     catch (error) { return { value: null, error: error instanceof Error ? error.message : 'GENERATION_MODEL_NOT_SELECTED' }; }
   }, [selectionKey]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     model.select(selected.value, available);
     return () => model.invalidate();
   }, [model, selected, available, sessionId]);

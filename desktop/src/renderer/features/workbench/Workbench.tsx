@@ -17,6 +17,8 @@ import { PersistentWorkbench } from './PersistentWorkbench';
 import { RunActionsModel } from './runActionsModel';
 import { HumanInteractionModel } from './humanInteractionModel';
 import { GenerationConfigurationModel } from './generationConfigurationModel';
+import { GenerationSendModel } from './generationSendModel';
+import { GenerationHistoryModel } from './generationHistoryModel';
 import type { BackendLifecycleState } from '../../../shared/backendLifecycle';
 import './Workbench.css';
 
@@ -31,6 +33,7 @@ export function Workbench() {
   const bridge = window.devflowDesktop;
   const commands = useMemo(() => bridge ? { actions: new RunActionsModel(bridge), interactions: new HumanInteractionModel(bridge) } : null, [bridge]);
   const configuration = useMemo(() => bridge ? new GenerationConfigurationModel(bridge) : null, [bridge]);
+  const generation = useMemo(() => bridge && configuration ? new GenerationSendModel(bridge, configuration, new GenerationHistoryModel(bridge)) : null, [bridge, configuration]);
   const [persistentAvailable, setPersistentAvailable] = useState(false);
   const [localHistory, setLocalHistory] = useState(false);
   const [settingsSection, setSettingsSection] = useState(readSettingsSection);
@@ -163,8 +166,8 @@ export function Workbench() {
     finally { if (fileInput.current) fileInput.current.value = ''; }
   };
 
-  if (persistentAvailable && !localHistory && backend) return <PersistentWorkbench backend={backend} settings={data.settings} storageError={store.storageError}
-    commands={commands} configuration={configuration}
+  if (persistentAvailable && !localHistory && backend && generation) return <PersistentWorkbench backend={backend} settings={data.settings} storageError={store.storageError}
+    commands={commands} configuration={configuration} generation={generation}
     localWorkspaces={data.workspaces} settingsSection={settingsSection} onSettings={openSettings} onBack={navigateWorkbench}
     onSaveSettings={store.updateSettings} onLocalHistory={() => { if (navigateWorkbench()) setLocalHistory(true); }} />;
 

@@ -5,10 +5,10 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { build, preview } from 'vite';
-import { record } from './profile-fixtures.mjs';
-import { ProfilesCodec } from '../dist/electron/main/backend/profilesCodec.js';
+import { record } from './logical-profile-fixtures.mjs';
+import { LogicalProfilesCodec } from '../dist/electron/main/backend/profilesCodec.js';
 
-const require = createRequire(import.meta.url), codec = new ProfilesCodec();
+const require = createRequire(import.meta.url), codec = new LogicalProfilesCodec();
 const desktop = fileURLToPath(new URL('../', import.meta.url));
 const temporary = await mkdtemp(path.join(tmpdir(), 'devflow-model-config-'));
 const output = path.resolve(desktop, '../output/playwright');

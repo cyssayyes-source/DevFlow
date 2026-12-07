@@ -627,5 +627,10 @@
   "推理轮次上限：{{count}}": "Reasoning loop limit: {{count}}",
   "最大轮次": "Maximum loops",
   "未设置": "Not set",
-  "请输入 1 至 {{max}} 的整数": "Enter a whole number from 1 to {{max}}"
+  "请输入 1 至 {{max}} 的整数": "Enter a whole number from 1 to {{max}}",
+  "请设置推理轮次上限": "Set a reasoning loop limit",
+  "此会话仍有未结束的任务": "This conversation has an unfinished task",
+  "任务已创建，正在刷新记录": "Task created, refreshing records",
+  "发送暂不可用，草稿已保留": "Send is unavailable. Draft retained.",
+  "草稿已保存": "Draft saved"
 }

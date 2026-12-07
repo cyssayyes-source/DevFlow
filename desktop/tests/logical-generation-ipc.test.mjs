@@ -13,6 +13,9 @@ import { ProviderCredentialVault } from '../dist/electron/main/providerCredentia
 import { documents } from './logical-generation-fixtures.mjs';
 import { record, envelope } from './logical-profile-fixtures.mjs';
 import { run } from './generation-fixtures.mjs';
+import { GenerationSendModel } from '../src/renderer/features/workbench/generationSendModel.ts';
+import { GenerationConfigurationModel } from '../src/renderer/features/workbench/generationConfigurationModel.ts';
+import { GenerationHistoryModel } from '../src/renderer/features/workbench/generationHistoryModel.ts';
 
 const fakeSecret = 'FAKE_C104_API_KEY';
 const workspace = { id: 'workspace_one', canonical_root: documents().PreparedGeneration.canonical_root, name: 'Original', created_at: '2026-12-07T00:00:00Z' };
@@ -103,6 +106,32 @@ function fixture(t, { profileJournal, attemptJournal, reader, instanceId = 'desk
   return { ipc, invoke, input, register, proposal, state, calls, generation, profiles, backend, handlers, event };
 }
 const count = (f, name) => f.calls.filter(([operation]) => operation === name).length;
+
+test('renderer Send owner uses original logical main profile/selection/journals/start and secretless lost-reply resolution', async (t) => {
+  const f = fixture(t), bridge = {
+    getGenerationState: () => f.invoke('state'), inspectGenerationProfile: (input) => f.invoke('inspect-profile', input),
+    registerGenerationProfile: (input) => f.invoke('register-profile', input), resolveGenerationProfile: (handle) => f.invoke('resolve-profile', handle),
+    invalidateGenerationSelection: () => f.invoke('invalidate-selection'), selectGenerationWorkspace: (input) => f.invoke('select-workspace', input),
+    sendGenerationRun: (input) => f.invoke('send-run', input), resolveGenerationRun: (handle) => f.invoke('resolve-run', handle),
+  };
+  const configuration = new GenerationConfigurationModel(bridge, () => 'configuration_request');
+  configuration.select({ providerConfigId: 'settings_openai', providerId: 'openai', endpoint: 'https://provider.example/v1',
+    modelId: 'model_one', credential: { kind: 'environment', name: 'TEST_C104_KEY' }, thinking: false, streaming: true }, true);
+  const history = new GenerationHistoryModel(bridge); history.available(true);
+  const model = new GenerationSendModel(bridge, configuration, history, () => 'original_renderer_send');
+  model.select({ workspaceId: workspace.id, sessionId: session.id, currentRun: null, selectionKey: 'original_model', archived: false, available: true });
+  await new Promise((resolve) => setImmediate(resolve));
+  f.state.loseConfirm = true;
+  assert.equal(await model.send('Keep original draft', 13), null);
+  assert.equal(model.block(13), 'GENERATION_RESOLVE_REQUIRED');
+  assert.equal(await model.send('Do not substitute', 14), null);
+  const resolved = await model.resolve();
+  assert.deepEqual(resolved, { workspaceId: workspace.id, sessionId: session.id, runId: 'run_one', text: 'Keep original draft' });
+  assert.equal(count(f, 'register'), 1); assert.equal(count(f, 'prepare'), 1); assert.equal(count(f, 'credential'), 1); assert.equal(count(f, 'confirm'), 1);
+  assert.deepEqual(f.state.summary.request.execution_limits, { mode: 'loop_only.v1', max_loops: 13 });
+  assert.equal('budget' in f.state.summary.request, false);
+  assert.equal(history.snapshot().entries[0].requestId, 'original_renderer_send');
+});
 function storage() {
   const key = randomBytes(32);
   return { isEncryptionAvailable: () => true, getSelectedStorageBackend: () => 'test-aes-gcm', encryptString(text) {

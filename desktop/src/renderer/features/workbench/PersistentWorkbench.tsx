@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Archive, ChevronFirst, ChevronLeft, ChevronRight, Folder, History, Home, PanelLeft, Plus, RefreshCw, Search, Settings2, SquarePen, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { BackendLifecycleState } from '../../../shared/backendLifecycle';
@@ -14,7 +14,7 @@ import { RunRecoveryPanel } from './RunRecoveryPanel';
 import { HumanInteractionPanel } from './HumanInteractionPanel';
 import type { RunActionsModel } from './runActionsModel';
 import type { HumanInteractionModel } from './humanInteractionModel';
-import { GenerationHistoryModel } from './generationHistoryModel';
+import type { CreatedSend, GenerationSendModel } from './generationSendModel';
 import { GenerationHistoryPanel, type HistoryRunSelection } from './GenerationHistoryPanel';
 import { SettingsPage } from './SettingsPage';
 import { SessionComposer } from './SessionComposer';
@@ -41,10 +41,11 @@ function readDraftState(): { entries: readonly SessionDraft[]; error: boolean } 
   catch { return { entries: [], error: true }; }
 }
 
-export function PersistentWorkbench({ backend, commands, configuration, settings, storageError, localWorkspaces, settingsSection, onSettings, onBack, onSaveSettings, onLocalHistory }: {
+export function PersistentWorkbench({ backend, commands, configuration, generation, settings, storageError, localWorkspaces, settingsSection, onSettings, onBack, onSaveSettings, onLocalHistory }: {
   backend: BackendLifecycleState; settings: WorkbenchSettings; localWorkspaces: Workspace[]; settingsSection: SettingsSection | null;
   commands: { actions: RunActionsModel; interactions: HumanInteractionModel } | null;
   configuration: GenerationConfigurationModel | null;
+  generation: GenerationSendModel;
   storageError: string | null;
   onSettings: (section?: SettingsSection) => void; onBack: () => void;
   onSaveSettings: (settings: Partial<WorkbenchSettings>) => void; onLocalHistory: () => void;
@@ -53,7 +54,7 @@ export function PersistentWorkbench({ backend, commands, configuration, settings
   const bridge = window.devflowDesktop!;
   const workspaceModel = useMemo(() => new WorkbenchPageModel<WorkspaceView>((query) => bridge.listWorkspaces(query)), [bridge]);
   const sessionModel = useMemo(() => new WorkbenchPageModel<SessionView>((query) => bridge.listSessions(query)), [bridge]);
-  const generationHistory = useMemo(() => new GenerationHistoryModel(bridge), [bridge]);
+  const generationHistory = generation.history;
   const [historyRun, setHistoryRun] = useState<HistoryRunSelection | null>(null);
   const workspacePage = useSyncExternalStore(workspaceModel.subscribe, workspaceModel.snapshot);
   const sessionPage = useSyncExternalStore(sessionModel.subscribe, sessionModel.snapshot);
@@ -75,7 +76,7 @@ export function PersistentWorkbench({ backend, commands, configuration, settings
   const ready = backend.phase === 'ready' && backend.capabilities.includes('workbench.read');
   const writable = ready && backend.capabilities.includes('workbench.create');
   const connected = !backend.backendExit && ['ready', 'reconciling'].includes(backend.phase);
-  const canObserve = connected && backend.capabilities.includes('run.observe');
+  const canObserve = connected && ['run.observe', 'logical-observation.v1'].some((capability) => backend.capabilities.includes(capability));
   const controlsDeclared = backend.capabilities.includes('run.control');
   const controlAvailable = connected && controlsDeclared;
   const recoveryAvailable = controlAvailable && backend.capabilities.includes('run.recover');
@@ -84,7 +85,7 @@ export function PersistentWorkbench({ backend, commands, configuration, settings
   const sessionId = session?.id;
   const workspaceId = session?.workspace_id;
   const historyAvailable = ready && backend.health === 'healthy' && !backend.backendExit
-    && ['desktop-profiles.v1', 'desktop-generation.v1'].every((capability) => backend.capabilities.includes(capability));
+    && ['desktop-profiles.v2', 'desktop-generation.v2'].every((capability) => backend.capabilities.includes(capability));
   useEffect(() => {
     generationHistory.available(historyAvailable);
     if (historyAvailable) void generationHistory.load();
@@ -92,6 +93,18 @@ export function PersistentWorkbench({ backend, commands, configuration, settings
   }, [generationHistory, historyAvailable]);
   const selectedRunState = runState && runState.selection.runId === runId && runState.selection.sessionId === sessionId
     && runState.selection.workspaceId === workspaceId ? runState : null;
+  const currentRun = session?.current_run && selectedRunState?.snapshot?.run.id === session.current_run.id && !selectedRunState.stale
+    ? selectedRunState.snapshot.run : session?.current_run ?? null;
+  const selectionKey = JSON.stringify([settings.selectedProviderId, settings.modelName, settings.providers, settings.generationOptions, settings.maxLoops]);
+  useLayoutEffect(() => {
+    generation.select(sessionId && workspaceId ? { sessionId, workspaceId, selectionKey, currentRun,
+      archived: session?.archived_at !== null, available: historyAvailable && !settingsSection } : null);
+  }, [generation, sessionId, workspaceId, selectionKey, currentRun, session?.archived_at, historyAvailable, settingsSection]);
+  useLayoutEffect(() => () => generation.select(null), [generation]);
+  const currentSelection = useRef({ sessionId, workspaceId });
+  currentSelection.current = { sessionId, workspaceId };
+  const draftsRef = useRef(drafts);
+  draftsRef.current = drafts;
   const draft = drafts.entries.find((entry) => entry.sessionId === sessionId)?.text ?? '';
   const workspaces = workspace && !workspacePage.items.some((item) => item.id === workspace.id) ? [workspace, ...workspacePage.items] : workspacePage.items;
   // The API pages all chats. Filtering that global page by project would hide valid chats.
@@ -150,15 +163,23 @@ export function PersistentWorkbench({ backend, commands, configuration, settings
     setSession(value); setWorkspace(workspaces.find((item) => item.id === value.workspace_id) ?? null);
     onBack(); if (window.innerWidth < 760) setSidebarOpen(false);
   };
-  const saveDraft = (text: string) => {
-    if (!sessionId) return;
+  const saveDraftFor = (targetSessionId: string, text: string) => {
     try {
-      const entries = updateSessionDraft(drafts.entries, sessionId, text);
-      setDrafts({ ...drafts, entries });
-      if (drafts.error) { setDraftError('原草稿数据无法读取，当前草稿尚未保存。'); return; }
+      const original = draftsRef.current;
+      const entries = updateSessionDraft(original.entries, targetSessionId, text);
+      draftsRef.current = { ...original, entries }; setDrafts(draftsRef.current);
+      if (original.error) { setDraftError('原草稿数据无法读取，当前草稿尚未保存。'); return; }
       try { localStorage.setItem(serverDraftKey, JSON.stringify(entries)); setDraftError(''); }
       catch { setDraftError('草稿保存失败，当前内容仅保留在此窗口。'); }
     } catch { setDraftError('草稿存储已满，请缩短草稿后重试。'); }
+  };
+  const saveDraft = (text: string) => { if (sessionId) saveDraftFor(sessionId, text); };
+  const acceptCreated = (result: CreatedSend | null) => {
+    if (!result || !mounted.current || currentSelection.current.sessionId !== result.sessionId
+      || currentSelection.current.workspaceId !== result.workspaceId) return;
+    setHistoryRun(result);
+    if (result.text !== null && draftsRef.current.entries.find((entry) => entry.sessionId === result.sessionId)?.text === result.text) saveDraftFor(result.sessionId, '');
+    void sessionModel.load();
   };
   const createSession = async () => {
     if (!workspace) { setDialog('workspace'); return; }
@@ -237,7 +258,9 @@ export function PersistentWorkbench({ backend, commands, configuration, settings
           {runId && controlsDeclared && commands && <div className="wb-composer-interactions">
             <HumanInteractionPanel state={selectedRunState} model={commands.interactions} controlAvailable={controlAvailable} />
           </div>}
-          <SessionComposer sessionId={session.id} draft={draft} onDraft={saveDraft} settings={settings} onSettingsChange={onSaveSettings}
+          <SessionComposer sessionId={session.id} workspaceId={session.workspace_id} draft={draft} onDraft={saveDraft} settings={settings}
+            generation={generation} onCreated={acceptCreated}
+            onSettingsChange={onSaveSettings}
             configuration={configuration} configurationAvailable={historyAvailable && !settingsSection}
             onManageProviders={() => onSettings('providers')} state={selectedRunState} actions={commands?.actions ?? null}
             controlAvailable={controlAvailable} ready={ready} error={draftError || (drafts.error ? '原草稿数据无法读取，当前草稿尚未保存。' : '')} />

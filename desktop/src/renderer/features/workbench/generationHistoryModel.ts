@@ -58,6 +58,16 @@ export class GenerationHistoryModel {
     this.publish({ ...this.#state, available: value, loading: false, resolving: null });
   }
   cancel(): void { this.#revision++; this.#reload = false; this.publish({ ...this.#state, loading: false, resolving: null }); }
+  remember(value: GenerationAttemptView): boolean {
+    const entries = this.#state.entries, old = entries.find((entry) => entry.handle === value?.handle);
+    if (!valid(value) || (old && !accepts(old, value))
+      || entries.some((entry) => entry.requestId === value.requestId && entry.handle !== value.handle)
+      || (!old && entries.length >= 256)) {
+      this.publish({ ...this.#state, error: 'GENERATION_HISTORY_MISMATCH' }); return false;
+    }
+    this.publish({ ...this.#state, entries: old ? entries.map((entry) => entry.handle === value.handle ? value : entry) : [...entries, value], error: null });
+    return true;
+  }
   async load(): Promise<void> {
     if (!this.#state.available) return;
     if (this.#pending) { this.#reload = true; return; }

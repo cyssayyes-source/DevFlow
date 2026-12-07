@@ -17,7 +17,7 @@ const forbidden = (operation: string) => async () => {
 };
 Object.assign(window, { generationHistoryFixture: { calls, control }, devflowDesktop: {
   getBackendStatus: async () => ({ phase: 'ready', health: 'healthy', backendExit: null, code: null, shutdown: null,
-    capabilities: ['workbench.read', 'run.observe', ...(control.available ? ['desktop-profiles.v1', 'desktop-generation.v1'] : [])] }),
+    capabilities: ['workbench.read', 'run.observe', ...(control.available ? ['desktop-profiles.v2', 'desktop-generation.v2'] : [])] }),
   listWorkspaces: async () => ({ ok: true, page: { items: [fixture.workspace], next_cursor: null } }),
   listSessions: async () => ({ ok: true, page: { items: fixture.sessions, next_cursor: null } }),
   getGenerationState: () => fetch('/__history').then((response) => response.json()),
@@ -34,6 +34,7 @@ Object.assign(window, { generationHistoryFixture: { calls, control }, devflowDes
   readRunPage: async () => ({ ok: false, code: 'RUN_PAGE_END' }),
   sendGenerationRun: forbidden('send'), prepareGenerationRun: forbidden('prepare'),
   confirmGenerationRun: forbidden('confirm'), revokeGenerationRun: forbidden('revoke'),
+  invalidateGenerationSelection: async () => ({ ok: true, value: null }),
   registerGenerationProfile: forbidden('register'), saveProviderCredential: forbidden('credential'),
 } });
 await i18n.changeLanguage('en');

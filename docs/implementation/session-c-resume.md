@@ -9,7 +9,27 @@ Previously assigned C-BUG-002/003 keep their existing writer until handoff;
 avoid concurrent repairs. Other chat messages stay limited to necessary stable
 handoffs or blocking coordination.
 
-Latest completed round: 107. Fixed zero-argument generation selection invalidation
+Latest completed round: 108. Persistent workbench Send now synchronizes existing
+nonsecret model configuration and calls the original main single-Send with exact
+maxLoops. No native modal/hidden budget. Retained owner/history lock uncertain
+attempts across navigation/reload; only original receipt resolution is allowed.
+Creation receipt opens its original Run; current state comes from observation.
+Only unchanged proven sent text is cleared, never a newer/restored draft.
+Real selection changes invalidate in layout; same-chat reselect remains valid.
+V2 capabilities and current-Run guards are wired. Full isolated desktop build,
+104 distinct Node cases and three actual Edge browser workflows passed (final
+30 Node cases5.308s; unchanged46+28 from prior passing groups). Inspected desktop/
+mobile/dark screenshots. Evidence: desktop/docs/session-c-single-send.md.
+
+Next: actual source/installed lifecycle acceptance, including off-page selected
+Session refresh and terminal-to-new-task transitions; then package only stable
+inputs. Source Send is wired, installed acceptance is not complete. Artifact C97
+remains the verified distribution. Installer scope, wider provider-runtime
+support and full C/G3/G4/G5 remain open. A92/A93 internal write/process ownership
+does not expand A91 read-only CLI. No real secrets, paid calls or chat messages.
+All test command sessions ended; an optional local fixture preview may remain.
+
+Prior completed round: 107,d28dbab. Fixed zero-argument generation selection invalidation
 is exposed through the sandboxed preload and validated in main before the busy
 gate. It invalidates a pending original selection/agent without erasing attempts
 or receipts. Full isolated desktop build passed. 79 distinct cases passed across
