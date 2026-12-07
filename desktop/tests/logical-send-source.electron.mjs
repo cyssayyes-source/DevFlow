@@ -20,6 +20,8 @@ const directory = await mkdtemp(path.join(tmpdir(), 'devflow-electron-send-'));
 const appRoot = path.join(directory, 'application'), runtime = path.join(appRoot, '.backend-runtime');
 const sourceRoot = path.join(directory, 'source'), profile = path.join(directory, 'profile'), project = path.join(directory, 'workspace');
 const output = path.resolve(desktop, '../output/playwright');
+assert.ok(process.argv.slice(2).every((argument) => argument === '--question'));
+const question = process.argv.includes('--question');
 let application, page, runId, childPid, passed = false;
 const errors = [], started = performance.now();
 const marker = 'c110-offline-key';
@@ -41,7 +43,20 @@ function database() {
     claims: db.prepare('SELECT count(*) AS n FROM workspace_claims').get().n,
     finished: db.prepare("SELECT count(*) AS n FROM run_events WHERE type='run.finished'").get().n,
     configurations: db.prepare('SELECT budget_limits,deadline_at FROM run_configurations').all().map((row) => ({ ...row })),
+    ...(question ? { questions: db.prepare('SELECT id,revision,status,answer_input_id FROM questions').all().map((row) => ({ ...row })),
+      inputs: db.prepare('SELECT id,question_id,question_revision,status,payload FROM run_input_entries').all().map((row) => ({ ...row })),
+      intents: db.prepare('SELECT id,question_id,status,dispatch_segment_id FROM question_resume_intents').all().map((row) => ({ ...row })),
+      resumes: db.prepare("SELECT count(*) AS n FROM graph_segments WHERE operation='resume'").get().n,
+      applications: db.prepare('SELECT count(*) AS n FROM input_applications').get().n } : {}),
   }; } finally { db.close(); }
+}
+function checkpointDigest() {
+  const db = new DatabaseSync(path.join(profile, 'backend/checkpoints.sqlite3'), { readOnly: true });
+  try {
+    db.exec('PRAGMA busy_timeout=1000');
+    return createHash('sha256').update(JSON.stringify(['checkpoints', 'writes'].map((table) =>
+      db.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all()))).digest('hex');
+  } finally { db.close(); }
 }
 async function launch() {
   const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE; delete env.DEVFLOW_RENDERER_URL;
@@ -58,8 +73,9 @@ async function launch() {
 async function mainFacts() { return application.evaluate(() => structuredClone(globalThis.c110Facts)); }
 async function close() {
   const current = application;
+  const closed = current.waitForEvent('close', { timeout: 60_000 });
   await current.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((window) => !window.isDestroyed())?.close());
-  await current.waitForEvent('close', { timeout: 60_000 });
+  await closed;
   application = undefined;
 }
 async function assertNoMarker(root) {
@@ -90,17 +106,17 @@ try {
     + `__path__=[${JSON.stringify(bridge)},${JSON.stringify(source)}]\n__file__=${JSON.stringify(path.join(source, '__init__.py'))}\n`
     + `__spec__=importlib.util.spec_from_file_location('devflow',__file__,submodule_search_locations=__path__)\n__loader__=__spec__.loader\n`);
   await writeFile(path.join(bridge, '__main__.py'), `import importlib.util,runpy\nspec=importlib.util.spec_from_file_location('c110_transport',${JSON.stringify(path.join(desktop, 'tests/fixtures/logical-electron-transport.py'))})\n`
-    + `fixture=importlib.util.module_from_spec(spec)\nspec.loader.exec_module(fixture)\nfixture.install(${JSON.stringify(directory)})\nrunpy.run_path(${JSON.stringify(path.join(source, '__main__.py'))},run_name='__main__')\n`);
+    + `fixture=importlib.util.module_from_spec(spec)\nspec.loader.exec_module(fixture)\nfixture.install(${JSON.stringify(directory)},question=${question ? 'True' : 'False'})\nrunpy.run_path(${JSON.stringify(path.join(source, '__main__.py'))},run_name='__main__')\n`);
   const mainURL = pathToFileURL(path.join(desktop, 'dist/electron/main/index.js')).href;
   const readerURL = pathToFileURL(path.join(desktop, 'dist/electron/main/backend/generationCredentials.js')).href;
   const observationURL = pathToFileURL(path.join(desktop, 'dist/electron/main/backend/observationBroker.js')).href;
   await writeFile(path.join(appRoot, 'package.json'), JSON.stringify({ name: 'devflow-source-acceptance', type: 'module', main: 'entry.mjs' }));
   await writeFile(path.join(appRoot, 'entry.mjs'), `import { dialog,ipcMain } from 'electron';\nimport { GenerationCredentialReader } from ${JSON.stringify(readerURL)};\n`
     + `import { RunObservationBroker } from ${JSON.stringify(observationURL)};\n`
-    + `const facts=globalThis.c110Facts={reads:0,dialogs:[],calls:{},historyReplies:[]};\nconst read=GenerationCredentialReader.prototype.read;\n`
+    + `const facts=globalThis.c110Facts={reads:0,dialogs:[],calls:{},historyReplies:[],observationEpoch:0};\nconst read=GenerationCredentialReader.prototype.read;\n`
     + `GenerationCredentialReader.prototype.read=function(...args){facts.reads++;return read.apply(this,args)};\n`
-    + `const observe=RunObservationBroker.prototype.observe;RunObservationBroker.prototype.observe=function(request,send){return observe.call(this,request,(update)=>{if(update.kind==='state'){const s=update.state;facts.observation={stale:s.stale,connection:s.connection,error:s.error,runId:s.snapshot?.run.id,status:s.snapshot?.run.status,inputSeq:s.snapshot?.run.received_input_seq,limits:s.snapshot?.accounting?.limits}};send(update)})};\n`
-    + `const handle=ipcMain.handle.bind(ipcMain);ipcMain.handle=(name,listener)=>handle(name,async(...args)=>{facts.calls[name]=(facts.calls[name]??0)+1;const result=await listener(...args);if(name==='generation:state')facts.historyReplies.push(result.ok?'ok':result.code);return result});\n`
+    + `const observe=RunObservationBroker.prototype.observe;RunObservationBroker.prototype.observe=function(request,send){const epoch=++facts.observationEpoch;return observe.call(this,request,(update)=>{if(update.kind==='state'){const s=update.state;facts.observation={epoch,stale:s.stale,connection:s.connection,error:s.error,runId:s.snapshot?.run.id,status:s.snapshot?.run.status,pause:s.snapshot?.run.pause_status,question:s.snapshot?.question,inputSeq:s.snapshot?.run.received_input_seq,limits:s.snapshot?.accounting?.limits}};send(update)})};\n`
+    + `const handle=ipcMain.handle.bind(ipcMain);ipcMain.handle=(name,listener)=>handle(name,async(...args)=>{facts.calls[name]=(facts.calls[name]??0)+1;const result=await listener(...args);if(name==='generation:state')facts.historyReplies.push(result.ok?'ok':result.code);if(name==='backend:answer-question')facts.answer={request:args[1],result};return result});\n`
     + `dialog.showOpenDialog=async()=>({canceled:false,filePaths:[${JSON.stringify(project)}]});\n`
     + `dialog.showMessageBox=async(...args)=>{const options=args.at(-1);facts.dialogs.push(options.message);if(!/Cancel unfinished tasks|Safe shutdown|backend has exited|取消未结束任务|尚未确认安全退出|后端已异常退出/.test(options.message))throw Error('Unexpected modal');return {response:1,checkboxChecked:false}};\n`
     + `await import(${JSON.stringify(mainURL)});\n`);
@@ -139,6 +155,61 @@ try {
   const initial = await mainFacts();
   assert.equal(initial.reads, 1); assert.equal(initial.calls['generation:send-run'], 1); assert.deepEqual(initial.dialogs, []);
   assert.equal(initial.calls['generation:confirm-run'], undefined);
+  if (question) {
+    await until(mainFacts, (value) => value.observation?.question?.status === 'pending'
+      && value.observation.runId === runId && !value.observation.stale && value.observation.connection === 'streaming', 'Original human wait', 120_000);
+    await page.getByRole('heading', { name: 'Answer question', exact: true }).waitFor();
+    assert.equal(await page.getByRole('radio', { checked: true }).count(), 0);
+    const originalQuestion = (await mainFacts()).observation.question;
+    const layout = await page.evaluate(() => {
+      const dock = document.querySelector('.wb-composer-interactions');
+      const draft = document.querySelector('textarea[aria-label="Follow-up message"]');
+      return { dock: dock?.getBoundingClientRect().toJSON(), draft: draft?.getBoundingClientRect().toJSON(),
+        overflow: document.documentElement.scrollWidth > window.innerWidth };
+    });
+    assert.ok(layout.dock && layout.draft); assert.ok(layout.dock.bottom <= layout.draft.top);
+    assert.equal(layout.overflow, false);
+    await page.getByRole('button', { name: 'Submit answer', exact: true }).click();
+    await page.locator('.hitl-error').waitFor();
+    assert.equal((await mainFacts()).calls['backend:answer-question'], undefined);
+    await page.getByRole('button', { name: 'Pause', exact: true }).click();
+    await until(mainFacts, (value) => value.observation?.pause === 'paused' && !value.observation.stale, 'Paused original question', 30_000);
+    const checkpoint = checkpointDigest();
+    await page.getByRole('radiogroup', { name: 'Target' }).getByRole('radio', { name: 'Read original file', exact: true }).check();
+    await mkdir(output, { recursive: true });
+    await page.screenshot({ path: path.join(output, 'logical-question-source-pending.png') });
+    await page.getByRole('button', { name: 'Submit answer', exact: true }).click();
+    const answered = await until(mainFacts, (value) => value.answer?.result.outcome === 'accepted'
+      && value.observation?.question?.status === 'answered' && !value.observation.stale, 'Original answered question');
+    assert.equal(answered.calls['backend:answer-question'], 1); assert.deepEqual(answered.dialogs, []);
+    const receipt = answered.answer.result.receipt;
+    assert.equal(receipt.input.question_id, originalQuestion.question_id);
+    assert.equal(receipt.input.question_revision, originalQuestion.question_revision);
+    assert.deepEqual(receipt.input.values, { target: 'Read original file' });
+    const pending = database();
+    assert.equal(pending.runs[0].pause_status, 'paused'); assert.equal(pending.inputs.length, 1);
+    assert.equal(pending.inputs[0].status, 'received'); assert.equal(pending.inputs[0].question_id, originalQuestion.question_id);
+    assert.equal(pending.questions[0].answer_input_id, pending.inputs[0].id);
+    assert.equal(pending.intents.length, 1); assert.equal(pending.intents[0].id, receipt.resume_intent_id);
+    assert.equal(pending.intents[0].status, 'pending'); assert.equal(pending.resumes, 0); assert.equal(pending.applications, 0);
+    assert.equal(checkpointDigest(), checkpoint); assert.equal((await transport()).requests, 1);
+    const priorEpoch = (await mainFacts()).observationEpoch;
+    await page.reload(); await page.getByRole('button', { name: setup.session.title, exact: true }).click();
+    await until(mainFacts, (value) => value.observation?.epoch > priorEpoch && value.observation.runId === runId
+      && value.observation.pause === 'paused' && value.observation.question?.question_id === originalQuestion.question_id
+      && value.observation.question.question_revision === originalQuestion.question_revision
+      && value.observation.question.status === 'answered' && !value.observation.stale
+      && value.observation.connection === 'streaming', 'Reloaded original answer');
+    assert.equal((await mainFacts()).calls['backend:answer-question'], 1);
+    assert.equal(checkpointDigest(), checkpoint); assert.equal(database().resumes, 0);
+    await page.screenshot({ path: path.join(output, 'logical-question-source-answered.png') });
+    assert.equal(database().claims, 1); assert.equal(database().finished, 0);
+    await close();
+    const stopped = database(); assert.equal(stopped.inputs[0].status, 'not_applied');
+    assert.equal(stopped.resumes, 0); assert.equal(stopped.applications, 0);
+    assert.equal(stopped.questions[0].id, originalQuestion.question_id); assert.equal(stopped.questions[0].status, 'answered');
+    assert.equal(stopped.questions[0].answer_input_id, receipt.input.id); assert.equal(checkpointDigest(), checkpoint);
+  } else {
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
   await until(database, (state) => state.runs[0]?.pause_status === 'requested', 'Original pause');
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
@@ -162,6 +233,7 @@ try {
   assert.equal(page.isClosed(), false); assert.equal(database().claims, 1);
   await writeFile(path.join(directory, 'release-close'), 'release original close');
   await exit;
+  }
   const final = database();
   assert.equal(final.runs[0].status, 'cancelled'); assert.equal(final.claims, 0); assert.equal(final.finished, 1);
   assert.deepEqual(await transport(), { requests: 1, closes: 1, released: true });
@@ -179,14 +251,16 @@ try {
   assert.equal(restored.ok, true); assert.equal(restored.value.attempts[0].status.run.id, runId);
   assert.equal((await mainFacts()).reads, 0); assert.equal((await mainFacts()).calls['generation:send-run'], undefined);
   assert.equal((await transport()).requests, 1);
-  await page.screenshot({ path: path.join(output, 'logical-send-source-reopened.png') });
+  await page.screenshot({ path: path.join(output, question ? 'logical-question-source-reopened.png' : 'logical-send-source-reopened.png') });
   await close();
   assert.deepEqual(errors, []);
   passed = true;
-  console.log(JSON.stringify({ baseline, elapsedMs: Math.round(performance.now() - started), sourceElectron: true,
+  console.log(JSON.stringify({ baseline, scenario: question ? 'paused_question_exit' : 'held_sdk_exit', elapsedMs: Math.round(performance.now() - started), sourceElectron: true,
     installedArtifact: false, modelRequests: 1, credentialReads: 1, paid: false,
     verified: ['original_main_preload_renderer', 'original_python_cli_fd3_hmac', 'encrypted_fake_key', 'single_send_without_modal',
-      'logical_snapshot_sse', 'pause_continue_guidance_cancel', 'held_close_claim_and_window', 'unique_terminal', 'same_profile_restart'] }));
+      'logical_snapshot_sse', ...(question ? ['actual_question_options_above_composer', 'paused_answer_no_resume', 'reload_original_answer',
+        'native_exit_cancels_paused_question_without_resume'] : ['pause_continue_guidance_cancel', 'held_close_claim_and_window']),
+      'unique_terminal', 'same_profile_restart'] }));
 } catch (error) {
   console.error('Original acceptance failure:', error);
   if (page && !page.isClosed()) {

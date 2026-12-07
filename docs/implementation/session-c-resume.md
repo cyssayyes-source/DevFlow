@@ -9,7 +9,31 @@ Previously assigned C-BUG-002/003 keep their existing writer until handoff;
 avoid concurrent repairs. Other chat messages stay limited to necessary stable
 handoffs or blocking coordination.
 
-Latest completed round:112. A95 f3dfa48 desktop-profiles.v3 is consumed by
+Latest completed round:113. Added the opt-in actual source Electron question
+consumer to the C110 fixture, with enum options above composer, paused answer,
+reload and original managed exit assertions. This is prepared coverage, not
+accepted UI behavior: the one attempted launch failed before Send at original
+BACKEND_STARTUP_TIMEOUT/SIGTERM. Zero credential reads/uploads/question commands.
+Recorded imports10.672s/readonly prep end16.625s with no Listening; preserved
+fixture DB2GD3 and inspected failure screenshot. No retry-until-pass or gate
+change. C-BUG-006 remains open. Evidence:desktop/docs/session-c-question-electron.md.
+
+Static DTO/receipt and reload-subscription assertions were corrected afterward.
+Final test tree6c5ff9e899d523651abce14c164a5afec9b9af6e passes syntax/whitespace;
+offline actual ChatOpenAI SDK plus released question schema validates the final
+one-response fixture, usage13/7 and one original close. No backend/graph/UI was
+started by that check. Product source is unchanged from verified C112. All
+commands ended; no paid calls, real secrets or cross-chat messages.
+
+Next: actual question/installed active lifecycle remains gated by startup
+reliability. Preserve20s gate and all prior failures; resume acceptance after a
+concrete changed condition, not a cosmetic test edit. Continue other C work on
+stable APIs. Normal combined CLI is unpublished; C112 v3 client grants no new
+tools mode. Installer/upgrade/restore/wider provider runtimes/full C/G3/G4/G5
+remain incomplete. Verified package stays C97, C111 unaccepted. Preserve other
+owners' dirty files and avoid recursive cleanup of staged-source junctions.
+
+Prior completed round:112. A95 f3dfa48 desktop-profiles.v3 is consumed by
 CombinedProfilesCodec/CombinedDesktopProfileClient and an independently gated
 original lifecycle channel. Seven fixed v3 POSTs retain request/key/CAS/receipt
 binding, bounded reads and unknown resolution without fallback or redispatch.

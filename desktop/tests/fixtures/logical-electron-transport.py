@@ -9,7 +9,7 @@ import time
 import httpx
 
 
-def install(directory: str) -> None:
+def install(directory: str, *, question: bool = False) -> None:
     started = time.monotonic()
     from devflow import bootstrap
     from devflow.runtime import desktop_readonly, desktop_execution
@@ -49,12 +49,23 @@ def install(directory: str) -> None:
                 raise AssertionError("Unexpected test model target")
             facts["requests"] += 1
             publish()
+            if question:
+                if facts["requests"] != 1:
+                    raise AssertionError("Question fixture permits one original model request")
+                payload = {"kind": "ask_question", "prompt": "Choose the target", "response_schema": {
+                    "type": "object", "additionalProperties": False, "required": ["target"], "properties": {
+                        "target": {"type": "string", "title": "Target", "enum": ["Read original file", "Summarize workspace"]}}},
+                    "allow_skip": True}
+                return httpx.Response(200, json={"id": "response_question", "status": "completed",
+                    "output": [{"type": "message", "role": "assistant", "status": "completed",
+                        "content": [{"type": "output_text", "text": json.dumps(payload, separators=(",", ":"))}]}],
+                    "usage": {"input_tokens": 13, "output_tokens": 7}})
             await asyncio.Future()
 
         async def aclose(self):
             facts["closes"] += 1
             publish()
-            while not (root / "release-close").exists():
+            while not question and not (root / "release-close").exists():
                 await asyncio.sleep(0.05)
             facts["released"] = True
             publish()
