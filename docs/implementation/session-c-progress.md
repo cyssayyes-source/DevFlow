@@ -9,6 +9,23 @@ impact and evidence, then verifies the stable fix while continuing its feature
 integration/acceptance duties. C76 962cab2 was already committed; it is not an
 open repair request. This handoff rule does not mark the overall C goal complete.
 
+## Round 77: A64 candidate main consumer review
+
+Read-only review found no new C/main wire blocker for the six fixed A64 control
+routes, original headers, full frozen receipts and retained task/passive HTTP
+cancellation semantics. C76's separate recovery gate and native-generation retry
+boundary remain compatible. Exact candidate hashes and scope are recorded in
+desktop/docs/session-c-a64-consumer-review.md; no A candidate was published,
+executed or packaged by this round.
+
+The 16KiB HTTP ingress is smaller than C's 64KiB form limit. A source trace and
+two bounded synthetic C diagnostics distinguish the actual v2 error envelope
+from an initially mismatched desktop envelope: a 16,529-byte guidance receives
+definite rejected/PAYLOAD_TOO_LARGE with editable retained draft. No unknown-lock
+defect was reproduced. No old matrix, Provider call, credential or installed
+test was run. Known A64 failures and B88 remain with the bug chat; await A's
+stable hash before positive producer/installed consumption.
+
 ## Round 76: independent same-Run recovery capability
 
 A64 confirmed that run.control covers only six same-Run operations. Main now

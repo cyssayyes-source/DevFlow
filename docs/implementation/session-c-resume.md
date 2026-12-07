@@ -9,7 +9,17 @@ and consumes its stable fix for verification. C continues feature integration
 and acceptance. Do not fix a discovered defect locally or relabel it as feature
 work. C76 was committed before this instruction; do not repeat that completed fix.
 
-Latest completed round: 76. Main recoverRun now requires the actual independent
+Latest completed round: 77. A64 candidate six-route/main compatibility review
+found no new C wire blocker. Only docs changed; no A candidate execution,
+packaging or old matrix rerun. Exact source hashes, original receipt/control
+semantics and capacity behavior are in desktop/docs/session-c-a64-consumer-review.md.
+Two bounded synthetic C diagnostics corrected an initial mismatched error
+envelope assumption: actual-source v2 classification gives a definite 413 for
+16,529-byte guidance, retaining an editable draft. No unknown-lock defect was
+reproduced. Known A64/B88 defects remain with the dedicated bug chat. Wait for
+A64 stable hash and fixture before actual producer/installed consumption.
+
+Prior round76 (962cab2): main recoverRun now requires the actual independent
 run.recover capability before processing and again after readiness. Both UI
 recovery entries use the independent gate, preserving original unknown keys,
 bodies and drafts on withdrawal. Build/seven bundle checks and renderer
