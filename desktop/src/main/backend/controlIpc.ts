@@ -50,6 +50,7 @@ export class RunControlIpc {
     } }, {
       state: () => source.state(),
       available: () => source.available?.() !== false,
+      recoveryAvailable: () => source.recoveryAvailable?.() === true,
       refresh: () => source.refresh(),
       referenceApprovalVerified: (approval) => source.referenceApprovalVerified?.(approval) === true,
       readiness: async (command) => {

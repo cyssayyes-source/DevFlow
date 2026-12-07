@@ -40,7 +40,7 @@ function setup(t, operation = 'pauseRun', { bind = true } = {}) {
     snapshot.run.blocking_approval_id = http[operation].id;
   }
   const context = {
-    selected, handlers, calls: [], refreshes: 0, available: true,
+    selected, handlers, calls: [], refreshes: 0, available: true, recoveryAvailable: true,
     state: { selection: { runId: snapshot.run.id, sessionId: snapshot.run.session_id, workspaceId: snapshot.run.workspace_id },
       snapshot, connection: 'streaming', stale: false, error: null },
     readiness: async () => ({ compatible: true, admission_open: true, phase: 'ready' }),
@@ -53,6 +53,7 @@ function setup(t, operation = 'pauseRun', { bind = true } = {}) {
     return context.respond(options.signal);
   } };
   const source = { state: () => context.state, available: () => context.available,
+    recoveryAvailable: () => context.recoveryAvailable,
     readiness: (signal) => context.readiness(signal), refresh: () => { context.refreshes += 1; } };
   if (bind) owner.bind(transport, source);
   t.after(() => owner.close());
@@ -95,6 +96,15 @@ test('the retry IPC channel cannot turn ordinary control binding into new genera
   assert.deepEqual(await invoke('backend:retry-run', command('retryRun')),
     { outcome: 'not_sent', code: 'GENERATION_CONFIRMATION_REQUIRED' });
   assert.equal(context.calls.length, 0);
+});
+
+test('recover IPC requires the main capability check even when ordinary controls are bound', async (t) => {
+  const { context, invoke } = setup(t, 'recoverRun');
+  context.recoveryAvailable = false;
+  assert.deepEqual(await invoke('backend:recover-run', command('recoverRun')),
+    { outcome: 'not_sent', code: 'RECOVERY_UNAVAILABLE' });
+  assert.equal(context.calls.length, 0);
+  assert.equal((await invoke('backend:recover-run', { ...command('recoverRun'), recoveryAvailable: true })).code, 'INVALID_COMMAND');
 });
 
 test('navigation aborts HTTP without cancelling the Run or losing unknown key/body history', async (t) => {

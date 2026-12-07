@@ -3,6 +3,30 @@
 Updated: 2026-12-07 (Asia/Shanghai). Scope and ownership remain defined by
 `three-session-plan.md`. Component verification does not establish G1-G5 release.
 
+## Round 76: independent same-Run recovery capability
+
+A64 confirmed that run.control covers only six same-Run operations. Main now
+requires the original backend's separate run.recover declaration for recoverRun,
+both before processing and after readiness immediately before dispatch. Missing
+authority refuses locally without replacing original unknown key/body history.
+The persistent workbench gates recheck and manual recovery independently; six
+ordinary controls and the per-Run generation boundary remain unchanged.
+
+Build/seven contract bundle checks and renderer typecheck passed. The selected
+93 Node cases passed in 2.800s/no skip, including real authenticated handshake
+refusal without any recovery POST. The actual Edge workbench regression passed:
+run.control alone cannot submit either recovery entry, an explicit independent
+declaration permits the fixture request, and withdrawal disables unknown retry
+while retaining original draft/request. Desktop and narrow light/dark screenshots
+were inspected. No test failures occurred this round; Vite's existing bundle
+size advisory remains non-fatal. Details: desktop/docs/session-c-workbench-controls.md.
+
+Only C's recovery hunks in the shared main/workbench files belong to this round;
+concurrent Provider/vault/ModelSelector edits remain outside the commit. A64 is
+not yet published, no production recovery capability was added, and B88's
+candidate positive test does not close its separately reported unknown window.
+No credentials, paid request, installed run or shared package rebuild occurred.
+
 ## Round 75: trusted profile and Agent main composition
 
 Consumes A63 `05569c9` / contracts 2.6.0. Adds the thirteen-document strict

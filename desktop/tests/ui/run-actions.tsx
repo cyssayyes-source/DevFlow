@@ -51,6 +51,6 @@ function Preview() {
   Object.assign(window, { runActionsPreview: { fixtures, calls, model, setState, setAvailable, setMounted,
     setReply: (value: typeof reply) => { reply = value; }, language: (locale: string) => i18n.changeLanguage(locale) } });
   return <main className="hitl-preview"><header className="hitl-preview-brand"><img src={mark} alt="" /><h1>DevFlow</h1><code>{state.selection.runId}</code></header>
-    {mounted && <RunActionsPanel state={state} model={model} controlAvailable={available} />}</main>;
+    {mounted && <RunActionsPanel state={state} model={model} controlAvailable={available} recoveryAvailable={available} />}</main>;
 }
 createRoot(document.getElementById('root')!).render(<StrictMode><Preview /></StrictMode>);

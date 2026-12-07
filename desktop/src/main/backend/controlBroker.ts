@@ -27,6 +27,7 @@ interface Entry {
 export interface RunControlSource {
   state(): RunStoreState | undefined;
   available?(): boolean;
+  recoveryAvailable?(): boolean;
   readiness(signal: AbortSignal): Promise<Readiness>;
   refresh(): void;
   referenceApprovalVerified?(approval: ApprovalView): boolean;
@@ -71,6 +72,7 @@ export class RunControlBroker {
     } catch { return fail('INVALID_COMMAND'); }
     // A retry creates another Run; ordinary controls cannot supply its native generation confirmation.
     if (operation === 'retryRun') return fail('GENERATION_CONFIRMATION_REQUIRED');
+    if (operation === 'recoverRun' && this.#source.recoveryAvailable?.() !== true) return fail('RECOVERY_UNAVAILABLE');
     const state = this.#source.state();
     if (!state?.snapshot || state.selection.runId !== command.runId || state.snapshot.run.id !== command.runId) return fail('RUN_NOT_SELECTED');
     const previous = this.#entries.get(command.idempotencyKey);
@@ -156,6 +158,7 @@ export class RunControlBroker {
       if (!current?.snapshot || current.selection.runId !== command.runId
         || current.selection !== initial.selection) return fail('RUN_NOT_SELECTED');
       if (this.#source.available?.() === false) return fail('BACKEND_UNAVAILABLE');
+      if (operation === 'recoverRun' && this.#source.recoveryAvailable?.() !== true) return fail('RECOVERY_UNAVAILABLE');
       if (!retryUnknown && ((current.stale && operation !== 'cancelRun') || !this.matchesSnapshot(operation, command, current))) return fail('COMMAND_VERSION_CHANGED');
       if (!retryUnknown && operation === 'decideApproval' && command.body.decision === 'approve') {
         const approval = current.snapshot.approval;

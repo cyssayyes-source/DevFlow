@@ -70,6 +70,7 @@ export function PersistentWorkbench({ backend, commands, settings, storageError,
   const canObserve = connected && backend.capabilities.includes('run.observe');
   const controlsDeclared = backend.capabilities.includes('run.control');
   const controlAvailable = connected && controlsDeclared;
+  const recoveryAvailable = controlAvailable && backend.capabilities.includes('run.recover');
   const runId = session?.current_run?.id;
   const sessionId = session?.id;
   const workspaceId = session?.workspace_id;
@@ -183,8 +184,8 @@ export function PersistentWorkbench({ backend, commands, settings, storageError,
             {runId ? <>{runError && <p className="wb-error" role="alert">{t(runError)}</p>}
               {controlsDeclared && commands && <>
                 <HumanInteractionPanel state={selectedRunState} model={commands.interactions} controlAvailable={controlAvailable} />
-                <RunActionsPanel state={selectedRunState} model={commands.actions} controlAvailable={controlAvailable} />
-                <RunRecoveryPanel state={selectedRunState} model={commands.actions} controlAvailable={controlAvailable} />
+                <RunActionsPanel state={selectedRunState} model={commands.actions} controlAvailable={controlAvailable} recoveryAvailable={recoveryAvailable} />
+                <RunRecoveryPanel state={selectedRunState} model={commands.actions} controlAvailable={recoveryAvailable} />
               </>}
               <RunFactsPanel key={runId} state={selectedRunState}
               artifactsAvailable={ready && backend.capabilities.includes('artifacts.read')}

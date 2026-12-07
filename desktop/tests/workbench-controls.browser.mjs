@@ -40,10 +40,12 @@ let server, browser, page;
 const errors = [];
 const dispatched = [];
 let selected = states.active;
+let recoveryEnabled = false;
 const broker = new RunControlBroker({ request: async (request) => {
   dispatched.push(structuredClone(request));
   throw new BackendTransportError('BACKEND_CONNECTION_FAILED');
-} }, { state: () => selected, available: () => true, readiness: async () => ({ compatible: true }), refresh: () => {}, referenceApprovalVerified: () => true });
+} }, { state: () => selected, available: () => true, recoveryAvailable: () => recoveryEnabled,
+  readiness: async () => ({ compatible: true }), refresh: () => {}, referenceApprovalVerified: () => true });
 try {
   await build({ root: desktop, build: { outDir: temporary, emptyOutDir: false,
     rollupOptions: { input: path.join(desktop, 'tests/ui/workbench-controls.html') } } });
@@ -144,8 +146,21 @@ try {
   await recovery.getByRole('combobox', { name: 'User judgment', exact: true }).selectOption('unknown');
   await recovery.locator('.run-recovery-reference input').fill('manual_observation_fixture');
   await recovery.getByRole('textbox', { name: 'Assessment explanation', exact: true }).fill('Original process identity is unavailable');
+  assert.equal(await controls.getByRole('button', { name: 'Recheck', exact: true }).isDisabled(), true);
+  assert.equal(await recovery.getByRole('button', { name: 'Submit assessment', exact: true }).isDisabled(), true);
+  assert.ok(dispatched.every((request) => request.operation !== 'recoverRun'));
+  recoveryEnabled = true;
+  await page.evaluate(() => { window.workbenchControls.control.recovery = true; });
+  await page.waitForFunction(() => !document.querySelector('.run-recovery button[type="submit"]')?.disabled);
   await recovery.getByRole('button', { name: 'Submit assessment', exact: true }).click();
   await recovery.getByText('Submission outcome is unknown. Draft retained', { exact: true }).waitFor();
+  recoveryEnabled = false;
+  await page.evaluate(() => { window.workbenchControls.control.recovery = false; });
+  await page.waitForFunction(() => document.querySelector('.run-recovery-result button')?.disabled === true);
+  assert.equal(await controls.getByRole('button', { name: 'Retry original request', exact: true }).isDisabled(), true);
+  assert.equal(await recovery.getByRole('textbox', { name: 'Assessment explanation', exact: true }).inputValue(), 'Original process identity is unavailable');
+  assert.equal(dispatched.filter((request) => request.operation === 'recoverRun').length, 1);
+  await page.screenshot({ path: path.join(output, 'workbench-controls-recovery-gated.png'), fullPage: true });
   await select('terminal');
   assert.equal(await controls.getByRole('button', { name: 'Create retry task', exact: true }).isDisabled(), true);
   assert.equal(await page.getByRole('button', { name: 'Send', exact: true }).isDisabled(), true);

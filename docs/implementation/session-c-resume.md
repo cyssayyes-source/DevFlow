@@ -2,7 +2,17 @@
 
 Updated: 2026-12-07 (Asia/Shanghai).
 
-Latest completed round: 75. A63 05569c9 / contracts 2.6.0 now has the C strict
+Latest completed round: 76. Main recoverRun now requires the actual independent
+run.recover capability before processing and again after readiness. Both UI
+recovery entries use the independent gate, preserving original unknown keys,
+bodies and drafts on withdrawal. Build/seven bundle checks and renderer
+typecheck passed; 93 selected Node tests passed2.800s/no skip and the actual
+Edge workbench regression passed. Desktop/narrow light/dark screenshots were
+inspected. No failures, public capability, paid call, installed acceptance or
+distribution rebuild. Only C hunks in shared index/PersistentWorkbench belong
+to this round. See desktop/docs/session-c-workbench-controls.md Round76.
+
+Prior round75 (41f4e96): A63 05569c9 / contracts 2.6.0 now has the C strict
 profile codec, bounded original HTTP client and explicit trusted main startup
 mode. ApplicationBackend.createNativeAgent composes C74 with exact profile/env
 mapping, original readiness/getRun and close-on-shutdown/root-exit. Unknown
@@ -13,8 +23,8 @@ consumer passed22.310s total, one injected cancel dialog/zero credential reads,
 unused intent revoke/resolve and safe exit. No installed/native UI/Provider
 request/IPC/shared package claim. See desktop/docs/session-c-desktop-profiles.md.
 
-Next narrow round: A64 confirmed independent run.recover capability; main and
-workbench must gate recovery separately from the six run.control operations.
+Next integration: A64's actual six-control producer is not yet published.
+Wait for its stable API/fixture/hash before positive installed consumption.
 Frontend Provider/vault/entry/preload files remain concurrently dirty; do not
 commit or infer runtime trust from them. Main entry activation, exact selection
 and mapping persistence, actual native dialog and installed active lifecycle

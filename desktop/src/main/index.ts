@@ -59,6 +59,7 @@ function bindAvailableObservations(): void {
     runControls.bind(transport, {
       state: () => runObservations.state,
       available: () => backend === applicationBackend && backend.controlTransport() === transport,
+      recoveryAvailable: () => backend.state.capabilities.includes('run.recover'),
       readiness: (signal) => backend.controlReadiness(signal),
       refresh: () => runObservations.refresh(),
       referenceApprovalVerified: (approval) => approvalReviews.verified(approval),

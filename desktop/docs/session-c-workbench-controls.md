@@ -134,6 +134,44 @@ c36c2f2e347f893bc76417273decc689494d5dcf53606f28f95868540728496d.
 
 ## Remaining Scope
 
+### Round 76: Separate Recovery Authority
+
+A64 reserves run.control for pause/continue/guidance/answer/cancel/approval and
+confirmed the independent run.recover capability. RunControlSource now has an
+optional main-only recoveryAvailable callback. Its absence or any value other
+than true refuses recoverRun with RECOVERY_UNAVAILABLE before readiness; the
+same gate is checked again immediately before HTTP dispatch. Main derives it
+from the original ApplicationBackend handshake. Renderer fields cannot supply
+it. RunControlIpc preserves this check for fixed recovery IPC.
+
+PersistentWorkbench passes the independent capability to both recovery entries:
+RunActionsPanel recheck and RunRecoveryPanel manual assessment. Missing recovery
+authority disables new submissions and unknown retries while retaining original
+request/draft history. Six ordinary controls and emergency cancel retain their
+existing behavior. retryRun still requires separate native generation consent.
+
+Verification: npm run build:electron (seven bundle checks and main TypeScript),
+renderer tsc --incremental false, and 93 selected Node cases passed in 2.800s
+with no skips. The selection includes control broker/IPC, real HMAC lifecycle
+handshake/HTTP binding, action and recovery models. Actual run.control without
+run.recover sent no recovery POST; loss during readiness also sent none. Original
+unknown key/body identity survives loss/restoration.
+
+The existing full Workbench Edge browser regression passed with separate
+capability declarations: both recovery buttons are disabled with run.control
+alone; an explicit fixture declaration permits one request; withdrawal disables
+both unknown retry buttons and retains the exact assessment draft. All prior
+question/approval/guidance/cancellation/reload checks still pass. Desktop recovery
+and narrow light/dark screenshots were inspected; no horizontal overflow or
+incoherent overlap was observed. Temporary preview/browser resources exited.
+Vite's existing 675.98kB bundle advisory was non-fatal. No failures occurred.
+
+This is C consumer evidence, not A64 producer publication or installed recovery.
+A63 05569c9 remains the source baseline for profiles/generation; installed C62
+31b10c5 remains unchanged. Shared Provider/vault/ModelSelector work was preserved
+and excluded from the C commit. No secret was read, no paid request or shared
+package rebuild occurred. Earlier Remaining Scope below is historical Round59.
+
 A51's retained driver and public control producer remain pending. Positive
 installed control/active-shutdown integration requires its stable original owner
 and actual handshake publication. Trusted generation/profile/credential entry,

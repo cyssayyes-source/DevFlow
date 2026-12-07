@@ -42,12 +42,13 @@ function command(operation, changes = {}) {
 }
 function setup(t, operation = 'pauseRun') {
   const context = { state: fixture(operation), calls: [], refreshes: 0, available: true,
-    referenceVerified: false, readiness: async () => ready,
+    referenceVerified: false, recoveryAvailable: true, readiness: async () => ready,
     respond: async () => ({ status: http[operation].status, body: clone(http[operation].response) }) };
   const broker = new RunControlBroker({ request: async (request, options) => {
     context.calls.push({ request: clone(request), signal: options.signal });
     return context.respond(options.signal);
   } }, { state: () => context.state, available: () => context.available,
+    recoveryAvailable: () => context.recoveryAvailable,
     readiness: (signal) => context.readiness(signal), refresh: () => { context.refreshes += 1; },
     referenceApprovalVerified: () => context.referenceVerified });
   t.after(() => broker.close());
@@ -98,6 +99,32 @@ test('an in-flight original rejects a replacement key before another request sta
   assert.equal(context.calls.length, 1);
   pending.resolve();
   assert.equal((await first).outcome, 'unknown');
+});
+
+test('ordinary control authority cannot send recovery and the gate is checked again after readiness', async (t) => {
+  const { context, broker } = setup(t, 'recoverRun');
+  context.recoveryAvailable = false;
+  assert.deepEqual(await broker.execute('recoverRun', command('recoverRun')), { outcome: 'not_sent', code: 'RECOVERY_UNAVAILABLE' });
+  assert.equal(context.calls.length, 0);
+  context.recoveryAvailable = true;
+  context.readiness = async () => { context.recoveryAvailable = false; return ready; };
+  assert.deepEqual(await broker.execute('recoverRun', command('recoverRun')), { outcome: 'not_sent', code: 'RECOVERY_UNAVAILABLE' });
+  assert.equal(context.calls.length, 0);
+});
+
+test('temporary recovery capability loss cannot replace its original unknown key or body', async (t) => {
+  const { context, broker } = setup(t, 'recoverRun');
+  context.respond = async () => { throw new BackendTransportError('BACKEND_CONNECTION_FAILED'); };
+  const original = command('recoverRun');
+  assert.equal((await broker.execute('recoverRun', original)).outcome, 'unknown');
+  context.recoveryAvailable = false;
+  assert.equal((await broker.execute('recoverRun', original)).code, 'RECOVERY_UNAVAILABLE');
+  context.recoveryAvailable = true;
+  const replacement = await broker.execute('recoverRun', command('recoverRun', { idempotencyKey: 'new_recovery' }));
+  assert.equal(replacement.code, 'COMMAND_OUTCOME_PENDING');
+  assert.deepEqual(replacement.retained.request, original);
+  assert.equal((await broker.execute('recoverRun', original)).outcome, 'unknown');
+  assert.deepEqual(context.calls[0].request, context.calls[1].request);
 });
 
 test('pending guidance does not block cancellation or return another Runs original command', async (t) => {

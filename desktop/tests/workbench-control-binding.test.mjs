@@ -119,6 +119,7 @@ async function setup(t, enabled = true) {
   reviews.bind(backend);
   const transport = backend.controlTransport();
   if (transport) control.bind(transport, { state: () => context.state, available: () => backend.controlTransport() === transport,
+    recoveryAvailable: () => backend.state.capabilities.includes('run.recover'),
     readiness: (signal) => backend.controlReadiness(signal), refresh: () => { context.refreshes += 1; },
     referenceApprovalVerified: (value) => reviews.verified(value) });
   return { context, backend, client, reviews, control, approval,
@@ -150,6 +151,16 @@ test('run.control alone cannot authorize a retry that creates another Run', asyn
   const result = await invoke('backend:retry-run', command);
   assert.equal(context.calls.length, before, 'a new Run must not be sent through ordinary control authority');
   assert.deepEqual(result, { outcome: 'not_sent', code: 'GENERATION_CONFIRMATION_REQUIRED' });
+});
+
+test('actual run.control handshake does not declare recovery or send recover POST', async (t) => {
+  const { context, backend, invoke } = await setup(t);
+  assert.ok(backend.state.capabilities.includes('run.control'));
+  assert.ok(!backend.state.capabilities.includes('run.recover'));
+  const result = await invoke('backend:recover-run', { runId: context.state.selection.runId,
+    idempotencyKey: 'unsupported_recovery', body: { expected_run_version: context.state.snapshot.run.version, action: 'recheck' } });
+  assert.deepEqual(result, { outcome: 'not_sent', code: 'RECOVERY_UNAVAILABLE' });
+  assert.equal(context.calls.filter((call) => call.method === 'POST').length, 0);
 });
 
 test('real lifecycle/HTTP and main proof bind reference approval to the original backend and Run', async (t) => {

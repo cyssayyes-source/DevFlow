@@ -12,8 +12,8 @@ const commands = [
   { action: 'cancel', label: '取消任务', icon: Square },
 ] as const;
 
-export function RunActionsPanel({ state, model, controlAvailable }: {
-  state: RunStoreState | null; model: RunActionsModel; controlAvailable: boolean;
+export function RunActionsPanel({ state, model, controlAvailable, recoveryAvailable = false }: {
+  state: RunStoreState | null; model: RunActionsModel; controlAvailable: boolean; recoveryAvailable?: boolean;
 }) {
   const { t } = useTranslation();
   const draftId = useId();
@@ -22,9 +22,10 @@ export function RunActionsPanel({ state, model, controlAvailable }: {
   const run = state?.snapshot?.run;
   if (!run) return null;
   const guidance = model.view(run.id, 'guidance');
+  const available = (action: RunAction) => controlAvailable && (action !== 'recheck' || recoveryAvailable);
   const locked = (action: RunAction) => {
     const entry = model.view(run.id, action);
-    return Boolean(runActionBlock(state, action, controlAvailable) || entry.sending
+    return Boolean(runActionBlock(state, action, available(action)) || entry.sending
       || ['accepted', 'unknown'].includes(entry.result?.outcome ?? '') || entry.error === 'COMMAND_HISTORY_FULL');
   };
   const result = (action: RunAction) => {
@@ -37,8 +38,8 @@ export function RunActionsPanel({ state, model, controlAvailable }: {
         : entry.result.outcome === 'unknown' ? '操作结果待确认' : entry.result.outcome === 'rejected' ? '操作请求被拒绝' : '操作尚未发送';
     return <div className="run-action-result" role="status"><span>{t(message)}</span>
       {entry.restored && entry.result.outcome === 'unknown' && entry.attempt && <RetainedCommandNotice request={entry.attempt.request} />}
-      {entry.result.outcome === 'unknown' && <button className="wb-button" type="button" disabled={!controlAvailable}
-        onClick={() => void model.retryUnknown(state, action, controlAvailable)}><RotateCcw size={15} />{t('重试原请求')}</button>}</div>;
+      {entry.result.outcome === 'unknown' && <button className="wb-button" type="button" disabled={!available(action)}
+        onClick={() => void model.retryUnknown(state, action, available(action))}><RotateCcw size={15} />{t('重试原请求')}</button>}</div>;
   };
   const newRunId = model.newRunId(run.id);
   return <section className="run-actions" aria-label={t('任务操作')}>
@@ -49,7 +50,7 @@ export function RunActionsPanel({ state, model, controlAvailable }: {
       const entry = model.view(run.id, action);
       if (runActionBlock(state, action, true) === 'COMMAND_STATE_CHANGED' && !entry.result && !entry.sending) return null;
       return <div key={action} className="run-action-command"><button type="button" className="wb-button" disabled={locked(action)}
-        onClick={() => void model.submit(state, action, controlAvailable)}><Icon size={16} />{t(label)}</button>{result(action)}</div>;
+        onClick={() => void model.submit(state, action, available(action))}><Icon size={16} />{t(label)}</button>{result(action)}</div>;
     })}</div>
     {newRunId && <p>{t('新任务')} <code>{newRunId}</code></p>}
     <form onSubmit={(event) => { event.preventDefault(); void model.submit(state, 'guidance', controlAvailable); }}>

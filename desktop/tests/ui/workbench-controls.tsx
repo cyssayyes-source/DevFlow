@@ -15,7 +15,7 @@ localStorage.setItem('devflow.workbench.v1', JSON.stringify(initial));
 const states: Record<string, RunStoreState> = fixture.states;
 const calls: { operation: string; request: unknown }[] = [];
 const observers = new Set<{ runId: string; callback: (update: RunObservation) => void }>();
-const control = { enabled: false, phase: 'ready', review: false, delay: false, finish: () => {}, result: 'unknown' };
+const control = { enabled: false, recovery: false, phase: 'ready', review: false, delay: false, finish: () => {}, result: 'unknown' };
 const send = async (operation: string, request: unknown): Promise<RunCommandResult> => {
   calls.push({ operation, request: structuredClone(request) });
   if (control.delay) await new Promise<void>((resolve) => { control.finish = resolve; });
@@ -36,7 +36,8 @@ Object.assign(window, { workbenchControls: { calls, control, states, publish: (n
 devflowDesktop: {
   ...controls,
   getBackendStatus: async () => ({ phase: control.phase, health: control.phase === 'ready' ? 'healthy' : 'storage_fault',
-    capabilities: ['workbench.read', 'workbench.create', 'run.observe', ...(control.enabled ? ['run.control'] : [])], code: null, backendExit: null, shutdown: null }),
+    capabilities: ['workbench.read', 'workbench.create', 'run.observe', ...(control.enabled ? ['run.control'] : []),
+      ...(control.recovery ? ['run.recover'] : [])], code: null, backendExit: null, shutdown: null }),
   listWorkspaces: async () => ({ ok: true, page: { items: [fixture.workspace], next_cursor: null } }),
   listSessions: async () => ({ ok: true, page: { items: fixture.sessions, next_cursor: null } }),
   observeRun: (selection: { runId: string }, callback: (update: RunObservation) => void) => {
