@@ -3,6 +3,30 @@
 Updated: 2026-12-08 (Asia/Shanghai). Scope and ownership remain defined by
 `three-session-plan.md`. Component verification does not establish G1-G5 release.
 
+## Round 95: packaged offline model provisioning and download exit
+
+Built an isolated unsigned Windows application from immutable7ee26b5, using
+the existing scripts and locked dependencies. Shared runtime/distribution and
+other owners' in-progress changes were not replaced. The package includes C94,
+has7057 payload files, and retains metadata-only startup.
+
+The new actual packaged-main/preload/UI consumer passed41.584s/no skip:
+confirmation before download, all252139978 exact model bytes, encrypted metadata,
+normal close during a partial second response, original backend exit0 before
+application exit0, staging cleanup and preservation of the prior model/journal.
+Two further process launches verify unverified metadata, no implicit download,
+explicit revalidation and persistent Forget. Desktop/640px screenshots inspected.
+Initial ASAR path and asynchronous wait mistakes were test-only and are preserved
+in desktop/docs/session-c-offline-model-package.md with the final evidence.
+Existing package regression also passed all7057 hashes and ASAR allowlist,
+Chinese/space relocation, private Python/environment isolation, bundled images,
+single instance, managed exit and same-profile restart.
+
+No production/contract/dependency change, paid call, credential access, inference,
+index build or cross-chat message. This is an unsigned application-directory
+package on the development machine, not clean-machine/install/upgrade or active
+Run shutdown acceptance. Full C/G3/G4/G5 and real loop-only activation remain open.
+
 ## Round 94: explicit offline model download and atomic installation
 
 C93's Settings / Tools model section now offers an explicit confirmation before

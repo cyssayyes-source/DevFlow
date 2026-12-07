@@ -9,7 +9,26 @@ Previously assigned C-BUG-002/003 keep their existing writer until handoff;
 avoid concurrent repairs. Other chat messages stay limited to necessary stable
 handoffs or blocking coordination.
 
-Latest completed round:94. C92 now has encrypted metadata persistence, six fixed
+Latest completed round:95. C94 is built into an isolated unsigned Windows directory package
+from immutable7ee26b5; payload a9a9acee07d7ab4b022f6c48a04c094bbf3b1d22b4e63c27572c22493877dfbf,
+7057 files. New actual packaged UI/main/preload consumer passed41.584s/no skip:
+252139978-byte install, encrypted metadata, partial-download managed exit with
+original backend and application exit0, prior model/journal retention, no partial
+stage, restart unverified/no network, explicit reverify and persistent Forget.
+Screenshots inspected. Evidence:desktop/docs/session-c-offline-model-package.md.
+Existing package regression passed7057 hashes/ASAR, Chinese/space relocation,
+private Python/environment isolation, assets, single instance and restart/exit.
+Both commands ended. No independent review or cross-chat message this round.
+
+Artifact:.local/c95-source/desktop/release/DevFlow-0.1.0-a9a9acee07d7-win32-x64/DevFlow.exe.
+Source includes .venv and node_modules junctions; never recursively delete through
+them. The shared runtime/package is unchanged. This remains metadata-only startup,
+not active Run lifecycle, a signed installer, clean-machine or upgrade acceptance.
+Next: real loop-only creation/observation and A index/runtime composition when
+published. A82 b44a44f is an internal retained-driver increment, not the missing
+wire. Full C/G3/G4/G5 remains active; no hidden seven-budget values.
+
+Prior completed round:94,7ee26b5. C92 now has encrypted metadata persistence, six fixed
 main IPC channels, production native selection/download/preload and a Settings / Tools
 panel. Restart loads only metadata as unverified; explicit reverify uses the
 original main-held directory. Cancellation/drain/save/foreign document boundaries
