@@ -32,8 +32,8 @@ Ownership follows tool-session-plan.md; historical C work is reused.
 | list_directory | directory_search.py + directory-search-v1.json | A named binding/catalog; B fixed exposure pending | Real Windows depth/pages/access/link tests pass |
 | glob_search | directory_search.py, pinned pathspec 1.1.1 | A dependency/lock and catalog pending | Real Windows hidden/case/recursive/pattern limits pass |
 | grep_search | grep.py + grep-v1.json; original supervised process | A original-input owner/capture/drain/Gateway binding pending | Actual rg 15.2.0 regex/literal/no-match/error/stop tests; C69 unknown-lock issue fixed |
-| semantic_search | index_queries.py ordinary query consumer/input proposal | Disabled pending real B index/A explicit jobs | Fixtures plus live Windows hash/scope/stale checks; no real vector engine |
-| get_symbols | index_queries.py bounded parser consumer/input proposal | Disabled pending real B Tree-sitter | Fixtures plus live Windows source/profile/diagnostic checks; no real parser |
+| semantic_search | index_queries.py consumer; local_embeddings.py + semantic_index.py actual local engine | Product defaults off; A generic Gateway/config/index-job composition pending | Pinned offline model downloaded; real ONNX/sqlite-vec English/Chinese ranking, exact cosine/cache/scope/hash/cancellation checks pass; no B engine dependency |
+| get_symbols | index_queries.py consumer; symbol_index.py actual Tree-sitter engine | A generic Gateway/catalog composition pending | Actual pinned Python grammar, decorated/async/nested/UTF-16, diagnostics and bounded worker cleanup pass; no B engine dependency |
 | execute_shell | terminal.py foreground/spec adapter + independent schema | A new binding pending; C production shell capability absent | Actual argv success/cancel/timeout pass; user selects Windows PowerShell 5.1 with original-script/actual-exit semantics; C70/C71 prototype only |
 | manage_process | managed_process.py ledger consumer/input/output proposals | A ledger/B graph/C background gates absent | Fixture identity/authorization/log/unknown tests only; no background management claim |
 | git_status | terminal.py structured fixed-profile observation | A named binding/catalog pending | Actual Windows Git NUL records/HEAD/index/dirty file tests pass |
@@ -126,7 +126,48 @@ regression above remains earlier integration evidence, not proof of new named
 tools. The full suite emitted asyncio slow-task diagnostics under concurrent
 workspace load but completed successfully. No test was skipped or reclassified.
 
-T5 remains open: A named ToolRefs/Gateway/journal and release composition, B real
-index/Tree-sitter and managed-resource graph, C production PowerShell/profile and
+T5 remains open: A ToolRefs/generic Gateway/journal and release composition, B
+managed-resource graph, C production PowerShell/profile and
 exact Git comparison-scope capability, A/C bounded MCP transport and A/L committed
 fact composition. Those dependencies and precise inputs are in the handoff files.
+
+## Direct local engine implementation and user product decision
+
+The user clarified that a tool implementation should not wait for another chat
+to implement its engine. T now owns both local engines through the existing
+ordinary ports. Earlier B engine ownership/dependency descriptions above are
+historical; they do not block these implementations. B retains graph/exposure
+ownership and consumes normal tool contracts.
+
+SemanticSearchSettings defaults disabled. Enablement with no model requires
+explicit download confirmation (approximately 252 MB including tokenizer/config)
+or a user-selected local directory/weight path. Queries are offline and never
+download or build implicitly. Development has downloaded and verified the exact
+six-file model in C:/Users/24586/.codex/tmp/devflow-t-index-model. Desktop settings,
+download service and formal Gateway composition are not claimed as implemented.
+
+The pinned real model is multilingual MiniLM-L12-v2, quantized ONNX CPU, with
+384-dimensional vectors; sqlite-vec performs exact cosine ranking. Tree-sitter
+uses the real pinned Python grammar. Source snapshots, hashes and current access
+guards remain mandatory. CPU work runs in fixed bounded Windows child Jobs;
+original children are joined on cancellation and model files remain locked while
+native libraries consume them.
+
+17 actual engine/platform cases passed in 38.636s, no skips. The first semantic
+run found a missing cache-coverage check; the permanent forged-cache regression
+now passes. A build-worker trial exposed tokenizer thread-pool memory pressure;
+tokenizer parallelism is now disabled and CPU threads capped. The final suite
+includes real multilingual ranking, independent exact-cosine comparison,
+restore/profile/revision/coverage validation, live source staleness and read
+denial, model file locks, settings defaults and cancellation/deadline cleanup.
+Strict mypy passes the four new production modules. No optional dependency or
+shared lock file was edited by T. Exact interfaces, versions and reproduction
+commands are in tool-local-index-handoff.md.
+
+Independent review also reproduced a shutdown cancellation spin and blocked
+IPC bypassing the deadline. The raw executor Future, parent-held limited Job
+and supervised original transfer thread now cover both; closing pipes before
+joining the transfer is mandatory. Actual suspended-child/loop-shutdown
+regressions pass, and independent re-review closed both findings. One failed
+repair trial was terminated and not counted as acceptance. Existing query
+consumer regression passed 20 cases in 0.613s, no skips.

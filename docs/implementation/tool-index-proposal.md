@@ -1,9 +1,10 @@
 # Index query tool boundary proposal
 
-Date: 2026-12-07. Candidate ordinary ports and tool consumers implemented.
-No vector engine, Tree-sitter engine, index job, production catalog or Gateway
-installation is delivered by this component. Existing context/ has no index or
-parser query port as inspected this round. These tools remain disabled.
+Date: 2026-12-07. Ordinary ports, consumers and real local engines are implemented
+by T. The user's follow-up moves engine implementation into this tool boundary;
+no B implementation is required. Production catalog/Gateway and desktop settings
+composition remain separate acceptance. Semantic search is disabled by default
+as a product requirement even after engine acceptance.
 
 ## Exact component boundary
 
@@ -36,8 +37,8 @@ Incomplete source coverage or filtering/limits make complete=false and truncated
 `SymbolIndexPort.parse(SymbolQuery, ExecutionControl) -> SymbolPage | None`
 receives the already authorized exact source bytes and SHA-256, pinned parser/
 grammar/query profile hashes, Python language, selected kinds and output limit.
-B must run its fixed Tree-sitter grammar/query in a worker with memory and time
-limits. The tool re-reads and reauthorizes the same file after parsing; changed
+T's TreeSitterSymbols runs a fixed Python grammar/query in a worker with memory
+and time limits. The tool re-reads and reauthorizes the same file after parsing; changed
 bytes or identity fail INDEX_STALE. Ranges must fit the original source, parent
 name lists are bounded, and kinds must match the request. Candidate v1 supports
 class/function/method definitions and parent names, not types or a call graph.
@@ -50,7 +51,7 @@ Symbols after source deletion, read revocation or profile/hash mismatch fail.
 
 All ports are plain frozen dataclasses and Protocols, with no LangGraph, SDK or
 platform objects in their payloads. They are candidate types in tools/ to avoid
-changing shared published ports before B/A consumption review. A DTO is not
+changing shared published ports before A consumption review. A DTO is not
 authorization or proof that an engine fulfills its contract.
 
 ## Limits and schemas
@@ -86,9 +87,9 @@ reservation may reject a small file when its size cannot be known safely first.
 
 | Owner | Minimum change / acceptance |
 | --- | --- |
-| B | Implement the two ordinary provider methods in context/, using a real evaluated vector index and fixed bounded Tree-sitter worker. Verify exact execution workspace, hashes, profile/revision, coverage manifest, current ignore/sensitive rules and cancellation cleanup. Review candidate DTO fields before shared-port publication. |
+| T | Implements both ordinary providers in tools/symbol_index.py and tools/semantic_index.py; maintains engine profiles and actual model/grammar tests. B consumes the existing ToolRefs/results without importing these engines or adding graph branches. |
 | A | Publish independent initially disabled native.semantic_search/native.get_symbols ToolRefs and output schemas. Inject only reviewed providers into a reserved Gateway/Executor handler. Keep original call/ToolRef/arguments/profile bindings and same-Run raw/projection artifact registration. |
-| A/B | Index build/update must be explicit resource-budgeted jobs, with required egress approval for remote embeddings. None of the query code grants that permission or schedules such work. |
+| A | Compose explicit index build/update through existing resource and budget ownership. LocalSemanticIndex.build accepts authorized source snapshots and ExecutionControl; it does not scan or schedule. All inference is local and query cannot download or build. |
 | C | Reuse original execution-workspace Windows identity and file adapters. No engine reads an unrelated source checkout, and file observation errors cannot be converted to stale empty success when the root identity changed. |
 
 The handler should await the original provider operation with the Executor's
@@ -117,5 +118,40 @@ Final read-budget review added repeated undecodable files and verified small
 file refunding: failed reads keep their conservative reservation, so they cannot
 trigger unlimited source I/O through filtered hits. All 20 index consumer cases
 passed in 0.555s without skips and again in the 86-case affected component run.
-The provider implementations remain fixtures; this is not real semantic or
-Tree-sitter acceptance.
+Those earlier provider implementations were fixtures; the real-engine evidence
+below supersedes that limitation without reclassifying the old tests.
+
+## Real local engines and product provisioning
+
+See [offline index handoff](tool-local-index-handoff.md) for exact dependency
+versions, pinned model manifest, developer model path, commands and desktop
+enablement behavior. No shared dependency file was changed by T.
+
+TreeSitterSymbols uses tree-sitter 0.27.0 and tree-sitter-python 0.25.0, with
+parser/grammar binary and extraction-profile hashes. It supports actual Python
+class/function/method declarations, decorated/async/nested definitions, bounded
+diagnostics and original-byte hashes for UTF-8/UTF-16 sources. The parse child
+has a 256 MiB process limit and a maximum 60-second lifetime.
+
+LocalSemanticIndex uses real FastEmbed CPU vectors and sqlite-vec exact cosine
+retrieval. Authorized snapshots are chunked with actual tokenizer offsets,
+96 tokens per chunk and 16-token overlap. The baseline bounds are 128 files,
+8 MiB total source and 4096 chunks; exceeding them is an explicit error. Source
+bodies are not stored in the derived cache. The manifest, profile, coverage,
+vectors and revision are verified on restore; the caller must supply the
+trusted artifact SHA-256, never a hash learned from an untrusted repository.
+Current read scope is applied before ranking and rechecked before return.
+IndexQueryTools still verifies snippets against live authorized source bytes.
+
+Tokenization, embedding and SQLite construction/retrieval run in fixed private
+workers with a 1536 MiB process memory limit, one-process Windows Job, parent
+death watchdog, at most two workers and at most 60 seconds per operation.
+Cancellation joins the original child before returning. Model files and parent
+directories remain locked against replacement while libraries consume them.
+These are internal CPU workers, not managed shell background resources.
+
+The first engine suite exposed missing coverage-count validation during cache
+restore; a permanent forged-cache counterexample now passes. Moving build work
+into a child exposed tokenizer thread-pool memory pressure under the hard Job
+limit; tokenizer parallelism is now disabled and CPU library threads are capped.
+Neither failed run was counted as acceptance.
