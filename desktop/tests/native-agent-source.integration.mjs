@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { OwnedBackend } from '../dist/electron/main/backend/ownedBackend.js';
 import { NativeDesktopAgent } from '../dist/electron/main/backend/nativeDesktopAgent.js';
+import { GenerationWorkspaceSelection } from '../dist/electron/main/backend/generationSelection.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const venv = path.join(root, '.venv/Scripts/python.exe');
@@ -14,20 +15,28 @@ const directory = await mkdtemp(path.join(tmpdir(), 'devflow-native-agent-source
 const applicationDirectory = path.join(directory, 'application');
 const dataDirectory = path.join(directory, 'data');
 const project = path.join(directory, 'project');
-const source = path.join(root, 'backend/src/devflow');
+const sourceRoot = path.join(directory, 'source');
+const source = path.join(sourceRoot, 'backend/src/devflow');
+const repository = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: root, encoding: 'utf8', windowsHide: true }).trim();
+const baseline = execFileSync('git', ['rev-parse', '--verify', '48f163b^{commit}'], { cwd: repository, encoding: 'utf8', windowsHide: true }).trim();
 let owner;
 let agent;
+let selection;
 let safe = false;
 let reads = 0;
 let dialogs = 0;
 const startedAt = performance.now();
 try {
+  await mkdir(sourceRoot);
+  const archive = path.join(directory, 'source.tar');
+  execFileSync('git', ['archive', '--format=tar', '--output', archive, baseline, 'backend/src/devflow', 'backend/migrations', 'contracts'], { cwd: repository, windowsHide: true });
+  execFileSync('tar', ['-xf', archive, '-C', sourceRoot], { windowsHide: true });
   await mkdir(path.join(applicationDirectory, 'devflow'), { recursive: true });
   await mkdir(dataDirectory); await mkdir(project);
   await writeFile(path.join(project, 'original.txt'), 'Original input');
   // Test-owned import composition, with the real interpreter and original CLI.
   await writeFile(path.join(applicationDirectory, 'devflow/__init__.py'),
-    `import sys\nsys.path[:0]=[${JSON.stringify(root)},${JSON.stringify(path.join(root, '.venv/Lib/site-packages'))}]\n__path__=[${JSON.stringify(source)}]\n`
+    `import sys\nsys.path[:0]=[${JSON.stringify(sourceRoot)},${JSON.stringify(path.join(root, '.venv/Lib/site-packages'))}]\n__path__=[${JSON.stringify(source)}]\n`
     + `import importlib.util\n__file__=${JSON.stringify(path.join(source, '__init__.py'))}\n__spec__=importlib.util.spec_from_file_location('devflow',__file__,submodule_search_locations=__path__)\n__loader__=__spec__.loader\n`
     + `def _network_guard(event,args):\n if event=='socket.connect' and args[1][0] not in ('127.0.0.1','::1'):\n  raise AssertionError('UNEXPECTED_OUTBOUND_CONNECTION')\n if event=='socket.getaddrinfo' and args[0] not in (None,'localhost','127.0.0.1','::1'):\n  raise AssertionError('UNEXPECTED_OUTBOUND_LOOKUP')\nsys.addaudithook(_network_guard)\n`
     + `import json,pathlib,traceback\nfrom devflow import bootstrap\n_original=bootstrap.run_desktop\n`
@@ -44,18 +53,21 @@ try {
   assert.equal((await lifecycle.readiness()).phase, 'ready');
   const profiles = lifecycle.createProfilesClient();
   assert.equal(profiles, lifecycle.createProfilesClient());
-  assert.ok(!lifecycle.listening.capabilities.includes('run.control'));
+  assert.ok(lifecycle.listening.capabilities.includes('run.control'));
+  assert.ok(!lifecycle.listening.capabilities.includes('run.recover'));
   const instance_id = lifecycle.listening.instance_id;
   assert.deepEqual((await profiles.list({ instance_id, after: '', limit: 50 })).items, []);
   const transport = lifecycle.createBackendTransport();
   const workspace = (await transport.request({ operation: 'createWorkspace', body: { name: 'Original', root: project } })).body;
   const session = (await transport.request({ operation: 'createSession', body: { workspace_id: workspace.id, title: 'Original' } })).body;
-  const identityProgram = `import sys\nsys.path[:0]=[${JSON.stringify(root)},${JSON.stringify(path.join(root, 'backend/src'))},${JSON.stringify(path.join(root, '.venv/Lib/site-packages'))}]\nfrom devflow.infrastructure.workspace.windows import WindowsWorkspace\nw=WindowsWorkspace(sys.argv[1]);i=w.root_identity;print(str(i.volume)+':'+str(i.file_id))`;
-  const rootIdentity = execFileSync(interpreter, ['-I', '-c', identityProgram, project], { encoding: 'utf8' }).trim();
-  const context = { workspaceId: workspace.id, sessionId: session.id, canonicalRoot: workspace.canonical_root,
-    rootIdentity, confirmationScope: 'test_owned_native_document' };
+  const document = {};
+  selection = new GenerationWorkspaceSelection(() => owner.state.rootExit ? null
+    : { instanceId: instance_id, document, connection: transport }, () => agent?.invalidate());
+  const selected = await selection.select(workspace.id, session.id);
+  assert.equal(selected.context.canonicalRoot, workspace.canonical_root);
+  assert.equal(Object.hasOwn(selected.context, 'rootIdentity'), false);
   agent = new NativeDesktopAgent(profiles, lifecycle.createGenerationClient(), {
-    context: () => context, readiness: (signal) => lifecycle.readiness(signal),
+    context: () => selection.current()?.context ?? null, readiness: (signal) => lifecycle.readiness(signal),
     observeRun: async (runId, signal) => (await transport.request({ operation: 'getRun', id: runId }, { signal })).body,
     showMessageBox: async (options) => {
       dialogs += 1;
@@ -73,10 +85,17 @@ try {
   assert.equal(mutation.outcome, 'observed');
   assert.equal(mutation.result.record.provider_binding.endpoint, 'https://example.invalid/v1');
   const item = await agent.prepare('original_config', { instance_id, session_id: session.id, idempotency_key: 'original_run',
-    confirmation_scope: context.confirmationScope, request: { text: 'Inspect original.txt', execution_mode: 'controlled_local',
+    confirmation_scope: selected.context.confirmationScope, request: { text: 'Inspect original.txt', execution_mode: 'controlled_local',
       model: { provider_id: 'openai', model_id: 'test-model', api_profile: 'openai.responses.v1', configuration_ref: 'original_config' },
       budget: { max_model_attempts: 10, max_attempts_per_step: 2, max_total_tokens: 50000, max_output_tokens_per_attempt: 4096,
         max_active_seconds: 600, deadline_seconds: 1200, max_graph_steps: 100 } } });
+  assert.equal(typeof item.summary.root_identity, 'string');
+  assert.ok(item.summary.root_identity.length > 0);
+  assert.equal(item.summary.canonical_root, selected.context.canonicalRoot);
+  assert.equal(item.summary.workspace_id, workspace.id);
+  assert.equal(item.summary.session_id, session.id);
+  assert.equal(selection.current(), selected);
+  assert.equal(Object.hasOwn(selected.context, 'rootIdentity'), false);
   assert.deepEqual(await agent.confirm(item.handle), { outcome: 'cancelled' });
   assert.equal(dialogs, 1); assert.equal(reads, 0);
   const revoked = await agent.revokeRun(item.handle, 'original_unused_revoke');
@@ -96,9 +115,11 @@ try {
   owner.disposeAfterExit(); safe = true;
   await assert.rejects(profiles.list({ instance_id, after: '', limit: 1 }), { code: 'PROFILE_CLOSED' });
   console.log(JSON.stringify({ verified: ['real_v2_owner_cli', 'empty_registry', 'canonical_profile_env_binding',
-    'actual_prepare', 'cancel_default_native_callback', 'unused_revoke', 'original_resolution', 'safe_exit'],
+    'authenticated_workspace_session_selection', 'prepare_owned_root_identity', 'cancel_default_native_callback',
+    'unused_revoke', 'original_resolution', 'safe_exit'], baseline,
     dialogs, credentialReads: reads, elapsedMs: Math.round(performance.now() - startedAt), installed: false, nativeWindow: false, paid: false }));
 } finally {
+  selection?.close();
   agent?.close();
   if (owner && !safe && !owner.state.rootExit) {
     let evidence = await owner.connection.requestShutdown('native_source_exit');

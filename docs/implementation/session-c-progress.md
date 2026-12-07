@@ -3,11 +3,36 @@
 Updated: 2026-12-07 (Asia/Shanghai). Scope and ownership remain defined by
 `three-session-plan.md`. Component verification does not establish G1-G5 release.
 
-User workflow update after Round76: all future bug fixes go to the existing
-bug修复 chat (01a25046-06f5-7410-9ea1-7eec45260b20). C supplies reproduction,
-impact and evidence, then verifies the stable fix while continuing its feature
-integration/acceptance duties. C76 962cab2 was already committed; it is not an
-open repair request. This handoff rule does not mark the overall C goal complete.
+Latest user workflow update on 2026-12-07: C fixes simple bugs directly. Complex
+bugs go into bug-list-b-c.md without direct messages to the bugfix chat. The
+earlier all-fixes delegation rule after Round76 is superseded. Already assigned
+C-BUG-002/003 keep their current writer until handoff, avoiding concurrent edits.
+This workflow update does not mark the overall C goal complete.
+
+## Round 80: bind root identity from the original prepare summary
+
+C79's authenticated Workspace/Session/root context now feeds the existing native
+Agent/broker without a precomputed rootIdentity. The original prepare response
+owns that identity in its immutable intent summary; same-key replay cannot
+replace it. Optional independent main identity still must match. Original
+selection/document/connection checks remain before and after preparation.
+
+Final verification used a clean C79 archive plus only C80 changes, excluding the
+concurrent presentation repair. Build/seven bundles/TypeScript and45 related
+tests passed2.025s/no skip. The real fixed A64 source CLI consumer passed23.153s:
+authenticated metadata selection, original prepare identity, one injected Cancel,
+zero credential reads/uploads, unused revoke/resolve and original safe exit.
+The twenty-second startup gate and outbound-network refusal stayed unchanged.
+Final isolated rerun retaining original display assertions passed25.772s. Initial
+archive/setup failures and the earlier24.991s run are preserved in
+desktop/docs/session-c-prepare-root-binding.md.
+
+The latest user rule is now recorded here and in bug-list-b-c.md: simple bugs
+are fixed directly; complex issues are recorded in the shared list without
+direct bug-chat messages. Previously assigned native presentation/fixture exit
+repairs remain with their current writer. No display repair, frontend/vault,
+new schema, installed acceptance, paid call or shared package enters C80.
+Main entry/IPC/mapping persistence and full C/G3/G4/G5 duties remain unfinished.
 
 ## Round 79: authenticated main workspace/session selection
 

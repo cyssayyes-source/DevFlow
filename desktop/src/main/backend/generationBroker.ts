@@ -8,6 +8,7 @@ import { GenerationCodec, GenerationError, type ConfirmRequest, type GenerationS
   type RevokeRequest } from './generationCodec.js';
 import { GenerationHttpError } from './generationClient.js';
 import { canonicalLifecycleJson, freezeLifecycle, type Readiness } from './lifecycleCodec.js';
+import type { GenerationSelectionContext } from './generationSelection.js';
 
 export interface GenerationPort {
   readonly instanceId: string;
@@ -18,12 +19,9 @@ export interface GenerationPort {
 }
 
 /** Supplied by main's document/selection owner, never by a confirmation IPC body. */
-export interface NativeGenerationContext {
-  readonly workspaceId: string;
-  readonly sessionId: string;
-  readonly canonicalRoot: string;
-  readonly rootIdentity: string;
-  readonly confirmationScope: string;
+export interface NativeGenerationContext extends GenerationSelectionContext {
+  /** Optional independent main observation; otherwise only the original prepare summary owns this identity. */
+  readonly rootIdentity?: string;
 }
 
 /** Trusted configuration maps the entire target, not an arbitrary backend reference, to an env name. */
@@ -165,7 +163,8 @@ export class NativeGenerationBroker {
       if (prepared.instance_id !== this.#client.instanceId || prepared.session_id !== request.session_id
         || prepared.idempotency_key !== request.idempotency_key || prepared.intent.confirmation_scope !== request.confirmation_scope
         || !same(prepared.request, request.request) || prepared.workspace_id !== context.workspaceId
-        || prepared.canonical_root !== context.canonicalRoot || prepared.root_identity !== context.rootIdentity) fail('GENERATION_EVIDENCE_MISMATCH');
+        || prepared.canonical_root !== context.canonicalRoot
+        || (context.rootIdentity !== undefined && prepared.root_identity !== context.rootIdentity)) fail('GENERATION_EVIDENCE_MISMATCH');
       this.binding(prepared);
       if (original.prepared) {
         const { status: _oldStatus, ...oldSummary } = original.prepared;
@@ -278,8 +277,10 @@ export class NativeGenerationBroker {
     const context = this.#options.context();
     try {
       checkContractJson(context);
-      if (!context || Object.keys(context).length !== 5 || ['workspaceId', 'sessionId', 'canonicalRoot', 'rootIdentity', 'confirmationScope']
-        .some((key) => typeof context[key as keyof NativeGenerationContext] !== 'string' || !context[key as keyof NativeGenerationContext])) throw new Error();
+      const fields = ['workspaceId', 'sessionId', 'canonicalRoot', 'confirmationScope'] as const;
+      if (!context || Object.keys(context).some((key) => ![...fields, 'rootIdentity'].includes(key))
+        || fields.some((key) => typeof context[key] !== 'string' || !context[key])
+        || (Object.hasOwn(context, 'rootIdentity') && (typeof context.rootIdentity !== 'string' || !context.rootIdentity))) throw new Error();
       return freezeLifecycle(structuredClone(context));
     } catch { return fail('GENERATION_SELECTION_CHANGED'); }
   }

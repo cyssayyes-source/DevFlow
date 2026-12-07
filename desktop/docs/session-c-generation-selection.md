@@ -40,3 +40,12 @@ No IPC, main entry activation, Provider trust/persistence, credential read,
 network Provider request or installed acceptance is delivered by this selection
 component alone. C78's separate native full-presentation defect remains owned
 by the dedicated bug chat.
+
+## C80 Composition Follow-Up
+
+C80 connects this metadata-only context to the existing NativeDesktopAgent and
+NativeGenerationBroker. The original immutable prepare summary now supplies the
+root identity without modifying the selected metadata. Actual fixed A64 CLI
+selection/prepare/cancel/revoke/resolve/exit passed with zero credential reads.
+See session-c-prepare-root-binding.md for the exact scope, failures and final
+isolated-build verification. Entry/IPC and installed acceptance remain pending.

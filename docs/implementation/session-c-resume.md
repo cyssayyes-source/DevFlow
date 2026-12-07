@@ -2,14 +2,31 @@
 
 Updated: 2026-12-07 (Asia/Shanghai).
 
-User workflow update: future bug fixes belong to the existing chat titled
-bug修复 (01a25046-06f5-7410-9ea1-7eec45260b20). C records reproduction steps,
-impact, original evidence and affected paths, hands the issue to that chat,
-and consumes its stable fix for verification. C continues feature integration
-and acceptance. Do not fix a discovered defect locally or relabel it as feature
-work. C76 was committed before this instruction; do not repeat that completed fix.
+Latest user workflow update on 2026-12-07: C fixes simple bugs directly and
+records complex bugs in docs/implementation/bug-list-b-c.md. Do not directly
+message the bugfix chat. This supersedes the earlier all-fixes delegation rule.
+Previously assigned C-BUG-002/003 keep their existing writer until handoff;
+avoid concurrent repairs. Other chat messages stay limited to necessary stable
+handoffs or blocking coordination.
 
-Latest completed round: 79. GenerationWorkspaceSelection now resolves original
+Latest completed round: 80. NativeGenerationBroker accepts C79's authenticated
+four-field root-only context; optional independent rootIdentity still must match.
+The original prepare summary owns its immutable identity, same-key replacement
+refuses and late selection/document/connection changes cannot publish a handle.
+Final clean C79+C80 build passed seven bundle checks/TS and45 tests2.025s/no skip.
+Exact A64 48f163b source CLI passed23.153s (final25.772s with original display
+assertions retained) with real Workspace/Session discovery,
+prepare-owned identity, injected Cancel, zero credentials/uploads, unused revoke,
+resolve and safe exit. No real native UI/installed/Provider claim. Evidence and
+all setup failures: desktop/docs/session-c-prepare-root-binding.md.
+
+C80 stages only context/prepare validation hunks in generationBroker.ts; the
+bug chat's in-progress presentation hunks stay outside this round. C-BUG-002/003
+remain open in the reporter-owned bug-list-b-c.md. Follow the newest simple-bug/
+complex-list workflow above. Main entry/IPC, trusted mapping persistence and
+installed active lifecycle remain pending. A65's in-progress graph is unused.
+
+Prior round79 (b8f52a1): GenerationWorkspaceSelection now resolves original
 Workspace/Session IDs through main's authenticated original WorkbenchConnection,
 validates the records and retains immutable canonical-root-only context with
 a fresh main confirmation scope. No rootIdentity is present before prepare.
