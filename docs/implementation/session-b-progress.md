@@ -3126,3 +3126,28 @@ running its matrix or treating its previously in-progress evidence as stable.
 The broader B completion/resource/recovery/validation/capacity/G3/B6 gates
 remain open. New loop-only/product changes are a separate versioned handoff;
 they are not silently applied to this verified old-profile consumer.
+
+## Round 96: Loop-Only And Provider Read-Only Handoff
+
+At A1's request, B inspected the current LoopPolicy/event sites, persistent CAS,
+controlled ModelCall retry, fixed provider/API schemas, request projection and
+locked ChatModel factory. session-b-loop-provider-handoff.md distinguishes the
+existing multi-event limits from A1's proposed single logical-model-step count.
+It identifies the original register_step transaction as the minimum counting
+point, with original replay receipts and explicit cancelled-before-send rules.
+Retries of the same step do not count again; their finite/unbounded behavior
+must be an explicit decision when old caps/deadlines are removed. Completion
+and cleanup of the last step remain permitted. A new profile/graph mode avoids
+large old budget values and a typed preparation limit avoids unknown faults.
+
+The support matrix identifies only OpenAI Responses and DeepSeek Chat
+Completions as currently implemented. Other APIs/vendors need explicit profiles
+and adapter verification; arbitrary base_url replacement or a library's wider
+catalog is not evidence of DevFlow support. Multiple key/configuration handling
+remains with A/C and each Run's original binding remains fixed.
+
+This is a documented recommendation awaiting A's minimum contract, not code or
+policy activation. No new matrix, dependency, credential lookup, external call,
+schema or A/C production edit was made. Source links and scoped whitespace were
+checked; no independent review is claimed. Existing broader acceptance gates
+remain open, and B's newly authorized bug workflow is unchanged.
