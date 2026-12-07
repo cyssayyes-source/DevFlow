@@ -2,7 +2,7 @@
 
 **基于 LangGraph 的本地 Coding Agent 工作台，探索复杂编程任务的规划、执行、评估与人工协作。**
 
-Python · LangGraph · SQLite · Electron · React · TypeScript
+Python · LangGraph · LangChain · SQLite · LanceDB · Tree-sitter · Electron · React · TypeScript
 
 [项目动机](#为什么做-devflow) · [界面预览](#界面预览) · [系统架构](#系统架构) · [工程实践](#工程实践与踩坑) · [评测](#如何评测) · [本地运行](#本地运行)
 
@@ -66,10 +66,14 @@ flowchart TB
     MG --> PROVIDER["OpenAI Responses / DeepSeek 适配器"]
     TG --> TOOLS["Registry / Executor / Windows 工具"]
     TOOLS --> WS["受控工作区与进程"]
+    TOOLS -.-> INDEX["可选本地索引：ONNX / LanceDB / Tree-sitter"]
     RT --> DB[("业务 SQLite")]
     RT --> ART[("ArtifactStore")]
     GRAPH --> CP[("Checkpoint SQLite")]
+    RT -.-> OBS["Langfuse 观测适配器"]
 ```
+
+虚线表示组件已实现、产品运行链路尚待接入的扩展。LanceDB 保存可重建的语义索引，不替代业务账本；Langfuse 接收执行观测，不参与授权或任务状态判定。
 
 两个关键边界：
 
@@ -83,11 +87,14 @@ LangGraph 的状态、节点、子图、暂停与恢复由项目自行控制。L
 | 技术 | 用途与取舍 |
 | --- | --- |
 | Python + LangGraph | 表达有回路的执行流程、嵌套子图和持久等待，同时保留对每次模型/工具调用边界的控制 |
+| LangChain | 在模型适配器内复用 ChatOpenAI / ChatDeepSeek、消息与工具 schema 转换；图编排、重试决策和执行权限仍由 DevFlow 控制 |
 | SQLite + 不可变 artifacts | 本地部署简单；用事务保存业务事实，较大原件独立存储，并通过引用和 hash 核对 |
+| LanceDB + ONNX + Tree-sitter | 离线向量检索与代码符号解析；实际引擎已验证，工具装配、模型下载和桌面开关仍待接入，默认不启用 |
 | Electron + React + TypeScript | 承载本机目录选择、受限 IPC 与任务工作台；主进程持有连接，renderer 只消费受控能力 |
 | HTTP + SSE | 命令回执与事件观察分离；断线后通过快照、游标和序号恢复，而不是猜测任务状态 |
 | JSON Schema + 类型检查 | 固定模块、模型和工具的输入输出边界；结构校验之外继续核对身份、版本与事实 |
 | OpenAI / DeepSeek 独立适配 | 统一上层调用契约，保留各自流结束、usage 和 continuation 的协议差异 |
+| Langfuse | 通过独立投影和有界导出器观察模型、工具与等待；适配器已有验证，生产接线及迟到 usage 去重验收尚未完成 |
 
 Windows 执行环境定位为 `controlled_local`：路径约束、受管进程和权限检查不等于容器沙箱，不能据此承诺运行任意不可信代码。
 
@@ -103,7 +110,7 @@ Windows 执行环境定位为 `controlled_local`：路径约束、受管进程�
 
 工具调用与结果需要成组保留，供应商要求的 reasoning/continuation 是协议状态；当前约束、授权依据和关键证据也不能随意删掉。上下文构建先固定来源、版本和请求计量，再做确定性选择与裁剪；必保内容仍超限时明确拒绝请求。
 
-历史片段还可能过期。SourceGuard 在模型请求和后续执行边界核对来源，避免把旧代码或旧用户要求作为当前修改依据。模型摘要与 RAG 是后续扩展，不能替代这些正确性约束。见[上下文实现](backend/src/devflow/context/builder.py)与[记忆设计](docs/design/11-memory-context-compaction.md)。
+历史片段还可能过期。SourceGuard 在模型请求和后续执行边界核对来源，避免把旧代码或旧用户要求作为当前修改依据。离线检索引擎已有实现，接入上下文组装和摘要记忆仍需独立验收，不能替代这些正确性约束。见[上下文实现](backend/src/devflow/context/builder.py)、[本地索引实现与验证](docs/implementation/tool-local-index-handoff.md)及[记忆设计](docs/design/11-memory-context-compaction.md)。
 
 ### 3. Tool Calling 稳定性不止是 JSON 能解析
 
@@ -147,29 +154,32 @@ Windows 执行环境定位为 `controlled_local`：路径约束、受管进程�
 
 ## 本地运行
 
-环境：Windows、Python 3.12/3.13、[uv](https://docs.astral.sh/uv/)、Node.js 22.12+。
+环境：Windows x64、Python 3.12/3.13、[uv](https://docs.astral.sh/uv/)、Node.js 22.12+。
 
-在仓库根目录安装后端开发依赖并检查契约：
+首次在仓库根目录执行：
 
 ```powershell
 uv sync --locked --extra dev --extra agent
+uv build --wheel
 uv run --no-sync python -m contracts.check
-```
-
-首次构建桌面使用的后端运行目录，并启动开发环境：
-
-```powershell
 cd desktop
 npm ci
 node scripts/stage-backend.mjs --download-dependencies
 npm run dev:desktop
 ```
 
-后端运行目录是源码与锁定依赖的构建副本。后续仅重启桌面可直接运行 `npm run dev:desktop`；修改后端后，先关闭 DevFlow，再为构建命令加上 `--replace` 重新生成。目录布局与构建说明见[后端运行目录](desktop/docs/session-c-install-layout.md)。
+日常启动：在 `desktop/` 运行 `npm run dev:desktop`。修改后端源码、契约或 Python 依赖后，先退出 DevFlow，再执行 `node scripts/stage-backend.mjs --download-dependencies --replace`，随后重启。桌面使用 `.backend-runtime` 构建副本，不会热加载后端源码。
 
-桌面启动与真实模型生成是独立能力；运行上述命令不会自动获得模型、文件写入或进程执行授权。模型请求需要明确配置供应商、凭据、预算和工作区。后端环境与检查入口见[后端说明](backend/README.md)，桌面打包及原生配置见[桌面说明](desktop/README.md)。
+| 运行方式 | 在 `desktop/` 执行 | 范围 |
+| --- | --- | --- |
+| Electron 开发模式 | `npm run dev:desktop` | 启动真实桌面及本地后端，渲染端热更新 |
+| 已构建桌面 | `npm run build:desktop`，再 `npm run start:desktop` | 使用构建产物，无 Vite 开发服务器 |
+| 浏览器预览 | `npm run dev` | 仅前端预览，无 Electron IPC、本机工具或 Agent 后端 |
+| Windows 应用目录 | `npm run package:win` | 输出到 `desktop/release/`，为未签名应用目录，不是安装器 |
 
-后端回归入口为 `uv run --no-sync python -m devflow.check --all`；真实平台检查需在支持环境运行，收费模型验证单独显式执行。
+**桌面可启动不等于完整 Agent 闭环已开放。** 已提交的默认入口支持工作区、会话与记录；显式只读 Agent 的配置、控制和重试有独立集成证据。“点击发送直接启动、审批选项位于输入框上方”的交互正在接入，现有安装产物不会随源码更新。历史原生确认窗口和审批截图不代表这一新交互已经交付。
+
+完整准备步骤、重建规则、后端启动边界及故障排查见[项目启动指南](docs/getting-started.md)。后端回归入口为 `uv run --no-sync python -m devflow.check --all`；真实平台检查需在支持环境运行，收费模型验证单独显式执行。
 
 ## 阅读代码
 
@@ -193,7 +203,15 @@ npm run dev:desktop
 3. **从单步执行到持久编排**：建立 Plan-and-Execute / ReAct、步骤评估和人工等待，处理重试、取消及图与账本的一致性。
 4. **从演示到故障验证**：补充 Windows 进程监管、备份导出、原请求保留和可重复的协议/恢复测试。
 
-接下来重点探索：将交付级 Reflection 接入最终答复前的检查与返修流程；完成 Langfuse 观测；在精确检索基线上评估摘要、Tree-sitter 与 RAG；为更复杂的多 Agent 协作定义预算、所有权和冲突处理规则。这些路线不计作已交付能力，现有步骤 evaluator 也不等于交付级 Reflection 已全部完成。
+接下来重点探索：将交付级 Reflection 接入最终答复前的检查与返修流程；完成会话内审批、直接发送与可配置最大循环次数的产品入口；接入 Langfuse 与已实现的 LanceDB / Tree-sitter 引擎；评估摘要记忆，并为更复杂的多 Agent 协作明确资源限制、所有权和冲突处理规则。这些路线不计作已交付能力，现有步骤 evaluator 也不等于交付级 Reflection 已全部完成。
+
+## 最新更新
+
+- 显式只读 Agent 新配置采用支持持久重试的受控图，提供暂停、继续、引导、回答、取消与审批控制；旧配置和原请求记录保留。
+- 增加验证结果对当前文件与必需验证范围的适用性检查，避免把过期测试结果算作当前通过；正式任务验收接入仍待完成。
+- 补充 LangChain 完整执行链验证，明确 LanceDB、Tree-sitter 与 Langfuse 的接入边界，并统一启动及后端重建说明。
+
+详细变更与能力边界见[更新记录](docs/releases/release-notes.md)。
 
 ## 开源许可
 
