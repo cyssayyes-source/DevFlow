@@ -32,6 +32,7 @@ from devflow.runtime.human import HumanWaitService
 from devflow.runtime.inputs import InputService
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, GenericModelDispatch
 from devflow.runtime.models import ModelGateway, ModelProtocol
+from devflow.runtime.patches import NativePatchBinding, PatchJournal
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactError, ArtifactRecord
 from devflow.runtime.ports.credentials import ProviderBinding
@@ -76,6 +77,7 @@ class AgentExecutionOwner:
     def __init__(self, scheduler: RunScheduler, runs: RunService, store: LocalArtifactStore,
                  saver: TrackedSqliteSaver, *, bindings: tuple[NativeReadBinding, ...],
                  projection_policy: ApprovalRedactionPolicy,
+                 patch_binding: NativePatchBinding | None = None,
                  secret_reader: Callable[[str], str] | None = None,
                  credential_store: RunCredentialStore | None = None,
                  http_transport_factory: Callable[[FrozenModelDispatchSpec], httpx.AsyncBaseTransport] | None = None,
@@ -103,6 +105,11 @@ class AgentExecutionOwner:
             raise ValueError("Execution owner requires the original stores, registered owner and shared health")
         if type(bindings) is not tuple or any(type(binding) is not NativeReadBinding for binding in bindings):
             raise ValueError("Only explicit immutable native read bindings are supported")
+        if patch_binding is not None:
+            if type(patch_binding) is not NativePatchBinding or model_protocol != ModelProtocol.ATTEMPT_V1:
+                raise ValueError("An exact native patch binding requires the logical execution owner")
+            if canonical_bytes(loads(patch_binding.tool)).decode() not in runs._patch_tools:
+                raise ValueError("The original Run service must admit the exact native patch binding")
         self.scheduler, self.runs, self.store, self.saver = scheduler, runs, store, saver
         self._loop = asyncio.get_running_loop()
         self._policy, self._poll, self._timeout = projection_policy, float(poll_interval), float(drain_timeout)
@@ -111,9 +118,16 @@ class AgentExecutionOwner:
         self._cleanup: asyncio.Task[bool] | None = None
         self._control_tasks: set[asyncio.Task[Any]] = set()
         self._credential_store = credential_store
-        self._bindings = {canonical_bytes(loads(binding.tool)): binding for binding in bindings}
+        self._bindings: dict[bytes, NativeReadBinding | NativePatchBinding] = {
+            canonical_bytes(loads(binding.tool)): binding for binding in bindings}
         if len(self._bindings) != len(bindings):
             raise ValueError("Duplicate native read bindings")
+        if patch_binding is not None:
+            key = canonical_bytes(loads(patch_binding.tool))
+            if key in self._bindings:
+                raise ValueError("Read and patch bindings must be distinct")
+            self._bindings[key] = patch_binding
+        self._capabilities = frozenset({"workspace_read", "workspace_write"} if patch_binding is not None else {"workspace_read"})
         with scheduler.health.lifecycle.operation():
             try:
                 self._require_original()
@@ -128,12 +142,15 @@ class AgentExecutionOwner:
             self.roles = RoleCandidateService(scheduler, store, context=self.sources.role_context,
                 source_check=self.sources.source_check, question_source_check=self.sources.question_source_check)
             verifier = ToolCallVerifier(self.roles, self.sources.source_check)
-            self.tools = ReadOnlyToolGateway(scheduler, runs, metadata, store, bindings=bindings, call_check=verifier)
+            journal = (None if patch_binding is None else
+                       PatchJournal(scheduler, runs, metadata, store, binding=patch_binding))
+            self.tools = ReadOnlyToolGateway(scheduler, runs, metadata, store, bindings=bindings,
+                patch=journal, call_check=verifier)
             self.human = HumanWaitService(scheduler, store, question_source_check=self.roles.question_check)
             self.inputs = InputService(scheduler, store, self.human)
             display = ApprovalDisplayService(scheduler.database, store, store, policy=projection_policy)
             tool_cycle = ToolCycleService(scheduler, self.roles, self.tools, self.human, store,
-                verifier=verifier, display=display)
+                verifier=verifier, display=display, patch=journal)
             self.coordinator = GraphCoordinator(scheduler, self._graph, human=self.human, inputs=self.inputs,
                 drain_timeout=drain_timeout,
                 loop_limit_reader=self._loop_limit_reader if model_protocol == ModelProtocol.ATTEMPT_V1 else None)
@@ -176,7 +193,7 @@ class AgentExecutionOwner:
                     {(GRAPH_VERSION, STATE_SCHEMA_VERSION), (CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION)})
         if (value["version"] != (2 if logical else 1)
                 or (value["graph_version"], value["state_schema_version"]) not in versions
-                or not set(value["capabilities"]) <= {"workspace_read"}):
+                or not set(value["capabilities"]) <= self._capabilities):
             raise AdmissionDenied("EXECUTION_PROFILE_UNSUPPORTED")
         try:
             self.configurations.require_current(ProviderBinding(**value["provider_binding"]))

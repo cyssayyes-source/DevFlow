@@ -985,3 +985,31 @@ All commands/resources ended; eleven owned paths only. No independent review
 claim, migration/contract/dependency or shared desktop package changes. C's
 normal main selection and installed end-to-end run remain separate consumers;
 broader tools/recovery/telemetry/G3/G4 and the full A goal remain unfinished.
+
+## A92 - Original Logical Owner With An Explicit Patch Journal
+
+AgentExecutionOwner adds optional patch_binding for logical/ATTEMPT_V1 only.
+It must match the original RunService allowlist and remain distinct from read
+bindings; profile/ToolRef/availability/handler/digest checks still precede claim.
+The Owner constructs one original PatchJournal shared by Gateway and ToolCycle.
+No new writer, approval, reservation or cleanup mechanism is introduced.
+Normal A91 CLI/desktop composition remains read-only; native patch6 is unchanged.
+
+Actual create_profiled/Windows owner/dual SQLite/logical Driver plus two offline
+ChatOpenAI requests now finish a patch in the last allowed actor step. Original
+approval consumption followed by pause leaves no write/reservation; continue
+on the same driver/watcher applies the exact original patch once. Before/after
+raw bytes, adopted call and group verify before N+1's typed limit finalization.
+One failed/not_run result, released claim/reservations, two steps/attempts and
+40 measured tokens remain. Original approval/mapping/attempt and receipt replay
+are unchanged; no third request or legacy loop gate occurs.
+
+Three binding/allowlist/refusal cases32.690s and the actual approval/write case
+179.808s pass without skips; seven old Owner/architecture checks29.357s also
+pass. Nonincremental strict passes the one changed
+production module. Exact commands and scope are in loop-only-execution-status.md
+A92. No independent review claim: the delegated task again arrived empty.
+No A2 source, catalog version, migration, dependency, public capability, paid
+request or desktop package changes are included. Full A remains active.
+All commands/resources ended and the scoped diff check passed. This round
+contains four owned paths only; concurrent work is preserved.

@@ -1589,3 +1589,69 @@ logical observation with the original main send/unknown/exit semantics. A90's
 native read consumer is reused without repeating its model/tool matrix. Broader
 tools, recovery, telemetry composition, installed delivery and full A/G3/G4
 remain open; no release package or frozen protocol changed in A91.
+
+## A92: Explicit Patch Binding In The Original Logical Owner
+
+AgentExecutionOwner now accepts the optional trusted keyword
+patch_binding: NativePatchBinding | None. The default remains read-only. A
+patch binding requires ATTEMPT_V1, the exact original RunService patch allowlist,
+and an identity distinct from every read binding. The original frozen profile
+must select the exact ToolRef and required capabilities. At start, the original
+catalog availability, handler and implementation digest are checked before a
+claim or graph operation. A changed digest or omitted binding refuses.
+
+The Owner constructs one PatchJournal from its original scheduler/RunService/
+metadata/store, then passes that same journal to the existing Gateway and
+ToolCycleService. No separate executor, approval path, reservation, writer,
+cleanup task or ledger was added. The Gateway retains physical patch execution
+and result registration under the original model-call mapping and consumed
+Human approval. Owner stop/drain still waits on that original Gateway. Native
+patch6 implementation resources, directory definitions and defaults are not
+changed. A91 desktop options and both CLI presets remain read-only; this is the
+explicit internal owner assembly needed before a later writing preset.
+
+The new actual consumer uses create_profiled, the original registered Windows
+BackendOwner, dual SQLite stores, logical Owner/RunDriver and two offline
+LangChain OpenAI requests. The second and final allowed logical step produces
+one native patch call. Before original approval consumption there is no tool
+reservation or write. A real pause at after_wait preserves the settled approval
+and exact recheck_after_wait checkpoint with the file unchanged and no patch
+authorization. Continue on the same driver/watcher consumes the same original
+facts and writes that exact file once. Original before/after artifacts retain
+the real bytes; the call is succeeded/adopted and its full group is verified.
+
+Only after that group is finished does N+1 return ModelLoopLimit. The original
+finalizer records one failed/not_run result and releases the claim. There are
+two completed/retired attempts, two logical steps,40 measured tokens and zero
+reservations, with NULL Run budget/deadline and no legacy loop counters. The
+original approval, mapping and attempts remain unchanged. Replaying approval,
+tool result, driver result and terminal-handle release creates no new durable
+facts or HTTP request. The real clock is retained. Model transport and secret
+are offline fixtures, not paid/provider access or native desktop confirmation.
+
+Validation (PYTHONPATH=backend/src):
+
+```text
+.venv/Scripts/python.exe -m unittest tests.integration.test_logical_execution_patch.LogicalExecutionPatchTests.test_patch_binding_requires_original_allowlist_and_explicit_logical_mode tests.integration.test_logical_execution_patch.LogicalExecutionPatchTests.test_missing_patch_binding_rejects_before_claim_or_graph tests.integration.test_logical_execution_patch.LogicalExecutionPatchTests.test_mismatched_patch_implementation_rejects_before_claim_or_graph -v
+  3 tests,32.690s, OK, no skips.
+.venv/Scripts/python.exe -m unittest tests.integration.test_logical_execution_patch.LogicalExecutionPatchTests.test_last_actor_approval_pause_then_one_patch_precedes_model_loop_limit -v
+  1 test,179.808s, OK, no skips.
+.venv/Scripts/python.exe -m mypy --no-incremental backend/src/devflow/runtime/execution_owner.py
+  Success, one production module.
+.venv/Scripts/python.exe -m unittest tests.integration.test_execution_owner.ExecutionOwnerTests.test_construction_never_starts_queued_work_and_empty_cleanup_changes_no_facts tests.integration.test_execution_owner.ExecutionOwnerTests.test_unsupported_profile_and_missing_binding_refuse_before_claim tests.integration.test_execution_owner.ExecutionOwnerTests.test_partial_configuration_retries_original_claim_and_retained_driver tests.integration.test_architecture -v
+  7 tests,29.357s, OK, no skips.
+```
+
+The positive test checks exact journal identity and actual physical write plus
+artifact bytes; it does not replace source/role/model/approval/ToolCycle or
+finalization services with fixture decisions. Its wrappers only count/delegate
+the real write and request a real pause before the original after_wait method.
+A2's original fault/unknown/cancel journal evidence is reused, without rerunning
+all catalog or provider matrices. Independent review is not claimed: the
+delegated task arrived empty and executed no review. Process composition,
+combined catalogs, public writing activation, installed approval and full
+A/G3/G4 remain subsequent work.
+
+All A92 commands and test resources ended. The scoped diff check passed; only
+the Owner, its new logical patch consumer and these two A records are included.
+Concurrent changes from other sessions remain outside this round.
