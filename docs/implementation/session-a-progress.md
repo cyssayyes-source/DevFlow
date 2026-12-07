@@ -680,3 +680,13 @@ B已只读确认可复用SDK/ChatModels和同对象meter，后续显式Provider�
 首轮直接导入TestCase误收集旧用例共49项112.807秒，48通过/1新断言失败：guidance已按原结果关闭调用，不再额外生成closure。随后19.268秒定向原Provider撤销确有closure，但测试未acquire回放却要求replay行；最终拆为真实关闭历史和执行后原服务acquire回放两个用例，均通过，没有为断言改生产语义。子agent正文仍空已停止，不计独立review。scoped diff通过，所有A72命令已结束；只提交本轮5路径，无push/用户数据迁移/真实secret/paid/共享分发。
 
 B101 46ec60c已交显式langchain_attempt_v1工厂/transport和同对象meter，不重跑其38 Provider与61 LC矩阵。下一继续精确factory选择、真实无累计上限计量/event与Gateway原retry/settlement、新创建/观察wire及loop-limit终结，尚未启生产loop-only；A全部职责目标保持进行。
+
+### 第七十三轮：原分发服务显式选择新 attempt Provider
+
+消费B101 46ec60c，在GenericModelDispatch精确选择langchain_attempt_v1及AttemptLangChainTransport，原source load核hash验证后的Run limits与model-attempt.v1匹配；旧预算禁止登记新adapter，旧SDK/LC保原协议和分支。同Provider给原GenericRequestMeter，原capture/HTTP inner身份与最终发送检查保留，替换后拒发送但仍只关原对象一次；缺固定依赖不fallback、不先分配HTTP。
+
+5新用例用真实SQLite/source/artifact/分发和实际ChatModels，OpenAI非流式、DeepSeek流式均原attempt101、同对象计量与实际HTTP字节一致，重建source后原身份/输出可核，一次离线请求/credential/close。Run与reserved attempt为明确SQL夹具；Provider返回后仍原reserved/无retirement/无adoption，本轮不声称Gateway新预留发送准入或结算。旧LC5项、selected SDK原retry/source两重核及架构7项通过；合计17不同用例在最终分组/修正后定向运行中通过、无skip，2生产strict过。新文件由既有runtime discovery覆盖。
+
+首5项48.518秒为4过/DeepSeek timeout，定向16.252秒及完整SSE buffer16.680秒仍timeout。独立ChatModels冷导入4.507秒，夹具改测试准备阶段加载包，仍原5秒请求门、不改生产。随后10项94.065秒9过/1失败暴露SSE漏model/object，严格parser正确拒绝；补真实字段后单项17.844秒通过。末7项34.356秒通过，不声称最终一次全组合绿或冷启动性能验收，不重复B长Provider矩阵。无独立review；scoped diff通过，命令全部结束，无真实secret/paid/目录或正常profile切换/分发。
+
+下一先完成真实loop-only计量/事件表示，再接Gateway reserve/send/settle/retry与正式创建、原graph limit终结。当前仅准备/存储/分发接点稳定，生产无限同step重试和完整loop-only尚未启用；A全部职责继续。

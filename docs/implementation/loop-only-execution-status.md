@@ -387,3 +387,60 @@ or desktop distribution work occurred. B101 `46ec60c` supplies the explicit
 meter. The next integration still needs that exact factory/transport selection,
 new-mode accounting and events, Gateway retry/settlement, creation/profile wire
 and final loop-limit settlement. Production loop-only execution remains closed.
+
+## A73 Explicit Attempt Dispatch Selection
+
+The trusted generic dispatcher now selects B101 `46ec60c` only for the exact
+`langchain_attempt_v1` profile. It requires `model-attempt.v1`, while old SDK and
+`langchain_models_v1` profiles retain their original envelope and transport.
+Source registration rejects the new adapter for old-budget Runs. Loading an
+actual attempt checks the original hash-verified Run limits and its matching
+envelope, then retains the existing registered step, context, catalog, Provider
+head, artifact and exact remeasurement checks. No version or counter is rewritten.
+
+The owner verifies exact `AttemptLangChainTransport` type, its original capture
+transport and the originally injected HTTP object. The same returned Provider
+is the request projector for `GenericRequestMeter`. Mutating a capture inner,
+the owned HTTP inner, transport or streaming setting refuses before sending;
+cleanup still closes the original injected object exactly once. Missing pinned
+packages fail without selecting another adapter or allocating HTTP resources.
+
+Five new tests compose actual source registration, SQLite, local artifacts,
+the dispatcher and installed ChatModels. The positive cases use OpenAI
+nonstreaming and DeepSeek streaming, with attempt 101, original result/output
+binding, exact measured request bytes, a reconstructed source service and one
+offline request/credential/transport close. Run and reserved-attempt insertion
+are explicitly storage fixtures. After Provider completion the attempt remains
+reserved with no retirement/result/adoption written by these tests: this round
+does not claim the future Gateway reservation, send fence or settlement flow.
+
+Verification, with `PYTHONPATH=backend/src`:
+
+```text
+.venv/Scripts/python.exe -m unittest tests.runtime.test_attempt_dispatch tests.runtime.test_langchain_dispatch -v
+  10 tests, 94.065s: 9 passed; DeepSeek SSE fixture missing identity fields failed
+.venv/Scripts/python.exe -m unittest tests.runtime.test_attempt_dispatch.AttemptDispatchTests.test_registered_deepseek_streaming_uses_exact_provider_and_meter -v
+  Final corrected case, 17.844s, OK, no skips
+.venv/Scripts/python.exe -m unittest tests.runtime.test_sources_v2.GenericSourceTests.test_paired_factory_real_sdk_retry_and_reuse_keep_original_spec tests.runtime.test_sources_v2.GenericSourceTests.test_external_material_read_rechecks_tool_revocation tests.runtime.test_sources_v2.GenericSourceTests.test_streaming_and_provider_configuration_cannot_replace_prepared_spec tests.integration.test_architecture -v
+  7 tests, 34.356s, OK, no skips
+.venv/Scripts/python.exe -m mypy --no-incremental backend/src/devflow/runtime/model_dispatch.py backend/src/devflow/runtime/sources_v2.py
+  2 source files, success
+```
+
+All 17 distinct cases passed in those final scoped runs, not in a single final
+combined run. The first five-case run had four passes and one DeepSeek timeout
+in 48.518s. Targeted runs in 16.252s and 16.680s confirmed the timeout, including
+after replacing seven-byte test fragmentation with a complete SSE buffer.
+An isolated package-import probe measured 4.507s for ChatModels. The final
+fixture preloads installed packages outside the original 5s request timeout;
+production timeout behavior is unchanged and cold startup performance is not
+claimed. Once warm, the parser correctly rejected fixture frames lacking
+`model` and `object`; adding their actual required values resolved the final
+failure. No production parser, package or timeout was weakened.
+
+The new tests enter normal runtime-suite discovery; both changed modules already
+belong to strict checks. No independent review is claimed. All commands ended,
+scoped diff checks passed, and only A73 paths are committed. There are no live
+calls, real secrets, dependency/catalog/profile releases or desktop package
+changes. Accounting/event representation, Gateway reserve/send/settle/retry and
+new-mode production creation/finalization remain required.

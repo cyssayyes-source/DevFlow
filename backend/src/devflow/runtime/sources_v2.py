@@ -12,12 +12,14 @@ from types import MappingProxyType
 from typing import Any, cast
 
 from contracts.validation import ContractError, loads
+from contracts.model_attempt_v1 import CONTRACT_VERSION as ATTEMPT_CONTRACT_VERSION
 from devflow.agent.decisions import DecisionBasis
 from devflow.agent.agent_documents import decode_agent_document
 from devflow.context.builder import canonical_bytes, freeze_tool_exposure
 from devflow.context.documents import encode_context_document, decode_context_document as decode_common
 from devflow.context.documents_v2 import decode_context_document, validate_prepared_context
 from devflow.infrastructure.models.documents_v2 import validate_model_document
+from devflow.infrastructure.models.attempt_providers import ADAPTER_VERSION as ATTEMPT_ADAPTER_VERSION
 from devflow.infrastructure.models.tool_projection import FixedToolProjection
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
 from devflow.infrastructure.sqlite.tool_metadata import SqliteToolMetadata, _definition_references
@@ -31,8 +33,9 @@ from devflow.tools.registry import ToolRegistry
 from devflow.tools.validation import validate_harness
 
 from .sources import ContextPublication, ContextSourceService, EMPTY_EVIDENCE_DIGEST, RegisteredContext, _Fact, _json, _time
-from .model_dispatch import FrozenModelDispatchSpec, measure_dispatch
+from .model_dispatch import FrozenModelDispatchSpec, measure_dispatch, validate_dispatch_request
 from .replay_sources import ReplaySourceService
+from .run_limits import read_run_limits
 
 
 @dataclass(frozen=True, slots=True)
@@ -279,6 +282,9 @@ class GenericContextSourceService(ContextSourceService):
                 or value["tool_catalog"] != config["catalog"]):
             raise AdmissionDenied("MODEL_DISPATCH_SPEC_MISMATCH")
         self._profile(config, value["model_binding"]["profile"])
+        if (value["model_binding"]["profile"]["adapter_version"] == ATTEMPT_ADAPTER_VERSION
+                and read_run_limits(tx, run["id"]).mode != "loop_only.v1"):
+            raise AdmissionDenied("MODEL_DISPATCH_LIMITS_MISMATCH")
         binding = value["provider_binding"]
         provider = tx.execute("SELECT p.* FROM provider_configurations p JOIN provider_configuration_heads h "
             "USING(config_id,config_version) WHERE p.config_id=? AND p.config_version=? AND h.revoked_at IS NULL",
@@ -445,9 +451,12 @@ class GenericContextSourceService(ContextSourceService):
 
     def load_dispatch(self, request: dict[str, Any]) -> tuple[FrozenModelDispatchSpec, dict[str, Any], Mapping[str, bytes], Mapping[str, bytes], InputMeasurement]:
         """Load a registered original step, then read and remeasure outside UoW."""
-        validate_model_document("ModelAttemptRequest", request)
+        validate_dispatch_request(request)
         step = request["step"]
         with self.database.transaction() as tx:
+            if ((read_run_limits(tx, step["context"]["run_id"]).mode == "loop_only.v1")
+                    != (request["contract_version"] == ATTEMPT_CONTRACT_VERSION)):
+                raise AdmissionDenied("MODEL_DISPATCH_LIMITS_MISMATCH")
             row = tx.execute("SELECT * FROM model_steps WHERE id=? AND run_id=?",
                 (step["model_step_id"], step["context"]["run_id"])).fetchone()
             attempt = tx.execute("SELECT * FROM model_attempts WHERE id=?", (request["attempt_id"],)).fetchone()

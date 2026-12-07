@@ -10,6 +10,7 @@ from typing import Any, TYPE_CHECKING, cast
 
 import httpx
 
+from contracts import model_attempt_v1
 from contracts.validation import loads
 from devflow.context.builder import canonical_bytes
 from devflow.context.documents import encode_context_document
@@ -18,6 +19,10 @@ from devflow.context.meter_v2 import GenericRequestMeter
 from devflow.infrastructure.models.documents import validate_model_binding
 from devflow.infrastructure.models.documents_v2 import validate_model_document
 from devflow.infrastructure.models.generic_providers import GenericDeepSeekProvider, GenericOpenAIProvider
+from devflow.infrastructure.models.attempt_providers import (
+    ADAPTER_VERSION as ATTEMPT_ADAPTER_VERSION, AttemptDeepSeekProvider, AttemptLangChainTransport,
+    AttemptOpenAIProvider, create_attempt_provider,
+)
 from devflow.infrastructure.models.sdk_transport import OpenAISDKTransport
 from devflow.infrastructure.models.langchain_provider import create_langchain_provider
 from devflow.infrastructure.models.langchain_transport import ADAPTER_VERSION, LangChainTransport
@@ -106,13 +111,34 @@ class _PreparationPorts:
         raise AdmissionDenied("MODEL_PREPARATION_IO_FORBIDDEN")
 
 
-GenericProvider = GenericOpenAIProvider | GenericDeepSeekProvider
+GenericProvider = GenericOpenAIProvider | GenericDeepSeekProvider | AttemptOpenAIProvider | AttemptDeepSeekProvider
+
+
+def validate_dispatch_request(request: dict[str, Any]) -> None:
+    """Select an envelope explicitly; the registered profile must agree."""
+    if request.get("contract_version") == model_attempt_v1.CONTRACT_VERSION:
+        model_attempt_v1.validate_attempt_request(request)
+        if request["step"]["model_profile"]["adapter_version"] != ATTEMPT_ADAPTER_VERSION:
+            raise AdmissionDenied("MODEL_DISPATCH_PROTOCOL_MISMATCH")
+    else:
+        validate_model_document("ModelAttemptRequest", request)
+        if request["step"]["model_profile"]["adapter_version"] == ATTEMPT_ADAPTER_VERSION:
+            raise AdmissionDenied("MODEL_DISPATCH_PROTOCOL_MISMATCH")
+
+
+def _transport_type(adapter_version: str) -> type[OpenAISDKTransport]:
+    if adapter_version == ATTEMPT_ADAPTER_VERSION:
+        return AttemptLangChainTransport
+    return LangChainTransport if adapter_version == ADAPTER_VERSION else OpenAISDKTransport
 
 
 def _provider(spec: FrozenModelDispatchSpec, material: Mapping[str, bytes], *, artifacts: ModelArtifacts,
               credentials: ModelCredentials, http_transport: httpx.AsyncBaseTransport | None = None) -> GenericProvider:
     value = spec.document()
     binding = ModelBinding(**value["model_binding"])
+    if binding.profile["adapter_version"] == ATTEMPT_ADAPTER_VERSION:
+        return create_attempt_provider(binding, artifacts=artifacts, credentials=credentials,
+            tool_artifacts=material, http_transport=http_transport, streaming=value["streaming"])
     if binding.profile["adapter_version"] == ADAPTER_VERSION:
         return create_langchain_provider(binding, artifacts=artifacts, credentials=credentials,
             tool_artifacts=material, http_transport=http_transport, streaming=value["streaming"])
@@ -159,14 +185,14 @@ class _OwnedProvider:
         self.closed = False
 
     def check(self, request: dict[str, Any]) -> None:
+        validate_dispatch_request(request)
         if self.closed or canonical_bytes(request) != self.original:
             raise AdmissionDenied("MODEL_DISPATCH_PROVIDER_MISMATCH")
-        expected_transport = (LangChainTransport if self.spec.document()["model_binding"]["profile"]["adapter_version"]
-                              == ADAPTER_VERSION else OpenAISDKTransport)
+        expected_transport = _transport_type(self.spec.document()["model_binding"]["profile"]["adapter_version"])
         if (self.provider._transport is not self.transport or type(self.transport) is not expected_transport
                 or self.transport._streaming != self.spec.document()["streaming"]
                 or self.transport._http_transport is not self.transport_http
-                or (self.transport.supplied_http_transport if type(self.transport) is LangChainTransport
+                or (self.transport.supplied_http_transport if isinstance(self.transport, LangChainTransport)
                     else self.transport._http_transport) is not self.http_transport
                 or (self.http_transport is not None and self.http_transport.inner is not self.supplied_http_transport)
                 or canonical_bytes(asdict(self.provider._binding)) != self.binding):
