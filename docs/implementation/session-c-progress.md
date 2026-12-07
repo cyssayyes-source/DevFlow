@@ -3,6 +3,30 @@
 Updated: 2026-12-07 (Asia/Shanghai). Scope and ownership remain defined by
 `three-session-plan.md`. Component verification does not establish G1-G5 release.
 
+## Round 75: trusted profile and Agent main composition
+
+Consumes A63 `05569c9` / contracts 2.6.0. Adds the thirteen-document strict
+profile codec and seven-route bounded HTTP client, original lifecycle caching,
+explicit main-only readonly Agent startup mode and ApplicationBackend native
+composition factory. NativeDesktopAgent binds exact profile/Provider/env facts,
+closes prior brokers on config mutation and preserves original secretless intent
+resolution. Unknown config mutations retain their original request and require
+explicit receipt resolution, never automatic resend. See
+`desktop/docs/session-c-desktop-profiles.md` for APIs, limits and failures.
+
+Build/seven bundle checks passed. Joint selection:113 tests/7.440s/no skip;
+final changed composition/lifecycle:12 tests/2.803s/no skip. Actual v2/fd3 source
+CLI consumer:22.310s total, original20-second startup gate, one injected cancel
+dialog, zero credential reads, unused intent revoke/resolve and safe exit. No
+model request or paid call. Source fixture import/resource failures and initial
+TypeScript integration errors are recorded rather than omitted.
+
+Electron entry point/IPC/Provider UI and vault are not changed this round.
+Main mapping persistence, actual Windows confirmation UI, installed generation
+and active shutdown remain unfinished. No shared distribution rebuild; C62
+`31b10c5` remains installed. A64 recovery needs its independent run.recover
+gate; B85/B86/B87 candidates do not change the A63 production graph.
+
 ## Round 74: main consumer of stable native generation
 
 Consumes A60 `be5027e` / contracts 2.5.0 through a generated strict codec,

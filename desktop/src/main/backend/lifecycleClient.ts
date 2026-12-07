@@ -1,6 +1,7 @@
 import { BackendHttpTransport, type BackendBinding } from './httpTransport.js';
 import { FrozenV2BackendContractCodec } from './contractCodec.js';
 import { DesktopGenerationClient } from './generationClient.js';
+import { DesktopProfilesClient } from './profileClient.js';
 import { lifecycleSchema } from './lifecycleContracts.generated.js';
 import type { OwnerListening } from './ownerHandshakeCodec.js';
 import { DesktopLifecycleCodec, LifecycleError, freezeLifecycle, type LifecycleKind, type LifecycleErrorDocument, type Listening,
@@ -32,6 +33,7 @@ export class DesktopLifecycleClient {
   readonly #active = new Set<AbortController>();
   #backendTransport: BackendHttpTransport | undefined;
   #generationClient: DesktopGenerationClient | undefined;
+  #profilesClient: DesktopProfilesClient | undefined;
   #retired = false;
   #closed = false;
   #healthRevision = -1;
@@ -74,6 +76,15 @@ export class DesktopLifecycleClient {
     const client = new DesktopGenerationClient({ host: this.#host, port: this.#port, token: this.#token },
       this.listening, { fetch: this.#fetch, requestTimeoutMs: this.#timeoutMs });
     this.#generationClient = client;
+    return client;
+  }
+
+  createProfilesClient(): DesktopProfilesClient {
+    this.checkOpen();
+    if (this.#profilesClient) return this.#profilesClient;
+    const client = new DesktopProfilesClient({ host: this.#host, port: this.#port, token: this.#token },
+      this.listening, { fetch: this.#fetch, requestTimeoutMs: this.#timeoutMs });
+    this.#profilesClient = client;
     return client;
   }
 
@@ -135,6 +146,7 @@ export class DesktopLifecycleClient {
     this.#backendTransport?.disconnect();
     this.#backendTransport = undefined;
     this.#generationClient?.retire();
+    this.#profilesClient?.retire();
   }
 
   private shutdownEvidence(result: ShutdownStatus): ShutdownStatus {

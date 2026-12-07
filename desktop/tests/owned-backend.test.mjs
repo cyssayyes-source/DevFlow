@@ -95,12 +95,18 @@ test('trusted target resolution emits only the agreed Python or packaged argumen
   assert.ok(Object.isFrozen(plan.arguments));
   const packaged = await resolveTrustedBackendTarget({ ...sample.target, kind: 'packaged' });
   assert.deepEqual(packaged.arguments, ['--desktop', '--data-dir', await realpath(sample.target.dataDirectory)]);
+  const agent = await resolveTrustedBackendTarget({ ...sample.target, mode: 'readonly_agent' });
+  assert.deepEqual(agent.arguments, [...plan.arguments, '--desktop-readonly-agent']);
+  assert.equal(agent.mode, 'readonly_agent');
+  await assert.rejects(OwnedBackend.launch({ ...sample.target, mode: 'readonly_agent' }, negotiation),
+    { code: 'BACKEND_AGENT_NEGOTIATION_REQUIRED' });
 });
 
 test('target fields cannot add executable arguments, shell flags or relative paths', async (t) => {
   const sample = await fixture(t);
   for (const value of [{ ...sample.target, args: ['-c', 'bad'] }, { ...sample.target, executable: 'python' },
-    { ...sample.target, dataDirectory: '.' }, { ...sample.target, kind: 'shell' }, { ...sample.target, shell: true }]) {
+    { ...sample.target, dataDirectory: '.' }, { ...sample.target, kind: 'shell' }, { ...sample.target, shell: true },
+    { ...sample.target, mode: 'arbitrary' }, { ...sample.target, mode: undefined }]) {
     await assert.rejects(resolveTrustedBackendTarget(value), { code: 'BACKEND_TARGET_INVALID' });
   }
   await assert.rejects(resolveTrustedBackendTarget({ ...sample.target, executable: path.join(sample.target.applicationDirectory, 'missing.exe') }),

@@ -2,7 +2,25 @@
 
 Updated: 2026-12-07 (Asia/Shanghai).
 
-Latest completed round: 74. A60 be5027e / contracts 2.5.0 now has the C
+Latest completed round: 75. A63 05569c9 / contracts 2.6.0 now has the C strict
+profile codec, bounded original HTTP client and explicit trusted main startup
+mode. ApplicationBackend.createNativeAgent composes C74 with exact profile/env
+mapping, original readiness/getRun and close-on-shutdown/root-exit. Unknown
+config mutations are explicit resolve-only. Closed brokers retain non-secret
+intent/confirmation references. Seven bundle checks/build passed; joint113
+tests7.440s and final changed12tests2.803s/no skips. Actual source v2/fd3 CLI
+consumer passed22.310s total, one injected cancel dialog/zero credential reads,
+unused intent revoke/resolve and safe exit. No installed/native UI/Provider
+request/IPC/shared package claim. See desktop/docs/session-c-desktop-profiles.md.
+
+Next narrow round: A64 confirmed independent run.recover capability; main and
+workbench must gate recovery separately from the six run.control operations.
+Frontend Provider/vault/entry/preload files remain concurrently dirty; do not
+commit or infer runtime trust from them. Main entry activation, exact selection
+and mapping persistence, actual native dialog and installed active lifecycle
+remain unfinished. C62 31b10c5 remains installed.
+
+Prior round 74: A60 be5027e / contracts 2.5.0 now has the C
 strict generation codec, dedicated original-lifecycle HTTP client and native
 main broker. Generation requires its own handshake capability, immutable target
 and original context; credential access occurs only after native confirmation.

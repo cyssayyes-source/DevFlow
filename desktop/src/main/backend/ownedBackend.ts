@@ -12,6 +12,7 @@ export interface TrustedBackendTarget {
   readonly executable: string;
   readonly applicationDirectory: string;
   readonly dataDirectory: string;
+  readonly mode?: 'metadata' | 'readonly_agent';
 }
 
 export interface BackendNegotiation {
@@ -50,6 +51,7 @@ export type BackendLaunchResult = { readonly ok: true; readonly backend: OwnedBa
 
 interface LaunchPlan {
   readonly kind: TrustedBackendTarget['kind'];
+  readonly mode: 'metadata' | 'readonly_agent';
   readonly executable: string;
   readonly arguments: readonly string[];
   readonly cwd: string;
@@ -75,8 +77,10 @@ function environment(): NodeJS.ProcessEnv {
 /** Resolve a target already selected by main's trusted install/data-directory configuration. */
 export async function resolveTrustedBackendTarget(target: TrustedBackendTarget): Promise<LaunchPlan> {
   if (!target || typeof target !== 'object' || Object.getPrototypeOf(target) !== Object.prototype
-    || Reflect.ownKeys(target).length !== 4 || Object.values(Object.getOwnPropertyDescriptors(target)).some(
+    || Reflect.ownKeys(target).length !== (Object.hasOwn(target, 'mode') ? 5 : 4)
+    || Object.values(Object.getOwnPropertyDescriptors(target)).some(
       (field) => !('value' in field) || !field.enumerable)
+    || (Object.hasOwn(target, 'mode') && target.mode !== 'metadata' && target.mode !== 'readonly_agent')
     || !['python', 'packaged'].includes(target.kind)
     || [target.executable, target.applicationDirectory, target.dataDirectory].some((value) =>
       typeof value !== 'string' || value.length > 32768 || value.includes('\0') || !isAbsolute(value))) {
@@ -91,7 +95,8 @@ export async function resolveTrustedBackendTarget(target: TrustedBackendTarget):
     if (!program.isFile() || !application.isDirectory() || !data.isDirectory()) throw new Error();
     const arguments_ = selected.kind === 'python' ? ['-m', 'devflow', '--desktop', '--data-dir', directory]
       : ['--desktop', '--data-dir', directory];
-    return freezeLifecycle({ kind: selected.kind, executable, arguments: arguments_, cwd,
+    if (selected.mode === 'readonly_agent') arguments_.push('--desktop-readonly-agent');
+    return freezeLifecycle({ kind: selected.kind, mode: selected.mode ?? 'metadata', executable, arguments: arguments_, cwd,
       identity: { device: program.dev.toString(), inode: program.ino.toString() } });
   } catch { throw new LifecycleError('BACKEND_TARGET_UNAVAILABLE'); }
 }
@@ -302,6 +307,10 @@ export class OwnedBackend {
     codec.validate('Capabilities', negotiation.requiredCapabilities);
     if (options.signal?.aborted) throw new LifecycleError('BACKEND_STARTUP_CANCELLED');
     const plan = await resolveTrustedBackendTarget(target);
+    if (plan.mode === 'readonly_agent' && (negotiation.protocolVersion !== 2
+      || !['desktop-profiles.v1', 'desktop-generation.v1'].every((capability) => negotiation.requiredCapabilities.includes(capability)))) {
+      throw new LifecycleError('BACKEND_AGENT_NEGOTIATION_REQUIRED');
+    }
     if (plan.kind === 'python') await probePythonIdentity(plan, probeMs, cleanupMs, options.signal);
     if (options.signal?.aborted) throw new LifecycleError('BACKEND_STARTUP_CANCELLED');
     const ownerWatch = negotiation.protocolVersion === 2;

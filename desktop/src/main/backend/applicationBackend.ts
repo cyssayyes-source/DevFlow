@@ -9,12 +9,18 @@ import { BackendPythonProbeError, OwnedBackend } from './ownedBackend.js';
 import type { BackendLifecycleState } from '../../shared/backendLifecycle.js';
 import type { ProjectionPage, ProjectionReadRequest } from '../../shared/projectionContent.js';
 import type { BackendHttpTransport } from './httpTransport.js';
+import type { DesktopGenerationClient } from './generationClient.js';
+import type { DesktopProfilesClient } from './profileClient.js';
+import { NativeDesktopAgent } from './nativeDesktopAgent.js';
+import type { NativeGenerationOptions } from './generationBroker.js';
+import type { RunSnapshotView } from '../../shared/runProjection.js';
 
 /** Main-only installed backend. All paths come from Electron's trusted application/profile layout. */
 export class ApplicationBackend {
   readonly #installation: string;
   readonly #data: string;
   readonly #waitMs: number;
+  readonly #mode: 'metadata' | 'readonly_agent';
   #start: Promise<void> | undefined;
   #child: OwnedBackend | undefined;
   #client: DesktopLifecycleClient | undefined;
@@ -25,16 +31,57 @@ export class ApplicationBackend {
   #requestId: string | undefined;
   #safe = false;
   #launchUnverified = false;
+  #agent: NativeDesktopAgent | undefined;
 
-  constructor(installation: string, dataDirectory: string, options: { shutdownWaitMs?: number } = {}) {
+  constructor(installation: string, dataDirectory: string,
+    options: { shutdownWaitMs?: number; mode?: 'metadata' | 'readonly_agent' } = {}) {
     if (!isAbsolute(installation) || !isAbsolute(dataDirectory)) throw new Error('Invalid application backend paths');
     this.#installation = installation;
     this.#data = dataDirectory;
     this.#waitMs = options.shutdownWaitMs ?? 15_000;
+    this.#mode = options.mode ?? 'metadata';
+    if (!['metadata', 'readonly_agent'].includes(this.#mode)) throw new Error('Invalid backend startup mode');
     if (!Number.isSafeInteger(this.#waitMs) || this.#waitMs < 1 || this.#waitMs > 60_000) throw new Error('Invalid shutdown deadline');
   }
 
   get state(): BackendLifecycleState { return this.#status; }
+
+  profilesClient(): DesktopProfilesClient | undefined {
+    if (!this.agentAvailable()) return undefined;
+    return this.#client!.createProfilesClient();
+  }
+
+  generationClient(): DesktopGenerationClient | undefined {
+    if (!this.agentAvailable()) return undefined;
+    return this.#client!.createGenerationClient();
+  }
+
+  async generationReadiness(signal: AbortSignal): Promise<Readiness> {
+    if (!this.agentAvailable()) throw new LifecycleError('GENERATION_UNAVAILABLE');
+    return this.#client!.readiness(signal);
+  }
+
+  /** Trusted main supplies document selection and native UI; renderer cannot construct this composition. */
+  createNativeAgent(options: Pick<NativeGenerationOptions, 'context' | 'showMessageBox' | 'readCredential' | 'now'>): NativeDesktopAgent {
+    if (!this.agentAvailable()) throw new LifecycleError('GENERATION_UNAVAILABLE');
+    if (this.#agent) throw new LifecycleError('GENERATION_BINDING_EXISTS');
+    this.#agent = new NativeDesktopAgent(this.profilesClient()!, this.generationClient()!, {
+      ...options,
+      readiness: (signal) => this.generationReadiness(signal),
+      observeRun: async (runId, signal) => {
+        const transport = this.observationTransport();
+        if (!transport) throw new LifecycleError('GENERATION_UNAVAILABLE');
+        return (await transport.request({ operation: 'getRun', id: runId }, { signal })).body as RunSnapshotView;
+      },
+    });
+    return this.#agent;
+  }
+
+  private agentAvailable(): boolean {
+    return this.#mode === 'readonly_agent' && !!this.#client && this.#status.phase === 'ready'
+      && !this.#requestId && !this.#child?.state.rootExit
+      && ['desktop-profiles.v1', 'desktop-generation.v1'].every((capability) => this.#status.capabilities.includes(capability));
+  }
 
   /** Main-only negotiated read capability, available after actual startup readiness. */
   observationTransport(): BackendHttpTransport | undefined {
@@ -125,10 +172,11 @@ export class ApplicationBackend {
       }
       await mkdir(this.#data, { recursive: true });
       const result = await OwnedBackend.launch({ kind: 'python', executable,
-        applicationDirectory: join(this.#installation, 'application'), dataDirectory: await realpath(this.#data) }, {
+        applicationDirectory: join(this.#installation, 'application'), dataDirectory: await realpath(this.#data), mode: this.#mode }, {
         protocolVersion: 2,
         supportedVersions: { api: [2], event: [2], hitl: [1], question: [1], tools: [2], graph: [1] },
-        requiredCapabilities: ['desktop.lifecycle', 'projection.read', 'desktop.owner_watch'],
+        requiredCapabilities: ['desktop.lifecycle', 'projection.read', 'desktop.owner_watch',
+          ...(this.#mode === 'readonly_agent' ? ['desktop-profiles.v1', 'desktop-generation.v1'] : [])],
       }, { startupTimeoutMs: 20_000 });
       this.#child = result.backend;
       if (!result.ok) {
@@ -141,10 +189,13 @@ export class ApplicationBackend {
       this.#client = result.backend.connection;
       this.update({ capabilities: this.#client.listening.capabilities, phase: 'reconciling' });
       result.backend.subscribe((state) => {
-        if (state.rootExit) this.update({ phase: this.#safe && state.rootExit.code === 0 ? 'stopped' : 'failed',
+        if (state.rootExit) {
+          this.#agent?.close();
+          this.update({ phase: this.#safe && state.rootExit.code === 0 ? 'stopped' : 'failed',
           code: this.#safe && state.rootExit.code === 0 ? null : 'BACKEND_EXIT_UNVERIFIED',
           backendExit: { observation: 'original_process_exited', instanceId: this.#client!.listening.instance_id,
             code: state.rootExit.code, signal: state.rootExit.signal, runtimeSafety: 'unverified' } });
+        }
       });
       await this.readReadiness();
     } catch (error) {
@@ -179,6 +230,7 @@ export class ApplicationBackend {
     }
     if (!this.#client || !this.#child) return true;
     this.#requestId ??= `shutdown_${randomUUID()}`;
+    this.#agent?.close();
     const signal = AbortSignal.timeout(this.#waitMs);
     const deadline = Date.now() + this.#waitMs;
     this.update({ phase: 'stopping', code: null });
