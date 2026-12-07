@@ -19,6 +19,8 @@ from devflow.infrastructure.models.documents import validate_model_binding
 from devflow.infrastructure.models.documents_v2 import validate_model_document
 from devflow.infrastructure.models.generic_providers import GenericDeepSeekProvider, GenericOpenAIProvider
 from devflow.infrastructure.models.sdk_transport import OpenAISDKTransport
+from devflow.infrastructure.models.langchain_provider import create_langchain_provider
+from devflow.infrastructure.models.langchain_transport import ADAPTER_VERSION, LangChainTransport
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.context import CapacityPolicy, InputMeasurement, Role, ToolExposureSnapshot
 from devflow.runtime.ports.credentials import ProviderBinding
@@ -111,6 +113,9 @@ def _provider(spec: FrozenModelDispatchSpec, material: Mapping[str, bytes], *, a
               credentials: ModelCredentials, http_transport: httpx.AsyncBaseTransport | None = None) -> GenericProvider:
     value = spec.document()
     binding = ModelBinding(**value["model_binding"])
+    if binding.profile["adapter_version"] == ADAPTER_VERSION:
+        return create_langchain_provider(binding, artifacts=artifacts, credentials=credentials,
+            tool_artifacts=material, http_transport=http_transport, streaming=value["streaming"])
     implementation = GenericOpenAIProvider if binding.profile["provider_id"] == "openai" else GenericDeepSeekProvider
     return implementation(binding, artifacts=artifacts, credentials=credentials, tool_artifacts=material,
         transport=OpenAISDKTransport(http_transport=http_transport, streaming=value["streaming"]))
@@ -144,17 +149,26 @@ class _OwnedProvider:
         self.owner, self.provider, self.original = owner, provider, request
         self.spec, self.bundle, self.material, self.measurement = spec, bundle, material, measurement
         self.replay_artifacts = replay_artifacts
+        if not isinstance(provider._transport, OpenAISDKTransport):
+            raise AdmissionDenied("MODEL_DISPATCH_PROVIDER_MISMATCH")
         self.transport = provider._transport
+        self.transport_http = self.transport._http_transport
         self.http_transport = http_transport
+        self.supplied_http_transport: httpx.AsyncBaseTransport | None = None
         self.binding = canonical_bytes(asdict(provider._binding))
         self.closed = False
 
     def check(self, request: dict[str, Any]) -> None:
         if self.closed or canonical_bytes(request) != self.original:
             raise AdmissionDenied("MODEL_DISPATCH_PROVIDER_MISMATCH")
-        if (self.provider._transport is not self.transport or type(self.transport) is not OpenAISDKTransport
+        expected_transport = (LangChainTransport if self.spec.document()["model_binding"]["profile"]["adapter_version"]
+                              == ADAPTER_VERSION else OpenAISDKTransport)
+        if (self.provider._transport is not self.transport or type(self.transport) is not expected_transport
                 or self.transport._streaming != self.spec.document()["streaming"]
-                or self.transport._http_transport is not self.http_transport
+                or self.transport._http_transport is not self.transport_http
+                or (self.transport.supplied_http_transport if type(self.transport) is LangChainTransport
+                    else self.transport._http_transport) is not self.http_transport
+                or (self.http_transport is not None and self.http_transport.inner is not self.supplied_http_transport)
                 or canonical_bytes(asdict(self.provider._binding)) != self.binding):
             raise AdmissionDenied("MODEL_DISPATCH_PROVIDER_MISMATCH")
         self.spec.check_step(request["step"])
@@ -180,18 +194,26 @@ class _OwnedHttpTransport(httpx.AsyncBaseTransport):
 
     def __init__(self) -> None:
         self.inner: httpx.AsyncBaseTransport | None = None
+        self._original_inner: httpx.AsyncBaseTransport | None = None
         self._close_task: asyncio.Task[None] | None = None
 
+    def bind(self, inner: httpx.AsyncBaseTransport) -> None:
+        if self.inner is not None or self._original_inner is not None or self._close_task is not None:
+            raise AdmissionDenied("MODEL_DISPATCH_PROVIDER_MISMATCH")
+        self.inner = self._original_inner = inner
+
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
-        if self._close_task is not None or self.inner is None:
+        if self._close_task is not None or self._original_inner is None:
             raise AdmissionDenied("MODEL_DISPATCH_PROVIDER_CLOSED")
-        return await self.inner.handle_async_request(request)
+        if self.inner is not self._original_inner:
+            raise AdmissionDenied("MODEL_DISPATCH_PROVIDER_MISMATCH")
+        return await self._original_inner.handle_async_request(request)
 
     async def aclose(self) -> None:
-        if self.inner is None:
+        if self._original_inner is None:
             return
         if self._close_task is None:
-            self._close_task = asyncio.create_task(self.inner.aclose())
+            self._close_task = asyncio.create_task(self._original_inner.aclose())
         cancelled = False
         while not self._close_task.done():
             try:
@@ -224,7 +246,8 @@ class GenericModelDispatch:
         # Allocate external HTTP resources only after construction and every
         # pure check have succeeded; the returned wrapper owns their closure.
         if self.http_transport_factory is not None and transport is not None:
-            transport.inner = self.http_transport_factory(spec)
+            transport.bind(self.http_transport_factory(spec))
+            result.supplied_http_transport = transport.inner
         return result
 
     def check(self, request: dict[str, Any], provider: ModelProvider) -> None:

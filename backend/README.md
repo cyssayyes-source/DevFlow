@@ -36,6 +36,13 @@ Withdrawal commits the original cancellation and revocation together; completed
 facts and fees remain until original cleanup. `start_confirmed` is internal;
 the native dialog and public generation lifecycle are not yet enabled.
 
+The internal [model dispatch](../docs/implementation/langchain-dispatch-status.md)
+selects ChatOpenAI/ChatDeepSeek only for the fixed `langchain_models_v1` adapter
+profile. Preparation and sending use the same verified request projector and
+original transport ownership. Existing profiles retain their SDK adapter; the
+optional `agent` dependency group pins both integrations and CI runs their shared
+contracts. This selection does not provide generation authorization.
+
 From the repository root, with [uv](https://docs.astral.sh/uv/) installed:
 
 ```powershell

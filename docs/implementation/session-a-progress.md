@@ -510,3 +510,15 @@ B72原工作区嵌入数据目录被正确拒绝，暴露A53末尾误用capture_
 B窄审复现原cancel receipt合法JSON为[]时TypeError未广播P1，现统一形状/绑定/字节核对为StorageError，B独立1.255秒复验关闭。初次artifact fixture缺store/目录、同Session创建legacy冲突、完整配置多出Run字段，以及SDK关闭前误当Provider完成、无效JSON注入被SQL拒绝均保留在run-authorization-status.md，未放宽原执行/费用/存储规则。
 
 本轮仍是原native caller的内部接点，不发布对话框、HTTP生成授权、run.control、bootstrap活跃退出或安装态生成能力。后续先按B74 e374a3d锁定显式LangChain adapter与同对象计量，再继续可信main授权/公开生命周期组装；旧Run不静默切换模型适配器。机器适用性、已执行旧owner恢复、restore/upgrade及A整体职责仍未完成。
+
+### 第五十七轮：显式 LangChain 模型适配与同对象计量
+
+消费B74 e374a3d和B76 5e277fd，只有原持久profile精确adapter_version=langchain_models_v1时由GenericModelDispatch选择ChatOpenAI/ChatDeepSeek工厂。旧profile保留原SDK，缺包/版本错误不fallback；准备与最终发送使用同一实际Provider投影器及原请求计量。发送前核原transport类型、流模式、capture和两层HTTP身份；先通过纯校验才分配外部HTTP资源。新增固定原inner的发送与清理所有权，替换后拒绝派发且仍关闭原连接一次，重复关闭加入原cleanup。
+
+agent依赖精确新增langchain-openai1.8.7/deepseek1.2.1，lock仅增加两集成及tiktoken0.14.0/regex2026.12.6，既有版本无变动。CI加入B的61项共享runner，strict入口包含两候选模块；uv lock/sync成功，无新冻结schema/公共能力。共享dirty tree的uv build仅包构建smoke，不作为不可变安装或分发交付。
+
+新增5项runtime和7项实际Gateway消费者，按变更范围分组验证。四个Provider×stream/nonstream组合初验32.568秒；旧SDK选择及多层替换初两项12.889秒。最后原inner清理修正后，5 runtime59.101秒和3 Gateway binding50.355秒无skip通过，覆盖不恢复替换指针、零credential/HTTP发送、原对象一次close且替换对象不被close；四个正常组合最终75.684秒全过，12个新用例均已验证。既有SDK重试/复用与架构5项13.010秒通过；B76当前共享锁环境61项25.346秒及6新增Retry-After7.921秒直接复用，不重复计为A新增。三个生产模块normal-import nonincremental strict通过，B两轮窄review无剩余阻断。
+
+原Gateway测试使用实际来源、嵌套ModelCall图库、角色解析及原续接/20tokens/重建复用；只曝光native tool，没有物理工具执行，不等于完整AgentExecutionOwner或G3。首轮fixture读错role_tool_calls表已改实际role_tool_mappings；初strict缺transport协议类型缩窄已修。独立检查新增inner替换和清理跟随可变指针窗口均有永久反例。具体命令和最终验证见langchain-dispatch-status.md。
+
+本轮没有paid请求、默认模型变更、凭据读取或桌面重打包。用户已确认逐Run原生确认模型、工作区和七项预算，接下来继续可信main授权/公开启动控制及原owner桌面退出；机器验证适用性、执行过的旧owner恢复、restore/upgrade、L接线和A整体目标仍未完成。
