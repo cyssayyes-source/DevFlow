@@ -2,8 +2,10 @@ import { randomUUID } from 'node:crypto';
 import type { MessageBoxOptions } from 'electron';
 import type { RunSnapshotView } from '../../shared/runProjection.js';
 import { FrozenV2BackendContractCodec } from './contractCodec.js';
+import { LogicalObservationCodec } from './logicalObservationCodec.js';
 import { checkContractJson } from './contractJson.js';
-import { GenerationCodec, GenerationError, type ConfirmRequest, type GenerationStatus,
+import { GenerationCodec, LogicalGenerationCodec, GenerationError, type ConfirmRequest, type GenerationStatus,
+  type LogicalPrepareRequest, type LogicalPreparedGeneration,
   type PrepareRequest, type PreparedGeneration, type ProviderBinding, type ResolveRequest,
   type RevokeRequest } from './generationCodec.js';
 import { GenerationHttpError } from './generationClient.js';
@@ -12,9 +14,12 @@ import type { GenerationSelectionContext } from './generationSelection.js';
 import type { GenerationCredentialSource } from '../../shared/generationCredentials.js';
 import { generationCredentialSource, requireGenerationCredentialTarget } from './generationCredentials.js';
 
-export interface GenerationPort {
+type PrepareDocument = PrepareRequest | LogicalPrepareRequest;
+type PreparedDocument = PreparedGeneration | LogicalPreparedGeneration;
+
+export interface GenerationPort<Request extends PrepareDocument = PrepareRequest, Prepared extends PreparedDocument = PreparedGeneration> {
   readonly instanceId: string;
-  prepare(request: PrepareRequest, signal?: AbortSignal): Promise<PreparedGeneration>;
+  prepare(request: Request, signal?: AbortSignal): Promise<Prepared>;
   confirm(request: ConfirmRequest, signal?: AbortSignal): Promise<GenerationStatus>;
   resolve(request: ResolveRequest, signal?: AbortSignal): Promise<GenerationStatus>;
   revoke(request: RevokeRequest, signal?: AbortSignal): Promise<GenerationStatus>;
@@ -43,18 +48,18 @@ export interface NativeGenerationOptions {
   readonly now?: () => number;
 }
 
-interface Entry {
+interface Entry<Request extends PrepareDocument, Prepared extends PreparedDocument> {
   readonly handle: string;
-  readonly request: PrepareRequest;
+  readonly request: Request;
   readonly context: NativeGenerationContext;
-  prepared?: PreparedGeneration;
+  prepared?: Prepared;
   busy: boolean;
   attempted: boolean;
   confirmationId?: string;
   revokeRequest?: RevokeRequest;
 }
 
-export interface PreparedNativeGeneration { readonly handle: string; readonly summary: PreparedGeneration }
+export interface PreparedNativeGeneration<Prepared extends PreparedDocument = PreparedGeneration> { readonly handle: string; readonly summary: Prepared }
 export type NativeGenerationResult = { readonly outcome: 'observed'; readonly status: GenerationStatus }
   | { readonly outcome: 'cancelled' }
   | { readonly outcome: 'not_sent'; readonly code: 'GENERATION_CONFIRMATION_NOT_SENT' }
@@ -110,20 +115,26 @@ export function generationConfirmationOptions(summary: PreparedGeneration, crede
 }
 
 /** Main-only retained intents. This module does not install IPC or enable production generation. */
-export class NativeGenerationBroker {
-  readonly #codec = new GenerationCodec();
-  readonly #runCodec = new FrozenV2BackendContractCodec();
-  readonly #client: GenerationPort;
+class RetainedGenerationBroker<Request extends PrepareDocument, Prepared extends PreparedDocument> {
+  readonly #codec: GenerationCodec | LogicalGenerationCodec;
+  readonly #runCodec: FrozenV2BackendContractCodec | LogicalObservationCodec;
+  readonly #confirmationOptions: ((summary: Prepared, credential: string) => MessageBoxOptions) | undefined;
+  readonly #client: GenerationPort<Request, Prepared>;
   readonly #options: NativeGenerationOptions;
   readonly #bindings: readonly BoundCredential[];
-  readonly #entries = new Map<string, Entry>();
-  readonly #keys = new Map<string, Entry>();
+  readonly #entries = new Map<string, Entry<Request, Prepared>>();
+  readonly #keys = new Map<string, Entry<Request, Prepared>>();
   readonly #active = new Set<AbortController>();
   #closed = false;
   #revision = 0;
   #promptOpen = false;
 
-  constructor(client: GenerationPort, options: NativeGenerationOptions) {
+  constructor(client: GenerationPort<Request, Prepared>, options: NativeGenerationOptions,
+    codec: GenerationCodec | LogicalGenerationCodec, runCodec: FrozenV2BackendContractCodec | LogicalObservationCodec,
+    confirmationOptions?: (summary: Prepared, credential: string) => MessageBoxOptions) {
+    this.#codec = codec;
+    this.#runCodec = runCodec;
+    this.#confirmationOptions = confirmationOptions;
     checkContractJson(options.credentialBindings);
     if (!Array.isArray(options.credentialBindings) || options.credentialBindings.length > 64) fail('GENERATION_CONFIG_INVALID');
     const bindings = structuredClone(options.credentialBindings).map((binding) => {
@@ -139,7 +150,7 @@ export class NativeGenerationBroker {
     this.#options = { ...options };
   }
 
-  async prepare(input: PrepareRequest): Promise<PreparedNativeGeneration> {
+  async prepare(input: Request): Promise<PreparedNativeGeneration<Prepared>> {
     this.open();
     this.#codec.validate('PrepareRequest', input);
     const request = freezeLifecycle(structuredClone(input));
@@ -181,7 +192,7 @@ export class NativeGenerationBroker {
   }
 
   async confirm(handle: string): Promise<NativeGenerationResult> {
-    if (!this.#options.showMessageBox) fail('GENERATION_SEND_REQUIRED');
+    if (!this.#options.showMessageBox || !this.#confirmationOptions) fail('GENERATION_SEND_REQUIRED');
     return this.dispatch(handle, true);
   }
 
@@ -208,7 +219,7 @@ export class NativeGenerationBroker {
         const binding = this.binding(prepared);
         if (prompt) {
           const label = binding.credential.kind === 'environment' ? binding.credential.name : `API Key ${binding.credential.reference}`;
-          const response = await this.#options.showMessageBox!(generationConfirmationOptions(prepared, label));
+          const response = await this.#options.showMessageBox!(this.#confirmationOptions!(prepared, label));
           if (response.response !== 1) return { outcome: 'cancelled' };
         }
         this.current(entry);
@@ -296,7 +307,7 @@ export class NativeGenerationBroker {
   close(): void { this.#closed = true; this.invalidate(); }
 
   private open(): void { if (this.#closed) fail('GENERATION_CLOSED'); }
-  private entry(handle: string): Entry {
+  private entry(handle: string): Entry<Request, Prepared> {
     this.open();
     const entry = typeof handle === 'string' ? this.#entries.get(handle) : undefined;
     if (!entry?.prepared) fail('GENERATION_HANDLE_INVALID');
@@ -313,26 +324,26 @@ export class NativeGenerationBroker {
       return freezeLifecycle(structuredClone(context));
     } catch { return fail('GENERATION_SELECTION_CHANGED'); }
   }
-  private current(entry: Entry): void {
+  private current(entry: Entry<Request, Prepared>): void {
     this.open();
     if (!same(this.context(), entry.context)) fail('GENERATION_SELECTION_CHANGED');
   }
-  private binding(summary: PreparedGeneration): BoundCredential {
+  private binding(summary: Prepared): BoundCredential {
     const binding = this.#bindings.find((candidate) => same(candidate.provider, summary.provider_binding));
     if (!binding) fail('GENERATION_CONFIG_UNTRUSTED');
     return binding;
   }
-  private reference(entry: Entry): ResolveRequest {
+  private reference(entry: Entry<Request, Prepared>): ResolveRequest {
     return { instance_id: this.#client.instanceId, intent: entry.prepared!.intent };
   }
-  private status(entry: Entry, value: GenerationStatus): GenerationStatus {
+  private status(entry: Entry<Request, Prepared>, value: GenerationStatus): GenerationStatus {
     this.#codec.validate('GenerationStatus', value);
     if (value.instance_id !== this.#client.instanceId || !same(value.intent, entry.prepared!.intent)
       || (entry.confirmationId !== undefined && value.confirmation_id !== null && value.confirmation_id !== entry.confirmationId)
       || (value.run !== null && (value.run.session_id !== entry.context.sessionId || value.run.workspace_id !== entry.context.workspaceId))) fail('GENERATION_EVIDENCE_MISMATCH');
     return freezeLifecycle(structuredClone(value));
   }
-  private unexpired(summary: PreparedGeneration): void {
+  private unexpired(summary: Prepared): void {
     const now = (this.#options.now ?? Date.now)();
     if (!Number.isFinite(now) || now < Date.parse(summary.created_at) || now >= Date.parse(summary.expires_at)) fail('GENERATION_INTENT_EXPIRED');
   }
@@ -342,7 +353,7 @@ export class NativeGenerationBroker {
     if (signal.aborted || state.instance_id !== this.#client.instanceId || !state.compatible
       || state.health !== 'healthy' || state.phase !== 'ready' || !state.admission_open) fail('GENERATION_NOT_READY');
   }
-  private async operation<T>(entry: Entry, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  private async operation<T>(entry: Entry<Request, Prepared>, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
     this.open();
     if (entry.busy) fail('GENERATION_BUSY');
     const controller = new AbortController();
@@ -350,5 +361,18 @@ export class NativeGenerationBroker {
     this.#active.add(controller);
     try { return await work(controller.signal); }
     finally { entry.busy = false; this.#active.delete(controller); }
+  }
+}
+
+export class NativeGenerationBroker extends RetainedGenerationBroker<PrepareRequest, PreparedGeneration> {
+  constructor(client: GenerationPort, options: NativeGenerationOptions) {
+    super(client, options, new GenerationCodec(), new FrozenV2BackendContractCodec(), generationConfirmationOptions);
+  }
+}
+
+/** Explicit logical Send composition. No modal, legacy budget conversion or inferred protocol. */
+export class LogicalGenerationBroker extends RetainedGenerationBroker<LogicalPrepareRequest, LogicalPreparedGeneration> {
+  constructor(client: GenerationPort<LogicalPrepareRequest, LogicalPreparedGeneration>, options: Omit<NativeGenerationOptions, 'showMessageBox'>) {
+    super(client, options, new LogicalGenerationCodec(), new LogicalObservationCodec());
   }
 }

@@ -9,7 +9,26 @@ Previously assigned C-BUG-002/003 keep their existing writer until handoff;
 avoid concurrent repairs. Other chat messages stay limited to necessary stable
 handoffs or blocking coordination.
 
-Latest completed round:100. A88 f7bc5fb/contract2.12.0 is consumed by the
+Latest completed round:101. LogicalGenerationBroker now reuses the original
+retained-intent/send/credential implementation with explicit v2 generation and
+logical observation codecs. start(handle) never opens a modal or invents old
+budgets; unknown results remain original-intent resolve-only. Consumed revoke
+uses the current logical snapshot version. Full isolated build and103 cases
+4.687s/no skip passed, including12 new cases and a real Node loopback HTTP chain
+with a fake vault reader. Evidence:desktop/docs/session-c-logical-send-broker.md.
+Initial fixture failures and staging-race correction remain recorded. Existing
+dirty native-dialog formatter/tests were excluded through the private index
+and remain unchanged on disk. All test/build commands ended; no paid/real secret
+or cross-chat message.
+
+Next: consume A89 a95d3e6 desktop-profiles.v2 (contract2.13.0), preserving its
+per-record limits_mode and mixed historical receipts; wire the original main
+agent/journals and C96 maxLoops to logical Send. Do not infer logical activation
+from registration HTTP200 or use old read5 for the forthcoming tool assembly.
+Normal logical CLI/tool activation remains A-owned. Installed active lifecycle,
+installer scope and full C/G3/G4/G5 remain open; verified package stays C97.
+
+Prior completed round:100,96b43fb. A88 f7bc5fb/contract2.12.0 is consumed by the
 source-pinned LogicalObservationCodec and independently gated lifecycle
 transport. Only getRun/events use logical-observation.v1; original resource
 routes remain v2. Store/cursor/page IPC handle mixed schema2 lifecycle and
