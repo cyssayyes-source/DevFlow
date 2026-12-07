@@ -84,6 +84,7 @@ class OpenAISDKTransport:
         self._clock = clock
         self._closed = False
         self._http_close = _CloseOnce(http_transport) if http_transport is not None else None
+        self._response_close: _CloseOnce | None = None
 
     async def send(
         self, binding: ModelBinding, secret: str, payload: JsonObject, *, timeout: float
@@ -101,23 +102,32 @@ class OpenAISDKTransport:
         clock = self._clock
         retry_after: RetryAfter | None = None
         received: JsonObject | StreamResponse | None = None
+        response_body: BoundedStream | None = None
+        owner = self
 
         class BoundedStream(httpx.AsyncByteStream):
-            def __init__(self, stream: httpx.AsyncByteStream, *, captured: bool) -> None:
+            def __init__(self, stream: httpx.AsyncByteStream, *, captured: bool, retain: bool) -> None:
                 self.stream = stream
                 self.captured = captured
+                self.retain = retain
+                self.raw = bytearray()
+                self.complete = False
+                self.cleanup = _CloseOnce(stream)
 
             async def __aiter__(self) -> AsyncIterator[bytes]:
                 size = 0
                 async for chunk in self.stream:
                     size += len(chunk)
                     if size > maximum and not self.captured:
-                        await _close_joined(self.stream)
+                        await self.cleanup.aclose()
                         raise ProviderTransportError("MODEL_PAYLOAD_TOO_LARGE")
+                    if self.retain:
+                        self.raw.extend(chunk)
                     yield chunk
+                self.complete = True
 
             async def aclose(self) -> None:
-                await _close_joined(self.stream)
+                await self.cleanup.aclose()
 
         class BoundedTransport(httpx.AsyncBaseTransport):
             def __init__(self, inner: httpx.AsyncBaseTransport, cleanup: _CloseOnce) -> None:
@@ -125,27 +135,34 @@ class OpenAISDKTransport:
                 self.cleanup = cleanup
 
             async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
-                nonlocal retry_after
+                nonlocal retry_after, response_body
                 response = await self.inner.handle_async_request(request)
                 if response.status_code == 429 or 500 <= response.status_code <= 599:
                     retry_after = parse_retry_after(tuple(response.headers.get_list("retry-after")),
                         status_code=response.status_code, received_at=clock())
                 if not isinstance(response.stream, httpx.AsyncByteStream):
                     raise ProviderTransportError("MODEL_RESPONSE_INVALID")
-                if response.headers.get("content-encoding", "identity").lower() != "identity":
-                    await _close_joined(response)
-                    raise ProviderTransportError("MODEL_RESPONSE_ENCODING_UNSUPPORTED")
                 captured = (
                     streaming and 200 <= response.status_code < 300
                     and response.headers.get("content-type", "").split(";", 1)[0].strip().lower() == "text/event-stream"
                 )
+                response_body = BoundedStream(response.stream, captured=captured,
+                    retain=not streaming and 200 <= response.status_code < 300)
+                owner._response_close = response_body.cleanup
+                if response.headers.get("content-encoding", "identity").lower() != "identity":
+                    await response_body.aclose()
+                    raise ProviderTransportError("MODEL_RESPONSE_ENCODING_UNSUPPORTED")
                 return httpx.Response(
                     response.status_code, headers=response.headers,
-                    stream=BoundedStream(response.stream, captured=captured), extensions=response.extensions,
+                    stream=response_body, extensions=response.extensions,
                 )
 
             async def aclose(self) -> None:
-                await self.cleanup.aclose()
+                try:
+                    if owner._response_close is not None:
+                        await owner._response_close.aclose()
+                finally:
+                    await self.cleanup.aclose()
 
         try:
             inner = self._http_transport if self._http_transport is not None else httpx.AsyncHTTPTransport(retries=0)
@@ -177,6 +194,19 @@ class OpenAISDKTransport:
             if (cleanup is None or not cleanup.done() or cleanup.cancelled()
                     or cleanup.exception() is not None):
                 raise
+            body_cleanup = self._response_close.task if self._response_close is not None else None
+            if (body_cleanup is None or not body_cleanup.done() or body_cleanup.cancelled()
+                    or body_cleanup.exception() is not None):
+                raise
+            # HTTPX closes the body before read() returns. Its original EOF and
+            # joined close can therefore precede our decoded return value.
+            if received is None and response_body is not None and response_body.retain and response_body.complete:
+                try:
+                    document = loads(bytes(response_body.raw))
+                except ContractError:
+                    raise asyncio.CancelledError from None
+                if isinstance(document, dict):
+                    received = document
             if isinstance(received, StreamResponse):
                 raise StreamCancelled(replace(received, error_code="MODEL_CANCELLED")) from None
             if received is not None:
@@ -275,5 +305,9 @@ class OpenAISDKTransport:
 
     async def aclose(self) -> None:
         self._closed = True
-        if self._http_close is not None:
-            await self._http_close.aclose()
+        try:
+            if self._response_close is not None:
+                await self._response_close.aclose()
+        finally:
+            if self._http_close is not None:
+                await self._http_close.aclose()

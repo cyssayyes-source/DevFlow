@@ -264,3 +264,53 @@ review found no blocker in the response-retention and cleanup-error ordering;
 the later original-close-cancellation refinement has its own permanent cases.
 This is offline transport and original Gateway settlement evidence, not a full
 AgentExecutionOwner, desktop shutdown, public generation or G3 result.
+
+## B83 Evidence During Response Body Close
+
+HTTPX closes a response body before read() returns. Cancellation in that close
+window could therefore lose a fully received nonstream response before B80's
+decoded-return guard ever saw it. The four native-SDK/LangChain by
+OpenAI/DeepSeek combinations reproduced missing response_ref and unknown usage
+in 5.624s. This is distinct from final HTTP-client closure.
+
+The existing bounded stream now retains successful nonstream bytes up to the
+configured response limit and records actual iterator EOF. Only complete bytes
+with successful original body and client cleanup may be strictly decoded into
+the existing ResponseCancelled evidence path. Duplicate/invalid JSON, incomplete
+body, oversized body, HTTP error status and secret echoes remain rejected.
+Provider preserves native response values and measured usage, but still reports
+cancelled/timeout and creates neither adopted output nor continuation.
+
+The original response close is also owned by a single retained _CloseOnce.
+HTTPX, client exit and later Provider.aclose join that same operation. A failed
+or cancelled original close remains failed on repeated cleanup; receiving valid
+JSON cannot establish retirement. Streaming uses its existing evidence/reducer
+and now shares the same original response-close ownership. LangChain still owns
+model invocation and chunk conversion; no replacement SDK, implicit retry,
+new public DTO or dependency is introduced.
+
+Four transport tests exercise 20 provider/adapter subcases, including timeout,
+repeated cancellation, failure/cancellation of original cleanup, valid bytes
+without EOF, duplicate members, secret echo, error status and byte limits.
+They passed in 8.353s. Two actual LangChain/Gateway/ModelCall/dual-SQLite
+consumers passed in 19.462s: original body close blocks retirement and settlement;
+after joined cleanup the cancelled attempt records the native response and
+20 measured tokens exactly once, with no retry, adoption, continuation or tool
+planning. The original claim remains until runtime terminal disposition.
+
+Final verification after the ownership changes:
+
+- 69 combined native SDK, Provider, streaming, retry-advice, B80 and B83 tests:
+  62.366s, no skips.
+- Existing LangChain shared runner: 61 tests, 24.658s, no skips.
+- Three transport/provider production modules: nonincremental strict mypy passed.
+- Independent narrow review found no blocker. Its additional 2.970s probe kept
+  the original body failure when client close was subsequently cancelled, and
+  confirmed one close per resource.
+
+Commands use the repository environment with unittest modules
+tests.models.test_response_close_evidence and
+tests.models.test_response_close_settlement for the six new tests;
+python -m tests.models.langchain_transport_contract runs the shared candidate
+matrix. All HTTP was intercepted locally. This is original model settlement
+evidence, not installed shutdown, public generation, cross-epoch recovery or G3.

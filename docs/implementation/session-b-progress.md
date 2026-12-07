@@ -2677,3 +2677,38 @@ A61 3bc41e8 is separately stable and includes the earlier B81 configuration
 corruption review fix. No production code, dependency, schema, live request or
 B6 gate changed. B7's engine ownership is now recorded from T's explicit user
 handoff; B will consume those tools through the existing fixed contracts.
+
+## Round 83: Retain Complete Response Bodies Through Original Close
+
+Four offline provider/adapter combinations reproduced a separate loss window
+before B80's final-client guard: HTTPX had received the whole nonstream body,
+but cancellation during its response close prevented read() from returning.
+The original failures took 5.624s and produced no response_ref or measured usage.
+
+The shared HTTP ownership layer now retains bounded successful nonstream bytes
+and their actual EOF. Only successful original body and client closure permits
+strict decoding into the existing evidence-bearing cancellation. The original
+response close is retained exactly once and joined by context exit and later
+Provider.aclose; failures or cancelled close tasks cannot become retirement.
+Invalid, incomplete, oversized, error-status or secret-bearing bodies do not
+become evidence. No output adoption, continuation, retry or replacement request
+is added. ChatOpenAI/ChatDeepSeek still own model invocation.
+
+Four new transport tests cover 20 subcases. Two real LangChain Gateway/ModelCall
+consumers with both SQLite stores prove the original reservation and claim
+remain while body close is held. Joined cleanup then stores the native response,
+20 measured tokens and one retirement for the same cancelled attempt. Original
+mapping/role/tool tables stay empty, repeated drain adds no work, and the claim
+is not released merely because the local model owner stopped.
+
+Final combined native SDK/Provider/streaming/retry/B80/B83 run passed 69 tests
+in 62.366s, no skips; the existing LangChain runner passed 61 in 24.658s.
+All three transport/provider modules passed nonincremental strict mypy.
+Independent review found no blocker and separately confirmed body-failure
+priority across subsequent client-close cancellation in a 2.970s probe.
+Detailed commands, initial failures and scope are in session-b-langchain-models.md.
+
+Only the common SDK transport, two B test modules and B evidence documents
+changed. No dependency, frozen contract, credential, paid call or public
+capability changed. B6 stays gated; the full task/old-history recovery matrix
+and A's explicit retry/completion continuation integration remain unfinished.
