@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import re
+import sys
 import tempfile
 import time
 import unittest
@@ -73,13 +74,20 @@ class _ExperimentBackend(WindowsExecutionBackend):
     registered by this harness; it is neither a Gateway nor approval evidence.
     """
 
-    def __init__(self, profile):
+    def __init__(self, profile, *, native_extensions=None):
+        if native_extensions not in (None, ".EXE"):
+            raise ValueError("Only the fixed experimental EXE extension profile is supported")
         self.profile = profile
         self.admitted = {}
         super().__init__(verify_reservation=self._current, backend_id="windows-powershell-probe.v1")
+        self.environment_profile_ref = "minimal.v1"
+        if native_extensions is not None:
+            self.environment_profile_ref = "powershell_exe_probe.v1"
+            self._profiles[self.environment_profile_ref] = {**self._profiles["minimal.v1"], "PATHEXT": native_extensions}
         if profile is not None:
             self._environment_digest = hashlib.sha256(json.dumps(
-                {"environment": self._environment_digest, "interpreter": asdict(profile)},
+                {"environment": self._environment_digest, "interpreter": asdict(profile),
+                 "command_environment": self._profiles[self.environment_profile_ref]},
                 sort_keys=True).encode()).hexdigest()
 
     def _current(self, reservation):
@@ -94,7 +102,8 @@ class _ExperimentBackend(WindowsExecutionBackend):
         sequence = str(len(self.admitted) + 1)
         spec = ExecutionSpec(workspace.run_id, workspace.workspace_id, workspace.run_epoch,
             "call-" + sequence, "reservation-" + sequence, workspace.execution_workspace_ref,
-            workspace.execution_policy_digest, self.profile.argv(command), ".", timeout, maximum)
+            workspace.execution_policy_digest, self.profile.argv(command), ".", timeout, maximum,
+            self.environment_profile_ref)
         reservation = ExecutionReservation(spec.run_id, spec.workspace_id, spec.run_epoch,
             spec.call_id, spec.reservation_id, spec.execution_policy_digest, execution_spec_digest(spec))
         self.admitted[spec.reservation_id] = (spec, reservation)
@@ -119,12 +128,13 @@ class _ExperimentBackend(WindowsExecutionBackend):
 
 class PowerShellExperiment(unittest.TestCase):
     profile = None
+    native_extensions = None
 
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.root = Path(self.temporary.name)
         self.addCleanup(self.temporary.cleanup)
-        self.backend = _ExperimentBackend(self.profile)
+        self.backend = _ExperimentBackend(self.profile, native_extensions=self.native_extensions)
         self.addCleanup(self.backend.close)
         self.workspace = self.backend.prepare(run_id="run-probe", workspace_id="workspace-probe",
             run_epoch=1, root=str(self.root), execution_policy_digest="a" * 64)
@@ -208,6 +218,47 @@ class PowerShellExperiment(unittest.TestCase):
         self.assertNotEqual(result.observation.exit_code, 0)
         self.assertIsNone(result.observation.stop_reason)
         self.assertTrue(result.stderr)
+
+    def test_exit_zero_does_not_imply_no_script_errors(self):
+        for command, code, stdout, stderr in (
+            ("exit 7", 7, b"", False),
+            ("throw 'expected-probe-error'", 1, b"", True),
+            ("Write-Error 'expected-probe-error';[Console]::Write('after')", 0, b"after", True),
+        ):
+            with self.subTest(command=command):
+                _, result = self.execute(command)
+                self.assertEqual(result.observation.exit_code, code)
+                self.assertEqual(result.stdout, stdout)
+                self.assertEqual(bool(result.stderr), stderr)
+                self.assertIsNone(result.observation.stop_reason)
+
+    def test_native_status_needs_extension_profile_and_explicit_script_propagation(self):
+        executable = sys.executable.replace("'", "''")
+        native = "& '" + executable + "' -I -S -c 'import sys;print(123);sys.exit(7)'"
+        _, missing = self.execute(native + ";[Console]::Write('last:' + $LASTEXITCODE)")
+        self.assertEqual((missing.observation.exit_code, missing.stdout, missing.stderr), (0, b"last:", b""))
+
+        fixture = PowerShellExperiment()
+        fixture.profile = self.profile
+        fixture.native_extensions = ".EXE"
+        try:
+            fixture.setUp()
+            self.assertNotEqual(fixture.workspace.environment_digest, self.workspace.environment_digest)
+            self.assertNotIn("PATHEXT", fixture.backend._profiles["minimal.v1"])
+            self.assertEqual(fixture.backend.environment_profile_ref, "powershell_exe_probe.v1")
+            for tail, code, stdout in (
+                ("", 1, b"123\r\n"),
+                (";[Console]::Write('after:' + $LASTEXITCODE)", 0, b"123\r\nafter:7"),
+                (";exit $LASTEXITCODE", 7, b"123\r\n"),
+            ):
+                with self.subTest(tail=tail):
+                    _, result = fixture.execute(native + tail)
+                    self.assertEqual(result.observation.exit_code, code)
+                    self.assertEqual(result.stdout, stdout)
+                    self.assertEqual(result.stderr, b"")
+                    self.assertIsNone(result.observation.stop_reason)
+        finally:
+            self.assertTrue(fixture.doCleanups())
 
     def test_output_limit_and_timeout_keep_original_stop_facts(self):
         _, result = self.execute("[Console]::Out.Write('x' * 100000);[Console]::Error.Write('y' * 10000)", maximum=1024)

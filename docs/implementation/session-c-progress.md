@@ -1461,3 +1461,28 @@ Exact commands, hashes, trust limits and pending production/version/approval/
 packaging work: session-c-powershell-prototype.md. The prototype's local test
 ledger is not A's durable Gateway. T receives only the shared report. Existing
 native.execute_process stays direct-only; full C and G3/G4/G5 remain unfinished.
+
+## Round 71: PowerShell native status and encoding prerequisites
+
+T's exact handoff required script/native-child exit semantics beyond C70. Actual
+Windows PowerShell probes found that the current minimal environment lacks
+PATHEXT: absolute native invocation supplied neither expected stdout nor
+LASTEXITCODE while the interpreter returned 0. Fixed PATHEXT=.EXE restores original
+native output/status. The independent experiment now tests a separately named,
+digest-bound powershell_exe_probe.v1 profile; production minimal.v1/allowlist and
+all native catalog sources remain unchanged.
+
+Two added cases also prove terminating/nonterminating errors and a failing native
+child followed by successful output: interpreter 0 does not imply all commands
+succeeded. Explicit exit LASTEXITCODE is a separate approved test script, never an
+injected wrapper. The default encoding probe observed CP936 raw Chinese bytes;
+C70's explicit UTF-8 script is not evidence of default UTF-8. Raw facts and machine
+validation must remain separate. These findings refine the production handoff.
+
+Final 12-case original-Job experiment passed in 5.359s/no skip, including prior
+refusal/supervision/cancellation cases. A preliminary standalone environment
+comparison hit temporary-directory cleanup WinError32; subsequent process/empty-
+directory checks and cleanup completed. Later probes and final cases used original
+Job cleanup and left no test resources. Details are in the PowerShell report.
+No production capability, contract, distribution or A/T-owned file changed.
+Full C/G3/G4/G5 remains open; stable runtime/tool publication is still required.

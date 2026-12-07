@@ -99,3 +99,61 @@ The current production adapter still reports shell unsupported. This closes only
 the authorized platform prototype; it does not complete execute_shell, G3/G4/G5,
 active installed shutdown or the overall C goal. T coordinates through this
 shared report; no cross-chat message was sent to T.
+
+## Round 71: Native Exit And Encoding Semantics
+
+T's later tool-powershell-handoff.md explicitly requires native-child failures
+and script errors to retain their actual meaning. The C70 cases did not prove
+ordinary native-command output/exit propagation. New real probes on the same
+pinned Windows PowerShell found that minimal.v1 lacks PATHEXT: an absolute Python
+invocation did not supply its expected stdout or LASTEXITCODE, and the shell
+returned 0. The same command with only PATHEXT=.EXE added returned the expected
+output and native status. This is a missing prerequisite for the proposed
+PowerShell environment, not evidence that the default shell capability is ready.
+
+The independent experiment now accepts only the fixed optional .EXE extension
+profile. It lives under powershell_exe_probe.v1, participates in the environment
+digest, and is selected explicitly in the prepared spec. The original minimal.v1
+dictionary and production environment allowlist remain unchanged. There is no
+PATH lookup, inherited PATHEXT, arbitrary extension list or new backend API.
+
+Actual outcomes with the pinned interpreter and original Job lifecycle:
+
+| Exact script behavior | Interpreter exit | Captured facts |
+| --- | --- | --- |
+| exit 7 | 7 | No stdout/stderr |
+| throw a fixed test error | 1 | Original stderr |
+| Write-Error, then successful Console.Write | 0 | Original stderr plus later stdout |
+| Python exits 7, as last command, with .EXE profile | 1 | Original Python stdout |
+| Python exits 7, then successful Console.Write | 0 | Python stdout and LASTEXITCODE=7 |
+| Python exits 7, then explicit exit LASTEXITCODE | 7 | Original Python stdout |
+
+Each script is submitted unchanged. The last row is a distinct explicitly
+requested script, not an error-handling suffix inserted after approval. A process
+exit of 0 can establish only that interpreter's observed exit status. It cannot
+establish that every statement/native command succeeded or that validation passed.
+Raw stderr/stdout must remain separate evidence; absence of stderr is not a proof
+of success either. Machine validation still needs the original trusted producer.
+
+A separate encoding probe observed Console.OutputEncoding.CodePage=936 and raw
+Chinese bytes d6d0cec4 in the default profile. They are not UTF-8. C70's Unicode
+case explicitly selected UTF-8 inside its originally authorized command; it did
+not prove default UTF-8 output. Preserve raw bytes and truthful decoding metadata;
+do not silently prepend encoding changes to approved command text. Locale and
+native-child encoding remain production-profile design/acceptance work.
+
+The final complete experiment passed all 12 cases in 5.359 seconds, no skips
+(5.656 seconds including the native version probe). Two new cases cover the
+seven script/native outcomes above and the distinct environment binding; all
+original startup, cancellation, output, identity and refusal checks still pass.
+The first standalone subprocess diagnostic compared inherited and minimal
+environments and hit WinError 32 removing its temporary root. A subsequent
+read-only process inventory found no recent probe shell/Python processes; the
+verified-empty test directory tmps4xbovrb was removed and absence checked. All
+subsequent diagnostics and the final cases use the retained original Job and
+verified cleanup. The initial cleanup failure is not counted as a passing run.
+
+Production shell remains disabled. A/T/C must agree and publish the fixed
+environment, output interpretation and new immutable approval binding; this
+round changes only the independent experiment and C evidence, not existing
+catalog digest sources or the installed application.

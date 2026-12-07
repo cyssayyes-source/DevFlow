@@ -2,7 +2,18 @@
 
 Updated: 2026-12-07 (Asia/Shanghai).
 
-Latest completed round: 70. A authorized an independent PowerShell platform
+Latest completed round: 71. T's native-command/exit-semantic handoff exposed a
+missing PowerShell environment prerequisite: minimal.v1 has no PATHEXT and the
+actual native invocation lost output/status; fixed .EXE restores them. Only the
+independent test experiment now supplies powershell_exe_probe.v1, separately
+named and digest-bound. Two new cases cover script/native exit behavior, including
+failure followed by interpreter exit 0. Final 12 cases passed in 5.359s/no skip.
+Default Chinese output was CP936, so prior explicit UTF-8 evidence is not a
+default encoding guarantee. See the report's Round 71 for initial diagnostic
+cleanup failure and verified final cleanup. Production shell/digests/allowlist/
+catalog/distribution remain untouched; no capability was enabled.
+
+Round 70 (8371ae2): A authorized an independent PowerShell platform
 prototype only. tests/execution/powershell_profile_experiment.py requires explicit
 executable/version/hash and uses the original Job lifecycle under exact test-only
 admission. Final Windows PowerShell 5.1.26100.9818 tests: 10 passed in 2.718s/no
