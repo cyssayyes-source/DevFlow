@@ -4,7 +4,9 @@ Date: 2026-12-07. User direction: reuse maintained model interfaces instead of
 reimplementing model SDK behavior. Decision: use ChatOpenAI and ChatDeepSeek as
 the next Provider candidate, keeping only the application's required evidence,
 request identity, capacity, admission and ownership adaptation around them.
-The candidate is not yet selected by production configuration.
+A57 `a42cba0` now selects this implementation for the exact persisted
+`langchain_models_v1` profile. Existing Runs retain their original adapter;
+this internal integration does not enable public generation.
 
 ## Versions And Isolation
 
@@ -124,11 +126,11 @@ chunk only stops further reading; original terminal evidence still decides
 completion. DeepSeek requires its original finish and DONE evidence.
 
 `supplied_http_transport` exposes the actual inner transport read-only so A can
-recheck the original injected object. A's current `_OwnedProvider.check` still
-requires exactly `OpenAISDKTransport`. A must explicitly add the new factory,
-transport type/identity and immutable dispatch-profile checks, pair the same
-measurement settings, and lock integration dependencies before selecting it.
-There is no automatic fallback or switch for existing Runs.
+recheck the original injected object. At B74, A's `_OwnedProvider.check` still
+required exactly `OpenAISDKTransport`. A57 now supplies the explicit factory,
+transport type/identity and immutable dispatch-profile checks, paired measurement
+settings and dependency lock. There is no automatic fallback or switch for
+existing Runs.
 
 ## B74 Verification
 
@@ -183,6 +185,39 @@ The six added cases passed in 7.921s. The full expanded runner then passed all
 A's dependency installation provides langchain-openai 1.8.7, langchain-deepseek
 1.2.1, langchain-core 1.9.1, openai 2.54.0, httpx 0.29.0 and the existing langsmith
 0.16.8. No isolated package-path injection is used in this run. B does not edit
-the shared dependency or lock files. A57's production factory/meter/identity and
-Gateway integration is still a separate in-progress validation, not claimed by
-these transport results. No remote requests or telemetry are performed.
+the shared dependency or lock files. At B76, A57's production factory/meter/identity
+and Gateway integration was still a separate in-progress validation, not claimed
+by these transport results. No remote requests or telemetry are performed.
+
+## B78 Production Failure Boundary
+
+Stable A57 `a42cba0` supplies profile-selected dispatch and original HTTP ownership.
+Its four provider/mode success combinations and factory tests are documented in
+[the A handoff](langchain-dispatch-status.md). B's narrow review of the selection,
+lock and final original-inner cleanup found no remaining blocker; those tests
+were not duplicated in this round.
+
+`tests.models.test_langchain_failure_composition` reuses that source/dispatch
+fixture and the existing partial-tool SSE fixtures. It uses the actual active
+`verify_prepared_step` callback, original two SQLite stores and ModelCall graph.
+Both ChatModels reject length-limited partial arguments and complete argument
+bytes without terminal evidence. The failed attempt retains exact raw frames,
+one retirement and either measured usage or its conservative reservation charge.
+No continuation or accepted response is created, and the actual Gateway rejects
+decision-source access. Fresh source/Gateway/driver objects inspect the same
+stored retry boundary; running the gate before its saved deadline preserves all
+business records and issues no second request or credential lookup.
+
+Two additional cases hold the original response close. While it is held, the
+attempt has no retirement/retry receipt, its token reservation and workspace
+claim remain, and both graph/Gateway drains report incomplete. Cancelling the
+outer graph waiter preserves the actual inner task. Releasing close completes
+that same request, closes its transport once and settles the original usage.
+Test cleanup releases the barrier and joins actual work before saver teardown.
+
+The first OpenAI case passed in 11.295s; all six cases then passed together in
+116.754s without skips. Test compilation and scoped whitespace checks passed;
+independent read-only review found no blocker. No production implementation or
+shared dependencies changed. This is a model-boundary fixture with same-store
+reconstruction, not a reopened-process test, physical ToolCycle execution,
+complete AgentExecutionOwner workflow, public generation or G3 acceptance.

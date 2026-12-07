@@ -115,7 +115,7 @@ contracts/transactional ports are verified.
 | Package | Current state / next acceptance |
 | --- | --- |
 | B0/B1 | Durable driver, exact stopped-boundary reads, original store binding, absence and bounded backup holds verified; graph-recovery-v1 frozen in 2.2.0; A51 retained pump and A53 internal production composition are stable; recovery with existing old-epoch history remains |
-| B2 | Both SDKs pass offline Gateway/facade reconstruction and A53 production-owner native-read/formal-result consumers; real DeepSeek task reached a formal semantic result with failed first attempt retained; full task/live matrix remains |
+| B2 | Both SDKs pass offline Gateway/facade reconstruction and A53 production-owner native-read/formal-result consumers; fixed-profile ChatOpenAI/ChatDeepSeek now integrate through A57 with partial/retry/cleanup consumers; real DeepSeek task reached a formal semantic result with failed first attempt retained; full task/live matrix remains |
 | B3 | Deterministic builder/meter, persisted dispatch, authoritative plan/evidence and replay sources integrated; complete native-read continuation passed with both SDKs through A53's retained production owner; capacity calibration and broader task coverage remain |
 | B4a | Real approval/question ledgers, nested consumption, approved patch and same-owner pause/cancel/deadline/active-budget boundaries passed; retained internal orchestration has direct-question and dual-SDK pause/cancel consumers; production approval composition and recovery with prior execution history remain |
 | B4b/B5 | Facade reconstruction, original mappings, bounded loop/retry accounting, actual supervisor and capture/export consumers passed; zero-dispatch old-owner recovery is separate from checkpoint migration; machine acceptance, full old-history recovery and full fault matrix remain |
@@ -2475,3 +2475,39 @@ object and cleanup against pointer replacement, and owns the production
 integration commit. This round does not duplicate those Gateway tests or claim
 A57 is stable before that commit. No paid calls, dependency edits, public or
 frozen contracts, or B6/B7 gate changes are included.
+
+## Round 78: LangChain Failure and Original Cleanup Composition
+
+A57 is stable at a42cba0. It explicitly selects B74's ChatOpenAI/ChatDeepSeek
+factory by the original persisted adapter profile, pairs the same Provider with
+measurement, and verifies original transport ownership. Its pinned dependency
+and CI integration is complete for that internal path; existing profiles keep
+their SDK adapter. B's narrow review of the factory/lock and retained original
+HTTP inner found no remaining blocker. A's successful provider/mode cases were
+not repeated.
+
+The new B consumer reuses A's source/dispatch fixture and existing partial-tool
+SSE data. Six actual ChatModel/Gateway/SQLite cases cover both providers with
+length-limited output, complete argument bytes but missing terminal evidence,
+and cancellation of a passive graph waiter during delayed response close.
+Dispatch uses the actual active prepared-step verifier, not the fixture's
+historical-state scan. A standalone request outside its active segment is
+rejected without reserving an attempt or reading credentials.
+
+Partial output stays failed at the original retry gate with exact raw bytes,
+no continuation or accepted response, and one original usage/retirement record.
+Native usage is charged once; missing usage retains the conservative reservation
+charge. Gateway decision-source access rejects the unadopted attempt. Rebuilding
+sources/Gateway/driver on the same stores and executing the not-yet-ready retry
+gate leaves every business record unchanged with one physical request and close.
+While the original close is blocked, no retirement/retry receipt exists, the
+token reservation and workspace claim remain, and drains cannot claim completion.
+Cancelling the waiter retains the actual graph/request task until close is joined.
+
+The first case passed in 11.295s. All six cases passed together in 116.754s,
+without skips; compilation and scoped whitespace checks passed. Independent
+review found no blocker and confirmed the cleanup order. This is not an actual
+RoleCandidateService/ToolCycle or full AgentExecutionOwner execution proof;
+empty mapping tables are only a refusal assertion at this model boundary.
+No public capability, paid request, frozen contract, dependency edit or B6/B7
+enablement is included. A58's original-owner desktop shutdown remains separate.
