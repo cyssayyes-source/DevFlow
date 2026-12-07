@@ -8,6 +8,7 @@ from hashlib import sha256
 import re
 from typing import Any, cast
 
+from contracts.logical_run_v1 import CONTRACT_VERSION as LOGICAL_RUN_CONTRACT, SCHEMA_URI as LOGICAL_RUN_SCHEMA
 from contracts.validation import loads, validate
 from devflow.agent.agent_documents import decode_agent_document, encode_agent_document
 from devflow.agent.decisions import LoopPolicy, PlanRequirements
@@ -18,6 +19,7 @@ from devflow.infrastructure.models.documents import MODEL_SCHEMA_URI, validate_m
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.context import CapacityPolicy, Role
 from devflow.runtime.ports.credentials import ProviderBinding
+from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.runtime.ports.model import ModelBinding
 from devflow.runtime.ports.tools import ToolCatalogSnapshot, ToolRef
 from devflow.tools.validation import canonical_bytes, validate_harness
@@ -100,18 +102,21 @@ class FrozenRunProfile:
         graph_version: str, state_schema_version: int, max_tool_calls: int,
         max_output_tokens: int, timeout_seconds: int, streaming: bool,
         capacity: CapacityPolicy, estimate_policy: ByteEstimatePolicy,
-        requirements: PlanRequirements, loop_policy: LoopPolicy,
+        requirements: PlanRequirements, loop_policy: LoopPolicy | None,
     ) -> FrozenRunProfile:
+        """Explicit None selects v2, which requires the logical graph and adapter."""
         try:
             _require(type(provider_binding) is ProviderBinding and type(model_binding) is ModelBinding)
             _require(type(capacity) is CapacityPolicy and type(estimate_policy) is ByteEstimatePolicy)
-            _require(type(requirements) is PlanRequirements and type(loop_policy) is LoopPolicy)
+            _require(type(requirements) is PlanRequirements)
+            _require(loop_policy is None or type(loop_policy) is LoopPolicy)
             _require(type(capabilities) is frozenset and len(capabilities) <= 1024)
             _require(all(type(item) is str for item in capabilities))
             _require(type(actor_tools) is tuple and len(actor_tools) <= 128)
             _require(all(type(item) is tuple and len(item) == 2 for item in actor_tools))
             return cls(canonical_bytes({
-                "version": 1, "profile_id": profile_id, "profile_version": profile_version,
+                "version": 2 if loop_policy is None else 1,
+                "profile_id": profile_id, "profile_version": profile_version,
                 "provider_binding": asdict(provider_binding), "model_binding": asdict(model_binding),
                 "tool_catalog": catalog,
                 "actor_tools": [{"provider_name": name, "tool": tool} for name, tool in actor_tools],
@@ -121,7 +126,7 @@ class FrozenRunProfile:
                 "streaming": streaming, "capacity": asdict(capacity),
                 "estimate_policy": asdict(estimate_policy),
                 "requirements": loads(encode_agent_document(requirements)),
-                "loop_policy": loads(encode_agent_document(loop_policy)),
+                **({"loop_policy": loads(encode_agent_document(loop_policy))} if loop_policy is not None else {}),
                 "role_instructions": _instructions(),
             }, MAX_PROFILE_BYTES))
         except AdmissionDenied:
@@ -134,10 +139,11 @@ class FrozenRunProfile:
         try:
             _require(type(self.content) is bytes and 0 < len(self.content) <= MAX_PROFILE_BYTES)
             value = loads(self.content)
-            _require(type(value) is dict and set(value) == _FIELDS)
+            _require(type(value) is dict)
+            _integer(value.get("version"), 1, 2)
+            _require(set(value) == (_FIELDS if value["version"] == 1 else _FIELDS - {"loop_policy"}))
             _require(canonical_bytes(value, MAX_PROFILE_BYTES) == self.content)
             _exact_numbers(value)
-            _integer(value["version"], 1, 1)
             for name in ("profile_id", "graph_version"):
                 validate("common.schema.json", value[name], "Id", version=2)
             for name in ("profile_version", "state_schema_version"):
@@ -149,6 +155,12 @@ class FrozenRunProfile:
             trusted = ProviderBinding(**value["provider_binding"])
             model = ModelBinding(**value["model_binding"])
             validate_model_binding(model)
+            logical_graph = value["graph_version"] == LOGICAL_RUN_GRAPH_VERSION
+            if value["version"] == 2:
+                _require(logical_graph and value["state_schema_version"] == LOGICAL_RUN_STATE_VERSION
+                         and model.profile["adapter_version"] == "langchain_attempt_v1")
+            else:
+                _require(not logical_graph)
             _require(asdict(trusted) == value["provider_binding"] and asdict(model) == value["model_binding"])
             _require(trusted.purpose == "generation" and trusted.trusted_local_development is False)
             _require(model.endpoint == trusted.endpoint and model.credential_ref == trusted.credential_ref)
@@ -170,9 +182,10 @@ class FrozenRunProfile:
             for capability in capabilities:
                 validate("common.schema.json", capability, "Id", version=2)
             requirements = decode_agent_document(canonical_bytes(value["requirements"]), expected_type=PlanRequirements)
-            loop = decode_agent_document(canonical_bytes(value["loop_policy"]), expected_type=LoopPolicy)
             _require(loads(encode_agent_document(requirements)) == value["requirements"])
-            _require(loads(encode_agent_document(loop)) == value["loop_policy"])
+            if value["version"] == 1:
+                loop = decode_agent_document(canonical_bytes(value["loop_policy"]), expected_type=LoopPolicy)
+                _require(loads(encode_agent_document(loop)) == value["loop_policy"])
             _require(requirements.available_capabilities <= frozenset(capabilities))
             self._tools(value["actor_tools"], model.profile["api_profile"])
             instructions = value["role_instructions"]
@@ -222,13 +235,20 @@ class FrozenRunProfile:
         value = self.document()
         try:
             selection = _model_selection(request["model"])
-            budget = loads(canonical_bytes(request["budget"]))
-            validate("api.schema.json", budget, "BudgetLimits", version=2)
-            _exact_numbers(budget)
+            if value["version"] == 2:
+                _require(request.get("contract_version") == LOGICAL_RUN_CONTRACT and "budget" not in request)
+                limits = request["execution_limits"]
+                validate(LOGICAL_RUN_SCHEMA, limits, "LogicalRunLimits")
+                _integer(limits["max_loops"], 1, 9_007_199_254_740_991)
+            else:
+                _require("contract_version" not in request and "execution_limits" not in request)
+                budget = loads(canonical_bytes(request["budget"]))
+                validate("api.schema.json", budget, "BudgetLimits", version=2)
+                _exact_numbers(budget)
+                if budget["max_output_tokens_per_attempt"] < value["max_output_tokens"]:
+                    raise AdmissionDenied("RUN_PROFILE_OUTPUT_BUDGET_EXCEEDED")
             if request["execution_mode"] != "controlled_local" or selection != _selection(value):
                 raise AdmissionDenied("RUN_PROFILE_SELECTION_MISMATCH")
-            if budget["max_output_tokens_per_attempt"] < value["max_output_tokens"]:
-                raise AdmissionDenied("RUN_PROFILE_OUTPUT_BUDGET_EXCEEDED")
         except AdmissionDenied:
             raise
         except (ValueError, TypeError, KeyError, AttributeError, RecursionError) as exc:

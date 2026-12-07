@@ -782,3 +782,28 @@ ModelRetryService显式接logical graph/state7与ATTEMPT_V1，保原active check
 4新定向64.246秒通过，actual离线101→wait→原receipt重放→ready→102仍同step/1loop；前100与图位置为明确存储/单元夹具。缺原preparation、缺计量账户、混图/协议及表示容量反例通过。2真实driver111.605秒通过：原图/AgentSourceService/Gateway/角色/active proof，退避到期同step重试后2loop/3attempt；另一真实pause+guidance在到期前supersede旧step、新planner计第二轮且不退款，两者N+1由原owner唯一failed/not_run/claim释放。初始Run及start配置hook仍A82夹具，不称production profile选择。
 
 21旧retry/架构随23组合84.860秒全过；该组合2新失败是测试额外checkpoint读取与原driver竞争GRAPH_OWNER_ACCESS_BUSY，改观察原driver读取后上述2项通过。4定向首64.355秒均setup失败，通用source缺scheduler facade，按既有focused fixture补齐后通过；生产约束未放宽。2生产strict/scoped diff过，无skip，未重复B111最后report消费者或旧长SDK链。无独立review（子agent任务正文为空未工作），命令全结束，只提交6路径，无迁移/依赖/paid/secret/public/分发。下一接production profile/Owner及创建观察，A总目标继续。
+## A85 - Real Logical Run Creation
+
+Added logical-run.v1 / contract release2.10.0 and FrozenRunProfile schema2.
+Explicit loop_policy=None requires logical graph/state7 and langchain_attempt_v1;
+no legacy LoopPolicy or fabricated budgets are stored. RunService reuses its
+original preflight/transaction to create schema2 configuration and execution
+policy with max_loops only, NULL SQL budget/deadline, original source/profile
+hashes and a durable queued receipt. Old version1 creation/profile semantics
+remain explicit. Replays precede current profile/provider lookup; changed
+limits conflict; source/storage failure rolls back all creation facts.
+
+Final focused+legacy+architecture: 54 tests123.401s/no skip; contract check:
+200 tests10.850s, 33 schemas/OpenAPI/12 baselines; scoped production strict3
+and diff check pass. Initial smoke18/27.549s passed but included six imported
+old TestCases; module import now avoids duplicate discovery. The subagent task
+was again empty, so no independent review is claimed. Full commands and exact
+API/limits are in loop-only-execution-status.md A85.
+
+Only two runtime modules, new schema/codec/tests/baseline, contract README,
+strict entry and two A evidence documents are included. No new migration,
+tool version, dependency, secret, paid request, HTTP capability or packaging.
+Actual creation is now covered without SQL-inserting the Run/configuration;
+Owner/configure_from_run and desktop send/observation still need explicit
+new-mode composition. The overall A objective continues; this is not full
+loop-only/public execution acceptance. All this round's commands have ended.

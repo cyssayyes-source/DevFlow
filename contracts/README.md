@@ -1,6 +1,18 @@
 # 可执行契约基线
 
-本目录定义 DevFlow 的数据边界和纯校验函数，当前契约发布为 2.9.0，保留冻结的 1.0.0/2.0.0/2.1.0/2.2.0/2.3.0/2.4.0/2.5.0/2.6.0/2.7.0/2.8.0。HTTP 使用 OpenAPI 3.1，数据使用 JSON Schema Draft 2020-12；这里的 schema 校验不依赖 FastAPI、LangGraph、Electron 或供应商 SDK。业务实现位于 `backend/src/devflow`，契约通过不表示执行获准。
+本目录定义 DevFlow 的数据边界和纯校验函数，当前契约发布为 2.10.0，保留冻结的 1.0.0/2.0.0/2.1.0/2.2.0/2.3.0/2.4.0/2.5.0/2.6.0/2.7.0/2.8.0/2.9.0。HTTP 使用 OpenAPI 3.1，数据使用 JSON Schema Draft 2020-12；这里的 schema 校验不依赖 FastAPI、LangGraph、Electron 或供应商 SDK。业务实现位于 `backend/src/devflow`，契约通过不表示执行获准。
+
+`logical-run.v1` 新增独立 `CreateLogicalRunRequest`，通过
+`logical_run_v1.encode_logical_request/decode_logical_request` 校验，文档上限
+128 KiB。请求必须明确版本、原 text、controlled_local、带 configuration_ref
+的冻结 ModelConfig 及 execution_limits={mode: loop_only.v1, max_loops: N}。
+N 是 1..9007199254740991 的精确整数；原 source_message_ids 顺序保留，最多
+100 个不同 ID。不接受 budget、deadline、任意 profile、凭据或工具权限字段。
+旧 CreateRunRequest 与新请求双向拒混；上限表示逻辑 step 数，失败重试不另计。
+实际创建固定原 profile/来源/执行策略和回执，未派发图或读取凭据。本次没有
+新增 HTTP 路由或 handshake capability；旧 HTTP 16 KiB 及 v2 请求限制不变，
+该文档上限不能推导既有 transport 接受新请求。完整接点与验证见
+[loop-only-execution-status.md](../docs/implementation/loop-only-execution-status.md)。
 
 `run-accounting.v1` 是显式 `loop_only.v1` 的独立计量文档，使用
 `run_accounting_v1.encode_accounting/decode_accounting`，上限 16 KiB。

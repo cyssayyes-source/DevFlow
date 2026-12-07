@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.devflow.invalid/logical-run/v1/run.schema.json",
+  "title": "Explicit logical-loop Run creation",
+  "$ref": "#/$defs/CreateLogicalRunRequest",
+  "$defs": {
+    "LogicalRunLimits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "max_loops"],
+      "properties": {
+        "mode": {"const": "loop_only.v1"},
+        "max_loops": {"type": "integer", "minimum": 1, "maximum": 9007199254740991}
+      }
+    },
+    "CreateLogicalRunRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract_version", "text", "execution_mode", "model", "execution_limits"],
+      "properties": {
+        "contract_version": {"const": "logical-run.v1"},
+        "text": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Text"},
+        "execution_mode": {"const": "controlled_local"},
+        "model": {
+          "allOf": [
+            {"$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/ModelConfig"},
+            {"required": ["configuration_ref"]}
+          ]
+        },
+        "execution_limits": {"$ref": "#/$defs/LogicalRunLimits"},
+        "source_message_ids": {
+          "type": "array",
+          "maxItems": 100,
+          "uniqueItems": true,
+          "items": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Id"}
+        }
+      }
+    }
+  }
+}

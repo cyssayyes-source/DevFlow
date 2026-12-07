@@ -1019,3 +1019,71 @@ secret, paid request, public capability or distribution changed. B111 7d36888
 separately verifies last-allowed-report finalization, and was not rerun here.
 Production profile/Owner selection and new creation/observation remain next;
 the overall A objective continues.
+
+## A85: Real Logical Run Creation And Profile
+
+`contracts.logical_run_v1` and `schemas/logical-run-v1/run.schema.json` add an
+independent `logical-run.v1` request, frozen in contract release 2.10.0. Its
+closed shape contains text, controlled_local, the exact ModelConfig including
+configuration_ref, explicit loop_only.v1/max_loops and optional ordered source
+message IDs. The document bound is 128 KiB, with a positive exact safe-integer
+limit. Old v2 creation and the new request reject each other; budget, deadline,
+credentials and caller-selected graph/profile are not request fields. Existing
+HTTP bounds/routes/capabilities are unchanged.
+
+FrozenRunProfile.create requires an explicit loop_policy=None to build schema
+version2. This variant has no LoopPolicy document and requires exactly
+devflow-run-graph-loop-only-v1/state7 plus langchain_attempt_v1. It retains the
+original provider, catalog, role instructions, acceptance requirements, model
+capacity and per-call output/timeout settings. Version1 retains its original
+LoopPolicy bytes and old request checks; it cannot silently select the logical
+graph. A profile is configuration, not authorization to execute.
+
+RunService.prepare_profiled/create_profiled reuse the actual preflight and
+creation transaction. They select the new branch only from the validated
+contract_version. The original workspace, catalog availability, provider head,
+source eligibility, active-session exclusion and issuer/body checks remain.
+Run configuration schema2 and execution-policy schema2 contain execution_limits
+and no budget; both SQL budget_limits and deadline_at are NULL. Original text,
+ordered source versions, hashes, profile, policy, queued Run, creation events
+and idempotent receipt commit together. No claim, graph or model operation is
+started. Migration0036 already admits this exact form; no new migration is used.
+
+Original receipt replay precedes current-profile selection and external reads,
+including after provider revocation or an empty current profile registry.
+Changing max_loops or reusing the key for a legacy request conflicts. Reopening
+the service reads the original profile/configuration, including after the
+provider head changes. A source StorageError injected after staging the initial
+message rolls back all creation facts and faults the shared health gate.
+
+Validation (PYTHONPATH=backend/src for backend modules):
+
+```text
+.venv/Scripts/python.exe -m unittest contracts.tests.test_logical_run_v1 tests.runtime.test_logical_runs -v
+  First smoke: 18 tests, 27.549s, OK. Six old tests were also discovered through
+  an imported TestCase; switched to a module import to avoid duplicate discovery.
+.venv/Scripts/python.exe -m unittest contracts.tests.test_logical_run_v1 tests.runtime.test_logical_runs tests.runtime.test_runs tests.runtime.test_run_profiles tests.runtime.test_profiled_runs tests.integration.test_architecture -v
+  Final: 54 tests, 123.401s, OK, no skips (13 new, 41 existing).
+.venv/Scripts/python.exe -m contracts.freeze 2.10.0
+.venv/Scripts/python.exe -m contracts.check --base-ref dccb418
+  200 tests, 10.850s, OK; 33 schemas, OpenAPI and 12 immutable baselines.
+.venv/Scripts/python.exe -m mypy --no-incremental contracts/logical_run_v1.py backend/src/devflow/runtime/run_profiles.py backend/src/devflow/runtime/runs.py
+  Success, three production files. Scoped diff check passed.
+```
+
+The creation tests use actual RunService/SQLite/catalog registration and the
+production profile factory; only workspace observation/tool definitions are
+explicit fixtures. They do not insert a Run/configuration directly, select an
+Owner, call the SDK, or claim native tool/installed generation acceptance.
+Historical source and tool-disable refusal, schema/graph mixing, exact numbers,
+UTF-8/duplicate members, original source order, rollback and no-I/O replay are
+covered. The review subagent received an empty task and did no work; there is
+no independent review claim. No dependencies, tool catalogs, old baselines,
+secrets, paid requests or distributions changed.
+
+Next integration is explicit logical-profile configuration in AgentRuntime/
+AgentLedger and an ATTEMPT_V1 production Owner with the original loop-limit
+reader. Public prepare/send/observation and A2 technical invocation deadlines
+remain separate outstanding work. B111 7d36888 supplies independent last-report
+finalization evidence on the earlier fixture and was not rerun. All commands
+ended before this round's commit; the overall A objective remains active.

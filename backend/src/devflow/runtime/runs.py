@@ -11,6 +11,7 @@ import sqlite3
 from typing import TYPE_CHECKING, Any, cast
 from uuid import uuid4
 
+from contracts.logical_run_v1 import CONTRACT_VERSION as LOGICAL_RUN_CONTRACT, encode_logical_request
 from contracts.tools_v2 import validate_tool_fact
 from contracts.validation import loads, validate, validate_run_invariants
 from devflow.conversations.messages import MessageRepository
@@ -21,6 +22,7 @@ from devflow.runtime.health import HealthGate
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactError
 from devflow.runtime.ports.credentials import ProviderBinding
+from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
 from devflow.runtime.ports.tools import ToolCatalogSnapshot, ToolDefinition, ToolRef
 from devflow.tools.registry import ToolRegistry
@@ -49,6 +51,14 @@ def _encode(value: Any) -> str:
 
 def _hash(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def _validate_request(request: dict[str, Any]) -> bool:
+    if isinstance(request, dict) and "contract_version" in request:
+        encode_logical_request(request)
+        return True
+    validate("api.schema.json", request, "CreateRunRequest", version=2)
+    return False
 
 
 @dataclass(frozen=True, slots=True)
@@ -165,7 +175,7 @@ class RunService:
     ) -> PreparedRun:
         self._ready()
         validate("common.schema.json", session_id, "Id", version=2)
-        validate("api.schema.json", request, "CreateRunRequest", version=2)
+        logical = _validate_request(request)
         request_json = _encode(request)
         request = loads(request_json)
         if permission_preset != "ask":
@@ -180,6 +190,9 @@ class RunService:
             raise RunCreationError("PROVIDER_BINDING_MISMATCH")
         validate("common.schema.json", graph_version, "Id", version=2)
         validate("common.schema.json", state_schema_version, "Version", version=2)
+        if (logical != (graph_version == LOGICAL_RUN_GRAPH_VERSION)
+                or logical and (type(state_schema_version) is not int or state_schema_version != LOGICAL_RUN_STATE_VERSION)):
+            raise RunCreationError("RUN_PROFILE_LIMIT_MODE_MISMATCH")
         if not isinstance(capabilities, frozenset) or any(
             not isinstance(value, str) or not value or len(value) > 128 for value in capabilities
         ):
@@ -219,13 +232,14 @@ class RunService:
         if artifact is None:
             raise RunCreationError("TOOL_CATALOG_NOT_REGISTERED")
         configuration = {
-            "schema_version": 1, "workspace_id": workspace["id"],
+            "schema_version": 2 if logical else 1, "workspace_id": workspace["id"],
             "canonical_root": observed.canonical_root, "root_identity": observed.identity_key,
             "graph_version": graph_version, "state_schema_version": state_schema_version,
             "execution_mode": "controlled_local", "permission_preset": "ask",
             "provider_binding": asdict(binding), "model": request["model"],
             "catalog": catalog, "catalog_owner_id": artifact["owner_id"], "tools": tools,
-            "capabilities": sorted(capabilities), "budget": request["budget"],
+            "capabilities": sorted(capabilities),
+            **({"execution_limits": request["execution_limits"]} if logical else {"budget": request["budget"]}),
         }
         approved_patch_tools = [entry["tool"] for entry in tools if _encode(entry["tool"]) in self._patch_tools]
         if approved_patch_tools:
@@ -247,7 +261,7 @@ class RunService:
         self._ready()
         if type(profile) is not FrozenRunProfile:
             raise RunCreationError("RUN_PROFILE_REQUIRED")
-        validate("api.schema.json", request, "CreateRunRequest", version=2)
+        _validate_request(request)
         profile.check_request(request)
         profile.require_current_instructions()
         value = profile.document()
@@ -286,7 +300,7 @@ class RunService:
     @staticmethod
     def _validate_creation(session_id: str, request: dict[str, Any], idempotency_key: str) -> None:
         validate("common.schema.json", session_id, "Id", version=2)
-        validate("api.schema.json", request, "CreateRunRequest", version=2)
+        _validate_request(request)
         if not isinstance(idempotency_key, str) or not 1 <= len(idempotency_key) <= 128:
             raise RunCreationError("IDEMPOTENCY_KEY_REQUIRED")
 
@@ -337,15 +351,19 @@ class RunService:
         if expected_sources is not None and _encode(sources) != expected_sources:
             raise RunCreationError("RUN_CREATION_SOURCES_CHANGED")
         now = datetime.now(timezone.utc)
-        try:
-            deadline = now + timedelta(seconds=request["budget"]["deadline_seconds"])
-        except OverflowError:
-            raise RunCreationError("BUDGET_LIMIT_UNSUPPORTED") from None
-        created_at, deadline_at = now.isoformat().replace("+00:00", "Z"), deadline.isoformat().replace("+00:00", "Z")
+        deadline_at = None
+        logical = request.get("contract_version") == LOGICAL_RUN_CONTRACT
+        if not logical:
+            try:
+                deadline = now + timedelta(seconds=request["budget"]["deadline_seconds"])
+            except OverflowError:
+                raise RunCreationError("BUDGET_LIMIT_UNSUPPORTED") from None
+            deadline_at = deadline.isoformat().replace("+00:00", "Z")
+        created_at = now.isoformat().replace("+00:00", "Z")
         run_id, message_id = "run_" + uuid4().hex, "message_" + uuid4().hex
         configuration.update(run_id=run_id, deadline_at=deadline_at)
         policy = {
-            "schema_version": 1, "run_id": run_id, "workspace_id": configuration["workspace_id"],
+            "schema_version": 2 if logical else 1, "run_id": run_id, "workspace_id": configuration["workspace_id"],
             "root_identity": configuration["root_identity"], "canonical_root": configuration["canonical_root"],
             "preset": "ask", "rule_version": ("approved-process-v1" if configuration.get("process_tools")
                 else "approved-patch-v1" if configuration.get("patch_tools") else "readonly-v1"),
@@ -356,7 +374,7 @@ class RunService:
             "environment": "minimal.v1" if configuration.get("process_tools") else "none",
             "sensitive_files": "file_tools_denied_process_unisolated" if configuration.get("process_tools") else "denied",
             "side_effects": "approval_required" if configuration.get("patch_tools") or configuration.get("process_tools") else "unavailable",
-            "budget": configuration["budget"],
+            **({"execution_limits": configuration["execution_limits"]} if logical else {"budget": configuration["budget"]}),
         }
         configuration["execution_policy"] = policy
         configuration["execution_policy_digest"] = _hash(_encode(policy))
@@ -369,7 +387,7 @@ class RunService:
             request["model"]["model_id"], prepared.binding.api_profile, configuration["graph_version"],
             configuration["state_schema_version"], "controlled_local", "ask", configuration["execution_policy_digest"],
             configuration["catalog_owner_id"], configuration["catalog"]["manifest_ref"]["artifact_id"],
-            config_json, _hash(config_json), _encode(request["budget"]), deadline_at,
+            config_json, _hash(config_json), None if logical else _encode(request["budget"]), deadline_at,
         ))
         tx.append_events({"run_id": run_id, "expected_run_version": 1, "transaction_id": tx.transaction_id,
                           "events": [{"schema_version": 2, "type": "run.created", "run_id": run_id,
@@ -488,8 +506,9 @@ class RunService:
                 or any(entry["tool"] not in [item["tool"] for item in config["tools"]]
                        for entry in value["actor_tools"])):
             raise RunCreationError("RUN_PROFILE_MISMATCH")
-        profile.check_request({"model": config["model"], "budget": config["budget"],
-                               "execution_mode": config["execution_mode"]})
+        profile.check_request({"model": config["model"], "execution_mode": config["execution_mode"],
+            **({"contract_version": LOGICAL_RUN_CONTRACT, "execution_limits": config["execution_limits"]}
+               if config["schema_version"] == 2 else {"budget": config["budget"]})})
         return profile
 
     def get(self, run_id: str) -> dict[str, Any]:
