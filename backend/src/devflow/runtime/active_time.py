@@ -16,6 +16,8 @@ from devflow.agent.graph_documents import encode_graph_document
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.graph import GraphIdentity
+from devflow.runtime.ports.storage import StorageError
+from devflow.runtime.run_limits import read_run_limits
 from devflow.runtime.scheduler import RunScheduler
 
 
@@ -71,10 +73,21 @@ class RunActiveTime:
             return None
         if row["mode"] != _MODE:
             raise AdmissionDenied("ACTIVE_TIME_MODE_CONFLICT")
+        if row["limit_ns"] != self._limit_ns(tx, identity):
+            raise StorageError("ACTIVE_TIME_LIMIT_MISMATCH")
         account = tx.execute("SELECT active_seconds FROM budget_accounts WHERE run_id=?", (identity.run_id,)).fetchone()
         if account is None or account[0] != float(row["total_ns"]) / _NS:
             raise AdmissionDenied("ACTIVE_TIME_PROJECTION_MISMATCH")
         return cast(sqlite3.Row, row)
+
+    @staticmethod
+    def _limit_ns(tx: SqliteUnitOfWork, identity: GraphIdentity) -> int | None:
+        budget = read_run_limits(tx, identity.run_id).budget
+        if budget is None:
+            return None
+        if budget.max_active_seconds > _MAX // _NS:
+            raise AdmissionDenied("ACTIVE_TIME_LIMIT_UNREPRESENTABLE")
+        return budget.max_active_seconds * _NS
 
     def _latest(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> sqlite3.Row | None:
         row = tx.execute("SELECT * FROM active_time_intervals WHERE run_id=? "
@@ -123,9 +136,7 @@ class RunActiveTime:
             run = self._run(tx, identity, claim=True)
             if run["status"] != "running":
                 raise AdmissionDenied("ACTIVE_TIME_ENROLLMENT_REFUSED")
-            limit = loads(run["budget_limits"])["max_active_seconds"]
-            if type(limit) is not int or not 0 < limit <= _MAX // _NS:
-                raise AdmissionDenied("ACTIVE_TIME_LIMIT_UNREPRESENTABLE")
+            limit_ns = self._limit_ns(tx, identity)
             for table in _HISTORY:
                 if tx.execute(f"SELECT 1 FROM {table} WHERE run_id=? LIMIT 1", (identity.run_id,)).fetchone():
                     raise AdmissionDenied("ACTIVE_TIME_EXECUTION_HISTORY_PRESENT")
@@ -141,12 +152,12 @@ class RunActiveTime:
                 raise AdmissionDenied("ACTIVE_TIME_LEGACY_CONSUMPTION")
             state = self._state(tx, identity, required=False)
             if state is not None:
-                if state["limit_ns"] != limit * _NS or self._latest(tx, identity) is not None:
+                if state["limit_ns"] != limit_ns or self._latest(tx, identity) is not None:
                     raise AdmissionDenied("ACTIVE_TIME_ALREADY_STARTED")
                 return
             if account is None:
                 tx.execute("INSERT INTO budget_accounts(run_id) VALUES (?)", (identity.run_id,))
-            tx.execute("INSERT INTO active_time_runs(run_id,mode,limit_ns) VALUES(?,?,?)", (identity.run_id, _MODE, limit * _NS))
+            tx.execute("INSERT INTO active_time_runs(run_id,mode,limit_ns) VALUES(?,?,?)", (identity.run_id, _MODE, limit_ns))
             tx.commit()
 
     def managed(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> bool:
@@ -229,5 +240,5 @@ class RunActiveTime:
             total += self._elapsed(tx, identity, interval) - interval["high_water_ns"]
         if total > _MAX:
             raise AdmissionDenied("ACTIVE_TIME_OVERFLOW")
-        if total >= state["limit_ns"]:
+        if state["limit_ns"] is not None and total >= state["limit_ns"]:
             raise AdmissionDenied("RUN_ACTIVE_TIME_EXCEEDED")

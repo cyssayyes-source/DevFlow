@@ -167,3 +167,39 @@ plus validation history. Scoped diff checks passed. No production Python
 changed in A68. No independent review, full loop-only runtime, new creation
 wire, model request, user data upgrade or installed desktop acceptance is
 claimed. All A1 test commands ended before the round was committed.
+
+## A69 Original Active-Time Ledger
+
+`RunActiveTime.configure` derives the original SQL limit from `read_run_limits`.
+Loop-only enrolls with SQL NULL; original budget mode keeps exact nanoseconds.
+Every managed ledger read verifies that limit against the original hashed
+configuration. Accounting still uses the original owner token, interval and
+monotonic high-water values; rollback, confirmed idle exclusion, original close
+evidence, checked integer overflow and SQLite projections are unchanged.
+
+`RunFailureService` explicitly refuses removed time causes with
+`RUN_ACTIVE_TIME_NOT_CONFIGURED` or `RUN_DEADLINE_NOT_CONFIGURED` before any
+measurement, receipt or stop. Corrupt source configuration still raises
+StorageError and synchronously closes the shared execution owners. Existing
+due failures and their original terminal receipts remain reusable.
+
+Six new actual SQLite tests passed in 11.631s; 28 old active-time and selected
+actual graph deadline/failure tests passed in 66.741s, all without skips or
+failed test attempts. Strict mypy passed both production modules. Commands use
+`PYTHONPATH=backend/src`:
+
+```text
+.venv/Scripts/python.exe -m unittest tests.runtime.test_loop_active_time -v
+.venv/Scripts/python.exe -m unittest tests.runtime.test_active_time tests.integration.test_active_budget_failure.ActiveBudgetFailureTests.test_before_and_exact_limit_original_proof_replays_without_clock tests.integration.test_active_budget_failure.ActiveBudgetFailureTests.test_intent_failure_rolls_back_time_but_stops_original_work tests.integration.test_run_deadline.RunDeadlineTests.test_deadline_boundary_exact_replay_and_atomic_failed_result tests.integration.test_run_deadline.RunDeadlineTests.test_not_due_and_naive_clock_do_not_record_intent_or_close_owners -v
+.venv/Scripts/python.exe -m mypy --no-incremental backend/src/devflow/runtime/active_time.py backend/src/devflow/runtime/failure.py
+```
+
+New tests insert separate explicit schema-2 records in a temporary database;
+they never edit an old Run to simulate mode conversion. Actual local owners are
+constructed for the no-failure and source-corruption checks; no graph/provider
+factory may be called. This is accounting evidence, not a production creation
+or native execution fixture. `RunActivityService` still emits frozen Budget
+events and `RunSupervisor` still expects old limits; they need a versioned
+accounting/observation representation before new-mode enablement. No hidden
+seven-budget values or fake deadline were introduced. Subagent output was empty
+and it was stopped; no independent review is claimed. All commands ended.

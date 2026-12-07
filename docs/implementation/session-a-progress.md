@@ -644,3 +644,11 @@ AgentExecutionOwner仅在不可变profile明确选择devflow-run-graph-controlle
 集成A2 cd4a0ea的0035原SQL及其真实升级消费者，SQL blob精确为bb3b071e7d7b69468a8f3aebc5f2e4bac9ec9211；只导入存储，不启用observe目录或复制A2生产Gateway。消费者固定34到35范围，原精确DDL断言不受后续迁移影响。新增0036以原事务内TEMP保存、DROP COLUMN/re-add恢复最后列及原守卫，保父键/FK启用、原顺序/rowid/配置字节/计时总量。budget/deadline空值对只允许显式schema2及精确loop-only字段；active limit为空也需原有效新模式和claimed running身份。没有使用writable_schema、关约束或新ALTER COLUMN语法。
 
 三个新limits升级7.435秒、三个实际Windows读取/审批补丁/进程与验证历史38.089秒、47旧SQLite与活动计时55.960秒，合计53项全过无skip/失败测试。永久反例覆盖全部旧表逐行/rowid、migration history、FK/quick_check/backup布局、原timer升级后继续、重复初始化及列重建中断完整回滚。显式SQL新模式夹具仅验证存储/调度，不冒充生产创建或完整无限计时。scoped diff通过；本轮无production Python改变、不计独立review。所有命令结束，无真实secret/paid/用户数据迁移/分发。下一继续active accounting及deadline消费者，再交原step计数receipt、typed图和版本化创建观察wire；A总体目标未完成。
+
+### 第六十九轮：无累计时间上限的原计时账本
+
+RunActiveTime从原config hash/SQL一致性核验后的RunLimits登记，loop-only的limit_ns为SQL NULL；读取持续核原策略，旧模式保精确纳秒上限。原owner/monotonic high-water、回滚、暂停/人工等待排除、原关闭证据及整数溢出保护均保留。RunFailureService对新模式的active/deadline失败入口在测量或写回执前明确NOT_CONFIGURED，不能把移除的时间预算重新变成停止原因；原配置损坏仍同步StorageError和共享owner封门。旧到限及终态回执重入保持。
+
+6新真实SQLite反例11.631秒、28旧计时与选定实际图失败/到期结算66.741秒全过，无skip/失败测试；2生产normal-import nonincremental strict和scoped diff通过。新夹具插入独立schema2记录，不修改旧Run冒充新模式，不能计生产创建或原生执行验收。实际空闲Graph/Model/Tool owner用于核零调度/零回执/健康保持及source fault，所有factory禁用。子审阅消息为空且已停止，不计独立审阅。
+
+本轮保留公开契约边界：activity仍产生旧Budget事件、supervisor仍消费旧时间字段，后续先补版本化计量表示再启新模式；未虚构七预算/远期deadline、未启生产loop-only。命令全部结束，无paid/secret/分发，下一继续真实step计数/typed limit与创建观察wire及A2工具消费者。

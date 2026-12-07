@@ -20,6 +20,7 @@ from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactError
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.runtime.ports.storage import StorageError
+from devflow.runtime.run_limits import read_run_limits
 from devflow.runtime.scheduler import RunScheduler, _event, _stamp
 from devflow.runtime.termination import commit_terminal, execution_basis
 from devflow.runtime.tools import ReadOnlyToolGateway
@@ -87,7 +88,8 @@ class RunFailureService:
 
     @staticmethod
     def _deadline_origin(run: sqlite3.Row, origin: Any) -> dict[str, str]:
-        if (not isinstance(origin, dict) or set(origin) != {"error_code", "deadline_at", "observed_at"}
+        if (run["deadline_at"] is None
+                or not isinstance(origin, dict) or set(origin) != {"error_code", "deadline_at", "observed_at"}
                 or origin.get("error_code") != "RUN_DEADLINE_EXCEEDED"
                 or origin.get("deadline_at") != run["deadline_at"] or not isinstance(origin.get("observed_at"), str)):
             raise AdmissionDenied("FAILURE_CAUSE_UNVERIFIED")
@@ -109,6 +111,9 @@ class RunFailureService:
         try:
             with self.database.transaction() as tx:
                 run = self._run(tx, identity)
+                limits = read_run_limits(tx, identity.run_id)
+                if limits.deadline is None:
+                    raise AdmissionDenied("RUN_DEADLINE_NOT_CONFIGURED")
                 receipt = tx.execute("SELECT response_body FROM command_receipts WHERE scope=? AND idempotency_key=?",
                     ("failure:" + identity.run_id, identity.run_id)).fetchone()
                 if receipt is not None:
@@ -126,7 +131,7 @@ class RunFailureService:
                         raise AdmissionDenied("FAILURE_INTENT_CONFLICT")
                     observed = self.scheduler.clock()
                     now = _stamp(observed)
-                    if observed < datetime.fromisoformat(run["deadline_at"].replace("Z", "+00:00")):
+                    if not limits.deadline_exceeded(observed):
                         raise AdmissionDenied("RUN_DEADLINE_NOT_DUE")
                     origin = {"error_code": "RUN_DEADLINE_EXCEEDED", "deadline_at": run["deadline_at"], "observed_at": now}
                     request = {"identity": asdict(identity), "origin": origin}
@@ -203,6 +208,8 @@ class RunFailureService:
         try:
             with self.database.transaction() as tx:
                 run = self._run(tx, identity)
+                if read_run_limits(tx, identity.run_id).budget is None:
+                    raise AdmissionDenied("RUN_ACTIVE_TIME_NOT_CONFIGURED")
                 receipt = tx.execute("SELECT response_body FROM command_receipts WHERE scope=? AND idempotency_key=?",
                     ("failure:" + identity.run_id, identity.run_id)).fetchone()
                 if receipt is not None:
@@ -224,7 +231,8 @@ class RunFailureService:
                         raise AdmissionDenied("ACTIVE_TIME_OWNER_REQUIRED")
                     measured = activity.checkpoint_in(tx, identity)
                     interval = measured["interval"]
-                    if interval is None or measured["total_ns"] < measured["limit_ns"]:
+                    if (interval is None or measured["limit_ns"] is None
+                            or measured["total_ns"] < measured["limit_ns"]):
                         raise AdmissionDenied("RUN_ACTIVE_TIME_NOT_DUE")
                     now = _stamp(self.scheduler.clock())
                     origin = {"error_code": "RUN_ACTIVE_TIME_EXCEEDED", "mode": measured["mode"],
