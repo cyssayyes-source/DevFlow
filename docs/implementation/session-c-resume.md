@@ -9,7 +9,29 @@ Previously assigned C-BUG-002/003 keep their existing writer until handoff;
 avoid concurrent repairs. Other chat messages stay limited to necessary stable
 handoffs or blocking coordination.
 
-Latest completed round:116. Added explicit read-only task observation reconnect
+Latest completed round:117. Actual original Electron main/preload/renderer plus
+real Node loopback HTTP/SSE verified explicit observation reconnect. The retained
+logical and legacy stores survive original bounded failure exhaustion and manual
+retry; duplicate clicks, identity/input injection, foreign BrowserWindow, missing
+transport, non-ready lifecycle and invalid protocol refuse. Legacy selection
+switches once only for the exact initial mismatch and stays pinned on reconnect.
+Unsubscribe/reload releases the old stream; no Send/control/credential IPC occurs.
+
+Final test treef94865f986ebbf7c40ac46e65215a42a37c55db7 passes the complete consumer
+in38.132s, after isolated full build/contracts/TS. Two fixture mistakes (legacy
+array fields2.109s, incomplete ErrorResponse8.119s) are preserved in
+desktop/docs/session-c-observation-reconnect-electron.md. Lifecycle/backend data
+are explicit offline fixtures; actual Python/installed reconnect is not claimed.
+No product source changed. Screenshot inspected, Electron/test streams/commands
+ended, no real secrets/paid/messages. Existing offline UI preview remains separate.
+
+Next: C-BUG-006 still blocks source question and installed active acceptance;20s
+unchanged, C97 verified/C111 unaccepted. A95 combined CLI remains unpublished.
+Continue C delivery against stable interfaces; installer/upgrade/restore/wider
+providers/full C/G3/G4/G5 remain incomplete. Preserve other owners' dirty files
+and staged dependency junctions; do not repeat unchanged startup attempts.
+
+Prior completed round:116. Added explicit read-only task observation reconnect
 after exhausted transient reads. Fixed selected-identity IPC, trusted main frame/
 current lifecycle checks and retained broker/store preserve original protocol,
 version/seq/limits guards. Unknown protocol/auth/409/disconnected states refuse;
