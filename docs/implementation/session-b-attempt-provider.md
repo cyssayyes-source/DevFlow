@@ -245,3 +245,78 @@ of reusing the already closed generic-fixture transport; all assertions remain.
 A separate static review of the two production modules and new test found no
 definite blocker and ran no tests. No frozen schema, dependency, old profile,
 runtime owner, credential file or paid request changed; compaction stays closed.
+
+## B108 Gateway Stream Evidence And New Accounting
+
+Dependency: A76 `5e62af7`, with B101 Provider/B104 role preparation and A75
+schema3 accounting events. `tests/models/test_attempt_gateway_evidence.py`
+adds four focused consumers of real Gateway reservation/send/settlement and
+installed ChatModels over controlled offline HTTP. It reuses A76's explicit
+loop-only Run/configuration/role-origin setup and fixed prepared-step callback.
+No graph position is invented as live proof; this fixture does not establish
+actual logical RunGraph execution or production owner composition.
+
+Two stream failures cover both providers. OpenAI's missing terminal event leaves
+usage unknown and charges its reservation conservatively. DeepSeek's missing
+DONE retains terminal usage but is still MODEL_STREAM_INCOMPLETE. Both record
+the exact restricted raw SSE artifact, no executable message or continuation,
+one original retirement and a durable retry receipt. Known retry_wait reads do
+not change storage or send, although the current checkpoint callback is rechecked.
+At the exact stored due time the next actual request retains the original input
+and model_step, uses attempt 2 and completes. Expected step version advances;
+the full first attempt remains byte-for-byte unchanged. There is one logical
+step/receipt, two physical requests and two accounting attempts, with no refund.
+
+After acceptance, ModelGateway.decision_source supplies the original trusted
+source for prepare_attempt_role_output. The resulting step_candidate binds the
+entire accepted request hash. Frozen old role entry rejects the new envelope.
+The partial refusal uses the matching first request, first source and first raw
+evidence so an unrelated attempt mismatch cannot mask its actual invalid output.
+No candidate is registered and no tool call is created. Subsequent Gateway
+rebuild reads the same adopted result/source with no extra HTTP, credentials,
+artifact, account or event mutation. All actual instances stay retained until
+their local tasks drain; no new instance is treated as the old owner's proof.
+
+Two close-boundary cases receive complete bytes/usage, then hold the original
+HTTP client's close. Repeated signal_stop and the unchanged fixture retirement
+timeout of 0.05s return MODEL_RETIREMENT_UNVERIFIED. While held, the original
+attempt is unknown with no result/retirement/usage evidence yet, its reservation
+and workspace claim remain, and drain_run is false. Repeated passive drain does
+not change these facts or close a substitute transport. After releasing the
+actual client, late cleanup persists received cancelled evidence and measured
+120 tokens exactly once but leaves the original attempt status unknown. No
+retry/adoption, role publication, finished event or formal Run result appears.
+The original owner can then prove retirement; repeat stop/drain writes nothing.
+
+Each new accounting event is decoded/validated under accounting-events.v1,
+retains the original Run/limits hash and logical count, and participates in the
+contiguous mixed event sequence. Final event payload equals read_loop_accounting;
+reserved tokens/seconds are zero only after retirement. No budget.updated event
+is substituted for loop-only accounting. The fixture has no managed Run activity
+timer, so this round makes no claim about actual elapsed-time supervisor behavior.
+The 120-token facts come from the synthetic wire usage (100 input plus 20 output).
+
+Verification and initial failures:
+
+```text
+First OpenAI partial method: 1 test, 19.254s, failed
+  Fixture called strict drain_run without stopping the original owner first.
+First module run: 26 tests, 247.622s, 22 old methods passed / 4 new failed
+  An imported TestCase unintentionally expanded unittest discovery.
+  Retry callback count included its legitimate backoff recheck.
+  Cleanup exceeded the fixture's retirement timeout, so original unknown must remain.
+Final AttemptGatewayEvidenceTests: 4 tests, 54.583s, OK, zero skips
+Normal loadTestsFromName discovery: exactly 4
+```
+
+The fixture now imports the support module, retains every created Gateway and
+uses stop_all plus local drain before replacement. Close cases intentionally
+wait for the original unavailable/unknown result before release, eliminating a
+timing-dependent cancelled-versus-unknown expectation. No production behavior,
+request timeout or ownership checks changed. Independent static review raised
+the drain/ownership issues and the partial attempt-mismatch false positive;
+all are corrected in the passing run. Review itself ran no tests, and no fresh
+production type-check is claimed for this test-only round. A76 production diff
+was checked unchanged. No new public capability, dependency, credentials or
+external/paid request. Logical root dispatch, role-candidate publication/replay,
+normal loop-only creation and typed-limit termination remain separate deliveries.

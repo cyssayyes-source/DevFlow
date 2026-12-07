@@ -115,7 +115,7 @@ contracts/transactional ports are verified.
 | Package | Current state / next acceptance |
 | --- | --- |
 | B0/B1 | Durable driver, exact stopped-boundary reads, original store binding, absence and bounded backup holds verified; graph-recovery-v1 frozen in 2.2.0; A51/A53 retained internal composition and A61 explicitly selected desktop composition are stable; recovery with existing old-epoch history remains |
-| B2 | Both SDKs pass offline Gateway/facade reconstruction and A53 production-owner native-read/formal-result consumers; ChatOpenAI/ChatDeepSeek integrate through A57 with partial/retry/cleanup consumers; B101/A73/B103 add explicit large-attempt Provider/registered dispatch and B104 adds pure role preparation, with new-mode Gateway accounting/adoption still pending; full task/live matrix remains |
+| B2 | Both SDKs pass offline Gateway/facade reconstruction and A53 production-owner native-read/formal-result consumers; ChatOpenAI/ChatDeepSeek integrate through A57 with partial/retry/cleanup consumers; B101/A73/B103 add explicit large-attempt Provider/registered dispatch, B104 pure role preparation and A76/B108 actual new-envelope Gateway accounting/retry/late-cleanup consumption; full new-mode graph/role publication and task/live matrix remain |
 | B3 | Deterministic builder/meter, persisted dispatch, authoritative plan/evidence and replay sources integrated; complete native-read continuation passed with both SDKs through A53's retained production owner; capacity calibration and broader task coverage remain |
 | B4a | Real approval/question ledgers, nested consumption, approved patch and same-owner pause/cancel/deadline/active-budget boundaries passed; B85/B89 controlled graph has actual-runtime approval/patch/guidance/cancellation consumers and explicit new-profile selection in A66; B88 pause window closed by A2 34fce81; prior-history recovery and new loop-only production selection remain |
 | B4b/B5 | Facade reconstruction, original mappings, bounded loop/retry accounting, actual supervisor and capture/export consumers passed; zero-dispatch old-owner recovery is separate from checkpoint migration; machine acceptance, full old-history recovery and full fault matrix remain |
@@ -3498,3 +3498,48 @@ shape, bounds and limitations are recorded in session-b-compaction-contract.md.
 No new dependency, public schema/capability, other owner's implementation,
 credential lookup or model request. B6 stays disabled and the overall goal
 remains active.
+
+## Round 108: Attempt Gateway Stream Retirement And Accounting Consumption
+
+Four new consumers use stable A76 5e62af7, installed ChatOpenAI/ChatDeepSeek,
+registered sources/dispatch/artifacts and real SQLite Gateway reservation and
+settlement. OpenAI without a terminal stream event conservatively retains
+unknown usage; DeepSeek without DONE retains measured usage but cannot produce
+an executable response. Both retire, preserve their raw bytes, and retry the
+same logical step only at its original persisted backoff time. Attempt numbers
+advance from 1 to 2, original input stays fixed, and logical count remains one.
+
+The accepted second attempt supplies A's original DecisionSource to B104 role
+preparation. The full original request hash is retained; both old protocol and
+the matching original partial request/source/response are rejected. No role
+candidate is published. Rebuilding the Gateway reuses the original accepted
+response without another request, credential resolution or account/event write.
+Every actual Gateway is retained and locally stopped/drained; rebuilding is
+not claimed as proof of old-owner recovery or strict retirement ownership.
+
+The other pair holds the original HTTP client close after receiving all response
+bytes and usage. Repeated stop plus the fixture's original 0.05s retirement
+timeout yields unknown while reservations and original cleanup remain. After
+release, actual retirement and 120 measured tokens settle exactly once, while
+the original unknown row, absent adoption/retry, workspace claim and nonterminal
+Run remain. New accounting.updated schema3 events are validated and their final
+payload equals the authoritative account. No legacy budget.updated is emitted.
+
+Final four tests passed in 54.583s without skips; normal module discovery now
+contains exactly four. First OpenAI run failed in 19.254s on a test incorrectly
+calling strict drain_run before signal_stop. The next command accidentally
+discovered an imported old TestCase: 26 methods in 247.622s, all 22 old methods
+passed while the four new methods exposed wrong callback-count and unknown-row
+expectations. Module-only support imports now prevent duplicate discovery.
+Test assertions were aligned with actual checkpoint recheck/late cleanup rules;
+no production timeout, ownership or unknown semantics changed.
+
+Independent static review identified the drain/ownership assumptions and a
+partial-parser negative case that could fail early on mismatched attempt IDs.
+Those were corrected before the final run, with original first_request now
+matching its partial evidence. Review ran no tests. Full details are appended to
+session-b-attempt-provider.md. This is A76's explicit Run/role/config and fixed
+checkpoint-callback fixture, not a logical root execution, conditional role
+publication, formal terminal result, production creation or G3. Production
+sources match stable A76; no dependencies, real secrets or external calls changed.
+The overall B goal remains active.
