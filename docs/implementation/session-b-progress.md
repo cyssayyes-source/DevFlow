@@ -2345,3 +2345,45 @@ same Gateway factory/meter and existing Provider contracts, with A locking the
 versions and a distinct adapter profile. This round is a reproducible evaluation,
 not a completed production replacement or G3 acceptance. No paid requests were
 made, and B6/B7 remain disabled.
+
+## Round 74: Explicit LangChain Provider Candidate
+
+Following the user's reuse direction, the new model-v2 factory constructs the
+existing Generic Providers with ChatOpenAI/ChatDeepSeek invocation. It preserves
+the original Gateway DTO, source/exposure checks and pure request projector;
+the same instance is measured by GenericRequestMeter. A distinct immutable
+adapter profile is required. Optional integration versions are checked, and
+construction is lazy with no client, artifact, credential or network I/O.
+The only stable SDK change extracts its existing invocation block for reuse;
+the old path keeps its behavior and passes 45 affected tests in 10.047s.
+
+The candidate reuses package SDK calls and chunk conversion, retaining the
+application's bounded original evidence, native usage and completion validation.
+The pinned payload hook preserves exact verified continuation and argument fields.
+Protected invocation avoids ambient tracing/configure hooks; actual-generator
+ownership joins early close, repeated cancellation and failed response cleanup.
+Before physical send, one bound endpoint/method, canonical content/types and
+exact measured byte count are checked. No retry, fallback, parser repair or
+second request is introduced. Complete native failure responses retain original
+evidence and measured usage even when package normalization rejects them.
+
+Initial dotted adapter-ID failures, six bounded-error/cleanup assertion failures,
+the forwarding-generator cleanup probe, and the final normalized-failure usage
+finding were fixed without weakening existing acceptance assertions. Exact
+details and package-sensitive hooks are in session-b-langchain-models.md.
+The final combined 55 cases passed in 19.628s, no skips, with actual ChatModels
+and offline HTTP. This includes 34 shared transport/streaming/projection cases,
+nine shared generic meter cases and 12 candidate-specific cases. The final run
+preserves the existing project dependencies ahead of the isolated candidate path,
+including langsmith 0.16.8; no environment or lock is upgraded.
+The three affected production modules passed strict mypy with no suppressions,
+and scoped whitespace checks passed.
+
+A received the fixed API and test evidence and will explicitly integrate its
+factory/measurement/transport-identity checks and lock the new profile. Current
+production selection and existing Runs remain on their original fixed adapters.
+The candidate is not public generation or G3/T23 real-service acceptance. No
+paid calls, secrets, frozen schema changes, or B6/B7 enablement occur this round.
+In parallel, A55 20af9ed closes B72's unknown-driver local shutdown issue while
+preserving unknown business history and the stricter capture/replay gates; the
+narrow independent review found no new blocker and did not repeat the long chain.

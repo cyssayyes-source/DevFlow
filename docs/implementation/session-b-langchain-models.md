@@ -83,3 +83,81 @@ tests for the remaining narrow adaptations.
 This evaluation is complete. Production replacement, installed application
 integration and G3/T23 acceptance remain separate work; the stable official-SDK
 adapter continues serving existing fixed profiles until that candidate is verified.
+
+## B74 Candidate Implementation
+
+The explicit model-v2 factory is
+`devflow.infrastructure.models.langchain_provider.create_langchain_provider`.
+It accepts the existing `ModelBinding`, artifact and credential ports, preloaded
+tool artifacts, streaming flag and optional HTTP transport. Its result is the
+existing `GenericOpenAIProvider` or `GenericDeepSeekProvider`, using
+`LangChainTransport`. The same returned object is the `GenericRequestMeter`
+projector. The distinct adapter version is `langchain_models_v1`; old profiles
+are refused. Construction performs no client allocation, credential resolution,
+artifact read or network I/O. Supplied transport ownership transfers only on
+successful factory return; callers always close a returned Provider, even unused.
+
+LangChain owns its actual SDK calls and chunk conversion. A small pinned
+`_get_request_payload` override supplies the existing measured, verified request,
+preserving argument strings, Responses opaque items and DeepSeek reasoning.
+This version does not replace the application's continuation verifier, pure
+request projection or native usage validation with normalized AIMessage fields.
+No SDK implementation or SSE parser is copied. HTTP ownership/error mapping is
+reused from `OpenAISDKTransport` through its extracted invocation method.
+
+The candidate uses the pinned protected `_agenerate`, `_astream_responses` and
+`BaseChatOpenAI._astream` methods with `run_manager=None`. Public Runnable calls
+would inherit ambient tracing/configure callbacks, even with an empty callback
+list. Calling the actual package generator also permits explicit joined close;
+its outer forwarding generators do not join an early close. Chunk timeout and
+output format are explicit, and the original request has a total timeout. These
+private hooks are version-sensitive and must be reverified before upgrades.
+
+The transport verifies one POST to the exact bound endpoint, canonical JSON
+types/content and the measured serialized byte count before sending. It retains
+bounded original response bytes, checks complete original JSON/stream evidence,
+and joins the original response and client cleanup through repeated cancellation.
+ChatModel normalization errors do not discard a completely read native response:
+the existing Provider still records its usage and determines acceptance. Read
+errors, truncated bodies and failed cleanup cannot use this path. OpenAI's last
+chunk only stops further reading; original terminal evidence still decides
+completion. DeepSeek requires its original finish and DONE evidence.
+
+`supplied_http_transport` exposes the actual inner transport read-only so A can
+recheck the original injected object. A's current `_OwnedProvider.check` still
+requires exactly `OpenAISDKTransport`. A must explicitly add the new factory,
+transport type/identity and immutable dispatch-profile checks, pair the same
+measurement settings, and lock integration dependencies before selecting it.
+There is no automatic fallback or switch for existing Runs.
+
+## B74 Verification
+
+The opt-in `tests.models.langchain_transport_contract` runner substitutes the
+candidate into 34 existing SDK/projection/strict JSON/streaming contracts and
+nine existing generic meter contracts, plus 12 candidate-specific cases. The
+final 55 cases passed together in 19.628s without skips. Both providers and both
+transport modes retain exact request byte counts, Unicode, original tool/opaque
+replay, missing usage, partial-stream refusal and cancellation evidence. New
+cases cover pure factory/profile refusal, version mismatch, request mutation,
+extra request bytes, second physical send, ambient callbacks, environment stream
+defaults, SSE errors, empty choices, completion before connection EOF, original
+cleanup failure, total timeout and measured native failure responses.
+
+The final run appends the isolated package directory after the project environment:
+the project retains langsmith 0.16.8 and pydantic 2.14.4 alongside its pinned core,
+OpenAI and HTTPX. The earlier isolated experiments used langsmith 0.16.9. Neither
+run changes the project environment or lock. The original SDK's affected suites
+also passed independently: 45 cases in 10.047s. This remains offline candidate
+acceptance, not A Gateway integration, public generation, paid T23 or G3.
+All three affected production modules passed strict mypy using the same optional
+package search path; no type suppression was added.
+
+Initial failures remain part of the evidence: a dotted adapter identifier violated
+the frozen ID grammar; nested LangChain connection exceptions hid capacity/encoding
+errors; oversized error-body cleanup was missing. After fixing these, 34 cases
+passed in 9.938s. Independent review added the callback/error/empty-output/stream
+default checks. A cleanup-failure probe then exposed an unjoined forwarding
+generator; direct actual-generator ownership fixed it. A test initially expected
+a nonexistent SSE error code and was corrected to existing MODEL_SERVICE_ERROR.
+The last review found normalized native failure could lose measured usage; the
+complete-original-body guard and permanent usage/evidence test close that gap.

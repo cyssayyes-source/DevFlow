@@ -154,19 +154,7 @@ class OpenAISDKTransport:
                     timeout=timeout,
                     http_client=http,
                 ) as client:
-                    if self._streaming:
-                        return await self._read_stream(client, binding, payload, secret, timeout=timeout)
-                    method = client.responses if binding.profile["api_profile"] == "openai.responses.v1" else client.chat.completions
-                    async with method.with_streaming_response.create(**payload, stream=False) as response:
-                        # Decode the bounded original bytes before SDK model parsing
-                        # can collapse duplicate status, call or usage members.
-                        try:
-                            document = loads(await response.read())
-                        except ContractError:
-                            raise ProviderTransportError("MODEL_RESPONSE_INVALID") from None
-                        if not isinstance(document, dict):
-                            raise ProviderTransportError("MODEL_RESPONSE_INVALID")
-                        return document
+                    return await self._invoke(client, binding, payload, secret, timeout=timeout)
         except (json.JSONDecodeError, UnicodeDecodeError, APIResponseValidationError):
             raise ProviderTransportError("MODEL_RESPONSE_INVALID") from None
         except APITimeoutError:
@@ -187,6 +175,21 @@ class OpenAISDKTransport:
                 429: "MODEL_RATE_LIMITED",
             }.get(exc.status_code, "MODEL_SERVICE_ERROR" if exc.status_code >= 500 else "MODEL_HTTP_ERROR")
             raise ProviderTransportError(code, retry_after=retry_after) from None
+
+    async def _invoke(self, client: AsyncOpenAI, binding: ModelBinding, payload: JsonObject,
+                      secret: str, *, timeout: float) -> JsonObject | StreamResponse:
+        if self._streaming:
+            return await self._read_stream(client, binding, payload, secret, timeout=timeout)
+        method = client.responses if binding.profile["api_profile"] == "openai.responses.v1" else client.chat.completions
+        async with method.with_streaming_response.create(**payload, stream=False) as response:
+            # Decode before SDK model parsing can collapse duplicate members.
+            try:
+                document = loads(await response.read())
+            except ContractError:
+                raise ProviderTransportError("MODEL_RESPONSE_INVALID") from None
+            if not isinstance(document, dict):
+                raise ProviderTransportError("MODEL_RESPONSE_INVALID")
+            return document
 
     async def _read_stream(self, client: AsyncOpenAI, binding: ModelBinding, payload: JsonObject,
                            secret: str, *, timeout: float) -> StreamResponse:
