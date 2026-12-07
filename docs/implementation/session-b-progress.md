@@ -2831,3 +2831,30 @@ consumer and evidence, not production selection, a frozen profile, retained
 pump, public generation or full workflow acceptance. No paid request or secret
 access occurred. B79/B66 business integration, B6, recovery and the broader
 task matrix remain open.
+
+## Round 87: Cancel The Retained Approved Group With Atomic Result Retry
+
+One new B86-fixture consumer uses actual RunCancellationService and the same
+original graph/model/tool owners at the paused recheck_after_wait position.
+It forbids graph advance/resume and physical patch writes during settlement.
+The original unreserved call becomes cancelled/not_started, and its file
+journal becomes not_applied without reservation or patch authorization.
+
+A real SQLite missing-table error after the result Message insert rolls back
+the final transaction: no formal result pointer/Message/finished event, claim
+retained and shared storage_fault. Original approval, settled intent, provider
+mapping, accepted model attempts, graph segments and checkpoint/write rows are
+unchanged. Retry on the same service commits one formal cancelled/not_run
+result and releases the claim, preserving the already settled tool facts.
+Original command/result receipt replay adds no records or tool disposition.
+
+Final targeted test passed in 25.421s without skips. Two earlier test assertion
+errors (35.103s and 30.900s) confused optional projection fields and business
+columns; the corrected test reads the original row plus terminal event/projection.
+Production code was not changed. Commands and exact limits are recorded in
+session-b-tool-control.md. The B86 pair was unchanged and not repeated.
+
+Only the B consumer/evidence changed. No new paid call, secret read, production
+profile selection, public capability or frozen schema; candidate activation,
+B79/B66 business integration, machine acceptance, broader recovery/task
+coverage and B6 remain separate unfinished work.

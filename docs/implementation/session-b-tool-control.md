@@ -134,3 +134,43 @@ changed. This is a manually driven actual-runtime consumer with explicit
 fixture configuration, not a FrozenRunProfile/retained RunDriver selection,
 installed native generation, full role workflow or G3 acceptance. Both live
 providers remain untouched; B6 and all remaining publication gates stay closed.
+
+## B87: Cancellation At The Retained Approval Boundary
+
+A third actual-runtime consumer cancels the same paused candidate after its
+original approval has been consumed, while its patch is still unreserved.
+RunCancellationService uses the original coordinator/model/tool owners. The
+test forbids another advance, resume or physical write throughout settlement.
+
+The original planned call is recorded not_started/cancelled and its file as
+not_applied without a reservation or patch authorization. A real missing-table
+SQLite failure is injected after inserting the formal result Message inside
+the final transaction. The transaction rolls back: no result Message, result
+pointer or run.finished event is committed, the claim remains, and health is
+storage_fault. The original approval, settled intent, provider mapping, model
+attempts, graph segments and checkpoint/write rows remain exact. A complete
+tool-group result is not fabricated for terminal cancellation.
+
+Retrying with the same service and command commits one cancelled result and
+one run.finished event, keeps validation not_run and releases the claim. The
+already recorded tool/file disposition is unchanged. Replaying the original
+request and terminal receipt makes no additional database or artifact records,
+and does not invoke cancel_planned again. All original owners still drain
+before the saver closes.
+
+Two initial assertion errors are retained: the first run (35.103s) read an
+absent result_message_id from a projection that omits null optional fields;
+the second (30.900s) expected validation_status in the business Run row, though
+that field is projected and present in the terminal event. The final test reads
+the result pointer from the actual row and verifies not_run in both projection
+and the unique event. No production behavior changed to accommodate the test.
+
+Final targeted validation passed in 25.421s, without skips:
+
+```text
+python -m unittest tests.agent.test_tool_control_runtime.ToolControlRuntimeTests.test_cancel_retains_consumed_approval_and_retries_terminal_commit_without_advancing -v
+```
+
+The earlier B86 pair was unchanged and was not rerun. This remains explicit
+candidate/manual-coordinator consumption, not production candidate activation,
+retained pump, installed generation or an existing-old-epoch recovery proof.

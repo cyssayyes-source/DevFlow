@@ -10,6 +10,7 @@ from dataclasses import replace
 from hashlib import sha256
 import os
 from pathlib import Path
+import sqlite3
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -24,6 +25,7 @@ from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.runtime.agent_runtime import AgentRuntimeService
 from devflow.runtime.agent_sources import AgentSourceService
 from devflow.runtime.approval_display import ApprovalDisplayService, ApprovalRedactionPolicy
+from devflow.runtime.cancellation import RunCancellationService
 from devflow.runtime.human import HumanWaitService
 from devflow.runtime.model_dispatch import GenericModelDispatch
 from devflow.runtime.models import ModelGateway, ModelProtocol
@@ -333,6 +335,78 @@ class ToolControlRuntimeTests(AgentRuntimeFixture, unittest.IsolatedAsyncioTestC
         self.assertEqual(len(entries), 1)
         self.assertEqual(entries[0]["status"], "received")
         self.assertEqual(self.rows("input_applications"), [])
+
+    async def test_cancel_retains_consumed_approval_and_retries_terminal_commit_without_advancing(self):
+        checkpoints = await self.wait_and_pause()
+        segments = self.rows("graph_segments")
+        position = self.position
+        cancellation = RunCancellationService(self.scheduler, self.store, coordinator=self.coordinator,
+            models=self.gateway, tools=self.tool_gateway,
+            projection_policy=ApprovalRedactionPolicy("tool-control-cancel-v1", 1))
+        version = self.service.get(self.run["id"])["version"]
+        command = cancellation.request_cancel(self.identity, expected_run_version=version,
+                                              idempotency_key="tool-control-cancel")
+        self.assertEqual(command["status"], "cancelling")
+        original_create = cancellation.messages.create
+
+        def fail_after_message(tx, message):
+            original_create(tx, message)
+            tx.execute("INSERT INTO missing_terminal_commit_table VALUES (1)")
+
+        with patch.object(self.coordinator, "advance", side_effect=AssertionError("No new graph operation")), \
+                patch.object(self.coordinator, "resume", side_effect=AssertionError("No second approval consumption")), \
+                patch.object(WindowsWorkspace, "write_file", side_effect=AssertionError("Cancelled patch cannot write")):
+            with patch.object(cancellation.messages, "create", fail_after_message):
+                with self.assertRaises(sqlite3.OperationalError):
+                    await cancellation.settle_cancel(self.identity, command_id=command["command_id"], timeout=10)
+            run = next(row for row in self.rows("runs") if row["id"] == self.run["id"])
+            self.assertEqual(run["status"], "cancelling")
+            self.assertIsNone(run["result_message_id"])
+            self.assertEqual(self.health.snapshot().status, "storage_fault")
+            self.assert_original_model_and_wait()
+            self.assertEqual(await self.checkpoint_rows(), checkpoints)
+            self.assertEqual(self.rows("graph_segments"), segments)
+            self.assertEqual(self.position, position)
+            self.assertEqual([row for row in self.rows("messages") if row["usage_class"] == "run_result"], [])
+            self.assertEqual([row for row in self.rows("run_events") if row["type"] == "run.finished"], [])
+            self.assertEqual(self.rows("patch_authorizations"), [])
+            call = self.rows("tool_calls")[0]
+            self.assertEqual(call["status"], "cancelled")
+            self.assertIsNone(call["reservation_id"])
+            disposition = loads(call["result"])
+            self.assertEqual(disposition["kind"], "not_started")
+            self.assertEqual(self.rows("file_changes")[0]["status"], "not_applied")
+            self.assertEqual(self.rows("tool_group_results"), [])
+            original_tools = {name: self.rows(name) for name in ("tool_calls", "file_changes", "tool_hook_audit")}
+            result = await cancellation.settle_cancel(self.identity, command_id=command["command_id"], timeout=10)
+            self.assertEqual(result["status"], "cancelled")
+            run = next(row for row in self.rows("runs") if row["id"] == self.run["id"])
+            self.assertEqual((run["status"], run["result_message_id"]),
+                             ("cancelled", result["result_message_id"]))
+            self.assertEqual(self.service.get(self.run["id"])["validation_status"], "not_run")
+            self.assertEqual(self.rows("workspace_claims"), [])
+            self.assertEqual(len([row for row in self.rows("messages") if row["usage_class"] == "run_result"]), 1)
+            finished = [row for row in self.rows("run_events") if row["type"] == "run.finished"]
+            self.assertEqual(len(finished), 1)
+            self.assertEqual(loads(finished[0]["payload"])["validation_status"], "not_run")
+            self.assertEqual({name: self.rows(name) for name in original_tools}, original_tools)
+            self.assertEqual(self.rows("approvals"), self.original_approval)
+            self.assertEqual(self.rows("human_resume_intents"), self.original_intent)
+            self.assertEqual(self.rows("role_tool_mappings"), self.original_mapping)
+            self.assertEqual(self.rows("model_attempts"), self.original_attempts)
+            self.assertEqual(await self.checkpoint_rows(), checkpoints)
+            self.assertEqual(self.rows("graph_segments"), segments)
+            self.assertEqual((self.repo / "note.txt").read_bytes(), b"original\n")
+            self.assertEqual(len(self.after_calls), 1)
+            self.assertEqual([role for role, _ in self.requests], ["planner", "actor"])
+            saved = {name: self.rows(name) for name in
+                     ("runs", "messages", "run_events", "artifacts", "command_receipts", *original_tools)}
+            self.assertEqual(cancellation.request_cancel(self.identity, expected_run_version=version,
+                idempotency_key="tool-control-cancel"), command)
+            with patch.object(self.tool_gateway, "cancel_planned", side_effect=AssertionError("Original result reused")):
+                self.assertEqual(await cancellation.settle_cancel(self.identity,
+                    command_id=command["command_id"], timeout=10), result)
+            self.assertEqual({name: self.rows(name) for name in saved}, saved)
 
 
 if __name__ == "__main__":
