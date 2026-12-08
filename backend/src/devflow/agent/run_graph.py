@@ -43,6 +43,7 @@ from devflow.runtime.ports.tool_control import TOOL_CONTROL_PROTOCOL
 from devflow.runtime.ports.role_preparation import ROLE_PREPARATION_PROTOCOL
 from devflow.runtime.ports.compaction_boundary import COMPACTION_PROTOCOL
 from devflow.runtime.ports.compaction_request import CompactionRequest, CompactionRuntime
+from devflow.runtime.ports.compaction_link import CompactionSuccessorRuntime
 from devflow.agent.compaction_documents import COMPACTION_OUTPUTS, COMPACTION_RESET_FIELDS, compaction_request
 from devflow.agent.agent_documents import encode_agent_document
 
@@ -159,11 +160,18 @@ def _compile_run_graph(
     logical_runtime: LogicalModelRuntime | None = None,
     stop_after_role: bool = False,
     compaction_runtime: CompactionRuntime | None = None,
+    successor_runtime: CompactionSuccessorRuntime | None = None,
 ) -> CompiledStateGraph[RunState, None, RunState, RunState]:
     if stop_after_role and logical_runtime is None:
         raise RunGraphError("Role preparation boundary requires the logical graph")
     if compaction_runtime is not None and (not stop_after_role or logical_runtime is None or resolver is None):
         raise RunGraphError("Compaction requires explicit role, logical and retry boundaries")
+    if successor_runtime is not None and compaction_runtime is None:
+        raise RunGraphError("Successor requires the explicit compactor branch")
+    successor_child = None
+    if successor_runtime is not None:
+        from devflow.agent.successor_run import compile_successor_child
+        successor_child = compile_successor_child(successor_runtime)
     controlled = resolver is not None and retain_tool_control
     model = _compile_model_call_graph(runtime, resolver, logical_runtime)
     compactor = (_compile_model_call_graph(runtime, resolver, compaction_runtime=compaction_runtime)
@@ -257,6 +265,9 @@ def _compile_run_graph(
         if compaction_runtime is not None:
             result.update(dict.fromkeys(COMPACTION_RESET_FIELDS))
             result["compaction_retry_ready"] = False
+        if successor_runtime is not None:
+            from devflow.agent.successor_run import SUCCESSOR_RESET_FIELDS
+            result.update(dict.fromkeys(SUCCESSOR_RESET_FIELDS))
         return result
 
     async def model_wrapper(state: RunState) -> dict[str, Any]:
@@ -418,6 +429,24 @@ def _compile_run_graph(
             base.update(route="control", control_reason="LOOP_LIMIT_REACHED")
         return base
 
+    async def successor_route(state: CompactionRunState) -> dict[str, Any]:
+        from devflow.agent.successor_run import document, successor
+        assert successor_runtime is not None
+        request = compaction_request(state.get("compaction_request"))
+        if state.get("compaction_result_kind") != "accepted":
+            raise RunGraphError("Successor route requires its accepted original summary")
+        result = successor(document(await successor_runtime.load_compaction_successor(identity(state), request)))
+        if result.compaction != request or request.identity != identity(state):
+            raise RunGraphError("Successor route replaced its original compaction")
+        return {"compaction_successor": document(result)}
+
+    async def successor_wrapper(state: RunState) -> dict[str, Any]:
+        from devflow.agent.successor_run import SUCCESSOR_OUTPUT_FIELDS
+        assert successor_child is not None
+        result = await successor_child.ainvoke({"identity": state["identity"],
+                                               "compaction_successor": state.get("compaction_successor")})
+        return {key: result[key] for key in SUCCESSOR_OUTPUT_FIELDS}
+
     async def tools_wrapper(state: RunState) -> dict[str, Any]:
         result = await tools.ainvoke({"identity": state["identity"], "group_ref": state["group_ref"]})
         return {key: result[key] for key in ("tool_cycle_result", "group_evidence_ref", "wait_consumption") if key in result}
@@ -456,10 +485,16 @@ def _compile_run_graph(
             result["role_preparation_protocol"] = ROLE_PREPARATION_PROTOCOL
         if compaction_runtime is not None:
             result["compaction_protocol"] = COMPACTION_PROTOCOL
+        if successor_runtime is not None:
+            from devflow.runtime.ports.compaction_link import SUCCESSOR_PROTOCOL
+            result["successor_protocol"] = SUCCESSOR_PROTOCOL
         return result
 
     schema = (CompactionRunState if compaction_runtime is not None else RolePreparationRunState if stop_after_role else LogicalRunState if logical_runtime is not None else ControlledRunState if controlled else RetainedToolRunState if retain_tool_control
               else ResolvedRetryRunState if resolver is not None else RunState)
+    if successor_runtime is not None:
+        from devflow.agent.successor_run import SuccessorRunState
+        schema = SuccessorRunState
     graph = StateGraph(schema, input_schema=schema, output_schema=schema)
     for name, action in (
         ("initialize", initialize), ("require_confirmed_inputs", sync), ("inspect_plan", inspect_plan),
@@ -487,10 +522,19 @@ def _compile_run_graph(
         graph.add_conditional_edges("compaction_route", lambda state: state["compaction_route_kind"],
                                     {"model": "model", "compactor": "compactor"})
         for gate in ("compaction_ready", "compaction_result", "compaction_limit"):
-            graph.add_node(gate, lambda _: {})
-            graph.add_edge(gate, gate)
+            if gate == "compaction_ready" and successor_runtime is not None:
+                graph.add_node(gate, successor_route)
+                graph.add_edge(gate, "successor")
+            else:
+                graph.add_node(gate, lambda _: {})
+                graph.add_edge(gate, gate)
         graph.add_conditional_edges("compactor", lambda state: state["compaction_result_kind"],
             {"accepted": "compaction_ready", "result": "compaction_result", "limit": "compaction_limit"})
+    if successor_runtime is not None:
+        graph.add_node("successor", successor_wrapper, input_schema=SuccessorRunState)
+        graph.add_node("successor_limit", lambda _: {})
+        graph.add_edge("successor", "successor_limit")
+        graph.add_edge("successor_limit", "successor_limit")
     if logical_runtime is None:
         graph.add_edge("model", "dispatch_decision")
     else:
@@ -516,7 +560,7 @@ def _compile_run_graph(
     graph.add_edge("completion_gate", "input_sync")
     return graph.compile(
         checkpointer=saver, name="RunGraph",
-        interrupt_before=["input_sync", "prepare_role", "dispatch_decision", "completion_gate"] + (["loop_limit_gate"] if logical_runtime is not None else []) + (["compaction_route", "compaction_ready", "compaction_result", "compaction_limit"] if compaction_runtime is not None else []),
+        interrupt_before=["input_sync", "prepare_role", "dispatch_decision", "completion_gate"] + (["loop_limit_gate"] if logical_runtime is not None else []) + (["compaction_route", "compaction_ready", "compaction_result", "compaction_limit"] if compaction_runtime is not None else []) + (["successor_limit"] if successor_runtime is not None else []),
         # The limit self-loop is an inert boundary even under accidental advance.
-        interrupt_after=["initialize", "dispatch_decision", "record_observation", "control_boundary", "completion_boundary"] + (["loop_limit_gate"] if logical_runtime is not None else []) + (["prepare_role"] if stop_after_role else []) + (["compaction_ready", "compaction_result", "compaction_limit"] if compaction_runtime is not None else []),
+        interrupt_after=["initialize", "dispatch_decision", "record_observation", "control_boundary", "completion_boundary"] + (["loop_limit_gate"] if logical_runtime is not None else []) + (["prepare_role"] if stop_after_role else []) + (["compaction_ready", "compaction_result", "compaction_limit"] if compaction_runtime is not None else []) + (["successor_limit"] if successor_runtime is not None else []),
     )

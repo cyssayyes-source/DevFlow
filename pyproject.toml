@@ -107,6 +107,8 @@ files = [
     "backend/src/devflow/runtime/compaction_ready.py",
     "backend/src/devflow/runtime/compaction_replacement.py",
     "backend/src/devflow/runtime/compaction_successor.py",
+    "backend/src/devflow/runtime/compaction_successor_records.py",
+    "backend/src/devflow/runtime/compaction_successor_context.py",
     "backend/src/devflow/runtime/ports/compaction_request.py",
     "backend/src/devflow/runtime/ports/compaction_selection.py",
     "backend/src/devflow/runtime/model_dispatch.py",

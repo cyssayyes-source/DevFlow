@@ -1455,3 +1455,81 @@ No paid, real secret, dependency, public wire, production Owner/desktop/profile
 or distribution claim. Full A/B6 remains active. Next: reserved successor
 preparation/count or typed limit, exact saved graph link, conditional adopted,
 and dedicated source/send/retry/role-result consumers with explicit versions.
+
+## A106 - Pending Successor Context Verification
+
+Added the database-only original successor reconstruction and a separate
+SuccessorContextVerifier over its registered bytes. The higher layer repeats
+the original accepted summary's logical receipt, full attempt/result and
+retirement checks, whole-source replacement, complete document reconstruction
+and two measurements using the same original lazy Provider. Current control
+and every original source are rechecked before/after I/O and in the exposed
+transactional check. Returned bytes and recorded proof are bound to original
+references; neither layer proves live graph ownership or adopted authority.
+
+The first four real state9/dual-SQLite/offline cases passed: final-slot replay
+and continued pending refusal40.617s; three corruption/control/source/artifact
+cases124.110s. Strict2, compile/whitespace and architecture4/0.930s passed.
+Detached9749245 with only four candidate paths passed ten discovered cases in
+485.799s/no skip, including the final four new tests and six old A105 cases
+accidentally exposed by an imported TestCase. The final module-alias correction
+restores discovery to four; test bodies are unchanged. Production/config hashes
+and isolated imports matched. The private checkout/attachment and all owned
+commands are cleaned up before this six-path commit. Exact commands and limits
+are in session-a-compaction-successor-context.md. Draft-only independent review's
+attempt/receipt/measurement gaps are covered by the higher original verifier;
+no independent final-reader review is claimed.
+
+The active B state10 port is not yet a stable dependency. This round therefore
+publishes the reusable verification prerequisite rather than creating a
+preparation/count transaction without the original live proof. Atomic logical
+step/limit, saved link, conditional adopted and send/retry remain next. No
+migration/public/dependency/profile/CLI/paid/desktop publication change; whole
+A/B6 stays active. Concurrent storage/graph/desktop/telemetry changes are not
+owned or staged by this round.
+
+## A107a - Historical Logical Preparation Receipts
+
+Extracted the original receipt validator as `LogicalModelSteps.read_receipt`
+for historical consumers. Executable `prior` still performs its original
+current-owner/identity checks first. Full scope/key/hash/status/preparation,
+ordinal/limit and original-step fingerprint checks remain shared; historical
+reads cannot recreate a missing receipt or turn a limit into a prepared step.
+
+An isolated b61cba6 checkout with only this change and its new test ran eighteen
+cases in 48.884s: three history, eleven existing preparation and four architecture.
+Seventeen passed; the new request-hash corruption test incorrectly queried its
+already failed UoW after the expected refusal. It now uses SQLite total_changes
+to assert zero writes, and the affected case passed in 2.697s. No production
+correction was needed, no cases skipped. Strict1 and whitespace passed; normalized
+Git blobs match the isolated source/tests. Final independent static review
+found no definite issue; no model/credential/paid I/O occurred.
+
+The review's A108 historical logical-receipt gap is fixed in that isolated
+candidate, but A107 preparation and A108 adoption still await B137 actual
+state10 readers/compiler before positive integration and publication. They
+remain in their separate worktrees. Migration45 remains reserved for adoption;
+A2's new validation-policy46 allocation does not conflict and must integrate
+after45. No candidate migration or public/CLI/profile activation is included.
+Full evidence and scope: session-a-logical-receipt-history.md. Four explicit
+main paths are committed; concurrent preparation repair, graph, storage,
+desktop, indexing and telemetry changes are preserved. Overall A/B6 stays open.
+
+## A108a - Adoption Storage Prerequisite
+
+Published migration45 and its eight isolated storage tests independently from
+the pending adoption runtime. They preserve populated version44 rows/rowids and
+schema, reject mismatched or already-attempted successors and wrong original
+segments, roll back failures, and retain immutable unique adoption records.
+All eight passed in 10.564s/no skip on isolated b61cba6, with production foreign
+keys/triggers enabled. Positive downstream ledger metadata is explicitly
+synthetic; it does not claim live graph/source/artifact/adoption authorization.
+
+A2's reserved workspace-policy46 can now follow the real migration45. No user
+database migration, public/profile/CLI activation or successor sending occurs.
+A107 has consumed stable B137 and its first actual preparation/saved-link case
+passed96.265s; remaining cases are running in its isolated worktree. A108 service
+remains unpublished pending that actual chain. State10 remains unsendable; B138
+has the agreed independent adopted graph/state11 boundary. Full evidence:
+session-a-compaction-adoption-storage.md. This four-path storage round preserves
+all concurrent storage, graph, desktop, preparation and telemetry edits.
