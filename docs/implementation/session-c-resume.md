@@ -9,7 +9,30 @@ Previously assigned C-BUG-002/003 keep their existing writer until handoff;
 avoid concurrent repairs. Other chat messages stay limited to necessary stable
 handoffs or blocking coordination.
 
-Latest completed round:117. Actual original Electron main/preload/renderer plus
+Latest completed round:118. Desktop README now describes the actual logical
+main/Send/workbench and original encrypted credential flow. Removed obsolete
+claims that backend/model execution and K7 are unconnected, and that all sessions
+are localStorage-only. Documented explicit max_loops, original unknown receipts,
+independent capability gates and the two supported generation families without
+removing the twelve provider configuration/probe presets.
+
+Run instructions now include the matching private Python runtime, offline staging
+and explicit download/replace options, backend-change rebuild, owned startup and
+managed exit. Packaging instructions separate build integrity from acceptance;
+C97 metadata package remains verified, C111 logical candidate remains unaccepted.
+Current source/IPC/browser evidence and startup/question/installer/upgrade/restore
+gates are linked. Twelve local links, nine npm scripts and seventeen command files
+were checked, plus current main mode/bridge/capabilities; whitespace passes. This
+is documentation correction only, not another build/test/installed acceptance.
+No production source/package/runtime/secret/network or cross-chat message changed.
+
+Next: startup repair remains an external dependency in C-BUG-006 and A-BUG-012
+is still separately open. Do not relax20s or repeat an unchanged failed candidate.
+Installer policy remains unanswered; restore/upgrade/wider provider and G3/G4/G5
+gates remain incomplete. Continue concrete C-owned work where inputs are stable,
+preserving other owners' files and dependency junctions.
+
+Prior completed round:117. Actual original Electron main/preload/renderer plus
 real Node loopback HTTP/SSE verified explicit observation reconnect. The retained
 logical and legacy stores survive original bounded failure exhaustion and manual
 retry; duplicate clicks, identity/input injection, foreign BrowserWindow, missing
