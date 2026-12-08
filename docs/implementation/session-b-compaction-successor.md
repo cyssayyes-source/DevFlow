@@ -1,9 +1,10 @@
 # B134: Compaction Successor Link Boundary
 
-Status: source-based design, with the new request identity agreed by A and B.
-No successor DTO, codec, compiler, reader or schema is implemented by this
-round. A105 must first fix the complete successor input/manifest/source
-binding. B6 remains disabled.
+Status: B134 design followed by B136's internal plain ports and strict codec,
+using stable A105 `7ef8200`. The new compiler and actual checkpoint readers
+remain unimplemented. No public schema or profile is published; B6 remains
+disabled. The original design below records its historical proposal; the
+B136 section specifies the currently implemented API and its limits.
 
 ## Stable Baseline
 
@@ -178,3 +179,101 @@ context and logical-step paths plus A's identity confirmation. This is a
 documentation-only handoff: no tests, type checks, independent review, live
 requests, schema publication or behavior changes are claimed. Shared
 run_graph/ledger repair edits were left to their existing owner.
+
+## B136: Plain Link And Bounded Codec
+
+The independent [compaction_link.py](../../backend/src/devflow/runtime/ports/compaction_link.py)
+now defines the agreed candidate constants:
+
+- `SUCCESSOR_GRAPH_VERSION = "devflow-run-graph-compaction-successor-v1"`
+- `SUCCESSOR_STATE_VERSION = 10`
+- `SUCCESSOR_PROTOCOL = "compaction-successor.v1"`
+
+It defines frozen `PreparedCompactionLink(successor, preparation)` and
+`StoppedCompactionLink(position, origin, link)` values. The first contains the
+complete A105 `CompactionSuccessor` and `PreparedLogicalModel`. The second is
+only a result type for the future actual reader; constructing it proves no
+stopped writer or lineage. It is intentionally not accepted by the new codec.
+
+`CompactionSuccessorRuntime` specifies these async methods:
+
+```python
+load_compaction_successor(identity, request: CompactionRequest) -> CompactionSuccessor
+prepare_successor_step(identity, successor: CompactionSuccessor) -> PreparedLogicalModel | ModelLoopLimit
+```
+
+Loading has no `None` fallback. Runtime must refuse absent registration. A
+typed limit contains no prepared link. Adoption's business return value is
+not yet fixed; this round does not invent an adoption method or default grant.
+
+`CompactionSuccessorCheckpointReader` inherits all four existing compactor
+reader methods and specifies these additional async methods:
+
+```python
+verify_successor_route(identity, request: CompactionRequest) -> GraphPosition
+verify_successor_preparation(identity, successor: CompactionSuccessor) -> GraphPosition
+inspect_compaction_link(expected: GraphPosition) -> StoppedCompactionLink
+verify_successor_step(identity, link: PreparedCompactionLink, *, outcome=None) -> GraphPosition
+```
+
+The planned route is exact active root `compaction_ready`; preparation is
+`successor/prepare_successor_step`; stopped link inspection is at
+`successor_adoption_gate`. Step verification selects exact `request_once`, or
+`retry_gate` with the full original outcome. These are ordinary Protocols,
+not implemented readers or additions to frozen GraphPort.
+
+[compaction_link_documents.py](../../backend/src/devflow/agent/compaction_link_documents.py)
+provides `encode_compaction_link_document(value)` and
+`decode_compaction_link_document(content, *, expected_type=None)`. The only
+supported types are `CompactionSuccessor` and `PreparedCompactionLink`. The
+internal canonical JSON envelope has exact `schema_version=1`, protocol,
+type and value fields. It is capped at 1 MiB and uses existing graph/agent/
+context validators, duplicate-member rejection and bounded typed traversal.
+Invalid input yields the fixed `COMPACTION_LINK_DOCUMENT_INVALID` error with
+no echoed payload or chained exception.
+
+Checks bind the distinct successor request to the original role/purpose,
+retain all restricted refs and exact source/measurement values, verify the
+guard's assembly and manifest, and require the original role-state snapshot
+ID/hash in the source set. Conflicting metadata for one artifact ID is
+rejected. Prepared identity/request and step input ID/hash must match the
+successor exactly. Counts require exact integers; limits cannot masquerade as
+prepared links. The context hash is not equated with the input file hash, and
+provider request byte count is not equated with stored input size.
+
+A state9 pending registration can round-trip as historical data. A prepared
+link requires the exact state10 graph/version pair. Nothing rewrites the old
+identity or migrates a checkpoint. A105's receipt prefix is checked against
+its registration hash, but that hash covers A's larger original record and
+cannot be recomputed from this DTO. Internally consistent changes to opaque
+metadata can therefore decode; only comparison with the original runtime
+record and artifact bytes can establish authenticity. The codec does not
+claim useful replacement, current source validity, adoption or send authority.
+
+### Verification
+
+The new synthetic fixture suite covers deterministic complete round-trip,
+opaque-data preservation, state9/state10 distinction, missing/extra fields at
+every object, request/input/scope mismatch, typed limit rejection, source and
+snapshot binding, immutable artifact conflicts, exact counts, malformed and
+duplicate JSON, bounded/cyclic DTOs and unsupported subclasses. It performs
+no model, artifact or database I/O. Initial 12 cases passed in 2.340s; final
+results after adding the empty original summary-input ref case are recorded
+in the B progress document.
+
+Both new production modules passed strict nonincremental mypy. Four existing
+architecture checks passed in 0.766s. An independent narrow review found no
+blocking issue and separately exercised round-trip/binding rejection; it did
+not verify actual saver lineage or execution. Shared run_graph/ledger repairs,
+A106 business files, dependencies and frozen schemas remain outside this
+commit. Next work is the explicit compiler and retained actual readers, then
+A's adoption and final-send handshake. B6 remains closed.
+
+Final focused result: 12 cases passed in 5.554s, no skips; both production
+modules again passed strict nonincremental mypy. Commands:
+
+```powershell
+& .venv/Scripts/python.exe -c 'import sys,unittest; sys.path[:0]=["backend/src","."]; unittest.main(module="tests.agent.test_compaction_link_documents",verbosity=2)'
+& .venv/Scripts/python.exe -m mypy --strict --no-incremental backend/src/devflow/runtime/ports/compaction_link.py backend/src/devflow/agent/compaction_link_documents.py
+& .venv/Scripts/python.exe -c 'import sys,unittest; sys.path[:0]=["backend/src","."]; unittest.main(module="tests.integration.test_architecture",verbosity=2)'
+```

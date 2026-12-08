@@ -4458,3 +4458,37 @@ document records the exact command, fixture boundaries and initial failures.
 No production mypy, independent review, new dependency, secret read, paid call
 or profile change is claimed. A105 is separately stable and supplies the next
 link DTO; B6 and the full B objective remain active.
+
+## Round 136: Successor Link Ports And Strict Codec
+
+Stable A105 7ef8200 now supplies the complete pending successor. This round
+adds independent compaction_link ports and compaction_link_documents codec,
+without changing the shared graph or A-owned DTO. The exact candidate is
+devflow-run-graph-compaction-successor-v1/state10/compaction-successor.v1.
+Its ordinary reader Protocol preserves the existing four compactor methods
+and adds route/preparation/stopped-link/send-or-retry proof signatures.
+
+Prepared links bind the entire successor to its logical preparation and exact
+input ID/hash. The codec retains every original source/ref/measurement,
+requires the unchanged original role/purpose under a distinct request ID,
+and validates assembly/manifest/snapshot relations. A105's larger registration
+hash is opaque data: current ledger/artifact authenticity remains A's duty.
+State9 pending data can be decoded but cannot become a state10 prepared link.
+Typed limits and constructed stopped-proof values are not serializable links.
+
+The bounded internal envelope rejects duplicate/unknown/missing fields,
+nonexact integers, conflicting immutable refs, unbounded/cyclic typed values
+and mismatched bindings with a fixed non-echoing error. Twelve pure synthetic
+cases initially passed in 2.340s. Strict mypy passed for both production
+modules; architecture four cases passed in 0.766s. Independent narrow review
+reported no blocker; actual saver lineage, source authenticity and send gates
+were outside that review. Final focused verification is recorded below.
+
+Final result after the original empty summary-input reference rejection was
+added: 12 cases passed in 5.554s, no skips; strict nonincremental mypy again
+passed both new production modules. No owned command/test session remains.
+
+No compiler or live reader is implemented in this round. No adoption method
+or authority is invented, and no model/secret/dependency/public schema/profile
+change is made. Five explicit B paths only; shared repair and A106 work remain
+untouched. B6 and the full B goal remain open.
