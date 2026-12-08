@@ -38,6 +38,7 @@ from tests.runtime import test_logical_preparation as logical_support
 
 class _StoppedCompactionFixture(AgentRuntimeFixture):
     history_padding = ""
+    dispatch_timeout_seconds = 10
     graph_version = ROLE_PREPARATION_GRAPH_VERSION
     state_schema_version = ROLE_PREPARATION_STATE_VERSION
     adapter_version = "agent-runtime-test-v1"
@@ -119,7 +120,8 @@ class _StoppedCompactionFixture(AgentRuntimeFixture):
                 tx.commit()
             specs.append(FrozenModelDispatchSpec.create(run_id=identifier, provider_binding=self.binding,
                 model_binding=self.model, role=role, tool_catalog=self.catalog, tool_exposure_ref=asdict(exposure.reference),
-                max_output_tokens=1000, timeout_seconds=10, streaming=False, capacity=self.capacity, estimate_policy=self.policy))
+                max_output_tokens=1000, timeout_seconds=self.dispatch_timeout_seconds, streaming=False,
+                capacity=self.capacity, estimate_policy=self.policy))
         self.runtime.configure(self.identity, requirements=self.requirements, loop_policy=self.loop_policy, dispatches=tuple(specs))
 
     def create_template(self, request, key):

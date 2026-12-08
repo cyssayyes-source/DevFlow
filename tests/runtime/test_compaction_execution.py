@@ -135,12 +135,14 @@ class CompactionExecutionTests(source_support._StoppedCompactionFixture, unittes
             if self.position.next_nodes in (("compaction_ready",), ("compaction_result",)):
                 return self.position
             await self.next_segment()
+        if self.position.next_nodes in (("compaction_ready",), ("compaction_result",)):
+            return self.position
         self.fail(f"No stopped compactor result: {self.position}")
 
     def attempt(self):
         with self.db.snapshot() as connection:
             rows = connection.execute("SELECT * FROM model_attempts WHERE run_id='loop' ORDER BY rowid").fetchall()
-            self.assertEqual(len(rows), 1)
+            self.assertEqual(len(rows), 1, [(row["status"], row["error_code"]) for row in rows])
             return dict(rows[0])
 
     async def test_original_summary_executes_and_stopped_exchange_is_read_only(self):

@@ -1560,3 +1560,36 @@ models.py candidate is staged; independent preparation/telemetry changes stay
 in its working file, and other shared dirty files remain with their writers.
 Final eight-module strict nonincremental mypy on merged main and staged
 whitespace checks pass. No real credentials, paid requests or push occurred.
+
+## A108 - Original Saved-Link Adoption
+
+CompactionAdoptionService now consumes only the original stopped position and
+retained B reader. Complete successor/step/receipt/input/measurement/dispatch,
+original settled segment and current sources/control are checked in the final
+UoW. Adoption row and command receipt commit together; post-commit delivery
+failure retains them. Historical loading validates original immutable facts
+without requiring current ownership, latest segment or an unsent step.
+
+Six actual state10/dual-SQLite/offline-summary consumers passed351.832s/no skip:
+original link/zero-write replay and stopped-owner history; retained passive
+cancellation; lost delivery after commit; pause/source invalidation; corrupt
+logical receipt fault; real row+receipt SQL rollback with claim retained.
+Four record checks and four architecture cases passed2.160s; strict3 and final
+independent narrow static review passed. After consuming B138's shared graph
+changes, only the affected positive case was repeated and passed72.776s.
+
+Initial prerequisite failures74.796s/59.606s/65.771s are preserved. The bounded
+test helper now checks its final advancement; later diagnostics showed the
+original10s model attempt timing out before a successful retry. Production is
+unchanged; complex responsiveness issue A-BUG-013 is recorded in the requested
+intake. This new adoption fixture explicitly uses a30s summary dispatch, while
+old fixtures retain10s. It proves adoption, not a timeout/responsiveness repair.
+
+Eleven explicit A paths are committed; migration45 was already separately
+published. Source/test normalized blobs match the isolated checkout; all test
+processes finished. Other preparation/storage/graph/telemetry/desktop edits and
+staging are preserved. Full evidence: session-a-compaction-adoption.md. No paid,
+real credentials, profile/CLI/public activation, distribution replacement or
+push. State10 still cannot send; B138 state11 adoption hook, dedicated active
+request/retry/source checks and role-result consumption remain next. A/B6 stays
+open; no historical Run/checkpoint is silently migrated.

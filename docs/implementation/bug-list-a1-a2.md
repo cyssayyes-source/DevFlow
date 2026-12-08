@@ -41,6 +41,38 @@ reproduced defects from static findings and retain failed verification history.
 | A-BUG-010 | Retry receipts and wait-to-ready transitions need strict type, identity and original-fact validation | Closed; A1 accepted in A65 | Strict replay and cross-checkpoint original-fact checks; receipt rollback and Gateway final admission covered |
 | A-BUG-011 | Pause after completed tool-group verification makes observation accounting re-enter fresh admission and mark the graph unknown | Closed by A2; `34fce81` | B-BUG-001/B88; [bugfix-observation-pause.md](bugfix-observation-pause.md); narrow 48.843s, actual retained Driver 181.541s, three negative regressions 113.301s and two-module strict passed |
 | A-BUG-012 | Combined catalog initialization exceeds the original owned desktop 20-second startup gate | Open; reproduced in A95 candidate; CLI switch not published | A1 storage/catalog startup lifecycle; exact measurements below |
+| A-BUG-013 | Offline compactor request performs a synchronous interval exceeding its configured 10-second attempt deadline | Open; observed during isolated A108 prerequisite | A1 dispatch/source boundary with B Provider ownership; no repair writer assigned |
+
+### A-BUG-013 - Compactor Request Responsiveness (2026-12-08)
+
+On clean `911c318` plus the isolated A108 adoption candidate, the actual offline
+summary prerequisite timed out before adoption was invoked. Three runs of
+`tests.runtime.test_compaction_adoption.CompactionAdoptionTests.test_actual_stopped_link_adopts_once_and_history_survives_owner_stop`
+took 74.796s, 59.606s and 65.771s, all failing in the prerequisite. The first
+also exposed a test helper that did not check its final permitted advancement;
+that helper is corrected without increasing the four-advance bound. Explicit
+attempt diagnostics in the third run show first `unknown/MODEL_TIMEOUT`, then
+`completed/None`. No paid or real HTTP/credential request occurred.
+
+Asyncio logged the original ModelGateway send task spending 10.015s and
+10.625s synchronously before its first threaded await. `_OwnedProvider.request`
+performs original binding checks and same-Provider measurement before entering
+the Provider. The exact division between measurement, document validation and
+other Provider preparation has not been profiled, and a shared cause with
+B-BUG-004 or A-BUG-012 is not established. The actual attempt timeout was 10s.
+Do not classify the later retry as evidence that the first interval is fixed.
+
+Affected ownership: A1 model_dispatch/source validation and B Provider request
+preparation. Any repair must retain original Provider/binding/input/measurement,
+live send/revocation checks and cancellation/close ownership. No unchecked cache,
+skipped validation or product timeout increase is authorized by this report.
+No writer is assigned; A1 is not editing these production paths in A108.
+
+For adoption-only acceptance, A108 explicitly configures its new fixture's
+offline summary dispatch to 30s, retaining the existing source fixture default
+of 10s. This confines acceptance to original-link adoption and does not count as
+a responsiveness fix or 10-second request acceptance. Full test failure history
+is retained in `session-a-compaction-adoption.md` when that round is published.
 
 ### A-BUG-012 - Combined Catalog Cold Startup (2026-12-08)
 
