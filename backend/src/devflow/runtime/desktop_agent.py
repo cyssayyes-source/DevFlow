@@ -30,9 +30,10 @@ def prepare_desktop_agent(database: SqliteDatabase, health: HealthGate, lease: D
     lease.require_held()
     now = datetime.now(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
     manager = NativeAgentCatalog(database, store)
-    installed = manager.install(created_at=now)
+    with database.read_session():
+        installed = manager.install(created_at=now)
     registry = DesktopProfileRegistry(database, health, lease, installed, manager.metadata, logical=True)
-    with registry._source():
+    with registry._source(), database.read_session():
         registry._ready()
         states = tuple(manager.metadata.availability(tool) for tool in installed.tools.values())
         if any(state["status"] != "enabled" and (state["status"], state["revision"]) != ("disabled", 1)

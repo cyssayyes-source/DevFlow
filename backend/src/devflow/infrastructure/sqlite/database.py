@@ -7,8 +7,11 @@ import re
 import sqlite3
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, ContextManager
+from threading import get_ident
+from typing import Any, ContextManager, cast
 from uuid import uuid4
 
 from contracts.accounting_events_v1 import validate_accounting_append
@@ -23,6 +26,16 @@ from devflow.runtime.ports.storage import (
 _MIGRATION_TABLE_SQL = """CREATE TABLE IF NOT EXISTS schema_migrations (
                 version INTEGER PRIMARY KEY, name TEXT NOT NULL, checksum TEXT NOT NULL
             ) STRICT"""
+
+
+@dataclass
+class _ReadSession:
+    thread_id: int = field(default_factory=get_ident)
+    connection: sqlite3.Connection | None = None
+    closed: bool = False
+
+    def available(self) -> bool:
+        return not self.closed and self.thread_id == get_ident()
 
 
 def _canonical_json(value: Any) -> str:
@@ -88,6 +101,7 @@ class SqliteDatabase:
         self.migrations_dir = migrations_dir or Path(str(files("backend.migrations")))
         self.busy_timeout_ms = busy_timeout_ms
         self.write_barrier = storage_write_barrier(self.path)
+        self._read_session: ContextVar[_ReadSession | None] = ContextVar("sqlite_read_session", default=None)
 
     def _connect(self, *, readonly: bool = False) -> sqlite3.Connection:
         connection = sqlite3.connect(
@@ -184,6 +198,59 @@ class SqliteDatabase:
 
     def transaction(self) -> "SqliteUnitOfWork":
         return SqliteUnitOfWork(self._connect, self.write_barrier)
+
+    @contextmanager
+    def read_session(self) -> Iterator[None]:
+        """Reuse one idle read connection during synchronous, lease-owned setup.
+
+        Only read_one participates; snapshots and writes retain their ownership.
+        Every query still opens a fresh transaction and returns materialized data.
+        No connection or cursor escapes the session's query API.
+        """
+        current = self._read_session.get()
+        if current is not None and current.available():
+            yield
+            return
+        session = _ReadSession()
+        token = self._read_session.set(session)
+        try:
+            yield
+        finally:
+            self._read_session.reset(token)
+            session.closed = True
+            connection, session.connection = session.connection, None
+            if connection is not None:
+                connection.close()
+
+    def read_one(self, sql: str, parameters: Sequence[Any] = ()) -> sqlite3.Row | None:
+        """Read one committed row, closing the cursor and transaction before reuse."""
+        session = self._read_session.get()
+        if session is not None and not session.available():
+            session = None
+        connection = None
+        if session is not None:
+            connection, session.connection = session.connection, None
+        if connection is None:
+            connection = self._connect(readonly=True)
+        try:
+            try:
+                connection.execute("PRAGMA query_only = ON")
+                connection.execute("BEGIN")
+                cursor = connection.execute(sql, parameters)
+                try:
+                    row = cast(sqlite3.Row | None, cursor.fetchone())
+                finally:
+                    cursor.close()
+            finally:
+                connection.rollback()
+        except BaseException:
+            connection.close()
+            raise
+        if session is not None and session.available() and session.connection is None:
+            session.connection = connection
+        else:
+            connection.close()
+        return row
 
     @contextmanager
     def snapshot(self) -> Iterator[sqlite3.Connection]:

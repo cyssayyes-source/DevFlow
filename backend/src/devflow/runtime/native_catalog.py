@@ -116,8 +116,7 @@ class _NativeCatalogArtifacts:
         query = ("SELECT * FROM catalog_artifacts WHERE owner_id=? AND content_hash=? AND size=? "
                  "AND classification='restricted_raw' ORDER BY id LIMIT 1")
         parameters = (self._owner_id, sha256, len(content))
-        with self._database.snapshot() as connection:
-            row = connection.execute(query, parameters).fetchone()
+        row = self._database.read_one(query, parameters)
         if row is None:
             prepared = self._management.prepare(content)
             with self._database.transaction() as transaction:

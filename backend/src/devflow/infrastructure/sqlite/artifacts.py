@@ -38,11 +38,9 @@ class SqliteArtifactRegistry:
 
     def get_artifact(self, artifact_id: str) -> ArtifactRecord | None:
         validate_artifact_id(artifact_id)
-        with self._database.snapshot() as connection:
-            if connection.execute("SELECT 1 FROM catalog_artifacts WHERE id=?", (artifact_id,)).fetchone() is not None:
-                return None
-            row = connection.execute("SELECT * FROM artifacts WHERE id = ?", (artifact_id,)).fetchone()
-            return None if row is None else _record(row)
+        row = self._database.read_one("SELECT a.* FROM artifacts AS a WHERE a.id=? "
+            "AND NOT EXISTS(SELECT 1 FROM catalog_artifacts WHERE id=a.id)", (artifact_id,))
+        return None if row is None else _record(row)
 
     def register(
         self, transaction: SqliteUnitOfWork, record: ArtifactRecord, *,

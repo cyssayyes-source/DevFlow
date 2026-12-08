@@ -141,10 +141,9 @@ class SqliteToolMetadata:
 
     def _require_committed_artifact(self, reference: ArtifactRef) -> None:
         validate("tools.schema.json", reference, "ArtifactRef")
-        with self._database.snapshot() as connection:
-            row = connection.execute("SELECT * FROM catalog_artifacts WHERE id=?", (reference["artifact_id"],)).fetchone()
-            if row is None or row["owner_id"] != self._owner_id or _reference(row) != reference:
-                raise StorageError("Catalog artifact is not committed for this owner and reference")
+        row = self._database.read_one("SELECT * FROM catalog_artifacts WHERE id=?", (reference["artifact_id"],))
+        if row is None or row["owner_id"] != self._owner_id or _reference(row) != reference:
+            raise StorageError("Catalog artifact is not committed for this owner and reference")
 
     def _require_transaction_artifact(self, transaction: SqliteUnitOfWork, reference: ArtifactRef) -> None:
         self._require_committed_artifact(reference)
@@ -213,12 +212,11 @@ class SqliteToolMetadata:
 
     def definition(self, tool: ToolRef) -> ToolDefinition:
         validate_harness("ToolRef", tool)
-        with self._database.snapshot() as connection:
-            row = connection.execute("SELECT * FROM tool_definitions WHERE tool_id=? AND version=?",
-                                     (tool["tool_id"], tool["version"])).fetchone()
-            self._require_exact(row, tool)
-            assert row is not None
-            return cast(ToolDefinition, loads(row["definition"]))
+        row = self._database.read_one("SELECT * FROM tool_definitions WHERE tool_id=? AND version=?",
+                                      (tool["tool_id"], tool["version"]))
+        self._require_exact(row, tool)
+        assert row is not None
+        return cast(ToolDefinition, loads(row["definition"]))
 
     def _require_exact(self, row: sqlite3.Row | None, tool: ToolRef) -> None:
         if row is None or row["owner_id"] != self._owner_id or loads(row["tool_ref"]) != tool:
@@ -226,20 +224,19 @@ class SqliteToolMetadata:
 
     def availability(self, tool: ToolRef) -> ToolAvailability:
         validate_harness("ToolRef", tool)
-        with self._database.snapshot() as connection:
-            row = connection.execute(
-                """SELECT d.tool_ref, a.* FROM tool_definitions AS d
-                   JOIN tool_availability AS a USING (tool_id, version, owner_id)
-                   WHERE d.tool_id=? AND d.version=?""", (tool["tool_id"], tool["version"]),
-            ).fetchone()
-            self._require_exact(row, tool)
-            assert row is not None
-            result: ToolAvailability = {
-                "tool": cast(ToolRef, loads(row["tool_ref"])), "status": cast(AvailabilityStatus, row["status"]),
-                "revision": row["revision"], "evidence_ref": cast(ArtifactRef, loads(row["evidence_ref"])),
-            }
-            validate_harness("ToolAvailability", result)
-            return result
+        row = self._database.read_one(
+            """SELECT d.tool_ref, a.* FROM tool_definitions AS d
+               JOIN tool_availability AS a USING (tool_id, version, owner_id)
+               WHERE d.tool_id=? AND d.version=?""", (tool["tool_id"], tool["version"]),
+        )
+        self._require_exact(row, tool)
+        assert row is not None
+        result: ToolAvailability = {
+            "tool": cast(ToolRef, loads(row["tool_ref"])), "status": cast(AvailabilityStatus, row["status"]),
+            "revision": row["revision"], "evidence_ref": cast(ArtifactRef, loads(row["evidence_ref"])),
+        }
+        validate_harness("ToolAvailability", result)
+        return result
 
     def set_availability(
         self, transaction: SqliteUnitOfWork, tool: ToolRef, *, expected_revision: int,

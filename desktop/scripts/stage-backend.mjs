@@ -4,6 +4,7 @@ import { cp, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, wri
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { compileBackend } from './compile-backend.mjs';
 
 const execute = promisify(execFile);
 const desktop = path.resolve(fileURLToPath(new URL('../', import.meta.url)));
@@ -50,6 +51,7 @@ try {
   if (candidates.length !== 1) throw new Error('Expected one backend wheel');
   const wheel = path.join(wheels, candidates[0]);
   await run('uv', ['pip', 'install', '--offline', '--python', executable, '--target', application, '--no-deps', wheel]);
+  await compileBackend(executable, stage);
   const manifest = { owner: 'devflow-desktop-runtime', format: 1, platform: 'win32',
     python_sha256: await hash(executable), wheel_sha256: await hash(wheel),
     lock_sha256: await hash(path.join(root, 'uv.lock')) };

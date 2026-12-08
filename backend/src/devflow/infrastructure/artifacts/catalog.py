@@ -22,15 +22,15 @@ class SqliteCatalogArtifactRegistry:
 
     def get_catalog_artifact(self, artifact_id: str) -> CatalogArtifactRecord | None:
         validate_artifact_id(artifact_id)
-        with self._database.snapshot() as connection:
-            row = connection.execute("SELECT * FROM catalog_artifacts WHERE id=?", (artifact_id,)).fetchone()
-            if row is None:
-                return None
-            if connection.execute("SELECT 1 FROM artifacts WHERE id=?", (artifact_id,)).fetchone() is not None:
-                raise ArtifactAccessDenied("Artifact has conflicting Run and catalog ownership")
-            return CatalogArtifactRecord(row["owner_id"], ArtifactRef(
-                row["id"], row["content_hash"], row["size"], row["classification"],
-            ))
+        row = self._database.read_one("SELECT c.*, EXISTS(SELECT 1 FROM artifacts WHERE id=c.id) AS run_owned "
+            "FROM catalog_artifacts AS c WHERE c.id=?", (artifact_id,))
+        if row is None:
+            return None
+        if row["run_owned"]:
+            raise ArtifactAccessDenied("Artifact has conflicting Run and catalog ownership")
+        return CatalogArtifactRecord(row["owner_id"], ArtifactRef(
+            row["id"], row["content_hash"], row["size"], row["classification"],
+        ))
 
 
 @dataclass(frozen=True, slots=True)

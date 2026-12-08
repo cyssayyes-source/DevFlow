@@ -210,3 +210,29 @@ earlier hashes for these two files:
 | --- | --- |
 | `backend/src/devflow/runtime/model_retry.py` | `529C00B905FAE0F2CB5667661D0C8F82A0EECACDF97FD8808795D5A0150B2F63` |
 | `tests/runtime/test_model_retry.py` | `CBC3A390CA30A1A4E24F8A810FF5D3BA78C22BD98A55E2DEB17D554660465116` |
+
+## Follow-Up: Combined Catalog Startup
+
+On 2026-12-08, the next continued repair addresses the newly reported
+`A-BUG-012`. Its independent performance, transaction/ownership regressions,
+original Node-owned startup gate and isolated package evidence are recorded in
+[bugfix-a12-startup.md](bugfix-a12-startup.md). The retry fixes above are already
+incorporated in `0db71d1`; this round does not edit retry code or tests.
+
+The A-BUG-012 repair candidate now passes both required startup paths. Combined
+catalog preparation decreased from 27.881s to 5.781s, and the original Node-owned
+combined startup passed in 16.072s under its unchanged 20-second gate. The first
+isolated package still failed relocated startup; that failure is retained.
+Build-time checked-hash Python bytecode then removed repeated source compilation
+without caching application validation results or allowing runtime package writes.
+
+The second isolated package, payload
+`1a0df52c79b82951b16cd16e4b10ceeed3b837ad870517e81771e40b9ea569e0`, passed the
+unchanged `packaged-application.electron.mjs` on its first run: Chinese/space-path
+relocation, private runtime, environment isolation, assets, single instance,
+managed exit, same-profile restart and unchanged package hashes. Supporting
+evidence includes 91 distinct passing Python cases (one existing Windows symlink
+skip), strict checks for seven production modules, and eight passing Node build
+and package-verifier tests. All commands ended. The candidate is uncommitted and
+ready for reporter review; the intake and C-BUG-006's separate source-question
+workflow remain unchanged. No other chat was messaged.
