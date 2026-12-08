@@ -1098,3 +1098,81 @@ tests.integration.test_architecture
 Scope is six B production files, one test and these two B evidence documents.
 There are no A/C file, dependency, frozen-schema, credential or public-capability
 changes. This is not a full B6 or G3 completion.
+
+## B128: Actual Original Context At The Candidate Stop
+
+The B-owned `tests/agent/test_role_preparation_composition.py` exercises B127
+`254d17b`, A97 `6118ac9` and A99 `6a5e188` using the real GraphCoordinator, saver,
+AgentRuntimeService, AgentSourceService, ContextBuilder, artifact registration
+and logical-step Gateway transactions. The stable A99 logical_steps version
+extension admits the explicit candidate. No production code is changed by B.
+
+The initial Run is deliberately A70's existing explicit SQL candidate fixture,
+with only its fixture graph identity set to role-preparation-v1/state8. No
+production constant, profile validator or runtime service is patched to admit
+the version. Current production creation still rejects unpublished candidate
+profiles. The source fixture has its original trigger and instructions, not a
+selected historical formal-result pair. It therefore consumes A97's original
+context preparation; it does not repeat A98's historical compaction-input suite
+or claim A98 compactor context/ready integration.
+
+The first test obtains the actual stopped proof after real prepare_role. It
+compares the complete request and input cursor with agent_role_requests, and
+the proof's direct parent/current positions with the actual settled advance
+row. A97 prepares the original context in a worker outside the event loop.
+Logical-step/attempt counts stay zero, the role/claim/events/segment rows remain
+unchanged, and all checkpoint/write rows are byte-for-byte unchanged.
+
+After real saver closure/reopen and facade reconstruction, the same stopped
+proof and registered input are recovered without graph or business rewrites.
+The reconstructed coordinator's next advance enters the model child and prepares
+one actual logical step with ordinal 1 and the same original input ref/hash. A
+test assertion prevents rebuilding that input. Reentry returns the original
+logical receipt without recount. The old role stop is no longer readable as
+the current boundary after this advance. The test stops at request_once before
+any physical attempt, credential resolution or HTTP transport allocation.
+
+The second test makes a real scheduler pause command at the original boundary.
+A97 refuses preparation even though the historical graph proof still reads.
+After the original continue command, an attributed source invalidation produces
+the same separation: the old graph fact is readable, current preparation is
+refused, health stays healthy and the graph rows and zero counts are unchanged.
+The Run remains running with its original claim and no formal result. No wait,
+summary, compactor step, terminal outcome or source authority is inferred from
+the historical proof.
+
+Preliminary verification on 2026-12-08 used the existing locked environment in
+the shared tree based on `78b9a2b`, with A's in-progress logical_steps extension:
+
+```powershell
+& .venv/Scripts/python.exe -c 'import sys,unittest; sys.path[:0]=["backend/src","."]; unittest.main(module="tests.agent.test_role_preparation_composition",verbosity=2)'
+```
+
+The first shared run errored in both tests after 14.870s because the new test snapshot
+helper passed an asynchronous generator to tuple. Replacing it with an explicit
+awaited table loop fixed only the test helper. Both shared cases passed in
+20.746s without skips, and their original coordinator/driver cleanup completed.
+An isolated worktree at the exact stable `78b9a2b` then ran the same bytes and
+errored in both cases in 13.901s: LogicalModelSteps._request rejects the candidate
+version with LOGICAL_MODEL_GRAPH_REQUIRED. This is the intended unpublished
+version gate, not a bug or a stable success. It confirms the shared pass depends
+on A's next version admission. No production validator is patched to bypass it.
+The isolated path is
+`C:/Users/24586/.codex/worktrees/b128-role-preparation/DevFlow`; both test files
+have SHA256 `471c5b98dbf92d54e5cc1ecdaecd3aeefc131287dd8538fe03451f4d657e7de7`.
+
+After A99 committed `6a5e188`, the same isolated worktree was advanced to that
+exact stable commit with only this untracked B test retained. Both cases passed
+in 20.420s without skips using the unchanged test bytes and the command above
+with the shared locked Python executable. This is the final B128 acceptance
+result; the earlier shared-tree pass is not used as stable evidence. A99's new
+StoppedCompactionPreparation operation-wide ownership service is separate from
+these direct A97 consumers: this round does not claim that its worker lifecycle
+or A98's compaction-context path was exercised here.
+
+No additional production regression, mypy run or independent review is claimed:
+the production files are unchanged and B127's relevant 29 tests/strict evidence
+remain separately recorded. This round contains one new test and these two B
+documents only. No Provider matrix, paid call, secret file read, dependency,
+frozen schema or public capability changes. B6 remains disabled pending the
+actual compactor and ready/successor-link/adopted handshake.
