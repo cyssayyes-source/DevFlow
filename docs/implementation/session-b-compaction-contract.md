@@ -1529,3 +1529,75 @@ Provider/SDK matrix, secret lookup or paid request. A102 `d884d96` separately
 supplies actual accepted-exchange inspection; it was not exercised by this
 round. Business ready, replacement measurement, successor-link/adopted and B6
 activation remain outstanding.
+
+## B133: Actual Accepted Exchange Into Historical Candidate
+
+The single consumer in
+`tests/context/test_compaction_exchange_composition.py` uses stable A102
+`d884d96` and B132 `958b8c3`. It reuses A's explicit candidate SQL Run/source
+fixture, original state9 compiler/adapter/coordinator, real business/checkpoint
+SQLite, source/material registration, compactor Gateway, same-object meter,
+installed ChatOpenAI adapter and HTTP MockTransport. Historical failed/cancelled
+results are fixture facts, not products of real prior task execution. Neither
+production Owner/profile nor desktop activation is asserted.
+
+The two selected source texts include instruction-shaped JSON, a claim of tool
+permission, Unicode and CRLF. Only the model response is simulated: it returns
+a structurally legal narrative claiming all work succeeded and passed, while
+retaining required original factual IDs. The consumer checks:
+
+- Actual wire input has exactly the fixed trusted system instruction and the
+  original complete data user message; source text never replaces the former.
+  No tool exposure is sent.
+- B120's instructed-input validator, A's stopped-exchange inspector and B132's
+  complete candidate agree on the same original request/input/output/material.
+  The accepted attempt is completed, measured at 20 tokens and locally retired;
+  one HTTP request, one fixture credential resolution and one close occur.
+- Rendered fact bytes preserve each selected original Run ID/terminal status,
+  formal message ID/version, SourceVersion and full original text hash. Actual
+  transmitted excerpts equal the selected complete original bytes. False model
+  narrative stays present as an explicitly unverified claim. This test does not
+  establish semantic contradiction detection or prove the narrative safe to use.
+- Candidate manifest references are the actual accepted request/response
+  ArtifactRefs, and the history digest hashes the whole rendered data. Replay
+  reads original artifacts with publication forbidden and yields identical
+  candidate/inspection results without business or checkpoint/write changes.
+- The actual source invalidation API then withdraws one original source. A's
+  fresh stopped inspection refuses, without storage fault or another request.
+  Already loaded bytes still produce the same pure candidate; that value carries
+  no renewed source validity, ready/adopted status or successor authority.
+- Original attempt/retirement/usage remain unchanged. The one logical count,
+  Workspace claim, nonterminal Run and absence of ordinary role candidates and
+  formal result persist. Inspection does not execute the pending original task.
+
+A's current formal-result producer selects complete excerpts but supplies no
+independent SourceQuotation values. The test explicitly checks the empty
+quotation set; Unicode/CRLF transmission of full originals is not reported as
+nonempty quotation preservation. B125/B132's earlier pure quotation coverage
+remains separate. No ready table, replacement measurement, successor link or
+adoption service participates in this round.
+
+Verification used a detached worktree rooted at
+`C:/Users/24586/.codex/worktrees/b133-compaction-history/DevFlow`, exact base
+`958b8c3`. Shared A103 and unrelated repair edits were not copied. It uses the
+existing shared virtual environment without installing anything:
+
+```powershell
+& D:/Desktop/python_learn/DevFlow/.venv/Scripts/python.exe -c 'import sys,unittest; sys.path[:0]=["backend/src","."]; unittest.main(module="tests.context.test_compaction_exchange_composition",verbosity=2)'
+```
+
+The first run reached the accepted/retired response but errored in 38.944s at
+the new checkpoint snapshot helper: tuple received an async generator. A list
+comprehension fixes only that test mistake. The same revision also removes an
+empty quotation loop and explicitly states the unsupported quote scope. Final
+verification passed one case in 64.008s without skips, including withdrawal
+refusal, immutable row checks and original owner/cleanup drainage. Final test
+bytes in the shared and isolated paths have SHA256
+`2f7c298d4f019916bf335bb39137add4012aef82ec186fcd10df4c0c3850522b`.
+
+No production code changed, so no new production type-check or independent
+review is claimed. Only this test and two B evidence documents are committed.
+No Provider matrix, paid request, real credential file, dependency, frozen
+schema or profile change occurs. Actual ready, useful replacement,
+successor-link/adopted and full semantic/recovery acceptance remain required;
+B6 remains disabled and the full B goal remains active.

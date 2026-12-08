@@ -4366,3 +4366,39 @@ modifies nor claims to exercise that producer. A still owns instruction/source
 trust, accepted retirement, ready and successor publication. No paid request,
 secret, dependency, graph/profile selection or public capability changed.
 B6 remains disabled and the full B objective remains active.
+
+## Round 133: Actual Compactor Facts Remain Historical Data
+
+One B consumer joins stable A102's original stopped exchange to B132's pure
+candidate using the real state9 graph, dual SQLite stores, source/attempt
+ledgers and one offline ChatOpenAI request. A's candidate Run and historical
+formal results are explicit SQL fixtures; this is not a production Owner or
+desktop workflow. The selected failed/cancelled originals contain instruction-
+shaped text and Unicode/CRLF. The simulated model returns a legal narrative
+claiming success and tool permission while retaining the required fact IDs.
+
+The exact fixed instruction remains the sole system message, selected data is
+the sole user message, and tools remain empty. Original Run/message identities,
+terminal status, source versions and hashes survive in rendered factual data;
+the false narrative remains explicitly unverified. A currently selects full
+excerpts without independent exact quotations, so this consumer does not claim
+quotation coverage or automatic semantic contradiction detection.
+
+The candidate binds the actual accepted exchange and original artifact refs.
+Reinspection/rerendering changes neither business rows nor checkpoint/writes,
+adds no logical step, and publishes nothing. After an actual source withdrawal,
+runtime inspection refuses while previously loaded pure bytes still reproduce
+the same historical candidate. That distinction cannot grant fresh authority.
+The original measured 20 tokens, one attempt, retirement, one transport close,
+claim and nonterminal Run remain; no successor or formal result is fabricated.
+
+The shared tree contains A103 and unrelated repair work, so verification ran in
+an isolated worktree at B132 958b8c3, including A102 d884d96. The first run errored
+after 38.944s in a new test helper that passed an async generator to tuple. After
+correcting only that snapshot helper and making empty quotation scope explicit,
+the single case passed in 64.008s without skips. All owned work was drained.
+Exact file hash/command and fixture limitations are in the compaction contract
+document. Only one B test and the two B documents change; no production mypy,
+independent review, repeated Provider matrix, paid call, secret-file access,
+dependency, frozen schema or profile change is claimed. A103 ready and later
+replacement/link/adopted remain separate; B6 and the full B goal stay open.
