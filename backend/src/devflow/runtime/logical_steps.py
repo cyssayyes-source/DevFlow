@@ -13,13 +13,16 @@ from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
 from devflow.runtime.accounting_events import append_accounting_update
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import ModelRoleRequest, PreparedModelStep
+from devflow.runtime.ports.compaction_successor import CompactionSuccessor
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.runtime.ports.logical_model import (
     LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION, ModelLoopLimit, PreparedLogicalModel,
 )
 from devflow.runtime.ports.role_preparation import ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION
-from devflow.runtime.ports.compaction_boundary import COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION
 from devflow.runtime.compaction_records import require_compaction_record
+from devflow.runtime.compaction_successor_records import require_successor_record
+from devflow.runtime.compaction_versions import COMPACTION_GRAPHS
+from devflow.runtime.ports.compaction_link import SUCCESSOR_GRAPH_VERSION, SUCCESSOR_STATE_VERSION
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
 from devflow.runtime.run_limits import read_run_limits
 from devflow.runtime.scheduler import RunScheduler, _stamp
@@ -28,6 +31,13 @@ from devflow.tools.validation import canonical_bytes
 
 _FORMAT = "devflow.logical-model-receipt.v1"
 _CORRUPT = "LOGICAL_MODEL_RECEIPT_CORRUPT"
+
+
+def successor_preparation_command(successor: CompactionSuccessor, limits_ref: str) -> dict[str, Any]:
+    """Original immutable command bytes, without current owner or admission."""
+    return {"identity": asdict(successor.compaction.identity), "request": asdict(successor.request),
+            "limits_ref": limits_ref, "successor_receipt_ref": successor.receipt_ref,
+            "successor_binding_sha256": successor.binding_sha256}
 
 
 class LogicalModelSteps:
@@ -41,7 +51,7 @@ class LogicalModelSteps:
         if (identity.graph_version, identity.state_schema_version) not in {
                 (LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION),
                 (ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION),
-                (COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION)}:
+                *COMPACTION_GRAPHS}:
             raise AdmissionDenied("LOGICAL_MODEL_GRAPH_REQUIRED")
         self.scheduler.lease.require_held()
         run = tx.execute("SELECT r.graph_thread_id,r.execution_epoch,r.worker_id,c.graph_version,"
@@ -54,13 +64,18 @@ class LogicalModelSteps:
         if limits.max_loops is None:
             raise AdmissionDenied("LOGICAL_MODEL_LIMITS_REQUIRED")
         if request.role == "compactor":
-            if (identity.graph_version, identity.state_schema_version) != (
-                    COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION):
+            if (identity.graph_version, identity.state_schema_version) not in COMPACTION_GRAPHS:
                 raise AdmissionDenied("COMPACTION_GRAPH_REQUIRED")
             record = require_compaction_record(tx, identity, request)
             return {"identity": asdict(identity), "request": asdict(request), "limits_ref": run["config_hash"],
                     "compaction_request_ref": record.request.decision_ref,
                     "compaction_binding_sha256": record.request.binding_sha256}, limits.max_loops
+        if tx.execute("SELECT 1 FROM compaction_successors WHERE id=? AND run_id=?",
+                      (request.request_id, identity.run_id)).fetchone() is not None:
+            if (identity.graph_version, identity.state_schema_version) != (SUCCESSOR_GRAPH_VERSION, SUCCESSOR_STATE_VERSION):
+                raise AdmissionDenied("COMPACTION_SUCCESSOR_GRAPH_REQUIRED")
+            successor = require_successor_record(tx, identity, request).successor
+            return successor_preparation_command(successor, run["config_hash"]), limits.max_loops
         original = tx.execute("SELECT * FROM agent_role_requests WHERE id=? AND run_id=?",
                               (request.request_id, identity.run_id)).fetchone()
         if original is None or (original["role"], original["purpose_ref"], original["identity"]) != (

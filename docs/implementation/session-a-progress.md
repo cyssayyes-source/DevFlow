@@ -1533,3 +1533,30 @@ remains unpublished pending that actual chain. State10 remains unsendable; B138
 has the agreed independent adopted graph/state11 boundary. Full evidence:
 session-a-compaction-adoption-storage.md. This four-path storage round preserves
 all concurrent storage, graph, desktop, preparation and telemetry edits.
+
+## A107 - Original Successor Preparation
+
+Consumed stable B137 actual state10 compiler/readers. ActiveSuccessorPreparation
+retains the original graph read and synchronous worker, verifies the complete
+registered successor/input/measurement/current source, and uses the existing
+ModelGateway step/count/receipt transaction. Exact saved-link replay counts once;
+the final summary slot yields the original successor typed limit without a
+step/link. Pending successors remain refused before any model attempt/send.
+
+Five distinct actual state10 cases pass: positive96.265s; limit/SQL rollback/
+source-change in the four-case208.751s run; corrected passive-cancellation case
+55.803s. That initial cancellation test wrongly cancelled the advance owner and
+then reentered it; the busy refusal was correct, and only the test changed.
+Both passive waiters now cancel while the original worker/owner remains held.
+Prior seventeen compatibility checks155.155s and explicit state9 refusal51.219s
+remain valid. Full commands, failures and boundaries are recorded in
+session-a-successor-preparation.md; no duplicate SDK matrix was run.
+
+The fixture uses original services/saver and offline accepted summary with SQL
+Run creation. It is not production Owner/desktop or adopted sending acceptance.
+A108 adoption remains isolated; state11 sending is a separate B/A increment.
+Main's newer historical receipt tests are retained. Only this round's exact
+models.py candidate is staged; independent preparation/telemetry changes stay
+in its working file, and other shared dirty files remain with their writers.
+Final eight-module strict nonincremental mypy on merged main and staged
+whitespace checks pass. No real credentials, paid requests or push occurred.

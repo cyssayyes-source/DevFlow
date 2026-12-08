@@ -14,10 +14,10 @@ from devflow.context.compaction_instruction import compaction_instruction
 from devflow.context.documents_v2 import decode_context_document
 from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
 from devflow.runtime.compaction_records import CompactionRecord, require_compaction_record
+from devflow.runtime.compaction_versions import COMPACTION_GRAPHS
 from devflow.runtime.logical_steps import LogicalModelSteps
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import ModelRoleRequest
-from devflow.runtime.ports.compaction_boundary import COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION
 from devflow.runtime.ports.graph import GraphIdentity, GraphPosition
 from devflow.runtime.ports.logical_model import PreparedLogicalModel
 from devflow.runtime.ports.storage import StorageError
@@ -75,7 +75,7 @@ def require_compaction_dispatch_position(tx: SqliteUnitOfWork, scheduler: RunSch
                                         identity: GraphIdentity, *, node: str,
                                         expected: GraphPosition | None = None) -> GraphPosition:
     """Match the original reserved segment; actual saver ownership is checked separately."""
-    if (identity.graph_version, identity.state_schema_version) != (COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION):
+    if (identity.graph_version, identity.state_schema_version) not in COMPACTION_GRAPHS:
         raise AdmissionDenied("COMPACTION_GRAPH_REQUIRED")
     row = tx.execute("SELECT * FROM graph_segments WHERE run_id=? ORDER BY rowid DESC LIMIT 1",
                      (identity.run_id,)).fetchone()

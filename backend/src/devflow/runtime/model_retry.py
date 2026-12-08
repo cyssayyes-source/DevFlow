@@ -16,11 +16,11 @@ from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
 from devflow.runtime.agent_sources import AgentSourceService
 from devflow.runtime.models import ModelGateway, ModelProtocol, _MAX, _RETRYABLE
 from devflow.runtime.compaction_attempts import require_compaction_preparation
+from devflow.runtime.compaction_versions import COMPACTION_GRAPHS
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import ModelOutcome, PreparedModelStep
 from devflow.runtime.ports.artifacts import ArtifactError
 from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
-from devflow.runtime.ports.compaction_boundary import COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION
 from devflow.runtime.ports.compaction_request import CompactionRequest
 from devflow.runtime.ports.graph import GraphIdentity, GraphPosition
 from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
@@ -55,10 +55,10 @@ class ModelRetryService:
                   expected: GraphPosition | None = None) -> GraphPosition:
         version = identity.graph_version, identity.state_schema_version
         logical = version in {(LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION),
-                              (COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION)}
+                              *COMPACTION_GRAPHS}
         if (version not in {(CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION),
                             (LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION),
-                            (COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION)}
+                            *COMPACTION_GRAPHS}
                 or logical != (self.gateway.protocol is ModelProtocol.ATTEMPT_V1)):
             raise AdmissionDenied("MODEL_RETRY_GRAPH_UNSUPPORTED")
         self.scheduler.lease.require_held()

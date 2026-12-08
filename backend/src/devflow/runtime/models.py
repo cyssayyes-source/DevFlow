@@ -14,7 +14,7 @@ import random
 import sqlite3
 import threading
 import time
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 from uuid import uuid4
 
 from contracts import model_attempt_v1
@@ -42,6 +42,9 @@ from devflow.runtime.compaction_records import require_compaction_record
 from devflow.runtime.compaction_attempts import require_compaction_preparation, require_compaction_dispatch_position
 from devflow.runtime.run_limits import RunLimits, read_run_limits
 from devflow.runtime.scheduler import RunScheduler, _event, _stamp
+
+if TYPE_CHECKING:
+    from devflow.runtime.compaction_successor_steps import SuccessorStepPreparation
 
 
 _RETRYABLE = frozenset({"MODEL_RATE_LIMITED", "MODEL_SERVICE_ERROR", "MODEL_CONNECTION_ERROR",
@@ -323,7 +326,8 @@ class ModelGateway:
                                  row["input_artifact_id"], row["input_hash"])
 
     def _current(self, tx: SqliteUnitOfWork, identity: GraphIdentity, step: sqlite3.Row, *,
-                 starting: bool, current_context: bool = True) -> sqlite3.Row:
+                 starting: bool, current_context: bool = True,
+                 successor_preparation: SuccessorStepPreparation | None = None) -> sqlite3.Row:
         self._step_protocol(step)
         self.scheduler.lease.require_held()
         row = tx.execute("SELECT r.*,c.config_snapshot,c.budget_limits,c.deadline_at FROM runs r "
@@ -368,7 +372,11 @@ class ModelGateway:
         if provider is None or any(provider[key] != value for key, value in binding.items()):
             raise AdmissionDenied("PROVIDER_BINDING_REVOKED")
         if current_context:
-            self._sources(tx, basis, self.clock())
+            if successor_preparation is None:
+                self._sources(tx, basis, self.clock())
+            else:
+                successor_preparation.check(tx, identity, loads(step["request"]), basis,
+                                            step["input_bound"], step["counter_version"])
         self._check_tools(tx, loads(step["request"]), config)
         activity = self.scheduler._activity_for(tx, identity)
         if activity is not None:
@@ -414,11 +422,14 @@ class ModelGateway:
         self, identity: GraphIdentity, request_id: str, request: dict[str, Any], *,
         role: Role, expected_output_schema: str, basis: DecisionBasis,
         input_token_bound: int, counter_version: str, logical_request: ModelRoleRequest | None = None,
+        successor_preparation: SuccessorStepPreparation | None = None,
     ) -> PreparedModelStep | PreparedLogicalModel | ModelLoopLimit:
         self._validate("ModelStepRequest", request)
         validate("common.schema.json", request_id, "Id", version=2)
         validate("https://schemas.devflow.invalid/context/v1/context.schema.json", counter_version, "Id")
         compactor = role == "compactor" and logical_request is not None and self.protocol is ModelProtocol.ATTEMPT_V1
+        if successor_preparation is not None and logical_request is None:
+            raise AdmissionDenied("COMPACTION_SUCCESSOR_PREPARATION_REQUIRED")
         expected_schema = compaction_output_schema() if compactor else _ROLE_SCHEMAS.get(role)
         if (role not in {"planner", "actor", "evaluator", "reporter"} and not compactor
                 or type(input_token_bound) is not int or not 0 <= input_token_bound <= _MAX
@@ -456,6 +467,15 @@ class ModelGateway:
             if logical_request is None and limits.max_loops is not None:
                 raise AdmissionDenied("LOGICAL_MODEL_PREPARATION_REQUIRED")
             if logical_request is not None:
+                registered_successor = tx.execute("SELECT 1 FROM compaction_successors WHERE run_id=? AND id=?",
+                    (identity.run_id, logical_request.request_id)).fetchone() is not None
+                if registered_successor and successor_preparation is None:
+                    raise AdmissionDenied("COMPACTION_SUCCESSOR_PREPARATION_REQUIRED")
+                if successor_preparation is not None:
+                    if (not registered_successor or compactor or self.protocol is not ModelProtocol.ATTEMPT_V1
+                            or successor_preparation.inspected.record.successor.request != logical_request):
+                        raise AdmissionDenied("COMPACTION_SUCCESSOR_PREPARATION_MISMATCH")
+                    successor_preparation.check(tx, identity, request, basis, input_token_bound, counter_version)
                 if compactor:
                     record = require_compaction_record(tx, identity, logical_request)
                     if record.basis != basis:
@@ -470,12 +490,13 @@ class ModelGateway:
                     return prior
                 self.scheduler._ready()
                 self.scheduler._admit(tx, identity)
-                if not compactor:
+                if not compactor and successor_preparation is None:
                     original = tx.execute("SELECT based_input_seq,context_revision FROM agent_role_requests WHERE id=?",
                                           (request_id,)).fetchone()
                     if original is None or tuple(original) != (basis.applied_input_seq, basis.context_revision):
                         raise AdmissionDenied("AGENT_CONTEXT_SUPERSEDED")
-                self._sources(tx, basis, self.clock())
+                if successor_preparation is None:
+                    self._sources(tx, basis, self.clock())
                 limited = self.logical_steps.limit(tx, identity, logical_request)
                 if limited is not None:
                     tx.commit()
@@ -496,7 +517,7 @@ class ModelGateway:
                            request["input_hash"], input_token_bound, counter_version, _stamp(self.clock())))
             row = tx.execute("SELECT * FROM model_steps WHERE id=?", (request["model_step_id"],)).fetchone()
             assert row is not None
-            run = self._current(tx, identity, row, starting=True)
+            run = self._current(tx, identity, row, starting=True, successor_preparation=successor_preparation)
             config = loads(run["config_snapshot"])
             profile = request["model_profile"]
             if (request["context"]["workspace_id"] != run["workspace_id"] or
@@ -513,6 +534,29 @@ class ModelGateway:
             tx.commit()
             return result
 
+    def register_successor_step(self, identity: GraphIdentity,
+                                 preparation: SuccessorStepPreparation) -> PreparedLogicalModel | ModelLoopLimit:
+        """Use the sole model-step transaction for an inspected pending successor."""
+        record = preparation.inspected.record
+        successor = record.successor
+        if self is not preparation.verifier.runtime.gateway or self.protocol is not ModelProtocol.ATTEMPT_V1:
+            raise AdmissionDenied("COMPACTION_SUCCESSOR_PREPARATION_MISMATCH")
+        with self.scheduler.health.lifecycle.operation():
+            try:
+                self._require_open(identity)
+                return cast(PreparedLogicalModel | ModelLoopLimit, self._register_step(
+                    identity, successor.request.request_id, preparation.request(), role=successor.request.role,
+                    expected_output_schema=_ROLE_SCHEMAS[successor.request.role], basis=record.basis,
+                    input_token_bound=successor.measurement.input_tokens,
+                    counter_version=successor.measurement.counter_version,
+                    logical_request=successor.request, successor_preparation=preparation))
+            except IdempotencyConflict:
+                raise
+            except (StorageError, sqlite3.DatabaseError, ArtifactError):
+                if self.scheduler.health.snapshot().status != "storage_fault":
+                    self.scheduler.health.storage_fault("COMPACTION_SUCCESSOR_PREPARATION_STORAGE_FAILED")
+                raise
+
     def _read_step(self, tx: SqliteUnitOfWork, step: PreparedModelStep) -> sqlite3.Row:
         row = tx.execute("SELECT * FROM model_steps WHERE id=?", (step.model_step_id,)).fetchone()
         if row is None or self._prepared(row) != step:
@@ -525,6 +569,9 @@ class ModelGateway:
         limits = read_run_limits(tx, identity.run_id)
         if (limits.mode == "loop_only.v1") != (self.protocol is ModelProtocol.ATTEMPT_V1):
             raise AdmissionDenied("MODEL_LIMITS_PROTOCOL_MISMATCH")
+        if tx.execute("SELECT 1 FROM compaction_successors WHERE run_id=? AND id=?",
+                      (identity.run_id, step["request_id"])).fetchone() is not None:
+            raise AdmissionDenied("COMPACTION_SUCCESSOR_NOT_ADOPTED")
         if require_preparation and limits.mode == "loop_only.v1":
             if step["role"] == "compactor":
                 require_compaction_preparation(tx, self.scheduler, identity, step)
