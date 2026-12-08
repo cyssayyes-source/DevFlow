@@ -1420,3 +1420,38 @@ review found no definite blocker. No public wire, Provider matrix, dependency,
 profile/CLI activation, paid call or shared distribution changes. Production
 Owner/desktop and whole A/B6 are not complete; successor/versioned input,
 original checkpoint link and adopted/source validity remain required.
+
+## A105 - Original Pending Successor Context
+
+CompactionSuccessorService registers a distinct immutable successor request and
+versioned manifest/assembly from the original A103 ready and useful A104
+evaluation. The exact measured input is reused; original role request,
+snapshot/question identity, context bindings and all source dependencies remain
+unchanged. Migration44 adds only compaction_successors with original relation,
+restricted-artifact and immutable/retained checks. Two registrations, the row
+and receipt commit together after current source/control/owner revalidation.
+Replay reconstructs and reads original bytes under the retained stopped owner.
+
+The new plain CompactionSuccessor DTO is the B graph handoff. Its registration
+is pending, not a logical step, checkpoint link, adopted memory or send grant.
+Ordinary preparation/source checks continue to reject it, including at the
+final logical slot. Both independent complete documents are bounded to 1 MiB;
+old context.v2 and existing graph/profile behavior remain unchanged.
+
+Seven runtime cases passed without skips: final-slot/identity/permission/replay
+44.629s; six atomicity/control/source/cancellation/corruption/prerequisite cases
+196.864s. Three migration cases1.079s and architecture four0.738s passed;
+nonincremental strict2 and compile/whitespace checks passed. Independent final
+static review found no definite blocker. The initial strict-JSON tuple command
+failure36.424s and list-unpacking type error were fixed and recorded in
+session-a-compaction-successor.md. Envelope-overflow and retained native-replay
+coverage limits are explicit there.
+
+Detached A1049673e45 with only six code/config/test paths passed final-slot and
+SQL rollback together74.540s; original imports and matching SHA256 were checked.
+Its checkout/attachment were removed and all owned commands/subagents ended.
+Eight explicit A paths are committed; concurrent files/staging are preserved.
+No paid, real secret, dependency, public wire, production Owner/desktop/profile
+or distribution claim. Full A/B6 remains active. Next: reserved successor
+preparation/count or typed limit, exact saved graph link, conditional adopted,
+and dedicated source/send/retry/role-result consumers with explicit versions.
