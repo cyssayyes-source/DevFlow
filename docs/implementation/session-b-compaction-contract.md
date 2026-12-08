@@ -1298,3 +1298,70 @@ no A101 runtime consumer, Provider/SDK matrix, paid call, credential read,
 dependency/frozen-schema change, production profile selection or B6 activation.
 Actual preparation/send/accepted-ready/successor-link/adopted integration is
 still required; this round does not complete B6 or the full B goal.
+
+## B130: Real Process Death Between Fixture Commit And Graph Save
+
+`tests/agent/test_compaction_crash.py` adds four real child-process tests against
+stable B129 `b2f2295`. The child uses the explicit state9 compiler and actual
+SQLite saver. A separate deterministic SQLite fixture supplies the registration,
+logical receipt, model outcome and retry decision. This is a graph recovery
+contract test, not A's business ledger or a simulated Provider success claim.
+
+Each child blocks indefinitely after its fixture `put()` commit and before its
+runtime callback returns to the graph. It reports the exact original dispatch
+position using the existing graph codec. The parent has closed its original
+saver and fixture connection; it verifies the phase/position, kills the child,
+waits for process completion, and only then reconstructs the fixture and saver.
+The original Run/thread/epoch and actual saved task are reused. No checkpoint
+is fabricated, rewritten or migrated, and no pending-write row is removed.
+
+| Committed fixture fact | Saved original task | Required recovery assertion |
+| --- | --- | --- |
+| Complete selected CompactionRequest | compaction_route | Reload the exact registration, preserving original ordinary and summary requests |
+| PreparedLogicalModel ordinal1 | compactor / prepare_model_step | Reuse the same step/input/logical receipt, with no new ordinal or repeated preparation |
+| Accepted ModelOutcome | compactor / request_once | Reuse original attempt/response and stop at the accepted-exchange gate without another fixture dispatch |
+| Superseded ModelRetryResolution | compactor / retry_gate | Preserve the complete original retry outcome/receipt despite changing the new fixture setting to ready; stop stale with no ordinary task send |
+
+All cases confirm the reopened current GraphPosition equals the original
+dispatch position. Reopened inspect leaves all checkpoint/write rows unchanged.
+This does not assert that every saver row is identical before and after the
+kill, since engine bookkeeping during actual resume can be legitimate. Every
+preexisting business-fixture receipt remains byte-identical. The final graph
+reader returns the same complete registration and ordinal1, and inert gate
+reentry adds no receipt. No ordinary model task, tool or completion proposal is
+executed. The result/retry cases also assert no new fixture model dispatch.
+
+The first run failed all four cases in 44.011s at the test-only process-handshake
+comparison: JSON had converted GraphPosition tuples to lists. The child had
+committed, but recovery assertions were not reached. All children were killed
+and joined in the test's finally block. Replacing that comparison with the
+project's encode/decode graph document APIs fixed the representation mismatch.
+The complete four-case suite then passed in 65.986s without skips:
+
+```powershell
+& .venv/Scripts/python.exe -c 'import sys,unittest; sys.path[:0]=["backend/src","."]; unittest.main(module="tests.agent.test_compaction_crash",verbosity=2)'
+```
+
+A final inspection caught that using the parent's __name__ for the child module
+would fail under a direct python -m invocation. The worker command now fixes
+the module's actual import name. That entry path passed the preparation case
+in 19.056s without skips:
+
+```powershell
+& .venv/Scripts/python.exe -m tests.agent.test_compaction_crash CompactionCrashTests.test_preparation_commit_before_child_checkpoint_reuses_original_ordinal -v
+```
+
+Independent static review checked all four commit/return locations, actual
+process termination before reopen, exact receipt reuse, unchanged ordinary
+task and bounded parent cleanup. It found no definite issue, edited no files
+and ran no tests. This test-only round does not claim new production mypy or
+rerun the old graph/Provider matrices. Its production and fixture dependencies
+were unchanged during verification. A101 `8aa8dbc` committed afterward and is
+not exercised here.
+
+The exact scope is this new test plus two B evidence documents. It does not
+prove A transaction admission/retirement, actual generation/usage accounting,
+cross-epoch takeover, ready/successor-link/adopted, or storage power-loss
+durability. These broader recovery gates remain open. No credential, paid call,
+dependency, frozen schema, production profile or public capability changed;
+B6 remains disabled.

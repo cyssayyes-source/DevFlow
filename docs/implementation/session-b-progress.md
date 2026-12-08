@@ -119,7 +119,7 @@ contracts/transactional ports are verified.
 | B3 | Deterministic builder/meter, persisted dispatch, authoritative plan/evidence and replay sources integrated; complete native-read continuation passed with both SDKs through A53's retained production owner; A90/B119 add actual logical Owner read8 to original DeepSeek streaming continuation and formal success; capacity calibration, B-BUG-004 responsiveness and broader task coverage remain |
 | B4a | Real approval/question ledgers, nested consumption, approved patch and same-owner pause/cancel/deadline/active-budget boundaries passed; B85/B89 controlled graph has actual-runtime approval/patch/guidance/cancellation consumers and explicit new-profile selection in A66; B88 pause window closed by A2 34fce81; B114 adapts optional Run deadlines and B115 verifies real creation/Owner last-slot question, paused original answer consumption and typed limit with both offline ChatModels. A92-A94 verify logical Owner approved patch/process and a combined group; public/installed question and write-tool flow, complete fault coverage and prior-history recovery remain |
 | B4b/B5 | Facade reconstruction, original mappings, logical-step/attempt retry accounting, actual supervisor and capture/export consumers passed; B123 adds explicit source HTTP-to-formal-result success. Zero-dispatch old-owner recovery is separate from checkpoint migration. B-BUG-005 committed-replan trigger replay, machine acceptance, full old-history recovery and full fault matrix remain |
-| B6 | Disabled. B106/B107/B110 validate material/narrative/factual originals; B112/B116/B117 bind original input/response/exchange, and B120 supplies fixed instructions. B125/B126 retain formal terminal metadata through actual A96 selection. A97/A98 register original context/material and independently measured compaction inputs without sending. B127 supplies an explicit role-request stop/reader; B128 verifies original-context reuse and refusal on the stable A99 candidate-version admission. Actual compactor request/count, accepted-result ready, replacement measurement/successor-link/adopted, published profile/contracts, semantic-quality and crash/replay acceptance remain |
+| B6 | Disabled. B106/B107/B110 validate material/narrative/factual originals; B112/B116/B117 bind original input/response/exchange, and B120 supplies fixed instructions. B125/B126 retain formal terminal metadata through actual A96 selection. A97/A98 register original context/material and independently measured compaction inputs without sending. B127/B128 verify the original role stop and original-context reuse. A100 registers compactor requests; B129 supplies explicit state9 route/preparation/send/retry/result proofs; A101 8aa8dbc supplies actual active preparation/count with send still closed. B130 verifies four killed-process fixture-receipt windows, not A business recovery. Actual sending/accepted-result ready, replacement measurement/successor-link/adopted, published profile/contracts, semantic-quality and full crash/replay acceptance remain |
 | B7 | Index engines transferred to T by the user's clarification (tool-local-index-handoff.md); B consumes fixed ToolRefs/exposure/results, with no duplicate engine or executor. Runtime job/publication and retrieval acceptance gates remain |
 | G3/T23 | Not accepted; no production Gateway/desktop task matrix has run; live OpenAI is deferred by user |
 
@@ -4259,3 +4259,35 @@ included; A-owned compaction_request.py remains outside this commit. No Provider
 SDK, credentials, paid calls, dependencies, frozen schema or production profiles
 changed. A101 preparation and later actual send/ready/successor-link/adopted
 integration remain outstanding. B6 stays disabled and the full B goal is active.
+
+## Round 130: Compactor Commit Before Checkpoint Crash Windows
+
+Four new tests kill a real child process after its durable fixture receipt
+commits but before the runtime callback returns to the state9 graph. They cover
+original selection, logical preparation, accepted outcome and superseded retry.
+The parent closes its original store, verifies the child's exact phase and
+GraphPosition, kills and joins that child, then reconstructs the fixture and
+same-epoch saver. No synthetic checkpoint update or interrupt deletion is used.
+
+Original registration and ordinal are retained. Outcome/retry recovery performs
+no new fixture dispatch, and a new ready setting cannot replace the original
+committed superseded retry decision. Inert gate reentry keeps all receipts
+unchanged; the ordinary task, tools and completion proposal remain untouched.
+The read-only row comparison covers reopened inspect, not all kill-time writes.
+
+Initial four-case verification failed at the fixture's JSON list/tuple position
+comparison in 44.011s, before recovery assertions. Using the existing graph
+document codec fixed only the worker handshake. All four then passed in 65.986s
+without skips. A final direct python -m entry check, after fixing its child
+module name, passed the preparation case in 19.056s. All child processes were
+joined before store reopen. Independent static review found no definite issue,
+made no edits and ran no tests. No production changes or repeated old matrix
+are included, so no new production mypy result is claimed.
+
+Scope is one test and two B evidence documents. These fixtures do not prove A
+business admission/retirement, real model generation/accounting, cross-epoch
+recovery, ready/adopted or storage power-loss durability. Stable A101 8aa8dbc
+arrived after the four-case run and is not a dependency or consumer claim here.
+The next actual transaction recovery consumer can use that baseline. No paid
+call, secret, dependency, frozen schema or public capability changed. B6 remains
+disabled and the full B objective is unfinished.
