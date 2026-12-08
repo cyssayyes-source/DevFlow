@@ -1514,3 +1514,22 @@ after45. No candidate migration or public/CLI/profile activation is included.
 Full evidence and scope: session-a-logical-receipt-history.md. Four explicit
 main paths are committed; concurrent preparation repair, graph, storage,
 desktop, indexing and telemetry changes are preserved. Overall A/B6 stays open.
+
+## A108a - Adoption Storage Prerequisite
+
+Published migration45 and its eight isolated storage tests independently from
+the pending adoption runtime. They preserve populated version44 rows/rowids and
+schema, reject mismatched or already-attempted successors and wrong original
+segments, roll back failures, and retain immutable unique adoption records.
+All eight passed in 10.564s/no skip on isolated b61cba6, with production foreign
+keys/triggers enabled. Positive downstream ledger metadata is explicitly
+synthetic; it does not claim live graph/source/artifact/adoption authorization.
+
+A2's reserved workspace-policy46 can now follow the real migration45. No user
+database migration, public/profile/CLI activation or successor sending occurs.
+A107 has consumed stable B137 and its first actual preparation/saved-link case
+passed96.265s; remaining cases are running in its isolated worktree. A108 service
+remains unpublished pending that actual chain. State10 remains unsendable; B138
+has the agreed independent adopted graph/state11 boundary. Full evidence:
+session-a-compaction-adoption-storage.md. This four-path storage round preserves
+all concurrent storage, graph, desktop, preparation and telemetry edits.
