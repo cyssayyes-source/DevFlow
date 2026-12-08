@@ -1358,3 +1358,32 @@ production profile/CLI selection or distribution change. Temporary real dual
 SQLite/Windows/offline ChatOpenAI evidence uses an explicit SQL Run fixture,
 not production Owner or desktop acceptance. Business ready/replacement/link/
 adopted and full A/B6 remain open; A-BUG-012/C-BUG-006 are unchanged.
+
+## A103 - Original Validated Summary Ready
+
+CompactionReadyService consumes the original retained stopped result and B132's
+byte-bound candidate to register candidate/history/evidence and an immutable
+ready row/receipt. Migration43 adds an independent table without rewriting old
+facts. The final UoW repeats accepted attempt, preparation/count, retirement,
+original material/source and current control/owner checks; artifact files stay
+outside it. Reentry reads the same three refs without publication or model I/O.
+Ready explicitly leaves replacement_evaluation pending and creates no successor,
+adopted memory, source permission or production profile selection.
+
+Ten actual state9/dual-SQLite/offline ChatOpenAI cases passed in groups:
+final logical slot and replay65.165s, eight rollback/lost-reply/control/cancel/
+corruption cases297.911s, direct source invalidation29.576s. Five migration cases
+passed7.585s, architecture four5.266s, original invalid-summary inspector37.206s,
+nonincremental strict2 and compile/whitespace checks passed. Initial fixture
+27.866s and strict tuple receipt57.972s failures and corrections are retained in
+session-a-compaction-ready.md. Independent static review found no definite
+blocker. Clean detached1bfbfdc with only the eight A103 paths passed final-slot
+replay and final SQL rollback together52.183s; imports and candidate Git blobs
+were checked, excluding concurrent storage/catalog/agent changes. The private
+checkout was removed; all commands and subagent work ended. Only eight owned
+paths are committed and all other changes remain intact.
+
+The runtime uses an explicit SQL Run fixture; no production Owner/desktop,
+paid/real credential, dependency, public wire, CLI or distribution claim is
+made. Full A/B6 remains active. Replacement measurement, successor preparation,
+original checkpoint link and adopted/source validity are the next boundaries.

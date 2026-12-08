@@ -1,6 +1,7 @@
 """Original compactor preparation and stopped exchange inspection."""
 
 from dataclasses import dataclass
+from contextlib import nullcontext
 import sqlite3
 from typing import Any, Callable, TypeVar
 
@@ -9,6 +10,7 @@ from devflow.context.builder import canonical_bytes
 from devflow.context.compaction_exchange import CompactionExchangeError, parse_compaction_exchange
 from devflow.context.compaction_input import parse_compaction_input
 from devflow.context.documents_v2 import decode_context_document
+from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.agent_runtime import AgentRuntimeService
 from devflow.runtime.compaction_records import load_compaction_record, require_compaction_record
 from devflow.runtime.compaction_attempts import compaction_step_request, require_compaction_preparation
@@ -22,6 +24,7 @@ from devflow.runtime.ports.artifacts import ArtifactError, ArtifactRef
 from devflow.runtime.ports.compaction_boundary import StoppedCompactionResult
 from devflow.runtime.ports.compaction_exchange import ParsedCompactionExchange
 from devflow.runtime.ports.compaction_request import CompactionRequest
+from devflow.runtime.ports.compaction_selection import PreparedCompactionSelection
 from devflow.runtime.ports.graph import GraphIdentity, GraphPosition
 from devflow.runtime.ports.logical_model import ModelLoopLimit, PreparedLogicalModel
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
@@ -113,13 +116,14 @@ class StoppedCompactionExchange:
         self.runtime, self.coordinator = runtime, coordinator
         self.material = CompactionPreparationService(runtime)
 
-    def _facts(self, proof: StoppedCompactionResult) -> tuple[dict[str, Any], dict[str, Any]]:
+    def _facts(self, proof: StoppedCompactionResult, *, transaction: SqliteUnitOfWork | None = None,
+               ) -> tuple[dict[str, Any], dict[str, Any]]:
         identity, outcome = proof.position.identity, proof.outcome
         if (not isinstance(proof.preparation, PreparedLogicalModel) or outcome is None
                 or outcome.kind != "accepted" or proof.position.next_nodes != ("compaction_ready",)):
             raise AdmissionDenied("COMPACTION_ACCEPTED_RESULT_REQUIRED")
         gateway = self.runtime.gateway
-        with self.runtime.database.transaction() as tx:
+        with (self.runtime.database.transaction() if transaction is None else nullcontext(transaction)) as tx:
             step = gateway._read_step(tx, proof.preparation.step)
             record, preparation = require_compaction_preparation(tx, self.runtime.scheduler, identity, step)
             if record.request != proof.request or preparation != proof.preparation:
@@ -173,7 +177,8 @@ class StoppedCompactionExchange:
                 raise StorageError("COMPACTION_ATTEMPT_CORRUPT") from error
             return request, result
 
-    def _inspect(self, proof: StoppedCompactionResult) -> InspectedCompactionExchange:
+    def _inspect_with(self, proof: StoppedCompactionResult,
+                      prepare: Callable[[dict[str, Any], dict[str, Any], bytes, bytes, PreparedCompactionSelection], T]) -> T:
         request, result = self._facts(proof)
         runtime = self.runtime
         with runtime.database.transaction() as tx:
@@ -191,16 +196,23 @@ class StoppedCompactionExchange:
             runtime.gateway._verify_result(request, result)
         except (AdmissionDenied, ValueError, TypeError, KeyError, AttributeError) as error:
             raise StorageError("COMPACTION_ATTEMPT_CORRUPT") from error
-        try:
-            exchange = parse_compaction_exchange(protocol="model-attempt.v1", request=request, result=result,
-                input_bytes=content, response_bytes=response, material=material.material, facts=material.facts)
-        except CompactionExchangeError as error:
-            raise AdmissionDenied("COMPACTION_RESPONSE_INVALID") from error
+        prepared = prepare(request, result, content, response, material)
         if canonical_bytes(self._facts(proof)) != canonical_bytes((request, result)):
             raise AdmissionDenied("COMPACTION_RESULT_CHANGED")
         with runtime.database.transaction() as tx:
             self.material.check_material(tx, material)
-        return InspectedCompactionExchange(proof, exchange)
+        return prepared
+
+    def _inspect(self, proof: StoppedCompactionResult) -> InspectedCompactionExchange:
+        def prepare(request: dict[str, Any], result: dict[str, Any], content: bytes,
+                    response: bytes, material: PreparedCompactionSelection) -> ParsedCompactionExchange:
+            try:
+                return parse_compaction_exchange(protocol="model-attempt.v1", request=request, result=result,
+                    input_bytes=content, response_bytes=response, material=material.material, facts=material.facts)
+            except CompactionExchangeError as error:
+                raise AdmissionDenied("COMPACTION_RESPONSE_INVALID") from error
+
+        return InspectedCompactionExchange(proof, self._inspect_with(proof, prepare))
 
     async def inspect(self, expected: GraphPosition) -> InspectedCompactionExchange:
         return await self.coordinator.at_compaction_result(expected,
