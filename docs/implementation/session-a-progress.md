@@ -1387,3 +1387,36 @@ The runtime uses an explicit SQL Run fixture; no production Owner/desktop,
 paid/real credential, dependency, public wire, CLI or distribution claim is
 made. Full A/B6 remains active. Replacement measurement, successor preparation,
 original checkpoint link and adopted/source validity are the next boundaries.
+
+## A104 - Original Ready Replacement Measurement
+
+CompactionReplacementService evaluates the original A103 ready under the same
+retained stopped owner. It replaces only the selected whole optional formal
+history interval with its original B132 history bytes, preserving every other
+message, replay wrapper and original field. One lazy original task Provider
+measures both full inputs with fixed parameters/material; the original result
+must equal its context manifest. A versioned strict token-and-wire-byte
+reduction policy records useful/no_benefit/capacity_exceeded with original
+capacity and estimated quality, not semantic equivalence or adoption.
+
+Two restricted audit artifacts and an independent command receipt commit
+atomically after current ready, source, dispatch, owner/claim and control
+rechecks. Replay remeasures and reads the same refs without publication or
+model I/O. No generic context assembly, successor step, source authority,
+checkpoint update or adopted receipt is created. No migration is needed.
+
+Seven actual state9/dual-SQLite/offline ChatOpenAI cases passed: positive
+final-slot and no-benefit/replay54.871s, five rollback/pause/mandatory-source/
+cancel/corrupt-receipt cases144.823s. Four architecture checks1.668s, strict1,
+compile and whitespace passed. A clean detached bfe4e39 with only the three
+code/config paths passed useful final-slot and final SQL rollback60.291s;
+imports and copied SHA256 values were verified. The private checkout was
+removed and all commands/agent work ended before the five-path commit.
+
+Initial test-only nonexistent-table30.776s and local type annotation failures
+are recorded in session-a-compaction-replacement.md, along with the exact
+residual native-replay/capacity-branch coverage. Independent final static
+review found no definite blocker. No public wire, Provider matrix, dependency,
+profile/CLI activation, paid call or shared distribution changes. Production
+Owner/desktop and whole A/B6 are not complete; successor/versioned input,
+original checkpoint link and adopted/source validity remain required.
