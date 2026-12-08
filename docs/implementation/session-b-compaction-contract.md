@@ -1700,3 +1700,72 @@ check, independent review, repeated Provider matrix, paid call, secret-file
 read, dependency or schema/profile activation is claimed. A105's pending
 successor registration arrived during this test and is excluded from its
 fixed checkout. B6 remains disabled; full B responsibilities are unfinished.
+
+## B141: Native Tool Group And DeepSeek Replay During Replacement
+
+`tests.context.test_compaction_tool_replay.CompactionToolReplayTests` fills the
+native-tool and DeepSeek gaps explicitly left by B135. The fixture uses the
+actual state9 graph, two SQLite stores, source/role/model/tool services, installed
+ChatDeepSeek streaming/thinking adapter and a real Windows native read. Only
+the planner, actor tool-call and compactor HTTP responses are simulated. Run
+and historical failed/cancelled results remain explicit SQL fixture facts;
+this is not a production Owner or profile activation test.
+
+The ordinary planner is accepted before the actor requests one `read_note`.
+The original Gateway executes `hello.txt` from a separate real workspace and
+registers one completed/adopted tool group. At the following actor preparation,
+the compactor selects only the two optional formal-result units. Ready and
+replacement evaluation then use the original stopped owner and A's actual
+services, with the B135 local fixture dispatch explicitly combining ordinary
+and compactor selection. No production dispatch or verifier is patched.
+
+The test proves:
+
+- The complete original assistant/tool wrappers occur unchanged and adjacent
+  in both the original and candidate input. The exact original provider call
+  ID, tool arguments, reasoning, continuation reference and tool-result body
+  survive replacement. The native read includes the expected Unicode content.
+- Both full request measurements use the same actual Provider and identical
+  preloaded replay artifacts. Their returned values equal the persisted
+  evaluation measurements; both input tokens and request bytes decrease.
+- Actual Provider projections preserve the original DeepSeek reasoning and
+  tool call. Streaming's empty text is `""`; tool projection retains the
+  established structured `outcome`/`content` envelope, including its exact body.
+- Nonselected messages and all non-message input fields remain unchanged. The
+  replacement is user data, with no continuation and no copied tool reasoning.
+- Original preparation/ready/model/source/replay/message/mapping/tool rows and
+  checkpoints/writes remain unchanged by evaluation. Reentry returns the same
+  refs with publication forbidden, no recount and no new HTTP request.
+- Explicitly refusing the authorized original continuation read propagates
+  that refusal without replacing it by summary content or republishing. No
+  artifact is deleted; this is not an actual file corruption/storage-fault test.
+- Exactly three logical steps and three retired model attempts consume 20
+  measured tokens each. Each original HTTP transport closes once, the file's
+  bytes stay unchanged, and no successor row or formal Run result is created.
+  The Workspace claim remains. This is not successor sending or termination.
+
+The first fixture run failed before HTTP in 1.351s because it tried to update
+an immutable Workspace identity. It now replaces only unused temporary seeds
+before creating any Run/source, preserving all triggers. The next run reached
+the actual tool gate and correctly refused a workspace nested under the data
+directory (33.437s); the fixture now creates a separate temporary workspace.
+The following runs reached replacement but exposed two wrong test expectations:
+streaming null text versus the original empty accumulator (116.997s), then
+bare tool text versus the existing structured Provider envelope (96.640s).
+Only fixture expectations changed, preserving exact reasoning/body comparison.
+
+Independent narrow read-only review requested explicit original source/replay
+table snapshots and equality between actual meter outputs and the final audit.
+Both assertions were added. Final actual consumer passed in 140.016s without
+skips, including replay, original-read refusal and cleanup. Verification used
+isolated worktree `b140-compaction-tool-replay`, base `949df2f`, with the shared
+virtualenv and local imports:
+
+```powershell
+& D:/Desktop/python_learn/DevFlow/.venv/Scripts/python.exe -c 'import sys,unittest; sys.path[:0]=["backend/src","."]; unittest.main(module="tests.context.test_compaction_tool_replay",verbosity=2)'
+```
+
+Only this new test and B evidence change; no production typing or repeated SDK
+matrix is claimed. No paid call, real credential read, frozen contract,
+dependency or capability change. Capacity-exceeded replacement, semantic task
+equivalence, production successor adoption/send and full B6 remain separate.

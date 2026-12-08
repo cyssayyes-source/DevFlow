@@ -4608,3 +4608,34 @@ fixture are in session-b-compaction-successor.md B140. This is the narrow
 checkpoint dependency requested by A109, not an SDK or business-adoption
 matrix. No paid request, credential, frozen schema, dependency or public
 capability changes. B6 and the overall goal remain open.
+
+## Round 141: Whole Native Tool Replay Through Formal Replacement
+
+Added an actual state9/dual-SQLite consumer using streaming/thinking
+ChatDeepSeek and a real Windows read. Ordinary planner/actor acceptance and
+the complete original tool result precede compactor selection of two optional
+formal results. Replacement preserves the entire assistant/tool group,
+original reasoning/call/arguments/continuation, all other messages and input
+fields. Both complete measurements use the same Provider and replay material,
+match the audit values, and show strictly lower tokens and request bytes.
+
+Original replay/source/message/model/mapping/tool rows and checkpoints remain
+unchanged. Reentry cannot publish again, and explicitly refused continuation
+reads remain refused. Three attempts retire with 20 measured tokens each;
+three original transports close once. File bytes stay unchanged, the claim
+remains, and there is no successor row, extra request or formal result.
+
+The new fixture initially violated immutable workspace registration (1.351s),
+then workspace/data-root separation (33.437s). Corrected only temporary fixture
+construction. Two later expectation failures concerned streaming empty text
+(116.997s) and the established tool outcome/body projection envelope (96.640s);
+production behavior stayed unchanged. Narrow static review added explicit
+source/replay immutability and meter/audit equality assertions. The final one
+case passed in 140.016s without skips using isolated base 949df2f.
+
+Details: session-b-compaction-contract.md B141. SQL Run/history and simulated
+HTTP remain declared fixture boundaries, while sources/Gateway/native read and
+replacement are actual services. Only the test and two evidence documents
+change; no paid request, real credential, schema/dependency/profile/public
+change or repeated Provider matrix. Production successor integration and the
+complete B6/B objective remain unfinished.
