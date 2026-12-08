@@ -1365,3 +1365,79 @@ cross-epoch takeover, ready/successor-link/adopted, or storage power-loss
 durability. These broader recovery gates remain open. No credential, paid call,
 dependency, frozen schema, production profile or public capability changed;
 B6 remains disabled.
+
+## B131: Actual Preparation Commit And Original Owner Races
+
+`tests/agent/test_compaction_commit_composition.py` composes the stable A101
+`CompactionModelTests` fixture without inheriting or rerunning its test methods.
+Its candidate Run uses explicit SQL fixture records. The actual source/context
+services, registered CompactionRequest, ModelGateway logical transaction,
+GraphCoordinator, state9 compiler and SQLite saver are unchanged. The only
+injection wraps ActiveCompactionPreparation._prepare: it calls the real method,
+then blocks its original thread after that method has returned its committed
+PreparedLogicalModel, before the callback can return to the graph.
+
+At the barrier the test observes the original logical receipt and ordinal1,
+accounting consumed.logical_steps=1, reserved original graph segment, exact
+unchanged preparation GraphPosition and absence of model_step in the saved
+child. It never calls the private preparation method outside the original
+active graph owner, and it never executes request_once.
+
+| After-commit action | Required result |
+| --- | --- |
+| Cancel an already attached shielded passive waiter, then persist pause | Original worker remains owned; capture/maintenance refuse busy state; release saves the exact step and original ordinary request, settles the original segment, and preserves requested pause/claim. Exact segment replay is read-only; new advance refuses RUN_PAUSED. |
+| Cancel the original retained read task twice | Neither read task nor graph operation completes until the actual worker is released. A then records unknown/recovering while preserving original receipt and count. Failed checkpoint inspect and original segment replay refuse. Terminal-only stopped-writer proof succeeds after actual drain; strict retirement and new execution remain refused. |
+
+The cancellation case reads actual root/child checkpoint IDs, namespaces and
+task IDs to verify the original preparation location remains, but does not
+misrepresent its pending cancellation error as a normal GraphPosition. It does
+not delete writes, synthesize a checkpoint, relabel unknown, create another
+coordinator, switch epoch, retry the counted preparation or publish a result.
+Once the original error has been recorded, terminal-only drain and rejected
+replay leave all observed checkpoint/write and business-history rows unchanged.
+Both cases assert zero model attempts, requests, HTTP transports and credential
+reads, and preserve the original workspace claim. Cleanup releases the real
+thread barrier and joins the operation before draining the original owner and
+closing the saver.
+
+Verification and failure history:
+
+- First two-case run: two errors in 41.319s. A test query wrongly located
+  execution_epoch/worker_id on workspace_claims, and the cancellation assertion
+  wrongly expected normal inspect to accept a failed task. These were test
+  defects; the second case had already preserved its committed count and
+  produced the expected cancellation failure.
+- Second run: cancellation case passed; pause case failed at the test-only
+  `expected` codec keyword in 45.240s. It was changed to `expected_type`.
+- Independent narrow static review ran no tests and found the codec typo plus
+  the passive waiter missing an entry handshake. An asyncio Event now confirms
+  the waiter has reached its shield before cancellation. The review made no
+  edits and is not claimed as a final full-matrix review.
+- Final shared-tree run: both cases passed in 43.340s, no skips.
+- Since A102 modified shared runtime dependencies during the round, the same
+  final test bytes were copied into a detached worktree at `41731ec` (including
+  A101 `8aa8dbc`). Both isolated cases passed in 43.605s, no skips. The file's
+  SHA256 in both locations was
+  `e99c83bd72a8df09749d8d03a7dd62aa38d15d6bb1870e0d05e3c36a201ccebf`.
+
+Shared-tree command:
+
+```powershell
+& .venv/Scripts/python.exe -c 'import sys,unittest; sys.path[:0]=["backend/src","."]; unittest.main(module="tests.agent.test_compaction_commit_composition",verbosity=2)'
+```
+
+Isolated command, with working directory
+`C:/Users/24586/.codex/worktrees/b131-compaction-commit/DevFlow`:
+
+```powershell
+& D:/Desktop/python_learn/DevFlow/.venv/Scripts/python.exe -c 'import sys,unittest; sys.path[:0]=["backend/src","."]; unittest.main(module="tests.agent.test_compaction_commit_composition",verbosity=2)'
+```
+
+This round establishes A101's actual transaction/graph-save race behavior. It
+does not turn B130 fixture-ledger crash replay into production recovery: A's
+unknown graph segment still blocks ordinary execution after a real failure.
+No process death, old-owner admission, Provider send, business ready,
+replacement/link/adopted, formal termination or production profile publication
+is asserted here. Only this test and the two B evidence documents change;
+there is no production type-check claim, repeated old matrix, paid request,
+secret, dependency or frozen-contract change. B6 remains disabled.

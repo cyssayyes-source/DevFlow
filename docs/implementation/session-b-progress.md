@@ -119,7 +119,7 @@ contracts/transactional ports are verified.
 | B3 | Deterministic builder/meter, persisted dispatch, authoritative plan/evidence and replay sources integrated; complete native-read continuation passed with both SDKs through A53's retained production owner; A90/B119 add actual logical Owner read8 to original DeepSeek streaming continuation and formal success; capacity calibration, B-BUG-004 responsiveness and broader task coverage remain |
 | B4a | Real approval/question ledgers, nested consumption, approved patch and same-owner pause/cancel/deadline/active-budget boundaries passed; B85/B89 controlled graph has actual-runtime approval/patch/guidance/cancellation consumers and explicit new-profile selection in A66; B88 pause window closed by A2 34fce81; B114 adapts optional Run deadlines and B115 verifies real creation/Owner last-slot question, paused original answer consumption and typed limit with both offline ChatModels. A92-A94 verify logical Owner approved patch/process and a combined group; public/installed question and write-tool flow, complete fault coverage and prior-history recovery remain |
 | B4b/B5 | Facade reconstruction, original mappings, logical-step/attempt retry accounting, actual supervisor and capture/export consumers passed; B123 adds explicit source HTTP-to-formal-result success. Zero-dispatch old-owner recovery is separate from checkpoint migration. B-BUG-005 committed-replan trigger replay, machine acceptance, full old-history recovery and full fault matrix remain |
-| B6 | Disabled. B106/B107/B110 validate material/narrative/factual originals; B112/B116/B117 bind original input/response/exchange, and B120 supplies fixed instructions. B125/B126 retain formal terminal metadata through actual A96 selection. A97/A98 register original context/material and independently measured compaction inputs without sending. B127/B128 verify the original role stop and original-context reuse. A100 registers compactor requests; B129 supplies explicit state9 route/preparation/send/retry/result proofs; A101 8aa8dbc supplies actual active preparation/count with send still closed. B130 verifies four killed-process fixture-receipt windows, not A business recovery. Actual sending/accepted-result ready, replacement measurement/successor-link/adopted, published profile/contracts, semantic-quality and full crash/replay acceptance remain |
+| B6 | Disabled. B106/B107/B110 validate material/narrative/factual originals; B112/B116/B117 bind original input/response/exchange, and B120 supplies fixed instructions. B125/B126 retain formal terminal metadata through actual A96 selection. A97/A98 register original context/material and independently measured compaction inputs without sending. B127/B128 verify the original role stop and original-context reuse. A100 registers compactor requests; B129 supplies explicit state9 route/preparation/send/retry/result proofs; A101 8aa8dbc supplies actual active preparation/count with send still closed. B130 verifies four killed-process fixture-receipt windows, not A business recovery. B131 consumes A101's actual committed step before graph save under pause/read-owner cancellation, preserving the unknown replay barrier. Actual sending/accepted-result ready, replacement measurement/successor-link/adopted, published profile/contracts, semantic-quality and full crash/replay acceptance remain |
 | B7 | Index engines transferred to T by the user's clarification (tool-local-index-handoff.md); B consumes fixed ToolRefs/exposure/results, with no duplicate engine or executor. Runtime job/publication and retrieval acceptance gates remain |
 | G3/T23 | Not accepted; no production Gateway/desktop task matrix has run; live OpenAI is deferred by user |
 
@@ -4291,3 +4291,42 @@ arrived after the four-case run and is not a dependency or consumer claim here.
 The next actual transaction recovery consumer can use that baseline. No paid
 call, secret, dependency, frozen schema or public capability changed. B6 remains
 disabled and the full B objective is unfinished.
+
+## Round 131: Actual Compactor Commit Before Graph Save
+
+Two B-owned consumers exercise stable A101's real preparation transaction and
+state9 graph. A worker barrier begins only after the actual step, logical
+receipt and accounting commit, while the original saved child is still at
+prepare_model_step. These are explicit candidate Run records, not production
+profile activation. No attempt, credential lookup or transport is reached.
+
+The first case cancels an attached passive waiter, then persists pause. The
+original worker and lifecycle scope remain held, count stays one, and release
+saves the exact preparation at request_once. Original settled-segment replay
+does not write or recount; a new paused advance is refused. Pause remains
+requested, with the original claim and no formal result.
+
+The second repeatedly cancels the original read task after commit. Its worker
+remains owned until released; the graph then records the actual cancellation
+error and A retains an unknown segment/recovering Run. The count and receipt
+are unchanged. Failed-task inspect and original-segment replay are refused.
+Actual terminal-only drain can prove stopped writers, while strict retirement
+and execution remain refused. No checkpoint errors or business facts are
+deleted or rewritten and no terminal result is fabricated.
+
+Initial two-case verification had two test errors in 41.319s: the claim helper
+looked for epoch/worker on the claim table instead of runs, and the cancelled
+checkpoint was incorrectly expected to pass normal inspect. After correction,
+one case passed and the other exposed a codec keyword typo in 45.240s. A narrow
+independent static review also identified that typo and the missing waiter-entry
+handshake; both test defects were corrected. Final shared-tree verification
+passed both cases in 43.340s without skips.
+
+A102 began changing shared runtime files during this round. The exact final
+test bytes were therefore also run in an isolated worktree at stable 41731ec,
+which contains A101 8aa8dbc but none of A102: both passed in 43.605s without
+skips. Source SHA256 and full commands are in session-b-compaction-contract.md.
+This round changes one test and two B documents only; no production mypy, old
+matrix rerun, paid request, dependency or public capability change is claimed.
+Actual process-death recovery, compactor sending, business ready and successor
+adoption remain separate outstanding requirements. The full B goal stays active.
