@@ -23,6 +23,9 @@ from devflow.runtime.ports.role_preparation import (
     StoppedRolePreparation,
 )
 from devflow.runtime.ports.compaction_boundary import COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION
+from devflow.runtime.ports.compaction_link import (
+    SUCCESSOR_GRAPH_VERSION, SUCCESSOR_PROTOCOL, SUCCESSOR_STATE_VERSION,
+)
 from devflow.agent.compaction_documents import COMPACTION_RESET_FIELDS
 
 
@@ -53,7 +56,8 @@ class StoppedRolePreparationReader:
 
     async def _inspect(self, expected: GraphPosition, *, active: bool) -> StoppedRolePreparation:
         driver, thread = self._driver, self._driver.identity.graph_thread_id
-        compaction = driver.identity.graph_version == COMPACTION_GRAPH_VERSION
+        successor = driver.identity.graph_version == SUCCESSOR_GRAPH_VERSION
+        compaction = driver.identity.graph_version == COMPACTION_GRAPH_VERSION or successor
         target = "compaction_route" if compaction else "model"
         if active:
             if (driver._stopped or driver._active is None or driver._active.done()
@@ -71,7 +75,8 @@ class StoppedRolePreparationReader:
                 or expected.tasks[0].node != target or expected.tasks[0].checkpoint_namespace != ""
                 or (driver.identity.graph_version, driver.identity.state_schema_version)
                     not in {(ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION),
-                            (COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION)}):
+                            (COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION),
+                            (SUCCESSOR_GRAPH_VERSION, SUCCESSOR_STATE_VERSION)}):
             raise GraphConflict("Role preparation requires its exact original model-entry boundary")
         if any(version(package) != pinned for package, pinned in (
                 ("langgraph", "1.2.25"), ("langgraph-checkpoint", "4.3.2"),
@@ -127,6 +132,13 @@ class StoppedRolePreparationReader:
                         or values.get("compaction_retry_ready") is not False):
                     raise GraphConflict("Compaction role boundary retained a previous summary")
                 fields |= COMPACTION_RESET_FIELDS
+            if successor:
+                from devflow.agent.successor_run import SUCCESSOR_RESET_FIELDS
+
+                if (values.get("successor_protocol") != SUCCESSOR_PROTOCOL
+                        or any(values.get(key) is not None for key in SUCCESSOR_RESET_FIELDS)):
+                    raise GraphConflict("Role preparation retained a previous successor")
+                fields |= SUCCESSOR_RESET_FIELDS
             _transition(before, root, source, fields, {target})
             if root.checkpoint["channel_values"]["model_request"] != asdict(request):
                 raise GraphConflict("Role request state differs from its original output")

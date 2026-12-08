@@ -277,3 +277,99 @@ modules again passed strict nonincremental mypy. Commands:
 & .venv/Scripts/python.exe -m mypy --strict --no-incremental backend/src/devflow/runtime/ports/compaction_link.py backend/src/devflow/agent/compaction_link_documents.py
 & .venv/Scripts/python.exe -c 'import sys,unittest; sys.path[:0]=["backend/src","."]; unittest.main(module="tests.integration.test_architecture",verbosity=2)'
 ```
+
+## B137: Actual State10 Preparation And Stopped Link
+
+The explicit factory is
+`devflow.agent.successor_run.compile_compaction_successor_run_graph(runtime,
+saver, *, logical_runtime, retry_resolver, compaction_runtime,
+successor_runtime, max_tool_calls)`. It requires B136's exact graph/state10
+identity and marker. Shared RunGraph receives only an optional successor
+branch; no old compiler, profile or frozen schema is changed to select it.
+
+After A registers a successor at the original stopped `compaction_ready`, a
+later admitted advance calls `load_compaction_successor(identity, request)`.
+Missing registration refuses without fallback. The root saves the complete
+bounded document and enters `successor/prepare_successor_step`. The child calls
+`prepare_successor_step(identity, successor)`, checks its complete logical
+receipt/input, saves the entire `PreparedCompactionLink`, and stops before
+`successor_adoption_gate`. The root ordinary task request, role, purpose,
+input cursor and accepted summary remain distinct and unchanged.
+
+Executing the adoption gate explicitly raises `ModelGraphError`, and
+`verify_successor_step` explicitly refuses. A108's adopted hook, actual
+request_once/retry and completed task continuation are not implemented here.
+Successful preparation cannot send or imply an adoption record. The four
+original compactor readers now explicitly support state9 and state10 with
+their exact marker/reset checks; state9 acquires no successor capability.
+
+`DurableGraphAdapter` implements the following actual reader methods:
+
+```python
+verify_successor_route(identity, request) -> GraphPosition
+verify_successor_preparation(identity, successor) -> GraphPosition
+inspect_compaction_link(expected) -> StoppedCompactionLink
+```
+
+Active readers require the original driver/dispatch/store, clean pending
+state and a final same-position check. They verify the accepted compactor's
+entire original child result, exact route output and branch, unchanged root
+state, child namespace/parent and initially empty preparation. Runtime must
+still verify its current business source, original receipt and authorization.
+
+Stopped inspection requires the original driver and writers to be drained.
+It proves that ancestry plus the complete preparation output/channel-version
+transition to the static adoption gate. `origin` reconstructs the original
+root/child preparation position from those loaded records; the test compares
+it with the actual earlier active proof. Reopening at the same identity can
+reread without invoking nodes or writing rows. Cancelling a read waiter keeps
+the actual read task and saver owner until drain. Serialized values cannot
+substitute for these live facts.
+
+If the summary used the last slot, the child retains the typed limit without
+a link and returns to inert root `successor_limit`.
+`StoppedModelLoopReader.inspect_model_loop_limit` delegates that exact state10
+boundary to a reader proving the original child refusal and wrapper outputs.
+Repeated inert advances add no preparation or request. Ordinary loop-limit
+inspection remains separately supported.
+
+The common compactor result proof is extracted for exact historical snapshots.
+Only explicit `historical_route=True` permits state10's two complete original
+successor-route writes; the caller also verifies their exact transition to the
+current root. Normal stopped inspection still rejects pending root writes.
+Nothing strips writes from or injects facts into checkpoint snapshots.
+
+### Verification And Scope
+
+`tests.agent.test_compaction_successor_run.SuccessorRunTests` and its
+`SuccessorFixture` use the real compiler/tracked saver and a separate SQLite
+deterministic receipt fixture. They do not implement A's actual source ledger,
+adoption, Owner, Gateway or Provider. A107 should use its registered source
+fixture with this factory and the exact callbacks, not treat these fixture
+receipts as authorization.
+
+Eight distinct new cases cover complete link/save/reopen and zero-write reads,
+closed adoption/send, last-slot limit/inert replay, version and missing-record
+refusal, changed complete route/preparation bindings, wrong prepared input,
+stop during active proof before count, link/summary/parent/write mutation,
+and cancellation retaining the original read. First run failed in 7.101s:
+the new wrapper's base input schema dropped the successor field. Explicit
+`SuccessorRunState` node input fixes it; the same case passed in 12.955s.
+Six initial cases passed in 50.150s. Two additions plus the expanded parent
+mutation case passed in 18.950s. State9/codec/architecture: 32 passed in 99.286s.
+No skips. Seven production modules passed strict nonincremental mypy.
+
+Commands used the main virtualenv from isolated worktree base b61cba6, with
+`sys.path[:0]=["backend/src", "."]` for unittest imports. New suite module:
+`tests.agent.test_compaction_successor_run`. Compatibility modules:
+`tests.agent.test_compaction_run`, `tests.agent.test_compaction_link_documents`,
+`tests.integration.test_architecture`. Strict targets: successor_run,
+successor_boundary, graph_adapter, run_graph, model_loop_limit,
+compaction_boundary and role_preparation.
+
+Concurrent shared graph/ledger repairs were excluded. The implementation
+subtask's two-module type check and three state9 tests (16.917s) are not an
+independent review of the successor reader. There is no source withdrawal
+matrix, actual adoption/send/retry, crash/takeover migration, full successor
+task completion, credentials, paid call, dependency or public capability
+change. B6 and the overall B goal remain open.

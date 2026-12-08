@@ -4492,3 +4492,32 @@ No compiler or live reader is implemented in this round. No adoption method
 or authority is invented, and no model/secret/dependency/public schema/profile
 change is made. Five explicit B paths only; shared repair and A106 work remain
 untouched. B6 and the full B goal remain open.
+
+## Round 137: Original Successor Preparation And Link Readers
+
+The explicit state10 factory and actual active/stopped readers now prove the
+original accepted summary, complete successor route output, namespace/parent
+and logical preparation before returning the saved full link. The original
+root task request is preserved. Typed limit has no link or successor attempt,
+with an independently proven inert root boundary. Adoption and successor
+send/retry explicitly refuse until A supplies its later business handshake.
+
+The existing four compactor readers explicitly support state10 while retaining
+state9 behavior and full marker/reset checks. A bounded historical helper
+proves original route writes; it never strips writes to fabricate a clean
+snapshot. No production profile or frozen schema is changed.
+
+Eight distinct new real-saver tests use deterministic separate-SQLite receipts,
+not A's production source/adoption ledger. A new wrapper input-schema omission
+caused the first failure (7.101s); after its explicit node schema correction,
+the same case passed in 12.955s. Six initial cases passed in 50.150s; two more
+and the expanded parent-mutation case passed in 18.950s. State9/codec/architecture
+32 passed in 99.286s; all 40 distinct cases passed without skips. Seven production
+modules passed strict nonincremental mypy. Detailed scope/commands and the
+actual fixture/factory are in session-b-compaction-successor.md.
+
+Verification ran in the isolated b137 worktree at b61cba6. Only B code, tests
+and evidence are included; shared repair/ledger work is preserved. The subtask
+implemented and checked compactor compatibility, not an independent review of
+the successor reader. No credentials, paid calls, dependencies, public schema,
+profile selection or capabilities change. B6 and the complete B goal stay open.
