@@ -4559,3 +4559,27 @@ stable state10 preparation/count; actual state11 business adoption/send and
 Owner/profile selection remain separate. No paid request, credential read,
 dependency, frozen schema or public capability change. B6 and the full goal
 remain open.
+
+## Round 139: Successor Receipt Commit And Process Death
+
+Five new state11 consumers kill and join a real child after its separate
+SQLite fixture commits but before the graph node returns/checkpoints. They
+cover original logical preparation, adoption receipt, accepted result, retry
+decision, and current adoption refusal despite an old receipt. Reopening uses
+the exact original identity/position and reconstructs the full registered
+successor/link from durable bytes. The original ordinal and two logical
+receipts remain, accepted replay does not send again, and the retry receipt
+keeps superseded even when the restarted fixture would now return ready.
+
+Ordinary stopped-boundary inspection and dedicated live readers are both
+exercised. Inspection leaves checkpoints/writes and fixture receipts unchanged;
+the root ordinary request survives successor return. These are deterministic
+fixture receipts, not A's production adoption or old-owner recovery permission.
+
+Isolated base 0d8e666: preparation passed in 19.562s, then all five cases passed
+in 82.465s without skips/failures. Independent narrow read-only review found no
+concrete blocker and ran no tests. Only the new test module and two B evidence
+files change; production code/strict targets, dependencies, frozen schemas,
+profiles, credentials and public capabilities are unchanged. No SDK/network or
+paid call. Details and command scope: session-b-compaction-successor.md B139.
+Actual A state11 adoption/send and complete B6 acceptance remain outstanding.

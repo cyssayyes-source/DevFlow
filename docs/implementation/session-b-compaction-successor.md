@@ -468,3 +468,45 @@ acceptance at this handoff.
 Actual A adoption+send integration, authoritative source withdrawal, killed-process
 recovery, Owner/profile publication and the full task matrix remain separate.
 State11 alone does not enable B6.
+
+## B139: Process Death Before Successor Checkpoint
+
+`tests.agent.test_compaction_successor_crash.SuccessorCrashTests` adds actual
+child-process death to the state11 candidate. The separate SQLite fixture
+commits a receipt, reports the exact active dispatch position, and blocks
+before returning from the graph node. The parent validates that position,
+kills and joins the child, and only then opens the original checkpoint store
+at the same identity. This explicit parent-owned fixture is not A's production
+old-owner recovery or epoch takeover authorization.
+
+The five cases cover successor preparation, adoption-hook receipt, accepted
+result, retry-resolution receipt, and current adoption refusal after death.
+The fixture reconstructs the complete original selection/successor/link from
+its persisted documents instead of relying on surviving Python objects.
+Preparation remains ordinal 2 with exactly the summary and successor logical
+receipts. Accepted-result replay leaves the original dispatch receipt intact
+and performs no new simulated request. Retry replay keys the full original
+GraphPosition and keeps the committed superseded decision even when the new
+fixture would now return ready. Its original attempt, step and link survive.
+An existing adoption receipt does not override the current fixture refusal.
+
+The ordinary `inspect_stopped_boundary` is exercised at actual returned stops
+and after process death, alongside the dedicated live successor readers.
+Reopened inspection preserves both checkpoints/writes and fixture receipts;
+the nested retry fact contains the exact original prepared step and outcome.
+The eventual root decision boundary still retains the original ordinary role
+request. No tools, ordinary task request or summary are reexecuted during the
+tested recovery portion.
+
+Verification used isolated worktree base `0d8e666`, with the main virtualenv
+and `sys.path[:0]=["backend/src", "."]`. Initial preparation test passed in
+19.562s. The complete five-case suite then passed in 82.465s without skips or
+test failures. A separate read-only review found no concrete blocker; it did
+not run tests. `git diff --check` passed. No production code changed, so the
+B138 production strict/type and compatibility evidence was not rerun.
+
+This round uses real graph/saver/processes but synthetic immutable business
+receipts and simulated model outcomes. It adds no A adoption/source withdrawal
+authority, Provider/SDK/network request, paid call, Owner/profile selection,
+schema, dependency or public capability. Actual state11 A adoption/send and
+the full task acceptance remain separate. B6 and the overall B goal stay open.
