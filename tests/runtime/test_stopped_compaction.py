@@ -38,6 +38,9 @@ from tests.runtime import test_logical_preparation as logical_support
 
 class _StoppedCompactionFixture(AgentRuntimeFixture):
     history_padding = ""
+    graph_version = ROLE_PREPARATION_GRAPH_VERSION
+    state_schema_version = ROLE_PREPARATION_STATE_VERSION
+    adapter_version = "agent-runtime-test-v1"
 
     def setUp(self):
         self.setup_runtime()
@@ -81,7 +84,7 @@ class _StoppedCompactionFixture(AgentRuntimeFixture):
             tx.execute("UPDATE runs SET status='cancelled',finished_at=? WHERE id=?", (self.now.isoformat(), template["id"]))
             tx.commit()
         identifier = insert_loop_run(self.db, template["id"], max_loops=2, session_id="third",
-            graph_version=ROLE_PREPARATION_GRAPH_VERSION, state_schema_version=ROLE_PREPARATION_STATE_VERSION)
+            graph_version=self.graph_version, state_schema_version=self.state_schema_version)
         self.run = {"id": identifier, "workspace_id": "two"}
         with self.db.transaction() as tx:
             original = loads(tx.execute("SELECT input_snapshot FROM run_inputs WHERE run_id=?", (template["id"],)).fetchone()[0])
@@ -96,7 +99,7 @@ class _StoppedCompactionFixture(AgentRuntimeFixture):
         self.identity = self.scheduler.schedule(identifier)
         self.tool_bindings, self.actor_tools = (), ()
         self.profile = {"provider_id": "openai", "model_id": "offline", "api_profile": "openai.responses.v1",
-            "config_version": 1, "adapter_version": "agent-runtime-test-v1", "capability_version": "text-only-v1"}
+            "config_version": 1, "adapter_version": self.adapter_version, "capability_version": "text-only-v1"}
         self.model = ModelBinding(self.binding.endpoint, self.binding.credential_ref, self.profile)
         self.capacity = CapacityPolicy(100000, 90000, 1000, 1000)
         self.policy = ByteEstimatePolicy(sha256(canonical_bytes(self.profile)).hexdigest(), "fixture-v1", 1, 1024, 32, 64)

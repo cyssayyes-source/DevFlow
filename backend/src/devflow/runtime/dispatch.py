@@ -16,7 +16,11 @@ from devflow.agent.graph_documents import encode_graph_document
 from devflow.context.builder import ContextError, canonical_bytes
 from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.agent import ModelOutcome, PreparedModelStep
+from devflow.runtime.ports.agent import ModelOutcome, ModelRoleRequest, PreparedModelStep
+from devflow.runtime.ports.compaction_boundary import (
+    COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION, CompactionCheckpointReader,
+)
+from devflow.runtime.ports.compaction_request import CompactionRequest
 from devflow.runtime.ports.checkpoint_binding import CheckpointBoundGraph, CheckpointStoreBinding
 from devflow.runtime.ports.graph import (
     AppliedInputs, DrainEvidence, GraphIdentity, GraphPort, GraphPosition, InputBatch,
@@ -66,6 +70,11 @@ class _CompletionCheckpointVerifier(Protocol):
 
 @runtime_checkable
 class _StoppedCheckpointReader(StoppedBoundaryReader, Protocol):
+    pass
+
+
+@runtime_checkable
+class _CompactionCheckpointReader(CompactionCheckpointReader, Protocol):
     pass
 
 
@@ -272,6 +281,43 @@ class GraphCoordinator:
 
         return await self._read_owned(identity, read)
 
+    async def at_compaction_route(self, identity: GraphIdentity, request: ModelRoleRequest,
+                                   load: Callable[[GraphPosition], T]) -> T:
+        return await self._compaction_preparation(identity, request, load)
+
+    async def at_compaction_preparation(self, identity: GraphIdentity, request: CompactionRequest,
+                                         prepare: Callable[[], T]) -> T:
+        return await self._compaction_preparation(identity, request, lambda _: prepare())
+
+    async def _compaction_preparation(self, identity: GraphIdentity,
+                                      request: ModelRoleRequest | CompactionRequest,
+                                      operation: Callable[[GraphPosition], T]) -> T:
+        """Keep the original active proof and synchronous producer under one owner."""
+        async def read() -> T:
+            if (identity.graph_version, identity.state_schema_version) != (
+                    COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION):
+                raise AdmissionDenied("COMPACTION_GRAPH_REQUIRED")
+            owned = self._active_reader(identity)
+            if not isinstance(owned.driver, _CompactionCheckpointReader):
+                raise AdmissionDenied("GRAPH_COMPACTION_READER_REQUIRED")
+            driver = owned.driver
+
+            async def verify() -> GraphPosition:
+                if isinstance(request, CompactionRequest):
+                    return await driver.verify_compaction_preparation(identity, request)
+                return await driver.verify_compaction_route(identity, request)
+
+            position = await _join_preparation(asyncio.create_task(verify()))
+            if self._active_reader(identity) is not owned or position.identity != identity:
+                raise AdmissionDenied("GRAPH_ACTIVE_DRIVER_CHANGED")
+            result = await _join_preparation(asyncio.create_task(asyncio.to_thread(operation, position)))
+            checked = await _join_preparation(asyncio.create_task(verify()))
+            if self._active_reader(identity) is not owned or checked != position:
+                raise AdmissionDenied("GRAPH_ACTIVE_DRIVER_CHANGED")
+            return result
+
+        return await self._read_owned(identity, read)
+
     def _stopped_reader(self, expected: GraphPosition) -> _OwnedDriver:
         state = self._runs[expected.identity]
         self._compact(expected.identity, state)
@@ -338,8 +384,9 @@ class GraphCoordinator:
         identity = expected.identity
         if self._closed or self._runs[identity].closed:
             raise AdmissionDenied("GRAPH_DISPATCH_STOPPED")
-        if ((identity.graph_version, identity.state_schema_version) != (
-                ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION)
+        if ((identity.graph_version, identity.state_schema_version) not in {
+                (ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION),
+                (COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION)}
                 or self._role_preparation_reader is None):
             raise AdmissionDenied("GRAPH_ROLE_PREPARATION_READER_REQUIRED")
         owned = self._stopped_reader(expected)

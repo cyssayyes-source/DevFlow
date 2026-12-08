@@ -1286,3 +1286,40 @@ No SDK/paid request, credential access, public schema, user-data migration,
 dependency or desktop distribution change occurs. A-BUG-012 now links C115's
 separate installed readonly C-BUG-006 evidence without asserting a common root
 cause or weakening its20-second gate. Full A/B6 remains active.
+
+## A101 - Active Original Compactor Preparation
+
+Consumed stable B129 b2f2295 after A100 b535f6c. ActiveCompactionPreparation
+implements the optional original request load and logical compactor preparation
+under the actual coordinator/driver. Original active route and child proofs
+surround the retained source worker, with exact owner/store/position checks.
+Passive or repeated owner cancellation does not detach the actual work.
+
+The DB-only record reader validates the complete request/context/selection/
+material/seed chain, original ordinary role and dispatch, fixed instruction,
+empty exposure, canonical hashes and formal-result metadata. Current sources
+are checked separately from new selection admission, allowing the original
+active operation without granting generic active-history exceptions. The
+summary step, logical count receipt and accounting event commit atomically;
+same-request reentry reuses the receipt. Ordinary receipt bytes are unchanged.
+
+Sixteen distinct new cases passed in recorded groups: seven source-record cases
+(eight initial new/regression cases116.240s plus the new epoch15.643s), and nine
+actual state9/dual-store cases (initial188.334s eight pass/one assertion failure,
+corrected cancellation case19.854s). The existing fixture regression passed
+23.451s, six architecture/logical/request regressions35.831s, and three closed
+send/ordinary atomic/source cases26.952s. Final strict9, compile and whitespace
+checks passed. Initial source/adapter fixture setup failures and the graph's
+NodeCancelledError assertion correction are recorded in
+session-a-compaction-model.md. Final A static review found no concrete blocker
+in the inspected ownership/source/send boundary; no independent final review
+or repeated Provider matrix is claimed. All owned commands and both
+implementation subagents ended.
+
+This round commits15 explicit A paths only. Model request_once still rejects
+compactor before reservation, version2 dispatch is unsendable, and all model
+attempt/HTTP/credential counters in the new consumers remain zero. No production
+profile, CLI, dependency, migration or distribution changes. Actual send/result
+validation, ready, replacement measurement, successor link and adopted remain
+open. Full A/B6 stays active; A-BUG-012/C-BUG-006 and the20-second startup gate
+remain unchanged.

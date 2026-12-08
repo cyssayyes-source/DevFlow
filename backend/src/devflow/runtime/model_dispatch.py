@@ -120,6 +120,10 @@ class FrozenModelDispatchSpec:
 
     def check_step(self, step: dict[str, Any]) -> None:
         self.require_sendable()
+        self.check_prepared_step(step)
+
+    def check_prepared_step(self, step: dict[str, Any]) -> None:
+        """Validate immutable input binding without authorizing physical sending."""
         validate_model_document("ModelStepRequest", step)
         value = self.document()
         if (step["context"]["run_id"] != value["run_id"] or step["model_profile"] != value["model_binding"]["profile"]

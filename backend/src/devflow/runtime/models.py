@@ -22,6 +22,7 @@ from contracts.modules_v2 import validate_model_input, validate_model_output, va
 from contracts.validation import loads, validate
 from devflow.agent.agent_documents import decode_agent_document, encode_agent_document
 from devflow.agent.decisions import DecisionBasis, DecisionSource
+from devflow.context.compaction_instruction import compaction_instruction
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork, request_digest
 from devflow.infrastructure.models.documents_v2 import validate_model_document
 from devflow.infrastructure.models.attempt_documents import validate_attempt_output
@@ -36,6 +37,7 @@ from devflow.runtime.ports.model_retry import RetryAfter
 from devflow.runtime.ports.logical_model import ModelLoopLimit, PreparedLogicalModel
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
 from devflow.runtime.logical_steps import LogicalModelSteps
+from devflow.runtime.compaction_records import require_compaction_record
 from devflow.runtime.run_limits import RunLimits, read_run_limits
 from devflow.runtime.scheduler import RunScheduler, _event, _stamp
 
@@ -49,6 +51,11 @@ _ROLE_SCHEMAS = {
     for role, definition in {"planner": "PlannerOutput", "actor": "ActorOutput",
                              "evaluator": "EvaluatorOutput", "reporter": "ReporterOutput"}.items()
 }
+
+
+def compaction_output_schema() -> str:
+    return "urn:devflow:compaction-output:candidate:v1:sha256:" + hashlib.sha256(
+        compaction_instruction().schema_bytes).hexdigest()
 
 
 class ModelProtocol(Enum):
@@ -406,9 +413,11 @@ class ModelGateway:
         self._validate("ModelStepRequest", request)
         validate("common.schema.json", request_id, "Id", version=2)
         validate("https://schemas.devflow.invalid/context/v1/context.schema.json", counter_version, "Id")
-        if (role not in {"planner", "actor", "evaluator", "reporter"}
+        compactor = role == "compactor" and logical_request is not None and self.protocol is ModelProtocol.ATTEMPT_V1
+        expected_schema = compaction_output_schema() if compactor else _ROLE_SCHEMAS.get(role)
+        if (role not in {"planner", "actor", "evaluator", "reporter"} and not compactor
                 or type(input_token_bound) is not int or not 0 <= input_token_bound <= _MAX
-                or expected_output_schema != _ROLE_SCHEMAS.get(role)
+                or expected_output_schema != expected_schema
                 or request["expected_step_version"] != 1):
             raise ValueError("Invalid trusted model preparation")
         if self.protocol is not ModelProtocol.FROZEN_V2 and request["role"] != role:
@@ -442,6 +451,11 @@ class ModelGateway:
             if logical_request is None and limits.max_loops is not None:
                 raise AdmissionDenied("LOGICAL_MODEL_PREPARATION_REQUIRED")
             if logical_request is not None:
+                if compactor:
+                    record = require_compaction_record(tx, identity, logical_request)
+                    if record.basis != basis:
+                        raise AdmissionDenied("COMPACTION_CONTEXT_CHANGED")
+                    self._sources(tx, basis, self.clock())
                 prior = self.logical_steps.prior(tx, identity, logical_request)
                 if prior is not None:
                     if isinstance(prior, PreparedLogicalModel):
@@ -451,10 +465,11 @@ class ModelGateway:
                     return prior
                 self.scheduler._ready()
                 self.scheduler._admit(tx, identity)
-                original = tx.execute("SELECT based_input_seq,context_revision FROM agent_role_requests WHERE id=?",
-                                      (request_id,)).fetchone()
-                if original is None or tuple(original) != (basis.applied_input_seq, basis.context_revision):
-                    raise AdmissionDenied("AGENT_CONTEXT_SUPERSEDED")
+                if not compactor:
+                    original = tx.execute("SELECT based_input_seq,context_revision FROM agent_role_requests WHERE id=?",
+                                          (request_id,)).fetchone()
+                    if original is None or tuple(original) != (basis.applied_input_seq, basis.context_revision):
+                        raise AdmissionDenied("AGENT_CONTEXT_SUPERSEDED")
                 self._sources(tx, basis, self.clock())
                 limited = self.logical_steps.limit(tx, identity, logical_request)
                 if limited is not None:
@@ -536,6 +551,8 @@ class ModelGateway:
     async def request_once(self, identity: GraphIdentity, step: PreparedModelStep) -> ModelOutcome:
         with self.database.transaction() as tx:
             row = self._read_step(tx, step)
+            if row["role"] == "compactor":
+                raise AdmissionDenied("COMPACTION_DISPATCH_NOT_ENABLED")
             self._attempt_limits(tx, identity, row)
             known = self._existing(tx, identity, row)
             if known is not None:

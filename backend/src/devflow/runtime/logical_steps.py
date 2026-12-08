@@ -18,6 +18,8 @@ from devflow.runtime.ports.logical_model import (
     LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION, ModelLoopLimit, PreparedLogicalModel,
 )
 from devflow.runtime.ports.role_preparation import ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION
+from devflow.runtime.ports.compaction_boundary import COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION
+from devflow.runtime.compaction_records import require_compaction_record
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
 from devflow.runtime.run_limits import read_run_limits
 from devflow.runtime.scheduler import RunScheduler, _stamp
@@ -38,7 +40,8 @@ class LogicalModelSteps:
         encode_agent_document(request)
         if (identity.graph_version, identity.state_schema_version) not in {
                 (LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION),
-                (ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION)}:
+                (ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION),
+                (COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION)}:
             raise AdmissionDenied("LOGICAL_MODEL_GRAPH_REQUIRED")
         self.scheduler.lease.require_held()
         run = tx.execute("SELECT r.graph_thread_id,r.execution_epoch,r.worker_id,c.graph_version,"
@@ -50,6 +53,14 @@ class LogicalModelSteps:
         limits = read_run_limits(tx, identity.run_id)
         if limits.max_loops is None:
             raise AdmissionDenied("LOGICAL_MODEL_LIMITS_REQUIRED")
+        if request.role == "compactor":
+            if (identity.graph_version, identity.state_schema_version) != (
+                    COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION):
+                raise AdmissionDenied("COMPACTION_GRAPH_REQUIRED")
+            record = require_compaction_record(tx, identity, request)
+            return {"identity": asdict(identity), "request": asdict(request), "limits_ref": run["config_hash"],
+                    "compaction_request_ref": record.request.decision_ref,
+                    "compaction_binding_sha256": record.request.binding_sha256}, limits.max_loops
         original = tx.execute("SELECT * FROM agent_role_requests WHERE id=? AND run_id=?",
                               (request.request_id, identity.run_id)).fetchone()
         if original is None or (original["role"], original["purpose_ref"], original["identity"]) != (

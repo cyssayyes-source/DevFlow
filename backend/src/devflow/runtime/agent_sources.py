@@ -20,10 +20,13 @@ from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.tool_metadata import SqliteToolMetadata
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import PreparedModelStep
+from devflow.runtime.ports.agent import ModelRoleRequest
 from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.runtime.ports.context import CapacityPolicy, ContextUnit, InputMeasurement, Role, ToolExposureSnapshot
 from devflow.runtime.ports.graph import GraphIdentity
-from devflow.runtime.ports.storage import IdempotencyConflict
+from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
+from devflow.runtime.compaction_records import require_compaction_record
+from devflow.runtime.compaction_selection import CompactionSelectionService
 from devflow.runtime.role_candidates import RoleCandidateContext
 from devflow.runtime.scheduler import RunScheduler, _stamp
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, measure_dispatch
@@ -348,6 +351,30 @@ class AgentSourceService(GenericContextSourceService):
             self.ledger_source_check(tx, source.basis, now)
 
     def _basis_scope(self, tx: SqliteUnitOfWork, basis: DecisionBasis, server_now: datetime) -> None:
+        compaction = tx.execute("SELECT request,identity FROM compaction_model_requests WHERE id=? AND run_id=?",
+                                (basis.sources.assembly_id, basis.run_id)).fetchone()
+        context = tx.execute("SELECT assembly_id FROM compaction_contexts WHERE assembly_id=? AND run_id=?",
+                             (basis.sources.assembly_id, basis.run_id)).fetchone()
+        assembly = tx.execute("SELECT json_extract(manifest,'$.role') FROM generic_context_assemblies "
+                              "WHERE assembly_id=? AND run_id=?", (basis.sources.assembly_id, basis.run_id)).fetchone()
+        if compaction is not None or context is not None or (assembly is not None and assembly[0] == "compactor"):
+            if compaction is None:
+                raise StorageError("COMPACTION_MODEL_REQUEST_CORRUPT")
+            try:
+                request = cast(ModelRoleRequest, _decode(compaction[0], ModelRoleRequest))
+                identity = GraphIdentity(**loads(compaction["identity"]))
+                record = require_compaction_record(tx, identity, request)
+                if _encoded(record.basis) != _encoded(basis):
+                    raise StorageError("COMPACTION_MODEL_REQUEST_CORRUPT")
+                CompactionSelectionService(self.scheduler, self)._check_registered_sources(
+                    tx, record.selection, server_now)
+            except AdmissionDenied as error:
+                if error.code in {"CONTEXT_REGISTRATION_CORRUPT", "CONTEXT_MESSAGE_CORRUPT", "CONTEXT_SOURCE_CORRUPT"}:
+                    raise StorageError("COMPACTION_MODEL_REQUEST_CORRUPT") from error
+                raise
+            except (ValueError, TypeError, KeyError, AttributeError, OverflowError) as error:
+                raise StorageError("COMPACTION_MODEL_REQUEST_CORRUPT") from error
+            return
         snapshot = self._bound(tx, basis)
         self._current_snapshot(tx, basis.run_id, snapshot, server_now, excluding_assembly=basis.sources.assembly_id)
 

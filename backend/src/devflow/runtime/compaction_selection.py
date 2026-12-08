@@ -10,13 +10,12 @@ from dataclasses import asdict
 from datetime import datetime
 from hashlib import sha256
 import sqlite3
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 from contracts.validation import loads, validate
 from devflow.context.builder import canonical_bytes
 from devflow.context.documents_v2 import decode_context_document, validate_prepared_context
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
-from devflow.runtime.agent_sources import AgentSourceService
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import ModelRoleRequest
 from devflow.runtime.ports.artifacts import ArtifactError, ArtifactIntegrityError
@@ -29,6 +28,9 @@ from devflow.runtime.ports.graph import GraphIdentity
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
 from devflow.runtime.scheduler import RunScheduler, _stamp
 from devflow.runtime.sources import AcquiredSource
+
+if TYPE_CHECKING:
+    from devflow.runtime.agent_sources import AgentSourceService
 
 
 POLICY_ID = "formal-history-source-selection.v1"
@@ -140,6 +142,28 @@ class CompactionSelectionService:
                   unit_ids: tuple[str, ...], command: dict[str, Any], now: datetime
                   ) -> tuple[CompactionSourceSelection, dict[str, Any], tuple[AcquiredSource, ...]]:
         run = self._scope(tx, identity, request)
+        return self._source_snapshot(tx, run, identity, request, unit_ids, command, now)
+
+    def _check_registered_sources(self, tx: SqliteUnitOfWork, selection: CompactionSourceSelection,
+                                  now: datetime) -> None:
+        """Check an already verified record during its own active model work.
+
+        This deliberately cannot register or choose a selection. Admission and
+        the stopped-boundary requirement remain in select/check_current.
+        """
+        identity, request = selection.identity, selection.requested_role
+        units = tuple(unit.unit_id for unit in selection.units)
+        command = _command(identity, request, units)
+        run = self.sources._run(tx, identity.run_id)
+        self.sources._identity(run, identity)
+        current, _, _ = self._source_snapshot(tx, run, identity, request, units, command, now)
+        if canonical_bytes(asdict(current)) != canonical_bytes(asdict(selection)):
+            raise AdmissionDenied("COMPACTION_CONTEXT_CHANGED")
+
+    def _source_snapshot(self, tx: SqliteUnitOfWork, run: sqlite3.Row, identity: GraphIdentity,
+                         request: ModelRoleRequest, unit_ids: tuple[str, ...],
+                         command: dict[str, Any], now: datetime
+                         ) -> tuple[CompactionSourceSelection, dict[str, Any], tuple[AcquiredSource, ...]]:
         basis = self.sources.basis_for(tx, request.request_id, identity)
         row = tx.execute("SELECT * FROM generic_context_assemblies WHERE run_id=? AND assembly_id=?",
                          (identity.run_id, request.request_id)).fetchone()

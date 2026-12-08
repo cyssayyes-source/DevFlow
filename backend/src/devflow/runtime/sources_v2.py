@@ -433,7 +433,7 @@ class GenericContextSourceService(ContextSourceService):
             validate_model_document("ModelStepRequest", request)
         except ContractError as exc:
             raise AdmissionDenied("CONTEXT_MODEL_PROTOCOL_MISMATCH") from exc
-        dispatch.check_step(request)
+        dispatch.check_prepared_step(request)
         if (request["context"] != manifest["context"] or request["role"] != role or role != manifest["role"]
                 or request["input_ref"] != asdict(registered.input_ref) or request["input_hash"] != registered.input_ref.sha256):
             raise AdmissionDenied("CONTEXT_MODEL_INPUT_MISMATCH")
