@@ -72,6 +72,16 @@ class CompactionSuccessorCheckpointReader(CompactionCheckpointReader, Protocol):
         """
         ...
 
+    async def verify_successor_adoption(
+        self, identity: GraphIdentity, link: PreparedCompactionLink,
+    ) -> GraphPosition:
+        """Verify the original active state11 adoption gate and complete link.
+
+        This proves only checkpoint ancestry and current driver ownership.
+        Runtime must independently require current business adoption.
+        """
+        ...
+
     async def verify_successor_step(
         self, identity: GraphIdentity, link: PreparedCompactionLink, *,
         outcome: ModelOutcome | None = None,

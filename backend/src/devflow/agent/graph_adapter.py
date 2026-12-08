@@ -409,6 +409,10 @@ class DurableGraphAdapter:
         from devflow.agent.successor_boundary import inspect_compaction_link
         return await inspect_compaction_link(self, expected)
 
+    async def verify_successor_adoption(self, identity: GraphIdentity, link: PreparedCompactionLink) -> GraphPosition:
+        from devflow.agent.successor_boundary import verify_successor_adoption
+        return await verify_successor_adoption(self, identity, link)
+
     async def verify_successor_step(self, identity: GraphIdentity, link: PreparedCompactionLink, *,
                                     outcome: ModelOutcome | None = None) -> GraphPosition:
         from devflow.agent.successor_execution_boundary import verify_successor_step

@@ -161,6 +161,31 @@ async def inspect_compaction_link(driver: DurableGraphAdapter, expected: GraphPo
     return await driver._owned(read, passive=True)
 
 
+async def verify_successor_adoption(driver: DurableGraphAdapter, identity: GraphIdentity,
+                                    expected: PreparedCompactionLink) -> GraphPosition:
+    if (driver.identity.graph_version, driver.identity.state_schema_version) != (
+            ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION):
+        raise GraphConflict("Successor adoption proof requires its explicit state11 graph")
+    try:
+        encode_graph_document(identity)
+        document(expected)
+        if type(expected) is not PreparedCompactionLink or expected.preparation.identity != identity:
+            raise ValueError("Foreign successor link")
+    except (TypeError, ValueError):
+        raise GraphConflict("Successor adoption lacks its complete original link") from None
+    origin, snapshot = await _active(driver, identity, "successor_adoption_gate")
+    if len(origin.tasks) != 2 or origin.tasks[0].node != "successor":
+        raise GraphConflict("Successor adoption lacks its exact original wrapper")
+    binding, child, record, root = await _child(driver, snapshot, "successor_adoption_gate")
+    link, _ = await _prepared(driver, binding, child, record, root)
+    if link != expected:
+        raise GraphConflict("Successor adoption replaced its complete prepared link")
+    latest, _ = await _active(driver, identity, "successor_adoption_gate")
+    if latest != origin:
+        raise GraphConflict("Successor adoption changed during verification")
+    return origin
+
+
 async def inspect_successor_limit(driver: DurableGraphAdapter, expected: GraphPosition) -> StoppedModelLoopLimit:
     _version(driver)
     thread = driver.identity.graph_thread_id

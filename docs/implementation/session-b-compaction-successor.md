@@ -510,3 +510,53 @@ receipts and simulated model outcomes. It adds no A adoption/source withdrawal
 authority, Provider/SDK/network request, paid call, Owner/profile selection,
 schema, dependency or public capability. Actual state11 A adoption/send and
 the full task acceptance remain separate. B6 and the overall B goal stay open.
+
+## B140: Active Original Adoption Gate Proof
+
+`DurableGraphAdapter.verify_successor_adoption(identity, link) -> GraphPosition`
+is the new plain `CompactionSuccessorCheckpointReader` capability. It accepts
+only `devflow-run-graph-compaction-adopted-v1` / state11, while the original
+driver is executing `successor/successor_adoption_gate`. A109 can call it from
+`require_successor_adopted`; the stopped link reader remains stopped-only.
+
+The reader validates the caller's complete identity/link with the existing
+strict codecs, then reuses the original active dispatch, accepted-summary
+route, successor parent/namespace and preparation-transition verification.
+The saved complete link must match. Original position, saver binding, driver
+ownership and absence of pending/failed writes are checked before and after
+the history read. This supplies checkpoint facts only. A still verifies its
+persisted adoption, current sources/control and final send transaction.
+State10 cannot acquire this proof, and neither request_once nor retry_gate
+can stand in for the adoption gate. Graph/schema/profile selection is unchanged.
+
+`tests.agent.test_successor_adoption_proof.SuccessorAdoptionProofTests` uses
+the B138 `AdoptedFixture`, actual state11/state10 compilers and SQLite saver.
+Its five cases cover same-identity reopen, read-only repeated verification,
+separate send stop, foreign full link/identity/dispatch, modified original
+preparation/summary/parent/writes, stopped owner after history reads, and
+passive cancellation while the original SQLite read remains owned. Fixture
+adoption is deliberately distinct from A's business ledger or sending rights.
+
+Initial five-case run: four passed and one test-data construction failed in
+47.118s, because the codec rejected a changed receipt ID before it reached the
+reader. Changing the persisted-history probe to a valid foreign ready reference
+made all five pass in 45.040s. Independent narrow static review then found
+that dataclass equality alone could accept equal-valued illegal field types.
+An actual active-gate probe reproduced this in 8.603s using a copied link with
+an epoch changed from integer 1 to boolean true. The new method now validates
+both incoming identity and full link through existing codecs before comparison.
+The permanent test rejects that mutated link and an equally invalid caller
+identity. No shared helper or old reader was relaxed.
+
+Final new suite: five passed in 46.586s. Six compatibility/architecture cases
+passed in 22.664s: original state11 send/history proof, original state10 stopped
+link/refusal, and all four architecture checks. No skips. Strict nonincremental
+mypy passed `successor_boundary.py`, `graph_adapter.py`, and the plain
+`compaction_link.py` port after the correction. `git diff --check` passed.
+Tests used isolated base `949df2f`, the shared virtualenv, and explicit local
+`sys.path[:0]=["backend/src", "."]`; no SDK matrix or network was invoked.
+
+Only this ordinary reader/adapter/port, its test, and B evidence change. A109's
+separate worktree and main's unrelated repair/telemetry changes are not included.
+No dependency, frozen contract, credential, paid call or public capability
+changes. Actual A109 send integration and complete B6 acceptance stay pending.

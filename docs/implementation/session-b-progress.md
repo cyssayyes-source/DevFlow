@@ -4583,3 +4583,28 @@ files change; production code/strict targets, dependencies, frozen schemas,
 profiles, credentials and public capabilities are unchanged. No SDK/network or
 paid call. Details and command scope: session-b-compaction-successor.md B139.
 Actual A state11 adoption/send and complete B6 acceptance remain outstanding.
+
+## Round 140: Active Adoption Checkpoint Capability
+
+Added `verify_successor_adoption(identity, link) -> GraphPosition` on the plain
+successor reader and original DurableGraphAdapter. It is state11-only and
+requires the actual active successor/adoption gate, complete strict identity
+and link, accepted-summary/preparation ancestry, original dispatch/namespace,
+and unchanged owner/position before and after the read. It does not grant
+business adoption or sending rights and does not change the old graph/profile.
+
+Five actual-saver cases cover read-only reopen, separate send stop, full-value
+and historical mutations, old version/wrong-node refusal, stop during proof,
+and cancelled waiter retention. Initial test-data codec failure (five cases,
+47.118s) was corrected; all five then passed in 45.040s. Independent static
+review found an equal-valued illegal numeric-type gap in the new reader;
+the 8.603s active probe reproduced it. Reusing the strict codecs for both
+caller identity and complete link closed it without changing shared helpers.
+
+Final five new cases passed in 46.586s, six old-reader/architecture checks in
+22.664s, all without skips. Three production modules passed strict
+nonincremental mypy. Verification used isolated base 949df2f; details and
+fixture are in session-b-compaction-successor.md B140. This is the narrow
+checkpoint dependency requested by A109, not an SDK or business-adoption
+matrix. No paid request, credential, frozen schema, dependency or public
+capability changes. B6 and the overall goal remain open.
