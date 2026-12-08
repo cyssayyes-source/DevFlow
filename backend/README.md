@@ -161,7 +161,7 @@ The internal [preparation stage](../docs/implementation/session-a-compaction-pre
 can register that original task context before counting its model step, and bind
 complete formal-result material to its original terminal metadata. Migration40
 adds compactor preparation storage only; current runtime/profile entry points
-still refuse that role. No summary request or history replacement is enabled.
+still refuse model execution for that role. History replacement remains closed.
 The independent [compaction context producer](../docs/implementation/session-a-compaction-context.md)
 registers fixed instructions and whole material as two mandatory messages, with
 original Provider measurement, empty tools and immutable source binding.
@@ -172,6 +172,11 @@ holds the original coordinator across B127 proof reads and real source workers,
 binding the exact settled segment, role request and current input cursor. It
 returns the original context/compaction registration or typed logical limit;
 production profile selection and compactor sending remain separate gates.
+The [compactor request registrar](../docs/implementation/session-a-compaction-requests.md)
+adds a separate immutable request bound to that original stopped position and
+measured context. Migration42 leaves ordinary role/configuration and model
+ledgers unchanged. The request is not a prepared step or send permission;
+its plain graph protocol still awaits the active runtime implementation.
 
 From the repository root, with [uv](https://docs.astral.sh/uv/) installed:
 

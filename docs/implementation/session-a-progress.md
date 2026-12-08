@@ -1250,3 +1250,39 @@ This is preparation at the actual original boundary, not compactor execution,
 ready/link/adopted or public B6. Next remains the actual compactor request/count
 and active source/graph binding, then validated result and measured replacement
 publication. Full A stays active; A-BUG-012 and its20-second gate are unchanged.
+
+## A100 - Durable Original Compactor Request
+
+Added an independent immutable compaction_model_requests table (migration42)
+and StoppedCompactionPreparation.prepare_request at the actual state8 original
+boundary. The request binds the original task and settled graph facts, exact
+whole-source material/context, complete input reference, frozen derived dispatch
+and config hash. Its ID is the compaction assembly ID, its purpose is the original
+selection ID; a separate decision reference fixes the complete request binding.
+Ordinary per-Run role configurations/requests remain unchanged. No model step,
+logical count, attempt or send is created. N+1 returns the original typed limit.
+
+The plain CompactionRequest/CompactionRuntime contract was coordinated with B
+for a separate new compaction-route graph. The two active methods are protocol
+definitions only; A's actual active-origin/source/Gateway implementation is next.
+Preparation-only dispatch remains closed. No old profile/compiler is changed.
+
+Eight initial request cases passed145.385s. Static review found material capacity
+and invalid caller selection could be misclassified by the storage wrapper;
+the material preparation call now precedes that wrapper, matching A98. Final
+invalid-selection and actual SQL-abort tests passed in a38.507s group whose third
+case failed only while constructing an overlarge inline message. Using actual
+registered projection originals fixed that fixture; real whole-material capacity
+refusal passed12.900s. Ten distinct new request cases are therefore covered.
+Eight migration/architecture cases passed4.674s; two existing retained-boundary
+cases passed33.906s. Initial migration/discovery run26.101s accidentally executed
+two imported TestCases twice, corrected to module import and not counted as new
+coverage. Final strict3 passed. Exact commands, constraints and failed-run history
+are in session-a-compaction-requests.md.
+
+All A100 commands and the static review have ended. Only13 explicit A-owned
+paths are committed; concurrent B/C/L implementations and staging are preserved.
+No SDK/paid request, credential access, public schema, user-data migration,
+dependency or desktop distribution change occurs. A-BUG-012 now links C115's
+separate installed readonly C-BUG-006 evidence without asserting a common root
+cause or weakening its20-second gate. Full A/B6 remains active.

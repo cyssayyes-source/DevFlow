@@ -68,6 +68,16 @@ an unchecked cache, drop verification, raise the startup gate, or publish
 readiness/capabilities before the original execution owner exists.
 
 No implementation writer has been assigned for this complex optimization.
+A separate installed readonly consumer is blocked by C-BUG-006. C115 `b491869`
+captured 41 of 145 startup samples in connection FULL initialization, including
+39 connection stacks from readonly catalog loading; see
+[the exact package diagnostic](../../desktop/docs/session-c-startup-diagnostic.md)
+and [the C intake](bug-list-b-c.md). A shared connection/catalog hotspot is a
+hypothesis, not an established common root cause. Any future fix must retain
+that exact installed readonly consumer as well as the combined-catalog case.
+C118 `be067aa` does not retry the blocked installation/question acceptance, and
+the original 20-second gate remains unchanged.
+
 A95 removes its candidate CLI switch and leaves __main__.py and original CLI
 tests unchanged. The verified internal dynamic composition/v3 contract may be
 consumed explicitly; it is not normal CLI or installed acceptance. Reproduction

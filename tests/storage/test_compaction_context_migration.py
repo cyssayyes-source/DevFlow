@@ -16,6 +16,9 @@ class CompactionContextMigrationTests(unittest.TestCase):
         with patch.object(SqliteDatabase, "_migrations", lambda db: original(db)[:40]):
             fixture.setUp()
         self.db = fixture.db
+        target = patch.object(self.db, "_migrations", return_value=original(self.db)[:41])
+        target.start()
+        self.addCleanup(target.stop)
         with self.db.transaction() as tx:
             fixture.insert_run(tx)
             tx.store_receipt("original", "original_key", {"original": True}, 201, {"retained": True},

@@ -36,7 +36,9 @@ from tests.runtime.test_agent_runtime import AgentRuntimeFixture
 from tests.runtime import test_logical_preparation as logical_support
 
 
-class StoppedCompactionTests(AgentRuntimeFixture, unittest.IsolatedAsyncioTestCase):
+class _StoppedCompactionFixture(AgentRuntimeFixture):
+    history_padding = ""
+
     def setUp(self):
         self.setup_runtime()
         self.now = datetime.now(timezone.utc)
@@ -48,7 +50,7 @@ class StoppedCompactionTests(AgentRuntimeFixture, unittest.IsolatedAsyncioTestCa
                 "deadline_seconds": 600, "max_graph_steps": 30}}
         for index, status in enumerate(("failed", "cancelled")):
             origin = self.create_template(request, "history_" + str(index))
-            content = (status + ": original unresolved work\n").encode()
+            content = (status + ": original unresolved work\n" + self.history_padding).encode()
             raw = self.store.publish_raw(origin["id"], content)
             with self.db.transaction() as tx:
                 SqliteArtifactRegistry(self.db).register(tx, raw, kind="fixture", created_at=self.now.isoformat())
@@ -63,7 +65,7 @@ class StoppedCompactionTests(AgentRuntimeFixture, unittest.IsolatedAsyncioTestCa
                     "created_at": self.now.isoformat(), "source_model_step_id": None, "source_attempt_id": None,
                     "source_input_entry_id": None, "based_input_seq": 0, "context_revision": 0,
                     "usage_class": "run_result", "superseded_reason": None}
-                if index == 0:
+                if index == 0 and not self.history_padding:
                     message["content"] = content.decode()
                 else:
                     message.update(content_ref=projection.reference.artifact_id, content_hash=sha256(content).hexdigest())
@@ -167,6 +169,8 @@ class StoppedCompactionTests(AgentRuntimeFixture, unittest.IsolatedAsyncioTestCa
         self.assertEqual(len(units), 2)
         return original, units
 
+
+class StoppedCompactionTests(_StoppedCompactionFixture, unittest.IsolatedAsyncioTestCase):
     async def test_actual_role_boundary_registers_and_reenters_without_graph_or_model_writes(self):
         before = self.rows("runs", "workspace_claims", "graph_segments", "agent_role_requests", "model_steps", "model_attempts")
         original, units = await self.original_units()
