@@ -15,10 +15,13 @@ from devflow.agent.graph_documents import decode_graph_document, encode_graph_do
 from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
 from devflow.runtime.agent_sources import AgentSourceService
 from devflow.runtime.models import ModelGateway, ModelProtocol, _MAX, _RETRYABLE
+from devflow.runtime.compaction_attempts import require_compaction_preparation
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import ModelOutcome, PreparedModelStep
 from devflow.runtime.ports.artifacts import ArtifactError
 from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
+from devflow.runtime.ports.compaction_boundary import COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION
+from devflow.runtime.ports.compaction_request import CompactionRequest
 from devflow.runtime.ports.graph import GraphIdentity, GraphPosition
 from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.runtime.ports.model_retry_resolution import ModelRetryResolution
@@ -34,12 +37,15 @@ _SOURCE_CHANGES = frozenset({"CONTEXT_SOURCE_CHANGED", "CONTEXT_SOURCE_EXPIRED",
 
 class ModelRetryService:
     def __init__(self, gateway: ModelGateway, sources: AgentSourceService, *,
-                 checkpoint_check: Callable[[GraphIdentity, PreparedModelStep, ModelOutcome], Awaitable[GraphPosition]] | None = None) -> None:
+                 checkpoint_check: Callable[[GraphIdentity, PreparedModelStep, ModelOutcome], Awaitable[GraphPosition]] | None = None,
+                 compaction_checkpoint_check: Callable[[GraphIdentity, CompactionRequest, PreparedModelStep, ModelOutcome],
+                                                       Awaitable[GraphPosition]] | None = None) -> None:
         if gateway.scheduler is not sources.scheduler or gateway._sources != sources.source_check:
             raise ValueError("Retry decisions require the original model and source services")
         self.gateway, self.sources = gateway, sources
         self.scheduler, self.database = gateway.scheduler, gateway.database
         self._checkpoint = checkpoint_check
+        self._compaction_checkpoint = compaction_checkpoint_check
 
     def _fault(self) -> None:
         if self.scheduler.health.snapshot().status != "storage_fault":
@@ -48,9 +54,11 @@ class ModelRetryService:
     def _position(self, tx: SqliteUnitOfWork, identity: GraphIdentity, *, active: bool,
                   expected: GraphPosition | None = None) -> GraphPosition:
         version = identity.graph_version, identity.state_schema_version
-        logical = version == (LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION)
+        logical = version in {(LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION),
+                              (COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION)}
         if (version not in {(CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION),
-                            (LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION)}
+                            (LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION),
+                            (COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION)}
                 or logical != (self.gateway.protocol is ModelProtocol.ATTEMPT_V1)):
             raise AdmissionDenied("MODEL_RETRY_GRAPH_UNSUPPORTED")
         self.scheduler.lease.require_held()
@@ -304,6 +312,10 @@ class ModelRetryService:
                 or seconds + account["active_seconds"] + account["reserved_seconds"] > _MAX):
             raise AdmissionDenied("MODEL_ACCOUNTING_CAPACITY_EXCEEDED")
         basis = self.gateway._basis(step)
+        source_basis = basis
+        if step["role"] == "compactor":
+            record, _ = require_compaction_preparation(tx, self.scheduler, identity, step)
+            source_basis = record.original_basis
         if (run["received_input_seq"], run["applied_input_seq"], run["context_revision"]) != (
                 basis.applied_input_seq, basis.applied_input_seq, basis.context_revision):
             return "superseded", "MODEL_CONTEXT_SUPERSEDED"
@@ -312,14 +324,14 @@ class ModelRetryService:
         except AdmissionDenied as error:
             if error.code == "CONTEXT_SOURCE_INVALIDATED":
                 # Absence is not positive invalidation evidence.
-                heads = [self.sources._head(tx, identity.run_id, item.source_id) for item in basis.sources.sources]
+                heads = [self.sources._head(tx, identity.run_id, item.source_id) for item in source_basis.sources.sources]
                 if not heads or any(row is None for row in heads) or not any(
                         row is not None and row["status"] in {"stale", "superseded", "deleted"}
                         and row["validity_version"] > item.validity_version
-                        for row, item in zip(heads, basis.sources.sources)):
+                        for row, item in zip(heads, source_basis.sources.sources)):
                     raise
             elif error.code in {"AGENT_PLAN_SUPERSEDED", "AGENT_EVIDENCE_SUPERSEDED"}:
-                self._positive_source_supersession(tx, basis, error.code, self.gateway.clock())
+                self._positive_source_supersession(tx, source_basis, error.code, self.gateway.clock())
             elif error.code not in _SOURCE_CHANGES:
                 raise
             return "superseded", error.code
@@ -348,9 +360,17 @@ class ModelRetryService:
                                   outcome: ModelOutcome) -> ModelRetryResolution:
         with self.scheduler.health.lifecycle.operation():
             try:
-                if self._checkpoint is None:
-                    raise AdmissionDenied("MODEL_RETRY_VERIFIER_REQUIRED")
-                origin = await self._checkpoint(identity, prepared, outcome)
+                if prepared.role == "compactor":
+                    if self._compaction_checkpoint is None:
+                        raise AdmissionDenied("MODEL_RETRY_VERIFIER_REQUIRED")
+                    with self.database.transaction() as tx:
+                        row = self.gateway._read_step(tx, prepared)
+                        record, _ = require_compaction_preparation(tx, self.scheduler, identity, row)
+                    origin = await self._compaction_checkpoint(identity, record.request, prepared, outcome)
+                else:
+                    if self._checkpoint is None:
+                        raise AdmissionDenied("MODEL_RETRY_VERIFIER_REQUIRED")
+                    origin = await self._checkpoint(identity, prepared, outcome)
                 with self.database.transaction() as tx:
                     position = self._position(tx, identity, active=True, expected=origin)
                     step, attempt, facts = self._facts(tx, identity, prepared, outcome)

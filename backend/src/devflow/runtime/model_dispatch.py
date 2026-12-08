@@ -33,6 +33,7 @@ from devflow.runtime.ports.model import ModelArtifacts, ModelBinding, ModelCrede
 from devflow.tools.validation import validate_harness
 
 if TYPE_CHECKING:
+    from .scheduler import RunScheduler
     from .sources_v2 import GenericContextSourceService
 
 
@@ -216,8 +217,7 @@ class _OwnedProvider:
         self.closed = False
 
     def check(self, request: dict[str, Any]) -> None:
-        self.spec.require_sendable()
-        validate_dispatch_request(request)
+        self.owner._check_spec(self.spec, request)
         if self.closed or canonical_bytes(request) != self.original:
             raise AdmissionDenied("MODEL_DISPATCH_PROVIDER_MISMATCH")
         expected_transport = _transport_type(self.spec.document()["model_binding"]["profile"]["adapter_version"])
@@ -229,7 +229,6 @@ class _OwnedProvider:
                 or (self.http_transport is not None and self.http_transport.inner is not self.supplied_http_transport)
                 or canonical_bytes(asdict(self.provider._binding)) != self.binding):
             raise AdmissionDenied("MODEL_DISPATCH_PROVIDER_MISMATCH")
-        self.spec.check_step(request["step"])
         if measure_dispatch(self.spec, self.bundle, self.material, provider=self.provider,
                             replay_artifacts=self.replay_artifacts) != self.measurement:
             raise AdmissionDenied("MODEL_DISPATCH_MEASUREMENT_MISMATCH")
@@ -295,8 +294,8 @@ class GenericModelDispatch:
         self.http_transport_factory = http_transport_factory
 
     def factory(self, request: dict[str, Any]) -> ModelProvider:
-        spec, bundle, material, replay, measurement = self.sources.load_dispatch(request)
-        spec.require_sendable()
+        spec, bundle, material, replay, measurement = self._load(request)
+        self._check_spec(spec, request)
         transport = _OwnedHttpTransport() if self.http_transport_factory is not None else None
         provider = _provider(spec, material, artifacts=self.artifacts_factory(spec),
             credentials=self.credentials_factory(spec), http_transport=transport)
@@ -309,7 +308,39 @@ class GenericModelDispatch:
             result.supplied_http_transport = transport.inner
         return result
 
+    def _load(self, request: dict[str, Any]) -> tuple[FrozenModelDispatchSpec, dict[str, Any], Mapping[str, bytes], Mapping[str, bytes], InputMeasurement]:
+        return self.sources.load_dispatch(request)
+
+    def _check_spec(self, spec: FrozenModelDispatchSpec, request: dict[str, Any]) -> None:
+        spec.require_sendable()
+        validate_dispatch_request(request)
+        spec.check_step(request["step"])
+
     def check(self, request: dict[str, Any], provider: ModelProvider) -> None:
         if type(provider) is not _OwnedProvider or provider.owner is not self:
             raise AdmissionDenied("MODEL_DISPATCH_PROVIDER_MISMATCH")
         provider.check(request)
+
+
+class CompactionModelDispatch(GenericModelDispatch):
+    """Explicit summary-only construction, paired with the original source owner."""
+
+    def __init__(self, sources: GenericContextSourceService, *, scheduler: RunScheduler,
+                 artifacts_factory: Callable[[FrozenModelDispatchSpec], ModelArtifacts],
+                 credentials_factory: Callable[[FrozenModelDispatchSpec], ModelCredentials],
+                 http_transport_factory: Callable[[FrozenModelDispatchSpec], httpx.AsyncBaseTransport] | None = None) -> None:
+        super().__init__(sources, artifacts_factory=artifacts_factory, credentials_factory=credentials_factory,
+                         http_transport_factory=http_transport_factory)
+        self.scheduler = scheduler
+
+    def _load(self, request: dict[str, Any]) -> tuple[FrozenModelDispatchSpec, dict[str, Any], Mapping[str, bytes], Mapping[str, bytes], InputMeasurement]:
+        return self.sources.load_compaction_dispatch(request, scheduler=self.scheduler)
+
+    def _check_spec(self, spec: FrozenModelDispatchSpec, request: dict[str, Any]) -> None:
+        validate_dispatch_request(request)
+        value = spec.document()
+        if (value["version"] != 2 or value["role"] != "compactor"
+                or request["contract_version"] != model_attempt_v1.CONTRACT_VERSION
+                or value["model_binding"]["profile"]["adapter_version"] != ATTEMPT_ADAPTER_VERSION):
+            raise AdmissionDenied("COMPACTION_DISPATCH_PROTOCOL_MISMATCH")
+        spec.check_prepared_step(request["step"])

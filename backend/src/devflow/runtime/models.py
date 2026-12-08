@@ -31,13 +31,15 @@ from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import ModelOutcome, ModelRoleRequest, PreparedModelStep
 from devflow.runtime.ports.artifacts import ArtifactError, ArtifactRef, InternalArtifactReader
 from devflow.runtime.ports.context import Role
-from devflow.runtime.ports.graph import GraphIdentity
+from devflow.runtime.ports.graph import GraphIdentity, GraphPosition
+from devflow.runtime.ports.compaction_request import CompactionRequest
 from devflow.runtime.ports.model import ModelProvider, ProviderCancelled
 from devflow.runtime.ports.model_retry import RetryAfter
 from devflow.runtime.ports.logical_model import ModelLoopLimit, PreparedLogicalModel
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
 from devflow.runtime.logical_steps import LogicalModelSteps
 from devflow.runtime.compaction_records import require_compaction_record
+from devflow.runtime.compaction_attempts import require_compaction_preparation, require_compaction_dispatch_position
 from devflow.runtime.run_limits import RunLimits, read_run_limits
 from devflow.runtime.scheduler import RunScheduler, _event, _stamp
 
@@ -112,6 +114,8 @@ class ModelGateway:
         tool_check: Callable[[SqliteUnitOfWork, dict[str, Any], dict[str, Any]], None] | None = None,
         protocol: ModelProtocol = ModelProtocol.FROZEN_V2,
         provider_check: Callable[[dict[str, Any], ModelProvider], None] | None = None,
+        compaction_checkpoint_check: Callable[[GraphIdentity, CompactionRequest, PreparedModelStep],
+                                             Awaitable[GraphPosition]] | None = None,
         clock: Callable[[], datetime] = _now, jitter: Callable[[], float] = random.random,
         retirement_timeout: float = 5.0,
     ) -> None:
@@ -123,6 +127,7 @@ class ModelGateway:
         self.database, self.scheduler, self.artifacts = database, scheduler, artifacts
         self._factory, self._sources, self._checkpoint = provider_factory, source_check, checkpoint_check
         self._tools = tool_check
+        self._compaction_checkpoint = compaction_checkpoint_check
         self.protocol, self._provider_check = protocol, provider_check
         self.clock, self._jitter, self._timeout = clock, jitter, retirement_timeout
         self._tasks: set[asyncio.Task[Any]] = set()
@@ -521,6 +526,9 @@ class ModelGateway:
         if (limits.mode == "loop_only.v1") != (self.protocol is ModelProtocol.ATTEMPT_V1):
             raise AdmissionDenied("MODEL_LIMITS_PROTOCOL_MISMATCH")
         if require_preparation and limits.mode == "loop_only.v1":
+            if step["role"] == "compactor":
+                require_compaction_preparation(tx, self.scheduler, identity, step)
+                return limits
             role = tx.execute("SELECT role,purpose_ref FROM agent_role_requests WHERE run_id=? AND id=?",
                               (identity.run_id, step["request_id"])).fetchone()
             if role is None:
@@ -549,16 +557,26 @@ class ModelGateway:
         return None
 
     async def request_once(self, identity: GraphIdentity, step: PreparedModelStep) -> ModelOutcome:
+        compaction = None
         with self.database.transaction() as tx:
             row = self._read_step(tx, step)
             if row["role"] == "compactor":
-                raise AdmissionDenied("COMPACTION_DISPATCH_NOT_ENABLED")
+                if self._compaction_checkpoint is None or self.protocol is not ModelProtocol.ATTEMPT_V1:
+                    raise AdmissionDenied("COMPACTION_DISPATCH_NOT_ENABLED")
+                record, _ = require_compaction_preparation(tx, self.scheduler, identity, row)
+                compaction = record.request
             self._attempt_limits(tx, identity, row)
             known = self._existing(tx, identity, row)
             if known is not None:
                 return known
         self._require_open(identity)
-        await self._checkpoint(identity, step)
+        if compaction is None:
+            await self._checkpoint(identity, step)
+        else:
+            assert self._compaction_checkpoint is not None
+            position = await self._compaction_checkpoint(identity, compaction, step)
+            with self.database.transaction() as tx:
+                require_compaction_dispatch_position(tx, self.scheduler, identity, node="request_once", expected=position)
         self._require_open(identity)
         reservation = self._reserve(identity, step)
         if isinstance(reservation, ModelOutcome):
@@ -587,6 +605,10 @@ class ModelGateway:
         with self.database.transaction() as tx:
             step = self._read_step(tx, prepared)
             limits = self._attempt_limits(tx, identity, step, require_preparation=True)
+            if step["role"] == "compactor":
+                if self._compaction_checkpoint is None:
+                    raise AdmissionDenied("COMPACTION_DISPATCH_NOT_ENABLED")
+                require_compaction_dispatch_position(tx, self.scheduler, identity, node="request_once")
             known = self._existing(tx, identity, step)
             if known is not None:
                 return known
@@ -675,6 +697,10 @@ class ModelGateway:
             assert step is not None
             self._step_protocol(step)
             self._attempt_limits(tx, identity, step, require_preparation=True)
+            if step["role"] == "compactor":
+                if self._compaction_checkpoint is None:
+                    raise AdmissionDenied("COMPACTION_DISPATCH_NOT_ENABLED")
+                require_compaction_dispatch_position(tx, self.scheduler, identity, node="request_once")
             self._sources(tx, self._basis(step), self.clock())
             self._check_tools(tx, request["step"], loads(row["config_snapshot"]))
             activity = self.scheduler._activity_for(tx, identity)
@@ -716,7 +742,11 @@ class ModelGateway:
             if self._provider_check is not None:
                 self._provider_check(loads(_encode(request)), provider)
             self._send(identity, request)
-        except Exception:
+        except Exception as error:
+            source_fault = request["step"]["role"] == "compactor" and isinstance(
+                error, (StorageError, sqlite3.DatabaseError, ArtifactError))
+            if source_fault and self.scheduler.health.snapshot().status != "storage_fault":
+                self.scheduler.health.storage_fault("COMPACTION_DISPATCH_STORAGE_FAILED")
             if provider is not None:
                 closing = asyncio.create_task(provider.aclose())
                 _, pending = await asyncio.wait((closing,), timeout=self._timeout)
@@ -725,7 +755,11 @@ class ModelGateway:
                     if pending:
                         late = asyncio.create_task(self._late_unsent(identity, request, closing))
                         self._track(late, identity)
+                    if source_fault:
+                        raise
                     return ModelOutcome(request["step"]["model_step_id"], "unavailable", request["attempt_id"], error_code="MODEL_RETIREMENT_UNVERIFIED")
+            if source_fault:
+                raise
             return self._settle(identity, request, self._fallback(request, "MODEL_SEND_FENCED", unsent=True),
                                 elapsed=0.0, allow_adoption=False)
         async def send() -> dict[str, Any]:
@@ -996,6 +1030,8 @@ class ModelGateway:
                 outcome.attempt_id, outcome.response_ref,
             ):
                 raise AdmissionDenied("MODEL_RESPONSE_NOT_ADOPTED")
+            if row["role"] == "compactor":
+                raise AdmissionDenied("COMPACTION_ROLE_DECISION_FORBIDDEN")
             self._step_protocol(row)
             self._current(tx, identity, row, starting=False)
             return cast(Role, row["role"]), row["expected_output_schema"], DecisionSource(

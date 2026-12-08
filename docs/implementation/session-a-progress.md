@@ -1323,3 +1323,38 @@ profile, CLI, dependency, migration or distribution changes. Actual send/result
 validation, ready, replacement measurement, successor link and adopted remain
 open. Full A/B6 stays active; A-BUG-012/C-BUG-006 and the20-second startup gate
 remain unchanged.
+
+## A102 - Original Compactor Send And Stopped Exchange
+
+Explicit CompactionModelDispatch reuses the original attempt Provider, same
+object meter and HTTP close ownership. The Gateway and retry service bind the
+original state9 active checkpoint proof, complete preparation/count receipt,
+reserved segment and sources. Retrying the same summary preserves its original
+logical ordinal; source supersession stops new sending. Ordinary dispatch and
+the default Gateway still reject compactor, and production profiles are not
+changed.
+
+StoppedCompactionExchange validates the accepted original request/result,
+retirement, optional committed retry decision, raw bytes and authoritative
+material/formal-result facts under the retained original stopped reader. It
+creates no ready, replacement, successor or adopted memory. Semantic summary
+failure is a healthy refusal; corrupt persisted envelopes/registrations/receipts
+and known source I/O faults seal shared health. Compactor output is excluded
+from ordinary role parsing and replay. Pause after an existing reservation does
+not invent a new-operation admission gate; original cancel/revoke/source fences
+still govern physical sending.
+
+Fourteen new cases passed in recorded groups. Dispatch three cases82.023s and
+its strengthened damaged-basis case plus two old regressions58.609s; initial
+six actual graph/Gateway cases49.008s,48.789s,128.410s; four additional ownership/
+source/pause cases126.739s; one new damaged-result/replay case plus invalid-summary
+and four architecture regressions74.076s; old retry/default-closed three cases
+27.922s; final strengthened retry-receipt consumer62.009s. Strict8 and focused
+follow-up checks passed. Earlier fixture/assertion failures, exact scope and
+composition signatures are recorded in session-a-compaction-execution.md.
+
+No paid request, real credential, user-data migration, dependency, public wire,
+production profile/CLI selection or distribution change. Temporary real dual
+SQLite/Windows/offline ChatOpenAI evidence uses an explicit SQL Run fixture,
+not production Owner or desktop acceptance. Business ready/replacement/link/
+adopted and full A/B6 remain open; A-BUG-012/C-BUG-006 are unchanged.

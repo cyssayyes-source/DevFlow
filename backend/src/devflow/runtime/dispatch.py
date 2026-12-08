@@ -19,6 +19,7 @@ from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import ModelOutcome, ModelRoleRequest, PreparedModelStep
 from devflow.runtime.ports.compaction_boundary import (
     COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION, CompactionCheckpointReader,
+    StoppedCompactionResult,
 )
 from devflow.runtime.ports.compaction_request import CompactionRequest
 from devflow.runtime.ports.checkpoint_binding import CheckpointBoundGraph, CheckpointStoreBinding
@@ -285,6 +286,24 @@ class GraphCoordinator:
                                    load: Callable[[GraphPosition], T]) -> T:
         return await self._compaction_preparation(identity, request, load)
 
+    async def verify_compaction_step(self, identity: GraphIdentity, request: CompactionRequest,
+                                      step: PreparedModelStep, *, outcome: ModelOutcome | None = None
+                                      ) -> GraphPosition:
+        async def read() -> GraphPosition:
+            if (identity.graph_version, identity.state_schema_version) != (
+                    COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION) or request.identity != identity:
+                raise AdmissionDenied("COMPACTION_GRAPH_REQUIRED")
+            owned = self._active_reader(identity)
+            if not isinstance(owned.driver, _CompactionCheckpointReader):
+                raise AdmissionDenied("GRAPH_COMPACTION_READER_REQUIRED")
+            position = await _join_preparation(asyncio.create_task(
+                owned.driver.verify_compaction_step(identity, request, step, outcome=outcome)))
+            if self._active_reader(identity) is not owned or position.identity != identity:
+                raise AdmissionDenied("GRAPH_ACTIVE_DRIVER_CHANGED")
+            return position
+
+        return await self._read_owned(identity, read)
+
     async def at_compaction_preparation(self, identity: GraphIdentity, request: CompactionRequest,
                                          prepare: Callable[[], T]) -> T:
         return await self._compaction_preparation(identity, request, lambda _: prepare())
@@ -348,6 +367,42 @@ class GraphCoordinator:
                 raise AdmissionDenied("GRAPH_BOUNDARY_READER_REQUIRED")
             result = await owned.driver.inspect_stopped_boundary(expected)
             if self._stopped_reader(expected) is not owned or type(result) is not StoppedBoundaryFacts or result.position != expected:
+                raise AdmissionDenied("GRAPH_STOPPED_READER_CHANGED")
+            return result
+
+        return await self._read_owned(expected.identity, read)
+
+    async def _compaction_result(self, expected: GraphPosition) -> tuple[_OwnedDriver, StoppedCompactionResult]:
+        identity = expected.identity
+        if (identity.graph_version, identity.state_schema_version) != (
+                COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION):
+            raise AdmissionDenied("COMPACTION_GRAPH_REQUIRED")
+        owned = self._stopped_reader(expected)
+        if not isinstance(owned.driver, _CompactionCheckpointReader):
+            raise AdmissionDenied("GRAPH_COMPACTION_READER_REQUIRED")
+        result = await _join_preparation(asyncio.create_task(owned.driver.inspect_compaction_result(expected)))
+        if (self._stopped_reader(expected) is not owned or type(result) is not StoppedCompactionResult
+                or result.position != expected or result.origin.identity != identity
+                or result.request.identity != identity or result.preparation.identity != identity
+                or result.preparation.request != result.request.summary_request):
+            raise AdmissionDenied("GRAPH_STOPPED_READER_CHANGED")
+        return owned, result
+
+    async def inspect_compaction_result(self, expected: GraphPosition) -> StoppedCompactionResult:
+        async def read() -> StoppedCompactionResult:
+            _, result = await self._compaction_result(expected)
+            return result
+
+        return await self._read_owned(expected.identity, read)
+
+    async def at_compaction_result(self, expected: GraphPosition,
+                                    inspect: Callable[[StoppedCompactionResult], T]) -> T:
+        """Retain the original stopped proof and reader while inspecting output bytes."""
+        async def read() -> T:
+            owned, original = await self._compaction_result(expected)
+            result = await _join_preparation(asyncio.create_task(asyncio.to_thread(inspect, original)))
+            current, checked = await self._compaction_result(expected)
+            if current is not owned or checked != original:
                 raise AdmissionDenied("GRAPH_STOPPED_READER_CHANGED")
             return result
 

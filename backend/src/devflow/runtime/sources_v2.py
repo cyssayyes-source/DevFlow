@@ -9,7 +9,7 @@ from hashlib import sha256
 import hmac
 import sqlite3
 from types import MappingProxyType
-from typing import Any, cast
+from typing import Any, TYPE_CHECKING, cast
 
 from contracts.validation import ContractError, loads
 from contracts.model_attempt_v1 import CONTRACT_VERSION as ATTEMPT_CONTRACT_VERSION
@@ -27,7 +27,7 @@ from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactRecord, ArtifactRef, ArtifactWriter, InternalArtifactReader
 from devflow.runtime.ports.context import InputMeasurement, PreparedContext, Role, SourceVersion, ToolExposureSnapshot
 from devflow.runtime.ports.graph import GraphIdentity
-from devflow.runtime.ports.storage import IdempotencyConflict
+from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
 from devflow.runtime.ports.tools import ToolRef
 from devflow.tools.registry import ToolRegistry
 from devflow.tools.validation import validate_harness
@@ -36,6 +36,9 @@ from .sources import ContextPublication, ContextSourceService, EMPTY_EVIDENCE_DI
 from .model_dispatch import FrozenModelDispatchSpec, measure_dispatch, validate_dispatch_request
 from .replay_sources import ReplaySourceService
 from .run_limits import read_run_limits
+
+if TYPE_CHECKING:
+    from .scheduler import RunScheduler
 
 
 @dataclass(frozen=True, slots=True)
@@ -465,41 +468,84 @@ class GenericContextSourceService(ContextSourceService):
 
     def load_dispatch(self, request: dict[str, Any]) -> tuple[FrozenModelDispatchSpec, dict[str, Any], Mapping[str, bytes], Mapping[str, bytes], InputMeasurement]:
         """Load a registered original step, then read and remeasure outside UoW."""
+        return self._load_dispatch(request)
+
+    def load_compaction_dispatch(self, request: dict[str, Any], *, scheduler: RunScheduler
+                                 ) -> tuple[FrozenModelDispatchSpec, dict[str, Any], Mapping[str, bytes], Mapping[str, bytes], InputMeasurement]:
+        """Read an explicitly enabled summary using its original source owner."""
+        if getattr(self, "scheduler", None) is not scheduler or scheduler.database is not self.database:
+            raise AdmissionDenied("COMPACTION_SOURCE_OWNER_REQUIRED")
         validate_dispatch_request(request)
-        step = request["step"]
+        try:
+            return self._load_dispatch(request, scheduler=scheduler)
+        except AdmissionDenied as error:
+            if error.code in {"MODEL_DISPATCH_SPEC_INVALID", "CONTEXT_REGISTRATION_CORRUPT",
+                              "CONTEXT_ASSEMBLY_NOT_REGISTERED", "CONTEXT_GUARD_MISMATCH"}:
+                raise StorageError("COMPACTION_MODEL_PREPARATION_CORRUPT") from error
+            raise
+        except (ValueError, TypeError, KeyError, AttributeError, OverflowError) as error:
+            raise StorageError("COMPACTION_MODEL_PREPARATION_CORRUPT") from error
+
+    def _compaction_dispatch_facts(self, tx: SqliteUnitOfWork, request: dict[str, Any], row: sqlite3.Row,
+                                   attempt: sqlite3.Row, basis: DecisionBasis, registered: RegisteredContext,
+                                   dispatch: FrozenModelDispatchSpec, scheduler: RunScheduler) -> bytes:
+        from devflow.agent.dispatch import require_dispatch_position
+        from devflow.runtime.compaction_attempts import (
+            require_compaction_dispatch_position, require_compaction_preparation,
+        )
+        from devflow.runtime.ports.compaction_boundary import COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION
+
+        value = dispatch.document()
+        if (value["version"] != 2 or value["role"] != "compactor"
+                or request["contract_version"] != ATTEMPT_CONTRACT_VERSION
+                or value["model_binding"]["profile"]["adapter_version"] != ATTEMPT_ADAPTER_VERSION):
+            raise AdmissionDenied("COMPACTION_DISPATCH_PROTOCOL_MISMATCH")
+        scheduler._ready()
+        run = self._run(tx, basis.run_id)
+        identity = GraphIdentity(run["id"], run["graph_thread_id"], run["execution_epoch"],
+                                 run["graph_version"], run["state_schema_version"])
+        if (identity.graph_version, identity.state_schema_version) != (COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION):
+            raise AdmissionDenied("COMPACTION_GRAPH_REQUIRED")
+        # The original reservation survives pause. Physical sending still uses
+        # the Gateway's current cancellation, authorization and source fence.
+        scheduler._authorize_run(tx, identity.run_id)
+        record, prepared = require_compaction_preparation(tx, scheduler, identity, row)
+        if (canonical_bytes(asdict(record.basis)) != canonical_bytes(asdict(basis))
+                or canonical_bytes(asdict(record.context)) != canonical_bytes(asdict(registered))
+                or record.dispatch.content != dispatch.content):
+            raise StorageError("COMPACTION_MODEL_PREPARATION_CORRUPT")
+        if (row["status"] != "requesting" or row["accepted_attempt_id"] is not None
+                or row["version"] != request["step"]["expected_step_version"] + 1
+                or (attempt["run_id"], attempt["model_step_id"], attempt["execution_epoch"], attempt["worker_id"],
+                    attempt["request_id"], attempt["attempt_no"], attempt["reserved_tokens"], attempt["reserved_seconds"]) != (
+                    identity.run_id, row["id"], identity.execution_epoch, scheduler.worker_id, request["request_id"],
+                    request["attempt_no"], row["input_bound"] + value["max_output_tokens"], value["timeout_seconds"])):
+            raise AdmissionDenied("MODEL_DISPATCH_STEP_MISMATCH")
+        try:
+            position = require_dispatch_position(identity)
+        except ValueError as error:
+            raise AdmissionDenied("COMPACTION_DISPATCH_SEGMENT_REQUIRED") from error
+        if (position.kind != "boundary" or position.waits or len(position.tasks) != 2
+                or position.tasks[0].node != "compactor" or position.tasks[-1].node != "request_once"
+                or position.tasks[-1].checkpoint_namespace != "compactor:" + position.tasks[0].task_id):
+            raise AdmissionDenied("COMPACTION_DISPATCH_SEGMENT_REQUIRED")
+        require_compaction_dispatch_position(tx, scheduler, identity, node="request_once", expected=position)
+        segments = tx.execute("SELECT * FROM graph_segments WHERE run_id=? AND status IN ('reserved','unknown')",
+                              (identity.run_id,)).fetchall()
+        if len(segments) != 1:
+            raise AdmissionDenied("COMPACTION_DISPATCH_SEGMENT_REQUIRED")
+        segment = segments[0]
+        if segment["status"] != "reserved" or segment["finished_at"] is not None:
+            raise AdmissionDenied("COMPACTION_DISPATCH_SEGMENT_REQUIRED")
+        self._basis_facts(tx, basis, scheduler.clock())
+        return canonical_bytes({"step": dict(row), "attempt": dict(attempt), "segment": dict(segment),
+                                "request": asdict(record.request), "preparation": asdict(prepared)})
+
+    def _load_dispatch(self, request: dict[str, Any], *, scheduler: RunScheduler | None = None
+                       ) -> tuple[FrozenModelDispatchSpec, dict[str, Any], Mapping[str, bytes], Mapping[str, bytes], InputMeasurement]:
+        validate_dispatch_request(request)
         with self.database.transaction() as tx:
-            if ((read_run_limits(tx, step["context"]["run_id"]).mode == "loop_only.v1")
-                    != (request["contract_version"] == ATTEMPT_CONTRACT_VERSION)):
-                raise AdmissionDenied("MODEL_DISPATCH_LIMITS_MISMATCH")
-            row = tx.execute("SELECT * FROM model_steps WHERE id=? AND run_id=?",
-                (step["model_step_id"], step["context"]["run_id"])).fetchone()
-            attempt = tx.execute("SELECT * FROM model_attempts WHERE id=?", (request["attempt_id"],)).fetchone()
-            if (row is None or attempt is None or loads(attempt["request"]) != request
-                    or attempt["local_retirement_ref"] is not None or attempt["status"] not in {"reserved", "requesting"}
-                    or row["current_attempt_id"] != attempt["id"]):
-                raise AdmissionDenied("MODEL_DISPATCH_STEP_MISMATCH")
-            original = loads(row["request"])
-            original["expected_step_version"] = step["expected_step_version"]
-            if original != step:
-                raise AdmissionDenied("MODEL_DISPATCH_STEP_MISMATCH")
-            basis = cast(DecisionBasis, decode_agent_document(row["basis"].encode(), expected_type=DecisionBasis))
-            assembly = tx.execute("SELECT * FROM generic_context_assemblies WHERE assembly_id=? AND run_id=?",
-                (basis.sources.assembly_id, basis.run_id)).fetchone()
-            if assembly is None:
-                raise AdmissionDenied("CONTEXT_ASSEMBLY_NOT_REGISTERED")
-            registered = self._registered(tx, assembly)
-            if registered.guard != basis.sources or sha256(assembly["manifest"].encode()).hexdigest() != basis.sources.manifest_sha256:
-                raise AdmissionDenied("CONTEXT_GUARD_MISMATCH")
-            manifest = decode_context_document("ContextManifest", assembly["manifest"].encode())
-            dispatch = FrozenModelDispatchSpec(assembly["dispatch_spec"].encode())
-            if dispatch.sha256 != assembly["dispatch_hash"]:
-                raise AdmissionDenied("CONTEXT_REGISTRATION_CORRUPT")
-            dispatch.require_sendable()
-            self._dispatch_facts(tx, self._run(tx, basis.run_id), dispatch)
-            self._request_binding(registered, manifest, step, role=row["role"], input_token_bound=row["input_bound"],
-                                  counter_version=row["counter_version"], dispatch=dispatch)
-            if request["credential_ref"] != dispatch.document()["model_binding"]["credential_ref"]:
-                raise AdmissionDenied("MODEL_DISPATCH_SPEC_MISMATCH")
+            basis, registered, manifest, dispatch, original = self._dispatch_registration(tx, request, scheduler)
         content = self.artifacts.read_internal(registered.input_ref, run_id=basis.run_id)
         bundle = loads(content)
         material, replay = self.load_model_material(basis.run_id, bundle)
@@ -507,8 +553,52 @@ class GenericContextSourceService(ContextSourceService):
         if asdict(measurement) != manifest["measurement"]:
             raise AdmissionDenied("MODEL_DISPATCH_MEASUREMENT_MISMATCH")
         with self.database.transaction() as tx:
-            self._dispatch_facts(tx, self._run(tx, basis.run_id), dispatch)
+            if scheduler is None:
+                self._dispatch_facts(tx, self._run(tx, basis.run_id), dispatch)
+            elif self._dispatch_registration(tx, request, scheduler)[-1] != original:
+                raise AdmissionDenied("COMPACTION_DISPATCH_CHANGED")
         return dispatch, bundle, material, replay, measurement
+
+    def _dispatch_registration(self, tx: SqliteUnitOfWork, request: dict[str, Any], scheduler: RunScheduler | None
+                               ) -> tuple[DecisionBasis, RegisteredContext, dict[str, Any], FrozenModelDispatchSpec, bytes | None]:
+        step = request["step"]
+        if ((read_run_limits(tx, step["context"]["run_id"]).mode == "loop_only.v1")
+                != (request["contract_version"] == ATTEMPT_CONTRACT_VERSION)):
+            raise AdmissionDenied("MODEL_DISPATCH_LIMITS_MISMATCH")
+        row = tx.execute("SELECT * FROM model_steps WHERE id=? AND run_id=?",
+            (step["model_step_id"], step["context"]["run_id"])).fetchone()
+        attempt = tx.execute("SELECT * FROM model_attempts WHERE id=?", (request["attempt_id"],)).fetchone()
+        if (row is None or attempt is None or canonical_bytes(loads(attempt["request"])) != canonical_bytes(request)
+                or attempt["local_retirement_ref"] is not None or attempt["status"] not in {"reserved", "requesting"}
+                or row["current_attempt_id"] != attempt["id"]):
+            raise AdmissionDenied("MODEL_DISPATCH_STEP_MISMATCH")
+        original = loads(row["request"])
+        original["expected_step_version"] = step["expected_step_version"]
+        if canonical_bytes(original) != canonical_bytes(step):
+            raise AdmissionDenied("MODEL_DISPATCH_STEP_MISMATCH")
+        basis = cast(DecisionBasis, decode_agent_document(row["basis"].encode(), expected_type=DecisionBasis))
+        assembly = tx.execute("SELECT * FROM generic_context_assemblies WHERE assembly_id=? AND run_id=?",
+            (basis.sources.assembly_id, basis.run_id)).fetchone()
+        if assembly is None:
+            raise AdmissionDenied("CONTEXT_ASSEMBLY_NOT_REGISTERED")
+        registered = self._registered(tx, assembly)
+        if registered.guard != basis.sources or sha256(assembly["manifest"].encode()).hexdigest() != basis.sources.manifest_sha256:
+            raise AdmissionDenied("CONTEXT_GUARD_MISMATCH")
+        manifest = decode_context_document("ContextManifest", assembly["manifest"].encode())
+        dispatch = FrozenModelDispatchSpec(assembly["dispatch_spec"].encode())
+        if dispatch.sha256 != assembly["dispatch_hash"]:
+            raise AdmissionDenied("CONTEXT_REGISTRATION_CORRUPT")
+        facts = None
+        if scheduler is None:
+            dispatch.require_sendable()
+        else:
+            facts = self._compaction_dispatch_facts(tx, request, row, attempt, basis, registered, dispatch, scheduler)
+        self._dispatch_facts(tx, self._run(tx, basis.run_id), dispatch)
+        self._request_binding(registered, manifest, step, role=row["role"], input_token_bound=row["input_bound"],
+                              counter_version=row["counter_version"], dispatch=dispatch)
+        if request["credential_ref"] != dispatch.document()["model_binding"]["credential_ref"]:
+            raise AdmissionDenied("MODEL_DISPATCH_SPEC_MISMATCH")
+        return basis, registered, manifest, dispatch, facts
 
     def tool_check(self, tx: SqliteUnitOfWork, request: dict[str, Any], config: dict[str, Any]) -> None:
         try:

@@ -102,6 +102,7 @@ files = [
     "backend/src/devflow/runtime/stopped_compaction.py",
     "backend/src/devflow/runtime/compaction_requests.py",
     "backend/src/devflow/runtime/compaction_records.py",
+    "backend/src/devflow/runtime/compaction_attempts.py",
     "backend/src/devflow/runtime/compaction_model.py",
     "backend/src/devflow/runtime/ports/compaction_request.py",
     "backend/src/devflow/runtime/ports/compaction_selection.py",

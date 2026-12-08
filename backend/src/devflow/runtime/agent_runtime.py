@@ -394,7 +394,7 @@ class AgentRuntimeService:
         with self.database.transaction() as tx:
             self.ledger._identity(tx, identity)
             rows = tx.execute("SELECT s.id FROM model_steps s JOIN model_attempts a ON a.id=s.accepted_attempt_id "
-                "WHERE s.run_id=? AND a.execution_epoch=? ORDER BY a.rowid",
+                "WHERE s.run_id=? AND a.execution_epoch=? AND s.role<>'compactor' ORDER BY a.rowid",
                 (identity.run_id, identity.execution_epoch)).fetchall()
         if len(rows) > 128:
             raise AdmissionDenied("AGENT_CONTEXT_SOURCE_LIMIT")
