@@ -1,10 +1,12 @@
 # B134: Compaction Successor Link Boundary
 
-Status: B134 design followed by B136's internal plain ports and strict codec,
-using stable A105 `7ef8200`. The new compiler and actual checkpoint readers
-remain unimplemented. No public schema or profile is published; B6 remains
-disabled. The original design below records its historical proposal; the
-B136 section specifies the currently implemented API and its limits.
+Status: B136 supplies plain ports/codec and B137 `6f9a085` implements the
+state10 preparation compiler/readers, now consumed by A107 `911c318`.
+B138 adds the independent state11 adoption-hook/send/retry candidate below.
+State10 remains prepare-only. A105 `7ef8200` and A106 `efd1319` provide the
+original pending registration and its current record verification. No public
+schema or profile is published by B; B6 remains disabled. Earlier sections
+retain their historical proposals; the later round sections state delivery.
 
 ## Stable Baseline
 
@@ -373,3 +375,96 @@ independent review of the successor reader. There is no source withdrawal
 matrix, actual adoption/send/retry, crash/takeover migration, full successor
 task completion, credentials, paid call, dependency or public capability
 change. B6 and the overall B goal remain open.
+
+## B138: Explicit Adopted Successor Execution
+
+Factory `agent.adopted_successor_run.compile_compaction_adopted_run_graph`
+takes the B137 arguments plus the explicit `adoption_runtime` capability.
+Its exact identity is `devflow-run-graph-compaction-adopted-v1`, state11,
+with root/child marker `compaction-adopted.v1`. State10's compiler, stored
+positions and closed adoption gate are unchanged; mixing either version's
+compiler and identity is rejected. The full link uses the same bounded codec
+and complete DTO, now explicitly accepting state11 without relabeling data.
+
+After the original summary and complete successor preparation, the child
+still stops at `successor_adoption_gate`. A's plain hook is:
+
+```python
+async def require_successor_adopted(identity, link: PreparedCompactionLink) -> None
+```
+
+Only normal `None` completion permits writing the original prepared model
+fields and advancing to a separate static `request_once`. Preparation is
+not repeated, and no attempt happens in that gate. This completed hook is
+not a substitute for A's original adoption record, fresh source/control
+checks or final transactional send permission. A must explicitly select the
+new graph; an adoption row cannot change a state10 checkpoint's meaning.
+
+`DurableGraphAdapter.verify_successor_step(identity, link, outcome=None)`
+now supports only state11. `outcome=None` requires active `request_once`;
+the full original retry outcome requires active `retry_gate`. The reader
+proves the accepted-summary ancestry, complete successor registration,
+original child parent/namespace, preparation and adoption transition. It
+checks every intervening request/retry write, branch and channel version;
+wait cannot authorize a request and ready binds the entire preceding outcome.
+The same original step, ordinal, logical receipt and link survive all retries.
+Ordinary prepared-step verification continues to reject successors.
+
+The execution-history walk retains only its current and predecessor records.
+Each verified predecessor strictly decrements the real checkpoint step until
+the original adoption gate; it has no fixed retry/history-count cutoff.
+Missing, cyclic or nonconsecutive lineage refuses. Long histories cost linear
+reads and remain within the original retained driver operation; cancellation
+cannot discard that work or release its saver ownership early.
+
+Request, retry and result-validation actions are shared with the existing
+ModelCall graph. No SDK adapter, retry algorithm or role validator is copied.
+The completed child returns its actual model result and full link to ordinary
+decision dispatch while preserving the original root role request. A typed
+limit produces neither adoption fields nor a link/attempt and still returns
+to the independently verified inert `successor_limit` gate.
+
+### B138 Verification
+
+`tests.agent.test_compaction_adopted_run.AdoptedSuccessorTests` uses the real
+state11 compiler and tracked SQLite saver with deterministic separate-SQLite
+receipts. `AdoptedFixture` is a graph consumer, not A's adoption authority.
+No Provider/network/credential call is made. It covers the two separate stops,
+same-identity reopen, accepted decision return with unchanged root request,
+refused adoption, wait/ready/superseded, full-link/history/parent/write changes,
+cancelled active reads, last-slot refusal, version mismatch and the ordinary
+unselected branch.
+
+Initial verification found an omitted state11 compactor-version branch:
+three tests ran in 6.584s, two failed before any successor request. Adding
+state11 explicitly to the existing compactor verifier closed this branch;
+refusal/last-slot then passed in 16.587s. Normal send/retry ran in 75.548s:
+retry passed; the send case's final assertion expected `prepare_role` although
+the existing planner dispatch correctly returns `input_sync`. Only that
+test assertion changed. It and two added history/cancellation cases passed
+in 80.293s. Independent narrow static review identified the initial 2048
+history cap; the strictly decreasing traversal above replaces it.
+
+Final regression after the traversal change: retry plus unselected ordinary
+branch, all eight state10 cases and 12 codec cases passed together (22 cases,
+130.529s). All 16 state9 cases and four architecture cases passed (20 cases,
+191.219s). The shared ModelCall action extraction separately passed eight
+existing model/retry tests in 39.125s. Together with the eight distinct new
+state11 cases, 56 distinct cases passed in these groups, without skips.
+Strict nonincremental mypy passed all 13 changed/new production modules;
+the final traversal module separately passed again after its change.
+
+Verification used the main virtualenv from the isolated B138 worktree at
+`6f9a085`, prepending `backend/src` and `.` for unittest. The new suite is
+`tests.agent.test_compaction_adopted_run`; compatibility suites are
+`tests.agent.test_compaction_successor_run`, `test_compaction_run`,
+`test_compaction_link_documents`, and `tests.integration.test_architecture`.
+The model-action subtask ran the four model cases in WorkflowTests and four
+RetryResolutionTests. The shared uncommitted replan repair is not part of this
+tested snapshot or B138's commit. A107 `911c318` has since delivered actual
+state10 preparation/count; A108 adoption was still undergoing its separate
+acceptance at this handoff.
+
+Actual A adoption+send integration, authoritative source withdrawal, killed-process
+recovery, Owner/profile publication and the full task matrix remain separate.
+State11 alone does not enable B6.

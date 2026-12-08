@@ -13,17 +13,18 @@ from devflow.agent.logical_model import preparation
 from devflow.agent.successor_run import document, prepared_link, successor
 from devflow.agent.tool_interrupt_history import _previous, _transition
 from devflow.runtime.ports.compaction_link import (
-    StoppedCompactionLink, SUCCESSOR_GRAPH_VERSION, SUCCESSOR_PROTOCOL, SUCCESSOR_STATE_VERSION,
+    PreparedCompactionLink, StoppedCompactionLink, SUCCESSOR_GRAPH_VERSION, SUCCESSOR_PROTOCOL, SUCCESSOR_STATE_VERSION,
 )
 from devflow.runtime.ports.compaction_request import CompactionRequest
 from devflow.runtime.ports.compaction_successor import CompactionSuccessor
 from devflow.runtime.ports.graph import GraphIdentity, GraphPosition
 from devflow.runtime.ports.logical_model import ModelLoopLimit, StoppedModelLoopLimit
+from devflow.runtime.ports.compaction_adopted import ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION
 
 
 def _version(driver: DurableGraphAdapter) -> None:
-    if (driver.identity.graph_version, driver.identity.state_schema_version) != (
-            SUCCESSOR_GRAPH_VERSION, SUCCESSOR_STATE_VERSION):
+    if (driver.identity.graph_version, driver.identity.state_schema_version) not in {
+            (SUCCESSOR_GRAPH_VERSION, SUCCESSOR_STATE_VERSION), (ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION)}:
         raise GraphConflict("Successor proof requires its explicit graph and state version")
 
 
@@ -93,6 +94,28 @@ def _initial(driver: DurableGraphAdapter, binding: CompactionSuccessor, snapshot
         raise GraphConflict("Successor preparation changed its original empty input")
 
 
+async def _prepared(driver: DurableGraphAdapter, binding: CompactionSuccessor, child: StateSnapshot,
+                    record: CheckpointTuple, root: CheckpointTuple) -> tuple[PreparedCompactionLink, StateSnapshot]:
+    try:
+        link = prepared_link(child.values.get("compaction_link"))
+    except (TypeError, ValueError):
+        raise GraphConflict("Successor link is malformed") from None
+    if (child.next != ("successor_adoption_gate",) or child.tasks[0].state is not None
+            or child.interrupts or child.tasks[0].interrupts
+            or link.successor != binding or record.metadata.get("step") != 1
+            or child.values != {"identity": asdict(driver.identity), "compaction_successor": document(binding),
+                "successor_protocol": SUCCESSOR_PROTOCOL, "successor_preparation": asdict(link.preparation),
+                "compaction_link": document(link), "successor_result_kind": "prepared"}):
+        raise GraphConflict("Successor link replaced its original prepared values")
+    parents = {"": root.config["configurable"]["checkpoint_id"]}
+    previous, before = await _previous(driver, record, parents)
+    _initial(driver, binding, previous, before)
+    _transition(before, record, previous,
+        {"successor_protocol", "successor_preparation", "compaction_link", "successor_result_kind"},
+        {"successor_adoption_gate"})
+    return link, previous
+
+
 async def verify_successor_preparation(driver: DurableGraphAdapter, identity: GraphIdentity,
                                        expected: CompactionSuccessor) -> GraphPosition:
     _version(driver)
@@ -127,21 +150,7 @@ async def inspect_compaction_link(driver: DurableGraphAdapter, expected: GraphPo
     async def read() -> StoppedCompactionLink:
         snapshot = await driver._expected(expected)
         binding, child, record, root = await _child(driver, snapshot, "successor_adoption_gate")
-        try:
-            link = prepared_link(child.values.get("compaction_link"))
-        except (TypeError, ValueError):
-            raise GraphConflict("Successor link is malformed") from None
-        if (link.successor != binding or record.metadata.get("step") != 1
-                or child.values != {"identity": asdict(driver.identity), "compaction_successor": document(binding),
-                    "successor_protocol": SUCCESSOR_PROTOCOL, "successor_preparation": asdict(link.preparation),
-                    "compaction_link": document(link), "successor_result_kind": "prepared"}):
-            raise GraphConflict("Successor link replaced its original prepared values")
-        parents = {"": root.config["configurable"]["checkpoint_id"]}
-        previous, before = await _previous(driver, record, parents)
-        _initial(driver, binding, previous, before)
-        _transition(before, record, previous,
-            {"successor_protocol", "successor_preparation", "compaction_link", "successor_result_kind"},
-            {"successor_adoption_gate"})
+        link, previous = await _prepared(driver, binding, child, record, root)
         origin = driver._position(snapshot._replace(tasks=(snapshot.tasks[0]._replace(state=previous),)))
         latest = await driver._expected(expected)
         if driver.saver.pending(thread) or driver.saver.failures(thread) or driver._position(latest) != expected:

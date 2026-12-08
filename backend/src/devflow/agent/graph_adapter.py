@@ -55,6 +55,7 @@ from devflow.runtime.ports.compaction_link import (
     SUCCESSOR_PROTOCOL, SUCCESSOR_STATE_VERSION,
 )
 from devflow.runtime.ports.compaction_successor import CompactionSuccessor
+from devflow.runtime.ports.compaction_adopted import ADOPTED_GRAPH_VERSION, ADOPTED_PROTOCOL, ADOPTED_STATE_VERSION
 
 
 T = TypeVar("T")
@@ -76,21 +77,25 @@ class DurableGraphAdapter:
         role_preparation = "role_preparation_protocol" in graph.channels
         compaction = "compaction_protocol" in graph.channels
         successor = "successor_protocol" in graph.channels
-        logical_version = SUCCESSOR_STATE_VERSION if successor else COMPACTION_STATE_VERSION if compaction else ROLE_PREPARATION_STATE_VERSION if role_preparation else LOGICAL_RUN_STATE_VERSION
-        if (successor != (identity.graph_version == SUCCESSOR_GRAPH_VERSION)
-                or successor and (identity.state_schema_version != SUCCESSOR_STATE_VERSION or not compaction)):
+        adopted = "compaction_adopted_protocol" in graph.channels
+        logical_version = ADOPTED_STATE_VERSION if adopted else SUCCESSOR_STATE_VERSION if successor else COMPACTION_STATE_VERSION if compaction else ROLE_PREPARATION_STATE_VERSION if role_preparation else LOGICAL_RUN_STATE_VERSION
+        if (adopted != (identity.graph_version == ADOPTED_GRAPH_VERSION)
+                or adopted and (identity.state_schema_version != ADOPTED_STATE_VERSION or not successor)):
+            raise GraphConflict("Adopted successor compiler and graph version do not match")
+        if (successor != (identity.graph_version in {SUCCESSOR_GRAPH_VERSION, ADOPTED_GRAPH_VERSION})
+                or successor and (identity.state_schema_version != logical_version or not compaction)):
             raise GraphConflict("Successor compiler and graph version do not match")
-        if (compaction != (identity.graph_version in {COMPACTION_GRAPH_VERSION, SUCCESSOR_GRAPH_VERSION})
+        if (compaction != (identity.graph_version in {COMPACTION_GRAPH_VERSION, SUCCESSOR_GRAPH_VERSION, ADOPTED_GRAPH_VERSION})
                 or compaction and (identity.state_schema_version != logical_version or not role_preparation)):
             raise GraphConflict("Compaction compiler and graph version do not match")
-        if (role_preparation != (identity.graph_version in {ROLE_PREPARATION_GRAPH_VERSION, COMPACTION_GRAPH_VERSION, SUCCESSOR_GRAPH_VERSION})
+        if (role_preparation != (identity.graph_version in {ROLE_PREPARATION_GRAPH_VERSION, COMPACTION_GRAPH_VERSION, SUCCESSOR_GRAPH_VERSION, ADOPTED_GRAPH_VERSION})
                 or role_preparation and (identity.state_schema_version != logical_version or not logical)):
             raise GraphConflict("Role preparation compiler and graph version do not match")
-        if (logical != (identity.graph_version in {LOGICAL_RUN_GRAPH_VERSION, ROLE_PREPARATION_GRAPH_VERSION, COMPACTION_GRAPH_VERSION, SUCCESSOR_GRAPH_VERSION})
+        if (logical != (identity.graph_version in {LOGICAL_RUN_GRAPH_VERSION, ROLE_PREPARATION_GRAPH_VERSION, COMPACTION_GRAPH_VERSION, SUCCESSOR_GRAPH_VERSION, ADOPTED_GRAPH_VERSION})
                 or logical and (identity.state_schema_version != logical_version
                                 or not controlled or "logical_model_preparation" not in graph.channels)):
             raise GraphConflict("Logical loop compiler and graph version do not match")
-        if (controlled != (identity.graph_version in {CONTROLLED_RUN_GRAPH_VERSION, LOGICAL_RUN_GRAPH_VERSION, ROLE_PREPARATION_GRAPH_VERSION, COMPACTION_GRAPH_VERSION, SUCCESSOR_GRAPH_VERSION})
+        if (controlled != (identity.graph_version in {CONTROLLED_RUN_GRAPH_VERSION, LOGICAL_RUN_GRAPH_VERSION, ROLE_PREPARATION_GRAPH_VERSION, COMPACTION_GRAPH_VERSION, SUCCESSOR_GRAPH_VERSION, ADOPTED_GRAPH_VERSION})
                 or controlled and (identity.state_schema_version != (logical_version if logical else CONTROLLED_RUN_STATE_VERSION)
                                    or not resolved_retry or "tool_control_protocol" not in graph.channels)):
             raise GraphConflict("Controlled compiler and graph version do not match")
@@ -160,21 +165,24 @@ class DurableGraphAdapter:
             raise GraphConflict("Graph has no durable checkpoint")
         if snapshot.values.get("identity") != asdict(self.identity):
             raise GraphConflict("Run, thread, epoch or graph version does not match")
-        if (self.identity.graph_version in {CONTROLLED_RUN_GRAPH_VERSION, LOGICAL_RUN_GRAPH_VERSION, ROLE_PREPARATION_GRAPH_VERSION, COMPACTION_GRAPH_VERSION, SUCCESSOR_GRAPH_VERSION}
+        if (self.identity.graph_version in {CONTROLLED_RUN_GRAPH_VERSION, LOGICAL_RUN_GRAPH_VERSION, ROLE_PREPARATION_GRAPH_VERSION, COMPACTION_GRAPH_VERSION, SUCCESSOR_GRAPH_VERSION, ADOPTED_GRAPH_VERSION}
                 and snapshot.values.get("controlled_run_protocol") != CONTROLLED_RUN_PROTOCOL):
             raise GraphConflict("Controlled checkpoint lacks its original protocol marker")
-        if (self.identity.graph_version in {LOGICAL_RUN_GRAPH_VERSION, ROLE_PREPARATION_GRAPH_VERSION, COMPACTION_GRAPH_VERSION, SUCCESSOR_GRAPH_VERSION}
+        if (self.identity.graph_version in {LOGICAL_RUN_GRAPH_VERSION, ROLE_PREPARATION_GRAPH_VERSION, COMPACTION_GRAPH_VERSION, SUCCESSOR_GRAPH_VERSION, ADOPTED_GRAPH_VERSION}
                 and snapshot.values.get("logical_loop_protocol") != LOGICAL_RUN_PROTOCOL):
             raise GraphConflict("Logical checkpoint lacks its original protocol marker")
-        if (self.identity.graph_version in {ROLE_PREPARATION_GRAPH_VERSION, COMPACTION_GRAPH_VERSION, SUCCESSOR_GRAPH_VERSION}
+        if (self.identity.graph_version in {ROLE_PREPARATION_GRAPH_VERSION, COMPACTION_GRAPH_VERSION, SUCCESSOR_GRAPH_VERSION, ADOPTED_GRAPH_VERSION}
                 and snapshot.values.get("role_preparation_protocol") != ROLE_PREPARATION_PROTOCOL):
             raise GraphConflict("Role preparation checkpoint lacks its original protocol marker")
-        if (self.identity.graph_version in {COMPACTION_GRAPH_VERSION, SUCCESSOR_GRAPH_VERSION}
+        if (self.identity.graph_version in {COMPACTION_GRAPH_VERSION, SUCCESSOR_GRAPH_VERSION, ADOPTED_GRAPH_VERSION}
                 and snapshot.values.get("compaction_protocol") != COMPACTION_PROTOCOL):
             raise GraphConflict("Compaction checkpoint lacks its original protocol marker")
-        if (self.identity.graph_version == SUCCESSOR_GRAPH_VERSION
+        if (self.identity.graph_version in {SUCCESSOR_GRAPH_VERSION, ADOPTED_GRAPH_VERSION}
                 and snapshot.values.get("successor_protocol") != SUCCESSOR_PROTOCOL):
             raise GraphConflict("Successor checkpoint lacks its original protocol marker")
+        if (self.identity.graph_version == ADOPTED_GRAPH_VERSION
+                and snapshot.values.get("compaction_adopted_protocol") != ADOPTED_PROTOCOL):
+            raise GraphConflict("Adopted successor checkpoint lacks its original protocol marker")
         self._checkpoint_id = snapshot.config["configurable"]["checkpoint_id"]
         return snapshot
 
@@ -356,7 +364,7 @@ class DurableGraphAdapter:
                 (LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION),
                 (ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION),
                 (COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION),
-                (SUCCESSOR_GRAPH_VERSION, SUCCESSOR_STATE_VERSION)}:
+                (SUCCESSOR_GRAPH_VERSION, SUCCESSOR_STATE_VERSION), (ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION)}:
             raise GraphConflict("Retry verification requires the controlled graph")
         return await self._verify_model_checkpoint(identity, step, outcome=outcome)
 
@@ -378,7 +386,8 @@ class DurableGraphAdapter:
 
         binding = compaction_request(asdict(request))
         if ((identity.graph_version, identity.state_schema_version) not in {
-                (COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION), (SUCCESSOR_GRAPH_VERSION, SUCCESSOR_STATE_VERSION)}
+                (COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION), (SUCCESSOR_GRAPH_VERSION, SUCCESSOR_STATE_VERSION),
+                (ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION)}
                 or binding.identity != identity or binding.summary_request.role != step.role):
             raise GraphConflict("Compactor verification requires its original request and version")
         return await self._verify_model_checkpoint(identity, step, outcome=outcome, compaction=binding)
@@ -402,7 +411,8 @@ class DurableGraphAdapter:
 
     async def verify_successor_step(self, identity: GraphIdentity, link: PreparedCompactionLink, *,
                                     outcome: ModelOutcome | None = None) -> GraphPosition:
-        raise GraphConflict("Successor sending and retry are not enabled by this candidate")
+        from devflow.agent.successor_execution_boundary import verify_successor_step
+        return await verify_successor_step(self, identity, link, outcome=outcome)
 
     async def _verify_model_checkpoint(self, identity: GraphIdentity, step: PreparedModelStep, *,
                                        outcome: ModelOutcome | None = None,
@@ -469,7 +479,7 @@ class DurableGraphAdapter:
                     or outcome is not None and values.get("model_outcome") != asdict(outcome)
                     or (request.request_id, request.role) != (step.request_id, step.role)):
                 raise GraphConflict("Prepared model request does not match its original step")
-            if identity.graph_version in {LOGICAL_RUN_GRAPH_VERSION, ROLE_PREPARATION_GRAPH_VERSION, COMPACTION_GRAPH_VERSION, SUCCESSOR_GRAPH_VERSION}:
+            if identity.graph_version in {LOGICAL_RUN_GRAPH_VERSION, ROLE_PREPARATION_GRAPH_VERSION, COMPACTION_GRAPH_VERSION, SUCCESSOR_GRAPH_VERSION, ADOPTED_GRAPH_VERSION}:
                 from devflow.agent.logical_model import preparation
 
                 try:
