@@ -1626,3 +1626,77 @@ design with remaining DTO fields explicitly pending A105, not implemented
 successor support. Verification is source inspection and the interface
 agreement; no test, type-check, independent review, Provider or publication
 result is claimed. B6 remains disabled and the full B goal is unfinished.
+
+## B135: Nonselected Original Model Replay Survives Replacement
+
+One consumer in tests/context/test_compaction_replacement_composition.py
+exercises stable A104 9673e45 with the state9 graph and original dual SQLite
+stores. It first runs an ordinary planner request, accepts its actual plan,
+and reaches the actor preparation boundary. Only then does it select the two
+fixture historical formal results, execute a compactor request, register ready
+and evaluate replacement. The planner's original response includes an opaque
+OpenAI reasoning item and its real continuation artifact.
+
+The reused A source fixture originally constructs summary-only dispatch. This
+test explicitly composes the existing ordinary and compactor dispatch methods
+by the original request role in a local fixture class. It changes only that
+test fixture's constructor selection, not either production dispatch,
+checkpoint verifier, source check or Provider. Both requests use the installed
+ChatOpenAI adapter and HTTP MockTransport. Run creation/history remain explicit
+SQL fixture facts, not production Owner or desktop execution.
+
+The consumer verifies that:
+
+- Original planner acceptance and retirement precede actor compaction. The
+  planner replay comes from ReplaySourceService's actual registered artifacts,
+  not injected assistant messages or a fabricated continuation.
+- Whole formal-result replacement preserves every other wrapper and all
+  non-message input fields exactly. The retained assistant wrapper and
+  continuation metadata are byte-identical. The original reasoning and output
+  items occur unchanged in both actual Provider history projections.
+- Both complete measurements use the same Provider and exact preloaded replay
+  artifact map. The replacement reduces both input tokens and request bytes.
+  Its user-data history contains no opaque planner reasoning or continuation.
+- Original business rows and checkpoint/writes are unchanged by evaluation.
+  Repeating evaluation returns the same registered refs, with publication
+  forbidden, no recount and no further request.
+- A second replay with the authorized read of the original continuation
+  explicitly refused propagates that refusal. It does not replace the missing
+  material with summary text, republish, send or change stored facts. This is
+  a read-refusal injection; no file is deleted and no storage-fault/actual file
+  corruption behavior is claimed by that branch.
+- Planner and compactor each have one retired attempt and 20 measured tokens;
+  the total logical count is two at max_loops=2. The Workspace claim remains,
+  actor has no prepared step, no third request occurs and no formal result is
+  created. This is not the future successor's typed-limit or adoption proof.
+
+The selected formal history is fixture data; the retained planner execution
+and replay are real service results over simulated HTTP responses. This round
+does not cover a native tool-call group, DeepSeek replay, the capacity_exceeded
+branch, successor registration/link/adoption, or semantic task equivalence.
+Those remain distinct acceptance requirements.
+
+Verification ran in the detached checkout at
+`C:/Users/24586/.codex/worktrees/b135-compaction-replay/DevFlow`, fixed base
+9673e45, with only this new test copied in and the existing shared environment:
+
+```powershell
+& D:/Desktop/python_learn/DevFlow/.venv/Scripts/python.exe -c 'import sys,unittest; sys.path[:0]=["backend/src","."]; unittest.main(module="tests.context.test_compaction_replacement_composition",verbosity=2)'
+```
+
+The first run errored in 8.581s because the new test used a nonexistent
+adapter._config method. It now uses the existing config attribute. The second
+run failed in 15.265s because the fixture's summary-only dispatch correctly
+refused the ordinary planner. Added boundary diagnostics reproduced that
+MODEL_SEND_FENCED result in 13.830s. The final test explicitly selects the two
+existing dispatches and fails immediately on a nonaccepted planner outcome.
+It passed one case in 57.319s without skips, including replay refusal and all
+original cleanup. No production behavior changed to address those failures.
+The final test bytes in the shared and isolated paths have SHA256
+`eb9015f9f84b7f634729d357b7bdf66329731a9014486488503d85344ecdb94d`.
+
+Only the new B test and two B documents are included. No production type
+check, independent review, repeated Provider matrix, paid call, secret-file
+read, dependency or schema/profile activation is claimed. A105's pending
+successor registration arrived during this test and is excluded from its
+fixed checkout. B6 remains disabled; full B responsibilities are unfinished.

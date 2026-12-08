@@ -4426,3 +4426,35 @@ Source inspection and A's identity agreement are the verification evidence;
 no runtime tests, type checks or independent review are claimed. No model I/O,
 secret, dependency, frozen schema or profile behavior changes. B6 and the full
 B objective remain open pending the actual successor and publication chain.
+
+## Round 135: Preserve Original Replay Through Replacement
+
+One new B consumer uses stable A104 9673e45 with the real state9 graph, source
+ledger and dual SQLite stores. An ordinary planner request first produces an
+accepted plan and an actual opaque continuation. At actor preparation, a
+second offline request summarizes only selected fixture formal-result history.
+Ready and replacement registration preserve the planner replay and all other
+input fields. Both original/replacement projections use the same Provider and
+preloaded artifacts, retaining the original reasoning/output items exactly.
+
+Repeated evaluation performs no publication, request, count or checkpoint
+write. Injecting refusal of the original continuation read prevents evaluation
+without falling back to summary text. This models authorized-read refusal,
+not actual disk damage. Two accepted/retired requests record 40 tokens and two
+logical steps; no actor step or third request is created, the claim stays held
+and no formal result is produced. The consumer does not cover native tool
+groups, DeepSeek or successor adoption.
+
+An isolated checkout at 9673e45 excludes concurrent A105 and repair changes.
+The first run had a test-only adapter config typo (8.581s). Two following runs
+(15.265s and diagnostic 13.830s) exposed that the reused fixture selected only
+summary dispatch, correctly rejecting planner sending. A local fixture now
+explicitly selects the existing ordinary/summary dispatch by the original
+role, leaving production checks unchanged. Final result: one passed in
+57.319s, no skips; original tasks and stores drained normally.
+
+Only one test and two B evidence documents change. The compaction contract
+document records the exact command, fixture boundaries and initial failures.
+No production mypy, independent review, new dependency, secret read, paid call
+or profile change is claimed. A105 is separately stable and supplies the next
+link DTO; B6 and the full B objective remain active.
