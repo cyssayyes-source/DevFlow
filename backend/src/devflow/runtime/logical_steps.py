@@ -86,6 +86,16 @@ class LogicalModelSteps:
     def prior(self, tx: SqliteUnitOfWork, identity: GraphIdentity,
               request: ModelRoleRequest) -> PreparedLogicalModel | ModelLoopLimit | None:
         document, maximum = self._request(tx, identity, request)
+        return self.read_receipt(tx, identity, request, document=document, maximum=maximum)
+
+    @staticmethod
+    def read_receipt(tx: SqliteUnitOfWork, identity: GraphIdentity, request: ModelRoleRequest, *,
+                     document: dict[str, Any], maximum: int) -> PreparedLogicalModel | ModelLoopLimit | None:
+        """Read immutable preparation facts after the caller verifies command provenance.
+
+        This performs no owner, source-freshness or admission check. Historical
+        consumers may use it after sending; execution still uses prior().
+        """
         try:
             receipt = tx.find_receipt("logical_step:" + identity.run_id, request.request_id, document)
             row = tx.execute("SELECT rowid AS original_rowid,* FROM model_steps WHERE run_id=? AND request_id=?",
@@ -101,9 +111,10 @@ class LogicalModelSteps:
             if canonical_bytes(asdict(result)) != canonical_bytes(body["preparation"]):
                 raise StorageError(_CORRUPT)
             if (result.identity != identity or result.request != request or result.max_loops != maximum
-                    or result.limits_ref != document["limits_ref"] or result.decision_ref != self._reference(document)):
+                    or result.limits_ref != document["limits_ref"]
+                    or result.decision_ref != LogicalModelSteps._reference(document)):
                 raise StorageError(_CORRUPT)
-            count = self._steps(tx, identity.run_id)
+            count = LogicalModelSteps._steps(tx, identity.run_id)
             if isinstance(result, PreparedLogicalModel):
                 if row is None:
                     raise StorageError(_CORRUPT)
@@ -111,7 +122,7 @@ class LogicalModelSteps:
                                       (identity.run_id, row["original_rowid"])).fetchone()[0]
                 expected = PreparedModelStep(row["request_id"], row["id"], row["role"], row["input_artifact_id"], row["input_hash"])
                 if (receipt.response_status != 201 or result.step != expected or result.ordinal != ordinal
-                        or not ordinal <= count <= maximum or self._step_fingerprint(row) != row["request_hash"]
+                        or not ordinal <= count <= maximum or LogicalModelSteps._step_fingerprint(row) != row["request_hash"]
                         or body["step_request_hash"] != row["request_hash"]):
                     raise StorageError(_CORRUPT)
             elif (receipt.response_status != 200 or row is not None or body["step_request_hash"] is not None

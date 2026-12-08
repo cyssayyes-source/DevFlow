@@ -1487,3 +1487,30 @@ step/limit, saved link, conditional adopted and send/retry remain next. No
 migration/public/dependency/profile/CLI/paid/desktop publication change; whole
 A/B6 stays active. Concurrent storage/graph/desktop/telemetry changes are not
 owned or staged by this round.
+
+## A107a - Historical Logical Preparation Receipts
+
+Extracted the original receipt validator as `LogicalModelSteps.read_receipt`
+for historical consumers. Executable `prior` still performs its original
+current-owner/identity checks first. Full scope/key/hash/status/preparation,
+ordinal/limit and original-step fingerprint checks remain shared; historical
+reads cannot recreate a missing receipt or turn a limit into a prepared step.
+
+An isolated b61cba6 checkout with only this change and its new test ran eighteen
+cases in 48.884s: three history, eleven existing preparation and four architecture.
+Seventeen passed; the new request-hash corruption test incorrectly queried its
+already failed UoW after the expected refusal. It now uses SQLite total_changes
+to assert zero writes, and the affected case passed in 2.697s. No production
+correction was needed, no cases skipped. Strict1 and whitespace passed; normalized
+Git blobs match the isolated source/tests. Final independent static review
+found no definite issue; no model/credential/paid I/O occurred.
+
+The review's A108 historical logical-receipt gap is fixed in that isolated
+candidate, but A107 preparation and A108 adoption still await B137 actual
+state10 readers/compiler before positive integration and publication. They
+remain in their separate worktrees. Migration45 remains reserved for adoption;
+A2's new validation-policy46 allocation does not conflict and must integrate
+after45. No candidate migration or public/CLI/profile activation is included.
+Full evidence and scope: session-a-logical-receipt-history.md. Four explicit
+main paths are committed; concurrent preparation repair, graph, storage,
+desktop, indexing and telemetry changes are preserved. Overall A/B6 stays open.
