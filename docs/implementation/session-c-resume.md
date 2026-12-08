@@ -9,7 +9,28 @@ Previously assigned C-BUG-002/003 keep their existing writer until handoff;
 avoid concurrent repairs. Other chat messages stay limited to necessary stable
 handoffs or blocking coordination.
 
-Latest completed round:118. Desktop README now describes the actual logical
+Latest completed round:119. Remaining C requirements audited against current
+source/capabilities and prior evidence in desktop/docs/session-c-delivery-gates.md.
+C0/C1/C2 component results, C4/C5 source/fixture/actual Electron checks and C97
+metadata package do not prove final C7/G3 or current installed lifecycle. Normal
+CLI still has no combined tools mode; bootstrap lacks recovery/validation and
+desktop restore/upgrade composition. C-BUG-006 and separate A-BUG-012 are open.
+
+One necessary consolidated startup dependency message was sent to A1 with C115
+and original intake links, not to a bugfix chat. A1's thread was observed working
+on compaction, not a committed startup repair. The outstanding per-user/all-user
+installer product choice was asked again; no answer was assumed. No production
+edit, package, repeated startup attempt, real secret or paid call occurred.
+
+Next: mark the full goal blocked until a concrete relevant dependency or user
+choice changes. Startup was unchanged across C116-C118; do not create equivalent
+fixtures/docs to avoid acknowledging the dependency. Resume actual question and
+installed acceptance only on a supported changed condition, preserving20s and
+prior failures. Installer work needs the answered scope; recovery/validation/
+combined mode and upgrade/restore need stable A/T/B interfaces and actual final
+consumer verification. Full C/G3/G4/G5 remains incomplete.
+
+Prior completed round:118. Desktop README now describes the actual logical
 main/Send/workbench and original encrypted credential flow. Removed obsolete
 claims that backend/model execution and K7 are unconnected, and that all sessions
 are localStorage-only. Documented explicit max_loops, original unknown receipts,
