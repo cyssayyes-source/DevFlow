@@ -1455,3 +1455,35 @@ No paid, real secret, dependency, public wire, production Owner/desktop/profile
 or distribution claim. Full A/B6 remains active. Next: reserved successor
 preparation/count or typed limit, exact saved graph link, conditional adopted,
 and dedicated source/send/retry/role-result consumers with explicit versions.
+
+## A106 - Pending Successor Context Verification
+
+Added the database-only original successor reconstruction and a separate
+SuccessorContextVerifier over its registered bytes. The higher layer repeats
+the original accepted summary's logical receipt, full attempt/result and
+retirement checks, whole-source replacement, complete document reconstruction
+and two measurements using the same original lazy Provider. Current control
+and every original source are rechecked before/after I/O and in the exposed
+transactional check. Returned bytes and recorded proof are bound to original
+references; neither layer proves live graph ownership or adopted authority.
+
+The first four real state9/dual-SQLite/offline cases passed: final-slot replay
+and continued pending refusal40.617s; three corruption/control/source/artifact
+cases124.110s. Strict2, compile/whitespace and architecture4/0.930s passed.
+Detached9749245 with only four candidate paths passed ten discovered cases in
+485.799s/no skip, including the final four new tests and six old A105 cases
+accidentally exposed by an imported TestCase. The final module-alias correction
+restores discovery to four; test bodies are unchanged. Production/config hashes
+and isolated imports matched. The private checkout/attachment and all owned
+commands are cleaned up before this six-path commit. Exact commands and limits
+are in session-a-compaction-successor-context.md. Draft-only independent review's
+attempt/receipt/measurement gaps are covered by the higher original verifier;
+no independent final-reader review is claimed.
+
+The active B state10 port is not yet a stable dependency. This round therefore
+publishes the reusable verification prerequisite rather than creating a
+preparation/count transaction without the original live proof. Atomic logical
+step/limit, saved link, conditional adopted and send/retry remain next. No
+migration/public/dependency/profile/CLI/paid/desktop publication change; whole
+A/B6 stays active. Concurrent storage/graph/desktop/telemetry changes are not
+owned or staged by this round.
