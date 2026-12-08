@@ -119,7 +119,7 @@ contracts/transactional ports are verified.
 | B3 | Deterministic builder/meter, persisted dispatch, authoritative plan/evidence and replay sources integrated; complete native-read continuation passed with both SDKs through A53's retained production owner; A90/B119 add actual logical Owner read8 to original DeepSeek streaming continuation and formal success; capacity calibration, B-BUG-004 responsiveness and broader task coverage remain |
 | B4a | Real approval/question ledgers, nested consumption, approved patch and same-owner pause/cancel/deadline/active-budget boundaries passed; B85/B89 controlled graph has actual-runtime approval/patch/guidance/cancellation consumers and explicit new-profile selection in A66; B88 pause window closed by A2 34fce81; B114 adapts optional Run deadlines and B115 verifies real creation/Owner last-slot question, paused original answer consumption and typed limit with both offline ChatModels. A92-A94 verify logical Owner approved patch/process and a combined group; public/installed question and write-tool flow, complete fault coverage and prior-history recovery remain |
 | B4b/B5 | Facade reconstruction, original mappings, logical-step/attempt retry accounting, actual supervisor and capture/export consumers passed; B123 adds explicit source HTTP-to-formal-result success. Zero-dispatch old-owner recovery is separate from checkpoint migration. B-BUG-005 committed-replan trigger replay, machine acceptance, full old-history recovery and full fault matrix remain |
-| B6 | Disabled. B106/B107/B110 validate material/narrative/factual originals; B112/B116/B117 bind original input/response/exchange, and B120 supplies fixed instructions. B125/B126 retain formal terminal metadata through actual A96 selection. A97/A98 register original context/material and independently measured compaction inputs without sending. B127/B128 verify the original role stop and original-context reuse. A100 registers compactor requests; B129 supplies explicit state9 route/preparation/send/retry/result proofs; A101 8aa8dbc supplies actual active preparation/count with send still closed. B130 verifies four killed-process fixture-receipt windows, not A business recovery. B131 consumes A101's actual committed step before graph save under pause/read-owner cancellation, preserving the unknown replay barrier. Actual sending/accepted-result ready, replacement measurement/successor-link/adopted, published profile/contracts, semantic-quality and full crash/replay acceptance remain |
+| B6 | Disabled. B106/B107/B110 validate material/narrative/factual originals; B112/B116/B117 bind original input/response/exchange, and B120 supplies fixed instructions. B125/B126 retain formal terminal metadata through actual A96 selection. A97/A98 register original context/material and independently measured compaction inputs. B127/B128 verify the original role stop and original-context reuse. A100 registers compactor requests; B129 supplies explicit state9 route/preparation/send/retry/result proofs; A101 supplies actual active preparation/count. B130 verifies four killed-process fixture-receipt windows, not A business recovery. B131 consumes A101's committed step before graph save under pause/read-owner cancellation, preserving the unknown replay barrier. A102 d884d96 supplies explicitly selected attempt dispatch and accepted-exchange inspection on candidate Run fixtures; B132 binds pure rendered candidate bytes to the full original exchange. Actual ready, replacement measurement/successor-link/adopted, production Owner/profile/contracts, semantic-quality and full crash/replay acceptance remain |
 | B7 | Index engines transferred to T by the user's clarification (tool-local-index-handoff.md); B consumes fixed ToolRefs/exposure/results, with no duplicate engine or executor. Runtime job/publication and retrieval acceptance gates remain |
 | G3/T23 | Not accepted; no production Gateway/desktop task matrix has run; live OpenAI is deferred by user |
 
@@ -4330,3 +4330,39 @@ This round changes one test and two B documents only; no production mypy, old
 matrix rerun, paid request, dependency or public capability change is claimed.
 Actual process-death recovery, compactor sending, business ready and successor
 adoption remain separate outstanding requirements. The full B goal stays active.
+
+## Round 132: Bound Summary Candidate From The Original Exchange
+
+A new pure prepare_compaction_candidate composes the existing full-exchange
+validator and historical renderer. It accepts the original request/result,
+input/output bytes and exact material/facts; it accepts no independent body or
+caller-built parsed DTO. The output's immutable history and canonical manifest
+bind the entire original exchange, raw input/response references and exact
+rendered bytes/hash/length. The original body, including whitespace, is read
+only from the checked response. Context comes from the checked original input.
+
+Eight pure tests cover both explicit attempt protocols, deterministic immutable
+bindings, identical history from different original requests/artifacts, original
+failed/cancelled formal facts and Unicode quotations, changed material/facts,
+incomplete/foreign output before rendering, whole-history capacity and no I/O.
+The initial run passed seven cases and errored in the capacity fixture after
+3.644s: its repeated identical narrative was already rejected by the existing
+parser. Distinct legal narrative items fixed that fixture; all eight passed in
+3.805s without skips, including a valid exchange whose complete history is too
+large and must be refused without shortening facts.
+
+Twenty-four existing pure exchange/history/formal tests passed in a 4.200s run
+that also had one erroneous architecture-module loader target. The corrected
+four architecture checks passed in 5.048s without skips. Both new production
+modules passed strict nonincremental mypy. Independent narrow static review
+found no definite remaining issue and ran no tests. Existing parsers/renderers
+and frozen schemas are unchanged; no Provider/SDK matrix was repeated.
+
+This round adds two B production files and one pure test, plus the two B
+documents. The value is not a ready/adopted receipt, registered source, actual
+acceptance or measured replacement. A102 d884d96 arrived during verification
+with its separate actual send/accepted-exchange service; this round neither
+modifies nor claims to exercise that producer. A still owns instruction/source
+trust, accepted retirement, ready and successor publication. No paid request,
+secret, dependency, graph/profile selection or public capability changed.
+B6 remains disabled and the full B objective remains active.

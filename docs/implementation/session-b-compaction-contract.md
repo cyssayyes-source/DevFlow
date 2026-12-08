@@ -1441,3 +1441,91 @@ replacement/link/adopted, formal termination or production profile publication
 is asserted here. Only this test and the two B evidence documents change;
 there is no production type-check claim, repeated old matrix, paid request,
 secret, dependency or frozen-contract change. B6 remains disabled.
+
+## B132: One Bound Candidate From The Complete Original Exchange
+
+The new pure entry point is
+`context.compaction_candidate.prepare_compaction_candidate`, with the same
+keyword parameters as parse_compaction_exchange:
+
+```python
+prepare_compaction_candidate(
+    *, protocol, request, result, input_bytes, response_bytes, material, facts,
+) -> PreparedCompactionCandidate
+```
+
+The frozen plain DTO lives in `runtime/ports/compaction_candidate.py`:
+
+```python
+class PreparedCompactionCandidate:
+    exchange: ParsedCompactionExchange
+    history: PreparedCompactionHistory
+    content: bytes
+    sha256: str
+```
+
+`history.content` is the entire bounded historical data representation.
+`content` is its canonical candidate binding manifest, with local format
+`devflow.compaction-candidate.v1`, explicit attempt protocol, full request/result
+digests, original input/response ArtifactRefs, exchange digest, and rendered
+history digest/byte length. Its sha256 hashes those manifest bytes. This is a
+process-local candidate format, not a published schema or a registered artifact.
+
+The helper first rechecks the original exchange using B117. It derives summary
+body only from the same immutable response_bytes and context only from the same
+validated input_bytes, then applies B110's complete historical rendering and
+whole-message limit. Context, selected material and factual-summary hashes must
+match between the parsed exchange and rendered history. Existing body, fact,
+quotation, input, output and history bounds are not enlarged. The caller cannot
+provide a separate body, parsed exchange or prebuilt history in place of those
+originals. Errors have the fixed COMPACTION_CANDIDATE_INVALID code/message and
+do not echo source/model content.
+
+Identical narrative/history does not collapse distinct request IDs, credential
+references, reservations or raw artifact bytes: their original bindings still
+change the candidate manifest. Original body whitespace also remains bound,
+even if parsed narrative semantics are unchanged. Historical failed/cancelled
+metadata and exact Unicode/CRLF quotations survive model claims of success.
+Opaque continuation is checked by the existing exchange parser but is neither
+rendered into historical data nor converted into a new protocol message.
+
+Runtime must call this helper with its original accepted request/result and
+authorized bytes, then independently verify instruction trust, actual dispatch,
+retirement, current source applicability and original selection. No field here
+claims ready, adopted, permission or useful compression. Future replacement
+must still use the same actual Provider meter and A's conditional link/adoption
+barrier; a structurally valid candidate alone cannot be sent as a successor.
+There is no artifact, database, model, network or graph I/O in this helper.
+
+Eight new cases in `tests/context/test_compaction_candidate.py` passed in
+3.805s without skips:
+
+```powershell
+& .venv/Scripts/python.exe -c 'import sys,unittest; sys.path[:0]=["backend/src","."]; unittest.main(module="tests.context.test_compaction_candidate",verbosity=2)'
+```
+
+The initial 3.644s run passed seven and errored in the capacity case because
+the new fixture repeated identical narrative items, which the original summary
+parser correctly rejects. Giving each item distinct legal text corrected only
+the fixture. The final case proves full exchange parsing succeeds before the
+complete history exceeds 64 KiB and is refused; facts are never truncated.
+
+The selected existing CompactionExchangeTests, CompactionHistoryTests and
+CompactionFormalTests passed all 24 cases in 4.200s. That invocation also
+included an incorrect `tests.test_architecture` loader target and therefore
+returned failure; no architecture result is claimed from it. Correcting the
+target to `tests.integration.test_architecture` passed all four checks in
+5.048s, no skips. The two new production modules passed:
+
+```powershell
+& .venv/Scripts/python.exe -m mypy --strict --no-incremental backend/src/devflow/context/compaction_candidate.py backend/src/devflow/runtime/ports/compaction_candidate.py
+```
+
+Independent narrow static review found no definite remaining issue; it made no
+edits and ran no tests. The round contains only these two production files, the
+new pure test and two B documents. Existing parsers/renderers, public schemas,
+dependencies and graph/profile behavior are unchanged. There is no repeated
+Provider/SDK matrix, secret lookup or paid request. A102 `d884d96` separately
+supplies actual accepted-exchange inspection; it was not exercised by this
+round. Business ready, replacement measurement, successor-link/adopted and B6
+activation remain outstanding.
