@@ -1601,3 +1601,28 @@ No Provider matrix, paid request, real credential file, dependency, frozen
 schema or profile change occurs. Actual ready, useful replacement,
 successor-link/adopted and full semantic/recovery acceptance remain required;
 B6 remains disabled and the full B goal remains active.
+
+## B134: Successor Identity And Checkpoint Link Design
+
+The source-based follow-up is
+[session-b-compaction-successor.md](session-b-compaction-successor.md). A104
+`9673e45` owns replacement construction/measurement; B does not add another
+replacement module. A confirmed that the ordinary successor receives a new
+request ID while retaining the original role/purpose and complete original
+CompactionRequest. The old request/context and mandatory role-state bytes
+remain fixed. A105 will define the independent manifest and source association
+before B implements link fields or a new compiler.
+
+The design fixes ordering: actual successor preparation/count, original
+checkpoint link, stopped-owner inspection, A's conditional adoption, then a
+later admitted send using that same step. The old ordinary prepared-step
+verifier does not prove this link. A distinct active proof is also required for
+successor request_once/retry_gate. At the typed loop limit no successor step,
+link or adopted record is created. An unknown segment is never repaired by
+loading its business receipt into a new graph owner.
+
+This round changes only three B documents. It is an agreed identity/flow
+design with remaining DTO fields explicitly pending A105, not implemented
+successor support. Verification is source inspection and the interface
+agreement; no test, type-check, independent review, Provider or publication
+result is claimed. B6 remains disabled and the full B goal is unfinished.

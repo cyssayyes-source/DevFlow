@@ -4402,3 +4402,27 @@ document. Only one B test and the two B documents change; no production mypy,
 independent review, repeated Provider matrix, paid call, secret-file access,
 dependency, frozen schema or profile change is claimed. A103 ready and later
 replacement/link/adopted remain separate; B6 and the full B goal stay open.
+
+## Round 134: Successor Identity And Link Design
+
+A104 9673e45 now owns actual whole-unit replacement measurement, so this round
+does not duplicate that module. Source inspection found that the original
+ordinary request fixes its context assembly and role-state association. A and
+B agreed that a successor needs a new request ID with the exact original
+role/purpose, keeping the original task/context and mandatory role-state bytes
+unchanged. A105 will supply the independent manifest/source registration and
+complete link binding before B implements its fields.
+
+The new session-b-compaction-successor.md records the graph ordering and
+ownership: prepare/count the original successor once, save the full link, stop
+and inspect its actual producer chain, conditionally adopt in A, and only then
+admit a later send/retry under a distinct active link proof. It also fixes the
+last-slot outcome: a typed limit has no successor step/link/adoption. Existing
+unknown and old-epoch recovery gates remain in force.
+
+This is a documentation-only interface round, not a compiler/DTO delivery.
+Three B documents change; existing shared graph/ledger repairs are untouched.
+Source inspection and A's identity agreement are the verification evidence;
+no runtime tests, type checks or independent review are claimed. No model I/O,
+secret, dependency, frozen schema or profile behavior changes. B6 and the full
+B objective remain open pending the actual successor and publication chain.
