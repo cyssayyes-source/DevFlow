@@ -16,7 +16,7 @@ Python · LangGraph · LangChain · SQLite · LanceDB · Tree-sitter · Electron
 
 ## 界面预览
 
-工作台组织工作区、会话和任务记录；运行中的交互包括问题回答、工具审批、暂停与引导。界面只展示后端发布的能力和事实，不能通过按钮或模型文本自行生成授权。
+工作台组织工作区、会话和任务记录；选好模型与推理轮次上限后，点击发送直接启动任务，无额外 Windows 生成确认窗。问题与工具审批在当前会话输入框上方呈现，运行中可暂停、补充要求或取消。执行能力仍由后端策略决定。
 
 ![DevFlow Electron 工作台](docs/assets/readme/workbench.png)
 
@@ -27,7 +27,7 @@ Python · LangGraph · LangChain · SQLite · LanceDB · Tree-sitter · Electron
 
 ![任务记录与预算](docs/assets/readme/run-records.png)
 
-*任务记录将模型请求、token、执行时间、输入历史、工具调用和验证结果分别呈现。*
+*历史预算模式的任务记录截图；当前逻辑轮次模式分别展示轮次上限与实际请求、token、执行时间等记录，不套用旧累计预算。*
 
 ![工具审批界面](docs/assets/readme/tool-approval.png)
 
@@ -35,7 +35,7 @@ Python · LangGraph · LangChain · SQLite · LanceDB · Tree-sitter · Electron
 
 </details>
 
-任务记录与审批截图使用固定契约测试数据，展示真实组件的交互状态，不代表真实模型完成代码修复的结果。截图来源及复现入口见[素材说明](docs/assets/readme/README.md)。
+任务记录与审批截图使用固定契约测试数据，展示真实组件的历史交互状态，不代表最新布局或真实模型完成代码修复的结果。源码 Electron 已验证发送、暂停、继续、引导、取消和重启观察；安装版完整任务验收仍未通过。截图来源及复现入口见[素材说明](docs/assets/readme/README.md)。
 
 ## 核心设计
 
@@ -45,20 +45,20 @@ Python · LangGraph · LangChain · SQLite · LanceDB · Tree-sitter · Electron
 | 如何检查 Agent 的结论 | planner、actor、evaluator、reporter 分工；模型提交候选结果，运行时核对来源、版本和证据后决定是否采纳 |
 | 人如何参与执行 | 问题、审批、暂停和引导分别建模；回答问题不会自动解除暂停，继续执行也不等于批准工具 |
 | 如何限制工具副作用 | 模型提案经过 schema、工具身份、权限和预留校验；文件修改记录前像、后像及逐文件执行结果 |
-| 如何控制调用成本 | 每个逻辑 step 与实际 attempt 分开记录，预算先预留后结算；关闭 SDK 自动重试，由运行时统一决定是否再次派发 |
+| 如何约束循环与计量 | 新任务显式设置最大逻辑轮次，同一 step 的失败重试不重复占轮次；请求与 token 按实际 attempt 记账，保留单次技术限制，关闭 SDK 自动重试 |
 | 如何追溯与恢复 | 业务账本保存执行事实，LangGraph checkpoint 保存执行位置，ArtifactStore 保存不可变原件和展示投影 |
 
 这里的多角色由一个受控运行时编排，工具调用按协议串行执行。多个开发会话协作建设本项目，与产品内部多个 Agent 并发修改工作区，是两件不同的事。
 
 ## 系统架构
 
-采用模块化单体，按业务职责和副作用边界拆分；LangGraph 负责流程编排，运行时负责授权、预算、事实提交和最终状态。
+采用模块化单体，按业务职责和副作用边界拆分；LangGraph 负责流程编排，运行时负责授权、执行限制、计量、事实提交和最终状态。历史预算模式保留独立协议，新任务使用逻辑轮次模式。
 
 ```mermaid
 flowchart TB
     UI["Electron / React 工作台"] --> IPC["受限 preload / 主进程"]
     IPC --> API["鉴权 HTTP / SSE"]
-    API --> RT["运行时：调度、审批、预算、恢复与终结"]
+    API --> RT["运行时：调度、审批、轮次与计量、恢复与终结"]
     RT --> GRAPH["自定义 LangGraph：规划、执行、评估"]
     GRAPH -->|调用注入的用例端口| RT
     RT --> MG["ModelGateway"]
@@ -89,7 +89,7 @@ LangGraph 的状态、节点、子图、暂停与恢复由项目自行控制。L
 | Python + LangGraph | 表达有回路的执行流程、嵌套子图和持久等待，同时保留对每次模型/工具调用边界的控制 |
 | LangChain | 在模型适配器内复用 ChatOpenAI / ChatDeepSeek、消息与工具 schema 转换；图编排、重试决策和执行权限仍由 DevFlow 控制 |
 | SQLite + 不可变 artifacts | 本地部署简单；用事务保存业务事实，较大原件独立存储，并通过引用和 hash 核对 |
-| LanceDB + ONNX + Tree-sitter | 离线向量检索与代码符号解析；实际引擎已验证，工具装配、模型下载和桌面开关仍待接入，默认不启用 |
+| LanceDB + ONNX + Tree-sitter | 离线向量检索与代码符号解析；实际引擎及桌面模型下载、校验、选择已验证，索引作业和工具运行链路尚待接入，语义检索默认不启用 |
 | Electron + React + TypeScript | 承载本机目录选择、受限 IPC 与任务工作台；主进程持有连接，renderer 只消费受控能力 |
 | HTTP + SSE | 命令回执与事件观察分离；断线后通过快照、游标和序号恢复，而不是猜测任务状态 |
 | JSON Schema + 类型检查 | 固定模块、模型和工具的输入输出边界；结构校验之外继续核对身份、版本与事实 |
@@ -110,7 +110,7 @@ Windows 执行环境定位为 `controlled_local`：路径约束、受管进程�
 
 工具调用与结果需要成组保留，供应商要求的 reasoning/continuation 是协议状态；当前约束、授权依据和关键证据也不能随意删掉。上下文构建先固定来源、版本和请求计量，再做确定性选择与裁剪；必保内容仍超限时明确拒绝请求。
 
-历史片段还可能过期。SourceGuard 在模型请求和后续执行边界核对来源，避免把旧代码或旧用户要求作为当前修改依据。离线检索引擎已有实现，接入上下文组装和摘要记忆仍需独立验收，不能替代这些正确性约束。见[上下文实现](backend/src/devflow/context/builder.py)、[本地索引实现与验证](docs/implementation/tool-local-index-handoff.md)及[记忆设计](docs/design/11-memory-context-compaction.md)。
+历史片段还可能过期。SourceGuard 在模型请求和后续执行边界核对来源，避免把旧代码或旧用户要求作为当前修改依据。压缩候选已绑定原始来源、完整历史与独立模型输入，并验证准备提交后的重入和取消；摘要发送及结果核验已有显式内部链路，生产配置、摘要采用与后继上下文发布仍未开放。离线检索和摘要都不能替代来源校验。见[上下文实现](backend/src/devflow/context/builder.py)、[压缩接入边界](docs/implementation/session-a-compaction-execution.md)及[记忆设计](docs/design/11-memory-context-compaction.md)。
 
 ### 3. Tool Calling 稳定性不止是 JSON 能解析
 
@@ -177,7 +177,9 @@ npm run dev:desktop
 | 浏览器预览 | `npm run dev` | 仅前端预览，无 Electron IPC、本机工具或 Agent 后端 |
 | Windows 应用目录 | `npm run package:win` | 输出到 `desktop/release/`，为未签名应用目录，不是安装器 |
 
-**桌面可启动不等于完整 Agent 闭环已开放。** 已提交的默认入口支持工作区、会话与记录；显式只读 Agent 的配置、控制和重试有独立集成证据。“点击发送直接启动、审批选项位于输入框上方”的交互正在接入，现有安装产物不会随源码更新。历史原生确认窗口和审批截图不代表这一新交互已经交付。
+启动后，在设置中保存供应商与 API Key，添加或获取模型；创建工作区与会话，在输入框下选择模型并填写最大推理轮次，然后发送。当前任务生成支持 **OpenAI 和 DeepSeek**；其他供应商设置及连接探针不代表对应生成适配器已接通。问题与审批位于输入框上方，未知发送结果只查询原请求，不自动创建另一任务。
+
+**默认源码入口已切换到逻辑轮次 Agent，但目前只开放只读工具策略。** 补丁与进程的组合运行时已有内部验证，正常桌面入口尚未开放。新逻辑模式包及部分源码启动存在 `BACKEND_STARTUP_TIMEOUT`，20 秒启动门未通过；已验证的旧包仍是元数据模式，不能当作当前完整 Agent 发行版。详见[交付边界与阻塞](desktop/docs/session-c-delivery-gates.md)。
 
 完整准备步骤、重建规则、后端启动边界及故障排查见[项目启动指南](docs/getting-started.md)。后端回归入口为 `uv run --no-sync python -m devflow.check --all`；真实平台检查需在支持环境运行，收费模型验证单独显式执行。
 
@@ -203,13 +205,14 @@ npm run dev:desktop
 3. **从单步执行到持久编排**：建立 Plan-and-Execute / ReAct、步骤评估和人工等待，处理重试、取消及图与账本的一致性。
 4. **从演示到故障验证**：补充 Windows 进程监管、备份导出、原请求保留和可重复的协议/恢复测试。
 
-接下来重点探索：将交付级 Reflection 接入最终答复前的检查与返修流程；完成会话内审批、直接发送与可配置最大循环次数的产品入口；接入 Langfuse 与已实现的 LanceDB / Tree-sitter 引擎；评估摘要记忆，并为更复杂的多 Agent 协作明确资源限制、所有权和冲突处理规则。这些路线不计作已交付能力，现有步骤 evaluator 也不等于交付级 Reflection 已全部完成。
+接下来重点解决冷启动与运行响应问题，完成写入/进程工具的桌面合流、安装版任务验收、上下文压缩结果采用和 Langfuse 接线；将已实现的 LanceDB / Tree-sitter 引擎接入索引作业，并探索交付级 Reflection 与更复杂的多 Agent 协作。未完成的路线不计作已交付能力，现有步骤 evaluator 也不等于交付级 Reflection 已全部完成。
 
 ## 最新更新
 
-- 显式只读 Agent 新配置采用支持持久重试的受控图，提供暂停、继续、引导、回答、取消与审批控制；旧配置和原请求记录保留。
-- 增加验证结果对当前文件与必需验证范围的适用性检查，避免把过期测试结果算作当前通过；正式任务验收接入仍待完成。
-- 补充 LangChain 完整执行链验证，明确 LanceDB、Tree-sitter 与 Langfuse 的接入边界，并统一启动及后端重建说明。
+- 桌面源码接通直接发送、加密 API Key、历史消息来源选择、任务观察重连；问题与审批放在当前会话输入框上方。
+- 新任务使用显式最大逻辑轮次，重试不重复占轮次，历史预算模式保持原记录；源码 Electron 的发送、控制、退出和重启观察已有离线集成证据。
+- 离线模型支持显式下载、完整校验、本地选择与取消；文件就绪不自动启用语义检索。压缩已有内部摘要发送与结果核验，生产启用和摘要采用仍未完成。
+- 完整安装版任务验收仍受启动超时阻塞，默认工具策略仍只读，Langfuse 尚未完成生产接线。
 
 详细变更与能力边界见[更新记录](docs/releases/release-notes.md)。
 
