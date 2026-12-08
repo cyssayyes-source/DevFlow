@@ -17,6 +17,7 @@ from devflow.runtime.ports.graph import GraphIdentity
 from devflow.runtime.ports.logical_model import (
     LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION, ModelLoopLimit, PreparedLogicalModel,
 )
+from devflow.runtime.ports.role_preparation import ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
 from devflow.runtime.run_limits import read_run_limits
 from devflow.runtime.scheduler import RunScheduler, _stamp
@@ -35,8 +36,9 @@ class LogicalModelSteps:
                  request: ModelRoleRequest) -> tuple[dict[str, Any], int]:
         encode_graph_document(identity)
         encode_agent_document(request)
-        if (identity.graph_version, identity.state_schema_version) != (
-                LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION):
+        if (identity.graph_version, identity.state_schema_version) not in {
+                (LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION),
+                (ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION)}:
             raise AdmissionDenied("LOGICAL_MODEL_GRAPH_REQUIRED")
         self.scheduler.lease.require_held()
         run = tx.execute("SELECT r.graph_thread_id,r.execution_epoch,r.worker_id,c.graph_version,"

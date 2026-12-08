@@ -1214,3 +1214,39 @@ B127 independently owns the next pre-model graph boundary/proof. Actual trusted
 compactor request/count/dispatch, ready, replacement measurement, successor link,
 adopted transaction and send barrier remain open. This increment is not B6 or
 public compaction. Full A stays active, and A-BUG-012 remains unchanged.
+
+## A99 - Original Role Boundary And Retained Preparation
+
+Consumed B127's explicit state8 stopped-role proof through the original
+GraphCoordinator. New StoppedCompactionPreparation binds original segment
+request/hash/worker/position, complete role identity/origin/purpose/step/cursor,
+current admission and no prepared task. The source worker plus both B proof
+reads remain owned across passive or repeated actual-owner cancellation; graph
+advance/capture/maintenance refuse busy work. Stop joins before drain succeeds
+and refuses a post-stop successful result. Original source failure outranks
+pending cancellation, while a changed selection's business conflict preserves
+healthy original reentry.
+
+LogicalModelSteps now accepts the explicit role-preparation graph/state pair
+in its existing prior/limit/prepared operations. The new preparation scope
+itself does not count a model step and returns the real N+1 limit receipt before
+new context/material work. Production profile/owner/compiler selection has not
+changed; A98's compactor dispatch remains preparation-only and unsendable.
+
+Ten new actual dual-store/source/graph cases passed122.714s, final changed-unit
+business conflict versus real SQL fault pair passed32.929s, and21 existing
+graph/lifecycle/logical receipt/architecture regressions passed94.439s, no skips.
+The initial8-case group had2 test-only count assumptions about an existing
+control context, corrected and passed18.527s. Early fixture/representation
+failures and exact commands are preserved in session-a-stopped-compaction.md.
+Independent static review found proof-read cancellation outside the first join;
+fixed both stages and added actual aiosqlite query barriers. Final narrow static
+review found no remaining concrete blocker; it did not repeat dynamic tests.
+Final strict3 passes. All owned commands and reviewer reads ended; this round
+commits only8 A paths, preserving concurrent files and staging. No paid request,
+secret, migration, dependency, public contract or distribution change occurs.
+
+This is preparation at the actual original boundary, not compactor execution,
+ready/link/adopted or public B6. Next remains the actual compactor request/count
+and active source/graph binding, then validated result and measured replacement
+publication. Full A stays active; A-BUG-012 and its20-second gate are unchanged.

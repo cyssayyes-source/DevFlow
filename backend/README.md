@@ -167,6 +167,11 @@ registers fixed instructions and whole material as two mandatory messages, with
 original Provider measurement, empty tools and immutable source binding.
 Migration41 adds its separate binding. Its dispatch version2 is preparation-only
 and explicitly rejected by sending and ordinary role-registration entry points.
+The [stopped preparation integration](../docs/implementation/session-a-stopped-compaction.md)
+holds the original coordinator across B127 proof reads and real source workers,
+binding the exact settled segment, role request and current input cursor. It
+returns the original context/compaction registration or typed logical limit;
+production profile selection and compactor sending remain separate gates.
 
 From the repository root, with [uv](https://docs.astral.sh/uv/) installed:
 

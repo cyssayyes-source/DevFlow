@@ -13,8 +13,8 @@ from typing import Any, Protocol, TypeVar, runtime_checkable
 
 from contracts.validation import loads
 from devflow.agent.graph_documents import encode_graph_document
-from devflow.context.builder import ContextError
-from devflow.infrastructure.sqlite import SqliteUnitOfWork
+from devflow.context.builder import ContextError, canonical_bytes
+from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import ModelOutcome, PreparedModelStep
 from devflow.runtime.ports.checkpoint_binding import CheckpointBoundGraph, CheckpointStoreBinding
@@ -24,11 +24,28 @@ from devflow.runtime.ports.graph import (
 )
 from devflow.runtime.ports.graph_boundary import StoppedBoundaryFacts, StoppedBoundaryReader
 from devflow.runtime.ports.logical_model import ModelLoopLimitReader, StoppedModelLoopLimit
-from devflow.runtime.ports.storage import StorageError
+from devflow.runtime.ports.role_preparation import (
+    ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION,
+    RolePreparationReader, StoppedRolePreparation,
+)
+from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
 from devflow.runtime.scheduler import Operation, RunScheduler, SegmentReservation
 
 
 T = TypeVar("T")
+
+
+async def _join_preparation(task: asyncio.Task[T]) -> T:
+    cancelled: asyncio.CancelledError | None = None
+    while not task.done():
+        try:
+            await asyncio.shield(task)
+        except asyncio.CancelledError as error:
+            cancelled = error
+    result = task.result()
+    if cancelled is not None:
+        raise cancelled
+    return result
 
 
 @runtime_checkable
@@ -119,13 +136,15 @@ class GraphCoordinator:
     def __init__(self, scheduler: RunScheduler, factory: Callable[[GraphIdentity], GraphPort], *,
                  drain_timeout: float = 10.0, human: HumanWaitLedger | None = None,
                  inputs: InputApplicationLedger | None = None,
-                 loop_limit_reader: Callable[[GraphPort], ModelLoopLimitReader] | None = None) -> None:
+                 loop_limit_reader: Callable[[GraphPort], ModelLoopLimitReader] | None = None,
+                 role_preparation_reader: Callable[[GraphPort], RolePreparationReader] | None = None) -> None:
         if not 0 < drain_timeout <= 60:
             raise ValueError("Drain timeout must be in (0, 60]")
         self._scheduler, self._factory, self._timeout = scheduler, factory, drain_timeout
         self._human = human
         self._inputs = inputs
         self._loop_limit_reader = loop_limit_reader
+        self._role_preparation_reader = role_preparation_reader
         self._cleanup: set[asyncio.Task[Any]] = set()
         self._runs: dict[GraphIdentity, _RunOwnership] = {}
         self._closed = False
@@ -171,6 +190,8 @@ class GraphCoordinator:
         async def run() -> T:
             try:
                 return await action()
+            except IdempotencyConflict:
+                raise
             except (StorageError, sqlite3.DatabaseError, OSError):
                 if self._scheduler.health.snapshot().status != "storage_fault":
                     self._scheduler.health.storage_fault("GRAPH_OWNER_STORAGE_FAULT")
@@ -309,6 +330,72 @@ class GraphCoordinator:
                     or result.position != expected or expected.tasks != (result.task,)
                     or result.limit.identity != expected.identity):
                 raise AdmissionDenied("GRAPH_STOPPED_READER_CHANGED")
+            return result
+
+        return await self._read_owned(expected.identity, read)
+
+    async def _role_preparation(self, expected: GraphPosition) -> tuple[_OwnedDriver, StoppedRolePreparation]:
+        identity = expected.identity
+        if self._closed or self._runs[identity].closed:
+            raise AdmissionDenied("GRAPH_DISPATCH_STOPPED")
+        if ((identity.graph_version, identity.state_schema_version) != (
+                ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION)
+                or self._role_preparation_reader is None):
+            raise AdmissionDenied("GRAPH_ROLE_PREPARATION_READER_REQUIRED")
+        owned = self._stopped_reader(expected)
+        reading = asyncio.create_task(self._role_preparation_reader(owned.driver).inspect_role_preparation(expected))
+        facts = await _join_preparation(reading)
+        if (self._closed or self._runs[identity].closed):
+            raise AdmissionDenied("GRAPH_DISPATCH_STOPPED")
+        if (self._stopped_reader(expected) is not owned or type(facts) is not StoppedRolePreparation
+                or facts.position != expected or facts.origin.identity != identity):
+            raise AdmissionDenied("GRAPH_ROLE_PREPARATION_CHANGED")
+        assert owned.segment is not None
+        with self._scheduler.database.transaction() as tx:
+            self._scheduler._ready()
+            self._scheduler._admit(tx, identity)
+            segment = tx.execute("SELECT * FROM graph_segments WHERE run_id=? ORDER BY rowid DESC LIMIT 1",
+                                 (identity.run_id,)).fetchone()
+            command = {"expected": loads(encode_graph_document(facts.origin))}
+            if (segment is None or segment["id"] != owned.segment.reservation.segment_id
+                    or segment["operation"] != "advance" or segment["status"] != "settled"
+                    or segment["request"] != canonical_bytes(command).decode()
+                    or segment["request_hash"] != request_digest({"operation": "advance", "identity": asdict(identity),
+                                                                 "request": command})
+                    or segment["position"] != encode_graph_document(expected).decode()):
+                raise AdmissionDenied("GRAPH_ROLE_PREPARATION_CHANGED")
+            role = tx.execute("SELECT * FROM agent_role_requests WHERE id=? AND run_id=?",
+                              (facts.request.request_id, identity.run_id)).fetchone()
+            if role is None or (
+                    role["identity"], role["origin"], role["role"], role["purpose_ref"],
+                    role["plan_step_id"], role["based_input_seq"], role["context_revision"]) != (
+                    canonical_bytes(asdict(identity)).decode(), encode_graph_document(facts.origin).decode(),
+                    facts.request.role, facts.trigger_ref, facts.step_id, facts.applied_input_seq, facts.context_revision
+                    ) or facts.request.purpose_ref != facts.trigger_ref:
+                raise AdmissionDenied("GRAPH_ROLE_REQUEST_MISMATCH")
+            run = tx.execute("SELECT received_input_seq,applied_input_seq,context_revision FROM runs WHERE id=?",
+                             (identity.run_id,)).fetchone()
+            if run is None or tuple(run) != (facts.applied_input_seq, facts.applied_input_seq, facts.context_revision):
+                raise AdmissionDenied("GRAPH_ROLE_CONTEXT_CHANGED")
+            if tx.execute("SELECT 1 FROM model_steps WHERE run_id=? AND request_id=?",
+                          (identity.run_id, facts.request.request_id)).fetchone():
+                raise AdmissionDenied("GRAPH_ROLE_MODEL_ALREADY_PREPARED")
+        return owned, facts
+
+    async def prepare_at_role_boundary(self, expected: GraphPosition,
+                                       prepare: Callable[[StoppedRolePreparation], T]) -> T:
+        """Hold the original graph owner across a trusted synchronous producer.
+
+        The callback receives checked facts, not a reusable execution permit.
+        Its worker is joined even if the owning read task is repeatedly cancelled.
+        """
+        async def read() -> T:
+            owned, facts = await self._role_preparation(expected)
+            worker = asyncio.create_task(asyncio.to_thread(prepare, facts))
+            result = await _join_preparation(worker)
+            current, checked = await self._role_preparation(expected)
+            if current is not owned or checked != facts:
+                raise AdmissionDenied("GRAPH_ROLE_PREPARATION_CHANGED")
             return result
 
         return await self._read_owned(expected.identity, read)
