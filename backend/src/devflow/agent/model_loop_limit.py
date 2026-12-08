@@ -16,6 +16,7 @@ from devflow.runtime.ports.logical_model import (
     ModelLoopLimit, StoppedModelLoopLimit,
 )
 from devflow.runtime.ports.role_preparation import ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION
+from devflow.runtime.ports.compaction_boundary import COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION
 
 
 class StoppedModelLoopReader:
@@ -37,7 +38,8 @@ class StoppedModelLoopReader:
                 or expected.tasks[0].node != "loop_limit_gate" or expected.tasks[0].checkpoint_namespace != ""
                 or (driver.identity.graph_version, driver.identity.state_schema_version) not in {
                     (LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION),
-                    (ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION)}):
+                    (ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION),
+                    (COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION)}):
             raise GraphConflict("Loop limit requires its exact original root gate")
         if any(version(package) != pinned for package, pinned in (
                 ("langgraph", "1.2.25"), ("langgraph-checkpoint", "4.3.2"),

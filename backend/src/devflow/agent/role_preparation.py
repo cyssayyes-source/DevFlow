@@ -22,6 +22,8 @@ from devflow.runtime.ports.role_preparation import (
     ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_PROTOCOL, ROLE_PREPARATION_STATE_VERSION,
     StoppedRolePreparation,
 )
+from devflow.runtime.ports.compaction_boundary import COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION
+from devflow.agent.compaction_documents import COMPACTION_RESET_FIELDS
 
 
 def compile_role_preparation_run_graph(
@@ -47,20 +49,29 @@ class StoppedRolePreparationReader:
         self._driver = driver
 
     async def inspect_role_preparation(self, expected: GraphPosition) -> StoppedRolePreparation:
+        return await self._inspect(expected, active=False)
+
+    async def _inspect(self, expected: GraphPosition, *, active: bool) -> StoppedRolePreparation:
         driver, thread = self._driver, self._driver.identity.graph_thread_id
-        if (not driver._stopped or driver._active is not None and not driver._active.done()
-                or driver.saver.driver_active(thread) or driver.saver.pending(thread)
-                or driver.saver.failures(thread)):
+        compaction = driver.identity.graph_version == COMPACTION_GRAPH_VERSION
+        target = "compaction_route" if compaction else "model"
+        if active:
+            if (driver._stopped or driver._active is None or driver._active.done()
+                    or not driver.saver.driver_active(thread) or driver.saver.pending(thread) or driver.saver.failures(thread)):
+                raise GraphConflict("Role preparation verification requires the original active driver")
+        elif (not driver._stopped or driver._active is not None and not driver._active.done()
+              or driver.saver.driver_active(thread) or driver.saver.pending(thread) or driver.saver.failures(thread)):
             raise GraphConflict("Role preparation inspection requires the stopped original driver")
         try:
             encode_graph_document(expected)
         except (ValueError, TypeError):
             raise GraphConflict("Invalid original role preparation position") from None
         if (expected.identity != driver.identity or expected.kind != "boundary" or expected.waits
-                or expected.next_nodes != ("model",) or len(expected.tasks) != 1
-                or expected.tasks[0].node != "model" or expected.tasks[0].checkpoint_namespace != ""
+                or expected.next_nodes != (target,) or len(expected.tasks) != 1
+                or expected.tasks[0].node != target or expected.tasks[0].checkpoint_namespace != ""
                 or (driver.identity.graph_version, driver.identity.state_schema_version)
-                    != (ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION)):
+                    not in {(ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION),
+                            (COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION)}):
             raise GraphConflict("Role preparation requires its exact original model-entry boundary")
         if any(version(package) != pinned for package, pinned in (
                 ("langgraph", "1.2.25"), ("langgraph-checkpoint", "4.3.2"),
@@ -74,13 +85,17 @@ class StoppedRolePreparationReader:
             if (root.pending_writes or snapshot.interrupts or task.interrupts
                     or root.metadata.get("parents") != {}):
                 raise GraphConflict("Role preparation has unresolved root work")
-            namespace = "model:" + task.id
-            if isinstance(task.state, StateSnapshot):
-                await _unstarted_child(driver, task.state, namespace, root)
-            elif task.state is not None:
-                raise GraphConflict("Role preparation child is unresolved")
-            if not await driver.saver.namespace_is_unused(thread, namespace):
-                raise GraphConflict("Role preparation model child has already been entered")
+            if compaction:
+                if task.state is not None:
+                    raise GraphConflict("Compaction route must be an unexecuted ordinary task")
+            else:
+                namespace = "model:" + task.id
+                if isinstance(task.state, StateSnapshot):
+                    await _unstarted_child(driver, task.state, namespace, root)
+                elif task.state is not None:
+                    raise GraphConflict("Role preparation child is unresolved")
+                if not await driver.saver.namespace_is_unused(thread, namespace):
+                    raise GraphConflict("Role preparation model child has already been entered")
             values = snapshot.values
             try:
                 request = ModelRoleRequest(**values["model_request"])
@@ -107,7 +122,12 @@ class StoppedRolePreparationReader:
                 raise GraphConflict("Role request did not originate at the exact preparation task")
             fields = {"model_request", "route", "model_step", "model_outcome", "model_retry_resolution",
                       "model_retry_ready", "logical_model_preparation", "completion"}
-            _transition(before, root, source, fields, {"model"})
+            if compaction:
+                if (any(values.get(key) is not None for key in COMPACTION_RESET_FIELDS - {"compaction_retry_ready"})
+                        or values.get("compaction_retry_ready") is not False):
+                    raise GraphConflict("Compaction role boundary retained a previous summary")
+                fields |= COMPACTION_RESET_FIELDS
+            _transition(before, root, source, fields, {target})
             if root.checkpoint["channel_values"]["model_request"] != asdict(request):
                 raise GraphConflict("Role request state differs from its original output")
             origin = driver._position(source)
@@ -119,4 +139,4 @@ class StoppedRolePreparationReader:
             return StoppedRolePreparation(expected, origin, request, request.purpose_ref, step_id,
                                           cursor["applied_input_seq"], cursor["context_revision"])
 
-        return await driver._owned(read, passive=True)
+        return await read() if active else await driver._owned(read, passive=True)

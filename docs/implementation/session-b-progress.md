@@ -4223,3 +4223,39 @@ context is a separate stable producer and is not exercised by these trigger-only
 cases; A99's operation-wide retained preparation service is also not a lifecycle
 claim of these direct A97 consumers. Actual compactor/ready/successor-link/adopted and B6 activation remain
 unfinished; the full B goal stays active.
+
+## Round 129: Explicit Compactor Candidate And Original Checkpoint Proofs
+
+The independent compaction-request-v1/state9 compiler adds an original
+compaction_route after prepare_role, followed by a separate compactor ModelCall
+only when A returns its complete CompactionRequest. The ordinary task request,
+role, trigger and cursor stay separate. A missing registration takes the normal
+model branch; a failed read cannot silently do so. Summary preparation has its
+own static child stop before any logical step is allocated. Existing ModelCall
+request/retry behavior is reused, with accepted summary results bypassing
+ordinary role-decision loading and stopping at an inert result gate.
+
+Four plain checkpoint methods bind the actual active route, empty preparation,
+prepared send/retry leaf and stopped result to the original full registration.
+Proofs check exact namespace/task/parent, protocol/version, complete transitions,
+pending writes and original retry outcome. The stopped reader retains its actual
+read through caller cancellation. Accepted here means the fixture model exchange
+was accepted; it is not A's business ready/adopted receipt or summary publication.
+
+The 16 new actual-saver cases passed in final groups: 15 passed in the 134.599s
+full run, and its one error-message assertion was corrected and passed alone in
+14.064s. The rejected write had already been caught at an earlier valid guard;
+no production relaxation was needed. The earlier implementation/fixture failures
+and the initial nine-case green result are preserved in the compaction contract
+document. All 33 affected old role/prepared/retry/logical/architecture cases
+passed in 216.784s without skips, and ten B production modules passed strict
+nonincremental mypy. Independent final static review of the ancestor-write,
+retry-outcome and active-stop checks found no definite remaining issue and ran
+no tests.
+
+This round depends on A100 b535f6c's plain request type, not A101's in-progress
+business preparation. Ten B production paths, one test and two B documents are
+included; A-owned compaction_request.py remains outside this commit. No Provider,
+SDK, credentials, paid calls, dependencies, frozen schema or production profiles
+changed. A101 preparation and later actual send/ready/successor-link/adopted
+integration remain outstanding. B6 stays disabled and the full B goal is active.

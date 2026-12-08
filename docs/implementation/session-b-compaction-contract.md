@@ -1176,3 +1176,125 @@ remain separately recorded. This round contains one new test and these two B
 documents only. No Provider matrix, paid call, secret file read, dependency,
 frozen schema or public capability changes. B6 remains disabled pending the
 actual compactor and ready/successor-link/adopted handshake.
+
+## B129: Separate Compactor Candidate And Exact Original Proofs
+
+The candidate consumes A100 `b535f6c`'s immutable plain `CompactionRequest` and
+`CompactionRuntime` types. It does not depend on A101's uncommitted producer.
+The compiler is `agent.compaction_run.compile_compaction_run_graph`, with
+explicit `logical_runtime`, `retry_resolver`, `compaction_runtime` and
+`max_tool_calls` arguments in addition to the original runtime and saver.
+Its identity is `devflow-run-graph-compaction-request-v1`, state schema `9`,
+and checkpoint marker `compaction-request.v1`. Existing compilers/profiles do
+not select it, and mixed old/new identities or missing markers are refused.
+
+The original prepare_role now stops at an ordinary `compaction_route` task.
+StoppedRolePreparationReader accepts that exact new boundary only after proving
+the direct original prepare_role parent, complete output/reset and cursor. A
+may use its stopped-owner business preparation services there. The next admitted
+route calls `load_compaction_request(identity, original_request)`. Only an
+explicit None selects the ordinary task model. An exception or invalid/incomplete
+registration refuses execution; it cannot fall back to the task request.
+
+A selected registration enters a separate `compactor` ModelCall. Its input keeps
+the full six-field registration and original summary request. The child has a
+static stop at `prepare_model_step`, before allocating a logical step. This
+ensures A's subsequent preparation runs in a distinct admitted segment whose
+origin is the actual root compactor task and empty child preparation checkpoint.
+The graph calls `prepare_compaction_step` and accepts only a complete original
+PreparedLogicalModel or ModelLoopLimit. Prepared input ID/hash must equal the
+registered context_ref. There is no ordinary role/config surrogate.
+
+Existing request_once/retry_gate logic is reused. Compactor accepted outcomes
+skip ordinary role-decision loading and stop at `compaction_ready`; stale,
+unavailable, fault or positively superseded retry stop at `compaction_result`;
+the original typed logical limit stops at `compaction_limit`. These are inert
+self-loop boundaries, so accidental advance neither sends the ordinary task nor
+publishes a summary. Summary preparation, step, outcome and retry values occupy
+separate root channels. The original ordinary request/role/trigger/input cursor
+and empty ordinary model/completion channels remain intact.
+
+The new plain `runtime.ports.compaction_boundary.CompactionCheckpointReader`
+is implemented by DurableGraphAdapter and exposes:
+
+```python
+async verify_compaction_route(identity, original_request) -> GraphPosition
+async verify_compaction_preparation(identity, request) -> GraphPosition
+async verify_compaction_step(identity, request, step, *, outcome=None) -> GraphPosition
+async inspect_compaction_result(expected) -> StoppedCompactionResult
+```
+
+The first two require the actual active original driver and dispatch. Route
+proof binds the original ordinary request and direct role ancestry. Preparation
+proof binds the full registration, original `compactor:<task_id>` namespace,
+direct root parent and exact empty step-zero child values. Both recheck actual
+owner/stop/pending/failure and store binding after awaited reads. The third
+method checks either the original request_once leaf or retry_gate with the full
+original retry outcome. Existing ordinary prepared/retry methods refuse a
+compactor: omitting A's complete registration cannot authorize its leaf.
+
+Compactor ancestor writes permit only no writes or the single original task's
+canonical empty static interrupt. Foreign tasks, noncanonical empty values,
+duplicates and other channels are rejected. Compactor ancestry proves the full
+prepare_role -> compaction_route -> compactor transition rather than locating
+an arbitrary old summary step. The stopped reader verifies the completed child,
+wrapper output, original result/limit and complete retry provenance. Its final
+request_once predecessor must retain exactly the previous retry outcome, or None
+for the initial request. Inert-gate replays are bounded to 2048 historical steps.
+Reads do not change saver/business rows and retain original saver ownership if
+the passive caller is cancelled.
+
+StoppedCompactionResult contains the exact current position, original wrapper
+position, full request, original preparation, outcome and optional complete
+retry resolution. It is evidence about graph state only. In particular the
+node name `compaction_ready` is not a ready ledger receipt. A must independently
+bind the original registered row/dispatch, admitted segment, current control and
+sources, logical count, Provider request and adopted result. No successor link,
+replacement context or publication authority is implied by this DTO.
+
+Verification uses the existing locked environment and real LangGraph/SQLite
+saver with deterministic test receipts, not A's business ledger or an SDK:
+
+```powershell
+& .venv/Scripts/python.exe -c 'import sys,unittest; sys.path[:0]=["backend/src","."]; unittest.main(module="tests.agent.test_compaction_run",verbosity=2)'
+```
+
+The 16 new cases cover full registration/version checks; an unselected ordinary
+five-model completion; accepted reopen/read-only equality and inert replay;
+same-step retry reopen and altered predecessor outcome; superseded retry;
+summary typed limit; invalid prepared input; active route/preparation binding;
+stale/unavailable/fault isolation; failed registration read; stop during active
+read; foreign/noncanonical/duplicate writes at send and retry; changed result,
+parent and pending writes; and passive result-reader cancellation.
+
+Failure history is retained. Initial strict checking found one untyped child
+input; explicit CompactionModelCallState fixed it. The first nine-case run had
+three passes/six errors in 47.271s: LangGraph inferred the old wrapper input
+schema and removed the registration. Giving the wrapper and child preparation
+their explicit new state schema fixed that issue; the accepted case passed in
+12.604s. After adding A's active route/preparation methods and static child stop,
+a nine-case run had two passes/seven errors in 60.664s. A 6.983s diagnostic
+confirmed the engine consumes the root static interrupt before active prepare;
+the proof now permits either no writes or the single exact original empty
+interrupt. All initial nine cases then passed in 91.612s without skips.
+
+The final expanded full run passed 15/16 in 134.599s. Its write-injection case
+correctly received GraphConflict from the earlier pending-task guard, but its
+assertion only matched the later canonical-write guard. The assertion now names
+both exact accepted rejection messages, preserving all ten actual send/retry
+write injections. That case passed in 14.064s; all 16 distinct cases therefore
+passed in these final groups, not in a single all-green full invocation.
+
+All 33 affected cases from test_role_preparation_boundary,
+test_prepared_model_gate, test_model_retry_gate, test_logical_run and
+test_architecture passed in 216.784s without skips. Ten B production modules
+passed strict nonincremental mypy. Independent final static review covered the
+ancestor-write, original-retry-outcome and active-stop rechecks and their tests;
+it found no definite remaining issue, edited nothing and ran no tests.
+
+Only ten B production files, this test and the two B evidence documents belong
+to the round. A100's compaction_request.py is unchanged and excluded. There is
+no A101 runtime consumer, Provider/SDK matrix, paid call, credential read,
+dependency/frozen-schema change, production profile selection or B6 activation.
+Actual preparation/send/accepted-ready/successor-link/adopted integration is
+still required; this round does not complete B6 or the full B goal.

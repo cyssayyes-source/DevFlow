@@ -46,6 +46,10 @@ from devflow.runtime.ports.logical_model import (
 from devflow.runtime.ports.role_preparation import (
     ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION, ROLE_PREPARATION_PROTOCOL,
 )
+from devflow.runtime.ports.compaction_boundary import (
+    COMPACTION_GRAPH_VERSION, COMPACTION_PROTOCOL, COMPACTION_STATE_VERSION, StoppedCompactionResult,
+)
+from devflow.runtime.ports.compaction_request import CompactionRequest
 
 
 T = TypeVar("T")
@@ -65,15 +69,19 @@ class DurableGraphAdapter:
         controlled = "controlled_run_protocol" in graph.channels
         logical = "logical_loop_protocol" in graph.channels
         role_preparation = "role_preparation_protocol" in graph.channels
-        logical_version = ROLE_PREPARATION_STATE_VERSION if role_preparation else LOGICAL_RUN_STATE_VERSION
-        if (role_preparation != (identity.graph_version == ROLE_PREPARATION_GRAPH_VERSION)
-                or role_preparation and (identity.state_schema_version != ROLE_PREPARATION_STATE_VERSION or not logical)):
+        compaction = "compaction_protocol" in graph.channels
+        logical_version = COMPACTION_STATE_VERSION if compaction else ROLE_PREPARATION_STATE_VERSION if role_preparation else LOGICAL_RUN_STATE_VERSION
+        if (compaction != (identity.graph_version == COMPACTION_GRAPH_VERSION)
+                or compaction and (identity.state_schema_version != COMPACTION_STATE_VERSION or not role_preparation)):
+            raise GraphConflict("Compaction compiler and graph version do not match")
+        if (role_preparation != (identity.graph_version in {ROLE_PREPARATION_GRAPH_VERSION, COMPACTION_GRAPH_VERSION})
+                or role_preparation and (identity.state_schema_version != logical_version or not logical)):
             raise GraphConflict("Role preparation compiler and graph version do not match")
-        if (logical != (identity.graph_version in {LOGICAL_RUN_GRAPH_VERSION, ROLE_PREPARATION_GRAPH_VERSION})
+        if (logical != (identity.graph_version in {LOGICAL_RUN_GRAPH_VERSION, ROLE_PREPARATION_GRAPH_VERSION, COMPACTION_GRAPH_VERSION})
                 or logical and (identity.state_schema_version != logical_version
                                 or not controlled or "logical_model_preparation" not in graph.channels)):
             raise GraphConflict("Logical loop compiler and graph version do not match")
-        if (controlled != (identity.graph_version in {CONTROLLED_RUN_GRAPH_VERSION, LOGICAL_RUN_GRAPH_VERSION, ROLE_PREPARATION_GRAPH_VERSION})
+        if (controlled != (identity.graph_version in {CONTROLLED_RUN_GRAPH_VERSION, LOGICAL_RUN_GRAPH_VERSION, ROLE_PREPARATION_GRAPH_VERSION, COMPACTION_GRAPH_VERSION})
                 or controlled and (identity.state_schema_version != (logical_version if logical else CONTROLLED_RUN_STATE_VERSION)
                                    or not resolved_retry or "tool_control_protocol" not in graph.channels)):
             raise GraphConflict("Controlled compiler and graph version do not match")
@@ -143,15 +151,18 @@ class DurableGraphAdapter:
             raise GraphConflict("Graph has no durable checkpoint")
         if snapshot.values.get("identity") != asdict(self.identity):
             raise GraphConflict("Run, thread, epoch or graph version does not match")
-        if (self.identity.graph_version in {CONTROLLED_RUN_GRAPH_VERSION, LOGICAL_RUN_GRAPH_VERSION, ROLE_PREPARATION_GRAPH_VERSION}
+        if (self.identity.graph_version in {CONTROLLED_RUN_GRAPH_VERSION, LOGICAL_RUN_GRAPH_VERSION, ROLE_PREPARATION_GRAPH_VERSION, COMPACTION_GRAPH_VERSION}
                 and snapshot.values.get("controlled_run_protocol") != CONTROLLED_RUN_PROTOCOL):
             raise GraphConflict("Controlled checkpoint lacks its original protocol marker")
-        if (self.identity.graph_version in {LOGICAL_RUN_GRAPH_VERSION, ROLE_PREPARATION_GRAPH_VERSION}
+        if (self.identity.graph_version in {LOGICAL_RUN_GRAPH_VERSION, ROLE_PREPARATION_GRAPH_VERSION, COMPACTION_GRAPH_VERSION}
                 and snapshot.values.get("logical_loop_protocol") != LOGICAL_RUN_PROTOCOL):
             raise GraphConflict("Logical checkpoint lacks its original protocol marker")
-        if (self.identity.graph_version == ROLE_PREPARATION_GRAPH_VERSION
+        if (self.identity.graph_version in {ROLE_PREPARATION_GRAPH_VERSION, COMPACTION_GRAPH_VERSION}
                 and snapshot.values.get("role_preparation_protocol") != ROLE_PREPARATION_PROTOCOL):
             raise GraphConflict("Role preparation checkpoint lacks its original protocol marker")
+        if (self.identity.graph_version == COMPACTION_GRAPH_VERSION
+                and snapshot.values.get("compaction_protocol") != COMPACTION_PROTOCOL):
+            raise GraphConflict("Compaction checkpoint lacks its original protocol marker")
         self._checkpoint_id = snapshot.config["configurable"]["checkpoint_id"]
         return snapshot
 
@@ -331,12 +342,41 @@ class DurableGraphAdapter:
         if (identity.graph_version, identity.state_schema_version) not in {
                 (CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION),
                 (LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION),
-                (ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION)}:
+                (ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION),
+                (COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION)}:
             raise GraphConflict("Retry verification requires the controlled graph")
         return await self._verify_model_checkpoint(identity, step, outcome=outcome)
 
+    async def verify_compaction_route(self, identity: GraphIdentity, original_request: ModelRoleRequest) -> GraphPosition:
+        from devflow.agent.compaction_boundary import verify_compaction_route
+
+        return await verify_compaction_route(self, identity, original_request)
+
+    async def verify_compaction_preparation(self, identity: GraphIdentity, request: CompactionRequest) -> GraphPosition:
+        from devflow.agent.compaction_boundary import verify_compaction_preparation
+
+        return await verify_compaction_preparation(self, identity, request)
+
+    async def verify_compaction_step(
+        self, identity: GraphIdentity, request: CompactionRequest, step: PreparedModelStep, *,
+        outcome: ModelOutcome | None = None,
+    ) -> GraphPosition:
+        from devflow.agent.compaction_documents import compaction_request
+
+        binding = compaction_request(asdict(request))
+        if ((identity.graph_version, identity.state_schema_version) != (COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION)
+                or binding.identity != identity or binding.summary_request.role != step.role):
+            raise GraphConflict("Compactor verification requires its original request and version")
+        return await self._verify_model_checkpoint(identity, step, outcome=outcome, compaction=binding)
+
+    async def inspect_compaction_result(self, expected: GraphPosition) -> StoppedCompactionResult:
+        from devflow.agent.compaction_boundary import StoppedCompactionReader
+
+        return await StoppedCompactionReader(self).inspect_compaction_result(expected)
+
     async def _verify_model_checkpoint(self, identity: GraphIdentity, step: PreparedModelStep, *,
-                                       outcome: ModelOutcome | None = None) -> GraphPosition:
+                                       outcome: ModelOutcome | None = None,
+                                       compaction: CompactionRequest | None = None) -> GraphPosition:
         thread = self.identity.graph_thread_id
         if (identity != self.identity or self._stopped or self._active is None or self._active.done()
                 or not self.saver.driver_active(thread)):
@@ -374,6 +414,9 @@ class DurableGraphAdapter:
                     or config.get("checkpoint_id") != expected.checkpoint_id
                     or stored.checkpoint["channel_values"].get("identity") != asdict(identity)):
                 raise GraphConflict("Prepared model checkpoint identity changed")
+            if (compaction is not None and index < len(origin.tasks) - 1
+                    and list(stored.pending_writes or ()) not in ([], [(current.tasks[0].id, "__interrupt__", ())])):
+                raise GraphConflict("Compactor ancestor has foreign or noncanonical static writes")
             for _, channel, value in stored.pending_writes or ():
                 # An empty ancestor interrupt is LangGraph's static child stop.
                 if index < len(origin.tasks) - 1 and channel == "__interrupt__" and not value:
@@ -396,7 +439,7 @@ class DurableGraphAdapter:
                     or outcome is not None and values.get("model_outcome") != asdict(outcome)
                     or (request.request_id, request.role) != (step.request_id, step.role)):
                 raise GraphConflict("Prepared model request does not match its original step")
-            if identity.graph_version in {LOGICAL_RUN_GRAPH_VERSION, ROLE_PREPARATION_GRAPH_VERSION}:
+            if identity.graph_version in {LOGICAL_RUN_GRAPH_VERSION, ROLE_PREPARATION_GRAPH_VERSION, COMPACTION_GRAPH_VERSION}:
                 from devflow.agent.logical_model import preparation
 
                 try:
@@ -406,7 +449,21 @@ class DurableGraphAdapter:
                 if (not isinstance(prepared, PreparedLogicalModel) or prepared.identity != identity
                         or prepared.request != request or prepared.step != step
                         or values.get("logical_loop_protocol") != LOGICAL_RUN_PROTOCOL
-                        or len(origin.tasks) != 2 or origin.tasks[0].node != "model"
+                        or len(origin.tasks) != 2):
+                    raise GraphConflict("Logical model preparation changed its original step")
+                if origin.tasks[0].node == "compactor":
+                    from devflow.agent.compaction_boundary import verify_compactor_origin
+
+                    if compaction is None:
+                        raise GraphConflict("Compactor requires its complete registered request verifier")
+                    binding = await verify_compactor_origin(self, snapshot)
+                    if (binding != compaction or values.get("compaction_request") != asdict(binding)
+                            or request != binding.summary_request
+                            or origin.tasks[-1].checkpoint_namespace != "compactor:" + origin.tasks[0].task_id
+                            or (step.input_ref, step.input_sha256)
+                            != (binding.context_ref.artifact_id, binding.context_ref.sha256)):
+                        raise GraphConflict("Compactor leaf changed its original registration")
+                elif (compaction is not None or origin.tasks[0].node != "model"
                         or origin.tasks[-1].checkpoint_namespace != "model:" + origin.tasks[0].task_id
                         or snapshot.values.get("model_request") != asdict(request)
                         or snapshot.values.get("role") != request.role

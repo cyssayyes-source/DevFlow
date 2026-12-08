@@ -21,7 +21,7 @@ from devflow.agent.decisions import (
 )
 from devflow.agent.human import WaitRequest, compile_human_graph
 from devflow.agent.model_call import (
-    ModelOutcome, ModelRoleRequest,
+    CompactionModelCallState, ModelOutcome, ModelRoleRequest,
     PreparedModelStep, _compile_model_call_graph,
 )
 from devflow.agent.tool_cycle import ToolCycleState, _compile_tool_cycle_graph
@@ -41,6 +41,10 @@ from devflow.runtime.ports.logical_model import (
 )
 from devflow.runtime.ports.tool_control import TOOL_CONTROL_PROTOCOL
 from devflow.runtime.ports.role_preparation import ROLE_PREPARATION_PROTOCOL
+from devflow.runtime.ports.compaction_boundary import COMPACTION_PROTOCOL
+from devflow.runtime.ports.compaction_request import CompactionRequest, CompactionRuntime
+from devflow.agent.compaction_documents import COMPACTION_OUTPUTS, COMPACTION_RESET_FIELDS, compaction_request
+from devflow.agent.agent_documents import encode_agent_document
 
 
 class RunState(ToolCycleState, total=False):
@@ -81,6 +85,18 @@ class LogicalRunState(ControlledRunState, total=False):
 
 class RolePreparationRunState(LogicalRunState, total=False):
     role_preparation_protocol: str
+
+
+class CompactionRunState(RolePreparationRunState, total=False):
+    compaction_protocol: str
+    compaction_request: dict[str, Any] | None
+    compaction_route_kind: str | None
+    compaction_result_kind: str | None
+    compaction_preparation: dict[str, Any] | None
+    compaction_step: dict[str, Any] | None
+    compaction_outcome: dict[str, Any] | None
+    compaction_retry_resolution: dict[str, Any] | None
+    compaction_retry_ready: bool
 
 
 def select_ready_step(snapshot: PlanSnapshot) -> str | None:
@@ -142,11 +158,16 @@ def _compile_run_graph(
     retain_tool_control: bool = False,
     logical_runtime: LogicalModelRuntime | None = None,
     stop_after_role: bool = False,
+    compaction_runtime: CompactionRuntime | None = None,
 ) -> CompiledStateGraph[RunState, None, RunState, RunState]:
     if stop_after_role and logical_runtime is None:
         raise RunGraphError("Role preparation boundary requires the logical graph")
+    if compaction_runtime is not None and (not stop_after_role or logical_runtime is None or resolver is None):
+        raise RunGraphError("Compaction requires explicit role, logical and retry boundaries")
     controlled = resolver is not None and retain_tool_control
     model = _compile_model_call_graph(runtime, resolver, logical_runtime)
+    compactor = (_compile_model_call_graph(runtime, resolver, compaction_runtime=compaction_runtime)
+                 if compaction_runtime is not None else None)
     tools = _compile_tool_cycle_graph(runtime, max_calls=max_tool_calls, retain_control=retain_tool_control)
     human = compile_human_graph(runtime)
 
@@ -233,6 +254,9 @@ def _compile_run_graph(
         if logical_runtime is not None:
             result.update(model_step=None, model_outcome=None, model_retry_resolution=None,
                           model_retry_ready=False, logical_model_preparation=None, completion=None)
+        if compaction_runtime is not None:
+            result.update(dict.fromkeys(COMPACTION_RESET_FIELDS))
+            result["compaction_retry_ready"] = False
         return result
 
     async def model_wrapper(state: RunState) -> dict[str, Any]:
@@ -248,6 +272,48 @@ def _compile_run_graph(
         if resolver is not None:
             output["model_retry_resolution"] = result.get("model_retry_resolution")
         return output
+
+    async def compaction_route(state: RunState) -> dict[str, Any]:
+        assert compaction_runtime is not None
+        original = ModelRoleRequest(**state["model_request"])
+        selected = await compaction_runtime.load_compaction_request(identity(state), original)
+        if selected is None:
+            return {"compaction_request": None, "compaction_route_kind": "model"}
+        if not isinstance(selected, CompactionRequest):
+            raise RunGraphError("Compaction route requires the original typed registration")
+        binding = compaction_request(asdict(selected))
+        if binding.identity != identity(state) or binding.original_request != original:
+            raise RunGraphError("Compaction selection replaced its original task")
+        return {"compaction_request": asdict(binding), "compaction_route_kind": "compactor"}
+
+    async def compactor_wrapper(state: CompactionRunState) -> dict[str, Any]:
+        assert compactor is not None
+        binding = compaction_request(state.get("compaction_request"))
+        if binding.identity != identity(state) or asdict(binding.original_request) != state["model_request"]:
+            raise RunGraphError("Compactor changed its original task")
+        child_input: CompactionModelCallState = {"identity": state["identity"],
+            "model_request": asdict(binding.summary_request), "compaction_request": asdict(binding)}
+        result = await compactor.ainvoke(child_input)
+        if result.get("compaction_request") != asdict(binding):
+            raise RunGraphError("Compactor returned another request binding")
+        receipt = preparation(result.get("logical_model_preparation"))
+        if receipt.identity != identity(state) or receipt.request != binding.summary_request:
+            raise RunGraphError("Compactor return changed its original logical receipt")
+        if isinstance(receipt, ModelLoopLimit):
+            if any(result.get(key) is not None for key in ("model_step", "model_outcome", "model_retry_resolution")):
+                raise RunGraphError("Compactor limit retained a model result")
+            kind = "limit"
+        else:
+            outcome = ModelOutcome(**result["model_outcome"])
+            encode_agent_document(outcome)
+            if (outcome.model_step_id != receipt.step.model_step_id or outcome.kind == "retry_wait"
+                    or result.get("model_step") != asdict(receipt.step)
+                    or (receipt.step.input_ref, receipt.step.input_sha256)
+                    != (binding.context_ref.artifact_id, binding.context_ref.sha256)):
+                raise RunGraphError("Compactor result changed its step or input")
+            kind = "accepted" if outcome.kind == "accepted" else "result"
+        return {**{target: result[key] for key, target in COMPACTION_OUTPUTS.items()},
+                "compaction_result_kind": kind}
 
     async def dispatch(state: RunState) -> dict[str, Any]:
         outcome = ModelOutcome(**state["model_outcome"])
@@ -388,9 +454,11 @@ def _compile_run_graph(
             result["logical_loop_protocol"] = LOGICAL_RUN_PROTOCOL
         if stop_after_role:
             result["role_preparation_protocol"] = ROLE_PREPARATION_PROTOCOL
+        if compaction_runtime is not None:
+            result["compaction_protocol"] = COMPACTION_PROTOCOL
         return result
 
-    schema = (RolePreparationRunState if stop_after_role else LogicalRunState if logical_runtime is not None else ControlledRunState if controlled else RetainedToolRunState if retain_tool_control
+    schema = (CompactionRunState if compaction_runtime is not None else RolePreparationRunState if stop_after_role else LogicalRunState if logical_runtime is not None else ControlledRunState if controlled else RetainedToolRunState if retain_tool_control
               else ResolvedRetryRunState if resolver is not None else RunState)
     graph = StateGraph(schema, input_schema=schema, output_schema=schema)
     for name, action in (
@@ -411,7 +479,18 @@ def _compile_run_graph(
         "stopping": "control_boundary", "recovery_required": "control_boundary",
     })
     graph.add_conditional_edges("inspect_plan", lambda state: state["route"], {"role": "prepare_role", "input_sync": "input_sync"})
-    graph.add_conditional_edges("prepare_role", lambda state: state["route"], {"model": "model", "control": "control_boundary"})
+    graph.add_conditional_edges("prepare_role", lambda state: state["route"], {
+        "model": "compaction_route" if compaction_runtime is not None else "model", "control": "control_boundary"})
+    if compaction_runtime is not None:
+        graph.add_node("compaction_route", compaction_route)
+        graph.add_node("compactor", compactor_wrapper)
+        graph.add_conditional_edges("compaction_route", lambda state: state["compaction_route_kind"],
+                                    {"model": "model", "compactor": "compactor"})
+        for gate in ("compaction_ready", "compaction_result", "compaction_limit"):
+            graph.add_node(gate, lambda _: {})
+            graph.add_edge(gate, gate)
+        graph.add_conditional_edges("compactor", lambda state: state["compaction_result_kind"],
+            {"accepted": "compaction_ready", "result": "compaction_result", "limit": "compaction_limit"})
     if logical_runtime is None:
         graph.add_edge("model", "dispatch_decision")
     else:
@@ -437,7 +516,7 @@ def _compile_run_graph(
     graph.add_edge("completion_gate", "input_sync")
     return graph.compile(
         checkpointer=saver, name="RunGraph",
-        interrupt_before=["input_sync", "prepare_role", "dispatch_decision", "completion_gate"] + (["loop_limit_gate"] if logical_runtime is not None else []),
+        interrupt_before=["input_sync", "prepare_role", "dispatch_decision", "completion_gate"] + (["loop_limit_gate"] if logical_runtime is not None else []) + (["compaction_route", "compaction_ready", "compaction_result", "compaction_limit"] if compaction_runtime is not None else []),
         # The limit self-loop is an inert boundary even under accidental advance.
-        interrupt_after=["initialize", "dispatch_decision", "record_observation", "control_boundary", "completion_boundary"] + (["loop_limit_gate"] if logical_runtime is not None else []) + (["prepare_role"] if stop_after_role else []),
+        interrupt_after=["initialize", "dispatch_decision", "record_observation", "control_boundary", "completion_boundary"] + (["loop_limit_gate"] if logical_runtime is not None else []) + (["prepare_role"] if stop_after_role else []) + (["compaction_ready", "compaction_result", "compaction_limit"] if compaction_runtime is not None else []),
     )
