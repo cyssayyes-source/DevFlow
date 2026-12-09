@@ -8,6 +8,7 @@ import { ProjectionContentPanel } from './ProjectionContentPanel';
 import { RunArtifactList } from './RunArtifactList';
 import { emptyPageState, RunPageModel } from './runPageModel';
 import { selectableMessage } from './sourceSelection';
+import { ConversationBody } from './ConversationBody';
 import './RunFactsPanel.css';
 
 const labels: Readonly<Record<string, string>> = {
@@ -28,22 +29,24 @@ const tabs = [
   { id: 'currentValidation', label: '当前适用性', icon: FileCheck2 },
   { id: 'artifacts', label: '产物', icon: Files },
 ] as const;
-type Tab = typeof tabs[number]['id'];
+export type RunFactCollection = typeof tabs[number]['id'];
+type Tab = RunFactCollection;
 const emptySubscribe = () => () => {};
 const emptySnapshot = () => emptyPageState;
 
-interface SourceSelection {
+export interface SourceSelection {
   readonly ids: readonly string[]; readonly disabled: boolean; readonly toggle: (message: MessageView) => void;
 }
-function Message({ message, contentBridge, source }: {
+export function ConversationMessage({ message, contentBridge, source, diagnostics = true }: {
   message: MessageView; contentBridge?: ProjectionContentBridge;
   source?: { checked: boolean; disabled: boolean; toggle: () => void };
+  diagnostics?: boolean;
 }) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   return <article className={`run-fact-message run-chat-message ${message.role === 'user' ? 'is-user' : 'is-assistant'}`} aria-label={t(labels[message.usage_class])}>
     <header><strong>{message.role === 'user' ? t('用户') : 'DevFlow'}</strong>{message.status !== 'final' && <span>{t(labels[message.status])}</span>}</header>
-    {message.content !== undefined ? <pre tabIndex={0}>{message.content}</pre>
+    {message.content !== undefined ? <ConversationBody text={message.content} markdown={message.role === 'assistant' && message.usage_class === 'run_result'} />
       : message.run_id && message.content_ref && message.content_hash
         ? <details onToggle={(event) => setExpanded(event.currentTarget.open)}><summary>{t('查看正文')}</summary>
           {expanded && <ProjectionContentPanel runId={message.run_id} bridge={contentBridge} reference={{
@@ -53,7 +56,7 @@ function Message({ message, contentBridge, source }: {
     {message.superseded_reason && <p>{message.superseded_reason}</p>}
     {source && <label className="run-message-source"><input type="checkbox" checked={source.checked} disabled={source.disabled}
       onChange={source.toggle} />{t('用于下一任务')}</label>}
-    <details><summary>{t('消息来源')}</summary><dl className="run-fact-details">
+    {diagnostics && <details><summary>{t('消息来源')}</summary><dl className="run-fact-details">
       <dt>{t('消息')}</dt><dd><code>{message.id}</code></dd>
       <dt>{t('上下文版本')}</dt><dd>{message.context_revision ?? t('无')}</dd>
       <dt>{t('依据输入序号')}</dt><dd>{message.based_input_seq ?? t('无')}</dd>
@@ -62,9 +65,10 @@ function Message({ message, contentBridge, source }: {
       <dt>{t('输入记录')}</dt><dd><code>{message.source_input_entry_id ?? t('无')}</code></dd>
       {message.content_ref && <><dt>{t('正文引用')}</dt><dd><code>{message.content_ref}</code></dd></>}
       {message.content_hash && <><dt>{t('正文摘要')}</dt><dd><code>{message.content_hash}</code></dd></>}
-    </dl></details>
+    </dl></details>}
   </article>;
 }
+const Message = ConversationMessage;
 
 function InputEntry({ entry }: { entry: InputEntryView }) {
   const { t } = useTranslation();
@@ -95,22 +99,25 @@ function ValidationRecords({ records }: { records: readonly ValidationRecordView
 }
 
 /** Read-only display of main-validated facts. A summary never proves execution or validation. */
-export function RunFactsPanel({ state, pageBridge, contentBridge, artifactsAvailable = false, validationAvailable = false, sourceSelection }: {
+export function RunFactsPanel({ state, pageBridge, contentBridge, artifactsAvailable = false, validationAvailable = false, sourceSelection, collection, snapshotOnly = false }: {
   state: RunStoreState | null; pageBridge?: RunPageBridge; contentBridge?: ProjectionContentBridge;
   artifactsAvailable?: boolean; validationAvailable?: boolean;
   sourceSelection?: SourceSelection;
+  collection?: RunFactCollection;
+  snapshotOnly?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const id = useId();
   const [selectedTab, setTab] = useState<Tab>('messages');
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const tab = (selectedTab === 'artifacts' && !artifactsAvailable) || (selectedTab === 'currentValidation' && !validationAvailable) ? 'overview' : selectedTab;
+  const requestedTab = collection ?? selectedTab;
+  const tab = (requestedTab === 'artifacts' && !artifactsAvailable) || (requestedTab === 'currentValidation' && !validationAvailable) ? 'overview' : requestedTab;
   const availableTabs = tabs.filter((item) => (item.id !== 'artifacts' || artifactsAvailable) && (item.id !== 'currentValidation' || validationAvailable));
   const source = state?.snapshot?.run;
   const bridge = pageBridge ?? window.devflowDesktop;
-  const pages = useMemo(() => bridge && source && tab !== 'overview' && !state?.stale
+  const pages = useMemo(() => !snapshotOnly && bridge && source && tab !== 'overview' && !state?.stale
     ? new RunPageModel(bridge, { runId: source.id, version: source.version, sequence: source.last_event_seq, collection: tab }) : null,
-  [bridge, source?.id, source?.version, source?.last_event_seq, tab, state?.stale, state?.selection]);
+  [bridge, source?.id, source?.version, source?.last_event_seq, tab, state?.stale, state?.selection, snapshotOnly]);
   const pageState = useSyncExternalStore(pages?.subscribe ?? emptySubscribe, pages?.snapshot ?? emptySnapshot, emptySnapshot);
   useEffect(() => {
     let active = true;
@@ -150,22 +157,24 @@ export function RunFactsPanel({ state, pageBridge, contentBridge, artifactsAvail
     document.getElementById(`${id}-${availableTabs[next].id}`)?.focus();
   };
   return <section className="run-facts" aria-label={t('任务记录')}>
-    <header className="run-facts-header"><h2>{t('消息')}</h2><div><span>{label(run.status)}</span>{run.pause_status !== 'active' && <span>{label(run.pause_status)}</span>}</div></header>
+    {!collection && <header className="run-facts-header"><h2>{t('消息')}</h2><div><span>{label(run.status)}</span>{run.pause_status !== 'active' && <span>{label(run.pause_status)}</span>}</div></header>}
     {state.stale && <p className="run-facts-stale" role="status">{t('连接未同步，显示上次确认的记录')}</p>}
-    {!detailsOpen && <div className="run-facts-conversation">
-      {snapshot.messages.items.map((message) => <Message key={message.id} message={message} contentBridge={contentBridge} source={sourceOption(message)} />)}
+    {!collection && <div className="run-facts-conversation">
+      {snapshot.messages.items.filter((message) => message.role === 'user' || message.id === result?.id).map((message) => <Message key={message.id} message={message} contentBridge={contentBridge} source={sourceOption(message)} />)}
       {!snapshot.messages.items.length && <p className="run-fact-muted">{t('当前页无消息记录')}</p>}
       {run.error_summary && <p className="run-facts-stale">{run.error_summary}</p>}
     </div>}
-    <details className="run-facts-diagnostics" onToggle={(event) => setDetailsOpen(event.currentTarget.open)}>
-    <summary>{t('任务详情')}{!detailsOpen && snapshot.messages.next_cursor !== null && <span>{t('更多消息')}</span>}</summary>
+    <details className="run-facts-diagnostics" open={collection ? true : undefined} onToggle={(event) => setDetailsOpen(event.currentTarget.open)}>
+    <summary hidden={Boolean(collection)}>{t('任务详情')}{!detailsOpen && snapshot.messages.next_cursor !== null && <span>{t('更多消息')}</span>}</summary>
+    <details><summary>{t('标识与版本')}</summary>
     <div className="run-facts-identity"><code>{run.id}</code><span>{t('版本 {{version}}', { version: run.version })}</span></div>
-    <div className="run-facts-tabs" role="tablist" aria-label={t('任务记录')}>
+    </details>
+    {!collection && <div className="run-facts-tabs" role="tablist" aria-label={t('任务记录')}>
       {availableTabs.map(({ id: name, label: text, icon: Icon }, index) => <button key={name} type="button" id={`${id}-${name}`}
         role="tab" aria-selected={tab === name} aria-controls={`${id}-panel`} tabIndex={tab === name ? 0 : -1}
         onClick={() => setTab(name)} onKeyDown={(event) => keyboard(event, index)}><Icon size={15} aria-hidden="true" />{t(text)}</button>)}
-    </div>
-    <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${tab}`} tabIndex={0} className="run-facts-body">
+    </div>}
+    <div id={`${id}-panel`} role={collection ? undefined : 'tabpanel'} aria-labelledby={collection ? undefined : `${id}-${tab}`} tabIndex={0} className="run-facts-body">
       {tab === 'overview' && <>
         <h3>{t('运行信息')}</h3><dl className="run-fact-details">
           <dt>{t('模型')}</dt><dd>{run.provider_id} / {run.model_id}</dd>
@@ -235,7 +244,8 @@ export function RunFactsPanel({ state, pageBridge, contentBridge, artifactsAvail
         ? <>{page.items.length ? <RunArtifactList key={`${run.id}:${run.version}:${run.last_event_seq}:${page.page}`} runId={run.id} items={page.items} contentBridge={contentBridge} />
           : <p className="run-fact-muted">{t('暂无产物')}</p>}</>
         : <p className="run-fact-muted">{t(state.stale ? '连接未同步，显示上次确认的记录' : pageState.error ? '记录读取失败' : '正在读取记录')}</p>)}
-      {tab !== 'overview' && <footer className="run-facts-pagination">
+      {snapshotOnly && <p className="run-fact-muted">{t('历史详情仅显示已读取快照')}</p>}
+      {tab !== 'overview' && !snapshotOnly && <footer className="run-facts-pagination">
         {(tab === 'artifacts' || tab === 'currentValidation') && <button type="button" aria-label={t('刷新列表')} title={t('刷新列表')} disabled={!pages || pageState.loading}
           onClick={() => void pages?.load('first')}><RefreshCw size={16} /></button>}
         <button type="button" aria-label={t('返回第一页')} title={t('返回第一页')} disabled={!pages || pageState.loading || !page?.page}

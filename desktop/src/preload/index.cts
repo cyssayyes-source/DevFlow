@@ -88,6 +88,8 @@ const runControls = Object.freeze<RunControlBridge>({
 });
 
 const workbench = Object.freeze<WorkbenchBridge>({
+  listSessionMessages: (query) => ipcRenderer.invoke('conversation:list-messages', query).catch(() => ({ ok: false, code: 'CONVERSATION_READ_FAILED' })),
+  getSessionRunSnapshot: (selection) => ipcRenderer.invoke('conversation:get-run', selection).catch(() => ({ ok: false, code: 'CONVERSATION_READ_FAILED' })),
   listWorkspaces: (query) => ipcRenderer.invoke('workbench:list-workspaces', query).catch(() => ({ ok: false, code: 'WORKBENCH_READ_FAILED' })),
   listSessions: (query) => ipcRenderer.invoke('workbench:list-sessions', query).catch(() => ({ ok: false, code: 'WORKBENCH_READ_FAILED' })),
   createWorkspace: (request) => ipcRenderer.invoke('workbench:create-workspace', request).catch(() => ({ outcome: 'unknown', code: 'WORKBENCH_OUTCOME_UNKNOWN' })),

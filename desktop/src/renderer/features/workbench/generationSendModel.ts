@@ -13,6 +13,12 @@ export interface CreatedSend {
   readonly workspaceId: string; readonly sessionId: string; readonly runId: string; readonly text: string | null;
   readonly sourceMessageIds: readonly string[] | null;
 }
+export interface LocalSendView {
+  readonly workspaceId: string; readonly sessionId: string; readonly text: string;
+  readonly startedAt: number; readonly requestId: string | null;
+  readonly phase: 'preparing' | 'dispatching' | 'unknown' | 'not_sent' | 'created';
+  readonly runId: string | null;
+}
 interface LocalAttempt {
   readonly requestId: string; readonly workspaceId: string; readonly sessionId: string; readonly text: string;
   request: GenerationPrepareInput | null; dispatched: boolean;
@@ -36,6 +42,7 @@ export class GenerationSendModel {
   readonly #attempts = new Map<string, LocalAttempt>();
   readonly #awaitingCurrent = new Map<string, string>();
   readonly #delivered = new Set<string>();
+  readonly #localSends = new Map<string, LocalSendView>();
   #context: GenerationSendContext | null = null;
   #revision = 0;
   #version = 0;
@@ -54,6 +61,12 @@ export class GenerationSendModel {
   revision = (): number => this.#version;
   get busy(): boolean { return this.#busy; }
   get code(): string | null { return this.#code; }
+  localSend(workspaceId: string, sessionId: string): LocalSendView | null {
+    const value = this.#localSends.get(sessionKey({ workspaceId, sessionId }));
+    if (!value) return null;
+    const entry = this.history.snapshot().entries.find((item) => item.requestId === value.requestId);
+    return entry?.status?.run ? { ...value, phase: 'created', runId: entry.status.run.id } : value;
+  }
   select(context: GenerationSendContext | null): void {
     const old = this.#context;
     const changed = old?.workspaceId !== context?.workspaceId || old?.sessionId !== context?.sessionId
@@ -104,6 +117,9 @@ export class GenerationSendModel {
     }
     const sources = Object.freeze([...sourceMessageIds]);
     const context = structuredClone(this.#context!), revision = this.#revision;
+    const local: LocalSendView = { workspaceId: context.workspaceId, sessionId: context.sessionId, text,
+      startedAt: Date.now(), requestId: null, phase: 'preparing', runId: null };
+    this.#localSends.set(sessionKey(context), local);
     this.#busy = true; this.#code = null; this.publish();
     let attempt: LocalAttempt | undefined;
     try {
@@ -126,6 +142,8 @@ export class GenerationSendModel {
       if (new TextEncoder().encode(JSON.stringify(attempt.request)).byteLength > 16_384) { this.#code = 'GENERATION_REQUEST_TOO_LARGE'; return null; }
       attempt.dispatched = true;
       this.#attempts.set(attempt.requestId, attempt);
+      this.#localSends.set(sessionKey(context), { ...local, requestId: attempt.requestId, phase: 'dispatching' });
+      this.publish();
       const reply = await this.#bridge.sendGenerationRun(attempt.request);
       if (reply.ok) {
         if (reply.value.requestId !== attempt.requestId || sessionKey(reply.value) !== sessionKey(context) || !this.history.remember(reply.value)) {
@@ -143,7 +161,13 @@ export class GenerationSendModel {
       this.#code = 'GENERATION_CHANNEL_UNAVAILABLE';
       if (attempt?.dispatched) await this.history.load();
       return null;
-    } finally { this.#busy = false; this.publish(); }
+    } finally {
+      const entry = this.history.snapshot().entries.find((value) => value.requestId === attempt?.requestId);
+      this.#localSends.set(sessionKey(context), { ...local, requestId: attempt?.requestId ?? null,
+        runId: entry?.status?.run?.id ?? null,
+        phase: entry?.status?.run ? 'created' : attempt?.dispatched && (!entry || unresolved(entry)) ? 'unknown' : 'not_sent' });
+      this.#busy = false; this.publish();
+    }
   }
   async resolve(): Promise<CreatedSend | null> {
     const context = this.#context;

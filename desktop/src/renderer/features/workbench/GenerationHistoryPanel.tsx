@@ -19,7 +19,7 @@ function label(entry: GenerationAttemptView): string {
 
 export function GenerationHistoryPanel({ model, workspaceId, sessionId, selectedRunId, currentRunId, onOpenRun, onCurrentRun }: {
   model: GenerationHistoryModel; workspaceId: string; sessionId: string; selectedRunId?: string; currentRunId?: string;
-  onOpenRun: (selection: HistoryRunSelection) => void; onCurrentRun: () => void;
+  onOpenRun?: (selection: HistoryRunSelection) => void; onCurrentRun: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const state = useSyncExternalStore(model.subscribe, model.snapshot);
@@ -52,7 +52,7 @@ export function GenerationHistoryPanel({ model, workspaceId, sessionId, selected
             <button className="wb-icon small" type="button" disabled={!state.available || busy || !entry.status}
               aria-label={t('查询原发送结果')} title={t(entry.status ? '查询原发送结果' : '准备回执不可用')}
               onClick={() => void model.resolve(entry.handle)}><RefreshCw size={15} /></button>
-            {run && <button className="wb-icon small" type="button" aria-label={t('查看已创建任务')} title={t('查看已创建任务')}
+            {run && onOpenRun && <button className="wb-icon small" type="button" aria-label={t('查看已创建任务')} title={t('查看已创建任务')}
               disabled={run.id === selectedRunId} onClick={() => onOpenRun({ runId: run.id, workspaceId: entry.workspaceId, sessionId: entry.sessionId })}><ArrowUpRight size={15} /></button>}
           </div>
         </li>;

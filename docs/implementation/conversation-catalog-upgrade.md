@@ -27,5 +27,8 @@ The 20-case primary group took 402.391 seconds; additional upgrade/index
 assertions were run separately. No model/provider request was made.
 
 This is a new publication, not an edit to frozen wire contracts or a migration.
-Existing user-data startup verification follows installation of the coherent
-wheel containing this change.
+Existing user-data startup passed after installing the coherent wheel and
+registering one new profile through the original CAS/receipt service. See
+`conversation-first-stage.md` for the exact package identity and maintenance
+scope. Original profile v1 and Run rows were verified unchanged; profile v2
+selects combined catalog v5. Actual normal desktop logs report ready/healthy.

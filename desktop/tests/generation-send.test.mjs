@@ -52,10 +52,17 @@ test('selection invalidation refreshes an interrupted original history read with
 test('single Send preserves exact text/loops and only an observed receipt can select the created Run', async () => {
   const f = await fixture(), gate = deferred(); f.state.synchronize = () => gate.promise;
   const original = f.model.send('  original text\n', 7);
+  assert.deepEqual(f.model.localSend(context.workspaceId, context.sessionId), {
+    workspaceId: context.workspaceId, sessionId: context.sessionId, text: '  original text\n',
+    startedAt: f.model.localSend(context.workspaceId, context.sessionId).startedAt,
+    requestId: null, phase: 'preparing', runId: null,
+  });
+  assert.equal(f.model.localSend(context.workspaceId, 'another_session'), null);
   assert.equal(await f.model.send('replacement', 9), null);
   gate.resolve();
   assert.deepEqual(await original, { workspaceId: context.workspaceId, sessionId: context.sessionId, runId: 'run_one', text: '  original text\n', sourceMessageIds: [] });
   assert.equal(count(f, 'send'), 1);
+  assert.equal(f.model.localSend(context.workspaceId, context.sessionId).phase, 'created');
   assert.deepEqual(f.calls.find(([name]) => name === 'send')[1], { requestId: 'request_1', selectionId: 'selection_one',
     configId: 'config_one', text: '  original text\n', maxLoops: 7, sourceMessageIds: [] });
   assert.equal(f.model.block(7), 'GENERATION_RUN_REFRESH_REQUIRED');

@@ -211,3 +211,26 @@ The repair changed the fixture to observe the retained driver's own completed
 read. Both cases then passed in 125.986s without changing the 90-second waits
 or weakening coordinator exclusion. This is retained failed-run history, not
 an open production defect.
+
+## Desktop Catalog/Profile Upgrade (2026-12-09, Open)
+
+Actual existing-data startup after the coherent tool catalog publication
+`bd9a402` fails at `DesktopProfileRegistry.snapshot` with
+`DESKTOP_PROFILE_PRESET_CHANGED`: a current profile still references the
+previous catalog, but bootstrap requires its exact reconstruction with the
+new catalog before publishing HTTP. Consequently the ordinary configuration
+registration API cannot be reached to register its next version.
+
+This user's inactive profile was repaired through a bounded one-time
+`DesktopProfileRegistry.register` CAS update (v1 to v2), under the original
+lease. Only `actor_tools`/`tool_catalog` differed at preflight; tool identities,
+all other configuration fields, original profile bytes and Run rows were
+verified unchanged. Existing-data startup and normal desktop now pass.
+The evidence and package hashes are in `conversation-first-stage.md`.
+
+The generic upgrade path remains open: bootstrap must expose a deliberate,
+versioned registration/upgrade path while preserving old Run/profile bindings,
+revocation, availability choices and active-Run guards. Do not rewrite frozen
+profiles, weaken snapshot validation, reset databases or automatically rebind
+old Runs. The fix needs A1's profile/bootstrap ownership; no automatic upgrade
+policy is introduced by this P0/P1 delivery.

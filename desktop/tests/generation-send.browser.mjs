@@ -35,6 +35,14 @@ const consumed = (entry) => {
   Object.assign(state.snapshot.run, { id: value.id, session_id: value.session_id, workspace_id: value.workspace_id,
     provider_id: value.provider_id, model_id: value.model_id, api_profile: value.api_profile });
   for (const message of state.snapshot.messages.items) Object.assign(message, { run_id: value.id, session_id: value.session_id });
+  if (process.argv.includes('--conversation')) {
+    const original = state.snapshot.messages.items[0];
+    state.snapshot.messages.items = [
+      { ...original, id: `${value.id}_user`, role: 'user', status: 'final', source_model_step_id: null, source_attempt_id: null, usage_class: 'process', content: entry.originalText, content_offset: [...entry.originalText].length },
+      { ...original, id: `${value.id}_internal`, role: 'assistant', usage_class: 'process', content: 'INTERNAL_PLANNER_DECISION', content_offset: 25 },
+    ];
+    state.snapshot.messages.next_cursor = null;
+  }
   for (const input of state.snapshot.inputs.items) input.run_id = value.id;
   delete state.snapshot.budget;
   Object.assign(state.snapshot, { contract_version: 'logical-observation.v1', accounting: { ...structuredClone(fixtures.snapshot.accounting), run_id: value.id } });
@@ -44,6 +52,15 @@ const consumed = (entry) => {
 };
 const responseFor = (operation, value, mode) => {
   calls.push({ operation, value });
+  if (operation === 'messages') {
+    const items = [...states.values()].filter((state) => state.selection.sessionId === value.sessionId).flatMap((state) => state.snapshot.messages.items);
+    return { ok: true, page: { items, next_cursor: null } };
+  }
+  if (operation === 'run-snapshot') {
+    const state = states.get(value.runId);
+    assert.equal(state.selection.sessionId, value.sessionId); assert.equal(state.selection.workspaceId, value.workspaceId);
+    return { ok: true, snapshot: state.snapshot };
+  }
   if (operation === 'sessions') {
     const offset = value?.cursor ? Number(value.cursor) : 0;
     return { ok: true, page: { items: sessions.slice(offset, offset + pageSize), next_cursor: offset + pageSize < sessions.length ? String(offset + pageSize) : null } };
@@ -55,8 +72,10 @@ const responseFor = (operation, value, mode) => {
     Object.assign(terminal.snapshot.run, state.snapshot.run, { status: 'succeeded', version: state.snapshot.run.version + 1,
       finished_at: '2026-12-08T00:02:00Z', result_message_id: 'message_formal_result' });
     for (const message of terminal.snapshot.messages.items) Object.assign(message, { run_id: session.current_run.id, session_id: session.id });
-    if (process.argv.includes('--sources')) {
-      const content = 'Original completed result with Unicode \u{1f600} and <script>literal markup</script>.';
+    if (process.argv.includes('--conversation')) terminal.snapshot.messages = structuredClone(state.snapshot.messages);
+    if (process.argv.includes('--sources') || process.argv.includes('--conversation')) {
+      const content = 'Original completed result with Unicode \u{1f600} and <script>literal markup</script>.'
+        + (process.argv.includes('--conversation') ? '\n\n**Confirmed answer**\n\n```python\nprint("safe")\n```\n\n![Remote image](https://example.invalid/not-loaded.png)\n\n[Unsafe](javascript:alert(1))' : '');
       const result = { ...terminal.snapshot.messages.items[0], id: `${session.current_run.id}_result`, role: 'assistant', status: 'final',
         usage_class: 'run_result', source_input_entry_id: null, content, content_offset: [...content].length };
       terminal.snapshot.messages.items.push(result);
@@ -71,6 +90,19 @@ const responseFor = (operation, value, mode) => {
     return { ok: true, value: null };
   }
   if (operation === 'paginate') { pageSize = 2; return { ok: true, value: null }; }
+  if (operation === 'terminal-status') {
+    const state = states.get(sessions.find((item) => item.id === value.sessionId).current_run.id);
+    state.snapshot.run.status = value.status; state.snapshot.run.version++;
+    if (value.status === 'failed') state.snapshot.run.error_summary = 'Confirmed provider failure';
+    return { ok: true };
+  }
+  if (operation === 'grow-result') {
+    const state = states.get(sessions.find((item) => item.id === value).current_run.id);
+    const result = state.snapshot.messages.items.find((item) => item.id === state.snapshot.run.result_message_id);
+    result.content += '\nConfirmed result line.'.repeat(120); result.content_offset = [...result.content].length;
+    result.version++; state.snapshot.run.version++;
+    return { ok: true };
+  }
   if (operation === 'block-observation') {
     const state = states.get(value.runId); state.connection = 'blocked'; state.stale = true; state.error = value.error;
     return { ok: true, value: null };
@@ -81,7 +113,14 @@ const responseFor = (operation, value, mode) => {
     state.connection = 'streaming'; state.stale = false; state.error = null;
     return { ok: true };
   }
-  if (operation === 'observe') return { kind: 'state', state: states.get(value.runId) };
+  if (operation === 'observe') {
+    const state = structuredClone(states.get(value.runId));
+    if (process.argv.includes('--conversation') && value.runId === states.keys().next().value && state.snapshot.run.result_message_id) {
+      state.snapshot.messages.items = state.snapshot.messages.items.filter((message) => message.usage_class !== 'run_result');
+      state.snapshot.messages.next_cursor = 'formal_result_outside_snapshot';
+    }
+    return { kind: 'state', state };
+  }
   if (operation === 'invalidate') { selected = null; return { ok: true, value: null }; }
   if (operation === 'history') return { ok: true, value: { profiles, mutations, attempts } };
   if (operation === 'inspect') return { ok: true, value: { proposal: proposal(value), current: profiles[0]?.record ?? null, selectionMode: 'current_on_prepare' } };
@@ -96,7 +135,7 @@ const responseFor = (operation, value, mode) => {
   if (operation === 'select') { selected = { ...value, selectionId: `selection_${++serial}` }; return { ok: true, value: { selectionId: selected.selectionId } }; }
   if (operation === 'send') {
     assert.equal(value.selectionId, selected.selectionId); assert.equal(value.maxLoops, 7); assert.equal('budget' in value, false);
-    const entry = { requestId: value.requestId, handle: `handle_${value.requestId}`, workspaceId: selected.workspaceId,
+    const entry = { requestId: value.requestId, originalText: value.text, handle: `handle_${value.requestId}`, workspaceId: selected.workspaceId,
       sessionId: selected.sessionId, outcome: 'unknown', status: { ...status(), intent: { ...status().intent, intent_id: `intent_${value.requestId}` } } };
     attempts.push(entry);
     return { ok: true, value: mode === 'unknown' ? entry : consumed(entry) };
@@ -140,10 +179,71 @@ try {
     const count = () => calls.filter((item) => item.operation === 'send').length;
     await page.goto(url); await choose('one'); await input().fill('Original task');
     await choose('one'); assert.equal(await send().isEnabled(), true, 'Reselecting the same chat must retain the current generation context');
-    await send().click(); await page.getByRole('textbox', { name: 'Follow-up message', exact: true }).waitFor();
+    if (process.argv.includes('--conversation')) await mode('held');
+    await send().click();
+    if (process.argv.includes('--conversation')) {
+      await page.waitForFunction(() => window.generationSendFixture.control.held);
+      await page.getByTestId('pending-conversation-turn').getByText('Original task', { exact: true }).waitFor();
+      await page.evaluate(() => window.generationSendFixture.control.release());
+    }
+    await page.getByRole('textbox', { name: 'Follow-up message', exact: true }).waitFor();
     assert.equal(count(), 1); assert.equal(calls.filter((item) => item.operation === 'register').length, 1);
     assert.equal(await page.evaluate(() => localStorage.getItem('devflow.workbench.server-drafts.v1')?.includes('Original task') ?? false), false);
-    if (process.argv.includes('--reconnect')) {
+    if (process.argv.includes('--conversation')) {
+      const perform = (operation, value) => page.evaluate(({ operation, value }) => fetch('/__send', { method: 'POST', body: JSON.stringify({ operation, value }) }), { operation, value });
+      const refresh = () => page.evaluate(() => window.generationSendFixture.control.refreshRun());
+      const timeline = page.locator('.conversation-timeline');
+      assert.equal(await timeline.getByText('INTERNAL_PLANNER_DECISION', { exact: true }).count(), 0);
+      await perform('finish', 'session_one'); await refresh(); await input().waitFor();
+      await timeline.getByRole('article', { name: 'Formal result', exact: true }).waitFor();
+      assert.equal(await timeline.locator('strong').getByText('Confirmed answer', { exact: true }).count(), 1);
+      assert.equal(await timeline.locator('code .hljs-string').count(), 1);
+      assert.equal(await timeline.locator('script, img, a[href^="javascript:"]').count(), 0);
+      await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+      await timeline.getByRole('button', { name: 'Copy code', exact: true }).click();
+      assert.equal((await page.evaluate(() => navigator.clipboard.readText())).replaceAll('\r\n', '\n'), 'print("safe")\n');
+      await page.locator('.wb-chat-header').getByRole('button', { name: 'Task details', exact: true }).click();
+      const inspector = page.getByRole('complementary', { name: 'Task details', exact: true });
+      await inspector.waitFor();
+      assert.equal(await timeline.getByText('Original task', { exact: true }).isVisible(), true);
+      await inspector.getByRole('tab', { name: 'Diagnostics', exact: true }).click();
+      assert.equal(await timeline.getByRole('article', { name: 'Formal result', exact: true }).isVisible(), true);
+      await mkdir(output, { recursive: true }); await page.screenshot({ path: path.join(output, 'conversation-details-desktop.png') });
+      await page.keyboard.press('Escape'); await inspector.waitFor({ state: 'detached' });
+      assert.equal(await page.locator('.wb-chat-header').getByRole('button', { name: 'Task details', exact: true }).evaluate((element) => document.activeElement === element), true);
+      await mode('success'); await input().fill('Second consecutive turn'); await send().click();
+      await page.getByRole('textbox', { name: 'Follow-up message', exact: true }).waitFor();
+      await perform('finish', 'session_one'); await refresh(); await input().waitFor();
+      assert.equal(await timeline.getByRole('article', { name: 'Formal result', exact: true }).count(), 2);
+      assert.equal(await timeline.getByText('Original task', { exact: true }).count(), 1);
+      await page.reload(); await choose('one');
+      await page.waitForFunction(() => document.querySelectorAll('.conversation-timeline .run-chat-message.is-assistant').length === 2);
+      assert.equal(await timeline.getByText('Second consecutive turn', { exact: true }).isVisible(), true);
+      await perform('terminal-status', { sessionId: 'session_one', status: 'failed' }); await refresh();
+      await timeline.getByText('This turn failed', { exact: false }).waitFor();
+      await perform('terminal-status', { sessionId: 'session_one', status: 'cancelled' }); await refresh();
+      await timeline.getByText('This turn was cancelled', { exact: true }).waitFor();
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.getByRole('complementary', { name: 'Projects and chats' }).getByRole('button', { name: 'Close navigation', exact: true }).click();
+      await page.locator('.wb-chat-header').getByRole('button', { name: 'Task details', exact: true }).click();
+      await inspector.waitFor(); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await page.screenshot({ path: path.join(output, 'conversation-details-mobile.png') });
+      await page.keyboard.press('Escape');
+      assert.equal(await timeline.getByText('Second consecutive turn', { exact: true }).isVisible(), true);
+      await page.setViewportSize({ width: 1365, height: 1000 });
+      await perform('grow-result', 'session_one'); await refresh();
+      await page.waitForFunction(() => { const element = document.querySelector('.wb-conversation-scroll'); return element.scrollHeight - element.scrollTop - element.clientHeight < 48; });
+      await page.locator('.wb-conversation-scroll').evaluate((element) => { element.scrollTop = 160; });
+      await page.waitForFunction(() => document.querySelector('.wb-conversation-scroll').scrollTop === 160);
+      await perform('grow-result', 'session_one'); await refresh();
+      await page.waitForFunction(() => document.querySelectorAll('.conversation-timeline .run-chat-message.is-assistant .conversation-body')[1].textContent.split('Confirmed result line.').length > 200);
+      assert.equal(await page.locator('.wb-conversation-scroll').evaluate((element) => element.scrollTop), 160);
+      await page.getByRole('button', { name: 'Toggle sidebar', exact: true }).click();
+      await choose('two'); await choose('one');
+      await page.waitForFunction(() => document.querySelector('.wb-conversation-scroll').scrollTop === 160);
+      assert.equal(count(), 2); assert.deepEqual(errors, []);
+      console.log('Conversation browser passed: immediate pending, formal-only replies, two turns across reload, details preserve chat, failure/cancellation, desktop/mobile, focus restoration and per-session scroll.');
+    } else if (process.argv.includes('--reconnect')) {
       const original = sessions[0].current_run.id;
       const block = async (error) => {
         await page.evaluate(({ runId, error }) => fetch('/__send', { method: 'POST', body: JSON.stringify({ operation: 'block-observation', value: { runId, error } }) }), { runId: original, error });
@@ -173,7 +273,7 @@ try {
       await page.evaluate(() => fetch('/__send', { method: 'POST', body: JSON.stringify({ operation: 'finish', value: 'session_one' }) }));
       await page.evaluate(() => window.generationSendFixture.control.refreshRun());
       await input().waitFor();
-      const result = () => page.getByRole('article', { name: 'Formal result', exact: true });
+      const result = () => page.getByRole('article', { name: 'Formal result', exact: true }).last();
       await result().getByRole('checkbox', { name: 'Use in next task', exact: true }).check();
       const originalSource = sessions[0].current_run.result_message_id;
       await choose('two');
@@ -226,7 +326,7 @@ try {
       await page.evaluate(() => { const key = 'devflow.workbench.v1', data = JSON.parse(localStorage.getItem(key));
         data.settings.locale = 'zh-CN'; localStorage.setItem(key, JSON.stringify(data)); });
       await page.reload(); await choose('one');
-      await page.getByRole('checkbox', { name: '用于下一任务', exact: true }).check();
+      await page.getByRole('checkbox', { name: '用于下一任务', exact: true }).last().check();
       await page.getByRole('button', { name: '上下文消息', exact: true }).click();
       await page.getByRole('dialog', { name: '上下文消息', exact: true }).getByText('已选 1 条上下文消息', { exact: true }).waitFor();
       await page.screenshot({ path: path.join(output, 'message-sources-chinese.png') });

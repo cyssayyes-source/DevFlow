@@ -87,7 +87,7 @@ try {
     page.on('pageerror', (error) => { failures.push(error.message); console.error(error.message); });
     await page.goto(`http://127.0.0.1:${address.port}/tests/ui/run-facts.html`);
     await page.getByRole('heading', { name: 'Messages', exact: true }).waitFor();
-    assert.equal(await page.locator('.run-facts-conversation .run-fact-message pre').innerText(), content);
+    assert.equal(await page.locator('.run-facts-conversation .run-fact-message pre').count(), 0, 'Internal process messages are not formal conversation replies');
     assert.equal(await page.getByRole('tab', { name: 'Overview' }).isVisible(), false);
     assert.equal(await page.locator('.run-facts-identity').isVisible(), false);
     await mkdir(output, { recursive: true });
@@ -167,7 +167,8 @@ try {
     await page.screenshot({ path: path.join(output, 'run-facts-validation-mobile.png'), fullPage: true });
     await page.evaluate(() => window.runFactsPreview.setState(window.runFactsPreview.fixtures.terminal));
     await page.getByRole('tab', { name: 'Overview' }).click();
-    await page.getByText('Cancelled with existing changes retained.', { exact: true }).waitFor();
+    await page.locator('.run-facts-conversation').getByText('Cancelled with existing changes retained.', { exact: true }).waitFor();
+    await page.locator('.run-facts-body').getByText('Cancelled with existing changes retained.', { exact: true }).waitFor();
     await page.getByText('Validation inconclusive', { exact: true }).waitFor();
     await page.evaluate(() => window.runFactsPreview.setState(window.runFactsPreview.fixtures.outsidePage));
     await page.getByText('The formal result is not loaded on the current message page', { exact: true }).waitFor();

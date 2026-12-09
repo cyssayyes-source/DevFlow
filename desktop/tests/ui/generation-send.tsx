@@ -29,6 +29,8 @@ Object.assign(window, { generationSendFixture: { calls, control, language: (valu
       ? 'desktop-profiles.v2' : 'desktop-profiles.v3', 'desktop-generation.v2', 'logical-observation.v1'] }),
   listWorkspaces: async () => ({ ok: true, page: { items: [fixture.workspace], next_cursor: null } }),
   listSessions: (query: unknown) => invoke('sessions', query),
+  listSessionMessages: (query: unknown) => invoke('messages', query),
+  getSessionRunSnapshot: (selection: unknown) => invoke('run-snapshot', selection),
   getGenerationState: () => invoke('history'), inspectGenerationProfile: (value: unknown) => invoke('inspect', value),
   registerGenerationProfile: (value: unknown) => invoke('register', value), resolveGenerationProfile: forbidden('resolve-profile'),
   invalidateGenerationSelection: () => invoke('invalidate'), selectGenerationWorkspace: (value: unknown) => invoke('select', value),

@@ -18,6 +18,7 @@ import { ProjectionContentIpc } from './backend/projectionContentIpc.js';
 import { RunPageIpc } from './backend/runPageIpc.js';
 import { ApprovalReviewIpc } from './backend/approvalReviewIpc.js';
 import { WorkbenchIpc } from './backend/workbenchIpc.js';
+import { ConversationReadIpc } from './backend/conversationReadIpc.js';
 import { WorkspaceValidationIpc } from './backend/workspaceValidationIpc.js';
 import { LogicalGenerationIpc } from './backend/generationIpc.js';
 import { GenerationCredentialReader } from './backend/generationCredentials.js';
@@ -63,6 +64,9 @@ const approvalReviews = new ApprovalReviewIpc(ipcMain, validObservationSender, (
 let applicationBackend: ApplicationBackend | undefined;
 const workbench = new WorkbenchIpc(ipcMain, validObservationSender, workspaceDirectories,
   (write) => applicationBackend?.workbenchTransport(write));
+const conversationReads = new ConversationReadIpc(ipcMain, validObservationSender,
+  () => applicationBackend?.logicalObservationTransport() ?? applicationBackend?.observationTransport(),
+  () => applicationBackend?.observationTransport());
 const workspaceValidation = new WorkspaceValidationIpc(ipcMain, validObservationSender,
   () => applicationBackend?.workspaceValidationClient());
 let generationDocument = {};
@@ -143,6 +147,7 @@ function requestApplicationExit(): void {
     if (managedExit && !await managedExit.request()) return;
     workspaceDirectories.resetRenderer();
     workbench.close();
+    conversationReads.close();
     workspaceValidation.close();
     projectionContent.close();
     runPages.close();
@@ -203,10 +208,10 @@ async function createMainWindow() {
   window.setMenu(null);
   restrictNavigation(window.webContents);
   window.webContents.on('did-start-navigation', (_event, _url, isInPlace, isMainFrame) => {
-    if (isMainFrame && !isInPlace) { invalidateGenerationDocument(); workspaceDirectories.resetRenderer(); workbench.resetRenderer(); providerConnections.cancel(); runControls.resetRenderer(); runObservations.resetRenderer(); projectionContent.resetRenderer(); runPages.resetRenderer(); approvalReviews.resetRenderer(); }
+    if (isMainFrame && !isInPlace) { invalidateGenerationDocument(); workspaceDirectories.resetRenderer(); workbench.resetRenderer(); conversationReads.resetRenderer(); providerConnections.cancel(); runControls.resetRenderer(); runObservations.resetRenderer(); projectionContent.resetRenderer(); runPages.resetRenderer(); approvalReviews.resetRenderer(); }
   });
-  window.webContents.on('render-process-gone', () => { invalidateGenerationDocument(); workspaceDirectories.resetRenderer(); workbench.resetRenderer(); providerConnections.cancel(); runControls.resetRenderer(); runObservations.resetRenderer(); projectionContent.resetRenderer(); runPages.resetRenderer(); approvalReviews.resetRenderer(); });
-  window.on('closed', () => { invalidateGenerationDocument(); workspaceDirectories.resetRenderer(); workbench.resetRenderer(); providerConnections.cancel(); runControls.resetRenderer(); runObservations.resetRenderer(); projectionContent.resetRenderer(); runPages.resetRenderer(); approvalReviews.resetRenderer(); mainWindow = null; if (splashWindow && !splashWindow.isDestroyed()) splashWindow.close(); });
+  window.webContents.on('render-process-gone', () => { invalidateGenerationDocument(); workspaceDirectories.resetRenderer(); workbench.resetRenderer(); conversationReads.resetRenderer(); providerConnections.cancel(); runControls.resetRenderer(); runObservations.resetRenderer(); projectionContent.resetRenderer(); runPages.resetRenderer(); approvalReviews.resetRenderer(); });
+  window.on('closed', () => { invalidateGenerationDocument(); workspaceDirectories.resetRenderer(); workbench.resetRenderer(); conversationReads.resetRenderer(); providerConnections.cancel(); runControls.resetRenderer(); runObservations.resetRenderer(); projectionContent.resetRenderer(); runPages.resetRenderer(); approvalReviews.resetRenderer(); mainWindow = null; if (splashWindow && !splashWindow.isDestroyed()) splashWindow.close(); });
   const startupURL = new URL(entryURL);
   startupURL.searchParams.set('startup', '1');
   await window.loadURL(startupURL.href);

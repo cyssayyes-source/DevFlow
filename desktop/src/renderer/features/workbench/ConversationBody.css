@@ -1,0 +1,26 @@
+.conversation-body { min-width: 0; }
+.conversation-body .conversation-plain { white-space: pre-wrap; overflow-wrap: anywhere; }
+.conversation-copy { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 11px; }
+.conversation-copy > span { min-height: 1em; }
+.conversation-markdown { line-height: 1.75; overflow-wrap: anywhere; }
+.conversation-markdown > :first-child { margin-top: 0; }
+.conversation-markdown h1, .conversation-markdown h2 { font-size: 18px; margin: 18px 0 8px; }
+.conversation-markdown h3, .conversation-markdown h4 { font-size: 15px; margin: 14px 0 6px; }
+.conversation-markdown p { margin: 8px 0; }
+.conversation-markdown blockquote { margin: 10px 0; padding: 0 12px; border-left: 3px solid var(--border); color: var(--muted); }
+.conversation-markdown code { font-family: var(--font-mono, monospace); font-size: 12px; }
+.conversation-code { border: 1px solid var(--border); border-radius: 4px; margin: 12px 0; overflow: hidden; }
+.conversation-code-toolbar { display: flex; justify-content: flex-end; padding: 2px 8px; border-bottom: 1px solid var(--border); }
+.conversation-markdown .conversation-code pre { padding: 12px; margin: 0; overflow-x: auto; white-space: pre; overflow-wrap: normal; }
+.conversation-table { max-width: 100%; overflow-x: auto; }
+.conversation-table table { border-collapse: collapse; font-size: 12px; }
+.conversation-table th, .conversation-table td { padding: 6px 10px; border: 1px solid var(--border); }
+.conversation-link { display: inline; }
+.conversation-link > code { color: var(--muted); margin: 0 5px; }
+.conversation-code .hljs-keyword, .conversation-code .hljs-selector-tag { color: #9b318f; }
+.conversation-code .hljs-string, .conversation-code .hljs-attr { color: #18714b; }
+.conversation-code .hljs-number, .conversation-code .hljs-literal { color: #98541b; }
+.conversation-code .hljs-comment { color: var(--muted); }
+[data-theme='dark'] .conversation-code .hljs-keyword, [data-theme='dark'] .conversation-code .hljs-selector-tag { color: #e898dc; }
+[data-theme='dark'] .conversation-code .hljs-string, [data-theme='dark'] .conversation-code .hljs-attr { color: #87d6ac; }
+[data-theme='dark'] .conversation-code .hljs-number, [data-theme='dark'] .conversation-code .hljs-literal { color: #edbd83; }

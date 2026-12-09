@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Archive, ChevronFirst, ChevronLeft, ChevronRight, Folder, History, Home, PanelLeft, Plus, RefreshCw, Search, Settings2, SquarePen, X } from 'lucide-react';
+import { Archive, ArrowDown, ChevronFirst, ChevronLeft, ChevronRight, Folder, History, Home, PanelLeft, PanelRightOpen, Plus, RefreshCw, Search, Settings2, SquarePen, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { BackendLifecycleState } from '../../../shared/backendLifecycle';
 import type { MessageView, RunStoreState } from '../../../shared/runProjection';
@@ -8,7 +8,9 @@ import type { SettingsSection, WorkbenchSettings, Workspace } from './types';
 import mark from '../../assets/devflow-mark.svg';
 import { BackendStatus } from './BackendStatus';
 import { AccountMenu } from './AccountMenu';
-import { RunFactsPanel } from './RunFactsPanel';
+import { ConversationTimeline } from './ConversationTimeline';
+import { ExecutionInspector } from './ExecutionInspector';
+import { useConversationScroll } from './useConversationScroll';
 import { RunObservationNotice } from './RunObservationNotice';
 import { RunActionsPanel } from './RunActionsPanel';
 import { RunRecoveryPanel } from './RunRecoveryPanel';
@@ -68,6 +70,7 @@ export function PersistentWorkbench({ backend, commands, configuration, generati
   const generationHistory = generation.history;
   useSyncExternalStore(generation.subscribe, generation.revision);
   const [historyRun, setHistoryRun] = useState<HistoryRunSelection | null>(null);
+  const [inspector, setInspector] = useState<{ state: RunStoreState | null } | null>(null);
   const workspacePage = useSyncExternalStore(workspaceModel.subscribe, workspaceModel.snapshot);
   const sessionPage = useSyncExternalStore(sessionModel.subscribe, sessionModel.snapshot);
   const [workspace, setWorkspace] = useState<WorkspaceView | null>(null);
@@ -101,6 +104,8 @@ export function PersistentWorkbench({ backend, commands, configuration, generati
     ? historyRun?.runId : session?.current_run?.id;
   const sessionId = session?.id;
   const workspaceId = session?.workspace_id;
+  const conversationScroll = useConversationScroll(JSON.stringify([workspaceId, sessionId]));
+  useEffect(() => setInspector(null), [sessionId, workspaceId]);
   const historyAvailable = ready && backend.health === 'healthy' && !backend.backendExit
     && backend.capabilities.includes('desktop-generation.v2')
     && ['desktop-profiles.v2', 'desktop-profiles.v3'].some((capability) => backend.capabilities.includes(capability));
@@ -227,11 +232,11 @@ export function PersistentWorkbench({ backend, commands, configuration, generati
     const original = sourcesRef.current.entries.find((entry) => entry.sessionId === sessionId)?.messages ?? noSources;
     saveSourcesFor(sessionId, id === null ? [] : original.filter((item) => item.id !== id));
   };
-  const toggleSource = (message: MessageView) => {
+  const toggleSource = (message: MessageView, state: RunStoreState | null = selectedRunState) => {
     if (!sessionId || sourceEditBlocked()) return;
     const original = sourcesRef.current.entries.find((entry) => entry.sessionId === sessionId)?.messages ?? noSources;
     if (original.some((item) => item.id === message.id)) { removeSource(message.id); return; }
-    if (!selectableMessage(message, selectedRunState)) return;
+    if (!selectableMessage(message, state)) return;
     if (original.length >= sourceSelectionLimit) { setSourceError('上下文选择已达上限，请移除部分消息。'); return; }
     saveSourcesFor(sessionId, [...original, selectedMessage(message)]);
   };
@@ -272,7 +277,7 @@ export function PersistentWorkbench({ backend, commands, configuration, generati
     } finally { pending.current = false; if (mounted.current) setCreating(false); }
   };
   const listError = workspacePage.error || sessionPage.error;
-  return <div className={`wb-shell wb-persistent ${sidebarOpen ? 'has-sidebar' : ''}`} data-testid="persistent-workbench">
+  return <div className={`wb-shell wb-persistent ${sidebarOpen ? 'has-sidebar' : ''} ${inspector ? 'has-inspector' : ''}`} data-testid="persistent-workbench">
     <nav className="wb-rail" aria-label={t('主导航')}>
       <button className={`wb-rail-button ${!settingsSection ? 'active' : ''}`} title={t('工作台')} aria-label={t('工作台')} onClick={() => { onBack(); setSidebarOpen(true); }}><Home size={19} /></button>
       <button className="wb-rail-button" title={t('本地历史')} aria-label={t('本地历史')} onClick={onLocalHistory}><History size={18} /></button>
@@ -300,28 +305,27 @@ export function PersistentWorkbench({ backend, commands, configuration, generati
           <div className="wb-sidebar-footer"><Folder size={13} /><span title={workspace?.canonical_root}>{workspace?.canonical_root ?? t('未选择工作区')}</span></div>
         </aside></>}
       <main className="wb-main">
-        <header className="wb-chat-header"><button className="wb-icon" title={t('切换侧栏')} aria-label={t('切换侧栏')} aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(!sidebarOpen)}><PanelLeft size={17} /></button><Folder size={15} className="wb-header-folder" /><h1>{session?.title ?? workspace?.name ?? t('工作台')}</h1>{workspace && backend.capabilities.includes('workspace-validation.v1') && <button className="wb-icon" title={t('工作区验收')} aria-label={t('工作区验收')} disabled={!ready} onClick={() => setValidationWorkspace(workspace)}><Settings2 size={17} /></button>}<BackendStatus state={backend} /></header>
+        <header className="wb-chat-header"><button className="wb-icon" title={t('切换侧栏')} aria-label={t('切换侧栏')} aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(!sidebarOpen)}><PanelLeft size={17} /></button><Folder size={15} className="wb-header-folder" /><h1>{session?.title ?? workspace?.name ?? t('工作台')}</h1>{workspace && backend.capabilities.includes('workspace-validation.v1') && <button className="wb-icon" title={t('工作区验收')} aria-label={t('工作区验收')} disabled={!ready} onClick={() => setValidationWorkspace(workspace)}><Settings2 size={17} /></button>}{session && <button type="button" className="wb-icon" title={t('任务详情')} aria-label={t('任务详情')} aria-expanded={Boolean(inspector)} onClick={() => setInspector(inspector ? null : { state: selectedRunState })}><PanelRightOpen size={17} /></button>}<BackendStatus state={backend} /></header>
         {storageError && <div className="wb-storage-error" role="alert">{t(storageError)}</div>}
         {(listError || notice) && <div className="wb-catalog-alert" role="alert"><span>{t(notice || (listError === 'INVALID_WORKBENCH_CURSOR' ? '列表已过期，请刷新。' : '列表读取失败，请刷新。'))}</span><button className="wb-icon small" disabled={!ready} title={t('刷新列表')} aria-label={t('刷新列表')} onClick={refresh}><RefreshCw size={15} /></button></div>}
-        <div className="wb-conversation-scroll">
+        <div ref={conversationScroll.scroll} className="wb-conversation-scroll">
           {session ? <div className="wb-server-session">
             <div className="wb-session-meta"><span>{session.archived_at ? t('归档会话') : t('会话')}</span><time dateTime={session.created_at}>{new Intl.DateTimeFormat(settings.locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(session.created_at))}</time></div>
-            <GenerationHistoryPanel model={generationHistory} workspaceId={session.workspace_id} sessionId={session.id}
-              selectedRunId={runId} currentRunId={session.current_run?.id} onCurrentRun={() => setHistoryRun(null)}
-              onOpenRun={(value) => { if (value.sessionId === session.id && value.workspaceId === session.workspace_id) setHistoryRun(value); }} />
+            <ConversationTimeline key={`${session.workspace_id}:${session.id}`} bridge={bridge}
+              workspaceId={session.workspace_id} sessionId={session.id} state={selectedRunState} generation={generation} available={ready}
+              onInspect={(state) => setInspector({ state })}
+              sourceSelection={historyAvailable && !session.archived_at && !sourceState.error
+                ? { ids: sources.map((item) => item.id), disabled: sourcesLocked, toggle: toggleSource } : undefined} />
             {runId ? <>{runError && <p className="wb-error" role="alert">{t(runError)}</p>}
               <RunObservationNotice key={`observation-${runId}`} state={selectedRunState} available={canObserve} bridge={bridge} />
               {controlsDeclared && commands && <>
                 <RunActionsPanel state={selectedRunState} model={commands.actions} controlAvailable={controlAvailable} recoveryAvailable={recoveryAvailable} showGuidance={false} />
                 <RunRecoveryPanel state={selectedRunState} model={commands.actions} controlAvailable={recoveryAvailable} />
               </>}
-              <RunFactsPanel key={runId} state={selectedRunState}
-              sourceSelection={historyAvailable && !session.archived_at && !sourceState.error
-                ? { ids: sources.map((item) => item.id), disabled: sourcesLocked, toggle: toggleSource } : undefined}
-              artifactsAvailable={ready && backend.capabilities.includes('artifacts.read')}
-              validationAvailable={ready && backend.capabilities.includes('validation.read')} /></> : <div className="wb-session-empty"><img src={mark} alt="" /><h2>{t('从这里开始')}</h2></div>}
+              </> : null}
           </div> : <div className="wb-conversation is-empty"><div className="wb-empty-state"><img src={mark} alt="" /><h2>{t(workspace ? '开始新的任务' : '添加工作区')}</h2>{workspace && <><span><Folder size={14} />{workspace.name}</span><button className="wb-button" disabled={!writable || creating || uncertain} onClick={() => void createSession()}><SquarePen size={15} />{t('新会话')}</button></>}{!workspace && <button className="wb-button" disabled={!writable} onClick={() => setDialog('workspace')}><Plus size={15} />{t('添加工作区')}</button>}</div></div>}
         </div>
+        {conversationScroll.hasNewContent && <button type="button" className="conversation-new-content wb-button" onClick={conversationScroll.showLatest}><ArrowDown size={14} />{t('有新内容')}</button>}
         {session && <div className="wb-composer-wrap">
           {(sourceState.error || sourceError) && <div className="wb-error" role="alert">
             {t(sourceState.error ? '上下文选择无法读取，请清空选择后重试。' : sourceError)}
@@ -343,6 +347,14 @@ export function PersistentWorkbench({ backend, commands, configuration, generati
             controlAvailable={controlAvailable} ready={ready} error={draftError || (drafts.error ? '原草稿数据无法读取，当前草稿尚未保存。' : '')} />
         </div>}
       </main>
+      {inspector && session && <ExecutionInspector state={inspector.state?.selection.runId === runId || !inspector.state ? selectedRunState : inspector.state}
+        snapshotOnly={Boolean(inspector.state && inspector.state.selection.runId !== runId)}
+        artifactsAvailable={ready && inspector.state?.selection.runId === runId && backend.capabilities.includes('artifacts.read')}
+        validationAvailable={ready && inspector.state?.selection.runId === runId && backend.capabilities.includes('validation.read')} onClose={() => setInspector(null)}>
+        <GenerationHistoryPanel model={generationHistory} workspaceId={session.workspace_id} sessionId={session.id}
+          selectedRunId={runId} currentRunId={session.current_run?.id} onCurrentRun={() => setInspector({ state: selectedRunState })}
+          />
+      </ExecutionInspector>}
     </div>
     {validationWorkspace && <WorkspaceValidationSettings key={validationWorkspace.id} workspaceId={validationWorkspace.id} workspaceName={validationWorkspace.name} bridge={bridge} onClose={() => setValidationWorkspace(null)} />}
     {dialog === 'workspace' && <WorkspaceDialog onClose={() => setDialog(null)} onRegister={async (name, selectionId) => {
