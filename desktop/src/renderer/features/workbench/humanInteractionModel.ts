@@ -1,6 +1,5 @@
-import Ajv from 'ajv';
 import { isSafeNumber } from 'lossless-json';
-import type { ApprovalView, QuestionView } from '../../../shared/humanInteraction.js';
+import type { ApprovalView, QuestionField, QuestionView } from '../../../shared/humanInteraction.js';
 import type { AnswerBody, ApprovalBody, RunCommandResult, RunControlBridge, TargetedRunCommand } from '../../../shared/runControl.js';
 import type { RunStoreState } from '../../../shared/runProjection.js';
 
@@ -19,7 +18,26 @@ interface Entry {
   restored?: boolean;
   errors: readonly string[];
 }
-const ajv = new Ajv({ strict: false, allErrors: true, coerceTypes: false, useDefaults: false, ownProperties: true });
+
+// Main validates the closed QuestionField contract. Check its value constraints
+// directly here: compiling a dynamic schema would require CSP unsafe-eval.
+function acceptsField(field: QuestionField, value: unknown): boolean {
+  switch (field.type) {
+    case 'string':
+      if (typeof value !== 'string') return false;
+      if (field.enum) return field.enum.includes(value);
+      return [...value].length >= (field.minLength ?? 0) && [...value].length <= field.maxLength;
+    case 'boolean': return typeof value === 'boolean';
+    case 'array':
+      return Array.isArray(value) && value.length >= (field.minItems ?? 0) && value.length <= field.maxItems
+        && new Set(value).size === value.length && value.every((item) => typeof item === 'string' && field.items.enum.includes(item));
+    case 'number':
+    case 'integer':
+      return typeof value === 'number' && Number.isFinite(value) && value >= field.minimum && value <= field.maximum
+        && (field.type !== 'integer' || Number.isInteger(value));
+    default: return false;
+  }
+}
 
 export function interactionKey(target: Interaction): string {
   const value = target.value;
@@ -41,12 +59,10 @@ export function answerFromDraft(question: QuestionView, draft: Draft): { body: A
       values[key] = Number(spelling);
     } else values[key] = value;
   }
-  const check = ajv.compile(question.response_schema);
-  ajv.removeSchema(question.response_schema);
-  check(values);
-  for (const error of check.errors ?? []) {
-    const key = error.keyword === 'required' ? String(error.params.missingProperty) : error.instancePath.split('/')[1];
-    if (key) invalid.push(key);
+  for (const [key, field] of Object.entries(question.response_schema.properties)) {
+    if (Object.hasOwn(values, key) ? !acceptsField(field, values[key]) : question.response_schema.required.includes(key)) {
+      invalid.push(key);
+    }
   }
   const body: AnswerBody = { question_revision: question.question_revision, expected_question_version: question.version,
     disposition: 'submitted', values };

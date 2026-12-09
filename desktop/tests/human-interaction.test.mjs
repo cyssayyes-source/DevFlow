@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import Ajv from 'ajv';
 import { HumanInteractionModel, answerFromDraft, interactionBlock } from '../src/renderer/features/workbench/humanInteractionModel.ts';
 import { approvalState, codec, questionState, referenceApprovalState, validDraft } from './human-interaction-fixtures.mjs';
 
@@ -29,6 +30,21 @@ test('all bounded field types preserve explicit false, zero and fractional value
   assert.equal(body.values.threshold, 87.5);
   assert.equal(Object.hasOwn(body.values, 'notes'), false);
   assert.equal(answerFromDraft(state.snapshot.question, {}).errors.length, 6);
+});
+
+test('CSP-safe field validation agrees with the authoritative question schema constraints', () => {
+  const q = questionState().snapshot.question;
+  const validate = new Ajv({ strict: false, allErrors: true }).compile(q.response_schema);
+  const drafts = [validDraft, {}, { ...validDraft, notes: '' }, { ...validDraft, notes: 'x'.repeat(101) },
+    { ...validDraft, summary: '' }, { ...validDraft, mode: 'other' }, { ...validDraft, suites: [] },
+    { ...validDraft, suites: ['Unit', 'Unit'] }, { ...validDraft, suites: ['Unit', 'other'] },
+    { ...validDraft, confirmed: 'false' }, { ...validDraft, retries: '1.5' },
+    { ...validDraft, threshold: '-1' }, { ...validDraft, threshold: '100' },
+    { ...validDraft, notes: '\u{1f642}'.repeat(100) }];
+  for (const draft of drafts) {
+    const result = answerFromDraft(q, draft);
+    assert.equal(result.errors.length === 0, validate(result.body.values), JSON.stringify(draft));
+  }
 });
 
 test('invalid enum, duplicate arrays, empty numeric input and unsafe numeric syntax never become answers', () => {

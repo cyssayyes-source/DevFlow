@@ -108,3 +108,23 @@ roles to fake nodes, and does not expose raw checkpoint/debug state. Complete
 tool parameters/output and historical detail paging need corresponding bounded
 read contracts. Session history currently retains at most 1000 messages in
 this view and reports that limit explicitly.
+
+## Question Submission Repair
+
+The user's pending question required only `objective`; `additional_context`
+was optional. The renderer compiled its dynamic response schema with Ajv,
+which requires `new Function` and is forbidden by the installed renderer CSP.
+The existing browser fixture omitted that CSP, hiding the failure. Adding the
+production policy reproduced a click that produced neither validation errors
+nor a request. The renderer now checks only the six closed QuestionField
+variants already validated by main, without code generation or coercion.
+Backend validation, original question versions and idempotent dispatch remain
+unchanged. The security policy is unchanged.
+
+Sixteen model tests passed, including differential checks against Ajv. The
+browser suite passed under the production CSP, including the user's two-text
+field layout with only the required Chinese objective filled, exactly one
+submission, unknown-outcome retries and desktop/mobile layouts. Full desktop
+build and generated contract checks passed. No actual user answer or provider
+call was submitted. The already-open window still needs to load the new
+renderer; it was not restarted while its original Run awaited human input.

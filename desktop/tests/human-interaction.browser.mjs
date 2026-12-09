@@ -13,6 +13,14 @@ const desktop = fileURLToPath(new URL('../', import.meta.url));
 const output = path.resolve(desktop, '../output/playwright');
 const projectionText = 'x'.repeat(16383) + '\u{1f600}' + '<img src=x onerror="window.injected=true">\n\u4e2d';
 const fixtures = { question: questionState(), approval: approvalState(), reference: referenceApprovalState(), projectionText };
+fixtures.textQuestion = questionState();
+Object.assign(fixtures.textQuestion.snapshot.question, { question_id: 'question_text_only', allow_skip: false,
+  response_schema: { type: 'object', additionalProperties: false, required: ['objective'], properties: {
+    additional_context: { type: 'string', title: 'Additional context', minLength: 0, maxLength: 2000 },
+    objective: { type: 'string', title: 'Specific objective', minLength: 1, maxLength: 2000 },
+  } } });
+fixtures.textQuestion.snapshot.run.blocking_question_id = 'question_text_only';
+codec.validateResponse('getRun', 200, fixtures.textQuestion.snapshot);
 fixtures.completeDisplay = { format: 'devflow.approval-display.v1',
   arguments_hash: fixtures.reference.snapshot.approval.review.arguments_hash,
   redaction_policy_version: fixtures.reference.snapshot.approval.review.redaction_policy_version, complete: true,
@@ -36,6 +44,10 @@ try {
     rollupOptions: { input: path.join(desktop, 'tests/ui/human-interaction.html') } } });
   server = await preview({ root: desktop, build: { outDir: temporary }, preview: { host: '127.0.0.1', port: 0, strictPort: false },
   plugins: [{ name: 'hitl-fixtures', configurePreviewServer(instance) {
+    instance.middlewares.use((_request, response, next) => {
+      response.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; frame-ancestors 'none'");
+      next();
+    });
     instance.middlewares.use('/__hitl-fixtures', (_request, response) => {
       response.setHeader('Content-Type', 'application/json');
       response.setHeader('Cache-Control', 'no-store');
@@ -57,8 +69,26 @@ try {
   page.on('pageerror', (error) => { failures.push(error.message); console.error(error.message); });
   await page.goto(`http://127.0.0.1:${address.port}/tests/ui/human-interaction.html`);
   await page.getByRole('heading', { name: 'Answer question' }).waitFor();
+  await page.evaluate(() => {
+    window.hitlPreview.setState(window.hitlPreview.fixtures.textQuestion);
+    window.hitlPreview.setOutcome({ outcome: 'accepted', status: 202, receipt: {} });
+  });
+  await page.getByRole('textbox', { name: 'Specific objective' }).fill('直接告诉我你是什么模型');
+  await page.getByRole('button', { name: 'Submit answer', exact: true }).click();
+  await page.getByText('Received. Awaiting task state update', { exact: true }).waitFor();
+  const textCalls = await page.evaluate(() => window.hitlPreview.calls);
+  assert.equal(textCalls.length, 1);
+  assert.deepEqual(textCalls[0].body.values, { objective: '直接告诉我你是什么模型' });
+  assert.equal(await page.getByRole('button', { name: 'Submit answer', exact: true }).isDisabled(), true);
+  await page.evaluate(() => {
+    window.hitlPreview.calls.length = 0;
+    window.hitlPreview.setState(window.hitlPreview.fixtures.question);
+    window.hitlPreview.setOutcome({ outcome: 'unknown', code: 'COMMAND_OUTCOME_UNKNOWN' });
+  });
+  await page.getByRole('textbox', { name: 'Repair scope' }).waitFor();
   assert.equal(await page.getByRole('radio', { checked: true }).count(), 0);
   await page.getByRole('button', { name: 'Submit answer', exact: true }).click();
+  await page.locator('.hitl-error').first().waitFor();
   assert.equal(await page.locator('.hitl-error').count(), 6);
   await page.getByRole('textbox', { name: 'Repair scope' }).fill('Fix parser boundaries without changing existing user edits.');
   await page.getByRole('radiogroup', { name: 'Validation mode' }).getByRole('radio', { name: 'Focused tests', exact: true }).check();
