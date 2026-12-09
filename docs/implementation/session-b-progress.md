@@ -5037,3 +5037,17 @@ command are in session-b-compaction-fallback.md. This is not a clean-build,
 process-death recovery or production B6 claim. Final send/retry/role adoption
 and Owner/profile activation remain separate gates. No new worktree, dependency
 installation by B or paid call. Only the new consumer and B evidence/index change.
+
+## Round 163: Fixed Offline Index Quality Measurement
+
+Added an opt-in probe and a fixed sixteen-query English/Chinese manifest over
+seven actual repository files at00d617a. Reused the installed local multilingual
+embedding model, LanceDB and original guarded IndexQueryTools. The first run
+completed16 queries without errors and reaped all workers. Hit@1=31.25%,
+Hit@5=68.75%, MRR@5=0.473958; Chinese top1=12.5%, top5=62.5%. Build32.614s,
+query mean5.502s. No reranking, label edits or selective reruns followed scoring.
+Exact command, all ranks, hashes and limitations are in
+session-b-index-consumption.md. This measures function-range localization on a
+small selected corpus, not complete answer quality or production acceptance.
+Poor/missing retrieval remains visible and broader B7 quality work stays open.
+No engine/source changes, dependency install, new worktree or paid request.

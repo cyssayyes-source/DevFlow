@@ -194,3 +194,79 @@ remains separately tracked. No paid call, dependency change, real credential,
 public/installed UI activation or G3 acceptance is claimed. Engine ownership
 and ranking-quality acceptance remain with T; B7 still needs normal
 management/installed UI and fault/recovery acceptance.
+
+## B163: Fixed Repository Function Localization Measurement
+
+Added opt-in `tests.agent.index_quality_probe` and the fixed
+`tests/agent/fixtures/index_quality_v1.json` query manifest. The sixteen queries
+(eight English, eight Chinese) and exact target symbols were fixed before the
+first run. Corpus bytes come from seven real Python files at
+`00d617aaea764323ca5ff831f714d36114b81f6e`, loaded through Git, with target line
+ranges resolved by Python AST. No labels or queries were changed after scoring.
+
+The probe reuses LocalEmbeddings, LocalSemanticIndex and IndexQueryTools with
+the original Windows workspace guard. It builds once, queries the exact index
+revision once per query, verifies returned snippet bytes/hash against the fixed
+corpus, then closes the index and checks worker retirement. It neither downloads
+weights nor invokes a model API. Errors count as misses; exit0 only means the
+measurement completed, not that retrieval quality passed.
+
+```powershell
+.venv/Scripts/python.exe -m tests.agent.index_quality_probe --model-path C:/Users/24586/.codex/tmp/devflow-t-index-model --output .local/b163-index-quality/report.json
+```
+
+First and only measurement: all16 queries completed without error; all workers
+reaped. Build32.614s; query total88.030s, mean5.502s, range5.140-6.797s. All
+queries reported seven indexed files, zero failed/excluded files and complete
+coverage of this small corpus. These timings include the actual per-query
+worker path; they are not isolated embedding or whole-application latency.
+
+| Sample | Queries | Hit@1 | Hit@5 | MRR@5 |
+| --- | ---: | ---: | ---: | ---: |
+| All | 16 | 31.25% | 68.75% | 0.473958 |
+| English | 8 | 50.00% | 75.00% | 0.593750 |
+| Chinese | 8 | 12.50% | 62.50% | 0.354167 |
+
+| Query ID | First relevant rank |
+| --- | ---: |
+| checkpoint-cancel-en | 4 |
+| checkpoint-absence-zh | miss |
+| embedding-offline-en | 1 |
+| embedding-offline-zh | miss |
+| vector-permission-en | miss |
+| vector-cache-zh | 2 |
+| search-stale-en | miss |
+| search-stale-zh | 3 |
+| model-retry-en | 1 |
+| model-retry-zh | 1 |
+| context-trim-en | 1 |
+| context-source-zh | 2 |
+| symbol-parse-en | 1 |
+| symbol-parse-zh | miss |
+| guard-identity-en | 2 |
+| model-result-zh | 2 |
+
+Relevant means the correct file and any overlap with the fixed target function
+range. It does not prove the returned fragment fully answers the question;
+large functions have more opportunities to match. Language subsets are not a
+fully paired translation study. This selected seven-file corpus has fewer
+distractors than a whole repository, no held-out tuning split and no repeated
+latency samples. The observed Chinese top1 result and five top5 misses are
+limitations to retain, not a pass or a correctness defect inferred from scores.
+Broader retrieval-quality acceptance and improvement remain open. No new
+production threshold, engine, dependency or public capability was introduced.
+
+Evidence hashes (SHA-256):
+
+- Fixed query manifest: `2e92a1909dda1fc0b89743e2b6f7169a10d7058603a9b007e4e115d2a681e589`.
+- Executed runner: `5215a07c12d44eb740cb119b9516eadae5f400ff96ed3b0a917d1ee3ee0d5e29`.
+- Full local report `.local/b163-index-quality/report.json`: `f4d426bbd629f3c12ee2d34cb3ee9634fd3ef74d0496a0c1a542eac5aeccecfb`.
+- Index snapshot: `d96dc520e468eff92a86f7cad0a77dabb496597ae1738843c9d5502a58a35ad5`.
+- Embedding profile: `2ac1539468711c37642ec10e28d0fc393eeff622d517a5db0206b43441f16327`.
+
+The full local report preserves every ranked snippet, score, coverage,
+per-query duration, corpus hash, model manifest, package version and source
+dirty listing. Engine files were clean. Concurrent A runtime/telemetry changes
+were not staged by B and this is not a clean-build acceptance claim. Installed
+FastEmbed0.9.1/ONNX Runtime1.32.0/LanceDB0.42.1 use the existing pinned
+multilingual MiniLM model; no package installation was performed by this round.

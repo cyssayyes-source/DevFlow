@@ -1,0 +1,153 @@
+{
+  "format": "devflow.index-quality.v1",
+  "corpus_revision": "00d617aaea764323ca5ff831f714d36114b81f6e",
+  "top_k": 5,
+  "scope": "fixed-repository-function-localization",
+  "production_gate": false,
+  "queries": [
+    {
+      "id": "checkpoint-cancel-en",
+      "language": "en",
+      "text": "How are checkpoint writes kept alive when the awaiting caller is cancelled?",
+      "expected": {
+        "path": "backend/src/devflow/infrastructure/checkpoints/sqlite.py",
+        "symbol": "TrackedSqliteSaver._write"
+      }
+    },
+    {
+      "id": "checkpoint-absence-zh",
+      "language": "zh",
+      "text": "\u5982\u4f55\u6301\u6709\u68c0\u67e5\u95e8\uff0c\u8bc1\u660e\u540c\u4e00\u56fe\u7ebf\u7a0b\u7684\u6240\u6709\u547d\u540d\u7a7a\u95f4\u90fd\u6ca1\u6709\u68c0\u67e5\u70b9\u6216\u5b64\u7acb\u5199\u5165\uff1f",
+      "expected": {
+        "path": "backend/src/devflow/infrastructure/checkpoints/sqlite.py",
+        "symbol": "TrackedSqliteSaver.hold_absent_thread"
+      }
+    },
+    {
+      "id": "embedding-offline-en",
+      "language": "en",
+      "text": "Where does local CPU embedding disable networking and refuse texts exceeding the tokenizer limit?",
+      "expected": {
+        "path": "backend/src/devflow/tools/local_embeddings.py",
+        "symbol": "_embed_documents"
+      }
+    },
+    {
+      "id": "embedding-offline-zh",
+      "language": "zh",
+      "text": "\u672c\u5730\u5411\u91cf\u8ba1\u7b97\u5982\u4f55\u7981\u6b62\u7f51\u7edc\u8fde\u63a5\uff0c\u5e76\u62d2\u7edd\u8d85\u8fc7\u6a21\u578b\u8bcd\u5143\u4e0a\u9650\u7684\u6587\u672c\uff1f",
+      "expected": {
+        "path": "backend/src/devflow/tools/local_embeddings.py",
+        "symbol": "_embed_documents"
+      }
+    },
+    {
+      "id": "vector-permission-en",
+      "language": "en",
+      "text": "How are unauthorized files excluded before exact cosine similarity ranking?",
+      "expected": {
+        "path": "backend/src/devflow/tools/semantic_index.py",
+        "symbol": "search_snapshot"
+      }
+    },
+    {
+      "id": "vector-cache-zh",
+      "language": "zh",
+      "text": "\u52a0\u8f7d\u7d22\u5f15\u7f13\u5b58\u4e4b\u524d\u5728\u54ea\u91cc\u6821\u9a8c\u538b\u7f29\u5305\u6587\u4ef6\u8def\u5f84\u3001\u5927\u5c0f\u3001\u54c8\u5e0c\u4ee5\u53ca\u7248\u672c\uff1f",
+      "expected": {
+        "path": "backend/src/devflow/tools/semantic_index.py",
+        "symbol": "_inspect_snapshot"
+      }
+    },
+    {
+      "id": "search-stale-en",
+      "language": "en",
+      "text": "Where are stale search matches removed when the current workspace file hash differs from the indexed hash?",
+      "expected": {
+        "path": "backend/src/devflow/tools/index_queries.py",
+        "symbol": "IndexQueryTools.semantic_search"
+      }
+    },
+    {
+      "id": "search-stale-zh",
+      "language": "zh",
+      "text": "\u8bed\u4e49\u68c0\u7d22\u5982\u4f55\u91cd\u65b0\u8bfb\u53d6\u5de5\u4f5c\u533a\u6587\u4ef6\uff0c\u5254\u9664\u5185\u5bb9\u5df2\u7ecf\u53d8\u5316\u7684\u65e7\u547d\u4e2d\uff0c\u5e76\u6807\u8bb0\u8986\u76d6\u4e0d\u5b8c\u6574\uff1f",
+      "expected": {
+        "path": "backend/src/devflow/tools/index_queries.py",
+        "symbol": "IndexQueryTools.semantic_search"
+      }
+    },
+    {
+      "id": "model-retry-en",
+      "language": "en",
+      "text": "How does the graph verify that a retry decision still belongs to the same original step and failed outcome?",
+      "expected": {
+        "path": "backend/src/devflow/agent/model_actions.py",
+        "symbol": "ModelCallActions.retry_gate"
+      }
+    },
+    {
+      "id": "model-retry-zh",
+      "language": "zh",
+      "text": "\u6a21\u578b\u91cd\u8bd5\u95e8\u5982\u4f55\u6838\u5bf9\u539f\u6b65\u9aa4\u548c\u539f\u5931\u8d25\u7ed3\u679c\uff0c\u5e76\u6309\u7b49\u5f85\u3001\u5c31\u7eea\u6216\u5931\u6548\u51b3\u5b9a\u4e0b\u4e00\u6b65\uff1f",
+      "expected": {
+        "path": "backend/src/devflow/agent/model_actions.py",
+        "symbol": "ModelCallActions.retry_gate"
+      }
+    },
+    {
+      "id": "context-trim-en",
+      "language": "en",
+      "text": "Where is optional context removed as whole units to fit token capacity while mandatory content is retained?",
+      "expected": {
+        "path": "backend/src/devflow/context/builder.py",
+        "symbol": "DeterministicContextBuilder.build"
+      }
+    },
+    {
+      "id": "context-source-zh",
+      "language": "zh",
+      "text": "\u4e0a\u4e0b\u6587\u6765\u6e90\u7684\u5de5\u4f5c\u533a\u8eab\u4efd\u3001\u6709\u6548\u72b6\u6001\u548c\u8fc7\u671f\u65f6\u95f4\u5728\u54ea\u91cc\u68c0\u67e5\uff1f",
+      "expected": {
+        "path": "backend/src/devflow/context/builder.py",
+        "symbol": "_source"
+      }
+    },
+    {
+      "id": "symbol-parse-en",
+      "language": "en",
+      "text": "Where does the fixed Tree-sitter grammar produce class and function names together with syntax error diagnostics?",
+      "expected": {
+        "path": "backend/src/devflow/tools/symbol_index.py",
+        "symbol": "parse_document"
+      }
+    },
+    {
+      "id": "symbol-parse-zh",
+      "language": "zh",
+      "text": "\u5982\u4f55\u4f7f\u7528\u56fa\u5b9a\u8bed\u6cd5\u63d0\u53d6\u7c7b\u548c\u51fd\u6570\u7684\u7b26\u53f7\u8303\u56f4\uff0c\u540c\u65f6\u4fdd\u7559\u8bed\u6cd5\u9519\u8bef\u8bca\u65ad\uff1f",
+      "expected": {
+        "path": "backend/src/devflow/tools/symbol_index.py",
+        "symbol": "parse_document"
+      }
+    },
+    {
+      "id": "guard-identity-en",
+      "language": "en",
+      "text": "How are current source versions compared to the frozen context source guard before reuse?",
+      "expected": {
+        "path": "backend/src/devflow/context/builder.py",
+        "symbol": "verify_source_guard"
+      }
+    },
+    {
+      "id": "model-result-zh",
+      "language": "zh",
+      "text": "\u56fe\u5982\u4f55\u786e\u8ba4\u89d2\u8272\u51b3\u7b56\u6765\u81ea\u672c\u6b21\u5df2\u91c7\u7eb3\u54cd\u5e94\uff0c\u5e76\u5728\u51b3\u7b56\u4f9d\u636e\u5931\u6548\u65f6\u8fd4\u56de\u65e7\u7ed3\u679c\u72b6\u6001\uff1f",
+      "expected": {
+        "path": "backend/src/devflow/agent/model_actions.py",
+        "symbol": "ModelCallActions.validate_result"
+      }
+    }
+  ]
+}
