@@ -5101,3 +5101,23 @@ model, profile, dependency, worktree or paid call changed. Exact command,
 hashes and engine-owner next experiment are in session-b-index-consumption.md.
 This isolates ranking from absent corpus coverage and preserves the original
 weak-quality result; T engine implementation and broader B7 acceptance stay open.
+
+## Round 167: Later-Role Event-Loop Responsiveness
+
+Added an opt-in probe that reuses the complete original four-role DeepSeek
+success consumer and B121's actual timer-thread/loop callback mechanism. All
+functional assertions passed233.500s/no skips: four original streaming offline
+responses,80tokens, retired attempts, one formal succeeded/not_run result and
+released claim. Of32 measured runtime calls, all four logical preparations
+deliver notifications before returning (max0.040408s); the remaining28 do not.
+Evaluator result loading blocks delivery9.456195s, reporter loading8.742759s,
+accept_step4.385184s and stage_completion5.781585s. No profiler overhead,
+production clocks, business methods or assertions were changed.
+
+This supplies the missing later-role notification evidence for B-BUG-004;
+functional success does not close responsiveness. The complex issue was updated
+in the B/C intake, not sent to the bugfix chat or repaired in A-owned code.
+Exact source fingerprints, command, per-method table and limits are recorded in
+session-b-responsiveness.md. Shared source snapshots matched but were dirty;
+no clean-build/public-control/installed benchmark claim. No new worktree,
+dependency installation or paid call; only the B probe and evidence are committed.

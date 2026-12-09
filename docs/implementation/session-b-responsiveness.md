@@ -214,3 +214,85 @@ B-BUG-004 stays open for later-history/other synchronous nodes and full actual
 control-latency/installed acceptance. This round accepts the narrow preparation
 repair without extrapolating to all graph work. No A dirty dispatch/telemetry
 changes were included and no other chat was messaged.
+
+## B167: Full Four-Role Notification Measurement
+
+Added opt-in tests.agent.role_responsiveness_probe. It delegates to the existing
+DeepSeekLogicalOwnerSuccessTests consumer without reducing its assertions:
+original logical Owner/RunDriver, four offline streaming ChatDeepSeek responses,
+actual source/role/ledger services, two SQLite stores and formal finalization.
+No tools, public HTTP controls or installed UI are involved in this probe.
+
+Ten runtime methods are wrapped solely for measurement. The unchanged B121
+notification mechanism posts from a real timer thread after10ms, records when
+the original loop handles it, retains/joins that thread and callback, and then
+returns the original method result. It does not move business work to another
+thread or alter production clocks, timeout, schema or admission. Samples record
+wall time, loop-thread CPU, notification delay and whether delivery happened
+before the original method returned. This mechanism adds small per-call overhead
+and is not a complete loop-lag distribution or public control-latency benchmark.
+
+```powershell
+.venv/Scripts/python.exe -m tests.agent.role_responsiveness_probe --output .local/b167-role-responsiveness
+```
+
+First run: one actual consumer passed233.500s/no skips; no cProfile enabled.
+All32 samples completed. Four original responses/80 measured tokens, four
+retired attempts, four original HTTP closes, one succeeded/not_run formal
+result, no remaining workspace claim and original terminal release assertions
+passed. Functional success does not imply acceptable responsiveness.
+
+| Runtime Method | Calls | Maximum Posted-Notification Delay (s) | Delivered Before Method Return |
+| --- | ---: | ---: | ---: |
+| prepare_logical_model_step | 4 | 0.040408 | 4 |
+| load_role_decision | 8 | 9.456195 | 0 |
+| current_decision_basis | 8 | 1.035386 | 0 |
+| plan_snapshot | 5 | 3.396517 | 0 |
+| load_plan_proposal | 1 | 0.449880 | 0 |
+| accept_plan | 1 | 0.512230 | 0 |
+| acceptance_evidence | 1 | 3.089185 | 0 |
+| accept_step | 1 | 4.385184 | 0 |
+| completion_ready | 2 | 3.147659 | 0 |
+| stage_completion | 1 | 5.781585 | 0 |
+
+First role-result loads after planner/actor/evaluator/reporter responses delayed
+notification1.262157/2.581476/9.456195/8.742759s respectively. The evaluator load
+used8.4375s loop-thread CPU over9.467831s wall; final stage_completion used5.65625s
+CPU over5.792744s wall. The repaired preparation calls yielded in all four roles,
+even when reporter preparation took31.570001s wall. These distinguish responsive
+owned preparation from the remaining synchronous role/acceptance/completion work;
+they do not isolate its internal algorithmic hotspots or prove host-independent
+timings.
+
+Static source agrees with the measured boundary. AgentRuntimeService's
+load_role_decision awaits RoleCandidateService.load_role_decision, which performs
+prepare/register and its transactions synchronously without an await. The facade
+then synchronously registers the decision in AgentLedger. AgentLedger's
+completion_ready and stage_completion likewise run original _basis/_complete/
+_decision checks and transactions synchronously inside async methods. A repair
+must retain original lifecycle admission, owned worker/drain, thread-local UoW,
+current-source checks and post-commit replay; blindly wrapping graph nodes or
+individual SQL calls in to_thread is not sufficient.
+
+B-BUG-004 remains open and now has exact later-role notification evidence. Per
+the user's complex-defect workflow, this was appended to bug-list-b-c.md without
+editing A's runtime or directly messaging the bugfix chat. The next repair can
+target the measured entry points instead of rerunning only preparation. No new
+worktree, dependency install, paid request or performance threshold.
+
+The run used shared main455699f with other chats' dirty source intact. Before/
+after source snapshots match, including tracked diff SHA-256
+ee7cc927da712757f2b3cd3c35feab51f3ccd106f54813fbfbf741764590b146.
+Relevant source hashes collected during and after the run also match:
+
+- agent_runtime.py: `c05e7caff6d50f3a4fafa2d9b16c120d834944b970f219696cec9914cb19cd4b`.
+- agent_ledger.py: `5b4bd773639b9732f0e5e0c23f4447e8cad01f69b290a4902e383505ca30fc6a`.
+- agent_sources.py: `ec4ff8585d385844e35587ae2911b4f52d2477fa73283f06a311b2fb79ef49e0`.
+- role_candidates.py: `f3e178dd9c867d91dd0a9435a31d892c01447d7743930ea2a5cf86c89266e0eb`.
+
+Raw report: `.local/b167-role-responsiveness/report.json`, SHA-256
+`866848a387428327c711677f91e9dc414d7501ce4dc90c27aebba5f910362dc8`.
+New runner: `bbb8dd4c0bd1fbc39b5fd239f566b1d4d998c0c837a48f5c0bffe9ced84d6566`.
+The report's source_snapshot.probe_sha256 identifies the reused B121 helper,
+not this new runner. Neither these measurements nor the unchanged shared diff
+constitutes clean-build, installed, whole-history scaling or machine validation.
