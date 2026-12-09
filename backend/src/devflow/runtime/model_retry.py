@@ -16,12 +16,15 @@ from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
 from devflow.runtime.agent_sources import AgentSourceService
 from devflow.runtime.models import ModelGateway, ModelProtocol, _MAX, _RETRYABLE
 from devflow.runtime.compaction_attempts import require_compaction_preparation
+from devflow.runtime.compaction_successor_authority import require_adopted_successor
+from devflow.runtime.compaction_successor_records import require_successor_record
 from devflow.runtime.compaction_versions import COMPACTION_GRAPHS
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import ModelOutcome, PreparedModelStep
 from devflow.runtime.ports.artifacts import ArtifactError
 from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
 from devflow.runtime.ports.compaction_request import CompactionRequest
+from devflow.runtime.ports.compaction_link import PreparedCompactionLink
 from devflow.runtime.ports.graph import GraphIdentity, GraphPosition
 from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.runtime.ports.model_retry_resolution import ModelRetryResolution
@@ -39,13 +42,16 @@ class ModelRetryService:
     def __init__(self, gateway: ModelGateway, sources: AgentSourceService, *,
                  checkpoint_check: Callable[[GraphIdentity, PreparedModelStep, ModelOutcome], Awaitable[GraphPosition]] | None = None,
                  compaction_checkpoint_check: Callable[[GraphIdentity, CompactionRequest, PreparedModelStep, ModelOutcome],
-                                                       Awaitable[GraphPosition]] | None = None) -> None:
+                                                       Awaitable[GraphPosition]] | None = None,
+                 successor_checkpoint_check: Callable[[GraphIdentity, PreparedCompactionLink, ModelOutcome],
+                                                      Awaitable[GraphPosition]] | None = None) -> None:
         if gateway.scheduler is not sources.scheduler or gateway._sources != sources.source_check:
             raise ValueError("Retry decisions require the original model and source services")
         self.gateway, self.sources = gateway, sources
         self.scheduler, self.database = gateway.scheduler, gateway.database
         self._checkpoint = checkpoint_check
         self._compaction_checkpoint = compaction_checkpoint_check
+        self._successor_checkpoint = successor_checkpoint_check
 
     def _fault(self) -> None:
         if self.scheduler.health.snapshot().status != "storage_fault":
@@ -316,6 +322,11 @@ class ModelRetryService:
         if step["role"] == "compactor":
             record, _ = require_compaction_preparation(tx, self.scheduler, identity, step)
             source_basis = record.original_basis
+        elif tx.execute("SELECT 1 FROM compaction_successors WHERE id=? AND run_id=?",
+                        (step["request_id"], identity.run_id)).fetchone() is not None:
+            adopted = require_adopted_successor(tx, self.scheduler, identity, step)
+            successor = require_successor_record(tx, identity, adopted.proof.link.successor.request)
+            source_basis = successor.original.original_basis
         if (run["received_input_seq"], run["applied_input_seq"], run["context_revision"]) != (
                 basis.applied_input_seq, basis.applied_input_seq, basis.context_revision):
             return "superseded", "MODEL_CONTEXT_SUPERSEDED"
@@ -360,7 +371,16 @@ class ModelRetryService:
                                   outcome: ModelOutcome) -> ModelRetryResolution:
         with self.scheduler.health.lifecycle.operation():
             try:
-                if prepared.role == "compactor":
+                with self.database.transaction() as tx:
+                    row = self.gateway._read_step(tx, prepared)
+                    successor = (require_adopted_successor(tx, self.scheduler, identity, row).proof.link
+                        if tx.execute("SELECT 1 FROM compaction_successors WHERE id=? AND run_id=?",
+                                      (row["request_id"], identity.run_id)).fetchone() is not None else None)
+                if successor is not None:
+                    if self._successor_checkpoint is None:
+                        raise AdmissionDenied("MODEL_RETRY_VERIFIER_REQUIRED")
+                    origin = await self._successor_checkpoint(identity, successor, outcome)
+                elif prepared.role == "compactor":
                     if self._compaction_checkpoint is None:
                         raise AdmissionDenied("MODEL_RETRY_VERIFIER_REQUIRED")
                     with self.database.transaction() as tx:

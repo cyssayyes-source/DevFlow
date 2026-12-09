@@ -12,10 +12,10 @@ from devflow.runtime.compaction_attempts import require_compaction_dispatch_posi
 from devflow.runtime.compaction_model import ActiveCompactionPreparation
 from devflow.runtime.compaction_successor_context import InspectedSuccessorContext, SuccessorContextVerifier
 from devflow.runtime.compaction_successor_records import require_successor_record
+from devflow.runtime.compaction_versions import SUCCESSOR_GRAPHS
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import ModelRoleRequest
-from devflow.runtime.ports.compaction_link import SUCCESSOR_GRAPH_VERSION, SUCCESSOR_STATE_VERSION
 from devflow.runtime.ports.compaction_request import CompactionRequest
 from devflow.runtime.ports.compaction_successor import CompactionSuccessor
 from devflow.runtime.ports.graph import GraphIdentity, GraphPosition
@@ -25,7 +25,7 @@ from devflow.runtime.ports.storage import StorageError
 
 def _origin(tx: SqliteUnitOfWork, runtime: AgentRuntimeService, identity: GraphIdentity,
             position: GraphPosition, node: str) -> str:
-    if (identity.graph_version, identity.state_schema_version) != (SUCCESSOR_GRAPH_VERSION, SUCCESSOR_STATE_VERSION):
+    if (identity.graph_version, identity.state_schema_version) not in SUCCESSOR_GRAPHS:
         raise AdmissionDenied("COMPACTION_SUCCESSOR_GRAPH_REQUIRED")
     require_compaction_dispatch_position(tx, runtime.scheduler, identity, node=node, expected=position)
     row = tx.execute("SELECT id FROM graph_segments WHERE run_id=? ORDER BY rowid DESC LIMIT 1",

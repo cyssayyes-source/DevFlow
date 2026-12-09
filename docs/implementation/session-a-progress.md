@@ -1593,3 +1593,33 @@ real credentials, profile/CLI/public activation, distribution replacement or
 push. State10 still cannot send; B138 state11 adoption hook, dedicated active
 request/retry/source checks and role-result consumption remain next. A/B6 stays
 open; no historical Run/checkpoint is silently migrated.
+
+## A109 - Adopted Successor Execution
+
+Added the actual state11 adopted-successor send and retry path. The retained
+active gate rechecks the original adoption receipt, saved link, preparation,
+source dependencies and current control before the original Provider can send.
+Dispatch reads and verifies the registered successor bundle and its source
+artifacts, measures the original request and returns the accepted role result
+to the original decision root. Retry retains the same step, logical ordinal,
+adoption and original request. State10 remains unsendable.
+
+Four actual graph/SQLite/offline-model consumers passed individually. They
+cover one accepted send/role registration and no-write replay, invalidation
+before the final send, retained close/drain during cancellation, and a due
+retry using the original preparation without counting another logical step.
+Two new settlement fault regressions first reproduced missing-table errors
+being lost after caller cancellation/late cleanup; after the owner-side health
+broadcast fix, 53 model, retry and architecture cases passed in 196.776s with
+no skips. Strict nonincremental mypy passed 11 changed production modules.
+Exact failures, commands and scope are in
+`session-a-successor-execution.md`; the independent narrow static review is in
+`a109-review-result.md`.
+
+This round is not production Owner/RunDriver, CLI/bootstrap, desktop or
+installed-distribution acceptance. It does not select state11 in production,
+introduce credentials, paid calls, public APIs, migrations or dependency
+changes. Historical Runs/checkpoints are not rewritten. Production Owner,
+retained pump, shutdown and profile wiring remain required before the complete
+A6/B6 lifecycle can be claimed. Concurrent A2 indexing/validation/telemetry,
+desktop and repair changes are preserved and not included.

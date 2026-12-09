@@ -6,7 +6,9 @@ from dataclasses import asdict, replace
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
+import sqlite3
 import unittest
+from unittest.mock import patch
 from concurrent.futures import ThreadPoolExecutor
 import threading
 
@@ -552,6 +554,62 @@ class ModelGatewayTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
         decision = bind_role_output(candidate, registered_ref=registered, source=adopted_source)
         self.assertEqual(decision.kind, "step_candidate")
         self.assertEqual(decision.source, adopted_source)
+
+    async def test_settlement_sql_fault_is_broadcast_after_passive_caller_cancellation(self):
+        await self._settlement_fault_without_waiter(late_cleanup=False)
+
+    async def test_late_cleanup_sql_fault_is_broadcast_after_original_owner_returns(self):
+        await self._settlement_fault_without_waiter(late_cleanup=True)
+
+    async def _settlement_fault_without_waiter(self, *, late_cleanup):
+        self.release_immediately = False
+        caller = asyncio.create_task(self.gateway.request_once(self.identity, self.prepared))
+        for _ in range(100):
+            if self.providers:
+                break
+            await asyncio.sleep(0.01)
+        provider, = self.providers
+        await asyncio.wait_for(provider.entered.wait(), 5)
+        provider.close_release.clear()
+        original = self.gateway._attempt_limits
+        reached = []
+
+        def broken(tx, identity, step, **kwargs):
+            value = original(tx, identity, step, **kwargs)
+            reached.append(True)
+            tx.execute("SELECT * FROM missing_original_model_settlement")
+            return value
+
+        with patch.object(self.gateway, "_attempt_limits", side_effect=broken):
+            try:
+                if late_cleanup:
+                    provider.release.set()
+                    outcome = await asyncio.wait_for(caller, 5)
+                    self.assertEqual(outcome.error_code, "MODEL_RETIREMENT_UNVERIFIED")
+                else:
+                    caller.cancel()
+                    with self.assertRaises(asyncio.CancelledError):
+                        await caller
+                    provider.release.set()
+                owners = tuple(self.gateway._tasks)
+                self.assertTrue(owners)
+                self.assertFalse(await self.gateway.drain_run(self.identity, timeout=0.01))
+                self.assertEqual(self.health.snapshot().status, "healthy")
+            finally:
+                provider.close_release.set()
+                provider.release.set()
+                await asyncio.gather(caller, return_exceptions=True)
+                results = await asyncio.gather(*tuple(self.gateway._tasks), return_exceptions=True)
+        self.assertTrue(any(isinstance(error, sqlite3.OperationalError) for error in results))
+        self.assertEqual(reached, [True])
+        self.assertEqual(self.health.snapshot().status, "storage_fault")
+        self.assertTrue(provider.closed)
+        with self.db.snapshot() as connection:
+            self.assertEqual(connection.execute("SELECT count(*) FROM model_retirements").fetchone()[0], 0)
+            self.assertIsNotNone(connection.execute("SELECT 1 FROM workspace_claims WHERE run_id=?",
+                (self.identity.run_id,)).fetchone())
+            self.assertGreater(connection.execute("SELECT reserved_tokens FROM budget_accounts WHERE run_id=?",
+                (self.identity.run_id,)).fetchone()[0], 0)
 
 
 if __name__ == "__main__":

@@ -21,10 +21,10 @@ from devflow.runtime.ports.compaction_boundary import CompactionCheckpointReader
 from devflow.runtime.ports.compaction_request import CompactionRequest
 from devflow.runtime.ports.compaction_successor import CompactionSuccessor
 from devflow.runtime.ports.compaction_link import (
-    SUCCESSOR_GRAPH_VERSION, SUCCESSOR_STATE_VERSION, CompactionSuccessorCheckpointReader,
-    StoppedCompactionLink,
+    CompactionSuccessorCheckpointReader, PreparedCompactionLink, StoppedCompactionLink,
 )
-from devflow.runtime.compaction_versions import COMPACTION_GRAPHS
+from devflow.runtime.ports.compaction_adopted import ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION
+from devflow.runtime.compaction_versions import COMPACTION_GRAPHS, SUCCESSOR_GRAPHS
 from devflow.runtime.ports.checkpoint_binding import CheckpointBoundGraph, CheckpointStoreBinding
 from devflow.runtime.ports.graph import (
     AppliedInputs, DrainEvidence, GraphIdentity, GraphPort, GraphPosition, InputBatch,
@@ -85,6 +85,12 @@ class _CompactionCheckpointReader(CompactionCheckpointReader, Protocol):
 @runtime_checkable
 class _SuccessorCheckpointReader(CompactionSuccessorCheckpointReader, Protocol):
     pass
+
+
+@runtime_checkable
+class _SuccessorAdoptionCheckpointReader(_SuccessorCheckpointReader, Protocol):
+    async def verify_successor_adoption(self, identity: GraphIdentity,
+                                        link: PreparedCompactionLink) -> GraphPosition: ...
 
 
 class HumanWaitLedger(Protocol):
@@ -347,6 +353,46 @@ class GraphCoordinator:
                                  load: Callable[[GraphPosition], T]) -> T:
         return await self._successor_preparation(identity, request, load)
 
+    async def verify_successor_step(self, identity: GraphIdentity, link: PreparedCompactionLink, *,
+                                    outcome: ModelOutcome | None = None) -> GraphPosition:
+        """Retain the actual state11 request/retry proof under its original owner."""
+        async def read() -> GraphPosition:
+            if ((identity.graph_version, identity.state_schema_version) != (ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION)
+                    or link.preparation.identity != identity or link.successor.compaction.identity != identity):
+                raise AdmissionDenied("COMPACTION_ADOPTED_GRAPH_REQUIRED")
+            owned = self._active_reader(identity)
+            if not isinstance(owned.driver, _SuccessorCheckpointReader):
+                raise AdmissionDenied("GRAPH_SUCCESSOR_READER_REQUIRED")
+            position = await _join_preparation(asyncio.create_task(
+                owned.driver.verify_successor_step(identity, link, outcome=outcome)))
+            if self._active_reader(identity) is not owned or position.identity != identity:
+                raise AdmissionDenied("GRAPH_ACTIVE_DRIVER_CHANGED")
+            return position
+
+        return await self._read_owned(identity, read)
+
+    async def at_successor_adoption(self, identity: GraphIdentity, link: PreparedCompactionLink,
+                                    check: Callable[[GraphPosition], T]) -> T:
+        """Retain the original active adoption gate through its current checks."""
+        async def read() -> T:
+            if ((identity.graph_version, identity.state_schema_version) != (ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION)
+                    or link.preparation.identity != identity or link.successor.compaction.identity != identity):
+                raise AdmissionDenied("COMPACTION_ADOPTED_GRAPH_REQUIRED")
+            owned = self._active_reader(identity)
+            if not isinstance(owned.driver, _SuccessorAdoptionCheckpointReader):
+                raise AdmissionDenied("GRAPH_SUCCESSOR_ADOPTION_READER_REQUIRED")
+            driver = owned.driver
+            position = await _join_preparation(asyncio.create_task(driver.verify_successor_adoption(identity, link)))
+            if self._active_reader(identity) is not owned or position.identity != identity:
+                raise AdmissionDenied("GRAPH_ACTIVE_DRIVER_CHANGED")
+            result = await _join_preparation(asyncio.create_task(asyncio.to_thread(check, position)))
+            checked = await _join_preparation(asyncio.create_task(driver.verify_successor_adoption(identity, link)))
+            if self._active_reader(identity) is not owned or checked != position:
+                raise AdmissionDenied("GRAPH_ACTIVE_DRIVER_CHANGED")
+            return result
+
+        return await self._read_owned(identity, read)
+
     async def at_successor_preparation(self, identity: GraphIdentity, successor: CompactionSuccessor,
                                        prepare: Callable[[GraphPosition], T]) -> T:
         return await self._successor_preparation(identity, successor, prepare)
@@ -355,8 +401,7 @@ class GraphCoordinator:
                                      request: CompactionRequest | CompactionSuccessor,
                                      operation: Callable[[GraphPosition], T]) -> T:
         async def read() -> T:
-            if (identity.graph_version, identity.state_schema_version) != (
-                    SUCCESSOR_GRAPH_VERSION, SUCCESSOR_STATE_VERSION):
+            if (identity.graph_version, identity.state_schema_version) not in SUCCESSOR_GRAPHS:
                 raise AdmissionDenied("COMPACTION_SUCCESSOR_GRAPH_REQUIRED")
             owned = self._active_reader(identity)
             if not isinstance(owned.driver, _SuccessorCheckpointReader):
@@ -455,8 +500,7 @@ class GraphCoordinator:
         """Keep the original stopped reader and final transaction check in scope."""
         async def read() -> T:
             identity = expected.identity
-            if (identity.graph_version, identity.state_schema_version) != (
-                    SUCCESSOR_GRAPH_VERSION, SUCCESSOR_STATE_VERSION):
+            if (identity.graph_version, identity.state_schema_version) not in SUCCESSOR_GRAPHS:
                 raise AdmissionDenied("COMPACTION_SUCCESSOR_GRAPH_REQUIRED")
             owned = self._stopped_reader(expected)
             if not isinstance(owned.driver, _SuccessorCheckpointReader):

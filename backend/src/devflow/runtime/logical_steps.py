@@ -21,8 +21,7 @@ from devflow.runtime.ports.logical_model import (
 from devflow.runtime.ports.role_preparation import ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION
 from devflow.runtime.compaction_records import require_compaction_record
 from devflow.runtime.compaction_successor_records import require_successor_record
-from devflow.runtime.compaction_versions import COMPACTION_GRAPHS
-from devflow.runtime.ports.compaction_link import SUCCESSOR_GRAPH_VERSION, SUCCESSOR_STATE_VERSION
+from devflow.runtime.compaction_versions import COMPACTION_GRAPHS, SUCCESSOR_GRAPHS
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
 from devflow.runtime.run_limits import read_run_limits
 from devflow.runtime.scheduler import RunScheduler, _stamp
@@ -72,7 +71,7 @@ class LogicalModelSteps:
                     "compaction_binding_sha256": record.request.binding_sha256}, limits.max_loops
         if tx.execute("SELECT 1 FROM compaction_successors WHERE id=? AND run_id=?",
                       (request.request_id, identity.run_id)).fetchone() is not None:
-            if (identity.graph_version, identity.state_schema_version) != (SUCCESSOR_GRAPH_VERSION, SUCCESSOR_STATE_VERSION):
+            if (identity.graph_version, identity.state_schema_version) not in SUCCESSOR_GRAPHS:
                 raise AdmissionDenied("COMPACTION_SUCCESSOR_GRAPH_REQUIRED")
             successor = require_successor_record(tx, identity, request).successor
             return successor_preparation_command(successor, run["config_hash"]), limits.max_loops
