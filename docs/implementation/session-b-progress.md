@@ -5016,3 +5016,24 @@ acceptance. One necessary A1 handoff gave B159/B160 hashes and requested the
 stable preparation/typed-limit entry for subsequent consumption. No code,
 dependency, checkout or permission change; no repeated model matrix. Overall
 B completion remains unproven and the goal remains active.
+
+## Round 162: Actual Fallback Commit Without Graph Output
+
+Consumed stable A114 e685c73 with the actual state12 graph, original source
+services, ModelGateway logical-step transaction and both SQLite stores. The new
+test injects a node exception after real preparation commits but before its
+graph output. The exact ordinary preparation/ordinal2 remains; its child still
+lacks prepared execution state, the segment remains unknown and claim stays
+held. Active preparation/send refuse. Original terminal-only drain is repeatable,
+strict drain refuses, and receipts/checkpoint/writes remain unchanged. There is
+one offline ChatOpenAI summary and no ordinary fallback send.
+
+Initial test error58.187s used a nonexistent coordinator.drain method; corrected
+to actual drain_run with no production changes. Candidate rerun1/56.752s passed;
+after the A114 commit, final1/77.768s/no skips passed. Ten relevant source hashes
+matched before/after. Existing model cleanup dirty files remain included only
+in the explicitly scoped runtime evidence, not this commit; exact hashes and
+command are in session-b-compaction-fallback.md. This is not a clean-build,
+process-death recovery or production B6 claim. Final send/retry/role adoption
+and Owner/profile activation remain separate gates. No new worktree, dependency
+installation by B or paid call. Only the new consumer and B evidence/index change.

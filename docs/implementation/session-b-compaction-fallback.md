@@ -464,3 +464,57 @@ dependencies. No installed runtime, dependency, production file, public profile
 or worktree changed. Other chats' dirty files were excluded from the commit.
 B6 remains incomplete pending production fallback preparation/send/retry and
 Owner/profile integration; the process-death check is graph-side evidence only.
+
+## B162: Actual Business Commit Before Graph Output
+
+Added tests.agent.test_fallback_preparation_commit_window, reusing the original
+A113 continuation fixture and A114 ActiveFallbackPreparation. Unlike B160's
+deterministic receipt fixture, this consumer uses the real ModelGateway logical
+step transaction, original source/registration/measurement checks, actual
+state12 graph and both SQLite stores. The existing fixture performs one offline
+ChatOpenAI summary request; it does not send the ordinary fallback request.
+
+The injected failure occurs after ActiveFallbackPreparation returns its committed
+PreparedLogicalModel, before the graph node returns any output. The ordinary
+request retains its original input reference/hash and ordinal2. Both real logical
+steps and the exact preparation receipt remain; summary attempts, retirement,
+artifacts, fallback registration and adoption tables are unchanged. The original
+child still points to prepare_fallback_step at the same checkpoint, with its
+error and without prepared_fallback/model_step output. The graph segment remains
+unknown and its workspace claim remains held.
+
+Stopped active-proof and business preparation calls refuse. The explicit closed
+fallback dispatch gate refuses the ordinary send. Repeated terminal-only drain
+succeeds, strict drain refuses, and neither operation rewrites the original
+receipt or checkpoint/writes tables. This is a real business-commit/graph-output
+failure window, not process-death recovery, epoch takeover, graph replay
+authorization, successful fallback generation or production B6 activation.
+
+Initial execution on shared main b54a6f2 with A114 files still in progress:
+one error/58.187s after reaching the intended assertions, because this new test
+called nonexistent coordinator.drain. The test was corrected to the actual
+drain_run(identity) method; no production code or condition changed. The second
+run passed one/56.752s/no skips. These two runs are candidate-workspace evidence,
+not a clean dependency-commit acceptance.
+
+```powershell
+& .venv/Scripts/python.exe -m unittest tests.agent.test_fallback_preparation_commit_window -v
+```
+
+After A114 committed as e685c73, the same consumer passed one/77.768s/no skips.
+The command above used Python3.13.9, langgraph1.2.25,
+langgraph-checkpoint-sqlite3.1.3, langchain-openai1.8.7,
+langchain-deepseek1.2.1 and aiosqlite0.22.1; devflow resolved to this checkout's
+backend/src. Ten relevant source hashes (fallback steps/records/context,
+logical_steps, dispatch, agent_runtime, models, model_dispatch and both B
+fallback graph/reader modules) were identical before and after that run.
+
+Shared models.py and model_dispatch.py still contain other chats' uncommitted
+cleanup work. Their exact SHA-256 values during this run were respectively
+B12FE5BCF5A29F910F1234D253E2DB3FBDC318CF5ADBFFA19E6647824F8B3BC5 and
+12D04AA74016F75CA6FB35BC23F468FE130A0EB6044595FDF5A5331F65984D76.
+Thus this is stable A114 fallback integration in a documented shared workspace,
+not a clean-build claim. Those files were neither edited nor staged by B.
+No additional worktree, B dependency installation or paid request was needed.
+The one necessary post-commit handoff supplies this consumer's exact scope;
+no Provider matrix or ordinary fallback send was repeated.
