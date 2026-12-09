@@ -1650,3 +1650,36 @@ input fallback requires B144's separate durable decision/version. Automatic
 selection and same-source suppression also remain open. No paid request,
 credential, migration or dependency change, no historical rewrite or push.
 Concurrent A2 product integration and all other writers' changes are preserved.
+
+## A111 - Original-Input Fallback Decision
+
+Migration47 and the internal CompactionFallbackService now retain a positive
+decision after an accepted, already evaluated no_benefit/capacity_exceeded
+summary. The original stopped reader covers intact exchange/ready/evaluation,
+same-Provider measurement, original ordinary input capacity and final current
+source/control verification. The immutable row and receipt commit together;
+SQL makes fallback and successor mutually exclusive. No task step, refund,
+link, adoption or send is inferred from this record.
+
+A Run-local suppression key retains ordered whole-source facts/validity,
+configuration and policy while excluding request/assembly/selection IDs.
+Both summary registration and the original logical-count transaction check
+it; existing preparation/retry receipts retain their prior replay path.
+Corrupted persisted scan documents fault, while the explicit same-source
+rejection stays a business refusal.
+
+Nine new runtime, four old compatibility, three migration and four architecture
+cases passed in focused runs without skips. The final two changed SQL-order
+tests passed122.374s; affected suppression plus four compatibility passed
+152.867s; final migration/architecture7 passed4.234s. Strict4 passed and narrow
+independent static review found no remaining definite blocker. The initial
+fixture-capacity and AdmissionDenied-inheritance failures are preserved in
+session-a-compaction-fallback.md; reviewer evidence is a111-review-result.md.
+
+This is an internal accepted/non-useful decision, not the new graph fallback
+route. Candidate-invalid and final nonretryable failure classifications,
+automatic selection, production profile/Owner/CLI and installed compaction
+remain open. State9/10/11 checkpoints and ordinary request IDs are unchanged;
+A6/B6 and the full A goal remain incomplete. No paid call, real credential,
+dependency/distribution change or push. A2 product integration and unrelated
+shared worktree changes remain outside this commit.

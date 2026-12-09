@@ -20,6 +20,7 @@ from devflow.runtime.ports.logical_model import (
 )
 from devflow.runtime.ports.role_preparation import ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION
 from devflow.runtime.compaction_records import require_compaction_record
+from devflow.runtime.compaction_fallback_records import require_summary_not_suppressed
 from devflow.runtime.compaction_successor_records import require_successor_record
 from devflow.runtime.compaction_versions import COMPACTION_GRAPHS, SUCCESSOR_GRAPHS
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
@@ -152,6 +153,8 @@ class LogicalModelSteps:
               request: ModelRoleRequest) -> ModelLoopLimit | None:
         """Caller has admitted the current full role source in this transaction."""
         document, maximum = self._request(tx, identity, request)
+        if request.role == "compactor":
+            require_summary_not_suppressed(tx, require_compaction_record(tx, identity, request).selection)
         count = self._steps(tx, identity.run_id)
         if count > maximum:
             raise StorageError(_CORRUPT)
@@ -166,6 +169,8 @@ class LogicalModelSteps:
                  step: PreparedModelStep) -> PreparedLogicalModel:
         """Called only after inserting and validating the original step, before commit."""
         document, maximum = self._request(tx, identity, request)
+        if request.role == "compactor":
+            require_summary_not_suppressed(tx, require_compaction_record(tx, identity, request).selection)
         row = tx.execute("SELECT * FROM model_steps WHERE run_id=? AND request_id=? AND id=?",
                           (identity.run_id, request.request_id, step.model_step_id)).fetchone()
         count = self._steps(tx, identity.run_id)

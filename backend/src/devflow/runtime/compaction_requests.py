@@ -9,6 +9,7 @@ from devflow.agent.graph_documents import encode_graph_document
 from devflow.context.builder import canonical_bytes
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.compaction_context import CompactionContextService, RegisteredCompactionContext
+from devflow.runtime.compaction_fallback_records import require_summary_not_suppressed
 from devflow.runtime.ports.agent import ModelRoleRequest
 from devflow.runtime.ports.compaction_request import CompactionRequest
 from devflow.runtime.ports.compaction_selection import PreparedCompactionSelection
@@ -38,6 +39,7 @@ class CompactionModelRequests:
         with preparation._operation():
             with self.contexts.database.transaction() as tx:
                 dispatch, count = self.contexts._current(tx, material)
+                require_summary_not_suppressed(tx, material.original)
             registered = self.contexts._prepare(material)
             with self.contexts.database.transaction() as tx:
                 self.contexts._same_current(tx, material, dispatch, count)
@@ -88,6 +90,7 @@ class CompactionModelRequests:
         prior = tx.execute("SELECT * FROM compaction_model_requests WHERE run_id=? AND task_request_id=?",
                            (identity.run_id, original.request_id)).fetchone()
         if prior is None:
+            require_summary_not_suppressed(tx, material.original)
             tx.execute("INSERT INTO compaction_model_requests VALUES(?,?,?,?,?,?,?,?,?)",
                        (*values, _stamp(self.contexts.scheduler.clock())))
         elif tuple(prior)[:-1] != values:
