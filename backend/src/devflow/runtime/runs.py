@@ -23,6 +23,7 @@ from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactError
 from devflow.runtime.ports.credentials import ProviderBinding
 from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
+from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
 from devflow.runtime.ports.tools import ToolCatalogSnapshot, ToolDefinition, ToolRef
 from devflow.tools.registry import ToolRegistry
@@ -190,8 +191,11 @@ class RunService:
             raise RunCreationError("PROVIDER_BINDING_MISMATCH")
         validate("common.schema.json", graph_version, "Id", version=2)
         validate("common.schema.json", state_schema_version, "Version", version=2)
-        if (logical != (graph_version == LOGICAL_RUN_GRAPH_VERSION)
-                or logical and (type(state_schema_version) is not int or state_schema_version != LOGICAL_RUN_STATE_VERSION)):
+        logical_graphs = {LOGICAL_RUN_GRAPH_VERSION: LOGICAL_RUN_STATE_VERSION,
+                          FALLBACK_GRAPH_VERSION: FALLBACK_STATE_VERSION}
+        if (logical != (graph_version in logical_graphs)
+                or logical and (type(state_schema_version) is not int
+                                or state_schema_version != logical_graphs[graph_version])):
             raise RunCreationError("RUN_PROFILE_LIMIT_MODE_MISMATCH")
         if not isinstance(capabilities, frozenset) or any(
             not isinstance(value, str) or not value or len(value) > 128 for value in capabilities

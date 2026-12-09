@@ -1,6 +1,9 @@
 """Advance only after original stopped compaction publications are committed."""
 
 from devflow.runtime.agent_runtime import AgentRuntimeService
+from devflow.runtime.compaction_automatic import AutomaticCompactionPreparation
+from devflow.runtime.compaction_context import CompactionContextService
+from devflow.runtime.compaction_policy import CompactionPolicy
 from devflow.runtime.compaction_adoption import CompactionAdoptionService
 from devflow.runtime.compaction_fallback import CompactionFallbackService
 from devflow.runtime.compaction_ready import CompactionReadyService
@@ -16,7 +19,8 @@ from devflow.runtime.ports.graph import GraphPosition
 class CompactionRunBoundary:
     """Original publication services; selection and model calls stay separate."""
 
-    def __init__(self, coordinator: GraphCoordinator, runtime: AgentRuntimeService) -> None:
+    def __init__(self, coordinator: GraphCoordinator, runtime: AgentRuntimeService, *,
+                 policy: CompactionPolicy | None = None) -> None:
         if coordinator._scheduler is not runtime.scheduler:
             raise ValueError("Compaction boundary requires the original coordinator and runtime")
         self.coordinator, self.runtime = coordinator, runtime
@@ -25,12 +29,16 @@ class CompactionRunBoundary:
         self.successor = CompactionSuccessorService(coordinator, runtime)
         self.adoption = CompactionAdoptionService(coordinator, runtime)
         self.fallback = CompactionFallbackService(coordinator, runtime)
+        self.automatic = (None if policy is None else AutomaticCompactionPreparation(
+            coordinator, CompactionContextService(runtime), policy))
 
     async def before_advance(self, expected: GraphPosition) -> None:
         version = (expected.identity.graph_version, expected.identity.state_schema_version)
         if version not in ADOPTED_SUCCESSOR_GRAPHS:
             raise AdmissionDenied("COMPACTION_ADOPTED_GRAPH_REQUIRED")
-        if expected.next_nodes == ("compaction_ready",):
+        if expected.next_nodes == ("compaction_route",) and self.automatic is not None:
+            await self.automatic.prepare(expected)
+        elif expected.next_nodes == ("compaction_ready",):
             fallback_enabled = version == (FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION)
             try:
                 await self.ready.register(expected)

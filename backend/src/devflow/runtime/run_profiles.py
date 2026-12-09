@@ -15,12 +15,17 @@ from devflow.agent.decisions import LoopPolicy, PlanRequirements
 from devflow.agent.role_instructions import role_instruction
 from devflow.context.documents import encode_context_document
 from devflow.context.meter import ByteEstimatePolicy
+from devflow.context.compaction_instruction import compaction_instruction
 from devflow.infrastructure.models.documents import MODEL_SCHEMA_URI, validate_model_binding
+from devflow.runtime.compaction_policy import CompactionPolicy
+from devflow.runtime.compaction_versions import COMPACTION_GRAPHS
 from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
 from devflow.runtime.ports.context import CapacityPolicy, Role
 from devflow.runtime.ports.credentials import ProviderBinding
 from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.runtime.ports.model import ModelBinding
+from devflow.runtime.ports.role_preparation import ROLE_PREPARATION_GRAPH_VERSION
 from devflow.runtime.ports.tools import ToolCatalogSnapshot, ToolRef
 from devflow.tools.validation import canonical_bytes, validate_harness
 
@@ -33,6 +38,8 @@ _FIELDS = frozenset({
     "max_tool_calls", "max_output_tokens", "timeout_seconds", "streaming", "capacity",
     "estimate_policy", "requirements", "loop_policy", "role_instructions",
 })
+_LOGICAL_GRAPHS = frozenset({LOGICAL_RUN_GRAPH_VERSION, ROLE_PREPARATION_GRAPH_VERSION,
+                            *(graph for graph, _ in COMPACTION_GRAPHS)})
 
 
 def _require(condition: bool) -> None:
@@ -62,6 +69,11 @@ def _instructions() -> dict[str, dict[str, str]]:
         result[role] = {"version": instruction.version, "sha256": instruction.sha256,
                         "expected_schema": instruction.expected_schema}
     return result
+
+
+def _compaction_instruction() -> dict[str, str]:
+    instruction = compaction_instruction()
+    return {"version": instruction.version, "sha256": instruction.sha256}
 
 
 def _model_selection(value: Any) -> dict[str, Any]:
@@ -103,19 +115,22 @@ class FrozenRunProfile:
         max_output_tokens: int, timeout_seconds: int, streaming: bool,
         capacity: CapacityPolicy, estimate_policy: ByteEstimatePolicy,
         requirements: PlanRequirements, loop_policy: LoopPolicy | None,
+        compaction_policy: CompactionPolicy | None = None,
     ) -> FrozenRunProfile:
-        """Explicit None selects v2, which requires the logical graph and adapter."""
+        """Explicit compaction selects v3; the original v1/v2 choices remain fixed."""
         try:
             _require(type(provider_binding) is ProviderBinding and type(model_binding) is ModelBinding)
             _require(type(capacity) is CapacityPolicy and type(estimate_policy) is ByteEstimatePolicy)
             _require(type(requirements) is PlanRequirements)
             _require(loop_policy is None or type(loop_policy) is LoopPolicy)
+            _require(compaction_policy is None or type(compaction_policy) is CompactionPolicy)
+            _require(compaction_policy is None or loop_policy is None)
             _require(type(capabilities) is frozenset and len(capabilities) <= 1024)
             _require(all(type(item) is str for item in capabilities))
             _require(type(actor_tools) is tuple and len(actor_tools) <= 128)
             _require(all(type(item) is tuple and len(item) == 2 for item in actor_tools))
             return cls(canonical_bytes({
-                "version": 2 if loop_policy is None else 1,
+                "version": 3 if compaction_policy is not None else 2 if loop_policy is None else 1,
                 "profile_id": profile_id, "profile_version": profile_version,
                 "provider_binding": asdict(provider_binding), "model_binding": asdict(model_binding),
                 "tool_catalog": catalog,
@@ -127,6 +142,8 @@ class FrozenRunProfile:
                 "estimate_policy": asdict(estimate_policy),
                 "requirements": loads(encode_agent_document(requirements)),
                 **({"loop_policy": loads(encode_agent_document(loop_policy))} if loop_policy is not None else {}),
+                **({"compaction_policy": asdict(compaction_policy)} if compaction_policy is not None else {}),
+                **({"compaction_instruction": _compaction_instruction()} if compaction_policy is not None else {}),
                 "role_instructions": _instructions(),
             }, MAX_PROFILE_BYTES))
         except AdmissionDenied:
@@ -140,8 +157,11 @@ class FrozenRunProfile:
             _require(type(self.content) is bytes and 0 < len(self.content) <= MAX_PROFILE_BYTES)
             value = loads(self.content)
             _require(type(value) is dict)
-            _integer(value.get("version"), 1, 2)
-            _require(set(value) == (_FIELDS if value["version"] == 1 else _FIELDS - {"loop_policy"}))
+            _integer(value.get("version"), 1, 3)
+            fields = _FIELDS if value["version"] == 1 else _FIELDS - {"loop_policy"}
+            if value["version"] == 3:
+                fields = fields | {"compaction_policy", "compaction_instruction"}
+            _require(set(value) == fields)
             _require(canonical_bytes(value, MAX_PROFILE_BYTES) == self.content)
             _exact_numbers(value)
             for name in ("profile_id", "graph_version"):
@@ -155,12 +175,21 @@ class FrozenRunProfile:
             trusted = ProviderBinding(**value["provider_binding"])
             model = ModelBinding(**value["model_binding"])
             validate_model_binding(model)
-            logical_graph = value["graph_version"] == LOGICAL_RUN_GRAPH_VERSION
-            if value["version"] == 2:
-                _require(logical_graph and value["state_schema_version"] == LOGICAL_RUN_STATE_VERSION
+            if value["version"] in {2, 3}:
+                expected = ((FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION) if value["version"] == 3 else
+                            (LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION))
+                _require((value["graph_version"], value["state_schema_version"]) == expected
                          and model.profile["adapter_version"] == "langchain_attempt_v1")
             else:
-                _require(not logical_graph)
+                _require(value["graph_version"] not in _LOGICAL_GRAPHS)
+            if value["version"] == 3:
+                _require(CompactionPolicy.from_document(value["compaction_policy"]).document() == value["compaction_policy"])
+                instruction = value["compaction_instruction"]
+                _require(type(instruction) is dict and set(instruction) == {"version", "sha256"})
+                _require(type(instruction["version"]) is str and 0 < len(instruction["version"]) <= 128
+                         and bool(instruction["version"].strip()))
+                _require(type(instruction["sha256"]) is str
+                         and re.fullmatch(r"[0-9a-f]{64}", instruction["sha256"]) is not None)
             _require(asdict(trusted) == value["provider_binding"] and asdict(model) == value["model_binding"])
             _require(trusted.purpose == "generation" and trusted.trusted_local_development is False)
             _require(model.endpoint == trusted.endpoint and model.credential_ref == trusted.credential_ref)
@@ -227,7 +256,9 @@ class FrozenRunProfile:
         return sha256(self.content).hexdigest()
 
     def require_current_instructions(self) -> None:
-        if self.document()["role_instructions"] != _instructions():
+        value = self.document()
+        if (value["role_instructions"] != _instructions() or value["version"] == 3
+                and value["compaction_instruction"] != _compaction_instruction()):
             raise AdmissionDenied("RUN_PROFILE_INSTRUCTIONS_CHANGED")
 
     def check_request(self, request: Mapping[str, Any]) -> None:
@@ -235,7 +266,7 @@ class FrozenRunProfile:
         value = self.document()
         try:
             selection = _model_selection(request["model"])
-            if value["version"] == 2:
+            if value["version"] in {2, 3}:
                 _require(request.get("contract_version") == LOGICAL_RUN_CONTRACT and "budget" not in request)
                 limits = request["execution_limits"]
                 validate(LOGICAL_RUN_SCHEMA, limits, "LogicalRunLimits")

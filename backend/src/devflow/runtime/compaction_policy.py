@@ -1,0 +1,30 @@
+"""Frozen automatic selection bounds for complete formal-history groups."""
+
+from dataclasses import dataclass, field
+
+
+COMPACTION_POLICY_ID = "formal-history-auto.v1"
+
+
+@dataclass(frozen=True, slots=True)
+class CompactionPolicy:
+    trigger_percent: int = 80
+    retain_recent_groups: int = 4
+    policy_id: str = field(default=COMPACTION_POLICY_ID, init=False)
+
+    def __post_init__(self) -> None:
+        if (type(self.trigger_percent) is not int or not 1 <= self.trigger_percent <= 100
+                or type(self.retain_recent_groups) is not int or not 0 <= self.retain_recent_groups <= 128):
+            raise ValueError("COMPACTION_POLICY_INVALID")
+
+    def document(self) -> dict[str, str | int]:
+        return {"policy_id": COMPACTION_POLICY_ID, "trigger_percent": self.trigger_percent,
+                "retain_recent_groups": self.retain_recent_groups}
+
+    @classmethod
+    def from_document(cls, value: object) -> "CompactionPolicy":
+        if (type(value) is not dict
+                or set(value) != {"policy_id", "trigger_percent", "retain_recent_groups"}
+                or value["policy_id"] != COMPACTION_POLICY_ID):
+            raise ValueError("COMPACTION_POLICY_INVALID")
+        return cls(trigger_percent=value["trigger_percent"], retain_recent_groups=value["retain_recent_groups"])

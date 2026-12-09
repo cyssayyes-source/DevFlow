@@ -1840,3 +1840,30 @@ paid request, real credential, distribution, new worktree or push. User-deleted
 Langfuse remains untouched. Concurrent model cleanup, telemetry, desktop and
 design edits are preserved and not included. This is shared-checkout evidence,
 not clean-build acceptance.
+
+## A118 - Profiled Automatic Compaction Owner
+
+Explicit FrozenRunProfile version3 now freezes the state12 fallback graph,
+attempt adapter, automatic-selection policy and compactor instruction fingerprint.
+Actual create_profiled and the original AgentExecutionOwner compose retained
+automatic selection, ready/replacement, adopted successor and original-input
+fallback using the original graph, model, credential and cleanup owners.
+Selection is bounded to complete contiguous optional formal results, retains
+recent groups and reuses original registration; old profiles are not upgraded.
+
+Thirty-two distinct tests passed without skips, including three actual Windows/
+SQLite/offline-Provider Owner paths and two old Owner compatibility cases. Strict
+nonincremental mypy passed nine production modules. Original state7-only creation/
+ledger and missing reader composition refusals were corrected and retested.
+Independent narrow static review found no remaining definite blocker, including
+a separate review of the final additive compactor-instruction field. Final
+creation/fingerprint tests cover that addition; the long Owner cases were not repeated. Exact commands,
+timings, initial fixture errors and shared dirty-byte caveats are recorded in
+session-a-compaction-execution-owner.md.
+
+Normal CLI/desktop profiles remain unchanged; explicit preset publication,
+summary capacity/final-failure policy and installed compaction acceptance remain
+open. A6/B6 and the overall A goal are incomplete. All commands ended; no public
+schema, migration, dependency, distribution, paid request, historical rewrite,
+new worktree or push. Langfuse remains untouched after deletion. Concurrent
+model cleanup, storage, telemetry, desktop and design work is preserved.

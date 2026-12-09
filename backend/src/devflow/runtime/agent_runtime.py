@@ -47,6 +47,9 @@ from devflow.runtime.ports.graph import GraphIdentity, GraphPosition, WaitBindin
 from devflow.runtime.ports.credentials import ProviderBinding
 from devflow.runtime.ports.model import ModelBinding
 from devflow.runtime.ports.logical_model import ModelLoopLimit, PreparedLogicalModel
+from devflow.runtime.ports.compaction_request import CompactionRequest
+from devflow.runtime.ports.compaction_link import PreparedCompactionLink
+from devflow.runtime.ports.compaction_fallback import PreparedCompactionFallback
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
 from devflow.runtime.scheduler import RunScheduler, _stamp
 from devflow.runtime.runs import RunCreationError, RunService
@@ -82,7 +85,10 @@ class AgentRuntimeService:
     def __init__(self, scheduler: RunScheduler, store: LocalArtifactStore, *,
                  sources: AgentSourceService, gateway: ModelGateway, tools: ToolCycleService,
                  inputs: InputService | None = None,
-                 retry_checkpoint_check: Callable[[GraphIdentity, PreparedModelStep, ModelOutcome], Awaitable[GraphPosition]] | None = None) -> None:
+                 retry_checkpoint_check: Callable[[GraphIdentity, PreparedModelStep, ModelOutcome], Awaitable[GraphPosition]] | None = None,
+                 compaction_retry_check: Callable[[GraphIdentity, CompactionRequest, PreparedModelStep, ModelOutcome], Awaitable[GraphPosition]] | None = None,
+                 successor_retry_check: Callable[[GraphIdentity, PreparedCompactionLink, ModelOutcome], Awaitable[GraphPosition]] | None = None,
+                 fallback_retry_check: Callable[[GraphIdentity, PreparedCompactionFallback, ModelOutcome], Awaitable[GraphPosition]] | None = None) -> None:
         roles = tools.roles
         if (sources.scheduler is not scheduler or sources.store is not store
                 or gateway.scheduler is not scheduler
@@ -98,7 +104,9 @@ class AgentRuntimeService:
             raise ValueError("Agent runtime requires the actual shared source, model and tool services")
         self.scheduler, self.database, self.store = scheduler, scheduler.database, store
         self.sources, self.gateway, self.tools, self.roles = sources, gateway, tools, roles
-        self.model_retries = ModelRetryService(gateway, sources, checkpoint_check=retry_checkpoint_check)
+        self.model_retries = ModelRetryService(gateway, sources, checkpoint_check=retry_checkpoint_check,
+            compaction_checkpoint_check=compaction_retry_check, successor_checkpoint_check=successor_retry_check,
+            fallback_checkpoint_check=fallback_retry_check)
         self.registry = SqliteArtifactRegistry(self.database)
         self.inputs = inputs if inputs is not None else InputService(scheduler, store, tools.human)
         self.ledger = AgentLedger(scheduler, store, current_basis=sources.current_basis,
@@ -182,7 +190,7 @@ class AgentRuntimeService:
         profile = FrozenRunProfile(canonical_bytes(config["runtime_profile"]))
         value = profile.document()
         profile.require_current_instructions()
-        logical = value["version"] == 2
+        logical = value["version"] in {2, 3}
         profile.check_request(config | ({"contract_version": LOGICAL_RUN_CONTRACT} if logical else {}))
         if logical:
             limits = read_run_limits(tx, identity.run_id)
@@ -225,7 +233,7 @@ class AgentRuntimeService:
         value = profile.document()
         if (identity.graph_version, identity.state_schema_version) != (value["graph_version"], value["state_schema_version"]):
             raise AdmissionDenied("AGENT_RUN_PROFILE_MISMATCH")
-        expected_protocol = ModelProtocol.ATTEMPT_V1 if value["version"] == 2 else ModelProtocol.GENERIC_V2
+        expected_protocol = ModelProtocol.ATTEMPT_V1 if value["version"] in {2, 3} else ModelProtocol.GENERIC_V2
         if self.gateway.protocol != expected_protocol:
             raise AdmissionDenied("AGENT_RUN_PROFILE_MISMATCH")
         model = ModelBinding(**value["model_binding"])
@@ -278,7 +286,7 @@ class AgentRuntimeService:
                 streaming=value["streaming"], capacity=CapacityPolicy(**value["capacity"]),
                 estimate_policy=ByteEstimatePolicy(**value["estimate_policy"])))
         requirements = cast(PlanRequirements, decode_agent_document(canonical_bytes(value["requirements"]), expected_type=PlanRequirements))
-        policy = (None if value["version"] == 2 else
+        policy = (None if value["version"] in {2, 3} else
                   cast(LoopPolicy, decode_agent_document(canonical_bytes(value["loop_policy"]), expected_type=LoopPolicy)))
         self._configure(identity, requirements=requirements, loop_policy=policy, dispatches=tuple(specs))
 

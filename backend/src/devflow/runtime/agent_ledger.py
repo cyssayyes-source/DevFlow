@@ -27,6 +27,7 @@ from devflow.runtime.ports.agent import AcceptanceEvidence, ObservationProgress,
 from devflow.runtime.ports.context import Role
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
+from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
 from devflow.runtime.ports.storage import IdempotencyConflict
 from devflow.runtime.run_limits import read_run_limits
 from devflow.runtime.scheduler import RunScheduler, _stamp
@@ -133,8 +134,9 @@ class AgentLedger:
             self._identity(tx, identity)
             if policy is None:
                 limits = read_run_limits(tx, identity.run_id)
-                if (limits.mode != "loop_only.v1" or (identity.graph_version, identity.state_schema_version) !=
-                        (LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION)):
+                if (limits.mode != "loop_only.v1" or (identity.graph_version, identity.state_schema_version) not in {
+                        (LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION),
+                        (FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION)}):
                     raise AdmissionDenied("AGENT_LOOP_MODE_MISMATCH")
                 config_hash = tx.execute("SELECT config_hash FROM run_configurations WHERE run_id=?",
                                          (identity.run_id,)).fetchone()[0]

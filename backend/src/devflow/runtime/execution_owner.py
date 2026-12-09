@@ -15,7 +15,9 @@ import httpx
 from contracts.validation import loads
 from devflow.agent.graph_adapter import DurableGraphAdapter
 from devflow.agent.logical_run import compile_logical_run_graph
+from devflow.agent.fallback_run import compile_compaction_fallback_run_graph
 from devflow.agent.model_loop_limit import StoppedModelLoopReader
+from devflow.agent.role_preparation import StoppedRolePreparationReader
 from devflow.agent.run_graph import compile_controlled_run_graph, compile_run_graph
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.artifacts.catalog import SqliteCatalogArtifactRegistry
@@ -33,6 +35,12 @@ from devflow.runtime.validation_records import ValidationJournal
 from devflow.runtime.validation_tool_calls import ValidationToolCalls
 from devflow.runtime.approval_display import ApprovalDisplayService, ApprovalRedactionPolicy
 from devflow.runtime.dispatch import GraphCoordinator
+from devflow.runtime.compaction_driver import CompactionRunBoundary
+from devflow.runtime.compaction_execution import ActiveSuccessorAdoption
+from devflow.runtime.compaction_model import ActiveCompactionPreparation
+from devflow.runtime.compaction_owner import CompactionContinuationRuntime, CompactionModelRouter
+from devflow.runtime.compaction_policy import CompactionPolicy
+from devflow.runtime.compaction_successor_steps import ActiveSuccessorPreparation
 from devflow.runtime.human import HumanWaitService
 from devflow.runtime.inputs import InputService
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, GenericModelDispatch
@@ -46,6 +54,7 @@ from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactError, ArtifactRecord
 from devflow.runtime.ports.credentials import ProviderBinding
 from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
+from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
 from devflow.runtime.ports.execution import ExecutionError
 from devflow.runtime.ports.graph import GraphIdentity, GraphPort
 from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
@@ -217,17 +226,33 @@ class AgentExecutionOwner:
                 verifier=verifier, display=display, patch=journal)
             self.coordinator = GraphCoordinator(scheduler, self._graph, human=self.human, inputs=self.inputs,
                 drain_timeout=drain_timeout,
-                loop_limit_reader=self._loop_limit_reader if model_protocol == ModelProtocol.ATTEMPT_V1 else None)
+                loop_limit_reader=self._loop_limit_reader if model_protocol == ModelProtocol.ATTEMPT_V1 else None,
+                role_preparation_reader=self._role_preparation_reader if model_protocol == ModelProtocol.ATTEMPT_V1 else None)
             self.dispatch = GenericModelDispatch(self.sources, artifacts_factory=self._artifacts,
                 credentials_factory=self._credentials, http_transport_factory=http_transport_factory)
-            self.models = ModelGateway(scheduler.database, scheduler, store, self.dispatch.factory,
+            self.model_router = (CompactionModelRouter(self.dispatch, self.sources, scheduler)
+                                 if model_protocol is ModelProtocol.ATTEMPT_V1 else self.dispatch)
+            self.models = ModelGateway(scheduler.database, scheduler, store, self.model_router.factory,
                 protocol=model_protocol, source_check=self.sources.source_check,
-                tool_check=self.sources.tool_check, provider_check=self.dispatch.check,
+                tool_check=self.sources.tool_check, provider_check=self.model_router.check,
                 checkpoint_check=self.coordinator.verify_prepared_step, clock=scheduler.clock,
+                compaction_checkpoint_check=self.coordinator.verify_compaction_step,
+                successor_checkpoint_check=self.coordinator.verify_successor_step,
+                fallback_checkpoint_check=self.coordinator.verify_fallback_step,
                 telemetry=telemetry if telemetry is not None and telemetry.enabled else None)
             self.runtime = AgentRuntimeService(scheduler, store, sources=self.sources,
                 gateway=self.models, tools=tool_cycle, inputs=self.inputs,
-                retry_checkpoint_check=self.coordinator.verify_model_retry)
+                retry_checkpoint_check=self.coordinator.verify_model_retry,
+                compaction_retry_check=lambda identity, request, step, outcome:
+                    self.coordinator.verify_compaction_step(identity, request, step, outcome=outcome),
+                successor_retry_check=lambda identity, link, outcome:
+                    self.coordinator.verify_successor_step(identity, link, outcome=outcome),
+                fallback_retry_check=lambda identity, prepared, outcome:
+                    self.coordinator.verify_fallback_step(identity, prepared, outcome=outcome))
+            self.compaction_preparation = ActiveCompactionPreparation(self.coordinator, self.runtime)
+            self.successor_preparation = ActiveSuccessorPreparation(self.coordinator, self.runtime)
+            self.successor_adoption = ActiveSuccessorAdoption(self.coordinator, self.runtime)
+            self.compaction_continuation = CompactionContinuationRuntime(self.coordinator, self.runtime)
             self.activity = RunActivityService(scheduler, RunActiveTime(scheduler),
                 coordinator=self.coordinator, models=self.models, tools=self.tools)
             scheduler.health.lifecycle.register_execution_owner(self)
@@ -255,10 +280,10 @@ class AgentExecutionOwner:
         profile.require_current_instructions()
         value = profile.document()
         logical = self.models.protocol == ModelProtocol.ATTEMPT_V1
-        versions = ({(LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION)} if logical else
-                    {(GRAPH_VERSION, STATE_SCHEMA_VERSION), (CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION)})
-        if (value["version"] != (2 if logical else 1)
-                or (value["graph_version"], value["state_schema_version"]) not in versions
+        versions = ({(2, LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION),
+                     (3, FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION)} if logical else
+                    {(1, GRAPH_VERSION, STATE_SCHEMA_VERSION), (1, CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION)})
+        if ((value["version"], value["graph_version"], value["state_schema_version"]) not in versions
                 or not set(value["capabilities"]) <= self._capabilities):
             raise AdmissionDenied("EXECUTION_PROFILE_UNSUPPORTED")
         try:
@@ -303,8 +328,12 @@ class AgentExecutionOwner:
                         except Exception:
                             pass
                 if handle.driver is None:
+                    compaction = (CompactionRunBoundary(self.coordinator, self.runtime,
+                        policy=CompactionPolicy.from_document(handle.profile["compaction_policy"]))
+                        if handle.profile["version"] == 3 else None)
                     handle.driver = RunDriver(self.runtime, self.runs, self.activity, handle.identity,
-                        projection_policy=self._policy, poll_interval=self._poll, drain_timeout=self._timeout)
+                        projection_policy=self._policy, poll_interval=self._poll, drain_timeout=self._timeout,
+                        compaction=compaction)
                 if handle.driver._task is not None:
                     handle.started = True
                 if not handle.started:
@@ -371,7 +400,13 @@ class AgentExecutionOwner:
         handle = self._handles.get(identity.run_id)
         if self._closed or handle is None or handle.identity != identity:
             raise AdmissionDenied("EXECUTION_RUN_NOT_OWNED")
-        if identity.graph_version == LOGICAL_RUN_GRAPH_VERSION:
+        if identity.graph_version == FALLBACK_GRAPH_VERSION:
+            graph = compile_compaction_fallback_run_graph(self.runtime, self.saver,
+                logical_runtime=self.runtime, retry_resolver=self.runtime.model_retries,
+                compaction_runtime=self.compaction_preparation, successor_runtime=self.successor_preparation,
+                adoption_runtime=self.successor_adoption, fallback_runtime=self.compaction_continuation,
+                max_tool_calls=handle.profile["max_tool_calls"])
+        elif identity.graph_version == LOGICAL_RUN_GRAPH_VERSION:
             graph = compile_logical_run_graph(self.runtime, self.saver, logical_runtime=self.runtime,
                 retry_resolver=self.runtime.model_retries, max_tool_calls=handle.profile["max_tool_calls"])
         elif identity.graph_version == CONTROLLED_RUN_GRAPH_VERSION:
@@ -393,6 +428,11 @@ class AgentExecutionOwner:
         if type(driver) is not DurableGraphAdapter or driver.saver is not self.saver:
             raise AdmissionDenied("EXECUTION_GRAPH_BINDING_MISMATCH")
         return StoppedModelLoopReader(driver)
+
+    def _role_preparation_reader(self, driver: GraphPort) -> StoppedRolePreparationReader:
+        if type(driver) is not DurableGraphAdapter or driver.saver is not self.saver:
+            raise AdmissionDenied("EXECUTION_GRAPH_BINDING_MISMATCH")
+        return StoppedRolePreparationReader(driver)
 
     def _artifacts(self, spec: FrozenModelDispatchSpec) -> RunModelArtifacts:
         run_id: str = spec.document()["run_id"]
