@@ -5170,3 +5170,18 @@ A121's positive failure evidence, code allowlist and receipt binding remain a
 prerequisite. No compiler/port/codec/profile change, test execution, new worktree,
 dependency or paid call. One focused design handoff will accompany this commit;
 no general status broadcasts. Full B6 acceptance remains open.
+
+## Round 171: Retired Fault Evidence Does Not Open State12
+
+Consumed A121 eeeab16 with one new actual state12 graph/Gateway consumer. A real
+offline MODEL_RESPONSE_INVALID result has positive retirement and is readable
+through the new inspector. It still cannot pass the state12 fallback codec,
+continuation loader gate or CompactionRunBoundary. No new decision, summary,
+ordinary step, source or send is created; all original business/checkpoint facts,
+logical count1 and claim stay fixed, and repeated inspection is identical.
+
+First run one/30.177s/no skips. Exactly one offline request and one original close,
+healthy status, no production code changes. The inspector's narrow policy,
+null-response/history semantics and missing durable decision/capacity handshake
+are documented in session-b-compaction-fault-route.md. State13 remains design
+only. No paid call, dependency install, worktree or general chat broadcast.

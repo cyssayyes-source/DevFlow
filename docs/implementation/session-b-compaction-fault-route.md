@@ -157,3 +157,45 @@ repeat an existing Provider matrix to establish this graph-only extension.
 The stable producer handoff must supply the allowlist, request/result/retirement
 binding, original decision lookup/format and replay/suppression behavior. Until
 then the proposal creates no executable path or public B6 capability.
+
+## B171: A121 Evidence And State12 Isolation
+
+A121 eeeab16 now supplies StoppedCompactionFailure.inspect(expected), returning
+InspectedCompactionFailure. Its policy retired-summary-response-invalid.v1 is
+limited to MODEL_RESPONSE_INVALID with an original fault naming its final
+attempt. The inspector checks the failed step/latest attempt, complete original
+request/result, same-worker/epoch positive retirement, no unretired Run attempt,
+no current/accepted/retry state, initial usage evidence, current source/control,
+original material/input and any registered response bytes. A missing response
+reference can be legitimate; it must not be replaced by invented response data.
+An original ready retry may precede the final fault and remains bound to its
+receipt. These checks agree with the proposal's distinction between failure
+facts and continuation permission.
+
+The new B consumer tests.agent.test_compaction_fault_isolation uses the actual
+state12 saver/Gateway and offline ChatOpenAI to produce the retired failure,
+then reads it through A121. The old state12 fallback codec rejects these facts
+even with an otherwise hash-shaped decision reference. The old continuation
+function rejects before calling its loader; the actual CompactionRunBoundary
+refuses COMPACTION_RESULT_UNAVAILABLE. Reinspection is identical. Business
+records, original checkpoints/writes, logical count1 and claim remain unchanged;
+no ready/fallback/successor/adoption appears. Only one summary request and one
+original transport close occur. Shared health remains healthy.
+
+```powershell
+& .venv/Scripts/python.exe -m unittest -v tests.agent.test_compaction_fault_isolation
+```
+
+First run one test30.177s/no skips passed. The SQL-created Run/source and offline
+response are explicit fixtures; actual graph/source/attempt/retirement services
+are consumed. The ordinary input ref is real, but the test's hash-shaped decision
+ref is deliberately unregistered and never authorizes an operation. No producer
+matrix was repeated and no production implementation changed. Shared unrelated
+storage/model cleanup edits remain outside B's commit; no immutable-build or
+installed claim. All command sessions ended, with no paid call or new worktree.
+
+A121 does not persist a fallback decision or suppression record and does not
+prove original ordinary-input capacity. Its evidence digest/retirement ref is
+not a decision_ref. Those business interfaces must still be fixed before the
+proposed state13 codec/route can be implemented and consumed. State12 remains
+accepted-summary-only; no profile or graph selection changed in B171.
