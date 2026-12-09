@@ -9,7 +9,7 @@ import math
 import sqlite3
 from collections.abc import Callable, Coroutine
 from dataclasses import asdict, dataclass, field
-from typing import Any, Protocol, TypeVar, runtime_checkable
+from typing import Any, Protocol, TypeVar, cast, runtime_checkable
 
 from contracts.validation import loads
 from devflow.agent.graph_documents import encode_graph_document
@@ -17,11 +17,14 @@ from devflow.context.builder import ContextError, canonical_bytes
 from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import ModelOutcome, ModelRoleRequest, PreparedModelStep
-from devflow.runtime.ports.compaction_boundary import (
-    COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION, CompactionCheckpointReader,
-    StoppedCompactionResult,
-)
+from devflow.runtime.ports.compaction_boundary import CompactionCheckpointReader, StoppedCompactionResult
 from devflow.runtime.ports.compaction_request import CompactionRequest
+from devflow.runtime.ports.compaction_successor import CompactionSuccessor
+from devflow.runtime.ports.compaction_link import (
+    CompactionSuccessorCheckpointReader, PreparedCompactionLink, StoppedCompactionLink,
+)
+from devflow.runtime.ports.compaction_adopted import ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION
+from devflow.runtime.compaction_versions import COMPACTION_GRAPHS, SUCCESSOR_GRAPHS
 from devflow.runtime.ports.checkpoint_binding import CheckpointBoundGraph, CheckpointStoreBinding
 from devflow.runtime.ports.graph import (
     AppliedInputs, DrainEvidence, GraphIdentity, GraphPort, GraphPosition, InputBatch,
@@ -77,6 +80,17 @@ class _StoppedCheckpointReader(StoppedBoundaryReader, Protocol):
 @runtime_checkable
 class _CompactionCheckpointReader(CompactionCheckpointReader, Protocol):
     pass
+
+
+@runtime_checkable
+class _SuccessorCheckpointReader(CompactionSuccessorCheckpointReader, Protocol):
+    pass
+
+
+@runtime_checkable
+class _SuccessorAdoptionCheckpointReader(_SuccessorCheckpointReader, Protocol):
+    async def verify_successor_adoption(self, identity: GraphIdentity,
+                                        link: PreparedCompactionLink) -> GraphPosition: ...
 
 
 class HumanWaitLedger(Protocol):
@@ -290,8 +304,7 @@ class GraphCoordinator:
                                       step: PreparedModelStep, *, outcome: ModelOutcome | None = None
                                       ) -> GraphPosition:
         async def read() -> GraphPosition:
-            if (identity.graph_version, identity.state_schema_version) != (
-                    COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION) or request.identity != identity:
+            if (identity.graph_version, identity.state_schema_version) not in COMPACTION_GRAPHS or request.identity != identity:
                 raise AdmissionDenied("COMPACTION_GRAPH_REQUIRED")
             owned = self._active_reader(identity)
             if not isinstance(owned.driver, _CompactionCheckpointReader):
@@ -313,8 +326,7 @@ class GraphCoordinator:
                                       operation: Callable[[GraphPosition], T]) -> T:
         """Keep the original active proof and synchronous producer under one owner."""
         async def read() -> T:
-            if (identity.graph_version, identity.state_schema_version) != (
-                    COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION):
+            if (identity.graph_version, identity.state_schema_version) not in COMPACTION_GRAPHS:
                 raise AdmissionDenied("COMPACTION_GRAPH_REQUIRED")
             owned = self._active_reader(identity)
             if not isinstance(owned.driver, _CompactionCheckpointReader):
@@ -325,6 +337,81 @@ class GraphCoordinator:
                 if isinstance(request, CompactionRequest):
                     return await driver.verify_compaction_preparation(identity, request)
                 return await driver.verify_compaction_route(identity, request)
+
+            position = await _join_preparation(asyncio.create_task(verify()))
+            if self._active_reader(identity) is not owned or position.identity != identity:
+                raise AdmissionDenied("GRAPH_ACTIVE_DRIVER_CHANGED")
+            result = await _join_preparation(asyncio.create_task(asyncio.to_thread(operation, position)))
+            checked = await _join_preparation(asyncio.create_task(verify()))
+            if self._active_reader(identity) is not owned or checked != position:
+                raise AdmissionDenied("GRAPH_ACTIVE_DRIVER_CHANGED")
+            return result
+
+        return await self._read_owned(identity, read)
+
+    async def at_successor_route(self, identity: GraphIdentity, request: CompactionRequest,
+                                 load: Callable[[GraphPosition], T]) -> T:
+        return await self._successor_preparation(identity, request, load)
+
+    async def verify_successor_step(self, identity: GraphIdentity, link: PreparedCompactionLink, *,
+                                    outcome: ModelOutcome | None = None) -> GraphPosition:
+        """Retain the actual state11 request/retry proof under its original owner."""
+        async def read() -> GraphPosition:
+            if ((identity.graph_version, identity.state_schema_version) != (ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION)
+                    or link.preparation.identity != identity or link.successor.compaction.identity != identity):
+                raise AdmissionDenied("COMPACTION_ADOPTED_GRAPH_REQUIRED")
+            owned = self._active_reader(identity)
+            if not isinstance(owned.driver, _SuccessorCheckpointReader):
+                raise AdmissionDenied("GRAPH_SUCCESSOR_READER_REQUIRED")
+            position = await _join_preparation(asyncio.create_task(
+                owned.driver.verify_successor_step(identity, link, outcome=outcome)))
+            if self._active_reader(identity) is not owned or position.identity != identity:
+                raise AdmissionDenied("GRAPH_ACTIVE_DRIVER_CHANGED")
+            return position
+
+        return await self._read_owned(identity, read)
+
+    async def at_successor_adoption(self, identity: GraphIdentity, link: PreparedCompactionLink,
+                                    check: Callable[[GraphPosition], T]) -> T:
+        """Retain the original active adoption gate through its current checks."""
+        async def read() -> T:
+            if ((identity.graph_version, identity.state_schema_version) != (ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION)
+                    or link.preparation.identity != identity or link.successor.compaction.identity != identity):
+                raise AdmissionDenied("COMPACTION_ADOPTED_GRAPH_REQUIRED")
+            owned = self._active_reader(identity)
+            if not isinstance(owned.driver, _SuccessorAdoptionCheckpointReader):
+                raise AdmissionDenied("GRAPH_SUCCESSOR_ADOPTION_READER_REQUIRED")
+            driver = owned.driver
+            position = await _join_preparation(asyncio.create_task(driver.verify_successor_adoption(identity, link)))
+            if self._active_reader(identity) is not owned or position.identity != identity:
+                raise AdmissionDenied("GRAPH_ACTIVE_DRIVER_CHANGED")
+            result = await _join_preparation(asyncio.create_task(asyncio.to_thread(check, position)))
+            checked = await _join_preparation(asyncio.create_task(driver.verify_successor_adoption(identity, link)))
+            if self._active_reader(identity) is not owned or checked != position:
+                raise AdmissionDenied("GRAPH_ACTIVE_DRIVER_CHANGED")
+            return result
+
+        return await self._read_owned(identity, read)
+
+    async def at_successor_preparation(self, identity: GraphIdentity, successor: CompactionSuccessor,
+                                       prepare: Callable[[GraphPosition], T]) -> T:
+        return await self._successor_preparation(identity, successor, prepare)
+
+    async def _successor_preparation(self, identity: GraphIdentity,
+                                     request: CompactionRequest | CompactionSuccessor,
+                                     operation: Callable[[GraphPosition], T]) -> T:
+        async def read() -> T:
+            if (identity.graph_version, identity.state_schema_version) not in SUCCESSOR_GRAPHS:
+                raise AdmissionDenied("COMPACTION_SUCCESSOR_GRAPH_REQUIRED")
+            owned = self._active_reader(identity)
+            if not isinstance(owned.driver, _SuccessorCheckpointReader):
+                raise AdmissionDenied("GRAPH_SUCCESSOR_READER_REQUIRED")
+            driver = owned.driver
+
+            async def verify() -> GraphPosition:
+                if isinstance(request, CompactionSuccessor):
+                    return await driver.verify_successor_preparation(identity, request)
+                return await driver.verify_successor_route(identity, request)
 
             position = await _join_preparation(asyncio.create_task(verify()))
             if self._active_reader(identity) is not owned or position.identity != identity:
@@ -374,8 +461,7 @@ class GraphCoordinator:
 
     async def _compaction_result(self, expected: GraphPosition) -> tuple[_OwnedDriver, StoppedCompactionResult]:
         identity = expected.identity
-        if (identity.graph_version, identity.state_schema_version) != (
-                COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION):
+        if (identity.graph_version, identity.state_schema_version) not in COMPACTION_GRAPHS:
             raise AdmissionDenied("COMPACTION_GRAPH_REQUIRED")
         owned = self._stopped_reader(expected)
         if not isinstance(owned.driver, _CompactionCheckpointReader):
@@ -405,6 +491,56 @@ class GraphCoordinator:
             if current is not owned or checked != original:
                 raise AdmissionDenied("GRAPH_STOPPED_READER_CHANGED")
             return result
+
+        return await self._read_owned(expected.identity, read)
+
+    async def at_successor_link(self, expected: GraphPosition,
+                                adopt: Callable[[StoppedCompactionLink,
+                                    Callable[[SqliteUnitOfWork], dict[str, Any]]], T]) -> T:
+        """Keep the original stopped reader and final transaction check in scope."""
+        async def read() -> T:
+            identity = expected.identity
+            if (identity.graph_version, identity.state_schema_version) not in SUCCESSOR_GRAPHS:
+                raise AdmissionDenied("COMPACTION_SUCCESSOR_GRAPH_REQUIRED")
+            owned = self._stopped_reader(expected)
+            if not isinstance(owned.driver, _SuccessorCheckpointReader):
+                raise AdmissionDenied("GRAPH_SUCCESSOR_READER_REQUIRED")
+            driver = owned.driver
+            original = await _join_preparation(asyncio.create_task(driver.inspect_compaction_link(expected)))
+            if (type(original) is not StoppedCompactionLink or original.position != expected
+                    or original.origin.identity != identity or original.link.preparation.identity != identity
+                    or original.link.successor.compaction.identity != identity
+                    or self._stopped_reader(expected) is not owned):
+                raise AdmissionDenied("GRAPH_STOPPED_READER_CHANGED")
+            reader = asyncio.current_task()
+            assert reader is not None and owned.segment is not None and owned.proof is not None
+            segment_id = owned.segment.reservation.segment_id
+            active = True
+
+            def check(tx: SqliteUnitOfWork) -> dict[str, Any]:
+                state = self._runs[identity]
+                if (not active or reader.done() or reader not in state.reads or state.reader is not owned):
+                    raise AdmissionDenied("GRAPH_STOPPED_READER_CHANGED")
+                self._scheduler._ready()
+                self._scheduler._admit(tx, identity)
+                retirement = self._retirement_facts(tx, identity, quiescent=True, reader=reader)
+                row = tx.execute("SELECT id,position,drain FROM graph_segments WHERE run_id=? "
+                    "ORDER BY rowid DESC LIMIT 1", (identity.run_id,)).fetchone()
+                if (row is None or row["id"] != segment_id
+                        or row["position"] != encode_graph_document(expected).decode()
+                        or row["drain"] != encode_graph_document(owned.proof).decode()
+                        or not retirement["segments"] or retirement["segments"][-1]["segment_id"] != segment_id):
+                    raise AdmissionDenied("GRAPH_STOPPED_READER_CHANGED")
+                return cast(dict[str, Any], retirement["segments"][-1])
+
+            try:
+                result = await _join_preparation(asyncio.create_task(asyncio.to_thread(adopt, original, check)))
+                checked = await _join_preparation(asyncio.create_task(driver.inspect_compaction_link(expected)))
+                if self._stopped_reader(expected) is not owned or checked != original:
+                    raise AdmissionDenied("GRAPH_STOPPED_READER_CHANGED")
+                return result
+            finally:
+                active = False
 
         return await self._read_owned(expected.identity, read)
 
@@ -441,7 +577,7 @@ class GraphCoordinator:
             raise AdmissionDenied("GRAPH_DISPATCH_STOPPED")
         if ((identity.graph_version, identity.state_schema_version) not in {
                 (ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION),
-                (COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION)}
+                *COMPACTION_GRAPHS}
                 or self._role_preparation_reader is None):
             raise AdmissionDenied("GRAPH_ROLE_PREPARATION_READER_REQUIRED")
         owned = self._stopped_reader(expected)

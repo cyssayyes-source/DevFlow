@@ -1533,3 +1533,93 @@ remains unpublished pending that actual chain. State10 remains unsendable; B138
 has the agreed independent adopted graph/state11 boundary. Full evidence:
 session-a-compaction-adoption-storage.md. This four-path storage round preserves
 all concurrent storage, graph, desktop, preparation and telemetry edits.
+
+## A107 - Original Successor Preparation
+
+Consumed stable B137 actual state10 compiler/readers. ActiveSuccessorPreparation
+retains the original graph read and synchronous worker, verifies the complete
+registered successor/input/measurement/current source, and uses the existing
+ModelGateway step/count/receipt transaction. Exact saved-link replay counts once;
+the final summary slot yields the original successor typed limit without a
+step/link. Pending successors remain refused before any model attempt/send.
+
+Five distinct actual state10 cases pass: positive96.265s; limit/SQL rollback/
+source-change in the four-case208.751s run; corrected passive-cancellation case
+55.803s. That initial cancellation test wrongly cancelled the advance owner and
+then reentered it; the busy refusal was correct, and only the test changed.
+Both passive waiters now cancel while the original worker/owner remains held.
+Prior seventeen compatibility checks155.155s and explicit state9 refusal51.219s
+remain valid. Full commands, failures and boundaries are recorded in
+session-a-successor-preparation.md; no duplicate SDK matrix was run.
+
+The fixture uses original services/saver and offline accepted summary with SQL
+Run creation. It is not production Owner/desktop or adopted sending acceptance.
+A108 adoption remains isolated; state11 sending is a separate B/A increment.
+Main's newer historical receipt tests are retained. Only this round's exact
+models.py candidate is staged; independent preparation/telemetry changes stay
+in its working file, and other shared dirty files remain with their writers.
+Final eight-module strict nonincremental mypy on merged main and staged
+whitespace checks pass. No real credentials, paid requests or push occurred.
+
+## A108 - Original Saved-Link Adoption
+
+CompactionAdoptionService now consumes only the original stopped position and
+retained B reader. Complete successor/step/receipt/input/measurement/dispatch,
+original settled segment and current sources/control are checked in the final
+UoW. Adoption row and command receipt commit together; post-commit delivery
+failure retains them. Historical loading validates original immutable facts
+without requiring current ownership, latest segment or an unsent step.
+
+Six actual state10/dual-SQLite/offline-summary consumers passed351.832s/no skip:
+original link/zero-write replay and stopped-owner history; retained passive
+cancellation; lost delivery after commit; pause/source invalidation; corrupt
+logical receipt fault; real row+receipt SQL rollback with claim retained.
+Four record checks and four architecture cases passed2.160s; strict3 and final
+independent narrow static review passed. After consuming B138's shared graph
+changes, only the affected positive case was repeated and passed72.776s.
+
+Initial prerequisite failures74.796s/59.606s/65.771s are preserved. The bounded
+test helper now checks its final advancement; later diagnostics showed the
+original10s model attempt timing out before a successful retry. Production is
+unchanged; complex responsiveness issue A-BUG-013 is recorded in the requested
+intake. This new adoption fixture explicitly uses a30s summary dispatch, while
+old fixtures retain10s. It proves adoption, not a timeout/responsiveness repair.
+
+Eleven explicit A paths are committed; migration45 was already separately
+published. Source/test normalized blobs match the isolated checkout; all test
+processes finished. Other preparation/storage/graph/telemetry/desktop edits and
+staging are preserved. Full evidence: session-a-compaction-adoption.md. No paid,
+real credentials, profile/CLI/public activation, distribution replacement or
+push. State10 still cannot send; B138 state11 adoption hook, dedicated active
+request/retry/source checks and role-result consumption remain next. A/B6 stays
+open; no historical Run/checkpoint is silently migrated.
+
+## A109 - Adopted Successor Execution
+
+Added the actual state11 adopted-successor send and retry path. The retained
+active gate rechecks the original adoption receipt, saved link, preparation,
+source dependencies and current control before the original Provider can send.
+Dispatch reads and verifies the registered successor bundle and its source
+artifacts, measures the original request and returns the accepted role result
+to the original decision root. Retry retains the same step, logical ordinal,
+adoption and original request. State10 remains unsendable.
+
+Four actual graph/SQLite/offline-model consumers passed individually. They
+cover one accepted send/role registration and no-write replay, invalidation
+before the final send, retained close/drain during cancellation, and a due
+retry using the original preparation without counting another logical step.
+Two new settlement fault regressions first reproduced missing-table errors
+being lost after caller cancellation/late cleanup; after the owner-side health
+broadcast fix, 53 model, retry and architecture cases passed in 196.776s with
+no skips. Strict nonincremental mypy passed 11 changed production modules.
+Exact failures, commands and scope are in
+`session-a-successor-execution.md`; the independent narrow static review is in
+`a109-review-result.md`.
+
+This round is not production Owner/RunDriver, CLI/bootstrap, desktop or
+installed-distribution acceptance. It does not select state11 in production,
+introduce credentials, paid calls, public APIs, migrations or dependency
+changes. Historical Runs/checkpoints are not rewritten. Production Owner,
+retained pump, shutdown and profile wiring remain required before the complete
+A6/B6 lifecycle can be claimed. Concurrent A2 indexing/validation/telemetry,
+desktop and repair changes are preserved and not included.

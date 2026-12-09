@@ -3,33 +3,25 @@
 from __future__ import annotations
 
 from dataclasses import asdict
-from typing import Any, TypedDict
+from typing import Any
 
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
-from devflow.agent.decisions import DecisionError, validate_role_decision
+from devflow.agent.model_actions import ModelCallActions, ModelCallState as ModelCallState
 from devflow.runtime.ports.agent import (
     ModelCallRuntime as ModelCallRuntime, ModelGraphError as ModelGraphError,
     ModelOutcome as ModelOutcome, ModelRoleRequest as ModelRoleRequest,
     PreparedModelStep as PreparedModelStep,
 )
 from devflow.runtime.ports.graph import GraphIdentity
-from devflow.runtime.ports.model_retry_resolution import ModelRetryResolution, ModelRetryResolver
+from devflow.runtime.ports.model_retry_resolution import ModelRetryResolver
 from devflow.runtime.ports.logical_model import (
     LOGICAL_RUN_PROTOCOL, LogicalModelRuntime, ModelLoopLimit, PreparedLogicalModel,
 )
 from devflow.agent.logical_model import preparation
 from devflow.agent.compaction_documents import compaction_request
 from devflow.runtime.ports.compaction_request import CompactionRuntime
-
-
-class ModelCallState(TypedDict, total=False):
-    identity: dict[str, Any]
-    model_request: dict[str, Any]
-    model_step: dict[str, Any]
-    model_outcome: dict[str, Any]
-    model_retry_ready: bool
 
 
 class ResolvedModelCallState(ModelCallState, total=False):
@@ -54,6 +46,8 @@ def _compile_model_call_graph(
     logical_runtime: LogicalModelRuntime | None = None,
     *, compaction_runtime: CompactionRuntime | None = None,
 ) -> CompiledStateGraph[ModelCallState, None, ModelCallState, ModelCallState]:
+    actions = ModelCallActions(runtime, resolver)
+
     def identity(state: ModelCallState) -> GraphIdentity:
         return GraphIdentity(**state["identity"])
 
@@ -91,59 +85,6 @@ def _compile_model_call_graph(
             prepared["model_retry_resolution"] = None
         return prepared
 
-    async def request_once(state: ModelCallState) -> dict[str, Any]:
-        step = PreparedModelStep(**state["model_step"])
-        outcome = await runtime.request_model_once(identity(state), step)
-        if not isinstance(outcome, ModelOutcome) or outcome.model_step_id != step.model_step_id:
-            raise ModelGraphError("Model result changed its step")
-        return {"model_outcome": asdict(outcome), "model_retry_ready": False}
-
-    async def retry_gate(state: ModelCallState) -> dict[str, Any]:
-        outcome = ModelOutcome(**state["model_outcome"])
-        step = PreparedModelStep(**state["model_step"])
-        if outcome.kind != "retry_wait" or outcome.model_step_id != step.model_step_id:
-            raise ModelGraphError("Retry gate requires a durable retry record")
-        if resolver is not None:
-            resolution = await resolver.resolve_model_retry(identity(state), step, outcome)
-            if (not isinstance(resolution, ModelRetryResolution)
-                    or resolution.identity != identity(state) or resolution.step != step
-                    or resolution.original_outcome != outcome):
-                raise ModelGraphError("Retry resolution changed its original binding")
-            update: dict[str, Any] = {"model_retry_resolution": asdict(resolution)}
-            if resolution.disposition == "superseded":
-                update["model_outcome"] = asdict(ModelOutcome(
-                    step.model_step_id, "stale", outcome.attempt_id,
-                    error_code="MODEL_RETRY_SUPERSEDED",
-                ))
-            return update
-        ready = await runtime.model_retry_ready(identity(state), step, outcome)
-        if type(ready) is not bool:
-            raise ModelGraphError("Invalid retry readiness")
-        return {"model_retry_ready": ready}
-
-    async def validate_result(state: ModelCallState) -> dict[str, Any]:
-        step, outcome = PreparedModelStep(**state["model_step"]), ModelOutcome(**state["model_outcome"])
-        decision = await runtime.load_role_decision(identity(state), outcome)
-        current = await runtime.current_decision_basis(identity(state), step)
-        try:
-            validate_role_decision(step.role, decision, current)
-        except DecisionError as error:
-            if error.code != "STALE_DECISION_BASIS":
-                raise
-            return {"model_outcome": asdict(ModelOutcome(
-                step.model_step_id, "stale", outcome.attempt_id,
-                error_code="STALE_DECISION_BASIS",
-            ))}
-        if (
-            current.run_id != identity(state).run_id
-            or current.execution_epoch != identity(state).execution_epoch
-            or decision.source.model_step_id != step.model_step_id
-            or decision.source.attempt_id != outcome.attempt_id
-            or decision.source.response_ref != outcome.response_ref
-        ):
-            raise ModelGraphError("Decision does not belong to the adopted model attempt")
-        return {}
-
     schema = (CompactionModelCallState if compaction_runtime is not None else LogicalModelCallState
               if logical_runtime is not None else ResolvedModelCallState if resolver is not None else ModelCallState)
     graph = StateGraph(schema, input_schema=schema, output_schema=schema)
@@ -151,9 +92,9 @@ def _compile_model_call_graph(
         graph.add_node("prepare_model_step", prepare, input_schema=CompactionModelCallState)
     else:
         graph.add_node("prepare_model_step", prepare)
-    graph.add_node("request_once", request_once)
-    graph.add_node("retry_gate", retry_gate)
-    graph.add_node("validate_result", validate_result)
+    graph.add_node("request_once", actions.request_once)
+    graph.add_node("retry_gate", actions.retry_gate)
+    graph.add_node("validate_result", actions.validate_result)
     graph.add_edge(START, "prepare_model_step")
     if logical_runtime is None and compaction_runtime is None:
         graph.add_edge("prepare_model_step", "request_once")

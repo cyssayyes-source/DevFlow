@@ -493,7 +493,7 @@ class GenericContextSourceService(ContextSourceService):
         from devflow.runtime.compaction_attempts import (
             require_compaction_dispatch_position, require_compaction_preparation,
         )
-        from devflow.runtime.ports.compaction_boundary import COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION
+        from devflow.runtime.compaction_versions import COMPACTION_GRAPHS
 
         value = dispatch.document()
         if (value["version"] != 2 or value["role"] != "compactor"
@@ -504,7 +504,7 @@ class GenericContextSourceService(ContextSourceService):
         run = self._run(tx, basis.run_id)
         identity = GraphIdentity(run["id"], run["graph_thread_id"], run["execution_epoch"],
                                  run["graph_version"], run["state_schema_version"])
-        if (identity.graph_version, identity.state_schema_version) != (COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION):
+        if (identity.graph_version, identity.state_schema_version) not in COMPACTION_GRAPHS:
             raise AdmissionDenied("COMPACTION_GRAPH_REQUIRED")
         # The original reservation survives pause. Physical sending still uses
         # the Gateway's current cancellation, authorization and source fence.

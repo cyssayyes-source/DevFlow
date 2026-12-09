@@ -119,7 +119,7 @@ contracts/transactional ports are verified.
 | B3 | Deterministic builder/meter, persisted dispatch, authoritative plan/evidence and replay sources integrated; complete native-read continuation passed with both SDKs through A53's retained production owner; A90/B119 add actual logical Owner read8 to original DeepSeek streaming continuation and formal success; capacity calibration, B-BUG-004 responsiveness and broader task coverage remain |
 | B4a | Real approval/question ledgers, nested consumption, approved patch and same-owner pause/cancel/deadline/active-budget boundaries passed; B85/B89 controlled graph has actual-runtime approval/patch/guidance/cancellation consumers and explicit new-profile selection in A66; B88 pause window closed by A2 34fce81; B114 adapts optional Run deadlines and B115 verifies real creation/Owner last-slot question, paused original answer consumption and typed limit with both offline ChatModels. A92-A94 verify logical Owner approved patch/process and a combined group; public/installed question and write-tool flow, complete fault coverage and prior-history recovery remain |
 | B4b/B5 | Facade reconstruction, original mappings, logical-step/attempt retry accounting, actual supervisor and capture/export consumers passed; B123 adds explicit source HTTP-to-formal-result success. Zero-dispatch old-owner recovery is separate from checkpoint migration. B-BUG-005 committed-replan trigger replay, machine acceptance, full old-history recovery and full fault matrix remain |
-| B6 | Disabled. B106/B107/B110 validate material/narrative/factual originals; B112/B116/B117 bind original input/response/exchange, and B120 supplies fixed instructions. B125/B126 retain formal terminal metadata through actual A96 selection. A97/A98 register original context/material and independently measured compaction inputs. B127/B128 verify the original role stop and original-context reuse. A100 registers compactor requests; B129 supplies explicit state9 route/preparation/send/retry/result proofs; A101 supplies actual active preparation/count. B130 verifies four killed-process fixture-receipt windows, not A business recovery. B131 consumes A101's committed step before graph save under pause/read-owner cancellation, preserving the unknown replay barrier. A102 d884d96 supplies explicitly selected attempt dispatch and accepted-exchange inspection on candidate Run fixtures; B132 binds pure rendered candidate bytes to the full original exchange. Actual ready, replacement measurement/successor-link/adopted, production Owner/profile/contracts, semantic-quality and full crash/replay acceptance remain |
+| B6 | Disabled in production. Original material/formal terminal metadata, preparation and state9 compactor proofs are implemented. A102/B132/B133 bind the accepted exchange/rendered bytes; A103-A106 register ready, measure replacement and verify the pending successor. B136/B137 and A107 provide state10 link/count; state10 still cannot send. B138/B140 state11 proofs are consumed by A108 698d301 conditional adoption and A109 a1f5ea9 actual offline successor send/current-source/retry/role-result checks. B139 covers process death with synthetic receipts; B141/B142 cover actual native replay and capacity refusal. Production Owner/pump/profile/contracts, deterministic failure/no-benefit fallback, semantic-quality and full real-ledger crash/replay acceptance remain |
 | B7 | Index engines transferred to T by the user's clarification (tool-local-index-handoff.md); B consumes fixed ToolRefs/exposure/results, with no duplicate engine or executor. Runtime job/publication and retrieval acceptance gates remain |
 | G3/T23 | Not accepted; no production Gateway/desktop task matrix has run; live OpenAI is deferred by user |
 
@@ -4521,3 +4521,177 @@ and evidence are included; shared repair/ledger work is preserved. The subtask
 implemented and checked compactor compatibility, not an independent review of
 the successor reader. No credentials, paid calls, dependencies, public schema,
 profile selection or capabilities change. B6 and the complete B goal stay open.
+
+## Round 138: Explicit Adopted Successor Send And Retry
+
+New compaction-adopted-v1/state11 keeps state10 preparation/checkpoints closed
+to execution. The complete saved link must pass the explicit business adoption
+hook, then stops separately at request_once. Actual active proof binds the
+original accepted summary, preparation/adoption writes, child parent and all
+intervening request/retry transitions. Whole outcomes and ready receipts stay
+bound to the same step/ordinal/link. The root keeps its original ordinary
+request while returning the successor result to existing decision dispatch.
+
+Model request/retry/role-validation actions are extracted for real reuse with
+unchanged old behavior. No SDK or model adapter is reimplemented. Ordinary
+prepared-step checks refuse successors; A still owns original adoption,
+current source/control and final send authorization. Typed limit has no link,
+adoption or successor attempt. The unselected branch keeps ordinary behavior.
+
+Eight new real-saver cases use deterministic SQLite fixture receipts, not A's
+business adoption ledger. State11 omission in the compactor version branch
+caused two initial failures (3 cases/6.584s); explicit version compatibility
+fixed them (2 cases/16.587s). A send/retry group (75.548s) found only the new
+test's wrong planner-return expectation; the original input_sync route stayed
+unchanged. That correction plus history/write/parent and read-cancellation
+cases passed in 80.293s. Independent narrow review found the initial 2048
+history cap; the final walk uses exact decreasing checkpoint steps and constant
+memory with no retry-count cutoff. Retry/unselected/state10/codec final group:
+22 passed/130.529s. State9/architecture: 20 passed/191.219s. Eight existing
+shared model/retry cases: 39.125s. In total 56 distinct cases passed in groups,
+no skips. Strict nonincremental mypy passed 13 production modules and the final
+reader again after the traversal change.
+
+Factory, protocol, exact methods, fixture and remaining acceptance are in
+session-b-compaction-successor.md. Verification used isolated base 6f9a085;
+shared replan/ledger/telemetry work is preserved and excluded. A107 911c318 is
+stable state10 preparation/count; actual state11 business adoption/send and
+Owner/profile selection remain separate. No paid request, credential read,
+dependency, frozen schema or public capability change. B6 and the full goal
+remain open.
+
+## Round 139: Successor Receipt Commit And Process Death
+
+Five new state11 consumers kill and join a real child after its separate
+SQLite fixture commits but before the graph node returns/checkpoints. They
+cover original logical preparation, adoption receipt, accepted result, retry
+decision, and current adoption refusal despite an old receipt. Reopening uses
+the exact original identity/position and reconstructs the full registered
+successor/link from durable bytes. The original ordinal and two logical
+receipts remain, accepted replay does not send again, and the retry receipt
+keeps superseded even when the restarted fixture would now return ready.
+
+Ordinary stopped-boundary inspection and dedicated live readers are both
+exercised. Inspection leaves checkpoints/writes and fixture receipts unchanged;
+the root ordinary request survives successor return. These are deterministic
+fixture receipts, not A's production adoption or old-owner recovery permission.
+
+Isolated base 0d8e666: preparation passed in 19.562s, then all five cases passed
+in 82.465s without skips/failures. Independent narrow read-only review found no
+concrete blocker and ran no tests. Only the new test module and two B evidence
+files change; production code/strict targets, dependencies, frozen schemas,
+profiles, credentials and public capabilities are unchanged. No SDK/network or
+paid call. Details and command scope: session-b-compaction-successor.md B139.
+Actual A state11 adoption/send and complete B6 acceptance remain outstanding.
+
+## Round 140: Active Adoption Checkpoint Capability
+
+Added `verify_successor_adoption(identity, link) -> GraphPosition` on the plain
+successor reader and original DurableGraphAdapter. It is state11-only and
+requires the actual active successor/adoption gate, complete strict identity
+and link, accepted-summary/preparation ancestry, original dispatch/namespace,
+and unchanged owner/position before and after the read. It does not grant
+business adoption or sending rights and does not change the old graph/profile.
+
+Five actual-saver cases cover read-only reopen, separate send stop, full-value
+and historical mutations, old version/wrong-node refusal, stop during proof,
+and cancelled waiter retention. Initial test-data codec failure (five cases,
+47.118s) was corrected; all five then passed in 45.040s. Independent static
+review found an equal-valued illegal numeric-type gap in the new reader;
+the 8.603s active probe reproduced it. Reusing the strict codecs for both
+caller identity and complete link closed it without changing shared helpers.
+
+Final five new cases passed in 46.586s, six old-reader/architecture checks in
+22.664s, all without skips. Three production modules passed strict
+nonincremental mypy. Verification used isolated base 949df2f; details and
+fixture are in session-b-compaction-successor.md B140. This is the narrow
+checkpoint dependency requested by A109, not an SDK or business-adoption
+matrix. No paid request, credential, frozen schema, dependency or public
+capability changes. B6 and the overall goal remain open.
+
+## Round 141: Whole Native Tool Replay Through Formal Replacement
+
+Added an actual state9/dual-SQLite consumer using streaming/thinking
+ChatDeepSeek and a real Windows read. Ordinary planner/actor acceptance and
+the complete original tool result precede compactor selection of two optional
+formal results. Replacement preserves the entire assistant/tool group,
+original reasoning/call/arguments/continuation, all other messages and input
+fields. Both complete measurements use the same Provider and replay material,
+match the audit values, and show strictly lower tokens and request bytes.
+
+Original replay/source/message/model/mapping/tool rows and checkpoints remain
+unchanged. Reentry cannot publish again, and explicitly refused continuation
+reads remain refused. Three attempts retire with 20 measured tokens each;
+three original transports close once. File bytes stay unchanged, the claim
+remains, and there is no successor row, extra request or formal result.
+
+The new fixture initially violated immutable workspace registration (1.351s),
+then workspace/data-root separation (33.437s). Corrected only temporary fixture
+construction. Two later expectation failures concerned streaming empty text
+(116.997s) and the established tool outcome/body projection envelope (96.640s);
+production behavior stayed unchanged. Narrow static review added explicit
+source/replay immutability and meter/audit equality assertions. The final one
+case passed in 140.016s without skips using isolated base 949df2f.
+
+Details: session-b-compaction-contract.md B141. SQL Run/history and simulated
+HTTP remain declared fixture boundaries, while sources/Gateway/native read and
+replacement are actual services. Only the test and two evidence documents
+change; no paid request, real credential, schema/dependency/profile/public
+change or repeated Provider matrix. Production successor integration and the
+complete B6/B objective remain unfinished.
+
+## Round 142: Capacity-Exceeded Replacement Candidate
+
+Two state9/dual-SQLite/offline ChatOpenAI consumers cover valid accepted
+summaries whose complete replacement exceeds registered input-token or
+request-byte capacity while the original fits. Real same-Provider meters
+match the audit. Successor registration refuses the capacity_exceeded
+candidate; replay preserves original sources, contexts, steps, attempts and
+checkpoints without another publication, request, count or adoption.
+
+Final two cases passed in 177.020s/no skips on isolated c4aa0cf. The first run
+(134.365s) contained a nonexistent fixture table query and an offline timeout
+followed by successful retry. Corrected the table assertion and pre-imported
+installed ChatOpenAI for final verification, retaining the ten-second timeout.
+The responsiveness observation remains open under the existing A-BUG-013;
+no production repair is claimed. Narrow independent static review found no
+concrete blocker. Details/command/hash are in session-b-compaction-contract.md.
+Only the test, B evidence and shared defect cross-reference change. No paid
+request, credential/dependency/schema/profile/public change. max_messages,
+semantic task equivalence and complete B6 acceptance remain separate.
+
+## Round 143: Successor Identity Type Refusal
+
+A109 a1f5ea9 has committed actual state11 business adoption/send/retry; it
+does not enable the production Owner/pump/profile. B's independent narrow
+reader check found no new type defect: existing complete checkpoint JSON
+comparison refuses equal-valued boolean/float caller identities at both send
+and retry, while exact valid identity still proves the original position.
+Actual saver rows and synthetic fixture receipts remain unchanged.
+
+Initial probe failed in11.143s at the valid GraphIdentity constructor before
+reaching the reader. Deliberately corrupting a copied identity reached the
+defensive boundary: send passed in15.234s and the final two cases passed in
+32.527s/no skips on isolated a1f5ea9. Production behavior is unchanged; no bug
+fix or independent review is claimed. Detailed scope and command are in
+session-b-compaction-successor.md B143. No repeated SDK matrix or paid call.
+Full B6 and the overall goal remain unfinished.
+
+## Round 144: Original-Input Fallback Interface Design
+
+Reviewed the actual state11 root routing, original A97 context preparation,
+A103 accepted-candidate checks and A104 replacement dispositions against design
+11 section 6.5. Also inspected A110's isolated coordinator draft: it correctly
+refuses non-useful/unavailable boundaries and does not yet offer fallback.
+
+Added session-b-compaction-fallback.md with a minimal proposed full-result/
+original-input/receipt DTO, explicit new-version route, active transition/send
+proof requirements, and A-owned persistent source-set suppression. Original
+task identity/input stay fixed; same-step transport retry and control/source
+refusal cannot be inferred as fallback. No runtime code or published signature
+changes. A routing/receipt agreement is required before implementation.
+
+This is a source/design review and handoff, not tested runtime delivery. No SDK
+matrix, paid request, credential, dependency, frozen schema or profile change.
+The next work is the actual agreed fallback route and ledger consumer; B6 and
+the overall objective remain open.

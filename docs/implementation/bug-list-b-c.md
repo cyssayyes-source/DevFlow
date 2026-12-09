@@ -37,6 +37,17 @@ replacement feature; the bugfix chat continues only defect repairs.
 
 ## Current Coordination
 
+- B142 cross-reference to A-BUG-013: on isolated c4aa0cf, the first offline
+  compaction-capacity test logged a 10.000s synchronous ModelGateway send
+  interval and unknown/MODEL_TIMEOUT followed by completed retry. The combined
+  two-test run failed in134.365s (also a separate nonexistent test table).
+  After correcting that table and pre-importing installed ChatOpenAI, both
+  capacity tests passed in177.020s with the original10s timeout unchanged.
+  This is no responsiveness repair or causal attribution; retain the original
+  A-owned issue and B-BUG-004 as separate unresolved investigation scopes.
+  Evidence: [B142](session-b-compaction-contract.md#b142-oversized-valid-replacement-refuses-successor-registration).
+  No new repair writer or direct bugfix-chat message.
+
 - B-BUG-001/002 are committed; no current exclusive repair assignment remains
   for their original reproduction scope. Later distinct defects need new entries.
 - All generation feature paths and the C-BUG-002/003 repair paths are released

@@ -33,6 +33,7 @@ from devflow.runtime.ports.model import ModelArtifacts, ModelBinding, ModelCrede
 from devflow.tools.validation import validate_harness
 
 if TYPE_CHECKING:
+    from .agent_sources import AgentSourceService
     from .scheduler import RunScheduler
     from .sources_v2 import GenericContextSourceService
 
@@ -344,3 +345,28 @@ class CompactionModelDispatch(GenericModelDispatch):
                 or value["model_binding"]["profile"]["adapter_version"] != ATTEMPT_ADAPTER_VERSION):
             raise AdmissionDenied("COMPACTION_DISPATCH_PROTOCOL_MISMATCH")
         spec.check_prepared_step(request["step"])
+
+
+class SuccessorModelDispatch(GenericModelDispatch):
+    """Send only an adopted successor through its original task Provider."""
+
+    def __init__(self, sources: AgentSourceService, *, scheduler: RunScheduler,
+                 artifacts_factory: Callable[[FrozenModelDispatchSpec], ModelArtifacts],
+                 credentials_factory: Callable[[FrozenModelDispatchSpec], ModelCredentials],
+                 http_transport_factory: Callable[[FrozenModelDispatchSpec], httpx.AsyncBaseTransport] | None = None) -> None:
+        super().__init__(sources, artifacts_factory=artifacts_factory, credentials_factory=credentials_factory,
+                         http_transport_factory=http_transport_factory)
+        self.agent_sources, self.scheduler = sources, scheduler
+
+    def _load(self, request: dict[str, Any]) -> tuple[FrozenModelDispatchSpec, dict[str, Any], Mapping[str, bytes], Mapping[str, bytes], InputMeasurement]:
+        from devflow.runtime.compaction_successor_dispatch import load_successor_dispatch
+
+        return load_successor_dispatch(self.agent_sources, self.scheduler, request)
+
+    def _check_spec(self, spec: FrozenModelDispatchSpec, request: dict[str, Any]) -> None:
+        super()._check_spec(spec, request)
+        value = spec.document()
+        if (value["version"] != 1 or value["role"] not in {"planner", "actor", "evaluator", "reporter"}
+                or request["contract_version"] != model_attempt_v1.CONTRACT_VERSION
+                or value["model_binding"]["profile"]["adapter_version"] != ATTEMPT_ADAPTER_VERSION):
+            raise AdmissionDenied("COMPACTION_SUCCESSOR_PROTOCOL_MISMATCH")

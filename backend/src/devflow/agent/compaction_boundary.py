@@ -25,6 +25,7 @@ from devflow.runtime.ports.compaction_link import (
 from devflow.runtime.ports.compaction_request import CompactionRequest
 from devflow.runtime.ports.graph import GraphIdentity, GraphPosition
 from devflow.runtime.ports.logical_model import LOGICAL_RUN_PROTOCOL, ModelLoopLimit
+from devflow.runtime.ports.compaction_adopted import ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION
 
 
 _GATES = {"compaction_ready": "accepted", "compaction_result": "result", "compaction_limit": "limit"}
@@ -33,7 +34,7 @@ _GATES = {"compaction_ready": "accepted", "compaction_result": "result", "compac
 def _engine(driver: DurableGraphAdapter) -> None:
     if ((driver.identity.graph_version, driver.identity.state_schema_version)
             not in {(COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION),
-                    (SUCCESSOR_GRAPH_VERSION, SUCCESSOR_STATE_VERSION)}
+                    (SUCCESSOR_GRAPH_VERSION, SUCCESSOR_STATE_VERSION), (ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION)}
             or any(version(package) != pinned for package, pinned in (
                 ("langgraph", "1.2.25"), ("langgraph-checkpoint", "4.3.2"),
                 ("langgraph-checkpoint-sqlite", "3.1.3")))):
@@ -109,7 +110,7 @@ async def verify_compactor_origin(driver: DurableGraphAdapter, snapshot: StateSn
     root = await _record(driver, snapshot)
     values = root.checkpoint["channel_values"]
     successor_fields: set[str] = set()
-    if driver.identity.graph_version == SUCCESSOR_GRAPH_VERSION:
+    if driver.identity.graph_version in {SUCCESSOR_GRAPH_VERSION, ADOPTED_GRAPH_VERSION}:
         from devflow.agent.successor_run import SUCCESSOR_RESET_FIELDS
 
         successor_fields = SUCCESSOR_RESET_FIELDS
@@ -162,7 +163,7 @@ class StoppedCompactionReader:
         _engine(driver)
         if active:
             origin, _ = await _active(driver, driver.identity, "compaction_ready")
-            if (driver.identity.graph_version != SUCCESSOR_GRAPH_VERSION or origin != expected
+            if (driver.identity.graph_version not in {SUCCESSOR_GRAPH_VERSION, ADOPTED_GRAPH_VERSION} or origin != expected
                     or expected.next_nodes != ("compaction_ready",) or len(expected.tasks) != 1):
                 raise GraphConflict("Active summary inspection requires its original successor route")
         elif (not driver._stopped or driver._active is not None and not driver._active.done()
@@ -207,7 +208,7 @@ class StoppedCompactionReader:
                 or expected.tasks[0].checkpoint_namespace != ""):
             raise GraphConflict("Compactor result lacks its exact original root gate")
         gate = expected.next_nodes[0]
-        if historical_route and (driver.identity.graph_version != SUCCESSOR_GRAPH_VERSION
+        if historical_route and (driver.identity.graph_version not in {SUCCESSOR_GRAPH_VERSION, ADOPTED_GRAPH_VERSION}
                                  or gate != "compaction_ready"):
             raise GraphConflict("Historical successor route requires its original accepted-summary gate")
         if snapshot is None:

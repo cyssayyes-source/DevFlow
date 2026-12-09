@@ -17,6 +17,7 @@ from devflow.context.documents import (
 from devflow.runtime.ports.agent import ModelRoleRequest, PreparedModelStep
 from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.runtime.ports.compaction_boundary import COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION
+from devflow.runtime.ports.compaction_adopted import ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION
 from devflow.runtime.ports.compaction_link import (
     PreparedCompactionLink, SUCCESSOR_GRAPH_VERSION, SUCCESSOR_PROTOCOL, SUCCESSOR_STATE_VERSION,
 )
@@ -86,6 +87,7 @@ def _successor(value: Any) -> CompactionSuccessor:
     _require((identity.graph_version, identity.state_schema_version) in {
         (COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION),
         (SUCCESSOR_GRAPH_VERSION, SUCCESSOR_STATE_VERSION),
+        (ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION),
     })
     _require((request.role, request.purpose_ref) ==
              (original.original_request.role, original.original_request.purpose_ref))
@@ -125,8 +127,10 @@ def _link(value: Any) -> PreparedCompactionLink:
     if not isinstance(prepared, PreparedLogicalModel):
         raise CompactionLinkDocumentError()
     identity = successor.compaction.identity
-    _require((identity.graph_version, identity.state_schema_version) ==
-             (SUCCESSOR_GRAPH_VERSION, SUCCESSOR_STATE_VERSION))
+    _require((identity.graph_version, identity.state_schema_version) in {
+        (SUCCESSOR_GRAPH_VERSION, SUCCESSOR_STATE_VERSION),
+        (ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION),
+    })
     _require(prepared.identity == identity and prepared.request == successor.request)
     _require((prepared.step.input_ref, prepared.step.input_sha256) ==
              (successor.input_ref.artifact_id, successor.input_ref.sha256))
@@ -139,7 +143,7 @@ def decode_compaction_link_document(
     """Read pending or prepared facts, without proving bytes, adoption or freshness.
 
     Pending state9 registrations remain readable as data. A prepared link must
-    already belong to state10; this decoder never changes its original identity.
+    already belong to state10 or state11; this decoder never changes its identity.
     Stopped proof DTOs deliberately have no serialized authority here.
     """
     try:

@@ -23,10 +23,13 @@ from devflow.runtime.ports.agent import PreparedModelStep
 from devflow.runtime.ports.agent import ModelRoleRequest
 from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.runtime.ports.context import CapacityPolicy, ContextUnit, InputMeasurement, Role, ToolExposureSnapshot
+from devflow.runtime.ports.compaction_adopted import ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
 from devflow.runtime.compaction_records import require_compaction_record
 from devflow.runtime.compaction_selection import CompactionSelectionService
+from devflow.runtime.compaction_successor_dispatch import adopted_source, check_successor_step
+from devflow.runtime.compaction_successor_records import require_successor_record
 from devflow.runtime.role_candidates import RoleCandidateContext
 from devflow.runtime.scheduler import RunScheduler, _stamp
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, measure_dispatch
@@ -324,6 +327,9 @@ class AgentSourceService(GenericContextSourceService):
             return registered
 
     def _bound(self, tx: SqliteUnitOfWork, basis: DecisionBasis) -> dict[str, Any]:
+        successor = adopted_source(tx, basis)
+        if successor is not None:
+            return self._bound(tx, successor.original.original_basis)
         row = tx.execute("SELECT source_ref,basis FROM agent_context_bindings WHERE assembly_id=? AND run_id=?",
                          (basis.sources.assembly_id, basis.run_id)).fetchone()
         if row is None or row["basis"] != _encoded(basis):
@@ -349,6 +355,22 @@ class AgentSourceService(GenericContextSourceService):
         for item in evidence:
             source = cast(DecisionSource, decode_agent_document(canonical_bytes(item["source"]), expected_type=DecisionSource))
             self.ledger_source_check(tx, source.basis, now)
+
+    def source_check(self, tx: SqliteUnitOfWork, basis: DecisionBasis, server_now: datetime) -> None:
+        successor = adopted_source(tx, basis)
+        if successor is None:
+            super().source_check(tx, basis, server_now)
+            return
+        snapshot = self._bound(tx, successor.original.original_basis)
+        self._current_snapshot(tx, basis.run_id, snapshot, server_now,
+                               excluding_assembly=basis.sources.assembly_id)
+        self._assembly_facts(tx, successor.original.original_basis, server_now)
+        rows = tx.execute("SELECT * FROM model_steps WHERE run_id=? "
+            "AND json_extract(basis,'$.value.sources.assembly_id')=?",
+            (basis.run_id, basis.sources.assembly_id)).fetchall()
+        if len(rows) != 1 or rows[0]["basis"] != _encoded(basis):
+            raise StorageError("COMPACTION_SUCCESSOR_SOURCE_CORRUPT")
+        check_successor_step(tx, successor, rows[0])
 
     def _basis_scope(self, tx: SqliteUnitOfWork, basis: DecisionBasis, server_now: datetime) -> None:
         compaction = tx.execute("SELECT request,identity FROM compaction_model_requests WHERE id=? AND run_id=?",
@@ -444,6 +466,12 @@ class AgentSourceService(GenericContextSourceService):
             raise AdmissionDenied("AGENT_CONTEXT_LINEAGE_INVALID")
         if key in verified:
             return
+        successor = adopted_source(tx, basis)
+        if successor is not None:
+            self._lineage(tx, successor.original.original_basis, now, visited | {key}, verified,
+                          historical=historical)
+            verified.add(key)
+            return
         snapshot = self._bound(tx, basis)
         if historical:
             super().replay_source_check(tx, basis, now)
@@ -467,6 +495,21 @@ class AgentSourceService(GenericContextSourceService):
         if row is None:
             raise AdmissionDenied("AGENT_CONTEXT_REQUIRED")
         basis = cast(DecisionBasis, _decode(row[0], DecisionBasis))
+        successor = None
+        if (identity.graph_version, identity.state_schema_version) == (ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION):
+            successor = tx.execute("SELECT s.binding FROM compaction_successors s "
+                "JOIN compaction_adoptions a ON a.successor_id=s.id AND a.run_id=s.run_id "
+                "WHERE s.original_context_id=? AND s.run_id=?",
+                (basis.sources.assembly_id, identity.run_id)).fetchone()
+        if successor is not None:
+            try:
+                request = ModelRoleRequest(**loads(successor[0])["request"])
+                record = require_successor_record(tx, identity, request)
+                if record.original.original_basis != basis:
+                    raise StorageError("COMPACTION_SUCCESSOR_SOURCE_CORRUPT")
+                basis = record.basis
+            except (ValueError, TypeError, KeyError, AttributeError, OverflowError) as error:
+                raise StorageError("COMPACTION_SUCCESSOR_SOURCE_CORRUPT") from error
         self.ledger_source_check(tx, basis, self.scheduler.clock())
         return basis
 
