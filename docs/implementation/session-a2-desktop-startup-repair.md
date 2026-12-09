@@ -67,3 +67,21 @@ unknown-outcome locking/reload/resolve, draft preservation and mobile layouts.
 The default fixture now uses v3 so the normal product capability cannot silently
 fall outside this test again. Renderer production build/types passed. The running
 healthy backend is retained; renderer refresh loads the newly built fix.
+
+## Shared Build Output Repair
+
+Vite previously removed `dist/electron` during renderer-only builds, including
+the Send repair's final renderer build. This caused the user's subsequent
+`start:desktop` to fail with a missing main entry. Vite now retains the shared
+output directory. A real `npm run build` preserved the Electron entry's exact
+SHA256 `e4f0fc5da6999fa16a8549d3ffdcdb32bd869d6ed39ffca98f4083234a9b1c43`.
+Renderer types/build passed. The initial validation
+command accidentally ran npm from the repository root and failed before a build;
+the desktop-directory repeat passed.
+
+The user also reported a later startup timeout after a full desktop build.
+Same-data diagnostic readiness/safe exit and the subsequent normal desktop
+launch both passed; the normal log explicitly reports `ready healthy null`.
+This is a current healthy launch, not proof of a fixed intermittent timeout.
+A-BUG-012 retains that limitation. The build change does not alter the runtime,
+database, credentials, catalog validation or original startup timeout.

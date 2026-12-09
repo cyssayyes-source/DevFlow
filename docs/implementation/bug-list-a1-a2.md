@@ -117,6 +117,21 @@ is retained in `session-a-compaction-adoption.md` when that round is published.
 
 ### A-BUG-012 - Combined Catalog Cold Startup (2026-12-08)
 
+2026-12-09 actual desktop recurrence: after successful `build:desktop`, the
+user observed `BACKEND_STARTUP_TIMEOUT`. The installed runtime retains the
+telemetry-after-handshake fix; a diagnostic against the same real data directory
+subsequently reached `ready/healthy` and safe exit within the unchanged gate.
+A normal `scripts/desktop.mjs` launch then also logged `ready healthy null`
+with backend and telemetry child alive. These successful retries do not resolve
+the intermittent cold-start defect. No database changes or timeout increases
+were made for this recurrence. Evidence: `.local/a2-startup-check.stdout.log`.
+
+The separate missing `dist/electron/main/index.js` was caused by Vite emptying
+the shared output directory on renderer-only build. `emptyOutDir: false` now
+preserves Electron output; an actual renderer production build retained the
+exact original main-entry SHA256. This fixes the missing-entry recurrence,
+not the backend's timing variability.
+
 A95 candidate normal CLI with an original Node-owned fd3 child and HMAC v2
 startup failed at the unchanged 20-second Listening wait twice: the first
 five-case run took36.228s including cleanup (also contained one unrelated test
