@@ -1,5 +1,8 @@
 # B-BUG-005: Committed Replan Replay
 
+Commit update 2026-12-09: user-requested source commit `b158353` includes this
+verified repair and its exact tests. No reporter-owned intake was modified.
+
 ## Ownership / Status
 
 2026-12-08: source fix and focused verification complete. All paths below are

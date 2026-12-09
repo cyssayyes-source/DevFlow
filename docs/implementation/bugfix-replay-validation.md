@@ -2,6 +2,10 @@
 
 ## Ownership / Status
 
+Commit update: this verified replay repair was committed in `b158353` at the
+user's request. The lineage-scope follow-up is tracked separately in
+[lineage evidence](bugfix-lineage-replay.md).
+
 2026-12-09: bugfix chat completed the narrow source/test follow-up in
 `runtime/replay_sources.py`, `runtime/sources_v2.py` (read verification only),
 and `tests/runtime/test_replay_sources.py`. The logical preparation worker

@@ -406,7 +406,8 @@ class AgentSourceService(GenericContextSourceService):
 
     def ledger_source_check(self, tx: SqliteUnitOfWork, basis: DecisionBasis, server_now: datetime) -> None:
         """Check original lineage, without treating its own later effects as revocation."""
-        self._lineage(tx, basis, server_now, frozenset(), set())
+        with self.replay.verification(tx, server_now):
+            self._lineage(tx, basis, server_now, frozenset(), set())
 
     def _question_basis(self, tx: SqliteUnitOfWork, basis: DecisionBasis, now: datetime) -> None:
         run = self._run(tx, basis.run_id)
@@ -434,7 +435,8 @@ class AgentSourceService(GenericContextSourceService):
 
     def replay_source_check(self, tx: SqliteUnitOfWork, basis: DecisionBasis, server_now: datetime) -> None:
         """Retain original dependency validity when replaying historical input heads."""
-        self._lineage(tx, basis, server_now, frozenset(), set(), historical=True)
+        with self.replay.verification(tx, server_now):
+            self._lineage(tx, basis, server_now, frozenset(), set(), historical=True)
 
     def acceptance_check(self, tx: SqliteUnitOfWork, accepted: DecisionBasis,
                          current: DecisionBasis, server_now: datetime) -> None:

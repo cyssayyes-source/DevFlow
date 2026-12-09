@@ -2,6 +2,10 @@
 
 ## Ownership / Status
 
+Commit update: user-requested source commit `b158353` includes this verified
+worker repair and the companion replay/B005 fixes. Supervisor acquisition and
+focused tests were included in shared concurrent commit `41a1cc7`.
+
 2026-12-09 acceptance update: the original B119 five-step consumer initially
 failed twice; a diagnostic captured a supervisor SQLite write-lock exception
 followed by shared storage fault/model stop. The subsequent cooperative BEGIN
