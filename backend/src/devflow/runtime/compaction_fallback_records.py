@@ -32,7 +32,7 @@ from devflow.runtime.ports.storage import StorageError
 FORMAT = "devflow.compaction-fallback.v1"
 POLICY = "original-input-after-non-useful-summary.v1"
 CORRUPT = "COMPACTION_FALLBACK_CORRUPT"
-Disposition = Literal["no_benefit", "capacity_exceeded", "candidate_invalid"]
+Disposition = Literal["no_benefit", "capacity_exceeded", "candidate_invalid", "summary_failed"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -248,11 +248,15 @@ def _load_candidate_rejection(tx: SqliteUnitOfWork, identity: GraphIdentity, sum
 def load_fallback_record(tx: SqliteUnitOfWork, identity: GraphIdentity, summary: ModelRoleRequest
                          ) -> RegisteredCompactionFallback | None:
     """Verify historical SQL relations only; this does not authorize continuation."""
+    from devflow.runtime.compaction_failure_records import load_failure_fallback
+
     try:
         evaluated = _load(tx, identity, summary)
         rejected = _load_candidate_rejection(tx, identity, summary)
-        _require(evaluated is None or rejected is None)
-        result = evaluated if evaluated is not None else rejected
+        failed = load_failure_fallback(tx, identity, summary)
+        results = [item for item in (evaluated, rejected, failed) if item is not None]
+        _require(len(results) <= 1)
+        result = results[0] if results else None
         if result is None:
             orphan = tx.execute("SELECT 1 FROM command_receipts WHERE scope=? AND idempotency_key=?",
                 ("compaction_fallback:" + identity.run_id, summary.request_id)).fetchone()
@@ -270,8 +274,10 @@ def load_original_fallback(tx: SqliteUnitOfWork, identity: GraphIdentity,
                          (identity.run_id, original.request_id)).fetchone()
         if row is None:
             orphan = tx.execute("SELECT 1 FROM compaction_fallbacks WHERE run_id=? AND original_request_id=? "
-                "UNION ALL SELECT 1 FROM compaction_candidate_fallbacks WHERE run_id=? AND original_request_id=?",
-                (identity.run_id, original.request_id, identity.run_id, original.request_id)).fetchone()
+                "UNION ALL SELECT 1 FROM compaction_candidate_fallbacks WHERE run_id=? AND original_request_id=? "
+                "UNION ALL SELECT 1 FROM compaction_failure_fallbacks WHERE run_id=? AND original_request_id=?",
+                (identity.run_id, original.request_id, identity.run_id, original.request_id,
+                 identity.run_id, original.request_id)).fetchone()
             _require(orphan is None)
             return None
         summary = _agent(ModelRoleRequest, loads(row["request"])["value"])
@@ -288,8 +294,9 @@ def _check_suppression(tx: SqliteUnitOfWork, selection: CompactionSourceSelectio
     # Validate retained index projections before filtering: a damaged key must
     # not make an existing suppression decision disappear.
     rows = tx.execute("SELECT id FROM compaction_fallbacks WHERE run_id=? UNION "
-                      "SELECT id FROM compaction_candidate_fallbacks WHERE run_id=? ORDER BY id",
-                      (selection.identity.run_id, selection.identity.run_id)).fetchall()
+                      "SELECT id FROM compaction_candidate_fallbacks WHERE run_id=? UNION "
+                      "SELECT id FROM compaction_failure_fallbacks WHERE run_id=? ORDER BY id",
+                      (selection.identity.run_id, selection.identity.run_id, selection.identity.run_id)).fetchall()
     for row in rows:
         request = tx.execute("SELECT request,identity FROM compaction_model_requests WHERE id=? AND run_id=?",
                              (row[0], selection.identity.run_id)).fetchone()

@@ -1948,3 +1948,35 @@ round and B's separate explicit state13 design; state12 and old Runs remain
 unchanged. No migration/schema/profile/public/desktop/installed claim, paid
 request, new worktree or push. Shared concurrent modifications are preserved;
 Langfuse was not restored. The overall A goal and B6 remain open.
+
+## A122 - Durable Failed Summary Fallback Decision
+
+Added `FailedCompactionFallbackService.register(expected)` over A121's original
+stopped failure. It rechecks original evidence/current sources, remeasures the
+complete ordinary input using its original Provider, and commits failure evidence
+registration, immutable decision, original receipt and same-source suppression
+atomically. Only locally retired `MODEL_RESPONSE_INVALID` is eligible; unknown,
+unavailable, retryable and source/control failures remain refusals. Replay does
+not republish/count/send; historical reads do not grant current authority.
+
+Migration0049 adds the separate failure table and extends the exactly-one
+decision receipt guard, preserving old rows and mutual exclusion with ready,
+replacement/successor and accepted-summary fallback. The independent historical
+loader verifies preparation, original request/result, retirement, initial usage,
+ready retry receipts and complete binding. The result has disposition
+`summary_failed`, original ordinary input and `compaction_fallback_<binding hash>`.
+
+Twenty-three distinct tests ultimately passed without skips:8 migration,9 actual
+offline failure service,2 old fallback and4 architecture cases. Normal-import
+nonincremental strict passed3 changed modules. Initial two loader return types
+were fixed; two wrong unittest selections are recorded as loader errors, followed
+by the precise old candidate case passing. Commands, timings, shared-source
+hashes and API/receipt semantics are in session-a-failed-summary-fallback.md.
+No independent final review or clean-build/installed acceptance is claimed.
+
+This decision does not implement B170's separate state13 route, count or send
+an ordinary step, or change published state12/profile/CLI behavior. Those active
+proof and current-authority consumers remain next; B6 and the overall A goal
+stay open. All resources and commands ended. No paid request, new worktree,
+distribution, dependency, public schema or push; deleted Langfuse and concurrent
+source changes were left untouched.
