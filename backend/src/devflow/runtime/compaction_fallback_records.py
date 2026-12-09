@@ -6,6 +6,7 @@ from dataclasses import asdict, dataclass
 from hashlib import sha256
 from typing import Any, Literal
 
+from contracts.model_attempt_v1 import validate_attempt_request, validate_attempt_result
 from contracts.validation import loads
 from devflow.agent.compaction_documents import compaction_request, compaction_retry
 from devflow.agent.logical_model import preparation
@@ -13,7 +14,9 @@ from devflow.context.builder import canonical_bytes
 from devflow.context.compaction_instruction import compaction_instruction
 from devflow.context.documents_v2 import decode_context_document
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
-from devflow.runtime.compaction_records import CompactionRecord, _agent, _graph, _object, require_compaction_record
+from devflow.runtime.compaction_records import (
+    CompactionRecord, _agent, _graph, _object, _reference, require_compaction_record,
+)
 from devflow.runtime.compaction_successor_records import _artifact, _ready, _receipt
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec
 from devflow.runtime.ports.admission import AdmissionDenied
@@ -29,18 +32,20 @@ from devflow.runtime.ports.storage import StorageError
 FORMAT = "devflow.compaction-fallback.v1"
 POLICY = "original-input-after-non-useful-summary.v1"
 CORRUPT = "COMPACTION_FALLBACK_CORRUPT"
-Disposition = Literal["no_benefit", "capacity_exceeded"]
+Disposition = Literal["no_benefit", "capacity_exceeded", "candidate_invalid"]
 
 
 @dataclass(frozen=True, slots=True)
 class RegisteredCompactionFallback:
     result: StoppedCompactionResult
     original_input_ref: ArtifactRef
-    evaluation_ref: ArtifactRef
+    evaluation_ref: ArtifactRef | None
     disposition: Disposition
     decision_ref: str
     suppression_sha256: str
     binding: bytes
+    evidence_code: str | None = None
+    evidence_ref: ArtifactRef | None = None
 
 
 def _require(condition: bool) -> None:
@@ -101,9 +106,6 @@ def _load(tx: SqliteUnitOfWork, identity: GraphIdentity, summary: ModelRoleReque
           ) -> RegisteredCompactionFallback | None:
     row = tx.execute("SELECT * FROM compaction_fallbacks WHERE id=?", (summary.request_id,)).fetchone()
     if row is None:
-        orphan = tx.execute("SELECT 1 FROM command_receipts WHERE scope=? AND idempotency_key=?",
-            ("compaction_fallback:" + identity.run_id, summary.request_id)).fetchone()
-        _require(orphan is None)
         return None
     record = require_compaction_record(tx, identity, summary)
     ready, ready_ref = _ready(tx, record)
@@ -147,11 +149,115 @@ def _load(tx: SqliteUnitOfWork, identity: GraphIdentity, summary: ModelRoleReque
         decision, row["suppression_key"], row["binding"].encode())
 
 
+def _load_candidate_rejection(tx: SqliteUnitOfWork, identity: GraphIdentity, summary: ModelRoleRequest
+                              ) -> RegisteredCompactionFallback | None:
+    row = tx.execute("SELECT * FROM compaction_candidate_fallbacks WHERE id=?", (summary.request_id,)).fetchone()
+    if row is None:
+        return None
+    record = require_compaction_record(tx, identity, summary)
+    value = _object(row["binding"], row["binding_hash"])
+    _require(set(value) == {"format", "policy_id", "evidence", "evidence_ref", "evidence_sha256", "suppression"})
+    evidence = value["evidence"]
+    _require(type(evidence) is dict and set(evidence) == {
+        "format", "proof", "candidate_error_code", "request_sha256", "result_sha256",
+        "summary_input_ref", "summary_input_sha256", "summary_input_size_bytes", "response_ref",
+        "response_sha256", "response_size_bytes", "original",
+    })
+    proof = _proof(evidence["proof"])
+    _require(proof.request == record.request and proof.request.summary_request == summary
+        and proof.position.identity == identity and proof.position.next_nodes == ("compaction_ready",)
+        and value["format"] == "devflow.compaction-candidate-fallback.v1"
+        and value["policy_id"] == "original-input-after-invalid-candidate.v1"
+        and evidence["format"] == "devflow.compaction-candidate-rejection-evidence.v1"
+        and evidence["candidate_error_code"] == "COMPACTION_CANDIDATE_INVALID"
+        and row["candidate_error"] == evidence["candidate_error_code"])
+    _require(isinstance(proof.preparation, PreparedLogicalModel) and proof.outcome is not None)
+    assert isinstance(proof.preparation, PreparedLogicalModel)
+    assert proof.outcome is not None
+    step = tx.execute("SELECT * FROM model_steps WHERE id=? AND run_id=?",
+        (proof.preparation.step.model_step_id, identity.run_id)).fetchone()
+    attempt = tx.execute("SELECT * FROM model_attempts WHERE id=? AND run_id=? AND model_step_id=?",
+        (proof.outcome.attempt_id, identity.run_id, proof.preparation.step.model_step_id)).fetchone()
+    _require(step is not None and attempt is not None)
+    assert step is not None and attempt is not None
+    try:
+        request = loads(attempt["request"])
+        result = loads(attempt["result"])
+    except (ValueError, TypeError) as error:
+        raise StorageError(CORRUPT) from error
+    try:
+        if type(request) is not dict or request.get("contract_version") != "model-attempt.v1":
+            raise ValueError("Stored model attempt protocol is invalid")
+        validate_attempt_request(request)
+        validate_attempt_result(result, request=request)
+    except (ValueError, TypeError, KeyError, AttributeError) as error:
+        raise StorageError(CORRUPT) from error
+    response = _reference(tx, identity.run_id, evidence["response_ref"])
+    _require(step["status"] == "completed" and step["current_attempt_id"] is None
+        and step["accepted_attempt_id"] == attempt["id"] and step["response_ref"] == response.artifact_id
+        and attempt["status"] == "completed" and attempt["execution_epoch"] == identity.execution_epoch
+        and attempt["local_finished_at"] is not None and attempt["local_retirement_ref"] is not None
+        and attempt["response_ref"] == response.artifact_id
+        and result.get("status") == "completed" and result.get("response_complete") is True
+        and result.get("response_ref") == asdict(response)
+        and evidence["request_sha256"] == sha256(canonical_bytes(request)).hexdigest()
+        and evidence["result_sha256"] == sha256(canonical_bytes(result)).hexdigest())
+    retirement = tx.execute("SELECT * FROM model_retirements WHERE id=?", (attempt["local_retirement_ref"],)).fetchone()
+    _require(retirement is not None)
+    assert retirement is not None
+    _require((retirement["attempt_id"], retirement["execution_epoch"], retirement["worker_id"],
+        retirement["request_task_done"], retirement["provider_closed"]) ==
+        (attempt["id"], identity.execution_epoch, attempt["worker_id"], 1, 1))
+    _require(evidence["summary_input_ref"] == asdict(record.context.input_ref)
+        and evidence["summary_input_sha256"] == record.context.input_ref.sha256
+        and type(evidence["summary_input_size_bytes"]) is int
+        and evidence["summary_input_size_bytes"] == record.context.input_ref.size_bytes
+        and evidence["response_ref"] == asdict(response)
+        and evidence["response_sha256"] == response.sha256
+        and type(evidence["response_size_bytes"]) is int
+        and evidence["response_size_bytes"] == response.size_bytes
+        and canonical_bytes(evidence["original"]) == canonical_bytes(original_binding(tx, record)))
+    evidence_ref = _reference(tx, identity.run_id, value["evidence_ref"])
+    evidence_row = tx.execute("SELECT kind FROM artifacts WHERE id=? AND run_id=?",
+        (evidence_ref.artifact_id, identity.run_id)).fetchone()
+    _require(evidence_row is not None and evidence_row["kind"] == "compaction_candidate_rejection"
+        and evidence_ref.classification == "restricted_raw"
+        and row["evidence_ref"] == evidence_ref.artifact_id
+        and value["evidence_sha256"] == sha256(canonical_bytes(evidence)).hexdigest()
+        and evidence_ref.sha256 == value["evidence_sha256"]
+        and evidence_ref.size_bytes == len(canonical_bytes(evidence)))
+    suppression = suppression_binding(record.selection)
+    _require(value["suppression"] == loads(suppression)
+        and (row["run_id"], row["original_request_id"], row["original_input_ref"], row["response_ref"],
+             row["suppression_key"], row["suppression"]) ==
+        (identity.run_id, record.request.original_request.request_id, record.selection.input_ref.artifact_id,
+         response.artifact_id, sha256(suppression).hexdigest(), suppression.decode()))
+    _require(tx.execute("SELECT 1 FROM compaction_ready WHERE id=?", (summary.request_id,)).fetchone() is None
+        and tx.execute("SELECT 1 FROM command_receipts WHERE scope=? AND idempotency_key=?",
+            ("compaction_replacement:" + identity.run_id, summary.request_id)).fetchone() is None
+        and tx.execute("SELECT 1 FROM compaction_successors WHERE ready_id=? OR original_request_id=?",
+            (summary.request_id, record.request.original_request.request_id)).fetchone() is None)
+    decision = "compaction_fallback_" + row["binding_hash"]
+    _require(canonical_bytes(_receipt(tx, "compaction_fallback:" + identity.run_id, summary.request_id,
+        fallback_command(proof))) == canonical_bytes({"binding": value, "sha256": row["binding_hash"],
+                                                     "decision_ref": decision}))
+    return RegisteredCompactionFallback(proof, record.selection.input_ref, None, "candidate_invalid",
+        decision, row["suppression_key"], row["binding"].encode(), "COMPACTION_CANDIDATE_INVALID", evidence_ref)
+
+
 def load_fallback_record(tx: SqliteUnitOfWork, identity: GraphIdentity, summary: ModelRoleRequest
                          ) -> RegisteredCompactionFallback | None:
     """Verify historical SQL relations only; this does not authorize continuation."""
     try:
-        return _load(tx, identity, summary)
+        evaluated = _load(tx, identity, summary)
+        rejected = _load_candidate_rejection(tx, identity, summary)
+        _require(evaluated is None or rejected is None)
+        result = evaluated if evaluated is not None else rejected
+        if result is None:
+            orphan = tx.execute("SELECT 1 FROM command_receipts WHERE scope=? AND idempotency_key=?",
+                ("compaction_fallback:" + identity.run_id, summary.request_id)).fetchone()
+            _require(orphan is None)
+        return result
     except (ValueError, TypeError, KeyError, AttributeError, OverflowError) as error:
         raise StorageError(CORRUPT) from error
 
@@ -160,8 +266,9 @@ def _check_suppression(tx: SqliteUnitOfWork, selection: CompactionSourceSelectio
     key = sha256(suppression_binding(selection)).hexdigest()
     # Validate retained index projections before filtering: a damaged key must
     # not make an existing suppression decision disappear.
-    rows = tx.execute("SELECT id FROM compaction_fallbacks WHERE run_id=? ORDER BY id",
-                      (selection.identity.run_id,)).fetchall()
+    rows = tx.execute("SELECT id FROM compaction_fallbacks WHERE run_id=? UNION "
+                      "SELECT id FROM compaction_candidate_fallbacks WHERE run_id=? ORDER BY id",
+                      (selection.identity.run_id, selection.identity.run_id)).fetchall()
     for row in rows:
         request = tx.execute("SELECT request,identity FROM compaction_model_requests WHERE id=? AND run_id=?",
                              (row[0], selection.identity.run_id)).fetchone()

@@ -2,6 +2,7 @@
 
 import asyncio
 from dataclasses import replace
+from hashlib import sha256
 import sqlite3
 from threading import Event
 import unittest
@@ -269,6 +270,91 @@ class CompactionFallbackTests(support._Fixture, unittest.IsolatedAsyncioTestCase
 
         with self.assertRaises(StorageError):
             ActiveCompactionPreparation(self.coordinator, self.runtime)._operation(scan)
+        self.assertEqual(self.health.snapshot().status, "storage_fault")
+        self.assertTrue(self.coordinator._closed)
+        self.assert_original_send()
+
+
+class RejectedCandidateCompactionFallbackTests(support._Fixture, unittest.IsolatedAsyncioTestCase):
+    async def prepare_rejected_candidate(self):
+        await self.prepare_summary()
+        invalid = loads(self.summary_text)
+        invalid["execution_observations"] = []
+        self.summary_text = canonical_bytes(invalid).decode()
+        await self.to_summary_result()
+        self.fallback = CompactionFallbackService(self.coordinator, self.runtime)
+
+    def rejection_rows(self):
+        return self.rows("model_steps", "model_attempts", "model_retirements", "compaction_ready",
+            "compaction_successors", "compaction_adoptions", "compaction_fallbacks",
+            "compaction_candidate_fallbacks", "command_receipts", "artifacts")
+
+    async def test_complete_invalid_candidate_persists_exact_evidence_and_replays(self):
+        await self.prepare_rejected_candidate()
+        before = self.rejection_rows()
+        checkpoints = await self.checkpoint_rows()
+        result = await self.fallback.register(self.position)
+        self.assertEqual(result.disposition, "candidate_invalid")
+        self.assertEqual(result.evidence_code, "COMPACTION_CANDIDATE_INVALID")
+        self.assertIsNone(result.evaluation_ref)
+        self.assertEqual(result.original_input_ref, self.material.original.input_ref)
+        self.assertEqual(result.result.position, self.position)
+        self.assertIsNotNone(result.evidence_ref)
+        self.assertEqual(self.accounting()["consumed"]["logical_steps"], 1)
+        after = self.rejection_rows()
+        for table in ("model_steps", "model_attempts", "model_retirements", "compaction_ready",
+                      "compaction_successors", "compaction_adoptions", "compaction_fallbacks"):
+            self.assertEqual(after[table], before[table])
+        self.assertEqual(await self.checkpoint_rows(), checkpoints)
+        evidence = loads(self.store.read_internal(result.evidence_ref, run_id="loop"))
+        attempt = self.attempt()
+        saved_result = loads(attempt["result"])
+        self.assertEqual(evidence["format"], "devflow.compaction-candidate-rejection-evidence.v1")
+        self.assertEqual(evidence["candidate_error_code"], "COMPACTION_CANDIDATE_INVALID")
+        self.assertEqual(evidence["response_ref"], saved_result["response_ref"])
+        self.assertEqual(evidence["request_sha256"], sha256(
+            canonical_bytes(loads(attempt["request"]))).hexdigest())
+        with self.db.transaction() as tx:
+            self.assertEqual(load_fallback_record(tx, self.identity, result.result.request.summary_request), result)
+        completed = self.rejection_rows()
+        with patch.object(self.store, "publish_raw", side_effect=AssertionError("replayed rejection republished")):
+            replay = await CompactionFallbackService(self.coordinator, self.runtime).register(self.position)
+        self.assertEqual(replay, result)
+        self.assertEqual(self.rejection_rows(), completed)
+        self.assertEqual(self.health.snapshot().status, "healthy")
+        self.assert_original_send()
+
+    async def test_damaged_candidate_rejection_evidence_faults_without_new_decision(self):
+        await self.prepare_rejected_candidate()
+        result = await CompactionFallbackService(self.coordinator, self.runtime).register(self.position)
+        self.store._path(result.evidence_ref.artifact_id).write_bytes(b"damaged candidate rejection evidence")
+        before = self.rejection_rows()
+        with patch.object(self.store, "publish_raw", side_effect=AssertionError("damaged evidence republished")):
+            with self.assertRaises(ArtifactIntegrityError):
+                await CompactionFallbackService(self.coordinator, self.runtime).register(self.position)
+        self.assertEqual(self.rejection_rows(), before)
+        self.assertEqual(self.health.snapshot().status, "storage_fault")
+        self.assertTrue(self.coordinator._closed)
+        self.assert_original_send()
+
+    async def test_candidate_rejection_receipt_failure_rolls_back_metadata(self):
+        await self.prepare_rejected_candidate()
+        before = self.rejection_rows()
+        original = SqliteUnitOfWork.store_receipt
+        reached = []
+
+        def broken(tx, *args, **kwargs):
+            result = original(tx, *args, **kwargs)
+            if args[0] == "compaction_fallback:loop":
+                reached.append(tx.execute("SELECT count(*) FROM compaction_candidate_fallbacks").fetchone()[0])
+                tx.execute("SELECT * FROM missing_candidate_fallback_receipt")
+            return result
+
+        with patch.object(SqliteUnitOfWork, "store_receipt", side_effect=broken, autospec=True):
+            with self.assertRaises(sqlite3.OperationalError):
+                await CompactionFallbackService(self.coordinator, self.runtime).register(self.position)
+        self.assertEqual(reached, [1])
+        self.assertEqual(self.rejection_rows(), before)
         self.assertEqual(self.health.snapshot().status, "storage_fault")
         self.assertTrue(self.coordinator._closed)
         self.assert_original_send()

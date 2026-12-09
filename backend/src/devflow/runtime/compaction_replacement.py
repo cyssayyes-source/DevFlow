@@ -21,6 +21,7 @@ from devflow.runtime.ports.artifacts import ArtifactIntegrityError, ArtifactRef
 from devflow.runtime.ports.compaction_boundary import StoppedCompactionResult
 from devflow.runtime.ports.context import InputMeasurement, PreparedContext, ToolExposureSnapshot
 from devflow.runtime.ports.graph import GraphPosition
+from devflow.runtime.ports.compaction_selection import CompactionSourceSelection
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
 from devflow.runtime.scheduler import _stamp
 
@@ -85,7 +86,9 @@ class CompactionReplacementService:
         return spec
 
     def _original(self, prepared: _Prepared) -> PreparedContext:
-        selection = prepared.material.original
+        return self._original_selection(prepared.material.original)
+
+    def _original_selection(self, selection: CompactionSourceSelection) -> PreparedContext:
         contents = []
         for reference in (selection.input_ref, selection.manifest_ref, selection.assembly_ref, selection.exposure_ref):
             raw = self.sources.artifacts.read_internal(reference, run_id=selection.identity.run_id)
