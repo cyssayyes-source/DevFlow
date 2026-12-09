@@ -25,7 +25,7 @@ from devflow.runtime.ports.compaction_link import (
 )
 from devflow.runtime.ports.compaction_adopted import ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION
 from devflow.runtime.ports.compaction_fallback import (
-    FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION, CompactionFallbackCheckpointReader,
+    FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION, CompactionFallback, CompactionFallbackCheckpointReader,
 )
 from devflow.runtime.compaction_versions import COMPACTION_GRAPHS, SUCCESSOR_GRAPHS
 from devflow.runtime.ports.checkpoint_binding import CheckpointBoundGraph, CheckpointStoreBinding
@@ -364,19 +364,34 @@ class GraphCoordinator:
     async def at_compaction_continuation(self, identity: GraphIdentity, request: CompactionRequest,
                                          load: Callable[[GraphPosition], T]) -> T:
         """Keep the original active state12 route through evidence revalidation."""
+        return await self._fallback_preparation(identity, request, load)
+
+    async def at_fallback_preparation(self, identity: GraphIdentity, fallback: CompactionFallback,
+                                      prepare: Callable[[GraphPosition], T]) -> T:
+        return await self._fallback_preparation(identity, fallback, prepare)
+
+    async def _fallback_preparation(self, identity: GraphIdentity, request: CompactionRequest | CompactionFallback,
+                                    operation: Callable[[GraphPosition], T]) -> T:
         async def read() -> T:
+            original = request.result.request if isinstance(request, CompactionFallback) else request
             if ((identity.graph_version, identity.state_schema_version) != (FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION)
-                    or request.identity != identity):
+                    or original.identity != identity):
                 raise AdmissionDenied("COMPACTION_FALLBACK_GRAPH_REQUIRED")
             owned = self._active_reader(identity)
             if not isinstance(owned.driver, _FallbackCheckpointReader):
                 raise AdmissionDenied("GRAPH_FALLBACK_READER_REQUIRED")
             driver = owned.driver
-            position = await _join_preparation(asyncio.create_task(driver.verify_compaction_continuation(identity, request)))
+
+            async def verify() -> GraphPosition:
+                if isinstance(request, CompactionFallback):
+                    return await driver.verify_fallback_preparation(identity, request)
+                return await driver.verify_compaction_continuation(identity, request)
+
+            position = await _join_preparation(asyncio.create_task(verify()))
             if self._active_reader(identity) is not owned or position.identity != identity:
                 raise AdmissionDenied("GRAPH_ACTIVE_DRIVER_CHANGED")
-            result = await _join_preparation(asyncio.create_task(asyncio.to_thread(load, position)))
-            checked = await _join_preparation(asyncio.create_task(driver.verify_compaction_continuation(identity, request)))
+            result = await _join_preparation(asyncio.create_task(asyncio.to_thread(operation, position)))
+            checked = await _join_preparation(asyncio.create_task(verify()))
             if self._active_reader(identity) is not owned or checked != position:
                 raise AdmissionDenied("GRAPH_ACTIVE_DRIVER_CHANGED")
             return result

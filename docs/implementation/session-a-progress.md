@@ -1717,3 +1717,31 @@ execution, choose a production profile, or complete A6/B6. Those remain the
 next business integration boundaries. No dependency/migration/public API,
 paid request, distribution, old Run rewrite or push. The existing A112
 worktree was reused, and all shared A2/C/L/model changes remain untouched.
+
+## A114 - Original-Input Fallback Preparation
+
+State12 now prepares the registered original input under the actual active
+prepare_fallback_step owner and complete fallback/source evidence. It reuses
+the sole ModelGateway transaction, counts one logical step, and preserves the
+ordinary request/input identity. The logical receipt binds the full fallback
+decision; reentry revalidates current evidence before returning the same step.
+When the summary used the final slot, the original ordinary request receives
+a typed limit without a new step, attempt or artifact.
+
+Ordinary preparation is refused before prior/limit shortcuts, and ordinary
+model dispatch remains explicitly disabled for fallback. Lookup follows the
+original summary registration and validates SQL/JSON identity, both fallback
+forms and orphan receipts. Independent narrow review found and closed two
+lookup weaknesses; it found no remaining definite blocker in the final diff.
+
+Nineteen distinct tests passed in focused runs, without skips; the final
+eight-case batch passed311.699s. Seven production modules passed strict
+nonincremental mypy. Initial fixture/environment failures are recorded in
+`session-a-fallback-preparation.md`. This is actual graph/SQLite preparation
+with offline summary HTTP, not production Owner/CLI/desktop compaction. Send,
+retry, role adoption and production selection remain next steps. A6/B6 and
+the overall A goal remain incomplete. No migration, public schema, dependency
+version, paid request, distribution, historical rewrite or push. No new
+worktree was created; Langfuse deletion is respected. Only this round's
+models.py preparation hunks are included, preserving concurrent cleanup,
+telemetry, desktop and design changes.

@@ -40,6 +40,7 @@ from devflow.runtime.ports.logical_model import ModelLoopLimit, PreparedLogicalM
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
 from devflow.runtime.logical_steps import LogicalModelSteps
 from devflow.runtime.compaction_records import require_compaction_record
+from devflow.runtime.compaction_fallback_records import load_original_fallback
 from devflow.runtime.compaction_attempts import require_compaction_preparation, require_compaction_dispatch_position
 from devflow.runtime.compaction_successor_authority import require_adopted_successor
 from devflow.runtime.run_limits import RunLimits, read_run_limits
@@ -49,6 +50,7 @@ from devflow.runtime.scheduler import RunScheduler, _event, _stamp
 
 if TYPE_CHECKING:
     from devflow.runtime.compaction_successor_steps import SuccessorStepPreparation
+    from devflow.runtime.compaction_fallback_steps import FallbackStepPreparation
 
 
 _RETRYABLE = frozenset({"MODEL_RATE_LIMITED", "MODEL_SERVICE_ERROR", "MODEL_CONNECTION_ERROR",
@@ -435,6 +437,7 @@ class ModelGateway:
         input_token_bound: int, counter_version: str, logical_request: ModelRoleRequest | None = None,
         preparation_check: Callable[[SqliteUnitOfWork, GraphIdentity], None] | None = None,
         successor_preparation: SuccessorStepPreparation | None = None,
+        fallback_preparation: FallbackStepPreparation | None = None,
     ) -> PreparedModelStep | PreparedLogicalModel | ModelLoopLimit:
         self._validate("ModelStepRequest", request)
         validate("common.schema.json", request_id, "Id", version=2)
@@ -442,6 +445,8 @@ class ModelGateway:
         compactor = role == "compactor" and logical_request is not None and self.protocol is ModelProtocol.ATTEMPT_V1
         if successor_preparation is not None and logical_request is None:
             raise AdmissionDenied("COMPACTION_SUCCESSOR_PREPARATION_REQUIRED")
+        if fallback_preparation is not None and (logical_request is None or successor_preparation is not None):
+            raise AdmissionDenied("COMPACTION_FALLBACK_PREPARATION_REQUIRED")
         expected_schema = compaction_output_schema() if compactor else _ROLE_SCHEMAS.get(role)
         if (role not in {"planner", "actor", "evaluator", "reporter"} and not compactor
                 or type(input_token_bound) is not int or not 0 <= input_token_bound <= _MAX
@@ -479,6 +484,15 @@ class ModelGateway:
             if logical_request is None and limits.max_loops is not None:
                 raise AdmissionDenied("LOGICAL_MODEL_PREPARATION_REQUIRED")
             if logical_request is not None:
+                registered_fallback = None if compactor else load_original_fallback(tx, identity, logical_request)
+                if registered_fallback is not None and fallback_preparation is None:
+                    raise AdmissionDenied("COMPACTION_FALLBACK_PREPARATION_REQUIRED")
+                if fallback_preparation is not None:
+                    if (registered_fallback != fallback_preparation.record or compactor
+                            or self.protocol is not ModelProtocol.ATTEMPT_V1
+                            or fallback_preparation.record.result.request.original_request != logical_request):
+                        raise AdmissionDenied("COMPACTION_FALLBACK_PREPARATION_MISMATCH")
+                    fallback_preparation.check(tx, identity, request, basis, input_token_bound, counter_version)
                 registered_successor = tx.execute("SELECT 1 FROM compaction_successors WHERE run_id=? AND id=?",
                     (identity.run_id, logical_request.request_id)).fetchone() is not None
                 if registered_successor and successor_preparation is None:
@@ -570,6 +584,28 @@ class ModelGateway:
                     self.scheduler.health.storage_fault("COMPACTION_SUCCESSOR_PREPARATION_STORAGE_FAILED")
                 raise
 
+    def register_fallback_step(self, identity: GraphIdentity,
+                                preparation: FallbackStepPreparation) -> PreparedLogicalModel | ModelLoopLimit:
+        """Count the registered original input in the sole model-step transaction."""
+        original = preparation.record.result.request.original_request
+        if self is not preparation.verifier.runtime.gateway or self.protocol is not ModelProtocol.ATTEMPT_V1:
+            raise AdmissionDenied("COMPACTION_FALLBACK_PREPARATION_MISMATCH")
+        with self.scheduler.health.lifecycle.operation():
+            try:
+                self._require_open(identity)
+                return cast(PreparedLogicalModel | ModelLoopLimit, self._register_step(
+                    identity, original.request_id, preparation.request(), role=original.role,
+                    expected_output_schema=_ROLE_SCHEMAS[original.role], basis=preparation.compaction.original_basis,
+                    input_token_bound=preparation.context.measurement.input_tokens,
+                    counter_version=preparation.context.measurement.counter_version,
+                    logical_request=original, preparation_check=preparation.current, fallback_preparation=preparation))
+            except IdempotencyConflict:
+                raise
+            except (StorageError, sqlite3.DatabaseError, ArtifactError):
+                if self.scheduler.health.snapshot().status != "storage_fault":
+                    self.scheduler.health.storage_fault("COMPACTION_FALLBACK_PREPARATION_STORAGE_FAILED")
+                raise
+
     def _read_step(self, tx: SqliteUnitOfWork, step: PreparedModelStep) -> sqlite3.Row:
         row = tx.execute("SELECT * FROM model_steps WHERE id=?", (step.model_step_id,)).fetchone()
         if row is None or self._prepared(row) != step:
@@ -582,6 +618,12 @@ class ModelGateway:
         limits = read_run_limits(tx, identity.run_id)
         if (limits.mode == "loop_only.v1") != (self.protocol is ModelProtocol.ATTEMPT_V1):
             raise AdmissionDenied("MODEL_LIMITS_PROTOCOL_MISMATCH")
+        if limits.mode == "loop_only.v1":
+            role = tx.execute("SELECT role,purpose_ref FROM agent_role_requests WHERE run_id=? AND id=?",
+                              (identity.run_id, step["request_id"])).fetchone()
+            if role is not None and load_original_fallback(tx, identity,
+                    ModelRoleRequest(step["request_id"], role["role"], role["purpose_ref"])) is not None:
+                raise AdmissionDenied("COMPACTION_FALLBACK_DISPATCH_NOT_ENABLED")
         if tx.execute("SELECT 1 FROM compaction_successors WHERE run_id=? AND id=?",
                       (identity.run_id, step["request_id"])).fetchone() is not None:
             if self._successor_checkpoint is None or self.protocol is not ModelProtocol.ATTEMPT_V1:

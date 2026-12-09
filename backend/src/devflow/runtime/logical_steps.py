@@ -20,7 +20,8 @@ from devflow.runtime.ports.logical_model import (
 )
 from devflow.runtime.ports.role_preparation import ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION
 from devflow.runtime.compaction_records import require_compaction_record
-from devflow.runtime.compaction_fallback_records import require_summary_not_suppressed
+from devflow.runtime.compaction_fallback_records import load_original_fallback, require_summary_not_suppressed
+from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
 from devflow.runtime.compaction_successor_records import require_successor_record
 from devflow.runtime.compaction_versions import COMPACTION_GRAPHS, SUCCESSOR_GRAPHS
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
@@ -81,8 +82,15 @@ class LogicalModelSteps:
         if original is None or (original["role"], original["purpose_ref"], original["identity"]) != (
                 request.role, request.purpose_ref, canonical_bytes(asdict(identity)).decode()):
             raise AdmissionDenied("AGENT_ROLE_REQUEST_MISMATCH")
-        return {"identity": asdict(identity), "request": asdict(request), "limits_ref": run["config_hash"],
-                "role_request_sha256": sha256(canonical_bytes(dict(original))).hexdigest()}, limits.max_loops
+        document = {"identity": asdict(identity), "request": asdict(request), "limits_ref": run["config_hash"],
+                    "role_request_sha256": sha256(canonical_bytes(dict(original))).hexdigest()}
+        fallback = load_original_fallback(tx, identity, request)
+        if fallback is not None:
+            if (identity.graph_version, identity.state_schema_version) != (FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION):
+                raise AdmissionDenied("COMPACTION_FALLBACK_GRAPH_REQUIRED")
+            document["fallback_decision_ref"] = fallback.decision_ref
+            document["fallback_binding_sha256"] = sha256(fallback.binding).hexdigest()
+        return document, limits.max_loops
 
     @staticmethod
     def _reference(document: dict[str, Any]) -> str:

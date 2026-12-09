@@ -42,7 +42,7 @@ class FallbackContextVerifier:
             raise ArtifactIntegrityError("Fallback evidence differs from its original registration")
         return content
 
-    def _current(self, tx: SqliteUnitOfWork, original: RegisteredCompactionFallback
+    def _current(self, tx: SqliteUnitOfWork, original: RegisteredCompactionFallback, *, allow_prepared: bool = False
                  ) -> tuple[CompactionRecord, FrozenModelDispatchSpec]:
         proof, identity = original.result, original.result.position.identity
         self.ready._open(identity)
@@ -58,7 +58,7 @@ class FallbackContextVerifier:
         spec, _ = self.runtime._settings(tx, identity, proof.request.original_request.role)
         if original_binding(tx, record)["dispatch_sha256"] != spec.sha256:
             raise StorageError(CORRUPT)
-        if tx.execute("SELECT 1 FROM model_steps WHERE run_id=? AND request_id=?",
+        if not allow_prepared and tx.execute("SELECT 1 FROM model_steps WHERE run_id=? AND request_id=?",
                       (identity.run_id, proof.request.original_request.request_id)).fetchone():
             raise AdmissionDenied("COMPACTION_MODEL_ALREADY_PREPARED")
         return record, spec
@@ -108,10 +108,10 @@ class FallbackContextVerifier:
                 or len(loads(original.input_bytes)["messages"]) > capacity["max_messages"]):
             raise AdmissionDenied("COMPACTION_ORIGINAL_CAPACITY_EXCEEDED")
 
-    def _verify(self, decision: RegisteredCompactionFallback) -> None:
+    def _verify(self, decision: RegisteredCompactionFallback, *, allow_prepared: bool = False) -> None:
         proof, identity = decision.result, decision.result.position.identity
         with self.database.transaction() as tx:
-            record, spec = self._current(tx, decision)
+            record, spec = self._current(tx, decision, allow_prepared=allow_prepared)
             request, result = self.inspector._facts(proof, transaction=tx)
         original = self.replacement._original_selection(record.selection)
         material = self._material(record)
@@ -166,10 +166,10 @@ class FallbackContextVerifier:
             self.replacement._read(registered, evaluated)
             self._capacity(spec, original, evaluated.original)
         with self.database.transaction() as tx:
-            if (self._current(tx, decision) != (record, spec)
+            if (self._current(tx, decision, allow_prepared=allow_prepared) != (record, spec)
                     or canonical_bytes(self.inspector._facts(proof, transaction=tx)) != canonical_bytes((request, result))):
                 raise StorageError(CORRUPT)
 
-    def verify_registered(self, original: RegisteredCompactionFallback) -> None:
+    def verify_registered(self, original: RegisteredCompactionFallback, *, allow_prepared: bool = False) -> None:
         with self.inspector.material._operation():
-            self._verify(original)
+            self._verify(original, allow_prepared=allow_prepared)

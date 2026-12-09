@@ -262,6 +262,27 @@ def load_fallback_record(tx: SqliteUnitOfWork, identity: GraphIdentity, summary:
         raise StorageError(CORRUPT) from error
 
 
+def load_original_fallback(tx: SqliteUnitOfWork, identity: GraphIdentity,
+                           original: ModelRoleRequest) -> RegisteredCompactionFallback | None:
+    """Resolve the original role request through its immutable summary registration."""
+    try:
+        row = tx.execute("SELECT id,request FROM compaction_model_requests WHERE run_id=? AND task_request_id=?",
+                         (identity.run_id, original.request_id)).fetchone()
+        if row is None:
+            orphan = tx.execute("SELECT 1 FROM compaction_fallbacks WHERE run_id=? AND original_request_id=? "
+                "UNION ALL SELECT 1 FROM compaction_candidate_fallbacks WHERE run_id=? AND original_request_id=?",
+                (identity.run_id, original.request_id, identity.run_id, original.request_id)).fetchone()
+            _require(orphan is None)
+            return None
+        summary = _agent(ModelRoleRequest, loads(row["request"])["value"])
+        _require(summary.request_id == row["id"] and summary.role == "compactor")
+        result = load_fallback_record(tx, identity, summary)
+        _require(result is None or result.result.request.original_request == original)
+        return result
+    except (ValueError, TypeError, KeyError, AttributeError, OverflowError) as error:
+        raise StorageError(CORRUPT) from error
+
+
 def _check_suppression(tx: SqliteUnitOfWork, selection: CompactionSourceSelection) -> None:
     key = sha256(suppression_binding(selection)).hexdigest()
     # Validate retained index projections before filtering: a damaged key must

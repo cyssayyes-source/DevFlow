@@ -29,6 +29,7 @@ from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime.agent_ledger import AgentLedger
 from devflow.runtime.agent_sources import AgentSourceService
+from devflow.runtime.compaction_fallback_records import load_original_fallback
 from devflow.runtime.inputs import InputService
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, measure_dispatch
 from devflow.runtime.models import ModelGateway, ModelProtocol
@@ -516,6 +517,8 @@ class AgentRuntimeService:
             original = self._request(tx, identity, request)
             spec, instruction = self._settings(tx, identity, request.role)
             if logical:
+                if load_original_fallback(tx, identity, request) is not None:
+                    raise AdmissionDenied("COMPACTION_FALLBACK_PREPARATION_REQUIRED")
                 prior = self.gateway.logical_steps.prior(tx, identity, request)
                 if prior is not None:
                     if isinstance(prior, PreparedLogicalModel) and self._read_step(tx, identity, request, spec) != prior.step:
