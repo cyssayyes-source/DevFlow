@@ -17,13 +17,15 @@ from devflow.runtime.agent_runtime import AgentRuntimeService
 from devflow.runtime.approval_display import ApprovalRedactionPolicy
 from devflow.runtime.cancellation import RunCancellationService
 from devflow.runtime.compaction_driver import CompactionRunBoundary
+from devflow.runtime.compaction_versions import ADOPTED_SUCCESSOR_GRAPHS
 from devflow.runtime.failure import RunFailureService
 from devflow.runtime.finalization import RunFinalizer
 from devflow.runtime.pause import RunPauseService
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactError
 from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_GRAPH_VERSION
-from devflow.runtime.ports.compaction_adopted import ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION
+from devflow.runtime.ports.compaction_adopted import ADOPTED_GRAPH_VERSION
+from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
 from devflow.runtime.ports.graph import GraphIdentity, GraphPosition
 from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
@@ -66,8 +68,7 @@ class RunDriver:
                 or coordinator._human is not runtime.tools.human or coordinator._inputs is not runtime.inputs
                 or runtime.gateway._checkpoint != coordinator.verify_prepared_step):
             raise ValueError("Run driver requires the exact original services and checkpoint verifier")
-        adopted_graph = (identity.graph_version, identity.state_schema_version) == (
-            ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION)
+        adopted_graph = (identity.graph_version, identity.state_schema_version) in ADOPTED_SUCCESSOR_GRAPHS
         if ((compaction is not None) != adopted_graph or compaction is not None and (
                 type(compaction) is not CompactionRunBoundary or compaction.runtime is not runtime
                 or compaction.coordinator is not coordinator)):
@@ -250,11 +251,15 @@ class RunDriver:
                 return False
             segment = self._segment("resume", encode_graph_document(intent))
             return self._advanced(segment, await self.coordinator.resume(position, segment, intent))
-        if position.next_nodes in {("loop_limit_gate",), ("compaction_limit",), ("successor_limit",)}:
+        if position.next_nodes in {("loop_limit_gate",), ("compaction_limit",), ("successor_limit",),
+                                   ("fallback_limit",)}:
             version = (self.identity.graph_version, self.identity.state_schema_version)
-            if (version != (ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION)
-                    and (version != (LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION)
-                         or position.next_nodes != ("loop_limit_gate",))):
+            gates = {"loop_limit_gate"} if version == (LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION) else set()
+            if version in ADOPTED_SUCCESSOR_GRAPHS:
+                gates.update({"loop_limit_gate", "compaction_limit", "successor_limit"})
+            if version == (FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION):
+                gates.add("fallback_limit")
+            if position.next_nodes[0] not in gates:
                 self._refuse("RUN_DRIVER_LOOP_LIMIT_GRAPH_REQUIRED")
                 return False
             self.phase = "loop_limit"
@@ -280,7 +285,8 @@ class RunDriver:
             retry = facts.model_retry
             ready = (self.runtime.model_retries.should_advance(position, retry.step, retry.outcome)
                      if self.identity.graph_version in {
-                         CONTROLLED_RUN_GRAPH_VERSION, LOGICAL_RUN_GRAPH_VERSION, ADOPTED_GRAPH_VERSION} else
+                         CONTROLLED_RUN_GRAPH_VERSION, LOGICAL_RUN_GRAPH_VERSION,
+                         ADOPTED_GRAPH_VERSION, FALLBACK_GRAPH_VERSION} else
                      self.runtime.gateway.retry_ready(self.identity, retry.step, retry.outcome))
             if not ready:
                 self.phase = "retry_wait"

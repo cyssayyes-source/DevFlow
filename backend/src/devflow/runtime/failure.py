@@ -21,6 +21,7 @@ from devflow.runtime.models import ModelGateway
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactError
 from devflow.runtime.ports.compaction_adopted import ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION
+from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
 from devflow.runtime.ports.graph import DrainEvidence, GraphIdentity, GraphPosition
 from devflow.runtime.ports.logical_model import ModelLoopLimit
 from devflow.runtime.ports.storage import StorageError
@@ -199,8 +200,12 @@ class RunFailureService:
             position = decode_graph_document(canonical_bytes(origin["position"]), expected_type=GraphPosition)
             limit = preparation(origin["limit"])
             gates = {"loop_limit_gate"}
-            if (identity.graph_version, identity.state_schema_version) == (ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION):
+            version = (identity.graph_version, identity.state_schema_version)
+            if version in {(ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION),
+                           (FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION)}:
                 gates.update({"compaction_limit", "successor_limit"})
+            if version == (FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION):
+                gates.add("fallback_limit")
             if (position.identity != identity or position.kind != "boundary" or position.waits
                     or len(position.next_nodes) != 1 or position.next_nodes[0] not in gates or len(position.tasks) != 1
                     or position.tasks[0].node != position.next_nodes[0] or position.tasks[0].checkpoint_namespace != ""

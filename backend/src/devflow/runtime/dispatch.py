@@ -23,7 +23,6 @@ from devflow.runtime.ports.compaction_successor import CompactionSuccessor
 from devflow.runtime.ports.compaction_link import (
     CompactionSuccessorCheckpointReader, PreparedCompactionLink, StoppedCompactionLink,
 )
-from devflow.runtime.ports.compaction_adopted import ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION
 from devflow.runtime.ports.compaction_fallback import (
     FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION, CompactionFallback, CompactionFallbackCheckpointReader,
     PreparedCompactionFallback,
@@ -627,8 +626,7 @@ class GraphCoordinator:
         """Composition binds the narrow reader to this original stopped driver."""
         async def read() -> StoppedModelLoopLimit:
             owned = self._stopped_reader(expected)
-            if ((expected.identity.graph_version, expected.identity.state_schema_version) == (
-                    ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION)
+            if ((expected.identity.graph_version, expected.identity.state_schema_version) in ADOPTED_SUCCESSOR_GRAPHS
                     and expected.next_nodes == ("compaction_limit",)):
                 _, compaction = await self._compaction_result(expected)
                 if (not isinstance(compaction.preparation, ModelLoopLimit)

@@ -1806,3 +1806,37 @@ migration, public schema, dependency, paid request, real credential,
 distribution, new worktree or push. Langfuse remains untouched after the user's
 deletion. Shared model cleanup, telemetry, desktop and design edits are
 preserved outside this commit; this is not a clean-build acceptance claim.
+
+## A117 - State12 Retained RunDriver
+
+The original retained RunDriver now accepts explicit state12 compaction services.
+At the stopped ready boundary it registers a useful successor or independently
+proven original-input fallback. Only exact candidate-invalid rejection or an
+explicit no-benefit/capacity measurement can enter fallback; other source,
+control, storage or missing-evidence failures remain refusals. State11 keeps
+its old refusal semantics and state10 gains no sending/terminal authority.
+
+State12 retry polling uses the original transactional resolver without sending
+or recounting. Root, compactor, successor and fallback typed limits retain the
+original checkpoint/receipt/drain requirements through atomic failure settlement.
+Original publication, turn, HTTP close and cleanup owners survive passive caller
+cancellation; no claim is released before the original work is drained.
+
+Fourteen distinct tests passed without skips: eight new actual retained-pump or
+limit consumers, two old-version compatibility cases and four architecture
+checks. The useful-successor case passed in 107.550s. The thirteen-case batch
+took 508.106s with one fixture envelope indexing error; its corrected retry case
+passed in 111.657s. The production code was unchanged for that correction.
+Strict nonincremental mypy passed all four changed modules; independent narrow
+static review found no definite blocker. Full commands and limitations are in
+session-a-state12-run-driver.md. All command sessions and fixture resources ended.
+
+Run/source creation, summary selection, response content and configuration
+loading remain explicit fixtures. Production AgentExecutionOwner/profile/CLI,
+automatic selection, final nonretryable failed-summary classification and
+installed compaction are still open; A6/B6 and the overall A goal are incomplete.
+There is no public schema, migration, dependency, graph/checkpoint migration,
+paid request, real credential, distribution, new worktree or push. User-deleted
+Langfuse remains untouched. Concurrent model cleanup, telemetry, desktop and
+design edits are preserved and not included. This is shared-checkout evidence,
+not clean-build acceptance.
