@@ -4,7 +4,10 @@ import asyncio
 from copy import deepcopy
 from dataclasses import asdict
 from datetime import timedelta
+import threading
+import sqlite3
 import unittest
+from unittest.mock import patch
 
 import httpx
 
@@ -18,13 +21,14 @@ from devflow.infrastructure.models.runtime_bindings import RunModelArtifacts
 from devflow.infrastructure.models.sdk_transport import ProviderTransportError
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime.models import ModelGateway, ModelProtocol
-from devflow.runtime.model_dispatch import GenericModelDispatch
+from devflow.runtime.model_dispatch import GenericModelDispatch, measure_dispatch
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.model import ModelBinding
 from devflow.runtime.ports.storage import IdempotencyConflict
 from tests.models.provider_fixtures import Credentials, FixtureTransport, RESPONSES
 from tests.runtime.support import RuntimeFixture
 from tests.runtime import test_sources_v2 as source_fixtures
+from tests.runtime.test_attempt_dispatch import ObservedHttp
 
 
 class GenericGatewayTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
@@ -318,6 +322,142 @@ class GenericGatewayTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
         self.assertFalse(calls[0].get("stream", False))
         self.assertEqual(calls[0]["tools"][0]["name"], "read_workspace")
         self.assertTrue(await self.gateway.drain())
+
+    async def test_cancelled_paired_measurement_retains_gateway_attempt_until_join(self):
+        loop, loop_thread = asyncio.get_running_loop(), threading.get_ident()
+        entered, release = asyncio.Event(), threading.Event()
+        credentials = Credentials()
+        transport = ObservedHttp(lambda: self.fail("Cancelled measurement must not send"))
+
+        async def registered(record):
+            self.fail("Cancelled measurement must not publish output")
+
+        artifacts = RunModelArtifacts(self.run["id"], reader=self.store, writer=self.store, register=registered)
+        dispatch = GenericModelDispatch(self.sources, artifacts_factory=lambda _: artifacts,
+            credentials_factory=lambda _: credentials, http_transport_factory=lambda _: transport)
+        self.gateway = self.make_gateway(provider_factory=dispatch.factory, provider_check=dispatch.check)
+
+        def measured(*args, **kwargs):
+            result = measure_dispatch(*args, **kwargs)
+            if threading.get_ident() != loop_thread:
+                loop.call_soon_threadsafe(entered.set)
+                if not release.wait(5):
+                    raise AssertionError("Measurement was not released")
+            return result
+
+        with patch("devflow.runtime.model_dispatch.measure_dispatch", measured):
+            task = asyncio.create_task(self.gateway.request_once(self.identity, self.step))
+            try:
+                await asyncio.wait_for(entered.wait(), 5)
+                task.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await task
+                with self.assertRaisesRegex(AdmissionDenied, "CAPTURE_MODEL_BUSY"):
+                    self.gateway.capture_idle()
+                with self.db.snapshot() as reader:
+                    row = reader.execute("SELECT result,local_retirement_ref FROM model_attempts").fetchone()
+                    self.assertEqual(tuple(row), (None, None))
+                self.assertGreater(self.gateway.budget(self.run["id"])["reserved"]["tokens"], 0)
+                self.assertEqual((transport.closes, credentials.bindings), (0, []))
+            finally:
+                release.set()
+                await asyncio.gather(task, return_exceptions=True)
+                self.assertTrue(await self.gateway.drain())
+
+        self.gateway.capture_idle()
+        with self.db.snapshot() as reader:
+            row = reader.execute("SELECT result,local_retirement_ref FROM model_attempts").fetchone()
+        self.assertEqual(loads(row["result"])["status"], "cancelled")
+        self.assertIsNotNone(row["local_retirement_ref"])
+        self.assertEqual(self.gateway.budget(self.run["id"])["reserved"]["tokens"], 0)
+        self.assertEqual((transport.requests, transport.closes, credentials.bindings), ([], 1, []))
+
+    async def test_timed_out_measurement_retains_original_reason_after_late_cleanup(self):
+        await self.assert_timed_out_measurement_cleanup()
+
+    async def test_unknown_write_failure_retains_original_measurement_worker(self):
+        await self.assert_timed_out_measurement_cleanup(fail_unknown=True)
+
+    async def assert_timed_out_measurement_cleanup(self, *, fail_unknown=False):
+        loop, loop_thread = asyncio.get_running_loop(), threading.get_ident()
+        entered, release = asyncio.Event(), threading.Event()
+        credentials = Credentials()
+        transport = ObservedHttp(lambda: self.fail("Timed out measurement must not send"))
+
+        async def registered(record):
+            self.fail("Timed out measurement must not publish output")
+
+        artifacts = RunModelArtifacts(self.run["id"], reader=self.store, writer=self.store, register=registered)
+        dispatch = GenericModelDispatch(self.sources, artifacts_factory=lambda _: artifacts,
+            credentials_factory=lambda _: credentials, http_transport_factory=lambda _: transport)
+        self.gateway = self.make_gateway(provider_factory=dispatch.factory, provider_check=dispatch.check)
+        self.assertEqual(self.gateway._timeout, 5)
+
+        def measured(*args, **kwargs):
+            result = measure_dispatch(*args, **kwargs)
+            if threading.get_ident() != loop_thread:
+                loop.call_soon_threadsafe(entered.set)
+                if not release.wait(20):
+                    raise AssertionError("Measurement was not released")
+            return result
+
+        if fail_unknown:
+            with self.db.transaction() as tx:
+                tx.execute("CREATE TRIGGER refuse_model_unknown BEFORE UPDATE OF status ON model_attempts "
+                           "WHEN NEW.status='unknown' BEGIN SELECT RAISE(ABORT,'original unknown write failed'); END")
+                tx.commit()
+        baseline = set(asyncio.all_tasks())
+        with patch("devflow.runtime.model_dispatch.measure_dispatch", measured):
+            task = asyncio.create_task(self.gateway.request_once(self.identity, self.step))
+            try:
+                await asyncio.wait_for(entered.wait(), 5)
+                if fail_unknown:
+                    with self.assertRaisesRegex(sqlite3.IntegrityError, "original unknown write failed"):
+                        await asyncio.wait_for(asyncio.shield(task), 15)
+                    self.assertEqual(self.health.snapshot().status, "storage_fault")
+                    self.assertEqual(self.health.snapshot().reason_code, "MODEL_ATTEMPT_STATE_STORAGE_FAILED")
+                else:
+                    outcome = await asyncio.wait_for(asyncio.shield(task), 15)
+                    self.assertEqual(outcome.error_code, "MODEL_RETIREMENT_UNVERIFIED")
+                with self.assertRaisesRegex(AdmissionDenied, "CAPTURE_MODEL_BUSY"):
+                    self.gateway.capture_idle()
+                self.assertFalse(await self.gateway.drain(timeout=0.01))
+                with self.db.snapshot() as reader:
+                    row = reader.execute("SELECT status,result,local_retirement_ref,request FROM model_attempts").fetchone()
+                    self.assertEqual(tuple(row)[:3], ("requesting" if fail_unknown else "unknown", None, None))
+                    self.assertEqual(loads(row["request"])["step"]["timeout_seconds"], 5)
+                reserved = self.gateway.budget(self.run["id"])["reserved"]["tokens"]
+                self.assertGreater(reserved, 0)
+                self.assertEqual((transport.closes, credentials.bindings), (0, []))
+                self.assertEqual((await self.gateway.request_once(self.identity, self.step)).error_code,
+                                 "MODEL_ATTEMPT_UNSETTLED")
+            finally:
+                if fail_unknown:
+                    with self.db.transaction() as tx:
+                        tx.execute("DROP TRIGGER refuse_model_unknown")
+                        tx.commit()
+                release.set()
+                await asyncio.gather(*(pending for pending in asyncio.all_tasks() if pending not in baseline),
+                                     return_exceptions=True)
+                self.assertTrue(await self.gateway.drain())
+
+        self.gateway.capture_idle()
+        with self.db.snapshot() as reader:
+            row = reader.execute("SELECT status,result,error_code,local_retirement_ref,retry_ref,charged_tokens "
+                                 "FROM model_attempts").fetchone()
+            step = reader.execute("SELECT status,accepted_attempt_id FROM model_steps").fetchone()
+            self.assertEqual(reader.execute("SELECT count(*) FROM model_attempts").fetchone()[0], 1)
+            self.assertEqual(reader.execute("SELECT count(*) FROM model_retirements").fetchone()[0], 1)
+        result = loads(row["result"])
+        self.assertEqual((row["status"], row["error_code"], result["status"], result["error_code"]),
+                         ("unknown", "MODEL_TIMEOUT", "unknown", "MODEL_TIMEOUT"))
+        self.assertIsNotNone(row["local_retirement_ref"])
+        self.assertIsNone(row["retry_ref"])
+        self.assertEqual(tuple(step), ("superseded" if fail_unknown else "failed", None))
+        budget = self.gateway.budget(self.run["id"])
+        self.assertEqual((budget["reserved"]["tokens"], budget["consumed"]["tokens"], row["charged_tokens"]),
+                         (0, reserved, reserved))
+        self.assertEqual((transport.requests, transport.closes, credentials.bindings), ([], 1, []))
 
     async def test_generic_step_cannot_reference_legacy_input_artifact(self):
         bundle = loads(self.prepared_context.input_bytes)

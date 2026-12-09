@@ -423,3 +423,98 @@ for error routing, ownership, failed history and updated candidate hashes.
 
 A-BUG-013 remains open; no dispatch validation or timeout was changed. No other
 chat was messaged, no commit was created and all commands completed.
+
+## Follow-Up: Commits And A-BUG-013 Request Measurement
+
+Date: 2026-12-09. At the user's request, the preceding repair was committed:
+
+- `41a1cc7` binds approved validation to the selected interpreter. Between the
+  shared-index inspection/staging and commit, concurrent supervisor/SQLite async
+  transaction changes were also staged and entered this commit. Its 24 files
+  include that writer's seven files as well as the 17 intended validation and
+  evidence files. The user was informed; shared history was not rewritten.
+- `618a738` contains only the SQLite snapshot-close and failed-rollback fences
+  and their storage regressions. An independent index limited that commit to
+  `database.py` and `test_sqlite.py`; the normal index was then synchronized for
+  those two paths.
+
+Historical statements above that these repairs were uncommitted describe their
+earlier state. The new request-measurement work is documented separately in
+[A-BUG-013 evidence](bugfix-a13-dispatch-responsiveness.md). The reporter-owned
+intake remains unchanged and no messages were sent to other chats.
+
+The request's full pure check/remeasurement now runs in an owned thread task.
+Cancellation and concurrent closure join it before cleanup completes, and
+original input and live Provider/transport bindings are rechecked before send.
+No timeout or live admission/revocation policy was changed. Acceptance covers
+33 distinct passing cases without skips and strict mypy for `model_dispatch.py`.
+This includes the actual original adoption consumer with its dispatch bound set
+to 10 seconds in memory, which passed in 72.336s including preparation/adoption.
+The original A108 10.015s/10.625s synchronous interval remains unattributed;
+A-BUG-013 stays open beyond this bounded repair. The new dispatch changes are
+uncommitted and all commands completed.
+
+## Follow-Up: A-BUG-013 Final Specification Validation
+
+Date: 2026-12-09. The preceding request repair still repeated full specification
+validation synchronously after joining its worker. A new callback regression
+failed in 15.786s with `[True, False]`, establishing this remaining event-loop
+block independently of the original A108 timing. Complete validation and
+measurement now stay in the retained worker. The final send check retains and
+verifies the original immutable specification, Provider and transport identities,
+unchanged request bytes and live binding/mode instead of repeating specification
+validation. Each request runs its own full check; no cross-request cache is used.
+
+The focused correction passed 18 distinct cases without skips (10 in 77.477s and
+9 in 117.187s, with one expanded mutation case repeated), strict nonincremental
+mypy for `model_dispatch.py` and scoped whitespace checks. Tests include actual
+compactor/adapter/Gateway sending, retained cancellation/closure and refusal of
+request, specification, Provider, profile or transport mutation during the worker
+wait. See the [detailed follow-up](bugfix-a13-dispatch-responsiveness.md#follow-up-final-specification-check)
+for failed history, selectors, boundaries and updated hashes. No timeouts or
+retirement policy changed. A-BUG-013's original timing root cause is still open;
+the intake remains unchanged. The correction is uncommitted, all commands ended
+and no messages were sent to other chats.
+
+## Follow-Up: Original Timeout Reason In Late Cleanup
+
+Date: 2026-12-09. Slow owned measurement exposed a Gateway classification bug:
+late cleanup always extracted the result as a user cancellation, even after a
+real request timeout. The new paired-dispatch regression failed in 18.781s after
+the unchanged five-second request and five-second retirement waits. Before
+release, the original worker, unsettled attempt and budget remained retained;
+after actual cleanup, the stored timeout had been replaced with `MODEL_CANCELLED`.
+
+The fix passes the original timeout/cancellation facts into late cleanup instead
+of hardcoding cancellation. Original partial usage remains intact, exceptions
+retain `MODEL_REQUEST_FAILED`, and genuine cancellation remains cancellation.
+Unknown attempts stay unknown, cannot adopt a result or gain a retry receipt,
+and release their reservation only after actual original cleanup. No deadlines,
+retirement proof or conservative charge rules changed.
+
+Four focused cases passed in 25.818s, followed by both Gateway modules: 51
+distinct cases passed in 182.118s with no skips. Strict nonincremental mypy for
+`models.py` and scoped whitespace checks passed. See the
+[detailed evidence](bugfix-a13-dispatch-responsiveness.md#follow-up-original-reason-after-late-cleanup)
+for the failed tuple, actual waits, cleanup/accounting assertions, exact selectors
+and updated hashes. All commands ended; the correction is uncommitted and no
+other chat was messaged. The intake remains unchanged. A-BUG-013's original
+ten-second synchronous interval is still unattributed.
+
+## Follow-Up: Cleanup Ownership After State-Write Failure
+
+Date: 2026-12-09. A real SQLite trigger reproduced loss of Gateway cleanup
+ownership when the initial unknown-state write failed. Sent and unsent late
+cleanup are now tracked before that write; storage failure faults health, and
+cleanup retries the marker only after actual original closure. A persistent
+write failure retains the reservation and creates no retirement or usage
+evidence. A separate legacy Provider rejection also exposed `KeyError: 'role'`
+before closure; optional role lookup fixes that path without changing validation.
+
+The two Gateway modules passed 56 cases in 221.569s. An additional persistent
+storage-fault case passed in the five-case focused run (7.358s), giving 57 distinct
+passing cases without skips. Strict nonincremental mypy for `models.py` passed.
+The [detailed evidence](bugfix-model-cleanup-ownership.md) records failed
+reproductions, actual retained measurement-worker acceptance and final hashes.
+The correction is uncommitted; no other chat was messaged and the intake is
+unchanged. A-BUG-013's original ten-second interval remains unattributed.

@@ -14,6 +14,7 @@ from pathlib import Path
 from threading import get_ident
 from typing import Any, ContextManager, cast
 from uuid import uuid4
+from weakref import WeakSet
 
 from contracts.accounting_events_v1 import validate_accounting_append
 from contracts.modules_v2 import validate_module_request
@@ -31,7 +32,7 @@ _MIGRATION_TABLE_SQL = """CREATE TABLE IF NOT EXISTS schema_migrations (
 
 
 @dataclass
-class _ReadSession:
+class _ConnectionSession:
     thread_id: int = field(default_factory=get_ident)
     connection: sqlite3.Connection | None = None
     closed: bool = False
@@ -103,7 +104,8 @@ class SqliteDatabase:
         self.migrations_dir = migrations_dir or Path(str(files("backend.migrations")))
         self.busy_timeout_ms = busy_timeout_ms
         self.write_barrier = storage_write_barrier(self.path)
-        self._read_session: ContextVar[_ReadSession | None] = ContextVar("sqlite_read_session", default=None)
+        self._read_session: ContextVar[_ConnectionSession | None] = ContextVar("sqlite_read_session", default=None)
+        self._write_session: ContextVar[_ConnectionSession | None] = ContextVar("sqlite_write_session", default=None)
 
     def _connect(self, *, readonly: bool = False) -> sqlite3.Connection:
         connection = sqlite3.connect(
@@ -199,7 +201,46 @@ class SqliteDatabase:
             connection.close()
 
     def transaction(self) -> "SqliteUnitOfWork":
-        return SqliteUnitOfWork(self._connect, self.write_barrier)
+        session = self._write_session.get()
+        if session is None or not session.available():
+            return SqliteUnitOfWork(self._connect, self.write_barrier)
+
+        def connect() -> sqlite3.Connection:
+            if not session.available():
+                return self._connect()
+            connection, session.connection = session.connection, None
+            return self._connect() if connection is None else connection
+
+        def release(connection: sqlite3.Connection, reusable: bool) -> None:
+            if (reusable and session.available() and session.connection is None
+                    and not connection.in_transaction):
+                session.connection = connection
+            else:
+                connection.close()
+
+        return SqliteUnitOfWork(connect, self.write_barrier, release=release)
+
+    @contextmanager
+    def write_session(self) -> Iterator[None]:
+        """Reuse one idle connection during synchronous, lease-owned installation.
+
+        Transactions still commit or roll back independently. Failed connections
+        are discarded; no transaction, cursor or connection may escape setup.
+        """
+        current = self._write_session.get()
+        if current is not None and current.available():
+            yield
+            return
+        session = _ConnectionSession()
+        token = self._write_session.set(session)
+        try:
+            yield
+        finally:
+            self._write_session.reset(token)
+            session.closed = True
+            connection, session.connection = session.connection, None
+            if connection is not None:
+                connection.close()
 
     @asynccontextmanager
     async def async_transaction(self) -> AsyncIterator["SqliteUnitOfWork"]:
@@ -245,7 +286,7 @@ class SqliteDatabase:
         if current is not None and current.available():
             yield
             return
-        session = _ReadSession()
+        session = _ConnectionSession()
         token = self._read_session.set(session)
         try:
             yield
@@ -335,8 +376,11 @@ class _UnitOfWorkCursor(sqlite3.Cursor):
 class SqliteUnitOfWork:
     """A connection belongs to one synchronous use case; no external await inside."""
 
-    def __init__(self, connect: Callable[[], sqlite3.Connection], barrier: WriteBarrier) -> None:
+    def __init__(self, connect: Callable[[], sqlite3.Connection], barrier: WriteBarrier, *,
+                 release: Callable[[sqlite3.Connection, bool], None] | None = None) -> None:
         self._connect, self._barrier = connect, barrier
+        self._release = release
+        self._cursors: WeakSet[sqlite3.Cursor] = WeakSet()
         self._writers = local_sqlite_writers(barrier)
         self._raw_connection: sqlite3.Connection | None = None
         self._write_scope: ContextManager[None] | None = None
@@ -393,7 +437,11 @@ class SqliteUnitOfWork:
 
     def _close(self) -> None:
         if self._raw_connection is not None:
-            self._raw_connection.close()
+            if self._release is None:
+                self._raw_connection.close()
+            else:
+                self._release(self._raw_connection, not self._failed and not self._active and not self._cursors)
+                self._raw_connection = None
         self._writers.released(self.transaction_id)
         if self._write_scope is not None:
             self._write_scope.__exit__(None, None, None)
@@ -403,6 +451,8 @@ class SqliteUnitOfWork:
         """Internal repository access, never exposed to graphs or clients."""
         with self._operation():
             cursor = self._connection.cursor(factory=lambda connection: _UnitOfWorkCursor(connection, self))
+            if self._release is not None:
+                self._cursors.add(cursor)
             return cursor.execute(sql, parameters)
 
     @contextmanager

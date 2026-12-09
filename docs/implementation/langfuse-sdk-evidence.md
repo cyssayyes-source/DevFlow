@@ -78,3 +78,24 @@ bootstrap wiring or a real Langfuse project receipt/query result. In particular,
 remote duplicate suppression and late-usage winner selection need target
 readback against the local authoritative ledger. See the fixed server-source
 evidence and processing-order limitation in the audit.
+
+## Configured 4.94.0 target round
+
+The real target returned a nonempty BullMQ `otel-ingestion-job` queue receipt.
+The adapter now recognizes its exact outer field set and validated job envelope,
+while treating the embedded payload as private opaque server state. It still
+rejects partial-success responses, error receipts and unknown bodies. No receipt
+body or SDK exception text is logged. A receipt only increments acknowledged
+export counts; actual visibility requires a separate explicit acceptance query.
+
+The expanded SDK suite has **15 passing tests, no skips**. Four production
+telemetry modules pass strict mypy with normal import checking. The worker now
+defaults to one second between a completed/failed request and the next attempt,
+including shutdown drain; it still has a hard process-close deadline. Its
+expanded **13 process/queue tests pass**, including failure pacing and shutdown
+while waiting for the next allowed request.
+
+The [real target evidence](langfuse-target-evidence.md) confirms 13 initial
+observations and 100 tokens, but same-ID late usage returned 14 rows with old
+and new usage. This is an outstanding server readback issue, not a passing
+deduplication result or permission to enable production telemetry.

@@ -1,4 +1,4 @@
-import type { BrowserWindow, Dialog, MessageBoxOptions } from 'electron';
+import type { BrowserWindow, Dialog, MessageBoxOptions, Screen } from 'electron';
 import { GenerationError } from './generationCodec.js';
 
 export interface NativeGenerationDocument {
@@ -13,7 +13,8 @@ export class NativeGenerationDialog {
   #revision = 0;
 
   constructor(private readonly current: () => NativeGenerationDocument | null,
-    private readonly native: Pick<Dialog, 'showMessageBox'>) {}
+    private readonly native: Pick<Dialog, 'showMessageBox'>,
+    private readonly displays: Pick<Screen, 'getDisplayMatching'>) {}
 
   readonly showMessageBox = async (options: MessageBoxOptions): Promise<{ response: number }> => {
     if (this.#closed) throw new GenerationError('GENERATION_DIALOG_UNAVAILABLE');
@@ -23,6 +24,36 @@ export class NativeGenerationDialog {
       throw new GenerationError('GENERATION_DIALOG_UNAVAILABLE');
     }
     const { window: owner, document } = original;
+    const display = this.displays.getDisplayMatching(owner.getBounds());
+    const geometry = () => {
+      const selected = this.displays.getDisplayMatching(owner.getBounds());
+      return selected.id === display.id && selected.scaleFactor === display.scaleFactor
+        && selected.workArea.width === display.workArea.width && selected.workArea.height === display.workArea.height;
+    };
+    if (display.workArea.width < 640 || display.workArea.height < 480) {
+      throw new GenerationError('GENERATION_CONFIRMATION_TOO_LARGE');
+    }
+    const lines = (options.detail ?? '').split('\n');
+    if (lines.length > 42 || lines.some((line) => [...line].reduce((width, character) =>
+      width + (/^[\x20-\x7e]$/.test(character) && !/[MWmw@#%&]/.test(character) ? 1 : 2), 0) > 48)) {
+      throw new GenerationError('GENERATION_CONFIRMATION_TOO_LARGE');
+    }
+    const groups: string[][] = [];
+    for (const line of lines) {
+      if (line.startsWith('  ') && groups.length) groups[groups.length - 1]!.push(line);
+      else groups.push([line]);
+    }
+    const pages: string[] = [];
+    let pageLines: string[] = [];
+    for (const group of groups) {
+      if (group.length > 12) throw new GenerationError('GENERATION_CONFIRMATION_TOO_LARGE');
+      if (pageLines.length + group.length > 12) {
+        pages.push(pageLines.join('\n'));
+        pageLines = [];
+      }
+      pageLines.push(...group);
+    }
+    if (pageLines.length) pages.push(pageLines.join('\n'));
     const contents = owner.webContents;
     const controller = new AbortController();
     const revision = this.#revision;
@@ -40,15 +71,28 @@ export class NativeGenerationDialog {
       const selected = this.current();
       return !this.#closed && revision === this.#revision && !signal.aborted
         && !owner.isDestroyed() && !contents.isDestroyed()
-        && selected?.window === owner && selected.document === document;
+        && selected?.window === owner && selected.document === document && geometry();
     };
     try {
       if (!unchanged()) throw new GenerationError('GENERATION_SELECTION_CHANGED');
-      let result;
-      try { result = await this.native.showMessageBox(owner, { ...options, signal }); }
-      catch { throw new GenerationError('GENERATION_DIALOG_UNAVAILABLE'); }
-      if (!unchanged()) throw new GenerationError('GENERATION_SELECTION_CHANGED');
-      return { response: result.response === 1 ? 1 : 0 };
+      let page = 0;
+      while (page < pages.length) {
+        const last = page === pages.length - 1;
+        const pageOptions: MessageBoxOptions = pages.length === 1 ? options : {
+          ...options, message: `Review Run (${page + 1}/${pages.length})`, detail: pages[page],
+          buttons: ['Cancel', last ? 'Authorize Run' : 'Next', ...(page > 0 ? ['Back'] : [])],
+          defaultId: 0, cancelId: 0,
+        };
+        let result;
+        try { result = await this.native.showMessageBox(owner, { ...pageOptions, signal }); }
+        catch { throw new GenerationError('GENERATION_DIALOG_UNAVAILABLE'); }
+        if (!unchanged()) throw new GenerationError('GENERATION_SELECTION_CHANGED');
+        if (result.response === 2 && page > 0 && pages.length > 1) { page--; continue; }
+        if (result.response !== 1) return { response: 0 };
+        if (last) return { response: 1 };
+        page++;
+      }
+      throw new GenerationError('GENERATION_DIALOG_UNAVAILABLE');
     } finally {
       owner.removeListener('closed', cancel);
       contents.removeListener('destroyed', cancel);

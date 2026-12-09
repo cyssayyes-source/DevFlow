@@ -177,6 +177,31 @@ class LangfuseSdkTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(TelemetryExportError):
             await self.exporter(handler).export(model_event())
 
+    async def test_v494_queue_receipt_is_accepted_without_exposing_auth_payload(self):
+        receipt = self.queue_receipt()
+        exporter = self.exporter(lambda request: self.httpx.Response(200, json=receipt))
+        self.assertIsNone(await exporter.export(model_event()))
+
+    @staticmethod
+    def queue_receipt():
+        return {"name": "otel-ingestion-job", "id": "job-1",
+            "data": {"id": "event-1", "timestamp": "2026-12-07T00:00:00Z", "name": "otel-ingestion-job",
+                     "payload": {"data": {}, "authCheck": {"synthetic": "PRIVATE_AUTH_SENTINEL"},
+                                 "sdkName": "python", "sdkVersion": "5.3.0", "ingestionVersion": 4}},
+            "opts": {}, "progress": 0, "returnvalue": None, "stacktrace": None, "priority": 0,
+            "attemptsStarted": 0, "attemptsMade": 0, "stalledCounter": 0, "timestamp": 1796601600000,
+            "queueQualifiedName": "queue:otel"}
+
+    async def test_unknown_partial_and_failed_queue_receipts_are_rejected(self):
+        for field, value in (("name", "other-job"), ("id", ""), ("returnvalue", {"error": "private"}),
+                             ("stacktrace", ["private"]), ("partialSuccess", {"rejectedSpans": 1}),
+                             ("attemptsMade", True), ("data", {})):
+            with self.subTest(field=field):
+                receipt = self.queue_receipt()
+                receipt[field] = value
+                with self.assertRaisesRegex(TelemetryExportError, "export_failed"):
+                    await self.exporter(lambda request: self.httpx.Response(200, json=receipt)).export(model_event())
+
     async def test_response_limit_and_compression_rejection(self):
         for headers, body in (({}, b"x" * 65537), ({"Content-Encoding": "gzip"}, b"unused")):
             with self.subTest(headers=headers):

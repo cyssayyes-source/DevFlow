@@ -67,6 +67,7 @@ class TelemetryConfig:
     capacity: int = 256
     request_timeout: float = 1.0
     revision_cache_size: int = 4096
+    min_export_interval: float = 1.0
 
     def validate(self) -> None:
         if type(self.enabled) is not bool:
@@ -79,6 +80,10 @@ class TelemetryConfig:
             raise ValueError("Invalid telemetry queue capacity")
         if type(self.revision_cache_size) is not int or not 1 <= self.revision_cache_size <= 16384:
             raise ValueError("Invalid telemetry revision cache capacity")
+        if (type(self.min_export_interval) not in (int, float)
+                or not math.isfinite(self.min_export_interval)
+                or not 0 <= self.min_export_interval <= 60):
+            raise ValueError("Invalid telemetry export interval")
         # This module imports no optional SDK, including during validation.
         from .sdk import _validate_configuration
         _validate_configuration(self.endpoint, self.public_key, self.secret_key, self.request_timeout)
@@ -137,6 +142,7 @@ async def _export_loop(config: TelemetryConfig, ring: _Ring) -> None:
         secret_key=config.secret_key, request_timeout=config.request_timeout)
     ring.ready.value = 1
     seen: OrderedDict[str, tuple[int, bytes, str]] = OrderedDict()
+    next_request_at = 0.0
     try:
         while True:
             document = ring.take()
@@ -162,8 +168,13 @@ async def _export_loop(config: TelemetryConfig, ring: _Ring) -> None:
                 seen.move_to_end(key)
                 if len(seen) > config.revision_cache_size:
                     seen.popitem(last=False)
-                async with asyncio.timeout(config.request_timeout):
-                    await exporter.export(event)
+                # Pace successful and failed attempts alike, including drain.
+                await asyncio.sleep(max(0.0, next_request_at - time.monotonic()))
+                try:
+                    async with asyncio.timeout(config.request_timeout):
+                        await exporter.export(event)
+                finally:
+                    next_request_at = time.monotonic() + config.min_export_interval
                 ring.exported.value += 1
             except Exception:
                 ring.failed.value += 1
@@ -299,7 +310,12 @@ def build_telemetry(config: TelemetryConfig | None = None) -> TelemetryLifecycle
 def build_bound_telemetry(binding: TelemetryBinding | None = None, *,
                           secret_reader: Callable[[TelemetryBinding], SecretValue] | None = None
                           ) -> TelemetryLifecycle:
-    """Resolve only the explicitly enabled complete binding at its secret boundary."""
+    """Resolve only an explicitly enabled original binding in trusted assembly.
+
+    The supplied reader revalidates the complete binding at the existing secret
+    boundary. There is no default file, environment lookup or credential probe.
+    One shared lifecycle belongs to the composition root, never to a Run.
+    """
     if binding is None or not binding.enabled:
         return NoopTelemetry()
     try:

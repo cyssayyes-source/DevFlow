@@ -1,5 +1,7 @@
 # C Remaining Delivery Gates
 
+> 2026-12-09：后续执行以[产品交付重规划](../../docs/implementation/delivery-reset-plan.md)为准，工程会话保持暂停。C122 等失败证据继续有效；恢复后先由唯一负责人收敛候选并修复启动，再验收实际 Electron。候选与相关修复不变时不重复打包同一阻塞。
+
 ## C122 Blocked Checkpoint
 
 2026-12-09. The third resumed goal turn consumed clean committed

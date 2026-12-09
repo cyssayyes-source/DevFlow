@@ -415,6 +415,74 @@ class ModelGatewayTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.providers[0].closed)
         self.assertEqual(self.gateway.budget(self.run["id"])["consumed"]["tokens"], 22)
 
+    async def test_late_timeout_keeps_original_reason_and_partial_usage(self):
+        await self.assert_late_cleanup_reason("timeout")
+
+    async def test_late_request_failure_is_not_classified_as_cancellation(self):
+        await self.assert_late_cleanup_reason("failure")
+
+    async def test_late_cancellation_keeps_original_reason_and_partial_usage(self):
+        await self.assert_late_cleanup_reason("cancelled")
+
+    async def assert_late_cleanup_reason(self, cause):
+        prepared = self.prepare("late_" + cause, timeout=1 if cause == "timeout" else 5)
+        self.release_immediately = False
+        original_factory = self.gateway._factory
+
+        def factory(request):
+            provider = original_factory(request)
+            provider.close_release.clear()
+            if cause == "failure":
+                async def fail_request(value):
+                    provider.calls.append(deepcopy(value))
+                    provider.entered.set()
+                    raise RuntimeError("Original request failed")
+                provider.request = fail_request
+            return provider
+
+        provider = None
+        with patch.object(self.gateway, "_factory", factory):
+            task = asyncio.create_task(self.gateway.request_once(self.identity, prepared))
+            try:
+                provider = await self.wait_provider()
+                runner, = tuple(self.gateway._tasks)
+                if cause == "cancelled":
+                    task.cancel()
+                    with self.assertRaises(asyncio.CancelledError):
+                        await task
+                outcome = await asyncio.wait_for(asyncio.shield(runner), 5)
+                self.assertEqual(outcome.error_code, "MODEL_RETIREMENT_UNVERIFIED")
+                self.assertFalse(provider.closed)
+                self.assertFalse(await self.gateway.drain(timeout=0.01))
+                self.assertEqual(self.gateway.budget(self.run["id"])["reserved"]["tokens"], 150)
+                with self.db.snapshot() as reader:
+                    row = reader.execute("SELECT status,result,local_retirement_ref FROM model_attempts").fetchone()
+                    self.assertEqual(tuple(row), ("unknown", None, None))
+            finally:
+                if provider is not None:
+                    provider.close_release.set()
+                    provider.release.set()
+                await asyncio.gather(task, return_exceptions=True)
+                self.assertTrue(await self.gateway.drain(timeout=2))
+
+        expected_code = {"timeout": "MODEL_TIMEOUT", "failure": "MODEL_REQUEST_FAILED", "cancelled": "MODEL_CANCELLED"}[cause]
+        expected_charge = 150 if cause == "failure" else 22
+        with self.db.snapshot() as reader:
+            row = reader.execute("SELECT status,result,error_code,local_retirement_ref,retry_ref,charged_tokens FROM model_attempts").fetchone()
+            self.assertEqual(reader.execute("SELECT count(*) FROM model_retirements").fetchone()[0], 1)
+            step = reader.execute("SELECT status,accepted_attempt_id FROM model_steps WHERE id=?",
+                                  (prepared.model_step_id,)).fetchone()
+        result = json.loads(row["result"])
+        self.assertEqual((row["status"], row["error_code"], result["error_code"]), ("unknown", expected_code, expected_code))
+        self.assertEqual(result["status"], "cancelled" if cause == "cancelled" else "unknown")
+        self.assertIsNotNone(row["local_retirement_ref"])
+        self.assertIsNone(row["retry_ref"])
+        self.assertEqual(tuple(step), ("failed", None))
+        self.assertTrue(provider.closed)
+        budget = self.gateway.budget(self.run["id"])
+        self.assertEqual((row["charged_tokens"], budget["consumed"]["tokens"], budget["reserved"]["tokens"]),
+                         (expected_charge, expected_charge, 0))
+
     async def test_close_failure_retains_reservation_and_prevents_retry(self):
         original_factory = self.gateway._factory
 
@@ -560,6 +628,118 @@ class ModelGatewayTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
 
     async def test_late_cleanup_sql_fault_is_broadcast_after_original_owner_returns(self):
         await self._settlement_fault_without_waiter(late_cleanup=True)
+
+    async def test_unknown_write_failure_retains_sent_provider_cleanup(self):
+        await self.assert_unknown_write_failure_retains_cleanup(sent=True)
+
+    async def test_legacy_provider_rejection_closes_original_before_retirement(self):
+        def reject(request, provider):
+            raise AdmissionDenied("ORIGINAL_PROVIDER_REJECTED")
+
+        with patch.object(self.gateway, "_provider_check", reject):
+            outcome = await self.gateway.request_once(self.identity, self.prepared)
+        self.assertEqual(outcome.error_code, "MODEL_SEND_FENCED")
+        provider, = self.providers
+        self.assertEqual(provider.calls, [])
+        self.assertTrue(provider.closed)
+        self.assertEqual(self.health.snapshot().status, "healthy")
+        budget = self.gateway.budget(self.run["id"])
+        self.assertEqual((budget["reserved"]["tokens"], budget["consumed"]["tokens"]), (0, 0))
+        with self.db.snapshot() as reader:
+            self.assertEqual(reader.execute("SELECT count(*) FROM model_retirements").fetchone()[0], 1)
+
+    async def test_unknown_write_failure_retains_unsent_provider_cleanup(self):
+        await self.assert_unknown_write_failure_retains_cleanup(sent=False)
+
+    async def test_unknown_write_failure_preserves_existing_fault_reason(self):
+        await self.assert_unknown_write_failure_retains_cleanup(sent=False, prior_fault=True)
+
+    async def test_persistent_unknown_write_failure_does_not_retire_closed_provider(self):
+        await self.assert_unknown_write_failure_retains_cleanup(sent=True, restore_storage=False)
+
+    async def assert_unknown_write_failure_retains_cleanup(self, *, sent, prior_fault=False, restore_storage=True):
+        self.release_immediately = False
+        allocated = asyncio.Event()
+        original_factory = self.gateway._factory
+
+        def factory(request):
+            provider = original_factory(request)
+            provider.close_release.clear()
+            allocated.set()
+            return provider
+
+        def check(request, provider):
+            if not sent:
+                if prior_fault:
+                    self.health.storage_fault("ORIGINAL_STORAGE_FAULT")
+                raise AdmissionDenied("ORIGINAL_SEND_REFUSED")
+
+        with self.db.transaction() as tx:
+            tx.execute("CREATE TRIGGER refuse_unknown BEFORE UPDATE OF status ON model_attempts "
+                       "WHEN NEW.status='unknown' BEGIN SELECT RAISE(ABORT,'original unknown write failed'); END")
+            tx.commit()
+        baseline = set(asyncio.all_tasks())
+        with patch.object(self.gateway, "_factory", factory), patch.object(self.gateway, "_provider_check", check):
+            caller = asyncio.create_task(self.gateway.request_once(self.identity, self.prepared))
+            try:
+                await asyncio.wait_for(allocated.wait(), 2)
+                provider, = self.providers
+                if sent:
+                    await asyncio.wait_for(provider.entered.wait(), 2)
+                    provider.release.set()
+                with self.assertRaisesRegex(sqlite3.IntegrityError, "original unknown write failed"):
+                    await asyncio.wait_for(asyncio.shield(caller), 5)
+                with self.subTest(fact="health"):
+                    self.assertEqual(self.health.snapshot().status, "storage_fault")
+                    self.assertEqual(self.health.snapshot().reason_code,
+                        "ORIGINAL_STORAGE_FAULT" if prior_fault else "MODEL_ATTEMPT_STATE_STORAGE_FAILED")
+                with self.subTest(fact="capture"):
+                    with self.assertRaisesRegex(AdmissionDenied, "CAPTURE_MODEL_BUSY"):
+                        self.gateway.capture_idle()
+                self.assertFalse(provider.closed)
+                self.assertFalse(await self.gateway.drain(timeout=0.01))
+                self.assertEqual(self.gateway.budget(self.run["id"])["reserved"]["tokens"], 150)
+                with self.db.snapshot() as reader:
+                    row = reader.execute("SELECT status,result,local_retirement_ref FROM model_attempts").fetchone()
+                    self.assertEqual(tuple(row), ("requesting" if sent else "reserved", None, None))
+            finally:
+                if restore_storage:
+                    with self.db.transaction() as tx:
+                        tx.execute("DROP TRIGGER refuse_unknown")
+                        tx.commit()
+                for provider in self.providers:
+                    provider.release.set()
+                    provider.close_release.set()
+                cleanup_results = await asyncio.gather(*(task for task in asyncio.all_tasks() if task not in baseline),
+                                                       return_exceptions=True)
+                if not restore_storage:
+                    with self.db.transaction() as tx:
+                        tx.execute("DROP TRIGGER refuse_unknown")
+                        tx.commit()
+
+        self.assertTrue(self.providers[0].closed)
+        if not restore_storage:
+            self.assertTrue(any(isinstance(error, sqlite3.IntegrityError) for error in cleanup_results))
+            self.assertFalse(await self.gateway.drain())
+            self.assertEqual(self.health.snapshot().status, "storage_fault")
+            self.assertEqual(self.gateway.budget(self.run["id"])["reserved"]["tokens"], 150)
+            with self.db.snapshot() as reader:
+                row = reader.execute("SELECT status,result,local_retirement_ref FROM model_attempts").fetchone()
+                self.assertEqual(tuple(row), ("requesting", None, None))
+                self.assertEqual(reader.execute("SELECT count(*) FROM model_retirements").fetchone()[0], 0)
+                self.assertEqual(reader.execute("SELECT count(*) FROM model_usage_evidence").fetchone()[0], 0)
+            return
+        self.assertTrue(await self.gateway.drain())
+        with self.db.snapshot() as reader:
+            row = reader.execute("SELECT status,local_retirement_ref,retry_ref,charged_tokens FROM model_attempts").fetchone()
+            step = reader.execute("SELECT accepted_attempt_id FROM model_steps").fetchone()
+            self.assertEqual(reader.execute("SELECT count(*) FROM model_retirements").fetchone()[0], 1)
+        self.assertEqual(row["status"], "unknown")
+        self.assertIsNotNone(row["local_retirement_ref"])
+        self.assertIsNone(row["retry_ref"])
+        self.assertIsNone(step["accepted_attempt_id"])
+        self.assertEqual(row["charged_tokens"], 27 if sent else 0)
+        self.assertEqual(self.gateway.budget(self.run["id"])["reserved"]["tokens"], 0)
 
     async def _settlement_fault_without_waiter(self, *, late_cleanup):
         self.release_immediately = False

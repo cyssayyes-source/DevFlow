@@ -73,44 +73,62 @@ function display(value: string): string {
     (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`);
 }
 
+function detailLines(label: string, value: string): string[] {
+  const lines: string[] = [];
+  let line = `${label}: `;
+  let width = line.length;
+  // Count wide/unknown glyphs conservatively; never split a Unicode code point.
+  for (const character of value) {
+    const size = /^[\x20-\x7e]$/.test(character) && !/[MWmw@#%&]/.test(character) ? 1 : 2;
+    if (width + size > 48) {
+      lines.push(line);
+      line = '  ';
+      width = 2;
+    }
+    line += character;
+    width += size;
+  }
+  return [...lines, line];
+}
+
 /** Only immutable backend facts and the trusted env mapping enter the native prompt. */
 export function generationConfirmationOptions(summary: PreparedGeneration, credentialEnv: string): MessageBoxOptions {
   const budget = summary.request.budget;
   const detail = [
-    `Workspace: ${display(summary.canonical_root)}`,
-    `Workspace ID: ${summary.workspace_id}`,
-    `Session: ${summary.session_id}`,
-    `Root identity: ${display(summary.root_identity)}`,
-    `Provider: ${summary.provider_binding.provider_id} / ${summary.provider_binding.api_profile}`,
-    `Endpoint: ${display(summary.provider_binding.endpoint)}`,
-    `Model: ${display(summary.model_profile.model_id)}`,
-    `Configuration: ${display(summary.provider_binding.config_id)} @ ${summary.provider_binding.config_version}`,
-    `Credential: ${display(summary.provider_binding.credential_ref)} -> ${credentialEnv}`,
-    `Profile: ${summary.profile_id} @ ${summary.profile_version}`,
-    `Profile SHA256: ${summary.profile_sha256}`,
-    `Adapter: ${summary.model_profile.adapter_version}`,
-    `Mode: ${summary.execution_mode}; permissions: ${summary.permission_preset}`,
-    `Thinking: ${summary.thinking}; streaming: ${summary.streaming}`,
-    `Capabilities: ${summary.capabilities.join(', ')}`,
-    `Catalog: ${summary.tool_catalog.catalog_id} @ ${summary.tool_catalog.version}`,
-    `Catalog SHA256: ${summary.tool_catalog.catalog_digest}`,
-    `Model attempts: ${budget.max_model_attempts}`,
-    `Attempts per step: ${budget.max_attempts_per_step}`,
-    `Total tokens: ${budget.max_total_tokens}`,
-    `Output tokens per attempt: ${budget.max_output_tokens_per_attempt}`,
-    `Active seconds: ${budget.max_active_seconds}`,
-    `Deadline seconds: ${budget.deadline_seconds}`,
-    `Graph steps: ${budget.max_graph_steps}`,
-    `Request: ${display(summary.request.text)}`,
-    ...summary.sources.map((source) => `Source: ${source.id} @ ${source.version} SHA256 ${source.content_hash}`),
-    `Scope: ${summary.intent.confirmation_scope}`,
-    `Intent: ${summary.intent.intent_id}`,
-    `Intent SHA256: ${summary.intent.sha256}`,
-    `Expires: ${summary.expires_at}`,
-  ].join('\n');
-  // Refuse a native surface that cannot display the complete confirmation; never truncate it.
-  if (detail.length > 24_000) fail('GENERATION_CONFIRMATION_TOO_LARGE');
-  return { type: 'question', title: 'Confirm Run', message: 'Authorize this Run?', detail,
+    ...detailLines('Workspace', display(summary.canonical_root)),
+    ...detailLines('Workspace ID', summary.workspace_id),
+    ...detailLines('Session', summary.session_id),
+    ...detailLines('Root identity', display(summary.root_identity)),
+    ...detailLines('Provider', `${summary.provider_binding.provider_id} / ${summary.provider_binding.api_profile}`),
+    ...detailLines('Endpoint', display(summary.provider_binding.endpoint)),
+    ...detailLines('Model', display(summary.model_profile.model_id)),
+    ...detailLines('Configuration', `${display(summary.provider_binding.config_id)} @ ${summary.provider_binding.config_version}`),
+    ...detailLines('Credential', `${display(summary.provider_binding.credential_ref)} -> ${credentialEnv}`),
+    ...detailLines('Profile', `${summary.profile_id} @ ${summary.profile_version}`),
+    ...detailLines('Profile SHA256', summary.profile_sha256),
+    ...detailLines('Adapter', summary.model_profile.adapter_version),
+    ...detailLines('Mode', `${summary.execution_mode}; permissions: ${summary.permission_preset}`),
+    ...detailLines('Thinking', `${summary.thinking}; streaming: ${summary.streaming}`),
+    ...detailLines('Capabilities', summary.capabilities.join(', ')),
+    ...detailLines('Catalog', `${summary.tool_catalog.catalog_id} @ ${summary.tool_catalog.version}`),
+    ...detailLines('Catalog SHA256', summary.tool_catalog.catalog_digest),
+    ...detailLines('Model attempts', String(budget.max_model_attempts)),
+    ...detailLines('Attempts per step', String(budget.max_attempts_per_step)),
+    ...detailLines('Total tokens', String(budget.max_total_tokens)),
+    ...detailLines('Output tokens per attempt', String(budget.max_output_tokens_per_attempt)),
+    ...detailLines('Active seconds', String(budget.max_active_seconds)),
+    ...detailLines('Deadline seconds', String(budget.deadline_seconds)),
+    ...detailLines('Graph steps', String(budget.max_graph_steps)),
+    ...detailLines('Request', display(summary.request.text)),
+    ...summary.sources.flatMap((source) => detailLines('Source', `${source.id} @ ${source.version} SHA256 ${source.content_hash}`)),
+    ...detailLines('Scope', summary.intent.confirmation_scope),
+    ...detailLines('Intent', summary.intent.intent_id),
+    ...detailLines('Intent SHA256', summary.intent.sha256),
+    ...detailLines('Expires', summary.expires_at),
+  ];
+  // Bound native content height as well as width. Keep every field or refuse.
+  if (detail.length > 42) fail('GENERATION_CONFIRMATION_TOO_LARGE');
+  return { type: 'question', title: 'Confirm Run', message: 'Authorize this Run?', detail: detail.join('\n'),
     buttons: ['Cancel', 'Authorize Run'], defaultId: 0, cancelId: 0, noLink: true };
 }
 

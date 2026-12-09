@@ -4,6 +4,8 @@
 
 [10](10-runtime-dag.md) 拥有 Agent Loop 的业务流程，本文具体化节点读写、Python 类型和 StateGraph 连接；记忆与压缩继续遵循 [11](11-memory-context-compaction.md)。本设计不把 TypedDict 当作 JSON Schema，也不向已发布 v1/v2 载荷直接添加字段。
 
+2026-12-07 补充：10 已明确 Plan-and-Execute、Executor 内部 ReAct 和关键交付 Reflection 的目标组合。本文现有类型、图和参考代码仍描述已定义的构图基线；新增交付 Reflection 的差异与接入门槛集中在[第 6.4 节](#reflection-mapping)，不是已完成的运行时能力。
+
 ## 1. 两种状态机分别负责什么
 
 | 对象 | 所有者 | 表示什么 | 怎样改变 |
@@ -320,6 +322,27 @@ flowchart TD
 ready 后冻结输入；compact 时先固定 CompactionCursor，再进入 CompactionGraph 的独立 ModelCallGraph(compactor)。候选 ready 后回原角色重新组装，固定新输入/step 关联，写图引用并等待图外 adopted 确认，最后返回 ContextReady。摘要 unavailable 时保留原证据、记录本轮已尝试压缩并做确定性降级；仍超硬上限则失败，不能循环再收费。stale 回输入同步。
 
 构图器默认 `enable_model_compaction=False`：先支持确定性裁剪，不能因提供设计类型就提前启用收费摘要。后续启用时必须同时提供专用角色 schema、真实业务节点和 11 的持久发布/恢复实现。summary_input 直接选有界来源，不再递归进入会触发压缩的 ContextGraph。
+
+<a id="reflection-mapping"></a>
+
+### 6.4 Reflection 的目标映射与基线差异
+
+Reflection 的触发、质量规则和失效语义由 [10 第 6 节](10-runtime-dag.md) 拥有。当前 StepAgentGraph 就是子任务 Executor；actor 在其内部进行 ReAct，EvaluationGraph 的 evaluator 承担步骤候选审查。复用这一角色和 ModelCallGraph，不新增同职责模型角色，也不让反思节点直接调用工具。
+
+| 位置 | 当前基线 | 目标增量与版本要求 |
+| --- | --- | --- |
+| 步骤交付 | StepCandidate/progress_limit -> EvaluationInput -> EvaluationDecision | 关键里程碑附固定审查清单；沿用 accept_step/continue_step/replan/ask_question，返回父级复核后才验收 |
+| 最终交付 | FinalizeGraph 校验 FinalReport 后直接 stage_completion；没有交付范围的 Reflection | validate_final_report -> delivery_reflection -> validate_review -> stage_completion，只有 pass 允许候选持久化 |
+| 范围与结果 | EvaluationInput 和 AcceptStep 绑定当前步骤；不能解释成全局审查 | 新版 ReviewRequest 绑定 step/milestone/delivery 及对象；交付 ReviewDecision 区分 pass、revise(work/report)、replan、ask_question |
+| 父级路由 | FinalizeResult 仅 completion_candidate/needs_sync | 增加显式交付问题及返修映射；工作缺陷先持久登记、使相关验收失效再返外层，避免全 accepted 的重复 finalize |
+| 图状态 | 当前 frame、DecisionBasis、模型来源与循环账本 | ReviewRecord 保存目标/hash、basis、来源、发现、判定、审查与返修轮次；引用与归属均由运行时绑定 |
+| 持久恢复 | 原模型 step、调用实例和边界原位恢复 | 同一固定审查对象复用已采纳结果；新对象或依据变化废止旧通过记录，不能靠恢复清零或重新收费 |
+
+交付审查输入必须包含原始要求、实际候选与差异、全局验收事实和未解决发现，不能只看 reporter 的自述。报告问题回 reporter，工作问题回 Executor 或 Planner；重写报告、工具修改或新输入后，旧审查记录不得支持新交付。
+
+reference/stategraph.py、reference/graph_state.py 和后端目前都没有独立的交付 Reflection 调用点。后端基础流程采用角色路由，现有设计类型不能据此声称全部独立子图已实现；机器/人工验收事实的完整消费也仍有接入限制。此增量只在设计中明确，未修改冻结 agent/context/role-output schema、状态类型、构图器或在开发的后端。
+
+接入须发布新的范围化输出及内部端口契约、更新 graph_version/state_schema_version，并定义旧 checkpoint 的恢复兼容策略；现有 evaluator 输出 union 不能直接增加交付 pass。需要新增有意义的回归：必需审查无绕过路径、返修反馈回正确角色、修改后旧 pass 失效、同对象恢复不重复模型请求、审查失败/超限不自动通过，以及原完成/写者屏障继续成立。现有图编译测试通过仅证明旧构图，不能算这些新增场景已验证。
 
 ## 7. 怎样在节点间停下来
 

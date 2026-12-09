@@ -87,7 +87,10 @@ and [generated API](https://github.com/langfuse/langfuse-python/blob/v5.3.0/lang
   Our generated API call supplies the same header explicitly.
 - Generated OTLP response models allow arbitrary extra response fields. A 2xx
   result carrying OTLP partial success is not sufficient success evidence; the
-  adapter rejects any non-empty result body.
+  adapter rejects unknown or partial-success bodies. The later real-target
+  round added recognition of the observed 4.94.0 BullMQ enqueue receipt shape,
+  which is acceptance only, never durable-readback evidence. Its private payload
+  is not logged. See [target evidence](langfuse-target-evidence.md).
 
 ## Remote identity and update evidence
 
@@ -121,7 +124,8 @@ local HTTP capture cannot prove remote ordering, deduplication or visibility.
 
 ## Limits of this evidence
 
-The HTTP transport is controlled in SDK tests. No remote target, project,
-credentials, retention policy or authorized external field list is configured
-by this audit. Actual server processing, server version compatibility and
-same-ID late-usage readback remain L4 requirements.
+The HTTP transport is controlled in SDK tests. This initial audit did not
+configure a remote target. The subsequent [target round](langfuse-target-evidence.md)
+verified initial ingestion on the user's 4.94.0 project, but observed duplicate
+rows and mixed usage after a same-ID revision. Same-ID late-usage readback
+therefore remains an unmet L4 requirement.

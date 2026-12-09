@@ -912,7 +912,7 @@ class ModelGateway:
                 self._provider_check(loads(_encode(request)), provider)
             self._send(identity, request)
         except Exception as error:
-            source_fault = (request["step"]["role"] == "compactor" or self._successor_checkpoint is not None
+            source_fault = (request["step"].get("role") == "compactor" or self._successor_checkpoint is not None
                             or self._fallback_checkpoint is not None) and isinstance(
                 error, (StorageError, sqlite3.DatabaseError, ArtifactError))
             if source_fault and self.scheduler.health.snapshot().status != "storage_fault":
@@ -921,10 +921,10 @@ class ModelGateway:
                 closing = asyncio.create_task(provider.aclose())
                 _, pending = await asyncio.wait((closing,), timeout=self._timeout)
                 if pending or closing.cancelled() or closing.exception() is not None:
-                    self._unknown(request)
                     if pending:
                         late = asyncio.create_task(self._late_unsent(identity, request, closing))
                         self._track(late, identity)
+                    self._unknown(request)
                     if source_fault:
                         raise
                     return ModelOutcome(request["step"]["model_step_id"], "unavailable", request["attempt_id"], error_code="MODEL_RETIREMENT_UNVERIFIED")
@@ -953,12 +953,13 @@ class ModelGateway:
         cleanup_tasks: tuple[asyncio.Task[Any], ...] = (task, close)
         _, pending = await asyncio.wait(cleanup_tasks, timeout=self._timeout)
         if pending or close.cancelled() or close.exception() is not None:
-            self._unknown(request)
             if pending:
-                late = asyncio.create_task(self._late_cleanup(identity, request, task, close, started))
+                late = asyncio.create_task(self._late_cleanup(identity, request, task, close, started,
+                    was_cancelled=was_cancelled, timed_out=timed_out))
                 self._track(late, identity)
             else:
                 self._task_result(task, request, was_cancelled, timed_out)
+            self._unknown(request)
             return ModelOutcome(request["step"]["model_step_id"], "unavailable", request["attempt_id"], error_code="MODEL_RETIREMENT_UNVERIFIED")
         result = self._task_result(task, request, was_cancelled, timed_out)
         retry_after = None
@@ -974,6 +975,8 @@ class ModelGateway:
     async def _late_unsent(self, identity: GraphIdentity, request: dict[str, Any], close: asyncio.Task[None]) -> None:
         await asyncio.gather(close, return_exceptions=True)
         if not close.cancelled() and close.exception() is None:
+            # Cleanup can outlive a failed initial unknown-state write.
+            self._unknown(request)
             self._settle(identity, request, self._fallback(request, "MODEL_SEND_FENCED", unsent=True),
                          elapsed=0.0, allow_adoption=False)
 
@@ -991,11 +994,14 @@ class ModelGateway:
         return result
 
     async def _late_cleanup(self, identity: GraphIdentity, request: dict[str, Any],
-                            task: asyncio.Task[dict[str, Any]], close: asyncio.Task[None], started: float) -> None:
+                            task: asyncio.Task[dict[str, Any]], close: asyncio.Task[None], started: float, *,
+                            was_cancelled: bool, timed_out: bool) -> None:
         await asyncio.gather(task, close, return_exceptions=True)
         if close.cancelled() or close.exception() is not None:
             return
-        result = self._task_result(task, request, True, False)
+        # Persist unknown even if the initial state write failed.
+        self._unknown(request)
+        result = self._task_result(task, request, was_cancelled, timed_out)
         try:
             result = loads(_encode(result))
             await asyncio.to_thread(self._verify_result, request, result)
@@ -1027,10 +1033,17 @@ class ModelGateway:
         return retry_after
 
     def _unknown(self, request: dict[str, Any]) -> None:
-        with self.database.transaction() as tx:
-            tx.execute("UPDATE model_attempts SET status='unknown',error_code='MODEL_RETIREMENT_UNVERIFIED' "
-                       "WHERE id=? AND status IN ('reserved','requesting')", (request["attempt_id"],))
-            tx.commit()
+        try:
+            with self.database.transaction() as tx:
+                tx.execute("UPDATE model_attempts SET status='unknown',error_code='MODEL_RETIREMENT_UNVERIFIED' "
+                           "WHERE id=? AND status IN ('reserved','requesting')", (request["attempt_id"],))
+                tx.commit()
+        except IdempotencyConflict:
+            raise
+        except (StorageError, sqlite3.DatabaseError):
+            if self.scheduler.health.snapshot().status != "storage_fault":
+                self.scheduler.health.storage_fault("MODEL_ATTEMPT_STATE_STORAGE_FAILED")
+            raise
 
     @staticmethod
     def _charge(usage: dict[str, Any], reservation: int) -> int:

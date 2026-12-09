@@ -4,9 +4,11 @@ Attempt reservation is a SQL fixture; Gateway settlement and business adoption
 are separate consumers. The single Provider send uses an offline HTTP transport.
 """
 
+import asyncio
 from copy import deepcopy
 from dataclasses import replace
 from importlib import import_module
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -18,7 +20,7 @@ from devflow.agent.dispatch import graph_dispatch
 from devflow.infrastructure.models.attempt_providers import AttemptLangChainTransport
 from devflow.infrastructure.models.runtime_bindings import RunModelArtifacts
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
-from devflow.runtime.model_dispatch import CompactionModelDispatch, GenericModelDispatch
+from devflow.runtime.model_dispatch import CompactionModelDispatch, GenericModelDispatch, measure_dispatch
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import ModelOutcome
 from devflow.runtime.ports.compaction_boundary import COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION
@@ -131,7 +133,17 @@ class CompactionDispatchTests(_StoppedCompactionFixture, unittest.IsolatedAsynci
                 self.assertEqual(self.credentials.bindings, [])
                 with patch.object(owned.provider, "project_request", wraps=owned.provider.project_request) as projector:
                     self.explicit.check(request, owned)
-                    result = await owned.request(request)
+                    loop, notified = asyncio.get_running_loop(), threading.Event()
+                    responsive = []
+
+                    def measured(*args, **kwargs):
+                        loop.call_soon_threadsafe(notified.set)
+                        responsive.append(notified.wait(1))
+                        return measure_dispatch(*args, **kwargs)
+
+                    with patch("devflow.runtime.model_dispatch.measure_dispatch", measured):
+                        result = await owned.request(request)
+                    self.assertEqual(responsive, [True])
                     self.assertGreaterEqual(projector.call_count, 2)
                 validate_attempt_result(result, request=request)
                 self.assertEqual((result["status"], result["attempt_no"]), ("completed", 101))

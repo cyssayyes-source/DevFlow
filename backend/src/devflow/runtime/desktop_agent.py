@@ -35,7 +35,7 @@ def prepare_desktop_agent(database: SqliteDatabase, health: HealthGate, lease: D
     lease.require_held()
     now = datetime.now(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
     manager = NativeAgentCatalog(database, store)
-    with database.read_session():
+    with database.read_session(), database.write_session():
         installed = manager.install(created_at=now, index_context=None if index is None else index.context)
     if index is not None:
         index.select_build_tool(installed.tools["build_index"])

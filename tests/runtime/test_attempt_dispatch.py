@@ -4,10 +4,12 @@ Run and reserved-attempt rows are explicit storage fixtures. Production creation
 attempt reservation, sending admission and retirement are separate consumers.
 """
 
-from copy import deepcopy
+from copy import copy, deepcopy
+import asyncio
 from hashlib import sha256
 from importlib import import_module
 import unittest
+import threading
 from unittest.mock import patch
 
 import httpx
@@ -24,7 +26,7 @@ from devflow.infrastructure.models.langchain_transport import LangChainTransport
 from devflow.infrastructure.models.runtime_bindings import RunModelArtifacts
 from devflow.infrastructure.models.sdk_transport import ProviderTransportError
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
-from devflow.runtime.model_dispatch import GenericModelDispatch
+from devflow.runtime.model_dispatch import GenericModelDispatch, measure_dispatch
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.credentials import ProviderBinding
 from devflow.runtime.sources_v2 import GenericContextSourceService
@@ -148,6 +150,156 @@ class AttemptDispatchTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_registered_deepseek_streaming_uses_exact_provider_and_meter(self):
         await self.assert_original_send("deepseek", streaming=True)
+
+    async def test_request_measurement_allows_event_loop_callback_before_return(self):
+        self.configure_loop()
+        request = self.prepare_attempt()
+        owned = self.make_dispatch().factory(request)
+        self.addAsyncCleanup(owned.aclose)
+        loop = asyncio.get_running_loop()
+        notified = threading.Event()
+        observations = []
+
+        def measured(*args, **kwargs):
+            loop.call_soon_threadsafe(notified.set)
+            observations.append(notified.wait(1))
+            return measure_dispatch(*args, **kwargs)
+
+        with patch("devflow.runtime.model_dispatch.measure_dispatch", measured):
+            result = await owned.request(request)
+        self.assertEqual(observations, [True])
+        validate_attempt_result(result, request=request)
+        self.assertEqual((len(self.transports[0].requests), len(self.credentials.bindings)), (1, 1))
+
+    async def test_request_specification_validation_keeps_event_loop_responsive(self):
+        self.configure_loop()
+        request = self.prepare_attempt()
+        dispatch = self.make_dispatch()
+        owned = dispatch.factory(request)
+        self.addAsyncCleanup(owned.aclose)
+        loop = asyncio.get_running_loop()
+        original = dispatch._check_spec
+        observations = []
+
+        def checked(*args, **kwargs):
+            notified = threading.Event()
+            loop.call_soon_threadsafe(notified.set)
+            observations.append(notified.wait(1))
+            return original(*args, **kwargs)
+
+        with patch.object(dispatch, "_check_spec", checked):
+            result = await owned.request(request)
+        self.assertTrue(observations)
+        self.assertTrue(all(observations), observations)
+        validate_attempt_result(result, request=request)
+        self.assertEqual((len(self.transports[0].requests), len(self.credentials.bindings)), (1, 1))
+
+    async def test_cancelled_measurement_and_close_join_original_worker(self):
+        self.configure_loop()
+        request = self.prepare_attempt()
+        owned = self.make_dispatch().factory(request)
+        self.addAsyncCleanup(owned.aclose)
+        loop = asyncio.get_running_loop()
+        entered, release = asyncio.Event(), threading.Event()
+
+        def measured(*args, **kwargs):
+            loop.call_soon_threadsafe(entered.set)
+            if not release.wait(5):
+                raise AssertionError("Measurement was not released")
+            return measure_dispatch(*args, **kwargs)
+
+        closers = []
+        with patch("devflow.runtime.model_dispatch.measure_dispatch", measured):
+            task = asyncio.create_task(owned.request(request))
+            try:
+                await asyncio.wait_for(entered.wait(), 2)
+                task.cancel()
+                await asyncio.sleep(0)
+                closers = [asyncio.create_task(owned.aclose()) for _ in range(2)]
+                await asyncio.sleep(0)
+                task.cancel()
+                closers[0].cancel()
+                await asyncio.sleep(0)
+                closers[0].cancel()
+                await asyncio.sleep(0)
+                self.assertFalse(task.done())
+                self.assertTrue(all(not closer.done() for closer in closers))
+                self.assertEqual((self.transports[0].closes, self.credentials.bindings), (0, []))
+            finally:
+                release.set()
+                results = await asyncio.gather(task, *closers, return_exceptions=True)
+        self.assertIsInstance(results[0], asyncio.CancelledError)
+        self.assertIsInstance(results[1], asyncio.CancelledError)
+        self.assertIsNone(results[2])
+        await owned.aclose()
+        self.assertEqual((self.transports[0].requests, self.transports[0].closes, self.credentials.bindings), ([], 1, []))
+        with self.assertRaisesRegex(AdmissionDenied, "MODEL_DISPATCH_PROVIDER_MISMATCH"):
+            await owned.request(request)
+
+    async def test_measurement_error_survives_request_cancellation(self):
+        self.configure_loop()
+        request = self.prepare_attempt()
+        owned = self.make_dispatch().factory(request)
+        self.addAsyncCleanup(owned.aclose)
+        loop = asyncio.get_running_loop()
+        entered, release = asyncio.Event(), threading.Event()
+
+        def measured(*args, **kwargs):
+            loop.call_soon_threadsafe(entered.set)
+            if not release.wait(5):
+                raise AssertionError("Measurement was not released")
+            raise AdmissionDenied("ORIGINAL_MEASUREMENT_FAILURE")
+
+        with patch("devflow.runtime.model_dispatch.measure_dispatch", measured):
+            task = asyncio.create_task(owned.request(request))
+            try:
+                await asyncio.wait_for(entered.wait(), 2)
+                task.cancel()
+                await asyncio.sleep(0)
+                self.assertFalse(task.done())
+            finally:
+                release.set()
+                results = await asyncio.gather(task, return_exceptions=True)
+        self.assertIsInstance(results[0], AdmissionDenied)
+        self.assertEqual(str(results[0]), "ORIGINAL_MEASUREMENT_FAILURE")
+        self.assertEqual((self.transports[0].requests, self.credentials.bindings), ([], []))
+
+    async def test_request_and_transport_mutation_during_measurement_refuse_before_send(self):
+        self.configure_loop()
+        request = self.prepare_attempt()
+        owned = self.make_dispatch().factory(request)
+        self.addAsyncCleanup(owned.aclose)
+        loop = asyncio.get_running_loop()
+
+        altered_spec = loads(owned.spec.content)
+        altered_spec["streaming"] = True
+        foreign_spec = type(owned.spec)(canonical_bytes(altered_spec))
+        for target, field, value in ((request, "attempt_no", 102), (owned.transport, "_streaming", True),
+                                     (owned, "spec", foreign_spec), (owned, "provider", copy(owned.provider)),
+                                     (owned.provider._binding.profile, "provider_id", "deepseek")):
+            with self.subTest(field=field):
+                entered, release = asyncio.Event(), threading.Event()
+
+                def measured(*args, **kwargs):
+                    result = measure_dispatch(*args, **kwargs)
+                    loop.call_soon_threadsafe(entered.set)
+                    if not release.wait(5):
+                        raise AssertionError("Measurement was not released")
+                    return result
+
+                with patch("devflow.runtime.model_dispatch.measure_dispatch", measured):
+                    task = asyncio.create_task(owned.request(request))
+                    try:
+                        await asyncio.wait_for(entered.wait(), 2)
+                        mutation = patch.dict(target, {field: value}) if isinstance(target, dict) else patch.object(target, field, value)
+                        with mutation:
+                            release.set()
+                            with self.assertRaisesRegex(AdmissionDenied, "MODEL_DISPATCH_PROVIDER_MISMATCH"):
+                                await task
+                    finally:
+                        release.set()
+                        await asyncio.gather(task, return_exceptions=True)
+        self.assertEqual((self.transports[0].requests, self.credentials.bindings), ([], []))
 
     async def assert_original_send(self, provider, *, streaming):
         self.configure_loop(provider)

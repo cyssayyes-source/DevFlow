@@ -19,8 +19,8 @@ const allowed = new Set(['systemroot', 'windir', 'comspec', 'temp', 'tmp', 'user
 const env = Object.fromEntries(Object.entries(process.env).filter(([name, value]) => allowed.has(name.toLowerCase()) && !value.includes('\0')));
 Object.assign(env, { PYTHONNOUSERSITE: '1', PYTHONDONTWRITEBYTECODE: '1' });
 const handshake = new StartupHandshake({ api: [2], event: [2], hitl: [1], question: [1], tools: [2], graph: [1] },
-  ['desktop.lifecycle', 'projection.read', 'desktop.owner_watch', 'desktop-profiles.v2', 'desktop-generation.v2',
-    'logical-observation.v1', 'run.control'], 2);
+  ['desktop.lifecycle', 'projection.read', 'desktop.owner_watch', 'desktop-profiles.v3', 'desktop-generation.v2',
+    'logical-observation.v2', 'run.control', 'local-index.v1', 'workspace-validation.v1'], 2);
 const started = performance.now();
 const child = spawn(path.join(runtime, 'python/python.exe'), ['-I', '-B',
   fileURLToPath(new URL('./fixtures/backend-startup-profile.py', import.meta.url)), path.join(runtime, 'application'), data, directory],

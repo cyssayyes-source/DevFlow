@@ -34,6 +34,7 @@ telemetry = build_telemetry(TelemetryConfig(
     approved_scope="metadata-v1",
     capacity=256,
     request_timeout=1.0,
+    min_export_interval=1.0,
 ))
 # 在原执行所有者均已排空后，由 composition root 的退出清理调用：
 stats = telemetry.close(timeout=2.0)
@@ -44,6 +45,8 @@ stats = telemetry.close(timeout=2.0)
 进程需标准 Python guarded entrypoint；当前 `__main__.py` 已有 guard。冻结可执行文件的 `freeze_support` 由分发所有者另验。父进程异常死亡会由原 parent sentinel 监视线程终止整个导出进程，包括在途 SDK/DNS 资源。正常退出和强制退出均以原子进程退出为资源边界。
 
 默认队列最多 256 × 16 KiB（4 MiB），上限 4096；worker 同时只有一个请求，响应最多 64 KiB，SDK/HTTP 重试均为 0。revision 缓存默认最多 4096 个完整快照，上限 16384；内存固定有界，不能用其记录所有历史 Run。计数是并发时刻的可观测快照，不替代必要审计。
+
+用户明确要求保护低配服务器。新 `min_export_interval` 默认 1 秒，表示上一次请求完成（包括失败）到下一次尝试的最小间隔；允许显式配置 0..60 秒。生产接线应保留至少 1 秒，并只在原 composition root 构造一个共享 sink，避免每个 Run 创建独立出口叠加流量。该限速也适用于关闭排空，不为排空突发发送；原 2 秒关闭截止仍有效，剩余计 dropped。无需扩大服务器队列或引入重试。
 
 ## A 的可应用补丁
 
@@ -86,6 +89,8 @@ uv run --no-sync --with langfuse==5.3.0 mypy --strict --follow-imports=normal ba
 
 主线未接线，候选补丁/依赖锁/退出注入与 A/B/C 语义核对待消费，L3 未通过。没有向已有 chats 发送消息；共享记录是当前交接渠道。独立本地验证详细结果见 [progress](langfuse-progress.md)。
 
-真实目标须提供显式受信的 Langfuse base URL、目标版本/项目 public key、经原秘密解析边界注入的 secret key，以及允许外发的测试 Run/字段范围。无需在聊天里贴秘密。没有这些条件时保持关闭。
+用户现已授权 `https://langfuse.lyricdock.com`、固定版本 `4.94.0`、项目 `DevFlow` 和根目录 `APIKEY.txt` 中的密钥用于本轮低负载元信息验收。文件已被 Git 忽略，不提交秘密。这个显式文件读取入口仅用于手动验收；A 仍需通过原受信管理边界注入生产凭据，不能让运行时自动扫描该文件或环境变量。常规上报继续默认关闭。
 
 真实目标验证必须沿用实际运行时运行链，发送后用该项目 API 查询 `trace_id(run_id)` 及稳定 observation IDs：核对每个 Run/segment/step/attempt/call/等待身份、业务阶段、原时间和绝对 usage；重送及迟到 usage 后重新查询，检查没有新增重复请求/代币累计且最终修订可见。记录目标版本、构建、字段范围和关闭证据。远端不可用仍不改变本地 Run 结果；不能用 SDK 安装、MockTransport 或截图代替此步骤。
+
+第三轮结果见 [target-evidence](langfuse-target-evidence.md)：13 条初始数据/100 tokens 已验证；一次迟到修订后出现同 ID 的 20/26 tokens 两行，当前未通过。不要把队列回执或本地去重缓存当作远端去重证明，不按查询结果反写本地 usage，也不在客户端悄悄去重后宣称目标通过。待服务端读取/合并行为核实后，先只读检查现有 trace，再决定是否执行最后一次重复修订验收。

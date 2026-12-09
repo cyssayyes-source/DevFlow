@@ -8,6 +8,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { DEFAULT_SETTINGS } from '../src/renderer/features/workbench/settingsDefaults.ts';
+import { compileBackend } from '../scripts/compile-backend.mjs';
 
 const require = createRequire(import.meta.url);
 const { _electron: electron } = require(process.env.DEVFLOW_PLAYWRIGHT_MODULE || 'playwright');
@@ -15,8 +16,9 @@ const desktop = fileURLToPath(new URL('../', import.meta.url));
 const repository = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: desktop, encoding: 'utf8', windowsHide: true }).trim();
 const python = process.env.DEVFLOW_CONTRACT_PYTHON ?? path.join(repository, '.venv/Scripts/python.exe');
 const interpreter = execFileSync(python, ['-I', '-B', '-c', 'import sys;print(sys._base_executable)'], { encoding: 'utf8', windowsHide: true }).trim();
-// Keep the CLI, catalog, contracts and CSP-compatible renderer acceptance on a published source revision.
-const baseline = execFileSync('git', ['rev-parse', '0afdb7a487f565ca52b0ba8b9ff46268885ab3b1^{commit}'], { cwd: repository, encoding: 'utf8', windowsHide: true }).trim();
+// Archive an immutable source tree, including an explicitly selected repair candidate.
+const baseline = execFileSync('git', ['rev-parse', '--verify', `${process.env.DEVFLOW_ACCEPTANCE_REVISION ?? 'HEAD'}^{tree}`],
+  { cwd: repository, encoding: 'utf8', windowsHide: true }).trim();
 const directory = await mkdtemp(path.join(tmpdir(), 'devflow-electron-send-'));
 const appRoot = path.join(directory, 'application'), runtime = path.join(appRoot, '.backend-runtime');
 const sourceRoot = path.join(directory, 'source'), profile = path.join(directory, 'profile'), project = path.join(directory, 'workspace');
@@ -113,6 +115,11 @@ try {
     + `__spec__=importlib.util.spec_from_file_location('devflow',__file__,submodule_search_locations=__path__)\n__loader__=__spec__.loader\n`);
   await writeFile(path.join(bridge, '__main__.py'), `import importlib.util,runpy\nspec=importlib.util.spec_from_file_location('c110_transport',${JSON.stringify(path.join(desktop, 'tests/fixtures/logical-electron-transport.py'))})\n`
     + `fixture=importlib.util.module_from_spec(spec)\nspec.loader.exec_module(fixture)\nfixture.install(${JSON.stringify(directory)},question=${question ? 'True' : 'False'})\nrunpy.run_path(${JSON.stringify(path.join(source, '__main__.py'))},run_name='__main__')\n`);
+  // Match production's checked-hash bytecode instead of recompiling the copied
+  // standard library and archived application during the startup deadline.
+  await compileBackend(path.join(runtime, 'python/python.exe'), runtime);
+  execFileSync(path.join(runtime, 'python/python.exe'), ['-I', '-B', '-m', 'compileall', '-q',
+    '--invalidation-mode', 'checked-hash', sourceRoot], { windowsHide: true, timeout: 120_000 });
   const mainURL = pathToFileURL(path.join(desktop, 'dist/electron/main/index.js')).href;
   const readerURL = pathToFileURL(path.join(desktop, 'dist/electron/main/backend/generationCredentials.js')).href;
   const observationURL = pathToFileURL(path.join(desktop, 'dist/electron/main/backend/observationBroker.js')).href;
@@ -269,14 +276,16 @@ try {
       'unique_terminal', 'same_profile_restart'] }));
 } catch (error) {
   console.error('Original acceptance failure:', error);
-  if (page && !page.isClosed()) {
-    console.error('Backend status:', await page.evaluate(() => window.devflowDesktop.getBackendStatus()));
-    console.error(await page.locator('body').innerText());
-    console.error('Main facts:', await mainFacts());
-    await mkdir(output, { recursive: true }); await page.screenshot({ path: path.join(output, 'logical-send-source-failure.png') });
-  }
   console.error('Retained source fixture:', directory);
   console.error('Startup timing:', await readFile(path.join(directory, 'startup.json'), 'utf8').catch(() => 'unavailable'));
+  if (page && !page.isClosed()) {
+    try {
+      console.error('Backend status:', await page.evaluate(() => window.devflowDesktop.getBackendStatus()));
+      console.error(await page.locator('body').innerText());
+      console.error('Main facts:', await mainFacts());
+      await mkdir(output, { recursive: true }); await page.screenshot({ path: path.join(output, 'logical-send-source-failure.png') });
+    } catch (diagnosticError) { console.error('Failure diagnostics:', diagnosticError); }
+  }
   throw error;
 } finally {
   await writeFile(path.join(directory, 'release-close'), 'cleanup release');

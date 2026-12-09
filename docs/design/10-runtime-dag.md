@@ -1,8 +1,16 @@
 # 分层 Agent Loop 与运行时图设计
 
-版本：设计草案 v2。日期：2026-12-05。状态：架构设计，尚未实现或验证 LangGraph 运行时。
+版本：设计草案 v3。日期：2026-12-07。状态：目标流程设计；现有构图参考和后端已包含基础编排，本文新增的交付 Reflection 尚未接入运行时。
 
-采用 **Plan-and-Execute 外层循环 + ReAct 步骤内循环**。外层维护目标、依赖、验收条件和计划版本；内层围绕一个当前步骤反复进行上下文组装、模型决策、工具执行和结果观察。评估决定继续执行、接受步骤或重规划，最终答复从已核实的执行事实生成。
+采用 **Plan-and-Execute 外层循环 + Executor 内部 ReAct + 关键交付前 Reflection**。Planner 维护目标、依赖、验收条件和计划版本；每个子任务的 Executor 对应 StepAgentGraph，由 actor 围绕当前步骤反复组装上下文、选择动作、调用工具、观察结果。Reflection 检查候选产物与证据，决定通过、返修、重规划或提问；最终答复也必须经过交付 Reflection 才能成为完成候选。
+
+| 层次 | 图中位置 | 负责的决定 |
+| --- | --- | --- |
+| Plan-and-Execute | RunGraph + PlanningGraph | 当前目标、就绪步骤、依赖推进、计划修订；不能通过删掉失败步骤降低验收要求 |
+| Executor / ReAct | StepAgentGraph：CTX -> LLM actor -> ROUTE -> TOOL -> observation -> CTX | 当前子任务的实际动作；工具和权限仍经原 Gateway |
+| Reflection | 步骤验收处的 EvaluationGraph，以及 FinalizeGraph 内的交付检查调用点 | 审查正确性、要求覆盖、变更影响、测试缺口和交付说明；不直接执行工具或提交终态 |
+
+Reflection 是现有 evaluator 的质量审查职责，不新增同职责的 LLM 角色。步骤级调用保留 EvaluationGraph 名称；交付级复用其上下文与模型调用机制，但需要新的范围化审查契约和图连接，不能把现有 accept_step 输出直接当作交付通过。
 
 生命周期与准入以 [02](02-runtime-state.md) 为准，工具以 [04](04-tool-file-protocol.md) 为准，模型以 [05](05-model-protocol.md) 为准，等待与输入以 [08](08-human-in-the-loop.md) 为准，已发布接口见 [09](09-module-contracts.md)。本文规定图的组织和待补契约，不修改冻结的契约 v1，也不另建业务状态机。
 
@@ -47,7 +55,7 @@ flowchart TD
     API -->|校验失败或状态冲突| ACK[/"OUTPUT HTTP 回执<br/>已接受及资源 ID / 明确错误"/]
     MANAGER -->|事务提交后| ACK
     MANAGER -.->|允许推进时| DRIVER["GraphAdapter<br/>初始化或继续原持久位置"]
-    DRIVER -.-> GRAPH[["SUBGRAPH RunGraph<br/>PlanningGraph → StepAgentGraph → FinalizeGraph<br/>CTX / LLM / ROUTE / TOOL / WAIT"]]
+    DRIVER -.-> GRAPH[["SUBGRAPH RunGraph<br/>Plan-and-Execute / Executor ReAct<br/>关键交付 Reflection → 完成候选"]]
     GRAPH -.->|持久进度或已核实的等待| EVENTS["图外 RunManager<br/>提交可见消息、事件和状态投影"]
     GRAPH -.->|完成候选或故障事实| FINISH["图外终结协调<br/>核实执行、预留和写者结束"]
     MANAGER -.->|取消或确定失败| FINISH
@@ -91,7 +99,7 @@ flowchart TD
     HUMAN --> SYNC
     PLAN_ROUTE -->|存在就绪步骤| SELECT["STATE select_ready_step<br/>按依赖选择一个步骤"]
 
-    subgraph STEP["SUBGRAPH StepAgentGraph · ReAct 内层循环"]
+    subgraph STEP["SUBGRAPH StepAgentGraph · Executor 内部 ReAct"]
         STEP_SYNC[["SUBGRAPH InputSyncGraph<br/>每轮检查新输入"]] --> BASIS{"ROUTE step_basis"}
         BASIS -->|仍适用| ACT_CTX["CTX compose_actor_context<br/>当前步骤 / 观察 / 工具定义"]
         ACT_CTX --> ACTOR["LLM actor_once<br/>选择下一动作"]
@@ -102,9 +110,9 @@ flowchart TD
         PROGRESS -->|正常推进| STEP_SYNC
         ACTION -->|ask_question| STEP_HUMAN[["SUBGRAPH HumanInteractionGraph<br/>问题 / WAIT interrupt"]]
         STEP_HUMAN --> STEP_SYNC
-        ACTION -->|step_candidate| EVAL[["SUBGRAPH EvaluationGraph<br/>CHECK 证据 + LLM evaluator"]]
+        ACTION -->|step_candidate| EVAL[["SUBGRAPH EvaluationGraph<br/>Reflection：CHECK 证据 + LLM evaluator"]]
         PROGRESS -->|达到评估触发条件| EVAL
-        EVAL -->|继续当前步骤| STEP_SYNC
+        EVAL -->|返修或补证据| STEP_SYNC
         EVAL -->|需要事实或选择| STEP_HUMAN
     end
 
@@ -115,9 +123,10 @@ flowchart TD
     REPLAN --> SYNC
     EVAL -->|步骤验收候选| ACCEPT["STATE accept_step<br/>复核版本与验收证据"]
     ACCEPT --> SYNC
-    PLAN_ROUTE -->|全部必需步骤已验收| FINAL[["SUBGRAPH FinalizeGraph<br/>CTX → LLM reporter → CHECK → 候选"]]
-    FINAL -->|仍有缺口或依据过期| SYNC
-    FINAL -->|有效完成候选| COMMIT["CONTROL completion_boundary<br/>保留可继续位置并停靠"]
+    PLAN_ROUTE -->|全部必需步骤已验收| FINAL[["SUBGRAPH FinalizeGraph<br/>CTX → LLM reporter → 交付 Reflection<br/>通过后才保存完成候选"]]
+    FINAL -->|返修、重规划或依据过期| SYNC
+    FINAL -->|需要用户信息| HUMAN
+    FINAL -->|Reflection 通过且候选有效| COMMIT["CONTROL completion_boundary<br/>保留可继续位置并停靠"]
     COMMIT -->|新输入使候选失效| SYNC
     COMMIT -.->|驱动与写者结束后| TERMINAL["图外 RunManager<br/>成功终结事务"]
     TERMINAL -.-> USER_RESULT[/"OUTPUT 返回用户<br/>最终答复、Diff、验证结果、产物引用"/]
@@ -127,7 +136,7 @@ flowchart TD
 
 `plan_route` 不调用模型，只返回 `plan / execute / finalize`。无 ready step 必须区分全部验收、有效等待、依赖受阻和结构异常；后两者有界重规划或明确失败，不能误走 finalize，也不能永久空转。`actor_decision` 分派已采纳的结构化响应，不再调用一个“路由模型”。
 
-### 2.3 实际编译层次
+### 2.3 目标子图编译层次
 
 ```text
 RunGraph
@@ -146,13 +155,16 @@ RunGraph
 │  │  ├─ HumanInteractionGraph(approval)  SUBGRAPH / WAIT
 │  │  └─ execute_one_tool                TOOL
 │  ├─ HumanInteractionGraph(question)    SUBGRAPH / WAIT
-│  └─ EvaluationGraph                    SUBGRAPH
+│  └─ EvaluationGraph                    SUBGRAPH / 步骤 Reflection
 │     ├─ ContextGraph(role=evaluator)    SUBGRAPH / CTX
 │     └─ evaluator_once                 LLM
 ├─ accept_step                           STATE
 ├─ FinalizeGraph                         SUBGRAPH
 │  ├─ ContextGraph(role=reporter)         SUBGRAPH / CTX
-│  └─ reporter_once                      LLM
+│  ├─ reporter_once                      LLM
+│  └─ delivery_reflection                SUBGRAPH / 待接入
+│     ├─ ContextGraph(role=evaluator)    SUBGRAPH / CTX
+│     └─ reflection_once                LLM / evaluator 角色
 └─ completion_boundary                   CONTROL
 ```
 
@@ -166,8 +178,9 @@ RunGraph
 | StepAgentGraph | 已接受 plan_version、step_id | 验收候选或重规划原因 | 观察、进度计数、actor 决策 |
 | ToolCycleGraph | 固定调用组、计划/步骤依据 | 闭合工具消息组与证据 | ordinal、当前 call、审批位置 |
 | HumanInteractionGraph | kind、提案/调用、上下文 | 唯一消费结果或证实未进入的撤回结果 | wait_id/revision、intent、interrupt |
-| EvaluationGraph | 步骤候选或进度异常、验收条件、真实证据 | accept_step / continue_step / replan / ask_question | 检查结果、评估提案 |
-| FinalizeGraph | 全部必需步骤结果、实际验证状态 | completion_ref 或需重新同步 | 报告输入、响应、候选引用 |
+| EvaluationGraph | 步骤候选或进度异常、验收条件、真实证据 | accept_step / continue_step / replan / ask_question | 步骤 Reflection 检查、缺陷与评估提案 |
+| delivery_reflection（目标增量） | 全局目标、报告草稿、差异、验证证据及固定审查依据 | pass / revise / replan / ask_question | 审查对象 hash、发现、来源和轮次 |
+| FinalizeGraph | 全部必需步骤结果、实际验证状态 | 审查通过的 completion_ref、需同步或问题提案 | 报告、交付审查结果、候选引用 |
 
 这些输出名是待实现的内部设计类型。挂起不伪装成业务输出；确定失败和未知执行走故障通道，不能变成 actor 可忽略的成功观察。
 
@@ -195,7 +208,7 @@ flowchart TD
 
 Planner 决定“做什么、依赖什么、怎样验收”，不提前生成整次 Run 的可执行 shell 或补丁。actor 根据当前观察产生 ToolPlan；计划通过不授予工具权限。缺少仓库事实时，planner 安排有明确产出的调查步骤，由 ReAct 通过工具获得证据。
 
-计划包含 plan_id/version、目标来源、based_input_seq/context_revision、旧版本及重规划原因；步骤至少包含 step_id、目标、depends_on、产物要求、acceptance_criteria 和适用约束。运行时分配稳定身份，模型只提出内容和本地引用。
+计划包含 plan_id/version、目标来源、based_input_seq/context_revision、旧版本及重规划原因；步骤至少包含 step_id、目标、depends_on、产物要求、acceptance_criteria 和适用约束。运行时分配稳定身份，模型只提出内容和本地引用。目标增量另固定关键交付点和审查清单：由用户要求与受信策略核定，Planner 可以建议增加，不能删除必需交付检查；最终交付始终是必经检查点。
 
 提交前校验：步骤非空且有界，ID 唯一，依赖存在，无自依赖与环，覆盖用户必需目标，能力可满足，不能删除或降低用户/策略要求。简单任务允许一个步骤。校验失败不能靠模型的“计划合理”声明豁免。
 
@@ -237,7 +250,7 @@ flowchart TD
 | 计划和位置 | 当前已接受版本、步骤依赖与验收条件，不能使用旧授权缓存 |
 | 消息和观察 | 完整 assistant/tool 消息组；大结果保留有界摘录和原始 artifact 引用 |
 | 工作区证据 | 已由工具观察的文件、hash、测试和差异；新事实由 actor 选择工具获取 |
-| 角色材料 | planner 看目标/计划变化；actor 看当前步骤；evaluator 看验收证据；reporter 看全局结果 |
+| 角色材料 | planner 看目标/计划变化；actor 看当前步骤和返修要求；evaluator 看候选产物、原始要求、差异、证据与未解决发现；reporter 看全局结果 |
 | 定义与能力 | 固定版本的工具及角色输出 schema、允许能力；不让模型填批准标记 |
 | 供应商续接 | profile 所需受限引用，由 ProviderAdapter 解析，不暴露密钥或原始 reasoning 到公共日志 |
 
@@ -251,8 +264,8 @@ context_revision 是已应用人类输入版本，不因每次工具观察或角
 | --- | --- | --- | --- |
 | planner_once | 首次规划、重规划、有界修正 | plan_proposal / ask_question | 不执行工具 |
 | actor_once | 当前步骤的一轮 ReAct | tool_calls / ask_question / step_candidate / replan_request | 只提动作，不宣称 Run 成功 |
-| evaluator_once | 步骤候选、明确进度异常 | accept_step / continue_step / replan / ask_question | 接受提案还须通过证据门 |
-| reporter_once | 全部必需步骤已验收 | final_report | 不追加执行动作、不改验收结论 |
+| evaluator_once / reflection_once | 步骤候选、明确进度异常、关键交付前 | 步骤沿用 accept_step / continue_step / replan / ask_question；交付目标为 pass / revise / replan / ask_question | 复用 evaluator 角色；范围和输出 schema 由调用点固定，不能互换 |
+| reporter_once | 全部必需步骤已验收，或仅需修正报告 | final_report 草稿 | 不追加执行动作、不改验收结论；草稿须经交付 Reflection |
 
 这是调用角色，不要求四套模型或供应商。所有角色、格式纠正和重规划共享 Run 总预算。ReAct 的 Reason 表现为结构化动作选择和简短决策说明，不要求输出或存储模型私有思维链。
 
@@ -335,15 +348,15 @@ record_observation 同时按已知读写范围和环境前提使受影响的验�
 
 新增的步骤轮次、无进展、计划修订、重复问题上限必须成为版本化 Run 策略，模型不可修改，恢复和重规划不能清零；默认数值由原型测量确定。LangGraph recursion_limit 仅作最后保护，不替代业务预算。审批刷新和报告格式纠正也不能无限循环。
 
-## 6. 评估与完成
+## 6. Reflection 与交付
 
-### 6.1 EvaluationGraph
+### 6.1 步骤 Reflection：EvaluationGraph
 
 ```mermaid
 flowchart TD
     E0([子图 START]) --> E1["CHECK inspect_acceptance_evidence<br/>必需条件 / 前提 / 测试与产物"]
     E1 --> E2[["SUBGRAPH ContextGraph<br/>role=evaluator"]]
-    E2 --> E3["LLM evaluator_once<br/>比较目标、观察与缺口"]
+    E2 --> E3["LLM evaluator_once / Reflection<br/>对照要求审查候选、变更影响与证据"]
     E3 --> E4["CHECK validate_evaluation<br/>schema / 引用 / 必需证据门"]
     E4 --> E5{"ROUTE evaluation_decision"}
     E5 -->|证据支持 accept_step| E6([返回步骤验收候选])
@@ -361,7 +374,11 @@ flowchart TD
 
 父图 accept_step 事务复核计划版本、context_revision、步骤及证据；新输入或前提变化使旧候选失效。步骤通过不自动等于任务通过。
 
-### 6.2 FinalizeGraph
+当前步骤验收已有 evaluator 调用，关键里程碑直接在此调用点挂载相应审查清单，不串联第二个同职责 LLM。普通步骤按其验收条件检查，关键交付点还检查跨步骤集成、回归影响和未解决缺陷。Reflection 使用固定审查指令和独立调用上下文，不把 Executor 的“已完成”自述当作通过依据；同一模型可以承担两种角色，但模型审查不等同于独立测试证明。
+
+### 6.2 最终交付：FinalizeGraph
+
+以下为目标连接，新增 delivery_reflection 位于报告草稿校验后、stage_completion 前。现有构图与后端尚未包含该调用点，不能把下图视为已实现。
 
 ```mermaid
 flowchart TD
@@ -370,17 +387,43 @@ flowchart TD
     F1 -->|缺口或新输入| F8([返回外层同步并重规划])
     F2 --> F3["LLM reporter_once<br/>按真实结果生成 final_report"]
     F3 --> F4["CHECK validate_final_report<br/>结构 / 证据绑定 / 验证状态"]
-    F4 -->|有效且依据当前| F5["STATE stage_completion<br/>保存报告与完成候选"]
-    F4 -->|可修复且预算允许| F9["STATE record_report_feedback"]
+    F4 -->|有效且依据当前| FR[["SUBGRAPH delivery_reflection<br/>CTX → LLM Reflection → CHECK"]]
+    FR --> FV{"ROUTE reflection_verdict"}
+    FV -->|pass 且绑定仍有效| F5["STATE stage_completion<br/>保存已审查报告与完成候选"]
+    FV -->|revise_report| F9["STATE record_report_feedback"]
+    FV -->|revise_work 或 replan| FW["STATE record_delivery_findings<br/>登记缺口 / 失效相关验收 / 触发返修"]
+    FW --> F8([返回外层同步并重规划])
+    FV -->|ask_question| FQ([返回问题提案给父图])
+    FV -->|依据失效| F8
+    FV -->|失败、无法核实或超限| F10["CONTROL report_failure / recovery"]
+    F4 -->|可修复且预算允许| F9
     F9 --> F2
     F4 -->|依据失效| F8
-    F4 -->|不可修复或超限| F10["CONTROL report_failure"]
+    F4 -->|不可修复或超限| F10
     F5 --> F6([返回 completion_ref])
 ```
 
 报告包含完成事项、实际变更、验证结果、未解决问题和证据。schema 能核对结构与声明的事实字段，不能证明任意自由文本，因此验证状态和关键结果由受信事实填充，模型生成说明。succeeded 和 validation_status 分别表示执行终结与验证结论；必需验收不满足时不能因报告已生成而完成。
 
+Reflection 审查的对象包括实际交付和报告。仅文字、引用或说明不一致时返还 reporter；代码、测试、集成结果存在缺口时登记具体发现，由父图重新安排相应步骤，Executor 再按 ReAct 修复。不能只重写一段“问题已解决”的报告，也不能在旧步骤全 accepted 时空转 finalize。返修后重新形成报告并重新审查。
+
 父图收到候选后停在 completion_boundary，保留可继续位置。驱动器和全部写者结束后，RunManager 才提交终态；不能先进入不可继续的根图 END，再期待它自动接收新引导。
+
+### 6.3 Reflection 的输入、输出与失效
+
+| 要素 | 目标约束 |
+| --- | --- |
+| 挂载位置 | 步骤候选/关键里程碑验收前、最终报告发布前；普通工具观察继续内层循环，不每次插入 Reflection |
+| 审查输入 | 原始目标与已应用引导、当前计划/步骤、候选产物或报告、实际 Diff、验证结果与前提、未关闭发现、审查清单 |
+| 固定依据 | 运行时绑定 Run/epoch、输入版本、计划版本、审查范围、目标引用/hash、证据和 source_validity_digest；模型不自报可信身份 |
+| 结构化输出 | pass / revise / replan / ask_question；revise 指明 work 或 report，发现附检查项、位置/证据引用、问题及返修要求，不依赖模糊总分 |
+| 确定性检查 | 输出 schema 与引用合法、候选和依据匹配、必需机器/人工验收成立、阻塞发现已处置；LLM 的 pass 不能覆盖失败或缺失证据 |
+| 审查记录 | 持久保存原候选、模型来源、结构化发现与最终判定；返修反馈进入下一轮上下文，不自动升级为跨任务长期记忆 |
+| 结果应用 | pass 只是质量建议；受信节点复核后才能接受步骤或登记候选，最终仍由 RunManager 提交终态 |
+
+新输入、代码/产物变更、报告改写、计划或证据前提变化都会使对应审查通过记录失效；不能只比较 context_revision。固定对象、依据和来源均仍适用时，恢复复用原审查结果，不重复收费；它们发生变化才创建新的审查实例。stage_completion 及终态准入须验证质量记录仍绑定当前交付，审查后不能未经复核修改报告。
+
+Reflection 与返修共享全局预算，并有持久的审查/返修上限；重规划不清零。检查未完成、模型调用失败或预算不足时不默认通过，也不拿角色自评替代必需审查。已知失败按既有安全失败路径处理；执行、证据或写者未知则恢复核实。Reflection 不获得工具权限，所需补证由 Executor 走 Gateway；权限审批与质量通过互不替代。
 
 ## 7. HumanInteractionGraph
 
@@ -503,6 +546,7 @@ queued Run 只有 active 且可调度才取得 claim/epoch；暂停、等待、�
 | 观察 | call、ordinal、闭合消息、证据前提 | 工具账本、artifact、validation_record |
 | 等待 | kind、ID/revision、intent、子图位置 | 业务等待与原 interrupt 证据 |
 | 限制 | 轮次、无进展、修订/问题次数 | 受信策略和持久计数 |
+| Reflection（目标增量） | 审查范围、固定对象/hash、发现、判定、返修与审查轮次 | 受信审查记录与真实验收证据；模型 pass 不直接成为授权 |
 | 完成 | report、completion_ref、来源版本 | 完成候选；终态只由 RunManager 写 |
 
 ### 10.2 必须补齐的版本化契约
@@ -513,6 +557,7 @@ queued Run 只有 active 且可调度才取得 claim/epoch；暂停、等待、�
 | --- | --- |
 | 计划与步骤 | PlanProposal/AcceptedPlan/StepAcceptance；DAG、目标覆盖、前提、修订及复用 |
 | 角色决策 | PlannerDecision/ActorDecision/EvaluationDecision/FinalReport；互斥分支、来源绑定、角色权限 |
+| Reflection（目标增量） | 范围化 ReviewRequest/ReviewDecision/ReviewRecord、交付点与清单、目标/hash 绑定、发现和返修类别、循环上限；保留现有步骤 evaluator 协议，交付输出须另行版本化 |
 | 主动提问 | 当前 ModelOutput 仅 stop/tool_calls；类型化 ask_question 复用 QuestionProposal，不猜工具名或文字 |
 | 上下文和观察 | 角色投影、工具/输出 schema 版本、Observation、消息组与 hash |
 | 有界模型调用 | 单 attempt、retry_wait/superseded、有界反馈；重试提示不是执行许可 |
@@ -524,8 +569,13 @@ queued Run 只有 active 且可调度才取得 claim/epoch；暂停、等待、�
 
 | 场景 | 必须验证的路径与证据 |
 | --- | --- |
-| 普通修复 | planner -> actor 读取 -> 观察 -> 修改审批/工具 -> 验证步骤 -> evaluator -> reporter -> 完成屏障 |
-| 直接分析 | 一步计划 -> actor 候选 -> evaluator -> reporter，不强制无必要工具 |
+| 普通修复 | planner -> actor 读取 -> 观察 -> 修改审批/工具 -> 验证步骤 -> 步骤 Reflection -> reporter -> 交付 Reflection -> 完成屏障 |
+| 直接分析 | 一步计划 -> actor 候选 -> 步骤 Reflection -> reporter -> 交付 Reflection，不强制无必要工具 |
+| 关键步骤交付 | Executor 候选 -> 步骤 Reflection -> 证据门 -> accept_step；不通过则回 ReAct 返修或外层重规划 |
+| 最终交付 Reflection | reporter 草稿 -> delivery_reflection -> 当前审查记录 -> 完成候选；不存在跳过审查的正常成功边 |
+| 审查指出真实工作缺陷 | 登记发现并重开受影响验收/重规划 -> Executor 修复 -> 重测 -> 新报告 -> 重新审查，不只改文案 |
+| 审查后发生修改 | 新输入、代码/报告变化使旧 pass 失效，阻止旧候选提交；原固定对象恢复则复用结果 |
+| 审查失败或预算耗尽 | 不默认通过、不清零轮次，按已知失败或未知事实走安全终结/恢复 |
 | 计划成环/漏目标 | 校验拒绝、有界反馈，不能选择执行步骤 |
 | 工具返回 | 下一 actor 输入包含真实观察，不直接结束 |
 | 验证失败/旧测试失效 | 不接受无证据成功，补做检查或重规划 |
@@ -541,3 +591,5 @@ queued Run 只有 active 且可调度才取得 claim/epoch；暂停、等待、�
 | 旧图不可加载 | 拒绝继续；有停止证据仍可安全取消/失败 |
 
 原型固定 LangGraph 版本，先用可控 fake model/tool/checkpointer 验证子图调用栈、有界推进、三个继续入口及故障窗口，再接实际供应商和执行器。所有完成路径必须经过已接受计划、步骤验收与候选屏障；所有回边必须受准入和计数限制。以上是待实现的验收要求，尚未运行这些运行时测试。
+
+本次 Reflection 修订只确定目标连接与约束，不代表现有实现已支持该增量。现有后端以同一 RunGraph 的角色路由组合基础流程，未全部采用本文独立子图形态；交付级审查及机器/人工验收的完整消费仍须单独接入和验证。类型/构图参考与实现差异见 [12 的 Reflection 映射](12-graph-state-typeddict.md#reflection-mapping)。

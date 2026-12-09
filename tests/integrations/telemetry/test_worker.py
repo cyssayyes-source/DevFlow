@@ -75,11 +75,19 @@ assert not multiprocessing.active_children()
         self.assertEqual(multiprocessing.active_children(), before)
         self.assertTrue(sink.close().closed)
 
+    def test_invalid_export_intervals_fail_before_process_creation(self):
+        for interval in (-1, 61, float("inf"), float("nan"), True):
+            with self.subTest(interval=interval):
+                config = TelemetryConfig(enabled=True, approved_scope="metadata-v1", min_export_interval=interval)
+                with self.assertRaisesRegex(ValueError, "export interval"):
+                    config.validate()
+
 
 @unittest.skipUnless(importlib.util.find_spec("langfuse"), "Install the telemetry optional SDK for process tests")
 class ProcessTests(unittest.TestCase):
     def setUp(self):
         self.requests = []
+        self.arrivals = []
         self.status = 200
         self.entered = threading.Event()
         self.release = threading.Event()
@@ -88,6 +96,7 @@ class ProcessTests(unittest.TestCase):
 
         class Handler(BaseHTTPRequestHandler):
             def do_POST(self):
+                owner.arrivals.append(time.monotonic())
                 length = int(self.headers["Content-Length"])
                 owner.requests.append(json.loads(self.rfile.read(length)))
                 owner.entered.set()
@@ -178,6 +187,30 @@ class ProcessTests(unittest.TestCase):
                 self.until(lambda: worker.stats().failed == 1)
                 self.assertTrue(worker.close().closed)
                 self.assertEqual(len(self.requests), count + 1)
+
+    def test_default_request_rate_is_bounded_after_failure(self):
+        self.status = 503
+        worker = self.worker()
+        self.assertTrue(worker.offer(event()))
+        self.until(lambda: worker.stats().failed == 1)
+        self.assertTrue(worker.offer(event(entity_id="attempt-2", attempt_id="attempt-2")))
+        self.until(lambda: worker.stats().failed == 2)
+        self.assertEqual(len(self.arrivals), 2)
+        self.assertGreaterEqual(self.arrivals[1] - self.arrivals[0], 0.9)
+        self.assertTrue(worker.close().closed)
+
+    def test_shutdown_deadline_bounds_pending_rate_limit_wait(self):
+        worker = self.worker(min_export_interval=30)
+        self.assertTrue(worker.offer(event()))
+        self.until(lambda: worker.stats().exported == 1)
+        self.assertTrue(worker.offer(event(entity_id="attempt-2", attempt_id="attempt-2")))
+        self.until(lambda: worker._ring.head.value == 2)
+        start = time.monotonic()
+        stats = worker.close(0.5)
+        self.assertTrue(stats.closed)
+        self.assertLess(time.monotonic() - start, 0.85)
+        self.assertEqual(len(self.requests), 1)
+        self.assertEqual(stats.dropped, 1)
 
     def test_dead_worker_never_holds_producer_or_business_cleanup(self):
         worker = self.worker()

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { app, BrowserWindow, dialog } from 'electron';
+import { app, BrowserWindow, dialog, screen } from 'electron';
 import { NativeGenerationDialog } from '../dist/electron/main/backend/nativeGenerationDialog.js';
 import { NativeGenerationBroker } from '../dist/electron/main/backend/generationBroker.js';
 import { prepared, prepareRequest, status } from './generation-fixtures.mjs';
@@ -12,9 +12,18 @@ async function main() {
   owner.setMenu(null);
   await owner.loadURL('data:text/html,<title>DevFlow C78 native confirmation test</title><h1>DevFlow</h1><p>Native confirmation test</p>');
   const document = {};
-  const native = new NativeGenerationDialog(() => owner.isDestroyed() ? null : ({ window: owner, document }), dialog);
   const summary = prepared();
   let reads = 0, sends = 0;
+  const native = new NativeGenerationDialog(() => owner.isDestroyed() ? null : ({ window: owner, document }), {
+    showMessageBox: async (parent, options) => {
+      console.log(JSON.stringify({ event: 'native_page_opening', page: options.message,
+        buttons: options.buttons, lines: options.detail?.split('\n').length }));
+      const result = await dialog.showMessageBox(parent, options);
+      console.log(JSON.stringify({ event: 'native_page_returned', page: options.message,
+        response: result.response, aborted: options.signal?.aborted }));
+      return result;
+    },
+  }, screen);
   const broker = new NativeGenerationBroker({ instanceId: summary.instance_id,
     prepare: async () => summary, resolve: async () => status(),
     confirm: async () => { sends++; throw new Error('TEST_FORBIDS_UPLOAD'); },

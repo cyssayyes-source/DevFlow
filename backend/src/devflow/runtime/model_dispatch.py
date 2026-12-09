@@ -200,6 +200,19 @@ def measure_dispatch(spec: FrozenModelDispatchSpec, bundle: dict[str, Any], mate
     return meter.measure(bundle, exposure)
 
 
+async def _join_owned_task(task: asyncio.Task[None]) -> None:
+    """Join owned work before propagating cancellation, preserving its failures."""
+    cancelled = False
+    while not task.done():
+        try:
+            await asyncio.shield(task)
+        except asyncio.CancelledError:
+            cancelled = True
+    task.result()
+    if cancelled:
+        raise asyncio.CancelledError
+
+
 class _OwnedProvider:
     def __init__(self, owner: GenericModelDispatch, provider: GenericProvider, request: bytes,
                  spec: FrozenModelDispatchSpec, bundle: dict[str, Any], material: Mapping[str, bytes],
@@ -216,30 +229,60 @@ class _OwnedProvider:
         self.supplied_http_transport: httpx.AsyncBaseTransport | None = None
         self.binding = canonical_bytes(asdict(provider._binding))
         self.closed = False
+        self._checks: set[asyncio.Task[None]] = set()
+        self._close_task: asyncio.Task[None] | None = None
 
-    def check(self, request: dict[str, Any]) -> None:
-        self.owner._check_spec(self.spec, request)
+    def _check_binding(self, request: dict[str, Any], *,
+                       expected_transport: type[OpenAISDKTransport], streaming: bool) -> None:
         if self.closed or canonical_bytes(request) != self.original:
             raise AdmissionDenied("MODEL_DISPATCH_PROVIDER_MISMATCH")
-        expected_transport = _transport_type(self.spec.document()["model_binding"]["profile"]["adapter_version"])
         if (self.provider._transport is not self.transport or type(self.transport) is not expected_transport
-                or self.transport._streaming != self.spec.document()["streaming"]
+                or self.transport._streaming != streaming
                 or self.transport._http_transport is not self.transport_http
                 or (self.transport.supplied_http_transport if isinstance(self.transport, LangChainTransport)
                     else self.transport._http_transport) is not self.http_transport
                 or (self.http_transport is not None and self.http_transport.inner is not self.supplied_http_transport)
                 or canonical_bytes(asdict(self.provider._binding)) != self.binding):
             raise AdmissionDenied("MODEL_DISPATCH_PROVIDER_MISMATCH")
+
+    def check(self, request: dict[str, Any]) -> None:
+        self.owner._check_spec(self.spec, request)
+        value = self.spec.document()
+        self._check_binding(request,
+            expected_transport=_transport_type(value["model_binding"]["profile"]["adapter_version"]),
+            streaming=value["streaming"])
         if measure_dispatch(self.spec, self.bundle, self.material, provider=self.provider,
                             replay_artifacts=self.replay_artifacts) != self.measurement:
             raise AdmissionDenied("MODEL_DISPATCH_MEASUREMENT_MISMATCH")
 
     async def request(self, request: dict[str, Any]) -> dict[str, Any]:
-        self.check(request)
-        return await self.provider.request(request)
+        if self.closed:
+            raise AdmissionDenied("MODEL_DISPATCH_PROVIDER_MISMATCH")
+        spec, provider, transport = self.spec, self.provider, self.transport
+        expected_transport, streaming = type(transport), transport._streaming
+        frozen = cast(dict[str, Any], loads(canonical_bytes(request)))
+        check = asyncio.create_task(asyncio.to_thread(self.check, frozen))
+        self._checks.add(check)
+        try:
+            await _join_owned_task(check)
+        finally:
+            self._checks.discard(check)
+        # Full validation ran on this immutable spec. Only live identities and
+        # bindings can change across the await; recheck them before Provider I/O.
+        if self.spec is not spec or self.provider is not provider or self.transport is not transport:
+            raise AdmissionDenied("MODEL_DISPATCH_PROVIDER_MISMATCH")
+        self._check_binding(request, expected_transport=expected_transport, streaming=streaming)
+        return await self.provider.request(frozen)
 
     async def aclose(self) -> None:
         self.closed = True
+        if self._close_task is None:
+            self._close_task = asyncio.create_task(self._close())
+        await _join_owned_task(self._close_task)
+
+    async def _close(self) -> None:
+        if self._checks:
+            await asyncio.gather(*tuple(self._checks), return_exceptions=True)
         try:
             await self.provider.aclose()
         finally:

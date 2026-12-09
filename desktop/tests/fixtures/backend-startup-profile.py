@@ -22,6 +22,8 @@ def main() -> None:
 
     def location(filename: str) -> str:
         path = Path(filename)
+        if not path.is_absolute():
+            return path.as_posix()
         for prefix, root in (("application", application), ("python", Path(sys.base_prefix))):
             try:
                 return prefix + "/" + path.relative_to(root).as_posix()
@@ -55,7 +57,7 @@ def main() -> None:
     sampler = threading.Thread(target=sample, name="startup-diagnostic", daemon=True)
     sampler.start()
     sys.path.insert(0, str(application))
-    sys.argv = ["devflow", "--desktop", "--data-dir", str(data), "--owner-fd", "3", "--desktop-logical-agent"]
+    sys.argv = ["devflow", "--desktop", "--data-dir", str(data), "--owner-fd", "3", "--desktop-logical-tools-agent"]
     try:
         runpy.run_module("devflow", run_name="__main__")
     finally:

@@ -9,6 +9,7 @@ const ready = { protocol_version: 1, instance_id: 'desktop_instance', phase: 're
   health_revision: 1, compatible: true, admission_open: true, reason_code: null };
 
 function deferred() { let resolve; const promise = new Promise((done) => { resolve = done; }); return { promise, resolve }; }
+function continuousDetail(detail) { return detail.replace(/\n {2}/g, ''); }
 function fixture(overrides = {}) {
   const summary = prepared();
   let context = { workspaceId: summary.workspace_id, sessionId: summary.session_id, canonicalRoot: summary.canonical_root,
@@ -68,7 +69,7 @@ test('native confirmation shows exact root/model/seven budgets before one enviro
   for (const text of [JSON.stringify(result.summary.canonical_root), 'model_one', 'https://provider.example/v1',
     'Model attempts: 10', 'Attempts per step: 2', 'Total tokens: 5000', 'Output tokens per attempt: 500',
     'Active seconds: 60', 'Deadline seconds: 600', 'Graph steps: 100', 'message_one @ 2', 'TEST_GENERATION_KEY',
-    result.summary.intent.sha256]) assert.ok(dialog.detail.includes(text), text);
+    result.summary.intent.sha256]) assert.ok(continuousDetail(dialog.detail).includes(text), text);
   assert.equal(dialog.detail.includes(FAKE_SECRET), false);
   const operations = f.calls.map((call) => call.operation);
   assert.ok(operations.indexOf('dialog') < operations.indexOf('credential'));
@@ -277,8 +278,48 @@ test('native text escapes label injection and refuses oversized summaries withou
   const value = prepared();
   value.canonical_root = 'D:\\original\nModel: forged\u202e';
   const prompt = generationConfirmationOptions(value, 'TEST_KEY');
-  assert.ok(prompt.detail.includes('\\nModel: forged\\u202e'));
+  assert.ok(continuousDetail(prompt.detail).includes('\\nModel: forged\\u202e'));
   assert.equal(prompt.detail.includes('\nModel: forged'), false);
   value.request.text = 'a'.repeat(25_000);
   assert.throws(() => generationConfirmationOptions(value, 'TEST_KEY'), { code: 'GENERATION_CONFIRMATION_TOO_LARGE' });
+});
+
+test('native detail retains all digest characters and bounds every displayed line', () => {
+  const value = prepared();
+  value.profile_sha256 = '0123456789abcdef'.repeat(4);
+  value.tool_catalog.catalog_digest = 'fedcba9876543210'.repeat(4);
+  value.intent.sha256 = 'abcdef0123456789'.repeat(4);
+  value.sources[0].content_hash = '6789abcdef012345'.repeat(4);
+  value.model_profile.model_id = 'M'.repeat(80);
+  const prompt = generationConfirmationOptions(value, 'TEST_KEY');
+  const restored = continuousDetail(prompt.detail);
+  for (const text of [value.profile_sha256, value.tool_catalog.catalog_digest,
+    value.intent.sha256, value.sources[0].content_hash, JSON.stringify(value.model_profile.model_id)]) {
+    assert.ok(restored.includes(text), text);
+  }
+  for (const line of prompt.detail.split('\n')) {
+    const width = [...line].reduce((sum, character) => sum + (/^[\x20-\x7e]$/.test(character) ? 1 : 2), 0);
+    assert.ok(width <= 48, line);
+  }
+  assert.ok(prompt.detail.split('\n').length <= 42);
+});
+
+test('oversized legal values and many sources refuse before prompt, credential read or upload', async () => {
+  for (const change of ['request', 'sources']) {
+    const f = fixture();
+    const request = prepareRequest();
+    if (change === 'request') {
+      request.request.text = 'x'.repeat(2_000);
+      f.summary.request.text = request.request.text;
+    } else {
+      f.summary.sources = Array.from({ length: 12 }, (_, index) => ({
+        id: `message_${index}`, version: 1, content_hash: 'c'.repeat(64),
+      }));
+      request.request.source_message_ids = f.summary.sources.map((source) => source.id);
+      f.summary.request.source_message_ids = request.request.source_message_ids;
+    }
+    const { handle } = await f.broker.prepare(request);
+    await assert.rejects(f.broker.confirm(handle), { code: 'GENERATION_CONFIRMATION_TOO_LARGE' });
+    assert.equal(f.calls.some((call) => ['dialog', 'credential', 'confirm'].includes(call.operation)), false);
+  }
 });

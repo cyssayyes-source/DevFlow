@@ -1,5 +1,7 @@
 # B Remaining Acceptance
 
+> 2026-12-09：当前执行队列以[产品交付重规划](delivery-reset-plan.md)为准。本文是待办与历史证据索引，不再授权持续完成整个 B 目标；state13/压缩回退新增分支暂停。优先复用 B167 证据处理普通问答的实际性能阻塞，按具体工作包恢复。
+
 2026-12-09, updated after A122 `f817ebf` and B172 candidate ports/codec. This is an open-work index,
 not a certification of every historical test or of overall B completion.
 The user's later logical-loop-only, Send-to-start and LangChain requirements

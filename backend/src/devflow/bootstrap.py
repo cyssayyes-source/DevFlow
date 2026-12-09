@@ -304,10 +304,13 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
             logical_execution = execution_options.model_protocol == ModelProtocol.ATTEMPT_V1
             probe = WindowsBackendProcessProbe()
             stack.callback(probe.close)
-            execution = compose_desktop_execution(execution_options, database=database, health=health,
-                lease=lease, store=store, saver=saver, probe=probe, observe_root=workspace_observer,
-                instance_id=lifecycle._instance_id, profile_registry=profile_registry,
-                http_transport_factory=http_transport_factory, index_runtime=index_runtime, telemetry=telemetry)
+            # Composition re-verifies the original catalog and profile snapshot.
+            # Reuse only idle read connections, closing the scope before Listening.
+            with database.read_session():
+                execution = compose_desktop_execution(execution_options, database=database, health=health,
+                    lease=lease, store=store, saver=saver, probe=probe, observe_root=workspace_observer,
+                    instance_id=lifecycle._instance_id, profile_registry=profile_registry,
+                    http_transport_factory=http_transport_factory, index_runtime=index_runtime, telemetry=telemetry)
 
             async def close_execution() -> None:
                 nonlocal execution_drained

@@ -32,10 +32,40 @@ _METADATA_FIELDS = (
     "model_step_id", "attempt_id", "call_id", "wait_id", "provider", "model",
     "profile", "error_code", "adopted", "started_at", "ended_at", "duration_ms",
 )
+_QUEUE_RECEIPT_FIELDS = frozenset({
+    "name", "data", "opts", "id", "progress", "returnvalue", "stacktrace", "priority",
+    "attemptsStarted", "attemptsMade", "stalledCounter", "timestamp", "queueQualifiedName",
+})
 
 
 class TelemetryExportError(RuntimeError):
     """A fixed diagnostic code; remote response bodies must not reach logs."""
+
+
+def _accepted_receipt(body: dict[str, object]) -> bool:
+    if not body:
+        return True
+    # Langfuse 4.94.0 returns its BullMQ enqueue receipt on this OTLP route.
+    # This attests queue acceptance only; never log its embedded auth payload.
+    if set(body) != _QUEUE_RECEIPT_FIELDS or body.get("name") != "otel-ingestion-job":
+        return False
+    if not isinstance(body.get("id"), str) or not body["id"]:
+        return False
+    if body.get("returnvalue") is not None or body.get("stacktrace") is not None:
+        return False
+    if not isinstance(body.get("opts"), dict) or not isinstance(body.get("queueQualifiedName"), str):
+        return False
+    for field in ("progress", "priority", "attemptsStarted", "attemptsMade", "stalledCounter", "timestamp"):
+        value = body.get(field)
+        if type(value) is not int or value < 0:
+            return False
+    data = body.get("data")
+    if not isinstance(data, dict) or set(data) != {"id", "timestamp", "name", "payload"}:
+        return False
+    if data.get("name") != "otel-ingestion-job" or not all(isinstance(data.get(key), str) and data[key] for key in ("id", "timestamp")):
+        return False
+    # The queued payload is private server state, not an acknowledgement schema.
+    return isinstance(data.get("payload"), dict)
 
 
 def _validate_configuration(endpoint: str, public_key: str, secret_key: str, timeout: float) -> None:
@@ -222,7 +252,7 @@ class LangfuseSdkExporter:
                 resource_spans=[resource],
                 request_options={"max_retries": 0, "timeout_in_seconds": self._timeout},
             )
-            if response.model_dump():
+            if not _accepted_receipt(response.model_dump()):
                 raise TelemetryExportError("partial_or_unexpected_response")
         except Exception:
             # SDK exceptions include response text and URLs. Retain only a code.
