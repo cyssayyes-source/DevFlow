@@ -1623,3 +1623,30 @@ changes. Historical Runs/checkpoints are not rewritten. Production Owner,
 retained pump, shutdown and profile wiring remain required before the complete
 A6/B6 lifecycle can be claimed. Concurrent A2 indexing/validation/telemetry,
 desktop and repair changes are preserved and not included.
+
+## A110 - Retained Compaction Driver
+
+The explicitly bound state11 RunDriver now calls original ready publication,
+replacement measurement, successor registration and conditional adoption at
+their stopped boundaries. Graph operations still own preparation, logical
+counting, send and retry. Pause/cancel/fault priority remains in the original
+turn; passive waiter cancellation retains the publication worker and claim.
+Only state11 gains compactor/successor typed-limit termination through the
+existing original proof/receipt/drain service. State10 stays unsendable.
+
+Six new actual graph/SQLite/offline-model tests passed in targeted runs:
+three pump consumers and three compactor-limit/refusal/fault cases. The final
+positive pump plus old logical-limit pause test passed88.320s; three other old
+failure tests passed96.256s; architecture4 passed1.771s. Strict nonincremental
+mypy passed4 production modules. Independent narrow static review found no
+definite blocker. Exact timing, prior fixture failures and evidence limits are
+recorded in session-a-compaction-driver.md and a110-review-result.md.
+
+The pump starts from empty graph history with its original activity owner;
+source selection/offline response content and SQL Run creation remain explicit
+fixtures. No production profile/Owner/CLI/desktop selection is claimed. A
+non-useful or unavailable summary refuses at the original boundary; original
+input fallback requires B144's separate durable decision/version. Automatic
+selection and same-source suppression also remain open. No paid request,
+credential, migration or dependency change, no historical rewrite or push.
+Concurrent A2 product integration and all other writers' changes are preserved.

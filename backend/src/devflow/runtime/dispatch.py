@@ -31,7 +31,7 @@ from devflow.runtime.ports.graph import (
     ResumeIntent, WaitBinding, WaitEvidence,
 )
 from devflow.runtime.ports.graph_boundary import StoppedBoundaryFacts, StoppedBoundaryReader
-from devflow.runtime.ports.logical_model import ModelLoopLimitReader, StoppedModelLoopLimit
+from devflow.runtime.ports.logical_model import ModelLoopLimit, ModelLoopLimitReader, StoppedModelLoopLimit
 from devflow.runtime.ports.role_preparation import (
     ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION,
     RolePreparationReader, StoppedRolePreparation,
@@ -560,9 +560,19 @@ class GraphCoordinator:
         """Composition binds the narrow reader to this original stopped driver."""
         async def read() -> StoppedModelLoopLimit:
             owned = self._stopped_reader(expected)
-            if self._loop_limit_reader is None:
-                raise AdmissionDenied("GRAPH_LOOP_LIMIT_READER_REQUIRED")
-            result = await self._loop_limit_reader(owned.driver).inspect_model_loop_limit(expected)
+            if ((expected.identity.graph_version, expected.identity.state_schema_version) == (
+                    ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION)
+                    and expected.next_nodes == ("compaction_limit",)):
+                _, compaction = await self._compaction_result(expected)
+                if (not isinstance(compaction.preparation, ModelLoopLimit)
+                        or compaction.outcome is not None or compaction.retry_resolution is not None
+                        or len(expected.tasks) != 1):
+                    raise AdmissionDenied("GRAPH_STOPPED_READER_CHANGED")
+                result = StoppedModelLoopLimit(expected, expected.tasks[0], compaction.preparation)
+            else:
+                if self._loop_limit_reader is None:
+                    raise AdmissionDenied("GRAPH_LOOP_LIMIT_READER_REQUIRED")
+                result = await self._loop_limit_reader(owned.driver).inspect_model_loop_limit(expected)
             if (self._stopped_reader(expected) is not owned or type(result) is not StoppedModelLoopLimit
                     or result.position != expected or expected.tasks != (result.task,)
                     or result.limit.identity != expected.identity):

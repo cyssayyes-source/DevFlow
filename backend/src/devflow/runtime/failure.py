@@ -20,6 +20,7 @@ from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.models import ModelGateway
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactError
+from devflow.runtime.ports.compaction_adopted import ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION
 from devflow.runtime.ports.graph import DrainEvidence, GraphIdentity, GraphPosition
 from devflow.runtime.ports.logical_model import ModelLoopLimit
 from devflow.runtime.ports.storage import StorageError
@@ -197,9 +198,12 @@ class RunFailureService:
                 raise ValueError("Invalid original loop limit")
             position = decode_graph_document(canonical_bytes(origin["position"]), expected_type=GraphPosition)
             limit = preparation(origin["limit"])
+            gates = {"loop_limit_gate"}
+            if (identity.graph_version, identity.state_schema_version) == (ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION):
+                gates.update({"compaction_limit", "successor_limit"})
             if (position.identity != identity or position.kind != "boundary" or position.waits
-                    or position.next_nodes != ("loop_limit_gate",) or len(position.tasks) != 1
-                    or position.tasks[0].node != "loop_limit_gate" or position.tasks[0].checkpoint_namespace != ""
+                    or len(position.next_nodes) != 1 or position.next_nodes[0] not in gates or len(position.tasks) != 1
+                    or position.tasks[0].node != position.next_nodes[0] or position.tasks[0].checkpoint_namespace != ""
                     or not isinstance(limit, ModelLoopLimit) or limit.identity != identity
                     or canonical_bytes(asdict(limit)) != canonical_bytes(origin["limit"])):
                 raise ValueError("Invalid original loop limit binding")

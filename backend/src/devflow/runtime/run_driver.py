@@ -16,12 +16,14 @@ from devflow.runtime.activity import RunActivityService
 from devflow.runtime.agent_runtime import AgentRuntimeService
 from devflow.runtime.approval_display import ApprovalRedactionPolicy
 from devflow.runtime.cancellation import RunCancellationService
+from devflow.runtime.compaction_driver import CompactionRunBoundary
 from devflow.runtime.failure import RunFailureService
 from devflow.runtime.finalization import RunFinalizer
 from devflow.runtime.pause import RunPauseService
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactError
 from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_GRAPH_VERSION
+from devflow.runtime.ports.compaction_adopted import ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION
 from devflow.runtime.ports.graph import GraphIdentity, GraphPosition
 from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
@@ -55,7 +57,8 @@ class RunDriver:
     def __init__(self, runtime: AgentRuntimeService, runs: RunService,
                  activity: RunActivityService, identity: GraphIdentity, *,
                  projection_policy: ApprovalRedactionPolicy, poll_interval: float = 0.1,
-                 drain_timeout: float = 5.0) -> None:
+                 drain_timeout: float = 5.0,
+                 compaction: CompactionRunBoundary | None = None) -> None:
         scheduler, coordinator = runtime.scheduler, activity.coordinator
         if (activity.scheduler is not scheduler or scheduler.activity is not activity
                 or activity.models is not runtime.gateway or activity.tools is not runtime.tools.gateway
@@ -63,11 +66,18 @@ class RunDriver:
                 or coordinator._human is not runtime.tools.human or coordinator._inputs is not runtime.inputs
                 or runtime.gateway._checkpoint != coordinator.verify_prepared_step):
             raise ValueError("Run driver requires the exact original services and checkpoint verifier")
+        adopted_graph = (identity.graph_version, identity.state_schema_version) == (
+            ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION)
+        if ((compaction is not None) != adopted_graph or compaction is not None and (
+                type(compaction) is not CompactionRunBoundary or compaction.runtime is not runtime
+                or compaction.coordinator is not coordinator)):
+            raise ValueError("Adopted Run driver requires explicit original compaction services")
         for value, minimum, maximum in ((poll_interval, 0.01, 1), (drain_timeout, 0.001, 60)):
             if type(value) not in (int, float) or not math.isfinite(value) or not minimum <= value <= maximum:
                 raise ValueError("Run driver timing must be bounded")
         self.runtime, self.runs, self.activity, self.identity = runtime, runs, activity, identity
         self.scheduler, self.coordinator = scheduler, coordinator
+        self.compaction = compaction
         self.pause = RunPauseService(scheduler, coordinator=coordinator,
             models=activity.models, tools=activity.tools)
         self.cancellation = RunCancellationService(scheduler, runtime.store, coordinator=coordinator,
@@ -240,14 +250,18 @@ class RunDriver:
                 return False
             segment = self._segment("resume", encode_graph_document(intent))
             return self._advanced(segment, await self.coordinator.resume(position, segment, intent))
-        if position.next_nodes == ("loop_limit_gate",):
-            if (self.identity.graph_version, self.identity.state_schema_version) != (
-                    LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION):
+        if position.next_nodes in {("loop_limit_gate",), ("compaction_limit",), ("successor_limit",)}:
+            version = (self.identity.graph_version, self.identity.state_schema_version)
+            if (version != (ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION)
+                    and (version != (LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION)
+                         or position.next_nodes != ("loop_limit_gate",))):
                 self._refuse("RUN_DRIVER_LOOP_LIMIT_GRAPH_REQUIRED")
                 return False
             self.phase = "loop_limit"
             await self.failure.request_loop_failure(position)
             return True
+        if self.compaction is not None:
+            await self.compaction.before_advance(position)
         facts = await self.coordinator.inspect_stopped_boundary(position)
         if facts.control_status == "unverified":
             self._refuse("RUN_DRIVER_CONTROL_UNVERIFIED")
@@ -265,7 +279,8 @@ class RunDriver:
         if facts.model_retry is not None:
             retry = facts.model_retry
             ready = (self.runtime.model_retries.should_advance(position, retry.step, retry.outcome)
-                     if self.identity.graph_version in {CONTROLLED_RUN_GRAPH_VERSION, LOGICAL_RUN_GRAPH_VERSION} else
+                     if self.identity.graph_version in {
+                         CONTROLLED_RUN_GRAPH_VERSION, LOGICAL_RUN_GRAPH_VERSION, ADOPTED_GRAPH_VERSION} else
                      self.runtime.gateway.retry_ready(self.identity, retry.step, retry.outcome))
             if not ready:
                 self.phase = "retry_wait"

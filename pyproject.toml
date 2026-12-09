@@ -141,6 +141,7 @@ files = [
     "backend/src/devflow/runtime/compaction_successor_authority.py",
     "backend/src/devflow/runtime/compaction_successor_dispatch.py",
     "backend/src/devflow/runtime/compaction_execution.py",
+    "backend/src/devflow/runtime/compaction_driver.py",
     "backend/src/devflow/runtime/compaction_versions.py",
     "backend/src/devflow/runtime/compaction_adoption.py",
     "backend/src/devflow/runtime/compaction_adoption_records.py",
