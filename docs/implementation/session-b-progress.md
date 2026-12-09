@@ -4777,3 +4777,22 @@ setting or production code changed. session-b-index-consumption.md records the
 exact command and fixture limitations. This does not repeat T's ranking matrix
 or claim whole-repository, Owner/public/desktop or cross-epoch acceptance.
 The overall goal and remaining B6/B7 production acceptance stay open.
+
+## Round 150: DeepSeek Streaming Combined Tool Owner
+
+Added a DeepSeek thinking/streaming consumer over actual desktop composition,
+original AgentExecutionOwner/RunDriver and the combined read/patch/process
+catalog. Two offline LangChain requests map three original calls; separate
+approvals gate one patch and one real Windows process. Original stdout,
+tree/writer stop/disposal, call mappings,40tokens and exactly-once transport
+close are verified. N+1 reaches the normal typed-limit formal failure, releases
+the claim and retains validation=not_run; replay leaves business bytes unchanged.
+
+Final one test passed139.860s/no skips on isolated0348b22. Initial42.734s failed
+before send because A94's historical test asserted only one patch allowlist
+entry; the B test now checks the current exact three-entry set without changing
+A or production. Synchronous setup warnings remain B-BUG-004 evidence, not a
+performance fix. Full command/scope is in session-b-deepseek-combined.md.
+No paid request, new dependency or public/profile change. This extends B2/B4
+dual-provider tools evidence; full successful task/installed acceptance and the
+overall B objective remain unfinished.
