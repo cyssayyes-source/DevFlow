@@ -156,6 +156,25 @@ hash, initial weaker pass and subsequent failures are in the linked evidence.
 
 ## C120: Named-Tool Startup Follow-Up
 
+### C122 Current Committed Package
+
+Clean committededb19d11e964b35c73af9632618c9db294538810/tree
+20a2de2d3da2683c8bb3c87e5c50b3d3a5d33e2e builds a new precompiled unsigned
+20,822-file package, payloadfc72f559c69207407906b5ea2403550149e7448f96d4853765279372e764ace9.
+Full desktop/contracts/package verification passes. One original installed
+consumer still fails at unchanged20s BACKEND_STARTUP_TIMEOUT/SIGTERM before
+readiness/Send, with reads0/confirms0/no SDK connection. Failure reporting starts
+85.002s after the post-inventory timer including copying/launch. The original
+assertion now survives diagnostics; failure screenshots succeed and were inspected.
+Fixture %TEMP%/devflow-installed-send-Vh9HOk and zero-count exit.json retained;
+test-owned processes ended. Exact evidence:
+[C122](../../desktop/docs/session-c-installed-logical-send.md#c122-current-committed-candidate).
+Newly inspected02d0d92 smoke covers a zero-Run backend adapter, not this packaged
+workflow; 618a738/41a1cc7 storage/validation commits are included without claiming
+they repair startup. No identical candidate repeat or direct bug-chat message.
+The same blocker has persisted through three resumed C turns; full C is blocked,
+not complete, pending relevant stable change and the other documented inputs.
+
 ### C121 Installed Follow-Up
 
 C121 additionally consumes committed `41608a7` packaged checked-hash bytecode,

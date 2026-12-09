@@ -1,6 +1,46 @@
 # C Remaining Delivery Gates
 
-## C121 Current Update
+## C122 Blocked Checkpoint
+
+2026-12-09. The third resumed goal turn consumed clean committed
+`edb19d11e964b35c73af9632618c9db294538810`, including newly inspected installed
+smoke/storage/validation work. The smoke is a zero-Run ApplicationBackend test,
+not an Electron/package/active-exit acceptance. C122 built a distinct current
+application package with20,822 verified files and unchanged startup limits.
+Its one original relocated packaged Send consumer still failed before readiness
+at `BACKEND_STARTUP_TIMEOUT`/SIGTERM, zero reads/uploads/SDK connections. Original
+error and failure screenshots were retained; all test processes exited.
+[Exact candidate and result](session-c-installed-logical-send.md#c122-current-committed-candidate).
+
+C120/C121/C122 now establish three consecutive resumed turns with the same
+startup blocker. C122's final source inspection found no newer startup/launcher/
+catalog change; later compaction and documentation commits do not address this
+reproduction. The full goal is blocked, not complete. The next useful required
+work needs one or more of these concrete external inputs:
+
+1. A stable relevant startup repair or supported configuration addressing the
+   preserved source-question and packaged startup failures. Keep the original
+   20s gate and original failure history. Consume that changed baseline once
+   through the maintained actual source/installed workflow; no retry-until-pass.
+2. The unanswered installation-scope choice (current Windows user/all users),
+   followed by original-owner upgrade/restore interfaces and the actual clean
+   Windows installation/upgrade/failure/restore environment. A portable package
+   and internal backup exporter do not establish these requirements.
+3. Published recovery/resource/isolated-backend interfaces for their remaining
+   C consumers and the agreed final G3/T24 candidate/configuration/repetitions.
+   `run.recover` is still absent from current bootstrap; no recovery or paid
+   execution is inferred from the broad goal. Machine validation's newly merged
+   environment repair requires its own producer/actual-consumer evidence, not
+   reuse of a healthy empty workspace as passed validation.
+
+Current normal combined tools/index/workspace-validation interfaces are already
+published; do not regress to C119's obsolete unpublished-CLI condition. Existing
+component/UI/IPC/platform work and successful earlier limited package checks are
+retained. No additional equivalent fixture/doc round is needed while these
+inputs remain unchanged. No live process is being waited on and no new repair
+writer or cross-chat message was created.
+
+## C121 Prior Update
 
 2026-12-09. C121 additionally consumed `41608a7`'s real packaged Python
 precompilation on exact backend/desktop `0afdb7a`. This was a distinct available

@@ -9,7 +9,36 @@ Previously assigned C-BUG-002/003 keep their existing writer until handoff;
 avoid concurrent repairs. Other chat messages stay limited to necessary stable
 handoffs or blocking coordination.
 
-Latest completed round:121. Found committed41608a7 packaged checked-hash Python
+Latest completed round:122. Consumed clean current committededb19d1/tree
+20a2de2d3da2683c8bb3c87e5c50b3d3a5d33e2e, including newly inspected02d0d92
+installed zero-Run smoke and618a738/41a1cc7 storage/validation work. Smoke is not
+actual Electron Send/active-exit acceptance. Original private runtime staging,
+full desktop/contracts and20,822-file application verification all pass.
+
+Candidate: .local/c122-source/desktop/release/DevFlow-0.1.0-fc72f559c692-win32-x64.
+Payloadfc72f559c69207407906b5ea2403550149e7448f96d4853765279372e764ace9.
+Wheel7bc307a76ebc6350d11b47682d1a35e97b3a1a04340f92362a5681d7f9a2a4a9.
+Its one original installed consumer exits1 at original20s startup timeout,
+original child SIGTERM, before readiness/Send, reads0/confirms0/no SDK connection.
+Failure reporting85.002s includes copy/launch; this is not Python startup time.
+C121 final diagnostics guard preserves original error, screenshots succeed and
+were inspected. Fixture remains %TEMP%/devflow-installed-send-Vh9HOk; all its
+test-owned processes ended. No equivalent retry, gate change, shared installation
+replacement, real secret/paid request or cross-chat message. Other dirty work
+remains untouched. Dependency junction cleanup restrictions still apply.
+
+C120/C121/C122 are three consecutive resumed startup-blocked goal turns. Final
+inspection finds later compaction/docs commits but no newer startup/catalog/
+launcher fix. Exact package history:desktop/docs/session-c-installed-logical-send.md.
+Full goal is blocked, not complete; missing inputs and original scope are in
+desktop/docs/session-c-delivery-gates.md C122. No live process is being waited on.
+Resume on a relevant stable startup change, answered installer scope and/or
+remaining original-owner recovery/upgrade/restore/final-candidate interfaces.
+Do not create another equivalent test/doc cycle or repeat this failed artifact
+without changed conditions. Newly published combined/index/validation domains
+remain available; C119's older capability inventory is historical.
+
+Prior completed round:121. Found committed41608a7 packaged checked-hash Python
 precompilation as a distinct unconsumed path, then built exact0afdb7a backend and
 desktop with current installed CPython3.13.9 and locked dependencies. First
 offline staging failed on missing wheels; explicit hash-locked download/staging

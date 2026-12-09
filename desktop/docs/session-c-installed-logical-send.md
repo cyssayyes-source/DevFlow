@@ -1,5 +1,72 @@
 # Installed Logical Send Acceptance
 
+## C122: Current Committed Candidate
+
+Date: 2026-12-09 (Asia/Shanghai). The continued C audit found newly merged
+`02d0d92` installed-runtime smoke evidence and storage/validation commits
+`618a738` / `41a1cc7`. Inspection established that the smoke uses
+ApplicationBackend outside Electron with zero Runs; it is not the original
+packaged Send/active-exit consumer and cannot supersede C121's failure.
+C122 nevertheless consumes all currently committed work in one clean build,
+so no claim depends on whether the earlier package omitted that merged work.
+
+Archive commit: `edb19d11e964b35c73af9632618c9db294538810`.
+Source tree: `20a2de2d3da2683c8bb3c87e5c50b3d3a5d33e2e`.
+The original staging and package scripts ran from `.local/c122-source/desktop`:
+
+```powershell
+node scripts/stage-backend.mjs
+$env:DEVFLOW_CONTRACT_PYTHON = 'D:/Desktop/python_learn/DevFlow/.venv/Scripts/python.exe'
+npm run package:win
+```
+
+Locked dependency installation, checked-hash compilation, full desktop build,
+generated contracts and complete20,822-file package inventory passed. This
+archive excludes shared dirty runtime/telemetry/native-dialog work. Existing
+application/runtime/user-data directories were not replaced. The isolated
+source has `.venv` and `node_modules` junctions; do not recursively remove it
+through those dependency links.
+
+```text
+.local/c122-source/desktop/release/DevFlow-0.1.0-fc72f559c692-win32-x64/DevFlow.exe
+Electron45.6.1, Windows x64, unsigned, 20,822 payload files
+payload_sha256=fc72f559c69207407906b5ea2403550149e7448f96d4853765279372e764ace9
+python_sha256=7679e53fa969789309e81fdad0d52b8cda5f83c9abf7cb31a3c58bf24b31e264
+wheel_sha256=7bc307a76ebc6350d11b47682d1a35e97b3a1a04340f92362a5681d7f9a2a4a9
+lock_sha256=79513fb1b5cbebb58c19579e4837bb187ccc7080fe18c68f6be44d053169c268
+```
+
+Exactly one original installed consumer ran against this new artifact, with
+the same Playwright environment shown for C121:
+
+```powershell
+node tests/logical-send-installed.electron.mjs D:/Desktop/python_learn/DevFlow/.local/c122-source/desktop/release/DevFlow-0.1.0-fc72f559c692-win32-x64
+```
+
+Exit1 at unchanged20s `BACKEND_STARTUP_TIMEOUT`; original child exited SIGTERM.
+Failure reporting began85.002s after the post-inventory timer, including package
+copy and launch. Original payload/ASAR prechecks passed. Readiness and downstream
+Send, snapshot, controls, active shutdown and restart assertions were not reached.
+Main facts: reads=0, confirms=0, dialogs=[], observation=null. There was no SDK
+connection, real credential access or paid request. The final diagnostic guard
+preserved the original startup assertion, and both failure screenshots succeeded.
+
+Retained fixture: `C:/Users/24586/AppData/Local/Temp/devflow-installed-send-Vh9HOk`.
+Its `exit.json` independently preserves those zero counts. The screenshot
+`.local/c122-source/output/playwright/logical-send-installed-failure.png` was
+inspected and shows the disconnected/backend-startup error. All original
+test-owned DevFlow/Python processes ended. No repeated launch of this artifact,
+gate increase, shared installation replacement or cross-chat message occurred.
+
+The current package remains an unaccepted candidate. C120 source, C121
+precompiled package and C122 current committed package reproduce the startup
+blocker across three resumed goal turns. Later shared commits inspected before
+this report change compaction continuations and documentation, not the startup
+entry/catalog/launcher. No further equivalent build or launch is justified
+without a relevant stable change. C's full objective remains incomplete and is
+marked blocked with the concrete remaining conditions in
+[the delivery gates](session-c-delivery-gates.md#c122-blocked-checkpoint).
+
 ## C121: Precompiled Named-Tool Candidate
 
 Date: 2026-12-09 (Asia/Shanghai). Status: built and integrity-verified candidate;
