@@ -39,9 +39,8 @@ try {
   await page.goto(url);
   await empty();
   assert.equal(await page.evaluate((key) => localStorage.getItem(key), key), null);
-  await page.getByRole('button', { name: '账户信息', exact: true }).click();
-  await page.getByRole('dialog').getByText('未选择工作区', { exact: true }).waitFor();
-  await page.keyboard.press('Escape');
+  assert.equal(await page.getByRole('button', { name: '新会话', exact: true }).count(), 0);
+  assert.equal(await page.getByRole('button', { name: '发送任务', exact: true }).count(), 0);
   await page.getByRole('button', { name: '设置', exact: true }).click();
   await page.getByLabel('显示名称', { exact: true }).fill('Fresh user');
   await page.getByLabel('界面语言', { exact: true }).selectOption('en');
@@ -64,21 +63,8 @@ try {
   await page.screenshot({ path: path.join(output, 'local-workbench-empty-mobile.png') });
   await page.setViewportSize({ width: 1365, height: 900 });
   await page.reload();
-  await page.evaluate(() => { window.devflowDesktop = {
-    selectWorkspaceDirectory: async () => ({ name: 'Selected local project', path: 'C:\\selected\\local-project', selectionId: 'native_fixture' }),
-    cancelWorkspaceDirectory: async () => undefined,
-  }; });
-  await page.getByRole('button', { name: 'New chat', exact: true }).click();
-  await page.getByRole('button', { name: 'Choose folder', exact: true }).click();
-  await page.getByRole('button', { name: 'Add', exact: true }).click();
-  const draft = 'Only my local draft \u{1f600}';
-  await page.getByRole('textbox', { name: 'Task description', exact: true }).fill(draft);
-  await page.waitForFunction((key) => JSON.parse(localStorage.getItem(key) || 'null')?.conversations[0]?.draft.includes('Only my local'), key);
-  await page.reload();
-  assert.equal(await page.getByRole('textbox', { name: 'Task description', exact: true }).inputValue(), draft);
-  assert.equal(await page.locator('.wb-project').count(), 1);
-  assert.equal(await page.locator('.wb-chat-item').count(), 1);
-  assert.equal(await page.locator('.resources-preview-link').count(), 0);
+  assert.equal(await page.getByRole('button', { name: 'New chat', exact: true }).count(), 0);
+  assert.equal(await page.getByRole('textbox', { name: 'Task description', exact: true }).count(), 0);
 
   const legacy = await page.evaluate((key) => {
     const fixture = window.localWorkbenchFixture;
@@ -89,10 +75,15 @@ try {
     return serialized;
   }, key);
   await page.reload();
+  await empty();
+  await page.getByRole('button', { name: 'Local history', exact: true }).click();
   await page.getByRole('heading', { name: '\u4f18\u5316\u542f\u52a8\u52a8\u753b\u7684\u7ed8\u5236\u6027\u80fd', exact: true }).waitFor();
   assert.equal(await page.locator('.wb-chat-item').count(), 2);
+  await page.getByRole('button', { name: 'Toggle resources', exact: true }).click();
   assert.equal(await page.locator('.resources-preview-link').count(), 1);
-  assert.equal(await page.getByRole('textbox', { name: 'Task description', exact: true }).inputValue(), 'Existing legacy draft');
+  await page.getByText('Existing legacy draft', { exact: true }).waitFor();
+  assert.equal(await page.getByRole('textbox', { name: 'Task description', exact: true }).count(), 0);
+  assert.equal(await page.getByRole('button', { name: 'New chat', exact: true }).count(), 0);
   assert.equal(await page.evaluate((key) => localStorage.getItem(key), key), legacy);
 
   await page.evaluate(({ key, corrupt }) => localStorage.setItem(key, corrupt), { key, corrupt });
@@ -144,7 +135,7 @@ try {
   await unreadable.getByRole('alert').waitFor();
   assert.equal(await unreadable.evaluate(() => window.localWriteAttempts), 0);
   assert.deepEqual(errors, []);
-  console.log('Local workbench passed: empty initial state, settings-only persistence, optional workspace account, explicit first workspace and draft, unchanged legacy records, no invented artifacts, corrupt/unreadable storage preservation, persistent-view warnings, desktop/mobile.');
+  console.log('Local history passed: no legacy creation or Send entry, settings-only persistence, unchanged readable legacy drafts, corrupt/unreadable storage preservation, persistent-view warnings, desktop/mobile.');
 } catch (error) {
   await mkdir(output, { recursive: true });
   await page?.screenshot({ path: path.join(output, 'local-workbench-failure.png') }).catch(() => undefined);

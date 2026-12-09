@@ -2,6 +2,24 @@
 
 ## Current Product Integration (2026-12-09)
 
+### Unified Send Entry
+
+Removed the retired local `Composer` and local workspace/chat creation routes.
+The default surface now waits for the real workbench capability and displays
+backend status instead of falling back to a permanently disabled Send button.
+Existing local conversations and drafts remain readable through explicit local
+history; storage bytes are preserved. `SessionComposer` is the sole task Send
+surface and retains model, loop count, availability and original-receipt gates.
+
+Production desktop build/contracts/types passed. The existing Single Send
+browser consumer passed actual UI clicks, automatic metadata registration,
+one send, unknown/reload/resolve, draft and session isolation, desktop/mobile.
+The updated local-history browser consumer passed removal of legacy creation
+and Send, unchanged historical drafts, settings and corrupt/unreadable storage.
+Its first run failed because the test asserted a hidden resource panel before
+opening it; after opening that panel explicitly the case passed. No real model
+request or user task was submitted.
+
 User-authorized named tools, index management, production telemetry and frozen
 workspace unittest settings are merged into main by `3534236` / `6a59d86`.
 The merge retains A1's stable successor work through `8fdee5c` and preserves
