@@ -118,10 +118,10 @@ contracts/transactional ports are verified.
 | B2 | Both SDKs pass offline Gateway/facade reconstruction and A53 production-owner native-read/formal-result consumers; ChatOpenAI/ChatDeepSeek integrate through A57 with partial/retry/cleanup consumers; B101/A73/B103 add explicit large-attempt Provider/registered dispatch, B104 pure role preparation and A76/B108 actual new-envelope Gateway accounting/retry/late-cleanup consumption; A77/A78/B109 verify new-envelope role/replay and second actual send; A79/B111 verify the actual logical root's last-slot report, same-epoch reopen and atomic semantic finalization with OpenAI offline; A85/A86 supply real creation/owner and B118 adds DeepSeek streaming four-role formal success with unchanged terminal replay. A90/B119 add logical read/continuation; A92-A94 supply OpenAI offline patch/process/combined-catalog consumers. Complete task/live and both-provider tool matrices remain |
 | B3 | Deterministic builder/meter, persisted dispatch, authoritative plan/evidence and replay sources integrated; complete native-read continuation passed with both SDKs through A53's retained production owner; A90/B119 add actual logical Owner read8 to original DeepSeek streaming continuation and formal success. B151 extends actual combined DeepSeek Owner through exact three-tool reasoning/result continuation, evaluation and formal success, five attempts/100tokens; capacity calibration, B-BUG-004 responsiveness and broader task coverage remain |
 | B4a | Real approval/question ledgers, nested consumption, approved patch and same-owner pause/cancel/deadline/active-budget boundaries passed; B85/B89 controlled graph has actual-runtime approval/patch/guidance/cancellation consumers and explicit new-profile selection in A66; B88 pause window closed by A2 34fce81; B114 adapts optional Run deadlines and B115 verifies real creation/Owner last-slot question, paused original answer consumption and typed limit with both offline ChatModels. A92-A94 verify logical Owner approved patch/process and a combined group; public/installed question and write-tool flow, complete fault coverage and prior-history recovery remain |
-| B4b/B5 | Facade reconstruction, original mappings, logical-step/attempt retry accounting, actual supervisor and capture/export consumers passed; B123 adds explicit source HTTP-to-formal-result success. Zero-dispatch old-owner recovery is separate from checkpoint migration. B-BUG-005 committed-replan trigger replay, machine acceptance, full old-history recovery and full fault matrix remain |
-| B6 | Disabled in production. State9 accepted summary/ready/replacement and state10 pending successor are verified; state11 proofs are consumed by A108/A109 for adoption/send/retry. A110 supplies a SQL-fixture retained pump, A111 registers non-useful fallback/suppression. B153 adds pure state12 fallback types/codec and candidate read ports, not a compiler or live authority. B139/B141/B142 cover selected death/replay/capacity boundaries. Production Owner/profile/contracts, actual fallback route and failure classification, semantic quality and full real-ledger crash/replay acceptance remain |
+| B4b/B5 | Facade reconstruction, original mappings, logical-step/attempt retry accounting, actual supervisor and capture/export consumers passed; B123 adds explicit source HTTP-to-formal-result success. B157 independently accepts committed B-BUG-005 original trigger replay and the narrow B-BUG-004 preparation repair. Zero-dispatch old-owner recovery is separate from checkpoint migration. Broader responsiveness, machine acceptance, full old-history recovery and full fault matrix remain |
+| B6 | Disabled in production. State9 accepted summary/ready/replacement and state10 pending successor are verified; state11 proofs are consumed by A108/A109 for adoption/send/retry. A110 supplies a SQL-fixture retained pump, A111 registers non-useful fallback/suppression. B153-B156 provide explicit state12 types/codec/compiler/live readers, retained approval and full-role completion-candidate fixture consumers. B139/B141/B142 cover selected death/replay/capacity boundaries. Production Owner/profile/contracts, A active fallback/count/send/retry integration, failure classification, semantic quality and full real-ledger crash/replay acceptance remain |
 | B7 | Index engines transferred to T by the user's clarification (tool-local-index-handoff.md); B consumes fixed ToolRefs/exposure/results, with no duplicate engine or executor. B147/B148 cover parser reopen/full continuation/source revocation; B149 covers real local-model/LanceDB build/search/reopen/stale-hit exclusion. B152 covers normal desktop HTTP/profile/Owner parser task through original continuation, formal success and shutdown. Enabled-index production tasks, installed UI, retrieval quality and fault/recovery acceptance remain |
-| G3/T23 | Not accepted; no production Gateway/desktop task matrix has run; live OpenAI is deferred by user |
+| G3/T23 | Not accepted; selected production Gateway/desktop task consumers exist, but the complete same-build acceptance matrix has not run; live OpenAI is deferred by user |
 
 The overall B objective is unfinished; component tests do not mark it complete.
 
@@ -4929,3 +4929,24 @@ native tool, business Finalizer or production fallback ledger in this fixture;
 no broader B6 completion is claimed. No paid calls, dependency/schema/public
 changes or inter-chat status messages. A active fallback integration and the
 remaining B responsibilities are still open.
+
+## Round 157: Independent Consumption Of Committed Repairs
+
+Reused the existing B directory at clean36f4aea without production/test changes.
+The unchanged original B121 preparation probe passed1/29.285s/no skips: both
+posted notifications ran before return (planner0.010070s,actor0.002637s), while
+original actor cancellation/retirement/close and claim release stayed intact.
+This consumes b158353 retained preparation and committed replay improvements;
+B-BUG-004 remains open beyond those two entry windows. Metrics/raw hash and
+limits are recorded in session-b-responsiveness.md.
+
+The unchanged original B124 Owner probe passed1/39.213s/no skips: committed
+reason, first trigger and next planner purpose now agree; two logical steps,
+two attempts/40tokens, one replan/invalidation and terminal cleanup retain their
+original facts. Three stale/mutated-receipt rejection cases passed4.134s. B005's
+original same-owner replay scope is closed in the reporter-owned intake, with
+its old failures retained. It is not old-epoch recovery or semantic success.
+
+Only evidence/intake/current-status documentation changes this round. No new
+worktree, dependency, paid request, production timeout or inter-chat message.
+Shared dirty A/C/L changes were excluded. Overall B completion remains open.

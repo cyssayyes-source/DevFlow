@@ -108,3 +108,38 @@ one purpose-ref assertion failure after cleanup checks.
 ```powershell
 & 'D:/Desktop/python_learn/DevFlow/.venv/Scripts/python.exe' -c "import sys; sys.path[:0]=['backend/src','.']; import unittest; unittest.main(module='tests.agent.logical_replan_probe', verbosity=2)"
 ```
+
+## B157 Committed Repair Acceptance
+
+B-BUG-005's original commit-before-checkpoint trigger defect is closed at source.
+The previous failures remain historical evidence. The repair is committed in
+b158353; B independently reran the unchanged original probe on clean36f4aea in
+the reused b155-fallback-approvals checkout (branch codex/b157-repair-consumers).
+No new worktree, production edit, network request or dependency change occurred.
+
+The original Owner/SQLite/LangChain offline probe passed1/39.213s/no skips.
+Checkpoint1f1f3912-9ae3-614a-800c-47058159b19f retained the old trigger
+artifact_1e73e28ff99640838d5b6b5d77a2365b. The actual committed reason,
+first dispatch trigger and replayed next planner purpose all equal
+artifact_dae655c8c77243a6bedd9f76e0e68b4a. One replan/invalidation, two logical
+steps/attempts,40tokens, no third context/request/tool call, one finished event,
+settled segments, no reservation or claim and two original transport closes
+all passed before terminal-owner release. The expected result remains
+failed/MODEL_LOOP_LIMIT_REACHED/not_run, not semantic task success.
+
+Three additional original regressions passed3/4.134s/no skips on the same clean
+source: stale replan without a committed receipt cannot restore/count; changed
+receipt/graph binding rejects; original ledger requires exact identity/decision/
+prepared-step and remains read-only on valid or rejected receipt reads. No
+source/authorization gate was disabled to make replay pass.
+
+```powershell
+& D:/Desktop/python_learn/DevFlow/.venv/Scripts/python.exe -c 'import sys,unittest; sys.path[:0]=["backend/src","."]; unittest.main(module="tests.agent.logical_replan_probe",verbosity=2)'
+& D:/Desktop/python_learn/DevFlow/.venv/Scripts/python.exe -c 'import sys,unittest; sys.path[:0]=["backend/src","."]; unittest.main(module=None,argv=["unittest","tests.agent.test_agent_ledger_composition.AgentLedgerGraphChecks.test_stale_replan_without_receipt_does_not_count_or_restore_trigger","tests.agent.test_run_graph.RunGraphTests.test_committed_replan_rejects_changed_receipt_and_graph_binding","tests.runtime.test_agent_ledger.AgentLedgerTests.test_replan_receipt_requires_exact_identity_and_original_decision","-v"])'
+```
+
+This closes only the original same-owner unchanged-checkpoint replay defect.
+It does not establish process-kill/old-epoch recovery, later planner prompt
+quality, machine validation, installed behavior or G3. Production repair and
+author review evidence remains in bugfix-replan-replay.md; no new writer or
+inter-chat message was needed for this independent consumer acceptance.

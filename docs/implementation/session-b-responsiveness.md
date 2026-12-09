@@ -1,7 +1,9 @@
 # B121 Original Preparation Responsiveness Diagnosis
 
-Status: B-BUG-004 remains open. This round supplies a bounded reproducer and
-measured hotspots; it does not change production scheduling or remove checks.
+Status: B-BUG-004 remains open. B157 independently consumed the committed
+preparation/replay repairs; the two original preparation notifications now run
+before return. Broader late-history and public-control acceptance remains open.
+The original B121 diagnosis and failed/slow observations below are preserved.
 
 ## Original Execution And Measurement
 
@@ -168,3 +170,47 @@ Actual Tree-sitter, exact full-result continuation, formal success and original
 safe shutdown/lease release passed. These are observed durations, not isolated
 host benchmarks or measured user-control latency. The test warning threshold10s
 only reduces debug output. No runtime limits changed; B-BUG-004 remains open.
+
+## B157 Committed Preparation Repair Consumption
+
+On immutable36f4aea (including b158353,34017c3 and5593688), reused the existing
+b155-fallback-approvals checkout on codex/b157-repair-consumers. No directory,
+production source, probe, dependency or timeout was changed. The original B121
+unprofiled probe passed1/29.285s/no skips. Its before/after snapshots both bind
+36f4aea9b83a183bd60570b7949c67f5705a8bc9 and an empty tracked source diff.
+The raw probe SHA256 is352bf82ed0df8a48d8e0c80c81d5d99609bebc8bd827c578e7e8602803b39db2,
+matching the repair's same-baseline probe. Installed package versions remain
+LangGraph1.2.25, saver3.1.3, jsonschema4.26.0, OpenAI integration1.8.7 and
+DeepSeek integration1.2.1. No paid request or credential file access occurred.
+
+| Role | Preparation Wall Seconds | Loop-Thread CPU Seconds | Posted Notification Delay Seconds | Callback Before Return |
+| --- | ---: | ---: | ---: | --- |
+| planner | 1.338219 | 0.359375 | 0.010070 | true |
+| actor | 3.378213 | 0.625000 | 0.002637 | true |
+
+The loop-thread CPU counter now excludes the owned preparation worker and may
+include other loop work during the await. It is not total preparation CPU or a
+before/after speedup measurement. No profiler was run, no latency threshold was
+introduced, and different host loads/baselines prevent a controlled performance
+comparison with B121. The material behavioral change is that both ready callbacks
+run before preparation returns rather than after the whole synchronous call.
+
+Original cleanup assertions still pass: two physical offline HTTP requests, one
+planner response, actor cancellation, two original closes, retired attempts,
+cancelled/not_run, one finished event and released workspace claim. Cancellation
+after preparation took1.843238s; this is not cancellation during preparation or
+public HTTP control latency. The producer's retained-worker/control regressions
+remain documented in bugfix-preparation-responsiveness.md.
+
+Raw report: `.local/b157-preparation-recheck/report.json`, SHA256
+09772394f26fcd2ae1443db6328db6b048b8c83c6bef520b7f3bb95ece8aa155.
+It contains timings/identities/package versions, not credentials or model text.
+
+```powershell
+& D:/Desktop/python_learn/DevFlow/.venv/Scripts/python.exe -c 'import sys; sys.path[:0]=["backend/src","."]; from tests.agent.prepare_responsiveness_probe import main; raise SystemExit(main())' --output D:/Desktop/python_learn/DevFlow/.local/b157-preparation-recheck
+```
+
+B-BUG-004 stays open for later-history/other synchronous nodes and full actual
+control-latency/installed acceptance. This round accepts the narrow preparation
+repair without extrapolating to all graph work. No A dirty dispatch/telemetry
+changes were included and no other chat was messaged.
