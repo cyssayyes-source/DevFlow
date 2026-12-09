@@ -1,6 +1,21 @@
 # 可执行契约基线
 
-本目录定义 DevFlow 的数据边界和纯校验函数，当前契约发布为 2.14.0，保留冻结的 1.0.0/2.0.0/2.1.0/2.2.0/2.3.0/2.4.0/2.5.0/2.6.0/2.7.0/2.8.0/2.9.0/2.10.0/2.11.0/2.12.0/2.13.0。HTTP 使用 OpenAPI 3.1，数据使用 JSON Schema Draft 2020-12；这里的 schema 校验不依赖 FastAPI、LangGraph、Electron 或供应商 SDK。业务实现位于 `backend/src/devflow`，契约通过不表示执行获准。
+本目录定义 DevFlow 的数据边界和纯校验函数，当前契约发布为 2.15.0，保留冻结的 1.0.0/2.0.0/2.1.0/2.2.0/2.3.0/2.4.0/2.5.0/2.6.0/2.7.0/2.8.0/2.9.0/2.10.0/2.11.0/2.12.0/2.13.0/2.14.0。HTTP 使用 OpenAPI 3.1，数据使用 JSON Schema Draft 2020-12；这里的 schema 校验不依赖 FastAPI、LangGraph、Electron 或供应商 SDK。业务实现位于 `backend/src/devflow`，契约通过不表示执行获准。
+
+`desktop-profiles.v4` 为显式自动压缩模式提供七个固定 POST：
+`/desktop-profiles/v4/{register,resolve-register,revoke,resolve-revoke,get,list,history}`。
+请求沿用原非秘密 proposal、CAS 和回执查询，不接受客户端指定 graph/profile/压缩策略。
+新登记固定 `desktop-agent-compaction-v1`、profile3、state12 和原 attempt adapter；
+原组合工具权限、每次审批和目录版本由受信组装决定。新记录增加原完整 profile 的
+`compaction_policy` 与 `compaction_instruction`，指令版本和64位小写十六进制 SHA256
+进入原 profile 哈希。默认策略为80%触发、保留最近4组，原摘要计入逻辑轮次。
+v1/v2/v3 历史记录保留原字段，不补压缩字段；旧 key 重放返回原回执，只有新 key/CAS
+登记才切换策略。旧 API 读 profile3 返回409 `DESKTOP_PROFILE_PROTOCOL_MISMATCH`。
+请求16KiB、响应256KiB、最多50项且按完整信封字节分页，错误使用原两层固定 envelope。
+`selection_mode=current_on_prepare` 只说明本实例持有动态 loader，不表示该记录可执行。
+显式 `--desktop-compaction-agent` 或 `run_desktop(compaction_agent=True)` 才声明此能力；
+其他 modes 不自动升级。生成继续使用独立 `desktop-generation.v2`，不新增秘密传输方式。
+实际入口、测试失败及安装态边界见 [A120](../docs/implementation/session-a-compaction-profile-publication.md)。
 
 `desktop-profiles.v3` 为显式组合工具 profile 提供独立能力和七个固定 POST：
 `/desktop-profiles/v3/{register,resolve-register,revoke,resolve-revoke,get,list,history}`。
@@ -10,10 +25,11 @@
 只有显式新 key/CAS 版本才选择新策略。v2 读取组合历史返回409
 `DESKTOP_PROFILE_PROTOCOL_MISMATCH`，旧 schema 和基线保持原样。
 原 capabilities/policy/catalog 字段表达实际执行范围，不接受客户端指定工具权限。
-v3 只在可信 Python `run_desktop(logical_tools_agent=True)` 组装后声明，
+v3 只在显式 `--desktop-logical-tools-agent` 或可信 Python `run_desktop(logical_tools_agent=True)` 组装后声明，
 不隐含生成、控制或每次工具审批；生成仍走独立 `desktop-generation.v2`。
-正常 CLI 新开关暂未发布，受 [A-BUG-012](../docs/implementation/bug-list-a1-a2.md)
-原20秒启动门阻塞；不要由该契约推断已完成安装态桌面接入。
+当前组合目录随显式发布版本演进，以上 read9/patch7/process6 为原 v3 首次发布事实，
+不能作为今天安装目录的硬编码值。正常入口证据见 A2 产品整合；
+[A-BUG-012](../docs/implementation/bug-list-a1-a2.md) 的原20秒启动可靠性仍单独跟踪。
 
 `desktop-profiles.v2` 是独立的非秘密配置登记域，固定七个 POST：
 `/desktop-profiles/v2/{register,resolve-register,revoke,resolve-revoke,get,list,history}`。

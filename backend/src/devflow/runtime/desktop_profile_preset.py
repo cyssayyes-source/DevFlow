@@ -9,11 +9,13 @@ from devflow.agent.decisions import AcceptanceCriterion, LoopPolicy, PlanRequire
 from devflow.context.meter import ByteEstimatePolicy
 from devflow.infrastructure.models.langchain_transport import ADAPTER_VERSION
 from devflow.infrastructure.models.attempt_providers import ADAPTER_VERSION as ATTEMPT_ADAPTER_VERSION
+from devflow.runtime.compaction_policy import CompactionPolicy
 from devflow.runtime.execution_owner import GRAPH_VERSION, STATE_SCHEMA_VERSION
 from devflow.runtime.native_catalog import InstalledNativeCatalog
 from devflow.runtime.native_agent_catalog import InstalledAgentCatalog
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.context import CapacityPolicy
+from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
 from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
 from devflow.runtime.ports.credentials import ProviderBinding
 from devflow.runtime.ports.model import ModelBinding
@@ -28,6 +30,7 @@ LEGACY_POLICY_ID = "desktop-readonly-v1"
 POLICY_ID = "desktop-readonly-v2"
 LOGICAL_POLICY_ID = "desktop-readonly-logical-v1"
 AGENT_POLICY_ID = "desktop-agent-logical-v1"
+COMPACTION_POLICY_ID = "desktop-agent-compaction-v1"
 _OPERATIONS: tuple[ReadOperation, ...] = ("list_files", "read_file", "search_text")
 
 
@@ -67,18 +70,21 @@ def build_desktop_read_profile(
 
 def build_desktop_agent_profile(
     binding: ProviderBinding, *, model_id: str, thinking: bool,
-    streaming: bool, catalog: InstalledAgentCatalog,
+    streaming: bool, catalog: InstalledAgentCatalog, compaction: bool = False,
 ) -> FrozenRunProfile:
     """Freeze the combined logical policy without enabling tools or execution."""
-    if type(binding) is not ProviderBinding or type(catalog) is not InstalledAgentCatalog:
+    if (type(binding) is not ProviderBinding or type(catalog) is not InstalledAgentCatalog
+            or type(compaction) is not bool):
         raise AdmissionDenied("DESKTOP_PROFILE_INVALID")
     _model_choice(binding, model_id, thinking, streaming)
     tools = catalog.tools
     return _build_profile(binding, model_id=model_id, thinking=thinking, streaming=streaming,
         catalog=catalog.snapshot, actor_tools=tuple((name, tools[name]) for name in sorted(tools)),
         capabilities=frozenset({"workspace_read", "workspace_write", "process_execute"}),
-        policy_id=AGENT_POLICY_ID, logical=True, graph_version=LOGICAL_RUN_GRAPH_VERSION,
-        state_version=LOGICAL_RUN_STATE_VERSION, profile_prefix="desktop_agent_")
+        policy_id=COMPACTION_POLICY_ID if compaction else AGENT_POLICY_ID, logical=True,
+        graph_version=FALLBACK_GRAPH_VERSION if compaction else LOGICAL_RUN_GRAPH_VERSION,
+        state_version=FALLBACK_STATE_VERSION if compaction else LOGICAL_RUN_STATE_VERSION,
+        profile_prefix="desktop_agent_", compaction_policy=CompactionPolicy() if compaction else None)
 
 
 def _model_choice(binding: ProviderBinding, model_id: str, thinking: bool, streaming: bool) -> None:
@@ -92,7 +98,8 @@ def _model_choice(binding: ProviderBinding, model_id: str, thinking: bool, strea
 def _build_profile(binding: ProviderBinding, *, model_id: str, thinking: bool, streaming: bool,
         catalog: ToolCatalogSnapshot, actor_tools: tuple[tuple[str, ToolRef], ...],
         capabilities: frozenset[str], policy_id: str, logical: bool, graph_version: str,
-        state_version: int, profile_prefix: str) -> FrozenRunProfile:
+        state_version: int, profile_prefix: str,
+        compaction_policy: CompactionPolicy | None = None) -> FrozenRunProfile:
 
     model_profile = {
         "provider_id": binding.provider_id, "model_id": model_id,
@@ -119,4 +126,5 @@ def _build_profile(binding: ProviderBinding, *, model_id: str, thinking: bool, s
         loop_policy=None if logical else LoopPolicy(policy_id=policy_id, version=1, max_events=128,
             max_step_rounds=8, max_no_progress=3, max_replans=4, max_repeated_questions=3,
             max_approval_refreshes=3, max_report_revisions=3),
+        compaction_policy=compaction_policy,
     )

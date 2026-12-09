@@ -1893,3 +1893,32 @@ selection remain closed; no new wire, capability name or migration is added.
 Summary capacity/final-failure policy, installed compaction, B6 and the overall
 A goal remain open. No paid requests, real credentials, new worktree,
 distribution or push. Langfuse remains untouched; concurrent files are preserved.
+
+## A120 - Explicit Compaction Registration And CLI
+
+The opt-in normal CLI `--desktop-compaction-agent` and trusted
+`run_desktop(compaction_agent=True)` now select the original combined catalog,
+profile3/state12 and frozen automatic formal-history policy. The independent
+`desktop-profiles.v4` API keeps original proposal/CAS/receipt rules, projects the
+frozen compaction policy/instruction and reads old history without upgrading it.
+Old domains explicitly refuse profile3. Contract release2.15.0 is additive;
+generation remains v2 and the metadata/default modes stay unchanged.
+
+260 distinct focused tests passed across registry/old-mode compatibility,
+authenticated API, actual fd3 CLI restart, real dynamic Gateway/control/retained
+shutdown, architecture and the full236-case contract check. Initial failures are
+retained: one20-second CLI startup timeout under concurrent tests and one
+30-second confirm response timeout. The isolated CLI case passed in24.403s
+including both launches; the final actual request/control/exit case passed
+in72.077s. No product timeout was raised. A-BUG-012 remains open and new
+A-BUG-016 tracks confirm responsiveness; they are not declared fixed by the
+functional passes. Independent narrow static review found no definite blocker.
+
+Exact APIs, commands, timings, typecheck exception and shared source hashes are
+in session-a-compaction-profile-publication.md. Tested bootstrap/catalog and
+model cleanup include preserved concurrent hunks outside this commit, so this
+is not clean-build or installed acceptance. Electron/main selection, summary
+capacity/final-nonaccepted fallback, installed compaction and full B6 remain
+open; the overall A goal remains active. No dependency, migration, paid request,
+real credential, distribution, new worktree or push. Deleted Langfuse was not
+restored or exercised. Only this round's owned files/hunks are committed.

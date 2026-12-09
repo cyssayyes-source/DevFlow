@@ -108,7 +108,7 @@ python -m devflow --desktop --data-dir <absolute-owned-directory> --owner-fd 3 -
 
 This is an owned-child command, not an interactive shell startup: main must
 provide the private v2 startup frame and the original fd3 liveness pipe.
-Both modes install the exact packaged read@8 definitions and enable only their
+Both modes install the exact packaged read@14 definitions and enable only their
 pristine initial entries. Later operator disable/revoke decisions are preserved.
 The legacy mode mounts `desktop-profiles.v1`, `desktop-generation.v1` and
 `run.control`, retaining its original budget and confirmation contracts. The
@@ -121,8 +121,9 @@ cleanup evidence. Installed Electron selection, trusted credential mapping and
 full desktop execution require their own integration evidence. Writing/process
 tools and machine validation conclusions are not enabled by either flag.
 
-The explicit Python option `run_desktop(..., logical_tools_agent=True)` now
-composes A94's combined read9/patch7/process6 catalog with the original dynamic
+The explicit `--desktop-logical-tools-agent` flag, or trusted Python option
+`run_desktop(..., logical_tools_agent=True)`, composes the packaged combined
+catalog with the original dynamic
 profile registry, journals and execution owner. It advertises the independent
 `desktop-profiles.v3` domain and keeps `desktop-generation.v2`, logical
 observation and same-Run controls. Initial combined tool activation never
@@ -130,12 +131,38 @@ overwrites later operator disable/revoke; effectful calls still require their
 original per-call approvals. Old profile receipts/history remain unchanged;
 changing policy requires a new explicit CAS registration.
 
-This Python composition is verified over authenticated sockets, not released
-as a new normal CLI flag. Combined catalog initialization currently exceeds the
-original owned-child20-second startup gate; [A-BUG-012](../docs/implementation/bug-list-a1-a2.md)
-records both failures and profiling. Existing CLI modes and their gate remain
-unchanged. Neither registration nor this contract adds machine-validation
+Combined initialization has separate source and installed evidence in
+[A2 product integration](../docs/implementation/session-a2-product-integration.md).
+The original owned-child 20-second startup gate remains unchanged;
+[A-BUG-012](../docs/implementation/bug-list-a1-a2.md) records startup failures and
+profiling. Neither registration nor this contract adds machine-validation
 success, new providers, secret discovery or recovery authorization.
+
+Automatic formal-history compaction has a separate explicit startup mode:
+
+```text
+python -m devflow --desktop --data-dir <absolute-owned-directory> --owner-fd 3 --desktop-compaction-agent
+```
+
+Its trusted Python equivalent is `run_desktop(..., compaction_agent=True)`.
+It uses the same packaged combined catalog and declares `desktop-profiles.v4`
+alongside `desktop-generation.v2`, logical observation and same-Run controls.
+Registration fixes `desktop-agent-compaction-v1`, profile3, the state12 fallback
+graph, the attempt adapter and the compactor instruction fingerprint. The
+default policy triggers at 80% input capacity and retains four recent groups;
+only complete selected optional formal results are eligible. The request still
+supplies the logical-loop limit, and a summary consumes a logical step.
+
+The new domain exposes the seven existing nonsecret registration/query shapes
+under `/desktop-profiles/v4/`. Clients cannot submit a policy, graph or profile.
+Historical budget/logical/combined records preserve their original fields;
+new compaction records additionally expose their frozen policy and instruction
+fingerprint. Changing an existing configuration requires explicit CAS
+registration; replaying an old key never upgrades it. This mode is mutually
+exclusive with the other Agent flags and does not change the metadata default.
+Source CLI and HTTP evidence, shared-checkout limitations and the remaining
+summary-failure/installed-desktop work are recorded in
+[A120 publication](../docs/implementation/session-a-compaction-profile-publication.md).
 
 The [same-Run controls](../docs/implementation/desktop-controls-status.md) use
 six frozen v2 POSTs for pause, continue, guidance, answer, cancel and approval.

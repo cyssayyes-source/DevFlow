@@ -1,0 +1,139 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.devflow.invalid/desktop-profiles/v4/profiles.schema.json",
+  "title": "DevFlow explicit compaction desktop profile registration v4",
+  "$defs": {
+    "ContractVersion": {"const": "desktop-profiles.v4"},
+    "Id": {"$ref": "https://schemas.devflow.invalid/desktop-profiles/v1/profiles.schema.json#/$defs/Id"},
+    "Version": {"$ref": "https://schemas.devflow.invalid/desktop-profiles/v1/profiles.schema.json#/$defs/Version"},
+    "SelectionMode": {"$ref": "https://schemas.devflow.invalid/desktop-profiles/v1/profiles.schema.json#/$defs/SelectionMode"},
+    "RegistrationMode": {
+      "description": "New registrations use the explicit compaction policy with logical limits. Historical receipts retain their original profile; registration is not a Run grant.",
+      "const": "loop_only.v1"
+    },
+    "Proposal": {"$ref": "https://schemas.devflow.invalid/desktop-profiles/v1/profiles.schema.json#/$defs/Proposal"},
+    "RegisterRequest": {"$ref": "https://schemas.devflow.invalid/desktop-profiles/v1/profiles.schema.json#/$defs/RegisterRequest"},
+    "RevokeRequest": {"$ref": "https://schemas.devflow.invalid/desktop-profiles/v1/profiles.schema.json#/$defs/RevokeRequest"},
+    "GetRequest": {"$ref": "https://schemas.devflow.invalid/desktop-profiles/v1/profiles.schema.json#/$defs/GetRequest"},
+    "ListRequest": {"$ref": "https://schemas.devflow.invalid/desktop-profiles/v1/profiles.schema.json#/$defs/ListRequest"},
+    "HistoryRequest": {"$ref": "https://schemas.devflow.invalid/desktop-profiles/v1/profiles.schema.json#/$defs/HistoryRequest"},
+    "MutationReceipt": {"$ref": "https://schemas.devflow.invalid/desktop-profiles/v1/profiles.schema.json#/$defs/MutationReceipt"},
+    "Error": {"$ref": "https://schemas.devflow.invalid/desktop-profiles/v1/profiles.schema.json#/$defs/Error"},
+    "CompactionPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["policy_id", "trigger_percent", "retain_recent_groups"],
+      "properties": {
+        "policy_id": {"const": "formal-history-auto.v1"},
+        "trigger_percent": {"type": "integer", "minimum": 1, "maximum": 100},
+        "retain_recent_groups": {"type": "integer", "minimum": 0, "maximum": 128}
+      }
+    },
+    "CompactionInstruction": {
+      "description": "Fingerprint of the instruction in the original full profile; this summary is not an instruction body or a new execution authorization.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "sha256"],
+      "properties": {
+        "version": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "\\S"},
+        "sha256": {"type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[0-9a-f]{64}$"}
+      }
+    },
+    "CompactionProfileRecord": {
+      "description": "Original immutable compaction profile projection. profile_sha256 covers the full stored profile, not this summary. Its policy and instruction fields are read from that same original profile.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["limits_mode", "proposal", "provider_binding", "model_profile", "profile_id", "profile_version", "profile_sha256", "policy", "tool_catalog", "capabilities", "created_at", "status", "revoked_at", "compaction_policy", "compaction_instruction"],
+      "properties": {
+        "limits_mode": {"const": "loop_only.v1"},
+        "proposal": {"$ref": "#/$defs/Proposal"},
+        "provider_binding": {"$ref": "https://schemas.devflow.invalid/desktop-profiles/v3/profiles.schema.json#/$defs/ProfileRecord/properties/provider_binding"},
+        "model_profile": {
+          "allOf": [
+            {"$ref": "https://schemas.devflow.invalid/desktop-profiles/v3/profiles.schema.json#/$defs/ProfileRecord/properties/model_profile"},
+            {"properties": {"adapter_version": {"const": "langchain_attempt_v1"}, "capability_version": {"const": "desktop-agent-compaction-v1"}}}
+          ]
+        },
+        "profile_id": {"$ref": "#/$defs/Id"},
+        "profile_version": {"$ref": "#/$defs/Version"},
+        "profile_sha256": {"$ref": "https://schemas.devflow.invalid/desktop-profiles/v1/profiles.schema.json#/$defs/Hash"},
+        "policy": {
+          "allOf": [
+            {"$ref": "https://schemas.devflow.invalid/desktop-profiles/v1/profiles.schema.json#/$defs/Policy"},
+            {"properties": {"policy_id": {"const": "desktop-agent-compaction-v1"}, "version": {"const": 1}}}
+          ]
+        },
+        "tool_catalog": {"$ref": "https://schemas.devflow.invalid/desktop-profiles/v3/profiles.schema.json#/$defs/ProfileRecord/properties/tool_catalog"},
+        "capabilities": {"$ref": "https://schemas.devflow.invalid/desktop-profiles/v3/profiles.schema.json#/$defs/ProfileRecord/properties/capabilities"},
+        "created_at": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Timestamp"},
+        "status": {"enum": ["current", "historical", "revoked"]},
+        "revoked_at": {"$ref": "https://schemas.devflow.invalid/desktop-profiles/v3/profiles.schema.json#/$defs/ProfileRecord/properties/revoked_at"},
+        "compaction_policy": {"$ref": "#/$defs/CompactionPolicy"},
+        "compaction_instruction": {"$ref": "#/$defs/CompactionInstruction"}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"status": {"const": "revoked"}}},
+          "then": {"properties": {"revoked_at": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Timestamp"}}},
+          "else": {"properties": {"revoked_at": {"type": "null"}}}
+        }
+      ]
+    },
+    "ProfileRecord": {
+      "oneOf": [
+        {"$ref": "https://schemas.devflow.invalid/desktop-profiles/v3/profiles.schema.json#/$defs/ProfileRecord"},
+        {"$ref": "#/$defs/CompactionProfileRecord"}
+      ]
+    },
+    "MutationResult": {
+      "type": "object", "additionalProperties": false,
+      "required": ["contract_version", "registration_mode", "instance_id", "selection_mode", "receipt", "record"],
+      "properties": {
+        "contract_version": {"$ref": "#/$defs/ContractVersion"},
+        "registration_mode": {"$ref": "#/$defs/RegistrationMode"},
+        "instance_id": {"$ref": "#/$defs/Id"},
+        "selection_mode": {"$ref": "#/$defs/SelectionMode"},
+        "receipt": {"oneOf": [{"$ref": "#/$defs/MutationReceipt"}, {"type": "null"}]},
+        "record": {"oneOf": [{"$ref": "#/$defs/ProfileRecord"}, {"type": "null"}]}
+      }
+    },
+    "RecordResult": {
+      "type": "object", "additionalProperties": false,
+      "required": ["contract_version", "registration_mode", "instance_id", "selection_mode", "record"],
+      "properties": {
+        "contract_version": {"$ref": "#/$defs/ContractVersion"},
+        "registration_mode": {"$ref": "#/$defs/RegistrationMode"},
+        "instance_id": {"$ref": "#/$defs/Id"},
+        "selection_mode": {"$ref": "#/$defs/SelectionMode"},
+        "record": {"oneOf": [{"$ref": "#/$defs/ProfileRecord"}, {"type": "null"}]}
+      }
+    },
+    "ProfilePage": {
+      "description": "Current heads, including other policies and revoked heads. Each keyset page is a separate observation.",
+      "type": "object", "additionalProperties": false,
+      "required": ["contract_version", "registration_mode", "instance_id", "selection_mode", "items", "next_after"],
+      "properties": {
+        "contract_version": {"$ref": "#/$defs/ContractVersion"},
+        "registration_mode": {"$ref": "#/$defs/RegistrationMode"},
+        "instance_id": {"$ref": "#/$defs/Id"},
+        "selection_mode": {"$ref": "#/$defs/SelectionMode"},
+        "items": {"type": "array", "maxItems": 50, "items": {"$ref": "#/$defs/ProfileRecord"}},
+        "next_after": {"oneOf": [{"$ref": "#/$defs/Id"}, {"type": "null"}]}
+      }
+    },
+    "ProfileHistory": {
+      "description": "Original versions of one configuration, without upgrading old profile bytes on read.",
+      "type": "object", "additionalProperties": false,
+      "required": ["contract_version", "registration_mode", "instance_id", "selection_mode", "config_id", "items", "next_after_version"],
+      "properties": {
+        "contract_version": {"$ref": "#/$defs/ContractVersion"},
+        "registration_mode": {"$ref": "#/$defs/RegistrationMode"},
+        "instance_id": {"$ref": "#/$defs/Id"},
+        "selection_mode": {"$ref": "#/$defs/SelectionMode"},
+        "config_id": {"$ref": "#/$defs/Id"},
+        "items": {"type": "array", "maxItems": 50, "items": {"$ref": "#/$defs/ProfileRecord"}},
+        "next_after_version": {"oneOf": [{"$ref": "#/$defs/Version"}, {"type": "null"}]}
+      }
+    }
+  }
+}

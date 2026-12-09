@@ -9,13 +9,14 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from contracts import desktop_generation_v2, desktop_profiles_v2, desktop_profiles_v3, logical_observation_v1
+from contracts import desktop_generation_v2, desktop_profiles_v2, desktop_profiles_v3, desktop_profiles_v4, logical_observation_v1
 from contracts.api import validate_http_response
 from contracts.desktop_v1 import desktop_to_json
 from devflow.bootstrap import run_desktop
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease, InstanceAlreadyRunning
 from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
+from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
 from devflow.runtime.queries import RunQueries
 from tests.api.test_desktop import HEADER, startup
 from tests.integration import test_dynamic_desktop_generation as support
@@ -24,6 +25,7 @@ from tests.integration import test_dynamic_desktop_generation as support
 @unittest.skipUnless(os.name == "nt", "Actual Windows desktop ownership and authenticated loopback")
 class LogicalDesktopGenerationTests(unittest.IsolatedAsyncioTestCase):
     logical_tools_agent = False
+    compaction_agent = False
     async def test_current_profile_send_observation_controls_and_retained_shutdown(self):
         data = Path(self.enterContext(tempfile.TemporaryDirectory()))
         workspace = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -32,8 +34,10 @@ class LogicalDesktopGenerationTests(unittest.IsolatedAsyncioTestCase):
         db = SqliteDatabase(data / "business.sqlite3")
         ready, binding, transport = asyncio.Event(), {}, support._Transport()
         secret = "logical-desktop-private-marker"
-        profiles_codec = desktop_profiles_v3 if self.logical_tools_agent else desktop_profiles_v2
-        profiles_route = "/desktop-profiles/v3/" if self.logical_tools_agent else "/desktop-profiles/v2/"
+        combined = self.logical_tools_agent or self.compaction_agent
+        profiles_codec = (desktop_profiles_v4 if self.compaction_agent else
+                          desktop_profiles_v3 if combined else desktop_profiles_v2)
+        profiles_route = f"/desktop-profiles/v{4 if self.compaction_agent else 3 if combined else 2}/"
 
         def listening(stream, value, *, protocol_version):
             binding.update(value)
@@ -42,7 +46,8 @@ class LogicalDesktopGenerationTests(unittest.IsolatedAsyncioTestCase):
         with patch("devflow.bootstrap.write_listening_pipe", listening):
             boot = asyncio.create_task(run_desktop(data, desktop_to_json("StartupRequest", startup(
                 required_capabilities=[profiles_codec.CONTRACT_VERSION, "desktop-generation.v2", "logical-observation.v1", "run.control"])),
-                logical_agent=not self.logical_tools_agent, logical_tools_agent=self.logical_tools_agent,
+                logical_agent=not combined, logical_tools_agent=self.logical_tools_agent,
+                compaction_agent=self.compaction_agent,
                 http_transport_factory=lambda spec: transport))
 
             async def finish():
@@ -91,9 +96,10 @@ class LogicalDesktopGenerationTests(unittest.IsolatedAsyncioTestCase):
                 "idempotency_key": "register", "proposal": proposal})
             profiles_codec.validate_profiles("MutationResult", registered)
             self.assertEqual(registered["record"]["policy"]["policy_id"],
-                "desktop-agent-logical-v1" if self.logical_tools_agent else "desktop-readonly-logical-v1")
+                "desktop-agent-compaction-v1" if self.compaction_agent else
+                "desktop-agent-logical-v1" if combined else "desktop-readonly-logical-v1")
             self.assertEqual(set(registered["record"]["capabilities"]),
-                {"workspace_read", "workspace_write", "process_execute"} if self.logical_tools_agent else {"workspace_read"})
+                {"workspace_read", "workspace_write", "process_execute"} if combined else {"workspace_read"})
             place = await exchange("POST", "/api/v2/workspaces", {"name": "Workspace", "root": str(workspace)}, 201)
             session = await exchange("POST", "/api/v2/sessions", {"workspace_id": place["id"], "title": "Send"}, 201)
             request = {"contract_version": "logical-run.v1", "text": "Inspect the workspace", "execution_mode": "controlled_local",
@@ -105,9 +111,17 @@ class LogicalDesktopGenerationTests(unittest.IsolatedAsyncioTestCase):
                 "confirmation_scope": "original_main_send", "request": request})
             desktop_generation_v2.validate_generation("PreparedGeneration", prepared)
             self.assertEqual(prepared["profile_sha256"], registered["record"]["profile_sha256"])
-            started = await exchange("POST", "/desktop-generation/v2/confirm", instance | {
-                "intent": prepared["intent"], "confirmation_id": "original_send", "secret": secret})
+            try:
+                started = await exchange("POST", "/desktop-generation/v2/confirm", instance | {
+                    "intent": prepared["intent"], "confirmation_id": "original_send", "secret": secret})
+            except TimeoutError:
+                if not self.compaction_agent:
+                    raise
+                # Unknown delivery permits only a secretless original-intent read.
+                started = await exchange("POST", "/desktop-generation/v2/resolve", instance | {
+                    "intent": prepared["intent"]})
             desktop_generation_v2.validate_generation("GenerationStatus", started)
+            self.assertEqual(started["confirmation_id"], "original_send")
             run_id = started["run"]["id"]
             self.assertEqual(started["execution"], "started")
             await asyncio.wait_for(transport.sent.wait(), 90)
@@ -170,7 +184,8 @@ class LogicalDesktopGenerationTests(unittest.IsolatedAsyncioTestCase):
             with db.snapshot() as reader:
                 self.assertEqual(tuple(reader.execute("SELECT graph_version,state_schema_version,budget_limits,deadline_at "
                     "FROM run_configurations WHERE run_id=?", (run_id,)).fetchone()),
-                    (LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION, None, None))
+                    ((FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION, None, None) if self.compaction_agent else
+                     (LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION, None, None)))
                 self.assertEqual(reader.execute("SELECT count(*) FROM workspace_claims WHERE run_id=?", (run_id,)).fetchone()[0], 1)
                 self.assertEqual(reader.execute("SELECT count(*) FROM run_events WHERE type='run.finished'").fetchone()[0], 0)
             transport.release.set()
@@ -197,7 +212,10 @@ class LogicalDesktopGenerationTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as directory:
             for flags in ({"logical_agent": True, "readonly_agent": True}, {"logical_agent": 1},
                     {"logical_tools_agent": 1}, {"logical_tools_agent": True, "logical_agent": True},
-                    {"logical_tools_agent": True, "readonly_agent": True}):
+                    {"logical_tools_agent": True, "readonly_agent": True}, {"compaction_agent": 1},
+                    {"compaction_agent": True, "logical_tools_agent": True},
+                    {"compaction_agent": True, "logical_agent": True},
+                    {"compaction_agent": True, "readonly_agent": True}):
                 with self.subTest(flags=flags), self.assertRaises(ValueError):
                     await run_desktop(Path(directory), b"", **flags)
             self.assertEqual(list(Path(directory).iterdir()), [])
@@ -205,6 +223,10 @@ class LogicalDesktopGenerationTests(unittest.IsolatedAsyncioTestCase):
 
 class CombinedDesktopGenerationTests(LogicalDesktopGenerationTests):
     logical_tools_agent = True
+
+
+class CompactionDesktopGenerationTests(LogicalDesktopGenerationTests):
+    compaction_agent = True
 
 
 if __name__ == "__main__":

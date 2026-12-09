@@ -8,7 +8,7 @@ import json
 import sqlite3
 from typing import TYPE_CHECKING, Any
 
-from contracts import desktop_profiles_v1, desktop_profiles_v2, desktop_profiles_v3
+from contracts import desktop_profiles_v1, desktop_profiles_v2, desktop_profiles_v3, desktop_profiles_v4
 from contracts.desktop_profiles_v1 import MAX_RESPONSE_BYTES, profiles_to_json
 from contracts.validation import ContractError
 from devflow.api.desktop import DesktopProtocolError, DesktopSession
@@ -28,8 +28,9 @@ if TYPE_CHECKING:
 CAPABILITY = "desktop-profiles.v1"
 LOGICAL_CAPABILITY = "desktop-profiles.v2"
 AGENT_CAPABILITY = "desktop-profiles.v3"
+COMPACTION_CAPABILITY = "desktop-profiles.v4"
 _PREFIXES = {CAPABILITY: "/desktop-profiles/v1/", LOGICAL_CAPABILITY: "/desktop-profiles/v2/",
-             AGENT_CAPABILITY: "/desktop-profiles/v3/"}
+             AGENT_CAPABILITY: "/desktop-profiles/v3/", COMPACTION_CAPABILITY: "/desktop-profiles/v4/"}
 _REQUESTS = {"register": "RegisterRequest", "resolve-register": "RegisterRequest",
     "revoke": "RevokeRequest", "resolve-revoke": "RevokeRequest", "get": "GetRequest",
     "list": "ListRequest", "history": "HistoryRequest"}
@@ -70,7 +71,8 @@ class DesktopProfilesApi:
                  contract_version: str = CAPABILITY) -> None:
         if (contract_version not in _PREFIXES
                 or registry.logical != (contract_version != CAPABILITY)
-                or isinstance(registry.catalog, InstalledAgentCatalog) != (contract_version == AGENT_CAPABILITY)):
+                or isinstance(registry.catalog, InstalledAgentCatalog) != (contract_version in {AGENT_CAPABILITY, COMPACTION_CAPABILITY})
+                or registry.compaction != (contract_version == COMPACTION_CAPABILITY)):
             raise ValueError("The explicit profile protocol must match the original registry mode")
         if (not isinstance(session._runtime, DesktopLifecycle)
                 or session._runtime.database is not registry.database or session._health is not registry.health
@@ -87,7 +89,8 @@ class DesktopProfilesApi:
         self._owner = owner
         self._capability = contract_version
         self._prefix = _PREFIXES[contract_version]
-        self._codec = (desktop_profiles_v3 if contract_version == AGENT_CAPABILITY else
+        self._codec = (desktop_profiles_v4 if contract_version == COMPACTION_CAPABILITY else
+                       desktop_profiles_v3 if contract_version == AGENT_CAPABILITY else
                        desktop_profiles_v2 if registry.logical else desktop_profiles_v1)
         self.selection_mode = "registered_only" if intents is None else "current_on_prepare"
 
@@ -96,7 +99,9 @@ class DesktopProfilesApi:
             return None
         try:
             value = record.profile.document()
-            logical = value["version"] == 2
+            logical = value["version"] in {2, 3}
+            if value["version"] == 3 and self._capability != COMPACTION_CAPABILITY:
+                raise AdmissionDenied("DESKTOP_PROFILE_PROTOCOL_MISMATCH")
             if logical and self._capability == CAPABILITY:
                 raise AdmissionDenied("DESKTOP_PROFILE_PROTOCOL_MISMATCH")
             if (logical and self._capability == LOGICAL_CAPABILITY
@@ -113,6 +118,8 @@ class DesktopProfilesApi:
                 "created_at": record.created_at, "status": record.status, "revoked_at": record.revoked_at}
             if self._capability != CAPABILITY:
                 result["limits_mode"] = "loop_only.v1" if logical else "budget.v1"
+            if value["version"] == 3:
+                result.update({key: value[key] for key in ("compaction_policy", "compaction_instruction")})
             self._codec.profiles_to_json("ProfileRecord", result)
             return result
         except (ContractError, ValueError, TypeError, KeyError, AdmissionDenied) as error:

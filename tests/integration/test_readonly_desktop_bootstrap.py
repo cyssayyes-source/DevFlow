@@ -31,6 +31,7 @@ const readline=require('node:readline');
  const args=['-c',process.argv[2],'--desktop','--data-dir',process.argv[3],'--owner-fd','3'];
  if(process.argv[5]==='readonly')args.push('--desktop-readonly-agent');
  if(process.argv[5]==='logical')args.push('--desktop-logical-agent');
+ if(process.argv[5]==='compaction')args.push('--desktop-compaction-agent');
  const child=spawn(process.argv[1],args,{windowsHide:true,stdio:['pipe','pipe','pipe','pipe']});
  const exited=once(child,'exit');
  const timer=setTimeout(()=>child.kill(),90000);

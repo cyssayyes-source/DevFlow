@@ -10,7 +10,7 @@ from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
 from devflow.runtime.approval_display import ApprovalRedactionPolicy
 from devflow.runtime.desktop_execution import DesktopExecutionOptions
-from devflow.runtime.desktop_profile_preset import AGENT_POLICY_ID
+from devflow.runtime.desktop_profile_preset import AGENT_POLICY_ID, COMPACTION_POLICY_ID
 from devflow.runtime.desktop_profiles import DesktopProfileRegistry
 from devflow.runtime.health import HealthGate
 from devflow.runtime.local_index_runtime import LocalIndexRuntime
@@ -21,7 +21,8 @@ from devflow.tools.validation import canonical_bytes
 
 
 def prepare_desktop_agent(database: SqliteDatabase, health: HealthGate, lease: DataDirectoryLease,
-                          store: LocalArtifactStore, *, index: LocalIndexRuntime | None = None
+                          store: LocalArtifactStore, *, index: LocalIndexRuntime | None = None,
+                          compaction: bool = False,
                           ) -> tuple[DesktopExecutionOptions, DesktopProfileRegistry]:
     """Activate pristine combined entries, preserving operator decisions.
 
@@ -29,6 +30,8 @@ def prepare_desktop_agent(database: SqliteDatabase, health: HealthGate, lease: D
     Run or credential grant. Component catalogs and historical profiles remain
     separate. A restart never re-enables a later disabled or revoked tool.
     """
+    if type(compaction) is not bool:
+        raise ValueError("Select an explicit desktop compaction mode")
     lease.require_held()
     now = datetime.now(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
     manager = NativeAgentCatalog(database, store)
@@ -36,7 +39,8 @@ def prepare_desktop_agent(database: SqliteDatabase, health: HealthGate, lease: D
         installed = manager.install(created_at=now, index_context=None if index is None else index.context)
     if index is not None:
         index.select_build_tool(installed.tools["build_index"])
-    registry = DesktopProfileRegistry(database, health, lease, installed, manager.metadata, logical=True)
+    registry = DesktopProfileRegistry(database, health, lease, installed, manager.metadata,
+        logical=True, compaction=compaction)
     with registry._source(), database.read_session():
         registry._ready()
         states = tuple(manager.metadata.availability(tool) for tool in installed.tools.values())
@@ -47,7 +51,8 @@ def prepare_desktop_agent(database: SqliteDatabase, health: HealthGate, lease: D
         if initial:
             artifacts = CatalogArtifactManagement(database, store, owner_id=installed.snapshot["catalog_id"])
             evidence = artifacts.prepare(canonical_bytes({
-                "policy": AGENT_POLICY_ID, "selection": "explicit_python_logical_tools_agent",
+                "policy": COMPACTION_POLICY_ID if compaction else AGENT_POLICY_ID,
+                "selection": "explicit_desktop_compaction_agent" if compaction else "explicit_python_logical_tools_agent",
                 "catalog": installed.snapshot, "capabilities": ["workspace_read", "workspace_write", "process_execute"],
                 "run_authorization": "original_main_send", "effects": "original_per_call_approval"}))
             with database.transaction() as tx:

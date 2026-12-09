@@ -44,6 +44,25 @@ reproduced defects from static findings and retain failed verification history.
 | A-BUG-013 | Offline compactor request performs a synchronous interval exceeding its configured 10-second attempt deadline | Open; observed during isolated A108 prerequisite | A1 dispatch/source boundary with B Provider ownership; no repair writer assigned |
 | A-BUG-014 | Langfuse 4.94.0 returns two rows for one observation identity after an absolute model usage correction | Closed for the authorized existing target; no upstream/general-volume claim | Server profile `final=1`; [deployment evidence](langfuse-server-dedup.md); 13 identities /106 tokens, original 14 physical rows retained |
 | A-BUG-015 | Approved unittest execution is assessed inconclusive when child and backend environment fingerprints differ | Open; formal acceptance retains the original claim | T environment evidence and A2 applicability; original SDK/Gateway/Windows reproduction in [execution evidence](session-a2-frozen-validation-execution.md) |
+| A-BUG-016 | Normal compaction-profile confirmation exceeds a bounded HTTP caller wait during original owner startup | Open; A120 source HTTP consumer | A1 generation/owner composition; confirm task finishes but original caller times out; no automatic resubmission |
+
+### A-BUG-016 - Compaction Confirmation Responsiveness
+
+The A120 current-profile HTTP consumer failed in65.100s at its unchanged
+30-second confirm response wait. asyncio debug recorded a23.652s synchronous
+LifecycleGate task completing GenerationStatus with execution started; the
+caller timed out before reading the response. The original cleanup subsequently
+cancelled the Run and drained its owners. No real credential or external model
+endpoint was used. Reproduce with
+`tests.integration.test_logical_desktop_generation.CompactionDesktopGenerationTests`.
+
+The revised consumer handles this exact confirm timeout as unknown delivery and
+reads the original intent through secretless resolve, without resending confirm,
+creating a new key or reading credentials again. Its HTTP and startup bounds
+are unchanged. Functional unknown-resolution evidence does not close response
+latency. The exact division among profile/catalog verification and owner startup,
+and any common cause with A-BUG-012/013, remain unproved. This is a complex
+response/lifecycle optimization; no production fix is included in A120.
 
 ### A-BUG-014 - Remote Usage Revision Duplication (Resolved 2026-12-09)
 
@@ -116,6 +135,18 @@ a responsiveness fix or 10-second request acceptance. Full test failure history
 is retained in `session-a-compaction-adoption.md` when that round is published.
 
 ### A-BUG-012 - Combined Catalog Cold Startup (2026-12-08)
+
+A120 explicit compaction mode also hit the unchanged 20-second Listening gate
+once in the shared checkout while registry/contract tests ran concurrently.
+The two-test command ended in32.075s (CLI rejection case passed; startup case
+failed with queue.Empty and original cleanup completed). After those commands
+ended, the same startup/register/prepare/revoke/restart case passed alone
+in24.403s, retaining the original20-second gate for each of its two launches.
+No startup code or timeout was changed between those runs. This is source CLI
+functional evidence under reduced load, not closure of cold-start reliability,
+an installed acceptance result, or proof of a specific shared root cause.
+The normal mode is opt-in; the existing metadata/default modes remain unchanged.
+See session-a-compaction-profile-publication.md for exact A120 bytes and scope.
 
 2026-12-09 actual desktop recurrence: after successful `build:desktop`, the
 user observed `BACKEND_STARTUP_TIMEOUT`. The installed runtime retains the

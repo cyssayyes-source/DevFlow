@@ -16,7 +16,8 @@ from devflow.infrastructure.sqlite.database import request_digest
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
 from devflow.infrastructure.sqlite.tool_metadata import SqliteToolMetadata
 from devflow.runtime.desktop_profile_preset import (
-    AGENT_POLICY_ID, LOGICAL_POLICY_ID, build_desktop_agent_profile, build_desktop_read_profile,
+    AGENT_POLICY_ID, COMPACTION_POLICY_ID, LOGICAL_POLICY_ID,
+    build_desktop_agent_profile, build_desktop_read_profile,
 )
 from devflow.runtime.health import HealthGate
 from devflow.runtime.native_catalog import InstalledNativeCatalog
@@ -112,21 +113,27 @@ class DesktopProfileRegistry:
 
     def __init__(self, database: SqliteDatabase, health: HealthGate, lease: DataDirectoryLease,
                  catalog: InstalledNativeCatalog | InstalledAgentCatalog, metadata: SqliteToolMetadata, *,
-                 logical: bool = False,
+                 logical: bool = False, compaction: bool = False,
                  clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc)) -> None:
         if (database.path.parent != lease.directory or metadata._database is not database
                 or type(catalog) not in (InstalledNativeCatalog, InstalledAgentCatalog)
-                or not callable(clock) or type(logical) is not bool
+                or not callable(clock) or type(logical) is not bool or type(compaction) is not bool
+                or compaction and (not logical or type(catalog) is not InstalledAgentCatalog)
                 or isinstance(catalog, InstalledAgentCatalog) and not logical):
             raise ValueError("The original data domain and installed catalog are required")
         self.database, self.health, self.lease = database, health, lease
         self.catalog, self.metadata, self.clock = catalog, metadata, clock
         self.configurations = SqliteProviderConfigurations(database)
         self._logical = logical
+        self._compaction = compaction
 
     @property
     def logical(self) -> bool:
         return self._logical
+
+    @property
+    def compaction(self) -> bool:
+        return self._compaction
 
     @contextmanager
     def _source(self) -> Iterator[None]:
@@ -180,7 +187,8 @@ class DesktopProfileRegistry:
     def _profile(self, proposal: DesktopProfileProposal, *, policy_id: str | None = None) -> FrozenRunProfile:
         if isinstance(self.catalog, InstalledAgentCatalog):
             return build_desktop_agent_profile(proposal.binding(), model_id=proposal.model_id,
-                thinking=proposal.thinking, streaming=proposal.streaming, catalog=self.catalog)
+                thinking=proposal.thinking, streaming=proposal.streaming, catalog=self.catalog,
+                compaction=self.compaction)
         return build_desktop_read_profile(proposal.binding(), model_id=proposal.model_id,
             thinking=proposal.thinking, streaming=proposal.streaming, catalog=self.catalog,
             **({"policy_id": policy_id} if policy_id is not None else
@@ -445,12 +453,14 @@ class DesktopProfileRegistry:
                     value = record.profile.document()
                     # Validate every current source before selecting this
                     # composition's mode; another mode is not an upgrade.
-                    if (value["version"] == 2) != self.logical:
+                    selected_version = 3 if self.compaction else 2 if self.logical else 1
+                    if value["version"] != selected_version:
                         continue
                     if self.logical:
-                        selected_policy = AGENT_POLICY_ID if isinstance(self.catalog, InstalledAgentCatalog) else LOGICAL_POLICY_ID
+                        selected_policy = (COMPACTION_POLICY_ID if self.compaction else
+                            AGENT_POLICY_ID if isinstance(self.catalog, InstalledAgentCatalog) else LOGICAL_POLICY_ID)
                         actual_policy = value["model_binding"]["profile"]["capability_version"]
-                        if actual_policy not in (AGENT_POLICY_ID, LOGICAL_POLICY_ID):
+                        if actual_policy not in (AGENT_POLICY_ID, COMPACTION_POLICY_ID, LOGICAL_POLICY_ID):
                             raise AdmissionDenied("DESKTOP_PROFILE_PRESET_CHANGED")
                         if actual_policy != selected_policy:
                             continue

@@ -74,6 +74,7 @@ files = [
     "backend/src/devflow/runtime/validation_tool_calls.py",
     "contracts/desktop_profiles_v2.py",
     "contracts/desktop_profiles_v3.py",
+    "contracts/desktop_profiles_v4.py",
     "contracts/logical_observation_v1.py",
     "backend/src/devflow/api/logical_observation.py",
     "contracts/desktop_generation_v2.py",

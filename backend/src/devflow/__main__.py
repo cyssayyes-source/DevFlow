@@ -23,14 +23,16 @@ def main() -> int:
         help="Enable the logical-loop read-only Agent and main-owned send APIs")
     mode.add_argument("--desktop-logical-tools-agent", action="store_true",
         help="Enable the reviewed logical Agent with original per-call tool approval")
+    mode.add_argument("--desktop-compaction-agent", action="store_true",
+        help="Enable the versioned logical Agent with automatic formal-history compaction")
     arguments = parser.parse_args()
     owner: OwnerWatch | None = None
     try:
         if not arguments.data_dir.is_absolute():
             raise ValueError("Data directory must be absolute")
         if (arguments.desktop_readonly_agent or arguments.desktop_logical_agent
-                or arguments.desktop_logical_tools_agent) and arguments.owner_fd != 3:
-            raise ValueError("Read-only Agent mode requires the original desktop owner pipe")
+                or arguments.desktop_logical_tools_agent or arguments.desktop_compaction_agent) and arguments.owner_fd != 3:
+            raise ValueError("Agent mode requires the original desktop owner pipe")
         if arguments.owner_fd is not None:
             owner = OwnerWatch(arguments.owner_fd)
         document = read_startup_pipe(sys.stdin.buffer, protocol_version=2 if owner is not None else 1)
@@ -38,7 +40,7 @@ def main() -> int:
         from devflow.bootstrap import run_desktop
         asyncio.run(run_desktop(arguments.data_dir, document, owner_watch=owner,
             readonly_agent=arguments.desktop_readonly_agent, logical_agent=arguments.desktop_logical_agent,
-            logical_tools_agent=arguments.desktop_logical_tools_agent))
+            logical_tools_agent=arguments.desktop_logical_tools_agent, compaction_agent=arguments.desktop_compaction_agent))
         return 0
     except KeyboardInterrupt:
         return 130
