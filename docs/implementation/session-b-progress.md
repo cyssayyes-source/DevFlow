@@ -4695,3 +4695,20 @@ This is a source/design review and handoff, not tested runtime delivery. No SDK
 matrix, paid request, credential, dependency, frozen schema or profile change.
 The next work is the actual agreed fallback route and ledger consumer; B6 and
 the overall objective remain open.
+
+## Round 145: Real Adoption Ledger After Process Death
+
+Added one actual state11/dual-SQLite/offline ChatOpenAI consumer. A child blocks
+after CompactionAdoptionService commits and before returning; the parent kills
+and joins it, then reopens original stores under their leases. Actual historical
+loader and stopped graph reader preserve the full link/position/receipt.
+Other business tables, saver rows and artifact contents remain unchanged;
+the prepared successor has no attempt, original claim/ordinal remain, and the
+new stopped adapter cannot obtain active adoption or send proof.
+
+This replaces neither production recovery authority nor B139's remaining
+synthetic execution windows. Initial test import/path errors and a test-only
+SQLite connection leak were corrected and retained in the evidence. Final one
+case passed45.191s/no skips on isolated8fdee5c. No production changes or extra
+Provider matrix. Details and failed-directory cleanup refusal are recorded in
+session-b-compaction-successor.md B145. B6 and the overall goal stay open.

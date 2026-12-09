@@ -595,3 +595,55 @@ These tests use actual saver/graph boundaries with synthetic business receipts,
 not A109's SDK/ledger matrix or production deployment. Only the new test and B
 evidence change. No SDK call, credential, dependency, frozen contract, profile
 or public capability change. Full B6 remains open.
+
+## B145: Actual Adoption Commit Survives Original Process Death
+
+tests.agent.test_compaction_adoption_durability fills a different recovery
+boundary from B139's synthetic receipts. Its child uses the actual state11
+compiler, source/context/preparation/count, offline ChatOpenAI accepted summary,
+ready/replacement/successor services and CompactionAdoptionService. SQL Run
+creation and a local fake secret remain explicit fixture boundaries, not
+production Owner/profile/desktop creation.
+
+The child blocks after the actual adoption transaction commits and before its
+retained worker returns. The parent observes that exact signal, kills and joins
+the original child, then acquires the released data-directory/checkpoint leases.
+No fabricated adoption rows or receipt-writing fixture are used. There is one
+summary HTTP exchange and one closed transport; the successor remains prepared
+with no attempt.
+
+All business tables are fingerprinted before and after adoption. Exactly one
+adoption row and one command receipt are added; other table content is unchanged.
+After death load_adoption_record reconstructs the original proof/binding from
+the reopened database. A new read-only adapter reads the same GraphPosition and
+full saved link. Every checkpoint/write table and artifact file hash/size stays
+equal to the pre-death observation. Original claim and logical ordinal2 remain.
+
+The reopened stopped adapter refuses verify_successor_adoption and
+verify_successor_step. Runtime stubs reject any operation, and none are invoked.
+Historical readability is not takeover, new admission, resumed execution or
+evidence that a new empty adapter drained the original writer. Actual child
+kill/join supplies this test's writer-death fact; production recovery authority
+and later advancement remain unproved.
+
+First import failed because GraphConflict was imported from the plain port
+instead of graph_adapter. The first actual run reached saved preparation but
+failed on the test's old role.sqlite3 filename (87.427s); it now uses actual
+saver.store_path. The next run completed assertions but failed cleanup
+(37.189s): SQLite's context manager ended the transaction without closing the
+test query connection. Explicit contextlib.closing fixed this test resource
+leak. No production fix was made.
+
+Final verification: one case passed45.191s/no skips on isolated8fdee5c:
+
+```powershell
+& D:/Desktop/python_learn/DevFlow/.venv/Scripts/python.exe -c 'import sys,unittest; sys.path[:0]=["backend/src","."]; unittest.main(module="tests.agent.test_compaction_adoption_durability",verbosity=2)'
+```
+
+The child pre-imports installed ChatOpenAI and keeps A109 fixture's30-second
+request timeout. No repeated Provider matrix, paid call, real credential access,
+dependency, frozen schema, profile or public capability changes. Automatic
+policy rejected recursive cleanup of the failed test's temporary directory
+`C:/Users/24586/AppData/Local/Temp/tmpu1u4d8gi`, which remains in place; the final
+successful test cleaned its own directory. Full B6 recovery, fallback, semantic
+task comparison and production Owner/pump acceptance remain open.
