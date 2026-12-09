@@ -28,6 +28,7 @@ from devflow.runtime.ports.compaction_link import (
 )
 from devflow.agent.compaction_documents import COMPACTION_RESET_FIELDS
 from devflow.runtime.ports.compaction_adopted import ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION
+from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_PROTOCOL, FALLBACK_STATE_VERSION
 
 
 def compile_role_preparation_run_graph(
@@ -57,7 +58,7 @@ class StoppedRolePreparationReader:
 
     async def _inspect(self, expected: GraphPosition, *, active: bool) -> StoppedRolePreparation:
         driver, thread = self._driver, self._driver.identity.graph_thread_id
-        successor = driver.identity.graph_version in {SUCCESSOR_GRAPH_VERSION, ADOPTED_GRAPH_VERSION}
+        successor = driver.identity.graph_version in {SUCCESSOR_GRAPH_VERSION, ADOPTED_GRAPH_VERSION, FALLBACK_GRAPH_VERSION}
         compaction = driver.identity.graph_version == COMPACTION_GRAPH_VERSION or successor
         target = "compaction_route" if compaction else "model"
         if active:
@@ -77,7 +78,8 @@ class StoppedRolePreparationReader:
                 or (driver.identity.graph_version, driver.identity.state_schema_version)
                     not in {(ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION),
                             (COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION),
-                            (SUCCESSOR_GRAPH_VERSION, SUCCESSOR_STATE_VERSION), (ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION)}):
+                            (SUCCESSOR_GRAPH_VERSION, SUCCESSOR_STATE_VERSION), (ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION),
+                            (FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION)}):
             raise GraphConflict("Role preparation requires its exact original model-entry boundary")
         if any(version(package) != pinned for package, pinned in (
                 ("langgraph", "1.2.25"), ("langgraph-checkpoint", "4.3.2"),
@@ -140,6 +142,12 @@ class StoppedRolePreparationReader:
                         or any(values.get(key) is not None for key in SUCCESSOR_RESET_FIELDS)):
                     raise GraphConflict("Role preparation retained a previous successor")
                 fields |= SUCCESSOR_RESET_FIELDS
+            if driver.identity.graph_version == FALLBACK_GRAPH_VERSION:
+                from devflow.agent.fallback_run import FALLBACK_RESET_FIELDS
+                if (values.get("compaction_fallback_protocol") != FALLBACK_PROTOCOL
+                        or any(values.get(key) is not None for key in FALLBACK_RESET_FIELDS)):
+                    raise GraphConflict("Role preparation retained a previous fallback")
+                fields |= FALLBACK_RESET_FIELDS
             _transition(before, root, source, fields, {target})
             if root.checkpoint["channel_values"]["model_request"] != asdict(request):
                 raise GraphConflict("Role request state differs from its original output")

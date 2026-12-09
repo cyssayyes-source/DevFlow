@@ -26,6 +26,9 @@ from devflow.runtime.ports.compaction_request import CompactionRequest
 from devflow.runtime.ports.graph import GraphIdentity, GraphPosition
 from devflow.runtime.ports.logical_model import LOGICAL_RUN_PROTOCOL, ModelLoopLimit
 from devflow.runtime.ports.compaction_adopted import ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION
+from devflow.runtime.ports.compaction_fallback import (
+    FALLBACK_GRAPH_VERSION, FALLBACK_PROTOCOL, FALLBACK_STATE_VERSION, CompactionFallback,
+)
 
 
 _GATES = {"compaction_ready": "accepted", "compaction_result": "result", "compaction_limit": "limit"}
@@ -34,7 +37,8 @@ _GATES = {"compaction_ready": "accepted", "compaction_result": "result", "compac
 def _engine(driver: DurableGraphAdapter) -> None:
     if ((driver.identity.graph_version, driver.identity.state_schema_version)
             not in {(COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION),
-                    (SUCCESSOR_GRAPH_VERSION, SUCCESSOR_STATE_VERSION), (ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION)}
+                    (SUCCESSOR_GRAPH_VERSION, SUCCESSOR_STATE_VERSION), (ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION),
+                    (FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION)}
             or any(version(package) != pinned for package, pinned in (
                 ("langgraph", "1.2.25"), ("langgraph-checkpoint", "4.3.2"),
                 ("langgraph-checkpoint-sqlite", "3.1.3")))):
@@ -110,13 +114,19 @@ async def verify_compactor_origin(driver: DurableGraphAdapter, snapshot: StateSn
     root = await _record(driver, snapshot)
     values = root.checkpoint["channel_values"]
     successor_fields: set[str] = set()
-    if driver.identity.graph_version in {SUCCESSOR_GRAPH_VERSION, ADOPTED_GRAPH_VERSION}:
+    if driver.identity.graph_version in {SUCCESSOR_GRAPH_VERSION, ADOPTED_GRAPH_VERSION, FALLBACK_GRAPH_VERSION}:
         from devflow.agent.successor_run import SUCCESSOR_RESET_FIELDS
 
         successor_fields = SUCCESSOR_RESET_FIELDS
         if (values.get("successor_protocol") != SUCCESSOR_PROTOCOL
                 or any(values.get(key) is not None for key in successor_fields)):
             raise GraphConflict("Compactor retained another successor binding")
+    if driver.identity.graph_version == FALLBACK_GRAPH_VERSION:
+        from devflow.agent.fallback_run import FALLBACK_RESET_FIELDS
+        if (values.get("compaction_fallback_protocol") != FALLBACK_PROTOCOL
+                or any(values.get(key) is not None for key in FALLBACK_RESET_FIELDS)):
+            raise GraphConflict("Compactor retained another fallback binding")
+        successor_fields = successor_fields | FALLBACK_RESET_FIELDS
     try:
         request = compaction_request(values.get("compaction_request"))
     except ValueError:
@@ -163,7 +173,7 @@ class StoppedCompactionReader:
         _engine(driver)
         if active:
             origin, _ = await _active(driver, driver.identity, "compaction_ready")
-            if (driver.identity.graph_version not in {SUCCESSOR_GRAPH_VERSION, ADOPTED_GRAPH_VERSION} or origin != expected
+            if (driver.identity.graph_version not in {SUCCESSOR_GRAPH_VERSION, ADOPTED_GRAPH_VERSION, FALLBACK_GRAPH_VERSION} or origin != expected
                     or expected.next_nodes != ("compaction_ready",) or len(expected.tasks) != 1):
                 raise GraphConflict("Active summary inspection requires its original successor route")
         elif (not driver._stopped or driver._active is not None and not driver._active.done()
@@ -208,7 +218,7 @@ class StoppedCompactionReader:
                 or expected.tasks[0].checkpoint_namespace != ""):
             raise GraphConflict("Compactor result lacks its exact original root gate")
         gate = expected.next_nodes[0]
-        if historical_route and (driver.identity.graph_version not in {SUCCESSOR_GRAPH_VERSION, ADOPTED_GRAPH_VERSION}
+        if historical_route and (driver.identity.graph_version not in {SUCCESSOR_GRAPH_VERSION, ADOPTED_GRAPH_VERSION, FALLBACK_GRAPH_VERSION}
                                  or gate != "compaction_ready"):
             raise GraphConflict("Historical successor route requires its original accepted-summary gate")
         if snapshot is None:
@@ -232,20 +242,38 @@ class StoppedCompactionReader:
         else:
             raise GraphConflict("Compactor inert-gate inspection exceeds its bound")
         request = await verify_compactor_origin(driver, source)
+        selected_fallback: CompactionFallback | None = None
         if historical_route:
             from devflow.agent.successor_run import successor
 
             writes = list(root.pending_writes or ())
+            outputs = {channel: value for _, channel, value in writes}
+            kind = "successor"
             channels = {"compaction_successor", "branch:to:successor"}
-            if (len(writes) != 2 or {channel for _, channel, _ in writes} != channels
+            if driver.identity.graph_version == FALLBACK_GRAPH_VERSION:
+                from devflow.agent.fallback_run import FALLBACK_ROUTE_FIELDS
+                selected_kind = outputs.get("compaction_continuation_kind")
+                if type(selected_kind) is not str or selected_kind not in {"successor", "fallback"}:
+                    raise GraphConflict("Historical continuation lacks its explicit original route")
+                kind = selected_kind
+                channels = FALLBACK_ROUTE_FIELDS | {"branch:to:" + kind}
+            if (len(writes) != len(channels) or set(outputs) != channels
                     or any(task_id != snapshot.tasks[0].id for task_id, _, _ in writes)):
                 raise GraphConflict("Historical successor route lacks its complete original writes")
-            outputs = {channel: value for _, channel, value in writes}
             try:
-                binding = successor(outputs["compaction_successor"])
+                if kind == "fallback":
+                    from devflow.agent.fallback_run import fallback
+                    selected_fallback = fallback(outputs["compaction_fallback"])
+                    if outputs["compaction_successor"] is not None or selected_fallback.result.request != request:
+                        raise ValueError("Conflicting fallback selection")
+                else:
+                    binding = successor(outputs["compaction_successor"])
+                    if (binding.compaction != request or driver.identity.graph_version == FALLBACK_GRAPH_VERSION
+                            and outputs["compaction_fallback"] is not None):
+                        raise ValueError("Conflicting successor selection")
             except (TypeError, ValueError):
                 raise GraphConflict("Historical successor route has an invalid original registration") from None
-            if outputs["branch:to:successor"] is not None or binding.compaction != request:
+            if outputs["branch:to:" + kind] is not None:
                 raise GraphConflict("Historical successor route replaced its original summary")
         task = source.tasks[0]
         if not isinstance(task.state, StateSnapshot):
@@ -310,7 +338,10 @@ class StoppedCompactionReader:
         if (outputs.get("compaction_result_kind") != _GATES[gate]
                 or any(outputs.get(target) != values[key] for key, target in COMPACTION_OUTPUTS.items())):
             raise GraphConflict("Compactor wrapper changed its original child output")
-        return StoppedCompactionResult(expected, driver._position(source), request, prepared, outcome, retry)
+        result = StoppedCompactionResult(expected, driver._position(source), request, prepared, outcome, retry)
+        if selected_fallback is not None and selected_fallback.result != result:
+            raise GraphConflict("Fallback decision replaced its complete original result lineage")
+        return result
 
 
 async def verify_compaction_result_snapshot(

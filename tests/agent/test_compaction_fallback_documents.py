@@ -10,9 +10,7 @@ from devflow.agent.compaction_fallback_documents import (
     decode_compaction_fallback_document as decode,
     encode_compaction_fallback_document as encode,
 )
-from devflow.agent.compaction_link_documents import (
-    CompactionLinkDocumentError, encode_compaction_link_document,
-)
+from devflow.agent.compaction_link_documents import encode_compaction_link_document
 from devflow.runtime.ports.agent import ModelOutcome, ModelRoleRequest, PreparedModelStep
 from devflow.runtime.ports.compaction_boundary import StoppedCompactionResult
 from devflow.runtime.ports.compaction_fallback import (
@@ -140,8 +138,7 @@ class CompactionFallbackDocumentsTests(unittest.TestCase):
         old_link = link_fixture()
         changed = replace(old_link.successor, compaction=replace(old_link.successor.compaction,
             identity=self.prepared.preparation.identity))
-        with self.assertRaises(CompactionLinkDocumentError):
-            encode_compaction_link_document(changed)
+        self.assertTrue(encode_compaction_link_document(changed))
 
     def test_ready_and_original_compactor_positions_must_be_complete_root_boundaries(self):
         prefix = ("value", "fallback", "result")

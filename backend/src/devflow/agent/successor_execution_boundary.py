@@ -17,6 +17,7 @@ from devflow.agent.tool_interrupt_history import _previous, _transition
 from devflow.runtime.ports.agent import ModelOutcome
 from devflow.runtime.ports.compaction_adopted import ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION
 from devflow.runtime.ports.compaction_link import PreparedCompactionLink, SUCCESSOR_PROTOCOL
+from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION, PreparedCompactionFallback
 from devflow.runtime.ports.graph import GraphIdentity, GraphPosition
 from devflow.runtime.ports.model_retry_resolution import ModelRetryResolution
 
@@ -24,7 +25,7 @@ from devflow.runtime.ports.model_retry_resolution import ModelRetryResolution
 _DYNAMIC_FIELDS = {"model_outcome", "model_retry_ready", "model_retry_resolution"}
 
 
-def _outcome(value: Any, link: PreparedCompactionLink) -> ModelOutcome | None:
+def _outcome(value: Any, link: PreparedCompactionLink | PreparedCompactionFallback) -> ModelOutcome | None:
     if value is None:
         return None
     try:
@@ -40,7 +41,7 @@ def _outcome(value: Any, link: PreparedCompactionLink) -> ModelOutcome | None:
         raise GraphConflict("Successor model history has an invalid original outcome") from None
 
 
-def _state(snapshot: StateSnapshot, link: PreparedCompactionLink,
+def _state(snapshot: StateSnapshot, link: PreparedCompactionLink | PreparedCompactionFallback,
            fixed: dict[str, Any]) -> tuple[ModelOutcome | None, ModelRetryResolution | None]:
     values = snapshot.values
     if (snapshot.next not in (("request_once",), ("retry_gate",))
@@ -75,8 +76,8 @@ async def verify_successor_step(
     A must independently verify its adoption record, current sources, and final
     transactional send admission; this checkpoint proof grants none of those.
     """
-    if (driver.identity.graph_version, driver.identity.state_schema_version) != (
-            ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION):
+    if (driver.identity.graph_version, driver.identity.state_schema_version) not in {
+            (ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION), (FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION)}:
         raise GraphConflict("Successor execution requires the explicit adopted graph version")
     try:
         link_document = document(link)

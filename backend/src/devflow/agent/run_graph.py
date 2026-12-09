@@ -45,6 +45,7 @@ from devflow.runtime.ports.compaction_boundary import COMPACTION_PROTOCOL
 from devflow.runtime.ports.compaction_request import CompactionRequest, CompactionRuntime
 from devflow.runtime.ports.compaction_link import CompactionSuccessorRuntime
 from devflow.runtime.ports.compaction_adopted import ADOPTED_PROTOCOL, CompactionAdoptionRuntime
+from devflow.runtime.ports.compaction_fallback import FALLBACK_PROTOCOL, CompactionFallbackRuntime
 from devflow.agent.compaction_documents import COMPACTION_OUTPUTS, COMPACTION_RESET_FIELDS, compaction_request
 from devflow.agent.agent_documents import encode_agent_document
 
@@ -163,6 +164,7 @@ def _compile_run_graph(
     compaction_runtime: CompactionRuntime | None = None,
     successor_runtime: CompactionSuccessorRuntime | None = None,
     adoption_runtime: CompactionAdoptionRuntime | None = None,
+    fallback_runtime: CompactionFallbackRuntime | None = None,
 ) -> CompiledStateGraph[RunState, None, RunState, RunState]:
     if stop_after_role and logical_runtime is None:
         raise RunGraphError("Role preparation boundary requires the logical graph")
@@ -172,6 +174,13 @@ def _compile_run_graph(
         raise RunGraphError("Successor requires the explicit compactor branch")
     if adoption_runtime is not None and successor_runtime is None:
         raise RunGraphError("Adoption requires the explicit successor branch")
+    if fallback_runtime is not None and adoption_runtime is None:
+        raise RunGraphError("Fallback requires explicit adopted-successor composition")
+    fallback_child = None
+    if fallback_runtime is not None:
+        from devflow.agent.fallback_run import compile_fallback_child
+        assert resolver is not None
+        fallback_child = compile_fallback_child(runtime, fallback_runtime, resolver)
     successor_child = None
     if successor_runtime is not None:
         from devflow.agent.successor_run import compile_successor_child
@@ -277,6 +286,9 @@ def _compile_run_graph(
         if successor_runtime is not None:
             from devflow.agent.successor_run import SUCCESSOR_RESET_FIELDS
             result.update(dict.fromkeys(SUCCESSOR_RESET_FIELDS))
+        if fallback_runtime is not None:
+            from devflow.agent.fallback_run import FALLBACK_RESET_FIELDS
+            result.update(dict.fromkeys(FALLBACK_RESET_FIELDS))
         return result
 
     async def model_wrapper(state: RunState) -> dict[str, Any]:
@@ -449,6 +461,9 @@ def _compile_run_graph(
         return base
 
     async def successor_route(state: CompactionRunState) -> dict[str, Any]:
+        if fallback_runtime is not None:
+            from devflow.agent.fallback_run import continuation_route
+            return await continuation_route(fallback_runtime, dict(state))
         from devflow.agent.successor_run import document, successor
         assert successor_runtime is not None
         request = compaction_request(state.get("compaction_request"))
@@ -468,6 +483,13 @@ def _compile_run_graph(
             from devflow.agent.adopted_successor_run import successor_output
             return successor_output(result)
         return {key: result[key] for key in SUCCESSOR_OUTPUT_FIELDS}
+
+    async def fallback_wrapper(state: RunState) -> dict[str, Any]:
+        from devflow.agent.fallback_run import fallback_output
+        assert fallback_child is not None
+        result = await fallback_child.ainvoke({"identity": state["identity"],
+                                              "compaction_fallback": state.get("compaction_fallback")})
+        return fallback_output(result)
 
     async def tools_wrapper(state: RunState) -> dict[str, Any]:
         result = await tools.ainvoke({"identity": state["identity"], "group_ref": state["group_ref"]})
@@ -512,6 +534,8 @@ def _compile_run_graph(
             result["successor_protocol"] = SUCCESSOR_PROTOCOL
         if adoption_runtime is not None:
             result["compaction_adopted_protocol"] = ADOPTED_PROTOCOL
+        if fallback_runtime is not None:
+            result["compaction_fallback_protocol"] = FALLBACK_PROTOCOL
         return result
 
     schema = (CompactionRunState if compaction_runtime is not None else RolePreparationRunState if stop_after_role else LogicalRunState if logical_runtime is not None else ControlledRunState if controlled else RetainedToolRunState if retain_tool_control
@@ -522,6 +546,9 @@ def _compile_run_graph(
     if adoption_runtime is not None:
         from devflow.agent.adopted_successor_run import AdoptedSuccessorRunState
         schema = AdoptedSuccessorRunState
+    if fallback_runtime is not None:
+        from devflow.agent.fallback_run import FallbackRunState
+        schema = FallbackRunState
     graph = StateGraph(schema, input_schema=schema, output_schema=schema)
     for name, action in (
         ("initialize", initialize), ("require_confirmed_inputs", sync), ("inspect_plan", inspect_plan),
@@ -550,8 +577,13 @@ def _compile_run_graph(
                                     {"model": "model", "compactor": "compactor"})
         for gate in ("compaction_ready", "compaction_result", "compaction_limit"):
             if gate == "compaction_ready" and successor_runtime is not None:
-                graph.add_node(gate, successor_route)
-                graph.add_edge(gate, "successor")
+                if fallback_runtime is None:
+                    graph.add_node(gate, successor_route)
+                    graph.add_edge(gate, "successor")
+                else:
+                    graph.add_node(gate, successor_route, input_schema=FallbackRunState)
+                    graph.add_conditional_edges(gate, lambda state: state["compaction_continuation_kind"],
+                                                {"successor": "successor", "fallback": "fallback"})
             else:
                 graph.add_node(gate, lambda _: {})
                 graph.add_edge(gate, gate)
@@ -566,6 +598,12 @@ def _compile_run_graph(
             graph.add_conditional_edges("successor", lambda state: state["successor_result_kind"],
                                         {"limit": "successor_limit", "result": "dispatch_decision"})
         graph.add_edge("successor_limit", "successor_limit")
+    if fallback_runtime is not None:
+        graph.add_node("fallback", fallback_wrapper, input_schema=FallbackRunState)
+        graph.add_node("fallback_limit", lambda _: {})
+        graph.add_conditional_edges("fallback", lambda state: state["fallback_result_kind"],
+                                    {"limit": "fallback_limit", "result": "dispatch_decision"})
+        graph.add_edge("fallback_limit", "fallback_limit")
     if logical_runtime is None:
         graph.add_edge("model", "dispatch_decision")
     else:
@@ -591,7 +629,7 @@ def _compile_run_graph(
     graph.add_edge("completion_gate", "input_sync")
     return graph.compile(
         checkpointer=saver, name="RunGraph",
-        interrupt_before=["input_sync", "prepare_role", "dispatch_decision", "completion_gate"] + (["loop_limit_gate"] if logical_runtime is not None else []) + (["compaction_route", "compaction_ready", "compaction_result", "compaction_limit"] if compaction_runtime is not None else []) + (["successor_limit"] if successor_runtime is not None else []),
+        interrupt_before=["input_sync", "prepare_role", "dispatch_decision", "completion_gate"] + (["loop_limit_gate"] if logical_runtime is not None else []) + (["compaction_route", "compaction_ready", "compaction_result", "compaction_limit"] if compaction_runtime is not None else []) + (["successor_limit"] if successor_runtime is not None else []) + (["fallback_limit"] if fallback_runtime is not None else []),
         # The limit self-loop is an inert boundary even under accidental advance.
-        interrupt_after=["initialize", "dispatch_decision", "record_observation", "control_boundary", "completion_boundary"] + (["loop_limit_gate"] if logical_runtime is not None else []) + (["prepare_role"] if stop_after_role else []) + (["compaction_ready", "compaction_result", "compaction_limit"] if compaction_runtime is not None else []) + (["successor_limit"] if successor_runtime is not None else []),
+        interrupt_after=["initialize", "dispatch_decision", "record_observation", "control_boundary", "completion_boundary"] + (["loop_limit_gate"] if logical_runtime is not None else []) + (["prepare_role"] if stop_after_role else []) + (["compaction_ready", "compaction_result", "compaction_limit"] if compaction_runtime is not None else []) + (["successor_limit"] if successor_runtime is not None else []) + (["fallback_limit"] if fallback_runtime is not None else []),
     )

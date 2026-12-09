@@ -19,6 +19,7 @@ from devflow.runtime.ports.role_preparation import ROLE_PREPARATION_GRAPH_VERSIO
 from devflow.runtime.ports.compaction_boundary import COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION
 from devflow.runtime.ports.compaction_link import SUCCESSOR_GRAPH_VERSION, SUCCESSOR_STATE_VERSION
 from devflow.runtime.ports.compaction_adopted import ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION
+from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
 
 
 class StoppedModelLoopReader:
@@ -27,7 +28,10 @@ class StoppedModelLoopReader:
 
     async def inspect_model_loop_limit(self, expected: GraphPosition) -> StoppedModelLoopLimit:
         driver, thread = self._driver, self._driver.identity.graph_thread_id
-        if (driver.identity.graph_version in {SUCCESSOR_GRAPH_VERSION, ADOPTED_GRAPH_VERSION}
+        if driver.identity.graph_version == FALLBACK_GRAPH_VERSION and expected.next_nodes == ("fallback_limit",):
+            from devflow.agent.fallback_boundary import inspect_fallback_limit
+            return await inspect_fallback_limit(driver, expected)
+        if (driver.identity.graph_version in {SUCCESSOR_GRAPH_VERSION, ADOPTED_GRAPH_VERSION, FALLBACK_GRAPH_VERSION}
                 and expected.next_nodes == ("successor_limit",)):
             from devflow.agent.successor_boundary import inspect_successor_limit
             return await inspect_successor_limit(driver, expected)
@@ -46,7 +50,8 @@ class StoppedModelLoopReader:
                     (LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION),
                     (ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION),
                     (COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION),
-                    (SUCCESSOR_GRAPH_VERSION, SUCCESSOR_STATE_VERSION), (ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION)}):
+                    (SUCCESSOR_GRAPH_VERSION, SUCCESSOR_STATE_VERSION), (ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION),
+                    (FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION)}):
             raise GraphConflict("Loop limit requires its exact original root gate")
         if any(version(package) != pinned for package, pinned in (
                 ("langgraph", "1.2.25"), ("langgraph-checkpoint", "4.3.2"),

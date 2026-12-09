@@ -20,11 +20,13 @@ from devflow.runtime.ports.compaction_successor import CompactionSuccessor
 from devflow.runtime.ports.graph import GraphIdentity, GraphPosition
 from devflow.runtime.ports.logical_model import ModelLoopLimit, StoppedModelLoopLimit
 from devflow.runtime.ports.compaction_adopted import ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION
+from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_PROTOCOL, FALLBACK_STATE_VERSION
 
 
 def _version(driver: DurableGraphAdapter) -> None:
     if (driver.identity.graph_version, driver.identity.state_schema_version) not in {
-            (SUCCESSOR_GRAPH_VERSION, SUCCESSOR_STATE_VERSION), (ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION)}:
+            (SUCCESSOR_GRAPH_VERSION, SUCCESSOR_STATE_VERSION), (ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION),
+            (FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION)}:
         raise GraphConflict("Successor proof requires its explicit graph and state version")
 
 
@@ -64,7 +66,15 @@ async def _root(driver: DurableGraphAdapter, snapshot: StateSnapshot, *, complet
     facts = await verify_compaction_result_snapshot(driver, route, historical_route=True)
     if facts.request != binding.compaction or facts.outcome is None or facts.outcome.kind != "accepted":
         raise GraphConflict("Successor registration replaced its accepted summary")
-    _transition(before, root, route, {"compaction_successor"}, {"successor"})
+    fields = {"compaction_successor"}
+    if driver.identity.graph_version == FALLBACK_GRAPH_VERSION:
+        from devflow.agent.fallback_run import FALLBACK_RESET_FIELDS, FALLBACK_ROUTE_FIELDS
+        if (values.get("compaction_fallback_protocol") != FALLBACK_PROTOCOL
+                or values.get("compaction_continuation_kind") != "successor"
+                or any(values.get(key) is not None for key in FALLBACK_RESET_FIELDS - {"compaction_continuation_kind"})):
+            raise GraphConflict("Successor retained a conflicting fallback")
+        fields = FALLBACK_ROUTE_FIELDS
+    _transition(before, root, route, fields, {"successor"})
     if values.get("compaction_successor") != document(binding):
         raise GraphConflict("Successor registration is not its original document")
     return binding, root
@@ -163,8 +173,8 @@ async def inspect_compaction_link(driver: DurableGraphAdapter, expected: GraphPo
 
 async def verify_successor_adoption(driver: DurableGraphAdapter, identity: GraphIdentity,
                                     expected: PreparedCompactionLink) -> GraphPosition:
-    if (driver.identity.graph_version, driver.identity.state_schema_version) != (
-            ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION):
+    if (driver.identity.graph_version, driver.identity.state_schema_version) not in {
+            (ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION), (FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION)}:
         raise GraphConflict("Successor adoption proof requires its explicit state11 graph")
     try:
         encode_graph_document(identity)

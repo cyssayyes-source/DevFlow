@@ -4855,3 +4855,29 @@ across final invocations. Strict two-module mypy passed. Initial two invalid
 retry test fixtures are recorded in session-b-compaction-fallback.md. These
 are synthetic facts only, with no SDK request, live proof, schema/public change
 or B6 activation. The overall B goal remains unfinished.
+
+## Round 154: Actual Original-Input Fallback Graph
+
+Implemented the explicit state12 compiler and original active route/preparation/
+send/retry readers against B153. Actual saver tests preserve the accepted
+summary, original ordinary request/input, count and full retries across reopen.
+The alternate successor route retains adoption proof; missing/throwing routes
+refuse. Last-slot typed limit has no ordinary send and remains an inert stopped
+boundary. Preparation-stop and cancelled-read tests retain the original owner.
+Changed binding/history/parent/pending-write probes reject before fixture send.
+
+Expanded11 new cases passed112.097s. Final affected72-case run320.327s passed71
+with one loaded test-only field typo; corrected retry case passed18.834s, so
+all72 distinct cases passed across final invocations. Strict10 production
+modules passed. Initial failures, exact commands and limitations are in
+session-b-compaction-fallback.md. No SDK or business-fallback service was used;
+this is actual saver ancestry with deterministic receipt fixtures.
+Final isolated integration onto34017c3 preserves the separately committed
+preparation/replan repair: all12 new cases passed157.702s/no skips, and strict
+all10 production modules passed again. The exact source/evidence is committed
+only through the14 explicit B paths; shared dirty work is not part of this round.
+
+A still owns current-source/decision/count and final send admission. State12
+needs explicit production composition and retained-approval acceptance; old
+state9/10/11/profile checkpoints are not migrated. No paid calls, dependency,
+frozen contract or public/B6 enablement. Overall B responsibilities remain open.

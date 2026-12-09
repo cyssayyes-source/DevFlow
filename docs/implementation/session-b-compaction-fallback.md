@@ -231,3 +231,106 @@ ports, including useful successor routing, refused missing decision, original
 input/limit, retry/reopen and altered-parent/pending-write counterexamples.
 A then supplies its active loader/preparation/send/retry transactions. There
 is no SDK matrix, paid request, credential read, dependency or public change.
+
+## B154: Explicit Fallback Graph And Original Checkpoint Readers
+
+Baseline23a0164, isolated checkout
+`C:/Users/24586/.codex/worktrees/b154-fallback-graph/DevFlow`.
+The new `agent/fallback_run.py::compile_compaction_fallback_run_graph` accepts
+the original runtime/saver and explicit logical_runtime, retry_resolver,
+compaction_runtime, successor_runtime, adoption_runtime, fallback_runtime and
+max_tool_calls. It builds only the exact state12/version/marker from B153.
+Existing state9/10/11 compilers, checkpoint identities and profiles are not
+rewritten. The shared root compiler has an optional additive branch; omission
+preserves its previous topology.
+
+At root compaction_ready, load_compaction_continuation must return one complete
+CompactionSuccessor or CompactionFallback. Three persisted route fields plus
+the exact branch distinguish the two choices. None, a loader exception or a
+missing successor never implies fallback. Historical verification checks all
+original writes and the reconstructed accepted summary result, including its
+preparation, original input/request, complete optional retry, origin and result
+positions. The successor alternative retains its original adoption hook and
+live execution proof; its codec explicitly accepts12 without changing identity.
+This supersedes only B153's temporary state12 successor-codec refusal.
+
+The fallback child stops before prepare_fallback_step. Its runtime returns
+either the original ordinary PreparedLogicalModel or typed ModelLoopLimit.
+Prepared values retain the exact ordinary request/input/hash, unchanged limits
+and an ordinal strictly after the summary. The root ordinary request is never
+replaced with the summary request. The complete original summary result stays
+in its separate channels, and no successor/link/adoption is manufactured.
+
+The prepared child uses the existing ModelCallActions at request_once,
+validate_result and retry_gate. Original wait/ready/superseded resolutions keep
+the complete original outcome, with no additional logical preparation or hidden
+retry cap. Accepted ordinary output returns to dispatch_decision; a typed limit
+returns to an inert root fallback_limit. StoppedModelLoopReader verifies that
+limit through the exact completed child and original writes, including inert
+replays. Preparing the next ordinary role resets all route/fallback fields.
+
+DurableGraphAdapter implements the three B153 active reader signatures.
+Each uses the actual active dispatch, original saver/store/driver and the exact
+root/child task namespace/parent. Preparation proves its original empty child;
+send/retry walks consecutive original checkpoints back to that preparation,
+without a finite retry-history cap. Exact immutable fields, complete node
+writes, branch/channel versions and before/after owner checks are retained.
+The ordinary prepared-step verifier continues to reject the fallback wrapper.
+Serialized values and these graph facts grant no current business permission.
+
+### Verification Scope
+
+`tests.agent.test_compaction_fallback_run` uses actual LangGraph/SQLite saver,
+original stopped/reopened adapters and a deterministic SQLite fixture ledger.
+It does not use A111's production receipt service or any Provider/HTTP client.
+Coverage includes original-input return, explicit successor/adoption, missing
+or throwing route, foreign input, last-slot typed limit, wait/ready/superseded
+reopen, unselected ordinary path/new-role reset, cancelled proof ownership and
+stopping preparation before count/send. Live mutation probes reject changed
+full decision/input/receipt, historical summary output, route, child marker,
+step/retry state, original parent and extra pending writes, then verify the
+restored original state before its one fixture send.
+
+Initial positive failed7.923s: the new root route inherited the old annotated
+node input schema, filtering out its new protocol marker. State12 now supplies
+FallbackRunState explicitly at that node; old nodes keep their original schema.
+Initial eight-case run95.050s had seven passes and one test error: the missing
+route raises RunGraphError, not ModelGraphError. Missing and throwing routes
+now use separate original stores and exact expected error types. Expanded11
+cases passed112.097s/no skips. An additional preparation-stop case and stopped
+reader assertions were added for the final affected-suite run. A new assertion
+initially used facts.retry instead of the existing facts.model_retry; only that
+test assertion was corrected, with the initial failure retained in the record.
+Strict mypy passed all10 changed production modules after replacing ambiguous
+conditional node-schema inference with the explicit registration branches.
+
+The final affected suite ran72 cases in320.327s:71 passed, with only the
+already-loaded facts.retry test typo failing. The corrected original retry
+case passed1/18.834s/no skips. Thus all72 distinct cases passed across final
+invocations, not in a single all-green run. No production correction followed
+the11-case pass or the strict10-module check. The bounded codec import cleanup
+and test assertion correction do not alter graph behavior.
+Isolated source commit047a1d8 was then applied without conflict to committed
+main baseline34017c3 in b154-fallback-integration. That baseline includes the
+separately owned logical-preparation/replan repair b158353. Only run_graph.py
+differs among the tested B production files, retaining that repair. All12 new
+actual-saver cases passed157.702s/no skips on this integrated baseline; strict
+all10 changed production modules passed again. Final test-only unused import
+cleanup has no execution effect. Other chats' dirty main files were not copied
+into either verification tree.
+Commands use locked shared Python and sys.path[:0]=['backend/src','.']; suites
+are test_compaction_fallback_run, test_compaction_run,
+test_compaction_successor_run, test_compaction_adopted_run,
+test_compaction_fallback_documents, test_compaction_link_documents and
+tests.integration.test_architecture. No SDK matrix is repeated.
+
+### Remaining Gates
+
+A must consume the active loader/preparation/send/retry proofs against its
+original eligible evaluation/receipt, current sources/control and unique
+logical count. Current tests do not enable A111 on state12, production Owner,
+pump, profile, CLI or installed B6. Candidate-invalid/unavailable/final-fault
+fallback classifications remain closed. Retained nested tool approval history
+for this new version is not accepted by this round's fixture matrix; it needs
+an explicit version-specific consumer before production composition. No paid
+requests, credential reads, dependency changes or frozen-schema changes.
