@@ -25,7 +25,8 @@ const invoke = async (operation: string, value?: unknown) => {
 const forbidden = (operation: string) => async () => { calls.push({ operation }); throw new Error(`Unexpected ${operation}`); };
 Object.assign(window, { generationSendFixture: { calls, control, language: (value: string) => i18n.changeLanguage(value) }, devflowDesktop: {
   getBackendStatus: async () => ({ phase: 'ready', health: 'healthy', backendExit: null, code: null, shutdown: null,
-    capabilities: ['workbench.read', 'desktop-profiles.v2', 'desktop-generation.v2', 'logical-observation.v1'] }),
+    capabilities: ['workbench.read', new URLSearchParams(location.search).get('profiles') === 'v2'
+      ? 'desktop-profiles.v2' : 'desktop-profiles.v3', 'desktop-generation.v2', 'logical-observation.v1'] }),
   listWorkspaces: async () => ({ ok: true, page: { items: [fixture.workspace], next_cursor: null } }),
   listSessions: (query: unknown) => invoke('sessions', query),
   getGenerationState: () => invoke('history'), inspectGenerationProfile: (value: unknown) => invoke('inspect', value),

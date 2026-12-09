@@ -124,7 +124,7 @@ try {
       });
     },
   }] });
-  const url = `http://127.0.0.1:${server.httpServer.address().port}/tests/ui/generation-send.html`;
+  const url = `http://127.0.0.1:${server.httpServer.address().port}/tests/ui/generation-send.html?profiles=${process.argv.includes('--legacy-profiles') ? 'v2' : 'v3'}`;
   if (process.argv.includes('--serve')) {
     console.log(`Single Send fixture: ${url}`);
     await new Promise((resolve) => { process.once('SIGINT', resolve); process.once('SIGTERM', resolve); });

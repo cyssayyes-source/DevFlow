@@ -102,7 +102,8 @@ export function PersistentWorkbench({ backend, commands, configuration, generati
   const sessionId = session?.id;
   const workspaceId = session?.workspace_id;
   const historyAvailable = ready && backend.health === 'healthy' && !backend.backendExit
-    && ['desktop-profiles.v2', 'desktop-generation.v2'].every((capability) => backend.capabilities.includes(capability));
+    && backend.capabilities.includes('desktop-generation.v2')
+    && ['desktop-profiles.v2', 'desktop-profiles.v3'].some((capability) => backend.capabilities.includes(capability));
   useEffect(() => {
     generationHistory.available(historyAvailable);
     if (historyAvailable) void generationHistory.load();

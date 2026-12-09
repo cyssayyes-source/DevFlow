@@ -52,3 +52,18 @@ The original wheel hash therefore describes its base, not this overlay. A future
 normal staging build consumes the committed source fix. Diagnostic scripts and
 stderr are in ignored `.local/`; neither credentials nor trace payloads belong
 in published logs.
+
+## Renderer Send Capability Repair
+
+The next actual screenshot showed a healthy backend but disabled Send. The
+renderer still required `desktop-profiles.v2` exclusively; the normal named-tool
+backend declares `desktop-profiles.v3`. The existing main bridge already supports
+both. PersistentWorkbench now accepts either supported profile capability while
+still requiring healthy readiness and `desktop-generation.v2`.
+
+The Single Send browser consumer passed separately with v3-only capabilities
+and legacy v2 capabilities, including enabled-button clicks, one submission,
+unknown-outcome locking/reload/resolve, draft preservation and mobile layouts.
+The default fixture now uses v3 so the normal product capability cannot silently
+fall outside this test again. Renderer production build/types passed. The running
+healthy backend is retained; renderer refresh loads the newly built fix.
