@@ -1,4 +1,87 @@
-# C111: Installed Logical Send Acceptance
+# Installed Logical Send Acceptance
+
+## C121: Precompiled Named-Tool Candidate
+
+Date: 2026-12-09 (Asia/Shanghai). Status: built and integrity-verified candidate;
+original installed Send/lifecycle acceptance still fails before readiness.
+This is one new immutable candidate, not a repeat of the old C111 package.
+
+Inspection after C120 identified committed startup repair `41608a7`, including
+bounded catalog read reuse and checked-hash Python precompilation. Its separate
+earlier package pass is recorded in
+[the repair evidence](../../docs/implementation/bugfix-a12-startup.md).
+C120's source bridge does not use packaged bytecode, so its failure alone could
+not establish the behavior of this changed installed path. C121 built and tested
+the actual distribution to resolve that remaining question.
+
+The clean archive uses backend and desktop commit
+`0afdb7a487f565ca52b0ba8b9ff46268885ab3b1`, which includes the repair, normal
+named-tool mode, telemetry pipe-order fix, portable catalogs and question CSP fix.
+Test tree `deaf130e66669b30ceb6041b76e609d3a3327167` changes only the installed
+consumer's expected mode/capabilities: profiles.v3, generation.v2, logical
+observation.v2, run.control and `--desktop-logical-tools-agent`. It still refuses
+run.recover and keeps original Send/control/cleanup/restart assertions.
+
+Build from `.local/c121-source/desktop`:
+
+```powershell
+node scripts/stage-backend.mjs --download-dependencies
+$env:DEVFLOW_CONTRACT_PYTHON = 'D:/Desktop/python_learn/DevFlow/.venv/Scripts/python.exe'
+npm run package:win
+```
+
+The first offline staging attempt failed because the cache lacked hash-locked
+CPython3.13 wheels, including mmh3. The explicit download-dependencies build
+then passed without changing any locked version/hash. It uses CPython3.13.9,
+the current installed base interpreter, unlike C111's earlier interpreter hash.
+Original staging precompiles source with checked-hash invalidation; no source
+overlay or application-validation cache is used. Full renderer/main/preload
+build, generated contracts and complete package verification passed. Shared
+runtime/application/user data were not replaced. Do not recursively delete the
+archive through its `.venv`/`node_modules` junctions.
+
+```text
+.local/c121-source/desktop/release/DevFlow-0.1.0-51bba0c9b152-win32-x64/DevFlow.exe
+Electron45.6.1, Windows x64, unsigned, 20,815 payload files
+payload_sha256=51bba0c9b1523b71c48502158c4d7b52895dd944d79a3ec664775d87bd697416
+python_sha256=7679e53fa969789309e81fdad0d52b8cda5f83c9abf7cb31a3c58bf24b31e264
+wheel_sha256=ab5ee0babdfcea9b3fd27d7a22b84cd99bc4357963fc77c4e5d42e12e65dd8ed
+lock_sha256=79513fb1b5cbebb58c19579e4837bb187ccc7080fe18c68f6be44d053169c268
+```
+
+Exactly one installed attempt ran with the existing Playwright runtime:
+
+```powershell
+$env:DEVFLOW_PLAYWRIGHT_MODULE = 'C:/Program Files/WindowsApps/OpenAI.CodexPrimaryRuntime.v26-1208-852-0_26.1208.852.0_x64__3k8sg7r9htsxt/dependencies/node/node_modules/playwright'
+node tests/logical-send-installed.electron.mjs D:/Desktop/python_learn/DevFlow/.local/c121-source/desktop/release/DevFlow-0.1.0-51bba0c9b152-win32-x64
+```
+
+Original package inventory and ASAR main equality checks passed, followed by
+relocation to a fresh Unicode/space path. Actual DevFlow/private Python failed
+at unchanged20s `BACKEND_STARTUP_TIMEOUT`; original child exit was SIGTERM.
+Failure reporting began80.665s after the consumer's post-verification timer
+started, which includes copying and launching, not just Python startup.
+Readiness/capability assertions and all later Send/control/exit assertions were
+not reached. Main facts are reads=0, confirms=0, dialogs=[], observation=null.
+No original SDK connection, secret lookup or paid call occurred.
+
+Failure screenshot capture then timed out after15s and masked the final thrown
+exception; the earlier console output retains the exact startup failure. No
+screenshot was created or inspected for this attempt. The consumer now prints
+the retained fixture before optional diagnostics and catches diagnostic errors
+separately, preserving the original exception. That test-only change passes
+syntax/scoped whitespace checks; it was not used to rerun the failed product.
+
+Retained fixture: `C:/Users/24586/AppData/Local/Temp/devflow-installed-send-Ge9jyh`.
+Its `exit.json` preserves zero reads/confirms and no observation. Main's separate
+backend-exit probe was only attached after readiness, so its null value is not
+evidence of missing cleanup; the original lifecycle status observed child exit.
+Final command exited1 and all fixture-owned processes ended. No equivalent
+package launch was repeated. C-BUG-006/A-BUG-012 remain open with scopes retained;
+these results do not prove a shared root cause. This package is not a release,
+and full C/G3/G4/G5 acceptance remains incomplete.
+
+## C111: Historical Candidate
 
 Date: 2026-12-08 (Asia/Shanghai).
 

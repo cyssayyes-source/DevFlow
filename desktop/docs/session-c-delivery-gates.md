@@ -1,6 +1,26 @@
 # C Remaining Delivery Gates
 
-## C120 Current Update
+## C121 Current Update
+
+2026-12-09. C121 additionally consumed `41608a7`'s real packaged Python
+precompilation on exact backend/desktop `0afdb7a`. This was a distinct available
+delivery step: the prior source bridge did not exercise that package behavior.
+The original builder produced a new unsigned named-tool application with20,815
+verified files, payload `51bba0c9b1523b71c48502158c4d7b52895dd944d79a3ec664775d87bd697416`.
+Full build/contracts/inventory passed. One actual relocated packaged-main/private
+Python attempt still failed at original20s before readiness/Send, with zero
+credential reads/uploads. The subsequent screenshot also timed out; the consumer
+now preserves the original failure when diagnostics fail. No identical retry.
+See [the exact package evidence](session-c-installed-logical-send.md#c121-precompiled-named-tool-candidate).
+
+This candidate and the earlier repair's passing package are separate evidence,
+not mutually replacing results. Current installed active exit/question acceptance
+remains blocked. No user application was replaced. Installer scope, lifecycle
+restore/upgrade interfaces and final G3/G4/G5 conditions are still outstanding.
+The active goal has now encountered the startup blocker on two resumed turns,
+each with concrete new-baseline evidence; it is not complete or marked blocked.
+
+## C120 Publication Update
 
 2026-12-09. The goal is resumed and incomplete. C119 below is a historical
 snapshot, not the current publication inventory. New committed work supplies

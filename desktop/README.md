@@ -4,7 +4,7 @@ Electron + React + TypeScript 桌面客户端。主进程位于 `src/main/`，�
 
 ## 当前交付范围
 
-以下状态更新于 2026-12-09，覆盖 C120 及已提交的正常组合工具接线。各轮证据文档保留当时的限制和失败记录，不应将旧文档的“下一步”当作当前功能状态。
+以下状态更新于 2026-12-09，覆盖 C121 及已提交的正常组合工具接线。各轮证据文档保留当时的限制和失败记录，不应将旧文档的“下一步”当作当前功能状态。
 
 | 层次 | 当前状态 | 证据与限制 |
 | --- | --- | --- |
@@ -12,7 +12,7 @@ Electron + React + TypeScript 桌面客户端。主进程位于 `src/main/`，�
 | 正常源码启动 | main 固定选择 `logical_tools_agent`，发布 `desktop-profiles.v3`、`desktop-generation.v2`、`logical-observation.v2` 和 `run.control`，沿原单次操作审批执行 | [正常组合接线](../docs/implementation/session-a2-product-integration.md)、[目录版本发布](../docs/implementation/conversation-catalog-upgrade.md)；C120 新基线冷启动仍超时，不等于可靠启动或完整安装验收 |
 | 任务观察重连 | 已验证浏览器按钮及真实 Electron IPC、HTTP/SSE、新旧协议绑定和错误拒绝 | [C116](docs/session-c-observation-retry.md)、[C117](docs/session-c-observation-reconnect-electron.md)；C117 后端生命周期和数据来自离线夹具 |
 | 已验证应用目录 | C97 的 Windows x64、未签名、元数据模式构建 | [完整包校验](docs/session-c-package-integrity.md)；不包含后续逻辑任务发送能力 |
-| 新逻辑模式包 | C111 已构建但未通过启动验收 | [C111](docs/session-c-installed-logical-send.md)；原 20 秒启动门超时，不能替换 C97 或称为可发布包 |
+| 新组合工具包 | C121 已从固定提交构建，20,815 文件完整校验通过；实际启动仍超时 | [C121](docs/session-c-installed-logical-send.md#c121-precompiled-named-tool-candidate)；包含 Python 预编译修复，但原 20 秒启动门仍失败，不能称为可发布包；旧 C111 失败保留 |
 
 源码问答的实际后端验收仍被启动问题阻塞，见 [C113/C120](docs/session-c-question-electron.md)。C120 使用包含遥测启动顺序及问答 CSP 修复的匹配提交，仍在原 20 秒门超时，发送及凭据读取均为零。[C-BUG-006](../docs/implementation/bug-list-b-c.md) 保留旧只读包的失败和采样，组合模式另见 [A-BUG-012](../docs/implementation/bug-list-a1-a2.md)。安装器、干净 Windows 环境、升级/恢复、更多生成供应商和完整 G3/G4/G5 仍待交付。
 
@@ -66,9 +66,9 @@ npm run build:desktop
 npm run start:desktop
 ```
 
-`npm run dev` 和 `npm run preview` 仅提供浏览器预览。`npm run build` 只构建渲染端并清空 `dist/`，之后启动桌面版应先执行 `npm run build:desktop`。主进程自动启动自己拥有的后端，使用固定逻辑模式和 fd3 身份/存活管道；不能在终端裸运行该 owned-child 命令来替代握手。后端未就绪时功能保持不可用，启动门仍为 20 秒，不自动切旧生成模式。
+`npm run dev` 和 `npm run preview` 仅提供浏览器预览。`npm run build` 只构建渲染端，现已保留已有 Electron 输出；主进程或 preload 改动后仍须执行 `npm run build:desktop`。主进程自动启动自己拥有的后端，使用固定逻辑模式和 fd3 身份/存活管道；不能在终端裸运行该 owned-child 命令来替代握手。后端未就绪时功能保持不可用，启动门仍为 20 秒，不自动切旧生成模式。
 
-正常退出使用窗口关闭入口并等待原后端完成收尾；活跃、暂停和等待人工输入的任务也在该退出流程内。未核实安全退出时保留窗口和原资源，不把超时当作成功。C110 的源码验证与 C111 的安装候选失败分别保留。
+正常退出使用窗口关闭入口并等待原后端完成收尾；活跃、暂停和等待人工输入的任务也在该退出流程内。未核实安全退出时保留窗口和原资源，不把超时当作成功。C110 的源码验证与 C111/C121 的安装候选失败分别保留。
 
 桌面 renderer 关闭 Node 集成，开启 context isolation 和 sandbox。供应商桥接仅提供 `prepareProviderConnection(config)`、`testProviderConnection(bindingId)`、`cancelProviderConnection()`、`saveProviderCredential(config)` 和 `removeProviderCredential(ref)`，不暴露通用 fetch、文件或凭据读取。主进程校验窗口、frame 和来源；生产资源使用受限 `devflow://app/` 协议与 CSP。网络操作绑定仅存在主进程内存，凭据不回传 renderer。连接测试不成为未来 Run 的供应商授权。
 
@@ -87,7 +87,7 @@ node scripts/verify-windows-package.mjs '生成的应用目录绝对路径' 'pac
 
 构建器重新编译桌面，将 main/preload/renderer 放入 ASAR，私有 Python 放入 `resources/backend-runtime`，输出到版本/哈希命名的新 `release/DevFlow-...-win32-x64` 目录，不覆盖旧包。完整文件清单、大小和 SHA256 校验包括拒绝新增文件；构建哈希不是发布者签名。生成成功只证明构建和静态校验，仍须对原包验证实际启动、退出和重启。
 
-目前没有已验收的安装器、自动升级或恢复入口。不要直接覆盖正在运行的应用目录，也不要将一次 `package:win` 成功描述为已通过冷启动或升级验收。C97 和 C111 的准确路径、哈希及通过/失败范围见上表。
+目前没有已验收的安装器、自动升级或恢复入口。不要直接覆盖正在运行的应用目录，也不要将一次 `package:win` 成功描述为已通过冷启动或升级验收。C97、C111 和 C121 的准确路径、哈希及通过/失败范围见上表。
 
 ## 桌面验证入口
 

@@ -9,7 +9,37 @@ Previously assigned C-BUG-002/003 keep their existing writer until handoff;
 avoid concurrent repairs. Other chat messages stay limited to necessary stable
 handoffs or blocking coordination.
 
-Latest completed round:120. Resumed the active goal and found material stable
+Latest completed round:121. Found committed41608a7 packaged checked-hash Python
+precompilation as a distinct unconsumed path, then built exact0afdb7a backend and
+desktop with current installed CPython3.13.9 and locked dependencies. First
+offline staging failed on missing wheels; explicit hash-locked download/staging
+passed. Full desktop/contracts/20,815-file integrity verification passed.
+
+Candidate: .local/c121-source/desktop/release/DevFlow-0.1.0-51bba0c9b152-win32-x64.
+Payload51bba0c9b1523b71c48502158c4d7b52895dd944d79a3ec664775d87bd697416.
+Test treedeaf130e66669b30ceb6041b76e609d3a3327167 updates the original installed
+consumer's expected normal named-tool mode/v3/v2 capabilities; no product edit.
+Its one actual relocated package launch still fails at original20s with
+BACKEND_STARTUP_TIMEOUT/SIGTERM, before Send/readiness, reads0/confirms0/no SDK
+connection. Failure reporting begins80.665s after copy timer. Screenshot then
+times out15s; final test-only guard keeps diagnostics from masking original
+errors and passes syntax/whitespace, without another product launch.
+
+Exact evidence: desktop/docs/session-c-installed-logical-send.md. Failure copy
+remains %TEMP%/devflow-installed-send-Ge9jyh; all test processes ended. The old
+C111/C120 failures and earlier separate repair package pass remain distinct.
+Shared user data/runtime/application, other writers' files and20s gate unchanged;
+no real secrets, paid calls or cross-chat messages. Do not recursively remove
+isolated source through node_modules/.venv junctions. README also reflects the
+already published Vite preserve-output fix.
+
+Next: current package is unaccepted; no equivalent rerun without a relevant
+change. This is the second resumed startup-blocked turn, with a concrete package
+attempt completed. Goal stays active/incomplete. Installer scope is unanswered;
+recovery/upgrade/restore and final C/G3/G4/G5 remain pending. Future audit must
+use current combined publication, not C119's superseded capability inventory.
+
+Prior completed round:120. Resumed the active goal and found material stable
 changes since C119: normal named-tool CLI/main3534236, telemetry handshake
 ordering8fc415a, portable catalogsbd9a402, conversation3bad8cc and question
 CSP repair0afdb7a. The current main mode is logical_tools_agent, not readonly.

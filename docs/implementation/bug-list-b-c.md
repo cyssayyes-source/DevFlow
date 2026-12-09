@@ -156,6 +156,24 @@ hash, initial weaker pass and subsequent failures are in the linked evidence.
 
 ## C120: Named-Tool Startup Follow-Up
 
+### C121 Installed Follow-Up
+
+C121 additionally consumes committed `41608a7` packaged checked-hash bytecode,
+which the source bridge did not exercise. Exact backend/desktop0afdb7a and
+test treedeaf130e66669b30ceb6041b76e609d3a3327167 build a new unsigned20,815-file
+named-tool package, payload51bba0c9b1523b71c48502158c4d7b52895dd944d79a3ec664775d87bd697416.
+Full build/contracts/inventory pass. One actual relocated installed launch still
+fails at original20s BACKEND_STARTUP_TIMEOUT/SIGTERM before readiness/Send,
+reads=0/confirms=0/no SDK connection. Failure reporting starts80.665s after its
+post-inventory timer, including copy/launch. The later screenshot15s timeout is
+a separate diagnostic failure, now guarded in the consumer without another
+product run. Fixture processes ended; no repeated candidate launch or bug-chat
+message. Both original startup scopes remain open, not a proven common cause.
+[C121 evidence](../../desktop/docs/session-c-installed-logical-send.md#c121-precompiled-named-tool-candidate)
+retains the package/interpreter/lock identities and exact failure fixture.
+
+### C120 Source Attempt
+
 2026-12-09. New normal combined CLI `3534236`, telemetry startup-order fix
 `8fc415a`, portable catalogs `bd9a402` and CSP question fix `0afdb7a` are committed.
 C120 consumed exact backend/desktop `0afdb7a` in isolated test tree

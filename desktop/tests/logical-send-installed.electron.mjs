@@ -101,9 +101,9 @@ async function launch() {
   assert.equal(path.resolve(identity.userData), profile);
   const status = await until(() => page.evaluate(() => window.devflowDesktop?.getBackendStatus()),
     (value) => value?.phase === 'ready', 'Original installed backend readiness');
-  for (const capability of ['desktop-profiles.v2', 'desktop-generation.v2', 'logical-observation.v1', 'run.control'])
+  for (const capability of ['desktop-profiles.v3', 'desktop-generation.v2', 'logical-observation.v2', 'run.control'])
     assert.ok(status.capabilities.includes(capability), capability);
-  assert.ok(!status.capabilities.includes('desktop-profiles.v3')); assert.ok(!status.capabilities.includes('run.recover'));
+  assert.ok(!status.capabilities.includes('desktop-profiles.v2')); assert.ok(!status.capabilities.includes('run.recover'));
   const child = await application.evaluate(() => {
     const child = process._getActiveHandles().find((item) => item.constructor.name === 'ChildProcess' && item.spawnargs?.includes('--owner-fd'));
     if (!child || child.exitCode !== null) throw Error('Original child missing');
@@ -111,7 +111,7 @@ async function launch() {
     return { pid: child.pid, executable: child.spawnfile, arguments: child.spawnargs };
   });
   assert.equal(child.executable, path.join(installed, 'resources/backend-runtime/python/python.exe'));
-  assert.ok(child.arguments.includes('--desktop-logical-agent')); assert.ok(!child.arguments.includes('--desktop-logical-tools-agent'));
+  assert.ok(child.arguments.includes('--desktop-logical-tools-agent')); assert.ok(!child.arguments.includes('--desktop-logical-agent'));
   assert.equal(await page.evaluate(() => typeof window.require), 'undefined');
   return child;
 }
@@ -207,13 +207,16 @@ try {
       'backend_exit_before_will_quit', 'unique_terminal', 'encrypted_journals', 'same_profile_restart'] }));
 } catch (error) {
   console.error('Installed acceptance failed:', { elapsedMs: Math.round(performance.now() - started), error });
-  if (page && !page.isClosed()) {
-    console.error('Backend:', await page.evaluate(() => window.devflowDesktop.getBackendStatus()));
-    console.error('Main facts:', await mainFacts()); console.error(await page.locator('body').innerText());
-    await mkdir(output, { recursive: true }); await page.screenshot({ path: path.join(output, 'logical-send-installed-failure.png') });
-    await page.screenshot({ path: path.join(temporary, 'failure.png') });
-  }
-  console.error('Retained fixture:', temporary); throw error;
+  console.error('Retained fixture:', temporary);
+  try {
+    if (page && !page.isClosed()) {
+      console.error('Backend:', await page.evaluate(() => window.devflowDesktop.getBackendStatus()));
+      console.error('Main facts:', await mainFacts()); console.error(await page.locator('body').innerText());
+      await mkdir(output, { recursive: true }); await page.screenshot({ path: path.join(output, 'logical-send-installed-failure.png') });
+      await page.screenshot({ path: path.join(temporary, 'failure.png') });
+    }
+  } catch (diagnosticError) { console.error('Failure diagnostics unavailable:', diagnosticError); }
+  throw error;
 } finally {
   if (application) {
     await application.evaluate(({ dialog }) => { dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false }); });
