@@ -28,7 +28,7 @@ class CatalogStartupTests(RuntimeFixture, unittest.TestCase):
             started = time.perf_counter()
             _, registry = prepare(self.db, self.health, self.lease, self.store)
             elapsed = time.perf_counter() - started
-        self.assertEqual(len(registry.catalog.tools), expected_tools)
+        self.assertEqual(set(registry.catalog.tools), expected_tools)
         self.assertLessEqual(len(connections), 8)
         for connection in connections:
             with self.assertRaises(sqlite3.ProgrammingError):
@@ -36,10 +36,13 @@ class CatalogStartupTests(RuntimeFixture, unittest.TestCase):
         print(f"{prepare.__name__}: {elapsed:.3f}s, {len(connections)} readonly connections", flush=True)
 
     def test_combined_catalog_has_bounded_read_connections(self):
-        self.verify_connections(prepare_desktop_agent, 5)
+        self.verify_connections(prepare_desktop_agent, {
+            "list_files", "read_file", "search_text", "apply_patch", "execute_process",
+            "list_directory", "write_file", "edit_file",
+        })
 
     def test_readonly_catalog_has_bounded_read_connections(self):
-        self.verify_connections(prepare_desktop_readonly, 3)
+        self.verify_connections(prepare_desktop_readonly, {"list_files", "read_file", "search_text"})
 
 
 if __name__ == "__main__":

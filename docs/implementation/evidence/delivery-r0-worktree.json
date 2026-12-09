@@ -1,0 +1,1361 @@
+{
+  "format": 1,
+  "source_root": "D:\\Desktop\\python_learn\\DevFlow",
+  "base_commit": "82511dcfe84a2d11e4bb2d28cd96b13844333ef3",
+  "collection": "Before user-requested WIP checkpoint; source bytes preserved without rewriting.",
+  "excluded": [
+    ".local/",
+    "desktop/.backend-backup-before-5639229/",
+    "desktop/output/",
+    "output/",
+    "desktop/.backend-runtime/",
+    "desktop/release/",
+    "node_modules/",
+    ".venv/",
+    "ignored credentials and environment files"
+  ],
+  "groups": {
+    "startup": {
+      "purpose": "Reuse idle SQLite connections during leased catalog installation and composition.",
+      "dependency": "bootstrap + database + desktop_agent; original commits, rollback, cursor and thread fences remain.",
+      "evidence": "Current isolated-source run: 69/70 passed in 55.659s; old catalog test expects 5 instead of committed 8 tools.",
+      "disposition": "Preserve snapshot, consume in R0/R1a; no startup success claimed.",
+      "origin": "Existing local diff at 82511dc; author not independently established."
+    },
+    "models": {
+      "purpose": "Owned request validation worker, late timeout reason and cleanup ownership after failed state writes.",
+      "dependency": "model_dispatch + models + attempt/compaction/model regressions.",
+      "evidence": "bugfix-a13-dispatch-responsiveness.md and bugfix-model-cleanup-ownership.md; historical offline runs, not current candidate acceptance.",
+      "disposition": "Preserve completed local repairs; consume and validate in R1b.",
+      "origin": "A1/A2 follow-up identified by existing evidence documents; exact individual author unknown."
+    },
+    "desktop": {
+      "purpose": "Readiness-gated lazy workbench, native legacy dialog layout and updated startup consumers.",
+      "dependency": "App.tsx + Startup.css + startup browser tests; legacy dialog changes have matching tests and no production main caller.",
+      "evidence": "Source inspected; production direct-send supersedes native confirmation per bugfix-send-flow-task.md. New candidate UI validation pending.",
+      "disposition": "Preserve snapshot; consume startup in R1a, retain existing direct-send flow. Do not reactivate native confirmation.",
+      "origin": "Existing desktop work in shared tree; exact individual author unknown."
+    },
+    "telemetry": {
+      "purpose": "Bounded SDK queue receipt compatibility, export rate limiting and target verification.",
+      "dependency": "sdk + worker + matching unit and manual live_target helpers.",
+      "evidence": "langfuse-target-evidence.md records initial ingestion success and unresolved duplicate late usage.",
+      "disposition": "Preserve snapshot, default disabled; remote work frozen and not a product gate.",
+      "origin": "L work identified by existing Langfuse evidence."
+    },
+    "compaction": {
+      "purpose": "Final-fault context verifier and state13/design continuation work.",
+      "dependency": "compaction_failure_context + its tests; design documents describe related existing/new versions.",
+      "evidence": "No production import of untracked verifier found; not accepted for ordinary default mode.",
+      "disposition": "Preserve snapshot only; freeze enhancements and leave compaction default off.",
+      "origin": "Existing B/design work in shared tree; exact individual author unknown."
+    },
+    "queue": {
+      "purpose": "Reset queue, blocker audit and old-entry priority annotations.",
+      "dependency": "delivery-reset-plan.md is the only execution queue.",
+      "evidence": "Read current local files before work; audit measurements retain historical limits.",
+      "disposition": "Preserve snapshot and follow reset queue; no old chat resumed.",
+      "origin": "User-provided reset/audit and existing local planning edits."
+    },
+    "history": {
+      "purpose": "Historical implementation assignments, handoffs and design evidence.",
+      "dependency": "Read for provenance only; obsolete ownership/parallel instructions do not restart work.",
+      "evidence": "Per-file heading retained below; documents are not fresh validation.",
+      "disposition": "Preserve in snapshot as history; no new implementation authorized by these documents.",
+      "origin": "Existing local document; exact author unknown unless stated in its contents."
+    }
+  },
+  "files": [
+    {
+      "path": "backend/src/devflow/bootstrap.py",
+      "status": "tracked_modified",
+      "group": "startup",
+      "size_bytes": 22465,
+      "sha256": "557848a41500bee2a6bff3706870ea344312d5e3b8aa3d346609bbb3f91b2273",
+      "base_blob": "d5fb4d211034c744a22e3a205ef9c3f4ef2cb201",
+      "diff_sha256": "6d93208d679bf2f5383fc7126e7a0696f8f5c74e1292437d8af9d147f290415c",
+      "hunks": [
+        "@@ -307,4 +307,7 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w"
+      ],
+      "heading": null
+    },
+    {
+      "path": "backend/src/devflow/infrastructure/sqlite/database.py",
+      "status": "tracked_modified",
+      "group": "startup",
+      "size_bytes": 24331,
+      "sha256": "4a865abab0b7936ae125718a00b1f1189e5ac3b364f97dedc3c203d22d8bf06c",
+      "base_blob": "9afc2bddbc9ebc323c99546e4b3812d09d7191f8",
+      "diff_sha256": "d13233277f68131adb8398a1931c01533258aef7ec753f170848567f59460d01",
+      "hunks": [
+        "@@ -16,0 +17 @@ from uuid import uuid4",
+        "@@ -34 +35 @@ _MIGRATION_TABLE_SQL = \"\"\"CREATE TABLE IF NOT EXISTS schema_migrations (",
+        "@@ -106 +107,2 @@ class SqliteDatabase:",
+        "@@ -202 +204,40 @@ class SqliteDatabase:",
+        "@@ -248 +289 @@ class SqliteDatabase:",
+        "@@ -338 +379,2 @@ class SqliteUnitOfWork:",
+        "@@ -339,0 +382,2 @@ class SqliteUnitOfWork:",
+        "@@ -396 +440,5 @@ class SqliteUnitOfWork:",
+        "@@ -405,0 +454,2 @@ class SqliteUnitOfWork:"
+      ],
+      "heading": null
+    },
+    {
+      "path": "backend/src/devflow/integrations/telemetry/sdk.py",
+      "status": "tracked_modified",
+      "group": "telemetry",
+      "size_bytes": 11434,
+      "sha256": "25244fd7e53c141e8d203eac87a4342af341e17a3b34a84870bec3187bd1f174",
+      "base_blob": "e029978ffdfb7443b55dd0217236e7caea3a63a6",
+      "diff_sha256": "0bda8e2929b6d334ebb4c4fa0985dfdc4c52d596e194dff3dc6eb162a726598f",
+      "hunks": [
+        "@@ -34,0 +35,4 @@ _METADATA_FIELDS = (",
+        "@@ -40,0 +45,26 @@ class TelemetryExportError(RuntimeError):",
+        "@@ -225 +255 @@ class LangfuseSdkExporter:"
+      ],
+      "heading": null
+    },
+    {
+      "path": "backend/src/devflow/integrations/telemetry/worker.py",
+      "status": "tracked_modified",
+      "group": "telemetry",
+      "size_bytes": 13889,
+      "sha256": "8c7dc4b5c2d55864ee8c4dadd6095c8d695cb157d147358d90a1ddb3f9b9c58c",
+      "base_blob": "e6c7182c668fed2642e4524596a9dcbf75ac2d27",
+      "diff_sha256": "5ac3628fe34111c47439355e41667f420735238c3e9fb993c1ce202a2b8c5f28",
+      "hunks": [
+        "@@ -69,0 +70 @@ class TelemetryConfig:",
+        "@@ -81,0 +83,4 @@ class TelemetryConfig:",
+        "@@ -139,0 +145 @@ async def _export_loop(config: TelemetryConfig, ring: _Ring) -> None:",
+        "@@ -165,2 +171,7 @@ async def _export_loop(config: TelemetryConfig, ring: _Ring) -> None:",
+        "@@ -302 +313,6 @@ def build_bound_telemetry(binding: TelemetryBinding | None = None, *,"
+      ],
+      "heading": null
+    },
+    {
+      "path": "backend/src/devflow/runtime/compaction_failure_context.py",
+      "status": "untracked",
+      "group": "compaction",
+      "size_bytes": 8039,
+      "sha256": "9551a87797a80c19099eb6a6c8f3081b38fb480d02e1b1d42a9a284b6f2c43ba",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": null
+    },
+    {
+      "path": "backend/src/devflow/runtime/desktop_agent.py",
+      "status": "tracked_modified",
+      "group": "startup",
+      "size_bytes": 4430,
+      "sha256": "d47528c04af8e15151d88b3dda9cb092bda58fc28efa0de402a2579e6c071f25",
+      "base_blob": "74bb966ec2bc3e71226cc9c74aae3ef7a70ec0ed",
+      "diff_sha256": "e84b3974a5be383a1966beab1e0424651429d3922d9597455a170fe8ce51df1a",
+      "hunks": [
+        "@@ -38 +38 @@ def prepare_desktop_agent(database: SqliteDatabase, health: HealthGate, lease: D"
+      ],
+      "heading": null
+    },
+    {
+      "path": "backend/src/devflow/runtime/model_dispatch.py",
+      "status": "tracked_modified",
+      "group": "models",
+      "size_bytes": 25190,
+      "sha256": "289fdb4254a237b57fbef5b905ead2ab30b1aa2fa91f2c670d64d4bd5f8e00ed",
+      "base_blob": "04ebc4b655408f12158338093079f0020353e5ea",
+      "diff_sha256": "9696472810a8d4d9ea12009a10f3c805cbe7377c38a872400edb2698c02ac58a",
+      "hunks": [
+        "@@ -202,0 +203,13 @@ def measure_dispatch(spec: FrozenModelDispatchSpec, bundle: dict[str, Any], mate",
+        "@@ -218,0 +232,2 @@ class _OwnedProvider:",
+        "@@ -220,2 +235,2 @@ class _OwnedProvider:",
+        "@@ -224 +238,0 @@ class _OwnedProvider:",
+        "@@ -226 +240 @@ class _OwnedProvider:",
+        "@@ -232,0 +247,7 @@ class _OwnedProvider:",
+        "@@ -238,2 +259,17 @@ class _OwnedProvider:",
+        "@@ -242,0 +279,7 @@ class _OwnedProvider:"
+      ],
+      "heading": null
+    },
+    {
+      "path": "backend/src/devflow/runtime/models.py",
+      "status": "tracked_modified",
+      "group": "models",
+      "size_bytes": 79132,
+      "sha256": "9e44ee441cee024563fc9c3381b51ed2f530ca80e325799b960acd30d0a69bfb",
+      "base_blob": "5b3a1f66ff6f916bb49ec538bcf24ae0bb89d97b",
+      "diff_sha256": "5974db409246ce47550d4164be1bef4a6d3616941ccb9bd35cbff7b20d3ac568",
+      "hunks": [
+        "@@ -915 +915 @@ class ModelGateway:",
+        "@@ -924 +923,0 @@ class ModelGateway:",
+        "@@ -927,0 +927 @@ class ModelGateway:",
+        "@@ -956 +955,0 @@ class ModelGateway:",
+        "@@ -958 +957,2 @@ class ModelGateway:",
+        "@@ -961,0 +962 @@ class ModelGateway:",
+        "@@ -976,0 +978,2 @@ class ModelGateway:",
+        "@@ -994 +997,2 @@ class ModelGateway:",
+        "@@ -998 +1002,3 @@ class ModelGateway:",
+        "@@ -1030,4 +1036,11 @@ class ModelGateway:"
+      ],
+      "heading": null
+    },
+    {
+      "path": "desktop/docs/session-c-delivery-gates.md",
+      "status": "tracked_modified",
+      "group": "queue",
+      "size_bytes": 15929,
+      "sha256": "b3d62492120cfd1531cd36ebf44497d43a851fb1f34590e36cbbb8701417f723",
+      "base_blob": "d24103837f02cdeb501a15e31deb51f6ee5236f5",
+      "diff_sha256": "db61cc97c9ee75608aebfb25ac5016fd16949c988326512cf8c39f9dc0de0169",
+      "hunks": [
+        "@@ -2,0 +3,2 @@"
+      ],
+      "heading": "# C Remaining Delivery Gates"
+    },
+    {
+      "path": "desktop/src/main/backend/generationBroker.ts",
+      "status": "tracked_modified",
+      "group": "desktop",
+      "size_bytes": 23079,
+      "sha256": "72dc9cd0c06cf55b6fd8e63a2c98bd1679e533c117371fee61bc42a669015ebc",
+      "base_blob": "57bb6c7928b285482a18c45cb04576afc387423b",
+      "diff_sha256": "0a5061f83f414601de896247c390c14b7f395503d4fe4b8519d548a55aca43b5",
+      "hunks": [
+        "@@ -75,0 +76,18 @@ function display(value: string): string {",
+        "@@ -80,34 +98,34 @@ export function generationConfirmationOptions(summary: PreparedGeneration, crede"
+      ],
+      "heading": null
+    },
+    {
+      "path": "desktop/src/main/backend/nativeGenerationDialog.ts",
+      "status": "tracked_modified",
+      "group": "desktop",
+      "size_bytes": 5089,
+      "sha256": "d9c22c86a1d09280099f0d5bb7db1fae30fa1392bc2384f9602fbad6cd33b637",
+      "base_blob": "f99840520a106884bf76e48a315c9dcfd9201fa0",
+      "diff_sha256": "6a06bbbff971c266a44cdf96fecd81ed04d4bc190229128466e30343aeff0898",
+      "hunks": [
+        "@@ -1 +1 @@",
+        "@@ -16 +16,2 @@ export class NativeGenerationDialog {",
+        "@@ -25,0 +27,30 @@ export class NativeGenerationDialog {",
+        "@@ -43 +74 @@ export class NativeGenerationDialog {",
+        "@@ -47,5 +78,18 @@ export class NativeGenerationDialog {"
+      ],
+      "heading": null
+    },
+    {
+      "path": "desktop/src/renderer/App.tsx",
+      "status": "tracked_modified",
+      "group": "desktop",
+      "size_bytes": 3464,
+      "sha256": "8bc97a792ffd161800f1f8eb49ef8867c6fa70eec4b5070018d28114a9d6329f",
+      "base_blob": "980460858b43388009a63efe64fc7112b90f5c2c",
+      "diff_sha256": "be1251680dde2826d9e128e464f3620170782b1b00eebea26536b0468f0c6cda",
+      "hunks": [
+        "@@ -1,2 +1,4 @@",
+        "@@ -3,0 +6 @@ import { Workbench } from './features/workbench/Workbench';",
+        "@@ -15 +18,5 @@ export function App() {",
+        "@@ -17 +23,0 @@ export function App() {",
+        "@@ -21 +27 @@ export function App() {",
+        "@@ -22,0 +29,19 @@ export function App() {",
+        "@@ -24,2 +49,23 @@ export function App() {"
+      ],
+      "heading": null
+    },
+    {
+      "path": "desktop/src/renderer/Startup.css",
+      "status": "untracked",
+      "group": "desktop",
+      "size_bytes": 679,
+      "sha256": "14a1f22457d7e4aded5f30275963b86ca568e81b8618d0bec061425079610f2f",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": null
+    },
+    {
+      "path": "desktop/tests/backend-startup-diagnostic.mjs",
+      "status": "tracked_modified",
+      "group": "desktop",
+      "size_bytes": 5138,
+      "sha256": "851d69990b584d9b63da115c5f4b0c0dc6374e1a07dfb9e442fd5d913a8582f4",
+      "base_blob": "46aabaa13d0e63f5086c6a75a0df5170e6c3c006",
+      "diff_sha256": "12f77dbfe5e8e0623344197b220102688b75d1dd57131b919b2723df8c2eed40",
+      "hunks": [
+        "@@ -22,2 +22,2 @@ const handshake = new StartupHandshake({ api: [2], event: [2], hitl: [1], questi"
+      ],
+      "heading": null
+    },
+    {
+      "path": "desktop/tests/fixtures/backend-startup-profile.py",
+      "status": "tracked_modified",
+      "group": "desktop",
+      "size_bytes": 2620,
+      "sha256": "22d80bf57d3a96f76b8aaade2b8b8e134f11c85fdc6f0d574cdea7445c243571",
+      "base_blob": "760221e866964cd402202a926b4cc315099fcb9c",
+      "diff_sha256": "36a7198f569264cdfec763e8c286378cada5ff10a97dfcbcaba6da5bd965635b",
+      "hunks": [
+        "@@ -24,0 +25,2 @@ def main() -> None:",
+        "@@ -58 +60 @@ def main() -> None:"
+      ],
+      "heading": null
+    },
+    {
+      "path": "desktop/tests/generation-broker.test.mjs",
+      "status": "tracked_modified",
+      "group": "desktop",
+      "size_bytes": 19331,
+      "sha256": "92432a6c4e02b621e27b8ecbcdf85accb4c703476c96d2c64b978aa4d9c35975",
+      "base_blob": "a001319446e784a921033993be824914012ba62a",
+      "diff_sha256": "1e8b0513ffa03457a2631caf02855fb1f1c6e8a35fe9c574800320771b2c839f",
+      "hunks": [
+        "@@ -11,0 +12 @@ function deferred() { let resolve; const promise = new Promise((done) => { resol",
+        "@@ -71 +72 @@ test('native confirmation shows exact root/model/seven budgets before one enviro",
+        "@@ -280 +281 @@ test('native text escapes label injection and refuses oversized summaries withou",
+        "@@ -284,0 +286,40 @@ test('native text escapes label injection and refuses oversized summaries withou"
+      ],
+      "heading": null
+    },
+    {
+      "path": "desktop/tests/logical-send-source.electron.mjs",
+      "status": "tracked_modified",
+      "group": "desktop",
+      "size_bytes": 24255,
+      "sha256": "2042e9a74f8e4fa9ddd400e044efb81378cb7dd671d44f4bbf3594a36df6ecf2",
+      "base_blob": "de67e53b27be3b88cce3994caacf57791074ff63",
+      "diff_sha256": "6ec01dc191ebbdf95452631aba35beb8418b68b656e5c0beedb674f7f13d9f02",
+      "hunks": [
+        "@@ -10,0 +11 @@ import { DEFAULT_SETTINGS } from '../src/renderer/features/workbench/settingsDef",
+        "@@ -18,2 +19,3 @@ const interpreter = execFileSync(python, ['-I', '-B', '-c', 'import sys;print(sy",
+        "@@ -115,0 +118,5 @@ try {",
+        "@@ -272,6 +278,0 @@ try {",
+        "@@ -279,0 +281,8 @@ try {"
+      ],
+      "heading": null
+    },
+    {
+      "path": "desktop/tests/native-generation-dialog.electron.mjs",
+      "status": "tracked_modified",
+      "group": "desktop",
+      "size_bytes": 3525,
+      "sha256": "b820a0dc3c45ad344acf859371744638537c56ed23a5307bec924943ad569cca",
+      "base_blob": "ef055d767ca4474d330b49bc58d23672f0c40110",
+      "diff_sha256": "7a4cc82421e58729282ee786bd198eedf9f8f074119fafab35323446c569fd91",
+      "hunks": [
+        "@@ -2 +2 @@ import assert from 'node:assert/strict';",
+        "@@ -15 +14,0 @@ async function main() {",
+        "@@ -17,0 +17,10 @@ async function main() {"
+      ],
+      "heading": null
+    },
+    {
+      "path": "desktop/tests/native-generation-dialog.test.mjs",
+      "status": "tracked_modified",
+      "group": "desktop",
+      "size_bytes": 9474,
+      "sha256": "a93b054415c5802d4fe13aaa376caf9258fcedb5b41b46a019eade8fa043cf9a",
+      "base_blob": "866f1bae5cb565459cef4b64ba3eb0d524041974",
+      "diff_sha256": "468c57ffb88eb42b31ad38bd1da26fa8271e81c6603e97966fb422d07e56c64d",
+      "hunks": [
+        "@@ -6,0 +7 @@ import { prepared, prepareRequest, status } from './generation-fixtures.mjs';",
+        "@@ -11,0 +13 @@ function fixture() {",
+        "@@ -16,0 +19,2 @@ function fixture() {",
+        "@@ -20,2 +24,3 @@ function fixture() {",
+        "@@ -28,0 +34,62 @@ function detached(f) {",
+        "@@ -68 +135,2 @@ test('unavailable owners and native failures expose fixed errors and release lis",
+        "@@ -71 +139,2 @@ test('unavailable owners and native failures expose fixed errors and release lis"
+      ],
+      "heading": null
+    },
+    {
+      "path": "desktop/tests/startup-loop-installed.electron.mjs",
+      "status": "untracked",
+      "group": "desktop",
+      "size_bytes": 3377,
+      "sha256": "93e6f9e19a5c7e0ffdf6c6398c6b2f3a8678fa8f55945913e5f736e1b90a5283",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": null
+    },
+    {
+      "path": "desktop/tests/startup.browser.mjs",
+      "status": "untracked",
+      "group": "desktop",
+      "size_bytes": 2267,
+      "sha256": "73530b7cf8851dfe76022956499bdfe413c74c88ee664e5e95fb16099d309cff",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": null
+    },
+    {
+      "path": "desktop/tests/startup.playwright.js",
+      "status": "tracked_modified",
+      "group": "desktop",
+      "size_bytes": 6053,
+      "sha256": "1227604a70e3dff2253e71087046cc0793e3c94bce6acfe292d7bedd64a3b34a",
+      "base_blob": "9dd5af68eda242785089dc004c30baa725b0bebc",
+      "diff_sha256": "3ffb71dade03445de3595ea40df9da11cc4708540b7755a59e640b6b0cd1eb85",
+      "hunks": [
+        "@@ -4,0 +5 @@ async (page) => {",
+        "@@ -5,0 +7 @@ async (page) => {",
+        "@@ -21,0 +24 @@ async (page) => {",
+        "@@ -23,0 +27,2 @@ async (page) => {",
+        "@@ -41,0 +47,14 @@ async (page) => {",
+        "@@ -42,0 +62,2 @@ async (page) => {",
+        "@@ -46,0 +68,3 @@ async (page) => {",
+        "@@ -49 +72,0 @@ async (page) => {",
+        "@@ -51,0 +75,4 @@ async (page) => {",
+        "@@ -60 +87 @@ async (page) => {"
+      ],
+      "heading": null
+    },
+    {
+      "path": "docs/design/10-runtime-dag.md",
+      "status": "tracked_modified",
+      "group": "compaction",
+      "size_bytes": 49698,
+      "sha256": "cc7068c7e8becfd1f8cb9519768cd83aaddc4f2684aceff79f9ec4d5c6b17383",
+      "base_blob": "a626539c0c18663d71cda392c20b6173b7af21a9",
+      "diff_sha256": "c599eac9985dd5117a35143accc22c637e36fd37e638a5d9f8bada853572545f",
+      "hunks": [
+        "@@ -3 +3 @@",
+        "@@ -5 +5,9 @@",
+        "@@ -50 +58 @@ flowchart TD",
+        "@@ -94 +102 @@ flowchart TD",
+        "@@ -105 +113 @@ flowchart TD",
+        "@@ -107 +115 @@ flowchart TD",
+        "@@ -118,3 +126,4 @@ flowchart TD",
+        "@@ -130 +139 @@ flowchart TD",
+        "@@ -149 +158 @@ RunGraph",
+        "@@ -155 +164,4 @@ RunGraph",
+        "@@ -169,2 +181,3 @@ RunGraph",
+        "@@ -198 +211 @@ Planner 决定“做什么、依赖什么、怎样验收”，不提前生成整",
+        "@@ -240 +253 @@ flowchart TD",
+        "@@ -254,2 +267,2 @@ context_revision 是已应用人类输入版本，不因每次工具观察或角",
+        "@@ -338 +351 @@ record_observation 同时按已知读写范围和环境前提使受影响的验",
+        "@@ -340 +353 @@ record_observation 同时按已知读写范围和环境前提使受影响的验",
+        "@@ -346 +359 @@ flowchart TD",
+        "@@ -364 +377,5 @@ flowchart TD",
+        "@@ -373,2 +390,10 @@ flowchart TD",
+        "@@ -377 +402 @@ flowchart TD",
+        "@@ -382,0 +408,2 @@ flowchart TD",
+        "@@ -384,0 +412,16 @@ flowchart TD",
+        "@@ -505,0 +549 @@ queued Run 只有 active 且可调度才取得 claim/epoch；暂停、等待、",
+        "@@ -515,0 +560 @@ queued Run 只有 active 且可调度才取得 claim/epoch；暂停、等待、",
+        "@@ -527,2 +572,7 @@ queued Run 只有 active 且可调度才取得 claim/epoch；暂停、等待、",
+        "@@ -543,0 +594,2 @@ queued Run 只有 active 且可调度才取得 claim/epoch；暂停、等待、"
+      ],
+      "heading": "# 分层 Agent Loop 与运行时图设计"
+    },
+    {
+      "path": "docs/design/12-graph-state-typeddict.md",
+      "status": "tracked_modified",
+      "group": "compaction",
+      "size_bytes": 37514,
+      "sha256": "1b8bd75c0aabd160eceb1824c9880750a08054bd0be86a3c6c57fbe5b449e67c",
+      "base_blob": "7b36faa0b8234e9c0ace47d7c9961fa42515567d",
+      "diff_sha256": "9fdff0ac0de0f22781455750021ec44c55a8b0c6a613e2d5c850845ce9828139",
+      "hunks": [
+        "@@ -6,0 +7,2 @@",
+        "@@ -323,0 +326,21 @@ ready 后冻结输入；compact 时先固定 CompactionCursor，再进入 Compac"
+      ],
+      "heading": "# 节点数据流、TypedDict 与 StateGraph 结构"
+    },
+    {
+      "path": "docs/implementation/a-agent-tasks.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 114620,
+      "sha256": "775d3f314830dded50e6d15a49eb833212877b880aa457dd57caf2608d0f3ede",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# Temporary A subagent task assignments"
+    },
+    {
+      "path": "docs/implementation/a63-bootstrap-task.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 1875,
+      "sha256": "eb0dc5442d9b95a613c4bbb1d7f534944a7925b222b29475eeec55cf2dc2a6c4",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# A63 Bootstrap Consumer Task"
+    },
+    {
+      "path": "docs/implementation/a63-dynamic-consumer-task.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 1202,
+      "sha256": "55c4cb83bfcd0645cc08ba1d57e3eade4428d9a9425aafeeaf48b25b9db683c2",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# A63 Dynamic Generation Consumer"
+    },
+    {
+      "path": "docs/implementation/a63-history-wire-task.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 1290,
+      "sha256": "27bea26a478aa2d525ac5b4ba2de1a399e897324b0b127aa2dff6d56a751b0d4",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# A63 Original Profile Projection"
+    },
+    {
+      "path": "docs/implementation/a63-review-task.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 1481,
+      "sha256": "0041e01c595ad959e3aee01549896ba9386ab25c58e20a8bae0ca7a9b8fc63c9",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# A63 Narrow Review"
+    },
+    {
+      "path": "docs/implementation/a64-controls-review.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 1309,
+      "sha256": "65515a0887ce7a8cad0aa24b8082402d462533be78d2fa5cdf4f07b63652b965",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# A64 Narrow Review"
+    },
+    {
+      "path": "docs/implementation/a64-controls-task.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 4033,
+      "sha256": "3b4564464c91635a5daae8dbbe79d4157bc9aedcccbb2ea8aa78244a1a606b17",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# A64 Same-Run Controls"
+    },
+    {
+      "path": "docs/implementation/a7-capture-interface-review.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 14695,
+      "sha256": "bc9d2eb5db4e9a26d2005a101acd68956b4d29b9d9224e163d783d7b2cb0cd86",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# A7 Capture Coordinator Interface Review"
+    },
+    {
+      "path": "docs/implementation/a7-current-review-task.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 4996,
+      "sha256": "1a7dc79ac77180ce16c3b367aa7ae4fc1de195eaf23bb1160673d8f458770366",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# Current A7 Review Task"
+    },
+    {
+      "path": "docs/implementation/a7-export-tasks.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 6744,
+      "sha256": "5f4df90bf27d1e33c120dfda2f4293aa69ceb4f61630ed36209ab8cd738f2310",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# A7 Export Tasks (2026-12-06)"
+    },
+    {
+      "path": "docs/implementation/a7-stage-review.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 14692,
+      "sha256": "9514235ba7f96e6ee068be4a3ff4b4b321c522ce8246728ad92fcba5aac2895d",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# A7 Retained Staging And Publication Review"
+    },
+    {
+      "path": "docs/implementation/active-budget-review-task.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 1288,
+      "sha256": "9d1ed4e3266b0c71f3f5924d5feffb2647f38bddfdb54848d15e033486681630",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# A Active Budget Follow-up Review"
+    },
+    {
+      "path": "docs/implementation/active-failure-task.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 2606,
+      "sha256": "9cfd9346e84f7caf178b53416474a2f9b9d876993f7a88af914829c653eaef0f",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# Active Budget Failure"
+    },
+    {
+      "path": "docs/implementation/active-time-integration-task.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 2414,
+      "sha256": "cd423a38a04197ac55e4d0c8336da0a276ccf6c51418e2e5cb075c6f00acd81a",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# Active Time Boundary Consumer"
+    },
+    {
+      "path": "docs/implementation/active-time-ledger-task.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 4197,
+      "sha256": "d09ff4b43d0c00e37172aa900ea1a8f0406c1acf337ed0ccec525ef67c061cae",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# Active Time Ledger Core"
+    },
+    {
+      "path": "docs/implementation/artifact-agent-status.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 2644,
+      "sha256": "128d9ce9d05557725563969fcdac66f82eae13a08a56a57cafcdf8cc2d0448e7",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# Artifact agent coordination"
+    },
+    {
+      "path": "docs/implementation/backup-review-task.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 1051,
+      "sha256": "3bb2927c9f25be6a8412729251b2ff80bbd8171539cf0b33b7c5d686f8b188c9",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# Independent Backup Verifier Review"
+    },
+    {
+      "path": "docs/implementation/backup-verifier-task.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 2780,
+      "sha256": "03c93e2a03fac974f6c4b1de8965af642799306c412e955d40f9b950bbb5e000",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# A7 Read-only Backup Verification"
+    },
+    {
+      "path": "docs/implementation/bugfix-a1-a2-results.md",
+      "status": "tracked_modified",
+      "group": "models",
+      "size_bytes": 33104,
+      "sha256": "012ec5dc677296cf48f9c71b3adcbfd1c08396a3422252b87cab17768f9b657a",
+      "base_blob": "46a0c82f320031ea85e1c41d3a016444c6dd62d9",
+      "diff_sha256": "5b2485deff659bc5ac890007dff8a803bf11c3fed3b938f7da69a3b723325da1",
+      "hunks": [
+        "@@ -425,0 +426,95 @@ chat was messaged, no commit was created and all commands completed."
+      ],
+      "heading": "# A1/A2 Retry Bugfix Results"
+    },
+    {
+      "path": "docs/implementation/bugfix-a13-dispatch-responsiveness.md",
+      "status": "untracked",
+      "group": "models",
+      "size_bytes": 18118,
+      "sha256": "59001bcbc901a68a08d73de1ade41bbfc247eae4db159ce7f09003744bb51bf9",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# A-BUG-013: Owned Request Measurement"
+    },
+    {
+      "path": "docs/implementation/bugfix-c78-handoff.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 6569,
+      "sha256": "934517c273630da066f646bde26b499f2927b253fdaf110b150724763b6c8b4f",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# C78 Bugfix Handoff"
+    },
+    {
+      "path": "docs/implementation/bugfix-c78-task.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 2000,
+      "sha256": "f7977bef2fc272a2d181c07443f2b8c1621e4c01d8cfee0d0f95d57914bbb8ea",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# C78 Bugfix Task"
+    },
+    {
+      "path": "docs/implementation/bugfix-model-cleanup-ownership.md",
+      "status": "untracked",
+      "group": "models",
+      "size_bytes": 7443,
+      "sha256": "ef63e87aba46b2b8bb76570c40167ecbf9f53fcadf41888986306c69d6ae459d",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# Model Cleanup Ownership After State-Write Failure"
+    },
+    {
+      "path": "docs/implementation/bugfix-observation-pause.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 4458,
+      "sha256": "6d9a713864ef0d880fe8f420d48cb7fda75e4571a1d8d438d08338b286fbd94e",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# Observation Pause Bugfix"
+    },
+    {
+      "path": "docs/implementation/bugfix-send-flow-task.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 2837,
+      "sha256": "dc85463a988983908dd9e3b24700caec9a096b55ce8b66c55e0e63f3c15cd1e4",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# Send Flow Change"
+    },
+    {
+      "path": "docs/implementation/catalog_store-status.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 3377,
+      "sha256": "1cdf4a8aaed42d3a82e1deae339756732b13dbc8e3d30e6e2b91c0fcc588e91c",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# Catalog artifact storage status"
+    },
+    {
+      "path": "docs/implementation/conversation-and-execution-visibility-plan.md",
+      "status": "untracked",
+      "group": "queue",
+      "size_bytes": 17553,
+      "sha256": "1ced4e8d5be686f1529832ebd3ce6cc0d189922b37e7549c99e3d1d1655a5242",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# 对话体验与 Agent 执行可视化调整方案"
+    },
+    {
+      "path": "docs/implementation/deadline-review-task.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 868,
+      "sha256": "52cd71aa3abadd3e517a7c16bb2c7795cfdb292fae100cef797d69016a817111",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# Deadline Failure Review Task"
+    },
+    {
+      "path": "docs/implementation/delivery-blocker-audit.md",
+      "status": "untracked",
+      "group": "queue",
+      "size_bytes": 6056,
+      "sha256": "23d265fd1b32087c66445376176b223c01c41afb4ec8c31f0420778f87cbceed",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# 开发效率与产品交付阻塞审计"
+    },
+    {
+      "path": "docs/implementation/delivery-reset-plan.md",
+      "status": "untracked",
+      "group": "queue",
+      "size_bytes": 17744,
+      "sha256": "4884b20b374f5336245b7cac72acdfb64f5f32cc77c68e43dae149a2e93402fb",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# DevFlow 产品交付重规划"
+    },
+    {
+      "path": "docs/implementation/desktop-profile-api-task.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 5160,
+      "sha256": "1da797ef9bba972ae037e6897a4dd599d9b812edfb36273f40d4270232d55d5e",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# A63 Internal Task"
+    },
+    {
+      "path": "docs/implementation/desktop-profile-task.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 4313,
+      "sha256": "f19ebbf71a7080842e2bafd7cd0742cb51ca571a4d8be882747586f1936eb729",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# A62 Implementation Boundary"
+    },
+    {
+      "path": "docs/implementation/desktop_http-status.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 2433,
+      "sha256": "04ef09861ff3b97f0ee14919f3ce7016fb36c6e377320b97be8c7d229a8ab9e7",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# Desktop HTTP and Pipe Handoff"
+    },
+    {
+      "path": "docs/implementation/desktop_protocol-status.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 731,
+      "sha256": "a8879a97ac65e01d1cd4e6451a617e0f14822ed6b3b1f351f3c3f00d721ad6e9",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# desktop_protocol result"
+    },
+    {
+      "path": "docs/implementation/langfuse-handoff.md",
+      "status": "tracked_modified",
+      "group": "telemetry",
+      "size_bytes": 10934,
+      "sha256": "08b0c90995a6232aa56444ff96a56b59e983ce768d1aac4e81963c6ae31e2dff",
+      "base_blob": "be7b54f5fc68c3d0683bd00983a106ace71fdfb6",
+      "diff_sha256": "c38499e45916f1a0501aeb5ff6ca93076bf25ca51e0a05626bc29ff2f58f3573",
+      "hunks": [
+        "@@ -36,0 +37 @@ telemetry = build_telemetry(TelemetryConfig(",
+        "@@ -47,0 +49,2 @@ stats = telemetry.close(timeout=2.0)",
+        "@@ -89 +92 @@ uv run --no-sync --with langfuse==5.3.0 mypy --strict --follow-imports=normal ba",
+        "@@ -91,0 +95,2 @@ uv run --no-sync --with langfuse==5.3.0 mypy --strict --follow-imports=normal ba"
+      ],
+      "heading": "# Langfuse 接线交接"
+    },
+    {
+      "path": "docs/implementation/langfuse-progress.md",
+      "status": "tracked_modified",
+      "group": "telemetry",
+      "size_bytes": 8483,
+      "sha256": "8ef9f9ec3469b1fc743be44a5727b5ae011e19bbe737c66f3d1545db4ebfc0ae",
+      "base_blob": "0df3f643c6e89abb17f1c52841d89a7eb6d378e2",
+      "diff_sha256": "f408cdee48488369c5e85d8bf0c18204141c06c131abc3d450241c1fea5319a7",
+      "hunks": [
+        "@@ -13 +13 @@",
+        "@@ -36 +36 @@",
+        "@@ -44 +44,15 @@"
+      ],
+      "heading": "# Langfuse 会话 L 进度"
+    },
+    {
+      "path": "docs/implementation/langfuse-sdk-audit.md",
+      "status": "tracked_modified",
+      "group": "telemetry",
+      "size_bytes": 8060,
+      "sha256": "ebafcffd344e9d55e0c569d1b1198a003527ce8fb095930e46bf5af4a9aa636e",
+      "base_blob": "cfc87ee0bfb5f7baeef0ad884264b9425dd0a28b",
+      "diff_sha256": "4924b5c432c936e97fbf9a65ed658df9b625248a140b216e17b9196590310654",
+      "hunks": [
+        "@@ -90 +90,4 @@ and [generated API](https://github.com/langfuse/langfuse-python/blob/v5.3.0/lang",
+        "@@ -124,4 +127,5 @@ local HTTP capture cannot prove remote ordering, deduplication or visibility."
+      ],
+      "heading": "# Langfuse SDK audit"
+    },
+    {
+      "path": "docs/implementation/langfuse-sdk-evidence.md",
+      "status": "tracked_modified",
+      "group": "telemetry",
+      "size_bytes": 6064,
+      "sha256": "5241b9ec6d23c9cfb5c3a65f5e50e4faf221080690fdb6bb05fca84dbac72122",
+      "base_blob": "c8eb2b90dd26efa9a90dd30e8ed08c768852e840",
+      "diff_sha256": "6e91a4173505e27461f0b223a47492d1d931da19f71eb26073298c1ed28e47ad",
+      "hunks": [
+        "@@ -80,0 +81,21 @@ evidence and processing-order limitation in the audit."
+      ],
+      "heading": "# Langfuse SDK adapter evidence"
+    },
+    {
+      "path": "docs/implementation/langfuse-session-plan.md",
+      "status": "tracked_modified",
+      "group": "telemetry",
+      "size_bytes": 9298,
+      "sha256": "f17a753906b173791acfe29d6c64ce7203f8cfdc916370f9fbd94b4bdd4f51a9",
+      "base_blob": "1c0455a4323c9bc0b25d731cbd9daea5d2c9730d",
+      "diff_sha256": "61aa2929288bf1ecabf38a8ccb67a129c4ac3edec60a9f366789e185e76f0028",
+      "hunks": [
+        "@@ -2,0 +3,2 @@"
+      ],
+      "heading": "# DevFlow Langfuse 独立接入会话"
+    },
+    {
+      "path": "docs/implementation/langfuse-target-evidence.md",
+      "status": "untracked",
+      "group": "telemetry",
+      "size_bytes": 7411,
+      "sha256": "408e38c30fd8d70fad72fd31aca065db3844164887a416dd27dd967b7d32870b",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# Langfuse 真实目标验收"
+    },
+    {
+      "path": "docs/implementation/messages-agent-status.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 415,
+      "sha256": "584e7504ec8db2b28b26d0c108f409e42af5f16cc7d1e8597af25b51cec6852c",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# Message agent coordination"
+    },
+    {
+      "path": "docs/implementation/native-version-task.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 4195,
+      "sha256": "a72595c082c2c61f86867019d56d8ba4e5da9b67ea6f2e78cb7505f04a2b39d1",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# Task For /root/continuation_sources"
+    },
+    {
+      "path": "docs/implementation/owner-recovery-review-task.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 663,
+      "sha256": "6b2e855b491bb80ba2fc80c5b6a1713b561eebebf3ebfb4c9b1c8459ab23fa87",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# Owner Recovery Review Task"
+    },
+    {
+      "path": "docs/implementation/owner-recovery-task.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 1642,
+      "sha256": "a075df3914f0a82400f27e25e540a76621e0a976e25d3d744364ff9c3f22c8e1",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# A Owner Recovery Increment"
+    },
+    {
+      "path": "docs/implementation/owner-recovery-test-task.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 3816,
+      "sha256": "3cfec6228e3cf7c53a98be0c7be9b53a193837d43d13c6f874774f0aab509efe",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# A Owner Recovery Tests"
+    },
+    {
+      "path": "docs/implementation/private-directory-task.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 2573,
+      "sha256": "18e9933faabb952ba1fbf2a8598ab27af89651c288a15adbb8b9c03d96023a80",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# A New Private Storage Directory"
+    },
+    {
+      "path": "docs/implementation/recovery-next-status.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 19523,
+      "sha256": "1991a033893ce4df5f197f4e35686605a06a02c62e1666849a7e0b23fd25368e",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# A6 Next Increment: Owned Run Cancellation"
+    },
+    {
+      "path": "docs/implementation/retry-consumer-task.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 2318,
+      "sha256": "6e8349382900c5dfc747c32dc881f279023cd602780c26efe5939541ece2ab27",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# A Retry Advice Consumer"
+    },
+    {
+      "path": "docs/implementation/run-driver-review-task.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 1299,
+      "sha256": "0f30394c1f90b64885ebd827527383cc05c15b9f483f86ee22302a7aa6d90b67",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# A51 Driver Review"
+    },
+    {
+      "path": "docs/implementation/run-driver-task.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 2698,
+      "sha256": "d6167d8554ad9f5fe8ec5204347a1a16748676c2723faa26128ec2cebeb6d5ab",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# A51 Retained Run Driver"
+    },
+    {
+      "path": "docs/implementation/run_creation-status.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 3509,
+      "sha256": "a1b548c1c16c98e43e6afc2029d38492f0a18271aef779cdf5afeed692ce606e",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# Run creation subagent status"
+    },
+    {
+      "path": "docs/implementation/session-a-continuation.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 7598,
+      "sha256": "b4055b20fd003ecb78f7d7c54dacd7da75da896c980d8f720d5f17fe2ec6e325",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# A 原整体接续安排（已撤销）"
+    },
+    {
+      "path": "docs/implementation/session-a-parallel-plan.md",
+      "status": "untracked",
+      "group": "queue",
+      "size_bytes": 8937,
+      "sha256": "2bf1d33d256827a71fa8000f7512ff4e465d57127f02538204997cd8117f6f3f",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# A 双会话并行分工"
+    },
+    {
+      "path": "docs/implementation/session-b-remaining-acceptance.md",
+      "status": "tracked_modified",
+      "group": "queue",
+      "size_bytes": 10171,
+      "sha256": "279f0bec5d7e5d577c01b32b4345d7555238990a8ea49220cca8a384737f3034",
+      "base_blob": "3b97c0d7a5dc12e1a2771933d71af05cb1fa2097",
+      "diff_sha256": "e3c0dd9610ff6c7e24546a55d5ae2cb903cafa808cf8cc5ab6cd2dc4cd00016c",
+      "hunks": [
+        "@@ -2,0 +3,2 @@"
+      ],
+      "heading": "# B Remaining Acceptance"
+    },
+    {
+      "path": "docs/implementation/three-session-plan.md",
+      "status": "tracked_modified",
+      "group": "queue",
+      "size_bytes": 86235,
+      "sha256": "dbf61950ca4392141fbc9924ea9ac1a060a1c9a9bdc4ec98cc7eb92d925cbc99",
+      "base_blob": "13b95275f541522630e4e4e12e7907039602b674",
+      "diff_sha256": "77bed505fa05bfe53d0b69105acff259e76f3b0981982e9ad43a58708267db9b",
+      "hunks": [
+        "@@ -3 +3,3 @@",
+        "@@ -6,0 +9,2 @@",
+        "@@ -8,0 +13,2 @@",
+        "@@ -10,0 +17,4 @@",
+        "@@ -13 +23,2 @@",
+        "@@ -15 +26,2 @@",
+        "@@ -17 +29 @@",
+        "@@ -26 +38,2 @@ flowchart LR",
+        "@@ -33 +46 @@ flowchart LR",
+        "@@ -45 +58 @@ flowchart LR",
+        "@@ -51 +64 @@ flowchart LR",
+        "@@ -70 +83 @@ flowchart LR",
+        "@@ -81 +94 @@ flowchart LR",
+        "@@ -86,0 +100,60 @@ flowchart LR",
+        "@@ -93 +166 @@ flowchart LR",
+        "@@ -99,3 +172,4 @@ flowchart LR",
+        "@@ -108,2 +182,2 @@ flowchart LR",
+        "@@ -112,2 +186,2 @@ flowchart LR",
+        "@@ -122,0 +197 @@ flowchart LR",
+        "@@ -124 +199,2 @@ flowchart LR",
+        "@@ -155,0 +232,2 @@ G0 输出应包含：按域登记的接口文件与语义责任、schema 与类",
+        "@@ -162 +240 @@ A 是集成负责人，但不代写 B/C 的实现。下表按主要依赖排序",
+        "@@ -178,0 +257,4 @@ A4 的去重单位是已登记的实际 attempt，不是禁止同一 step 重试",
+        "@@ -184 +266 @@ A4 的去重单位是已登记的实际 attempt，不是禁止同一 step 重试",
+        "@@ -190,2 +272,2 @@ A4 的去重单位是已登记的实际 attempt，不是禁止同一 step 重试",
+        "@@ -196,0 +279,4 @@ ModelGateway 的实现与重试调度归 A；B 的 ModelCallGraph 每次只请",
+        "@@ -198,0 +285,2 @@ ModelGateway 的实现与重试调度归 A；B 的 ModelCallGraph 每次只请",
+        "@@ -212 +300 @@ ModelGateway 的实现与重试调度归 A；B 的 ModelCallGraph 每次只请",
+        "@@ -219,0 +308,4 @@ C 可在等待 A API 时基于已发布 fixture 完成 C4/C5；主线优先 C0-C",
+        "@@ -225,0 +318,2 @@ A 仍是主要关键路径：存储/调度、两类 Gateway、HITL、恢复和",
+        "@@ -230,0 +325 @@ A 仍是主要关键路径：存储/调度、两类 Gateway、HITL、恢复和",
+        "@@ -233 +328 @@ A 仍是主要关键路径：存储/调度、两类 Gateway、HITL、恢复和",
+        "@@ -244 +339,2 @@ G0 的“备份风险原型”可使用最小双库、artifact 和可控后台",
+        "@@ -322 +418 @@ G3 只有在以下条件同时满足时通过，由 A 汇总证据，B/C 确认",
+        "@@ -327,0 +424,24 @@ G3 只有在以下条件同时满足时通过，由 A 汇总证据，B/C 确认",
+        "@@ -345,0 +466 @@ A 负责公共基线合入；各域维护自己的接口文件，跨域变化经",
+        "@@ -369 +490 @@ node --test tests/provider-connection.test.mjs",
+        "@@ -378 +499,2 @@ node --test tests/provider-connection.test.mjs",
+        "@@ -381,0 +504,3 @@ G3 集成 T23/T24 并按 10.2-10.4 汇总逐例预期、两家各 3 轮及总体",
+        "@@ -392 +517 @@ G3 集成 T23/T24 并按 10.2-10.4 汇总逐例预期、两家各 3 轮及总体",
+        "@@ -394,0 +520,4 @@ ModelGateway 的预算、重试、采纳和业务写入归 A；Provider 只发",
+        "@@ -397,0 +527 @@ ModelGateway 的预算、重试、采纳和业务写入归 A；Provider 只发",
+        "@@ -406,2 +536,2 @@ ModelGateway 的预算、重试、采纳和业务写入归 A；Provider 只发",
+        "@@ -410,0 +541,4 @@ G1 将 C3 的只读部分接 A3a；G2 先核实 A5a/B1/B4a 审批链，再将审",
+        "@@ -417 +551 @@ G1 将 C3 的只读部分接 A3a；G2 先核实 A5a/B1/B4a 审批链，再将审"
+      ],
+      "heading": "# DevFlow 三会话并行开发技术实施方案"
+    },
+    {
+      "path": "docs/implementation/tool-session-plan.md",
+      "status": "untracked",
+      "group": "queue",
+      "size_bytes": 9564,
+      "sha256": "aa799e6950fad9fda6788763f1f975c1a16a279d496c698cb81b283fa9ffce29",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# DevFlow 工具注册、发现与十二项预设工具独立会话"
+    },
+    {
+      "path": "docs/implementation/tool_metadata_v2-status.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 3216,
+      "sha256": "e60a7b1de922da888ee51c476af246c12c4c8d3fc29f320fa801b57784f16011",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# Tool metadata subagent status"
+    },
+    {
+      "path": "docs/implementation/unstarted-cancel-test-task.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 2236,
+      "sha256": "727bee2a74d060fc955a8e75f80cf12bd1a800110d70d7011b7faf35005d2c3f",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# A Unstarted Cross-Process Cancellation Tests"
+    },
+    {
+      "path": "docs/implementation/validation-applicability-review-task.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 1106,
+      "sha256": "a327dae9e8134cc59bbbff173ce92cc3a1b3522d8d7e6390ae321c3b5f6740d8",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# Read-only Applicability Review"
+    },
+    {
+      "path": "docs/implementation/validation-consumer-review.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 2584,
+      "sha256": "b3f001fd1faf28b1d3cd68dafc290ee4d21117629852bbd02439a199c7d3f2dd",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# A Validation Consumer Review Notes"
+    },
+    {
+      "path": "docs/implementation/validation-integration-task.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 3412,
+      "sha256": "fa22563c0d3c0cb6ace5ed488d071b72b39462b3597d48a487ec1f7ffcf77fd5",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# Internal A Validation Integration Task"
+    },
+    {
+      "path": "docs/implementation/write-barrier-review-task.md",
+      "status": "untracked",
+      "group": "history",
+      "size_bytes": 1536,
+      "sha256": "5bb31748ddc0d3655785486941773ca5eb010d18cd07d2ce771c07034487555c",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": "# A Storage Write Barrier Review"
+    },
+    {
+      "path": "tests/integration/test_desktop_startup_reads.py",
+      "status": "untracked",
+      "group": "startup",
+      "size_bytes": 2859,
+      "sha256": "687eb951a9750c62f17bed9723922ff80292a41d3fa72013beb719dec37e999c",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": null
+    },
+    {
+      "path": "tests/integrations/telemetry/live_target.py",
+      "status": "untracked",
+      "group": "telemetry",
+      "size_bytes": 15872,
+      "sha256": "111b3563f9325531ce57bae20a40a866318c3afb18155e2d9156a59ac7b75700",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": null
+    },
+    {
+      "path": "tests/integrations/telemetry/test_live_target.py",
+      "status": "untracked",
+      "group": "telemetry",
+      "size_bytes": 5082,
+      "sha256": "9a02b3b8b5531101e8d692dc7db110582c7d0814e8c271f87aee1c1849364c4b",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": null
+    },
+    {
+      "path": "tests/integrations/telemetry/test_sdk.py",
+      "status": "tracked_modified",
+      "group": "telemetry",
+      "size_bytes": 13539,
+      "sha256": "ee236a95e4b0bb52142be5e81cdb85ff993d800a636044ed33c8f1c18f8d99a5",
+      "base_blob": "216465311758b919e4bd6e7c4f1f9f9158eb0b58",
+      "diff_sha256": "6390571b0fe45af0405943d968655dff3bb85dcdcd336007fbeaed0350083fd7",
+      "hunks": [
+        "@@ -179,0 +180,25 @@ class LangfuseSdkTests(unittest.IsolatedAsyncioTestCase):"
+      ],
+      "heading": null
+    },
+    {
+      "path": "tests/integrations/telemetry/test_worker.py",
+      "status": "tracked_modified",
+      "group": "telemetry",
+      "size_bytes": 13119,
+      "sha256": "de65784c55645a2151fcc360deddc758e9d2ed7f6f27eb13b7df899c0da7fde1",
+      "base_blob": "ee23c794a6c9db45f328ff9b04ba79fee4760040",
+      "diff_sha256": "55894ce44fa10515a9f2f70bcbdcb68e82c27cb03a3f19110aefae2cbc7a79f8",
+      "hunks": [
+        "@@ -77,0 +78,7 @@ assert not multiprocessing.active_children()",
+        "@@ -82,0 +90 @@ class ProcessTests(unittest.TestCase):",
+        "@@ -90,0 +99 @@ class ProcessTests(unittest.TestCase):",
+        "@@ -181,0 +191,24 @@ class ProcessTests(unittest.TestCase):"
+      ],
+      "heading": null
+    },
+    {
+      "path": "tests/runtime/test_attempt_dispatch.py",
+      "status": "tracked_modified",
+      "group": "models",
+      "size_bytes": 21454,
+      "sha256": "7009ee21988d0893470e65386e21f09cbb33016b7ad2f8524fe513c83decc1e6",
+      "base_blob": "ce7a7c09dfdcb8b477bce4a18d223e9a17c5c45a",
+      "diff_sha256": "2f28ffb825ca6786d238ddcb229b2bbb13e357e985205608bc9cac1bbcc88a23",
+      "hunks": [
+        "@@ -7 +7,2 @@ attempt reservation, sending admission and retirement are separate consumers.",
+        "@@ -10,0 +12 @@ import unittest",
+        "@@ -27 +29 @@ from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry",
+        "@@ -151,0 +154,150 @@ class AttemptDispatchTests(unittest.IsolatedAsyncioTestCase):"
+      ],
+      "heading": null
+    },
+    {
+      "path": "tests/runtime/test_compaction_dispatch.py",
+      "status": "tracked_modified",
+      "group": "models",
+      "size_bytes": 13877,
+      "sha256": "a18f1daa10bbb630d13b14c30a5e5166f858c5b6914e8b2852c1badfb0f42432",
+      "base_blob": "02f3e2f16899bcd3ada231271e35aaa622ba0640",
+      "diff_sha256": "4efafe9aa16304db71fc5cf467772f218f191efe19010eb6520f19cd5792dc28",
+      "hunks": [
+        "@@ -6,0 +7 @@ are separate consumers. The single Provider send uses an offline HTTP transport.",
+        "@@ -9,0 +11 @@ from importlib import import_module",
+        "@@ -21 +23 @@ from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry",
+        "@@ -134 +136,11 @@ class CompactionDispatchTests(_StoppedCompactionFixture, unittest.IsolatedAsynci"
+      ],
+      "heading": null
+    },
+    {
+      "path": "tests/runtime/test_compaction_failure_context.py",
+      "status": "untracked",
+      "group": "compaction",
+      "size_bytes": 14482,
+      "sha256": "9ef942f2c6c7213d05cf05481771acdca45990e89d617959c7fcd9f465e610d9",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": null
+    },
+    {
+      "path": "tests/runtime/test_models.py",
+      "status": "tracked_modified",
+      "group": "models",
+      "size_bytes": 46745,
+      "sha256": "62e956c63db8cd92e33b1438599ffd017bd4c24cc1ad2cd63b59af6748c88378",
+      "base_blob": "5824abe0f2284d26bee741b1f5589e2efb2ea924",
+      "diff_sha256": "93244ade230a8c7ebe4bfbd93121579c5db6f26816a69a0e876f13cbb5ae6208",
+      "hunks": [
+        "@@ -417,0 +418,68 @@ class ModelGatewayTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):",
+        "@@ -563,0 +632,112 @@ class ModelGatewayTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):"
+      ],
+      "heading": null
+    },
+    {
+      "path": "tests/runtime/test_models_v2.py",
+      "status": "tracked_modified",
+      "group": "models",
+      "size_bytes": 27137,
+      "sha256": "81f63ee3bd63e97486e757c0115626f28e3277099fa1e846d9816b59ab1d556c",
+      "base_blob": "57ddf4bf3b35f3f4735645d6362264385ea15169",
+      "diff_sha256": "0d974ef0d16f958367de88472ab62285cb182ff7f3d0ecbe4c3cf823ce7774dd",
+      "hunks": [
+        "@@ -6,0 +7,2 @@ from datetime import timedelta",
+        "@@ -7,0 +10 @@ import unittest",
+        "@@ -21 +24 @@ from devflow.runtime.models import ModelGateway, ModelProtocol",
+        "@@ -27,0 +31 @@ from tests.runtime import test_sources_v2 as source_fixtures",
+        "@@ -321,0 +326,136 @@ class GenericGatewayTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):"
+      ],
+      "heading": null
+    },
+    {
+      "path": "tests/storage/test_write_session.py",
+      "status": "untracked",
+      "group": "startup",
+      "size_bytes": 6532,
+      "sha256": "22cec0dc1a60cba181e1aef04d65fd13d683418775bb62afdf0c94ecde7de59d",
+      "base_blob": null,
+      "diff_sha256": null,
+      "hunks": [],
+      "heading": null
+    }
+  ]
+}
