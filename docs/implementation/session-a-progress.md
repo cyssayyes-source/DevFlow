@@ -1778,3 +1778,31 @@ complete. No migration, public schema, dependency version, paid request,
 distribution, historical rewrite, new worktree or push. User-deleted Langfuse
 was not restored. Only A115 hunks are staged in shared model files; concurrent
 model cleanup, telemetry, desktop and design changes remain outside this round.
+
+## A116 - State12 Adopted Successor Execution
+
+The actual state12 useful-summary route now consumes the original successor
+preparation, stopped adoption, active adoption proof, Provider dispatch and
+retry services. Its current decision basis follows the adopted successor while
+the root ordinary request and context remain unchanged. Version groups separate
+state10/11 old routing, state10/11/12 preparation/link and state11/12 sending.
+State12 must use the durable continuation route; both old successor route
+entries refuse before their callback. State10 remains unsendable.
+
+Five new and seven existing compatibility/architecture tests passed without
+skips. The eleven-case batch passed in 577.128s; the final changed positive test
+passed in 130.402s. Strict nonincremental mypy passed six production modules, and
+narrow independent static review found no definite blocker. The initial
+state12 preparation rejection, exact scope and commands are recorded in
+session-a-state12-successor.md. B165's accepted-result/graph-save-failure
+consumer is reused, not rerun. All commands and fixture resources have ended.
+
+This is actual state12/SQLite/offline-model business integration using explicit
+Run/source fixtures. Retained RunDriver, production Owner/profile/CLI,
+terminal-limit integration and installed compaction remain next steps.
+Automatic selection and final nonretryable failed-summary classification also
+remain open; A6/B6 and the overall A goal are incomplete. No graph/checkpoint
+migration, public schema, dependency, paid request, real credential,
+distribution, new worktree or push. Langfuse remains untouched after the user's
+deletion. Shared model cleanup, telemetry, desktop and design edits are
+preserved outside this commit; this is not a clean-build acceptance claim.

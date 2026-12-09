@@ -5,10 +5,10 @@ import sqlite3
 from contracts.validation import loads
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.compaction_adoption_records import AdoptedSuccessor, CORRUPT, load_adoption_record
+from devflow.runtime.compaction_versions import ADOPTED_SUCCESSOR_GRAPHS
 from devflow.runtime.logical_steps import LogicalModelSteps
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import ModelRoleRequest, PreparedModelStep
-from devflow.runtime.ports.compaction_adopted import ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.runtime.ports.storage import StorageError
 from devflow.runtime.scheduler import RunScheduler
@@ -22,7 +22,7 @@ def require_adopted_successor(tx: SqliteUnitOfWork, scheduler: RunScheduler, ide
     source bytes and control admission. Historical metadata alone grants none
     of those permissions, including when this function returns successfully.
     """
-    if (identity.graph_version, identity.state_schema_version) != (ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION):
+    if (identity.graph_version, identity.state_schema_version) not in ADOPTED_SUCCESSOR_GRAPHS:
         raise AdmissionDenied("COMPACTION_ADOPTED_GRAPH_REQUIRED")
     registered = tx.execute("SELECT binding FROM compaction_successors WHERE id=? AND run_id=?",
         (step["request_id"], identity.run_id)).fetchone()

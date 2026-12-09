@@ -1,4 +1,4 @@
-"""Current original-owner admission at the state11 successor adoption gate."""
+"""Current original-owner admission at an explicit successor adoption gate."""
 
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.agent_runtime import AgentRuntimeService

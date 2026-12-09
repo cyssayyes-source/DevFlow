@@ -19,11 +19,11 @@ from devflow.runtime.compaction_adoption_records import load_adoption_record
 from devflow.runtime.compaction_attempts import require_compaction_dispatch_position
 from devflow.runtime.compaction_successor_authority import require_adopted_successor
 from devflow.runtime.compaction_successor_records import SuccessorRecord, require_successor_record
+from devflow.runtime.compaction_versions import ADOPTED_SUCCESSOR_GRAPHS
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, measure_dispatch, validate_dispatch_request
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import ModelRoleRequest
 from devflow.runtime.ports.artifacts import ArtifactIntegrityError, ArtifactRef
-from devflow.runtime.ports.compaction_adopted import ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION
 from devflow.runtime.ports.context import InputMeasurement
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.runtime.ports.storage import StorageError
@@ -46,7 +46,7 @@ def adopted_source(tx: SqliteUnitOfWork, basis: DecisionBasis) -> SuccessorRecor
         value = loads(row["binding"])
         identity = GraphIdentity(**value["compaction"]["identity"])
         request = ModelRoleRequest(**value["request"])
-        if (identity.graph_version, identity.state_schema_version) != (ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION):
+        if (identity.graph_version, identity.state_schema_version) not in ADOPTED_SUCCESSOR_GRAPHS:
             raise AdmissionDenied("COMPACTION_ADOPTED_GRAPH_REQUIRED")
         record = require_successor_record(tx, identity, request)
         adopted = load_adoption_record(tx, identity, request)

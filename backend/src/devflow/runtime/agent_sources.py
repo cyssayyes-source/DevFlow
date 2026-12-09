@@ -24,13 +24,13 @@ from devflow.runtime.ports.agent import PreparedModelStep
 from devflow.runtime.ports.agent import ModelRoleRequest
 from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.runtime.ports.context import CapacityPolicy, ContextUnit, InputMeasurement, Role, ToolExposureSnapshot
-from devflow.runtime.ports.compaction_adopted import ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
 from devflow.runtime.compaction_records import require_compaction_record
 from devflow.runtime.compaction_selection import CompactionSelectionService
 from devflow.runtime.compaction_successor_dispatch import adopted_source, check_successor_step
 from devflow.runtime.compaction_successor_records import require_successor_record
+from devflow.runtime.compaction_versions import ADOPTED_SUCCESSOR_GRAPHS
 from devflow.runtime.role_candidates import RoleCandidateContext
 from devflow.runtime.scheduler import RunScheduler, _stamp
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, measure_dispatch
@@ -504,7 +504,7 @@ class AgentSourceService(GenericContextSourceService):
             raise AdmissionDenied("AGENT_CONTEXT_REQUIRED")
         basis = cast(DecisionBasis, _decode(row[0], DecisionBasis))
         successor = None
-        if (identity.graph_version, identity.state_schema_version) == (ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION):
+        if (identity.graph_version, identity.state_schema_version) in ADOPTED_SUCCESSOR_GRAPHS:
             successor = tx.execute("SELECT s.binding FROM compaction_successors s "
                 "JOIN compaction_adoptions a ON a.successor_id=s.id AND a.run_id=s.run_id "
                 "WHERE s.original_context_id=? AND s.run_id=?",

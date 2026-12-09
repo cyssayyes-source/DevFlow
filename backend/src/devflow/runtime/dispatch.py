@@ -28,7 +28,9 @@ from devflow.runtime.ports.compaction_fallback import (
     FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION, CompactionFallback, CompactionFallbackCheckpointReader,
     PreparedCompactionFallback,
 )
-from devflow.runtime.compaction_versions import COMPACTION_GRAPHS, SUCCESSOR_GRAPHS
+from devflow.runtime.compaction_versions import (
+    ADOPTED_SUCCESSOR_GRAPHS, COMPACTION_GRAPHS, SUCCESSOR_GRAPHS, SUCCESSOR_ROUTE_GRAPHS,
+)
 from devflow.runtime.ports.checkpoint_binding import CheckpointBoundGraph, CheckpointStoreBinding
 from devflow.runtime.ports.graph import (
     AppliedInputs, DrainEvidence, GraphIdentity, GraphPort, GraphPosition, InputBatch,
@@ -360,6 +362,8 @@ class GraphCoordinator:
 
     async def at_successor_route(self, identity: GraphIdentity, request: CompactionRequest,
                                  load: Callable[[GraphPosition], T]) -> T:
+        if (identity.graph_version, identity.state_schema_version) not in SUCCESSOR_ROUTE_GRAPHS:
+            raise AdmissionDenied("COMPACTION_CONTINUATION_REQUIRED")
         return await self._successor_preparation(identity, request, load)
 
     async def at_compaction_continuation(self, identity: GraphIdentity, request: CompactionRequest,
@@ -418,9 +422,9 @@ class GraphCoordinator:
 
     async def verify_successor_step(self, identity: GraphIdentity, link: PreparedCompactionLink, *,
                                     outcome: ModelOutcome | None = None) -> GraphPosition:
-        """Retain the actual state11 request/retry proof under its original owner."""
+        """Retain the explicitly versioned request/retry proof under its original owner."""
         async def read() -> GraphPosition:
-            if ((identity.graph_version, identity.state_schema_version) != (ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION)
+            if ((identity.graph_version, identity.state_schema_version) not in ADOPTED_SUCCESSOR_GRAPHS
                     or link.preparation.identity != identity or link.successor.compaction.identity != identity):
                 raise AdmissionDenied("COMPACTION_ADOPTED_GRAPH_REQUIRED")
             owned = self._active_reader(identity)
@@ -438,7 +442,7 @@ class GraphCoordinator:
                                     check: Callable[[GraphPosition], T]) -> T:
         """Retain the original active adoption gate through its current checks."""
         async def read() -> T:
-            if ((identity.graph_version, identity.state_schema_version) != (ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION)
+            if ((identity.graph_version, identity.state_schema_version) not in ADOPTED_SUCCESSOR_GRAPHS
                     or link.preparation.identity != identity or link.successor.compaction.identity != identity):
                 raise AdmissionDenied("COMPACTION_ADOPTED_GRAPH_REQUIRED")
             owned = self._active_reader(identity)
