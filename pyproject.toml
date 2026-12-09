@@ -145,6 +145,7 @@ files = [
     "backend/src/devflow/runtime/compaction_fallback.py",
     "backend/src/devflow/runtime/compaction_fallback_records.py",
     "backend/src/devflow/runtime/compaction_fallback_steps.py",
+    "backend/src/devflow/runtime/compaction_fallback_authority.py",
     "backend/src/devflow/runtime/compaction_versions.py",
     "backend/src/devflow/runtime/compaction_adoption.py",
     "backend/src/devflow/runtime/compaction_adoption_records.py",

@@ -26,6 +26,7 @@ from devflow.runtime.ports.compaction_link import (
 from devflow.runtime.ports.compaction_adopted import ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION
 from devflow.runtime.ports.compaction_fallback import (
     FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION, CompactionFallback, CompactionFallbackCheckpointReader,
+    PreparedCompactionFallback,
 )
 from devflow.runtime.compaction_versions import COMPACTION_GRAPHS, SUCCESSOR_GRAPHS
 from devflow.runtime.ports.checkpoint_binding import CheckpointBoundGraph, CheckpointStoreBinding
@@ -395,6 +396,23 @@ class GraphCoordinator:
             if self._active_reader(identity) is not owned or checked != position:
                 raise AdmissionDenied("GRAPH_ACTIVE_DRIVER_CHANGED")
             return result
+
+        return await self._read_owned(identity, read)
+
+    async def verify_fallback_step(self, identity: GraphIdentity, prepared: PreparedCompactionFallback, *,
+                                    outcome: ModelOutcome | None = None) -> GraphPosition:
+        async def read() -> GraphPosition:
+            if ((identity.graph_version, identity.state_schema_version) != (FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION)
+                    or prepared.preparation.identity != identity or prepared.fallback.result.position.identity != identity):
+                raise AdmissionDenied("COMPACTION_FALLBACK_GRAPH_REQUIRED")
+            owned = self._active_reader(identity)
+            if not isinstance(owned.driver, _FallbackCheckpointReader):
+                raise AdmissionDenied("GRAPH_FALLBACK_READER_REQUIRED")
+            position = await _join_preparation(asyncio.create_task(
+                owned.driver.verify_fallback_step(identity, prepared, outcome=outcome)))
+            if self._active_reader(identity) is not owned or position.identity != identity:
+                raise AdmissionDenied("GRAPH_ACTIVE_DRIVER_CHANGED")
+            return position
 
         return await self._read_owned(identity, read)
 

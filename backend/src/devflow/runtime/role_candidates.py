@@ -39,6 +39,7 @@ from devflow.runtime.ports.graph import GraphIdentity
 from devflow.runtime.ports.storage import IdempotencyConflict
 from devflow.runtime.scheduler import RunScheduler, _stamp
 from devflow.runtime.run_limits import read_run_limits
+from devflow.runtime.compaction_fallback_authority import fallback_for_step, require_fallback_preparation
 from devflow.tools.validation import canonical_bytes
 
 
@@ -197,6 +198,9 @@ class RoleCandidateService:
                 or row["attempt_worker"] != self.scheduler.worker_id
                 or (row["attempt_epoch"], row["attempt_worker"]) != (row["retirement_epoch"], row["retirement_worker"])):
             raise AdmissionDenied("ROLE_MODEL_ADOPTION_REQUIRED")
+        if fallback_for_step(tx, identity, row) is not None:
+            require_fallback_preparation(tx, self.scheduler, identity, row,
+                current_owner=original_context is None)
         request, result, step = loads(row["attempt_request"]), loads(row["result"]), loads(row["request"])
         protocol = request.get("contract_version")
         if protocol not in {"model.v2", "model-attempt.v1"} or step.get("contract_version") != "model.v2":

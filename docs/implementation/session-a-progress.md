@@ -1745,3 +1745,36 @@ version, paid request, distribution, historical rewrite or push. No new
 worktree was created; Langfuse deletion is respected. Only this round's
 models.py preparation hunks are included, preserving concurrent cleanup,
 telemetry, desktop and design changes.
+
+## A115 - Original-Input Fallback Execution
+
+State12 now has explicit FallbackModelDispatch and original active send/retry
+checks through GraphCoordinator.verify_fallback_step. The sole Gateway reuses
+the registered ordinary input, existing Provider/meter/credentials and original
+logical receipt. Reservation, byte loading, final send and retry decisions bind
+the unchanged fallback and exact reserved leaf. Generic dispatch remains closed
+to fallback; retries reuse the original step and never recount a logical loop.
+
+Historical receipt verification is separate from current-owner admission, so
+old requests can settle fees and resource retirement after an epoch change.
+That does not grant the old identity current Run retirement or another send.
+Both Gateway decision_source and the actual RoleCandidateService adoption and
+replay path verify the original fallback receipt. Preflight storage corruption
+seals shared health before Provider allocation.
+
+Seven new and ten existing tests passed in focused runs, without skips. Final
+eleven-case compatibility/epoch/architecture batch passed198.304s; eight changed
+production modules passed strict nonincremental mypy. The new source-fault
+window and initial assertion mistakes, exact commands, APIs and fixture boundary
+are recorded in session-a-fallback-execution.md. Independent narrow static review
+identified the retry post-read binding comparison, which was added; final role
+path and source-fault checks were additionally covered by targeted tests.
+
+This is actual state12/SQLite/offline-Provider execution, not production
+Owner/RunDriver/profile/CLI or installed desktop compaction. State12 successor
+execution, final failed-summary fallback classification, automatic selection
+and production assembly remain open; A6/B6 and the overall A goal are not
+complete. No migration, public schema, dependency version, paid request,
+distribution, historical rewrite, new worktree or push. User-deleted Langfuse
+was not restored. Only A115 hunks are staged in shared model files; concurrent
+model cleanup, telemetry, desktop and design changes remain outside this round.

@@ -41,6 +41,25 @@ def successor_preparation_command(successor: CompactionSuccessor, limits_ref: st
             "successor_binding_sha256": successor.binding_sha256}
 
 
+def ordinary_preparation_command(tx: SqliteUnitOfWork, identity: GraphIdentity,
+                                 request: ModelRoleRequest, limits_ref: str) -> dict[str, Any]:
+    """Original role and fallback command, independent of the current owner."""
+    original = tx.execute("SELECT * FROM agent_role_requests WHERE id=? AND run_id=?",
+                          (request.request_id, identity.run_id)).fetchone()
+    if original is None or (original["role"], original["purpose_ref"], original["identity"]) != (
+            request.role, request.purpose_ref, canonical_bytes(asdict(identity)).decode()):
+        raise AdmissionDenied("AGENT_ROLE_REQUEST_MISMATCH")
+    document = {"identity": asdict(identity), "request": asdict(request), "limits_ref": limits_ref,
+                "role_request_sha256": sha256(canonical_bytes(dict(original))).hexdigest()}
+    fallback = load_original_fallback(tx, identity, request)
+    if fallback is not None:
+        if (identity.graph_version, identity.state_schema_version) != (FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION):
+            raise AdmissionDenied("COMPACTION_FALLBACK_GRAPH_REQUIRED")
+        document["fallback_decision_ref"] = fallback.decision_ref
+        document["fallback_binding_sha256"] = sha256(fallback.binding).hexdigest()
+    return document
+
+
 class LogicalModelSteps:
     def __init__(self, scheduler: RunScheduler) -> None:
         self.scheduler = scheduler
@@ -77,20 +96,7 @@ class LogicalModelSteps:
                 raise AdmissionDenied("COMPACTION_SUCCESSOR_GRAPH_REQUIRED")
             successor = require_successor_record(tx, identity, request).successor
             return successor_preparation_command(successor, run["config_hash"]), limits.max_loops
-        original = tx.execute("SELECT * FROM agent_role_requests WHERE id=? AND run_id=?",
-                              (request.request_id, identity.run_id)).fetchone()
-        if original is None or (original["role"], original["purpose_ref"], original["identity"]) != (
-                request.role, request.purpose_ref, canonical_bytes(asdict(identity)).decode()):
-            raise AdmissionDenied("AGENT_ROLE_REQUEST_MISMATCH")
-        document = {"identity": asdict(identity), "request": asdict(request), "limits_ref": run["config_hash"],
-                    "role_request_sha256": sha256(canonical_bytes(dict(original))).hexdigest()}
-        fallback = load_original_fallback(tx, identity, request)
-        if fallback is not None:
-            if (identity.graph_version, identity.state_schema_version) != (FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION):
-                raise AdmissionDenied("COMPACTION_FALLBACK_GRAPH_REQUIRED")
-            document["fallback_decision_ref"] = fallback.decision_ref
-            document["fallback_binding_sha256"] = sha256(fallback.binding).hexdigest()
-        return document, limits.max_loops
+        return ordinary_preparation_command(tx, identity, request, run["config_hash"]), limits.max_loops
 
     @staticmethod
     def _reference(document: dict[str, Any]) -> str:

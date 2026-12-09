@@ -34,6 +34,7 @@ from devflow.runtime.ports.context import Role
 from devflow.runtime.ports.graph import GraphIdentity, GraphPosition
 from devflow.runtime.ports.compaction_request import CompactionRequest
 from devflow.runtime.ports.compaction_link import PreparedCompactionLink
+from devflow.runtime.ports.compaction_fallback import PreparedCompactionFallback
 from devflow.runtime.ports.model import ModelProvider, ProviderCancelled
 from devflow.runtime.ports.model_retry import RetryAfter
 from devflow.runtime.ports.logical_model import ModelLoopLimit, PreparedLogicalModel
@@ -41,6 +42,9 @@ from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
 from devflow.runtime.logical_steps import LogicalModelSteps
 from devflow.runtime.compaction_records import require_compaction_record
 from devflow.runtime.compaction_fallback_records import load_original_fallback
+from devflow.runtime.compaction_fallback_authority import (
+    fallback_for_step, require_fallback_preparation, require_fallback_origin,
+)
 from devflow.runtime.compaction_attempts import require_compaction_preparation, require_compaction_dispatch_position
 from devflow.runtime.compaction_successor_authority import require_adopted_successor
 from devflow.runtime.run_limits import RunLimits, read_run_limits
@@ -127,6 +131,8 @@ class ModelGateway:
                                              Awaitable[GraphPosition]] | None = None,
         successor_checkpoint_check: Callable[[GraphIdentity, PreparedCompactionLink],
                                             Awaitable[GraphPosition]] | None = None,
+        fallback_checkpoint_check: Callable[[GraphIdentity, PreparedCompactionFallback],
+                                           Awaitable[GraphPosition]] | None = None,
         clock: Callable[[], datetime] = _now, jitter: Callable[[], float] = random.random,
         retirement_timeout: float = 5.0,
         telemetry: TelemetrySink | None = None,
@@ -141,6 +147,7 @@ class ModelGateway:
         self._tools = tool_check
         self._compaction_checkpoint = compaction_checkpoint_check
         self._successor_checkpoint = successor_checkpoint_check
+        self._fallback_checkpoint = fallback_checkpoint_check
         self.protocol, self._provider_check = protocol, provider_check
         self.clock, self._jitter, self._timeout = clock, jitter, retirement_timeout
         self._telemetry = telemetry
@@ -619,11 +626,11 @@ class ModelGateway:
         if (limits.mode == "loop_only.v1") != (self.protocol is ModelProtocol.ATTEMPT_V1):
             raise AdmissionDenied("MODEL_LIMITS_PROTOCOL_MISMATCH")
         if limits.mode == "loop_only.v1":
-            role = tx.execute("SELECT role,purpose_ref FROM agent_role_requests WHERE run_id=? AND id=?",
-                              (identity.run_id, step["request_id"])).fetchone()
-            if role is not None and load_original_fallback(tx, identity,
-                    ModelRoleRequest(step["request_id"], role["role"], role["purpose_ref"])) is not None:
-                raise AdmissionDenied("COMPACTION_FALLBACK_DISPATCH_NOT_ENABLED")
+            if fallback_for_step(tx, identity, step) is not None:
+                if self._fallback_checkpoint is None:
+                    raise AdmissionDenied("COMPACTION_FALLBACK_DISPATCH_NOT_ENABLED")
+                require_fallback_preparation(tx, self.scheduler, identity, step, current_owner=require_preparation)
+                return limits
         if tx.execute("SELECT 1 FROM compaction_successors WHERE run_id=? AND id=?",
                       (identity.run_id, step["request_id"])).fetchone() is not None:
             if self._successor_checkpoint is None or self.protocol is not ModelProtocol.ATTEMPT_V1:
@@ -662,8 +669,19 @@ class ModelGateway:
         return None
 
     async def request_once(self, identity: GraphIdentity, step: PreparedModelStep) -> ModelOutcome:
+        try:
+            return await self._request_once(identity, step)
+        except IdempotencyConflict:
+            raise
+        except (StorageError, sqlite3.DatabaseError, ArtifactError):
+            if self._fallback_checkpoint is not None and self.scheduler.health.snapshot().status != "storage_fault":
+                self.scheduler.health.storage_fault("COMPACTION_FALLBACK_DISPATCH_STORAGE_FAILED")
+            raise
+
+    async def _request_once(self, identity: GraphIdentity, step: PreparedModelStep) -> ModelOutcome:
         compaction = None
         successor = None
+        fallback = None
         with self.database.transaction() as tx:
             row = self._read_step(tx, step)
             if row["role"] == "compactor":
@@ -672,6 +690,8 @@ class ModelGateway:
                 record, _ = require_compaction_preparation(tx, self.scheduler, identity, row)
                 compaction = record.request
             self._attempt_limits(tx, identity, row)
+            if fallback_for_step(tx, identity, row) is not None:
+                fallback = require_fallback_preparation(tx, self.scheduler, identity, row)
             if tx.execute("SELECT 1 FROM compaction_successors WHERE id=? AND run_id=?",
                           (row["request_id"], identity.run_id)).fetchone() is not None:
                 successor = require_adopted_successor(tx, self.scheduler, identity, row).proof.link
@@ -679,7 +699,13 @@ class ModelGateway:
             if known is not None:
                 return known
         self._require_open(identity)
-        if successor is not None:
+        if fallback is not None:
+            assert self._fallback_checkpoint is not None
+            position = await self._fallback_checkpoint(identity, fallback)
+            with self.database.transaction() as tx:
+                if require_fallback_origin(tx, self.scheduler, identity, self._read_step(tx, step), expected=position) != fallback:
+                    raise StorageError("COMPACTION_FALLBACK_PREPARATION_CORRUPT")
+        elif successor is not None:
             assert self._successor_checkpoint is not None
             position = await self._successor_checkpoint(identity, successor)
             with self.database.transaction() as tx:
@@ -738,6 +764,8 @@ class ModelGateway:
         with self.database.transaction() as tx:
             step = self._read_step(tx, prepared)
             limits = self._attempt_limits(tx, identity, step, require_preparation=True)
+            if fallback_for_step(tx, identity, step) is not None:
+                require_fallback_origin(tx, self.scheduler, identity, step)
             if tx.execute("SELECT 1 FROM compaction_successors WHERE id=? AND run_id=?",
                           (step["request_id"], identity.run_id)).fetchone() is not None:
                 self._successor_origin(tx, identity, step)
@@ -833,6 +861,8 @@ class ModelGateway:
             assert step is not None
             self._step_protocol(step)
             self._attempt_limits(tx, identity, step, require_preparation=True)
+            if fallback_for_step(tx, identity, step) is not None:
+                require_fallback_origin(tx, self.scheduler, identity, step)
             if tx.execute("SELECT 1 FROM compaction_successors WHERE id=? AND run_id=?",
                           (step["request_id"], identity.run_id)).fetchone() is not None:
                 self._successor_origin(tx, identity, step)
@@ -882,7 +912,8 @@ class ModelGateway:
                 self._provider_check(loads(_encode(request)), provider)
             self._send(identity, request)
         except Exception as error:
-            source_fault = (request["step"]["role"] == "compactor" or self._successor_checkpoint is not None) and isinstance(
+            source_fault = (request["step"]["role"] == "compactor" or self._successor_checkpoint is not None
+                            or self._fallback_checkpoint is not None) and isinstance(
                 error, (StorageError, sqlite3.DatabaseError, ArtifactError))
             if source_fault and self.scheduler.health.snapshot().status != "storage_fault":
                 self.scheduler.health.storage_fault("COMPACTION_DISPATCH_STORAGE_FAILED")
@@ -1187,6 +1218,10 @@ class ModelGateway:
             if row["role"] == "compactor":
                 raise AdmissionDenied("COMPACTION_ROLE_DECISION_FORBIDDEN")
             self._step_protocol(row)
+            if fallback_for_step(tx, identity, row) is not None:
+                if self._fallback_checkpoint is None:
+                    raise AdmissionDenied("COMPACTION_FALLBACK_DISPATCH_NOT_ENABLED")
+                require_fallback_preparation(tx, self.scheduler, identity, row)
             self._current(tx, identity, row, starting=False)
             return cast(Role, row["role"]), row["expected_output_schema"], DecisionSource(
                 self._basis(row), row["id"], row["accepted_attempt_id"], row["response_ref"])

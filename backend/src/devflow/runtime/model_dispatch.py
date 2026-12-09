@@ -370,3 +370,26 @@ class SuccessorModelDispatch(GenericModelDispatch):
                 or request["contract_version"] != model_attempt_v1.CONTRACT_VERSION
                 or value["model_binding"]["profile"]["adapter_version"] != ATTEMPT_ADAPTER_VERSION):
             raise AdmissionDenied("COMPACTION_SUCCESSOR_PROTOCOL_MISMATCH")
+
+
+class FallbackModelDispatch(GenericModelDispatch):
+    """Use the original ordinary input only under its explicit fallback owner."""
+
+    def __init__(self, sources: AgentSourceService, *, scheduler: RunScheduler,
+                 artifacts_factory: Callable[[FrozenModelDispatchSpec], ModelArtifacts],
+                 credentials_factory: Callable[[FrozenModelDispatchSpec], ModelCredentials],
+                 http_transport_factory: Callable[[FrozenModelDispatchSpec], httpx.AsyncBaseTransport] | None = None) -> None:
+        super().__init__(sources, artifacts_factory=artifacts_factory, credentials_factory=credentials_factory,
+                         http_transport_factory=http_transport_factory)
+        self.scheduler = scheduler
+
+    def _load(self, request: dict[str, Any]) -> tuple[FrozenModelDispatchSpec, dict[str, Any], Mapping[str, bytes], Mapping[str, bytes], InputMeasurement]:
+        return self.sources.load_fallback_dispatch(request, scheduler=self.scheduler)
+
+    def _check_spec(self, spec: FrozenModelDispatchSpec, request: dict[str, Any]) -> None:
+        super()._check_spec(spec, request)
+        value = spec.document()
+        if (value["version"] != 1 or value["role"] not in {"planner", "actor", "evaluator", "reporter"}
+                or request["contract_version"] != model_attempt_v1.CONTRACT_VERSION
+                or value["model_binding"]["profile"]["adapter_version"] != ATTEMPT_ADAPTER_VERSION):
+            raise AdmissionDenied("COMPACTION_FALLBACK_PROTOCOL_MISMATCH")

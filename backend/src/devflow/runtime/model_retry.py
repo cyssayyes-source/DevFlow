@@ -18,6 +18,7 @@ from devflow.runtime.models import ModelGateway, ModelProtocol, _MAX, _RETRYABLE
 from devflow.runtime.compaction_attempts import require_compaction_preparation
 from devflow.runtime.compaction_successor_authority import require_adopted_successor
 from devflow.runtime.compaction_successor_records import require_successor_record
+from devflow.runtime.compaction_fallback_authority import fallback_for_step, require_fallback_preparation
 from devflow.runtime.compaction_versions import COMPACTION_GRAPHS
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import ModelOutcome, PreparedModelStep
@@ -25,6 +26,7 @@ from devflow.runtime.ports.artifacts import ArtifactError
 from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
 from devflow.runtime.ports.compaction_request import CompactionRequest
 from devflow.runtime.ports.compaction_link import PreparedCompactionLink
+from devflow.runtime.ports.compaction_fallback import PreparedCompactionFallback
 from devflow.runtime.ports.graph import GraphIdentity, GraphPosition
 from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.runtime.ports.model_retry_resolution import ModelRetryResolution
@@ -44,7 +46,9 @@ class ModelRetryService:
                  compaction_checkpoint_check: Callable[[GraphIdentity, CompactionRequest, PreparedModelStep, ModelOutcome],
                                                        Awaitable[GraphPosition]] | None = None,
                  successor_checkpoint_check: Callable[[GraphIdentity, PreparedCompactionLink, ModelOutcome],
-                                                      Awaitable[GraphPosition]] | None = None) -> None:
+                                                      Awaitable[GraphPosition]] | None = None,
+                 fallback_checkpoint_check: Callable[[GraphIdentity, PreparedCompactionFallback, ModelOutcome],
+                                                     Awaitable[GraphPosition]] | None = None) -> None:
         if gateway.scheduler is not sources.scheduler or gateway._sources != sources.source_check:
             raise ValueError("Retry decisions require the original model and source services")
         self.gateway, self.sources = gateway, sources
@@ -52,6 +56,7 @@ class ModelRetryService:
         self._checkpoint = checkpoint_check
         self._compaction_checkpoint = compaction_checkpoint_check
         self._successor_checkpoint = successor_checkpoint_check
+        self._fallback_checkpoint = fallback_checkpoint_check
 
     def _fault(self) -> None:
         if self.scheduler.health.snapshot().status != "storage_fault":
@@ -373,10 +378,16 @@ class ModelRetryService:
             try:
                 with self.database.transaction() as tx:
                     row = self.gateway._read_step(tx, prepared)
+                    fallback = (require_fallback_preparation(tx, self.scheduler, identity, row)
+                        if fallback_for_step(tx, identity, row) is not None else None)
                     successor = (require_adopted_successor(tx, self.scheduler, identity, row).proof.link
                         if tx.execute("SELECT 1 FROM compaction_successors WHERE id=? AND run_id=?",
                                       (row["request_id"], identity.run_id)).fetchone() is not None else None)
-                if successor is not None:
+                if fallback is not None:
+                    if self._fallback_checkpoint is None:
+                        raise AdmissionDenied("MODEL_RETRY_VERIFIER_REQUIRED")
+                    origin = await self._fallback_checkpoint(identity, fallback, outcome)
+                elif successor is not None:
                     if self._successor_checkpoint is None:
                         raise AdmissionDenied("MODEL_RETRY_VERIFIER_REQUIRED")
                     origin = await self._successor_checkpoint(identity, successor, outcome)
@@ -394,6 +405,9 @@ class ModelRetryService:
                 with self.database.transaction() as tx:
                     position = self._position(tx, identity, active=True, expected=origin)
                     step, attempt, facts = self._facts(tx, identity, prepared, outcome)
+                    if fallback is not None and require_fallback_preparation(
+                            tx, self.scheduler, identity, step) != fallback:
+                        raise StorageError("COMPACTION_FALLBACK_PREPARATION_CORRUPT")
                     request = self._request(position, prepared, outcome)
                     prior = self._prior(tx, request, facts)
                     if prior is not None:

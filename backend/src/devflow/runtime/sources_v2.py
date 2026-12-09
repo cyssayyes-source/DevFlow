@@ -492,6 +492,21 @@ class GenericContextSourceService(ContextSourceService):
         except (ValueError, TypeError, KeyError, AttributeError, OverflowError) as error:
             raise StorageError("COMPACTION_MODEL_PREPARATION_CORRUPT") from error
 
+    def load_fallback_dispatch(self, request: dict[str, Any], *, scheduler: RunScheduler
+                               ) -> tuple[FrozenModelDispatchSpec, dict[str, Any], Mapping[str, bytes], Mapping[str, bytes], InputMeasurement]:
+        if getattr(self, "scheduler", None) is not scheduler or scheduler.database is not self.database:
+            raise AdmissionDenied("COMPACTION_SOURCE_OWNER_REQUIRED")
+        validate_dispatch_request(request)
+        try:
+            return self._load_dispatch(request, fallback_scheduler=scheduler)
+        except AdmissionDenied as error:
+            if error.code in {"MODEL_DISPATCH_SPEC_INVALID", "CONTEXT_REGISTRATION_CORRUPT",
+                              "CONTEXT_ASSEMBLY_NOT_REGISTERED", "CONTEXT_GUARD_MISMATCH"}:
+                raise StorageError("COMPACTION_FALLBACK_PREPARATION_CORRUPT") from error
+            raise
+        except (ValueError, TypeError, KeyError, AttributeError, OverflowError) as error:
+            raise StorageError("COMPACTION_FALLBACK_PREPARATION_CORRUPT") from error
+
     def _compaction_dispatch_facts(self, tx: SqliteUnitOfWork, request: dict[str, Any], row: sqlite3.Row,
                                    attempt: sqlite3.Row, basis: DecisionBasis, registered: RegisteredContext,
                                    dispatch: FrozenModelDispatchSpec, scheduler: RunScheduler) -> bytes:
@@ -547,11 +562,13 @@ class GenericContextSourceService(ContextSourceService):
         return canonical_bytes({"step": dict(row), "attempt": dict(attempt), "segment": dict(segment),
                                 "request": asdict(record.request), "preparation": asdict(prepared)})
 
-    def _load_dispatch(self, request: dict[str, Any], *, scheduler: RunScheduler | None = None
+    def _load_dispatch(self, request: dict[str, Any], *, scheduler: RunScheduler | None = None,
+                       fallback_scheduler: RunScheduler | None = None
                        ) -> tuple[FrozenModelDispatchSpec, dict[str, Any], Mapping[str, bytes], Mapping[str, bytes], InputMeasurement]:
         validate_dispatch_request(request)
         with self.database.transaction() as tx:
-            basis, registered, manifest, dispatch, original = self._dispatch_registration(tx, request, scheduler)
+            basis, registered, manifest, dispatch, original = self._dispatch_registration(
+                tx, request, scheduler, fallback_scheduler=fallback_scheduler)
         content = self.artifacts.read_internal(registered.input_ref, run_id=basis.run_id)
         bundle = loads(content)
         material, replay = self.load_model_material(basis.run_id, bundle)
@@ -559,13 +576,14 @@ class GenericContextSourceService(ContextSourceService):
         if asdict(measurement) != manifest["measurement"]:
             raise AdmissionDenied("MODEL_DISPATCH_MEASUREMENT_MISMATCH")
         with self.database.transaction() as tx:
-            if scheduler is None:
+            if scheduler is None and fallback_scheduler is None:
                 self._dispatch_facts(tx, self._run(tx, basis.run_id), dispatch)
-            elif self._dispatch_registration(tx, request, scheduler)[-1] != original:
+            elif self._dispatch_registration(tx, request, scheduler, fallback_scheduler=fallback_scheduler)[-1] != original:
                 raise AdmissionDenied("COMPACTION_DISPATCH_CHANGED")
         return dispatch, bundle, material, replay, measurement
 
-    def _dispatch_registration(self, tx: SqliteUnitOfWork, request: dict[str, Any], scheduler: RunScheduler | None
+    def _dispatch_registration(self, tx: SqliteUnitOfWork, request: dict[str, Any], scheduler: RunScheduler | None, *,
+                               fallback_scheduler: RunScheduler | None = None
                                ) -> tuple[DecisionBasis, RegisteredContext, dict[str, Any], FrozenModelDispatchSpec, bytes | None]:
         step = request["step"]
         if ((read_run_limits(tx, step["context"]["run_id"]).mode == "loop_only.v1")
@@ -578,6 +596,16 @@ class GenericContextSourceService(ContextSourceService):
                 or attempt["local_retirement_ref"] is not None or attempt["status"] not in {"reserved", "requesting"}
                 or row["current_attempt_id"] != attempt["id"]):
             raise AdmissionDenied("MODEL_DISPATCH_STEP_MISMATCH")
+        from devflow.runtime.compaction_fallback_authority import fallback_dispatch_facts, fallback_for_step
+
+        run = self._run(tx, step["context"]["run_id"])
+        identity = GraphIdentity(run["id"], run["graph_thread_id"], run["execution_epoch"],
+                                 run["graph_version"], run["state_schema_version"])
+        fallback = fallback_for_step(tx, identity, row)
+        if fallback is not None and fallback_scheduler is None:
+            raise AdmissionDenied("COMPACTION_FALLBACK_DISPATCH_NOT_ENABLED")
+        if fallback_scheduler is not None and (fallback is None or scheduler is not None):
+            raise AdmissionDenied("COMPACTION_FALLBACK_REQUIRED")
         original = loads(row["request"])
         original["expected_step_version"] = step["expected_step_version"]
         if canonical_bytes(original) != canonical_bytes(step):
@@ -595,7 +623,11 @@ class GenericContextSourceService(ContextSourceService):
         if dispatch.sha256 != assembly["dispatch_hash"]:
             raise AdmissionDenied("CONTEXT_REGISTRATION_CORRUPT")
         facts = None
-        if scheduler is None:
+        if fallback_scheduler is not None:
+            dispatch.require_sendable()
+            facts = fallback_dispatch_facts(tx, fallback_scheduler, identity, row, attempt, request)
+            self._basis_facts(tx, basis, fallback_scheduler.clock())
+        elif scheduler is None:
             dispatch.require_sendable()
         else:
             facts = self._compaction_dispatch_facts(tx, request, row, attempt, basis, registered, dispatch, scheduler)
