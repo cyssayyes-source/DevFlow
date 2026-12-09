@@ -647,3 +647,50 @@ policy rejected recursive cleanup of the failed test's temporary directory
 `C:/Users/24586/AppData/Local/Temp/tmpu1u4d8gi`, which remains in place; the final
 successful test cleaned its own directory. Full B6 recovery, fallback, semantic
 task comparison and production Owner/pump acceptance remain open.
+
+## B146: Actual Accepted Successor Before Graph Checkpoint
+
+tests.agent.test_successor_result_durability uses A109's actual state11
+runtime fixture and the B145 owned child-process/fingerprint helpers. After
+the summary, ready, measured replacement, successor preparation and conditional
+adoption, it advances to the original successor request_once. A test-only
+barrier calls the real runtime.request_model_once first, then blocks its return
+after Gateway acceptance and original transport cleanup. No attempt, response,
+retirement or business receipt is synthesized by the barrier.
+
+The parent receives the exact original dispatch position, confirms the child
+is alive, kills and joins it, then reopens the same business/checkpoint stores
+under released leases. The actual adoption history loader retains its original
+binding. The successor is completed with one accepted attempt and registered
+response, measured20tokens and an original retirement. Together with the summary
+there are two attempts,40tokens,zero reserved tokens and two logical steps.
+Both original HTTP transports closed once before the kill.
+
+The stored request/result pass model-attempt.v1 validation with the result
+bound to its original request. The response is read through the real artifact
+registry/store and checked against its immutable size/hash. No successor role
+candidate has been registered, because the node never returned. The original
+claim remains and the active graph segment is still reserved with no drain.
+
+The new read-only adapter sees precisely the pre-request checkpoint, with
+request_once still next. It refuses active successor verification. No runtime
+operation is invoked, no graph advancement/replay is attempted, and all business
+tables/checkpoint rows/artifact contents remain equal to the child's committed
+observations. Stopping this new inspection adapter does not settle the original
+segment or substitute for old-owner recovery. Thus model settlement and graph
+settlement are explicitly separate even when the response was accepted.
+
+The single new case passed on its first execution in138.841s/no skips, using
+isolated e177245 and the existing virtualenv:
+
+```powershell
+& D:/Desktop/python_learn/DevFlow/.venv/Scripts/python.exe -c 'import sys,unittest; sys.path[:0]=["backend/src","."]; unittest.main(module="tests.agent.test_successor_result_durability",verbosity=2)'
+```
+
+Installed ChatOpenAI is pre-imported in the child; A109's30-second request
+timeout is unchanged. Child and temporary directory cleanup completed. Only
+the new test and B evidence change. SQL-created Run, offline HTTP and fake
+credential remain declared fixture boundaries. No paid request, dependency,
+frozen contract, production profile, new recovery authority or public capability
+change. Same-step resumed execution, production pump, fallback and semantic task
+quality remain separate acceptance work; the B goal is still active.

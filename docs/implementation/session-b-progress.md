@@ -4712,3 +4712,19 @@ SQLite connection leak were corrected and retained in the evidence. Final one
 case passed45.191s/no skips on isolated8fdee5c. No production changes or extra
 Provider matrix. Details and failed-directory cleanup refusal are recorded in
 session-b-compaction-successor.md B145. B6 and the overall goal stay open.
+
+## Round 146: Accepted Successor Before Checkpoint Persistence
+
+Added a second actual ledger process-death window: original Gateway acceptance
+and transport cleanup complete, but the successor request_once node has not
+returned. After parent kill/join and both-store reopen, original request/result,
+registered response, retirement/adoption,40tokens and two logical steps remain.
+The graph is still at its original request_once, with one reserved segment/no
+drain and the claim retained. New stopped inspection cannot authorize sending,
+and all business/checkpoint/artifact content stays unchanged.
+
+The one actual state11/dual-SQLite/offline ChatOpenAI case passed first run in
+138.841s/no skips on isolated e177245. Only test/evidence paths changed; no
+production repair, new recovery authority, paid request or repeated Provider
+matrix. Full commands and fixture limitations are in
+session-b-compaction-successor.md B146. B6 and the overall goal remain open.
