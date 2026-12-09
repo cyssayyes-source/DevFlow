@@ -306,3 +306,68 @@ The opt-in entry refuses missing local model configuration rather than silently
 downloading weights; normal unittest discovery does not run model provisioning.
 B163's weak ranking results remain unchanged and broader B7 quality, installed
 management and fault/recovery acceptance remain open.
+
+## B166: Coverage Versus Ranking Diagnosis
+
+Added opt-in tests.agent.index_quality_depth_probe. It reuses B163's unchanged
+manifest, exact seven-file corpus, installed model and original LocalSemanticIndex.
+It inspects the actual self-built LanceDB rows rather than simulating chunking,
+then asks the existing plain query port for100 candidates per original query.
+This is an explicitly separate diagnostic surface: it does not expand the
+production tool's top5/snippet budget or imply all100 snippets can be delivered.
+No query, target, embedding, chunker, ranking or source authorization changed.
+
+```powershell
+.venv/Scripts/python.exe -m tests.agent.index_quality_depth_probe --model-path C:/Users/24586/.codex/tmp/devflow-t-index-model --output .local/b166-index-depth/report.json
+```
+
+First run measured all16 queries without errors and reaped all original workers.
+The actual index contains401 chunks. Build27.535s; query total91.325s,
+mean5.708s, range5.292-7.264s. All16 top5 candidate paths/ranges/scores exactly
+match the original B163 report. Engine/embedding/query/worker source files have
+no diff from B163's00d617a. Manifest and all three index-profile hashes are also
+unchanged. Independent cutoff/error arithmetic checks passed: ranks6/20/100
+do not inflate Hit@5 or MRR@5, and a query error counts in the denominator.
+
+| Sample | Hit@1 | Hit@5 | Hit@20 | Hit@100 | MRR@5 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| All16 | 31.25% | 68.75% | 93.75% | 100% | 0.473958 |
+| English8 | 50% | 75% | 100% | 100% | 0.593750 |
+| Chinese8 | 12.5% | 62.5% | 87.5% | 100% | 0.354167 |
+
+| Original top5 miss | First relevant rank | Target-overlapping chunks | First relevant lines | Includes declaration line |
+| --- | ---: | ---: | --- | --- |
+| checkpoint-absence-zh | 30 | 5 | 267-273 | no |
+| embedding-offline-zh | 7 | 9 | 114-117 | no |
+| vector-permission-en | 7 | 13 | 210-215 | yes |
+| search-stale-en | 8 | 26 | 368-371 | no |
+| symbol-parse-zh | 6 | 15 | 52-58 | no |
+
+All five missed targets have actual indexed chunks, including their declaration
+line elsewhere. Their misses therefore do not demonstrate absent source coverage.
+They demonstrate poor ranking under the original top5 function-overlap metric.
+Four first-relevant fragments lack the declaration, but no causal benefit from
+adding symbol context has been established. The broad target ranges still make
+the metric optimistic: a matching import/declaration or tail fragment is not
+proof that the result answers the question. Hit@100=100% is not a product pass
+or a justification for returning100 fragments to the model.
+
+Next engine-owner quality experiment should compare an explicitly versioned
+symbol/path-context representation or reranker against this fixed baseline,
+with a separately fixed holdout and unchanged original-source range/hash checks.
+Do not silently reinterpret existing cache profiles or replace semantic retrieval
+with keyword search. T owns that engine change; B supplies this reproducible
+consumer evidence. Exact-symbol/get_symbols and broad natural-language retrieval
+should remain separately scored, rather than feeding expected labels to queries.
+No production implementation, dependency, worktree, public gate or paid call
+changed. Overall B7 quality and installed acceptance remain open.
+
+SHA-256 evidence:
+
+- Runner: `4dfd79ef114bacd0e6ff2b1ad4f9a8ff2bfdaafc4fad67ee2797f763a9c341b5`.
+- Full local report: `8f5da3af23841663f4680e2cb14076886e265ac35c67fef4d0e3e3d85b3e3dbe`.
+- Original manifest: `2e92a1909dda1fc0b89743e2b6f7169a10d7058603a9b007e4e115d2a681e589`.
+
+The report retains all100 candidate ranges/scores per query, original target
+chunks, source/model/profile identities, actual package versions and shared-tree
+dirty listing. It is not a clean-build or whole-repository quality claim.

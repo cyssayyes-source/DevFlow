@@ -5083,3 +5083,21 @@ remained stable; shared model cleanup edits are explicitly identified in
 session-b-compaction-fallback.md and excluded from this commit. No surviving
 test process, new worktree, dependency installation or paid call. Only the B
 consumer and evidence changed. Owner/pump/profile integration remains open.
+
+## Round 166: Diagnose Original Semantic Misses
+
+Added a separate offline depth probe on the unchanged B163 sixteen-query,
+seven-file corpus. Actual LanceDB row inspection finds401 chunks and coverage
+for all target functions; the existing plain semantic port ranks all five
+original top5 misses at30/7/7/8/6. Every original top5 path/range/score reproduces.
+Hit@5 remains68.75%, MRR@5 remains0.473958; diagnostic Hit@20=93.75%,
+Hit@100=100% does not establish snippet answer quality or production acceptance.
+The first relevant fragment lacks its declaration for four misses, which is
+evidence for a versioned context-representation experiment, not a causal fix.
+
+First run16 queries/zero errors, build27.535s/query91.325s; workers reaped.
+Cutoff/error scoring checks passed. No production engine, fixed query/label,
+model, profile, dependency, worktree or paid call changed. Exact command,
+hashes and engine-owner next experiment are in session-b-index-consumption.md.
+This isolates ranking from absent corpus coverage and preserves the original
+weak-quality result; T engine implementation and broader B7 acceptance stay open.
