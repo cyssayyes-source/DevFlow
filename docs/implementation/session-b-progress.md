@@ -4972,3 +4972,17 @@ fault/recovery acceptance remain open. The overall B objective remains active.
 Only evidence/intake/current-status documentation changes this round. No new
 worktree, dependency, paid request, production timeout or inter-chat message.
 Shared dirty A/C/L changes were excluded. Overall B completion remains open.
+
+## Round 159: Continuation Cancellation Recheck
+
+After worktree cleanup, the unchanged A113 continuation cancellation test passed
+on shared main source: one actual graph/saver/SQLite case,63.205s/no skips.
+Original blocked reader retention, capture refusal, terminal-only drain after
+release, strict refusal and preserved unknown segment all passed. No production
+or test code changed. Existing desktop dependencies supplied the interpreter;
+current main source took import precedence. Other chats' dirty model files
+were used but not edited or committed, so this is not a clean-commit claim.
+Exact command, dependency versions, post-run hashes and limitations are in
+session-b-continuation-recheck.md. No new worktree, installation, paid request
+or inter-chat message. B6 and broader responsiveness/recovery acceptance remain
+open; this narrow recheck does not establish overall B completion.

@@ -115,3 +115,9 @@ the source import path and then aiosqlite. These are collection/environment
 failures, not a passing or failing continuation assertion. The earlier reported
 drain assertion remains unverified on main. Cleanup relies on Git equivalence
 and the clean checkout inventory, not on that unexecuted test.
+
+Subsequent B159 follow-up used the existing desktop dependency runtime with
+current main source and unittest: the original targeted cancellation case
+passed1/63.205s/no skips. See session-b-continuation-recheck.md for the precise
+dirty-workspace scope, dependency versions and command. The earlier collection
+failures remain part of this record; cleanup did not depend on this later pass.
