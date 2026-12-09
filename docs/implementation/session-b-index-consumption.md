@@ -156,3 +156,41 @@ installation or separate engine implementation. This verifies the persisted
 model-to-tool consumer and stale-hit boundary, not a new ranking-quality matrix,
 whole-repository coverage, cross-epoch recovery, production/public profile or
 installed desktop acceptance. T's engine-quality evidence remains separate.
+
+## B158: Enabled Index Through The Original Production Owner
+
+Baseline5639229; reused the existing B checkout. Added the opt-in
+`tests.models.test_semantic_owner_success.actual_suite()` consumer. It reuses
+the actual desktop Owner composition, registered Run, original retained driver,
+SQLite business/checkpoint stores and Windows workspace. The test explicitly
+enables the already-installed, hash-verified local embedding model in a
+temporary service; no model download or production default change occurs.
+
+The original task creates a local index for `invoice.py`, then invokes the
+catalog-bound `native.build_index` and `native.semantic_search` tools in one
+mapped group. Embedding work, LanceDB, source hashing, tool reservations,
+artifacts and settlement are real. Only model HTTP responses are supplied by
+offline `httpx.MockTransport`; the original ChatOpenAI/LangChain, Gateway,
+retry/accounting, planner/evaluator/reporter, graph and finalizer run. The next
+actor request must contain both original provider call IDs and the complete
+registered observation data. Assertions cover exact source digest and index
+revision agreement, stale-hit count, incomplete coverage, five accepted
+attempts/100 tokens, two adopted calls, two artifacts, one formal result and
+finished event, released claim and no-write replay.
+
+Command from the reusable B checkout:
+
+```powershell
+& D:/Desktop/python_learn/DevFlow/.venv/Scripts/python.exe -c 'import os,sys,unittest; sys.path[:0]=["backend/src","."]; os.environ["DEVFLOW_TEST_MODEL_PATH"]="C:/Users/24586/.codex/tmp/devflow-t-index-model"; from tests.models.test_semantic_owner_success import actual_suite; result=unittest.TextTestRunner(verbosity=2).run(actual_suite()); sys.exit(not result.wasSuccessful())'
+```
+
+Final: **1 passed in540.177s, no skips**. The initial run reached formal
+success but failed a test-only assertion that expected tool names in
+`operation`; the ledger correctly records `observe` and identifies tools by
+`tool_id`/ToolRef. The corrected assertion passed without production changes.
+This long local run had substantial synchronous setup/model-call waits; it is
+functional evidence, not a responsiveness or performance pass. B-BUG-004
+remains separately tracked. No paid call, dependency change, real credential,
+public/installed UI activation or G3 acceptance is claimed. Engine ownership
+and ranking-quality acceptance remain with T; B7 still needs normal
+management/installed UI and fault/recovery acceptance.

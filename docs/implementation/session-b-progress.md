@@ -120,7 +120,7 @@ contracts/transactional ports are verified.
 | B4a | Real approval/question ledgers, nested consumption, approved patch and same-owner pause/cancel/deadline/active-budget boundaries passed; B85/B89 controlled graph has actual-runtime approval/patch/guidance/cancellation consumers and explicit new-profile selection in A66; B88 pause window closed by A2 34fce81; B114 adapts optional Run deadlines and B115 verifies real creation/Owner last-slot question, paused original answer consumption and typed limit with both offline ChatModels. A92-A94 verify logical Owner approved patch/process and a combined group; public/installed question and write-tool flow, complete fault coverage and prior-history recovery remain |
 | B4b/B5 | Facade reconstruction, original mappings, logical-step/attempt retry accounting, actual supervisor and capture/export consumers passed; B123 adds explicit source HTTP-to-formal-result success. B157 independently accepts committed B-BUG-005 original trigger replay and the narrow B-BUG-004 preparation repair. Zero-dispatch old-owner recovery is separate from checkpoint migration. Broader responsiveness, machine acceptance, full old-history recovery and full fault matrix remain |
 | B6 | Disabled in production. State9 accepted summary/ready/replacement and state10 pending successor are verified; state11 proofs are consumed by A108/A109 for adoption/send/retry. A110 supplies a SQL-fixture retained pump, A111 registers non-useful fallback/suppression. B153-B156 provide explicit state12 types/codec/compiler/live readers, retained approval and full-role completion-candidate fixture consumers. B139/B141/B142 cover selected death/replay/capacity boundaries. Production Owner/profile/contracts, A active fallback/count/send/retry integration, failure classification, semantic quality and full real-ledger crash/replay acceptance remain |
-| B7 | Index engines transferred to T by the user's clarification (tool-local-index-handoff.md); B consumes fixed ToolRefs/exposure/results, with no duplicate engine or executor. B147/B148 cover parser reopen/full continuation/source revocation; B149 covers real local-model/LanceDB build/search/reopen/stale-hit exclusion. B152 covers normal desktop HTTP/profile/Owner parser task through original continuation, formal success and shutdown. Enabled-index production tasks, installed UI, retrieval quality and fault/recovery acceptance remain |
+| B7 | Index engines transferred to T by the user's clarification (tool-local-index-handoff.md); B consumes fixed ToolRefs/exposure/results, with no duplicate engine or executor. B147/B148 cover parser reopen/full continuation/source revocation; B149 covers real local-model/LanceDB build/search/reopen/stale-hit exclusion. B152 covers normal desktop HTTP/profile/Owner parser task through original continuation, formal success and shutdown. B158 verifies enabled local-index build/search through the original desktop Owner, ToolRefs, continuation, formal result and replay. Installed UI, retrieval quality and fault/recovery acceptance remain |
 | G3/T23 | Not accepted; selected production Gateway/desktop task consumers exist, but the complete same-build acceptance matrix has not run; live OpenAI is deferred by user |
 
 The overall B objective is unfinished; component tests do not mark it complete.
@@ -4946,6 +4946,28 @@ two attempts/40tokens, one replan/invalidation and terminal cleanup retain their
 original facts. Three stale/mutated-receipt rejection cases passed4.134s. B005's
 original same-owner replay scope is closed in the reporter-owned intake, with
 its old failures retained. It is not old-epoch recovery or semantic success.
+
+## Round 158: Enabled Semantic Index Through Production Owner
+
+B158 passed one opt-in actual Owner consumer in540.177s/no skips. The original
+Windows workspace source was indexed and queried through real local embeddings,
+LanceDB, mapped native ToolRefs, the retained desktop Owner/RunDriver and both
+SQLite ledgers. Offline model responses exercised the original LangChain
+ChatOpenAI/Gateway path through planner, actor tool group, actor continuation,
+evaluator and reporter. The test verified original observation data in the
+next request, exact source hash/revision, five accepted attempts/100 tokens,
+adopted tool results, formal Run success/result/event, released claim and
+no-write replay. The only model transport was an explicit `MockTransport`; no
+paid request or secret-file access occurred.
+
+The first B158 run reached formal success but had one incorrect test assertion
+about the ledger's `operation` field. It was corrected to assert `observe` plus
+the original `tool_id` and ToolRef; the final actual Owner run then passed.
+The 540-second duration includes substantial synchronous local setup and model
+call waits. It is not a responsiveness pass and does not close B-BUG-004. No
+production code, dependency, profile, public capability or installed UI was
+changed. B7 engine/retrieval-quality ownership remains with T; installed UI and
+fault/recovery acceptance remain open. The overall B objective remains active.
 
 Only evidence/intake/current-status documentation changes this round. No new
 worktree, dependency, paid request, production timeout or inter-chat message.
