@@ -136,3 +136,21 @@ latency, later-history scaling, source-revocation/corruption counterexamples and
 original cleanup/usage/claim checks. B-BUG-004 stays on the shared intake with no
 repair writer assigned. No bugfix chat was messaged. A's current process Owner
 work, B6 activation, live calibration and G3 remain separate.
+
+## B151 Combined-Tool Success Observation
+
+The isolated fbc064f baseline with tests.models.test_deepseek_combined_success
+completed its first actual Owner/Windows read-patch-process/five-request
+DeepSeek consumer in676.966s,1 passed/no skips. Model HTTP was offline; the
+original graph, source checks, journals and finalizer were unmodified. The
+1800s test observation bound matches the existing logical success consumer;
+no production timeout or model capacity changed.
+
+Asyncio reported synchronous work including setup25.391s, logical-model
+preparation43.969s/73.578s, evaluator acceptance47.406s, reporter selection
+30.578s, completion transition64.938s and final lifecycle40.219s/39.844s.
+This is additional later-history evidence, not a fresh profiler or a measured
+notification-latency test. Host contention is not isolated by these numbers.
+Semantic success,100tokens, exact three-tool replay and original cleanup all
+passed, but B-BUG-004 remains open. No optimization or source-freshness cache
+was introduced, and no bugfix chat was contacted.

@@ -116,7 +116,7 @@ contracts/transactional ports are verified.
 | --- | --- |
 | B0/B1 | Durable driver, exact stopped-boundary reads, original store binding, absence and bounded backup holds verified; graph-recovery-v1 frozen in 2.2.0; A51/A53 retained internal composition and A61 explicitly selected desktop composition are stable; recovery with existing old-epoch history remains |
 | B2 | Both SDKs pass offline Gateway/facade reconstruction and A53 production-owner native-read/formal-result consumers; ChatOpenAI/ChatDeepSeek integrate through A57 with partial/retry/cleanup consumers; B101/A73/B103 add explicit large-attempt Provider/registered dispatch, B104 pure role preparation and A76/B108 actual new-envelope Gateway accounting/retry/late-cleanup consumption; A77/A78/B109 verify new-envelope role/replay and second actual send; A79/B111 verify the actual logical root's last-slot report, same-epoch reopen and atomic semantic finalization with OpenAI offline; A85/A86 supply real creation/owner and B118 adds DeepSeek streaming four-role formal success with unchanged terminal replay. A90/B119 add logical read/continuation; A92-A94 supply OpenAI offline patch/process/combined-catalog consumers. Complete task/live and both-provider tool matrices remain |
-| B3 | Deterministic builder/meter, persisted dispatch, authoritative plan/evidence and replay sources integrated; complete native-read continuation passed with both SDKs through A53's retained production owner; A90/B119 add actual logical Owner read8 to original DeepSeek streaming continuation and formal success; capacity calibration, B-BUG-004 responsiveness and broader task coverage remain |
+| B3 | Deterministic builder/meter, persisted dispatch, authoritative plan/evidence and replay sources integrated; complete native-read continuation passed with both SDKs through A53's retained production owner; A90/B119 add actual logical Owner read8 to original DeepSeek streaming continuation and formal success. B151 extends actual combined DeepSeek Owner through exact three-tool reasoning/result continuation, evaluation and formal success, five attempts/100tokens; capacity calibration, B-BUG-004 responsiveness and broader task coverage remain |
 | B4a | Real approval/question ledgers, nested consumption, approved patch and same-owner pause/cancel/deadline/active-budget boundaries passed; B85/B89 controlled graph has actual-runtime approval/patch/guidance/cancellation consumers and explicit new-profile selection in A66; B88 pause window closed by A2 34fce81; B114 adapts optional Run deadlines and B115 verifies real creation/Owner last-slot question, paused original answer consumption and typed limit with both offline ChatModels. A92-A94 verify logical Owner approved patch/process and a combined group; public/installed question and write-tool flow, complete fault coverage and prior-history recovery remain |
 | B4b/B5 | Facade reconstruction, original mappings, logical-step/attempt retry accounting, actual supervisor and capture/export consumers passed; B123 adds explicit source HTTP-to-formal-result success. Zero-dispatch old-owner recovery is separate from checkpoint migration. B-BUG-005 committed-replan trigger replay, machine acceptance, full old-history recovery and full fault matrix remain |
 | B6 | Disabled in production. Original material/formal terminal metadata, preparation and state9 compactor proofs are implemented. A102/B132/B133 bind the accepted exchange/rendered bytes; A103-A106 register ready, measure replacement and verify the pending successor. B136/B137 and A107 provide state10 link/count; state10 still cannot send. B138/B140 state11 proofs are consumed by A108 698d301 conditional adoption and A109 a1f5ea9 actual offline successor send/current-source/retry/role-result checks. B139 covers process death with synthetic receipts; B141/B142 cover actual native replay and capacity refusal. Production Owner/pump/profile/contracts, deterministic failure/no-benefit fallback, semantic-quality and full real-ledger crash/replay acceptance remain |
@@ -4796,3 +4796,26 @@ performance fix. Full command/scope is in session-b-deepseek-combined.md.
 No paid request, new dependency or public/profile change. This extends B2/B4
 dual-provider tools evidence; full successful task/installed acceptance and the
 overall B objective remain unfinished.
+
+## Round 151: Combined DeepSeek Tools To Formal Success
+
+Extended B150 with the original five-step logical Owner, actual Windows
+read/patch/process group and two original approvals. Installed ChatDeepSeek
+uses offline streaming/thinking responses; the next actor request carries the
+exact original three calls, reasoning and full registered tool results.
+Evaluator/reporter select the actual registered semantic candidate.
+
+First run passed1/676.966s/no skips on isolatedfbc064f. All five attempts are
+completed/accepted/retired,100tokens and zero reserved tokens; the last reporter
+produces one formal succeeded/not_run result/event and releases the claim.
+Original Job stop/disposal, transport/stream close and byte-unchanged business
+replay/terminal release are verified. Full scope and command are in
+session-b-deepseek-combined-success.md.
+
+This closes this particular DeepSeek three-tool successful-task consumer gap,
+not installed authorization, live quality, machine validation or G3. The
+73.578s preparation and other synchronous warnings remain B-BUG-004 evidence
+in session-b-responsiveness.md. No production code, timeout, profile, schema or
+dependency changed. No paid call. A111 fallback remains pending its stable
+record/route contract; no new compiler was implemented. Overall B completion
+and remaining B6/B7 production acceptance stay open.
