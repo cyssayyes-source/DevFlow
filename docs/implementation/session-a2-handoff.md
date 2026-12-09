@@ -1,5 +1,33 @@
 # A2 Handoff: Tool Runtime And Validation
 
+## Current Main Delivery (2026-12-09)
+
+`3534236` is the product integration commit, merged with stable A1 main in
+`6a59d86`. Named Gateway tools, exact native approval, local index management
+and build/query, original production telemetry binding, workspace frozen
+unittest configuration/execution/finalizer are assembled. Current independent
+read/patch/process versions are12/10/9; combined versions13/11/10 avoid all
+previous published/reserved definitions. Observation3, text2, index1 and
+combined catalog2/3 remain explicit. No old Run or profile silently migrates.
+
+Main keeps original dirty preparation/ledger/storage/frontend/L changes. A2
+did not commit their hunks. The tested source tree can use L's queue receipt
+and pacing support, but a clean checkout still requires L's source publication.
+Real frozen unittest currently reports `inconclusive` when child/backend
+environments differ; A-BUG-015 records the required cross-owner applicability
+work. This is not machine-passed or complete formal acceptance. The remote
+usage duplicate read is fixed and original production replay was accepted.
+
+See [current product evidence](session-a2-product-integration.md) and
+[progress](session-a2-progress.md). Historical entries below describe their
+original rounds, not the current main merge status.
+
+Installed normal-mode smoke:17.664s, original20s startup gate, real index and
+workspace-validation clients, unconfigured policy, zero active Runs/pending
+drain at exit, clients retired. The installed runtime includes the preserved
+shared dirty sources. Build precompile alone now permits600s for the expanded
+locked dependencies; staging and two compile helper tests passed.
+
 Date: 2026-12-07 (Asia/Shanghai).
 Status: A2-1 verified candidate, awaiting A1 review and explicit integration.
 Ownership: [A parallel plan](session-a-parallel-plan.md).

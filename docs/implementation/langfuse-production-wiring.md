@@ -28,7 +28,7 @@ Do not create a sink per Run, close it at Run termination, or scan `APIKEY.txt`/
 
 `models.py` contains only two import additions, an optional constructor parameter/field, and post-writer calls in `_settle` and `record_usage`. No preparation, source, current-attempt or budget admission hunk changed. No shared config, lock, SQL, contracts, graph or production profile was modified by this subtask.
 
-## Remote acceptance remains open
+## Earlier Remote Acceptance Failure
 
 Read-only inspection `.local/langfuse-target/a2-inspect-20261208.json` at 2026-12-08 03:52 UTC confirms target 4.94.0 / DevFlow / healthy, but the original 13-observation trace still returns 14 rows after one absolute usage correction. This is the same duplicate span identity previously recorded by L. The inspection made three reads and zero writes. It is not counted as passing remote usage deduplication, and no client-side filtering is presented as server acceptance.
 
@@ -136,3 +136,22 @@ Remote A-BUG-014 is now resolved for the existing target: public API13 identitie
 /106 tokens, original physical rows preserved. The authorized server profile
 change and rollback evidence are in `langfuse-server-dedup.md`. This does not
 replace the local SDK receipt/pacing integration requirement above.
+
+## Integrated Production Binding Acceptance (2026-12-09)
+
+Main includes A2 `3534236` through merge `6a59d86`. Existing L-owned SDK receipt
+and worker pacing bytes were preserved, without committing those dirty hunks.
+After installing the locked telemetry extra, the original provisioned local
+settings and Windows Credential Manager binding created the production worker.
+The unchanged retained original model correction was offered twice: the worker
+exported exactly once, counted one duplicate and closed successfully. The fixed
+remote public API returned13 identities /106 tokens with complete original
+metadata/parent/time/usage comparison and empty input/output. No new model or
+business Run executed. The one update used the same observation identity and
+absolute usage; no original remote rows were deleted.
+
+Report: `.local/langfuse-target/a2-production-replay-20261209.json` (one export,
+one bounded trace read). Secrets came only from the original credential store;
+the report and command contained no key. This accepts the current local working
+tree's production binding/exporter and existing server, while preserving the
+separate requirement that L publish its remaining SDK/worker source changes.

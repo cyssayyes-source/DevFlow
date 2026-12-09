@@ -1,5 +1,38 @@
 # A2 Progress: Tool Runtime And Validation
 
+## Current Product Integration (2026-12-09)
+
+User-authorized named tools, index management, production telemetry and frozen
+workspace unittest settings are merged into main by `3534236` / `6a59d86`.
+The merge retains A1's stable successor work through `8fdee5c` and preserves
+all unrelated dirty files; overlapping preparation hooks, native dialog work
+and L worker bytes remain uncommitted. The exact165-path original/merged
+manifest is under `C:/Users/24586/.codex/tmp/a2-main-merge-20261209`.
+
+Main desktop production build and36 focused interface tests passed. A combined
+main Python run had10passes and one startup deadline failure while staging
+was active; the startup-only repeat passed26.612s with both original20s
+startup limits unchanged. Candidate actual index Agent group passed55.471s;
+required unittest SDK/mapping/approval/process/replay passed27.121s but retains
+the truthful environment `inconclusive` limitation A-BUG-015. Server dedup is
+closed as A-BUG-014; the original production credential binding exported one
+retained usage correction, dropped its duplicate, closed, and the remote query
+matched13observations/106tokens. L SDK/pacing source publication is still owned
+by L, although the current shared working tree and local runtime preserve it.
+
+Installed `logical_tools_agent` smoke passed17.664s, including real index and
+workspace-validation clients and fully drained shutdown. Runtime staging passed
+after raising only the build precompile timeout120s to600s (two focused tests
+passed); the application startup gate remains20s. No Run was created.
+
+Detailed scope, tests and remaining risks:
+[product integration](session-a2-product-integration.md),
+[validation execution](session-a2-frozen-validation-execution.md),
+[server repair](langfuse-server-dedup.md),
+[production telemetry](langfuse-production-wiring.md).
+
+The earlier sections below retain the historical component handoffs and limits.
+
 Date: 2026-12-07 (Asia/Shanghai).
 Authority: [A parallel ownership](session-a-parallel-plan.md).
 

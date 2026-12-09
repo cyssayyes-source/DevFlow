@@ -46,7 +46,28 @@ in `langfuse-server-dedup.md`; it is not a client-side result filter.
 - Combined18module strict normal-import/nonincremental check passed after
   fixing two local callback/exception-variable typing defects.
 
-## Retained Limits
+## Main Installed Runtime Acceptance (2026-12-09)
+
+Main production desktop build and 36 focused Node interface tests passed.
+The source startup-only repeat passed in 26.612s for fresh/reopen launches,
+with each original 20-second startup gate unchanged. The preceding combined
+run had 10 passes and one cold startup failure while runtime staging was active.
+
+Staging the agent/index/telemetry extras first exceeded the build-only 120-second
+precompile bound. That bound is now 600 seconds; its two focused tests and the
+complete staging repeat passed. This does not change application startup or
+Run deadlines. Staged wheel SHA256:
+`35ffc7fd3340932863d0ad054411dfd4c263e683eabd3fc1a77f2cff38101540`.
+
+`node tests/named-application-backend.integration.mjs` passed in 17.664s using
+the actual installed runtime and normal `logical_tools_agent` mode: original
+readiness, logical-observation.v2/index/validation capabilities, authenticated
+index status, workspace creation, unconfigured validation policy, safe owner
+exit with zero pending drain, and retired clients. No Run or paid call executed.
+The staged runtime includes preserved concurrent dirty source changes and is
+not evidence that those other owners have published their source commits.
+
+## Remaining Acceptance Limits
 
 Required validation is still `inconclusive` in the actual selected-interpreter
 case because the current trusted collector compares child and backend
