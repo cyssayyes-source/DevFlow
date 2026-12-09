@@ -5002,3 +5002,17 @@ Only the new test and B evidence changed. No new checkout, dependency, model
 request, business permission, production recovery path or public activation.
 This closes a graph-side prepared-receipt death coverage gap, not A's pending
 fallback preparation/count/send integration or overall B6 completion.
+
+## Round 161: Remaining Production Acceptance And Dependency Audit
+
+Inspected current source and the base B0-B7/G3 requirements aftera828346.
+A-owned ActiveFallbackPreparation/at_fallback_preparation are now present but
+uncommitted; no competing business ledger or test-only substitute was added.
+The G3 evals/g3 directory is absent and real OpenAI/new paid generation remains
+deferred. These are not satisfied by the existing offline or graph-only tests.
+session-b-remaining-acceptance.md records the concrete next production consumer
+gates, reusable evidence and distinct unresolved recovery/performance/installed
+acceptance. One necessary A1 handoff gave B159/B160 hashes and requested the
+stable preparation/typed-limit entry for subsequent consumption. No code,
+dependency, checkout or permission change; no repeated model matrix. Overall
+B completion remains unproven and the goal remains active.
