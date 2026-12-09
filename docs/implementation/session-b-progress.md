@@ -119,7 +119,7 @@ contracts/transactional ports are verified.
 | B3 | Deterministic builder/meter, persisted dispatch, authoritative plan/evidence and replay sources integrated; complete native-read continuation passed with both SDKs through A53's retained production owner; A90/B119 add actual logical Owner read8 to original DeepSeek streaming continuation and formal success. B151 extends actual combined DeepSeek Owner through exact three-tool reasoning/result continuation, evaluation and formal success, five attempts/100tokens; capacity calibration, B-BUG-004 responsiveness and broader task coverage remain |
 | B4a | Real approval/question ledgers, nested consumption, approved patch and same-owner pause/cancel/deadline/active-budget boundaries passed; B85/B89 controlled graph has actual-runtime approval/patch/guidance/cancellation consumers and explicit new-profile selection in A66; B88 pause window closed by A2 34fce81; B114 adapts optional Run deadlines and B115 verifies real creation/Owner last-slot question, paused original answer consumption and typed limit with both offline ChatModels. A92-A94 verify logical Owner approved patch/process and a combined group; public/installed question and write-tool flow, complete fault coverage and prior-history recovery remain |
 | B4b/B5 | Facade reconstruction, original mappings, logical-step/attempt retry accounting, actual supervisor and capture/export consumers passed; B123 adds explicit source HTTP-to-formal-result success. Zero-dispatch old-owner recovery is separate from checkpoint migration. B-BUG-005 committed-replan trigger replay, machine acceptance, full old-history recovery and full fault matrix remain |
-| B6 | Disabled in production. Original material/formal terminal metadata, preparation and state9 compactor proofs are implemented. A102/B132/B133 bind the accepted exchange/rendered bytes; A103-A106 register ready, measure replacement and verify the pending successor. B136/B137 and A107 provide state10 link/count; state10 still cannot send. B138/B140 state11 proofs are consumed by A108 698d301 conditional adoption and A109 a1f5ea9 actual offline successor send/current-source/retry/role-result checks. B139 covers process death with synthetic receipts; B141/B142 cover actual native replay and capacity refusal. Production Owner/pump/profile/contracts, deterministic failure/no-benefit fallback, semantic-quality and full real-ledger crash/replay acceptance remain |
+| B6 | Disabled in production. State9 accepted summary/ready/replacement and state10 pending successor are verified; state11 proofs are consumed by A108/A109 for adoption/send/retry. A110 supplies a SQL-fixture retained pump, A111 registers non-useful fallback/suppression. B153 adds pure state12 fallback types/codec and candidate read ports, not a compiler or live authority. B139/B141/B142 cover selected death/replay/capacity boundaries. Production Owner/profile/contracts, actual fallback route and failure classification, semantic quality and full real-ledger crash/replay acceptance remain |
 | B7 | Index engines transferred to T by the user's clarification (tool-local-index-handoff.md); B consumes fixed ToolRefs/exposure/results, with no duplicate engine or executor. B147/B148 cover parser reopen/full continuation/source revocation; B149 covers real local-model/LanceDB build/search/reopen/stale-hit exclusion. B152 covers normal desktop HTTP/profile/Owner parser task through original continuation, formal success and shutdown. Enabled-index production tasks, installed UI, retrieval quality and fault/recovery acceptance remain |
 | G3/T23 | Not accepted; no production Gateway/desktop task matrix has run; live OpenAI is deferred by user |
 
@@ -4839,3 +4839,19 @@ enabled semantic-index tasks, ranking quality or G3. Synchronous delays remain
 B-BUG-004. A1117182f6d now supplies stable fallback records for the next explicit
 graph round; no fallback compiler is included here. No paid requests or new
 dependencies. The overall B objective remains open.
+
+## Round 153: Explicit Original-Input Fallback Contract
+
+Consumed A1117182f6d to define independent state12 fallback/prepared values,
+bounded strict codec and explicit successor-or-fallback runtime/read protocols.
+Original summary result/retry/count and ordinary request/input remain separate
+and complete. No optional return, missing registration or exception is a route;
+old9/10/11 are not reinterpreted. The compiler and actual live readers remain
+the next round, followed by A's current-source/admission integration.
+
+Pure encoding/decoding, old-successor and architecture checks passed27/8.441s;
+the final new suite with last-slot coverage passed12/2.750s,28 distinct cases
+across final invocations. Strict two-module mypy passed. Initial two invalid
+retry test fixtures are recorded in session-b-compaction-fallback.md. These
+are synthetic facts only, with no SDK request, live proof, schema/public change
+or B6 activation. The overall B goal remains unfinished.

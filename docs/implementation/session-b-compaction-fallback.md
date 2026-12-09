@@ -1,7 +1,8 @@
 # B144: Original-Input Compaction Fallback Proposal
 
-Status: design handoff only. No new port, graph version, receipt, runtime
-behavior or production capability is implemented by this round.
+Original B144 status: design handoff only. The B153 section below adds pure
+candidate types/codec and signatures after A111; no compiler, live reader or
+production capability is implemented by these rounds.
 
 ## Verified Current Boundary
 
@@ -133,3 +134,100 @@ This round inspected code and the stated design/contract, with no execution
 tests because no production/test code changed. No SDK request, dependency,
 credential access, frozen schema, public capability or B6 activation. Semantic
 task comparison and production Owner/pump acceptance remain outstanding.
+
+## B153: Explicit Fallback Values And Candidate Read Ports
+
+Baseline0a8d188 includes stable A1117182f6d. Isolated checkout:
+`C:/Users/24586/.codex/worktrees/b153-fallback-port/DevFlow`.
+
+New `runtime/ports/compaction_fallback.py` reserves explicit
+`devflow-run-graph-compaction-fallback-v1`/state12/`compaction-fallback.v1`.
+It defines frozen CompactionFallback(result,original_input_ref,decision_ref)
+and PreparedCompactionFallback(fallback,preparation). The latter requires a
+PreparedLogicalModel for the original ordinary request, the exact ordinary
+input/hash, unchanged limits and an ordinal strictly after the summary.
+The complete summary result/preparation/retry remains present. A last-slot
+fallback can be represented without pretending another prepared step exists.
+
+The minimal runtime signatures are:
+
+```python
+async def load_compaction_continuation(
+    identity: GraphIdentity, request: CompactionRequest,
+) -> CompactionSuccessor | CompactionFallback: ...
+
+async def prepare_fallback_step(
+    identity: GraphIdentity, fallback: CompactionFallback,
+) -> PreparedLogicalModel | ModelLoopLimit: ...
+```
+
+The exact return type is the route discriminant. No optional return, boolean,
+exception or absent successor registration selects fallback. Root keeps its
+original ordinary request; only the existing successor alternative allocates
+the independently registered successor request. A retains evaluation/receipt,
+source/config/control checks and bilateral registration exclusivity.
+
+New read signatures extend the original successor/compactor reader protocol:
+
+```python
+async def verify_compaction_continuation(
+    identity: GraphIdentity, request: CompactionRequest,
+) -> GraphPosition: ...
+
+async def verify_fallback_preparation(
+    identity: GraphIdentity, fallback: CompactionFallback,
+) -> GraphPosition: ...
+
+async def verify_fallback_step(
+    identity: GraphIdentity, prepared: PreparedCompactionFallback, *,
+    outcome: ModelOutcome | None = None,
+) -> GraphPosition: ...
+```
+
+Planned actual task locations are root compaction_ready for route loading,
+fallback/prepare_fallback_step for ordinary logical admission, and the same
+fallback child's request_once/retry_gate for sending/resolving its original
+step. Active proof must bind original dispatch, root/child namespaces, complete
+registered result and original route writes, with owner/store checks before
+and after reading. This protocol declaration is not that implementation.
+
+The independent `agent/compaction_fallback_documents.py` codec accepts only
+the two new complete values. It checks state12 exact identities, root result
+and origin positions, accepted summary/request/input/preparation, optional
+ready retry for the same original step, restricted original input, A111's
+fixed decision ID shape, and ordinary preparation/count consistency. Both
+directions reject unknown fields/types, duplicate JSON, nonfinite values,
+cycles and bounded traversal/1MiB overflow. Errors retain no caller payload.
+Decoded GraphPosition values are data, never evidence of a stopped writer or
+current admission. Receipt shape alone proves no evaluation or permission.
+
+No old codec whitelist was expanded. In particular, the existing successor
+codec still refuses state12 until its explicit compiler integration is built
+and tested. State9/10/11, GraphPort, frozen schemas and production profiles are
+unchanged. A111's historical state11 records are not migrated by this codec.
+Only the existing no_benefit/capacity_exceeded A facts are eligible; the future
+candidate-invalid/final-fault classification is not implemented here.
+
+### Verification
+
+Initial11 pure cases:9 passed/two fixture-construction errors in3.150s.
+The retry fixtures omitted the already required retry_ref and failed before
+codec invocation; the fixture now supplies its original retry reference.
+After that correction,11 new+12 original successor+4 architecture tests all
+passed,27/8.441s/no skips. Strict nonincremental mypy passed both new modules.
+An additional final-slot positive/refusal case verifies that pending data does
+not promise an extra logical step. Final new suite:12/2.750s/no skips. Thus28
+distinct cases passed across the two final invocations, not one combined run.
+
+Commands use the locked shared Python with sys.path[:0]=['backend/src','.']:
+`tests.agent.test_compaction_fallback_documents`,
+`tests.agent.test_compaction_link_documents`,
+`tests.integration.test_architecture`. Mypy explicitly targets the two new
+modules. All test receipts and positions are synthetic. This round does not
+claim real saver ancestry, A-ledger admission, Provider calls or B6 completion.
+
+Next round implements the explicit compiler and live readers against these
+ports, including useful successor routing, refused missing decision, original
+input/limit, retry/reopen and altered-parent/pending-write counterexamples.
+A then supplies its active loader/preparation/send/retry transactions. There
+is no SDK matrix, paid request, credential read, dependency or public change.
