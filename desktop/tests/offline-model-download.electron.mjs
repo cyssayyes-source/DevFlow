@@ -36,6 +36,11 @@ if (!process.versions.electron) {
   assert.ok(['live', 'fixture', 'probe'].includes(mode)); assert.ok(path.isAbsolute(root));
   app.setPath('userData', path.join(root, 'profile'));
   dialog.showErrorBox = (_title, content) => { console.error(content); app.exit(1); };
+  if (mode === 'fixture') dialog.showMessageBox = async (_owner, options) => {
+    assert.deepEqual(options.buttons, ['取消', '下载']);
+    assert.match(options.detail, /252 MB/);
+    return { response: 1, checkboxChecked: false };
+  };
   const realFetch = net.fetch.bind(net), sockets = new Set();
   const calls = []; let pendingResponse, window, server, progressTimer, holding = mode === 'fixture';
   const watchdog = setTimeout(() => { console.error('Model download test deadline'); app.exit(1); }, mode === 'live' ? 21 * 60_000 : 60_000);

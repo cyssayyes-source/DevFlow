@@ -10,6 +10,7 @@ import type { WorkspaceDirectorySelection } from '../shared/workspaceDirectory.j
 import type { WorkbenchBridge } from '../shared/workbench.js';
 import type { NativeGenerationBridge } from '../shared/nativeGeneration.js';
 import type { OfflineModelBridge } from '../shared/offlineModel.js';
+import type { WorkspaceValidationBridge } from '../shared/workspaceValidation.js';
 
 // Sandboxed Electron preloads cannot require local modules. Keep the small bridge inline.
 function runObservationBridge(): RunObservationBridge {
@@ -110,6 +111,12 @@ const generation = Object.freeze<NativeGenerationBridge>({
 });
 
 const offlineModelFailure = () => ({ ok: false as const, code: 'OFFLINE_MODEL_UNAVAILABLE' });
+const workspaceValidation = Object.freeze<WorkspaceValidationBridge>({
+  getWorkspaceValidation: (workspaceId) => ipcRenderer.invoke('workspace-validation:get', workspaceId)
+    .catch(() => ({ ok: false, code: 'VALIDATION_UNAVAILABLE' })),
+  saveWorkspaceValidation: (request) => ipcRenderer.invoke('workspace-validation:save', request)
+    .catch(() => ({ ok: false, code: 'VALIDATION_UNAVAILABLE', uncertain: true })),
+});
 const offlineModel = Object.freeze<OfflineModelBridge>({
   getOfflineModelState: () => ipcRenderer.invoke('offline-model:state').catch(offlineModelFailure),
   selectOfflineModel: (kind) => ipcRenderer.invoke('offline-model:select', kind).catch(offlineModelFailure),
@@ -117,9 +124,11 @@ const offlineModel = Object.freeze<OfflineModelBridge>({
   cancelOfflineModelOperation: (id) => ipcRenderer.invoke('offline-model:cancel', id).catch(offlineModelFailure),
   forgetOfflineModelSelection: () => ipcRenderer.invoke('offline-model:forget').catch(offlineModelFailure),
   downloadOfflineModel: (manifest) => ipcRenderer.invoke('offline-model:download', manifest).catch(offlineModelFailure),
+  setOfflineModelEnabled: (enabled) => ipcRenderer.invoke('offline-model:set-enabled', enabled).catch(offlineModelFailure),
 });
 
 contextBridge.exposeInMainWorld('devflowDesktop', Object.freeze({
+  ...workspaceValidation,
   ...offlineModel,
   ...workbench,
   ...generation,

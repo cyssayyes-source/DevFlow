@@ -6,6 +6,7 @@ import type { ProviderSecretStorage } from './providerCredentials.js';
 import { OfflineModelError, OfflineModelSelection } from './offlineModel.js';
 import { offlineModelBytes, offlineModelManifest, offlineModelSource } from './offlineModel.generated.js';
 import type { ModelDownloader } from './offlineModelDownload.js';
+import { LocalIndexError, type LocalIndexManagementClient, type LocalIndexStatusResult } from './backend/localIndexClient.js';
 
 export interface SavedOfflineModel {
   readonly id: string; readonly directory: string; readonly verifiedAt: string; readonly manifestSha256: string;
@@ -37,6 +38,13 @@ export function offlineModelPreferences(directory: string, storage: ProviderSecr
 const model = Object.freeze({ name: offlineModelManifest.model, revision: offlineModelManifest.revision, manifestSha256: offlineModelSource.sha256,
   downloadSizeBytes: offlineModelBytes, files: Object.keys(offlineModelManifest.files).length });
 type Picker = Parameters<OfflineModelSelection['select']>[0];
+export interface OfflineModelBackendOptions {
+  readonly client: () => LocalIndexManagementClient | undefined;
+  readonly confirmDownload: () => Promise<boolean>;
+}
+const disconnected = (errorCode: string | null = null): OfflineModelView['backend'] => Object.freeze({
+  connected: false, enabled: false, modelReady: false, modelSelected: false, settingsRevision: null, errorCode,
+});
 
 /** Saved metadata is never a runtime lease and never causes a startup model read. */
 export class OfflineModelSettings {
@@ -52,15 +60,28 @@ export class OfflineModelSettings {
   #progress: OfflineModelView['progress'] = null;
   #last: OfflineModelView | undefined;
   #revision = 0;
+  #backend = disconnected();
+  #backendClient: LocalIndexManagementClient | undefined;
+  #refresh: Promise<void> | undefined;
+  #lastRefresh = 0;
+  #setting: Promise<void> | undefined;
+  #requests = new Map<AbortController, Promise<void>>();
   constructor(private readonly preferences: OfflineModelPreferences,
     private readonly createSelection: () => OfflineModelSelection = () => new OfflineModelSelection(),
-    private readonly downloader?: ModelDownloader) {}
+    private readonly downloader?: ModelDownloader,
+    private readonly backendOptions?: OfflineModelBackendOptions) {}
 
   get state(): OfflineModelView {
+    if (this.#backend.connected) {
+      try {
+        if (this.backendOptions?.client() !== this.#backendClient) this.#backendFailure(new LocalIndexError('INDEX_INSTANCE_CHANGED'));
+      } catch { this.#backendFailure(new LocalIndexError('INDEX_BACKEND_UNAVAILABLE')); }
+    }
     const current = this.#active?.owner.state;
     const value = { phase: this.#phase === 'selecting' && current ? current.phase : this.#phase,
       operationId: current?.operationId ?? this.#download?.id ?? null, model, selection: this.#selection,
-      progress: current?.progress ?? this.#progress, errorCode: this.#error, runtimeAvailable: false as const };
+      progress: current?.progress ?? this.#progress, errorCode: this.#error, backend: this.#backend,
+      runtimeAvailable: this.#backend.connected && this.#backend.enabled && this.#backend.modelReady };
     const previous = this.#last;
     if (!previous || JSON.stringify(value) !== JSON.stringify({ ...previous, revision: undefined })) {
       this.#last = Object.freeze({ ...value, revision: ++this.#revision });
@@ -80,6 +101,68 @@ export class OfflineModelSettings {
   #ready(): void {
     if (this.#closed) throw new OfflineModelError('OFFLINE_MODEL_CLOSED');
     if (this.#phase !== 'idle' || this.#active || this.#download) throw new OfflineModelError('OFFLINE_MODEL_BUSY');
+  }
+  refreshBackend(): Promise<void> {
+    if (this.#closed || !this.backendOptions || this.#phase !== 'idle') return Promise.resolve();
+    if (this.#refresh) return this.#refresh;
+    if (Date.now() - this.#lastRefresh < 1000) return Promise.resolve();
+    this.#lastRefresh = Date.now();
+    const pending = this.#requestBackend(async (client, signal) => this.#applyBackend(await client.status(signal), client))
+      .catch((error: unknown) => this.#backendFailure(error));
+    this.#refresh = pending.finally(() => { this.#refresh = undefined; });
+    return this.#refresh;
+  }
+  #applyBackend(result: LocalIndexStatusResult, client: LocalIndexManagementClient): void {
+    if (this.#closed) return;
+    if (this.backendOptions?.client() !== client) throw new LocalIndexError('INDEX_INSTANCE_CHANGED');
+    const status = result.status;
+    this.#backendClient = client;
+    this.#backend = Object.freeze({ connected: true, enabled: status.enabled, modelReady: status.model_ready,
+      modelSelected: status.model_selected, settingsRevision: status.settings_revision, errorCode: status.model_error_code });
+  }
+  #backendFailure(error: unknown): void {
+    this.#backendClient = undefined;
+    this.#backend = disconnected(error instanceof LocalIndexError ? error.code : 'INDEX_BACKEND_UNAVAILABLE');
+  }
+  #requestBackend(work: (client: LocalIndexManagementClient, signal: AbortSignal) => Promise<void>): Promise<void> {
+    const controller = new AbortController();
+    const done = Promise.resolve().then(async () => {
+      if (this.#closed) throw new LocalIndexError('INDEX_CLOSED');
+      const client = this.backendOptions?.client();
+      if (!client) throw new LocalIndexError('INDEX_BACKEND_UNAVAILABLE');
+      await work(client, controller.signal);
+      if (this.backendOptions?.client() !== client) throw new LocalIndexError('INDEX_INSTANCE_CHANGED');
+    }).finally(() => { this.#requests.delete(controller); });
+    this.#requests.set(controller, done);
+    return done;
+  }
+  async #syncSelection(directory: string, isCurrent: () => boolean): Promise<void> {
+    if (!this.backendOptions || this.#closed || !isCurrent()) return;
+    await this.#refresh;
+    try {
+      await this.#requestBackend(async (client, signal) => {
+        const previous = await client.status(signal);
+        if (this.#closed || !isCurrent()) throw new LocalIndexError('INDEX_CANCELLED');
+        this.#applyBackend(await client.selectModel(directory, previous.status.settings_revision, signal), client);
+      });
+    } catch (error) { this.#backendFailure(error); }
+  }
+  async setEnabled(enabled: boolean, isCurrent: () => boolean): Promise<void> {
+    await this.initialize(); this.#ready();
+    if (!isCurrent()) throw new OfflineModelError('OFFLINE_MODEL_CANCELLED');
+    this.#phase = 'saving'; this.#error = null;
+    this.#setting = (async () => {
+      try {
+        await this.#refresh;
+        await this.#requestBackend(async (client, signal) => {
+          const previous = await client.status(signal);
+          if (this.#closed || !isCurrent()) throw new LocalIndexError('INDEX_CANCELLED');
+          this.#applyBackend(await client.setEnabled(enabled, previous.status.settings_revision, signal), client);
+        });
+      } catch (error) { this.#backendFailure(error); }
+      finally { this.#phase = this.#closed ? 'closed' : 'idle'; }
+    })();
+    await this.#setting;
   }
   async select(picker: Picker, isCurrent: () => boolean): Promise<void> {
     await this.initialize();
@@ -122,6 +205,7 @@ export class OfflineModelSettings {
         await this.preferences.save([saved]);
         this.#selection = Object.freeze({ id: saved.id, directory: saved.directory,
           verifiedAt: saved.verifiedAt, verification: 'verified' });
+        await this.#syncSelection(saved.directory, isCurrent);
       } catch (error) {
         this.#error = error instanceof OfflineModelError ? error.code : 'OFFLINE_MODEL_STORAGE_FAILED';
         if (recheck && this.#selection) this.#selection = Object.freeze({ ...this.#selection, verification: 'unverified' });
@@ -148,10 +232,14 @@ export class OfflineModelSettings {
     if (!this.downloader || manifest !== offlineModelSource.sha256) throw new OfflineModelError('OFFLINE_MODEL_INVALID_SELECTION');
     if (!isCurrent()) throw new OfflineModelError('OFFLINE_MODEL_CANCELLED');
     const abort = new AbortController(), id = randomUUID();
-    this.#phase = 'downloading'; this.#error = null; this.#progress = null;
+    this.#phase = this.backendOptions ? 'selecting' : 'downloading'; this.#error = null; this.#progress = null;
     const done = Promise.resolve().then(async () => {
       try {
         if (this.#closed || !isCurrent()) abort.abort();
+        if (this.backendOptions && !abort.signal.aborted && !await this.backendOptions.confirmDownload()) abort.abort();
+        if (this.#closed || !isCurrent()) abort.abort();
+        if (abort.signal.aborted) throw new OfflineModelError('OFFLINE_MODEL_CANCELLED');
+        this.#phase = 'downloading';
         await this.downloader!.install({ signal: abort.signal,
           phase: (phase) => { this.#phase = phase; },
           progress: (progress) => { this.#progress = progress; },
@@ -163,6 +251,8 @@ export class OfflineModelSettings {
             catch { throw new OfflineModelError('OFFLINE_MODEL_STORAGE_FAILED'); }
             this.#selection = Object.freeze({ id: saved.id, directory: saved.directory, verifiedAt: saved.verifiedAt, verification: 'verified' });
           } });
+        // Installation acceptance owns rollback; sync only after the downloader has retained its files.
+        if (this.#selection) await this.#syncSelection(this.#selection.directory, isCurrent);
       } catch (error) { this.#error = error instanceof OfflineModelError ? error.code : 'OFFLINE_MODEL_STORAGE_FAILED'; }
       finally { this.#download = null; this.#phase = this.#closed ? 'closed' : 'idle'; }
     });
@@ -174,21 +264,38 @@ export class OfflineModelSettings {
     if (!isCurrent()) throw new OfflineModelError('OFFLINE_MODEL_CANCELLED');
     this.#phase = 'saving';
     this.#forgetting = (async () => {
-      try { await this.preferences.save([]); this.#selection = null; this.#error = null; this.#storageFailed = false; }
-      catch { this.#error = 'OFFLINE_MODEL_STORAGE_FAILED'; }
+      try {
+        if (this.backendOptions) {
+          await this.#refresh;
+          await this.#requestBackend(async (client, signal) => {
+            const previous = await client.status(signal);
+            if (this.#closed || !isCurrent()) throw new LocalIndexError('INDEX_CANCELLED');
+            this.#applyBackend(await client.setEnabled(false, previous.status.settings_revision, signal), client);
+          });
+        }
+        await this.preferences.save([]); this.#selection = null; this.#error = null; this.#storageFailed = false;
+      } catch (error) {
+        if (error instanceof LocalIndexError) this.#backendFailure(error);
+        else this.#error = 'OFFLINE_MODEL_STORAGE_FAILED';
+      }
       finally { this.#phase = this.#closed ? 'closed' : 'idle'; }
     })();
     await this.#forgetting;
   }
   async close(): Promise<void> {
     this.#closed = true;
+    this.#backendClient = undefined;
+    this.#backend = disconnected();
+    for (const controller of this.#requests.keys()) controller.abort();
     const download = this.#download;
     download?.abort.abort();
     await this.#loading;
     await this.#forgetting;
+    await this.#setting;
     const active = this.#active;
     if (active) { await active.owner.close(); await active.done; }
     await download?.done;
+    await Promise.allSettled(this.#requests.values());
     this.#phase = 'closed';
   }
 }

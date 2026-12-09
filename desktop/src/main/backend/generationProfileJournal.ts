@@ -5,7 +5,7 @@ import { EncryptedGenerationJournal } from './encryptedGenerationJournal.js';
 import { generationCredentialSource, requireGenerationCredentialTarget } from './generationCredentials.js';
 import { GenerationError } from './generationCodec.js';
 import { canonicalLifecycleJson, freezeLifecycle } from './lifecycleCodec.js';
-import { ProfilesCodec, LogicalProfilesCodec, canonicalProfileEndpoint, type RegisterRequest, type RevokeRequest,
+import { ProfilesCodec, LogicalProfilesCodec, CombinedProfilesCodec, canonicalProfileEndpoint, type RegisterRequest, type RevokeRequest,
   type MutationResult, type LogicalProfileMutationResult } from './profilesCodec.js';
 
 export type ProfileMutation = { readonly operation: 'register'; readonly request: RegisterRequest; readonly credential: GenerationCredentialSource }
@@ -65,8 +65,10 @@ export function validateProfileJournal(input: unknown): readonly ProfileJournalE
         if (outcome.handle !== value.handle) failure();
         if (outcome.outcome === 'observed') {
           // Protocol is an original response field, never inferred from current registration policy.
-          const resultCodec = outcome.result && typeof outcome.result === 'object' && Object.hasOwn(outcome.result, 'contract_version')
-            ? new LogicalProfilesCodec() : codec;
+          const protocol = outcome.result && typeof outcome.result === 'object' && 'contract_version' in outcome.result
+            ? outcome.result.contract_version : undefined;
+          const resultCodec = protocol === 'desktop-profiles.v3' ? new CombinedProfilesCodec()
+            : protocol !== undefined ? new LogicalProfilesCodec() : codec;
           resultCodec.validate('MutationResult', outcome.result);
           const result = outcome.result as MutationResult, receipt = result.receipt;
           if (!receipt || receipt.action !== original.operation || receipt.idempotency_key !== original.request.idempotency_key

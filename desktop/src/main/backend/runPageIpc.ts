@@ -64,7 +64,8 @@ export class RunPageIpc {
     const request = structuredClone(args[0]);
     const transport = this.transport();
     if (this.#closed || !transport) return { ok: false, code: 'RUN_PAGE_UNAVAILABLE' };
-    const codec = transport.observationProtocol === 'logical-observation.v1' ? new LogicalObservationCodec() : new FrozenV2BackendContractCodec();
+    const codec = transport.observationProtocol && transport.observationProtocol !== 'frozen-v2'
+      ? new LogicalObservationCodec(transport.observationProtocol) : new FrozenV2BackendContractCodec();
     const connection = request.collection === 'artifacts' ? this.artifactConnection
       : request.collection === 'currentValidation' ? this.validationConnection : undefined;
     const independentTransport = connection?.();

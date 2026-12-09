@@ -1,0 +1,11 @@
+diff --git a/backend/src/devflow/bootstrap.py b/backend/src/devflow/bootstrap.py
+--- a/backend/src/devflow/bootstrap.py
++++ b/backend/src/devflow/bootstrap.py
+@@ -35,1 +35,1 @@
+-from devflow.integrations.telemetry.composition import compose_telemetry
++from devflow.integrations.telemetry.composition import compose_local_telemetry, compose_telemetry
+@@ -268,1 +268,3 @@
+-        telemetry = compose_telemetry(database, settings=telemetry_settings, secret_reader=telemetry_secret_reader)
++        telemetry = (compose_local_telemetry(database, lease)
++            if telemetry_settings is None and telemetry_secret_reader is None else
++            compose_telemetry(database, settings=telemetry_settings, secret_reader=telemetry_secret_reader))

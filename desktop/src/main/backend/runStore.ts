@@ -87,7 +87,8 @@ export class RunStore {
       throw new TypeError('Distinct observation protocols required');
     }
     this.#alternative = alternative;
-    this.#codec = transport.observationProtocol === 'logical-observation.v1' ? new LogicalObservationCodec() : new FrozenV2BackendContractCodec();
+    this.#codec = transport.observationProtocol && transport.observationProtocol !== 'frozen-v2'
+      ? new LogicalObservationCodec(transport.observationProtocol) : new FrozenV2BackendContractCodec();
     this.#cursor = new RunEventCursor(selection.runId, transport.observationProtocol);
     this.#state = freeze({ selection: { ...selection }, snapshot: null, connection: 'idle', stale: true, error: null });
   }
@@ -290,7 +291,8 @@ export class RunStore {
       try {
         const response = await alternative.request(request, { signal });
         if (signal.aborted) throw new BackendTransportError('BACKEND_CANCELLED');
-        const codec = alternative.observationProtocol === 'logical-observation.v1' ? new LogicalObservationCodec() : new FrozenV2BackendContractCodec();
+        const codec = alternative.observationProtocol && alternative.observationProtocol !== 'frozen-v2'
+          ? new LogicalObservationCodec(alternative.observationProtocol) : new FrozenV2BackendContractCodec();
         codec.validateResponse('getRun', response.status, response.body);
         const snapshot = response.body as RunSnapshotView, selection = this.#state.selection;
         if (snapshot.run.id !== selection.runId || snapshot.run.session_id !== selection.sessionId

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { FrozenV2BackendContractCodec } from './contractCodec.js';
+import { LogicalObservationCodec } from './logicalObservationCodec.js';
 import { checkContractJson } from './contractJson.js';
 import { BackendHttpError, BackendTransportError, type BackendHttpTransport, type BackendRequest } from './httpTransport.js';
 import { canonicalLifecycleJson, freezeLifecycle, type Readiness } from './lifecycleCodec.js';
@@ -183,8 +184,17 @@ export class RunControlBroker {
       }
       sent = true;
       const response = await this.#transport.request(request, { signal });
-      this.#codec.validateResponse(operation, response.status, response.body);
+      const codec = initial.snapshot?.contract_version === 'logical-observation.v2'
+        ? new LogicalObservationCodec('logical-observation.v2') : this.#codec;
+      codec.validateResponse(operation, response.status, response.body);
       const receipt = response.body as Record<string, unknown>;
+      if (operation === 'decideApproval' && initial.snapshot?.contract_version === 'logical-observation.v2') {
+        const approval = receipt.approval as ApprovalView, original = initial.snapshot.approval;
+        if (!original || approval.call_id !== original.call_id || approval.binding_hash !== original.binding_hash
+          || canonicalLifecycleJson(approval.review) !== canonicalLifecycleJson(original.review)) {
+          throw new BackendTransportError('BACKEND_INVALID_RESPONSE');
+        }
+      }
       const run = (receipt.run ?? receipt) as Record<string, unknown>;
       if (run.session_id !== initial.selection.sessionId || run.workspace_id !== initial.selection.workspaceId
         || (operation === 'retryRun' ? run.retry_of_run_id !== command.runId || run.id === command.runId : run.id !== command.runId)

@@ -32,6 +32,10 @@ from devflow.runtime.health import HealthGate
 from devflow.runtime.queries import RunQueries
 from devflow.runtime.ports.artifacts import ArtifactAccessDenied
 from devflow.runtime.ports.storage import MigrationError, StorageError
+from devflow.integrations.telemetry.composition import compose_local_telemetry, compose_telemetry
+from devflow.integrations.telemetry.settings import TelemetrySettings
+from devflow.integrations.telemetry.worker import TelemetryBinding
+from devflow.runtime.ports.credentials import SecretValue
 from devflow.workspaces.registration import WindowsWorkspaceObserver
 
 if TYPE_CHECKING:
@@ -140,12 +144,14 @@ async def run_desktop(data_directory: Path, startup_document: bytes, *, owner_wa
                       logical_agent: bool = False,
                       logical_tools_agent: bool = False,
                       http_transport_factory: Callable[[FrozenModelDispatchSpec], httpx.AsyncBaseTransport] | None = None,
+                      telemetry_settings: TelemetrySettings | None = None,
+                      telemetry_secret_reader: Callable[[TelemetryBinding], SecretValue] | None = None,
                       ) -> None:
     """The main process supplies the trusted directory and exclusive pipe request.
 
     Execution options are an explicit trusted Python capability. The opt-in CLI
     selects one packaged policy, never arbitrary profiles or factories. Combined
-    tooling is an explicit Python option pending normal CLI startup validation.
+    tooling uses its separately selected CLI policy and catalog versions.
     Cancellation requests original shutdown and joins it before returning.
     """
     if (any(type(mode) is not bool for mode in (readonly_agent, logical_agent, logical_tools_agent))
@@ -158,7 +164,8 @@ async def run_desktop(data_directory: Path, startup_document: bytes, *, owner_wa
     task = asyncio.create_task(_run_desktop(data_directory, startup_document, owner_watch=owner_watch,
         execution_options=execution_options, readonly_agent=readonly_agent, logical_agent=logical_agent,
         logical_tools_agent=logical_tools_agent,
-        http_transport_factory=http_transport_factory, stop_requested=stop_requested))
+        http_transport_factory=http_transport_factory, stop_requested=stop_requested,
+        telemetry_settings=telemetry_settings, telemetry_secret_reader=telemetry_secret_reader))
     cancelled = False
     while not task.done():
         try:
@@ -177,7 +184,9 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
         logical_agent: bool,
         logical_tools_agent: bool,
         http_transport_factory: Callable[[FrozenModelDispatchSpec], httpx.AsyncBaseTransport] | None,
-        stop_requested: asyncio.Event) -> None:
+        stop_requested: asyncio.Event,
+        telemetry_settings: TelemetrySettings | None,
+        telemetry_secret_reader: Callable[[TelemetryBinding], SecretValue] | None) -> None:
     health = HealthGate()
     exit_requested = asyncio.Event()
     stack = _DesktopResources()
@@ -256,11 +265,31 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
             Path(contracts.__file__).resolve().parent, Path(sys.executable).resolve().parent,
         ))
         capabilities = CAPABILITIES + (("desktop.owner_watch",) if owner_watch is not None else ())
+        telemetry = (compose_local_telemetry(database, lease)
+            if telemetry_settings is None and telemetry_secret_reader is None else
+            compose_telemetry(database, settings=telemetry_settings, secret_reader=telemetry_secret_reader))
+
+        async def close_telemetry() -> None:
+            stats = await asyncio.to_thread(telemetry.close, 2.0)
+            if not stats.closed:
+                raise StorageError("Optional telemetry resource cleanup is incomplete")
+
+        stack.push_async_callback(close_telemetry)
         profile_registry = None
         logical_execution = False
+        index_runtime = None
+        index_management = None
         if logical_tools_agent:
             from devflow.runtime.desktop_agent import prepare_desktop_agent
-            execution_options, profile_registry = prepare_desktop_agent(database, health, lease, store)
+            from devflow.runtime.local_index_management import LocalIndexManagement
+            from devflow.runtime.local_index_runtime import LocalIndexRuntime
+            from devflow.runtime.local_index_service import LocalIndexService
+            index_directory = lease.directory / "local-index"
+            index_service = LocalIndexService(database, store)
+            index_management = LocalIndexManagement(index_service, index_directory, require_held=lease.require_held)
+            index_runtime = LocalIndexRuntime(index_service)
+            execution_options, profile_registry = prepare_desktop_agent(database, health, lease, store,
+                index=index_runtime)
         elif readonly_agent or logical_agent:
             from devflow.runtime.desktop_readonly import prepare_desktop_readonly
             execution_options, profile_registry = prepare_desktop_readonly(database, health, lease, store,
@@ -275,7 +304,7 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
             execution = compose_desktop_execution(execution_options, database=database, health=health,
                 lease=lease, store=store, saver=saver, probe=probe, observe_root=workspace_observer,
                 instance_id=lifecycle._instance_id, profile_registry=profile_registry,
-                http_transport_factory=http_transport_factory)
+                http_transport_factory=http_transport_factory, index_runtime=index_runtime, telemetry=telemetry)
 
             async def close_execution() -> None:
                 nonlocal execution_drained
@@ -287,18 +316,29 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
 
             stack.push_async_callback(close_execution)
             lifecycle.bind_execution(execution.shutdown)
-            capabilities += ("desktop-generation.v2" if logical_execution else "desktop-generation.v1", "run.control")
+            capabilities += ("desktop-generation.v2" if logical_execution else "desktop-generation.v1", "run.control",
+                "workspace-validation.v1")
             if logical_execution:
                 capabilities += ("logical-observation.v1",)
+                if execution_options.agent_catalog is not None:
+                    capabilities += ("logical-observation.v2",)
         if profile_registry is not None:
             capabilities += ("desktop-profiles.v3" if execution_options is not None and execution_options.agent_catalog is not None
                              else "desktop-profiles.v2" if logical_execution else "desktop-profiles.v1",)
+        if index_management is not None:
+            capabilities += ("local-index.v1",)
         session = DesktopSession(health, lifecycle, versions=VERSIONS, capabilities=capabilities, owner_watch=owner_watch)
+        local_index_api = None
+        if index_management is not None:
+            from devflow.api.local_index import LocalIndexApi
+            local_index_api = LocalIndexApi(session, index_management,
+                owner=None if execution is None else execution.owner)
         content = ProjectionContentService(_ProjectionAccess(session, database), registry, store)
         generation = None
         controls = None
         profiles = None
         logical_observation = None
+        workspace_validation = None
         if execution is not None:
             from devflow.api.generation import GenerationApi
             from devflow.runtime.generation import GenerationService
@@ -308,6 +348,9 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
                 execution.shutdown, instance_id=session._instance_id,
                 contract_version="desktop-generation.v2" if logical_execution else "desktop-generation.v1"))
             controls = DesktopControlsApi(session, DesktopControls(execution.owner, execution.shutdown))
+            from devflow.api.workspace_validation import WorkspaceValidationApi
+            workspace_validation = WorkspaceValidationApi(session, execution.owner.validation_policies,
+                owner=execution.owner)
             if logical_execution:
                 from devflow.api.logical_observation import LogicalObservationApi
                 logical_observation = LogicalObservationApi(session, RunQueries(database))
@@ -322,7 +365,8 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
         server = await DesktopHttpServer(session, content, on_safe_response=exit_requested.set,
                                          observation=ObservationApi(RunQueries(database), artifacts_enabled=True, health=health),
                                          workbench=workbench, generation=generation, profiles=profiles, controls=controls,
-                                         logical_observation=logical_observation).start()
+                                         logical_observation=logical_observation, local_index=local_index_api,
+                                         workspace_validation=workspace_validation).start()
         stack.push_async_callback(server.close)
         response = session.accept_startup(startup_document, host=server.host, port=server.port)
         release_allowed = False

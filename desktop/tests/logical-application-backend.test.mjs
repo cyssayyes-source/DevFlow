@@ -91,6 +91,20 @@ test('a missing independently negotiated logical capability never creates genera
   }
 });
 
+test('explicit named-tools mode selects combined profiles and observation v2 after original readiness', async (t) => {
+  const f = await fixture(t, { mode: 'logical_tools_agent',
+    capabilities: [...common, ...BACKEND_AGENT_CAPABILITIES.logical_tools_agent] });
+  await f.backend.start();
+  assert.equal(f.state.target.mode, 'logical_tools_agent');
+  assert.equal(f.state.options.startupTimeoutMs, 20_000);
+  const composition = f.backend.logicalGenerationBackend(); assert.ok(composition);
+  assert.equal(composition.profileProtocol, 'desktop-profiles.v3');
+  assert.equal(composition.profilesClient(), f.client.createCombinedProfilesClient());
+  assert.equal(f.backend.logicalObservationTransport().observationProtocol, 'logical-observation.v2');
+  assert.ok(composition.createNativeAgent({ context: () => null }) instanceof LogicalDesktopAgent);
+  assert.equal(f.state.calls.length, 1);
+});
+
 test('metadata and legacy application modes cannot adopt a logical grant from capabilities alone', async (t) => {
   for (const mode of ['metadata', 'readonly_agent']) {
     const f = await fixture(t, { mode, capabilities: [...common, ...BACKEND_AGENT_CAPABILITIES.logical_agent, ...BACKEND_AGENT_CAPABILITIES.readonly_agent] });

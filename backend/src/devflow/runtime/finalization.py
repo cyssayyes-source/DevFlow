@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict
 import hashlib
@@ -23,6 +24,8 @@ from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.runtime.ports.graph import DrainEvidence, GraphIdentity, GraphPosition
 from devflow.runtime.scheduler import RunScheduler, _event, _stamp
+from devflow.runtime.validation_records import _encoded
+from devflow.runtime.workspace_validation import ValidationCompletionObservation, WorkspaceValidationPolicies
 from devflow.tools.validation import canonical_bytes
 
 
@@ -35,13 +38,30 @@ class RunFinalizer:
 
     def __init__(self, scheduler: RunScheduler, ledger: AgentLedger, store: LocalArtifactStore, *,
                  verify_completion: Callable[[GraphPosition, str], Awaitable[None]],
-                 projection_policy: ApprovalRedactionPolicy) -> None:
+                 projection_policy: ApprovalRedactionPolicy,
+                 validation: WorkspaceValidationPolicies | None = None) -> None:
         if ledger.scheduler is not scheduler or not isinstance(projection_policy, ApprovalRedactionPolicy):
             raise ValueError("Finalization requires the same scheduler and trusted projection policy")
         self.scheduler, self.ledger, self.store = scheduler, ledger, store
         self.database, self.registry = scheduler.database, SqliteArtifactRegistry(scheduler.database)
         self.messages = MessageRepository(self.database)
         self._verify, self._policy = verify_completion, projection_policy
+        self.validation = validation or WorkspaceValidationPolicies(scheduler, store)
+        if self.validation.scheduler is not scheduler or self.validation.store is not store:
+            raise ValueError("Finalization requires the original validation services")
+
+    async def _validation_observation(self, identity: GraphIdentity) -> ValidationCompletionObservation:
+        worker = asyncio.create_task(asyncio.to_thread(self.validation.observe_completion, identity))
+        cancelled = False
+        while not worker.done():
+            try:
+                await asyncio.shield(worker)
+            except asyncio.CancelledError:
+                cancelled = True
+        observation = worker.result()
+        if cancelled:
+            raise asyncio.CancelledError
+        return observation
 
     def _barrier(self, tx: SqliteUnitOfWork, identity: GraphIdentity, segment_id: str,
                  candidate_id: str) -> tuple[sqlite3.Row, sqlite3.Row, GraphPosition]:
@@ -127,6 +147,9 @@ class RunFinalizer:
                 or artifact.reference.sha256 != candidate["candidate_hash"]):
             raise AdmissionDenied("COMPLETION_REPORT_MISMATCH")
         await self._verify(position, candidate_id)
+        observation = await self._validation_observation(identity)
+        with self.database.transaction() as tx:
+            self.validation.recheck_completion(tx, observation)
         report = loads(self.store.read_internal(artifact.reference, run_id=identity.run_id))
         validate("https://schemas.devflow.invalid/agent/v1/role-output.schema.json", report, "FinalReport")
         text = cast(str, report["report"])
@@ -138,10 +161,19 @@ class RunFinalizer:
                 text = text.replace(secret, "[redacted]")
         projection = self.store.publish_projection(identity.run_id, text.encode(),
             projection_rule_version=self._policy.projection_rule_version, source_artifact_id=artifact.reference.artifact_id)
+        validation_evidence = self.store.publish_raw(identity.run_id, _encoded({
+            "profile": "devflow.run-validation-assessment.v1", "identity": asdict(identity),
+            "validation_status": observation.status,
+            "frozen": asdict(observation.frozen) if observation.frozen else None,
+            "assessment": asdict(observation.assessment) if observation.assessment else None,
+            "source_stamp_sha256": hashlib.sha256(observation.source_stamp).hexdigest(),
+        }))
         evidence = self.store.publish_raw(identity.run_id, canonical_bytes({
             **request, "run_version": version, "checkpoint_id": position.checkpoint_id,
             "report_ref": asdict(artifact.reference), "projection_ref": asdict(projection.reference),
             "projection_policy": self._policy.version,
+            "validation_status": observation.status,
+            "validation_assessment_ref": asdict(validation_evidence.reference),
         }))
         with self.database.transaction() as tx:
             prior = self._prior(tx, identity, request)
@@ -150,6 +182,7 @@ class RunFinalizer:
             current_run, current_candidate, current_position = self._barrier(tx, identity, segment_id, candidate_id)
             if (current_run["version"] != version or dict(candidate) != dict(current_candidate) or current_position != position):
                 raise AdmissionDenied("COMPLETION_BASIS_CHANGED")
+            self.validation.recheck_completion(tx, observation)
             activity = self.scheduler._activity_for(tx, identity)
             if activity is not None:
                 activity.close_terminal(tx, identity, {"request": request, "run_version": version,
@@ -157,8 +190,12 @@ class RunFinalizer:
             now, message_id = _stamp(self.scheduler.clock()), "message_" + uuid4().hex
             self.registry.register(tx, projection, kind="run_result", created_at=now)
             self.registry.register(tx, evidence, kind="run_terminal_evidence", created_at=now)
-            tx.execute("UPDATE runs SET status='succeeded',finished_at=?,version=version+1 "
-                       "WHERE id=?", (now, identity.run_id))
+            self.registry.register(tx, validation_evidence, kind="run_validation_assessment", created_at=now)
+            tx.execute("INSERT INTO run_validation_assessments VALUES (?,?,?,?,?)", (
+                identity.run_id, validation_evidence.reference.artifact_id, observation.status,
+                observation.frozen.policy_sha256 if observation.frozen else None, now))
+            tx.execute("UPDATE runs SET status='succeeded',finished_at=?,validation_status=?,version=version+1 "
+                       "WHERE id=?", (now, observation.status, identity.run_id))
             self.messages.create(tx, {"id": message_id, "session_id": current_run["session_id"], "run_id": identity.run_id,
                 "role": "assistant", "status": "final", "version": 1,
                 "content_ref": projection.reference.artifact_id, "content_hash": hashlib.sha256(text.encode()).hexdigest(),
@@ -168,7 +205,7 @@ class RunFinalizer:
                 "usage_class": "run_result", "superseded_reason": None})
             tx.execute("UPDATE runs SET result_message_id=? WHERE id=?", (message_id, identity.run_id))
             _event(tx, identity.run_id, "run.status_changed", {"from": current_run["status"], "to": "succeeded"}, now)
-            _event(tx, identity.run_id, "run.finished", {"status": "succeeded", "validation_status": "not_run",
+            _event(tx, identity.run_id, "run.finished", {"status": "succeeded", "validation_status": observation.status,
                 "finished_at": now, "result_message_id": message_id}, now)
             removed = tx.execute("DELETE FROM workspace_claims WHERE run_id=? AND workspace_id=?",
                                  (identity.run_id, current_run["workspace_id"])).rowcount

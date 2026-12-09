@@ -28,12 +28,19 @@ from devflow.runtime.active_time import RunActiveTime
 from devflow.runtime.activity import RunActivityService
 from devflow.runtime.agent_runtime import AgentRuntimeService
 from devflow.runtime.agent_sources import AgentSourceService
+from devflow.runtime.validation_agent_sources import ValidationAgentSources
+from devflow.runtime.validation_records import ValidationJournal
+from devflow.runtime.validation_tool_calls import ValidationToolCalls
 from devflow.runtime.approval_display import ApprovalDisplayService, ApprovalRedactionPolicy
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.human import HumanWaitService
 from devflow.runtime.inputs import InputService
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, GenericModelDispatch
 from devflow.runtime.models import ModelGateway, ModelProtocol
+from devflow.runtime.observation_bindings import ObservationBinding
+from devflow.runtime.observation_gateway import ObservationGateway
+from devflow.runtime.local_index_bindings import LocalIndexBuildJob
+from devflow.runtime.local_index_runtime import LocalIndexRuntime
 from devflow.runtime.patches import NativePatchBinding, PatchJournal
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactError, ArtifactRecord
@@ -44,6 +51,8 @@ from devflow.runtime.ports.graph import GraphIdentity, GraphPort
 from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.runtime.ports.model import ModelBinding
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
+from devflow.runtime.ports.telemetry_product import RunTelemetryObserver
+from devflow.runtime.ports.tools import ToolRef
 from devflow.runtime.processes import NativeProcessBinding, ProcessJournal
 from devflow.runtime.role_candidates import RoleCandidateService
 from devflow.runtime.run_driver import RunDriver
@@ -52,6 +61,7 @@ from devflow.runtime.runs import RunCreationError, RunService
 from devflow.runtime.scheduler import RunScheduler, _stamp
 from devflow.runtime.tool_cycle import ToolCallVerifier, ToolCycleService
 from devflow.runtime.tools import NativeReadBinding, ReadOnlyToolGateway
+from devflow.runtime.workspace_validation import WorkspaceValidationPolicies
 from devflow.tools.registry import ToolRegistry
 from devflow.tools.validation import canonical_bytes
 
@@ -83,11 +93,16 @@ class AgentExecutionOwner:
                  projection_policy: ApprovalRedactionPolicy,
                  patch_binding: NativePatchBinding | None = None,
                  process_binding: NativeProcessBinding | None = None,
+                 text_bindings: tuple[NativePatchBinding, ...] = (),
+                 observation_bindings: tuple[ObservationBinding, ...] = (),
+                 index_runtime: LocalIndexRuntime | None = None,
+                 index_build_tool: ToolRef | None = None,
                  secret_reader: Callable[[str], str] | None = None,
                  credential_store: RunCredentialStore | None = None,
                  http_transport_factory: Callable[[FrozenModelDispatchSpec], httpx.AsyncBaseTransport] | None = None,
                  model_protocol: ModelProtocol = ModelProtocol.GENERIC_V2,
-                 poll_interval: float = 0.1, drain_timeout: float = 5.0) -> None:
+                 poll_interval: float = 0.1, drain_timeout: float = 5.0,
+                 telemetry: RunTelemetryObserver | None = None) -> None:
         if type(model_protocol) is not ModelProtocol or model_protocol not in (ModelProtocol.GENERIC_V2, ModelProtocol.ATTEMPT_V1):
             raise ValueError("Execution owner requires an explicit supported model protocol")
         for value, minimum, maximum in ((poll_interval, 0.01, 1), (drain_timeout, 0.001, 60)):
@@ -110,6 +125,15 @@ class AgentExecutionOwner:
             raise ValueError("Execution owner requires the original stores, registered owner and shared health")
         if type(bindings) is not tuple or any(type(binding) is not NativeReadBinding for binding in bindings):
             raise ValueError("Only explicit immutable native read bindings are supported")
+        if (type(text_bindings) is not tuple or any(type(item) is not NativePatchBinding for item in text_bindings)
+                or type(observation_bindings) is not tuple
+                or any(type(item) is not ObservationBinding for item in observation_bindings)
+                or (text_bindings or observation_bindings) and model_protocol != ModelProtocol.ATTEMPT_V1
+                or text_bindings and patch_binding is None):
+            raise ValueError("Additional tools require the original logical execution owner")
+        for item in text_bindings:
+            if canonical_bytes(loads(item.tool)).decode() not in runs._patch_tools:
+                raise ValueError("The original Run service must admit each exact text binding")
         if patch_binding is not None:
             if type(patch_binding) is not NativePatchBinding or model_protocol != ModelProtocol.ATTEMPT_V1:
                 raise ValueError("An exact native patch binding requires the logical execution owner")
@@ -121,6 +145,8 @@ class AgentExecutionOwner:
             if canonical_bytes(loads(process_binding.tool)).decode() not in runs._process_tools:
                 raise ValueError("The original Run service must admit the exact native process binding")
         self.scheduler, self.runs, self.store, self.saver = scheduler, runs, store, saver
+        self.validation_policies = WorkspaceValidationPolicies(scheduler, store)
+        self._telemetry = telemetry
         self._loop = asyncio.get_running_loop()
         self._policy, self._poll, self._timeout = projection_policy, float(poll_interval), float(drain_timeout)
         self._handles: dict[str, _RunHandle] = {}
@@ -129,7 +155,7 @@ class AgentExecutionOwner:
         self._process_close: asyncio.Task[None] | None = None
         self._control_tasks: set[asyncio.Task[Any]] = set()
         self._credential_store = credential_store
-        self._bindings: dict[bytes, NativeReadBinding | NativePatchBinding | NativeProcessBinding] = {
+        self._bindings: dict[bytes, NativeReadBinding | NativePatchBinding | NativeProcessBinding | ObservationBinding] = {
             canonical_bytes(loads(binding.tool)): binding for binding in bindings}
         if len(self._bindings) != len(bindings):
             raise ValueError("Duplicate native read bindings")
@@ -143,6 +169,12 @@ class AgentExecutionOwner:
             if key in self._bindings:
                 raise ValueError("Process bindings must be distinct")
             self._bindings[key] = process_binding
+        additional: tuple[NativePatchBinding | ObservationBinding, ...] = (*text_bindings, *observation_bindings)
+        for extra in additional:
+            key = canonical_bytes(loads(extra.tool))
+            if key in self._bindings:
+                raise ValueError("Native executable bindings must be distinct")
+            self._bindings[key] = extra
         self._capabilities = frozenset({"workspace_read"}
             | ({"workspace_write"} if patch_binding is not None else set())
             | ({"process_execute"} if process_binding is not None else set()))
@@ -158,17 +190,26 @@ class AgentExecutionOwner:
             metadata = runs._metadata
             process = (None if process_binding is None else
                 ProcessJournal(scheduler, runs, metadata, store, binding=process_binding,
-                    backend_factory=lambda verifier: WindowsExecutionBackend(verify_reservation=verifier)))
+                    backend_factory=lambda verifier: WindowsExecutionBackend(verify_reservation=verifier),
+                    validation=ValidationJournal(scheduler, store)))
             if process is not None:
                 initialization.callback(process.close)
-            self.sources = AgentSourceService(scheduler, store, catalog=metadata)
+            self.sources = ValidationAgentSources(scheduler, store, catalog=metadata,
+                validation_policies=self.validation_policies)
             self.roles = RoleCandidateService(scheduler, store, context=self.sources.role_context,
                 source_check=self.sources.source_check, question_source_check=self.sources.question_source_check)
             verifier = ToolCallVerifier(self.roles, self.sources.source_check)
             journal = (None if patch_binding is None else
-                       PatchJournal(scheduler, runs, metadata, store, binding=patch_binding))
+                       PatchJournal(scheduler, runs, metadata, store, binding=patch_binding,
+                           additional_bindings=text_bindings))
+            observations = (None if not observation_bindings else
+                ObservationGateway(scheduler, runs, metadata, store, bindings=observation_bindings,
+                    index_runtime=index_runtime, index_build_tool=index_build_tool,
+                    index_build=None if index_runtime is None else
+                        LocalIndexBuildJob(index_runtime.context, service=index_runtime.service)))
             self.tools = ReadOnlyToolGateway(scheduler, runs, metadata, store, bindings=bindings,
-                patch=journal, process=process, call_check=verifier)
+                patch=journal, process=process, call_check=verifier, observations=observations)
+            verifier.validation = ValidationToolCalls(self.validation_policies, self.tools)
             self.human = HumanWaitService(scheduler, store, question_source_check=self.roles.question_check)
             self.inputs = InputService(scheduler, store, self.human)
             display = ApprovalDisplayService(scheduler.database, store, store, policy=projection_policy)
@@ -182,7 +223,8 @@ class AgentExecutionOwner:
             self.models = ModelGateway(scheduler.database, scheduler, store, self.dispatch.factory,
                 protocol=model_protocol, source_check=self.sources.source_check,
                 tool_check=self.sources.tool_check, provider_check=self.dispatch.check,
-                checkpoint_check=self.coordinator.verify_prepared_step, clock=scheduler.clock)
+                checkpoint_check=self.coordinator.verify_prepared_step, clock=scheduler.clock,
+                telemetry=telemetry if telemetry is not None and telemetry.enabled else None)
             self.runtime = AgentRuntimeService(scheduler, store, sources=self.sources,
                 gateway=self.models, tools=tool_cycle, inputs=self.inputs,
                 retry_checkpoint_check=self.coordinator.verify_model_retry)
@@ -251,9 +293,15 @@ class AgentExecutionOwner:
                     profile = self._profile(run_id)
                     if self._credential_store is not None:
                         self._credential_store.require_available(run_id)
+                    self.validation_policies.freeze_run(run_id)
                     identity = self.scheduler.schedule(run_id)
                     handle = _RunHandle(identity, profile)
                     self._handles[run_id] = handle
+                    if self._telemetry is not None:
+                        try:
+                            self._telemetry.watch_run(run_id)
+                        except Exception:
+                            pass
                 if handle.driver is None:
                     handle.driver = RunDriver(self.runtime, self.runs, self.activity, handle.identity,
                         projection_policy=self._policy, poll_interval=self._poll, drain_timeout=self._timeout)

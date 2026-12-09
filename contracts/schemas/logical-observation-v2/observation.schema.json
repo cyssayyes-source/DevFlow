@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.devflow.invalid/logical-observation/v2/observation.schema.json",
+  "title": "Logical Run observations with catalog-bound approvals",
+  "$defs": {
+    "RunSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract_version", "run", "accounting", "question", "approval", "inputs", "messages", "tools", "changes", "validation_records", "next_tools_cursor", "next_changes_cursor", "next_validation_cursor"],
+      "properties": {
+        "contract_version": {"const": "logical-observation.v2"},
+        "run": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Run"},
+        "accounting": {"$ref": "https://schemas.devflow.invalid/run-accounting/v1/accounting.schema.json#/$defs/RunAccounting"},
+        "question": {"$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/RunSnapshot/properties/question"},
+        "approval": {"oneOf": [{"type": "null"}, {"$ref": "https://schemas.devflow.invalid/approval-v2/approval.schema.json#/$defs/Approval"}]},
+        "inputs": {"$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/InputPage"},
+        "messages": {"$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/MessagePage"},
+        "tools": {"type": "array", "maxItems": 100, "items": {"$ref": "#/$defs/ToolSummary"}},
+        "changes": {"$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/RunSnapshot/properties/changes"},
+        "validation_records": {"$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/RunSnapshot/properties/validation_records"},
+        "next_tools_cursor": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Cursor"},
+        "next_changes_cursor": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Cursor"},
+        "next_validation_cursor": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Cursor"}
+      }
+    },
+    "ToolSummary": {
+      "type": "object", "additionalProperties": false,
+      "required": ["call_id", "tool_name", "tool_version", "status", "context_revision", "based_input_seq"],
+      "properties": {
+        "call_id": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Id"},
+        "tool_name": {"$ref": "https://schemas.devflow.invalid/approval-v2/approval.schema.json#/$defs/ApprovalReview/properties/tool_name"},
+        "tool_version": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/PositiveInteger"},
+        "status": {"enum": ["planned", "started", "succeeded", "failed", "denied", "cancelled", "unknown"]},
+        "context_revision": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/NonNegativeInteger"},
+        "based_input_seq": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/NonNegativeInteger"},
+        "summary": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Summary"},
+        "result_ref": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Id"}
+      }
+    },
+    "RunEvent": {"$ref": "https://schemas.devflow.invalid/logical-observation/v1/observation.schema.json#/$defs/RunEvent"},
+    "ApprovalResponse": {"$ref": "https://schemas.devflow.invalid/approval-v2/approval.schema.json#/$defs/ApprovalResponse"}
+  }
+}

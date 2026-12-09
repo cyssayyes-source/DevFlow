@@ -7,11 +7,12 @@ import { DesktopLifecycleCodec, LifecycleError, freezeLifecycle, type SupportedV
 import { decodeContractJson } from './contractJson.js';
 import { StartupHandshake } from './lifecycleHandshake.js';
 
-export type BackendStartupMode = 'metadata' | 'readonly_agent' | 'logical_agent';
+export type BackendStartupMode = 'metadata' | 'readonly_agent' | 'logical_agent' | 'logical_tools_agent';
 export const BACKEND_AGENT_CAPABILITIES = Object.freeze({
   metadata: Object.freeze([] as string[]),
   readonly_agent: Object.freeze(['desktop-profiles.v1', 'desktop-generation.v1']),
   logical_agent: Object.freeze(['desktop-profiles.v2', 'desktop-generation.v2', 'logical-observation.v1', 'run.control']),
+  logical_tools_agent: Object.freeze(['desktop-profiles.v3', 'desktop-generation.v2', 'logical-observation.v2', 'run.control']),
 });
 
 export interface TrustedBackendTarget {
@@ -87,7 +88,7 @@ export async function resolveTrustedBackendTarget(target: TrustedBackendTarget):
     || Reflect.ownKeys(target).length !== (Object.hasOwn(target, 'mode') ? 5 : 4)
     || Object.values(Object.getOwnPropertyDescriptors(target)).some(
       (field) => !('value' in field) || !field.enumerable)
-    || (Object.hasOwn(target, 'mode') && target.mode !== 'metadata' && target.mode !== 'readonly_agent' && target.mode !== 'logical_agent')
+    || (Object.hasOwn(target, 'mode') && !['metadata', 'readonly_agent', 'logical_agent', 'logical_tools_agent'].includes(target.mode!))
     || !['python', 'packaged'].includes(target.kind)
     || [target.executable, target.applicationDirectory, target.dataDirectory].some((value) =>
       typeof value !== 'string' || value.length > 32768 || value.includes('\0') || !isAbsolute(value))) {
@@ -104,6 +105,7 @@ export async function resolveTrustedBackendTarget(target: TrustedBackendTarget):
       : ['--desktop', '--data-dir', directory];
     if (selected.mode === 'readonly_agent') arguments_.push('--desktop-readonly-agent');
     if (selected.mode === 'logical_agent') arguments_.push('--desktop-logical-agent');
+    if (selected.mode === 'logical_tools_agent') arguments_.push('--desktop-logical-tools-agent');
     return freezeLifecycle({ kind: selected.kind, mode: selected.mode ?? 'metadata', executable, arguments: arguments_, cwd,
       identity: { device: program.dev.toString(), inode: program.ino.toString() } });
   } catch { throw new LifecycleError('BACKEND_TARGET_UNAVAILABLE'); }

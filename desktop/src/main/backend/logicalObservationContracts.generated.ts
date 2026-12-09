@@ -3,10 +3,14 @@
 export const logicalObservationSourceHashes: Readonly<Record<string, string>> = {
   "contracts/schemas/logical-observation-v1/observation.schema.json": "fd6c5cadabc31290b88f2333eb83ba2e5cff7235f37bf7b0f5cf79142ce5701f",
   "contracts/logical_observation_v1.py": "f52a066b2448d1f2e21f3947558a52693e5e846922d455224de1be2cca1bf936",
-  "contracts/api.py": "56d967a75ad1353a324d70c41102166db209a190d82e41903a80dfd34564cde4",
+  "contracts/api.py": "c9da9cc6b655aa58c2fb3cef18c2ab582a0f063ab891ebaddd0143c962f23297",
   "contracts/events.py": "b7588ed6a9edef80781c955ebc5806dd7ef3492a2ac4fb3550b9e6a8080f6d1d",
   "contracts/run_accounting_v1.py": "c89091e8b69a2680c081754c36450be61b67671d73842b98e90399f6ae25c8e8",
-  "contracts/accounting_events_v1.py": "59c8ed4a8c3526272f58824cf88f8f7a2523f34c471cfecc751193a9f90690a6"
+  "contracts/accounting_events_v1.py": "59c8ed4a8c3526272f58824cf88f8f7a2523f34c471cfecc751193a9f90690a6",
+  "contracts/schemas/logical-observation-v2/observation.schema.json": "8e69aa0a0dd9021583901e8545c8a7bf4a538b8e142412a78d665327c3085fd3",
+  "contracts/logical_observation_v2.py": "6344a83f4df259d42ce1272e0be50567a1b9c6788d8bbcaf27d430fa8d4dd61b",
+  "contracts/schemas/approval-v2/approval.schema.json": "b6049fd13c306ff90c74ac4023f56617528ea1e2a8d98617c7423b305a317a35",
+  "contracts/schemas/tools-v2/tools.schema.json": "bc730300cb05e1f11259863113ff2066a9d96a018589e2ea609e5e3d99b74427"
 };
 
 export const logicalObservationSchema = {
@@ -99,6 +103,1253 @@ export const logicalObservationSchema = {
           "$ref": "https://schemas.devflow.invalid/accounting-events/v1/events.schema.json#/$defs/AccountingEvent"
         }
       ]
+    }
+  }
+} as const;
+
+export const logicalObservationV2Schema = {
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.devflow.invalid/logical-observation/v2/observation.schema.json",
+  "title": "Logical Run observations with catalog-bound approvals",
+  "$defs": {
+    "RunSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract_version",
+        "run",
+        "accounting",
+        "question",
+        "approval",
+        "inputs",
+        "messages",
+        "tools",
+        "changes",
+        "validation_records",
+        "next_tools_cursor",
+        "next_changes_cursor",
+        "next_validation_cursor"
+      ],
+      "properties": {
+        "contract_version": {
+          "const": "logical-observation.v2"
+        },
+        "run": {
+          "$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Run"
+        },
+        "accounting": {
+          "$ref": "https://schemas.devflow.invalid/run-accounting/v1/accounting.schema.json#/$defs/RunAccounting"
+        },
+        "question": {
+          "$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/RunSnapshot/properties/question"
+        },
+        "approval": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "https://schemas.devflow.invalid/approval-v2/approval.schema.json#/$defs/Approval"
+            }
+          ]
+        },
+        "inputs": {
+          "$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/InputPage"
+        },
+        "messages": {
+          "$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/MessagePage"
+        },
+        "tools": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/ToolSummary"
+          }
+        },
+        "changes": {
+          "$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/RunSnapshot/properties/changes"
+        },
+        "validation_records": {
+          "$ref": "https://schemas.devflow.invalid/v2/api.schema.json#/$defs/RunSnapshot/properties/validation_records"
+        },
+        "next_tools_cursor": {
+          "$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Cursor"
+        },
+        "next_changes_cursor": {
+          "$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Cursor"
+        },
+        "next_validation_cursor": {
+          "$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Cursor"
+        }
+      }
+    },
+    "ToolSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "call_id",
+        "tool_name",
+        "tool_version",
+        "status",
+        "context_revision",
+        "based_input_seq"
+      ],
+      "properties": {
+        "call_id": {
+          "$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Id"
+        },
+        "tool_name": {
+          "$ref": "https://schemas.devflow.invalid/approval-v2/approval.schema.json#/$defs/ApprovalReview/properties/tool_name"
+        },
+        "tool_version": {
+          "$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/PositiveInteger"
+        },
+        "status": {
+          "enum": [
+            "planned",
+            "started",
+            "succeeded",
+            "failed",
+            "denied",
+            "cancelled",
+            "unknown"
+          ]
+        },
+        "context_revision": {
+          "$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/NonNegativeInteger"
+        },
+        "based_input_seq": {
+          "$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/NonNegativeInteger"
+        },
+        "summary": {
+          "$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Summary"
+        },
+        "result_ref": {
+          "$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Id"
+        }
+      }
+    },
+    "RunEvent": {
+      "$ref": "https://schemas.devflow.invalid/logical-observation/v1/observation.schema.json#/$defs/RunEvent"
+    },
+    "ApprovalResponse": {
+      "$ref": "https://schemas.devflow.invalid/approval-v2/approval.schema.json#/$defs/ApprovalResponse"
+    }
+  }
+} as const;
+
+export const catalogApprovalSchema = {
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.devflow.invalid/approval-v2/approval.schema.json",
+  "title": "Catalog-bound tool approval",
+  "$defs": {
+    "ApprovalReview": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool_name",
+        "tool_version",
+        "arguments_hash",
+        "arguments_display",
+        "cwd",
+        "execution_policy_digest",
+        "policy_summary",
+        "permissions",
+        "redaction_policy_version"
+      ],
+      "properties": {
+        "tool_name": {
+          "anyOf": [
+            {
+              "$ref": "../v2/common.schema.json#/$defs/Id"
+            },
+            {
+              "$ref": "../tools/v2/tools.schema.json#/$defs/ToolId"
+            }
+          ]
+        },
+        "tool_version": {
+          "$ref": "../v2/common.schema.json#/$defs/PositiveInteger"
+        },
+        "arguments_hash": {
+          "$ref": "../v2/common.schema.json#/$defs/Hash"
+        },
+        "arguments_display": {
+          "$ref": "../v2/api.schema.json#/$defs/ArgumentReview"
+        },
+        "cwd": {
+          "$ref": "../v1/tools.schema.json#/$defs/RelativePath"
+        },
+        "execution_policy_digest": {
+          "$ref": "../v2/common.schema.json#/$defs/Hash"
+        },
+        "policy_summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "permissions": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "$ref": "../v2/api.schema.json#/$defs/PermissionScope"
+          }
+        },
+        "redaction_policy_version": {
+          "$ref": "../v2/common.schema.json#/$defs/Id"
+        }
+      },
+      "description": "Display identity is checked against the original durable ToolRef and catalog input schema. Shape validation and approval alone never authorize execution. Historical native apply_patch and execute_process short names retain input version 1."
+    },
+    "Approval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "run_id",
+        "call_id",
+        "approval_revision",
+        "version",
+        "status",
+        "decision",
+        "context_revision",
+        "based_input_seq",
+        "binding_hash",
+        "expires_at",
+        "review"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "../v2/common.schema.json#/$defs/Id"
+        },
+        "run_id": {
+          "$ref": "../v2/common.schema.json#/$defs/Id"
+        },
+        "call_id": {
+          "$ref": "../v2/common.schema.json#/$defs/Id"
+        },
+        "approval_revision": {
+          "$ref": "../v2/common.schema.json#/$defs/PositiveInteger"
+        },
+        "version": {
+          "$ref": "../v2/common.schema.json#/$defs/PositiveInteger"
+        },
+        "status": {
+          "enum": [
+            "preparing",
+            "pending",
+            "approved",
+            "denied",
+            "invalidated",
+            "expired"
+          ]
+        },
+        "decision": {
+          "enum": [
+            "approve",
+            "deny",
+            null
+          ]
+        },
+        "context_revision": {
+          "$ref": "../v2/common.schema.json#/$defs/NonNegativeInteger"
+        },
+        "based_input_seq": {
+          "$ref": "../v2/common.schema.json#/$defs/NonNegativeInteger"
+        },
+        "binding_hash": {
+          "$ref": "../v2/common.schema.json#/$defs/Hash"
+        },
+        "expires_at": {
+          "$ref": "../v2/common.schema.json#/$defs/NullableTimestamp"
+        },
+        "decided_at": {
+          "$ref": "../v2/common.schema.json#/$defs/NullableTimestamp"
+        },
+        "invalidation_reason": {
+          "$ref": "../v2/common.schema.json#/$defs/Summary"
+        },
+        "summary": {
+          "$ref": "../v2/common.schema.json#/$defs/Summary"
+        },
+        "review": {
+          "$ref": "#/$defs/ApprovalReview"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "approved",
+                  "denied"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "decided_at"
+            ],
+            "properties": {
+              "decided_at": {
+                "$ref": "../v2/common.schema.json#/$defs/Timestamp"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "approved"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "decision": {
+                "const": "approve"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "denied"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "decision": {
+                "const": "deny"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "preparing",
+                  "pending"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "decision": {
+                "type": "null"
+              },
+              "decided_at": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "ApprovalResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "approval",
+        "run",
+        "resume_intent_id"
+      ],
+      "properties": {
+        "approval": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/Approval"
+            },
+            {
+              "properties": {
+                "status": {
+                  "enum": [
+                    "approved",
+                    "denied"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "run": {
+          "$ref": "../v2/common.schema.json#/$defs/Run"
+        },
+        "resume_intent_id": {
+          "$ref": "../v2/common.schema.json#/$defs/Id"
+        }
+      }
+    }
+  }
+} as const;
+
+export const catalogToolsSchema = {
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.devflow.invalid/tools/v2/tools.schema.json",
+  "title": "DevFlow tool harness contracts v2",
+  "description": "Versioned tool identity and executor facts. Validation does not establish runtime admission, authorization, remote execution or background resource support.",
+  "$ref": "#/$defs/ToolDefinition",
+  "$defs": {
+    "Id": {
+      "$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Id"
+    },
+    "Hash": {
+      "$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Hash"
+    },
+    "Version": {
+      "$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Version"
+    },
+    "Timestamp": {
+      "$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Timestamp"
+    },
+    "ErrorCode": {
+      "$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/ErrorCode"
+    },
+    "ArtifactRef": {
+      "$ref": "https://schemas.devflow.invalid/v1/tools.schema.json#/$defs/ArtifactRef"
+    },
+    "ProjectionRef": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/ArtifactRef"
+        },
+        {
+          "properties": {
+            "classification": {
+              "const": "redacted_projection"
+            }
+          }
+        }
+      ]
+    },
+    "ToolId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "pattern": "^(?:native\\.[A-Za-z][A-Za-z0-9_]*|mcp\\.[A-Za-z0-9][A-Za-z0-9_-]*\\.[A-Za-z0-9][A-Za-z0-9_-]*)$"
+    },
+    "ToolRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool_id",
+        "version",
+        "definition_digest",
+        "definition_ref"
+      ],
+      "properties": {
+        "tool_id": {
+          "$ref": "#/$defs/ToolId"
+        },
+        "version": {
+          "$ref": "#/$defs/Version"
+        },
+        "definition_digest": {
+          "$ref": "#/$defs/Hash"
+        },
+        "definition_ref": {
+          "$ref": "#/$defs/ArtifactRef"
+        }
+      }
+    },
+    "ToolCatalogSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "catalog_id",
+        "version",
+        "catalog_digest",
+        "manifest_ref"
+      ],
+      "properties": {
+        "catalog_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "version": {
+          "$ref": "#/$defs/Version"
+        },
+        "catalog_digest": {
+          "$ref": "#/$defs/Hash"
+        },
+        "manifest_ref": {
+          "$ref": "#/$defs/ArtifactRef"
+        }
+      }
+    },
+    "ToolCatalogManifest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "catalog_id",
+        "version",
+        "tools"
+      ],
+      "properties": {
+        "catalog_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "version": {
+          "$ref": "#/$defs/Version"
+        },
+        "tools": {
+          "type": "array",
+          "maxItems": 1024,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/ToolRef"
+          }
+        }
+      }
+    },
+    "SchemaRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_id",
+        "sha256",
+        "document_ref"
+      ],
+      "properties": {
+        "schema_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "sha256": {
+          "$ref": "#/$defs/Hash"
+        },
+        "document_ref": {
+          "$ref": "#/$defs/ArtifactRef"
+        }
+      }
+    },
+    "ToolLimits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "timeout_ms",
+        "max_argument_bytes",
+        "max_result_bytes",
+        "max_artifact_bytes",
+        "max_items"
+      ],
+      "properties": {
+        "timeout_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600000
+        },
+        "max_argument_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1048576
+        },
+        "max_result_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1048576
+        },
+        "max_artifact_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 67108864
+        },
+        "max_items": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        }
+      }
+    },
+    "NativeOrigin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "handler_key",
+        "implementation_digest"
+      ],
+      "properties": {
+        "kind": {
+          "const": "native"
+        },
+        "handler_key": {
+          "$ref": "#/$defs/Id"
+        },
+        "implementation_digest": {
+          "$ref": "#/$defs/Hash"
+        }
+      }
+    },
+    "McpOrigin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "server_id",
+        "remote_tool_name",
+        "server_profile_digest"
+      ],
+      "properties": {
+        "kind": {
+          "const": "mcp"
+        },
+        "server_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "remote_tool_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[^\\u0000-\\u001f]+$"
+        },
+        "server_profile_digest": {
+          "$ref": "#/$defs/Hash"
+        }
+      }
+    },
+    "ToolDefinition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool_id",
+        "version",
+        "origin",
+        "description_ref",
+        "input_schema",
+        "output_schema",
+        "required_capabilities",
+        "effect_profile_ref",
+        "permission_profile_ref",
+        "recovery_class",
+        "verifier_profile_ref",
+        "execution_modes",
+        "cancellation",
+        "limits"
+      ],
+      "properties": {
+        "tool_id": {
+          "$ref": "#/$defs/ToolId"
+        },
+        "version": {
+          "$ref": "#/$defs/Version"
+        },
+        "origin": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/NativeOrigin"
+            },
+            {
+              "$ref": "#/$defs/McpOrigin"
+            }
+          ]
+        },
+        "description_ref": {
+          "$ref": "#/$defs/ArtifactRef"
+        },
+        "input_schema": {
+          "$ref": "#/$defs/SchemaRef"
+        },
+        "output_schema": {
+          "$ref": "#/$defs/SchemaRef"
+        },
+        "required_capabilities": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/Id"
+          }
+        },
+        "effect_profile_ref": {
+          "$ref": "#/$defs/ArtifactRef"
+        },
+        "permission_profile_ref": {
+          "$ref": "#/$defs/ArtifactRef"
+        },
+        "recovery_class": {
+          "enum": [
+            "read_only",
+            "verifiable_write",
+            "non_replayable"
+          ]
+        },
+        "verifier_profile_ref": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ArtifactRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "execution_modes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 2,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "controlled_local",
+              "isolated_container"
+            ]
+          }
+        },
+        "cancellation": {
+          "enum": [
+            "cooperative",
+            "process_tree",
+            "remote_best_effort",
+            "unsupported"
+          ]
+        },
+        "limits": {
+          "$ref": "#/$defs/ToolLimits"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "recovery_class": {
+                "const": "verifiable_write"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "verifier_profile_ref": {
+                "$ref": "#/$defs/ArtifactRef"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "origin": {
+                "properties": {
+                  "kind": {
+                    "const": "native"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "tool_id": {
+                "pattern": "^native\\."
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "tool_id": {
+                "pattern": "^mcp\\."
+              }
+            }
+          }
+        }
+      ]
+    },
+    "ToolExposure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "provider_name",
+        "tool",
+        "provider_schema_ref"
+      ],
+      "properties": {
+        "provider_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$"
+        },
+        "tool": {
+          "$ref": "#/$defs/ToolRef"
+        },
+        "provider_schema_ref": {
+          "$ref": "#/$defs/ArtifactRef"
+        }
+      }
+    },
+    "ModelToolExposure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "catalog",
+        "role",
+        "profile_digest",
+        "entries"
+      ],
+      "properties": {
+        "catalog": {
+          "$ref": "#/$defs/ToolCatalogSnapshot"
+        },
+        "role": {
+          "enum": [
+            "planner",
+            "actor",
+            "evaluator",
+            "reporter",
+            "compactor"
+          ]
+        },
+        "profile_digest": {
+          "$ref": "#/$defs/Hash"
+        },
+        "entries": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "$ref": "#/$defs/ToolExposure"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "role": {
+                "not": {
+                  "const": "actor"
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "entries": {
+                "maxItems": 0
+              }
+            }
+          }
+        }
+      ]
+    },
+    "ToolAvailability": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool",
+        "status",
+        "revision",
+        "evidence_ref"
+      ],
+      "properties": {
+        "tool": {
+          "$ref": "#/$defs/ToolRef"
+        },
+        "status": {
+          "enum": [
+            "enabled",
+            "disabled",
+            "revoked",
+            "unavailable"
+          ]
+        },
+        "revision": {
+          "$ref": "#/$defs/Version"
+        },
+        "evidence_ref": {
+          "$ref": "#/$defs/ArtifactRef"
+        }
+      }
+    },
+    "ReservedInvocation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "run_id",
+        "workspace_id",
+        "execution_epoch",
+        "call_id",
+        "tool",
+        "arguments_ref",
+        "arguments_hash",
+        "execution_policy_digest",
+        "execution_workspace_ref",
+        "reservation_ref",
+        "deadline_at",
+        "limits"
+      ],
+      "properties": {
+        "run_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "workspace_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "execution_epoch": {
+          "$ref": "#/$defs/Version"
+        },
+        "call_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "tool": {
+          "$ref": "#/$defs/ToolRef"
+        },
+        "arguments_ref": {
+          "$ref": "#/$defs/ArtifactRef"
+        },
+        "arguments_hash": {
+          "$ref": "#/$defs/Hash"
+        },
+        "execution_policy_digest": {
+          "$ref": "#/$defs/Hash"
+        },
+        "execution_workspace_ref": {
+          "$ref": "#/$defs/ArtifactRef"
+        },
+        "reservation_ref": {
+          "$ref": "#/$defs/ArtifactRef"
+        },
+        "deadline_at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "limits": {
+          "$ref": "#/$defs/ToolLimits"
+        }
+      }
+    },
+    "ManagedProcessRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "resource_id",
+        "run_id",
+        "workspace_id",
+        "execution_epoch",
+        "launch_call_id",
+        "backend_id",
+        "identity_ref"
+      ],
+      "properties": {
+        "resource_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "run_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "workspace_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "execution_epoch": {
+          "$ref": "#/$defs/Version"
+        },
+        "launch_call_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "backend_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "identity_ref": {
+          "$ref": "#/$defs/ArtifactRef"
+        }
+      }
+    },
+    "CompletedResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "call_id",
+        "tool",
+        "evidence_ref",
+        "kind",
+        "outcome",
+        "data_ref",
+        "error_code",
+        "truncated"
+      ],
+      "properties": {
+        "call_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "tool": {
+          "$ref": "#/$defs/ToolRef"
+        },
+        "evidence_ref": {
+          "$ref": "#/$defs/ArtifactRef"
+        },
+        "kind": {
+          "const": "completed"
+        },
+        "outcome": {
+          "enum": [
+            "succeeded",
+            "failed",
+            "cancelled"
+          ]
+        },
+        "data_ref": {
+          "$ref": "#/$defs/ArtifactRef"
+        },
+        "error_code": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ErrorCode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "outcome": {
+                "const": "succeeded"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "error_code": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "error_code": {
+                "$ref": "#/$defs/ErrorCode"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "ProcessStartedResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "call_id",
+        "tool",
+        "evidence_ref",
+        "kind",
+        "process",
+        "output_cursor_ref"
+      ],
+      "properties": {
+        "call_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "tool": {
+          "$ref": "#/$defs/ToolRef"
+        },
+        "evidence_ref": {
+          "$ref": "#/$defs/ArtifactRef"
+        },
+        "kind": {
+          "const": "process_started"
+        },
+        "process": {
+          "$ref": "#/$defs/ManagedProcessRef"
+        },
+        "output_cursor_ref": {
+          "$ref": "#/$defs/ArtifactRef"
+        }
+      }
+    },
+    "UnknownResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "call_id",
+        "tool",
+        "evidence_ref",
+        "kind",
+        "reason_code"
+      ],
+      "properties": {
+        "call_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "tool": {
+          "$ref": "#/$defs/ToolRef"
+        },
+        "evidence_ref": {
+          "$ref": "#/$defs/ArtifactRef"
+        },
+        "kind": {
+          "const": "unknown"
+        },
+        "reason_code": {
+          "$ref": "#/$defs/ErrorCode"
+        }
+      }
+    },
+    "AdapterResult": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/CompletedResult"
+        },
+        {
+          "$ref": "#/$defs/ProcessStartedResult"
+        },
+        {
+          "$ref": "#/$defs/UnknownResult"
+        }
+      ]
+    },
+    "HookView": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "run_id",
+        "call_id",
+        "tool",
+        "arguments_projection_ref",
+        "execution_policy_digest"
+      ],
+      "properties": {
+        "run_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "call_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "tool": {
+          "$ref": "#/$defs/ToolRef"
+        },
+        "arguments_projection_ref": {
+          "$ref": "#/$defs/ProjectionRef"
+        },
+        "execution_policy_digest": {
+          "$ref": "#/$defs/Hash"
+        }
+      }
+    },
+    "HookContinue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "const": "continue"
+        }
+      }
+    },
+    "HookVeto": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "reason_code",
+        "evidence_ref"
+      ],
+      "properties": {
+        "kind": {
+          "const": "veto"
+        },
+        "reason_code": {
+          "$ref": "#/$defs/ErrorCode"
+        },
+        "evidence_ref": {
+          "$ref": "#/$defs/ArtifactRef"
+        }
+      }
+    },
+    "HookDecision": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/HookContinue"
+        },
+        {
+          "$ref": "#/$defs/HookVeto"
+        }
+      ]
+    },
+    "ToolTrace": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "event_id",
+        "trace_id",
+        "span_id",
+        "run_id",
+        "call_id",
+        "tool",
+        "catalog_digest",
+        "stage",
+        "occurred_at",
+        "duration_ms",
+        "projection_ref"
+      ],
+      "properties": {
+        "event_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "trace_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "span_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "run_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "call_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "tool": {
+          "$ref": "#/$defs/ToolRef"
+        },
+        "catalog_digest": {
+          "$ref": "#/$defs/Hash"
+        },
+        "stage": {
+          "enum": [
+            "validated",
+            "denied",
+            "waiting",
+            "reserved",
+            "started",
+            "finished",
+            "unknown"
+          ]
+        },
+        "occurred_at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "duration_ms": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "projection_ref": {
+          "$ref": "#/$defs/ProjectionRef"
+        }
+      }
     }
   }
 } as const;

@@ -41,6 +41,47 @@ reproduced defects from static findings and retain failed verification history.
 | A-BUG-010 | Retry receipts and wait-to-ready transitions need strict type, identity and original-fact validation | Closed; A1 accepted in A65 | Strict replay and cross-checkpoint original-fact checks; receipt rollback and Gateway final admission covered |
 | A-BUG-011 | Pause after completed tool-group verification makes observation accounting re-enter fresh admission and mark the graph unknown | Closed by A2; `34fce81` | B-BUG-001/B88; [bugfix-observation-pause.md](bugfix-observation-pause.md); narrow 48.843s, actual retained Driver 181.541s, three negative regressions 113.301s and two-module strict passed |
 | A-BUG-012 | Combined catalog initialization exceeds the original owned desktop 20-second startup gate | Open; reproduced in A95 candidate; CLI switch not published | A1 storage/catalog startup lifecycle; exact measurements below |
+| A-BUG-014 | Langfuse 4.94.0 returns two rows for one observation identity after an absolute model usage correction | Closed for the authorized existing target; no upstream/general-volume claim | Server profile `final=1`; [deployment evidence](langfuse-server-dedup.md); 13 identities /106 tokens, original 14 physical rows retained |
+| A-BUG-015 | Approved unittest execution is assessed inconclusive when child and backend environment fingerprints differ | Open; formal acceptance retains the original claim | T environment evidence and A2 applicability; original SDK/Gateway/Windows reproduction in [execution evidence](session-a2-frozen-validation-execution.md) |
+
+### A-BUG-014 - Remote Usage Revision Duplication (Resolved 2026-12-09)
+
+Original real-runtime capture has 13 observations / 100 tokens. The existing
+single absolute correction changes one original model attempt from 20 to 26
+tokens; expected final trace is 13 observations / 106 tokens. Existing target
+4.94.0 returns 14 rows with the same span id twice. The original trace is
+`1265ab3d576b784eab9b1cf5e9a52df2`, duplicate observation `abaf73675b53e970`.
+Read-only inspection at 2026-12-08 03:52 UTC first reproduced the mismatch.
+The deployed v2 query read `events_core` without FINAL and returned duplicate
+physical versions from separate parts. Under explicit user authorization,
+the existing dedicated instance's ClickHouse default profile was changed to
+`final=1` and reloaded without restart or application-row mutation. The
+unchanged public API now returns the exact13 identities /106 tokens while an
+explicit `final=0` diagnostic still sees14 physical rows /126 tokens. A
+stopped-merge isolated table also passed version update and identical-revision
+replay. Full hashes, preserved rollback bytes, query checks and bounded
+performance/upstream limitations are in [deployment evidence](langfuse-server-dedup.md).
+This resolves only the authorized existing target; upstream and large-volume
+behavior remain outside the acceptance claim.
+
+### A-BUG-015 - Formal Validation Environment Applicability (2026-12-09)
+
+The approved frozen unittest selector launches one original Windows process,
+verifies its nonce/report and records one passing test, but the trusted report
+collector compares the child's environment fingerprint with the backend's
+fingerprint. The fingerprint includes interpreter paths/prefixes, cwd and
+sys.path. A separately selected workspace interpreter legitimately differs,
+so the recorded status remains `inconclusive` with
+`CHILD_ENVIRONMENT_DIFFERS_FROM_PARENT`. The actual two-case reproduction is
+`tests.integration.test_frozen_validation_calls` (27.121s, no skip); receipt
+replay performs no second process execution, and completion keeps the claim.
+
+Repair requires an explicitly bound expected child environment and current
+applicability semantics across T collection and A2 records. Do not remove the
+reason, substitute synthetic passed facts or silently accept the backend's
+environment as proof of a different interpreter. This complex item remains
+open; the product settings and original execution chain are delivered with
+truthful unverified status. No parallel repair writer is assigned.
 
 ### A-BUG-012 - Combined Catalog Cold Startup (2026-12-08)
 

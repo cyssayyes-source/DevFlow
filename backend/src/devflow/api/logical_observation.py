@@ -6,14 +6,15 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 import sqlite3
 
-from contracts.logical_observation_v1 import CONTRACT_VERSION, encode_snapshot
+from contracts import logical_observation_v1, logical_observation_v2
 from devflow.api.desktop import DesktopSession
 from devflow.api.observation import ObservationApi, ObservationRequest
 from devflow.runtime.ports.storage import StorageError
 from devflow.runtime.queries import EventPage, QueryError, RunQueries
 
 
-CAPABILITY = CONTRACT_VERSION
+CAPABILITY = logical_observation_v1.CONTRACT_VERSION
+V2_CAPABILITY = logical_observation_v2.CONTRACT_VERSION
 
 
 class LogicalObservationApi(ObservationApi):
@@ -26,8 +27,10 @@ class LogicalObservationApi(ObservationApi):
             self.session._health.storage_fault("LOGICAL_OBSERVATION_STORAGE_FAILED")
 
     @contextmanager
-    def _reading(self) -> Iterator[None]:
-        if CAPABILITY not in self.session._capabilities:
+    def _reading(self, version: int = 1) -> Iterator[None]:
+        if type(version) is not int or version not in (1, 2):
+            raise QueryError("INVALID_REQUEST")
+        if (V2_CAPABILITY if version == 2 else CAPABILITY) not in self.session._capabilities:
             raise QueryError("SERVICE_UNAVAILABLE")
         try:
             yield
@@ -42,11 +45,13 @@ class LogicalObservationApi(ObservationApi):
     def response(self, request: ObservationRequest) -> bytes:
         if request.operation != "getRun":
             raise QueryError("NOT_FOUND")
-        with self._reading():
-            return encode_snapshot(self.queries.logical_snapshot(request.identifier, **request.query))
+        with self._reading(request.logical_version):
+            encode_snapshot = logical_observation_v2.encode_snapshot if request.logical_version == 2 else logical_observation_v1.encode_snapshot
+            return encode_snapshot(self.queries.logical_snapshot(request.identifier,
+                version=request.logical_version, **request.query))
 
     def event_page(self, request: ObservationRequest, after_seq: int) -> EventPage:
         if request.operation != "streamRunEvents":
             raise QueryError("NOT_FOUND")
-        with self._reading():
+        with self._reading(request.logical_version):
             return self.queries.logical_events(request.identifier, after_seq=after_seq, limit=32)

@@ -13,6 +13,7 @@ from devflow.runtime.desktop_execution import DesktopExecutionOptions
 from devflow.runtime.desktop_profile_preset import AGENT_POLICY_ID
 from devflow.runtime.desktop_profiles import DesktopProfileRegistry
 from devflow.runtime.health import HealthGate
+from devflow.runtime.local_index_runtime import LocalIndexRuntime
 from devflow.runtime.models import ModelProtocol
 from devflow.runtime.native_agent_catalog import NativeAgentCatalog
 from devflow.runtime.ports.admission import AdmissionDenied
@@ -20,7 +21,8 @@ from devflow.tools.validation import canonical_bytes
 
 
 def prepare_desktop_agent(database: SqliteDatabase, health: HealthGate, lease: DataDirectoryLease,
-                          store: LocalArtifactStore) -> tuple[DesktopExecutionOptions, DesktopProfileRegistry]:
+                          store: LocalArtifactStore, *, index: LocalIndexRuntime | None = None
+                          ) -> tuple[DesktopExecutionOptions, DesktopProfileRegistry]:
     """Activate pristine combined entries, preserving operator decisions.
 
     Trusted Python composition selects this catalog; registration creates no
@@ -31,7 +33,9 @@ def prepare_desktop_agent(database: SqliteDatabase, health: HealthGate, lease: D
     now = datetime.now(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
     manager = NativeAgentCatalog(database, store)
     with database.read_session():
-        installed = manager.install(created_at=now)
+        installed = manager.install(created_at=now, index_context=None if index is None else index.context)
+    if index is not None:
+        index.select_build_tool(installed.tools["build_index"])
     registry = DesktopProfileRegistry(database, health, lease, installed, manager.metadata, logical=True)
     with registry._source(), database.read_session():
         registry._ready()

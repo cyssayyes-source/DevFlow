@@ -12,14 +12,17 @@ from urllib.parse import parse_qsl, urlsplit
 
 from contracts.desktop_v1 import desktop_to_json
 from contracts.validation import ContractError
+from contracts.workspace_validation_v1 import MAX_REQUEST_BYTES as VALIDATION_SETTINGS_LIMIT
 from devflow.api.content import ProjectionContentService
 from devflow.api.controls import DesktopControlsApi, controls_error, is_controls_path
 from devflow.api.desktop import DesktopProtocolError, DesktopSession
 from devflow.api.generation import GenerationApi, generation_error, is_generation_path
 from devflow.api.logical_observation import LogicalObservationApi
+from devflow.api.local_index import LocalIndexApi, is_local_index_path, local_index_error
 from devflow.api.observation import ObservationApi, error_response, is_observation_path, parse_observation
 from devflow.api.observation import is_logical_observation_path, parse_logical_observation
 from devflow.api.profiles import DesktopProfilesApi, is_profiles_path, profiles_error
+from devflow.api.workspace_validation import WorkspaceValidationApi, is_workspace_validation_path, workspace_validation_error
 from devflow.api.workbench import WorkbenchApi, is_workbench_path, parse_workbench, workbench_error_code
 from devflow.runtime.queries import QueryError
 from devflow.runtime.ports.artifacts import ArtifactAccessDenied, ArtifactIntegrityError, ArtifactLimitExceeded
@@ -90,7 +93,9 @@ class DesktopHttpServer:
                  observation: ObservationApi | None = None, heartbeat_seconds: float = 15.0,
                  workbench: WorkbenchApi | None = None, generation: GenerationApi | None = None,
                  profiles: DesktopProfilesApi | None = None, controls: DesktopControlsApi | None = None,
-                 logical_observation: LogicalObservationApi | None = None) -> None:
+                 logical_observation: LogicalObservationApi | None = None,
+                 local_index: LocalIndexApi | None = None,
+                 workspace_validation: WorkspaceValidationApi | None = None) -> None:
         if isinstance(heartbeat_seconds, bool) or not 0.05 <= heartbeat_seconds <= 60:
             raise ValueError("Invalid SSE heartbeat interval")
         self._session, self._content, self._limits = session, content, limits
@@ -105,6 +110,12 @@ class DesktopHttpServer:
         if logical_observation is not None and logical_observation.session is not session:
             raise ValueError("Logical observation requires the original HTTP session")
         self._logical_observation = logical_observation
+        if local_index is not None and local_index.session is not session:
+            raise ValueError("Index management requires the original HTTP session")
+        self._local_index = local_index
+        if workspace_validation is not None and workspace_validation.session is not session:
+            raise ValueError("Validation settings require the original HTTP session")
+        self._workspace_validation = workspace_validation
         self._workbench = workbench
         if generation is not None and generation.session is not session:
             raise ValueError("Generation requires the original HTTP session")
@@ -217,7 +228,9 @@ class DesktopHttpServer:
         if not _DECIMAL.fullmatch(length):
             raise _Rejected("INVALID_REQUEST", observation=observation)
         size = int(length)
-        if size > self._limits.body_bytes:
+        body_limit = (VALIDATION_SETTINGS_LIMIT if self._workspace_validation is not None
+            and is_workspace_validation_path(urlsplit(target).path) else self._limits.body_bytes)
+        if size > body_limit:
             raise _Rejected("PAYLOAD_TOO_LARGE", observation=observation)
         if method != "POST" and size:
             raise _Rejected("INVALID_REQUEST", observation=observation)
@@ -285,6 +298,16 @@ class DesktopHttpServer:
                         raise DesktopProtocolError("SERVICE_UNAVAILABLE")
                     status, document = await self._controls.response(request.method, request.path, request.query,
                         request.authorization, request.body, request.last_event_id, request.idempotency_key, request.hitl_version)
+                elif is_workspace_validation_path(request.path):
+                    if self._workspace_validation is None or self._closing:
+                        raise DesktopProtocolError("SERVICE_UNAVAILABLE")
+                    status, document = await self._workspace_validation.response(request.method, request.path,
+                        request.query, request.authorization, request.body, request.last_event_id)
+                elif is_local_index_path(request.path):
+                    if self._local_index is None or self._closing:
+                        raise DesktopProtocolError("SERVICE_UNAVAILABLE")
+                    status, document = await self._local_index.response(request.method, request.path,
+                        request.query, request.authorization, request.body, request.last_event_id)
                 elif is_profiles_path(request.path):
                     if self._profiles is None or self._closing:
                         raise DesktopProtocolError("SERVICE_UNAVAILABLE")
@@ -317,13 +340,19 @@ class DesktopHttpServer:
                     if self._closing:
                         raise _Rejected("SERVICE_UNAVAILABLE")
                     kind, result = await asyncio.to_thread(self._dispatch, request)
-                if not (control or is_workbench_path(request.path) or is_generation_path(request.path) or is_profiles_path(request.path)):
+                if not (control or is_workbench_path(request.path) or is_generation_path(request.path)
+                        or is_profiles_path(request.path) or is_local_index_path(request.path)
+                        or is_workspace_validation_path(request.path)):
                     document = desktop_to_json(kind, result)
                     status = 200
                     safe = kind == "ShutdownStatus" and result["safe_to_exit"] is True
             except Exception as error:
                 if request is not None and is_controls_path(request.path) and request.method != "GET":
                     status, document = controls_error(error)
+                elif request is not None and is_workspace_validation_path(request.path):
+                    status, document = workspace_validation_error(error)
+                elif request is not None and is_local_index_path(request.path):
+                    status, document = local_index_error(error)
                 elif request is not None and is_profiles_path(request.path):
                     status, document = profiles_error(error)
                 elif request is not None and is_generation_path(request.path):

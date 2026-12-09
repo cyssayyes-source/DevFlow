@@ -28,6 +28,17 @@ agent = [
     "openai==2.54.0",
     "httpx==0.29.0",
 ]
+index = [
+    "tree-sitter==0.27.0",
+    "tree-sitter-python==0.25.0",
+    "fastembed==0.9.1",
+    "lancedb==0.42.1",
+    "pyarrow==26.0.1",
+    "onnxruntime==1.32.0",
+    "tokenizers==0.23.3",
+    "numpy==2.5.5",
+]
+telemetry = ["langfuse==5.3.0"]
 
 [tool.setuptools.packages.find]
 where = ["backend/src", "."]
@@ -44,6 +55,23 @@ contracts = ["*.json", "schemas/*.json", "schemas/*/*.json", "baselines/*.json"]
 python_version = "3.12"
 strict = true
 files = [
+    "contracts/local_index_v1.py",
+    "contracts/workspace_validation_v1.py",
+    "contracts/logical_observation_v2.py",
+    "backend/src/devflow/integrations/telemetry",
+    "backend/src/devflow/runtime/ports/telemetry_product.py",
+    "backend/src/devflow/runtime/model_telemetry.py",
+    "backend/src/devflow/runtime/telemetry_consumer.py",
+    "backend/src/devflow/runtime/local_index_bindings.py",
+    "backend/src/devflow/runtime/local_index_catalog.py",
+    "backend/src/devflow/runtime/local_index_download.py",
+    "backend/src/devflow/runtime/local_index_management.py",
+    "backend/src/devflow/runtime/local_index_progress.py",
+    "backend/src/devflow/runtime/local_index_runtime.py",
+    "backend/src/devflow/runtime/local_index_service.py",
+    "backend/src/devflow/runtime/workspace_validation.py",
+    "backend/src/devflow/runtime/validation_agent_sources.py",
+    "backend/src/devflow/runtime/validation_tool_calls.py",
     "contracts/desktop_profiles_v2.py",
     "contracts/desktop_profiles_v3.py",
     "contracts/logical_observation_v1.py",

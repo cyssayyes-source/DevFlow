@@ -3,7 +3,7 @@ import type { OfflineModelResult } from '../shared/offlineModel.js';
 import { OfflineModelSettings } from './offlineModelSettings.js';
 import { OfflineModelError } from './offlineModel.js';
 
-const channels = ['offline-model:state', 'offline-model:select', 'offline-model:verify', 'offline-model:cancel', 'offline-model:forget', 'offline-model:download'] as const;
+const channels = ['offline-model:state', 'offline-model:select', 'offline-model:verify', 'offline-model:cancel', 'offline-model:forget', 'offline-model:download', 'offline-model:set-enabled'] as const;
 export interface OfflineModelPicker {
   open(kind: 'directory' | 'weight_file'): Promise<{ canceled: boolean; filePaths: string[] }>;
   dismiss(): void;
@@ -26,15 +26,18 @@ export class OfflineModelIpc {
     if (channel === 'offline-model:select' ? args.length !== 1 || !['directory', 'weight_file'].includes(argument as string)
       : channel === 'offline-model:cancel' ? args.length !== 1 || typeof argument !== 'string' || !/^[a-f0-9-]{36}$/.test(argument)
       : channel === 'offline-model:download' ? args.length !== 1 || typeof argument !== 'string' || !/^[a-f0-9]{64}$/.test(argument)
+      : channel === 'offline-model:set-enabled' ? args.length !== 1 || typeof argument !== 'boolean'
       : args.length !== 0) return { ok: false, code: 'OFFLINE_MODEL_INVALID_REQUEST' };
     this.#pending += 1;
     try {
       await this.settings.initialize();
       if (!current()) return { ok: false, code: 'OFFLINE_MODEL_CANCELLED' };
+      if (channel === 'offline-model:state') await this.settings.refreshBackend();
       if (channel === 'offline-model:select') await this.settings.select(() => this.picker.open(argument as 'directory' | 'weight_file'), current);
       if (channel === 'offline-model:verify') await this.settings.verify(current);
       if (channel === 'offline-model:forget') await this.settings.forget(current);
       if (channel === 'offline-model:download') await this.settings.download(argument as string, current);
+      if (channel === 'offline-model:set-enabled') await this.settings.setEnabled(argument as boolean, current);
       if (channel === 'offline-model:cancel') {
         if (this.settings.state.operationId === argument) this.picker.dismiss();
         await this.settings.cancel(argument as string);

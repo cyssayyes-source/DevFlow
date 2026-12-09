@@ -19,6 +19,7 @@ from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime.approval_display import ApprovalDisplayService
 from devflow.runtime.human import HumanWaitService
+from devflow.runtime.local_index_progress import build_progress
 from devflow.runtime.patches import PatchJournal, retire_patch_plan
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import ObservationProgress, ToolCallState, ToolGroup, ToolObservation, WaitRequest
@@ -29,6 +30,7 @@ from devflow.runtime.ports.tools import ArtifactRef as WireRef
 from devflow.runtime.role_candidates import RoleCandidateService, ToolCallMapping
 from devflow.runtime.scheduler import RunScheduler, _event, _stamp
 from devflow.runtime.tools import PreparedToolCall, ReadOnlyToolGateway
+from devflow.runtime.validation_tool_calls import ValidationToolCalls
 from devflow.tools.validation import canonical_bytes
 
 
@@ -46,6 +48,7 @@ class ToolCallVerifier:
 
     def __init__(self, roles: RoleCandidateService, source_check: SourceCheck) -> None:
         self.roles, self.source_check = roles, source_check
+        self.validation: ValidationToolCalls | None = None
 
     def mappings(self, tx: SqliteUnitOfWork, identity: GraphIdentity, group: ToolGroup) -> tuple[ToolCallMapping, ...]:
         return self.roles.original_group(tx, identity, group)
@@ -64,8 +67,10 @@ class ToolCallVerifier:
         mapping = next((item for item in self.mappings(tx, identity, group) if item.call_id == request["call_id"]), None)
         artifact = tx.execute("SELECT content_hash,size,classification FROM artifacts WHERE id=? AND run_id=?",
                               (group.group_ref, identity.run_id)).fetchone()
+        matches = mapping is not None and (mapping.invocation == {"tool": request["tool"], "arguments": request["arguments"]}
+            or self.validation is not None and self.validation.verify(tx, doc, mapping))
         if (mapping is None or artifact is None or request["source_ref"] != asdict(ArtifactRef(group.group_ref, *artifact))
-                or mapping.invocation != {"tool": request["tool"], "arguments": request["arguments"]}
+                or not matches
                 or mapping.scope["tool_catalog"] != doc["config"]["catalog"]
                 or (request["based_input_seq"], request["context_revision"]) != (
                     mapping.source.basis.applied_input_seq, mapping.source.basis.context_revision)):
@@ -142,9 +147,14 @@ class ToolCycleService:
         if artifact is None or artifact.run_id != identity.run_id:
             raise AdmissionDenied("TOOL_ORIGINAL_MAPPING_REQUIRED")
         invocation = mapping.invocation
+        source = cast(WireRef, asdict(artifact.reference))
+        if self.verifier.validation is not None:
+            prepared = self.verifier.validation.prepare(identity, mapping, source)
+            if prepared is not None:
+                return prepared
         return self.gateway.prepare(identity, mapping.call_id, invocation["tool"], invocation["arguments"],
             based_input_seq=mapping.source.basis.applied_input_seq,
-            context_revision=mapping.source.basis.context_revision, source_ref=cast(WireRef, asdict(artifact.reference)))
+            context_revision=mapping.source.basis.context_revision, source_ref=source)
 
     def _approval(self, identity: GraphIdentity, mapping: ToolCallMapping, prepared: PreparedToolCall) -> WaitRequest:
         with self.database.transaction() as tx:
@@ -165,11 +175,13 @@ class ToolCycleService:
         with self.database.transaction() as tx:
             rendered = self.display.register(tx, publication, created_at=_stamp(self.scheduler.clock()))
             tx.commit()
-        review = {"tool_name": "apply_patch", "tool_version": 1, "arguments_hash": arguments.reference.sha256,
+        operation, paths = self.patch.approval_details(doc["request"])
+        review_version = 1 if "patch_operation" not in doc["request"] else mapping.invocation["tool"]["version"]
+        review = {"tool_name": operation, "tool_version": review_version, "arguments_hash": arguments.reference.sha256,
             "arguments_display": rendered, "cwd": ".", "execution_policy_digest": doc["config"]["execution_policy_digest"],
             "policy_summary": "Write only the reviewed patch targets after original approval consumption.",
             "permissions": [{"capability": "filesystem_write", "scope": "paths",
-                "paths": [item["path"] for item in mapping.invocation["arguments"]["operations"]],
+                "paths": list(paths),
                 "description": "Exact patch targets"}], "redaction_policy_version": publication.redaction_policy_version}
         return self.patch.stage_approval(self.human, identity, mapping.call_id,
             request_id="approve_" + mapping.call_id, review=review)
@@ -436,6 +448,24 @@ class ToolCycleService:
             raise AdmissionDenied("AGENT_TOOL_PROGRESS_LIMIT")
         material = {key: self.store.read_internal(ArtifactRef(**reference), run_id=identity.run_id)
                     for key, reference in references.items()}
+        for call in content["calls"]:
+            value = call["value"]
+            if (value["kind"] != "result" or value["result"]["kind"] != "completed"
+                    or value["result"]["outcome"] != "succeeded"
+                    or value["result"]["tool"]["tool_id"] != "native.build_index"):
+                continue
+            observations = self.gateway._observations
+            if observations is None or observations._binding(value["result"]["tool"]).profile_id != "local-index-build-v1":
+                continue
+            body = loads(material[value["result"]["data_ref"]["artifact_id"]])
+            reference = body["data"]["index"]["manifest_ref"]
+            artifact = ArtifactRef(**reference)
+            if artifact.size_bytes > 1024 * 1024:
+                raise AdmissionDenied("AGENT_TOOL_PROGRESS_LIMIT")
+            references[artifact.artifact_id] = reference
+            if len(references) > 512 or sum(item["size_bytes"] for item in references.values()) > 32 * 1024 * 1024:
+                raise AdmissionDenied("AGENT_TOOL_PROGRESS_LIMIT")
+            material[artifact.artifact_id] = self.store.read_internal(artifact, run_id=identity.run_id)
         token = self._progress_material.set(material)
         try:
             yield
@@ -478,8 +508,17 @@ class ToolCycleService:
         invocation = mapping.invocation
         row = tx.execute("SELECT operation FROM tool_calls WHERE id=?", (mapping.call_id,)).fetchone()
         arguments = invocation["arguments"]
-        if row is not None and row["operation"] == "list_files" and arguments.get("cursor") is not None:
-            arguments = {**arguments, "cursor": self._cursor_facts(arguments["cursor"])}
+        cursor = "cursor" if row is not None and row["operation"] == "list_files" else None
+        if row is not None and row["operation"] == "observe":
+            observations = self.gateway._observations
+            if observations is None:
+                raise AdmissionDenied("AGENT_TOOL_PROGRESS_UNSUPPORTED")
+            binding = observations._binding(invocation["tool"])
+            cursor = binding.argument_cursor
+            if binding.profile_id == "local-semantic-v1":
+                arguments = {key: item for key, item in arguments.items() if key != "index_revision"}
+        if cursor is not None and arguments.get(cursor) is not None:
+            arguments = {**arguments, cursor: self._cursor_facts(arguments[cursor])}
         return {"tool_id": invocation["tool"]["tool_id"], "version": invocation["tool"]["version"],
             "definition_digest": invocation["tool"]["definition_digest"], "arguments": arguments}
 
@@ -511,6 +550,23 @@ class ToolCycleService:
             data, evidence = self._patch_progress(tx, identity, mapping.call_id, data, evidence)
         elif operation == "execute_process":
             data, evidence = self._process_progress(tx, identity, mapping.call_id, data, evidence)
+        elif operation == "observe":
+            observations = self.gateway._observations
+            if observations is None:
+                raise AdmissionDenied("AGENT_TOOL_PROGRESS_UNSUPPORTED")
+            binding = observations._binding(mapping.invocation["tool"])
+            if result["outcome"] != "succeeded":
+                if evidence != {"call_id": mapping.call_id, "error_code": result["error_code"], "read_only": True}:
+                    raise AdmissionDenied("AGENT_TOOL_GROUP_RESULT_CONFLICT")
+                evidence = {"error_code": result["error_code"], "read_only": True}
+            elif binding.profile_id == "local-index-build-v1":
+                data, evidence = build_progress(identity, mapping.call_id, data, evidence,
+                    read=lambda reference: self._body(tx, identity.run_id, reference))
+            elif binding.profile_id == "local-semantic-v1":
+                data = {**data, "data": {key: item for key, item in data["data"].items() if key != "index_revision"}}
+            elif binding.result_cursor is not None and data["data"].get(binding.result_cursor) is not None:
+                cursor = binding.result_cursor
+                data = {**data, "data": {**data["data"], cursor: self._cursor_facts(data["data"][cursor])}}
         else:
             raise AdmissionDenied("AGENT_TOOL_PROGRESS_UNSUPPORTED")
         return {**common, "outcome": result["outcome"], "error_code": result["error_code"],

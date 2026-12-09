@@ -103,6 +103,14 @@ test('trusted target resolution emits only the agreed Python or packaged argumen
   const logical = await resolveTrustedBackendTarget({ ...sample.target, mode: 'logical_agent' });
   assert.deepEqual(logical.arguments, [...plan.arguments, '--desktop-logical-agent']);
   assert.equal(logical.mode, 'logical_agent');
+  const tools = await resolveTrustedBackendTarget({ ...sample.target, mode: 'logical_tools_agent' });
+  assert.deepEqual(tools.arguments, [...plan.arguments, '--desktop-logical-tools-agent']);
+  assert.equal(tools.mode, 'logical_tools_agent');
+  for (const missing of ['desktop-profiles.v3', 'desktop-generation.v2', 'logical-observation.v2', 'run.control']) {
+    await assert.rejects(OwnedBackend.launch({ ...sample.target, mode: 'logical_tools_agent' }, { ...negotiation,
+      protocolVersion: 2, requiredCapabilities: ['desktop-profiles.v3', 'desktop-generation.v2', 'logical-observation.v2', 'run.control']
+        .filter((value) => value !== missing) }), { code: 'BACKEND_AGENT_NEGOTIATION_REQUIRED' });
+  }
   const logicalCapabilities = ['desktop-profiles.v2', 'desktop-generation.v2', 'logical-observation.v1', 'run.control'];
   for (const missing of logicalCapabilities) {
     await assert.rejects(OwnedBackend.launch({ ...sample.target, mode: 'logical_agent' }, { ...negotiation,

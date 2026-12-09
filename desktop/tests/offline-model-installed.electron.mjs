@@ -69,10 +69,16 @@ async function launch() {
   const facts = await application.evaluate(({ app, session, dialog }, { origin, urls, evidencePath }) => {
     const child = process._getActiveHandles().find((item) => item.constructor.name === 'ChildProcess' && item.spawnargs?.includes('--owner-fd'));
     if (!child || child.exitCode !== null) throw new Error('Original live backend missing');
-    const trace = { backendPid: child.pid, backendExit: null, dialogs: 0, requests: [] };
+    const trace = { backendPid: child.pid, backendExit: null, dialogs: 0, downloadDialogs: 0, downloadResponse: 1, requests: [] };
     globalThis.__modelInstalledTrace = trace;
     child.once('exit', (code, signal) => { trace.backendExit = { code, signal }; });
-    dialog.showMessageBox = async () => { trace.dialogs += 1; return { response: 1, checkboxChecked: false }; };
+    dialog.showMessageBox = async (_owner, options) => {
+      if (options.buttons?.join(',') === '取消,下载') {
+        if (!options.detail.includes('252 MB')) throw new Error('Missing pinned native download confirmation');
+        trace.downloadDialogs += 1; return { response: trace.downloadResponse, checkboxChecked: false };
+      }
+      trace.dialogs += 1; return { response: 1, checkboxChecked: false };
+    };
     app.once('will-quit', () => process.getBuiltinModule('fs').writeFileSync(evidencePath, JSON.stringify(trace)));
     // Only the test-owned transport changes. The packaged downloader, IPC, verifier and exit owners remain original.
     const fixture = session.fromPartition('offline-model-installed-http-fixture', { cache: false });
@@ -104,9 +110,6 @@ const state = () => page.evaluate(() => window.devflowDesktop.getOfflineModelSta
 const region = () => page.getByRole('region', { name: '\u672c\u5730\u8bed\u4e49\u6a21\u578b' });
 async function beginDownload() {
   await region().getByRole('button', { name: '\u4e0b\u8f7d\u6a21\u578b', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: '\u4e0b\u8f7d\u672c\u5730\u6a21\u578b' });
-  await dialog.getByText(/252 MB/).waitFor();
-  await dialog.getByRole('button', { name: '\u786e\u8ba4\u4e0b\u8f7d', exact: true }).click();
 }
 async function close() {
   if (!application) return;
@@ -125,11 +128,12 @@ try {
   assert.equal(initial.ok, true); assert.equal(initial.state.selection, null);
   assert.equal(initial.state.model.manifestSha256, offlineModelSource.sha256);
   assert.equal(initial.state.runtimeAvailable, false);
+  await application.evaluate(() => { globalThis.__modelInstalledTrace.downloadResponse = 0; });
   await region().getByRole('button', { name: '\u4e0b\u8f7d\u6a21\u578b', exact: true }).click();
-  const confirmation = page.getByRole('dialog', { name: '\u4e0b\u8f7d\u672c\u5730\u6a21\u578b' });
-  await confirmation.getByText(/252 MB/).waitFor(); assert.equal(requests.length, 0);
-  await confirmation.getByRole('button', { name: '\u53d6\u6d88', exact: true }).click();
+  await waitValue(state, (result) => result.ok && result.state.errorCode === 'OFFLINE_MODEL_CANCELLED');
+  assert.equal(await application.evaluate(() => globalThis.__modelInstalledTrace.downloadDialogs), 1);
   assert.equal(requests.length, 0);
+  await application.evaluate(() => { globalThis.__modelInstalledTrace.downloadResponse = 1; });
   await beginDownload();
   const saved = (await waitValue(state, (result) => result.ok && result.state.selection?.verification === 'verified', 60_000)).state;
   assert.equal(saved.errorCode, null); assert.equal(saved.runtimeAvailable, false);

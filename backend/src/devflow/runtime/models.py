@@ -41,6 +41,8 @@ from devflow.runtime.logical_steps import LogicalModelSteps
 from devflow.runtime.compaction_records import require_compaction_record
 from devflow.runtime.compaction_attempts import require_compaction_preparation, require_compaction_dispatch_position
 from devflow.runtime.run_limits import RunLimits, read_run_limits
+from devflow.runtime.model_telemetry import publish_model_evidence
+from devflow.runtime.ports.telemetry import TelemetrySink
 from devflow.runtime.scheduler import RunScheduler, _event, _stamp
 
 
@@ -118,6 +120,7 @@ class ModelGateway:
                                              Awaitable[GraphPosition]] | None = None,
         clock: Callable[[], datetime] = _now, jitter: Callable[[], float] = random.random,
         retirement_timeout: float = 5.0,
+        telemetry: TelemetrySink | None = None,
     ) -> None:
         if database is not scheduler.database or not 0 < retirement_timeout <= 60:
             raise ValueError("Gateway requires the scheduler database and bounded retirement timeout")
@@ -130,6 +133,7 @@ class ModelGateway:
         self._compaction_checkpoint = compaction_checkpoint_check
         self.protocol, self._provider_check = protocol, provider_check
         self.clock, self._jitter, self._timeout = clock, jitter, retirement_timeout
+        self._telemetry = telemetry
         self._tasks: set[asyncio.Task[Any]] = set()
         self._ownership_lock = threading.RLock()
         self._task_owners: dict[asyncio.Task[Any], GraphIdentity] = {}
@@ -955,12 +959,13 @@ class ModelGateway:
             _event(tx, identity.run_id, "model.attempt_completed", payload, now)
             self._budget_event(tx, identity.run_id)
             tx.commit()
-            if adopted:
-                return ModelOutcome(step["id"], "accepted", attempt["id"], result["response_ref"]["artifact_id"])
-            if retryable:
-                return ModelOutcome(step["id"], "retry_wait", attempt["id"], retry_ref=retry_ref, error_code=result["error_code"])
-            return ModelOutcome(step["id"], "stale" if not current else "fault", attempt["id"],
-                                error_code="MODEL_CONTEXT_SUPERSEDED" if not current else result["error_code"] or "MODEL_NOT_ADOPTED")
+        publish_model_evidence(self.database, self._telemetry, attempt["id"], 1)
+        if adopted:
+            return ModelOutcome(step["id"], "accepted", attempt["id"], result["response_ref"]["artifact_id"])
+        if retryable:
+            return ModelOutcome(step["id"], "retry_wait", attempt["id"], retry_ref=retry_ref, error_code=result["error_code"])
+        return ModelOutcome(step["id"], "stale" if not current else "fault", attempt["id"],
+                            error_code="MODEL_CONTEXT_SUPERSEDED" if not current else result["error_code"] or "MODEL_NOT_ADOPTED")
 
     def record_usage(self, attempt_id: str, evidence_id: str, *, revision: int,
                      usage: dict[str, Any]) -> None:
@@ -994,6 +999,7 @@ class ModelGateway:
                        (amount, usage["measurement_quality"], document, attempt_id))
             self._budget_event(tx, attempt["run_id"])
             tx.commit()
+        publish_model_evidence(self.database, self._telemetry, attempt_id, revision)
 
     def _budget(self, tx: SqliteUnitOfWork, run_id: str) -> dict[str, Any]:
         from devflow.runtime.budgets import read_budget

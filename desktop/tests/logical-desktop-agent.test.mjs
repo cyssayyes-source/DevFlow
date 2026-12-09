@@ -14,6 +14,7 @@ import { LogicalDesktopProfileClient } from '../dist/electron/main/backend/profi
 import { LogicalDesktopGenerationClient } from '../dist/electron/main/backend/generationClient.js';
 import { record, envelope, registration } from './logical-profile-fixtures.mjs';
 import { record as oldRecord, envelope as oldEnvelope } from './profile-fixtures.mjs';
+import { record as combinedRecord, envelope as combinedEnvelope } from './combined-profile-fixtures.mjs';
 import { documents } from './logical-generation-fixtures.mjs';
 import { run, prepareRequest as oldPrepareRequest } from './generation-fixtures.mjs';
 
@@ -22,7 +23,8 @@ const scope = { kind: 'environment', name: 'TEST_C103_KEY' };
 const deferred = () => { let resolve; const promise = new Promise((done) => { resolve = done; }); return { promise, resolve }; };
 function fixture(t, options = {}) {
   const calls = [], values = documents(options.provider ?? 'openai');
-  const state = { current: record({ provider: options.provider ?? 'openai' }), summary: values.PreparedGeneration,
+  const profileEnvelope = options.combined ? combinedEnvelope : envelope;
+  const state = { current: (options.combined ? combinedRecord : record)({ provider: options.provider ?? 'openai' }), summary: values.PreparedGeneration,
     observed: values.GenerationStatus, mode: 'current_on_prepare', instance: 'desktop_instance' };
   const profiles = { get instanceId() { return state.instance; },
     async register(request) { calls.push({ operation: 'register', request: structuredClone(request) }); return mutation(request); },
@@ -31,10 +33,10 @@ function fixture(t, options = {}) {
       state.current = { ...state.current, status: 'revoked', revoked_at: '2026-12-07T00:02:00Z' }; return mutation(request, 'revoke'); },
     async resolveRevoke(request) { calls.push({ operation: 'resolve-revoke', request: structuredClone(request) }); return mutation(request, 'revoke'); },
     async get(request) { calls.push({ operation: 'get', request: structuredClone(request) });
-      return { ...envelope(), instance_id: state.instance, selection_mode: state.mode, record: structuredClone(state.current) }; },
+      return { ...profileEnvelope(), instance_id: state.instance, selection_mode: state.mode, record: structuredClone(state.current) }; },
   };
   function mutation(request, action = 'register') {
-    return { ...envelope(), instance_id: state.instance, selection_mode: state.mode, record: structuredClone(state.current),
+    return { ...profileEnvelope(), instance_id: state.instance, selection_mode: state.mode, record: structuredClone(state.current),
       receipt: { action, idempotency_key: request.idempotency_key, config_id: state.current.proposal.config_id,
         config_version: state.current.profile_version, profile_sha256: state.current.profile_sha256,
         completed_at: action === 'register' ? state.current.created_at : state.current.revoked_at } };
@@ -74,7 +76,7 @@ function fixture(t, options = {}) {
     now: () => Date.parse('2026-12-07T00:01:00Z'), ...options.settings,
   };
   const agents = [];
-  function agent(extra = {}) { const result = new LogicalDesktopAgent(profiles, generation, { ...settings, ...extra }); agents.push(result); return result; }
+  function agent(extra = {}) { const result = new LogicalDesktopAgent(profiles, generation, { ...settings, ...extra }, options.combined ?? false); agents.push(result); return result; }
   t.after(() => agents.forEach((value) => value.close()));
   const register = (value, key = 'original_key', credential = scope) => value.register({ instance_id: state.instance,
     idempotency_key: key, proposal: structuredClone(state.current.proposal) }, credential);
@@ -114,6 +116,20 @@ function legacyRegistration() {
   return { ...oldEnvelope(), receipt: value.receipt, record: oldRecord() };
 }
 const count = (f, operation) => f.calls.filter((call) => call.operation === operation).length;
+
+test('explicit combined main composition preserves its versioned profile and original single Send', async (t) => {
+  const f = fixture(t, { combined: true }), agent = f.agent();
+  const observed = await f.register(agent);
+  assert.equal(observed.result.contract_version, 'desktop-profiles.v3');
+  assert.equal(observed.result.record.policy.policy_id, 'desktop-agent-logical-v1');
+  assert.deepEqual(validateProfileJournal(agent.profileHistory()), agent.profileHistory());
+  const input = f.request(5), prepared = await agent.prepare('config_one', input);
+  assert.deepEqual(prepared.summary.tool_catalog, observed.result.record.tool_catalog);
+  assert.equal(count(f, 'credential'), 0);
+  assert.equal((await agent.start(prepared.handle)).status.execution, 'started');
+  await assert.rejects(agent.start(prepared.handle), { code: 'GENERATION_RESOLVE_ONLY' });
+  assert.equal(count(f, 'credential'), 1); assert.equal(count(f, 'confirm'), 1);
+});
 
 for (const provider of ['openai', 'deepseek']) test(`${provider} main logical agent retains exact profile and maxLoops through one modal-free Send`, async (t) => {
   const f = fixture(t, { provider }), agent = f.agent({ showMessageBox: () => assert.fail('no modal') });

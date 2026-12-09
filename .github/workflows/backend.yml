@@ -20,7 +20,7 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - uses: astral-sh/setup-uv@v6
-      - run: uv sync --locked --extra dev --extra agent --python ${{ matrix.python }}
+      - run: uv sync --locked --extra dev --extra agent --extra telemetry --python ${{ matrix.python }}
       - run: uv run --no-sync python -m devflow.check
       - run: uv run --no-sync python -m devflow.check --suite adapter_contracts
       - run: uv run --no-sync python -m devflow.check --suite agent --suite context --suite models --suite checkpoints

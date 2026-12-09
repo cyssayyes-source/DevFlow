@@ -7,6 +7,7 @@ admission checks inside the command transaction.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from functools import lru_cache
 from typing import Any
 
@@ -215,7 +216,8 @@ def _validate_snapshot(snapshot: dict[str, Any], version: int = 1) -> None:
     _validate_budget_limits(snapshot["budget"]["limits"])
 
 
-def _validate_snapshot_facts(snapshot: dict[str, Any], version: int = 1) -> None:
+def _validate_snapshot_facts(snapshot: dict[str, Any], version: int = 1, *,
+                             tool_identity_match: Callable[[dict[str, Any], dict[str, Any]], bool] | None = None) -> None:
     """Shared lifecycle and provenance facts, independent of the limits mode."""
     run = snapshot["run"]
     validate_run_invariants(run, version=version)
@@ -256,7 +258,9 @@ def _validate_snapshot_facts(snapshot: dict[str, Any], version: int = 1) -> None
         approval = snapshot["approval"]
         if approval is not None and tool["call_id"] == approval["call_id"]:
             review = approval["review"]
-            if tool["tool_name"] != review["tool_name"] or tool["tool_version"] != review["tool_version"]:
+            matches = (tool["tool_name"] == review["tool_name"] and tool["tool_version"] == review["tool_version"]
+                       if tool_identity_match is None else tool_identity_match(tool, review))
+            if not matches:
                 raise ContractError("Approval review does not identify the approved tool")
 
 

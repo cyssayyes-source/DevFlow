@@ -9,12 +9,14 @@ from __future__ import annotations
 
 import asyncio
 from collections import OrderedDict
+from collections.abc import Callable
 from dataclasses import dataclass, field
 import ctypes
 import math
 import multiprocessing
 from multiprocessing.context import BaseContext
 import os
+import re
 from threading import Lock, Thread
 import time
 
@@ -22,6 +24,37 @@ from devflow.runtime.ports.telemetry import (
     NoopTelemetry, TelemetryEvent, TelemetryLifecycle, TelemetryStats,
 )
 from devflow.runtime.telemetry import MAX_EVENT_BYTES, decode_event, encode_event, observation_id
+from devflow.runtime.ports.credentials import SecretValue, canonicalize_endpoint
+
+
+@dataclass(frozen=True, slots=True)
+class TelemetryBinding:
+    """Explicit trusted target selection, separate from model credentials."""
+
+    config_id: str
+    config_version: int
+    endpoint: str
+    public_key: str = field(repr=False)
+    credential_ref: str
+    project_id: str
+    enabled: bool = False
+    approved_scope: str = "metadata-v1"
+    trusted_local_development: bool = False
+
+    def __post_init__(self) -> None:
+        identity = r"[A-Za-z0-9][A-Za-z0-9_.:/-]{0,255}"
+        for value in (self.config_id, self.credential_ref, self.project_id):
+            if type(value) is not str or re.fullmatch(identity, value) is None:
+                raise ValueError("Invalid telemetry binding identity")
+        if type(self.config_version) is not int or not 1 <= self.config_version <= 9007199254740991:
+            raise ValueError("Invalid telemetry binding version")
+        if type(self.enabled) is not bool or self.approved_scope != "metadata-v1":
+            raise ValueError("Invalid telemetry binding scope")
+        if (type(self.public_key) is not str or not 1 <= len(self.public_key) <= 512
+                or ":" in self.public_key or any(not 33 <= ord(char) <= 126 for char in self.public_key)):
+            raise ValueError("Invalid telemetry public credential")
+        object.__setattr__(self, "endpoint", canonicalize_endpoint(
+            self.endpoint, trusted_local_development=self.trusted_local_development))
 
 
 @dataclass(frozen=True, slots=True)
@@ -259,5 +292,23 @@ def build_telemetry(config: TelemetryConfig | None = None) -> TelemetryLifecycle
         return NoopTelemetry()
     try:
         return ProcessTelemetry(config)
+    except Exception:
+        return _UnavailableTelemetry()
+
+
+def build_bound_telemetry(binding: TelemetryBinding | None = None, *,
+                          secret_reader: Callable[[TelemetryBinding], SecretValue] | None = None
+                          ) -> TelemetryLifecycle:
+    """Resolve only the explicitly enabled complete binding at its secret boundary."""
+    if binding is None or not binding.enabled:
+        return NoopTelemetry()
+    try:
+        if type(binding) is not TelemetryBinding or secret_reader is None:
+            raise ValueError("Trusted telemetry credentials are required")
+        secret = secret_reader(binding)
+        if type(secret) is not SecretValue:
+            raise ValueError("Trusted telemetry secret is required")
+        return build_telemetry(TelemetryConfig(enabled=True, endpoint=binding.endpoint,
+            public_key=binding.public_key, secret_key=secret.reveal(), approved_scope=binding.approved_scope))
     except Exception:
         return _UnavailableTelemetry()

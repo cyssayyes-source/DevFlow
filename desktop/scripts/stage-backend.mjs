@@ -42,7 +42,7 @@ try {
     return relative !== 'Lib/site-packages' && !relative.split('/').includes('__pycache__');
   } });
   const executable = path.join(interpreter, 'python.exe');
-  await run('uv', ['export', '--locked', '--extra', 'agent', '--no-dev', '--no-emit-project',
+  await run('uv', ['export', '--locked', '--extra', 'agent', '--extra', 'index', '--extra', 'telemetry', '--no-dev', '--no-emit-project',
     '--format', 'requirements-txt', '--output-file', requirements]);
   await run('uv', ['build', '--offline', '--wheel', '--out-dir', wheels]);
   await run('uv', ['pip', 'install', ...(download ? [] : ['--offline']), '--python', executable,

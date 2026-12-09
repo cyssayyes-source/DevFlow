@@ -11,6 +11,8 @@ import type { ProjectionPage, ProjectionReadRequest } from '../../shared/project
 import type { BackendHttpTransport } from './httpTransport.js';
 import type { DesktopGenerationClient } from './generationClient.js';
 import type { DesktopProfilesClient } from './profileClient.js';
+import type { LocalIndexClient } from './localIndexClient.js';
+import type { WorkspaceValidationClient } from './workspaceValidationClient.js';
 import { LogicalDesktopAgent, NativeDesktopAgent } from './nativeDesktopAgent.js';
 import type { NativeGenerationOptions } from './generationBroker.js';
 import type { LogicalPrepareRequest, LogicalPreparedGeneration } from './generationCodec.js';
@@ -44,11 +46,23 @@ export class ApplicationBackend {
     this.#data = dataDirectory;
     this.#waitMs = options.shutdownWaitMs ?? 15_000;
     this.#mode = options.mode ?? 'metadata';
-    if (!['metadata', 'readonly_agent', 'logical_agent'].includes(this.#mode)) throw new Error('Invalid backend startup mode');
+    if (!['metadata', 'readonly_agent', 'logical_agent', 'logical_tools_agent'].includes(this.#mode)) throw new Error('Invalid backend startup mode');
     if (!Number.isSafeInteger(this.#waitMs) || this.#waitMs < 1 || this.#waitMs > 60_000) throw new Error('Invalid shutdown deadline');
   }
 
   get state(): BackendLifecycleState { return this.#status; }
+
+  localIndexClient(): LocalIndexClient | undefined {
+    if (!this.#client || this.#status.phase !== 'ready' || this.#requestId || this.#child?.state.rootExit
+      || !this.#status.capabilities.includes('local-index.v1')) return undefined;
+    return this.#client.createLocalIndexClient();
+  }
+
+  workspaceValidationClient(): WorkspaceValidationClient | undefined {
+    if (!this.#client || this.#status.phase !== 'ready' || this.#requestId || this.#child?.state.rootExit
+      || !this.#status.capabilities.includes('workspace-validation.v1')) return undefined;
+    return this.#client.createWorkspaceValidationClient();
+  }
 
   profilesClient(): DesktopProfilesClient | undefined {
     if (!this.agentAvailable('readonly_agent')) return undefined;
@@ -86,13 +100,17 @@ export class ApplicationBackend {
   logicalGenerationBackend(): GenerationIpcBackend<LogicalPrepareRequest, LogicalPreparedGeneration> | undefined {
     if (!this.agentAvailable('logical_agent')) return undefined;
     this.#logicalGeneration ??= Object.freeze<GenerationIpcBackend<LogicalPrepareRequest, LogicalPreparedGeneration>>({
-      profilesClient: () => this.agentAvailable('logical_agent') ? this.#client!.createLogicalProfilesClient() : undefined,
+      profileProtocol: this.#mode === 'logical_tools_agent' ? 'desktop-profiles.v3' : 'desktop-profiles.v2',
+      profilesClient: () => this.agentAvailable('logical_agent') ? (this.#mode === 'logical_tools_agent'
+        ? this.#client!.createCombinedProfilesClient() : this.#client!.createLogicalProfilesClient()) : undefined,
       generationClient: () => this.agentAvailable('logical_agent') ? this.#client!.createLogicalGenerationClient() : undefined,
       workbenchTransport: (write: boolean) => this.workbenchTransport(write),
       createNativeAgent: (options) => {
         if (!this.agentAvailable('logical_agent')) throw new LifecycleError('GENERATION_UNAVAILABLE');
         if (this.#agent) throw new LifecycleError('GENERATION_BINDING_EXISTS');
-        const agent = new LogicalDesktopAgent(this.#client!.createLogicalProfilesClient(), this.#client!.createLogicalGenerationClient(), {
+        const combined = this.#mode === 'logical_tools_agent';
+        const agent = new LogicalDesktopAgent(combined ? this.#client!.createCombinedProfilesClient()
+          : this.#client!.createLogicalProfilesClient(), this.#client!.createLogicalGenerationClient(), {
           ...options,
           readiness: (signal) => {
             if (!this.agentAvailable('logical_agent')) throw new LifecycleError('GENERATION_UNAVAILABLE');
@@ -103,7 +121,7 @@ export class ApplicationBackend {
             if (!transport) throw new LifecycleError('GENERATION_UNAVAILABLE');
             return (await transport.request({ operation: 'getRun', id: runId }, { signal })).body as RunSnapshotView;
           },
-        });
+        }, combined);
         this.#agent = agent;
         return agent;
       },
@@ -112,14 +130,15 @@ export class ApplicationBackend {
   }
 
   private agentAvailable(mode: Exclude<BackendStartupMode, 'metadata'>): boolean {
-    return this.#mode === mode && !!this.#client && this.#status.phase === 'ready'
+    const selected = mode === 'logical_agent' && this.#mode === 'logical_tools_agent' ? this.#mode : mode;
+    return this.#mode === selected && !!this.#client && this.#status.phase === 'ready'
       && !this.#requestId && !this.#child?.state.rootExit
-      && BACKEND_AGENT_CAPABILITIES[mode].every((capability) => this.#status.capabilities.includes(capability));
+      && BACKEND_AGENT_CAPABILITIES[selected].every((capability) => this.#status.capabilities.includes(capability));
   }
 
   logicalObservationTransport(): BackendHttpTransport | undefined {
     if (!this.#client || this.#status.phase !== 'ready' || this.#requestId || this.#child?.state.rootExit
-      || !this.#status.capabilities.includes('logical-observation.v1')) return undefined;
+      || !['logical-observation.v1', 'logical-observation.v2'].some((capability) => this.#status.capabilities.includes(capability))) return undefined;
     return this.#client.createLogicalObservationTransport();
   }
 
@@ -150,7 +169,8 @@ export class ApplicationBackend {
   controlTransport(): BackendHttpTransport | undefined {
     if (!this.#client || !['ready', 'reconciling'].includes(this.#status.phase) || this.#requestId || this.#child?.state.rootExit
       || !this.#status.capabilities.includes('run.control')) return undefined;
-    return this.#client.createBackendTransport();
+    return this.#status.capabilities.includes('logical-observation.v2')
+      ? this.#client.createLogicalObservationTransport() : this.#client.createBackendTransport();
   }
 
   async controlReadiness(signal: AbortSignal): Promise<Readiness> {

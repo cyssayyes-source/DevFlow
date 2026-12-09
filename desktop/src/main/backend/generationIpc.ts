@@ -12,7 +12,7 @@ import type { GenerationProfileJournalPort, ProfileJournalEntry } from './genera
 import { validateAttemptJournal, type GenerationAttemptJournalPort, type GenerationAttemptRecord } from './generationAttemptJournal.js';
 import { canonicalLifecycleJson, freezeLifecycle } from './lifecycleCodec.js';
 import type { NativeDesktopAgent, ProfileMutationOutcome } from './nativeDesktopAgent.js';
-import { canonicalProfileEndpoint, ProfilesCodec, LogicalProfilesCodec, type RegisterRequest, type RevokeRequest } from './profilesCodec.js';
+import { canonicalProfileEndpoint, ProfilesCodec, LogicalProfilesCodec, CombinedProfilesCodec, type RegisterRequest, type RevokeRequest } from './profilesCodec.js';
 import type { DesktopProfileClient } from './profileClient.js';
 import type { GenerationAttemptView, GenerationPrepareInput, LegacyGenerationPrepareInput, GenerationProfileMutationView, GenerationProfileProposal,
   GenerationProfileView, GenerationProfileInspection, NativeGenerationState } from '../../shared/nativeGeneration.js';
@@ -23,6 +23,7 @@ type MainAgent<Request extends RequestDocument, Prepared extends PreparedDocumen
   prepare(configId: string, request: Request): Promise<PreparedNativeGeneration<Prepared>>;
 };
 export interface GenerationIpcBackend<Request extends RequestDocument = PrepareRequest, Prepared extends PreparedDocument = PreparedGeneration> {
+  readonly profileProtocol?: 'desktop-profiles.v2' | 'desktop-profiles.v3';
   profilesClient(): Pick<DesktopProfileClient, 'instanceId' | 'get'> | undefined;
   generationClient(): GenerationPort<Request, Prepared> | undefined;
   workbenchTransport(write: boolean): BackendHttpTransport | undefined;
@@ -281,7 +282,7 @@ class RetainedGenerationIpc<Request extends RequestDocument, Prepared extends Pr
     const credential = generationCredentialSource(value.credential);
     const endpoint = canonicalProfileEndpoint(value.endpoint as string);
     const configId = `desktop_${createHash('sha256').update(canonicalLifecycleJson([value.providerConfigId, value.modelId])).digest('hex')}`;
-    const codec = this.#profileCodec;
+    const codec = binding.backend.profileProtocol === 'desktop-profiles.v3' ? new CombinedProfilesCodec() : this.#profileCodec;
     codec.validate('Proposal', { config_id: configId, expected_version: null, provider_id: value.providerId,
       endpoint, model_id: value.modelId, credential_ref: 'unbound', thinking: value.thinking, streaming: value.streaming });
     requireGenerationCredentialTarget(credential, { endpoint, purpose: 'generation', trusted_local_development: false,

@@ -6,7 +6,8 @@ import asyncio
 import sqlite3
 from typing import Any, Literal, cast
 
-from contracts.api import validate_http_request, validate_http_response
+from contracts.api import validate_http_request
+from contracts.logical_observation_v2 import validate_control_response
 from contracts.validation import ContractError, loads
 from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
 from devflow.runtime.execution_owner import AgentExecutionOwner
@@ -66,7 +67,7 @@ class DesktopControls:
     def _checked(operation: str, status: int, response: Any, *, run_id: str,
                  resource_id: str) -> dict[str, Any]:
         try:
-            validate_http_response(operation, status, response, version=2)
+            validate_control_response(operation, status, response)
             run = response if operation == "cancelRun" else response["run"]
             if run["id"] != run_id:
                 raise ValueError("Receipt belongs to another Run")
@@ -110,7 +111,7 @@ class DesktopControls:
             if row["response_status"] == 200:
                 public_status = {"submitGuidance": 201, "answerQuestion": 202,
                                  "decideApproval": 202}[operation]
-                validate_http_response(operation, public_status, body, version=2)
+                validate_control_response(operation, public_status, body)
             elif (row["response_status"] != 409 or not isinstance(body, dict)
                   or type(body.get("error_code")) is not str or not body["error_code"]):
                 raise ContractError("Internal interaction receipt is malformed")

@@ -9,17 +9,18 @@ from pathlib import PureWindowsPath
 import threading
 import sqlite3
 from typing import Any, Literal
+from typing import TYPE_CHECKING, cast
 
 from contracts.validation import ContractError, loads
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite.tool_metadata import SqliteToolMetadata
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
-from devflow.runtime.observation_bindings import ObservationBinding, ObservationHandler
+from devflow.runtime.observation_bindings import AccessGuard, AsyncObservationHandler, ObservationBinding, ObservationHandler
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactIntegrityError, ArtifactRef
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
-from devflow.runtime.ports.tools import ArtifactRef as WireRef, ToolRef
+from devflow.runtime.ports.tools import ArtifactRef as WireRef, ReservedInvocation, ToolRef
 from devflow.runtime.runs import RunCreationError, RunService
 from devflow.runtime.scheduler import RunScheduler
 from devflow.runtime.tools import _permitted
@@ -28,6 +29,12 @@ from devflow.tools.native_types import NativeObservation
 from devflow.tools.readonly import ReadOnlyLimits
 from devflow.tools.registry import ToolRegistry
 from devflow.tools.validation import canonical_bytes
+
+if TYPE_CHECKING:
+    from devflow.infrastructure.sqlite import SqliteUnitOfWork
+    from devflow.runtime.local_index_bindings import LocalIndexBuildJob
+    from devflow.runtime.local_index_service import PreparedLocalIndex
+    from devflow.runtime.local_index_runtime import LocalIndexRuntime
 
 
 class ObservationGateway:
@@ -39,6 +46,9 @@ class ObservationGateway:
 
     def __init__(self, scheduler: RunScheduler, runs: RunService, metadata: SqliteToolMetadata,
                  store: LocalArtifactStore, *, bindings: tuple[ObservationBinding, ...],
+                 index_build: LocalIndexBuildJob | None = None,
+                 index_build_tool: ToolRef | None = None,
+                 index_runtime: LocalIndexRuntime | None = None,
                  workspace_factory: Callable[[str], WindowsWorkspace] = WindowsWorkspace) -> None:
         if (type(bindings) is not tuple or not 1 <= len(bindings) <= 128
                 or any(type(binding) is not ObservationBinding for binding in bindings)):
@@ -48,6 +58,12 @@ class ObservationGateway:
         if len(self._bindings) != len(bindings):
             raise ValueError("Duplicate observation bindings")
         self._workspace_factory = workspace_factory
+        if (index_build is None) != (index_build_tool is None):
+            raise ValueError("An exact index build binding and its original job are required together")
+        self._index_build, self._index_build_tool = index_build, index_build_tool
+        self._index_runtime = index_runtime
+        if index_build_tool is not None:
+            self._binding(index_build_tool)
         self._observers: dict[tuple[GraphIdentity, bytes], ObservationHandler | None] = {}
         self._lock = threading.RLock()
 
@@ -98,6 +114,8 @@ class ObservationGateway:
             raise ContractError("Observation counters must be exact integers")
         if arguments[binding.item_limit_field] > definition["limits"]["max_items"]:
             raise AdmissionDenied("TOOL_LIMIT_EXCEEDED")
+        if tool == self._index_build_tool and len(arguments["paths"]) > arguments["max_files"]:
+            raise AdmissionDenied("TOOL_LIMIT_EXCEEDED")
         scope = arguments.get(binding.scope_field)
         if type(scope) is not str or not _permitted(scope):
             raise AdmissionDenied("FILE_ACCESS_DENIED")
@@ -131,8 +149,8 @@ class ObservationGateway:
                     raise AdmissionDenied("EXECUTION_CAPACITY")
                 self._observers[key] = None
 
-    def observe(self, doc: dict[str, Any], workspace: WindowsWorkspace,
-                control: ExecutionControl) -> NativeObservation:
+    def _observer(self, doc: dict[str, Any], control: ExecutionControl
+                  ) -> tuple[ObservationBinding, ObservationHandler, AccessGuard]:
         request, definition = doc["request"], doc["definition"]
         binding = self._binding(request["tool"])
         if (request["operation"] != "observe" or request["observation_profile"] != binding.profile_id
@@ -150,11 +168,62 @@ class ObservationGateway:
                 raise AdmissionDenied("TOOL_PREFLIGHT_REQUIRED")
             observer = self._observers[key]
             if observer is None:
-                observer = binding.factory()
+                observer = (binding.factory() if binding.factory_for is None else
+                            binding.factory_for(key[0]))
                 self._observers[key] = observer
         control.check()
-        return observer.observe(workspace, request["arguments"], access_guard=guard, control=control,
+        return binding, observer, guard
+
+    def observe(self, doc: dict[str, Any], workspace: WindowsWorkspace,
+                control: ExecutionControl) -> NativeObservation:
+        binding, observer, guard = self._observer(doc, control)
+        definition = doc["definition"]
+        if binding.async_dispatch:
+            raise AdmissionDenied("INDEX_ASYNC_DISPATCH_REQUIRED")
+        return observer.observe(workspace, doc["request"]["arguments"], access_guard=guard, control=control,
             limits=ReadOnlyLimits(max_result_bytes=min(220000, definition["limits"]["max_result_bytes"])))
+
+    async def observe_async(self, doc: dict[str, Any], workspace: WindowsWorkspace,
+                            control: ExecutionControl, *, authorize: Callable[[], None] | None = None,
+                            invocation: ReservedInvocation | None = None
+                            ) -> NativeObservation:
+        if self._index_runtime is not None:
+            if invocation is None or authorize is None:
+                raise AdmissionDenied("INDEX_GATEWAY_CONTEXT_REQUIRED")
+            with self._index_runtime.invocation(GraphIdentity(**doc["request"]["identity"]),
+                    invocation, workspace, authorize):
+                return await self._observe_async(doc, workspace, control, authorize=authorize)
+        return await self._observe_async(doc, workspace, control, authorize=authorize)
+
+    async def _observe_async(self, doc: dict[str, Any], workspace: WindowsWorkspace,
+                             control: ExecutionControl, *, authorize: Callable[[], None] | None
+                             ) -> NativeObservation:
+        binding, observer, guard = self._observer(doc, control)
+        request = doc["request"]
+        if request["tool"] == self._index_build_tool:
+            if self._index_build is None or authorize is None:
+                raise AdmissionDenied("INDEX_GATEWAY_CONTEXT_REQUIRED")
+            prepared = await self._index_build.prepare(GraphIdentity(**request["identity"]),
+                request["call_id"], workspace, paths=tuple(request["arguments"]["paths"]),
+                scope=request["arguments"]["scope"], access_guard=guard, control=control, authorize=authorize)
+            doc["_index_prepared"] = prepared
+            return self._index_build.result(prepared)
+        if not binding.async_dispatch or not isinstance(observer, AsyncObservationHandler):
+            raise AdmissionDenied("OBSERVATION_ASYNC_BINDING_REQUIRED")
+        return await observer.observe_async(workspace, doc["request"]["arguments"],
+            access_guard=guard, control=control,
+            limits=ReadOnlyLimits(max_result_bytes=min(220000, doc["definition"]["limits"]["max_result_bytes"])))
+
+    def settle_in(self, tx: SqliteUnitOfWork, doc: dict[str, Any], *,
+                  recheck: Callable[[SqliteUnitOfWork], None], created_at: str) -> None:
+        request = doc["request"]
+        if request["tool"] != self._index_build_tool:
+            return
+        if self._index_build is None or "_index_prepared" not in doc:
+            raise AdmissionDenied("INDEX_PREFLIGHT_REQUIRED")
+        self._index_build.settle_in(tx, cast("PreparedLocalIndex", doc["_index_prepared"]),
+            identity=GraphIdentity(**request["identity"]), call_id=request["call_id"],
+            recheck=recheck, created_at=created_at)
 
     def validate_result(self, doc: dict[str, Any], observation: NativeObservation) -> None:
         binding = self._binding(doc["request"]["tool"])

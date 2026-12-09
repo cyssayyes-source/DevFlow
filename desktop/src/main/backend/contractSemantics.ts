@@ -146,7 +146,8 @@ export function validateQuestionFacts(question: QuestionFacts): void {
 }
 
 /** Called only after the complete snapshot schema has validated the wire document. */
-export function validateSnapshotFacts(value: unknown, questionValidator: (value: QuestionFacts) => void): void {
+export function validateSnapshotFacts(value: unknown, questionValidator: (value: QuestionFacts) => void,
+  toolIdentityMatch?: (tool: { tool_name: string; tool_version: number }, review: { tool_name: string; tool_version: number }) => boolean): void {
   const snapshot = value as SnapshotFacts;
   const run = snapshot.run;
   validateRun(run);
@@ -176,7 +177,8 @@ export function validateSnapshotFacts(value: unknown, questionValidator: (value:
   for (const tool of snapshot.tools) {
     requireFact(tool.context_revision <= run.context_revision && tool.based_input_seq <= run.received_input_seq);
     if (snapshot.approval?.call_id === tool.call_id) {
-      requireFact(tool.tool_name === snapshot.approval.review.tool_name && tool.tool_version === snapshot.approval.review.tool_version);
+      requireFact(toolIdentityMatch ? toolIdentityMatch(tool, snapshot.approval.review)
+        : tool.tool_name === snapshot.approval.review.tool_name && tool.tool_version === snapshot.approval.review.tool_version);
     }
   }
 }

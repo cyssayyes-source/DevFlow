@@ -82,9 +82,14 @@ if (!process.versions.electron) {
       const id = initial.state.selection.id;
       const result = await invoke('window.devflowDesktop.verifyOfflineModelSelection()');
       assert.equal(result.state.selection.id, id); assert.equal(result.state.selection.verification, 'verified');
-      assert.equal((await invoke('window.devflowDesktop.forgetOfflineModelSelection()')).state.selection, null);
+      const forgotten = (await invoke('window.devflowDesktop.forgetOfflineModelSelection()')).state;
+      if (forgotten.backend.connected) assert.equal(forgotten.selection, null);
+      else {
+        assert.equal(forgotten.selection.id, id);
+        assert.equal(forgotten.backend.errorCode, 'INDEX_BACKEND_UNAVAILABLE');
+      }
       assert.equal(calls.length, 0);
-      console.log('Read: process restart, unverified metadata, explicit original-path verification and forget passed; no network/inference.');
+      console.log('Read: restart, explicit original-path verification and backend-confirmed forget/refusal passed; no network/inference.');
     }
   }
   verify().then(() => { clearTimeout(watchdog); app.exit(0); }, (error) => {

@@ -110,6 +110,26 @@ class LogicalObservationHttpTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((status, error["error"]["code"]), (409, "SNAPSHOT_CHANGED"))
         self.assertEqual(self.health.snapshot().status, "healthy")
 
+    async def test_v2_route_negotiates_capability_and_preserves_original_read_run_and_events(self):
+        from contracts import logical_observation_v2
+        from devflow.api.logical_observation import V2_CAPABILITY
+        from devflow.api.observation import LOGICAL_V2_PREFIX
+
+        before = self.dump()
+        self.assertEqual((await self.response(prefix=LOGICAL_V2_PREFIX))[0], 503)
+        with patch.object(self.session, "_capabilities", ("run.observe", CAPABILITY, V2_CAPABILITY)):
+            status, value = await self.response(prefix=LOGICAL_V2_PREFIX)
+            self.assertEqual(status, 200)
+            logical_observation_v2.encode_snapshot(value)
+            legacy_value = self.queries.logical_snapshot(self.run["id"])
+            self.assertEqual(value, legacy_value | {"contract_version": V2_CAPABILITY})
+            status, _, reader, _ = await self.open("/events?after_seq=0", prefix=LOGICAL_V2_PREFIX)
+            self.assertEqual(status, 200)
+            self.assertEqual((await self.frame(reader))["seq"], 1)
+            self.assertEqual((await self.frame(reader))["seq"], 2)
+        self.assertEqual(self.dump(), before)
+        self.assertEqual(self.health.snapshot().status, "healthy")
+
     async def test_mixed_original_events_resume_by_seq_and_only_publish_committed_facts(self):
         self.append()
         before = self.dump()

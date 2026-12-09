@@ -6,9 +6,9 @@ import { NativeGenerationBroker, LogicalGenerationBroker, type GenerationPort, t
 import { GenerationCodec, LogicalGenerationCodec, GenerationError, type GenerationStatus, type PrepareRequest, type PreparedGeneration,
   type LogicalPrepareRequest, type LogicalPreparedGeneration,
   type ResolveRequest } from './generationCodec.js';
-import { ProfilesCodec, LogicalProfilesCodec, type ProfileRecord, type RegisterRequest, type RevokeRequest } from './profilesCodec.js';
+import { ProfilesCodec, LogicalProfilesCodec, CombinedProfilesCodec, type ProfileRecord, type RegisterRequest, type RevokeRequest } from './profilesCodec.js';
 import { DesktopProfilesHttpError } from './profileClient.js';
-import type { DesktopProfilesClient, LogicalDesktopProfileClient } from './profileClient.js';
+import type { DesktopProfilesClient, LogicalDesktopProfileClient, CombinedDesktopProfileClient } from './profileClient.js';
 import { canonicalLifecycleJson, freezeLifecycle } from './lifecycleCodec.js';
 import { validateProfileJournal, type GenerationProfileJournalPort, type ProfileJournalEntry,
   type ProfileMutation, type ProfileMutationOutcome } from './generationProfileJournal.js';
@@ -16,6 +16,7 @@ export type { ProfileMutationOutcome } from './generationProfileJournal.js';
 
 type ProfilesPort = Pick<DesktopProfilesClient, 'instanceId' | 'register' | 'resolveRegister' | 'revoke' | 'resolveRevoke' | 'get'>;
 type LogicalProfilesPort = Pick<LogicalDesktopProfileClient, keyof ProfilesPort>;
+type CombinedProfilesPort = Pick<CombinedDesktopProfileClient, keyof ProfilesPort>;
 export type NativeDesktopAgentOptions = Omit<NativeGenerationOptions, 'credentialBindings'> & {
   readonly profileJournal?: GenerationProfileJournalPort;
 };
@@ -41,7 +42,7 @@ function fail(code: string): never { throw new GenerationError(code); }
 
 /** Main-only composition. Only registered exact profile/credential metadata supplies a binding. */
 class RetainedDesktopAgent<Request extends RequestDocument, Prepared extends PreparedDocument> {
-  readonly #codec: ProfilesCodec | LogicalProfilesCodec;
+  readonly #codec: ProfilesCodec | LogicalProfilesCodec | CombinedProfilesCodec;
   readonly #generationCodec: GenerationCodec | LogicalGenerationCodec;
   readonly #selections = new Map<string, Selection<Request, Prepared>>();
   readonly #mutations = new Map<string, MutationEntry>();
@@ -54,8 +55,10 @@ class RetainedDesktopAgent<Request extends RequestDocument, Prepared extends Pre
 
   constructor(private readonly profiles: ProfilesPort, private readonly generation: GenerationPort<Request, Prepared>,
     private readonly options: NativeDesktopAgentOptions, private readonly mode: 'budget.v1' | 'loop_only.v1',
-    private readonly createBroker: (port: GenerationPort<Request, Prepared>, options: NativeGenerationOptions) => AgentBroker<Request, Prepared>) {
-    this.#codec = mode === 'loop_only.v1' ? new LogicalProfilesCodec() : new ProfilesCodec();
+    private readonly createBroker: (port: GenerationPort<Request, Prepared>, options: NativeGenerationOptions) => AgentBroker<Request, Prepared>,
+    combined = false) {
+    if (typeof combined !== 'boolean' || combined && mode !== 'loop_only.v1') fail('PROFILE_PROTOCOL_INCOMPATIBLE');
+    this.#codec = combined ? new CombinedProfilesCodec() : mode === 'loop_only.v1' ? new LogicalProfilesCodec() : new ProfilesCodec();
     this.#generationCodec = mode === 'loop_only.v1' ? new LogicalGenerationCodec() : new GenerationCodec();
     if (profiles.instanceId !== generation.instanceId) fail('GENERATION_INSTANCE_CHANGED');
   }
@@ -333,8 +336,8 @@ export class NativeDesktopAgent extends RetainedDesktopAgent<PrepareRequest, Pre
 
 /** Explicit logical composition; mixed historical receipts never grant a new logical Send. */
 export class LogicalDesktopAgent extends RetainedDesktopAgent<LogicalPrepareRequest, LogicalPreparedGeneration> {
-  constructor(profiles: LogicalProfilesPort, generation: GenerationPort<LogicalPrepareRequest, LogicalPreparedGeneration>,
-    options: LogicalDesktopAgentOptions) {
-    super(profiles, generation, options, 'loop_only.v1', (port, settings) => new LogicalGenerationBroker(port, settings));
+  constructor(profiles: LogicalProfilesPort | CombinedProfilesPort, generation: GenerationPort<LogicalPrepareRequest, LogicalPreparedGeneration>,
+    options: LogicalDesktopAgentOptions, combined = false) {
+    super(profiles, generation, options, 'loop_only.v1', (port, settings) => new LogicalGenerationBroker(port, settings), combined);
   }
 }

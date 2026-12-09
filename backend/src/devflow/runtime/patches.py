@@ -286,7 +286,8 @@ class PatchJournal:
     def _review(review: dict[str, Any], request: dict[str, Any], config: dict[str, Any]) -> None:
         validate("../approval-v2/approval.schema.json", review, "ApprovalReview", version=2)
         operation, paths = PatchJournal.approval_details(request)
-        if (review["tool_name"] != operation or review["tool_version"] != 1 or review["cwd"] != "."
+        version = 1 if "patch_operation" not in request else request["tool"]["version"]
+        if (review["tool_name"] != operation or review["tool_version"] != version or review["cwd"] != "."
                 or review["arguments_hash"] != digest(request["arguments"])
                 or review["execution_policy_digest"] != config["execution_policy_digest"]
                 or len(review["permissions"]) != 1 or review["permissions"][0]["capability"] != "filesystem_write"

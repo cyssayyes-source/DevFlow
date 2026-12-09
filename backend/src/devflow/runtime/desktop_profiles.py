@@ -159,7 +159,8 @@ class DesktopProfileRegistry:
                         for binding in self.catalog.bindings]
             if isinstance(self.catalog, InstalledAgentCatalog):
                 bindings.extend((loads(binding.tool), binding.handler_key, binding.implementation_digest)
-                    for binding in (self.catalog.patch_binding, self.catalog.process_binding))
+                    for binding in (self.catalog.patch_binding, self.catalog.process_binding,
+                        *self.catalog.text_bindings, *self.catalog.observation_bindings, *self.catalog.index_bindings))
             for tool, handler_key, implementation_digest in bindings:
                 if tool not in expected.values():
                     raise StorageError("DESKTOP_PROFILE_CATALOG_MISMATCH")

@@ -278,7 +278,10 @@ class RetainedGenerationBroker<Request extends PrepareDocument, Prepared extends
         let version: number | null = null;
         if (status.state === 'consumed') {
           const snapshot = await this.#options.observeRun(status.run!.id, signal);
-          this.#runCodec.validateResponse('getRun', 200, snapshot);
+          const codec = this.#runCodec instanceof LogicalObservationCodec
+            ? new LogicalObservationCodec(snapshot.contract_version === 'logical-observation.v2' ? 'logical-observation.v2' : 'logical-observation.v1')
+            : this.#runCodec;
+          codec.validateResponse('getRun', 200, snapshot);
           const run = snapshot.run;
           if (run.id !== status.run!.id || run.session_id !== entry.context.sessionId
             || run.workspace_id !== entry.context.workspaceId) fail('GENERATION_EVIDENCE_MISMATCH');

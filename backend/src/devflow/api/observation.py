@@ -28,6 +28,7 @@ _ROUTES = (
 _NUMBERS = frozenset({"limit", "after_input_seq", "after_seq"})
 _API_PREFIX = "/api/v2"
 LOGICAL_PREFIX = "/logical-observation/v1"
+LOGICAL_V2_PREFIX = "/logical-observation/v2"
 _DECIMAL = re.compile(r"(?:0|[1-9][0-9]{0,15})\Z")
 _STATUS = {"RUN_NOT_FOUND": 404, "INVALID_SNAPSHOT_CURSOR": 422, "INVALID_INPUT_CURSOR": 422,
            "SESSION_NOT_FOUND": 404, "INVALID_MESSAGE_CURSOR": 422,
@@ -55,6 +56,7 @@ class ObservationRequest:
     operation: str
     identifier: str
     query: dict[str, Any]
+    logical_version: int = 1
 
 
 def is_observation_path(path: str) -> bool:
@@ -62,16 +64,17 @@ def is_observation_path(path: str) -> bool:
 
 
 def is_logical_observation_path(path: str) -> bool:
-    return path == LOGICAL_PREFIX or path.startswith(LOGICAL_PREFIX + "/")
+    return any(path == prefix or path.startswith(prefix + "/") for prefix in (LOGICAL_PREFIX, LOGICAL_V2_PREFIX))
 
 
 def parse_logical_observation(method: str, path: str, query: str, last_event_id: str | None) -> ObservationRequest:
-    if not path.startswith(LOGICAL_PREFIX + "/"):
+    prefix = next((value for value in (LOGICAL_PREFIX, LOGICAL_V2_PREFIX) if path.startswith(value + "/")), None)
+    if prefix is None:
         raise QueryError("NOT_FOUND")
-    parsed = parse_observation(method, _API_PREFIX + path[len(LOGICAL_PREFIX):], query, last_event_id)
+    parsed = parse_observation(method, _API_PREFIX + path[len(prefix):], query, last_event_id)
     if parsed.operation not in {"getRun", "streamRunEvents"}:
         raise QueryError("NOT_FOUND")
-    return parsed
+    return ObservationRequest(parsed.operation, parsed.identifier, parsed.query, 2 if prefix == LOGICAL_V2_PREFIX else 1)
 
 
 def parse_observation(method: str, path: str, query: str, last_event_id: str | None) -> ObservationRequest:

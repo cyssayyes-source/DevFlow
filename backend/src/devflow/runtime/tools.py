@@ -885,7 +885,16 @@ class ReadOnlyToolGateway:
                     except asyncio.CancelledError:
                         stop.set()
                 return patch_work.result()
-            work = asyncio.create_task(asyncio.to_thread(observe, control))
+            if (request["operation"] == "observe" and self._observations is not None
+                    and self._observations._binding(request["tool"]).async_dispatch):
+                def authorize_observation() -> None:
+                    with self._db.transaction() as tx:
+                        self._basis(tx, doc, reserved=True)
+
+                work = asyncio.create_task(self._observations.observe_async(doc, workspace, control,
+                    authorize=authorize_observation, invocation=invocation))
+            else:
+                work = asyncio.create_task(asyncio.to_thread(observe, control))
             cancelled = False
             while not work.done():
                 try:
@@ -1135,6 +1144,17 @@ class ReadOnlyToolGateway:
                     adopted = False
             status = result["status"] if result["kind"] == "not_started" else cast(str, result.get("outcome", "unknown"))
             self._register(tx, [*records, (projection, "tool_result_projection")])
+            if adopted and request["operation"] == "observe" and self._observations is not None:
+                def recheck_observation(current_tx: SqliteUnitOfWork) -> None:
+                    self._basis(current_tx, doc, reserved=True)
+
+                try:
+                    self._observations.settle_in(tx, doc,
+                        recheck=recheck_observation, created_at=now)
+                except AdmissionDenied as refusal:
+                    if refusal.code not in {"INDEX_CONFIGURATION_CHANGED", "RUN_PAUSED", "RUN_PAUSE_REQUESTED"}:
+                        raise
+                    adopted = False
             if request["operation"] == "execute_process" and self._process is not None:
                 self._process.finish(tx, doc)
                 if self._process.validation is not None:

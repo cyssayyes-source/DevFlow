@@ -2,7 +2,9 @@ import { BackendHttpTransport, type BackendBinding } from './httpTransport.js';
 import { FrozenV2BackendContractCodec } from './contractCodec.js';
 import { DesktopGenerationClient, LogicalDesktopGenerationClient } from './generationClient.js';
 import { DesktopProfilesClient, LogicalDesktopProfileClient, CombinedDesktopProfileClient } from './profileClient.js';
-import { LogicalObservationCodec, LOGICAL_OBSERVATION_CAPABILITY } from './logicalObservationCodec.js';
+import { LocalIndexClient } from './localIndexClient.js';
+import { WorkspaceValidationClient } from './workspaceValidationClient.js';
+import { LogicalObservationCodec, LOGICAL_OBSERVATION_CAPABILITY, LOGICAL_OBSERVATION_V2_CAPABILITY } from './logicalObservationCodec.js';
 import { lifecycleSchema } from './lifecycleContracts.generated.js';
 import type { OwnerListening } from './ownerHandshakeCodec.js';
 import { DesktopLifecycleCodec, LifecycleError, freezeLifecycle, type LifecycleKind, type LifecycleErrorDocument, type Listening,
@@ -39,6 +41,8 @@ export class DesktopLifecycleClient {
   #profilesClient: DesktopProfilesClient | undefined;
   #logicalProfilesClient: LogicalDesktopProfileClient | undefined;
   #combinedProfilesClient: CombinedDesktopProfileClient | undefined;
+  #localIndexClient: LocalIndexClient | undefined;
+  #workspaceValidationClient: WorkspaceValidationClient | undefined;
   #retired = false;
   #closed = false;
   #healthRevision = -1;
@@ -89,10 +93,12 @@ export class DesktopLifecycleClient {
     const { versions } = this.listening;
     if (!this.listening.compatible || versions.api !== 2 || versions.event !== 2
       || versions.hitl !== 1 || versions.question !== 1) throw new LifecycleError('PROTOCOL_INCOMPATIBLE');
-    if (!this.listening.capabilities.includes(LOGICAL_OBSERVATION_CAPABILITY)) throw new LifecycleError('OBSERVATION_CAPABILITY_UNAVAILABLE');
+    const protocol = this.listening.capabilities.includes(LOGICAL_OBSERVATION_V2_CAPABILITY)
+      ? LOGICAL_OBSERVATION_V2_CAPABILITY : LOGICAL_OBSERVATION_CAPABILITY;
+    if (!this.listening.capabilities.includes(protocol)) throw new LifecycleError('OBSERVATION_CAPABILITY_UNAVAILABLE');
     if (this.#logicalObservationTransport) return this.#logicalObservationTransport;
     this.#logicalObservationTransport = new BackendHttpTransport({ host: this.#host, port: this.#port, token: this.#token },
-      new LogicalObservationCodec(), { fetch: this.#fetch, observationProtocol: LOGICAL_OBSERVATION_CAPABILITY });
+      new LogicalObservationCodec(protocol), { fetch: this.#fetch, observationProtocol: protocol });
     return this.#logicalObservationTransport;
   }
 
@@ -130,6 +136,18 @@ export class DesktopLifecycleClient {
       this.listening, { fetch: this.#fetch, requestTimeoutMs: this.#timeoutMs });
     this.#combinedProfilesClient = client;
     return client;
+  }
+
+  createLocalIndexClient(): LocalIndexClient {
+    this.checkOpen();
+    return this.#localIndexClient ??= new LocalIndexClient({ host: this.#host, port: this.#port, token: this.#token },
+      this.listening, { fetch: this.#fetch, requestTimeoutMs: this.#timeoutMs });
+  }
+
+  createWorkspaceValidationClient(): WorkspaceValidationClient {
+    this.checkOpen();
+    return this.#workspaceValidationClient ??= new WorkspaceValidationClient({ host: this.#host, port: this.#port, token: this.#token },
+      this.listening, { fetch: this.#fetch, requestTimeoutMs: this.#timeoutMs });
   }
 
   async readiness(signal?: AbortSignal): Promise<Readiness> {
@@ -196,6 +214,8 @@ export class DesktopLifecycleClient {
     this.#profilesClient?.retire();
     this.#logicalProfilesClient?.retire();
     this.#combinedProfilesClient?.retire();
+    this.#localIndexClient?.retire();
+    this.#workspaceValidationClient?.retire();
   }
 
   private shutdownEvidence(result: ShutdownStatus): ShutdownStatus {

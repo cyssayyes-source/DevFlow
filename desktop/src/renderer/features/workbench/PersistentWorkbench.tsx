@@ -21,6 +21,7 @@ import { SettingsPage } from './SettingsPage';
 import { SessionComposer } from './SessionComposer';
 import type { GenerationConfigurationModel } from './generationConfigurationModel';
 import { WorkspaceDialog } from './WorkspaceDialog';
+import { WorkspaceValidationSettings } from './WorkspaceValidationSettings';
 import { readSelectedSession } from './sessionRefresh';
 import { WorkbenchPageModel, readSessionDrafts, serverDraftKey, updateSessionDraft, type SessionDraft, type WorkbenchPageState } from './workbenchModel';
 import { readSourceSelections, selectableMessage, selectedMessage, sourceSelectionKey, sourceSelectionLimit,
@@ -73,6 +74,7 @@ export function PersistentWorkbench({ backend, commands, configuration, generati
   const [session, setSession] = useState<SessionView | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 760);
   const [dialog, setDialog] = useState<'workspace' | null>(null);
+  const [validationWorkspace, setValidationWorkspace] = useState<WorkspaceView | null>(null);
   const [query, setQuery] = useState('');
   const [creating, setCreating] = useState(false);
   const [uncertain, setUncertain] = useState(false);
@@ -91,7 +93,7 @@ export function PersistentWorkbench({ backend, commands, configuration, generati
   const ready = backend.phase === 'ready' && backend.capabilities.includes('workbench.read');
   const writable = ready && backend.capabilities.includes('workbench.create');
   const connected = !backend.backendExit && ['ready', 'reconciling'].includes(backend.phase);
-  const canObserve = connected && ['run.observe', 'logical-observation.v1'].some((capability) => backend.capabilities.includes(capability));
+  const canObserve = connected && ['run.observe', 'logical-observation.v1', 'logical-observation.v2'].some((capability) => backend.capabilities.includes(capability));
   const controlsDeclared = backend.capabilities.includes('run.control');
   const controlAvailable = connected && controlsDeclared;
   const recoveryAvailable = controlAvailable && backend.capabilities.includes('run.recover');
@@ -297,7 +299,7 @@ export function PersistentWorkbench({ backend, commands, configuration, generati
           <div className="wb-sidebar-footer"><Folder size={13} /><span title={workspace?.canonical_root}>{workspace?.canonical_root ?? t('未选择工作区')}</span></div>
         </aside></>}
       <main className="wb-main">
-        <header className="wb-chat-header"><button className="wb-icon" title={t('切换侧栏')} aria-label={t('切换侧栏')} aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(!sidebarOpen)}><PanelLeft size={17} /></button><Folder size={15} className="wb-header-folder" /><h1>{session?.title ?? workspace?.name ?? t('工作台')}</h1><BackendStatus state={backend} /></header>
+        <header className="wb-chat-header"><button className="wb-icon" title={t('切换侧栏')} aria-label={t('切换侧栏')} aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(!sidebarOpen)}><PanelLeft size={17} /></button><Folder size={15} className="wb-header-folder" /><h1>{session?.title ?? workspace?.name ?? t('工作台')}</h1>{workspace && backend.capabilities.includes('workspace-validation.v1') && <button className="wb-icon" title={t('工作区验收')} aria-label={t('工作区验收')} disabled={!ready} onClick={() => setValidationWorkspace(workspace)}><Settings2 size={17} /></button>}<BackendStatus state={backend} /></header>
         {storageError && <div className="wb-storage-error" role="alert">{t(storageError)}</div>}
         {(listError || notice) && <div className="wb-catalog-alert" role="alert"><span>{t(notice || (listError === 'INVALID_WORKBENCH_CURSOR' ? '列表已过期，请刷新。' : '列表读取失败，请刷新。'))}</span><button className="wb-icon small" disabled={!ready} title={t('刷新列表')} aria-label={t('刷新列表')} onClick={refresh}><RefreshCw size={15} /></button></div>}
         <div className="wb-conversation-scroll">
@@ -341,6 +343,7 @@ export function PersistentWorkbench({ backend, commands, configuration, generati
         </div>}
       </main>
     </div>
+    {validationWorkspace && <WorkspaceValidationSettings key={validationWorkspace.id} workspaceId={validationWorkspace.id} workspaceName={validationWorkspace.name} bridge={bridge} onClose={() => setValidationWorkspace(null)} />}
     {dialog === 'workspace' && <WorkspaceDialog onClose={() => setDialog(null)} onRegister={async (name, selectionId) => {
       const result = await bridge.createWorkspace({ requestId: crypto.randomUUID(), name, selectionId });
       if (mounted.current) {

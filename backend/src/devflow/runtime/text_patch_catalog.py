@@ -20,7 +20,7 @@ from devflow.tools.validation import canonical_bytes, digest, validate_harness
 
 
 _OWNER = "devflow_native_text_patch"
-_VERSION = 1
+_VERSION = 2
 _PROFILE = "exact-text-images-v1"
 _OPERATIONS: tuple[TextWriteOperation, ...] = ("write_file", "edit_file")
 
@@ -48,7 +48,7 @@ class NativeTextPatchCatalog(_NativeCatalogArtifacts):
             "initial_availability": "disabled"}, created_at)
         package = files("devflow")
         sources = {name: sha256(package.joinpath(name).read_bytes()).hexdigest() for name in (
-            "runtime/tools.py", "runtime/patches.py", "tools/patch.py", "tools/text_write.py",
+            "runtime/tools.py", "runtime/patches.py", "runtime/run_limits.py", "tools/patch.py", "tools/text_write.py",
             "infrastructure/workspace/windows.py",
         )}
         bindings = []

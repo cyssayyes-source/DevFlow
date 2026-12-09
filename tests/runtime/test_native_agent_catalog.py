@@ -12,6 +12,8 @@ from devflow.runtime.native_agent_catalog import NativeAgentCatalog
 from devflow.runtime.native_catalog import NativeReadCatalog
 from devflow.runtime.native_patch_catalog import NativePatchCatalog
 from devflow.runtime.native_process_catalog import NativeProcessCatalog
+from devflow.runtime.observation_catalog import NativeObservationCatalog
+from devflow.runtime.text_patch_catalog import NativeTextPatchCatalog
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.storage import StorageError
 from devflow.tools.registry import ToolRegistry
@@ -22,7 +24,8 @@ class NativeAgentCatalogTests(RuntimeFixture, unittest.TestCase):
     def setUp(self):
         self.setup_runtime()
         self.sources = []
-        for factory in (NativeReadCatalog, NativePatchCatalog, NativeProcessCatalog):
+        for factory in (NativeReadCatalog, NativePatchCatalog, NativeProcessCatalog,
+                        NativeTextPatchCatalog, NativeObservationCatalog):
             manager = factory(self.db, self.store)
             installed = manager.install(created_at=NOW)
             self.sources.append((manager, installed))
@@ -40,7 +43,10 @@ class NativeAgentCatalogTests(RuntimeFixture, unittest.TestCase):
         registry = ToolRegistry(self.manager.metadata.read_artifact, self.manager.metadata.availability)
         tools = registry.catalog_tools(self.installed.snapshot)
         self.assertEqual(tools, tuple(self.installed.tools.values()))
-        self.assertEqual([tool["version"] for tool in tools], [9, 9, 9, 7, 6])
+        self.assertEqual({tool["tool_id"]: tool["version"] for tool in tools}, {
+            "native.list_files": 13, "native.read_file": 13, "native.search_text": 13,
+            "native.apply_patch": 11, "native.execute_process": 10, "native.list_directory": 4,
+            "native.write_file": 3, "native.edit_file": 3})
         originals = {}
         for source, installed in self.sources:
             source_registry = ToolRegistry(source.metadata.read_artifact, source.metadata.availability)
@@ -89,8 +95,8 @@ class NativeAgentCatalogTests(RuntimeFixture, unittest.TestCase):
         copied = reopened.snapshot
         copied["version"] = 99
         reopened.tools["apply_patch"]["version"] = 99
-        self.assertEqual(self.installed.snapshot["version"], 1)
-        self.assertEqual(self.installed.tools["apply_patch"]["version"], 7)
+        self.assertEqual(self.installed.snapshot["version"], 2)
+        self.assertEqual(self.installed.tools["apply_patch"]["version"], 11)
 
     def test_changed_component_implementation_cannot_replace_combined_definition(self):
         with self.db.snapshot() as reader:

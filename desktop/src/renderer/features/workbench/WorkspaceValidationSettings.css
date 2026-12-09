@@ -1,0 +1,12 @@
+.wb-validation-settings { max-height: 72vh; overflow-y: auto; min-width: 0; }
+.wb-validation-status { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.wb-validation-status span { overflow-wrap: anywhere; font-size: 13px; }
+.wb-validation-scope { border: 0; border-top: 1px solid var(--wb-border, #dedee2); padding: 12px 0; margin: 0; min-width: 0; }
+.wb-validation-scope legend { font-size: 13px; font-weight: 600; padding-right: 8px; }
+.wb-validation-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.wb-validation-field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; min-width: 0; }
+.wb-validation-field label { font-size: 12px; }
+.wb-validation-field input, .wb-validation-field textarea { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; }
+.wb-validation-field textarea { resize: vertical; font: inherit; border: 1px solid var(--wb-border, #dedee2); border-radius: 6px; padding: 8px; background: transparent; color: inherit; }
+.wb-validation-scope details summary { cursor: pointer; font-size: 13px; padding-bottom: 10px; }
+@media (max-width: 520px) { .wb-validation-grid { grid-template-columns: minmax(0, 1fr); gap: 0; } }

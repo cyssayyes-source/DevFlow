@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Protocol, cast
+from typing import Any, Protocol, cast, runtime_checkable
 
 from contracts.validation import loads, validate
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
+from devflow.runtime.ports.graph import GraphIdentity
 from devflow.runtime.ports.tools import ToolDefinition, ToolRef
 from devflow.tools.executor import ExecutionControl
 from devflow.tools.native_types import FileAccessGuard, NativeObservation
@@ -26,6 +27,15 @@ class ObservationHandler(Protocol):
         ...
 
 
+@runtime_checkable
+class AsyncObservationHandler(Protocol):
+    async def observe_async(self, workspace: WindowsWorkspace, arguments: dict[str, Any], *,
+                            access_guard: AccessGuard, control: ExecutionControl,
+                            limits: ReadOnlyLimits) -> NativeObservation:
+        """Drain the original asynchronous reader before returning or raising."""
+        ...
+
+
 @dataclass(frozen=True, slots=True)
 class ObservationBinding:
     tool: bytes
@@ -35,6 +45,10 @@ class ObservationBinding:
     item_limit_field: str
     integer_fields: tuple[str, ...]
     factory: Callable[[], ObservationHandler] = field(repr=False, compare=False)
+    argument_cursor: str | None = None
+    result_cursor: str | None = None
+    async_dispatch: bool = False
+    factory_for: Callable[[GraphIdentity], ObservationHandler] | None = field(default=None, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         if type(self.tool) is not bytes or type(self.definition) is not bytes:
@@ -56,8 +70,25 @@ class ObservationBinding:
                 or len(set(self.integer_fields)) != len(self.integer_fields)
                 or self.item_limit_field not in self.integer_fields or not callable(self.factory)):
             raise ValueError("A bounded observation argument policy and factory are required")
+        if type(self.async_dispatch) is not bool or self.factory_for is not None and not callable(self.factory_for):
+            raise ValueError("An explicit observation dispatch policy is required")
         for value in self.integer_fields:
             validate("common.schema.json", value, "Id", version=2)
+        for cursor in (self.argument_cursor, self.result_cursor):
+            if cursor is not None:
+                validate("common.schema.json", cursor, "Id", version=2)
+
+    @property
+    def handler_key(self) -> str:
+        origin = self.document()["origin"]
+        assert origin["kind"] == "native"
+        return origin["handler_key"]
+
+    @property
+    def implementation_digest(self) -> str:
+        origin = self.document()["origin"]
+        assert origin["kind"] == "native"
+        return origin["implementation_digest"]
 
     def reference(self) -> ToolRef:
         return cast(ToolRef, loads(self.tool))

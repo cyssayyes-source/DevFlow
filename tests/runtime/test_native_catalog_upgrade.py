@@ -162,23 +162,32 @@ class NativeCatalogUpgradeTests(unittest.TestCase):
                 restarted.install(created_at=LATER)
         self.assertEqual(self.state(version=previous_version), previous_state)
 
-    def test_read_catalog_v8_to_v10_retains_previous_enabled_definition(self):
-        self.check_upgrade(native_catalog, native_catalog.NativeReadCatalog, 8, 10)
+    def test_read_catalog_v8_to_v12_retains_previous_enabled_definition(self):
+        self.check_upgrade(native_catalog, native_catalog.NativeReadCatalog, 8, 12)
 
-    def test_read_catalog_v5_to_v10_retains_main_version(self):
-        self.check_upgrade(native_catalog, native_catalog.NativeReadCatalog, 5, 10)
+    def test_read_catalog_v5_to_v12_retains_main_version(self):
+        self.check_upgrade(native_catalog, native_catalog.NativeReadCatalog, 5, 12)
 
-    def test_patch_catalog_v6_to_v8_retains_previous_enabled_definition(self):
-        self.check_upgrade(native_patch_catalog, native_patch_catalog.NativePatchCatalog, 6, 8)
+    def test_patch_catalog_v6_to_v10_retains_previous_enabled_definition(self):
+        self.check_upgrade(native_patch_catalog, native_patch_catalog.NativePatchCatalog, 6, 10)
 
-    def test_patch_catalog_v3_to_v8_retains_main_version(self):
-        self.check_upgrade(native_patch_catalog, native_patch_catalog.NativePatchCatalog, 3, 8)
+    def test_patch_catalog_v3_to_v10_retains_main_version(self):
+        self.check_upgrade(native_patch_catalog, native_patch_catalog.NativePatchCatalog, 3, 10)
 
-    def test_process_catalog_v5_to_v7_retains_previous_enabled_definition(self):
-        self.check_upgrade(native_process_catalog, native_process_catalog.NativeProcessCatalog, 5, 7)
+    def test_process_catalog_v5_to_v9_retains_previous_enabled_definition(self):
+        self.check_upgrade(native_process_catalog, native_process_catalog.NativeProcessCatalog, 5, 9)
 
-    def test_process_catalog_v2_to_v7_retains_main_version(self):
-        self.check_upgrade(native_process_catalog, native_process_catalog.NativeProcessCatalog, 2, 7)
+    def test_process_catalog_v2_to_v9_retains_main_version(self):
+        self.check_upgrade(native_process_catalog, native_process_catalog.NativeProcessCatalog, 2, 9)
+
+    def test_read_catalog_v10_to_v12_retains_named_tool_candidate(self):
+        self.check_upgrade(native_catalog, native_catalog.NativeReadCatalog, 10, 12)
+
+    def test_patch_catalog_v8_to_v10_retains_named_tool_candidate(self):
+        self.check_upgrade(native_patch_catalog, native_patch_catalog.NativePatchCatalog, 8, 10)
+
+    def test_process_catalog_v7_to_v9_retains_named_tool_candidate(self):
+        self.check_upgrade(native_process_catalog, native_process_catalog.NativeProcessCatalog, 7, 9)
 
 
 if __name__ == "__main__":

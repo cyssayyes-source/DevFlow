@@ -21,12 +21,15 @@ def main() -> int:
         help="Enable the fixed read-only Agent and native-confirmation configuration APIs")
     mode.add_argument("--desktop-logical-agent", action="store_true",
         help="Enable the logical-loop read-only Agent and main-owned send APIs")
+    mode.add_argument("--desktop-logical-tools-agent", action="store_true",
+        help="Enable the reviewed logical Agent with original per-call tool approval")
     arguments = parser.parse_args()
     owner: OwnerWatch | None = None
     try:
         if not arguments.data_dir.is_absolute():
             raise ValueError("Data directory must be absolute")
-        if (arguments.desktop_readonly_agent or arguments.desktop_logical_agent) and arguments.owner_fd != 3:
+        if (arguments.desktop_readonly_agent or arguments.desktop_logical_agent
+                or arguments.desktop_logical_tools_agent) and arguments.owner_fd != 3:
             raise ValueError("Read-only Agent mode requires the original desktop owner pipe")
         if arguments.owner_fd is not None:
             owner = OwnerWatch(arguments.owner_fd)
@@ -34,7 +37,8 @@ def main() -> int:
         # Load optional runtime dependencies only after the private pipe validates.
         from devflow.bootstrap import run_desktop
         asyncio.run(run_desktop(arguments.data_dir, document, owner_watch=owner,
-            readonly_agent=arguments.desktop_readonly_agent, logical_agent=arguments.desktop_logical_agent))
+            readonly_agent=arguments.desktop_readonly_agent, logical_agent=arguments.desktop_logical_agent,
+            logical_tools_agent=arguments.desktop_logical_tools_agent))
         return 0
     except KeyboardInterrupt:
         return 130

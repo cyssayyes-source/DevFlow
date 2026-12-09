@@ -18,6 +18,7 @@ import { ProjectionContentIpc } from './backend/projectionContentIpc.js';
 import { RunPageIpc } from './backend/runPageIpc.js';
 import { ApprovalReviewIpc } from './backend/approvalReviewIpc.js';
 import { WorkbenchIpc } from './backend/workbenchIpc.js';
+import { WorkspaceValidationIpc } from './backend/workspaceValidationIpc.js';
 import { LogicalGenerationIpc } from './backend/generationIpc.js';
 import { GenerationCredentialReader } from './backend/generationCredentials.js';
 import { GenerationProfileJournal } from './backend/generationProfileJournal.js';
@@ -37,7 +38,17 @@ let splashWindow: BrowserWindow | null = null;
 const workspaceDirectories = new WorkspaceDirectoryBroker();
 const offlineModels = new OfflineModelIpc(ipcMain, validObservationSender,
   new OfflineModelSettings(offlineModelPreferences(resolve(app.getPath('userData'), 'offline-model'), safeStorage), undefined,
-    new OfflineModelDownload(resolve(app.getPath('userData'), 'offline-model-files'), fetchOfflineModel)),
+    new OfflineModelDownload(resolve(app.getPath('userData'), 'offline-model-files'), fetchOfflineModel), {
+      client: () => applicationBackend?.localIndexClient(),
+      confirmDownload: async () => {
+        const owner = mainWindow;
+        if (!owner || owner.isDestroyed()) return false;
+        const result = await dialog.showMessageBox(owner, { type: 'question', title: 'DevFlow',
+          message: '下载本地语义模型？', detail: 'sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2\n需要联网下载约 252 MB。',
+          buttons: ['取消', '下载'], defaultId: 0, cancelId: 0, noLink: true });
+        return !owner.isDestroyed() && result.response === 1;
+      },
+    }),
   new NativeOfflineModelPicker(() => mainWindow));
 const providerCredentials = new ProviderCredentialVault(resolve(app.getPath('userData'), 'provider-credentials'), safeStorage);
 const providerConnections = new ProviderConnectionBroker({ fetch: (url, options) => net.fetch(url, options),
@@ -52,6 +63,8 @@ const approvalReviews = new ApprovalReviewIpc(ipcMain, validObservationSender, (
 let applicationBackend: ApplicationBackend | undefined;
 const workbench = new WorkbenchIpc(ipcMain, validObservationSender, workspaceDirectories,
   (write) => applicationBackend?.workbenchTransport(write));
+const workspaceValidation = new WorkspaceValidationIpc(ipcMain, validObservationSender,
+  () => applicationBackend?.workspaceValidationClient());
 let generationDocument = {};
 const generation = new LogicalGenerationIpc(ipcMain, validObservationSender, () => applicationBackend?.logicalGenerationBackend(),
   () => mainWindow && !mainWindow.isDestroyed() ? generationDocument : null, new GenerationCredentialReader(providerCredentials),
@@ -130,6 +143,7 @@ function requestApplicationExit(): void {
     if (managedExit && !await managedExit.request()) return;
     workspaceDirectories.resetRenderer();
     workbench.close();
+    workspaceValidation.close();
     projectionContent.close();
     runPages.close();
     approvalReviews.close();
@@ -163,6 +177,7 @@ function restrictNavigation(contents: WebContents) {
 
 function invalidateGenerationDocument(): void {
   offlineModels.resetRenderer();
+  workspaceValidation.resetRenderer();
   generationDocument = {};
   generation.resetRenderer();
 }
@@ -320,7 +335,7 @@ if (!app.requestSingleInstanceLock()) {
     await createMainWindow();
     if (exitAllowed || exitRequest || !mainWindow || mainWindow.isDestroyed()) return;
     applicationBackend = new ApplicationBackend(app.isPackaged ? resolve(process.resourcesPath, 'backend-runtime')
-      : resolve(app.getAppPath(), '.backend-runtime'), resolve(app.getPath('userData'), 'backend'), { mode: 'logical_agent' });
+      : resolve(app.getAppPath(), '.backend-runtime'), resolve(app.getPath('userData'), 'backend'), { mode: 'logical_tools_agent' });
     projectionContent.bind(applicationBackend);
     managedExit = new ManagedExit(applicationBackend, { confirm: (state) => exitDialog(false, state),
       acknowledgeCrash: acknowledgeBackendCrash,

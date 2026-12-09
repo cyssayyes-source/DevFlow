@@ -12,17 +12,24 @@ from devflow.infrastructure.sqlite.tool_metadata import SqliteToolMetadata
 from devflow.runtime.native_catalog import NativeReadCatalog, _NativeCatalogArtifacts
 from devflow.runtime.native_patch_catalog import NativePatchCatalog
 from devflow.runtime.native_process_catalog import NativeProcessCatalog
+from devflow.runtime.local_index_bindings import IndexContextProvider
+from devflow.runtime.local_index_catalog import LocalIndexCatalog
+from devflow.runtime.observation_bindings import ObservationBinding
+from devflow.runtime.observation_catalog import NativeObservationCatalog
 from devflow.runtime.patches import NativePatchBinding
 from devflow.runtime.ports.storage import StorageError
 from devflow.runtime.ports.tools import ArtifactRef, ToolCatalogSnapshot, ToolDefinition, ToolRef
 from devflow.runtime.processes import NativeProcessBinding
 from devflow.runtime.tools import NativeReadBinding
+from devflow.runtime.text_patch_catalog import NativeTextPatchCatalog
 from devflow.tools.validation import canonical_bytes, digest, validate_harness
 
 
 _OWNER = "devflow_native_agent"
-_VERSION = 1
-_VERSIONS = {"list_files": 9, "read_file": 9, "search_text": 9, "apply_patch": 7, "execute_process": 6}
+_VERSION = 2
+_VERSIONS = {"list_files": 13, "read_file": 13, "search_text": 13, "apply_patch": 11,
+             "execute_process": 10, "list_directory": 4, "write_file": 3, "edit_file": 3}
+_INDEX_VERSIONS = {"build_index": 2, "parse_symbols": 2, "semantic_search": 2}
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,6 +38,9 @@ class InstalledAgentCatalog:
     patch_binding: NativePatchBinding
     process_binding: NativeProcessBinding
     _snapshot: bytes
+    text_bindings: tuple[NativePatchBinding, ...] = ()
+    observation_bindings: tuple[ObservationBinding, ...] = ()
+    index_bindings: tuple[ObservationBinding, ...] = ()
 
     def __post_init__(self) -> None:
         if (type(self.bindings) is not tuple or len(self.bindings) != 3
@@ -38,15 +48,25 @@ class InstalledAgentCatalog:
                 or {item.operation for item in self.bindings} != {"list_files", "read_file", "search_text"}
                 or type(self.patch_binding) is not NativePatchBinding or type(self.patch_binding.tool) is not bytes
                 or type(self.process_binding) is not NativeProcessBinding or type(self.process_binding.tool) is not bytes
-                or type(self._snapshot) is not bytes):
+                or type(self._snapshot) is not bytes
+                or type(self.text_bindings) is not tuple or len(self.text_bindings) != 2
+                or any(type(item) is not NativePatchBinding for item in self.text_bindings)
+                or {item.operation for item in self.text_bindings} != {"write_file", "edit_file"}
+                or type(self.observation_bindings) is not tuple or len(self.observation_bindings) != 1
+                or any(type(item) is not ObservationBinding for item in self.observation_bindings)):
             raise ValueError("Exact native agent bindings are required")
+        if (type(self.index_bindings) is not tuple or self.index_bindings and
+                (len(self.index_bindings) != 3 or any(type(item) is not ObservationBinding for item in self.index_bindings)
+                 or {item.reference()["tool_id"].removeprefix("native.") for item in self.index_bindings}
+                    != set(_INDEX_VERSIONS))):
+            raise ValueError("Exact independent index bindings are required")
         snapshot = self.snapshot
         validate_harness("ToolCatalogSnapshot", snapshot)
-        if snapshot["catalog_id"] != _OWNER or snapshot["version"] != _VERSION:
+        if snapshot["catalog_id"] != _OWNER or snapshot["version"] != (3 if self.index_bindings else _VERSION):
             raise ValueError("The native agent catalog identity is required")
         for operation, tool in self.tools.items():
             validate_harness("ToolRef", tool)
-            if tool["tool_id"] != "native." + operation or tool["version"] != _VERSIONS[operation]:
+            if tool["tool_id"] != "native." + operation or tool["version"] != {**_VERSIONS, **_INDEX_VERSIONS}[operation]:
                 raise ValueError("The native agent publication versions are required")
 
     @property
@@ -56,6 +76,9 @@ class InstalledAgentCatalog:
     @property
     def tools(self) -> dict[str, ToolRef]:
         tools: dict[str, ToolRef] = {item.operation: cast(ToolRef, loads(item.tool)) for item in self.bindings}
+        tools.update({item.operation: cast(ToolRef, loads(item.tool)) for item in self.text_bindings})
+        tools.update({item.reference()["tool_id"].removeprefix("native."): item.reference()
+                      for item in (*self.observation_bindings, *self.index_bindings)})
         return dict(tools, apply_patch=cast(ToolRef, loads(self.patch_binding.tool)),
                     execute_process=cast(ToolRef, loads(self.process_binding.tool)))
 
@@ -96,18 +119,29 @@ class NativeAgentCatalog(_NativeCatalogArtifacts):
             tx.commit()
         return tool
 
-    def install(self, *, created_at: str) -> InstalledAgentCatalog:
+    def install(self, *, created_at: str, index_context: IndexContextProvider | None = None) -> InstalledAgentCatalog:
         read = NativeReadCatalog(self._database, self._store)
         patch = NativePatchCatalog(self._database, self._store)
         process = NativeProcessCatalog(self._database, self._store)
+        text = NativeTextPatchCatalog(self._database, self._store)
+        observations = NativeObservationCatalog(self._database, self._store)
         reads = read.install(created_at=created_at)
         patch_tool = patch.install(created_at=created_at)
         process_tool = process.install(created_at=created_at)
-        if (any(tool["version"] != 8 for tool in reads.tools.values())
-                or patch_tool.tool["version"] != 6 or process_tool.tool["version"] != 5):
+        text_tools = text.install(created_at=created_at)
+        observation_tools = observations.install(created_at=created_at)
+        index = None if index_context is None else LocalIndexCatalog(self._database, self._store)
+        indexed = None if index is None or index_context is None else index.install(index_context, created_at=created_at)
+        version = _VERSION if indexed is None else 3
+        if (any(tool["version"] != 12 for tool in reads.tools.values())
+                or patch_tool.tool["version"] != 10 or process_tool.tool["version"] != 9
+                or any(tool["version"] != 2 for tool in text_tools.tools.values())
+                or any(tool["version"] != 3 for tool in observation_tools.tools.values())):
             raise StorageError("NATIVE_AGENT_COMPONENT_VERSION_CHANGED")
-        evidence = self._publish({"kind": "native_agent_installation", "version": _VERSION,
-            "initial_availability": "disabled", "components": [reads.snapshot, patch_tool.snapshot, process_tool.snapshot]},
+        evidence = self._publish({"kind": "native_agent_installation", "version": version,
+            "initial_availability": "disabled", "components": [reads.snapshot, patch_tool.snapshot,
+                process_tool.snapshot, text_tools.snapshot, observation_tools.snapshot]
+                + ([] if indexed is None else [indexed.snapshot])},
             created_at)
         bindings = tuple(replace(item, tool=canonical_bytes(self._tool(read.metadata,
             cast(ToolRef, loads(item.tool)), version=_VERSIONS[item.operation], evidence=evidence, created_at=created_at)))
@@ -116,9 +150,33 @@ class NativeAgentCatalog(_NativeCatalogArtifacts):
             patch_tool.tool, version=_VERSIONS["apply_patch"], evidence=evidence, created_at=created_at)))
         process_binding = replace(process_tool.binding, tool=canonical_bytes(self._tool(process.metadata,
             process_tool.tool, version=_VERSIONS["execute_process"], evidence=evidence, created_at=created_at)))
-        tools = [loads(item.tool) for item in bindings] + [loads(patch_binding.tool), loads(process_binding.tool)]
-        manifest = {"catalog_id": _OWNER, "version": _VERSION, "tools": tools}
+        text_bindings = tuple(replace(item, tool=canonical_bytes(self._tool(text.metadata,
+            cast(ToolRef, loads(item.tool)), version=_VERSIONS[item.operation], evidence=evidence, created_at=created_at)))
+            for item in text_tools.bindings)
+        observation_bindings = []
+        for item in observation_tools.bindings:
+            original = item.reference()
+            tool = self._tool(observations.metadata, original,
+                version=_VERSIONS[original["tool_id"].removeprefix("native.")], evidence=evidence, created_at=created_at)
+            observation_bindings.append(replace(item, tool=canonical_bytes(tool),
+                definition=canonical_bytes(self.metadata.definition(tool))))
+        index_bindings = []
+        if indexed is not None and index is not None:
+            for item in indexed.bindings:
+                original = item.reference()
+                tool = self._tool(index.metadata, original,
+                    version=_INDEX_VERSIONS[original["tool_id"].removeprefix("native.")],
+                    evidence=evidence, created_at=created_at)
+                index_bindings.append(replace(item, tool=canonical_bytes(tool),
+                    definition=canonical_bytes(self.metadata.definition(tool))))
+        tools = [loads(item.tool) for item in bindings]
+        tools.extend(loads(item.tool) for item in text_bindings)
+        tools.extend(loads(item.tool) for item in observation_bindings)
+        tools.extend(loads(item.tool) for item in index_bindings)
+        tools += [loads(patch_binding.tool), loads(process_binding.tool)]
+        manifest = {"catalog_id": _OWNER, "version": version, "tools": tools}
         validate_harness("ToolCatalogManifest", manifest)
-        snapshot: ToolCatalogSnapshot = {"catalog_id": _OWNER, "version": _VERSION,
+        snapshot: ToolCatalogSnapshot = {"catalog_id": _OWNER, "version": version,
             "catalog_digest": digest(manifest), "manifest_ref": self._publish(manifest, created_at)}
-        return InstalledAgentCatalog(bindings, patch_binding, process_binding, canonical_bytes(snapshot))
+        return InstalledAgentCatalog(bindings, patch_binding, process_binding, canonical_bytes(snapshot),
+            text_bindings, tuple(observation_bindings), tuple(index_bindings))

@@ -146,7 +146,8 @@ class TextWriteGatewayTests(unittest.IsolatedAsyncioTestCase):
             self.artifacts.register(tx, publication, kind="test_review", created_at=self.now.isoformat())
             tx.commit()
         operation, paths = self.journal.approval_details(doc["request"])
-        review = {"tool_name": "apply_patch" if wrong_name else operation, "tool_version": 1,
+        review = {"tool_name": "apply_patch" if wrong_name else operation,
+            "tool_version": self.installed.tools[operation]["version"],
             "arguments_hash": arguments.reference.sha256,
             "arguments_display": {"mode": "reference", "content_ref": asdict(publication.reference)}, "cwd": ".",
             "execution_policy_digest": doc["config"]["execution_policy_digest"],
@@ -284,7 +285,7 @@ class TextWriteGatewayTests(unittest.IsolatedAsyncioTestCase):
 
     def test_internal_approval_rejects_unbound_name_version_call_and_arguments(self):
         arguments, review = self.review(self.prepare("write_file"))
-        for changes in ({"tool_name": "edit_file"}, {"tool_name": "invented"}, {"tool_version": 2}, {"tool_version": 1.0}):
+        for changes in ({"tool_name": "edit_file"}, {"tool_name": "invented"}, {"tool_version": 99}, {"tool_version": 1.0}):
             with self.subTest(changes=changes), self.assertRaises((AdmissionDenied, ValueError)):
                 self.stage_direct(arguments, {**review, **changes})
         with self.assertRaisesRegex(AdmissionDenied, "APPROVAL_CALL_REQUIRED"):

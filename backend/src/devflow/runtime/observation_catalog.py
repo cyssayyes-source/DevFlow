@@ -19,7 +19,7 @@ from devflow.tools.validation import canonical_bytes, digest, validate_harness
 
 
 _OWNER = "devflow_native_observations"
-_VERSION = 2
+_VERSION = 3
 _PROFILE = "directory-depth-v1"
 
 
@@ -53,7 +53,7 @@ class NativeObservationCatalog(_NativeCatalogArtifacts):
         output["$id"] = f"https://schemas.devflow.invalid/native-observation/v{_VERSION}/list_directory/output"
         package = files("devflow")
         sources = {name: sha256(package.joinpath(name).read_bytes()).hexdigest() for name in (
-            "runtime/tools.py", "runtime/observation_bindings.py", "runtime/observation_gateway.py",
+            "runtime/tools.py", "runtime/run_limits.py", "runtime/observation_bindings.py", "runtime/observation_gateway.py",
             "tools/directory_search.py", "tools/directory-search-v1.json", "tools/readonly.py",
             "infrastructure/workspace/windows.py",
         )}
@@ -87,7 +87,8 @@ class NativeObservationCatalog(_NativeCatalogArtifacts):
                 raise StorageError("Observation version is bound to another exact reference")
             tx.commit()
         binding = ObservationBinding(canonical_bytes(tool), canonical_bytes(definition), _PROFILE,
-            "path", "max_entries", ("max_depth", "max_entries"), DirectoryObservation)
+            "path", "max_entries", ("max_depth", "max_entries"), DirectoryObservation,
+            argument_cursor="cursor", result_cursor="next_cursor")
         manifest = {"catalog_id": _OWNER, "version": _VERSION, "tools": [tool]}
         validate_harness("ToolCatalogManifest", manifest)
         snapshot: ToolCatalogSnapshot = {"catalog_id": _OWNER, "version": _VERSION,

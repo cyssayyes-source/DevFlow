@@ -46,7 +46,7 @@ interface RunSnapshotFacts {
 
 export type RunSnapshotView = RunSnapshotFacts & (
   { readonly budget: BudgetView; readonly accounting?: never; readonly contract_version?: never }
-  | { readonly contract_version: 'logical-observation.v1'; readonly accounting: RunAccounting; readonly budget?: never }
+  | { readonly contract_version: 'logical-observation.v1' | 'logical-observation.v2'; readonly accounting: RunAccounting; readonly budget?: never }
 );
 
 export type InputEntryView = { readonly id: string; readonly run_id: string; readonly input_seq: number;

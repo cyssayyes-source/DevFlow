@@ -15,6 +15,7 @@ from typing import Any, cast
 from contracts.api import validate_http_response
 from contracts.events import validate_cursor, validate_event
 from contracts import logical_observation_v1 as logical_observation
+from contracts import logical_observation_v2
 from contracts.validation import loads, validate
 from devflow.conversations.messages import _document
 from devflow.infrastructure.sqlite import SqliteDatabase
@@ -287,9 +288,12 @@ class RunQueries:
                               validation_cursor=validation_cursor, logical=False)
 
     def logical_snapshot(self, run_id: str, *, limit: int = 50, tools_cursor: str | None = None,
-                         changes_cursor: str | None = None, validation_cursor: str | None = None) -> dict[str, Any]:
+                         changes_cursor: str | None = None, validation_cursor: str | None = None,
+                         version: int = 1) -> dict[str, Any]:
+        if type(version) is not int or version not in (1, 2):
+            raise QueryError("INVALID_REQUEST")
         return self._snapshot(run_id, limit=limit, tools_cursor=tools_cursor, changes_cursor=changes_cursor,
-                              validation_cursor=validation_cursor, logical=True)
+                              validation_cursor=validation_cursor, logical=True, logical_version=version)
 
     @staticmethod
     def _mode(connection: sqlite3.Connection, run_id: str, *, logical: bool) -> RunLimits:
@@ -299,7 +303,8 @@ class RunQueries:
         return limits
 
     def _snapshot(self, run_id: str, *, limit: int, tools_cursor: str | None,
-                  changes_cursor: str | None, validation_cursor: str | None, logical: bool) -> dict[str, Any]:
+                  changes_cursor: str | None, validation_cursor: str | None, logical: bool,
+                  logical_version: int = 1) -> dict[str, Any]:
         _limit(limit)
         # The validation ledger cannot issue a cursor until that use case exists.
         if validation_cursor is not None:
@@ -331,7 +336,7 @@ class RunQueries:
                                 for change in changes[:limit]]
             messages, more_messages = _page(connection.execute("SELECT * FROM messages WHERE run_id=? ORDER BY ordinal LIMIT ?",
                                                                 (run_id, limit + 1)), _document, limit)
-            result = {"run": run_projection(row, loads(row["config_snapshot"])),
+            result: dict[str, Any] = {"run": run_projection(row, loads(row["config_snapshot"])),
                       "question": self._question(connection, row), "approval": self._approval(connection, row),
                       "inputs": self._inputs(connection, row, 0, limit),
                       "messages": {"items": messages, "next_cursor": messages[-1]["id"] if more_messages else None},
@@ -340,9 +345,19 @@ class RunQueries:
                       "next_changes_cursor": self._cursor(row, changes[limit - 1]["ordinal"], kind="changes") if len(changes) > limit else None,
                       "next_validation_cursor": None}
             if logical:
-                result.update(contract_version=logical_observation.CONTRACT_VERSION,
+                encode_snapshot = logical_observation_v2.encode_snapshot if logical_version == 2 else logical_observation.encode_snapshot
+                approval = result["approval"]
+                if logical_version == 1 and approval is not None:
+                    validate("../approval-v2/approval.schema.json", approval, "Approval", version=2)
+                    review = approval["review"]
+                    if type(review["tool_version"]) is not int:
+                        raise QueryError("RUN_PROJECTION_INCONSISTENT")
+                    if (review["tool_name"] not in {"list_files", "read_file", "search_text", "apply_patch", "execute_process", "git_observe"}
+                            or review["tool_version"] != 1):
+                        raise QueryError("RUN_OBSERVATION_PROTOCOL_MISMATCH")
+                result.update(contract_version=logical_observation_v2.CONTRACT_VERSION if logical_version == 2 else logical_observation.CONTRACT_VERSION,
                               accounting=read_loop_accounting(connection, run_id))
-                logical_observation.encode_snapshot(result)
+                encode_snapshot(result)
             else:
                 result["budget"] = read_budget(connection, run_id)
                 validate_http_response("getRun", 200, result, version=2)

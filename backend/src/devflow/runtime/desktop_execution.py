@@ -25,6 +25,8 @@ from devflow.runtime.model_dispatch import FrozenModelDispatchSpec
 from devflow.runtime.models import ModelProtocol
 from devflow.runtime.native_catalog import InstalledNativeCatalog, NativeReadCatalog
 from devflow.runtime.native_agent_catalog import InstalledAgentCatalog, NativeAgentCatalog
+from devflow.runtime.observation_bindings import ObservationBinding
+from devflow.runtime.local_index_runtime import LocalIndexRuntime
 from devflow.runtime.patches import NativePatchBinding
 from devflow.runtime.processes import NativeProcessBinding
 from devflow.runtime.owners import BackendOwner
@@ -34,6 +36,7 @@ from devflow.runtime.ports.credentials import ProviderBinding
 from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
 from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.runtime.ports.storage import StorageError
+from devflow.runtime.ports.telemetry_product import RunTelemetryObserver
 from devflow.runtime.run_creation_intents import RunCreationIntentService
 from devflow.runtime.run_credentials import RunCredentialStore
 from devflow.runtime.run_profiles import TrustedRunProfiles
@@ -86,6 +89,8 @@ def compose_desktop_execution(options: DesktopExecutionOptions, *, database: Sql
         observe_root: Callable[[str], WorkspaceRoot], instance_id: str,
         profile_registry: DesktopProfileRegistry | None = None,
         http_transport_factory: Callable[[FrozenModelDispatchSpec], httpx.AsyncBaseTransport] | None = None,
+        index_runtime: LocalIndexRuntime | None = None,
+        telemetry: RunTelemetryObserver | None = None,
         ) -> DesktopExecution:
     """Build the same original service family after startup reconciliation.
 
@@ -111,13 +116,16 @@ def compose_desktop_execution(options: DesktopExecutionOptions, *, database: Sql
                 else NativeAgentCatalog(database, store).metadata)
     configurations = SqliteProviderConfigurations(database)
     registry = ToolRegistry(metadata.read_artifact, metadata.availability)
-    bindings: dict[bytes, NativeReadBinding | NativePatchBinding | NativeProcessBinding] = {
+    bindings: dict[bytes, NativeReadBinding | NativePatchBinding | NativeProcessBinding | ObservationBinding] = {
         canonical_bytes(loads(binding.tool)): binding for binding in options.bindings}
     if len(bindings) != len(options.bindings):
         raise AdmissionDenied("EXECUTION_TOOL_BINDING_MISMATCH")
     capabilities = {"workspace_read"}
     if agent_catalog is not None:
-        for extra_binding in (agent_catalog.patch_binding, agent_catalog.process_binding):
+        additional: tuple[NativePatchBinding | NativeProcessBinding | ObservationBinding, ...] = (
+            agent_catalog.patch_binding, agent_catalog.process_binding,
+            *agent_catalog.text_bindings, *agent_catalog.observation_bindings, *agent_catalog.index_bindings)
+        for extra_binding in additional:
             bindings[canonical_bytes(loads(extra_binding.tool))] = extra_binding
         capabilities.update(("workspace_write", "process_execute"))
     for profile in options.profiles.profiles:
@@ -155,7 +163,8 @@ def compose_desktop_execution(options: DesktopExecutionOptions, *, database: Sql
     backend.register(now=datetime.now(timezone.utc))
     scheduler = RunScheduler(database, health, lease, worker_id=backend.worker_id, owner=backend)
     runs = RunService(database, metadata, observe_root=observe_root, health=health,
-        patch_tools=() if agent_catalog is None else (agent_catalog.tools["apply_patch"],),
+        patch_tools=() if agent_catalog is None else tuple(agent_catalog.tools[name]
+            for name in ("apply_patch", "write_file", "edit_file")),
         process_tools=() if agent_catalog is None else (agent_catalog.tools["execute_process"],))
     intents = RunCreationIntentService(runs, options.profiles, backend,
         profile_loader=None if profile_registry is None else profile_registry.snapshot)
@@ -163,6 +172,13 @@ def compose_desktop_execution(options: DesktopExecutionOptions, *, database: Sql
     owner = AgentExecutionOwner(scheduler, runs, store, saver, bindings=options.bindings,
         patch_binding=None if agent_catalog is None else agent_catalog.patch_binding,
         process_binding=None if agent_catalog is None else agent_catalog.process_binding,
+        text_bindings=() if agent_catalog is None else agent_catalog.text_bindings,
+        observation_bindings=() if agent_catalog is None else
+            (*agent_catalog.observation_bindings, *agent_catalog.index_bindings),
+        index_runtime=index_runtime,
+        index_build_tool=None if agent_catalog is None or not agent_catalog.index_bindings else
+            agent_catalog.tools["build_index"],
         projection_policy=options.projection_policy, credential_store=credentials,
-        http_transport_factory=http_transport_factory, model_protocol=options.model_protocol)
+        http_transport_factory=http_transport_factory, model_protocol=options.model_protocol,
+        telemetry=telemetry)
     return DesktopExecution(owner, intents, ExecutionShutdown(owner))

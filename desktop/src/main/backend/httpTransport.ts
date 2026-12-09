@@ -53,7 +53,7 @@ export interface BackendTransportLimits {
 interface TransportOptions {
   readonly fetch?: (input: string, init: RequestInit) => Promise<Response>;
   readonly limits?: Partial<BackendTransportLimits>;
-  readonly observationProtocol?: 'frozen-v2' | 'logical-observation.v1';
+  readonly observationProtocol?: 'frozen-v2' | 'logical-observation.v1' | 'logical-observation.v2';
 }
 
 interface Route {
@@ -213,7 +213,7 @@ class Transfer {
 
 /** Main-only transport. It does not grant command permission, reconnect or retry mutations. */
 export class BackendHttpTransport {
-  readonly observationProtocol: 'frozen-v2' | 'logical-observation.v1';
+  readonly observationProtocol: 'frozen-v2' | 'logical-observation.v1' | 'logical-observation.v2';
   readonly #origin: string;
   #token: string;
   readonly #codec: BackendContractCodec;
@@ -239,7 +239,7 @@ export class BackendHttpTransport {
         || value > MAX_LIMITS[key as keyof BackendTransportLimits])) throw new RangeError('Invalid backend transport limits');
     this.#limits = Object.freeze(limits);
     this.observationProtocol = options.observationProtocol ?? 'frozen-v2';
-    if (!['frozen-v2', 'logical-observation.v1'].includes(this.observationProtocol)) throw new TypeError('Invalid observation protocol');
+    if (!['frozen-v2', 'logical-observation.v1', 'logical-observation.v2'].includes(this.observationProtocol)) throw new TypeError('Invalid observation protocol');
     this.#origin = `http://${binding.host}:${binding.port}`;
     this.#token = binding.token;
     this.#codec = codec;
@@ -258,8 +258,8 @@ export class BackendHttpTransport {
     const operation = request.operation;
     const transfer = this.start(options.signal);
     try {
-      const prefix = request.operation === 'getRun' && this.observationProtocol === 'logical-observation.v1'
-        ? '/logical-observation/v1' : '/api/v2';
+      const prefix = request.operation === 'getRun' && this.observationProtocol !== 'frozen-v2'
+        ? `/logical-observation/${this.observationProtocol.split('.')[1]}` : '/api/v2';
       const response = await this.send(`${prefix}${prepared.suffix}`, prepared.init, transfer);
       const body = await this.readJson(response, transfer);
       this.validateResponse(operation, response.status, body);
@@ -307,7 +307,7 @@ export class BackendHttpTransport {
     const transfer = this.start(options.signal);
     const decoder = new BoundedSseDecoder({ maxChunkBytes: STREAM_CHUNK_BYTES });
     try {
-      const prefix = this.observationProtocol === 'logical-observation.v1' ? '/logical-observation/v1' : '/api/v2';
+      const prefix = this.observationProtocol !== 'frozen-v2' ? `/logical-observation/${this.observationProtocol.split('.')[1]}` : '/api/v2';
       const response = await this.send(`${prefix}${prepared.suffix}`, prepared.init, transfer);
       if (!response.ok) {
         const body = await this.readJson(response, transfer);

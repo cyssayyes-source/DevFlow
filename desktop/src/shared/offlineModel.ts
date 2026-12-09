@@ -11,7 +11,11 @@ export interface OfflineModelView {
     readonly verification: 'unverified' | 'verified' | 'failed' } | null;
   readonly progress: OfflineModelProgress | null;
   readonly errorCode: string | null;
-  readonly runtimeAvailable: false;
+  readonly runtimeAvailable: boolean;
+  readonly backend: {
+    readonly connected: boolean; readonly enabled: boolean; readonly modelReady: boolean;
+    readonly modelSelected: boolean; readonly settingsRevision: number | null; readonly errorCode: string | null;
+  };
 }
 export type OfflineModelResult = { readonly ok: true; readonly state: OfflineModelView }
   | { readonly ok: false; readonly code: string };
@@ -22,4 +26,5 @@ export interface OfflineModelBridge {
   cancelOfflineModelOperation(operationId: string): Promise<OfflineModelResult>;
   forgetOfflineModelSelection(): Promise<OfflineModelResult>;
   downloadOfflineModel(manifestSha256: string): Promise<OfflineModelResult>;
+  setOfflineModelEnabled(enabled: boolean): Promise<OfflineModelResult>;
 }

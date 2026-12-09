@@ -79,6 +79,22 @@ class DesktopControlsApiTests(unittest.IsolatedAsyncioTestCase):
                 validate_http_response(operation, status, json.loads(encoded), version=2)
         self.lifecycle.startup_evidence.assert_not_called()
 
+    async def test_named_tool_decision_keeps_original_route_receipt_and_strict_context(self):
+        from contracts.tests.test_logical_observation_v2 import approval_response
+        from devflow.runtime.desktop_controls import DesktopControls
+
+        value = approval_response()
+        self.service.result = (202, value)
+        status, encoded = await self.call("decideApproval")
+        self.assertEqual((status, json.loads(encoded)), (202, value))
+        self.assertEqual(DesktopControls._checked("decideApproval", 202, value,
+            run_id=value["run"]["id"], resource_id=value["approval"]["id"]), value)
+        changed = deepcopy(value)
+        changed["approval"]["run_id"] = "foreign"
+        self.service.result = (202, changed)
+        with self.assertRaisesRegex(StorageError, "CONTROL_RESPONSE_INVALID"):
+            await self.call("decideApproval")
+
     async def test_authentication_capability_and_original_owner_binding(self):
         with self.assertRaisesRegex(DesktopProtocolError, "AUTHENTICATION_REQUIRED"):
             await self.call(authorization=None, body=b"not JSON")

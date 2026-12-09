@@ -1,0 +1,77 @@
+diff --git a/backend/src/devflow/runtime/execution_owner.py b/backend/src/devflow/runtime/execution_owner.py
+--- a/backend/src/devflow/runtime/execution_owner.py
++++ b/backend/src/devflow/runtime/execution_owner.py
+@@ -50,1 +50,2 @@
+ from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
++from devflow.runtime.ports.telemetry_product import RunTelemetryObserver
+@@ -98,1 +99,2 @@
+-                 poll_interval: float = 0.1, drain_timeout: float = 5.0) -> None:
++                 poll_interval: float = 0.1, drain_timeout: float = 5.0,
++                 telemetry: RunTelemetryObserver | None = None) -> None:
+@@ -140,1 +142,2 @@
+         self.scheduler, self.runs, self.store, self.saver = scheduler, runs, store, saver
++        self._telemetry = telemetry
+@@ -214,1 +217,2 @@
+-                checkpoint_check=self.coordinator.verify_prepared_step, clock=scheduler.clock)
++                checkpoint_check=self.coordinator.verify_prepared_step, clock=scheduler.clock,
++                telemetry=telemetry if telemetry is not None and telemetry.enabled else None)
+@@ -285,1 +289,6 @@
+                     self._handles[run_id] = handle
++                    if self._telemetry is not None:
++                        try:
++                            self._telemetry.watch_run(run_id)
++                        except Exception:
++                            pass
+diff --git a/backend/src/devflow/runtime/desktop_execution.py b/backend/src/devflow/runtime/desktop_execution.py
+--- a/backend/src/devflow/runtime/desktop_execution.py
++++ b/backend/src/devflow/runtime/desktop_execution.py
+@@ -38,1 +38,2 @@
+ from devflow.runtime.ports.storage import StorageError
++from devflow.runtime.ports.telemetry_product import RunTelemetryObserver
+@@ -90,3 +91,4 @@
+         http_transport_factory: Callable[[FrozenModelDispatchSpec], httpx.AsyncBaseTransport] | None = None,
+         index_runtime: LocalIndexRuntime | None = None,
++        telemetry: RunTelemetryObserver | None = None,
+         ) -> DesktopExecution:
+@@ -180,1 +182,2 @@
+-        http_transport_factory=http_transport_factory, model_protocol=options.model_protocol)
++        http_transport_factory=http_transport_factory, model_protocol=options.model_protocol,
++        telemetry=telemetry)
+diff --git a/backend/src/devflow/bootstrap.py b/backend/src/devflow/bootstrap.py
+--- a/backend/src/devflow/bootstrap.py
++++ b/backend/src/devflow/bootstrap.py
+@@ -34,1 +34,5 @@
+ from devflow.runtime.ports.storage import MigrationError, StorageError
++from devflow.integrations.telemetry.composition import compose_telemetry
++from devflow.integrations.telemetry.settings import TelemetrySettings
++from devflow.integrations.telemetry.worker import TelemetryBinding
++from devflow.runtime.ports.credentials import SecretValue
+@@ -142,2 +146,4 @@
+                       http_transport_factory: Callable[[FrozenModelDispatchSpec], httpx.AsyncBaseTransport] | None = None,
++                      telemetry_settings: TelemetrySettings | None = None,
++                      telemetry_secret_reader: Callable[[TelemetryBinding], SecretValue] | None = None,
+                       ) -> None:
+@@ -161,1 +167,2 @@
+-        http_transport_factory=http_transport_factory, stop_requested=stop_requested))
++        http_transport_factory=http_transport_factory, stop_requested=stop_requested,
++        telemetry_settings=telemetry_settings, telemetry_secret_reader=telemetry_secret_reader))
+@@ -180,1 +187,3 @@
+-        stop_requested: asyncio.Event) -> None:
++        stop_requested: asyncio.Event,
++        telemetry_settings: TelemetrySettings | None,
++        telemetry_secret_reader: Callable[[TelemetryBinding], SecretValue] | None) -> None:
+@@ -258,1 +267,12 @@
+         capabilities = CAPABILITIES + (("desktop.owner_watch",) if owner_watch is not None else ())
++        telemetry = compose_telemetry(database, settings=telemetry_settings, secret_reader=telemetry_secret_reader)
++
++        async def close_telemetry() -> None:
++            # This stack entry precedes close_execution: the original execution
++            # cleanup is confirmed first, then this reader/exporter is stopped.
++            stats = await asyncio.to_thread(telemetry.close, 2.0)
++            if not stats.closed:
++                raise StorageError("Optional telemetry resource cleanup is incomplete")
++
++        stack.push_async_callback(close_telemetry)
+@@ -288,1 +308,1 @@
+-                http_transport_factory=http_transport_factory, index_runtime=index_runtime)
++                http_transport_factory=http_transport_factory, index_runtime=index_runtime, telemetry=telemetry)
