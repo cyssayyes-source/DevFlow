@@ -429,3 +429,38 @@ RunFinalizer success, A111 active business fallback admission, installed/public
 B6, task quality or machine validation. The fixture acceptance evidence is not
 a machine test result. A's active fallback/count/send/retry integration remains
 required. No repeated Provider matrix, dependency change or paid call.
+
+## B160: Prepared Receipt Before Checkpoint, Actual Process Death
+
+Shared main baseline3eb1850, no new checkout. The new
+tests.agent.test_fallback_preparation_durability starts an actual Python child
+with state12 LangGraph, tracked SQLite saver and deterministic receipt runtime.
+The child reaches fallback/prepare_fallback_step, verifies the original active
+reader, commits its fixture logical receipt, then blocks before returning the
+node result. It confirms checkpoint/writes rows have not changed and reports
+the exact position/preparation to its parent. The parent verifies the child is
+live, kills and joins that original process, then opens the same two databases
+with a fresh runtime/driver.
+
+The original summary and ordinary logical receipts remain exactly two, with
+ordinary ordinal2 and the complete preparation unchanged. The original graph
+position still points to prepare_fallback_step; no prepared_fallback/model_step
+was checkpointed in its child. A stopped reader cannot supply active preparation
+authority. Original stopped drain succeeds; read-only inspection leaves both
+checkpoint and writes tables and all receipt rows unchanged, with zero ordinary
+model sends. This is persisted fixture state, not A's business preparation/count
+transaction, old-epoch adoption or permission to resume an unknown production
+segment. No actual Provider/SDK request or tool execution occurs.
+
+Final one test6.376s/no skips passed on its first run:
+
+```powershell
+& desktop/.backend-runtime/python/python.exe -c "import sys,unittest; sys.path[:0]=['backend/src','.','desktop/.backend-runtime/application']; unittest.main(module='tests.agent.test_fallback_preparation_durability',verbosity=2)"
+```
+
+The child explicitly receives the same import paths because embedded Python
+does not use PYTHONPATH. Current main source precedes the existing desktop
+dependencies. No installed runtime, dependency, production file, public profile
+or worktree changed. Other chats' dirty files were excluded from the commit.
+B6 remains incomplete pending production fallback preparation/send/retry and
+Owner/profile integration; the process-death check is graph-side evidence only.

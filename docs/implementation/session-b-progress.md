@@ -4986,3 +4986,19 @@ Exact command, dependency versions, post-run hashes and limitations are in
 session-b-continuation-recheck.md. No new worktree, installation, paid request
 or inter-chat message. B6 and broader responsiveness/recovery acceptance remain
 open; this narrow recheck does not establish overall B completion.
+
+## Round 160: Fallback Preparation Crash Window
+
+Added one actual child-process death consumer on shared main3eb1850. It kills
+the original state12 owner after committing a deterministic fixture preparation
+but before the node returns/checkpoint saves, then checks both original stores
+with a fresh runtime. Exactly two logical receipts remain, original ordinary
+ordinal2 is preserved, graph stays at prepare_fallback_step with no prepared
+execution state, stopped active-proof verification refuses, and read-only reopen
+does not change either store or send an ordinary request. First run1/6.376s,
+no skips. Exact command/scope in session-b-compaction-fallback.md.
+
+Only the new test and B evidence changed. No new checkout, dependency, model
+request, business permission, production recovery path or public activation.
+This closes a graph-side prepared-receipt death coverage gap, not A's pending
+fallback preparation/count/send integration or overall B6 completion.
