@@ -16,7 +16,7 @@ Python · LangGraph · LangChain · SQLite · LanceDB · Tree-sitter · Electron
 
 ## 界面预览
 
-工作台组织工作区、会话和任务记录；选好模型与推理轮次上限后，点击发送直接启动任务，无额外 Windows 生成确认窗。问题与工具审批在当前会话输入框上方呈现，运行中可暂停、补充要求或取消。执行能力仍由后端策略决定。
+工作台以连续对话组织任务：发送后立即显示用户消息，正式答复支持 Markdown 和代码高亮；内部过程可折叠，执行、变更和诊断放在默认关闭的右侧详情栏。问题与工具审批位于输入框上方，运行中可暂停、补充要求或取消。实时 LangGraph 节点流转与历史回放仍待实现。
 
 ![DevFlow Electron 工作台](docs/assets/readme/workbench.png)
 
@@ -73,7 +73,7 @@ flowchart TB
     RT -.-> OBS["Langfuse 观测适配器"]
 ```
 
-虚线表示组件已实现、产品运行链路尚待接入的扩展。LanceDB 保存可重建的语义索引，不替代业务账本；Langfuse 接收执行观测，不参与授权或任务状态判定。
+虚线表示按配置启用的扩展。LanceDB 的索引管理和工具链已接入，语义检索需显式配置本地模型；索引可重建，不替代业务账本。Langfuse 的启动与运行时接线已提交，缺少显式绑定时关闭，不参与授权或任务状态判定；远端兼容验收仍有未提交的 SDK 改动依赖。
 
 两个关键边界：
 
@@ -89,12 +89,12 @@ LangGraph 的状态、节点、子图、暂停与恢复由项目自行控制。L
 | Python + LangGraph | 表达有回路的执行流程、嵌套子图和持久等待，同时保留对每次模型/工具调用边界的控制 |
 | LangChain | 在模型适配器内复用 ChatOpenAI / ChatDeepSeek、消息与工具 schema 转换；图编排、重试决策和执行权限仍由 DevFlow 控制 |
 | SQLite + 不可变 artifacts | 本地部署简单；用事务保存业务事实，较大原件独立存储，并通过引用和 hash 核对 |
-| LanceDB + ONNX + Tree-sitter | 离线向量检索与代码符号解析；实际引擎及桌面模型下载、校验、选择已验证，索引作业和工具运行链路尚待接入，语义检索默认不启用 |
+| LanceDB + ONNX + Tree-sitter | 离线向量检索与代码符号解析；已接入索引管理、构建与查询工具，并有实际运行时验证；语义检索需显式准备模型，检索质量仍在评测 |
 | Electron + React + TypeScript | 承载本机目录选择、受限 IPC 与任务工作台；主进程持有连接，renderer 只消费受控能力 |
 | HTTP + SSE | 命令回执与事件观察分离；断线后通过快照、游标和序号恢复，而不是猜测任务状态 |
 | JSON Schema + 类型检查 | 固定模块、模型和工具的输入输出边界；结构校验之外继续核对身份、版本与事实 |
 | OpenAI / DeepSeek 独立适配 | 统一上层调用契约，保留各自流结束、usage 和 continuation 的协议差异 |
-| Langfuse | 通过独立投影和有界导出器观察模型、工具与等待；适配器已有验证，生产接线及迟到 usage 去重验收尚未完成 |
+| Langfuse | 通过独立投影和有界导出器观察模型、工具与等待；启动接线已提交，固定目标曾通过迟到 usage 对账，但该验收依赖尚未提交的 SDK/worker 兼容改动，不能视为干净构建验收 |
 
 Windows 执行环境定位为 `controlled_local`：路径约束、受管进程和权限检查不等于容器沙箱，不能据此承诺运行任意不可信代码。
 
@@ -110,7 +110,7 @@ Windows 执行环境定位为 `controlled_local`：路径约束、受管进程�
 
 工具调用与结果需要成组保留，供应商要求的 reasoning/continuation 是协议状态；当前约束、授权依据和关键证据也不能随意删掉。上下文构建先固定来源、版本和请求计量，再做确定性选择与裁剪；必保内容仍超限时明确拒绝请求。
 
-历史片段还可能过期。SourceGuard 在模型请求和后续执行边界核对来源，避免把旧代码或旧用户要求作为当前修改依据。压缩后的替换、后继请求登记与采纳、发送、重试已有离线双数据库和真实图消费者验证，并覆盖进程重启恢复、原生工具回放和容量拒绝；这仍不是生产 Owner、正常桌面启动或安装版验收，生产配置也未启用。离线检索和摘要都不能替代来源校验。见[上下文实现](backend/src/devflow/context/builder.py)、[压缩接入边界](docs/implementation/session-a-compaction-execution.md)及[记忆设计](docs/design/11-memory-context-compaction.md)。
+历史片段还可能过期。SourceGuard 在模型请求和后续执行边界核对来源，避免把旧代码或旧用户要求作为当前修改依据。压缩后的替换、后继请求采纳与重试，以及无收益摘要回退到原输入，已有实际图、双数据库和受控模型传输验证；新版双分支的生产 Owner/RunDriver 合流、自动选择和桌面启用仍未完成。离线检索和摘要都不能替代来源校验。见[上下文实现](backend/src/devflow/context/builder.py)、[剩余验收边界](docs/implementation/session-b-remaining-acceptance.md)及[记忆设计](docs/design/11-memory-context-compaction.md)。
 
 ### 3. Tool Calling 稳定性不止是 JSON 能解析
 
@@ -129,6 +129,10 @@ Windows 执行环境定位为 `controlled_local`：路径约束、受管进程�
 曾经复现过 renderer 重建后，同一条引导使用新的幂等键再次发出。修复后，由 main 持有原请求身份和未知结果，renderer 保留新草稿；用户明确重试时仍使用原请求，而不是重新生成一个命令。
 
 这类问题说明，幂等不仅是后端数据库约束，还涉及请求身份在 IPC、重连和页面生命周期中的连续性。见[刷新与原请求保留](desktop/docs/session-c-command-reload.md)。
+
+### 6. 调试信息多，不等于用户知道发生了什么
+
+一次“你是什么模型”的提问没有产生模型请求，却在界面留下大量运行字段。核查发现，已安装后端的参数接口不兼容使任务在输入确认阶段失败；用量更新并不代表模型在思考。相关修复已提交，对话区也已改为只呈现用户消息和正式答复，内部过程与诊断按需展开。实时节点图将以实际执行事件为依据，不通过计数或角色名称猜测。见[原请求诊断](docs/implementation/conversation-latency-evidence.md)和[对话改造记录](docs/implementation/conversation-first-stage.md)。
 
 ## 如何评测
 
@@ -152,6 +156,8 @@ Windows 执行环境定位为 `controlled_local`：路径约束、受管进程�
 
 任务级验收设计为 **10 个场景 × 2 家 Provider × 3 轮**，覆盖普通修复、多文件修复、脏工作区、澄清、拒绝后重规划、暂停、引导、取消、崩溃恢复与容量拒绝。完整矩阵尚无可发布的成功率；场景、独立断言与统计规则见[评测方案](docs/implementation/three-session-plan.md#102-g3-用例及预期结果)。
 
+本地语义检索另有固定 **7 文件、16 个中英文查询**的定位评测：Hit@5 为 **68.75%**，中文 Hit@1 为 **12.5%**。漏召回目标都存在于索引中，当前主要暴露排序与片段表达问题；这不是代码修复成功率，也不代表大仓库检索质量。数据与限制见[索引评测记录](docs/implementation/session-b-index-consumption.md)。
+
 ## 本地运行
 
 环境：Windows x64、Python 3.12/3.13、[uv](https://docs.astral.sh/uv/)、Node.js 22.12+。
@@ -159,9 +165,8 @@ Windows 执行环境定位为 `controlled_local`：路径约束、受管进程�
 首次在仓库根目录执行：
 
 ```powershell
-uv sync --locked --extra dev --extra agent
+uv sync --locked --extra dev --extra agent --extra index --extra telemetry
 uv build --wheel
-uv run --no-sync python -m contracts.check
 cd desktop
 npm ci
 node scripts/stage-backend.mjs --download-dependencies
@@ -179,9 +184,9 @@ npm run dev:desktop
 
 启动后，在设置中保存供应商与 API Key，添加或获取模型；创建工作区与会话，在输入框下选择模型并填写最大推理轮次，然后发送。当前任务生成支持 **OpenAI 和 DeepSeek**；其他供应商设置及连接探针不代表对应生成适配器已接通。问题与审批位于输入框上方，未知发送结果只查询原请求，不自动创建另一任务。
 
-**默认源码入口已切换到逻辑轮次 Agent，但目前只开放只读工具策略。** 补丁与进程的组合运行时已有内部验证，正常桌面入口尚未开放。新逻辑模式包及部分源码启动存在 `BACKEND_STARTUP_TIMEOUT`，20 秒启动门未通过；已验证的旧包仍是元数据模式，不能当作当前完整 Agent 发行版。详见[交付边界与阻塞](desktop/docs/session-c-delivery-gates.md)。
+**默认源码入口为组合工具模式 `logical_tools_agent`。** 文件读取、文本写入/编辑、补丁、受管进程与索引工具已进入同一受控运行时；写入与进程执行仍需对应审批，设置不能绕过授权。已有源码和私有运行目录的启动/退出通过记录，但最新独立 Electron 问答验收仍复现原 20 秒启动超时，完整安装版任务验收尚未通过。旧数据还可能遇到工具目录与配置版本不兼容，不能通过删库解决。详见[交付边界与阻塞](desktop/docs/session-c-delivery-gates.md)。
 
-完整准备步骤、重建规则、后端启动边界及故障排查见[项目启动指南](docs/getting-started.md)。后端回归入口为 `uv run --no-sync python -m devflow.check --all`；真实平台检查需在支持环境运行，收费模型验证单独显式执行。
+完整准备步骤、重建规则、后端启动边界及故障排查见[项目启动指南](docs/getting-started.md)。后端回归入口为 `uv run --no-sync python -m devflow.check --all`；真实平台检查需在支持环境运行，收费模型验证单独显式执行。当前 `python -m contracts.check` 因三份新契约缺少发布基线而未通过，桌面生成契约检查已通过；本次同步不视为发布验收。
 
 ## 阅读代码
 
@@ -205,14 +210,16 @@ npm run dev:desktop
 3. **从单步执行到持久编排**：建立 Plan-and-Execute / ReAct、步骤评估和人工等待，处理重试、取消及图与账本的一致性。
 4. **从演示到故障验证**：补充 Windows 进程监管、备份导出、原请求保留和可重复的协议/恢复测试。
 
-接下来重点解决当前桌面逻辑模式的冷启动与运行响应问题，完成写入/进程工具的正常桌面合流和安装版任务验收；把已验证的上下文压缩后继请求接入生产 Owner，再完成 Langfuse 主线接线和迟到 usage 去重验收；将已实现的 LanceDB / Tree-sitter 引擎接入索引作业，并探索交付级 Reflection 与更复杂的多 Agent 协作。未完成的路线不计作已交付能力，现有步骤 evaluator 也不等于交付级 Reflection 已全部完成。
+接下来重点解决冷启动、后续角色执行阻塞和旧配置升级，完成安装版任务验收；将压缩后继请求与原输入回退接入统一生产生命周期，收齐 Langfuse 兼容改动并提高索引检索质量。对话改造第一阶段已交付，下一阶段是有真实事件支撑的执行时间线、LangGraph 图可视化和回放；交付级 Reflection 与更复杂的多 Agent 协作仍在路线中。现有步骤 evaluator 不等于交付级 Reflection 已全部完成。
 
 ## 最新更新
 
-- **2026-12-09**：上下文压缩从候选测量推进到持久替换、后继请求登记/恢复/采纳及原请求发送与合法重试，并验证原生工具回放、容量超限拒绝；完整路径仍未接入生产 Owner 或桌面入口。
-- **2026-12-09**：组合启动路径在 Windows Node-owned Listening 测试中于 16.072 秒通过原 20 秒门；这不是当前默认逻辑模式包的验收。桌面交付记录中的 C111 逻辑包仍超时，安装版任务验收仍未通过。
-- 桌面源码已有直接发送、加密 API Key、历史消息来源选择、任务观察重连；问题与审批放在当前会话输入框上方。新任务使用显式最大逻辑轮次，历史预算模式保留原记录。
-- 默认工具策略仍只读；Langfuse 生产接线和迟到 usage 去重验收、LanceDB 产品索引链及完整安装版任务验收仍未完成。
+2026-12-09
+
+- 主会话改为连续对话，正式答复支持 Markdown；过程可折叠，执行/变更/诊断移到右侧详情。实时内部图与回放仍待实现。
+- 默认启动组合工具 Agent，接入索引管理、LanceDB 查询和工作区 unittest 设置；工具副作用继续经过审批。
+- 修复模型调用前的准备接口不兼容、问答提交受 CSP 阻止及构建清理 Electron 产物等问题；冷启动和后续角色响应阻塞仍有未关闭项。
+- 压缩后继请求与原输入回退已有内部验证，生产双分支合流未完成。Langfuse 启动接线已提交，完整可发布验收仍依赖未提交的兼容改动。
 
 详细变更与能力边界见[更新记录](docs/releases/release-notes.md)。
 

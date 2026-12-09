@@ -2,7 +2,7 @@
 
 本指南从仓库根目录开始，使用 Windows PowerShell。启动桌面、启用模型执行、完成任务验收是不同的能力；以下命令不会自动执行模型请求或修改目标仓库。
 
-当前源码已接入逻辑轮次 Agent、直接发送及会话内人工交互，但只开放只读工具。桌面交付记录中的 C111 新逻辑模式包和部分源码启动曾超过原 20 秒启动门并出现 `BACKEND_STARTUP_TIMEOUT`；A 的组合启动路径后来在 Windows Node-owned Listening 测试中以 16.072 秒通过同一启动门，但该测试不代表当前默认桌面入口或安装包已验收。请按下方命令启动源码 Electron，并把当前构建的启动、退出和任务验收分开核对。最新边界见[桌面交付核查](../desktop/docs/session-c-delivery-gates.md)。
+当前源码默认启动组合工具 Agent，已接入连续对话、右侧执行详情、会话内审批、索引管理和工作区验证设置。已有正常启动及退出记录，但最新独立 Electron 问答验收仍在原 20 秒门出现 `BACKEND_STARTUP_TIMEOUT`，不能认定冷启动可靠性或完整安装验收已通过。详见[桌面交付核查](../desktop/docs/session-c-delivery-gates.md)。
 
 ## 环境准备
 
@@ -23,16 +23,15 @@ npm --version
 在仓库根目录执行。构建会读取当前工作区，发布或复现时应使用同一已提交源码，避免把其他会话尚未完成的改动装入后端副本：
 
 ```powershell
-uv sync --locked --extra dev --extra agent
+uv sync --locked --extra dev --extra agent --extra index --extra telemetry
 uv build --wheel
-uv run --no-sync python -m contracts.check
 cd desktop
 npm ci
 node scripts/stage-backend.mjs --download-dependencies
 npm run dev:desktop
 ```
 
-`uv sync` 创建根目录 `.venv`，`uv build` 验证 Python 构建并准备构建依赖缓存。桌面 staging 脚本从该环境找到 Python，将项目 wheel、锁定依赖和独立解释器组装到 `desktop/.backend-runtime/`。首次需要网络获取依赖；构建脚本仍检查锁定版本和哈希。
+`uv sync` 创建根目录 `.venv`，`uv build` 验证 Python 构建并准备构建依赖缓存。桌面 staging 脚本从该环境找到 Python，将项目 wheel、锁定的 `agent/index/telemetry` 依赖和独立解释器组装到 `desktop/.backend-runtime/`。首次需要网络获取依赖并预编译，耗时可能较长；这属于构建过程，不是应用的 20 秒启动门。安装依赖不会自动下载语义模型或启用遥测。
 
 `dev:desktop` 编译 Electron main/preload、启动 Vite，再打开桌面窗口。终端显示实际渲染地址；默认从 `127.0.0.1:5173` 开始选择可用端口。实际使用桌面窗口，浏览器打开这个地址不能代替 Electron 的本机能力。
 
@@ -53,7 +52,7 @@ npm run dev:desktop
 
 已有运行目录必须显式使用 `--replace`；若依赖全部缓存，可省略 `--download-dependencies`。重建替换应用代码副本，不删除用户业务数据。不要用删除数据库解决版本或启动错误。
 
-拉取依赖变更后，先在仓库根目录重新执行 `uv sync --locked --extra dev --extra agent` 和 `uv build --wheel`；若 npm 锁文件改变，再在 `desktop/` 执行 `npm ci`。
+拉取依赖变更后，先在仓库根目录重新执行 `uv sync --locked --extra dev --extra agent --extra index --extra telemetry` 和 `uv build --wheel`；若 npm 锁文件改变，再在 `desktop/` 执行 `npm ci`。当前对话渲染新增 Markdown 依赖，更新后应同步 npm 锁文件。
 
 ## 其他运行方式
 
@@ -68,7 +67,7 @@ npm run build:desktop
 npm run start:desktop
 ```
 
-这会使用 `dist/` 内的页面与 Electron 代码，无需 Vite。修改代码后要重新构建；后端修改仍需单独 staging。`npm run build` 仅构建渲染端并清空 `dist/`，不能替代 `build:desktop`。
+这会使用 `dist/` 内的页面与 Electron 代码，无需 Vite。修改代码后要重新构建；后端修改仍需单独 staging。`npm run build` 仅构建渲染端，现已保留 Electron 产物，但不会更新 main/preload，不能替代 `build:desktop`。
 
 ### 仅预览前端
 
@@ -92,7 +91,7 @@ npm run package:win
 node scripts/verify-windows-package.mjs '生成的应用目录绝对路径' 'package-manifest.json 中的 payload_sha256'
 ```
 
-当前已通过启动、退出、重启及文件完整性检查的 C97 包仍是元数据模式；包含逻辑发送的 C111 包曾在原 20 秒门内启动失败，尚无当前逻辑模式安装包通过验收的证据。A 的 16.072 秒结果来自内部组合模式的 Node-owned 启动测试，未替代 C111 或默认桌面入口验收。完整性校验不代表启动或 Agent 任务验收。详见[当前桌面交付范围](../desktop/README.md#当前交付范围)、[包完整性](../desktop/docs/session-c-package-integrity.md)和[逻辑模式包失败记录](../desktop/docs/session-c-installed-logical-send.md)。
+旧 C97 应用目录通过的是元数据模式检查，C111 逻辑包保留启动失败记录。后续组合模式私有 Python 运行目录已有实际启动/退出通过记录，仍不能代替当前完整应用包的问答、运行中退出和代码任务验收；C120 问答启动、C121 预编译组合工具包均再次超时。完整性校验也不等于任务验收。详见[当前桌面交付范围](../desktop/README.md#当前交付范围)、[组合模式验证](implementation/session-a2-product-integration.md)和[安装态验收](../desktop/docs/session-c-installed-logical-send.md)。
 
 ## 配置模型并发送任务
 
@@ -104,17 +103,21 @@ node scripts/verify-windows-package.mjs '生成的应用目录绝对路径' 'pac
 
 上述步骤依赖后端成功启动及相应能力就绪。正常任务生成目前仅支持 OpenAI Responses 和 DeepSeek Chat Completions；设置中的其他供应商预设、模型列表和连接探针不代表这些供应商已接入 Agent。连接测试会发出一次简短真实模型请求，可能计费。
 
-设置的工具页面还支持固定离线模型下载、目录/权重文件选择、校验、重新校验和取消。文件就绪并不启用语义检索或自动扫描仓库，仍需后端索引作业和工具接线。
+设置的工具页面支持固定离线模型下载、目录/权重选择、校验和取消，并已接入后端索引管理。显式配置模型和语义检索后，由获准的构建/查询操作使用索引；下载文件本身不会自动扫描仓库。模型、工作区或源文件变化后可能需要重新构建，过期结果仍会被拒绝。
+
+工作区验收设置可登记 unittest 的目标解释器、目录及必需范围，任务创建时冻结配置，执行仍需原进程审批。未配置时显示未执行验证；历史测试通过不自动证明当前文件和环境仍适用。对话详情中可查看对应任务记录，实时 LangGraph 图目前尚未实现。
 
 ## 后端与模型执行
 
 后端由 Electron main 启动并管理，通过私有启动帧和 fd3 存活管道建立信任。`python -m devflow --desktop ... --owner-fd 3` 是受管子进程协议，不能直接粘贴到普通终端作为独立服务器启动；项目没有通用的 `uvicorn app:app` 入口。
 
-当前 Electron main 固定选择 `logical_agent`，由受管启动器传入 `--desktop-logical-agent`，要求 `desktop-profiles.v2`、`desktop-generation.v2`、`logical-observation.v1` 和 `run.control`。默认工具仍是只读；新任务按显式 `max_loops` 限制逻辑步骤，同步骤重试不增加轮次，真实请求与 token 继续计量。单次请求、上下文和工具技术限制仍保留，不代表执行无边界。
+当前 Electron main 固定选择 `logical_tools_agent`，受管启动器传入 `--desktop-logical-tools-agent`，要求 `desktop-profiles.v3`、`desktop-generation.v2`、`logical-observation.v2` 和 `run.control`。该模式接入读文件、目录、文本写入/编辑、补丁、受管进程及索引工具，具体调用仍经过权限和审批。新任务按显式 `max_loops` 限制逻辑步骤，同步骤重试不增加轮次，真实请求与 token 继续计量。
 
-Python 不带 Agent 模式时仍为元数据服务，旧 `--desktop-readonly-agent` 保留预算模式兼容；不要把它们与当前 Electron 默认选择混淆。组合读/写/进程运行时只在显式 Python 组装中验证，尚未发布正常 CLI 开关。当前启动不声明 `validation.read` 或 `run.recover`，设置项和 UI 按钮不能代替这些能力。
+Python 不带 Agent 模式时仍为元数据服务，旧 `--desktop-readonly-agent` 保留预算模式兼容，`--desktop-logical-agent` 保留逻辑只读模式。它们都不等于当前 Electron 默认选择。当前提供 `local-index.v1`、`workspace-validation.v1` 及逻辑观察中的验证投影，不声明独立 `validation.read` 或 `run.recover`；界面不能自行扩大能力。
 
-LangChain 模型适配随 `agent` extra 安装；LanceDB / ONNX / Tree-sitter 引擎和 Langfuse 的可选依赖、产品组装尚未纳入此默认启动流程。上下文压缩替换、后继请求登记/恢复/采纳、发送和重试已有内部真实图消费者验证，但生产 Owner/桌面接线与启用仍未完成。详见[后端协议说明](../backend/README.md)、[本地索引交接](implementation/tool-local-index-handoff.md)与[Langfuse 状态](implementation/langfuse-progress.md)。
+默认 staging 已包含 LangChain、LanceDB / ONNX / Tree-sitter 和 Langfuse SDK。Langfuse 仅在存在显式本地绑定时启用，由 Windows 凭据管理器提供密钥；无绑定时关闭，不扫描仓库中的密钥文件。接线已提交，但固定远端的通过记录依赖尚未提交的 SDK/worker 兼容改动，不能据此声明干净克隆已通过遥测验收。日常启动不需要重新配置凭据或连接远端。
+
+上下文压缩的后继请求、原输入回退与重试已有内部验证，新版双分支的生产 Owner/RunDriver 合流和默认配置启用仍未完成。详见[剩余集成门槛](implementation/session-b-remaining-acceptance.md)、[索引产品接线](implementation/session-a2-index-product.md)与[Langfuse 接线证据](implementation/langfuse-production-wiring.md)。
 
 ## 验证与排查
 
@@ -127,16 +130,20 @@ uv run --no-sync python -m devflow.check --all
 
 平台及可选组件测试需准备各自声明的环境；真实收费模型验证应单独显式执行。桌面构建检查在 `desktop/` 执行 `npm run build:desktop`。
 
+本次同步检查中，`npm run contracts:check` 通过；后端 `contracts.check` 报 `New public contracts need a release baseline`，缺少 `local-index-v1`、`logical-observation-v2`、`workspace-validation-v1` 三份 schema 的发布基线。这是未关闭的发布检查项，不是 Python 依赖安装失败。首次启动命令与验收命令分列，不通过删除 schema 或跳过检查宣称发布通过。
+
 | 现象 | 检查方式 |
 | --- | --- |
 | 找不到 `.venv/Scripts/python.exe` | 回到仓库根目录完成 `uv sync`，再运行 staging |
 | 首次 staging 提示离线依赖缺失 | 先执行 `uv build --wheel`，并给 staging 加 `--download-dependencies` |
 | 提示后端运行目录已经存在 | 完整退出 DevFlow 后使用 `--replace` |
 | 改后端后行为仍旧 | 重新 staging；仅重启桌面不会更新 Python 副本 |
-| `BACKEND_STARTUP_TIMEOUT` / 后端启动失败 | 记录源码/包版本与原日志；C111 逻辑包仍未验收，A 的组合启动测试通过不代表默认桌面路径通过。参见 C-BUG-006 和 A-BUG-012。不要通过删库、延长超时或反复重启掩盖失败 |
+| `BACKEND_STARTUP_TIMEOUT` / 后端启动失败 | 记录源码、私有后端和包版本及原日志；最新组合模式仍有冷启动失败。不要通过删库、延长超时或反复重启掩盖失败 |
+| `DESKTOP_PROFILE_PRESET_CHANGED` / 工具目录冲突 | 核对前后端是否同一已提交构建；旧配置自动升级尚未完善，需要经过版本校验的配置登记处理，不手工改库或删除历史任务 |
+| 已发送但长期没有回复 | 查看对应轮次状态和诊断；准备失败、等待模型与观察断线不同。旧后端曾因准备接口不兼容在模型调用前失败，先核对是否已重建副本，不自动重发原任务 |
 | 浏览器里无法选择本机目录或执行工具 | 使用 `npm run dev:desktop` 打开的 Electron 窗口 |
 | 发送入口不可用 | 确认后端就绪、工作区/会话与受支持模型已选、最大轮次已填写；未知原发送须先核实，不能被新请求替换 |
-| 已下载模型但语义检索不可用 | 文件准备和索引执行是不同能力；当前默认启动尚未接通索引工具 |
+| 已下载模型但语义检索不可用 | 核对后端索引能力、显式配置、模型校验及当前工作区索引状态；文件下载不等于索引已建好 |
 | 重复启动或数据目录占用 | 退出原实例并等待其安全关闭，不删除存活锁或业务库 |
 
 启动器、运行目录和打包细节分别见 [启动器](../desktop/docs/session-c-launcher.md)、[运行目录](../desktop/docs/session-c-install-layout.md)及 [桌面说明](../desktop/README.md)。旧验收文档记录的是各自构建与测试范围，不等同当前安装产物。

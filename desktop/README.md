@@ -50,10 +50,11 @@ Electron + React + TypeScript 桌面客户端。主进程位于 `src/main/`，�
 正常桌面运行面向 Windows x64，需要 Node.js 22.12 及以上版本（推荐 Node.js 24 LTS）、项目支持的 CPython 3.12/3.13 和 `uv`。以下从完整、已提交的同一候选源码开始，避免将其他会话的在制后端或不匹配锁文件打入 runtime。仅前端浏览器预览不需要 Python。
 
 ```powershell
-uv sync --locked --extra dev --extra agent
+uv sync --locked --extra dev --extra agent --extra index --extra telemetry
+uv build --wheel
 cd desktop
 npm ci
-node scripts/stage-backend.mjs
+node scripts/stage-backend.mjs --download-dependencies
 npm run dev:desktop
 ```
 
