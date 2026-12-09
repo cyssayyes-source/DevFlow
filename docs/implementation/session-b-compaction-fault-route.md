@@ -1,0 +1,159 @@
+# B170: Explicit Final Summary Fault Route
+
+Status: design only, after A121's request for a separate final-fault boundary.
+No new port, codec, compiler, reader, profile or fallback permission is published.
+A121's eligible fault codes, durable evidence and receipt format are still pending.
+
+## Existing Facts
+
+The current compactor wrapper preserves the ordinary request separately from
+the complete summary request/preparation/outcome/retry channels. Accepted output
+stops at compaction_ready, nonaccepted output at compaction_result, and logical
+limits at compaction_limit. A retry_wait cannot finish that child. The stopped
+compaction reader already distinguishes those exact gates and original child
+transitions; this is checkpoint evidence, not proof of settled business failure.
+
+State12 continuation and its fallback codec accept only accepted summary facts.
+In particular, compaction_fallback_documents._result requires compaction_ready
+and outcome.kind=accepted. Historical-route inspection likewise requires that
+accepted gate. The new behavior cannot be obtained by allowing arbitrary
+nonaccepted outcomes in these old validators.
+
+ModelOutcome.unavailable may represent MODEL_ATTEMPT_UNSETTLED or
+MODEL_RETIREMENT_UNVERIFIED. Neither is a final safe failure. A fault value is
+also insufficient by itself: only A's positively verified original business
+evidence and immutable decision may authorize the proposed route.
+
+## Proposed Version And Topology
+
+Reserve provisionally, subject to A121's final handoff:
+
+- graph: devflow-run-graph-compaction-fault-v1;
+- state:13;
+- marker/document protocol: compaction-fault.v1;
+- compiler: compile_compaction_fault_run_graph.
+
+No current version13 or matching names were found in the inspected source and
+implementation documents. These names are proposals, not implemented constants.
+State9/10/11/12 checkpoints and their compilers retain their current behavior.
+No identity rewriting, checkpoint migration or automatic profile upgrade.
+
+The new graph preserves the accepted-summary successor/fallback flow and adds
+one separate path:
+
+1. The completed summary child stops at the original root compaction_result,
+   retaining its exact nonretryable fault outcome. Nothing sends here.
+2. While the original driver is stopped, A inspects that result, verifies its
+   final attempt/retirement/current sources/control/original input capacity and
+   records an explicit fallback decision. Failure or absence keeps the gate closed.
+3. A admits the next original graph segment. The active compaction_result node
+   calls the dedicated loader below. Only a complete registered decision permits
+   the explicit failed_fallback branch. No None, boolean, missing successor,
+   exception or error-code-only test selects the branch.
+4. The failed_fallback child stops before prepare_failed_fallback_step. A rechecks
+   the original decision and active proof and counts/reuses the ordinary task
+   through its existing logical-step transaction.
+5. A typed limit goes to a distinct failed_fallback_limit root boundary with no
+   ordinary step, prepared model or send. Otherwise retain the complete prepared
+   decision and stop before request_once. Retry stays on that same ordinary step.
+6. The ordinary result returns to the existing role-dispatch path. Original
+   summary channels remain unchanged; its fault is not promoted to accepted
+   output, ready history or successor/adoption.
+
+An earlier summary retry may have a valid ready receipt before the final fault.
+Preserve that receipt and the final distinct attempt. Requiring no unresolved
+current retry does not justify deleting history or requiring retry_resolution=None.
+
+## Minimal Proposed Data And Hooks
+
+Reuse the existing immutable data shapes without changing their old codec:
+
+```python
+CompactionFallback(result, original_input_ref, decision_ref)
+PreparedCompactionFallback(fallback, preparation)
+```
+
+The new independent bounded document codec validates the explicit version13
+identity/marker and the exact origin gate/outcome pairing. It can represent
+accepted-path facts at compaction_ready or fault-path facts at compaction_result,
+but the dedicated fault loader only returns the latter. Old state12 codecs keep
+rejecting fault outcomes and new identities. Do not rewrite fields or versions
+to reuse an old validator. A121 must fix the decision_ref format before this
+codec is implemented; a syntactically valid reference is never authorization.
+
+New plain runtime protocol, separate from the accepted-path protocol:
+
+```python
+async def load_failed_compaction_fallback(
+    identity: GraphIdentity, request: CompactionRequest,
+) -> CompactionFallback: ...
+
+async def prepare_failed_fallback_step(
+    identity: GraphIdentity, fallback: CompactionFallback,
+) -> PreparedLogicalModel | ModelLoopLimit: ...
+```
+
+The loader reads A's original full decision by the summary request, then proves
+its live gate using the complete result, not just its request ID. The graph checks
+that result against all retained original summary fields and ordinary request.
+The input ref remains the original ordinary context, not the summary input.
+The original summary step/count is retained. No new ordinary request ID, restored
+slot, independent budget ledger or arbitrary replacement source is introduced.
+
+New reader methods on an independent protocol; old GraphPort stays unchanged:
+
+```python
+async def verify_failed_compaction_continuation(
+    identity: GraphIdentity, result: StoppedCompactionResult,
+) -> GraphPosition: ...
+
+async def verify_failed_fallback_preparation(
+    identity: GraphIdentity, fallback: CompactionFallback,
+) -> GraphPosition: ...
+
+async def verify_failed_fallback_step(
+    identity: GraphIdentity, prepared: PreparedCompactionFallback, *,
+    outcome: ModelOutcome | None = None,
+) -> GraphPosition: ...
+```
+
+The first proves active root compaction_result with complete original fault
+lineage under the reserved dispatch. It does not treat an active driver as
+stopped merely because the value type is named StoppedCompactionResult. The
+second proves failed_fallback/prepare_failed_fallback_step and its exact route.
+The third proves request_once, or retry_gate with the original ordinary retry
+outcome. A keeps the actual reader/worker alive through cancellation and compares
+the proof with its reserved segment before and after business work.
+
+Readers must verify the actual saver/version, original identity/dispatch,
+root and child namespace/task/checkpoint/parent, complete node writes and branch,
+and stable original owner before/after I/O. Only the expected completed route
+writes may exist in historical inspection; error/interrupt/foreign pending work
+is not tolerated. Final send and retry still require A's current business fences.
+
+Use dedicated fault-route channels for the decision, preparation and result so
+accepted-route channels cannot accidentally supply authority. Clear them at each
+new ordinary role request. Update stopped boundary/loop-limit readers explicitly
+for version13; no permissive version ranges or inferred branch from nonempty state.
+
+## Required Verification Before Implementation Is Published
+
+- Actual saver fault result -> original registered decision -> preparation stop;
+  missing/foreign/changed decision must leave the original gate closed.
+- Reject unavailable/stale/retry_wait/accepted on the fault path; preserve exact
+  final attempt and prior ready retry receipt where present. A tests eligible
+  error codes, retirement, original request/result artifacts and current policy.
+- Reject old versions, forged parent/task/branch, changed summary or ordinary
+  input, conflicting accepted/fault route values and pending error writes.
+- Preserve original decision/count through preparation checkpoint loss and
+  replay; typed limit has no ordinary step or request and does not refund summary.
+- Prove ordinary request_once/retry gates under the new fault ancestry; same-step
+  retry must not create another summary or logical task.
+- Actual reader cancellation/stop must retain the original I/O owner. A covers
+  transactional source/control races, send/cleanup and final termination.
+
+Use focused saver/port tests and A's stable failure evidence fixture; do not
+repeat an existing Provider matrix to establish this graph-only extension.
+The stable producer handoff must supply the allowlist, request/result/retirement
+binding, original decision lookup/format and replay/suppression behavior. Until
+then the proposal creates no executable path or public B6 capability.

@@ -36,7 +36,8 @@ proposal does not modify that worktree or duplicate replacement measurement.
 | Retryable physical failure / retry_wait | Original summary step and retry receipt; no fallback or new summary step |
 | Accepted, validated, useful candidate | Existing explicit successor preparation/adoption path |
 | Accepted complete output, but summary schema/factual validation fails | A may register fallback only after independently verifying original request/result/artifact/retirement integrity |
-| Original final nonretryable unavailable, including terminal length/tools rejection | A must positively verify original settled outcome, response evidence when present, and retirement before considering fallback |
+| Original final nonretryable fault | A must positively verify original settled outcome, response evidence when present, and retirement before considering fallback; see B170's independent-version proposal |
+| unavailable, including MODEL_ATTEMPT_UNSETTLED / MODEL_RETIREMENT_UNVERIFIED | Refuse; this is not positive final-failure or stopped-writer evidence |
 | Valid candidate with no_benefit or capacity_exceeded | A may bind the original evaluation and preserve all ready/evaluation evidence, without a successor |
 | Stale source/input, pause, cancel, revoked authority, storage fault, unknown retirement | No continuation inferred from the error; existing control/source/recovery policy applies |
 | Logical summary limit or no ordinary task slot remains | Existing typed limit; no replacement step or promised extra slot |
@@ -632,3 +633,13 @@ summary-context capacity errors and final nonretryable/nonaccepted outcomes are
 refusals. Repeated automatic suppression and failure coverage must be evaluated
 at that integration level before B6 is considered complete. No SDK matrix,
 dependency installation, paid request, new worktree or inter-chat broadcast.
+
+## B170: Final Fault Is Separate From Unavailable
+
+A121's new failure-evidence work is consumed as design input only. Corrected the
+old B144 proposal's unavailable wording above: no unavailable outcome authorizes
+fallback. The independent state13 proposal and exact plain hooks are recorded in
+session-b-compaction-fault-route.md. Old state12 accepted-summary codec, runtime
+protocol, graph and readers are unchanged. A must first deliver its strict final
+fault allowlist, positive retirement/current/capacity evidence and durable receipt.
+No new implementation, model call or test pass is claimed for this design round.

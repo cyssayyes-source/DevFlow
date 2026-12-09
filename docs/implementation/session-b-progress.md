@@ -5154,3 +5154,19 @@ after its three Owner runs. Summary-context capacity and final nonretryable
 summary refusals remain explicit; they are not accepted-candidate fallback.
 Only evidence/index files changed. No new worktree, dependency or paid request;
 B6 and the overall B goal are not complete.
+
+## Round 170: Final Summary Fault Route Design
+
+Read the actual compactor wrapper, stopped/active lineage readers, state12
+accepted fallback codec and ordinary fallback child. Published a design-only
+proposal for a separate graph/state13/marker and dedicated fault route, retaining
+the original summary outcome/count and ordinary input. Reuses the immutable
+fallback data shape under a new codec; no old accepted validator is relaxed.
+Exact loader/preparation/active reader signatures and required saver counterexamples
+are in session-b-compaction-fault-route.md. Corrected B144's outdated unavailable
+row: unsettled/unverified retirement can never stand for an eligible final fault.
+
+A121's positive failure evidence, code allowlist and receipt binding remain a
+prerequisite. No compiler/port/codec/profile change, test execution, new worktree,
+dependency or paid call. One focused design handoff will accompany this commit;
+no general status broadcasts. Full B6 acceptance remains open.
