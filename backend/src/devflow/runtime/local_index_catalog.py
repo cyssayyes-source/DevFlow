@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from hashlib import sha256
 from importlib import import_module
 from importlib.resources import files
 from pathlib import Path
@@ -12,6 +11,7 @@ from typing import Any, Literal, cast
 from contracts.validation import loads
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteDatabase
+from devflow.runtime.native_source_digest import SOURCE_FORMAT, source_digest
 from devflow.runtime.local_index_bindings import (
     IndexContextProvider, IndexOperation, LocalIndexBuildObservation, LocalIndexObservation,
 )
@@ -25,7 +25,7 @@ from devflow.tools.validation import canonical_bytes, digest, validate_harness
 
 
 _OWNER = "devflow_local_index"
-_VERSION = 1
+_VERSION = 3
 _OPERATIONS: tuple[IndexOperation, ...] = ("parse_symbols", "build_index", "semantic_search")
 _PROFILE = {"parse_symbols": "local-symbols-v1", "semantic_search": "local-semantic-v1",
     "build_index": "local-index-build-v1"}
@@ -50,12 +50,12 @@ def _implementation_digest(operation: IndexOperation) -> str:
         location = import_module(name).__file__
         if location is None:
             raise StorageError("Index implementation source is unavailable")
-        sources[name] = sha256(Path(location).read_bytes()).hexdigest()
-    sources["tools/local-embedding-v1.json"] = sha256(
-        files("devflow.tools").joinpath("local-embedding-v1.json").read_bytes()).hexdigest()
+        sources[name] = source_digest(Path(location).read_bytes())
+    sources["tools/local-embedding-v1.json"] = source_digest(
+        files("devflow.tools").joinpath("local-embedding-v1.json").read_bytes())
     return digest({"implementation": "devflow.local_index", "version": _VERSION,
         "operation": operation, "engine_operation": "get_symbols" if operation == "parse_symbols" else operation,
-        "profile": _PROFILE[operation], "sources": sources,
+        "profile": _PROFILE[operation], "source_format": SOURCE_FORMAT, "sources": sources,
         "authority": "original_observation_reservation", "query_build": False, "query_download": False,
         "semantic_default": False, "result_envelope_version": 1})
 

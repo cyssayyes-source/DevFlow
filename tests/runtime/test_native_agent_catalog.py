@@ -44,9 +44,9 @@ class NativeAgentCatalogTests(RuntimeFixture, unittest.TestCase):
         tools = registry.catalog_tools(self.installed.snapshot)
         self.assertEqual(tools, tuple(self.installed.tools.values()))
         self.assertEqual({tool["tool_id"]: tool["version"] for tool in tools}, {
-            "native.list_files": 13, "native.read_file": 13, "native.search_text": 13,
-            "native.apply_patch": 11, "native.execute_process": 10, "native.list_directory": 4,
-            "native.write_file": 3, "native.edit_file": 3})
+            "native.list_files": 15, "native.read_file": 15, "native.search_text": 15,
+            "native.apply_patch": 13, "native.execute_process": 12, "native.list_directory": 6,
+            "native.write_file": 5, "native.edit_file": 5})
         originals = {}
         for source, installed in self.sources:
             source_registry = ToolRegistry(source.metadata.read_artifact, source.metadata.availability)
@@ -95,8 +95,8 @@ class NativeAgentCatalogTests(RuntimeFixture, unittest.TestCase):
         copied = reopened.snapshot
         copied["version"] = 99
         reopened.tools["apply_patch"]["version"] = 99
-        self.assertEqual(self.installed.snapshot["version"], 2)
-        self.assertEqual(self.installed.tools["apply_patch"]["version"], 11)
+        self.assertEqual(self.installed.snapshot["version"], 4)
+        self.assertEqual(self.installed.tools["apply_patch"]["version"], 13)
 
     def test_changed_component_implementation_cannot_replace_combined_definition(self):
         with self.db.snapshot() as reader:

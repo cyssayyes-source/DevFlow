@@ -13,6 +13,7 @@ from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.artifacts.catalog import CatalogArtifactManagement
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.tool_metadata import SqliteToolMetadata
+from devflow.runtime.native_source_digest import SOURCE_FORMAT, source_digest
 from devflow.runtime.ports.storage import StorageError
 from devflow.runtime.ports.tools import ArtifactRef, SchemaRef, ToolCatalogSnapshot, ToolDefinition, ToolRef
 from devflow.runtime.tools import NativeReadBinding, ReadOperation
@@ -20,7 +21,7 @@ from devflow.tools.validation import canonical_bytes, digest, validate_harness
 
 
 _OWNER = "devflow_native_readonly"
-_VERSION = 12
+_VERSION = 14
 _OPERATIONS: tuple[ReadOperation, ...] = ("list_files", "read_file", "search_text")
 _DESCRIPTIONS = {
     "list_files": "List bounded workspace entries without following links; cursors expire on restart or inventory changes.",
@@ -72,12 +73,12 @@ def _schemas(operation: ReadOperation) -> tuple[dict[str, Any], dict[str, Any]]:
 def _implementation_digest(operation: ReadOperation) -> str:
     # Fixed package resources only: configuration cannot select imported code.
     package = files("devflow")
-    sources = {name: hashlib.sha256(package.joinpath(name).read_bytes()).hexdigest() for name in (
+    sources = {name: source_digest(package.joinpath(name).read_bytes()) for name in (
         "runtime/tools.py", "runtime/run_limits.py", "tools/readonly.py", "infrastructure/workspace/windows.py",
     )}
     return digest({"implementation": "devflow.native.readonly", "version": _VERSION,
                    "operation": operation, "native_contract_version": 1, "output_envelope_version": 1,
-                   "sources": sources})
+                   "source_format": SOURCE_FORMAT, "sources": sources})
 
 
 @dataclass(frozen=True, slots=True)

@@ -182,7 +182,7 @@ class LocalIndexCatalogTests(unittest.TestCase):
                 patch("devflow.tools.local_embeddings.SemanticSearchSettings.create_embeddings", side_effect=AssertionError("No model")):
             installed = self.manager.install(lambda identity: self.context, created_at=NOW)
         self.assertEqual(set(installed.tools), {"parse_symbols", "build_index", "semantic_search"})
-        self.assertEqual((installed.snapshot["catalog_id"], installed.snapshot["version"]), ("devflow_local_index", 1))
+        self.assertEqual((installed.snapshot["catalog_id"], installed.snapshot["version"]), ("devflow_local_index", 3))
         registry = ToolRegistry(self.manager.metadata.read_artifact, self.manager.metadata.availability)
         for binding in installed.bindings:
             registry.register(binding.reference())

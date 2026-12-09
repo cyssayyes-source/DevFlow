@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-import hashlib
 from importlib.resources import files
 from typing import Any, cast
 
 from contracts.validation import loads
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteDatabase
+from devflow.runtime.native_source_digest import SOURCE_FORMAT, source_digest
 from devflow.runtime.native_catalog import _NativeCatalogArtifacts, _object
 from devflow.runtime.patches import NativePatchBinding
 from devflow.runtime.ports.storage import StorageError
@@ -18,7 +18,7 @@ from devflow.tools.validation import canonical_bytes, digest, validate_harness
 
 
 _OWNER = "devflow_native_patch"
-_VERSION = 10
+_VERSION = 12
 
 
 def _schemas() -> tuple[dict[str, Any], dict[str, Any]]:
@@ -44,11 +44,12 @@ def _schemas() -> tuple[dict[str, Any], dict[str, Any]]:
 
 def _implementation_digest() -> str:
     package = files("devflow")
-    sources = {name: hashlib.sha256(package.joinpath(name).read_bytes()).hexdigest() for name in (
+    sources = {name: source_digest(package.joinpath(name).read_bytes()) for name in (
         "runtime/tools.py", "runtime/patches.py", "runtime/run_limits.py", "tools/patch.py", "infrastructure/workspace/windows.py",
     )}
     return digest({"implementation": "devflow.native.patch", "version": _VERSION,
-                   "native_contract_version": 1, "output_envelope_version": 1, "sources": sources})
+                   "native_contract_version": 1, "output_envelope_version": 1,
+                   "source_format": SOURCE_FORMAT, "sources": sources})
 
 
 @dataclass(frozen=True, slots=True)

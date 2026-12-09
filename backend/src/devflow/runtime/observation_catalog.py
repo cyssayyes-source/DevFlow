@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from hashlib import sha256
 from importlib.resources import files
 from typing import cast
 
 from contracts.validation import loads
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteDatabase
+from devflow.runtime.native_source_digest import SOURCE_FORMAT, source_digest
 from devflow.runtime.native_catalog import _NativeCatalogArtifacts, _object
 from devflow.runtime.observation_bindings import DirectoryObservation, ObservationBinding
 from devflow.runtime.ports.storage import StorageError
@@ -19,7 +19,7 @@ from devflow.tools.validation import canonical_bytes, digest, validate_harness
 
 
 _OWNER = "devflow_native_observations"
-_VERSION = 3
+_VERSION = 5
 _PROFILE = "directory-depth-v1"
 
 
@@ -52,7 +52,7 @@ class NativeObservationCatalog(_NativeCatalogArtifacts):
         output["properties"]["data"].pop("$id", None)
         output["$id"] = f"https://schemas.devflow.invalid/native-observation/v{_VERSION}/list_directory/output"
         package = files("devflow")
-        sources = {name: sha256(package.joinpath(name).read_bytes()).hexdigest() for name in (
+        sources = {name: source_digest(package.joinpath(name).read_bytes()) for name in (
             "runtime/tools.py", "runtime/run_limits.py", "runtime/observation_bindings.py", "runtime/observation_gateway.py",
             "tools/directory_search.py", "tools/directory-search-v1.json", "tools/readonly.py",
             "infrastructure/workspace/windows.py",
@@ -61,13 +61,15 @@ class NativeObservationCatalog(_NativeCatalogArtifacts):
             "integer_fields": ["max_depth", "max_entries"], "max_depth": 64, "max_scan_entries": 10000,
             "ignore_policy": "trusted_access_guard_only", "hidden_files": "included", "case_sensitive": True}
         implementation = digest({"implementation": "devflow.native.observation", "version": _VERSION,
-            "operation": "list_directory", "policy": policy, "output_envelope_version": 1, "sources": sources})
+            "operation": "list_directory", "policy": policy, "output_envelope_version": 1,
+            "source_format": SOURCE_FORMAT, "sources": sources})
         definition: ToolDefinition = {
             "tool_id": "native.list_directory", "version": _VERSION,
             "origin": {"kind": "native", "handler_key": f"devflow_observe_list_directory_v{_VERSION}",
                 "implementation_digest": implementation},
             "description_ref": self._publish({"description": "List bounded directory entries with explicit depth, exclusion coverage and instance-bound cursors.",
-                "policy": policy, "proposal_sha256": sha256(package.joinpath("tools/directory-search-v1.json").read_bytes()).hexdigest()}, created_at),
+                "policy": policy, "proposal_source_format": SOURCE_FORMAT,
+                "proposal_sha256": source_digest(package.joinpath("tools/directory-search-v1.json").read_bytes())}, created_at),
             "input_schema": self._schema(arguments, created_at), "output_schema": self._schema(output, created_at),
             "required_capabilities": ["workspace_read"],
             "effect_profile_ref": self._publish({"kind": "read_only", "writes": False, "processes": False,

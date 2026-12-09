@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-import hashlib
 from importlib.resources import files
 from typing import Any, cast
 
 from contracts.validation import loads
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteDatabase
+from devflow.runtime.native_source_digest import SOURCE_FORMAT, source_digest
 from devflow.runtime.native_catalog import _NativeCatalogArtifacts, _object
 from devflow.runtime.ports.storage import StorageError
 from devflow.runtime.ports.tools import ToolCatalogSnapshot, ToolDefinition, ToolRef
@@ -18,7 +18,7 @@ from devflow.tools.validation import canonical_bytes, digest, validate_harness
 
 
 _OWNER = "devflow_native_process"
-_VERSION = 9
+_VERSION = 11
 
 
 def _schemas() -> tuple[dict[str, Any], dict[str, Any]]:
@@ -68,7 +68,8 @@ class NativeProcessCatalog(_NativeCatalogArtifacts):
         arguments, output = _schemas()
         package = files("devflow")
         implementation = digest({"implementation": "devflow.native.process", "version": _VERSION,
-            "sources": {name: hashlib.sha256(package.joinpath(name).read_bytes()).hexdigest() for name in (
+            "source_format": SOURCE_FORMAT,
+            "sources": {name: source_digest(package.joinpath(name).read_bytes()) for name in (
                 "runtime/processes.py", "runtime/tools.py", "runtime/run_limits.py", "tools/process.py", "infrastructure/execution/windows.py")}})
         handler = f"devflow_native_execute_process_v{_VERSION}"
         definition: ToolDefinition = {"tool_id": "native.execute_process", "version": _VERSION,

@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from hashlib import sha256
 from importlib.resources import files
 from typing import cast
 
 from contracts.validation import loads
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteDatabase
+from devflow.runtime.native_source_digest import SOURCE_FORMAT, source_digest
 from devflow.runtime.native_catalog import _NativeCatalogArtifacts
 from devflow.runtime.native_patch_catalog import _schemas
 from devflow.runtime.patches import NativePatchBinding
@@ -20,7 +20,7 @@ from devflow.tools.validation import canonical_bytes, digest, validate_harness
 
 
 _OWNER = "devflow_native_text_patch"
-_VERSION = 2
+_VERSION = 4
 _PROFILE = "exact-text-images-v1"
 _OPERATIONS: tuple[TextWriteOperation, ...] = ("write_file", "edit_file")
 
@@ -47,7 +47,7 @@ class NativeTextPatchCatalog(_NativeCatalogArtifacts):
         evidence = self._publish({"kind": "native_text_patch_installation", "version": _VERSION,
             "initial_availability": "disabled"}, created_at)
         package = files("devflow")
-        sources = {name: sha256(package.joinpath(name).read_bytes()).hexdigest() for name in (
+        sources = {name: source_digest(package.joinpath(name).read_bytes()) for name in (
             "runtime/tools.py", "runtime/patches.py", "runtime/run_limits.py", "tools/patch.py", "tools/text_write.py",
             "infrastructure/workspace/windows.py",
         )}
@@ -61,7 +61,7 @@ class NativeTextPatchCatalog(_NativeCatalogArtifacts):
                 "default_expected_matches": 1, "fuzzy_matching": False, "preserve_existing_encoding": True,
                 "preserve_existing_newline": True, "unknown_replay": "forbidden"}
             implementation = digest({"implementation": "devflow.native.text_patch", "version": _VERSION,
-                "policy": policy, "sources": sources})
+                "policy": policy, "source_format": SOURCE_FORMAT, "sources": sources})
             handler = f"devflow_native_{operation}_v{_VERSION}"
             definition: ToolDefinition = {"tool_id": "native." + operation, "version": _VERSION,
                 "origin": {"kind": "native", "handler_key": handler, "implementation_digest": implementation},
