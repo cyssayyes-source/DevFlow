@@ -89,6 +89,11 @@ class CompactionReadyService:
         if canonical_bytes(current) != canonical_bytes((prepared.request, prepared.result)):
             raise AdmissionDenied("COMPACTION_RESULT_CHANGED")
         self.inspector.material.check_material(tx, prepared.material)
+        return self._evidence(tx, proof, prepared)
+
+    def _evidence(self, tx: SqliteUnitOfWork, proof: StoppedCompactionResult, prepared: _Prepared) -> dict[str, Any]:
+        """Reproduce evidence bytes after the caller verifies the original exchange."""
+        identity = proof.position.identity
         record = require_compaction_record(tx, identity, proof.request.summary_request)
         assert proof.outcome is not None
         row = tx.execute("SELECT r.* FROM model_retirements r JOIN model_attempts a "

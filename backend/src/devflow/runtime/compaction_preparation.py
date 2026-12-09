@@ -24,7 +24,7 @@ from devflow.runtime.ports.agent import ModelRoleRequest
 from devflow.runtime.ports.artifacts import ArtifactError, ArtifactRef
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.runtime.ports.logical_model import ModelLoopLimit
-from devflow.runtime.ports.compaction_selection import PreparedCompactionSelection
+from devflow.runtime.ports.compaction_selection import LoadedCompactionSelection, PreparedCompactionSelection
 from devflow.runtime.ports.compaction_sources import SourceExcerpt
 from devflow.runtime.ports.context_v2 import HistoricalRunResult
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
@@ -151,7 +151,24 @@ class CompactionPreparationService:
     def _material(self, identity: GraphIdentity, request: ModelRoleRequest,
                   unit_ids: tuple[str, ...]) -> PreparedCompactionSelection:
         loaded = self.selections.select(identity, request, unit_ids=unit_ids)
+        result = self._bind_material(loaded)
+        command, response, digest = self._material_receipt(result)
+        with self._operation(), self.database.transaction() as tx:
+            self.selections.check_current(tx, loaded)
+            known = tx.find_receipt("compaction_material:" + identity.run_id, request.request_id, command)
+            if known is None:
+                tx.store_receipt("compaction_material:" + identity.run_id, request.request_id, command,
+                                 201, response, _stamp(self.scheduler.clock()))
+            elif known.response_status != 201 or canonical_bytes(known.response_body) != canonical_bytes(response):
+                raise StorageError("COMPACTION_MATERIAL_CORRUPT")
+            self.scheduler._ready()
+            tx.commit()
+        return replace(result, sha256=digest)
+
+    def _bind_material(self, loaded: LoadedCompactionSelection) -> PreparedCompactionSelection:
+        """Build deterministic bytes; the caller separately verifies source authority."""
         selection = loaded.selection
+        identity = selection.identity
         context = {"run_id": identity.run_id, "workspace_id": selection.workspace_id,
                    "execution_epoch": identity.execution_epoch,
                    "based_input_seq": selection.basis.applied_input_seq,
@@ -169,19 +186,7 @@ class CompactionPreparationService:
                 selection.session_id, selection.workspace_id, unit.source, original.original.decode("utf-8")))
             for unit, original in zip(selection.units, loaded.originals, strict=True))
         data = prepare_compaction_data(material=material, context=context, facts=facts)
-        result = PreparedCompactionSelection(selection, loaded.sha256, material, facts, data, "")
-        command, response, digest = self._material_receipt(result)
-        with self._operation(), self.database.transaction() as tx:
-            self.selections.check_current(tx, loaded)
-            known = tx.find_receipt("compaction_material:" + identity.run_id, request.request_id, command)
-            if known is None:
-                tx.store_receipt("compaction_material:" + identity.run_id, request.request_id, command,
-                                 201, response, _stamp(self.scheduler.clock()))
-            elif known.response_status != 201 or canonical_bytes(known.response_body) != canonical_bytes(response):
-                raise StorageError("COMPACTION_MATERIAL_CORRUPT")
-            self.scheduler._ready()
-            tx.commit()
-        return replace(result, sha256=digest)
+        return PreparedCompactionSelection(selection, loaded.sha256, material, facts, data, "")
 
     @staticmethod
     def _material_receipt(result: PreparedCompactionSelection) -> tuple[dict[str, Any], dict[str, Any], str]:

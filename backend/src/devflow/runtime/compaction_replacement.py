@@ -149,6 +149,12 @@ class CompactionReplacementService:
             if self._current(tx, proof, prepared, ready, evidence) != spec:
                 raise AdmissionDenied("COMPACTION_CONTEXT_CHANGED")
             candidate, interval = self._replace(tx, prepared, original)
+        return self._measure_candidate(proof, prepared, ready, spec, original, candidate, interval)
+
+    def _measure_candidate(self, proof: StoppedCompactionResult, prepared: _Prepared, ready: ReadyCompaction,
+                           spec: FrozenModelDispatchSpec, original: PreparedContext,
+                           candidate: dict[str, Any], interval: tuple[int, int]) -> _Measured:
+        """Measure immutable original bytes; this grants no current-source authority."""
         bundle = loads(original.input_bytes)
         tools, replay = self.sources.load_model_material(proof.position.identity.run_id, bundle,
                                                         server_now=self.runtime.scheduler.clock())

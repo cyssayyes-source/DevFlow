@@ -1683,3 +1683,37 @@ remain open. State9/10/11 checkpoints and ordinary request IDs are unchanged;
 A6/B6 and the full A goal remain incomplete. No paid call, real credential,
 dependency/distribution change or push. A2 product integration and unrelated
 shared worktree changes remain outside this commit.
+
+## A112 - Candidate Rejection Integration
+
+The accepted-exchange candidate-rejection decision is stable in original
+`4eeb04c`, integrated by B as main `09c35d1` during the user-authorized worktree
+cleanup. The original source blobs match; no duplicate cherry-pick is needed.
+It retains exact rejection evidence and original input without granting a
+route or send. Final nonretryable failure remains a separate, unimplemented
+classification; its explicit requirements are in `a112-failure-evidence.md`.
+
+## A113 - Active Continuation Selection
+
+The explicit state12 active compaction_ready route now selects only an already
+registered fallback or successor after original live proof and current
+source/control verification. Fallback evidence is read and reconstructed
+without invoking stopped-only selection/publication. Full original attempt,
+retirement, source bytes, formal metadata, ordinary capacity and same-Provider
+replacement measurements are rechecked. Missing decisions and corruption do
+not become fallback. A successor is selected before preparation/adoption.
+
+Eight new real graph/SQLite/offline-summary consumers and eleven existing
+compatibility/architecture checks passed in focused runs, without skips.
+Seven production modules passed strict nonincremental mypy. Narrow independent
+review found a persistent receipt conflict classification issue, now fixed and
+covered by a real SQLite regression. Initial stopped-registration reuse and
+two cancellation-fixture mistakes are retained in
+`session-a-compaction-continuation.md`; final cancellation passed49.553s and
+preserves unknown while proving only original local termination.
+
+This round does not prepare/count/send a fallback, enable state12 successor
+execution, choose a production profile, or complete A6/B6. Those remain the
+next business integration boundaries. No dependency/migration/public API,
+paid request, distribution, old Run rewrite or push. The existing A112
+worktree was reused, and all shared A2/C/L/model changes remain untouched.
