@@ -120,7 +120,7 @@ contracts/transactional ports are verified.
 | B4a | Real approval/question ledgers, nested consumption, approved patch and same-owner pause/cancel/deadline/active-budget boundaries passed; B85/B89 controlled graph has actual-runtime approval/patch/guidance/cancellation consumers and explicit new-profile selection in A66; B88 pause window closed by A2 34fce81; B114 adapts optional Run deadlines and B115 verifies real creation/Owner last-slot question, paused original answer consumption and typed limit with both offline ChatModels. A92-A94 verify logical Owner approved patch/process and a combined group; public/installed question and write-tool flow, complete fault coverage and prior-history recovery remain |
 | B4b/B5 | Facade reconstruction, original mappings, logical-step/attempt retry accounting, actual supervisor and capture/export consumers passed; B123 adds explicit source HTTP-to-formal-result success. Zero-dispatch old-owner recovery is separate from checkpoint migration. B-BUG-005 committed-replan trigger replay, machine acceptance, full old-history recovery and full fault matrix remain |
 | B6 | Disabled in production. Original material/formal terminal metadata, preparation and state9 compactor proofs are implemented. A102/B132/B133 bind the accepted exchange/rendered bytes; A103-A106 register ready, measure replacement and verify the pending successor. B136/B137 and A107 provide state10 link/count; state10 still cannot send. B138/B140 state11 proofs are consumed by A108 698d301 conditional adoption and A109 a1f5ea9 actual offline successor send/current-source/retry/role-result checks. B139 covers process death with synthetic receipts; B141/B142 cover actual native replay and capacity refusal. Production Owner/pump/profile/contracts, deterministic failure/no-benefit fallback, semantic-quality and full real-ledger crash/replay acceptance remain |
-| B7 | Index engines transferred to T by the user's clarification (tool-local-index-handoff.md); B consumes fixed ToolRefs/exposure/results, with no duplicate engine or executor. Runtime job/publication and retrieval acceptance gates remain |
+| B7 | Index engines transferred to T by the user's clarification (tool-local-index-handoff.md); B consumes fixed ToolRefs/exposure/results, with no duplicate engine or executor. B147/B148 consume the integrated original parse_symbols reservation/result through persisted ToolCycle reopen and registered full-history ContextBuilder to a second offline LangChain request, including original-source revocation. Semantic build/search, production Owner/profile composition and full retrieval acceptance remain |
 | G3/T23 | Not accepted; no production Gateway/desktop task matrix has run; live OpenAI is deferred by user |
 
 The overall B objective is unfinished; component tests do not mark it complete.
@@ -4745,3 +4745,19 @@ session-b-index-consumption.md. Historical result reading does not give the new
 Gateway retirement authority. No production code, paid request, dependencies,
 profile activation or frozen contract changed. T retains index engines; full
 retrieval/production acceptance and the overall B goal remain unfinished.
+
+## Round 148: Parser History To Actual Model Continuation
+
+Extended B147's actual parser result into the original replay-source ledger,
+whole-group ContextBuilder and a second actual offline ChatOpenAI request.
+The measured and sent body retains the exact provider call ID/full parser facts
+under an empty new tool exposure. Original calls/results are not repeated;
+two attempts account48tokens. A revoked original SourceVersion is rejected by
+a reopened source service without another HTTP request or tool-side row change.
+
+Final one case passed22.392s/no skips on isolated4483e58. The initial24.025s
+test called Gateway outside the active graph and was correctly refused; its
+outcome read and existing wire-envelope assertion were fixed without changing
+production. Full evidence/limitations are in session-b-index-consumption.md.
+Only test and evidence changed. B6/semantic retrieval/production task acceptance
+and the overall goal remain open; no paid call or repeated Provider matrix.
