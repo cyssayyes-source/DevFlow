@@ -63,6 +63,36 @@ class SqliteTests(unittest.TestCase):
             with self.assertRaises(sqlite3.OperationalError):
                 connection.execute("DELETE FROM workspaces")
 
+    def test_snapshot_rollback_failure_releases_wal_reader(self):
+        class FailedRollback(sqlite3.Connection):
+            def rollback(self):
+                raise sqlite3.OperationalError("injected snapshot rollback failure")
+
+        for body_fails in (False, True):
+            with self.subTest(body_fails=body_fails), closing(self.db._connect()) as writer, closing(
+                sqlite3.connect(self.path.as_uri() + "?mode=ro", uri=True,
+                               isolation_level=None, factory=FailedRollback)
+            ) as reader:
+                writer.execute("PRAGMA busy_timeout=0").close()
+                writer.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
+                with self.assertRaisesRegex(sqlite3.OperationalError, "snapshot rollback failure") as raised, \
+                        patch.object(self.db, "_connect", return_value=reader):
+                    with self.db.snapshot() as snapshot:
+                        self.assertEqual(len(snapshot.execute("SELECT id FROM workspaces").fetchall()), 2)
+                        writer.execute("UPDATE workspaces SET name=name || 'x' WHERE id='workspace_one'").close()
+                        # A committed write beyond this reader cannot yet be checkpointed.
+                        self.assertEqual(writer.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0], 1)
+                        if body_fails:
+                            raise ValueError("snapshot body failed")
+                self.assertEqual(tuple(writer.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()), (0, 0, 0))
+                with self.assertRaises(sqlite3.ProgrammingError):
+                    reader.execute("SELECT 1")
+                if body_fails:
+                    self.assertIsInstance(raised.exception.__context__, ValueError)
+                    self.assertEqual(str(raised.exception.__context__), "snapshot body failed")
+                else:
+                    self.assertIsNone(raised.exception.__context__)
+
     def test_terminal_retirement_migration_preserves_prior_unknown_history(self):
         previous = Path(self.directory.name) / "previous-migrations"
         previous.mkdir()
@@ -111,6 +141,39 @@ class SqliteTests(unittest.TestCase):
             with self.assertRaises(StorageError):
                 tx.commit()
         self.assertEqual(self.count("runs"), 0)
+
+    def test_rollback_failure_cannot_be_caught_and_committed(self):
+        def deny_rollback(action, arg1, arg2, database, trigger):
+            if action == sqlite3.SQLITE_TRANSACTION and arg1 == "ROLLBACK":
+                return sqlite3.SQLITE_DENY
+            return sqlite3.SQLITE_OK
+
+        with self.db.transaction() as tx:
+            self.insert_run(tx)
+            self.append(tx, 1)
+            tx.store_receipt("create", "rollback_failure", {}, 201, {"run_id": "run_one"}, NOW)
+            connection = tx._connection
+            connection.set_authorizer(deny_rollback)
+            try:
+                with self.assertRaises(sqlite3.DatabaseError) as raised:
+                    tx.rollback()
+            finally:
+                connection.set_authorizer(None)
+            self.assertEqual(raised.exception.sqlite_errorcode, sqlite3.SQLITE_AUTH)
+            self.assertTrue(connection.in_transaction)
+            for operation in ("execute", "commit"):
+                with self.subTest(operation=operation), self.assertRaises(StorageError):
+                    if operation == "execute":
+                        tx.execute("SELECT 1")
+                    else:
+                        tx.commit()
+        for table in ("runs", "run_events", "command_receipts"):
+            with self.subTest(table=table):
+                self.assertEqual(self.count(table), 0)
+        with self.assertRaises(sqlite3.ProgrammingError):
+            connection.execute("SELECT 1")
+        with self.db.write_barrier.hold() as freeze:
+            freeze.require_held()
 
     def test_fetch_errors_cannot_be_caught_and_committed(self):
         readers = {

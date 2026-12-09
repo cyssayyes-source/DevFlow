@@ -295,8 +295,10 @@ class SqliteDatabase:
             connection.execute("BEGIN")
             yield connection
         finally:
-            connection.rollback()
-            connection.close()
+            try:
+                connection.rollback()
+            finally:
+                connection.close()
 
 
 class _UnitOfWorkCursor(sqlite3.Cursor):
@@ -426,9 +428,13 @@ class SqliteUnitOfWork:
 
     def rollback(self) -> None:
         if self._active:
-            self._connection.rollback()
-            self._active = False
-            self._writers.released(self.transaction_id)
+            try:
+                self._connection.rollback()
+                self._active = False
+                self._writers.released(self.transaction_id)
+            except BaseException:
+                self._failed = True
+                raise
 
     def append_events(self, request: dict[str, Any]) -> dict[str, Any]:
         try:
