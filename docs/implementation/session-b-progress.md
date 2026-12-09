@@ -5064,3 +5064,22 @@ Only the opt-in consumer and B evidence changed; no production fix or repeated
 quality matrix. Exact command and scope are in session-b-index-consumption.md.
 A115 fallback dispatch remains in progress and was not treated as a stable
 dependency. No new worktree, dependency installation or paid call.
+
+## Round 165: Accepted Fallback Result Without Graph Output
+
+Consumed stable A115 4a7597f with the actual state12 graph, source services,
+Gateway and two SQLite stores. After the ordinary result commits and retires,
+an injected node exception leaves the original request_once checkpoint without
+output. Original response bytes/hash, measured usage, preparation and ordinal2
+remain; Run recovering/unknown segment/claim are preserved. Repeated Gateway
+queries do not resend or allocate a Provider and return stale without granting
+the historical accepted response current authority. Active proofs and advance
+refuse; terminal-only drain succeeds while strict drain refuses, with no facts
+or checkpoint writes changed.
+
+Two initial test expectation failures68.222s/68.676s were corrected without
+production changes. Final one test66.695s/no skips passed. Seven source hashes
+remained stable; shared model cleanup edits are explicitly identified in
+session-b-compaction-fallback.md and excluded from this commit. No surviving
+test process, new worktree, dependency installation or paid call. Only the B
+consumer and evidence changed. Owner/pump/profile integration remains open.

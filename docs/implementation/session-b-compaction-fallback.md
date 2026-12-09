@@ -518,3 +518,44 @@ not a clean-build claim. Those files were neither edited nor staged by B.
 No additional worktree, B dependency installation or paid request was needed.
 The one necessary post-commit handoff supplies this consumer's exact scope;
 no Provider matrix or ordinary fallback send was repeated.
+
+## B165: Accepted Result Before Graph Output
+
+Consumed stable A115 4a7597f through the original
+tests.runtime.test_fallback_execution.FallbackExecutionFixture. The new
+tests.agent.test_fallback_result_commit_window injects a node exception after
+the actual ordinary request returns accepted and its attempt is completed and
+locally retired, before LangGraph receives the node output. Summary and planner
+make exactly two offline HTTP requests, with one close per original transport.
+The original ordinary input, preparation receipt, ordinal2, logical count2,
+measured20-token charge and hash-verified response artifact remain intact.
+
+The child remains at its original request_once checkpoint without model_outcome;
+its task error is retained. The business segment is unknown, the Run is recovering,
+the workspace claim remains held and no role candidate is registered. Two direct
+Gateway calls reuse the original attempt ID without allocating a Provider or
+sending again, but return stale/MODEL_CONTEXT_SUPERSEDED with no response_ref.
+The historical accepted model_step remains completed. Active graph proofs refuse,
+and advance refuses RUN_NOT_READY before constructing another driver. Repeated
+terminal-only drain succeeds; strict drain refuses. Original business receipts,
+accounting, artifacts, graph rows, checkpoint/writes and claim are unchanged.
+
+```powershell
+& .venv/Scripts/python.exe -m unittest tests.agent.test_fallback_result_commit_window -v
+```
+
+Initial one failure68.222s expected a currently accepted response from a recovering
+Run. Second one failure68.676s expected GRAPH_SEGMENT_UNSETTLED instead of the earlier
+RUN_NOT_READY admission refusal. Both were test expectation errors; assertions now
+distinguish historical accepted facts from current authority. No production gate
+was changed. Final one test66.695s/no skips passed; no test process remained.
+
+Seven relevant source/fixture hashes matched before and after verification.
+Shared models.py and model_dispatch.py contain other chats' cleanup edits, with
+SHA-256 values respectively
+9E44EE441CEE024563FC9C3381B51ED2F530CA80E325799B960ACD30D0A69BFB and
+289FDB4254A237B57FBEF5B905EAD2AB30B1AA2FA91F2C670D64D4BD5F8E00ED.
+They were not edited or staged by B. This is documented shared-tree evidence,
+not a clean-build claim, process-death recovery, epoch takeover or permission to
+resume the unknown segment. Owner/pump/profile integration and B6 activation
+remain open. No new worktree, dependency installation or paid request.
