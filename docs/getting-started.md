@@ -2,7 +2,7 @@
 
 本指南从仓库根目录开始，使用 Windows PowerShell。启动桌面、启用模型执行、完成任务验收是不同的能力；以下命令不会自动执行模型请求或修改目标仓库。
 
-当前源码已接入逻辑轮次 Agent、直接发送及会话内人工交互，但只开放只读工具。新逻辑模式包和部分源码启动会超过原 20 秒启动门，出现 `BACKEND_STARTUP_TIMEOUT`；这仍是未解决的缺陷。已有源码发送通过记录不能替代安装版验收。最新边界见[桌面交付核查](../desktop/docs/session-c-delivery-gates.md)。
+当前源码已接入逻辑轮次 Agent、直接发送及会话内人工交互，但只开放只读工具。桌面交付记录中的 C111 新逻辑模式包和部分源码启动曾超过原 20 秒启动门并出现 `BACKEND_STARTUP_TIMEOUT`；A 的组合启动路径后来在 Windows Node-owned Listening 测试中以 16.072 秒通过同一启动门，但该测试不代表当前默认桌面入口或安装包已验收。请按下方命令启动源码 Electron，并把当前构建的启动、退出和任务验收分开核对。最新边界见[桌面交付核查](../desktop/docs/session-c-delivery-gates.md)。
 
 ## 环境准备
 
@@ -92,7 +92,7 @@ npm run package:win
 node scripts/verify-windows-package.mjs '生成的应用目录绝对路径' 'package-manifest.json 中的 payload_sha256'
 ```
 
-当前已通过启动、退出、重启及文件完整性检查的 C97 包仍是元数据模式；包含逻辑发送的 C111 包已构建，但启动超时，尚未验收通过。完整性校验不代表启动或 Agent 任务验收。详见[当前桌面交付范围](../desktop/README.md#当前交付范围)、[包完整性](../desktop/docs/session-c-package-integrity.md)和[逻辑模式包失败记录](../desktop/docs/session-c-installed-logical-send.md)。
+当前已通过启动、退出、重启及文件完整性检查的 C97 包仍是元数据模式；包含逻辑发送的 C111 包曾在原 20 秒门内启动失败，尚无当前逻辑模式安装包通过验收的证据。A 的 16.072 秒结果来自内部组合模式的 Node-owned 启动测试，未替代 C111 或默认桌面入口验收。完整性校验不代表启动或 Agent 任务验收。详见[当前桌面交付范围](../desktop/README.md#当前交付范围)、[包完整性](../desktop/docs/session-c-package-integrity.md)和[逻辑模式包失败记录](../desktop/docs/session-c-installed-logical-send.md)。
 
 ## 配置模型并发送任务
 
@@ -114,7 +114,7 @@ node scripts/verify-windows-package.mjs '生成的应用目录绝对路径' 'pac
 
 Python 不带 Agent 模式时仍为元数据服务，旧 `--desktop-readonly-agent` 保留预算模式兼容；不要把它们与当前 Electron 默认选择混淆。组合读/写/进程运行时只在显式 Python 组装中验证，尚未发布正常 CLI 开关。当前启动不声明 `validation.read` 或 `run.recover`，设置项和 UI 按钮不能代替这些能力。
 
-LangChain 模型适配随 `agent` extra 安装；LanceDB / ONNX / Tree-sitter 引擎和 Langfuse 的可选依赖、产品组装尚未纳入此默认启动流程。上下文压缩已有显式内部准备、摘要发送和结果核验，生产配置尚未启用，摘要采用及上下文替换仍未完成。详见[后端协议说明](../backend/README.md)、[本地索引交接](implementation/tool-local-index-handoff.md)与[Langfuse 状态](implementation/langfuse-progress.md)。
+LangChain 模型适配随 `agent` extra 安装；LanceDB / ONNX / Tree-sitter 引擎和 Langfuse 的可选依赖、产品组装尚未纳入此默认启动流程。上下文压缩替换、后继请求登记/恢复/采纳、发送和重试已有内部真实图消费者验证，但生产 Owner/桌面接线与启用仍未完成。详见[后端协议说明](../backend/README.md)、[本地索引交接](implementation/tool-local-index-handoff.md)与[Langfuse 状态](implementation/langfuse-progress.md)。
 
 ## 验证与排查
 
@@ -133,7 +133,7 @@ uv run --no-sync python -m devflow.check --all
 | 首次 staging 提示离线依赖缺失 | 先执行 `uv build --wheel`，并给 staging 加 `--download-dependencies` |
 | 提示后端运行目录已经存在 | 完整退出 DevFlow 后使用 `--replace` |
 | 改后端后行为仍旧 | 重新 staging；仅重启桌面不会更新 Python 副本 |
-| `BACKEND_STARTUP_TIMEOUT` / 后端启动失败 | 当前已有冷启动缺陷；记录源码/包版本与原日志，参见 C-BUG-006 和 A-BUG-012。不要通过删库、延长超时或反复重启掩盖失败 |
+| `BACKEND_STARTUP_TIMEOUT` / 后端启动失败 | 记录源码/包版本与原日志；C111 逻辑包仍未验收，A 的组合启动测试通过不代表默认桌面路径通过。参见 C-BUG-006 和 A-BUG-012。不要通过删库、延长超时或反复重启掩盖失败 |
 | 浏览器里无法选择本机目录或执行工具 | 使用 `npm run dev:desktop` 打开的 Electron 窗口 |
 | 发送入口不可用 | 确认后端就绪、工作区/会话与受支持模型已选、最大轮次已填写；未知原发送须先核实，不能被新请求替换 |
 | 已下载模型但语义检索不可用 | 文件准备和索引执行是不同能力；当前默认启动尚未接通索引工具 |
