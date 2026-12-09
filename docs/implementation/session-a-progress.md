@@ -1922,3 +1922,29 @@ capacity/final-nonaccepted fallback, installed compaction and full B6 remain
 open; the overall A goal remains active. No dependency, migration, paid request,
 real credential, distribution, new worktree or push. Deleted Langfuse was not
 restored or exercised. Only this round's owned files/hunks are committed.
+
+## A121 - Original Final Summary Failure Inspector
+
+Added the independent read-only `StoppedCompactionFailure.inspect(expected)`
+over the original coordinator, actual stopped proof and original Gateway/source
+ledger. The first explicit policy supports only retired `MODEL_RESPONSE_INVALID`
+with complete original request/result, exact latest attempt, original ready retry
+receipt when applicable, initial usage/charge and actual source bytes. Unknown,
+unretired, retrying, cancellation and source/control faults remain refusals.
+Current late usage can change without rewriting initial failure evidence.
+
+Eight distinct new cases and five accepted-path/architecture regressions passed
+in focused groups. The first seven-case run exposed two business-refusal
+misclassifications in the new code; the explicit AdmissionDenied rethrow closed
+both, with the added uncertain-attempt matrix passing alongside them in69.600s.
+No product timeout or old model/retry policy changed. Normal-import strict mypy
+passed the new module. Independent policy analysis was performed, not a final
+independent implementation review. Commands, failure history, shared-source
+hashes and exact API are in session-a-compaction-failure-evidence.md.
+
+No fallback receipt/suppression, original-input capacity decision or graph
+continuation is granted by this inspector. Those require the next business
+round and B's separate explicit state13 design; state12 and old Runs remain
+unchanged. No migration/schema/profile/public/desktop/installed claim, paid
+request, new worktree or push. Shared concurrent modifications are preserved;
+Langfuse was not restored. The overall A goal and B6 remain open.
