@@ -154,3 +154,17 @@ notification-latency test. Host contention is not isolated by these numbers.
 Semantic success,100tokens, exact three-tool replay and original cleanup all
 passed, but B-BUG-004 remains open. No optimization or source-freshness cache
 was introduced, and no bugfix chat was contacted.
+
+## B152 Desktop Parser Observation
+
+The normal desktop HTTP/profile/Owner parser success consumer passed1/594.707s
+on isolated5c87c15 with offline LangChain HTTP. Final-run synchronous warnings
+included reporter preparation72.203s, Gateway22.031s, reporter validation41.000s,
+completion transition50.593s and final lifecycle29.719s/25.860s. Initial runs
+also observed reporter preparation105.968s; their consumer assertion failures
+and full timings are preserved in session-b-parser-desktop.md.
+
+Actual Tree-sitter, exact full-result continuation, formal success and original
+safe shutdown/lease release passed. These are observed durations, not isolated
+host benchmarks or measured user-control latency. The test warning threshold10s
+only reduces debug output. No runtime limits changed; B-BUG-004 remains open.

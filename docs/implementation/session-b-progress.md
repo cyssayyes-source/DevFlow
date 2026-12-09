@@ -120,7 +120,7 @@ contracts/transactional ports are verified.
 | B4a | Real approval/question ledgers, nested consumption, approved patch and same-owner pause/cancel/deadline/active-budget boundaries passed; B85/B89 controlled graph has actual-runtime approval/patch/guidance/cancellation consumers and explicit new-profile selection in A66; B88 pause window closed by A2 34fce81; B114 adapts optional Run deadlines and B115 verifies real creation/Owner last-slot question, paused original answer consumption and typed limit with both offline ChatModels. A92-A94 verify logical Owner approved patch/process and a combined group; public/installed question and write-tool flow, complete fault coverage and prior-history recovery remain |
 | B4b/B5 | Facade reconstruction, original mappings, logical-step/attempt retry accounting, actual supervisor and capture/export consumers passed; B123 adds explicit source HTTP-to-formal-result success. Zero-dispatch old-owner recovery is separate from checkpoint migration. B-BUG-005 committed-replan trigger replay, machine acceptance, full old-history recovery and full fault matrix remain |
 | B6 | Disabled in production. Original material/formal terminal metadata, preparation and state9 compactor proofs are implemented. A102/B132/B133 bind the accepted exchange/rendered bytes; A103-A106 register ready, measure replacement and verify the pending successor. B136/B137 and A107 provide state10 link/count; state10 still cannot send. B138/B140 state11 proofs are consumed by A108 698d301 conditional adoption and A109 a1f5ea9 actual offline successor send/current-source/retry/role-result checks. B139 covers process death with synthetic receipts; B141/B142 cover actual native replay and capacity refusal. Production Owner/pump/profile/contracts, deterministic failure/no-benefit fallback, semantic-quality and full real-ledger crash/replay acceptance remain |
-| B7 | Index engines transferred to T by the user's clarification (tool-local-index-handoff.md); B consumes fixed ToolRefs/exposure/results, with no duplicate engine or executor. B147/B148 consume the integrated original parse_symbols reservation/result through persisted ToolCycle reopen and registered full-history ContextBuilder to a second offline LangChain request, including original-source revocation. B149 adds one actual local-model/LanceDB build and mapped searches across graph reopen, stale-hit exclusion/no implicit rebuild, and whole-group replay. Production Owner/profile composition and full retrieval acceptance remain |
+| B7 | Index engines transferred to T by the user's clarification (tool-local-index-handoff.md); B consumes fixed ToolRefs/exposure/results, with no duplicate engine or executor. B147/B148 cover parser reopen/full continuation/source revocation; B149 covers real local-model/LanceDB build/search/reopen/stale-hit exclusion. B152 covers normal desktop HTTP/profile/Owner parser task through original continuation, formal success and shutdown. Enabled-index production tasks, installed UI, retrieval quality and fault/recovery acceptance remain |
 | G3/T23 | Not accepted; no production Gateway/desktop task matrix has run; live OpenAI is deferred by user |
 
 The overall B objective is unfinished; component tests do not mark it complete.
@@ -4819,3 +4819,23 @@ in session-b-responsiveness.md. No production code, timeout, profile, schema or
 dependency changed. No paid call. A111 fallback remains pending its stable
 record/route contract; no new compiler was implemented. Overall B completion
 and remaining B6/B7 production acceptance stay open.
+
+## Round 152: Normal Desktop HTTP Parser Task
+
+Actual run_desktop(logical_tools_agent=True), authenticated HTTP registration,
+Workspace/Session and original send start a five-step retained Owner task.
+The model transport is offline; native.parse_symbols@2 uses real Tree-sitter,
+original reservation/source/ToolRef and full registered continuation. Semantic
+settings stay disabled and no embeddings or index build can be constructed.
+
+Final1/594.707s/no skips passes formal succeeded/not_run,100tokens, one parser
+call and result/event, claim release, duplicate-confirm409 plus original resolve,
+unchanged business replay, safe shutdown and both lease reacquisitions. Initial
+consumer-only ToolRef/duplicate-confirm assertion errors and full timings remain
+in session-b-parser-desktop.md. Production code and timeouts were not changed.
+
+This covers normal HTTP/profile/Owner parser composition, not installed UI,
+enabled semantic-index tasks, ranking quality or G3. Synchronous delays remain
+B-BUG-004. A1117182f6d now supplies stable fallback records for the next explicit
+graph round; no fallback compiler is included here. No paid requests or new
+dependencies. The overall B objective remains open.
