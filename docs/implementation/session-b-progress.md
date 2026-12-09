@@ -4676,3 +4676,22 @@ defensive boundary: send passed in15.234s and the final two cases passed in
 fix or independent review is claimed. Detailed scope and command are in
 session-b-compaction-successor.md B143. No repeated SDK matrix or paid call.
 Full B6 and the overall goal remain unfinished.
+
+## Round 144: Original-Input Fallback Interface Design
+
+Reviewed the actual state11 root routing, original A97 context preparation,
+A103 accepted-candidate checks and A104 replacement dispositions against design
+11 section 6.5. Also inspected A110's isolated coordinator draft: it correctly
+refuses non-useful/unavailable boundaries and does not yet offer fallback.
+
+Added session-b-compaction-fallback.md with a minimal proposed full-result/
+original-input/receipt DTO, explicit new-version route, active transition/send
+proof requirements, and A-owned persistent source-set suppression. Original
+task identity/input stay fixed; same-step transport retry and control/source
+refusal cannot be inferred as fallback. No runtime code or published signature
+changes. A routing/receipt agreement is required before implementation.
+
+This is a source/design review and handoff, not tested runtime delivery. No SDK
+matrix, paid request, credential, dependency, frozen schema or profile change.
+The next work is the actual agreed fallback route and ledger consumer; B6 and
+the overall objective remain open.
