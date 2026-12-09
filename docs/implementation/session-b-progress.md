@@ -5185,3 +5185,19 @@ healthy status, no production code changes. The inspector's narrow policy,
 null-response/history semantics and missing durable decision/capacity handshake
 are documented in session-b-compaction-fault-route.md. State13 remains design
 only. No paid call, dependency install, worktree or general chat broadcast.
+
+## Round 172: State13 Plain Ports And Strict Data Codec
+
+Consumed A122 f817ebf's fixed durable failure format. Added framework-free
+CompactionFaultRuntime/CheckpointReader candidate protocols and explicit
+graph/state13/marker, plus an independent bounded codec over the original
+immutable fallback shapes. Old state12 modules are unchanged. Complete fault
+bindings require MODEL_RESPONSE_INVALID and its original attempt at
+compaction_result; accepted bindings retain compaction_ready. History, ordinary
+input, limits and count order are exact; opaque decision hashes are not authority.
+
+First22 codec cases8.138s/no skips (10 new/12 old), four architecture cases1.282s
+and strict2 modules passed. No SDK matrix, paid call, dependency or worktree.
+Detailed fields and remaining actual compiler/readers/active business gates are
+in session-b-compaction-fault-route.md. This candidate is not state13 activation
+or B6 completion; one stable signature handoff follows the explicit-path commit.

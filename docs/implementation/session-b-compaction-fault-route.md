@@ -1,8 +1,8 @@
 # B170: Explicit Final Summary Fault Route
 
-Status: design only, after A121's request for a separate final-fault boundary.
-No new port, codec, compiler, reader, profile or fallback permission is published.
-A121's eligible fault codes, durable evidence and receipt format are still pending.
+Original B170 status: design only. B172 below delivers candidate plain ports and
+an independent codec after stable A121/A122. No compiler, live reader, profile
+or fallback permission is published by this document's recorded B rounds.
 
 ## Existing Facts
 
@@ -199,3 +199,58 @@ prove original ordinary-input capacity. Its evidence digest/retirement ref is
 not a decision_ref. Those business interfaces must still be fixed before the
 proposed state13 codec/route can be implemented and consumed. State12 remains
 accepted-summary-only; no profile or graph selection changed in B171.
+
+## B172: Candidate Ports And Independent Codec
+
+A122 f817ebf now fixes the actual persisted failure decision and ordinary input
+capacity check. Its RegisteredCompactionFallback has disposition summary_failed,
+evidence_code MODEL_RESPONSE_INVALID and decision_ref compaction_fallback_ plus
+the complete binding SHA256. The failure evidence/decision/suppression receipt
+is atomically registered, but loading it alone is not active route authority.
+No A122 service tests were repeated in this round.
+
+Implemented candidate modules:
+
+- runtime/ports/compaction_fault.py fixes FAULT_GRAPH_VERSION to
+  devflow-run-graph-compaction-fault-v1, FAULT_STATE_VERSION=13 and
+  FAULT_PROTOCOL=compaction-fault.v1; CompactionFaultRuntime and
+  CompactionFaultCheckpointReader use the two runtime/three reader signatures
+  proposed above. No concrete runtime or reader is supplied by these protocols.
+- agent/compaction_fault_documents.py provides encode_compaction_fault_document
+  and decode_compaction_fault_document(content, expected_type=...). It uses the
+  unchanged CompactionFallback/PreparedCompactionFallback shapes and reuses
+  existing bounded structural helpers. It never changes an identity or invokes
+  the old accepted-summary decoder to validate a rewritten version.
+
+The new envelope accepts only exact state13 identity bindings. Accepted outcomes
+require compaction_ready; faults require compaction_result, an original attempt
+ID and exactly MODEL_RESPONSE_INVALID. It preserves prior ready retry facts,
+requires different prior/final attempt IDs, rejects unavailable/stale/retry_wait,
+and retains original request/summary input and independent ordinary input.
+Prepared ordinary values require the same limits and a later ordinal, preserving
+the summary count. Last-slot pending decisions remain representable without a
+prepared ordinary step; ModelLoopLimit cannot masquerade as preparation.
+
+The prefix/hash check matches A122's data format but authenticates nothing.
+Positive retirement, artifact existence, receipt binding, current capacity and
+source/control remain A checks. A missing remote response is not fabricated.
+Old state12 codec and behavior are unchanged and reject new envelopes/identities;
+the new codec rejects old ones. The future fault loader must additionally select
+only fault data; an accepted value belongs to the separate accepted route.
+
+Validation on the existing environment:
+
+```powershell
+& .venv/Scripts/python.exe -m unittest -v tests.agent.test_compaction_fault_documents tests.agent.test_compaction_fallback_documents
+& .venv/Scripts/python.exe -m mypy --no-incremental backend/src/devflow/runtime/ports/compaction_fault.py backend/src/devflow/agent/compaction_fault_documents.py
+& .venv/Scripts/python.exe -m unittest -v tests.integration.test_architecture
+```
+
+First run22 tests8.138s/no skips (10 new/12 existing); architecture4 tests1.282s
+passed; strict2 modules passed. Synthetic bindings cover exact fields, parser
+bounds/duplicate members/types, full origin/tasks, cross-version refusal,
+unregistered opaque references, retry history, input substitution and slot limits.
+They prove data validation, not live ancestry or real model execution. No test
+failure, production profile/compiler change, SDK call, dependency, new worktree
+or public schema release. Commands ended. Actual state13 compiler, live readers,
+A active route/preparation/send and Owner selection remain future work.

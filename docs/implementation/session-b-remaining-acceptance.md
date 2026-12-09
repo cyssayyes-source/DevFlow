@@ -1,6 +1,6 @@
 # B Remaining Acceptance
 
-2026-12-09, updated after A118 `5f8916c`, A121 `eeeab16` and B171 fault isolation. This is an open-work index,
+2026-12-09, updated after A122 `f817ebf` and B172 candidate ports/codec. This is an open-work index,
 not a certification of every historical test or of overall B completion.
 The user's later logical-loop-only, Send-to-start and LangChain requirements
 take precedence over older budget/confirmation descriptions in the base plan.
@@ -85,9 +85,12 @@ A121 eeeab16 now adds read-only positive retired-fault evidence, initially only
 MODEL_RESPONSE_INVALID. B171 verifies that actual state12 evidence still cannot
 enter its accepted-only fallback codec/continuation or RunDriver boundary, with
 unchanged original rows/checkpoints/count and no new send. The proposed state13
-route is design-only in session-b-compaction-fault-route.md. A durable fallback
-decision, suppression and original-input capacity admission remain missing;
-neither the evidence hash nor positive retirement is that authorization.
+route is tracked in session-b-compaction-fault-route.md. A122 f817ebf subsequently
+supplies the atomic durable failure decision/suppression and original-input
+capacity admission. B172 fixes the state13 candidate plain signatures and strict
+independent data codec; actual compiler/live readers and A active route/preparation/
+send are not yet implemented by that round. Neither the evidence hash, positive
+retirement nor historical decision loading replaces those active gates.
 
 Necessary handoffs to A1 identify the stable consumer commits and their scopes.
 No general status broadcast, new checkout or paid call was made.
