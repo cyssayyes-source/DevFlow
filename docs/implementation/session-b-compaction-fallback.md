@@ -592,3 +592,43 @@ independent rerun of its fourteen cases. Shared models.py/model_dispatch.py
 cleanup edits were preserved; their observed hashes remain the B165 hashes above.
 No before/after full-source snapshot was taken for this run, so this is shared
 checkout evidence, not an immutable-build claim. All test command sessions ended.
+
+## B169: Profiled Owner And Automatic Selection Review
+
+Read A118 5f8916c's committed profile/Owner/runtime diff, compaction_policy,
+compaction_automatic, compaction_owner, compaction_driver and its three new test
+modules. No definite blocker was found in this scoped static review. No tests
+were rerun, no production files changed, and the producer's reported32 distinct
+passes are not new independent B execution evidence.
+
+FrozenRunProfile v3 pairs state12 with langchain_attempt_v1 and a fixed policy
+and compactor instruction fingerprint. Existing v1/v2 documents remain separate;
+historical fingerprints can be read but do not authorize new execution. The
+original Owner supplies actual saver-bound role/limit readers and the specific
+summary/successor/fallback preparation/send/retry ports. The model router uses
+durable original request/step classification, rejects conflicting modes, and
+does not use an exception to choose another transport or dispatch path.
+
+Automatic selection runs at the original stopped compaction_route. It first
+registers the ordinary context without counting a logical step, then considers
+selected optional formal-result units only. The bounded contiguous prefix keeps
+whole source units and recent eligible groups. Existing original selections are
+reused; only the verified suppression error is handled. Source/control/storage
+errors do not authorize fallback. The effective trigger excludes reserved output
+and margin from usable input capacity; default policy is80% with four recent
+groups retained, distinct from the test's1%/zero-retention settings.
+
+A118's actual Owner evidence covers real active Run creation, automatic useful
+summary and invalid-candidate fallback through typed-limit terminal settlement.
+Historical formal-result rows and offline responses remain fixtures. The three
+Owner runs preceded the final additive compactor-instruction fingerprint; final
+profile tests and strict checks cover that addition. No immutable final-build or
+installed/CLI acceptance is inferred from those grouped results.
+
+This moves the open dependency beyond Owner composition and automatic selection.
+Normal CLI/desktop publication, installed acceptance and full recovery remain
+open. Automatic preparation still needs an ordinary context that can be built;
+summary-context capacity errors and final nonretryable/nonaccepted outcomes are
+refusals. Repeated automatic suppression and failure coverage must be evaluated
+at that integration level before B6 is considered complete. No SDK matrix,
+dependency installation, paid request, new worktree or inter-chat broadcast.

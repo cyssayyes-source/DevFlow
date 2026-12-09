@@ -5138,3 +5138,19 @@ call, installation or additional worktree. Exact command and fixture/source
 limitations are in session-b-compaction-fallback.md. A117 closes the earlier
 state12 pump dependency, while production Owner/profile/automatic selection,
 remaining failed-summary cases and overall B6 acceptance stay open.
+
+## Round 169: Profiled Automatic Owner Delivery Review
+
+Inspected stable A118 5f8916c: explicit FrozenRunProfile v3/state12, original
+Owner/readers, durable model routing and bounded automatic formal-history
+selection. No definite blocker found in the narrow static review. No new test
+execution or producer-matrix repeat is claimed. B evidence now distinguishes
+the implemented real create_profiled/Owner/automatic selection from the still
+unpublished normal CLI/desktop path and incomplete recovery/failure acceptance.
+
+Recorded seeded historical-result and offline-response fixtures, test policy
+versus product defaults, and the producer's final instruction-fingerprint change
+after its three Owner runs. Summary-context capacity and final nonretryable
+summary refusals remain explicit; they are not accepted-candidate fallback.
+Only evidence/index files changed. No new worktree, dependency or paid request;
+B6 and the overall B goal are not complete.
