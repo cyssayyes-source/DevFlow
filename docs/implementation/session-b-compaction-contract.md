@@ -1769,3 +1769,43 @@ Only this new test and B evidence change; no production typing or repeated SDK
 matrix is claimed. No paid call, real credential read, frozen contract,
 dependency or capability change. Capacity-exceeded replacement, semantic task
 equivalence, production successor adoption/send and full B6 remain separate.
+
+## B142: Oversized Valid Replacement Refuses Successor Registration
+
+Added `tests.context.test_compaction_capacity`, using the actual state9 graph,
+two SQLite stores, original preparation/accepted summary/ready/replacement
+services, installed ChatOpenAI and the deterministic byte-estimate meter.
+Capacity and dispatch are fixed before registration. Only the model response
+is simulated; no meter, acceptance, configuration or source check is bypassed.
+
+Two cases isolate input-token and request-byte limits. The original request
+fits; the valid, fully cited summary produces a complete replacement exceeding
+the targeted limit while remaining within the other limit. Both measurements
+use the same Provider and equal the persisted audit values. Nonselected
+messages and input fields are unchanged. Evaluation returns capacity_exceeded;
+CompactionSuccessorService.register refuses COMPACTION_REPLACEMENT_NOT_USEFUL.
+Replay forbids publication and preserves original sources, contexts, steps,
+attempts, messages, receipts, artifacts and checkpoints. No successor/adoption
+is created; one retired attempt and one logical step remain.
+
+The first combined run failed in 134.365s: one test queried the nonexistent
+compaction_selections table (selection lives in command_receipts); the other
+observed unknown/MODEL_TIMEOUT followed by completed retry. The table assertion
+was corrected. Final verification pre-imported installed ChatOpenAI before
+testing, preserving the original ten-second attempt timeout. Two cases then
+passed in 177.020s without skips. This does not establish a responsiveness fix
+or prove the timeout cause; the observation is cross-referenced to A-BUG-013.
+Independent narrow static review found no concrete blocker and ran no tests.
+
+Verification used isolated base c4aa0cf in b142-compaction-capacity:
+
+```powershell
+& D:/Desktop/python_learn/DevFlow/.venv/Scripts/python.exe -c 'import sys,unittest; sys.path[:0]=["backend/src","."]; from langchain_openai import ChatOpenAI; unittest.main(module="tests.context.test_compaction_capacity",verbosity=2)'
+```
+
+The main and isolated test files have SHA256
+72b4a17df88b1f7670ecb1b8328e44bdc4a88036c31d5d220437b5b8f2bbf366.
+No production typing or repeated SDK matrix is claimed. This does not cover
+the separate max_messages branch, semantic task equivalence, production Owner
+activation or full B6. No paid request, real credential, dependency, frozen
+schema, profile or public capability changes.

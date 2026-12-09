@@ -4639,3 +4639,23 @@ replacement are actual services. Only the test and two evidence documents
 change; no paid request, real credential, schema/dependency/profile/public
 change or repeated Provider matrix. Production successor integration and the
 complete B6/B objective remain unfinished.
+
+## Round 142: Capacity-Exceeded Replacement Candidate
+
+Two state9/dual-SQLite/offline ChatOpenAI consumers cover valid accepted
+summaries whose complete replacement exceeds registered input-token or
+request-byte capacity while the original fits. Real same-Provider meters
+match the audit. Successor registration refuses the capacity_exceeded
+candidate; replay preserves original sources, contexts, steps, attempts and
+checkpoints without another publication, request, count or adoption.
+
+Final two cases passed in 177.020s/no skips on isolated c4aa0cf. The first run
+(134.365s) contained a nonexistent fixture table query and an offline timeout
+followed by successful retry. Corrected the table assertion and pre-imported
+installed ChatOpenAI for final verification, retaining the ten-second timeout.
+The responsiveness observation remains open under the existing A-BUG-013;
+no production repair is claimed. Narrow independent static review found no
+concrete blocker. Details/command/hash are in session-b-compaction-contract.md.
+Only the test, B evidence and shared defect cross-reference change. No paid
+request, credential/dependency/schema/profile/public change. max_messages,
+semantic task equivalence and complete B6 acceptance remain separate.
