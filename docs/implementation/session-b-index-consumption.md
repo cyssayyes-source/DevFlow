@@ -270,3 +270,39 @@ dirty listing. Engine files were clean. Concurrent A runtime/telemetry changes
 were not staged by B and this is not a clean-build acceptance claim. Installed
 FastEmbed0.9.1/ONNX Runtime1.32.0/LanceDB0.42.1 use the existing pinned
 multilingual MiniLM model; no package installation was performed by this round.
+
+## B164: Current Source And Scope After Actual Vector Ranking
+
+Added opt-in `tests.agent.test_index_query_invalidation` on743e5ac. It builds a
+real local LanceDB index with the existing verified offline model, then holds
+each query after the original worker returns real ranked hits and has exited,
+but before LocalSemanticIndex/IndexQueryTools deliver the result. The barrier
+does not replace rankings or simulate the embedding engine. Three independent
+queries exercise current changes at this exact delivery window:
+
+- Replace the indexed file: original hash mismatch removes every old excerpt,
+  records stale hits and incomplete/truncated coverage, and preserves the new
+  workspace bytes. No file observation is published for rejected hits.
+- Revoke file read permission: the original index filters the ranked hit before
+  any WorkspacePort file read. Matches/observations are empty, bytes_read=0 and
+  coverage reports exclusion/incompleteness.
+- Revoke scope listing permission: the complete query refuses with
+  FILE_ACCESS_DENIED; no result is returned to the caller.
+
+Each case checks exactly one actual semantic worker invocation, an unchanged
+original cache snapshot and no live multiprocessing children. The fixture uses
+one small file for deterministic boundary checks, not retrieval-quality scoring.
+It uses no model HTTP, Provider, Gateway or graph simulation and is not evidence
+of concurrent native file mutation during an OS read, installed UI or B6.
+
+```powershell
+$env:DEVFLOW_TEST_MODEL_PATH='C:/Users/24586/.codex/tmp/devflow-t-index-model'
+.venv/Scripts/python.exe -m tests.agent.test_index_query_invalidation
+```
+
+First execution: **3 passed in22.584s, no skips**. Existing production behavior
+passed without repair; no production source, dependency or engine was changed.
+The opt-in entry refuses missing local model configuration rather than silently
+downloading weights; normal unittest discovery does not run model provisioning.
+B163's weak ranking results remain unchanged and broader B7 quality, installed
+management and fault/recovery acceptance remain open.

@@ -5051,3 +5051,16 @@ session-b-index-consumption.md. This measures function-range localization on a
 small selected corpus, not complete answer quality or production acceptance.
 Poor/missing retrieval remains visible and broader B7 quality work stays open.
 No engine/source changes, dependency install, new worktree or paid request.
+
+## Round 164: In-Flight Index Result Invalidation
+
+Reused the actual offline embedding/LanceDB engine and guarded query consumer.
+Three tests hold real ranked results after original worker retirement and
+before delivery, then change file bytes, revoke file read permission or revoke
+directory listing permission. Old excerpts are removed or the full query
+refuses; revoked file access causes zero workspace reads. Original index bytes
+remain unchanged and no workers survive. First execution3/22.584s/no skips.
+Only the opt-in consumer and B evidence changed; no production fix or repeated
+quality matrix. Exact command and scope are in session-b-index-consumption.md.
+A115 fallback dispatch remains in progress and was not treated as a stable
+dependency. No new worktree, dependency installation or paid call.
