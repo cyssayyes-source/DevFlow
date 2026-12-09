@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import asdict, replace
 from datetime import datetime
 from hashlib import sha256
@@ -129,9 +130,10 @@ class AgentSourceService(GenericContextSourceService):
         return result
 
     def _state(self, tx: SqliteUnitOfWork, identity: GraphIdentity, request_id: str,
-               role: Role, step_id: str | None, now: datetime) -> dict[str, Any]:
+               role: Role, step_id: str | None, now: datetime, *,
+               preparation_check: Callable[[SqliteUnitOfWork, GraphIdentity], None] | None = None) -> dict[str, Any]:
         self.scheduler._ready()
-        self.scheduler._admit(tx, identity)
+        (preparation_check or self.scheduler._admit)(tx, identity)
         run = self._run(tx, identity.run_id)
         self._identity(run, identity)
         self._context(tx, identity.run_id, {"run_id": identity.run_id, "workspace_id": run["workspace_id"],
@@ -164,14 +166,15 @@ class AgentSourceService(GenericContextSourceService):
             "question_key": "question_" + sha256(canonical_bytes([identity.run_id, request_id])).hexdigest()[:32]}
 
     def prepare_role_state(self, identity: GraphIdentity, request_id: str, *, role: Role,
-                           step_id: str | None = None) -> AcquiredSource:
+                           step_id: str | None = None,
+                           preparation_check: Callable[[SqliteUnitOfWork, GraphIdentity], None] | None = None) -> AcquiredSource:
         """Publish explicit role data, recheck, then acquire its ordinary source version."""
         validate("common.schema.json", request_id, "Id", version=2)
         now = self.scheduler.clock()
         with self.database.transaction() as tx:
             prior = tx.execute("SELECT * FROM agent_context_snapshots WHERE run_id=? AND request_id=?",
                                (identity.run_id, request_id)).fetchone()
-            document = self._state(tx, identity, request_id, role, step_id, now)
+            document = self._state(tx, identity, request_id, role, step_id, now, preparation_check=preparation_check)
             content = canonical_bytes(document)
             if prior is not None:
                 if prior["document"].encode() != content:
@@ -182,7 +185,8 @@ class AgentSourceService(GenericContextSourceService):
         if reference is None:
             record = self.store.publish_raw(identity.run_id, content)
             with self.database.transaction() as tx:
-                if self._state(tx, identity, request_id, role, step_id, self.scheduler.clock()) != document:
+                if self._state(tx, identity, request_id, role, step_id, self.scheduler.clock(),
+                               preparation_check=preparation_check) != document:
                     raise AdmissionDenied("AGENT_CONTEXT_CHANGED")
                 prior = tx.execute("SELECT source_ref,document FROM agent_context_snapshots WHERE run_id=? AND request_id=?",
                                    (identity.run_id, request_id)).fetchone()

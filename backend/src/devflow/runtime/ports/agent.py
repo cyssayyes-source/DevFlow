@@ -409,6 +409,15 @@ class AgentRuntime(ModelCallRuntime, ToolCycleRuntime, Protocol):
         """Idempotently supersede pending work; preserve actual execution and counts."""
         ...
 
+    async def committed_replan(self, identity: GraphIdentity, step: PreparedModelStep,
+                               decision: ReplanDecision | ReplanRequest) -> str | None:
+        """Read an exact original receipt, or None if the replan has not committed.
+
+        Check execution identity, the exact prepared step and full registered
+        decision even after its own plan invalidation. No new action is admitted.
+        """
+        ...
+
     async def completion_ready(self, identity: GraphIdentity) -> bool:
         """Check original goals, current global evidence and all required acceptance."""
         ...

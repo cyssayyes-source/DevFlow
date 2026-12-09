@@ -153,7 +153,11 @@ class AgentRuntimeFixture(ToolRuntimeFixture):
         if self.actor_decision != "replan":
             raise AssertionError("No replan expected")
         self.put("replan:" + decision.source.response_ref, decision.reason_ref)
-        return "replan-one"
+        return decision.reason_ref
+
+    async def committed_replan(self, identity, step, decision):
+        row = self.db.execute("SELECT value FROM receipts WHERE key=?", ("replan:" + decision.source.response_ref,)).fetchone()
+        return json.loads(row[0]) if row else None
 
     async def completion_ready(self, identity):
         return self.db.execute("SELECT 1 FROM receipts WHERE key='accepted-step'").fetchone() is not None
@@ -438,6 +442,38 @@ class RunGraphTests(unittest.IsolatedAsyncioTestCase):
                         await graph.builder.nodes["dispatch_decision"].runnable.ainvoke(self.dispatch_state(decision, "evaluator"))
                     self.assertEqual((await self.runtime.loop_snapshot(self.identity))[0].events, ())
                     self.assertEqual(self.runtime.acceptances, 0)
+
+    async def test_committed_replan_replays_exhausted_limits_without_new_effect(self):
+        self.runtime.actor_decision = "replan"
+        self.runtime.policy = replace(self.runtime.policy, max_replans=1)
+        decision = ReplanRequest(self.decision_source(), "reason")
+        state = self.dispatch_state(decision, "actor")
+        async with open_checkpoint_store(self.path) as saver:
+            dispatch = compile_run_graph(self.runtime, saver, max_tool_calls=4).builder.nodes["dispatch_decision"].runnable
+            first = await dispatch.ainvoke(state)
+            self.assertEqual((first["route"], first["control_reason"]), ("control", "LOOP_LIMIT_REACHED"))
+            self.assertIn("replans", first["loop_limits"])
+            loop = (await self.runtime.loop_snapshot(self.identity))[0]
+            with patch.object(self.runtime, "current_decision_basis", new=AsyncMock(side_effect=AssertionError("Fresh basis for committed receipt"))), \
+                    patch.object(self.runtime, "record_replan", new=AsyncMock(side_effect=AssertionError("Recommitted replan"))):
+                self.assertEqual(await dispatch.ainvoke(state), first)
+            self.assertEqual((await self.runtime.loop_snapshot(self.identity))[0], loop)
+
+    async def test_committed_replan_rejects_changed_receipt_and_graph_binding(self):
+        decision = ReplanRequest(self.decision_source(), "reason")
+        async with open_checkpoint_store(self.path) as saver:
+            dispatch = compile_run_graph(self.runtime, saver, max_tool_calls=4).builder.nodes["dispatch_decision"].runnable
+            state = self.dispatch_state(decision, "actor")
+            with patch.object(self.runtime, "committed_replan", new=AsyncMock(return_value="another-reason")):
+                with self.assertRaisesRegex(RunGraphError, "original reason"):
+                    await dispatch.ainvoke(state)
+            with patch.object(self.runtime, "committed_replan", new=AsyncMock(return_value=decision.reason_ref)):
+                changed_step = {**state, "step_id": "another-step"}
+                changed_outcome = {**state, "model_outcome": {**state["model_outcome"], "attempt_id": "another-attempt"}}
+                for changed in (changed_step, changed_outcome):
+                    with self.subTest(changed=changed), self.assertRaises(RunGraphError):
+                        await dispatch.ainvoke(changed)
+            self.assertEqual((await self.runtime.loop_snapshot(self.identity))[0].events, ())
 
     async def test_question_content_comparison_counts_distinct_keys_and_blocks_next_request(self):
         self.runtime.actor_decision = "question"

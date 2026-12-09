@@ -2,7 +2,7 @@
 
 from copy import deepcopy
 from dataclasses import asdict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 from pathlib import Path
 import os
@@ -25,7 +25,7 @@ from devflow.runtime.human import HumanWaitService
 from devflow.runtime.inputs import InputService
 from devflow.runtime.native_catalog import NativeReadCatalog
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.context import CapacityPolicy
+from devflow.runtime.ports.context import CapacityPolicy, SourceGuard
 from devflow.runtime.ports.credentials import ProviderBinding
 from devflow.runtime.ports.model import ModelBinding
 from devflow.runtime.runs import RunService
@@ -196,6 +196,17 @@ class ReplayChecks:
         self.assertEqual(loads(tool["content"])["facts"]["data"]["data"]["lines"], ["first", "needle second"])
         self.assertEqual(len(f.http_calls), 1)
 
+    async def test_one_current_source_check_loads_its_original_replay_once(self):
+        f = await self.completed()
+        replay = f.sources.replay.acquire(f.identity, f.prepared_step.model_step_id, server_now=f.now)
+        with f.db.transaction() as tx:
+            run = f.sources._run(tx, f.run["id"])
+            with patch.object(f.sources.replay, "_load_stored", wraps=f.sources.replay._load_stored) as load:
+                actual = f.sources._current(tx, run, replay.response_ref, f.now)
+            self.assertEqual(actual, replay.sources[0])
+            self.assertEqual(sum(call.args[2] == replay.response_ref for call in load.call_args_list), 1)
+            self.assertIsNone(f.sources.replay._traversal.get())
+
     async def test_unknown_or_incomplete_groups_never_become_replay(self):
         f = await self.completed(execute=False)
         with self.assertRaisesRegex(AdmissionDenied, "CONTEXT_REPLAY_GROUP_INCOMPLETE"):
@@ -234,6 +245,105 @@ class OpenAIReplayTests(ReplayChecks, unittest.IsolatedAsyncioTestCase):
 @unittest.skipUnless(os.name == "nt", "Actual Windows read required")
 class DeepSeekReplayTests(ReplayChecks, unittest.IsolatedAsyncioTestCase):
     provider_id = "deepseek"
+
+
+@unittest.skipUnless(os.name == "nt", "Actual Windows read required")
+class ReplayValidationScopeTests(unittest.IsolatedAsyncioTestCase):
+    completed = ReplayChecks.completed
+
+    def setUp(self):
+        self.f = native_fixture(self, "openai")
+
+    async def asyncSetUp(self):
+        await self.f.asyncSetUp()
+
+    async def replay(self):
+        f = await self.completed()
+        return f.sources.replay.acquire(f.identity, f.prepared_step.model_step_id, server_now=f.now)
+
+    async def test_guard_checks_complete_group_once_and_still_checks_each_source(self):
+        replay = await self.replay()
+        f = self.f
+        sources = tuple(sorted(replay.sources, key=lambda source: source.source_id))
+        guard = SourceGuard("original-read", sha256(canonical_bytes(f.context)).hexdigest(),
+            sha256(canonical_bytes([asdict(source) for source in sources])).hexdigest(), "0" * 64, sources)
+        with f.db.transaction() as tx:
+            run = f.sources._run(tx, f.run["id"])
+            with patch.object(f.sources.replay, "_load_stored", wraps=f.sources.replay._load_stored) as load:
+                f.sources._guard(tx, run, f.context, guard, f.now)
+            self.assertEqual(sum(call.args[2] in {source.source_id for source in replay.sources}
+                                 for call in load.call_args_list), 1)
+            f.sources.invalidate(tx, run_id=f.run["id"], source_id=replay.sources[1].source_id,
+                expected_validity_version=1, status="stale", reason="Result withdrawn", actor="test", server_now=f.now)
+            with self.assertRaisesRegex(AdmissionDenied, "CONTEXT_SOURCE_INVALIDATED"):
+                f.sources._guard(tx, run, f.context, guard, f.now)
+            self.assertIsNone(f.sources.replay._traversal.get())
+
+    async def test_same_scope_rechecks_corrupt_write_rollback_and_source_revocation(self):
+        replay = await self.replay()
+        f, service = self.f, self.f.sources.replay
+        with f.db.transaction() as tx, service.verification(tx, self.f.now):
+            run = f.sources._run(tx, f.run["id"])
+            original = service._stored(tx, run, replay.response_ref, f.now)
+            tx.execute("SAVEPOINT probe")
+            # Simulate damaged storage beyond the normal immutable-write guard.
+            tx.execute("DROP TRIGGER immutable_model_replay")
+            tx.execute("UPDATE model_replay_sources SET binding_hash=? WHERE response_ref=?", ("0" * 64, replay.response_ref))
+            with self.assertRaisesRegex(AdmissionDenied, "CONTEXT_REPLAY_BINDING_MISMATCH"):
+                service._stored(tx, run, replay.response_ref, f.now)
+            tx.execute("ROLLBACK TO probe")
+            self.assertEqual(service._stored(tx, run, replay.response_ref, f.now), original)
+            tx.execute("RELEASE probe")
+            original_load = service._load_stored
+            def write_during_load(*args):
+                document = original_load(*args)
+                tx.execute("UPDATE runs SET version=version WHERE id=?", (f.run["id"],))
+                return document
+            with patch.object(service, "_load_stored", side_effect=write_during_load):
+                with self.assertRaisesRegex(AdmissionDenied, "CONTEXT_REPLAY_VALIDATION_CHANGED"):
+                    service._stored(tx, run, replay.response_ref, f.now + timedelta(microseconds=1))
+            source = f.basis.sources.sources[0]
+            f.sources.invalidate(tx, run_id=f.run["id"], source_id=source.source_id,
+                expected_validity_version=source.validity_version, status="stale", reason="Ancestor withdrawn",
+                actor="test", server_now=f.now)
+            with self.assertRaisesRegex(AdmissionDenied, "CONTEXT_SOURCE_INVALIDATED"):
+                f.sources._current(tx, run, replay.response_ref, f.now)
+        self.assertIsNone(service._traversal.get())
+
+    async def test_time_and_transaction_change_require_original_validation(self):
+        replay = await self.replay()
+        f, service = self.f, self.f.sources.replay
+        with patch.object(service, "_load_stored", wraps=service._load_stored) as load:
+            with f.db.transaction() as tx, service.verification(tx, f.now):
+                run = f.sources._run(tx, f.run["id"])
+                service._stored(tx, run, replay.response_ref, f.now)
+                service._stored(tx, run, replay.response_ref, None)
+                self.assertEqual(sum(call.args[2] == replay.response_ref for call in load.call_args_list), 1)
+                service._stored(tx, run, replay.response_ref, f.now + timedelta(microseconds=1))
+                self.assertEqual(sum(call.args[2] == replay.response_ref for call in load.call_args_list), 2)
+            with f.db.transaction() as other:
+                other_run = f.sources._run(other, f.run["id"])
+                service._stored(other, other_run, replay.response_ref, f.now)
+            self.assertEqual(sum(call.args[2] == replay.response_ref for call in load.call_args_list), 3)
+        with f.db.transaction() as tx:
+            tx.execute("DROP TRIGGER immutable_model_replay")
+            tx.execute("UPDATE model_replay_sources SET binding_hash=? WHERE response_ref=?", ("0" * 64, replay.response_ref))
+            tx.commit()
+        with self.assertRaisesRegex(AdmissionDenied, "CONTEXT_REPLAY_BINDING_MISMATCH"):
+            service.material(f.run["id"], (replay.response_ref,), server_now=f.now)
+        self.assertIsNone(service._traversal.get())
+
+    async def test_schema_change_requires_original_validation(self):
+        replay = await self.replay()
+        f, service = self.f, self.f.sources.replay
+        with f.db.transaction() as tx, service.verification(tx, f.now):
+            run = f.sources._run(tx, f.run["id"])
+            with patch.object(service, "_load_stored", wraps=service._load_stored) as load:
+                original = service._stored(tx, run, replay.response_ref, f.now)
+                tx.execute("DROP TRIGGER immutable_model_replay")
+                self.assertEqual(service._stored(tx, run, replay.response_ref, f.now), original)
+                self.assertEqual(sum(call.args[2] == replay.response_ref for call in load.call_args_list), 2)
+        self.assertIsNone(service._traversal.get())
 
 
 class AgentHistoricalReplayTests(unittest.IsolatedAsyncioTestCase):

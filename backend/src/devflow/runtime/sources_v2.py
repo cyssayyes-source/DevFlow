@@ -25,7 +25,7 @@ from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
 from devflow.infrastructure.sqlite.tool_metadata import SqliteToolMetadata, _definition_references
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactRecord, ArtifactRef, ArtifactWriter, InternalArtifactReader
-from devflow.runtime.ports.context import InputMeasurement, PreparedContext, Role, SourceVersion, ToolExposureSnapshot
+from devflow.runtime.ports.context import InputMeasurement, PreparedContext, Role, SourceGuard, SourceVersion, ToolExposureSnapshot
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
 from devflow.runtime.ports.tools import ToolRef
@@ -78,8 +78,14 @@ class GenericContextSourceService(ContextSourceService):
         return super()._fact(tx, run, source_id, kind) if fact is None else fact
 
     def _current(self, tx: SqliteUnitOfWork, run: sqlite3.Row, source_id: str, now: datetime) -> SourceVersion:
-        self.replay.fact(tx, run, source_id, now)
-        return super()._current(tx, run, source_id, now)
+        with self.replay.verification(tx, now):
+            self.replay.fact(tx, run, source_id, now)
+            return super()._current(tx, run, source_id, now)
+
+    def _guard(self, tx: SqliteUnitOfWork, run: sqlite3.Row, context: dict[str, Any],
+               guard: SourceGuard, server_now: datetime) -> None:
+        with self.replay.verification(tx, server_now):
+            super()._guard(tx, run, context, guard, server_now)
 
     def _units(self, tx: SqliteUnitOfWork, run: sqlite3.Row, manifest: dict[str, Any],
                bundle: dict[str, Any], server_now: datetime) -> None:

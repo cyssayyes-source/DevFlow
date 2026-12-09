@@ -22,6 +22,7 @@ from devflow.runtime.model_dispatch import FrozenModelDispatchSpec
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import ModelRoleRequest
 from devflow.runtime.ports.context import CapacityPolicy
+from devflow.runtime.ports.control import PauseCommand
 from devflow.runtime.ports.logical_model import (
     LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION, ModelLoopLimit, PreparedLogicalModel,
 )
@@ -97,6 +98,170 @@ class LogicalPreparationTests(AgentRuntimeFixture, unittest.IsolatedAsyncioTestC
 
     async def prepare(self, request):
         return await self.runtime.prepare_logical_model_step(self.identity, request)
+
+    async def test_preparation_services_loop_notification_before_builder_returns(self):
+        request = self.role_request("responsive")
+        loop = asyncio.get_running_loop()
+        loop_thread = threading.get_ident()
+        delivered = threading.Event()
+        original = self.runtime._build
+        threads = []
+
+        def build(*args, **kwargs):
+            threads.append(threading.get_ident())
+            loop.call_soon_threadsafe(delivered.set)
+            if not delivered.wait(2):
+                raise AssertionError("Preparation blocked its loop notification")
+            return original(*args, **kwargs)
+
+        with patch.object(self.runtime, "_build", side_effect=build):
+            prepared = await self.prepare(request)
+        self.assertNotEqual(threads, [loop_thread])
+        self.assertEqual(prepared.ordinal, 1)
+        self.assertEqual(self.counts()[:3], (1, 1, 0))
+        self.assertEqual((self.requests, self.transports, self.credential_reads), ([], [], []))
+
+    async def blocked_preparation(self, *, change=None, error=None, cancel_caller=False, cancel_owned=False):
+        request = self.role_request("retained")
+        loop = asyncio.get_running_loop()
+        entered, release = asyncio.Event(), threading.Event()
+        original = self.gateway.register_logical_step
+
+        def register(*args, **kwargs):
+            loop.call_soon_threadsafe(entered.set)
+            if not release.wait(10):
+                raise AssertionError("Preparation worker was not released")
+            if error is not None:
+                raise error
+            return original(*args, **kwargs)
+
+        with patch.object(self.gateway, "register_logical_step", side_effect=register):
+            task = asyncio.create_task(self.prepare(request))
+            try:
+                await asyncio.wait_for(entered.wait(), 10)
+                with self.assertRaisesRegex(AdmissionDenied, "CAPTURE_MODEL_BUSY"):
+                    self.gateway.capture_idle()
+                with self.assertRaisesRegex(AdmissionDenied, "LIFECYCLE_BUSY"):
+                    with self.health.lifecycle.hold_ingress():
+                        self.fail("Preparation worker was invisible to lifecycle capture")
+                if cancel_caller:
+                    for _ in range(2):
+                        task.cancel()
+                        await asyncio.sleep(0)
+                    self.assertFalse(task.done())
+                    with self.assertRaisesRegex(AdmissionDenied, "CAPTURE_MODEL_BUSY"):
+                        self.gateway.capture_idle()
+                if cancel_owned:
+                    owned, = self.gateway._tasks
+                    for _ in range(2):
+                        owned.cancel()
+                        await asyncio.sleep(0)
+                    self.assertFalse(owned.done())
+                    self.assertFalse(task.done())
+                if change is not None:
+                    change()
+                self.assertEqual(self.counts()[:3], (0, 0, 0))
+                self.assertFalse(await self.gateway.wait_quiescent(self.identity, timeout=0))
+            finally:
+                release.set()
+                result, = await asyncio.gather(task, return_exceptions=True)
+        await asyncio.sleep(0)
+        self.gateway.capture_idle()
+        with self.health.lifecycle.hold_ingress() as held:
+            held.require_held()
+        self.assertEqual((self.requests, self.transports, self.credential_reads), ([], [], []))
+        return request, result
+
+    async def test_repeated_caller_cancel_joins_original_worker_and_replays_one_step(self):
+        request, result = await self.blocked_preparation(cancel_caller=True)
+        self.assertIsInstance(result, asyncio.CancelledError)
+        self.assertEqual(self.counts()[:3], (1, 1, 0))
+        before = self.counts()
+        prepared = await self.prepare(request)
+        self.assertEqual(prepared.ordinal, 1)
+        self.assertEqual(self.counts(), before)
+
+    async def test_stop_during_preparation_cannot_commit_or_claim_early_drain(self):
+        _, result = await self.blocked_preparation(change=lambda: self.gateway.signal_stop(self.identity))
+        self.assertIsInstance(result, AdmissionDenied)
+        self.assertEqual(result.code, "MODEL_LOCAL_STOPPING")
+        self.assertEqual(self.counts()[:3], (0, 0, 0))
+        self.assertEqual(self.health.snapshot().status, "healthy")
+        self.assertTrue(await self.gateway.drain_run(self.identity, timeout=1))
+
+    async def test_requested_pause_finishes_only_the_original_preparation(self):
+        _, result = await self.blocked_preparation(change=lambda: self.scheduler.set_pause(
+            PauseCommand(self.identity.run_id, 0, "during-preparation", "pause")))
+        self.assertIsInstance(result, PreparedLogicalModel)
+        self.assertEqual(self.counts()[:3], (1, 1, 0))
+        with self.db.transaction() as tx:
+            self.assertEqual(tx.execute("SELECT pause_status FROM runs WHERE id='loop'").fetchone()[0], "requested")
+            with self.assertRaisesRegex(AdmissionDenied, "RUN_PAUSED"):
+                self.scheduler._admit(tx, self.identity)
+        with self.assertRaisesRegex(AdmissionDenied, "RUN_PAUSED"):
+            await self.prepare(self.role_request("new-during-pause"))
+        self.assertEqual(self.counts()[:3], (1, 1, 0))
+
+    async def test_confirmed_pause_cannot_be_used_as_preparation_retirement(self):
+        def pause():
+            with self.db.transaction() as tx:
+                tx.execute("UPDATE runs SET pause_status='paused' WHERE id='loop'")
+                tx.commit()
+
+        _, result = await self.blocked_preparation(change=pause)
+        self.assertIsInstance(result, AdmissionDenied)
+        self.assertEqual(result.code, "RUN_PAUSED")
+        self.assertEqual(self.counts()[:3], (0, 0, 0))
+
+    async def test_preparation_completion_check_cannot_escape_its_owner(self):
+        request, checks = self.role_request("owned-check"), []
+        original = self.gateway.register_logical_step
+
+        def register(*args, **kwargs):
+            check = kwargs["preparation_check"]
+            checks.append(check)
+            with self.db.transaction() as tx, self.assertRaisesRegex(AdmissionDenied, "MODEL_PREPARATION_NOT_OWNED"):
+                check(tx, replace(self.identity, execution_epoch=self.identity.execution_epoch + 1))
+            return original(*args, **kwargs)
+
+        with patch.object(self.gateway, "register_logical_step", side_effect=register):
+            await self.prepare(request)
+        with self.db.transaction() as tx, self.assertRaisesRegex(AdmissionDenied, "MODEL_PREPARATION_NOT_OWNED"):
+            checks[0](tx, self.identity)
+        self.assertEqual(self.counts()[:3], (1, 1, 0))
+
+    async def test_pause_does_not_hide_a_missing_original_receipt(self):
+        request = self.role_request("missing-paused")
+        await self.prepare(request)
+        with self.db.transaction() as tx:
+            tx.execute("DELETE FROM command_receipts WHERE scope='logical_step:loop'")
+            tx.execute("UPDATE runs SET pause_status='requested' WHERE id='loop'")
+            tx.commit()
+        with self.assertRaisesRegex(StorageError, "LOGICAL_MODEL_RECEIPT_CORRUPT"):
+            await self.prepare(request)
+        self.assertEqual(self.health.snapshot().status, "storage_fault")
+        self.assertEqual(self.counts()[:3], (1, 0, 0))
+
+    async def test_cancelled_owned_task_still_joins_physical_worker(self):
+        _, result = await self.blocked_preparation(cancel_owned=True)
+        self.assertIsInstance(result, asyncio.CancelledError)
+        self.assertEqual(self.counts()[:3], (1, 1, 0))
+
+    async def test_provider_revoked_during_preparation_is_rechecked_before_commit(self):
+        _, result = await self.blocked_preparation(change=lambda: self.configurations.revoke(
+            self.binding.config_id, expected_version=self.binding.config_version))
+        self.assertIsInstance(result, AdmissionDenied)
+        self.assertEqual(result.code, "PROVIDER_BINDING_REVOKED")
+        self.assertEqual(self.counts()[:3], (0, 0, 0))
+        self.assertEqual(self.health.snapshot().status, "healthy")
+
+    async def test_worker_storage_failure_survives_caller_cancel_and_closes_health(self):
+        error = StorageError("PREPARATION_TEST_STORAGE_FAILED")
+        _, result = await self.blocked_preparation(error=error, cancel_caller=True)
+        self.assertIs(result, error)
+        self.assertEqual(self.counts()[:3], (0, 0, 0))
+        self.assertEqual(self.health.snapshot().status, "storage_fault")
+        self.assertTrue(self.gateway._closed)
 
     def counts(self):
         with self.db.snapshot() as connection:

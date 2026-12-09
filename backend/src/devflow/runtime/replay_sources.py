@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from hashlib import sha256
 import sqlite3
+from threading import get_ident
 from types import MappingProxyType
 from typing import Any, TYPE_CHECKING, cast
 
@@ -61,8 +63,10 @@ class ReplayMaterial:
 class _Traversal:
     transaction: SqliteUnitOfWork
     now: datetime | None
-    documents: dict[str, dict[str, Any] | None]
-    active: set[str]
+    revision: tuple[int, int]
+    thread_id: int
+    documents: dict[tuple[tuple[Any, ...], str], dict[str, Any] | None]
+    active: set[tuple[tuple[Any, ...], str]]
 
 
 class ReplaySourceService:
@@ -337,25 +341,50 @@ class ReplaySourceService:
 
     def _stored(self, tx: SqliteUnitOfWork, run: sqlite3.Row, source_id: str,
                 now: datetime | None) -> dict[str, Any] | None:
+        with self.verification(tx, now):
+            return self._verified_document(tx, run, source_id)
+
+    @staticmethod
+    def _revision(tx: SqliteUnitOfWork) -> tuple[int, int]:
+        with tx._operation():
+            # total_changes retains rolled-back writes but excludes DDL.
+            return tx._connection.total_changes, tx._connection.execute("PRAGMA schema_version").fetchone()[0]
+
+    @contextmanager
+    def verification(self, tx: SqliteUnitOfWork, now: datetime | None) -> Iterator[None]:
+        """Reuse decoding only during one unchanged synchronous SQL validation."""
+        revision = self._revision(tx)
         scope = self._traversal.get()
-        if scope is None or scope.transaction is not tx or scope.now != now:
-            token = self._traversal.set(_Traversal(tx, now, {}, set()))
-            try:
-                return self._stored(tx, run, source_id, now)
-            finally:
-                self._traversal.reset(token)
-        key = run["id"] + ":" + source_id
+        if (scope is not None and scope.transaction is tx and scope.thread_id == get_ident()
+                and (scope.now == now or now is None) and scope.revision == revision):
+            yield
+            return
+        if scope is not None and scope.transaction is tx and scope.active and scope.revision != revision:
+            raise AdmissionDenied("CONTEXT_REPLAY_VALIDATION_CHANGED")
+        token = self._traversal.set(_Traversal(tx, now, revision, get_ident(), {}, set()))
+        try:
+            yield
+        finally:
+            self._traversal.reset(token)
+
+    def _verified_document(self, tx: SqliteUnitOfWork, run: sqlite3.Row,
+                           source_id: str) -> dict[str, Any] | None:
+        scope = self._traversal.get()
+        assert scope is not None
+        key = (tuple(run), source_id)
         if key in scope.documents:
             return scope.documents[key]
         if key in scope.active or len(scope.active) >= 128 or len(scope.documents) >= 1024:
             raise AdmissionDenied("CONTEXT_REPLAY_LINEAGE_INVALID")
         scope.active.add(key)
         try:
-            document = self._load_stored(tx, run, source_id, now)
+            document = self._load_stored(tx, run, source_id, scope.now)
+            if self._revision(tx) != scope.revision:
+                raise AdmissionDenied("CONTEXT_REPLAY_VALIDATION_CHANGED")
             scope.documents[key] = document
             if document is not None:
                 for identifier in document["source_ids"]:
-                    scope.documents[run["id"] + ":" + identifier] = document
+                    scope.documents[(tuple(run), identifier)] = document
             return document
         finally:
             scope.active.remove(key)

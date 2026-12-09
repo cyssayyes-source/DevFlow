@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta, timezone
 import json
 import sqlite3
@@ -142,7 +142,7 @@ class RunScheduler:
             tx.commit()
             return identity
 
-    def _admit(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> None:
+    def _admit(self, tx: SqliteUnitOfWork, identity: GraphIdentity, *, finishing_preparation: bool = False) -> None:
         self._authorize_run(tx, identity.run_id)
         if self.owner is not None:
             self.owner.require_current(tx)
@@ -164,6 +164,10 @@ class RunScheduler:
                            (row["workspace_id"], identity.run_id)).fetchone()
         bound = None if claim is None else WorkspaceClaim(row["workspace_id"], identity.run_id,
                                                          row["execution_epoch"], row["worker_id"])
+        # An already admitted preparation may persist its result before the
+        # original graph reaches its pause boundary. This never admits a send.
+        if finishing_preparation and run.pause_status == "requested":
+            run = replace(run, pause_status="active")
         check_admission(run, bound, self.health.snapshot().admission,
                         AdmissionRequest(identity.run_id, identity.execution_epoch, self.worker_id,
                                          "graph_control", row["applied_input_seq"], row["context_revision"]),

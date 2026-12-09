@@ -247,6 +247,40 @@ class AgentLedgerGraphChecks(unittest.IsolatedAsyncioTestCase):
     async def test_plan_commit_before_graph_save_reopens_without_first_plan_revision(self):
         await self.assert_plan_commit_reentry(refresh_head=False)
 
+    async def test_committed_replan_restores_trigger_after_plan_head_invalidation(self):
+        await self.fixture.plan()
+        decision = await self.fixture.adopt("actor", {
+            "kind": "replan_request", "rationale": "Reorder original work.", "evidence_ids": [],
+        })
+        async with open_checkpoint_store(self.path) as saver:
+            first = await self.dispatch(saver, decision)
+        self.assertEqual(first["trigger_ref"], decision.reason_ref)
+        loop, _ = await self.fixture.ledger.loop_snapshot(self.identity)
+        self.assertEqual([event.kind for event in loop.events], ["actor_round", "replan"])
+        self.fixture.current = replace(self.fixture.current, plan=None, step_id=None)
+        self.fixture.ledger = self.fixture.restart()
+        self.runtime = LedgerDispatchRuntime(self.fixture)
+        async with open_checkpoint_store(self.path) as saver:
+            replay = await self.dispatch(saver, decision)
+        self.assertEqual(replay, first)
+        self.assertEqual((await self.fixture.ledger.loop_snapshot(self.identity))[0], loop)
+        self.assertEqual(self.table_count("agent_replans"), 1)
+        self.assertEqual(self.table_count("agent_plan_invalidations"), 1)
+        self.assertEqual(self.table_count("agent_loop_events"), 2)
+        self.assertEqual(self.table_count("model_attempts"), 2)
+
+    async def test_stale_replan_without_receipt_does_not_count_or_restore_trigger(self):
+        await self.fixture.plan()
+        decision = await self.fixture.adopt("actor", {
+            "kind": "replan_request", "rationale": "Reorder original work.", "evidence_ids": [],
+        })
+        self.fixture.current = replace(self.fixture.current, evidence_digest="f" * 64)
+        async with open_checkpoint_store(self.path) as saver:
+            self.assertEqual(await self.dispatch(saver, decision), {"route": "input_sync"})
+        self.assertEqual(self.table_count("agent_replans"), 0)
+        self.assertEqual(self.table_count("agent_plan_invalidations"), 0)
+        self.assertEqual(self.table_count("agent_loop_events"), 0)
+
     async def test_plan_commit_with_changed_current_head_routes_to_input_sync(self):
         await self.assert_plan_commit_reentry(refresh_head=True)
 

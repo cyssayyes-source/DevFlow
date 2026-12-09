@@ -23,7 +23,7 @@ from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.agent import AcceptanceEvidence, ObservationProgress, PlanSnapshot
+from devflow.runtime.ports.agent import AcceptanceEvidence, ObservationProgress, PlanSnapshot, PreparedModelStep
 from devflow.runtime.ports.context import Role
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
@@ -391,15 +391,38 @@ class AgentLedger:
             tx.commit()
             return identifier
 
+    def _replan_receipt(self, tx: SqliteUnitOfWork, identity: GraphIdentity,
+                        decision: ReplanDecision | ReplanRequest) -> str | None:
+        prior = tx.execute("SELECT run_id,reason_ref FROM agent_replans WHERE model_step_id=?",
+                           (decision.source.model_step_id,)).fetchone()
+        if prior is None:
+            return None
+        if (prior["run_id"] != identity.run_id or (decision.source.basis.run_id,
+                decision.source.basis.execution_epoch) != (identity.run_id, identity.execution_epoch)):
+            raise AdmissionDenied("AGENT_IDENTITY_CONFLICT")
+        self._stored_decision(tx, identity, decision)
+        if prior["reason_ref"] != decision.reason_ref:
+            raise IdempotencyConflict("Replan decision already recorded")
+        return decision.reason_ref
+
+    async def committed_replan(self, identity: GraphIdentity, step: PreparedModelStep,
+                               decision: ReplanDecision | ReplanRequest) -> str | None:
+        with self.database.transaction() as tx:
+            self._identity(tx, identity)
+            receipt = self._replan_receipt(tx, identity, decision)
+            if receipt is not None:
+                row = tx.execute("SELECT request_id,id,role,input_artifact_id,input_hash FROM model_steps "
+                                 "WHERE id=? AND run_id=?", (decision.source.model_step_id, identity.run_id)).fetchone()
+                if row is None or tuple(row) != (step.request_id, step.model_step_id, step.role, step.input_ref, step.input_sha256):
+                    raise AdmissionDenied("AGENT_ROLE_MODEL_MISMATCH")
+            return receipt
+
     async def record_replan(self, identity: GraphIdentity, decision: ReplanDecision | ReplanRequest) -> str:
         with self.database.transaction() as tx:
             self._identity(tx, identity)
-            prior = tx.execute("SELECT reason_ref FROM agent_replans WHERE model_step_id=?", (decision.source.model_step_id,)).fetchone()
+            prior = self._replan_receipt(tx, identity, decision)
             if prior is not None:
-                self._stored_decision(tx, identity, decision)
-                if prior[0] != decision.reason_ref:
-                    raise IdempotencyConflict("Replan decision already recorded")
-                return decision.reason_ref
+                return prior
             current = self._basis(tx, identity)
             self._decision(tx, identity, decision, current)
             if current.plan is not None:

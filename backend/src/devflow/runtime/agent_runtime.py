@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Awaitable, Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict
@@ -368,7 +369,8 @@ class AgentRuntimeService:
         return self.gateway._prepared(row)
 
     def _acquired(self, identity: GraphIdentity, request: sqlite3.Row, instruction: ArtifactRef,
-                  now: datetime) -> tuple[AcquiredSource, ...]:
+                  now: datetime, *,
+                  preparation_check: Callable[[SqliteUnitOfWork, GraphIdentity], None] | None = None) -> tuple[AcquiredSource, ...]:
         with self.database.transaction() as tx:
             run = self.sources._run(tx, identity.run_id)
             if (run["received_input_seq"], run["applied_input_seq"], run["context_revision"]) != (
@@ -387,7 +389,8 @@ class AgentRuntimeService:
             kind="historical_user" if row["role"] == "user" else "formal_result", server_now=now) for row in history)
         acquired.append(self.sources.acquire(identity.run_id, trigger[0], kind="trigger", server_now=now))
         acquired.extend(self.sources.acquire(identity.run_id, row[0], kind="input", server_now=now) for row in inputs)
-        acquired.append(self.sources.prepare_role_state(identity, request["id"], role=request["role"], step_id=request["plan_step_id"]))
+        acquired.append(self.sources.prepare_role_state(identity, request["id"], role=request["role"],
+            step_id=request["plan_step_id"], preparation_check=preparation_check))
         return tuple(acquired)
 
     def _replays(self, identity: GraphIdentity, now: datetime) -> tuple[AcquiredReplay, ...]:
@@ -401,9 +404,10 @@ class AgentRuntimeService:
         return tuple(self.sources.replay.acquire(identity, row["id"], server_now=now) for row in rows)
 
     def _build(self, identity: GraphIdentity, request: sqlite3.Row, spec: FrozenModelDispatchSpec,
-               instruction: ArtifactRef) -> None:
+               instruction: ArtifactRef, *,
+               preparation_check: Callable[[SqliteUnitOfWork, GraphIdentity], None] | None = None) -> None:
         now, value = self.scheduler.clock(), spec.document()
-        acquired = self._acquired(identity, request, instruction, now)
+        acquired = self._acquired(identity, request, instruction, now, preparation_check=preparation_check)
         replays = self._replays(identity, now)
         source_versions = tuple(item.source for item in acquired) + tuple(source for item in replays for source in item.sources)
         if len(source_versions) > 128:
@@ -445,19 +449,69 @@ class AgentRuntimeService:
 
     async def prepare_logical_model_step(self, identity: GraphIdentity,
                                          request: ModelRoleRequest) -> PreparedLogicalModel | ModelLoopLimit:
+        retained = False
+
+        def preparation_check(tx: SqliteUnitOfWork, expected: GraphIdentity) -> None:
+            if not retained or expected != identity:
+                raise AdmissionDenied("MODEL_PREPARATION_NOT_OWNED")
+            self.scheduler._admit(tx, identity, finishing_preparation=True)
+
+        async def prepare() -> PreparedModelStep | PreparedLogicalModel | ModelLoopLimit:
+            work = asyncio.create_task(asyncio.to_thread(self._prepare_model_step, identity, request,
+                logical=True, preparation_check=preparation_check if retained else None))
+            cancelled: asyncio.CancelledError | None = None
+            while not work.done():
+                try:
+                    await asyncio.shield(work)
+                except asyncio.CancelledError as error:
+                    cancelled = error
+            result = work.result()
+            if cancelled is not None:
+                raise cancelled
+            return result
+
         with self.scheduler.health.lifecycle.operation():
             try:
-                return cast(PreparedLogicalModel | ModelLoopLimit,
-                            self._prepare_model_step(identity, request, logical=True))
+                # Reserve before yielding. Existing receipts still replay under
+                # their original checks; only new preparation needs admission.
+                with self.database.transaction() as tx:
+                    self._request(tx, identity, request)
+                    prior = tx.execute("SELECT 1 FROM command_receipts WHERE scope=? AND idempotency_key=? "
+                        "UNION ALL SELECT 1 FROM model_steps WHERE run_id=? AND request_id=? LIMIT 1",
+                        ("logical_step:" + identity.run_id, request.request_id,
+                         identity.run_id, request.request_id)).fetchone()
+                    if prior is None:
+                        self.gateway._require_open(identity)
+                        self.scheduler._ready()
+                        self.scheduler._admit(tx, identity)
+                        retained = True
+                worker = self.scheduler.health.lifecycle.spawn(prepare)
+                self.gateway._track(worker, identity)
+                cancelled: asyncio.CancelledError | None = None
+                # Keep the graph and model owners busy until the actual worker
+                # closes its transactions, even if the caller is cancelled again.
+                while not worker.done():
+                    try:
+                        await asyncio.shield(worker)
+                    except asyncio.CancelledError as error:
+                        cancelled = error
+                result = worker.result()
+                if cancelled is not None:
+                    raise cancelled
+                return cast(PreparedLogicalModel | ModelLoopLimit, result)
             except IdempotencyConflict:
                 raise
             except (StorageError, sqlite3.DatabaseError, ArtifactError):
                 if self.scheduler.health.snapshot().status != "storage_fault":
                     self.scheduler.health.storage_fault("LOGICAL_MODEL_STORAGE_FAILED")
                 raise
+            finally:
+                retained = False
 
     def _prepare_model_step(self, identity: GraphIdentity, request: ModelRoleRequest, *,
-                            logical: bool) -> PreparedModelStep | PreparedLogicalModel | ModelLoopLimit:
+                            logical: bool,
+                            preparation_check: Callable[[SqliteUnitOfWork, GraphIdentity], None] | None = None,
+                            ) -> PreparedModelStep | PreparedLogicalModel | ModelLoopLimit:
         with self.database.transaction() as tx:
             original = self._request(tx, identity, request)
             spec, instruction = self._settings(tx, identity, request.role)
@@ -470,7 +524,7 @@ class AgentRuntimeService:
                 self.gateway._require_open(identity)
                 self.sources._dispatch_facts(tx, self.sources._run(tx, identity.run_id), spec)
                 state = self.sources._state(tx, identity, request.request_id, request.role,
-                    original["plan_step_id"], self.scheduler.clock())
+                    original["plan_step_id"], self.scheduler.clock(), preparation_check=preparation_check)
                 if (state["based_input_seq"], state["context_revision"]) != (
                         original["based_input_seq"], original["context_revision"]):
                     raise AdmissionDenied("AGENT_CONTEXT_SUPERSEDED")
@@ -487,7 +541,7 @@ class AgentRuntimeService:
             assembly = tx.execute("SELECT 1 FROM generic_context_assemblies WHERE assembly_id=? AND run_id=?",
                                   (request.request_id, identity.run_id)).fetchone()
         if assembly is None:
-            self._build(identity, original, spec, instruction)
+            self._build(identity, original, spec, instruction, preparation_check=preparation_check)
         with self.database.transaction() as tx:
             self._request(tx, identity, request)
             basis = self.sources.basis_for(tx, request.request_id, identity)
@@ -510,7 +564,8 @@ class AgentRuntimeService:
         if logical:
             return self.gateway.register_logical_step(identity, request, step,
                 expected_output_schema=role_instruction(request.role).expected_schema, basis=basis,
-                input_token_bound=measurement["input_tokens"], counter_version=measurement["counter_version"])
+                input_token_bound=measurement["input_tokens"], counter_version=measurement["counter_version"],
+                preparation_check=preparation_check)
         return self.gateway.register_step(identity, request.request_id, step, role=request.role,
             expected_output_schema=role_instruction(request.role).expected_schema, basis=basis,
             input_token_bound=measurement["input_tokens"], counter_version=measurement["counter_version"])
@@ -600,6 +655,10 @@ class AgentRuntimeService:
 
     async def record_replan(self, identity: GraphIdentity, decision: ReplanDecision | ReplanRequest) -> str:
         return await self.ledger.record_replan(identity, decision)
+
+    async def committed_replan(self, identity: GraphIdentity, step: PreparedModelStep,
+                               decision: ReplanDecision | ReplanRequest) -> str | None:
+        return await self.ledger.committed_replan(identity, step, decision)
 
     async def completion_ready(self, identity: GraphIdentity) -> bool:
         return await self.ledger.completion_ready(identity)

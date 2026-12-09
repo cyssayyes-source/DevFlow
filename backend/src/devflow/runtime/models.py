@@ -336,6 +336,7 @@ class ModelGateway:
 
     def _current(self, tx: SqliteUnitOfWork, identity: GraphIdentity, step: sqlite3.Row, *,
                  starting: bool, current_context: bool = True,
+                 preparation_check: Callable[[SqliteUnitOfWork, GraphIdentity], None] | None = None,
                  successor_preparation: SuccessorStepPreparation | None = None) -> sqlite3.Row:
         self._step_protocol(step)
         self.scheduler.lease.require_held()
@@ -355,7 +356,7 @@ class ModelGateway:
             raise AdmissionDenied("MODEL_IDENTITY_CONFLICT")
         if starting:
             self.scheduler._ready()
-            self.scheduler._admit(tx, identity)
+            (preparation_check or self.scheduler._admit)(tx, identity)
         else:
             health = self.scheduler.health.snapshot()
             if health.status != "healthy":
@@ -411,6 +412,7 @@ class ModelGateway:
     def register_logical_step(
         self, identity: GraphIdentity, role_request: ModelRoleRequest, request: dict[str, Any], *,
         expected_output_schema: str, basis: DecisionBasis, input_token_bound: int, counter_version: str,
+        preparation_check: Callable[[SqliteUnitOfWork, GraphIdentity], None] | None = None,
     ) -> PreparedLogicalModel | ModelLoopLimit:
         """Commit the original model step and logical preparation receipt together."""
         with self.scheduler.health.lifecycle.operation():
@@ -420,7 +422,7 @@ class ModelGateway:
                     identity, role_request.request_id, request, role=role_request.role,
                     expected_output_schema=expected_output_schema, basis=basis,
                     input_token_bound=input_token_bound, counter_version=counter_version,
-                    logical_request=role_request))
+                    logical_request=role_request, preparation_check=preparation_check))
             except IdempotencyConflict:
                 raise
             except (StorageError, sqlite3.DatabaseError, ArtifactError):
@@ -431,6 +433,7 @@ class ModelGateway:
         self, identity: GraphIdentity, request_id: str, request: dict[str, Any], *,
         role: Role, expected_output_schema: str, basis: DecisionBasis,
         input_token_bound: int, counter_version: str, logical_request: ModelRoleRequest | None = None,
+        preparation_check: Callable[[SqliteUnitOfWork, GraphIdentity], None] | None = None,
         successor_preparation: SuccessorStepPreparation | None = None,
     ) -> PreparedModelStep | PreparedLogicalModel | ModelLoopLimit:
         self._validate("ModelStepRequest", request)
@@ -498,7 +501,7 @@ class ModelGateway:
                             raise IdempotencyConflict("Logical request already has different immutable input")
                     return prior
                 self.scheduler._ready()
-                self.scheduler._admit(tx, identity)
+                (preparation_check or self.scheduler._admit)(tx, identity)
                 if not compactor and successor_preparation is None:
                     original = tx.execute("SELECT based_input_seq,context_revision FROM agent_role_requests WHERE id=?",
                                           (request_id,)).fetchone()
@@ -526,7 +529,8 @@ class ModelGateway:
                            request["input_hash"], input_token_bound, counter_version, _stamp(self.clock())))
             row = tx.execute("SELECT * FROM model_steps WHERE id=?", (request["model_step_id"],)).fetchone()
             assert row is not None
-            run = self._current(tx, identity, row, starting=True, successor_preparation=successor_preparation)
+            run = self._current(tx, identity, row, starting=True, preparation_check=preparation_check,
+                                successor_preparation=successor_preparation)
             config = loads(run["config_snapshot"])
             profile = request["model_profile"]
             if (request["context"]["workspace_id"] != run["workspace_id"] or

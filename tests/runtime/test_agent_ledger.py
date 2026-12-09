@@ -248,6 +248,41 @@ class AgentLedgerTests(unittest.IsolatedAsyncioTestCase):
         with self.db.snapshot() as connection:
             self.assertEqual(connection.execute('SELECT count(*) FROM agent_step_acceptances').fetchone()[0], 0)
 
+    async def test_replan_receipt_requires_exact_identity_and_original_decision(self):
+        await self.plan()
+        decision = await self.adopt('actor', {'kind': 'replan_request', 'rationale': 'Reorder original work.', 'evidence_ids': []})
+        with self.db.snapshot() as connection:
+            row = connection.execute('SELECT * FROM model_steps WHERE id=?', (decision.source.model_step_id,)).fetchone()
+        step = self.model.gateway._prepared(row)
+        self.assertIsNone(await self.ledger.committed_replan(self.identity, step, decision))
+        await self.ledger.record_replan(self.identity, decision)
+        self.ledger = self.restart()
+        with self.db.snapshot() as connection:
+            before = tuple(connection.iterdump())
+        self.assertEqual(await self.ledger.committed_replan(self.identity, step, decision), decision.reason_ref)
+        self.assertEqual(await self.ledger.record_replan(self.identity, decision), decision.reason_ref)
+        for altered in (replace(decision, reason_ref='foreign'),
+                        replace(decision, source=replace(decision.source, attempt_id='foreign')),
+                        replace(decision, source=replace(decision.source, response_ref='foreign')),
+                        replace(decision, source=replace(decision.source, basis=replace(decision.source.basis, execution_epoch=2)))):
+            with self.subTest(altered=altered), self.assertRaises(AdmissionDenied):
+                await self.ledger.committed_replan(self.identity, step, altered)
+        for altered_identity in (replace(self.identity, run_id='foreign'), replace(self.identity, execution_epoch=2),
+                                 replace(self.identity, graph_thread_id='foreign'), replace(self.identity, graph_version='foreign')):
+            with self.subTest(identity=altered_identity), self.assertRaises(AdmissionDenied):
+                await self.ledger.committed_replan(altered_identity, step, decision)
+        for field, value in (('request_id', 'foreign'), ('model_step_id', 'foreign'), ('role', 'evaluator'),
+                             ('input_ref', 'foreign'), ('input_sha256', 'f' * 64)):
+            with self.subTest(field=field), self.assertRaisesRegex(AdmissionDenied, 'AGENT_ROLE_MODEL_MISMATCH'):
+                await self.ledger.committed_replan(self.identity, replace(step, **{field: value}), decision)
+        with self.db.snapshot() as connection:
+            self.assertEqual(tuple(connection.iterdump()), before)
+        # Historical receipt replay does not grant permission to begin new work.
+        self.revoked = True
+        self.assertEqual(await self.ledger.committed_replan(self.identity, step, decision), decision.reason_ref)
+        with self.assertRaisesRegex(AdmissionDenied, 'SOURCE_REVOKED'):
+            await self.ledger.plan_snapshot(self.identity)
+
     async def test_applied_input_supersedes_plan_and_acceptances_but_preserves_history(self):
         await self.plan()
         await self.ledger.accept_step(self.identity, await self.acceptance())

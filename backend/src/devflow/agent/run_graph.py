@@ -340,7 +340,16 @@ def _compile_run_graph(
         if outcome.kind != "accepted":
             return {"route": "input_sync" if outcome.kind == "stale" else "control", "control_reason": outcome.error_code or outcome.kind}
         decision = await runtime.load_role_decision(identity(state), outcome)
-        current = await runtime.current_decision_basis(identity(state), PreparedModelStep(**state["model_step"]))
+        model_step = PreparedModelStep(**state["model_step"])
+        committed_replan = None
+        if isinstance(decision, (ReplanDecision, ReplanRequest)):
+            committed_replan = await runtime.committed_replan(identity(state), model_step, decision)
+            if committed_replan is not None and committed_replan != decision.reason_ref:
+                raise RunGraphError("Replan receipt changed its original reason")
+        # A committed replan invalidates its own basis before the next checkpoint.
+        # Restore only that exact receipt; new decisions still require fresh facts.
+        current = (decision.source.basis if committed_replan is not None else
+                   await runtime.current_decision_basis(identity(state), model_step))
         if current.run_id != identity(state).run_id or current.execution_epoch != identity(state).execution_epoch:
             raise RunGraphError("Decision basis belongs to another execution")
         if (current.applied_input_seq, current.context_revision) != (
@@ -401,7 +410,8 @@ def _compile_run_graph(
         elif isinstance(decision, ContinueStep):
             base.update(route="input_sync")
         elif isinstance(decision, (ReplanDecision, ReplanRequest)):
-            base.update(trigger_ref=await runtime.record_replan(identity(state), decision), route="input_sync")
+            reason = committed_replan if committed_replan is not None else await runtime.record_replan(identity(state), decision)
+            base.update(trigger_ref=reason, route="input_sync")
         elif isinstance(decision, AcceptStep):
             snapshot = await runtime.plan_snapshot(identity(state))
             if snapshot.plan is None or current.plan != snapshot.plan.pointer or current.step_id != state.get("step_id"):
