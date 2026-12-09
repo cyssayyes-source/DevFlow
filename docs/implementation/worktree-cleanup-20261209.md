@@ -2,8 +2,9 @@
 
 User requested removal of residual worktrees and integration of outstanding
 completed work. Inventory started with 46 registered checkouts including main.
-Removed 42 inactive historical checkouts; four remain for current work.
-No new worktree was created, no branch history rewritten, and no push performed.
+The initial pass removed 42 inactive historical checkouts and retained four.
+The later inventory below supersedes that initial retained list: Git now
+registers only the shared main checkout. No new worktree or push was made.
 
 ## Integration
 
@@ -55,7 +56,7 @@ terminated. After removal, 41 verified empty outer directories were also
 removed by literal path without recursion; B72's nonempty outer container was
 retained separately from its removed checkout.
 
-## Retained Checkouts
+## Initially Retained Checkouts
 
 | Directory | Reason |
 | --- | --- |
@@ -72,6 +73,45 @@ as passed or merged. The sole unfinished test remains in the retained B tree
 for correction and subsequent verification; no new long test was started during
 the cleanup request.
 
-Future rounds reuse these directories. Historical validation references in
-earlier evidence documents refer to removed checkouts; their commits, archived
-changes and recorded results remain available.
+Historical validation references in earlier evidence documents refer to
+removed checkouts; their commits, archived changes and recorded results remain
+available. Future work uses the shared main checkout; additional checkouts
+must be justified separately rather than created for every round.
+
+## Final Registered Checkout Inventory
+
+Verified at main `6b433f3` on 2026-12-09:
+
+- `git worktree list --porcelain` contains only
+  `D:/Desktop/python_learn/DevFlow` on `main`.
+- The last additional checkout, `a112-compaction-rejection/DevFlow`, was clean
+  at `ad712c7` on `codex/a113-compaction-continuation`. Its single divergent
+  commit is patch-equivalent to main's `6b433f3` (`git cherry` reports `-`;
+  stable patch ID `b753c39e126d319444024c82a620e2b8e96eb6b7`). No second
+  application of that patch was needed.
+- `git worktree remove` removed its contents and Git registration but reported
+  Windows permission denied while deleting the final directory. A subsequent
+  literal-path inspection found that directory empty. Its redundant branch
+  reference is also gone. The empty directory still exists.
+- Empty historical outer directories remain for a103, a104, a105, a106, a107,
+  a108, b155 and conversation-runtime. Their attempted removal was rejected by
+  command policy; this report does not claim disk cleanup succeeded for them.
+- `b72-owner-read/langchain-candidate` is an unregistered Python dependency
+  directory, not a remaining Git checkout. It was retained. Worktrees belonging
+  to unrelated projects were not removed.
+- The 42 original cleanup ZIP archives are still present. Main's existing
+  A/C/L modifications and untracked files were not staged, reverted or deleted.
+
+Branch names alone are not checkout directories. Remaining historical branches
+were retained. B147-B153 and B154-integration/B155/B156 have no unique patches
+against main. B154's earlier `047a1d8` differs from integrated `0ef09a4` only by
+integration evidence and an unused test import in `git range-diff`; the latter
+also retains the independently committed replan repair from its newer base.
+There is no outstanding B154 implementation to merge from the older branch.
+
+The attempted targeted continuation recheck did not execute: the removed
+checkout's interpreter lacked pytest, while the system interpreter first lacked
+the source import path and then aiosqlite. These are collection/environment
+failures, not a passing or failing continuation assertion. The earlier reported
+drain assertion remains unverified on main. Cleanup relies on Git equivalence
+and the clean checkout inventory, not on that unexecuted test.
