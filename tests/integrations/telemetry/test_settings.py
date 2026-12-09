@@ -77,3 +77,20 @@ class TelemetrySettingsTests(unittest.TestCase):
         self.assertTrue(sink.closed)
         self.assertEqual(consumer.stats().failed, 1)
         self.assertTrue(consumer.close(0.2).closed)
+
+    def test_deferred_exporter_starts_once_and_close_before_start_never_resolves(self):
+        database = SqliteDatabase(self.root / "not-created.sqlite3")
+        for close_first in (False, True):
+            with self.subTest(close_first=close_first), patch(
+                    "devflow.integrations.telemetry.composition.build_bound_telemetry",
+                    return_value=MemoryTelemetry()) as factory:
+                consumer = compose_telemetry(database, settings=self.selected, defer_start=True)
+                self.assertTrue(consumer.enabled)
+                factory.assert_not_called()
+                if close_first:
+                    self.assertTrue(consumer.close(0.2).closed)
+                consumer.start()
+                consumer.start()
+                self.assertEqual(factory.call_count, 0 if close_first else 1)
+                self.assertTrue(consumer.close(0.2).closed)
+        self.assertFalse(database.path.exists())

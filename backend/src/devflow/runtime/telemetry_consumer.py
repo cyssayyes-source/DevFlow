@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import OrderedDict
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import replace
 from hashlib import sha256
 import math
@@ -32,6 +32,7 @@ class CommittedTelemetryConsumer:
     """
 
     def __init__(self, database: SqliteDatabase, sink: TelemetryLifecycle, *,
+                 sink_factory: Callable[[], TelemetryLifecycle] | None = None,
                  run_capacity: int = 64, entity_limit: int = 32,
                  revision_capacity: int = 4096, poll_interval: float = 1.0) -> None:
         for value, maximum in ((run_capacity, 64), (entity_limit, 128), (revision_capacity, 16384)):
@@ -41,7 +42,8 @@ class CommittedTelemetryConsumer:
                 or not 1 <= poll_interval <= 60):
             raise ValueError("Invalid telemetry consumer interval")
         self.database, self.sink = database, sink
-        self._enabled = not isinstance(sink, NoopTelemetry)
+        self._sink_factory = sink_factory
+        self._enabled = sink_factory is not None or not isinstance(sink, NoopTelemetry)
         self._capacity, self._limit = run_capacity, entity_limit
         self._revision_capacity, self._interval = revision_capacity, float(poll_interval)
         self._runs: OrderedDict[str, int] = OrderedDict()
@@ -61,6 +63,17 @@ class CommittedTelemetryConsumer:
     def start(self) -> None:
         if not self._enabled or self._thread is not None or not self._accepting:
             return
+        if self._sink_factory is not None:
+            factory, self._sink_factory = self._sink_factory, None
+            try:
+                self.sink = factory()
+            except Exception:
+                self._failed += 1
+                self._enabled = False
+                return
+            self._enabled = not isinstance(self.sink, NoopTelemetry)
+            if not self._enabled:
+                return
         self._reader_closed = False
         thread = Thread(target=self._run, name="devflow-telemetry-reader", daemon=True)
         try:
@@ -257,6 +270,7 @@ class CommittedTelemetryConsumer:
             elif self._accepting:
                 self.poll_once()
             self._accepting = False
+            self._sink_factory = None
             try:
                 self.sink.close(max(0.1, deadline - time.monotonic()))
             except Exception:

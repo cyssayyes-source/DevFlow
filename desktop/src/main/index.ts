@@ -342,7 +342,11 @@ if (!app.requestSingleInstanceLock()) {
       retry: (state) => exitDialog(true, state), progress: (waiting) => {
         if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setProgressBar(waiting ? 2 : -1);
       } });
-    void applicationBackend.start().then(bindAvailableObservations);
+    void applicationBackend.start().then(() => {
+      const state = applicationBackend!.state;
+      console.log('DevFlow backend:', state.phase, state.health, state.code);
+      bindAvailableObservations();
+    });
     app.on('activate', () => { if (!mainWindow) void createMainWindow(); });
   }).catch((error: unknown) => {
     console.error('DevFlow desktop startup failed:', error);

@@ -265,9 +265,10 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
             Path(contracts.__file__).resolve().parent, Path(sys.executable).resolve().parent,
         ))
         capabilities = CAPABILITIES + (("desktop.owner_watch",) if owner_watch is not None else ())
-        telemetry = (compose_local_telemetry(database, lease)
+        telemetry = (compose_local_telemetry(database, lease, defer_start=True)
             if telemetry_settings is None and telemetry_secret_reader is None else
-            compose_telemetry(database, settings=telemetry_settings, secret_reader=telemetry_secret_reader))
+            compose_telemetry(database, settings=telemetry_settings, secret_reader=telemetry_secret_reader,
+                              defer_start=True))
 
         async def close_telemetry() -> None:
             stats = await asyncio.to_thread(telemetry.close, 2.0)
@@ -372,6 +373,12 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
         release_allowed = False
         try:
             write_listening_pipe(sys.stdout.buffer, response, protocol_version=2 if owner_watch is not None else 1)
+            # Spawn optional exporters only after the exclusive startup pipe is
+            # closed: Windows children can otherwise retain its writer handle.
+            try:
+                telemetry.start()
+            except Exception:
+                await asyncio.to_thread(telemetry.close, 0.2)
             exit_task = asyncio.create_task(exit_requested.wait())
             stop_task = asyncio.create_task(stop_requested.wait())
             try:
