@@ -119,7 +119,7 @@ contracts/transactional ports are verified.
 | B3 | Deterministic builder/meter, persisted dispatch, authoritative plan/evidence and replay sources integrated; complete native-read continuation passed with both SDKs through A53's retained production owner; A90/B119 add actual logical Owner read8 to original DeepSeek streaming continuation and formal success; capacity calibration, B-BUG-004 responsiveness and broader task coverage remain |
 | B4a | Real approval/question ledgers, nested consumption, approved patch and same-owner pause/cancel/deadline/active-budget boundaries passed; B85/B89 controlled graph has actual-runtime approval/patch/guidance/cancellation consumers and explicit new-profile selection in A66; B88 pause window closed by A2 34fce81; B114 adapts optional Run deadlines and B115 verifies real creation/Owner last-slot question, paused original answer consumption and typed limit with both offline ChatModels. A92-A94 verify logical Owner approved patch/process and a combined group; public/installed question and write-tool flow, complete fault coverage and prior-history recovery remain |
 | B4b/B5 | Facade reconstruction, original mappings, logical-step/attempt retry accounting, actual supervisor and capture/export consumers passed; B123 adds explicit source HTTP-to-formal-result success. Zero-dispatch old-owner recovery is separate from checkpoint migration. B-BUG-005 committed-replan trigger replay, machine acceptance, full old-history recovery and full fault matrix remain |
-| B6 | Disabled. Original material/formal terminal metadata, role preparation and explicit state9 compactor proofs are implemented. A102 supplies accepted-exchange inspection; B132/B133 bind and consume complete rendered candidate bytes. A103/A104 register ready and measured whole-unit replacement; A105/A106 register and verify the pending successor. B136/B137 provide complete links and actual state10 preparation/stopped readers, consumed by A107 911c318's atomic count/receipt. B138 adds independent state11 adoption-hook/send/retry proofs; state10 remains closed. Actual conditional adoption with successor send/current sources, production Owner/profile/contracts, semantic-quality and full crash/replay acceptance remain |
+| B6 | Disabled in production. Original material/formal terminal metadata, preparation and state9 compactor proofs are implemented. A102/B132/B133 bind the accepted exchange/rendered bytes; A103-A106 register ready, measure replacement and verify the pending successor. B136/B137 and A107 provide state10 link/count; state10 still cannot send. B138/B140 state11 proofs are consumed by A108 698d301 conditional adoption and A109 a1f5ea9 actual offline successor send/current-source/retry/role-result checks. B139 covers process death with synthetic receipts; B141/B142 cover actual native replay and capacity refusal. Production Owner/pump/profile/contracts, deterministic failure/no-benefit fallback, semantic-quality and full real-ledger crash/replay acceptance remain |
 | B7 | Index engines transferred to T by the user's clarification (tool-local-index-handoff.md); B consumes fixed ToolRefs/exposure/results, with no duplicate engine or executor. Runtime job/publication and retrieval acceptance gates remain |
 | G3/T23 | Not accepted; no production Gateway/desktop task matrix has run; live OpenAI is deferred by user |
 
@@ -4659,3 +4659,20 @@ concrete blocker. Details/command/hash are in session-b-compaction-contract.md.
 Only the test, B evidence and shared defect cross-reference change. No paid
 request, credential/dependency/schema/profile/public change. max_messages,
 semantic task equivalence and complete B6 acceptance remain separate.
+
+## Round 143: Successor Identity Type Refusal
+
+A109 a1f5ea9 has committed actual state11 business adoption/send/retry; it
+does not enable the production Owner/pump/profile. B's independent narrow
+reader check found no new type defect: existing complete checkpoint JSON
+comparison refuses equal-valued boolean/float caller identities at both send
+and retry, while exact valid identity still proves the original position.
+Actual saver rows and synthetic fixture receipts remain unchanged.
+
+Initial probe failed in11.143s at the valid GraphIdentity constructor before
+reaching the reader. Deliberately corrupting a copied identity reached the
+defensive boundary: send passed in15.234s and the final two cases passed in
+32.527s/no skips on isolated a1f5ea9. Production behavior is unchanged; no bug
+fix or independent review is claimed. Detailed scope and command are in
+session-b-compaction-successor.md B143. No repeated SDK matrix or paid call.
+Full B6 and the overall goal remain unfinished.

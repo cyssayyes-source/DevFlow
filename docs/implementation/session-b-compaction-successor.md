@@ -560,3 +560,38 @@ Only this ordinary reader/adapter/port, its test, and B evidence change. A109's
 separate worktree and main's unrelated repair/telemetry changes are not included.
 No dependency, frozen contract, credential, paid call or public capability
 changes. Actual A109 send integration and complete B6 acceptance stay pending.
+
+## B143: Equal-Valued Caller Identity At Send And Retry
+
+A109 a1f5ea9 now supplies original state11 business adoption/send/retry and
+role-result integration over the actual dual-store offline fixture. Its
+production Owner/pump/profile selection remains separate. The corresponding
+B reader was independently checked for the equal-valued numeric-type issue
+previously found at the new B140 adoption gate.
+
+No new production defect was reproduced. GraphIdentity construction already
+rejects invalid epochs. Even after deliberate test-only mutation of a copied
+identity, verify_successor_step rejects boolean true/float1.0 as epoch1 and
+float11.0 as state version11 at both actual request_once and retry_gate.
+Although dataclass equality alone equates those values, the reader's existing
+complete fixed-state comparison uses canonical JSON spelling and distinguishes
+them. The exact valid identity still returns the original dispatch position.
+Checkpoint/writes and synthetic fixture receipts are unchanged by the reads.
+
+The initial probe used dataclasses.replace and failed at the identity's own
+constructor before calling the reader (11.143s). The corrected probe uses an
+explicitly corrupted copy to reach the intended defensive boundary. The send
+case passed in15.234s, then both permanent cases passed together in32.527s,
+without skips. No source fix, schema relaxation or bug intake is warranted.
+
+Verification: isolated a1f5ea9 in b143-successor-identity, local imports and
+the existing virtualenv:
+
+```powershell
+& D:/Desktop/python_learn/DevFlow/.venv/Scripts/python.exe -c 'import sys,unittest; sys.path[:0]=["backend/src","."]; unittest.main(module="tests.agent.test_successor_execution_identity",verbosity=2)'
+```
+
+These tests use actual saver/graph boundaries with synthetic business receipts,
+not A109's SDK/ledger matrix or production deployment. Only the new test and B
+evidence change. No SDK call, credential, dependency, frozen contract, profile
+or public capability change. Full B6 remains open.
