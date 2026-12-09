@@ -109,3 +109,50 @@ This is actual ledger/context/ChatModels consumption with explicit fixture
 role context and small graphs, not full production Owner/task success, a new
 public capability, cross-epoch recovery, semantic retrieval quality or G3.
 No paid call, dependency change, secret-file access or duplicate engine code.
+
+## B149: One Original Build And Reopened Stale Query
+
+Baseline2f8264e; isolated checkout
+`C:/Users/24586/.codex/worktrees/b149-semantic-consumer/DevFlow`.
+Added opt-in `tests.agent.test_semantic_tool_recovery.actual_suite()` using the
+already installed, hash-verified local model at
+`C:/Users/24586/.codex/tmp/devflow-t-index-model`. The test explicitly enables
+that local model only in its temporary service. It neither downloads a model
+nor changes production/default configuration.
+
+One offline ChatOpenAI response produces three exact provider calls in one
+original group: build_index, semantic_search and a second semantic_search.
+The fixture publishes the original build/search ToolRefs, keeps their actual
+definitions/digests, and registers them through normal metadata and the Run
+catalog. Trusted actor context and the small ToolCycle root remain explicit
+fixtures, not production Owner composition.
+
+The real Windows Gateway reserves and executes a bounded build using the
+installed local embedding model and native LanceDB. Both cache artifacts are
+registered through the original build job settlement. The first actual search
+returns invoice.py with the original SHA-256 and invoice_total text; coverage
+correctly remains incomplete for the explicitly selected file set.
+
+At the third call's original execute checkpoint, the graph is stopped and its
+saver closed. The test changes the workspace file, then reopens the same
+checkpoint/epoch with the actual original Gateway still retained. The second
+search keeps the same index revision but returns no matches and stale_hits=1.
+prepare_build is forbidden throughout both query phases, so no query rebuilds
+or replaces the original cache. The externally changed source bytes remain
+unchanged by query execution.
+
+The completed group contains exactly three succeeded/adopted calls, one group
+receipt, two index artifacts and one model attempt. ReplaySourceService reads
+all three original provider-call identities and the complete stale-query data
+as one four-message history unit. Original Gateway drain succeeds. No test or
+local worker process remains running.
+
+```powershell
+& D:/Desktop/python_learn/DevFlow/.venv/Scripts/python.exe -c 'import os,sys,unittest; sys.path[:0]=["backend/src","."]; os.environ["DEVFLOW_TEST_MODEL_PATH"]="C:/Users/24586/.codex/tmp/devflow-t-index-model"; from tests.agent.test_semantic_tool_recovery import actual_suite; result=unittest.TextTestRunner(verbosity=2).run(actual_suite()); sys.exit(not result.wasSuccessful())'
+```
+
+First run: **1 passed in61.878s, no skips**. No production fix, dependency
+installation or separate engine implementation. This verifies the persisted
+model-to-tool consumer and stale-hit boundary, not a new ranking-quality matrix,
+whole-repository coverage, cross-epoch recovery, production/public profile or
+installed desktop acceptance. T's engine-quality evidence remains separate.

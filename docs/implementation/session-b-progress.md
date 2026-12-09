@@ -120,7 +120,7 @@ contracts/transactional ports are verified.
 | B4a | Real approval/question ledgers, nested consumption, approved patch and same-owner pause/cancel/deadline/active-budget boundaries passed; B85/B89 controlled graph has actual-runtime approval/patch/guidance/cancellation consumers and explicit new-profile selection in A66; B88 pause window closed by A2 34fce81; B114 adapts optional Run deadlines and B115 verifies real creation/Owner last-slot question, paused original answer consumption and typed limit with both offline ChatModels. A92-A94 verify logical Owner approved patch/process and a combined group; public/installed question and write-tool flow, complete fault coverage and prior-history recovery remain |
 | B4b/B5 | Facade reconstruction, original mappings, logical-step/attempt retry accounting, actual supervisor and capture/export consumers passed; B123 adds explicit source HTTP-to-formal-result success. Zero-dispatch old-owner recovery is separate from checkpoint migration. B-BUG-005 committed-replan trigger replay, machine acceptance, full old-history recovery and full fault matrix remain |
 | B6 | Disabled in production. Original material/formal terminal metadata, preparation and state9 compactor proofs are implemented. A102/B132/B133 bind the accepted exchange/rendered bytes; A103-A106 register ready, measure replacement and verify the pending successor. B136/B137 and A107 provide state10 link/count; state10 still cannot send. B138/B140 state11 proofs are consumed by A108 698d301 conditional adoption and A109 a1f5ea9 actual offline successor send/current-source/retry/role-result checks. B139 covers process death with synthetic receipts; B141/B142 cover actual native replay and capacity refusal. Production Owner/pump/profile/contracts, deterministic failure/no-benefit fallback, semantic-quality and full real-ledger crash/replay acceptance remain |
-| B7 | Index engines transferred to T by the user's clarification (tool-local-index-handoff.md); B consumes fixed ToolRefs/exposure/results, with no duplicate engine or executor. B147/B148 consume the integrated original parse_symbols reservation/result through persisted ToolCycle reopen and registered full-history ContextBuilder to a second offline LangChain request, including original-source revocation. Semantic build/search, production Owner/profile composition and full retrieval acceptance remain |
+| B7 | Index engines transferred to T by the user's clarification (tool-local-index-handoff.md); B consumes fixed ToolRefs/exposure/results, with no duplicate engine or executor. B147/B148 consume the integrated original parse_symbols reservation/result through persisted ToolCycle reopen and registered full-history ContextBuilder to a second offline LangChain request, including original-source revocation. B149 adds one actual local-model/LanceDB build and mapped searches across graph reopen, stale-hit exclusion/no implicit rebuild, and whole-group replay. Production Owner/profile composition and full retrieval acceptance remain |
 | G3/T23 | Not accepted; no production Gateway/desktop task matrix has run; live OpenAI is deferred by user |
 
 The overall B objective is unfinished; component tests do not mark it complete.
@@ -4761,3 +4761,19 @@ outcome read and existing wire-envelope assertion were fixed without changing
 production. Full evidence/limitations are in session-b-index-consumption.md.
 Only test and evidence changed. B6/semantic retrieval/production task acceptance
 and the overall goal remain open; no paid call or repeated Provider matrix.
+
+## Round 149: Real Semantic Group And Stale-Hit Reopen
+
+One offline LangChain response maps an original three-call build/search/search
+group. Actual local embeddings/LanceDB and Windows Gateway publish the original
+cache and return a verified first hit. After stopping/reopening the graph and
+changing the file, the second query keeps the original revision but excludes
+the stale hit; both queries are forbidden from rebuilding. The original
+retained Gateway settles/drains, and the complete group becomes replay history.
+
+The opt-in test uses an already installed verified local model and passed on
+its first run,1/61.878s/no skips, isolated2f8264e. No engine/dependency/default
+setting or production code changed. session-b-index-consumption.md records the
+exact command and fixture limitations. This does not repeat T's ranking matrix
+or claim whole-repository, Owner/public/desktop or cross-epoch acceptance.
+The overall goal and remaining B6/B7 production acceptance stay open.
