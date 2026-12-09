@@ -361,20 +361,21 @@ class AgentSourceService(GenericContextSourceService):
             self.ledger_source_check(tx, source.basis, now)
 
     def source_check(self, tx: SqliteUnitOfWork, basis: DecisionBasis, server_now: datetime) -> None:
-        successor = adopted_source(tx, basis)
-        if successor is None:
-            super().source_check(tx, basis, server_now)
-            return
-        snapshot = self._bound(tx, successor.original.original_basis)
-        self._current_snapshot(tx, basis.run_id, snapshot, server_now,
-                               excluding_assembly=basis.sources.assembly_id)
-        self._assembly_facts(tx, successor.original.original_basis, server_now)
-        rows = tx.execute("SELECT * FROM model_steps WHERE run_id=? "
-            "AND json_extract(basis,'$.value.sources.assembly_id')=?",
-            (basis.run_id, basis.sources.assembly_id)).fetchall()
-        if len(rows) != 1 or rows[0]["basis"] != _encoded(basis):
-            raise StorageError("COMPACTION_SUCCESSOR_SOURCE_CORRUPT")
-        check_successor_step(tx, successor, rows[0])
+        with self.replay.verification(tx, server_now):
+            successor = adopted_source(tx, basis)
+            if successor is None:
+                super().source_check(tx, basis, server_now)
+                return
+            snapshot = self._bound(tx, successor.original.original_basis)
+            self._current_snapshot(tx, basis.run_id, snapshot, server_now,
+                                   excluding_assembly=basis.sources.assembly_id)
+            self._assembly_facts(tx, successor.original.original_basis, server_now)
+            rows = tx.execute("SELECT * FROM model_steps WHERE run_id=? "
+                "AND json_extract(basis,'$.value.sources.assembly_id')=?",
+                (basis.run_id, basis.sources.assembly_id)).fetchall()
+            if len(rows) != 1 or rows[0]["basis"] != _encoded(basis):
+                raise StorageError("COMPACTION_SUCCESSOR_SOURCE_CORRUPT")
+            check_successor_step(tx, successor, rows[0])
 
     def _basis_scope(self, tx: SqliteUnitOfWork, basis: DecisionBasis, server_now: datetime) -> None:
         compaction = tx.execute("SELECT request,identity FROM compaction_model_requests WHERE id=? AND run_id=?",
@@ -441,29 +442,30 @@ class AgentSourceService(GenericContextSourceService):
     def acceptance_check(self, tx: SqliteUnitOfWork, accepted: DecisionBasis,
                          current: DecisionBasis, server_now: datetime) -> None:
         """Permit other-step evidence growth while retaining this step's prerequisites."""
-        self.ledger_source_check(tx, accepted, server_now)
-        self.source_check(tx, current, server_now)
-        original = self._bound(tx, accepted)
-        present = self._bound(tx, current)
-        if (original["role"] != "evaluator" or accepted.step_id is None
-                or original["plan"] != present["plan"]
-                or (accepted.run_id, accepted.execution_epoch, accepted.applied_input_seq,
-                    accepted.context_revision, accepted.plan) != (
-                    current.run_id, current.execution_epoch, current.applied_input_seq,
-                    current.context_revision, current.plan)):
-            raise AdmissionDenied("AGENT_ACCEPTANCE_SUPERSEDED")
-        plan = self._effective_plan(tx, accepted.run_id, server_now)
-        if plan is None or plan.pointer != accepted.plan:
-            raise AdmissionDenied("AGENT_ACCEPTANCE_SUPERSEDED")
-        evidence = self._evidence(tx, accepted.run_id, plan)
-        expected = {item["evidence_id"]: canonical_bytes(item) for item in original["evidence"]}
-        actual = {item["evidence_id"]: item for item in evidence}
-        if any(key not in actual or canonical_bytes(actual[key]) != item for key, item in expected.items()):
-            raise AdmissionDenied("AGENT_ACCEPTANCE_SUPERSEDED")
-        for key, item in actual.items():
-            source = cast(DecisionSource, decode_agent_document(canonical_bytes(item["source"]), expected_type=DecisionSource))
-            if key not in expected and source.basis.step_id == accepted.step_id:
+        with self.replay.verification(tx, server_now):
+            self.ledger_source_check(tx, accepted, server_now)
+            self.source_check(tx, current, server_now)
+            original = self._bound(tx, accepted)
+            present = self._bound(tx, current)
+            if (original["role"] != "evaluator" or accepted.step_id is None
+                    or original["plan"] != present["plan"]
+                    or (accepted.run_id, accepted.execution_epoch, accepted.applied_input_seq,
+                        accepted.context_revision, accepted.plan) != (
+                        current.run_id, current.execution_epoch, current.applied_input_seq,
+                        current.context_revision, current.plan)):
                 raise AdmissionDenied("AGENT_ACCEPTANCE_SUPERSEDED")
+            plan = self._effective_plan(tx, accepted.run_id, server_now)
+            if plan is None or plan.pointer != accepted.plan:
+                raise AdmissionDenied("AGENT_ACCEPTANCE_SUPERSEDED")
+            evidence = self._evidence(tx, accepted.run_id, plan)
+            expected = {item["evidence_id"]: canonical_bytes(item) for item in original["evidence"]}
+            actual = {item["evidence_id"]: item for item in evidence}
+            if any(key not in actual or canonical_bytes(actual[key]) != item for key, item in expected.items()):
+                raise AdmissionDenied("AGENT_ACCEPTANCE_SUPERSEDED")
+            for key, item in actual.items():
+                source = cast(DecisionSource, decode_agent_document(canonical_bytes(item["source"]), expected_type=DecisionSource))
+                if key not in expected and source.basis.step_id == accepted.step_id:
+                    raise AdmissionDenied("AGENT_ACCEPTANCE_SUPERSEDED")
 
     def _lineage(self, tx: SqliteUnitOfWork, basis: DecisionBasis, now: datetime,
                  visited: frozenset[str], verified: set[str], *, historical: bool = False) -> None:

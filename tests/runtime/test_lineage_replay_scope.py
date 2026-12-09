@@ -1,6 +1,8 @@
 """One real agent lineage traversal verifies its shared replay ancestors once."""
 
 from collections import Counter
+from dataclasses import replace
+from datetime import timedelta
 import unittest
 from unittest.mock import patch
 
@@ -23,6 +25,58 @@ class LineageReplayScopeTests(unittest.IsolatedAsyncioTestCase):
         actor = await f.adopt_role("actor", {"kind": "step_candidate", "rationale": "Original explanation",
             "evidence_ids": []}, "explain")
         return plan, actor.source.basis
+
+    async def acceptance(self):
+        f = self.f
+        await self.lineage()
+        evaluator = await f.adopt_role("evaluator", {"kind": "accept_step", "rationale": "Checked explanation",
+            "criterion_ids": ["coherent"], "evidence_ids": []}, "explain")
+        await f.ledger.accept_step(f.identity, evaluator)
+        await f.prepare_role("reporter")
+        return evaluator.source.basis, f.basis
+
+    async def test_acceptance_and_current_checks_reuse_replay_only_at_the_same_time(self):
+        accepted, current = await self.acceptance()
+        f, replay = self.f, self.f.sources.replay
+        with f.db.transaction() as tx:
+            trigger = tx.execute("SELECT trigger_message_id FROM run_inputs WHERE run_id=?",
+                (f.run["id"],)).fetchone()[0]
+            for check, arguments in ((f.sources.source_check, (current,)),
+                                     (f.sources.acceptance_check, (accepted, current))):
+                with self.subTest(check=check.__name__):
+                    for _ in range(2):
+                        with patch.object(f.scheduler, "clock", return_value=f.now), \
+                                patch.object(replay, "_load_stored", wraps=replay._load_stored) as load:
+                            check(tx, *arguments, f.now)
+                        counts = Counter(call.args[2] for call in load.call_args_list)
+                        self.assertTrue(counts)
+                        self.assertTrue(all(count == 1 for count in counts.values()), dict(counts))
+                        self.assertIsNone(replay._traversal.get())
+                    later = f.now + timedelta(seconds=1)
+                    with patch.object(f.scheduler, "clock", return_value=later), \
+                            patch.object(replay, "_load_stored", wraps=replay._load_stored) as load:
+                        check(tx, *arguments, f.now)
+                    self.assertEqual({call.args[3] for call in load.call_args_list
+                        if call.args[2] == trigger}, {f.now, later})
+                    self.assertIsNone(replay._traversal.get())
+
+    async def test_acceptance_rechecks_revocation_and_rejects_changed_current_basis(self):
+        accepted, current = await self.acceptance()
+        f, replay = self.f, self.f.sources.replay
+        with f.db.transaction() as tx:
+            f.sources.acceptance_check(tx, accepted, current, f.now)
+            with self.assertRaisesRegex(AdmissionDenied, "AGENT_CONTEXT_BASIS_MISMATCH"):
+                f.sources.acceptance_check(tx, accepted, replace(current, evidence_digest="0" * 64), f.now)
+            self.assertIsNone(replay._traversal.get())
+            ancestor_id = tx.execute("SELECT source_ref FROM agent_context_bindings WHERE assembly_id=?",
+                (accepted.sources.assembly_id,)).fetchone()[0]
+            ancestor = next(source for source in accepted.sources.sources if source.source_id == ancestor_id)
+            f.sources.invalidate(tx, run_id=f.run["id"], source_id=ancestor_id,
+                expected_validity_version=ancestor.validity_version, status="stale",
+                reason="Original acceptance source withdrawn", actor="runtime", server_now=f.now)
+            with self.assertRaisesRegex(AdmissionDenied, "CONTEXT_SOURCE_INVALIDATED"):
+                f.sources.acceptance_check(tx, accepted, current, f.now)
+            self.assertIsNone(replay._traversal.get())
 
     async def test_complete_lineage_loads_shared_source_once_and_does_not_reuse_between_calls(self):
         _, basis = await self.lineage()

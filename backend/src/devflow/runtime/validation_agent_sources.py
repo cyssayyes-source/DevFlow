@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
@@ -25,8 +26,9 @@ class ValidationAgentSources(AgentSourceService):
         self.validation_policies = validation_policies
 
     def _state(self, tx: SqliteUnitOfWork, identity: GraphIdentity, request_id: str,
-               role: Role, step_id: str | None, now: datetime) -> dict[str, Any]:
-        state = super()._state(tx, identity, request_id, role, step_id, now)
+               role: Role, step_id: str | None, now: datetime, *,
+               preparation_check: Callable[[SqliteUnitOfWork, GraphIdentity], None] | None = None) -> dict[str, Any]:
+        state = super()._state(tx, identity, request_id, role, step_id, now, preparation_check=preparation_check)
         frozen = self.validation_policies._frozen(tx, identity.run_id)
         if frozen is not None and frozen.scopes:
             state["required_validation"] = {"policy_sha256": frozen.policy_sha256,

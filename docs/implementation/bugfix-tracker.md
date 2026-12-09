@@ -30,7 +30,7 @@ that intake; this file records repair work and current verification.
 | B-BUG-001 | Fixed and committed | A2 `34fce81`; [pause evidence](bugfix-observation-pause.md) |
 | B-BUG-002 | Fixed and accepted in A65 | A1 `e0d9278`; [active proof and verification](model-retry-resolution-status.md), [repair results](bugfix-a1-a2-results.md) |
 | B-BUG-003 | Fixed and accepted | A64 `48f163b`; [control evidence](desktop-controls-status.md) |
-| B-BUG-004 | Worker/replay and supervisor repair committed; lineage duplicate-load follow-up verified; other synchronous delays remain open | `b158353` plus supervisor `41a1cc7`; [supervisor evidence](bugfix-supervisor-writer.md): 46 regressions, final 24, strict3 and original isolated B119 success in 278.661s. [Lineage follow-up](bugfix-lineage-replay.md): old-code failure preserved, 2 focused plus 16 original regressions and strict1 passed |
+| B-BUG-004 | Worker/replay/supervisor and lineage fixes committed; current-source/acceptance replay and validation preparation compatibility verified; broader synchronous delays remain open | `b158353`, supervisor `41a1cc7`, lineage `34017c3`; [acceptance follow-up](bugfix-acceptance-replay.md): 4 focused + 18 original regressions; [validation specialization](bugfix-validation-preparation.md): 2 focused + original Owner success 170.692s, strict2. All passed without skips; original failures retained |
 | B-BUG-005 | Fixed, verified and committed; released for reporter integration | `b158353`; [repair evidence](bugfix-replan-replay.md); 33 regressions, final 5 targeted cases, unchanged actual B124 Owner probe 142.046s, strict4 passed |
 | C-BUG-001 | Fixed and accepted | C78 `c98d735`; actual native window opened |
 | C-BUG-002 | Closed; C82 source integration accepted | [C82 evidence](../../desktop/docs/session-c-repair-integration.md); original failure exits 1 |
@@ -61,6 +61,19 @@ C; source acceptance does not imply installed acceptance.
 
 ### B-BUG-004: Logical preparation event-loop blocking
 
+- Update 2026-12-09: current-source and acceptance checks now share only their
+  original replay-verification scope. The isolated old-code failure loaded the
+  shared trigger 5/8 times; same-time checks now load once, while later-time and
+  subsequent calls revalidate. Four focused and 18 original source/history/
+  compaction-successor regressions passed. During final Owner verification,
+  the validation source subclass was found to omit the previously added
+  preparation callback. Its exact optional callback is now forwarded; two
+  real SQLite regressions and the unchanged four-request logical Owner success
+  consumer passed (170.692s), with strict2. The old native-read consumer's
+  catalog 12-versus-8 fixture failure is retained; it sent no model request.
+  No timeout was raised and no full native-read acceptance or overall latency
+  improvement is claimed for this round. [Replay evidence](bugfix-acceptance-replay.md),
+  [subclass evidence](bugfix-validation-preparation.md).
 - Update 2026-12-09: the original five-step B119 consumer first failed in 95.276s;
   a diagnostic failed in 126.863s and captured supervisor `database is locked`,
   shared storage fault and original model stop. Earlier passing worker/control
