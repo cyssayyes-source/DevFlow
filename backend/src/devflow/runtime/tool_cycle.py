@@ -142,14 +142,14 @@ class ToolCycleService:
                 return ToolObservation(call_id, "stale", evidence)
         return ToolObservation(call_id, "known", evidence)
 
-    def _prepare(self, identity: GraphIdentity, mapping: ToolCallMapping) -> PreparedToolCall:
+    async def _prepare(self, identity: GraphIdentity, mapping: ToolCallMapping) -> PreparedToolCall:
         artifact = self.registry.get_artifact(mapping.group_ref)
         if artifact is None or artifact.run_id != identity.run_id:
             raise AdmissionDenied("TOOL_ORIGINAL_MAPPING_REQUIRED")
         invocation = mapping.invocation
         source = cast(WireRef, asdict(artifact.reference))
         if self.verifier.validation is not None:
-            prepared = self.verifier.validation.prepare(identity, mapping, source)
+            prepared = await self.verifier.validation.prepare_async(identity, mapping, source)
             if prepared is not None:
                 return prepared
         return self.gateway.prepare(identity, mapping.call_id, invocation["tool"], invocation["arguments"],
@@ -203,7 +203,7 @@ class ToolCycleService:
                 return ToolCallState(call_id, "denied", group.group_ref)
             if tuple(approval) == ("approved", "approve", 1):
                 return ToolCallState(call_id, "execute", group.group_ref)
-        prepared = self._prepare(identity, mapping)
+        prepared = await self._prepare(identity, mapping)
         operation = self.gateway._document(prepared)["request"]["operation"]
         if operation in {"apply_patch", "execute_process"}:
             request = self._approval(identity, mapping, prepared)
@@ -221,7 +221,7 @@ class ToolCycleService:
             if not self._current(tx, mapping):
                 return ToolObservation(call.call_id, "stale", group.group_ref)
         try:
-            await self.gateway.execute(self._prepare(identity, mapping))
+            await self.gateway.execute(await self._prepare(identity, mapping))
         except AdmissionDenied as error:
             if error.code not in _STALE_SOURCE_CODES:
                 raise

@@ -3,6 +3,7 @@
 import asyncio
 from dataclasses import asdict, replace
 import hashlib
+import importlib.metadata
 import os
 from pathlib import Path
 import shutil
@@ -60,7 +61,7 @@ class ValidationProcessFixture(ProcessFixture):
             request or self.validation_request(), based_input_seq=0, context_revision=0,
             source_ref=asdict(self.source.reference))
 
-    def private_interpreter(self, runtime):
+    def private_interpreter(self, runtime, *, clean=False):
         source = Path(sys._base_executable).resolve()
         scripts = runtime / "Scripts"
         scripts.mkdir(parents=True)
@@ -74,9 +75,22 @@ class ValidationProcessFixture(ProcessFixture):
         site = runtime / "Lib" / "site-packages"
         site.mkdir(parents=True)
         repository = Path(__file__).resolve().parents[2]
-        (site / "trusted_test_paths.pth").write_text(
-            "\n".join((str(repository / "backend" / "src"), str(repository),
-                       str(Path(sys.prefix) / "Lib" / "site-packages"))) + "\n", encoding="utf-8")
+        paths = [str(repository / "backend" / "src")]
+        if clean:
+            shutil.copytree(repository / "contracts", site / "contracts", ignore=shutil.ignore_patterns("__pycache__"))
+            for name in ("jsonschema", "jsonschema-specifications", "referencing", "attrs", "rpds-py",
+                         "typing_extensions"):
+                distribution = importlib.metadata.distribution(name)
+                for relative in distribution.files:
+                    if ".." in relative.parts or relative.suffix in {".pyc", ".pth"}:
+                        continue
+                    target = site / relative
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(distribution.locate_file(relative), target)
+        else:
+            paths.append(str(repository))
+            paths.append(str(Path(sys.prefix) / "Lib" / "site-packages"))
+        (site / "trusted_test_paths.pth").write_text("\n".join(paths) + "\n", encoding="utf-8")
         return executable
 
     def write_test(self, body="self.assertEqual(2 + 2, 4)", *, imports=""):

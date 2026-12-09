@@ -6,6 +6,8 @@ evidence is collected without claiming machine-passed or normal desktop startup.
 
 import asyncio
 import os
+import sys
+import threading
 from contextlib import AsyncExitStack
 from datetime import datetime, timezone
 from dataclasses import asdict, replace
@@ -22,6 +24,10 @@ from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.role_candidates import ToolCallMapping
 from devflow.runtime.scheduler import RunScheduler
 from devflow.runtime.validation_tool_calls import ValidationToolCalls, selector_arguments
+from devflow.runtime.validation_child_environment import expected_environment
+from devflow.runtime.validation_applicability import ValidationApplicabilityService
+from devflow.runtime.ports.execution import ExecutionError
+from devflow.infrastructure.execution.windows import WindowsExecutionBackend
 from devflow.runtime.workspace_validation import UnittestScope, WorkspaceValidationPolicies
 from devflow.runtime.ports.validation_facts import EnvironmentSelection, ManifestSelection
 from devflow.tools.validation import canonical_bytes
@@ -60,7 +66,7 @@ class FrozenValidationCallTests(ValidationProcessFixture, unittest.IsolatedAsync
             policies = WorkspaceValidationPolicies(scheduler, self.store)
             with scheduler.database.snapshot() as db:
                 workspace_id = db.execute("SELECT workspace_id FROM runs WHERE id=?", (run_id,)).fetchone()[0]
-            executable = self.private_interpreter(Path(self.data.parent) / "runtime")
+            executable = self.private_interpreter(Path(self.data.parent) / "runtime", clean=True)
             self.scope = UnittestScope(
                 executable=str(executable),
                 selection=ManifestSelection("unit-tests", (".",), excluded_roots=("reports",)),
@@ -143,10 +149,24 @@ class FrozenValidationCallTests(ValidationProcessFixture, unittest.IsolatedAsync
 
     async def test_selector_is_bound_to_original_process_approval_journal_and_replay(self):
         await self.adopt_original_mapping()
-        prepared = self.validation_calls.prepare(
+        prepared = await self.validation_calls.prepare_async(
             self.identity, self.mapping, asdict(self.source.reference))
         self.assertIsNotNone(prepared)
         doc = self.gateway._document(prepared)
+        original = doc["validation_request"]["document"]
+        expected = expected_environment(original, str(self.repo))
+        self.assertIsNotNone(expected)
+        self.assertEqual(expected.uncertainty_reasons, ())
+        self.assertNotEqual(expected.executable, sys.executable)
+        self.assertFalse((self.repo / original["report"]["path"]).exists())
+        with self.db.snapshot() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM process_authorizations").fetchone()[0], 0)
+        with patch("devflow.runtime.validation_child_environment.capture_child_environment",
+                   side_effect=AssertionError("Request replay must retain the approved baseline")):
+            replay = self.validation_calls.prepare(self.identity, self.mapping, asdict(self.source.reference))
+            replay_doc = self.gateway._document(replay)
+            self.assertEqual(replay_doc["validation_request"]["document"], original)
+            self.assertEqual(replay_doc["request"]["validation_request_hash"], doc["request"]["validation_request_hash"])
         with self.db.transaction() as tx:
             self.assertTrue(self.validation_calls.verify(tx, doc, self.mapping))
         await self.approve(prepared)
@@ -168,7 +188,7 @@ class FrozenValidationCallTests(ValidationProcessFixture, unittest.IsolatedAsync
         self.assertEqual(observed["physical"]["outcome"], "succeeded")
         self.assertTrue(observed["report_verified"])
         self.assertEqual(observed["counts"]["tests"], 1)
-        self.assertIn("CHILD_ENVIRONMENT_DIFFERS_FROM_PARENT", observed["uncertainty_reasons"])
+        self.assertEqual(observed["uncertainty_reasons"], [])
         self.assertEqual(observed["validation_status"], "inconclusive")
         with patch.object(self.journal.backend, "start", side_effect=AssertionError("approval replay must not rerun")):
             self.assertEqual(await self.gateway.execute(prepared), result)
@@ -176,13 +196,127 @@ class FrozenValidationCallTests(ValidationProcessFixture, unittest.IsolatedAsync
         self.assertEqual(len(self.validation_rows("validation_records")), 1)
         self.assertEqual(len(starts), 1)
         assessment = self.policies.observe_completion(self.identity)
-        self.assertEqual(assessment.status, "inconclusive")
-        with self.db.transaction() as tx, self.assertRaisesRegex(AdmissionDenied, "COMPLETION_VALIDATION_INCONCLUSIVE"):
+        self.assertEqual(assessment.status, "passed", assessment.assessment)
+        with self.db.transaction() as tx:
             self.policies.recheck_completion(tx, assessment)
         with self.db.snapshot() as db:
             self.assertEqual(db.execute("SELECT count(*) FROM role_tool_mappings").fetchone()[0], 1)
             self.assertEqual(db.execute("SELECT count(*) FROM process_authorizations").fetchone()[0], 1)
             self.assertEqual(db.execute("SELECT count(*) FROM workspace_claims").fetchone()[0], 1)
+        reader = ValidationApplicabilityService(self.scheduler, self.store)
+        with patch("devflow.runtime.validation_applicability.capture_child_environment",
+                   side_effect=ExecutionError("PROBE_UNAVAILABLE")):
+            unavailable = reader.inspect(self.identity, row["id"], requirements_ref=self.source.reference)
+        self.assertEqual(unavailable.current_status, "inconclusive")
+        self.assertIn("VALIDATION_CURRENT_FACTS_UNAVAILABLE", unavailable.reasons)
+        self.change_import_path()
+        changed = reader.inspect(self.identity, row["id"], requirements_ref=self.source.reference)
+        self.assertEqual(changed.current_status, "inconclusive")
+        self.assertIn("VALIDATION_ENVIRONMENT_CHANGED", changed.reasons)
+        self.assertEqual(self.validation_rows("validation_records"), [row])
+
+    def change_import_path(self):
+        runtime = Path(self.scope.executable).parent.parent
+        extra = runtime / "additional-imports"
+        extra.mkdir()
+        (runtime / "Lib/site-packages/changed.pth").write_text(str(extra) + "\n", encoding="utf-8")
+
+    async def test_changed_selected_environment_after_approval_stays_inconclusive(self):
+        prepared = self.validation_calls.prepare(self.identity, self.mapping, asdict(self.source.reference))
+        baseline = self.gateway._document(prepared)["validation_request"]["document"]
+        await self.approve(prepared)
+        self.change_import_path()
+        result = await self.gateway.execute(prepared)
+        self.assertEqual(result.status, "succeeded")
+        row, observed = self.validation_result()
+        self.assertTrue(observed["report_verified"])
+        self.assertIn("CHILD_ENVIRONMENT_DIFFERS_FROM_EXPECTED", observed["uncertainty_reasons"])
+        self.assertNotIn("CHILD_ENVIRONMENT_DIFFERS_FROM_PARENT", observed["uncertainty_reasons"])
+        self.assertEqual(self.original_request(), baseline)
+        assessment = self.policies.observe_completion(self.identity)
+        self.assertEqual(assessment.status, "inconclusive")
+        self.assertEqual(self.validation_rows("validation_records"), [row])
+
+    async def test_selected_environment_with_editable_metadata_is_not_accepted(self):
+        site = Path(self.scope.executable).parent.parent / "Lib/site-packages"
+        (site / "unverified.egg-info").mkdir()
+        prepared = self.validation_calls.prepare(self.identity, self.mapping, asdict(self.source.reference))
+        await self.approve(prepared)
+        result = await self.gateway.execute(prepared)
+        self.assertEqual(result.status, "succeeded")
+        _, observed = self.validation_result()
+        self.assertIn("DISTRIBUTION_EDITABLE", observed["uncertainty_reasons"])
+        assessment = self.policies.observe_completion(self.identity)
+        self.assertEqual(assessment.status, "inconclusive")
+
+    async def test_bound_malformed_report_keeps_truthful_inconclusive_result(self):
+        prepared = self.validation_calls.prepare(self.identity, self.mapping, asdict(self.source.reference))
+        await self.approve(prepared)
+        collect = self.validation.collect_after
+
+        def malformed(doc, result):
+            (self.repo / self.original_request()["report"]["path"]).write_bytes(b"success\n")
+            return collect(doc, result)
+
+        with patch.object(self.validation, "collect_after", malformed):
+            await self.gateway.execute(prepared)
+        row, observed = self.validation_result()
+        self.assertFalse(observed["report_verified"])
+        applicability = ValidationApplicabilityService(self.scheduler, self.store).inspect(
+            self.identity, row["id"], requirements_ref=self.source.reference)
+        self.assertEqual(applicability.current_status, "inconclusive")
+        self.assertIn("VALIDATION_REPORT_UNVERIFIED", applicability.reasons)
+
+    async def test_cancelled_preparation_stays_owned_until_probe_job_cleanup(self):
+        await self.check_preparation_stop(cancel=True)
+
+    async def test_local_stop_fences_preparation_and_drain_joins_probe_cleanup(self):
+        await self.check_preparation_stop(cancel=False)
+
+    async def check_preparation_stop(self, *, cancel):
+        site = Path(self.scope.executable).parent.parent / "Lib/site-packages"
+        (site / "slow_startup.pth").write_text("import time; time.sleep(60)\n", encoding="utf-8")
+        started, closing, release = threading.Event(), threading.Event(), threading.Event()
+        probes = []
+        start, close = WindowsExecutionBackend.start, WindowsExecutionBackend.close
+
+        def tracked(backend, spec, reservation):
+            identity = start(backend, spec, reservation)
+            probes.append(backend)
+            started.set()
+            return identity
+
+        def held_close(backend):
+            if backend in probes:
+                closing.set()
+                if not release.wait(10):
+                    raise AssertionError("Probe cleanup was not released")
+            return close(backend)
+
+        with patch.object(WindowsExecutionBackend, "start", tracked), \
+                patch.object(WindowsExecutionBackend, "close", held_close):
+            task = asyncio.create_task(self.validation_calls.prepare_async(
+                self.identity, self.mapping, asdict(self.source.reference)))
+            try:
+                self.assertTrue(await asyncio.to_thread(started.wait, 10))
+                if cancel:
+                    task.cancel()
+                self.gateway.signal_stop(self.identity)
+                self.assertTrue(await asyncio.to_thread(closing.wait, 10))
+                self.assertFalse(task.done())
+                self.assertFalse(await self.gateway.drain_run(self.identity, timeout=0.02))
+            finally:
+                release.set()
+                with self.assertRaises(asyncio.CancelledError if cancel else AdmissionDenied):
+                    await task
+        self.assertTrue(await self.gateway.drain_run(self.identity))
+        self.assertEqual(len(probes), 1)
+        self.assertTrue(probes[0]._closed)
+        self.assertEqual(probes[0]._processes, {})
+        self.assertEqual(self.validation_rows("validation_requests"), [])
+        with self.db.snapshot() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM process_authorizations").fetchone()[0], 0)
+        self.assertEqual(list((self.repo / "reports").iterdir()), [])
 
     async def test_changed_selector_or_sealed_validation_document_is_refused(self):
         changed_scope = replace(self.scope, pattern="test_other.py")

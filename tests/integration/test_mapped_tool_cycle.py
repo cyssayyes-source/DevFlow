@@ -175,7 +175,7 @@ class MappedPatchTests(ToolCycleFixture, unittest.IsolatedAsyncioTestCase):
         self.assertEqual(values['tool_cycle_result'], 'needs_sync')
         with f.db.transaction() as tx:
             mapping = self.cycle._mapping(tx, f.identity, self.group, self.group.call_ids[1])
-        prepared = self.cycle._prepare(f.identity, mapping)
+        prepared = await self.cycle._prepare(f.identity, mapping)
         with self.assertRaisesRegex(AdmissionDenied, 'TOOL_CALL_CLOSED'):
             self.gateway.plan(prepared)
         with f.db.snapshot() as db:

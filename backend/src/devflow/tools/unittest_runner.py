@@ -118,6 +118,7 @@ def _arguments(argv: list[str] | None) -> argparse.Namespace:
         parser.add_argument("--" + name, action="append", default=[])
     parser.add_argument("--max-cases", type=int, default=2000)
     parser.add_argument("--max-report-bytes", type=int, default=4 * 1024 * 1024)
+    parser.add_argument("--environment-only", action="store_true")
     return parser.parse_args(argv)
 
 
@@ -154,6 +155,18 @@ def main(argv: list[str] | None = None) -> int:
                                          tuple(sorted(configuration)))
         collector = PythonEnvironmentCollector(selection=selection, limits=limits)
         digest = _runner_digest()
+        if options.environment_only:
+            environment = collector.capture_current()
+            if _runner_digest() != digest:
+                raise ValidationFactsError("UNITTEST_RUNNER_CHANGED")
+            document = canonical_document({"profile": "devflow.validation-environment-probe.v1",
+                "nonce": options.nonce, "argv": list(sys.orig_argv),
+                "runner_path": str(runner_path()), "runner_sha256": digest,
+                "environment": read_document(environment.document, maximum=limits.max_document_bytes)},
+                maximum=min(limits.max_document_bytes, 1024 * 1024))
+            sys.stdout.buffer.write(document.content)
+            sys.stdout.buffer.flush()
+            return 0
         # Exclusive creation and one retained file object prevent stale report reuse.
         # Same-user test code can still modify the report: this is controlled_local.
         with report.open("xb") as stream:

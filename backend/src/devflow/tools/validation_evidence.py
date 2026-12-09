@@ -54,6 +54,7 @@ class ValidationCapture:
     runner_path: str
     interpreter_document: EvidenceDocument
     observed_before_ns: int
+    expected_environment: EnvironmentFacts | None = None
 
 
 def new_report_request(*, call_id: str, report_directory: str, start_directory: str,
@@ -139,7 +140,8 @@ class ValidationEvidenceCollector:
 
     def begin(self, *, workspace: ExecutionWorkspace, capabilities: ExecutionCapabilities,
               spec: ExecutionSpec, reservation: ExecutionReservation, request: ReportRequest,
-              pre_manifest: InputManifest, pre_environment: EnvironmentFacts) -> ValidationCapture:
+              pre_manifest: InputManifest, pre_environment: EnvironmentFacts,
+              expected_environment: EnvironmentFacts | None = None) -> ValidationCapture:
         import time
         from . import unittest_runner
 
@@ -173,9 +175,15 @@ class ValidationEvidenceCollector:
             runner_path = str(Path(unittest_runner.__file__).absolute())
             runner = _trusted_file(runner_path, min(16 * 1024 * 1024, self.limits.max_file_bytes))
             interpreter = _trusted_file(spec.argv[0], min(16 * 1024 * 1024, self.limits.max_file_bytes))
+            if expected_environment is not None:
+                verify_environment(expected_environment, limits=self.limits)
+                if (expected_environment.selection != request.environment
+                        or Path(expected_environment.executable) != Path(spec.argv[0])
+                        or expected_environment.executable_sha256 != interpreter.sha256):
+                    raise ValidationFactsError("VALIDATION_EXPECTED_ENVIRONMENT_MISMATCH")
             capture = ValidationCapture(secrets.token_hex(32), request, workspace, capabilities,
                                         spec, reservation, pre_manifest, pre_environment, report_before,
-                                        runner, runner_path, interpreter, time.time_ns())
+                                        runner, runner_path, interpreter, time.time_ns(), expected_environment)
             self._capture = capture
             self._remember(pre_manifest)
             return capture
@@ -241,8 +249,16 @@ class ValidationEvidenceCollector:
             self._remember(post_manifest)
             if post_manifest.input_fingerprint != capture.pre_manifest.input_fingerprint:
                 self._reasons.add("INPUT_CHANGED_DURING_WINDOW")
-            self._reasons.update(capture.pre_environment.uncertainty_reasons)
-            self._reasons.update(post_environment.uncertainty_reasons)
+            # A bound project environment supplies dependency facts. The backend
+            # still supplies host identity and must stay stable during collection.
+            for environment in (capture.pre_environment, post_environment):
+                if capture.expected_environment is None:
+                    self._reasons.update(environment.uncertainty_reasons)
+                else:
+                    self._reasons.update(set(environment.uncertainty_reasons) & {
+                        "PROCESS_IDENTITY_UNVERIFIED", "ENVIRONMENT_CHANGED",
+                        "FILE_CHANGED_DURING_CAPTURE", "DISTRIBUTION_METADATA_CHANGED",
+                    })
             if post_environment.fingerprint != capture.pre_environment.fingerprint:
                 self._reasons.add("PARENT_ENVIRONMENT_CHANGED")
             observation = facts.observation
@@ -309,6 +325,8 @@ class ValidationEvidenceCollector:
                 "limitations": ["non_atomic_input_sampling", "unobserved_transient_changes_possible",
                                 "controlled_local_report_is_not_isolated_attestation"],
             }
+            if capture.expected_environment is not None:
+                value["expected_environment"] = capture.expected_environment.document.sha256
             document = canonical_document(value, maximum=self.limits.max_document_bytes)
             read_document(document, maximum=self.limits.max_document_bytes)
             result = ValidationEvidence(capture.pre_manifest, post_manifest, report,
@@ -344,8 +362,13 @@ class ValidationEvidenceCollector:
             raise ValidationFactsError("REPORT_CHILD_IDENTITY_CHANGED")
         if report.before_environment.fingerprint != report.after_environment.fingerprint:
             self._reasons.add("CHILD_ENVIRONMENT_CHANGED")
-        if report.before_environment.fingerprint != capture.pre_environment.fingerprint:
-            self._reasons.add("CHILD_ENVIRONMENT_DIFFERS_FROM_PARENT")
+        if capture.expected_environment is None:
+            if report.before_environment.fingerprint != capture.pre_environment.fingerprint:
+                self._reasons.add("CHILD_ENVIRONMENT_DIFFERS_FROM_PARENT")
+        else:
+            self._reasons.update(capture.expected_environment.uncertainty_reasons)
+            if report.before_environment.fingerprint != capture.expected_environment.fingerprint:
+                self._reasons.add("CHILD_ENVIRONMENT_DIFFERS_FROM_EXPECTED")
         expected_exit = 1 if report.failures or report.errors or report.unexpected_successes else 0
         if exit_code != expected_exit:
             self._reasons.add("REPORT_EXIT_CODE_CONFLICT")

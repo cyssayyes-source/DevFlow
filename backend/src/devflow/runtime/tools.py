@@ -273,7 +273,9 @@ class ReadOnlyToolGateway:
 
     def prepare_validation(self, identity: GraphIdentity, call_id: str, tool: ToolRef,
                            validation: ValidationRequest, *, based_input_seq: int,
-                           context_revision: int, source_ref: WireRef) -> PreparedToolCall:
+                           context_revision: int, source_ref: WireRef,
+                           bind_child_environment: bool = False,
+                           check_stop: Callable[[], None] | None = None) -> PreparedToolCall:
         """Trusted producer only: fix report identity and argv before approval."""
         self._require_open(identity)
         if self._process is None or self._process.validation is None or not self._process.accepts(tool):
@@ -281,13 +283,99 @@ class ReadOnlyToolGateway:
         for value in (based_input_seq, context_revision):
             if type(value) is not int or value < 0:
                 raise ValueError("Current input and context counters are required")
+
+        def checkpoint() -> None:
+            self._require_open(identity)
+            if check_stop is not None:
+                check_stop()
+
         arguments, validation_request = self._process.validation.prepare_request(identity, call_id, validation,
             self._runs.configuration(identity.run_id), source_ref, based_input_seq=based_input_seq,
-            context_revision=context_revision)
+            context_revision=context_revision, bind_child_environment=bind_child_environment,
+            check_stop=checkpoint)
         document = canonical_bytes(self._process.prepare(identity, call_id, tool, arguments,
             based_input_seq=based_input_seq, context_revision=context_revision, source_ref=source_ref,
             validation_request=validation_request))
         return PreparedToolCall(document, self._proof(document))
+
+    async def prepare_validation_async(self, identity: GraphIdentity, call_id: str, tool: ToolRef,
+                                       validation: ValidationRequest, *, based_input_seq: int,
+                                       context_revision: int, source_ref: WireRef) -> PreparedToolCall:
+        """Retain preparation and its probe until cancellation has joined cleanup."""
+        stop = threading.Event()
+        prepared: PreparedToolCall | None = None
+
+        def checkpoint() -> None:
+            self._require_open(identity)
+            if stop.is_set():
+                raise AdmissionDenied("TOOL_LOCAL_STOPPING")
+
+        def work() -> None:
+            nonlocal prepared
+            checkpoint()
+            prepared = self.prepare_validation(identity, call_id, tool, validation,
+                based_input_seq=based_input_seq, context_revision=context_revision,
+                source_ref=source_ref, bind_child_environment=True, check_stop=checkpoint)
+            try:
+                checkpoint()
+            except BaseException:
+                self._discard_unpublished_process(self._document(prepared))
+                prepared = None
+                raise
+
+        with self._ownership_lock:
+            self._require_open(identity)
+            task = asyncio.create_task(self._join_validation_worker(work, stop))
+            self._tasks.add(task)
+            self._task_owners[task] = identity
+            self._drained.discard(identity)
+        cancelled = False
+        cleanup: asyncio.Task[None] | None = None
+        try:
+            while not task.done():
+                try:
+                    await asyncio.shield(task)
+                except asyncio.CancelledError:
+                    cancelled = True
+                    stop.set()
+                except Exception:
+                    if not cancelled:
+                        raise
+            if cancelled:
+                # A cancellation may arrive just after the worker returned.
+                if prepared is not None:
+                    cleanup = asyncio.create_task(self._join_validation_worker(
+                        lambda: self._discard_unpublished_process(self._document(prepared)), stop))
+                    with self._ownership_lock:
+                        self._tasks.add(cleanup)
+                        self._task_owners[cleanup] = identity
+                    while not cleanup.done():
+                        try:
+                            await asyncio.shield(cleanup)
+                        except asyncio.CancelledError:
+                            stop.set()
+                    cleanup.result()
+                failure = task.exception()
+                if isinstance(failure, (StorageError, sqlite3.DatabaseError, ArtifactError)):
+                    raise failure
+                raise asyncio.CancelledError
+            task.result()
+            assert prepared is not None
+            return prepared
+        except IdempotencyConflict:
+            raise
+        except (StorageError, sqlite3.DatabaseError, ArtifactError):
+            if self._scheduler.health.snapshot().status != "storage_fault":
+                self._scheduler.health.storage_fault("TOOL_STORAGE_UNAVAILABLE")
+            self.stop_all()
+            raise
+        finally:
+            with self._ownership_lock:
+                self._tasks.discard(task)
+                self._task_owners.pop(task, None)
+                if cleanup is not None:
+                    self._tasks.discard(cleanup)
+                    self._task_owners.pop(cleanup, None)
 
     def _basis(self, tx: SqliteUnitOfWork, doc: dict[str, Any], *, reserved: bool = False) -> sqlite3.Row:
         request, config = doc["request"], doc["config"]

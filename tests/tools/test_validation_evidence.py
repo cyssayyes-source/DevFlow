@@ -13,11 +13,12 @@ from devflow.infrastructure.execution.windows import WindowsExecutionBackend, ex
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.runtime.ports.execution import ExecutionReservation, ExecutionSpec
 from devflow.runtime.ports.validation_facts import EnvironmentSelection, ManifestSelection, ValidationFactsError, ValidationLimits
+from devflow.runtime.validation_child_environment import bound_environment, capture_child_environment
 from devflow.tools.executor import ExecutionControl
 from devflow.tools.input_manifest import ManifestCollector
 from devflow.tools.process import ForegroundProcessTool
 from devflow.tools.validation_documents import canonical_document, read_document
-from devflow.tools.validation_environment import PythonEnvironmentCollector
+from devflow.tools.validation_environment import PythonEnvironmentCollector, environment_from_document
 from devflow.tools.validation_evidence import ValidationEvidenceCollector, new_report_request, report_argv
 
 
@@ -92,6 +93,46 @@ class ValidationEvidenceTests(unittest.IsolatedAsyncioTestCase):
     def finish(self, capture, facts):
         return self.collector.finish(capture, identity=facts.observation.identity, facts=facts,
                                      post_manifest=self.manifests.capture(), post_environment=self.environments.capture_current())
+
+    def bound_begin(self, request, spec, reservation, *, parent=None):
+        binding = capture_child_environment(run_id=spec.run_id, workspace_id=spec.workspace_id,
+            run_epoch=spec.run_epoch, execution_policy_digest=spec.execution_policy_digest,
+            executable=str(self.executable), root=str(self.root), report=request, limits=self.limits,
+            checkpoint=lambda: None)
+        expected = bound_environment(binding, executable=str(self.executable), root=str(self.root),
+            selection=request.environment, limits=self.limits)
+        return self.collector.begin(workspace=self.execution_workspace, capabilities=self.backend.capabilities(),
+            spec=spec, reservation=reservation, request=request, expected_environment=expected,
+            pre_manifest=self.manifests.capture(), pre_environment=parent or self.environments.capture_current())
+
+    async def test_bound_child_retains_detected_parent_change_after_restore(self):
+        request, spec, reservation = self.prepare()
+        capture = self.bound_begin(request, spec, reservation)
+        original = sys.path[:]
+        try:
+            sys.path.append(str(self.root / "transient-import-path"))
+            self.environments.capture_current()
+        finally:
+            sys.path[:] = original
+        facts = await self.execute(spec, reservation)
+        post = self.environments.capture_current()
+        self.assertEqual(post.fingerprint, capture.pre_environment.fingerprint)
+        result = self.collector.finish(capture, identity=facts.observation.identity, facts=facts,
+            post_manifest=self.manifests.capture(), post_environment=post)
+        self.assertIsNotNone(result.report)
+        self.assertIn("ENVIRONMENT_CHANGED", result.uncertainty_reasons)
+
+    async def test_bound_child_still_requires_verified_parent_host_identity(self):
+        request, spec, reservation = self.prepare()
+        parent = read_document(self.environments.capture_current().document)
+        parent["process"] = None
+        parent["uncertainty_reasons"] = sorted(set(parent["uncertainty_reasons"]) | {"PROCESS_IDENTITY_UNVERIFIED"})
+        capture = self.bound_begin(request, spec, reservation,
+            parent=environment_from_document(canonical_document(parent), limits=self.limits))
+        result = self.finish(capture, await self.execute(spec, reservation))
+        self.assertIsNotNone(result.report)
+        self.assertIn("PROCESS_IDENTITY_UNVERIFIED", result.uncertainty_reasons)
+        self.assertIn("PARENT_HOST_SCOPE_UNVERIFIED", result.uncertainty_reasons)
 
     async def test_actual_authorized_job_report_retains_facts_without_passed(self):
         request, spec, reservation = self.prepare()

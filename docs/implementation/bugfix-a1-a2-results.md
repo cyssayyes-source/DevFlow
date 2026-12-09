@@ -236,3 +236,190 @@ skip), strict checks for seven production modules, and eight passing Node build
 and package-verifier tests. All commands ended. The candidate is uncommitted and
 ready for reporter review; the intake and C-BUG-006's separate source-question
 workflow remain unchanged. No other chat was messaged.
+
+The startup repair above was subsequently committed at the user's request as
+`41608a7` (`fix(startup): reduce catalog and packaged Python startup costs`).
+
+## Follow-Up: Snapshot Failure Cleanup
+
+Date: 2026-12-08. The user requested continued repairs. No new A1/A2 intake
+item had been added, so this round inspected the shared SQLite read lifecycle
+adjacent to A-BUG-012. It found and reproduced an existing independent cleanup
+defect: `SqliteDatabase.snapshot()` skipped `connection.close()` when rollback
+raised. An outstanding WAL read transaction could therefore remain held after
+the snapshot scope exited.
+
+Before-fix reproduction, using `PYTHONPATH=backend/src` and
+`.venv/Scripts/python.exe` from the repository root:
+
+```text
+-m unittest tests.storage.test_sqlite.SqliteTests.test_snapshot_rollback_failure_releases_wal_reader -v
+```
+
+Result: one test in 0.345s, with two failing subcases. Real SQLite WAL readers
+were retained while a connection subclass injected failure before rollback.
+Both a normally completed snapshot body and a failing body left
+`PRAGMA wal_checkpoint(TRUNCATE)` returning `(1, 1, 0)` after scope exit,
+instead of `(0, 0, 0)`. Fixture cleanup independently closed all connections.
+This proves cleanup failure under an injected rollback error; it is not a
+reported physical disk fault or a new startup timing failure.
+
+The production change only places `close()` in a `finally` around rollback.
+Rollback errors still propagate, with any body error preserved in the exception
+chain. Normal snapshot isolation, read-session reuse and write transactions
+retain their existing behavior. The regression verifies WAL checkpoint
+completion and that the failed reader is closed. Its final exception-chain
+assertions also prevent the expected rollback error from masking a failed
+assertion inside the snapshot body.
+
+| Invocation | Result |
+| --- | --- |
+| `-m unittest tests.storage.test_sqlite tests.storage.test_read_session tests.storage.test_catalog_read_session tests.runtime.test_catalog_startup -v` | 63 passed in 33.860s, no skips. Includes WAL release, existing rollback/ownership cases and bounded startup connection counts. |
+| Targeted regression above, after strengthening exception-chain assertions | Passed in 0.412s, both subcases. |
+| `-m mypy --no-incremental backend/src/devflow/infrastructure/sqlite/database.py` | Strict normal-import check passed for one production module. |
+
+This follow-up changes only `database.py`, `tests/storage/test_sqlite.py` and
+this evidence record. It is uncommitted at verification. The prior immutable
+package and its installed acceptance remain evidence for `41608a7`; this
+localized cleanup fix did not rebuild or rerun the installation test. All test
+and type-check commands completed. No intake changes or messages to other
+chats were made.
+
+| File | SHA-256 |
+| --- | --- |
+| `backend/src/devflow/infrastructure/sqlite/database.py` | `C0A48281A6E5B286B7C872271522E265FCBBB3E1754B3286ED2B5864EF2F8DE2` |
+| `tests/storage/test_sqlite.py` | `3E81653E9E6C22D378F817335FB0A1082B8750AA790B4BD1E582634AC7DF7A52` |
+
+## Follow-Up: Failed Rollback Cannot Commit
+
+Date: 2026-12-08. Continued inspection of the same SQLite transaction lifecycle
+reproduced a separate defect in `SqliteUnitOfWork.rollback()`: a rollback error
+left the unit of work writable. If the caller caught that error, `execute()`
+and `commit()` could still succeed and persist the data it had tried to discard.
+
+The regression uses SQLite's real authorizer to reject `SQLITE_TRANSACTION`
+`ROLLBACK` with `SQLITE_AUTH`, then removes that rejection so cleanup can retry.
+It first stages a Run, its event and its command receipt in the original
+transaction. Before the fix, all five assertions failed: execution and commit
+were allowed, and each of the three tables retained one committed row.
+This is an actual SQLite rollback refusal in a controlled test, not a reported
+physical storage fault.
+
+Reproduction uses `.venv/Scripts/python.exe` with `PYTHONPATH=backend/src`:
+
+```text
+-m unittest tests.storage.test_sqlite.SqliteTests.test_rollback_failure_cannot_be_caught_and_committed -v
+```
+
+Before-fix result: one test in 1.622s, five failed subcases. The fix marks the
+unit of work failed whenever rollback raises, using the same failure handling
+as commit. It leaves the transaction active until rollback succeeds so original
+scope cleanup can still retry and close the connection. The original error
+continues to propagate. Failed connection-close ownership remains unchanged.
+
+Verification:
+
+| Invocation | Result |
+| --- | --- |
+| `-m unittest tests.storage.test_sqlite tests.storage.test_write_barrier tests.storage.test_provider_configuration_transactions tests.storage.test_read_session -v` | 48 passed in 22.788s, no skips. Includes refusal of post-failure operations/commit, zero persisted Run/event/receipt rows, original connection closure and writer release, plus the preceding snapshot cleanup regression. |
+| `-m mypy --no-incremental backend/src/devflow/infrastructure/sqlite/database.py` | Strict normal-import check passed for one module. |
+| Scoped `git diff --check` | Passed. |
+
+This round changes the same three files as the preceding cleanup repair. Both
+follow-ups remain uncommitted; all commands completed and no messages were sent
+to other chats. The intake was not edited. Current hashes supersede the preceding
+snapshot-only hashes:
+
+| File | SHA-256 |
+| --- | --- |
+| `backend/src/devflow/infrastructure/sqlite/database.py` | `E48D477D109EDC1CE7F6256C481752F7B2B5F6255C94898275C263A93A95FD0E` |
+| `tests/storage/test_sqlite.py` | `12D61CEFEB757BFBFA1C88299B4FEB5390150FC359F5099DCCB4D621FBDC190F` |
+
+## Follow-Up: A-BUG-013 Diagnosis
+
+Date: 2026-12-09. The updated intake contains A-BUG-013 and A-BUG-015.
+This round investigated A-BUG-013 before modifying its send path. The shared
+worktree was based on `4483e5801df6a81f0772c936d8094895cb547a35` and includes
+other uncommitted integration changes. These are current-worktree measurements,
+not isolated comparisons with the original A108 candidate.
+
+Two independent unittest invocations instrumented the existing
+`_OwnedProvider.check` using `cProfile.Profile.runcall` and `time.perf_counter`:
+
+- `tests.runtime.test_compaction_dispatch.CompactionDispatchTests.test_explicit_original_send_uses_owned_attempt_provider_and_default_stays_closed`
+  passed in 21.013s. Its three check calls took 0.159131s, 0.157530s and
+  0.161937s, with 0.478s cumulative profile time.
+- `tests.runtime.test_compaction_adoption.CompactionAdoptionTests.test_actual_stopped_link_adopts_once_and_history_survives_owner_stop`
+  passed in 70.694s. This invocation set only the test class attribute
+  `dispatch_timeout_seconds = 10` in memory, restoring the original attempt
+  bound without editing any file. Its three check calls took 0.210428s,
+  0.218027s and 0.243840s, with 0.671s cumulative profile time. The test's
+  original assertions retained exactly one offline request, one credential
+  resolution and one transport close, plus original adoption/history checks.
+
+The profiled checks still ran their original specification, Provider binding,
+same-Provider measurement and input projection checks. The larger test spent
+0.534s cumulatively in `measure_dispatch` across the three checks. The previous
+10.015s/10.625s synchronous interval was not reproduced. These passing runs do
+not establish a root cause, a fix, or a general responsiveness guarantee.
+A-BUG-013 remains open and its original failed history remains authoritative.
+No timeout, validation or production dispatch code was changed this round.
+
+Both commands used `PYTHONPATH=backend/src;.` and the existing
+`.venv/Scripts/python.exe`, and completed with exit 0. Instrumentation was
+process-local and did not persist any patch. No paid endpoint or user
+credential was accessed, and no other chat was messaged.
+
+A-BUG-015 was inspected next. Its existing environment collector describes the
+current process; the frozen workspace selection specifies an interpreter but
+does not contain an expected child fingerprint. Choosing how that expected
+baseline is established affects formal acceptance. The user was asked whether
+to capture/freeze the selected workspace interpreter before approval or require
+an externally supplied expected fingerprint. No environment comparison,
+uncertainty reason or completion policy has been changed pending clarification.
+
+Source hashes captured after profiling:
+
+| File | SHA-256 |
+| --- | --- |
+| `backend/src/devflow/runtime/model_dispatch.py` | `4824E66453A2575028F15D3222E311178CFEA0606BE434FD6D996A1C3A8E906C` |
+| `backend/src/devflow/runtime/models.py` | `6FE480300C98F2F517F1B6732CB8ED4607337F97F24B37FD9059D8EA5C0CBDA8` |
+| `tests/runtime/test_compaction_adoption.py` | `53C1F782E544226D6833D486BA410B5DC22F0D2AAC8113A0907A18635A09E284` |
+| `tests/runtime/test_compaction_dispatch.py` | `9E985605AF3561D960E6805277C83EE41D865FE96E92D6468F5E84DA3302C5FB` |
+
+## Follow-Up: A-BUG-015 Selected Interpreter Binding
+
+Date: 2026-12-09. After the preceding clarification, the user approved capturing
+and freezing the selected project interpreter before approval. The bounded repair
+now binds new frozen unittest requests to that actual baseline and uses the same
+interpreter for current applicability. A healthy separate environment can pass
+the existing scope assessment; drift and incomplete evidence remain inconclusive.
+
+See [implementation and actual Windows acceptance](bugfix-a15-validation-environment.md)
+for exact scope, original SDK/Gateway/approval/process evidence, negative cases,
+Gateway-owned cancellation/cleanup, legacy compatibility and retained failed-run
+history. Historical validation observations and the reporter-owned intake are
+unchanged. No messages were sent to other chats and no commit was created.
+Final acceptance: 117 distinct cases passed without skips, including the 56-case
+legacy/policy/API regression in 601.147s. Strict nonincremental mypy passed for
+all eight changed production modules. All commands completed.
+
+## Follow-Up: Validation Preparation Fault Preservation
+
+Date: 2026-12-09. Fixed an additional A-BUG-015 preparation defect: caller
+cancellation discarded the original worker's storage exception, and the async
+entry did not close health on an uncancelled storage fault. The correction
+preserves the original storage/SQLite/artifact error after joining, closes the
+existing health gate and stops the Gateway. Idempotency conflicts remain caller
+conflicts; prior fault reasons and ordinary admission refusals are preserved.
+
+The six-case reproduction failed five cases in 18.114s before correction.
+After correction, 16 distinct regression cases passed without skips (13 in
+138.927s and three additional cases in 10.904s), including original Windows
+execution and real source-artifact corruption. Strict normal-import mypy passed
+for `runtime/tools.py`; scoped whitespace checking passed. See the
+[detailed follow-up](bugfix-a15-validation-environment.md#follow-up-preparation-failure-during-cancellation)
+for error routing, ownership, failed history and updated candidate hashes.
+
+A-BUG-013 remains open; no dispatch validation or timeout was changed. No other
+chat was messaged, no commit was created and all commands completed.

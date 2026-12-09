@@ -183,7 +183,7 @@ class ToolCycleTests(ToolCycleFixture, unittest.IsolatedAsyncioTestCase):
         f = self.fixture
         with f.db.transaction() as tx:
             mapping = self.cycle._mapping(tx, f.identity, self.group, self.call_id)
-        prepared = self.cycle._prepare(f.identity, mapping)
+        prepared = await self.cycle._prepare(f.identity, mapping)
         doc = self.gateway._document(prepared)
         doc['request']['arguments']['path'] = 'different.txt'
         with f.db.transaction() as tx:

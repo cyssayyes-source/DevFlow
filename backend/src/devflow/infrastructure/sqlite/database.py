@@ -1,12 +1,13 @@
 """Short explicit SQLite transactions and checksum-verified migrations."""
 
+import asyncio
 import hashlib
 from importlib.resources import files
 import json
 import re
 import sqlite3
-from collections.abc import Callable, Iterator, Sequence
-from contextlib import contextmanager
+from collections.abc import AsyncIterator, Callable, Iterator, Sequence
+from contextlib import asynccontextmanager, contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -18,6 +19,7 @@ from contracts.accounting_events_v1 import validate_accounting_append
 from contracts.modules_v2 import validate_module_request
 from contracts.validation import loads
 from devflow.infrastructure.write_barrier import WriteBarrier, storage_write_barrier
+from devflow.infrastructure.sqlite.writers import local_sqlite_writers
 from devflow.runtime.ports.storage import (
     CommandReceipt, IdempotencyConflict, MigrationError, StorageError,
 )
@@ -199,6 +201,38 @@ class SqliteDatabase:
     def transaction(self) -> "SqliteUnitOfWork":
         return SqliteUnitOfWork(self._connect, self.write_barrier)
 
+    @asynccontextmanager
+    async def async_transaction(self) -> AsyncIterator["SqliteUnitOfWork"]:
+        """Acquire cooperatively; the body remains synchronous on its original thread.
+
+        An actual local writer may finish without turning its work into a busy
+        fault. Unknown contention retains the configured busy bound. Only BEGIN
+        is retried; no statement or transaction body is ever replayed.
+        """
+        tx = self.transaction()
+        tx._open()
+        try:
+            loop = asyncio.get_running_loop()
+            busy_seconds = self.busy_timeout_ms / 1000
+            expires = loop.time() + busy_seconds
+            while True:
+                try:
+                    tx._begin(nonblocking=True)
+                    break
+                except sqlite3.OperationalError as error:
+                    if getattr(error, "sqlite_errorcode", 0) & 0xFF != sqlite3.SQLITE_BUSY:
+                        raise
+                    now = loop.time()
+                    local = tx._writers.active_elsewhere()
+                    if local:
+                        expires = now + busy_seconds
+                    elif now >= expires:
+                        raise
+                    await asyncio.sleep(0.01 if local else min(0.01, expires - now))
+            yield tx
+        finally:
+            tx.__exit__(None, None, None)
+
     @contextmanager
     def read_session(self) -> Iterator[None]:
         """Reuse one idle read connection during synchronous, lease-owned setup.
@@ -301,6 +335,7 @@ class SqliteUnitOfWork:
 
     def __init__(self, connect: Callable[[], sqlite3.Connection], barrier: WriteBarrier) -> None:
         self._connect, self._barrier = connect, barrier
+        self._writers = local_sqlite_writers(barrier)
         self._raw_connection: sqlite3.Connection | None = None
         self._write_scope: ContextManager[None] | None = None
         self._entered = False
@@ -315,6 +350,15 @@ class SqliteUnitOfWork:
         return self._raw_connection
 
     def __enter__(self) -> "SqliteUnitOfWork":
+        self._open()
+        try:
+            self._begin()
+            return self
+        except BaseException:
+            self._close()
+            raise
+
+    def _open(self) -> None:
         if self._entered:
             raise StorageError("Unit of work cannot be entered twice")
         self._entered = True
@@ -323,12 +367,21 @@ class SqliteUnitOfWork:
         self._write_scope = scope
         try:
             self._raw_connection = self._connect()
-            self._connection.execute("BEGIN IMMEDIATE")
-            self._active = True
-            return self
         except BaseException:
             self._close()
             raise
+
+    def _begin(self, *, nonblocking: bool = False) -> None:
+        timeout = self._connection.execute("PRAGMA busy_timeout").fetchone()[0] if nonblocking else None
+        if nonblocking:
+            self._connection.execute("PRAGMA busy_timeout = 0")
+        try:
+            self._connection.execute("BEGIN IMMEDIATE")
+        finally:
+            if timeout is not None:
+                self._connection.execute(f"PRAGMA busy_timeout = {timeout}")
+        self._active = True
+        self._writers.acquired(self.transaction_id)
 
     def __exit__(self, exc_type: Any, exc: Any, traceback: Any) -> None:
         try:
@@ -339,6 +392,7 @@ class SqliteUnitOfWork:
     def _close(self) -> None:
         if self._raw_connection is not None:
             self._raw_connection.close()
+        self._writers.released(self.transaction_id)
         if self._write_scope is not None:
             self._write_scope.__exit__(None, None, None)
             self._write_scope = None
@@ -365,6 +419,7 @@ class SqliteUnitOfWork:
         try:
             self._connection.commit()
             self._active = False
+            self._writers.released(self.transaction_id)
         except BaseException:
             self._failed = True
             raise
@@ -373,6 +428,7 @@ class SqliteUnitOfWork:
         if self._active:
             self._connection.rollback()
             self._active = False
+            self._writers.released(self.transaction_id)
 
     def append_events(self, request: dict[str, Any]) -> dict[str, Any]:
         try:

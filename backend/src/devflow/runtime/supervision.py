@@ -157,7 +157,7 @@ class RunSupervisor:
                 finally:
                     self._update_resumed = None
 
-    def _acknowledge_update_hold(self) -> None:
+    async def _acknowledge_update_hold(self) -> None:
         acknowledgement, owner = self._update_ack, self._update_owner
         assert acknowledgement is not None and owner is not None
         if acknowledgement.done():
@@ -166,7 +166,9 @@ class RunSupervisor:
             self._maintenance(owner)
             if self._settlement is not None or self.identity in self.failure._settlements:
                 raise AdmissionDenied("SUPERVISOR_SETTLEMENT_PENDING")
-            with self.failure.database.transaction() as tx:
+            async with self.failure.database.async_transaction() as tx:
+                if self._update_ack is not acknowledgement or self._update_owner != owner:
+                    return
                 run = self.failure._run(tx, self.identity)
                 if run["status"] in {"succeeded", "failed", "cancelled"} or run["cancel_requested_at"] or run["stop_reason"]:
                     raise AdmissionDenied("SUPERVISOR_RUN_STOPPING")
@@ -184,8 +186,8 @@ class RunSupervisor:
         except AdmissionDenied as error:
             acknowledgement.set_exception(error)
 
-    def _checkpoint(self) -> tuple[dict[str, Any], datetime | None, str | None, bool] | None:
-        with self.failure.database.transaction() as tx:
+    async def _checkpoint(self) -> tuple[dict[str, Any], datetime | None, str | None, bool] | None:
+        async with self.failure.database.async_transaction() as tx:
             run = self.failure._run(tx, self.identity)
             if run["status"] in {"succeeded", "failed", "cancelled"}:
                 return None
@@ -200,10 +202,10 @@ class RunSupervisor:
             while not self._stopping:
                 self._wake.clear()
                 if self._update_hold is not None:
-                    self._acknowledge_update_hold()
+                    await self._acknowledge_update_hold()
                     await self._wake.wait()
                     continue
-                observed = self._checkpoint()
+                observed = await self._checkpoint()
                 if observed is None:
                     self._resumed()
                     return

@@ -53,6 +53,16 @@ class ValidationToolCalls:
             return None
         return self.gateway.prepare_validation(identity, mapping.call_id, mapping.invocation["tool"], request,
             based_input_seq=mapping.source.basis.applied_input_seq,
+            context_revision=mapping.source.basis.context_revision, source_ref=source_ref, bind_child_environment=True)
+
+    async def prepare_async(self, identity: GraphIdentity, mapping: ToolCallMapping,
+                            source_ref: WireRef) -> PreparedToolCall | None:
+        with self.policies.database.transaction() as tx:
+            request = self._request(tx, identity.run_id, mapping.invocation)
+        if request is None:
+            return None
+        return await self.gateway.prepare_validation_async(identity, mapping.call_id, mapping.invocation["tool"], request,
+            based_input_seq=mapping.source.basis.applied_input_seq,
             context_revision=mapping.source.basis.context_revision, source_ref=source_ref)
 
     def verify(self, tx: SqliteUnitOfWork, doc: dict[str, Any], mapping: ToolCallMapping) -> bool:
@@ -67,6 +77,8 @@ class ValidationToolCalls:
         value = prepared["document"]
         options = value["options"]
         if (_encoded(options["request"]) != _encoded(asdict(selected)) or request["arguments"] != value["arguments"]
+                or options.get("child_environment_binding") != "selected-interpreter.v1"
+                or "environment_binding" not in value
                 or request["validation_request_hash"] != digest(value)
                 or options["identity"] != request["identity"] or options["call_id"] != mapping.call_id
                 or options["source_ref"] != request["source_ref"]

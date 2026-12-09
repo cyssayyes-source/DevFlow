@@ -130,7 +130,8 @@ class ValidationJournal:
 
     def prepare_request(self, identity: GraphIdentity, call_id: str, request: ValidationRequest,
                         config: dict[str, Any], source_ref: WireRef, *, based_input_seq: int,
-                        context_revision: int) -> tuple[dict[str, Any], dict[str, Any]]:
+                        context_revision: int, bind_child_environment: bool = False,
+                        check_stop: Callable[[], None] | None = None) -> tuple[dict[str, Any], dict[str, Any]]:
         from devflow.runtime.tools import _permitted
 
         if not isinstance(request, ValidationRequest):
@@ -162,6 +163,10 @@ class ValidationJournal:
             "execution_policy_digest": config["execution_policy_digest"], "source_ref": source_ref,
             "based_input_seq": based_input_seq, "context_revision": context_revision,
             "request": asdict(request), "artifact_limits": asdict(self.artifact_limits)}
+        if type(bind_child_environment) is not bool:
+            raise TypeError("An explicit child environment binding mode is required")
+        if bind_child_environment:
+            options["child_environment_binding"] = "selected-interpreter.v1"
         encoded = _encoded(options)
         with self._lock:
             if call_id not in self._requests and len(self._requests) >= 1024:
@@ -184,6 +189,22 @@ class ValidationJournal:
                 arguments = {"command": {"mode": "direct", "executable": argv[0], "argv": list(argv[1:])},
                     "cwd": ".", "timeout_seconds": request.timeout_seconds, "max_output_bytes": request.max_output_bytes}
                 value = loads(_encoded({"options": options, "report": asdict(report), "arguments": arguments}))
+                if bind_child_environment:
+                    from .validation_child_environment import capture_child_environment
+
+                    def checkpoint() -> None:
+                        if check_stop is not None:
+                            check_stop()
+                        self.scheduler._ready()
+                        self.scheduler.lease.require_held()
+                        with self.database.transaction() as tx:
+                            self.scheduler._admit(tx, identity)
+
+                    value["environment_binding"] = capture_child_environment(
+                        run_id=identity.run_id, workspace_id=config["workspace_id"], run_epoch=identity.execution_epoch,
+                        execution_policy_digest=config["execution_policy_digest"], executable=request.executable,
+                        root=config["canonical_root"], report=report, limits=request.limits, checkpoint=checkpoint,
+                        timeout=min(30, self.artifact_limits.collection_seconds))
             self._requests[call_id] = (encoded, value)
             publication = self._request_publications.get(call_id)
             if publication is None and prior is not None:
@@ -263,6 +284,7 @@ class ValidationJournal:
                        check_current: Callable[[SqliteUnitOfWork], None], check_stop: Callable[[], None]) -> None:
         from devflow.runtime.tools import _permitted
         from devflow.tools.validation_evidence import ReportRequest
+        from .validation_child_environment import expected_environment
 
         with self.database.transaction() as tx:
             row = self._original(tx, doc)
@@ -321,7 +343,12 @@ class ValidationJournal:
         reservation = ExecutionReservation(spec.run_id, spec.workspace_id, spec.run_epoch, spec.call_id,
             spec.reservation_id, spec.execution_policy_digest, manifest["spec_digest"])
         capture = collector.begin(workspace=execution_workspace, capabilities=capabilities, spec=spec,
-            reservation=reservation, request=report, pre_manifest=manifests.capture(), pre_environment=environments.capture_current())
+            reservation=reservation, request=report, pre_manifest=manifests.capture(), pre_environment=environments.capture_current(),
+            expected_environment=expected_environment(value, str(workspace.root)))
+        if capture.expected_environment is not None and (
+                value["environment_binding"]["runner_path"] != capture.runner_path
+                or value["environment_binding"]["runner_sha256"] != capture.runner_document.sha256):
+            raise ValidationFactsError("VALIDATION_EXPECTED_RUNNER_MISMATCH")
         documents = {
             "manifest_before": (capture.pre_manifest.document.content, "validation_manifest"),
             "input_before": (capture.pre_manifest.input_fingerprint.content, "validation_input_fingerprint"),

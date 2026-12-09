@@ -143,7 +143,7 @@ class SupervisorFreezeTests(SupervisorFixture, unittest.IsolatedAsyncioTestCase)
         original = self.supervisor._acknowledge_update_hold
         observed = asyncio.Event()
 
-        def delayed():
+        async def delayed():
             observed.set()
 
         async def acquire():

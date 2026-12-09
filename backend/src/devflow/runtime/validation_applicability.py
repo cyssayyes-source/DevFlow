@@ -13,6 +13,7 @@ from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactError, ArtifactRef
+from devflow.runtime.ports.execution import ExecutionError
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.runtime.ports.storage import StorageError
 from devflow.runtime.ports.validation_facts import (
@@ -24,7 +25,9 @@ from devflow.runtime.scheduler import RunScheduler, _stamp
 from devflow.runtime.tools import _permitted
 from devflow.tools.input_manifest import ManifestCollector, validate_input_manifest, validate_manifest_selection
 from devflow.tools.unittest_report import parse_unittest_report
+from devflow.tools.validation_documents import canonical_document
 from devflow.tools.validation_environment import PythonEnvironmentCollector, environment_from_document
+from devflow.runtime.validation_child_environment import capture_child_environment, expected_environment
 
 
 ValidationStatus = Literal["passed", "failed", "inconclusive"]
@@ -180,11 +183,16 @@ class ValidationApplicabilityService:
             reasons.add("VALIDATION_RERUN_AMBIGUOUS")
         limits = ValidationLimits(**original["limits"])
         self._original_documents(material, value, limits)
+        expected = expected_environment(value, config["canonical_root"])
+        if expected is not None and "evidence" in material:
+            evidence = loads(material["evidence"])
+            if evidence.get("expected_environment") != expected.document.sha256:
+                raise StorageError("VALIDATION_EXPECTED_ENVIRONMENT_MISMATCH")
         outcome = self._test_outcome(material, observed, value, limits, reasons)
         fingerprints: tuple[str | None, str | None] = (None, None)
         try:
             fingerprints = self._current(config, original, material, reasons, limits)
-        except (ValidationFactsError, WorkspaceError, OSError):
+        except (ValidationFactsError, WorkspaceError, ExecutionError, OSError):
             reasons.add("VALIDATION_CURRENT_FACTS_UNAVAILABLE")
         with self.database.snapshot() as db:
             final = self._state(db, identity, record["id"])
@@ -298,7 +306,27 @@ class ValidationApplicabilityService:
             raise ValidationFactsError("WORKSPACE_IDENTITY_CHANGED")
         current = ManifestCollector(workspace, selection=selection,
             access_guard=lambda path, operation: _permitted(path), checkpoint=checkpoint, limits=limits).capture()
-        environment_now = PythonEnvironmentCollector(selection=environment, limits=limits).capture_current()
+        original_request = loads(material["request"])
+        expected = expected_environment(original_request, config["canonical_root"])
+        if expected is None:
+            environment_now = PythonEnvironmentCollector(selection=environment, limits=limits).capture_current()
+        else:
+            from devflow.tools.validation_evidence import ReportRequest
+
+            report = ReportRequest(**{**original_request["report"], "environment": environment})
+            identity = original_request["options"]["identity"]
+            binding = capture_child_environment(run_id=identity["run_id"], workspace_id=config["workspace_id"],
+                run_epoch=identity["execution_epoch"], execution_policy_digest=config["execution_policy_digest"],
+                executable=request["executable"], root=config["canonical_root"], report=report, limits=limits,
+                checkpoint=checkpoint)
+            environment_now = environment_from_document(canonical_document(binding["environment"],
+                maximum=limits.max_document_bytes), limits=limits)
+            if environment_now.fingerprint != expected.fingerprint:
+                reasons.add("VALIDATION_ENVIRONMENT_CHANGED")
+            original_binding = original_request["environment_binding"]
+            if (binding["runner_path"] != original_binding["runner_path"]
+                    or binding["runner_sha256"] != original_binding["runner_sha256"]):
+                reasons.add("VALIDATION_RUNNER_CHANGED")
         checkpoint()
         if current.coverage != "complete":
             reasons.add("VALIDATION_CURRENT_COVERAGE_INCOMPLETE")
