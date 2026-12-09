@@ -334,3 +334,59 @@ fallback classifications remain closed. Retained nested tool approval history
 for this new version is not accepted by this round's fixture matrix; it needs
 an explicit version-specific consumer before production composition. No paid
 requests, credential reads, dependency changes or frozen-schema changes.
+
+## B155: Retained Tool Approvals After Original-Input Fallback
+
+Baseline72ca133, isolated checkout
+`C:/Users/24586/.codex/worktrees/b155-fallback-approvals/DevFlow`.
+An actual state12 graph runs ordinary planner, accepted compactor and original
+fallback actor, then reaches its first consumed approval. The original reader
+refused the resulting recheck_after_wait with GraphConflict("Tool history
+changed its original branch"). Initial reproduction:1 failed22.272s. The graph
+had already compiled the retained-control topology, but tool_interrupt_history
+classified only versions through state9 as retained.
+
+The production change adds only the three explicit successor/adopted/fallback
+graph versions to that existing retained-graph set. State10/11/12 already use
+the same original ToolCycle gate; no compiler, node, checkpoint identity, graph
+version, runtime receipt or execution authority changes. The reader now proves
+the branch the original graph actually wrote. Existing exact marker, immutable
+group/call, Human binding/consumption, namespace/parent, writes and consecutive
+history checks remain intact. Unsupported graph versions do not gain a generic
+marker-based bypass. This is a local compatibility fix under the user's simple
+bug policy; no bug-chat report or complex-bug handoff was needed.
+
+`tests.agent.test_fallback_tool_approvals` uses the real state12 compiler,
+original SQLite saver and deterministic receipt/approval-policy fixtures.
+The main positive preserves summary ordinal2 and fallback-actor ordinal3,
+executes two fixture calls only after their distinct original approvals, pauses
+and reopens each original gate without execution, and reaches the ordinary
+typed N+1 limit without another model attempt. Read-only boundary inspection
+does not alter either database. This is three logical fixture model steps,
+not three real SDK requests, and there is no production tool I/O.
+
+Two later-approval cases withdraw call-two at the original entry check or just
+before interrupt. They retain call-one's consumed history through the current
+static gate, keep call-two's original unentered receipt, and never create its
+consumed/approved receipt. Paused reopen preserves all rows; explicit input_sync
+closes only the original unexecuted remainder. Altered control markers and
+extra resume writes are rejected before restoring the original facts.
+
+Separate state10 and state11 tests use their original unselected-compaction
+paths, original ordinary planner/actor and retained approval. They pause,
+reopen and close the original group without successor/fallback preparation,
+adoption or call execution. Thus the version-set extension is not evidence of
+migrating an existing Run or enabling an old graph's new fallback route.
+
+Initial post-fix three actual graph cases passed86.493s/no skips. Strict mypy
+passed the sole changed production module. Final affected checks include all
+five new cases, the original logical final-tool-round case, controlled retry
+plus approvals and original unentered-control cases, the existing withdrawn
+approval suite, and architecture. Final16 cases passed294.037s/no skips.
+No unrelated SDK/Provider matrix was repeated. The sole production file kept
+the exact same change after its successful strict check and first three tests.
+
+B154's retained-approval reader gap is addressed by this round's exact saver
+consumers. Production A111 fallback/current-source/count/send/retry composition,
+Owner/pump/profile integration, task quality and B6 enablement remain pending.
+No paid requests, new dependencies, credential reads, schema or public changes.

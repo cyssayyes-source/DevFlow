@@ -18,6 +18,9 @@ from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_GRAPH_VERSION
 from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION
 from devflow.runtime.ports.role_preparation import ROLE_PREPARATION_GRAPH_VERSION
 from devflow.runtime.ports.compaction_boundary import COMPACTION_GRAPH_VERSION
+from devflow.runtime.ports.compaction_link import SUCCESSOR_GRAPH_VERSION
+from devflow.runtime.ports.compaction_adopted import ADOPTED_GRAPH_VERSION
+from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION
 from devflow.runtime.ports.tool_control import TOOL_CONTROL_GRAPH_VERSION, TOOL_CONTROL_PROTOCOL
 
 
@@ -33,7 +36,9 @@ _APPROVAL_FIELDS = {"wait_entry", "wait_binding", "wait_request", "wait_consumpt
 _APPROVAL_ROUTES = {"proceed": "inspect_call", "input_sync": "close_unexecuted_calls",
                     "paused": "return_control", "stopping": "return_control", "recovery_required": "return_control"}
 MAX_HISTORY_CHECKPOINTS = 2048
-_RETAINED_GRAPHS = frozenset({TOOL_CONTROL_GRAPH_VERSION, CONTROLLED_RUN_GRAPH_VERSION, LOGICAL_RUN_GRAPH_VERSION, ROLE_PREPARATION_GRAPH_VERSION, COMPACTION_GRAPH_VERSION})
+_RETAINED_GRAPHS = frozenset({TOOL_CONTROL_GRAPH_VERSION, CONTROLLED_RUN_GRAPH_VERSION,
+    LOGICAL_RUN_GRAPH_VERSION, ROLE_PREPARATION_GRAPH_VERSION, COMPACTION_GRAPH_VERSION,
+    SUCCESSOR_GRAPH_VERSION, ADOPTED_GRAPH_VERSION, FALLBACK_GRAPH_VERSION})
 
 
 async def _previous(driver: DurableGraphAdapter, record: CheckpointTuple,

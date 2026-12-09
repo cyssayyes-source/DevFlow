@@ -4881,3 +4881,34 @@ A still owns current-source/decision/count and final send admission. State12
 needs explicit production composition and retained-approval acceptance; old
 state9/10/11/profile checkpoints are not migrated. No paid calls, dependency,
 frozen contract or public/B6 enablement. Overall B responsibilities remain open.
+
+## Round 155: Retained Approvals In Compaction Graphs
+
+An actual state12 fallback actor reproduced a reader rejection after the first
+approval:1 failed22.272s. The existing retained-control version set omitted
+state10/11/12 even though those compilers already emit recheck_after_wait.
+The only production change explicitly adds those three versions; original
+Human/group/call, consumption, parent/namespace, marker and pending-write
+proofs remain mandatory. No graph or authorization is changed.
+
+Three first positive cases passed86.493s. Final16 affected cases passed294.037s
+without skips, including two independent approvals with pause/reopen, two
+later-unentered withdrawal windows, corrupted marker/pending writes, exact
+state10/11 compatibility, logical/controlled old consumers and architecture.
+Strict checking passed the sole production module. Tests use actual saver
+history and fixture policy, not A's approval ledger or native tool execution.
+Full evidence is in session-b-compaction-fallback.md. Production fallback
+business integration and overall B completion remain outstanding.
+
+### Worktree Usage Correction
+
+The user questioned the accumulated worktrees during this round. Read-only
+inventory found45 repository worktrees,33 with B names:10 clean with equivalent
+commits already on main,22 with changes (including this active round), and one
+clean pre-integration commit variant needing comparison. No directory or branch
+was deleted. Prior rounds over-created isolation trees and failed to retire
+them. Going forward reuse the current development directory; use at most one
+additional temporary validation directory only when needed, not a new tree
+per round. Preserve historical modified trees until their content and ownership
+are checked. This round completes in its original tree, without another
+integration worktree. No paid calls or public capability changes.
