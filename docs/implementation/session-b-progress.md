@@ -5121,3 +5121,20 @@ Exact source fingerprints, command, per-method table and limits are recorded in
 session-b-responsiveness.md. Shared source snapshots matched but were dirty;
 no clean-build/public-control/installed benchmark claim. No new worktree,
 dependency installation or paid call; only the B probe and evidence are committed.
+
+## Round 168: Published Fallback Pause And Continue
+
+Consumed stable A117 ecd808c without repeating its matrix. One additional actual
+state12 retained-pump consumer pauses immediately after the original fallback
+receipt commits, before graph continuation. Checkpoint/writes remain unchanged,
+only the summary step/count exists, and no ordinary request is sent while paused.
+Continue returns the same decision and original input on the same pump task;
+summary/planner each send once, logical count reaches2, and no successor/adoption
+is created. Original cancellation releases the claim and publishes one
+cancelled/not_run result; wait replay leaves rows unchanged.
+
+First run one/96.753s/no skips. Only the B test and evidence changed, with no paid
+call, installation or additional worktree. Exact command and fixture/source
+limitations are in session-b-compaction-fallback.md. A117 closes the earlier
+state12 pump dependency, while production Owner/profile/automatic selection,
+remaining failed-summary cases and overall B6 acceptance stay open.

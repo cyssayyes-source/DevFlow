@@ -1,6 +1,6 @@
 # B Remaining Acceptance
 
-2026-12-09, updated after A115 `4a7597f`, A116 `afa4f9f` producer handoff and B165-B167 consumption. This is an open-work index,
+2026-12-09, updated after A117 `ecd808c` and B168 publication/pause consumption. This is an open-work index,
 not a certification of every historical test or of overall B completion.
 The user's later logical-loop-only, Send-to-start and LangChain requirements
 take precedence over older budget/confirmation descriptions in the base plan.
@@ -12,9 +12,9 @@ take precedence over older budget/confirmation descriptions in the base plan.
 | B0/B2 Provider protocols | Progress rounds1/2, original live DeepSeek reports, LangChain integration and explicit attempt-envelope tests | Live OpenAI remains explicitly deferred. New paid calls remain held. Offline MockTransport results cannot satisfy the real-provider G3 requirement. |
 | B1 Graph/saver | Original adapter, actual SQLite/lease/drain tests, B61 preflight, absence/backup handoffs | Integrated recovery and installed/upgrade acceptance must preserve original identity, writers and compatibility; a fresh adapter or stopped inspection is not old-owner takeover authority. |
 | B3 Context | Versioned builders/meters, whole replay validation, formal metadata and compaction candidate consumers | Production B6 replacement/fallback must use original input/manifest/source bindings and the same Provider measurement. Pending context or history is not current authorization. |
-| B4a/B4b Graph/control | Original retained approval/question paths, controlled/logical compilers and actual Owner consumers; A114 preparation, A115 fallback send/retry and B162/B165 commit-window consumption | State12 fallback Owner/pump composition remains unestablished. Existing graph versions remain distinct. |
+| B4a/B4b Graph/control | Original retained approval/question paths, controlled/logical compilers and actual Owner consumers; A114 preparation, A115 fallback send/retry, B162/B165 commit windows, A117 state12 retained pump and B168 publication/pause consumption | State12 production Owner/profile composition remains unestablished; the pump now has SQL-created fixture evidence. Existing graph versions remain distinct. |
 | B5 Recovery/loop | B157 original replan receipt consumption; B159 original continuation cancellation; B160 preparation death; B167 full-role notification measurement with original successful finalization | B-BUG-004 remains open: original evaluator/reporter result loading and completion staging block the loop for measured multi-second intervals even after the preparation repair. Confirmed graph-only death evidence must not be labeled production reconciliation, safe takeover or successful task recovery. |
-| B6 Compaction | A103 ready, A108 adoption, A109 successor execution, A110 pump, A111/A112 fallback records, A113 active route, A114 prepare/count/typed-limit and A115 fallback send/retry/role admission; A116 reports actual state12 successor execution in its committed producer evidence; B154-B160 graph evidence and B162/B165 actual commit-window consumers | Original state12 pump/Owner integration and explicit profile activation still need stable production evidence. Final failed-summary fallback classification remains separate. Complete rejection/failure and suppression behavior must retain original receipts and counts. A116's matrix was not rerun by B. |
+| B6 Compaction | A103 ready, A108 adoption, A109 successor execution, A110 pump, A111/A112 fallback records, A113 active route, A114 prepare/count/typed-limit, A115 fallback execution, A116 state12 successor and A117 retained pump; B154-B160 graph evidence, B162/B165 commit windows and B168 committed fallback followed by pause | Production Owner/profile admission and automatic selection remain open. Final nonretryable failed-summary classification remains separate from accepted-candidate rejection. Complete rejection/failure and suppression behavior must retain original receipts and counts. A116/A117 matrices were not repeated by B. |
 | B7 Index consumption | B147 parser reopen, B148 replay, B149 stale semantic hits, B158 real local indexing through Owner success; B163 fixed16-query localization measurement (Hit@5=68.75%, Chinese Hit@1=12.5%); B164 actual ranked-result file/scope invalidation; B166 reproduces all top5 rankings and locates every original miss at rank6-30 in the actual index | Small-corpus scores do not establish production retrieval quality. T's engine-quality experiment should address ranking/context representation with a held-out set, retaining the original baseline. Broader fault/recovery coverage and installed management/UI acceptance remain open. Existing engine work must be reused, not duplicated. |
 | G3 integrated acceptance | Component/shared-adapter and actual Owner tests, separately scoped live protocol evidence | `evals/g3/` is absent in this checkout. No current frozen manifest or complete same-build E01-E10 two-provider repeated result set was found. A owns this integration artifact; B supplies provider/graph/context evidence after its dependencies and real-call authorization are available. |
 
@@ -58,8 +58,14 @@ A116 afa4f9f subsequently adds the state12 successor path while keeping old
 route entries and state10 sending closed. Its code/fixture and recorded producer
 results were inspected, not rerun by B. See session-a-state12-successor.md for
 the exact12-case scope and initial failure. RunDriver/CompactionRunBoundary,
-typed-limit terminal handling and Owner/profile selection remain the next A
-integration, not an authorization inferred from the candidate graph alone.
+typed-limit terminal handling were then delivered in A117 ecd808c. Its original
+state12 pump handles explicit useful/fallback publications and original limit
+receipts; nonaccepted compaction_result still refuses. B168 independently covers
+pause after fallback publication but before graph continuation, preserving the
+checkpoint, original input, receipt and logical count through continue/cancel.
+The actual pump still uses SQL-created Run/source/configuration and explicit
+selection fixtures. Production Owner/profile selection and automatic selection
+remain open, not authorization inferred from the candidate graph alone.
 
 Necessary handoffs to A1 identify the stable consumer commits and their scopes.
 No general status broadcast, new checkout or paid call was made.

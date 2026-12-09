@@ -559,3 +559,36 @@ They were not edited or staged by B. This is documented shared-tree evidence,
 not a clean-build claim, process-death recovery, epoch takeover or permission to
 resume the unknown segment. Owner/pump/profile integration and B6 activation
 remain open. No new worktree, dependency installation or paid request.
+
+## B168: Pause After Original Fallback Publication
+
+Consumed A117 ecd808c with its original state12 retained pump fixture. The new
+tests.agent.test_fallback_publication_pause wraps the actual fallback register
+call only to issue pause after its transaction returns, before graph continuation.
+The stopped root stays at compaction_ready and every checkpoint/write row equals
+the snapshot taken after publication. One original fallback record, one summary
+step and logical count1 remain; no ordinary request has been sent and the claim
+is still held.
+
+Continue reuses the same pump task. The second publication call returns the exact
+original registered decision, with unchanged fallback rows. The planner uses the
+original request ID and input artifact; no successor or adoption is registered.
+Exactly two offline requests (summary/planner), two original transport closes
+and logical count2 are observed. A second pause is followed by the original
+cancel service, one cancelled/not_run finished event and claim release. Repeated
+pump.wait leaves the business rows unchanged. This covers a different window
+from A117's pre-publication pause and retry/close consumers.
+
+```powershell
+& .venv/Scripts/python.exe -m unittest -v tests.agent.test_fallback_publication_pause
+```
+
+First run passed one test in96.753s/no skips. No production change, additional
+Provider matrix, paid request, dependency install or worktree. The inherited
+SQL-created Run/source/configuration/selection and constant-clock fixtures remain
+explicit; this is not production Owner/profile/automatic-selection or B6 activation.
+Source review covered the committed A117 diff and test boundaries, not an
+independent rerun of its fourteen cases. Shared models.py/model_dispatch.py
+cleanup edits were preserved; their observed hashes remain the B165 hashes above.
+No before/after full-source snapshot was taken for this run, so this is shared
+checkout evidence, not an immutable-build claim. All test command sessions ended.
