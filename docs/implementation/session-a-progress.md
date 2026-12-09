@@ -1867,3 +1867,29 @@ open. A6/B6 and the overall A goal are incomplete. All commands ended; no public
 schema, migration, dependency, distribution, paid request, historical rewrite,
 new worktree or push. Langfuse remains untouched after deletion. Concurrent
 model cleanup, storage, telemetry, desktop and design work is preserved.
+
+## A119 - Explicit Desktop Compaction Composition
+
+The existing trusted DesktopExecutionOptions now accepts exact profile3/state12
+with the attempt protocol. Actual run_desktop plus authenticated loopback HTTP
+prepares/confirms the original profile, starts the original Gateway/pump and
+serves logical observation. Duplicate confirmation refuses; secretless resolve
+returns the same receipt. Repeated cancellation retains the original HTTP close,
+lease and claim until cleanup, followed by one cancelled result and zero reserves.
+Generic-model composition refuses this profile before Listening or sending.
+
+Ten distinct new/compatibility/architecture tests passed without skips; the two
+new actual desktop cases took55.946s. A stale catalog8 test expectation was
+updated to published14 and passed in4.204s. An existing mixed-binding type
+inference error was fixed without changing validation. Exact commands, first
+discovery interruption and shared bootstrap/SQLite/model byte boundaries are in
+session-a-compaction-desktop.md. This is source/in-process HTTP evidence, not
+installed desktop or the unchanged20-second product startup gate.
+Strict nonincremental mypy passed both changed production modules; all command
+sessions and fixture cleanup completed.
+
+Normal CLI/preset/profile-registration publication and automatic product
+selection remain closed; no new wire, capability name or migration is added.
+Summary capacity/final-failure policy, installed compaction, B6 and the overall
+A goal remain open. No paid requests, real credentials, new worktree,
+distribution or push. Langfuse remains untouched; concurrent files are preserved.

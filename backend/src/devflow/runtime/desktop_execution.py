@@ -34,6 +34,7 @@ from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.backend_process import BackendProcessProbe
 from devflow.runtime.ports.credentials import ProviderBinding
 from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
+from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
 from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.runtime.ports.storage import StorageError
 from devflow.runtime.ports.telemetry_product import RunTelemetryObserver
@@ -131,10 +132,10 @@ def compose_desktop_execution(options: DesktopExecutionOptions, *, database: Sql
     for profile in options.profiles.profiles:
         profile.require_current_instructions()
         value: dict[str, Any] = profile.document()
-        versions = ({(LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION)} if logical else {
-            (GRAPH_VERSION, STATE_SCHEMA_VERSION), (CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION)})
-        if (value["version"] != (2 if logical else 1)
-                or (value["graph_version"], value["state_schema_version"]) not in versions
+        versions = ({(2, LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION),
+                     (3, FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION)} if logical else {
+            (1, GRAPH_VERSION, STATE_SCHEMA_VERSION), (1, CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION)})
+        if ((value["version"], value["graph_version"], value["state_schema_version"]) not in versions
                 or not set(value["capabilities"]) <= capabilities):
             raise AdmissionDenied("EXECUTION_PROFILE_UNSUPPORTED")
         if agent_catalog is not None and value["tool_catalog"] != agent_catalog.snapshot:

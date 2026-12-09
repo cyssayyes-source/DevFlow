@@ -21,6 +21,9 @@ from devflow.runtime.desktop_profile_preset import (
 from devflow.runtime.health import HealthGate
 from devflow.runtime.native_catalog import InstalledNativeCatalog
 from devflow.runtime.native_agent_catalog import InstalledAgentCatalog
+from devflow.runtime.observation_bindings import ObservationBinding
+from devflow.runtime.patches import NativePatchBinding
+from devflow.runtime.processes import NativeProcessBinding
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactError
 from devflow.runtime.ports.credentials import ProviderBinding
@@ -158,9 +161,11 @@ class DesktopProfileRegistry:
             bindings = [(loads(binding.tool), binding.handler_key, binding.implementation_digest)
                         for binding in self.catalog.bindings]
             if isinstance(self.catalog, InstalledAgentCatalog):
+                additional: tuple[NativePatchBinding | NativeProcessBinding | ObservationBinding, ...] = (
+                    self.catalog.patch_binding, self.catalog.process_binding,
+                    *self.catalog.text_bindings, *self.catalog.observation_bindings, *self.catalog.index_bindings)
                 bindings.extend((loads(binding.tool), binding.handler_key, binding.implementation_digest)
-                    for binding in (self.catalog.patch_binding, self.catalog.process_binding,
-                        *self.catalog.text_bindings, *self.catalog.observation_bindings, *self.catalog.index_bindings))
+                    for binding in additional)
             for tool, handler_key, implementation_digest in bindings:
                 if tool not in expected.values():
                     raise StorageError("DESKTOP_PROFILE_CATALOG_MISMATCH")
