@@ -154,6 +154,25 @@ Keep replay idempotency, changed-ref rejection, no duplicate counters and the
 ordinary stale-without-receipt case as regression requirements. Full command,
 hash, initial weaker pass and subsequent failures are in the linked evidence.
 
+## C120: Named-Tool Startup Follow-Up
+
+2026-12-09. New normal combined CLI `3534236`, telemetry startup-order fix
+`8fc415a`, portable catalogs `bd9a402` and CSP question fix `0afdb7a` are committed.
+C120 consumed exact backend/desktop `0afdb7a` in isolated test tree
+`956f7ea911aa4985babc9287c011468d58d90dd4`; full desktop build/contracts passed.
+One actual Electron question attempt still exited1 at original20s
+`BACKEND_STARTUP_TIMEOUT`, with original child SIGTERM, zero Send/credential
+reads/uploads/SDK calls. Import timer9.376s, database end10.286s, combined
+`prepare_desktop_agent` start10.510s; no end/composition/Listening followed.
+
+This is a new baseline and normal named-tool mode, not a retry of C111's unchanged
+readonly package. Track its original initialization interval with A-BUG-012;
+the common cause with C-BUG-006 remains unproved. Both stay open. The telemetry
+repair does not close cold-start reliability. No repair writer was assigned,
+no repeated identical launch or timeout change occurred, and no bugfix-chat
+message was sent. Full source fixture/screenshot/limits are in
+[C120 question evidence](../../desktop/docs/session-c-question-electron.md#c120-published-named-tool-baseline).
+
 ## C-BUG-006: Installed Startup Follow-Up
 
 C111 archives `a7c646df74eaab97674816ebc97646f2047e1597`, stages the locked private

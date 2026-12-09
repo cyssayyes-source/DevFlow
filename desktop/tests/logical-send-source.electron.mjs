@@ -15,7 +15,8 @@ const desktop = fileURLToPath(new URL('../', import.meta.url));
 const repository = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: desktop, encoding: 'utf8', windowsHide: true }).trim();
 const python = process.env.DEVFLOW_CONTRACT_PYTHON ?? path.join(repository, '.venv/Scripts/python.exe');
 const interpreter = execFileSync(python, ['-I', '-B', '-c', 'import sys;print(sys._base_executable)'], { encoding: 'utf8', windowsHide: true }).trim();
-const baseline = execFileSync('git', ['rev-parse', '40151b4^{commit}'], { cwd: repository, encoding: 'utf8', windowsHide: true }).trim();
+// Keep the CLI, catalog, contracts and CSP-compatible renderer acceptance on a published source revision.
+const baseline = execFileSync('git', ['rev-parse', '0afdb7a487f565ca52b0ba8b9ff46268885ab3b1^{commit}'], { cwd: repository, encoding: 'utf8', windowsHide: true }).trim();
 const directory = await mkdtemp(path.join(tmpdir(), 'devflow-electron-send-'));
 const appRoot = path.join(directory, 'application'), runtime = path.join(appRoot, '.backend-runtime');
 const sourceRoot = path.join(directory, 'source'), profile = path.join(directory, 'profile'), project = path.join(directory, 'workspace');
@@ -65,6 +66,11 @@ async function launch() {
   page = await application.firstWindow(); page.setDefaultTimeout(15_000);
   page.on('pageerror', (error) => errors.push(error.message));
   await until(() => page.evaluate(() => window.devflowDesktop?.getBackendStatus()), (state) => state?.phase === 'ready', 'Backend ready');
+  const status = await page.evaluate(() => window.devflowDesktop.getBackendStatus());
+  for (const capability of ['desktop-profiles.v3', 'desktop-generation.v2', 'logical-observation.v2', 'run.control']) {
+    assert.ok(status.capabilities.includes(capability), `Missing normal desktop capability: ${capability}`);
+  }
+  assert.equal(status.capabilities.includes('run.recover'), false);
   childPid = await application.evaluate(() => process._getActiveHandles().find((item) => item.constructor.name === 'ChildProcess'
     && item.spawnargs?.includes('--owner-fd'))?.pid);
   assert.ok(childPid);
@@ -121,7 +127,7 @@ try {
     + `dialog.showMessageBox=async(...args)=>{const options=args.at(-1);facts.dialogs.push(options.message);if(!/Cancel unfinished tasks|Safe shutdown|backend has exited|取消未结束任务|尚未确认安全退出|后端已异常退出/.test(options.message))throw Error('Unexpected modal');return {response:1,checkboxChecked:false}};\n`
     + `await import(${JSON.stringify(mainURL)});\n`);
   await launch();
-  console.log('Original Electron and A91 backend ready.');
+  console.log(`Original Electron and published named-tool backend ready: ${baseline}`);
   const setup = await page.evaluate(async ({ marker, defaults }) => {
     const bridge = window.devflowDesktop;
     const credential = await bridge.saveProviderCredential({ protocol: 'openai-compatible', baseUrl: 'https://example.invalid/v1', apiKey: marker });

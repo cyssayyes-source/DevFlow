@@ -1,4 +1,45 @@
-# C119: Remaining Delivery Gates
+# C Remaining Delivery Gates
+
+## C120 Current Update
+
+2026-12-09. The goal is resumed and incomplete. C119 below is a historical
+snapshot, not the current publication inventory. New committed work supplies
+the previously missing normal combined CLI and product composition:
+
+- `3534236` publishes normal `--desktop-logical-tools-agent`, main's fixed
+  `logical_tools_agent` mode, profiles.v3/generation.v2/logical-observation.v2,
+  original per-call tool approval, local-index.v1 and workspace-validation.v1.
+  See [A2 integration](../../docs/implementation/session-a2-product-integration.md).
+- `8fc415a` repairs telemetry/listening-pipe ordering. `bd9a402` publishes new
+  portable catalog definitions while retaining old references. Actual local
+  maintenance and earlier installed startup evidence have their own bounded
+  scope in [the delivery record](../../docs/implementation/conversation-first-stage.md).
+- `3bad8cc` adds persistent conversation history and scoped execution details;
+  `0afdb7a` fixes CSP-compatible question validation. These source/browser
+  results do not establish the original question/paused-shutdown chain.
+- C120 consumed exact `0afdb7a` backend and desktop in an isolated full build.
+  The build/contracts passed. Its one actual Electron question attempt still
+  failed at original20s with `BACKEND_STARTUP_TIMEOUT`, before Send/credentials.
+  Combined preparation began at10.510s with no completion/Listening recorded.
+  [Exact evidence](session-c-question-electron.md#c120-published-named-tool-baseline)
+  preserves the failed attempt and zero downstream acceptance.
+
+The remaining cold-start, source-question and current packaged-active-lifecycle
+gates are still open. C-BUG-006 retains its exact old readonly package scope;
+the new named-tool recurrence is linked to A-BUG-012 without asserting a common
+root cause. Current normal mode has published tool/index/validation-setting
+interfaces, so work must no longer wait for A95's old unpublished CLI. Current
+validation projection is provided in logical-observation.v2; it does not grant
+standalone `validation.read`, and the selected-interpreter acceptance issue
+A-BUG-015 remains open. `run.recover` is still absent.
+
+Installer scope is still unanswered; clean-machine installation, upgrade/restore,
+wider runtime providers, final G3 candidate/repetitions and G4/G5 completion
+remain unproved. No package/user-data replacement or paid call occurred in C120.
+No cross-chat message or new repair assignment was made. This is the first
+resumed blocked audit, not permission to immediately mark the goal blocked.
+
+## C119 Historical Audit
 
 Date: 2026-12-08 (Asia/Shanghai). Audit against shared HEAD `be067aa` and the
 current files below. C118 corrected the runnable desktop guide; it did not

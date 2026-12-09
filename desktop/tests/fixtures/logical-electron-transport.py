@@ -12,7 +12,7 @@ import httpx
 def install(directory: str, *, question: bool = False) -> None:
     started = time.monotonic()
     from devflow import bootstrap
-    from devflow.runtime import desktop_readonly, desktop_execution
+    from devflow.runtime import desktop_agent, desktop_readonly, desktop_execution
 
     root = Path(directory)
     facts = {"requests": 0, "closes": 0, "released": False}
@@ -34,6 +34,7 @@ def install(directory: str, *, question: bool = False) -> None:
     record("imports")
     for owner, name in ((bootstrap, "_checkpoint_preflight"), (bootstrap.SqliteDatabase, "initialize"),
                         (desktop_readonly, "prepare_desktop_readonly"),
+                        (desktop_agent, "prepare_desktop_agent"),
                         (desktop_execution, "compose_desktop_execution"), (bootstrap, "write_listening_pipe")):
         instrument(owner, name)
 

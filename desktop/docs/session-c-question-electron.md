@@ -1,4 +1,67 @@
-# C113: Source Electron Question Consumer
+# Source Electron Question Consumer
+
+## C120: Published Named-Tool Baseline
+
+Date: 2026-12-09 (Asia/Shanghai). The user resumed the C goal after C119.
+Committed `3534236` now publishes the normal named-tool CLI and desktop wiring;
+`8fc415a` defers telemetry until the listening pipe closes; `bd9a402` publishes
+portable catalog definitions; `0afdb7a` repairs renderer question validation
+under the production CSP. These are concrete changes since the blocked A91
+consumer. C120 consumes exact backend/desktop baseline
+`0afdb7a487f565ca52b0ba8b9ff46268885ab3b1`, excluding later shared dirty work.
+It does not change the launcher, startup bound, SDK, production data or package.
+
+The maintained consumer now archives that published backend instead of A91,
+and asserts the normal `desktop-profiles.v3`, `desktop-generation.v2`,
+`logical-observation.v2` and `run.control` handshake after readiness. It also
+asserts that `run.recover` is absent. Startup instrumentation includes the
+actual combined `prepare_desktop_agent` boundary. All original question,
+paused-answer, checkpoint, cleanup and restart assertions remain in place.
+
+Isolated test tree: `956f7ea911aa4985babc9287c011468d58d90dd4`.
+Full `npm run build:desktop` passed, including renderer/Electron TypeScript and
+all generated contracts. The existing large-chunk warning remains. JavaScript
+syntax passed. The test uses the repository's installed Python dependency
+environment through its existing explicit source bridge, not a frozen wheel;
+this is source acceptance, not installed-package acceptance.
+
+Exactly one actual Electron question attempt ran against the changed baseline:
+
+```powershell
+$env:DEVFLOW_CONTRACT_PYTHON = 'D:/Desktop/python_learn/DevFlow/.venv/Scripts/python.exe'
+$env:DEVFLOW_PLAYWRIGHT_MODULE = 'C:/Program Files/WindowsApps/OpenAI.CodexPrimaryRuntime.v26-1208-852-0_26.1208.852.0_x64__3k8sg7r9htsxt/dependencies/node/node_modules/playwright'
+node tests/logical-send-source.electron.mjs --question
+```
+
+Working directory: `.local/c120-source/desktop`. Exit code1, exact original
+`BACKEND_STARTUP_TIMEOUT`, original child exit SIGTERM. Main facts are zero
+credential reads, no dialog, no Send/answer call and no observation subscription.
+No credential upload or SDK request occurred. The downstream question acceptance
+is still unexecuted, despite the separately verified CSP repair. No identical
+retry was attempted and no timeout was increased.
+
+Recorded stages from the fixture's import timer:
+
+| Stage | Elapsed |
+| --- | --- |
+| Runtime imports | 9.376s |
+| Checkpoint preflight start / end | 9.429s / 9.432s |
+| Business initialization start / end | 9.440s / 10.286s |
+| Combined catalog preparation start | 10.510s |
+
+No combined preparation end, composition or Listening record followed. The
+stage samples locate the observed interval, not its internal root cause. This
+named-tool recurrence belongs with A-BUG-012 and is linked from C-BUG-006; it
+does not prove the cause of the older readonly installed failures is identical.
+
+Retained fixture: `C:/Users/24586/AppData/Local/Temp/devflow-electron-send-cKWr0X`.
+Inspected screenshot: `.local/c120-source/output/playwright/logical-send-source-failure.png`.
+It displays the actual disconnected backend error, not a question. Test-owned
+Electron/backend processes ended. The original C113/C111 failures below and in
+their linked documents remain valid. The normal named-tool CLI is now published,
+but source question, installed active exit and reliable cold startup remain open.
+
+## C113: Historical Attempt
 
 Date: 2026-12-08 (Asia/Shanghai). Status: consumer prepared; actual question
 acceptance blocked by C-BUG-006 before Send. No product source was changed.

@@ -1,6 +1,6 @@
 # Session C recovery checkpoint
 
-Updated: 2026-12-08 (Asia/Shanghai).
+Updated: 2026-12-09 (Asia/Shanghai).
 
 Latest user workflow update on 2026-12-07: C fixes simple bugs directly and
 records complex bugs in docs/implementation/bug-list-b-c.md. Do not directly
@@ -9,7 +9,36 @@ Previously assigned C-BUG-002/003 keep their existing writer until handoff;
 avoid concurrent repairs. Other chat messages stay limited to necessary stable
 handoffs or blocking coordination.
 
-Latest completed round:119. Remaining C requirements audited against current
+Latest completed round:120. Resumed the active goal and found material stable
+changes since C119: normal named-tool CLI/main3534236, telemetry handshake
+ordering8fc415a, portable catalogsbd9a402, conversation3bad8cc and question
+CSP repair0afdb7a. The current main mode is logical_tools_agent, not readonly.
+Normal capabilities include profiles.v3/generation.v2/logical-observation.v2,
+run.control/index/workspace validation. run.recover remains absent.
+
+Rebased the maintained source question consumer to exact0afdb7a backend/desktop,
+added actual combined startup timing and explicit handshake assertions. Isolated
+tree956f7ea911aa4985babc9287c011468d58d90dd4 passes full build/contracts/TS.
+Its one actual Electron launch still fails at original20s before Send, with
+BACKEND_STARTUP_TIMEOUT/SIGTERM and zero credential reads/uploads/SDK calls.
+Imports9.376s, database end10.286s, combined preparation start10.510s; no
+preparation end or Listening. Exact fixture/screenshot retained in
+desktop/docs/session-c-question-electron.md. No identical rerun or gate change.
+
+README/current delivery gates now reflect published combined/index/validation
+interfaces, without treating the installed/local maintenance evidence as C's
+original question or final package acceptance. C-BUG-006 retains old readonly
+scope; new combined recurrence is linked to A-BUG-012, common cause unproved.
+All test processes ended; no shared runtime/package/user data/paid/secrets or
+other-chat messages changed. Other owners' dirty files remain untouched.
+
+Next: consume a relevant stable startup change before repeating this failed
+question/installed chain. Installer scope remains unanswered, final C/G3/G4/G5
+incomplete. The goal remains active after this first resumed blocked audit;
+do not immediately restore C119's blocked status. Newly published current
+interfaces supersede C119's old 'unpublished combined CLI' dependency.
+
+Prior completed round:119. Remaining C requirements audited against current
 source/capabilities and prior evidence in desktop/docs/session-c-delivery-gates.md.
 C0/C1/C2 component results, C4/C5 source/fixture/actual Electron checks and C97
 metadata package do not prove final C7/G3 or current installed lifecycle. Normal
