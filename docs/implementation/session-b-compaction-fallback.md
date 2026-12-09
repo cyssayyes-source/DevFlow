@@ -390,3 +390,42 @@ B154's retained-approval reader gap is addressed by this round's exact saver
 consumers. Production A111 fallback/current-source/count/send/retry composition,
 Owner/pump/profile integration, task quality and B6 enablement remain pending.
 No paid requests, new dependencies, credential reads, schema or public changes.
+
+## B156: Consecutive Role Fallback And Completion
+
+Baseline40c1e59. Reused the existing b155-fallback-approvals directory on
+codex/b156-fallback-roles; no worktree was created. The new
+tests.agent.test_fallback_role_completion uses actual state12 LangGraph and
+SQLite checkpoints plus deterministic receipt/model/tool fixtures. No production
+module changed and no Provider, network or native tool execution was involved.
+
+One case selects all five ordinary requests (planner, actor, actor, evaluator,
+reporter) for explicit original-input fallback, preserving five distinct summary
+steps and five original task steps. Another selects only both actor requests,
+then returns to ordinary evaluator/reporter dispatch. Every new role checks all
+compaction/successor/fallback transient fields are reset, with retry_ready=False;
+each dispatch retains its original request, step and decision source. Summary
+responses cannot substitute for ordinary decisions. Ordinals are exactly1..10
+or1..7, with unique model step IDs and the reporter occupying the last slot.
+Both fixture tools execute once, acceptance and completion stage once, with no
+successor adoption. Original completed position and both database contents are
+unchanged after saver close/reopen and stopped completion inspection. A foreign
+completion reference rejects before the original candidate is reverified.
+
+Initial test-only failures are retained here:2 failures2.766s assumed the
+retry-ready reset was None instead of False;2 errors10.858s attempted to replace
+an immutable fixture receipt after assigning a per-request summary step ID;
+2 errors26.358s used a fallback decision ID without the required prefix. The
+fixture now creates the unique summary receipt once and uses the existing exact
+ID format. No production validation was relaxed. Final2 tests93.902s/no skips
+passed using the shared locked interpreter and this reused checkout:
+
+```powershell
+& D:/Desktop/python_learn/DevFlow/.venv/Scripts/python.exe -c 'import sys,unittest; sys.path[:0]=["backend/src","."]; unittest.main(module="tests.agent.test_fallback_role_completion",verbosity=2)'
+```
+
+This proves graph-level role composition through a completion candidate, not
+RunFinalizer success, A111 active business fallback admission, installed/public
+B6, task quality or machine validation. The fixture acceptance evidence is not
+a machine test result. A's active fallback/count/send/retry integration remains
+required. No repeated Provider matrix, dependency change or paid call.

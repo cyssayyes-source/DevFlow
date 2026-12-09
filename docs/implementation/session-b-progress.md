@@ -4912,3 +4912,20 @@ additional temporary validation directory only when needed, not a new tree
 per round. Preserve historical modified trees until their content and ownership
 are checked. This round completes in its original tree, without another
 integration worktree. No paid calls or public capability changes.
+
+## Round 156: Fallback Across Roles Through Completion
+
+Reused the clean B155 directory on a new branch based on40c1e59; created no
+worktree. Two actual state12/saver consumers now cover five consecutive role
+fallbacks and actor-only fallback followed by ordinary evaluation/reporting.
+They verify transient-state clearing, exact ordinary decision/request binding,
+unique summary/task steps and contiguous logical ordinals, final-slot reporter,
+one acceptance/completion stage and read-only reopen of the original completion
+candidate. Final2 cases93.902s/no skips passed. Three initial fixture errors and
+the exact command are documented in session-b-compaction-fallback.md.
+
+Only a new test and these evidence documents changed. There is no actual SDK,
+native tool, business Finalizer or production fallback ledger in this fixture;
+no broader B6 completion is claimed. No paid calls, dependency/schema/public
+changes or inter-chat status messages. A active fallback integration and the
+remaining B responsibilities are still open.
