@@ -4728,3 +4728,20 @@ The one actual state11/dual-SQLite/offline ChatOpenAI case passed first run in
 production repair, new recovery authority, paid request or repeated Provider
 matrix. Full commands and fixture limitations are in
 session-b-compaction-successor.md B146. B6 and the overall goal remain open.
+
+## Round 147: Original Parser Tool Result Reopen
+
+Consumed the stable A2 local-index Gateway through an actual model ToolRef,
+persisted ToolCycle, Windows workspace and real Tree-sitter worker. One offline
+ChatOpenAI call selects parse_symbols; its original reserved result is committed
+before the graph execute checkpoint advances. Same-epoch reopen completes the
+group with no repeated parsing/preparation/dispatch and unchanged original
+mapping/call/observation facts. Source bytes remain unchanged, semantic tools
+stay disabled, and no index artifacts or embedding model are created.
+
+The final isolated b97b420 test passed1/19.156s/no skips. Initial parser-only
+catalog and original-owner drain assertion corrections are recorded in
+session-b-index-consumption.md. Historical result reading does not give the new
+Gateway retirement authority. No production code, paid request, dependencies,
+profile activation or frozen contract changed. T retains index engines; full
+retrieval/production acceptance and the overall B goal remain unfinished.
