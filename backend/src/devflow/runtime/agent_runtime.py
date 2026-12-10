@@ -588,12 +588,31 @@ class AgentRuntimeService:
         return self.gateway.retry_ready(identity, step, outcome)
 
     async def load_role_decision(self, identity: GraphIdentity, outcome: ModelOutcome) -> RoleDecision:
-        decision = await self.roles.load_role_decision(identity, outcome)
-        with self.database.transaction() as tx:
-            row = tx.execute("SELECT role FROM model_steps WHERE id=? AND run_id=?", (outcome.model_step_id, identity.run_id)).fetchone()
-            if row is None:
-                raise AdmissionDenied("AGENT_ROLE_MODEL_MISMATCH")
-        self.ledger.register_decision(identity, decision, role=row["role"])
+        async def load_and_register() -> RoleDecision:
+            def work() -> RoleDecision:
+                with self.database.read_session(), self.database.write_session():
+                    decision = self.roles.load_role_decision_sync(identity, outcome)
+                    with self.database.transaction() as tx:
+                        row = tx.execute("SELECT role FROM model_steps WHERE id=? AND run_id=?",
+                                         (outcome.model_step_id, identity.run_id)).fetchone()
+                        if row is None:
+                            raise AdmissionDenied("AGENT_ROLE_MODEL_MISMATCH")
+                    self.ledger.register_decision(identity, decision, role=row["role"])
+                    return decision
+
+            return await asyncio.to_thread(work)
+
+        task = self.scheduler.health.lifecycle.spawn(load_and_register)
+        cancelled: asyncio.CancelledError | None = None
+        # Caller cancellation must not release the graph while the worker can write.
+        while not task.done():
+            try:
+                await asyncio.shield(task)
+            except asyncio.CancelledError as error:
+                cancelled = error
+        decision = task.result()
+        if cancelled is not None:
+            raise cancelled
         return decision
 
     async def current_decision_basis(self, identity: GraphIdentity, step: PreparedModelStep) -> DecisionBasis:

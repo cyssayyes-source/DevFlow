@@ -273,3 +273,45 @@ work blocks the loop, while its failed response contract shows that moving an
 isolated facade method can change execution ordering. The next bounded package
 must preserve decision loading and acceptance as one owned transition, with the
 single-response/idempotency contract verified end to end.
+
+## Owned Role Decision Worker
+
+2026-12-10: `load_role_decision` now runs candidate materialization and ledger
+registration together in one lifecycle-retained worker. Its read/write sessions
+are created and closed on that thread; individual transactions keep their
+existing commit boundaries. Repeated caller cancellation waits for worker exit
+before propagating. This is not one new atomic transaction or a grant of fresh
+authority: registration retains current owner, basis, source and adoption checks.
+The existing synchronous role implementation remains available through its async
+compatibility entry point. No additional cache or validator engine was added.
+
+The fixed offline consumer completed exactly four physical responses, each HTTP
+client closed once, one successful terminal result and released workspace claim.
+Report: `.local/delivery-history-owned-decision/report.json`. Source identity
+was unchanged during the sample (base `b09ce1e`, tracked source diff SHA-256
+`28eee9474e8544528ea0f8213567166531cac936b620d7d0e261cf7d3c3da88e`).
+Runner time was 41.392s versus the preceding reverted diagnostic's 51.182s;
+these single samples do not isolate total-work improvement. Eight role-decision
+loads had notification delays of 0.732-4.761ms. Staging still delayed its
+notification by 567.854ms. These are method notification samples, not continuous
+loop-lag percentiles or public control latency. R1b's 15s/200ms exits remain open.
+
+Two new real-storage/offline-provider tests passed in 15.533s, covering repeated
+caller cancellation, lifecycle retention, thread-local session closure, exact
+idempotent readback without extra requests, and source revocation between
+materialization and registration. Strict mypy passed for both production modules;
+compilation and scoped diff checks passed.
+
+The broader three-module test run completed 60 cases in 532.815s: 56 passed and
+four cases failed (two subtest failures plus four error records). Both provider
+variants of the inherited non-actor exposure test expect a planner exposure
+rejection that does not occur; two legacy migration fixtures access absent
+`compaction_model_requests` / `compaction_successors` tables. Re-executing those
+four cases with both production modules loaded from `b09ce1e` reproduces the same
+failures in 25.987s. No working files were reverted, and these existing failures
+remain unresolved; this is not a green full-suite claim.
+
+Next bounded package: attribute and reduce the remaining completion/acceptance
+lineage work before further worker moves. Preserve real-time revocation and
+commit checks; do not generalize this responsiveness improvement into completed
+R1b or unlock R2. No paid Provider, desktop rebuild, push or publication.

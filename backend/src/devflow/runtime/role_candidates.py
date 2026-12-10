@@ -452,6 +452,10 @@ class RoleCandidateService:
             return cast(RoleDecision, decode_agent_document(verified.decision_document))
 
     async def load_role_decision(self, identity: GraphIdentity, outcome: ModelOutcome) -> RoleDecision:
+        return self.load_role_decision_sync(identity, outcome)
+
+    def load_role_decision_sync(self, identity: GraphIdentity, outcome: ModelOutcome) -> RoleDecision:
+        """Synchronously prepare and register one already-settled role response."""
         with self.database.transaction() as tx:
             prior = tx.execute("SELECT * FROM role_candidates WHERE model_step_id=?", (outcome.model_step_id,)).fetchone()
             if prior is not None:
