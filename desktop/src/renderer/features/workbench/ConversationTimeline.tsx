@@ -5,12 +5,10 @@ import type { MessageView, RunStoreState } from '../../../shared/runProjection';
 import type { GenerationSendModel } from './generationSendModel';
 import { ConversationHistoryModel, type ConversationHistoryBridge } from './conversationHistoryModel';
 import { ConversationTurn, PendingConversationTurn } from './ConversationTurn';
-import type { SourceSelection } from './RunFactsPanel';
 
-export function ConversationTimeline({ bridge, sessionId, workspaceId, state, generation, available, sourceSelection, onInspect }: {
+export function ConversationTimeline({ bridge, sessionId, workspaceId, state, generation, available, onInspect }: {
   bridge: ConversationHistoryBridge; sessionId: string; workspaceId: string; state: RunStoreState | null;
   generation: GenerationSendModel; available: boolean;
-  sourceSelection?: Omit<SourceSelection, 'toggle'> & { toggle: (message: MessageView, state: RunStoreState | null) => void };
   onInspect: (state: RunStoreState | null) => void;
 }) {
   const { t } = useTranslation();
@@ -44,7 +42,6 @@ export function ConversationTimeline({ bridge, sessionId, workspaceId, state, ge
       const value = state?.selection.runId === runId ? state : history.runs.get(runId) ?? null;
       const display = value && !available ? { ...value, stale: true } : value;
       return <ConversationTurn key={runId} state={display} messages={messages} fallbackText={send?.runId === runId ? send.text : undefined}
-        sourceSelection={sourceSelection ? { ...sourceSelection, toggle: (message) => sourceSelection.toggle(message, display) } : undefined}
         onInspect={() => onInspect(display)} />;
     })}
     {history.next && <button type="button" className="wb-button conversation-load" disabled={!available || history.loading} onClick={() => void model.load('next')}>{t('继续读取会话记录')}</button>}

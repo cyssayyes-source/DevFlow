@@ -3,8 +3,7 @@ import { PanelRightOpen } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { MessageView, RunStoreState } from '../../../shared/runProjection';
 import type { LocalSendView } from './generationSendModel';
-import { ConversationMessage, type SourceSelection } from './RunFactsPanel';
-import { selectableMessage } from './sourceSelection';
+import { ConversationMessage } from './RunFactsPanel';
 import { ConversationBody } from './ConversationBody';
 
 export function processLabel(state: RunStoreState | null): string {
@@ -39,9 +38,9 @@ export function PendingConversationTurn({ send }: { send: LocalSendView }) {
   </section>;
 }
 
-export function ConversationTurn({ state, messages, fallbackText, sourceSelection, onInspect }: {
+export function ConversationTurn({ state, messages, fallbackText, onInspect }: {
   state: RunStoreState | null; messages: readonly MessageView[]; fallbackText?: string;
-  sourceSelection?: SourceSelection; onInspect: () => void;
+  onInspect: () => void;
 }) {
   const { t } = useTranslation();
   const snapshot = state?.snapshot, run = snapshot?.run;
@@ -65,10 +64,8 @@ export function ConversationTurn({ state, messages, fallbackText, sourceSelectio
   const all = [...combined.values()];
   const users = all.filter((message) => message.role === 'user' && message.usage_class !== 'superseded');
   const result = all.find((message) => message.id === run?.result_message_id && message.usage_class === 'run_result' && message.role === 'assistant');
-  const source = (message: MessageView) => sourceSelection && (sourceSelection.ids.includes(message.id) || selectableMessage(message, state))
-    ? { checked: sourceSelection.ids.includes(message.id), disabled: sourceSelection.disabled, toggle: () => sourceSelection.toggle(message) } : undefined;
   return <section className="conversation-turn" aria-label={t('本轮对话')} data-run-id={run?.id}>
-    {users.map((message) => <ConversationMessage key={message.id} message={message} source={source(message)} diagnostics={false} />)}
+    {users.map((message) => <ConversationMessage key={message.id} message={message} diagnostics={false} />)}
     {!users.length && fallbackText && <article className="run-fact-message run-chat-message is-user"><header><strong>{t('用户')}</strong></header><ConversationBody text={fallbackText} /></article>}
     <details className="conversation-process">
       <summary>{t(processLabel(state))}{Number.isFinite(seconds) && seconds >= 0 && <span> · {elapsed}</span>}</summary>
@@ -80,7 +77,7 @@ export function ConversationTurn({ state, messages, fallbackText, sourceSelectio
       </ol> : <p>{t('等待任务快照')}</p>}
       <button type="button" className="wb-button" onClick={onInspect}><PanelRightOpen size={15} />{t('任务详情')}</button>
     </details>
-    {result && <ConversationMessage message={result} source={source(result)} diagnostics={false} />}
+    {result && <ConversationMessage message={result} diagnostics={false} />}
     {run?.status === 'failed' && <p className="conversation-outcome" role="status">{t('本轮失败')}{run.error_summary ? `：${run.error_summary}` : ''}</p>}
     {run?.status === 'cancelled' && <p className="conversation-outcome" role="status">{t('本轮已取消')}</p>}
     {run?.status === 'succeeded' && !result && <p className="run-fact-muted">{t('任务已结束，正式答复正在同步')}</p>}

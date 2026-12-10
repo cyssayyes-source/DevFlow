@@ -55,6 +55,7 @@ def creation_receipt(reader: SqliteUnitOfWork | sqlite3.Connection, row: sqlite3
                 or any(_encode(configuration.get(key)) != _encode(value)
                        for key, value in document["configuration"].items())
                 or _encode(source.get("source_messages")) != _encode(document["sources"])
+                or _encode(loads(inputs["source_message_ids"])) != _encode([item["id"] for item in document["sources"]])
                 or source.get("trigger_message", {}).get("content") != document["request"]["text"]
                 or source.get("config_hash") != config["config_hash"]):
             raise ValueError("Original creation facts differ")

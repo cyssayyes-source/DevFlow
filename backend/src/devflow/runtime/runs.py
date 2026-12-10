@@ -351,7 +351,11 @@ class RunService:
         if tx.execute("SELECT 1 FROM runs WHERE session_id=? AND status NOT IN ('succeeded','failed','cancelled')",
                       (session_id,)).fetchone() is not None:
             raise RunCreationError("SESSION_HAS_ACTIVE_RUN")
-        sources = self._sources(tx, session_id, request.get("source_message_ids", []))
+        if expected_sources is not None and request.get("history_selection") == "automatic.v1":
+            frozen = loads(expected_sources)
+            sources = self._sources(tx, session_id, [item["id"] for item in frozen])
+        else:
+            sources = self._selected_sources(tx, session_id, request)
         if expected_sources is not None and _encode(sources) != expected_sources:
             raise RunCreationError("RUN_CREATION_SOURCES_CHANGED")
         now = datetime.now(timezone.utc)
@@ -408,10 +412,10 @@ class RunService:
             "based_input_seq": 0, "context_revision": 0, "usage_class": "process", "superseded_reason": None,
         })
         input_json = _encode({"schema_version": 1, "run_id": run_id, "trigger_message": message,
-                              "source_messages": sources, "selection_version": "explicit-current-v1",
+                              "source_messages": sources, "selection_version": request.get("history_selection", "explicit-current-v1"),
                               "config_hash": _hash(config_json)})
         tx.execute("INSERT INTO run_inputs VALUES (?, ?, ?, ?, ?)",
-                   (run_id, message_id, _encode(request.get("source_message_ids", [])), input_json, _hash(input_json)))
+                   (run_id, message_id, _encode([source["id"] for source in sources]), input_json, _hash(input_json)))
         for ordinal, source in enumerate(sources):
             tx.execute("INSERT INTO run_source_messages VALUES (?, ?, ?, ?)",
                        (run_id, ordinal, source["id"], source["version"]))
@@ -482,6 +486,32 @@ class RunService:
                     raise RunCreationError("SOURCE_MESSAGE_NOT_ELIGIBLE")
             sources.append(source)
         return sources
+
+    @classmethod
+    def _selected_sources(cls, tx: SqliteUnitOfWork, session_id: str, request: dict[str, Any]) -> list[dict[str, Any]]:
+        if request.get("history_selection") != "automatic.v1":
+            return cls._sources(tx, session_id, request.get("source_message_ids", []))
+        rows = tx.execute("SELECT m.id,m.role,m.content,a.size AS artifact_size FROM messages m "
+            "LEFT JOIN artifacts a ON a.id=m.content_ref AND a.run_id=m.run_id WHERE m.session_id=? AND m.status='final' "
+            "AND m.usage_class!='superseded' AND m.source_input_entry_id IS NULL AND ("
+            "(m.role='user' AND (m.run_id IS NULL OR EXISTS (SELECT 1 FROM run_inputs i "
+            "WHERE i.run_id=m.run_id AND i.trigger_message_id=m.id))) OR "
+            "(m.role='assistant' AND m.usage_class='run_result' AND EXISTS (SELECT 1 FROM runs r "
+            "WHERE r.id=m.run_id AND r.status IN ('succeeded','failed','cancelled') AND r.result_message_id=m.id))"
+            ") ORDER BY m.ordinal DESC", (session_id,)).fetchall()
+        selected: list[sqlite3.Row] = []
+        total_bytes = 0
+        for row in rows:
+            size = (len(row["content"].encode("utf-8")) if row["content"] is not None else
+                    row["artifact_size"] if type(row["artifact_size"]) is int else 1_048_577)
+            if len(selected) >= 100 or total_bytes + size > 1_048_576:
+                break
+            selected.append(row)
+            total_bytes += size
+        selected.reverse()
+        while selected and selected[0]["role"] == "assistant":
+            selected.pop(0)
+        return cls._sources(tx, session_id, [row["id"] for row in selected])
 
     def configuration(self, run_id: str) -> dict[str, Any]:
         validate("common.schema.json", run_id, "Id", version=2)

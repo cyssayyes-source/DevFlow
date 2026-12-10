@@ -61,7 +61,7 @@ function fixture(t, { profileJournal, attemptJournal, reader, instanceId = 'desk
         summary[key] = structuredClone(state.current[key]);
       }
       summary.thinking = state.current.proposal.thinking; summary.streaming = state.current.proposal.streaming;
-      summary.sources = request.request.source_message_ids.map((id) => ({ id, version: 1, content_hash: 'a'.repeat(64) }));
+      summary.sources = (request.request.source_message_ids ?? []).map((id) => ({ id, version: 1, content_hash: 'a'.repeat(64) }));
       summary.status = { ...summary.status, instance_id: instanceId, intent: summary.intent };
       state.summary = summary; state.observed = summary.status;
       if (state.losePrepare) throw new Error('lost prepare reply');
@@ -101,7 +101,7 @@ function fixture(t, { profileJournal, attemptJournal, reader, instanceId = 'desk
   const input = async (changes = {}) => {
     const selection = value(await invoke('select-workspace', { workspaceId: workspace.id, sessionId: session.id }));
     return { requestId: 'send_key', selectionId: selection.selectionId, configId: 'config_one', text: 'Read the original source',
-      maxLoops: 6, sourceMessageIds: ['message_one'], ...changes };
+      maxLoops: 6, ...changes };
   };
   return { ipc, invoke, input, register, proposal, state, calls, generation, profiles, backend, handlers, event };
 }
@@ -122,15 +122,15 @@ test('renderer Send owner uses original logical main profile/selection/journals/
   model.select({ workspaceId: workspace.id, sessionId: session.id, currentRun: null, selectionKey: 'original_model', archived: false, available: true });
   await new Promise((resolve) => setImmediate(resolve));
   f.state.loseConfirm = true;
-  assert.equal(await model.send('Keep original draft', 13, ['message_one', 'message_two']), null);
+  assert.equal(await model.send('Keep original draft', 13), null);
   assert.equal(model.block(13), 'GENERATION_RESOLVE_REQUIRED');
   assert.equal(await model.send('Do not substitute', 14), null);
   const resolved = await model.resolve();
-  assert.deepEqual(resolved, { workspaceId: workspace.id, sessionId: session.id, runId: 'run_one', text: 'Keep original draft',
-    sourceMessageIds: ['message_one', 'message_two'] });
+  assert.deepEqual(resolved, { workspaceId: workspace.id, sessionId: session.id, runId: 'run_one', text: 'Keep original draft' });
   assert.equal(count(f, 'register'), 1); assert.equal(count(f, 'prepare'), 1); assert.equal(count(f, 'credential'), 1); assert.equal(count(f, 'confirm'), 1);
   assert.deepEqual(f.state.summary.request.execution_limits, { mode: 'loop_only.v1', max_loops: 13 });
-  assert.deepEqual(f.state.summary.request.source_message_ids, ['message_one', 'message_two']);
+  assert.equal(f.state.summary.request.history_selection, 'automatic.v1');
+  assert.equal(Object.hasOwn(f.state.summary.request, 'source_message_ids'), false);
   assert.equal('budget' in f.state.summary.request, false);
   assert.equal(history.snapshot().entries[0].requestId, 'original_renderer_send');
 });

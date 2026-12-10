@@ -82,7 +82,8 @@ class GenerationDocumentCodec<Documents extends DocumentMap> {
           || (selection.configuration_ref !== undefined && selection.configuration_ref !== binding.config_id)
           || prepared.execution_mode !== prepared.request.execution_mode || prepared.instance_id !== prepared.status.instance_id
           || canonicalLifecycleJson(prepared.intent) !== canonicalLifecycleJson(prepared.status.intent)
-          || canonicalLifecycleJson(prepared.sources.map((source) => source.id)) !== canonicalLifecycleJson(prepared.request.source_message_ids ?? [])) throw new Error();
+          || (!('history_selection' in prepared.request && prepared.request.history_selection === 'automatic.v1')
+            && canonicalLifecycleJson(prepared.sources.map((source) => source.id)) !== canonicalLifecycleJson(prepared.request.source_message_ids ?? []))) throw new Error();
       }
       if (Buffer.byteLength(canonicalLifecycleJson(value), 'utf8') > maximum) throw new Error();
     } catch { throw new GenerationError('GENERATION_INVALID_DOCUMENT'); }

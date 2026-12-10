@@ -62,10 +62,11 @@ function fail(code: string): never { throw new GenerationError(code); }
 function identifier(value: unknown): asserts value is string {
   if (typeof value !== 'string' || !idPattern.test(value)) fail('GENERATION_INVALID_REQUEST');
 }
-function object(value: unknown, fields: readonly string[]): Record<string, unknown> {
+function object(value: unknown, fields: readonly string[], optional: readonly string[] = []): Record<string, unknown> {
   checkContractJson(value, { maxBytes: 16_384, maxNodes: 2000, maxDepth: 16 });
-  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length !== fields.length
-    || Object.keys(value).some((key) => !fields.includes(key))) fail('GENERATION_INVALID_REQUEST');
+  if (!value || typeof value !== 'object' || Array.isArray(value)
+    || fields.some((key) => !Object.hasOwn(value, key))
+    || Object.keys(value).some((key) => !fields.includes(key) && !optional.includes(key))) fail('GENERATION_INVALID_REQUEST');
   return value as Record<string, unknown>;
 }
 
@@ -366,7 +367,8 @@ class RetainedGenerationIpc<Request extends RequestDocument, Prepared extends Pr
   }
 
   private prepareEntry(binding: Binding<Request, Prepared>, input: unknown): Attempt<Request> {
-    const value = object(input, ['requestId', 'selectionId', 'configId', 'text', this.logical ? 'maxLoops' : 'budget', 'sourceMessageIds']);
+    const value = object(input, ['requestId', 'selectionId', 'configId', 'text', this.logical ? 'maxLoops' : 'budget'],
+      this.logical ? [] : ['sourceMessageIds']);
     identifier(value.requestId); identifier(value.selectionId); identifier(value.configId);
     const request = value as unknown as GenerationPrepareInput | LegacyGenerationPrepareInput;
     const fingerprint = createHash('sha256').update(canonicalLifecycleJson(input)).digest('hex');
@@ -391,7 +393,8 @@ class RetainedGenerationIpc<Request extends RequestDocument, Prepared extends Pr
             configuration_ref: request.configId }, ...(this.logical
               ? { contract_version: 'logical-run.v1', execution_limits: { mode: 'loop_only.v1', max_loops: (request as GenerationPrepareInput).maxLoops } }
               : { budget: structuredClone((request as LegacyGenerationPrepareInput).budget) }),
-          source_message_ids: structuredClone(request.sourceMessageIds) } }) as Request };
+          ...(this.logical ? { history_selection: 'automatic.v1' as const } :
+            { source_message_ids: structuredClone(('sourceMessageIds' in request ? request.sourceMessageIds : undefined) ?? []) }) } }) as Request };
       this.#generationCodec.validate('PrepareRequest', entry.request);
       this.#attempts.set(request.requestId, entry);
     }

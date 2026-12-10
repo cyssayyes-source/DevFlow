@@ -55,7 +55,8 @@ def _bindings(kind: str, value: Any) -> None:
             or value["execution_mode"] != value["request"]["execution_mode"]
             or value["instance_id"] != value["status"]["instance_id"]
             or value["intent"] != value["status"]["intent"]
-            or [source["id"] for source in value["sources"]] != value["request"].get("source_message_ids", [])
+            or (value["request"].get("history_selection") != "automatic.v1"
+                and [source["id"] for source in value["sources"]] != value["request"].get("source_message_ids", []))
         ):
             raise ContractError(_ERROR)
 

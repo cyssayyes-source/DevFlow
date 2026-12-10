@@ -4,10 +4,10 @@ export const logicalGenerationSourceHashes: Readonly<Record<string, string>> = {
   "contracts/schemas/desktop-generation-v2/generation.schema.json": "9abaa25a42f8a9d7144c4126488c996d640b778848c630ade0e0a6ab39d9a747",
   "contracts/desktop_generation_v2.py": "3956aa2903b59203097719962bdd175eccce90018f6041020dd46bc0e61d82ef",
   "contracts/schemas/desktop-generation-v1/generation.schema.json": "afcf1c33191c84278aa03a56f814e3c43f338d1b8c7958cec812a8293503694b",
-  "contracts/desktop_generation_v1.py": "dd259009c06165697caaa0f945d625bc6edc87544eaf9727648deae4b01cbb8f",
-  "contracts/schemas/logical-run-v1/run.schema.json": "db1747408fe0509a330656f7188f34712dc9059ed53f43bd8b36811afb28a5e3",
+  "contracts/desktop_generation_v1.py": "3fecab41bf8e54de5386c6af966d540383dcb427cc9b5761221930f7e34ec2e1",
+  "contracts/schemas/logical-run-v1/run.schema.json": "ce34507be2315c45095cfd90c2246dd5975291e09907e35a548baf676ef1911b",
   "contracts/logical_run_v1.py": "ea4d219b2d3d33a4fa9423fe7830fd9b9b7a62f37cfc11b914138df3fbd3a10d",
-  "contracts/validation.py": "eaa22ff5ad9872e925f5d8cb810572e4022572fa4dff7c79b2fbc765659f7b04"
+  "contracts/validation.py": "c8e18234460cae6db8457dc8e6100649268a1d4a7c2922d7427ad55da7c766f6"
 };
 
 export const logicalGenerationSchema = {

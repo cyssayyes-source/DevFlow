@@ -27,9 +27,9 @@ export interface LegacyGenerationPrepareInput {
   readonly configId: string;
   readonly text: string;
   readonly budget: GenerationBudget;
-  readonly sourceMessageIds: readonly string[];
+  readonly sourceMessageIds?: readonly string[];
 }
-export interface GenerationPrepareInput extends Omit<LegacyGenerationPrepareInput, 'budget'> {
+export interface GenerationPrepareInput extends Omit<LegacyGenerationPrepareInput, 'budget' | 'sourceMessageIds'> {
   readonly maxLoops: number;
 }
 export interface GenerationProfileView {

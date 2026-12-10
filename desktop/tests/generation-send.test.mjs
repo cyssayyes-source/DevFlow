@@ -60,11 +60,11 @@ test('single Send preserves exact text/loops and only an observed receipt can se
   assert.equal(f.model.localSend(context.workspaceId, 'another_session'), null);
   assert.equal(await f.model.send('replacement', 9), null);
   gate.resolve();
-  assert.deepEqual(await original, { workspaceId: context.workspaceId, sessionId: context.sessionId, runId: 'run_one', text: '  original text\n', sourceMessageIds: [] });
+  assert.deepEqual(await original, { workspaceId: context.workspaceId, sessionId: context.sessionId, runId: 'run_one', text: '  original text\n' });
   assert.equal(count(f, 'send'), 1);
   assert.equal(f.model.localSend(context.workspaceId, context.sessionId).phase, 'created');
   assert.deepEqual(f.calls.find(([name]) => name === 'send')[1], { requestId: 'request_1', selectionId: 'selection_one',
-    configId: 'config_one', text: '  original text\n', maxLoops: 7, sourceMessageIds: [] });
+    configId: 'config_one', text: '  original text\n', maxLoops: 7 });
   assert.equal(f.model.block(7), 'GENERATION_RUN_REFRESH_REQUIRED');
   f.model.select({ ...context, currentRun: run() }); await tick(); assert.equal(f.model.block(7), 'GENERATION_RUN_ACTIVE');
   f.model.select({ ...context, currentRun: { ...run(), status: 'succeeded' } }); assert.equal(f.model.block(7), null);
@@ -84,7 +84,7 @@ test('restored unknown history blocks new sends and never reconstructs a missing
   const f = await fixture(); f.state.entries.push(view({ requestId: 'restored' }, 'unknown')); await f.history.load();
   assert.equal(f.model.block(2), 'GENERATION_RESOLVE_REQUIRED');
   assert.equal(await f.model.send('replacement', 2), null);
-  assert.deepEqual(await f.model.resolve(), { workspaceId: context.workspaceId, sessionId: context.sessionId, runId: 'run_one', text: null, sourceMessageIds: null }); assert.equal(count(f, 'send'), 0);
+  assert.deepEqual(await f.model.resolve(), { workspaceId: context.workspaceId, sessionId: context.sessionId, runId: 'run_one', text: null }); assert.equal(count(f, 'send'), 0);
   assert.equal(f.history.snapshot().entries[0].status.run.id, 'run_one');
 });
 
@@ -156,26 +156,4 @@ test('definite pre-dispatch refusal with complete main history allows a later ex
   await f.model.send('text', 2); assert.equal(f.model.block(2), null);
   f.state.send = null; assert.equal((await f.model.send('text', 2)).runId, 'run_one');
   assert.equal(count(f, 'send'), 2);
-});
-
-test('Send freezes ordered source IDs before asynchronous metadata work and resolves only that original choice', async () => {
-  const f = await fixture(), entered = deferred(), release = deferred();
-  f.state.synchronize = async () => { entered.resolve(); await release.promise; };
-  f.state.send = async (input) => { f.state.entries.push(view(input, 'unknown')); throw new Error('lost'); };
-  const selected = ['message_result', 'message_initial'];
-  const pending = f.model.send('Use selected history', 3, selected);
-  await entered.promise; selected.splice(0, selected.length, 'replacement'); release.resolve();
-  assert.equal(await pending, null);
-  assert.deepEqual(f.calls.find(([name]) => name === 'send')[1].sourceMessageIds, ['message_result', 'message_initial']);
-  assert.equal(await f.model.send('replacement', 3, ['replacement']), null);
-  assert.deepEqual((await f.model.resolve()).sourceMessageIds, ['message_result', 'message_initial']);
-  assert.equal(count(f, 'send'), 1);
-});
-
-test('invalid, duplicate and excessive source IDs refuse before workspace or generation dispatch', async () => {
-  const f = await fixture();
-  for (const sources of [['same', 'same'], ['../message'], [''], [null], Array.from({ length: 101 }, (_, i) => `message_${i}`)]) {
-    assert.equal(await f.model.send('task', 3, sources), null); assert.equal(f.model.code, 'GENERATION_SOURCES_INVALID');
-  }
-  assert.equal(count(f, 'select'), 0); assert.equal(count(f, 'send'), 0);
 });

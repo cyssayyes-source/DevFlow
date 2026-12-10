@@ -11,7 +11,6 @@ export interface GenerationSendContext {
 }
 export interface CreatedSend {
   readonly workspaceId: string; readonly sessionId: string; readonly runId: string; readonly text: string | null;
-  readonly sourceMessageIds: readonly string[] | null;
 }
 export interface LocalSendView {
   readonly workspaceId: string; readonly sessionId: string; readonly text: string;
@@ -109,13 +108,8 @@ export class GenerationSendModel {
       sessionKey(entry) === sessionKey(context) && entry.dispatched && !entries.some((value) => value.requestId === entry.requestId))) return 'GENERATION_RESOLVE_REQUIRED';
     return null;
   }
-  async send(text: string, maxLoops: number | null, sourceMessageIds: readonly string[] = []): Promise<CreatedSend | null> {
+  async send(text: string, maxLoops: number | null): Promise<CreatedSend | null> {
     if (this.block(maxLoops) || !text.trim() || text.length > 20_000) return null;
-    if (!Array.isArray(sourceMessageIds) || sourceMessageIds.length > 100 || new Set(sourceMessageIds).size !== sourceMessageIds.length
-      || sourceMessageIds.some((id) => typeof id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(id))) {
-      this.#code = 'GENERATION_SOURCES_INVALID'; this.publish(); return null;
-    }
-    const sources = Object.freeze([...sourceMessageIds]);
     const context = structuredClone(this.#context!), revision = this.#revision;
     const local: LocalSendView = { workspaceId: context.workspaceId, sessionId: context.sessionId, text,
       startedAt: Date.now(), requestId: null, phase: 'preparing', runId: null };
@@ -138,7 +132,7 @@ export class GenerationSendModel {
       if (this.#attempts.size >= 256) { this.#code = 'GENERATION_CAPACITY'; return null; }
       attempt = { requestId: this.#newKey(), workspaceId: context.workspaceId, sessionId: context.sessionId, text, request: null, dispatched: false };
       attempt.request = Object.freeze({ requestId: attempt.requestId, selectionId: selection.value.selectionId,
-        configId: configuration.profile.record.proposal.config_id, text, maxLoops: maxLoops!, sourceMessageIds: sources });
+        configId: configuration.profile.record.proposal.config_id, text, maxLoops: maxLoops! });
       if (new TextEncoder().encode(JSON.stringify(attempt.request)).byteLength > 16_384) { this.#code = 'GENERATION_REQUEST_TOO_LARGE'; return null; }
       attempt.dispatched = true;
       this.#attempts.set(attempt.requestId, attempt);
@@ -190,7 +184,7 @@ export class GenerationSendModel {
       const restored = this.history.snapshot().entries.find((value) => value.requestId === target);
       if (restored?.status?.run && !this.#delivered.has(restored.requestId)) {
         this.#delivered.add(restored.requestId); this.awaitCurrent(context, restored.status.run.id);
-        return { workspaceId: restored.workspaceId, sessionId: restored.sessionId, runId: restored.status.run.id, text: null, sourceMessageIds: null };
+        return { workspaceId: restored.workspaceId, sessionId: restored.sessionId, runId: restored.status.run.id, text: null };
       }
       return null;
     } finally { this.#busy = false; this.publish(); }
@@ -199,8 +193,7 @@ export class GenerationSendModel {
   private created(attempt: LocalAttempt, entry?: GenerationAttemptView): CreatedSend | null {
     if (this.#delivered.has(attempt.requestId) || !entry?.status?.run || entry.requestId !== attempt.requestId || sessionKey(entry) !== sessionKey(attempt)) return null;
     this.#delivered.add(attempt.requestId);
-    return { workspaceId: attempt.workspaceId, sessionId: attempt.sessionId, runId: entry.status.run.id, text: attempt.text,
-      sourceMessageIds: attempt.request?.sourceMessageIds ?? null };
+    return { workspaceId: attempt.workspaceId, sessionId: attempt.sessionId, runId: entry.status.run.id, text: attempt.text };
   }
   private awaitCurrent(context: GenerationSendContext, runId: string): void {
     if (this.#context?.currentRun?.id !== runId) this.#awaitingCurrent.set(sessionKey(context), runId);

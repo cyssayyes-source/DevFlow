@@ -11,4 +11,5 @@ export interface CreateLogicalRunRequest {
   readonly model: LogicalRunModel;
   readonly execution_limits: { readonly mode: 'loop_only.v1'; readonly max_loops: number };
   readonly source_message_ids?: readonly string[];
+  readonly history_selection?: 'automatic.v1';
 }

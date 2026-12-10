@@ -133,7 +133,7 @@ class RunCreationIntentService:
                 if existing is not None:
                     return existing
                 self.runs._recheck(tx, session_id, configuration, prepared.binding)
-                sources = self.runs._sources(tx, session_id, request.get("source_message_ids", []))
+                sources = self.runs._selected_sources(tx, session_id, request)
                 now = self._now()
                 document = {"version": "devflow.run-creation-intent.v1", "id": "creation_" + uuid4().hex,
                     "session_id": session_id, "idempotency_key": idempotency_key,

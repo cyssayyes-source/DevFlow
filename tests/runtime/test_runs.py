@@ -319,6 +319,22 @@ class RunCreationTests(unittest.TestCase):
                 self.create(request)
         self.assertEqual(self.count("runs"), 0)
 
+    def test_automatic_history_is_session_scoped_and_keeps_stable_message_order(self):
+        first = self.source("first", content="First user message")
+        second = self.source("second", content="Second user message")
+        self.source("foreign", session_id="other_session")
+        with self.db.transaction() as tx:
+            selected = self.service._selected_sources(tx, "session", {"history_selection": "automatic.v1"})
+        self.assertEqual([item["id"] for item in selected], [first["id"], second["id"]])
+
+    def test_automatic_history_has_content_byte_limit(self):
+        for index in range(100):
+            self.source(f"history_{index:03d}", content="x" * 12_000)
+        with self.db.transaction() as tx:
+            sources = self.service._selected_sources(tx, "session", {"history_selection": "automatic.v1"})
+        self.assertLessEqual(len(sources), 100)
+        self.assertLessEqual(sum(len(item["content"].encode()) for item in sources), 1_048_576)
+
     def test_complete_process_or_unconfirmed_result_is_not_selected_as_formal_history(self):
         with self.db.transaction() as tx:
             tx.execute("""INSERT INTO runs(id,session_id,workspace_id,status,graph_thread_id,created_at)
@@ -335,6 +351,8 @@ class RunCreationTests(unittest.TestCase):
         for identifier in ("process", "unconfirmed"):
             with self.subTest(identifier=identifier), self.assertRaisesRegex(RunCreationError, "SOURCE_MESSAGE_NOT_ELIGIBLE"):
                 self.create({**self.request, "source_message_ids": [identifier]})
+        with self.db.transaction() as tx:
+            self.assertEqual(self.service._selected_sources(tx, "session", {"history_selection": "automatic.v1"}), [])
         self.assertEqual(self.count("runs"), 1)
 
     def test_archived_session_after_prepare_rejects(self):
