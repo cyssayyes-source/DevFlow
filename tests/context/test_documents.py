@@ -6,9 +6,11 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 from contracts.validation import SCHEMA_ROOT, read_json, validate
 from devflow.context.builder import ContextError, canonical_bytes, freeze_tool_exposure
+from devflow.context import documents as frozen, documents_v2 as generic
 from devflow.context.documents import (
     ContextDocumentError, MAX_DOCUMENT_BYTES, SCHEMA_URI, decode_context_document,
     encode_context_document, validate_context_document, validate_prepared_context,
@@ -172,6 +174,89 @@ class ContextDocumentTests(unittest.TestCase):
                            source_guard=replace(prepared.source_guard, manifest_sha256=manifest_hash))
         with self.assertRaises(ContextDocumentError):
             validate_prepared_context(tampered)
+
+
+class MetadataDecodingTests(unittest.TestCase):
+    def setUp(self):
+        for cache in (frozen._decoded_metadata, generic._decoded_manifest):
+            cache.cache_clear()
+            self.addCleanup(cache.cache_clear)
+        self.frozen = {item["kind"]: canonical_bytes(item["value"])
+            for item in read_json(FIXTURES / "valid.json")}
+        self.generic = {item["kind"]: canonical_bytes(item["value"])
+            for item in read_json(FIXTURES.parent / "context-v2" / "valid.json")}
+        self.frozen["ModelToolExposure"] = canonical_bytes(json.loads(self.frozen["ContextAssembly"])["tool_exposure"])
+
+    def cases(self):
+        for kind in ("SourceGuard", "ModelToolExposure", "ContextManifest"):
+            yield frozen, frozen._decoded_metadata, kind, self.frozen[kind]
+        yield generic, generic._decoded_manifest, "ContextManifest", self.generic["ContextManifest"]
+
+    def test_success_is_reused_but_returned_objects_are_independent(self):
+        for module, cache, kind, content in self.cases():
+            with self.subTest(module=module.__name__, kind=kind):
+                with patch.object(module, "_decode_document", wraps=module._decode_document) as decode:
+                    first = module.decode_context_document(kind, content)
+                    expected = deepcopy(first)
+                    if isinstance(first, SourceGuard):
+                        object.__setattr__(first, "assembly_id", "tampered")
+                    else:
+                        first.clear()
+                    self.assertEqual(module.decode_context_document(kind, content), expected)
+                    self.assertEqual(decode.call_count, 1)
+                self.assertGreater(cache.cache_info().hits, 0)
+
+    def test_cached_kind_and_schema_version_cannot_authorize_another_document(self):
+        for module, cache, kind, content in self.cases():
+            with self.subTest(module=module.__name__, kind=kind):
+                module.decode_context_document(kind, content)
+                before = cache.cache_info().currsize
+                for _ in range(2):
+                    with self.assertRaises(ContextDocumentError):
+                        module.decode_context_document("ContextAssembly", content)
+                    with self.assertRaises(ContextDocumentError):
+                        module.decode_context_document(kind, b"{broken}")
+                self.assertEqual(cache.cache_info().currsize, before)
+        for module, content in ((frozen, self.generic["ContextManifest"]),
+                                (generic, self.frozen["ContextManifest"])):
+            with self.assertRaises(ContextDocumentError):
+                module.decode_context_document("ContextManifest", content)
+
+    def test_changed_bytes_are_validated_after_a_successful_hit(self):
+        for module, _, kind, content in self.cases():
+            with self.subTest(module=module.__name__, kind=kind):
+                original = module.decode_context_document(kind, content)
+                invalid = json.loads(content)
+                invalid["unexpected"] = True
+                with self.assertRaises(ContextDocumentError):
+                    module.decode_context_document(kind, canonical_bytes(invalid))
+                self.assertEqual(module.decode_context_document(kind, content), original)
+
+    def test_large_metadata_and_message_bodies_are_not_retained(self):
+        for module, cache, kind, content in self.cases():
+            with self.subTest(module=module.__name__, kind=kind):
+                padded = b" " * frozen._MAX_CACHED_BYTES + content
+                with patch.object(module, "_decode_document", wraps=module._decode_document) as decode:
+                    module.decode_context_document(kind, padded)
+                    module.decode_context_document(kind, padded)
+                    self.assertEqual(decode.call_count, 2)
+                self.assertEqual(cache.cache_info().currsize, 0)
+        frozen.decode_context_document("ContextAssembly", self.frozen["ContextAssembly"])
+        generic.decode_context_document("ContextAssembly", self.generic["ContextAssembly"])
+        generic.decode_context_document("HistoricalRunResult", self.generic["HistoricalRunResult"])
+        self.assertEqual(frozen._decoded_metadata.cache_info().currsize, 0)
+        self.assertEqual(generic._decoded_manifest.cache_info().currsize, 0)
+
+    def test_metadata_retention_is_bounded_and_eviction_revalidates(self):
+        for module, cache, content in ((frozen, frozen._decoded_metadata, self.frozen["ContextManifest"]),
+                                      (generic, generic._decoded_manifest, self.generic["ContextManifest"])):
+            with self.subTest(module=module.__name__):
+                for index in range(129):
+                    module.decode_context_document("ContextManifest", content + b" " * index)
+                self.assertEqual(cache.cache_info().currsize, 128)
+                with patch.object(module, "_decode_document", wraps=module._decode_document) as decode:
+                    module.decode_context_document("ContextManifest", content)
+                    self.assertEqual(decode.call_count, 1)
 
 
 if __name__ == "__main__":

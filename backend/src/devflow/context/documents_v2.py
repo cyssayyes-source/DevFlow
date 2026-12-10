@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
 from dataclasses import fields
+from functools import lru_cache
 from hashlib import sha256
 from typing import Any, cast
 
@@ -74,7 +76,7 @@ def encode_context_document(kind: str, value: Any) -> bytes:
     return common._bytes(value)
 
 
-def decode_context_document(kind: str, content: bytes) -> dict[str, Any]:
+def _decode_document(kind: str, content: bytes) -> dict[str, Any]:
     try:
         common._require(type(content) is bytes and 0 < len(content) <= common.MAX_DOCUMENT_BYTES)
         value = loads(content)
@@ -82,6 +84,19 @@ def decode_context_document(kind: str, content: bytes) -> dict[str, Any]:
         return cast(dict[str, Any], value)
     except (ContractError, ValueError, TypeError, KeyError, RecursionError, UnicodeError):
         raise common.ContextDocumentError() from None
+
+
+@lru_cache(maxsize=128)
+def _decoded_manifest(content: bytes) -> dict[str, Any]:
+    return _decode_document("ContextManifest", content)
+
+
+def decode_context_document(kind: str, content: bytes) -> dict[str, Any]:
+    """Keep v2 metadata separate from frozen v1 facts and mutable caller objects."""
+    if (type(kind) is str and kind == "ContextManifest" and type(content) is bytes
+            and 0 < len(content) <= common._MAX_CACHED_BYTES):
+        return deepcopy(_decoded_manifest(content))
+    return _decode_document(kind, content)
 
 
 def decode_historical_result(content: bytes) -> HistoricalRunResult:

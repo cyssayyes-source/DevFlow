@@ -7,7 +7,9 @@ and selections; they do not read artifacts or prove freshness or authorization.
 from __future__ import annotations
 
 from collections.abc import Callable
+from copy import deepcopy
 from dataclasses import fields, is_dataclass
+from functools import lru_cache
 from hashlib import sha256
 import json
 from typing import Any
@@ -22,6 +24,8 @@ from devflow.runtime.ports.context import (
 
 SCHEMA_URI = "https://schemas.devflow.invalid/context/v1/context.schema.json"
 MAX_DOCUMENT_BYTES = 1_048_576
+_MAX_CACHED_BYTES = 65_536
+_CACHED_KINDS = frozenset({"SourceGuard", "ModelToolExposure", "ContextManifest"})
 _TYPES = {
     "SourceVersion": SourceVersion, "SourceGuard": SourceGuard,
     "CapacityPolicy": CapacityPolicy, "InputMeasurement": InputMeasurement,
@@ -189,7 +193,7 @@ def encode_context_document(kind: str, value: Any) -> bytes:
         raise ContextDocumentError() from None
 
 
-def decode_context_document(kind: str, content: bytes) -> Any:
+def _decode_document(kind: str, content: bytes) -> Any:
     """Read a bounded fact, constructing the four plain context DTOs when known."""
     try:
         _require(type(content) is bytes and 0 < len(content) <= MAX_DOCUMENT_BYTES)
@@ -202,6 +206,19 @@ def decode_context_document(kind: str, content: bytes) -> Any:
         return value
     except (ContractError, ValueError, TypeError, KeyError, RecursionError, UnicodeError):
         raise ContextDocumentError() from None
+
+
+@lru_cache(maxsize=128)
+def _decoded_metadata(kind: str, content: bytes) -> Any:
+    return _decode_document(kind, content)
+
+
+def decode_context_document(kind: str, content: bytes) -> Any:
+    """Decode fixed-schema metadata, without retaining messages or authority."""
+    if (type(kind) is str and kind in _CACHED_KINDS and type(content) is bytes
+            and 0 < len(content) <= _MAX_CACHED_BYTES):
+        return deepcopy(_decoded_metadata(kind, content))
+    return _decode_document(kind, content)
 
 
 def _verify_units(
