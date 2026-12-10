@@ -174,7 +174,8 @@ class ContextSourceService:
         return _HistorySelection(tx, tx.validation_revision(), run_id, row["input_hash"], MappingProxyType(entries))
 
     def _fact(self, tx: SqliteUnitOfWork, run: sqlite3.Row, source_id: str, kind: str, *,
-              selection: _HistorySelection | None = None) -> _Fact:
+              selection: _HistorySelection | None = None,
+              server_now: datetime | None = None) -> _Fact:
         validate("common.schema.json", source_id, "Id", version=2)
         if kind not in _KINDS:
             raise AdmissionDenied("CONTEXT_SOURCE_KIND_UNSUPPORTED")
@@ -287,7 +288,7 @@ class ContextSourceService:
         if row is None or row["status"] != "active":
             raise AdmissionDenied("CONTEXT_SOURCE_INVALIDATED")
         _expiry(row["expires_at"], now)
-        fact = self._fact(tx, run, row["source_id"], row["kind"], selection=selection)
+        fact = self._fact(tx, run, row["source_id"], row["kind"], selection=selection, server_now=now)
         return self._current_fact(row, fact, now)
 
     def _current_fact(self, row: sqlite3.Row, fact: _Fact, now: datetime) -> SourceVersion:
@@ -314,7 +315,8 @@ class ContextSourceService:
         with self.database.transaction() as tx:
             run = self._run(tx, run_id)
             selection = self._history_selection(tx, run_id) if historical else None
-            facts = tuple(self._fact(tx, run, identifier, kind, selection=selection) for identifier, kind in sources)
+            facts = tuple(self._fact(tx, run, identifier, kind, selection=selection, server_now=server_now)
+                          for identifier, kind in sources)
             for source_id, kind in sources:
                 prior = self._head(tx, run_id, source_id)
                 if prior is not None:
@@ -337,7 +339,7 @@ class ContextSourceService:
             selection = self._history_selection(tx, run_id) if historical else None
             # Finish every read against this snapshot before inserting any source versions.
             for (source_id, kind), fact in zip(sources, facts):
-                if self._fact(tx, run, source_id, kind, selection=selection) != fact:
+                if self._fact(tx, run, source_id, kind, selection=selection, server_now=server_now) != fact:
                     raise AdmissionDenied("CONTEXT_SOURCE_CHANGED")
                 row = self._head(tx, run_id, source_id)
                 if row is not None and (row["kind"] != kind or row["expires_at"] != expires_at):

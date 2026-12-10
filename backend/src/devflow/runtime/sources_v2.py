@@ -75,19 +75,11 @@ class GenericContextSourceService(ContextSourceService):
         self.replay = ReplaySourceService(self)
 
     def _fact(self, tx: SqliteUnitOfWork, run: sqlite3.Row, source_id: str, kind: str, *,
-              selection: _HistorySelection | None = None) -> _Fact:
-        fact = self.replay.fact(tx, run, source_id) if kind == "artifact" else None
-        return super()._fact(tx, run, source_id, kind, selection=selection) if fact is None else fact
-
-    def _current_source(self, tx: SqliteUnitOfWork, run: sqlite3.Row, row: sqlite3.Row | None,
-                        now: datetime, *, selection: _HistorySelection | None = None) -> SourceVersion:
-        if row is None or row["kind"] != "artifact":
-            return super()._current_source(tx, run, row, now, selection=selection)
-        with self.replay.verification(tx, now):
-            fact = self.replay.fact(tx, run, row["source_id"], now)
-            if fact is not None:
-                return self._current_fact(row, fact, now)
-            return super()._current_source(tx, run, row, now, selection=selection)
+              selection: _HistorySelection | None = None,
+              server_now: datetime | None = None) -> _Fact:
+        fact = self.replay.fact(tx, run, source_id, server_now) if kind == "artifact" else None
+        return (super()._fact(tx, run, source_id, kind, selection=selection, server_now=server_now)
+                if fact is None else fact)
 
     def _current_many(self, tx: SqliteUnitOfWork, run: sqlite3.Row, source_ids: tuple[str, ...],
                       now: datetime) -> tuple[SourceVersion, ...]:

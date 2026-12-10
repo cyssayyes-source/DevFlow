@@ -261,10 +261,11 @@ class AgentSourceService(GenericContextSourceService):
         return cast(dict[str, Any], loads(row["document"]))
 
     def _fact(self, tx: SqliteUnitOfWork, run: sqlite3.Row, source_id: str, kind: str, *,
-              selection: _HistorySelection | None = None) -> _Fact:
+              selection: _HistorySelection | None = None,
+              server_now: datetime | None = None) -> _Fact:
         row = tx.execute("SELECT kind FROM artifacts WHERE id=? AND run_id=?", (source_id, run["id"])).fetchone() if kind == "artifact" else None
         if row is None or row[0] != _KIND:
-            return super()._fact(tx, run, source_id, kind, selection=selection)
+            return super()._fact(tx, run, source_id, kind, selection=selection, server_now=server_now)
         document = self._snapshot(tx, run["id"], source_id)
         reference = self._reference(tx, source_id, run["id"], "restricted_raw")
         return _Fact(1, reference.sha256, canonical_bytes({"kind": "artifact", "artifact_kind": _KIND,
@@ -298,7 +299,7 @@ class AgentSourceService(GenericContextSourceService):
             if len(unit["source_ids"]) != 1 or len(messages) != 1:
                 raise AdmissionDenied("CONTEXT_SOURCE_UNIT_UNSUPPORTED")
             wrapper = messages[0]
-            fact = self._fact(tx, run, source_id, "artifact")
+            fact = self._fact(tx, run, source_id, "artifact", server_now=server_now)
             acquired = AcquiredSource(run["id"], "artifact", self._current(tx, run, source_id, server_now),
                                      row[0].encode(), fact.provenance)
             expected = self.prepare_unit(acquired, unit_id=unit["unit_id"], ordinal=unit["ordinal"],

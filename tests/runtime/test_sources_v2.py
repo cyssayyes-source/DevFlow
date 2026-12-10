@@ -292,6 +292,19 @@ class GenericSourceTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
             with self.subTest(role=role), self.assertRaises(AdmissionDenied):
                 self.register(self.build(source=source, units=(replace(unit, messages=(wrapper,)),), assembly_id=role))
 
+    def test_non_replay_artifact_current_check_probes_replay_once(self):
+        record = self.store.publish_raw(self.run["id"], b"Trusted tool data")
+        with self.db.transaction() as tx:
+            SqliteArtifactRegistry(self.db).register(tx, record, kind="tool_data", created_at=self.now.isoformat())
+            tx.commit()
+        acquired = self.sources.acquire(self.run["id"], record.reference.artifact_id,
+                                        kind="artifact", server_now=self.now)
+        with patch.object(self.sources.replay, "fact", wraps=self.sources.replay.fact) as fact:
+            with self.db.transaction() as tx:
+                run = self.sources._run(tx, self.run["id"])
+                self.assertEqual(self.sources._current(tx, run, acquired.source.source_id, self.now), acquired.source)
+            self.assertEqual(fact.call_count, 1)
+
     def test_assembly_conflict_and_immutable_sql_facts(self):
         prepared = self.build()
         self.register(prepared)

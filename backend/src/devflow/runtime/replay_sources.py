@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+from collections import OrderedDict
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
+from copy import deepcopy
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from hashlib import sha256
 import sqlite3
-from threading import get_ident
+from threading import RLock, get_ident
 from types import MappingProxyType
 from typing import Any, TYPE_CHECKING, cast
 
@@ -36,6 +38,9 @@ if TYPE_CHECKING:
 _MAX_GROUP_BYTES = 1_048_576
 _MAX_ARTIFACT_BYTES = 8 * 1024 * 1024
 _MAX_MATERIAL_BYTES = 32 * 1024 * 1024
+_MAX_MATERIALIZED_DOCUMENTS = 64
+_MAX_MATERIALIZED_BYTES = 16 * 1024 * 1024
+_MATERIALIZATION_VERSION = "replay-materialization.v1"
 
 
 def _hash(value: Any) -> str:
@@ -72,6 +77,7 @@ class _Traversal:
     active_assemblies: set[tuple[bytes, bool]] = field(default_factory=set)
     lineages: set[tuple[bytes, bool]] = field(default_factory=set)
     active_lineages: set[tuple[bytes, bool]] = field(default_factory=set)
+    replay_source_ids: dict[str, frozenset[str]] = field(default_factory=dict)
 
 
 class ReplaySourceService:
@@ -85,6 +91,44 @@ class ReplaySourceService:
     def __init__(self, sources: GenericContextSourceService) -> None:
         self.sources, self.database = sources, sources.database
         self._traversal: ContextVar[_Traversal | None] = ContextVar("replay_source_traversal", default=None)
+        self._materialized: OrderedDict[tuple[Any, ...], tuple[dict[str, Any], int]] = OrderedDict()
+        self._materialized_bytes = 0
+        self._materialized_lock = RLock()
+
+    def release_run(self, run_id: str) -> None:
+        """Drop retained immutable replay material after its active Run is released."""
+        with self._materialized_lock:
+            for key in tuple(self._materialized):
+                if key[1] == run_id:
+                    _, size = self._materialized.pop(key)
+                    self._materialized_bytes -= size
+
+    def _materialized_document(self, run_id: str, row: sqlite3.Row) -> dict[str, Any]:
+        raw = row["document"].encode("utf-8")
+        key = (_MATERIALIZATION_VERSION, run_id, row["response_ref"], row["attempt_id"],
+               row["group_ref"], row["result_ref"], row["binding_hash"], sha256(raw).digest())
+        with self._materialized_lock:
+            cached = self._materialized.get(key)
+            if cached is not None:
+                self._materialized.move_to_end(key)
+                return deepcopy(cached[0])
+
+        document = cast(dict[str, Any], loads(raw))
+        self._materialize_stored(row, document)
+        size = len(raw)
+        if size <= _MAX_MATERIALIZED_BYTES:
+            with self._materialized_lock:
+                prior = self._materialized.get(key)
+                if prior is not None:
+                    self._materialized.move_to_end(key)
+                    return deepcopy(prior[0])
+                self._materialized[key] = (deepcopy(document), size)
+                self._materialized_bytes += size
+                while (len(self._materialized) > _MAX_MATERIALIZED_DOCUMENTS
+                       or self._materialized_bytes > _MAX_MATERIALIZED_BYTES):
+                    _, (_, evicted_size) = self._materialized.popitem(last=False)
+                    self._materialized_bytes -= evicted_size
+        return document
 
     @staticmethod
     def _reference(tx: SqliteUnitOfWork, run_id: str, reference: dict[str, Any]) -> ArtifactRef:
@@ -416,14 +460,13 @@ class ReplaySourceService:
                          (run["id"], source_id, source_id)).fetchone()
         if row is None:
             return None
-        document = loads(row["document"])
-        self._materialize_stored(row, document)
+        document = self._materialized_document(run["id"], row)
         binding = self._binding(tx, run, row["model_step_id"], now)
         if document["binding"] != binding:
             raise AdmissionDenied("CONTEXT_REPLAY_BINDING_MISMATCH")
         for reference in (*document["material_refs"], *document["data_refs"]):
             self._reference(tx, run["id"], reference)
-        return cast(dict[str, Any], document)
+        return document
 
     def _materialize_stored(self, row: sqlite3.Row, document: dict[str, Any]) -> None:
         """Check immutable embedded content separately from current SQL authority."""
@@ -456,19 +499,32 @@ class ReplaySourceService:
                 or set(document["data_contents"]) != {reference["artifact_id"] for reference in data_refs}):
             raise AdmissionDenied("CONTEXT_REPLAY_BINDING_MISMATCH")
 
+    def _replay_source_ids(self, tx: SqliteUnitOfWork, run_id: str) -> frozenset[str]:
+        scope = self._traversal.get()
+        assert scope is not None
+        identifiers = scope.replay_source_ids.get(run_id)
+        if identifiers is None:
+            rows = tx.execute("SELECT response_ref,result_ref FROM model_replay_sources WHERE run_id=?", (run_id,)).fetchall()
+            identifiers = frozenset(identifier for row in rows for identifier in row if identifier is not None)
+            scope.replay_source_ids[run_id] = identifiers
+        return identifiers
+
     def fact(self, tx: SqliteUnitOfWork, run: sqlite3.Row, source_id: str, now: datetime | None = None) -> _Fact | None:
-        document = self._stored(tx, run, source_id, now)
-        if document is None:
-            return None
-        reference = self._by_id(tx, run["id"], source_id)
-        raw = (document["output_bytes"].encode() if source_id == document["source_ids"][0]
-               else canonical_bytes(document["binding"]["group"]["results"]))
-        if sha256(raw).hexdigest() != reference.sha256:
-            raise AdmissionDenied("CONTEXT_REPLAY_BINDING_MISMATCH")
-        facts = {"kind": "artifact", "artifact_kind": "adopted_model_replay", "run_id": run["id"],
-                 "response_ref": document["source_ids"][0], "reference": asdict(reference),
-                 "binding_hash": _hash(document["binding"])}
-        return _Fact(1, reference.sha256, canonical_bytes(facts).decode(), raw, reference, run["id"])
+        with self.verification(tx, now):
+            if source_id not in self._replay_source_ids(tx, run["id"]):
+                return None
+            document = self._stored(tx, run, source_id, now)
+            if document is None:
+                raise AdmissionDenied("CONTEXT_REPLAY_BINDING_MISMATCH")
+            reference = self._by_id(tx, run["id"], source_id)
+            raw = (document["output_bytes"].encode() if source_id == document["source_ids"][0]
+                   else canonical_bytes(document["binding"]["group"]["results"]))
+            if sha256(raw).hexdigest() != reference.sha256:
+                raise AdmissionDenied("CONTEXT_REPLAY_BINDING_MISMATCH")
+            facts = {"kind": "artifact", "artifact_kind": "adopted_model_replay", "run_id": run["id"],
+                     "response_ref": document["source_ids"][0], "reference": asdict(reference),
+                     "binding_hash": _hash(document["binding"])}
+            return _Fact(1, reference.sha256, canonical_bytes(facts).decode(), raw, reference, run["id"])
 
     def expected(self, tx: SqliteUnitOfWork, run: sqlite3.Row, source_ids: list[str], now: datetime) -> tuple[dict[str, Any], ...] | None:
         document = self._stored(tx, run, source_ids[0], now) if source_ids else None

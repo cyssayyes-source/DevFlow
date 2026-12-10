@@ -596,6 +596,7 @@ class AgentExecutionOwner:
                 if self._handles.get(run_id) is handle:
                     if self._credential_store is not None:
                         self._credential_store._release(run_id)
+                    self.sources.replay.release_run(run_id)
                     del self._handles[run_id]
                 return True
             except (RunCreationError, IdempotencyConflict):

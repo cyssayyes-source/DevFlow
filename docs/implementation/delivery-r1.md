@@ -197,3 +197,57 @@ ancestor revocation, changed basis and cache scope boundaries. Strict mypy and
 `git diff --check` passed. The fixture shows `_materialize_stored` calls fall
 from 3 to 2 for this path, with no claim of end-to-end speedup. Full consumer
 performance and event-loop exits remain open.
+
+## Replay Materialization And Reference Index
+
+2026-12-10: a verification scope loads adopted replay source IDs once per Run;
+the index expires with the transaction/thread/time/validation-revision scope.
+An LRU retains at most 64 parsed documents and 16 MiB of serialized source
+bytes. Its key includes a materialization rule version, Run and replay identity,
+binding hash, and SHA-256 of the exact stored document bytes. Cached mutable
+documents are copied at the boundary. The cache reuses only immutable embedded
+structure parsing; current binding, source versions, artifact references,
+expiry, authorization and ancestor revocation still run on each applicable
+read. Releasing the Run clears its retained documents.
+
+The common source path now carries `server_now` through `_fact`, so replay
+lineage validation receives the current time without a duplicate `_current_source`
+probe. A regression caught the earlier attempt to remove that override without
+preserving the time argument; the corrected path passes the current revocation
+tests. Eight replay/current-source tests passed; strict mypy passed for all five
+changed production modules; `git diff --check` passed.
+
+The same fixed four-response offline probe succeeded in both samples: 122.714s
+before and 79.078s after. Notification delay P50/P95/P99/max changed from
+185/2147/2654/2654ms to 102/950/1067/1067ms. These are single diagnostic runs
+from different tracked working-tree revisions, so they show a useful direction
+but do not isolate causality or meet the R1b targets. The current 79.1s total and
+1.07s maximum remain above 15s and 200ms. Reports:
+`.local/delivery-history-current-after-index/report.json` and
+`.local/delivery-history-materialized/report.json`. Next, profile the current
+assembly/lineage path before choosing another bounded change.
+
+## Replay Materialization Cache
+
+2026-12-10: repeated immutable replay parsing now uses a bounded process-local
+cache keyed by the exact persisted document digest and its SQL binding fields.
+The cache holds at most 64 documents and 16 MiB of serialized source bytes, and
+the Execution Owner clears a Run's entries when it releases that terminal Run.
+Changed bytes or row bindings miss the cache and undergo full structural
+validation again.
+
+A cache hit reuses only parsed immutable replay content and reconstructed
+messages. Each read still reloads the replay row and verifies the current model
+attempt/binding, source and ancestor validity, expiry and Artifact references.
+Changed verification time, database write, another transaction, process restart
+and Run release cannot reuse an authorization result. This reduces repeated
+content materialization without granting action authority.
+
+The generic source path now passes operation time through one `_fact` dispatch,
+removing the non-replay Artifact's second replay probe while keeping the original
+ancestor check. Twenty-one replay-scope, historical-source and generic-source
+tests passed, including cross-transaction reuse, revoked-ancestor rejection,
+changed-byte revalidation, Run-release cleanup and one-probe behavior. Strict
+mypy passed for the five affected runtime modules; compile and diff checks
+passed. No full Harness before/after sample was run, so this records a focused
+reduction in materialization calls, not product-wide latency or R1b completion.

@@ -17,6 +17,7 @@ from devflow.conversations.service import ConversationService
 from devflow.infrastructure.credentials.persistent import PersistentCredentialResolver, SqliteProviderConfigurations
 from devflow.infrastructure.models.runtime_bindings import BoundModelCredentials, RunModelArtifacts
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
+from devflow.infrastructure.sqlite.database import _UnitOfWorkCursor
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.runtime.approval_display import ApprovalDisplayService, ApprovalRedactionPolicy
 from devflow.runtime.agent_sources import AgentSourceService
@@ -369,6 +370,99 @@ class ReplayValidationScopeTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(service._stored(tx, run, replay.response_ref, f.now), original)
                 self.assertEqual(sum(call.args[2] == replay.response_ref for call in load.call_args_list), 2)
         self.assertIsNone(service._traversal.get())
+
+    async def test_replay_reference_index_skips_absent_rows_only_within_one_unchanged_scope(self):
+        replay = await self.replay()
+        f, service = self.f, self.f.sources.replay
+        original_execute = _UnitOfWorkCursor.execute
+        reference_queries = 0
+
+        def count_reference_queries(cursor, statement, *args, **kwargs):
+            nonlocal reference_queries
+            if statement.startswith("SELECT response_ref,result_ref FROM model_replay_sources"):
+                reference_queries += 1
+            return original_execute(cursor, statement, *args, **kwargs)
+
+        with patch.object(_UnitOfWorkCursor, "execute", count_reference_queries), \
+                patch.object(service, "_load_stored", wraps=service._load_stored) as load:
+            with f.db.transaction() as tx, service.verification(tx, f.now):
+                run = f.sources._run(tx, f.run["id"])
+                self.assertIsNotNone(service.fact(tx, run, replay.response_ref, f.now))
+                for index in range(32):
+                    self.assertIsNone(service.fact(tx, run, f"ordinary_{index:02}", f.now))
+            self.assertEqual((reference_queries, load.call_count), (1, 1))
+
+            with f.db.transaction() as tx, service.verification(tx, f.now):
+                run = f.sources._run(tx, f.run["id"])
+                self.assertIsNone(service.fact(tx, run, "ordinary_other", f.now))
+            self.assertEqual(reference_queries, 2)
+
+            with f.db.transaction() as tx:
+                with service.verification(tx, f.now):
+                    run = f.sources._run(tx, f.run["id"])
+                    self.assertIsNone(service.fact(tx, run, "ordinary_before_write", f.now))
+                tx.execute("UPDATE runs SET version=version WHERE id=?", (f.run["id"],))
+                with service.verification(tx, f.now):
+                    run = f.sources._run(tx, f.run["id"])
+                    self.assertIsNone(service.fact(tx, run, "ordinary_after_write", f.now))
+            self.assertEqual(reference_queries, 4)
+
+    async def test_materialized_document_reuses_bytes_but_rechecks_revoked_ancestor(self):
+        replay = await self.replay()
+        f, service = self.f, self.f.sources.replay
+        service.release_run(f.run["id"])
+        with patch.object(service, "_materialize_stored", wraps=service._materialize_stored) as materialize:
+            for index in range(2):
+                with f.db.transaction() as tx:
+                    run = f.sources._run(tx, f.run["id"])
+                    document = service._stored(tx, run, replay.response_ref, f.now)
+                    self.assertIsNotNone(document)
+                    if index == 0:
+                        assert document is not None
+                        document["source_ids"].clear()
+            self.assertEqual(materialize.call_count, 1)
+            with f.db.transaction() as tx:
+                run = f.sources._run(tx, f.run["id"])
+                cached = service._stored(tx, run, replay.response_ref, f.now)
+                self.assertIsNotNone(cached)
+                assert cached is not None
+                self.assertIn(replay.response_ref, cached["source_ids"])
+
+            source = f.basis.sources.sources[0]
+            with f.db.transaction() as tx:
+                f.sources.invalidate(tx, run_id=f.run["id"], source_id=source.source_id,
+                    expected_validity_version=source.validity_version, status="stale",
+                    reason="Ancestor withdrawn", actor="test", server_now=f.now)
+                tx.commit()
+            with f.db.transaction() as tx:
+                run = f.sources._run(tx, f.run["id"])
+                with self.assertRaisesRegex(AdmissionDenied, "CONTEXT_SOURCE_INVALIDATED"):
+                    f.sources._current(tx, run, replay.response_ref, f.now)
+            self.assertEqual(materialize.call_count, 1)
+
+    async def test_materialization_cache_misses_changed_bytes_and_clears_on_run_release(self):
+        replay = await self.replay()
+        f, service = self.f, self.f.sources.replay
+        service.release_run(f.run["id"])
+        with f.db.transaction() as tx:
+            run = f.sources._run(tx, f.run["id"])
+            service._stored(tx, run, replay.response_ref, f.now)
+
+        with f.db.transaction() as tx:
+            tx.execute("DROP TRIGGER immutable_model_replay")
+            tx.execute("UPDATE model_replay_sources SET document=document||' ' WHERE response_ref=?",
+                       (replay.response_ref,))
+            tx.commit()
+        with patch.object(service, "_materialize_stored", wraps=service._materialize_stored) as materialize:
+            with f.db.transaction() as tx:
+                run = f.sources._run(tx, f.run["id"])
+                service._stored(tx, run, replay.response_ref, f.now)
+            self.assertEqual(materialize.call_count, 1)
+            service.release_run(f.run["id"])
+            with f.db.transaction() as tx:
+                run = f.sources._run(tx, f.run["id"])
+                service._stored(tx, run, replay.response_ref, f.now)
+            self.assertEqual(materialize.call_count, 2)
 
 
 @unittest.skipUnless(os.name == "nt", "Actual Windows catalog required")
