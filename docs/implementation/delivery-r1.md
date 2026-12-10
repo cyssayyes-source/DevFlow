@@ -179,7 +179,8 @@ samples or percentile acceptance. Maximum sampled method-notification delay
 remains 7.003s. R1b still fails 15s/200ms; no desktop rebuild or paid call occurred.
 
 Raw evidence: `.local/delivery-r1b-attribution/`, `.local/delivery-r1b-unicode/`,
-`.local/delivery-r1b-json-benchmark.json`; scripts share those names with `.py`.
+`.local/delivery-r1b-json-benchmark.json`. Scripts:
+`.local/delivery-r1b-attribution.py` and `.local/delivery-r1b-json-benchmark.py`.
 Selected synchronous spans cover only 92.728s after the change, so remaining
 time cannot all be assigned to the measured schema calls. Next package: measure
 graph/checkpoint codecs and coordinator boundary checks, then address the largest
