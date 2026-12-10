@@ -25,7 +25,7 @@ Evidence: `.local/delivery-r1a/no-deadline-1796867904894/` (exact diagnostic edi
 screenshots, timings and exit records). The initial runner's premature
 `BACKEND_NOT_STARTED` handling was corrected before these two samples.
 
-## Current Package: Metadata Decoding
+## Context Metadata Decoding
 
 Source baseline: `3b94a8e`. Owned files: `backend/src/devflow/context/documents.py`,
 `backend/src/devflow/context/documents_v2.py`,
@@ -107,17 +107,50 @@ These differently instrumented/loaded samples are not acceptance repetitions.
 
 ## Remaining Exit And Next Package
 
+Completed attempt-metadata source package: sole writer this chat; baseline `fac8f82`.
+Owned files: `contracts/model_attempt_v1.py`,
+`contracts/tests/test_model_attempt_v1.py`, this record, and local measurement
+scripts. Reuse only successful pure envelope validation keyed by complete
+canonical metadata bytes and kind, bounded by count and bytes. Strict JSON types
+are checked before canonicalization; cross-request binding remains per-call.
+No runtime authority, artifact body or graph change is included.
+
+The cache retains up to 128 envelopes of at most 64 KiB each, returns no mutable
+cached value, and bypasses larger documents. Current document-size limits apply
+even after a hit. All 42 schemas, OpenAPI, 18 unchanged baselines and 243 contract
+tests pass, as does strict mypy. Nine Provider/Gateway regressions pass (49.258s),
+including exact original output/continuation binding, protocol refusal, partial
+response retry, cancellation and original client close before settlement.
+
+Pure metadata benchmark: four request/result pairs repeated 100 times, checking
+identical bytes against `fac8f82`. Baseline/changed wall seconds for all three
+samples: 10.095/0.292, 13.181/0.310, 12.813/0.276. Evidence and reproducible script:
+`.local/delivery-r1b-attempt-benchmark.{py,json}`.
+
+The same isolated full consumer passed once in **178.281s** (report interval
+178.407s), with Owner execution 164.331s, finalization 5.258s, wrapper CPU 152.344s,
+four responses/80 tokens, formal success and original resource release. Source
+identity remained unchanged. The original deadline and assertions were retained;
+no other test/build was started by this chat. Host and instrumentation are the
+same as above; other host load was uncontrolled.
+
+Attempt-request schema calls fell from 2,208 to 4, result calls from 560 to 4.
+Maximum sampled notification delay was 3.705s; completion staging took 1.944s.
+This proves removal of repeated envelope validation, **not an overall speedup**:
+the preceding total was 145.586s. Selected synchronous spans cover only 56.616s
+of wall time; do not attribute all remaining time to schema checks or host load.
+Evidence: `.local/delivery-r1b-attempt-metadata/{report,attribution}.json`, produced
+by the unchanged `.local/delivery-r1b-attribution.py` entry point.
+
 R1b still fails <=15s total and <=200ms maximum loop lag. Three final samples,
 normal desktop question flows, failure/cancel feedback and an authorized real
 Provider remain required. Startup slowness remains deferred. R2 is not unlocked.
 No unchanged acceptance matrix will be rerun while this far from the target.
 
-Next bounded work: reduce redundant immutable attempt/output validation in
-original replay binding, using the current measured 2,208 attempt-request schema
-calls, 532 output schema calls and 560 result schema calls for four responses.
-First distinguish structural decoding from current adoption/source authorization;
-keep SQL, artifact, lineage and publication checks at their original boundaries.
-Measure the affected path before choosing an implementation and register precise
-file ownership before edits. Long synchronous decision loading (4.385s) and
-completion staging (3.292s) also remain; worker offloading alone cannot establish
-a total-time improvement. No new graph protocol or frozen enhancement is needed.
+Next bounded work: account for the remaining Owner wall time across graph codecs,
+coordinator/owner checks, supervision, SQL and serialization before adding further
+caches. Extend diagnostic timers rather than repeat an unchanged acceptance
+matrix; register precise production ownership only after locating the dominant
+remaining path. Decision loading still blocks for 3.714s. Worker offloading alone
+cannot establish a total-time improvement. Current scope remains ordinary
+question responsiveness; no new graph protocol or frozen enhancement is needed.

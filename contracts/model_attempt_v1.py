@@ -7,15 +7,17 @@ It does not grant admission, verify artifact bytes or establish retirement.
 from __future__ import annotations
 
 import json
+from functools import lru_cache
 from typing import Any, cast
 
-from .validation import ContractError, loads, validate
+from .validation import ContractError, _check_json, loads, validate
 
 
 CONTRACT_VERSION = "model-attempt.v1"
 SCHEMA_URI = "https://schemas.devflow.invalid/model-attempt/v1/attempt.schema.json"
 MAX_ATTEMPT_NUMBER = 9007199254740991
 MAX_DOCUMENT_BYTES = 8 * 1024 * 1024
+_MAX_CACHED_BYTES = 65_536
 KINDS = frozenset({"ModelAttemptRequest", "ModelAttemptResult"})
 _BINDING_FIELDS = ("role", "tool_catalog", "tool_exposure_ref", "tool_exposure_digest")
 _ERROR = "Invalid model attempt document"
@@ -71,14 +73,29 @@ def _invariants(kind: str, value: dict[str, Any]) -> None:
         _same(continuation, value, ("model_profile", *_BINDING_FIELDS))
 
 
+def _validate_metadata(kind: str, value: Any) -> None:
+    validate(SCHEMA_URI, value, kind)
+    _exact_numbers(value)
+    _invariants(kind, value)
+
+
+@lru_cache(maxsize=128)
+def _validated_metadata(kind: str, content: bytes) -> None:
+    # Only fixed-schema envelope facts are retained, never admission or bodies.
+    _validate_metadata(kind, loads(content))
+
+
 def _encode(kind: str, value: Any) -> bytes:
     _require(type(kind) is str and kind in KINDS)
     try:
-        validate(SCHEMA_URI, value, kind)
-        _exact_numbers(value)
-        _invariants(kind, value)
+        # Reject Python-only values before JSON could normalize them into a hit.
+        _check_json(value)
         encoded = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
         _require(len(encoded) <= MAX_DOCUMENT_BYTES)
+        if len(encoded) <= _MAX_CACHED_BYTES:
+            _validated_metadata(kind, encoded)
+        else:
+            _validate_metadata(kind, value)
     except (ContractError, UnicodeError, TypeError, ValueError, RecursionError):
         pass
     else:

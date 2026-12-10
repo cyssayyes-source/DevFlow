@@ -6,6 +6,7 @@ import json
 import unittest
 from unittest.mock import patch
 
+from contracts import model_attempt_v1 as attempts
 from contracts.model_attempt_v1 import (
     CONTRACT_VERSION, KINDS, MAX_ATTEMPT_NUMBER, MAX_DOCUMENT_BYTES, SCHEMA_URI,
     decode_attempt_document, encode_attempt_document, validate_attempt_request,
@@ -268,6 +269,92 @@ class ModelAttemptTests(unittest.TestCase):
         self.assertEqual(schema["$defs"]["ModelAttemptResult"]["allOf"],
                          [{"$ref": f"{MODEL_SCHEMA}#/$defs/ModelAttemptResult/allOf/{index}"}
                           for index in range(len(old["$defs"]["ModelAttemptResult"]["allOf"]))])
+
+
+class AttemptMetadataReuseTests(unittest.TestCase):
+    def setUp(self):
+        attempts._validated_metadata.cache_clear()
+        self.addCleanup(attempts._validated_metadata.cache_clear)
+        self.values = documents()
+
+    def test_successful_metadata_reuse_does_not_retain_mutable_values(self):
+        for expected_size, (kind, value) in enumerate(self.values.items(), 1):
+            with self.subTest(kind=kind):
+                with patch.object(attempts, "validate", wraps=attempts.validate) as validate_shape:
+                    encoded = encode_attempt_document(kind, value)
+                    decoded = decode_attempt_document(kind, encoded)
+                    decoded["attempt_no"] += 1
+                    self.assertEqual(decode_attempt_document(kind, encoded), value)
+                    self.assertEqual(encode_attempt_document(kind, value), encoded)
+                    self.assertEqual(validate_shape.call_count, 1)
+                value["unexpected"] = "secret_must_not_escape"
+                for _ in range(2):
+                    with self.assertRaises(ContractError) as raised:
+                        encode_attempt_document(kind, value)
+                    self.assertEqual(str(raised.exception), "Invalid model attempt document")
+                self.assertEqual(attempts._validated_metadata.cache_info().currsize, expected_size)
+
+    def test_warm_metadata_does_not_normalize_invalid_python_types(self):
+        class Integer(int):
+            pass
+
+        class String(str):
+            pass
+
+        class Object(dict):
+            pass
+
+        original = self.values["ModelAttemptRequest"]
+        encode_attempt_document("ModelAttemptRequest", original)
+        invalid_values = [Object(original)]
+        for key, replacement in (("attempt_no", Integer(original["attempt_no"])),
+                                 ("attempt_no", float(original["attempt_no"])),
+                                 ("attempt_id", String(original["attempt_id"])),
+                                 ("step", Object(original["step"]))):
+            invalid_values.append({**original, key: replacement})
+        for value in invalid_values:
+            with self.subTest(value_type=type(value)):
+                with self.assertRaises(ContractError):
+                    encode_attempt_document("ModelAttemptRequest", value)
+        self.assertEqual(attempts._validated_metadata.cache_info().currsize, 1)
+
+    def test_result_binding_is_rechecked_for_independently_valid_cached_requests(self):
+        original, foreign = self.values, documents(102)
+        for values in (original, foreign):
+            validate_attempt_result(values["ModelAttemptResult"], request=values["ModelAttemptRequest"])
+        for result, request in ((original["ModelAttemptResult"], foreign["ModelAttemptRequest"]),
+                                (foreign["ModelAttemptResult"], original["ModelAttemptRequest"])):
+            with self.assertRaises(ContractError):
+                validate_attempt_result(result, request=request)
+        with self.assertRaises(ContractError):
+            encode_attempt_document("ModelAttemptResult", original["ModelAttemptRequest"])
+        old_protocol = {**original["ModelAttemptRequest"], "contract_version": "model.v2"}
+        with self.assertRaises(ContractError):
+            validate_attempt_request(old_protocol)
+
+    def test_size_limits_apply_after_a_hit_and_large_metadata_is_not_retained(self):
+        kind = "ModelAttemptRequest"
+        value = self.values[kind]
+        encoded = encode_attempt_document(kind, value)
+        with patch.object(attempts, "MAX_DOCUMENT_BYTES", len(encoded) - 1):
+            with self.assertRaises(ContractError):
+                encode_attempt_document(kind, value)
+        attempts._validated_metadata.cache_clear()
+        with patch.object(attempts, "_MAX_CACHED_BYTES", len(encoded) - 1):
+            with patch.object(attempts, "validate", wraps=attempts.validate) as validate_shape:
+                self.assertEqual(encode_attempt_document(kind, value), encoded)
+                self.assertEqual(encode_attempt_document(kind, value), encoded)
+                self.assertEqual(validate_shape.call_count, 2)
+        self.assertEqual(attempts._validated_metadata.cache_info().currsize, 0)
+
+    def test_metadata_eviction_revalidates_original_bytes(self):
+        original = self.values["ModelAttemptRequest"]
+        for index in range(129):
+            encode_attempt_document("ModelAttemptRequest", {**original, "request_id": f"request_{index}"})
+        self.assertEqual(attempts._validated_metadata.cache_info().currsize, 128)
+        with patch.object(attempts, "validate", wraps=attempts.validate) as validate_shape:
+            encode_attempt_document("ModelAttemptRequest", {**original, "request_id": "request_0"})
+            self.assertEqual(validate_shape.call_count, 1)
 
 
 if __name__ == "__main__":
