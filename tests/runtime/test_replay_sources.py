@@ -1,7 +1,7 @@
 """Adopted SDK responses and real Windows reads form one authorized replay unit."""
 
 from copy import deepcopy
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 from pathlib import Path
@@ -346,6 +346,100 @@ class ReplayValidationScopeTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(service._traversal.get())
 
 
+@unittest.skipUnless(os.name == "nt", "Actual Windows catalog required")
+class AssemblyValidationScopeTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.f = native_fixture(self, "openai")
+
+    async def asyncSetUp(self):
+        await self.f.asyncSetUp()
+        await self.f.prepare_request()
+
+    async def test_reuse_isolated_results_and_complete_basis_mode_time_transaction_keys(self):
+        f = self.f
+        service = f.sources
+        with patch.object(service, "_load_assembly", wraps=service._load_assembly) as load:
+            with f.db.transaction() as tx, service.replay.verification(tx, f.now):
+                first = service._assembly_facts(tx, f.basis, f.now)
+                expected = deepcopy(first)
+                first[1]["context"]["run_id"] = "tampered"
+                self.assertEqual(service._assembly_facts(tx, f.basis, f.now), expected)
+                self.assertEqual(load.call_count, 1)
+                service.replay_source_check(tx, f.basis, f.now)
+                self.assertEqual(load.call_count, 2)
+                for forged, error in (
+                    (replace(f.basis, context_revision=1), "CONTEXT_BASIS_SUPERSEDED"),
+                    (replace(f.basis, sources=replace(f.basis.sources, manifest_sha256="0" * 64)),
+                     "CONTEXT_GUARD_MISMATCH"),
+                ):
+                    with self.assertRaisesRegex(AdmissionDenied, error):
+                        service._assembly_facts(tx, forged, f.now)
+                service._assembly_facts(tx, f.basis, f.now + timedelta(microseconds=1))
+                self.assertEqual(load.call_count, 5)
+            with f.db.transaction() as tx:
+                service._assembly_facts(tx, f.basis, f.now)
+            self.assertEqual(load.call_count, 6)
+        self.assertIsNone(service.replay._traversal.get())
+
+    async def test_success_inside_savepoint_cannot_survive_rollback(self):
+        f = self.f
+        with f.db.transaction() as tx:
+            tx.execute("UPDATE sessions SET archived_at=? WHERE id=?", (f.now.isoformat(), f.run["session_id"]))
+            tx.execute("SAVEPOINT temporarily_available")
+            tx.execute("UPDATE sessions SET archived_at=NULL WHERE id=?", (f.run["session_id"],))
+            with f.sources.replay.verification(tx, f.now):
+                f.sources._assembly_facts(tx, f.basis, f.now)
+                before = tx.validation_revision()
+                tx.execute("ROLLBACK TO temporarily_available")
+                self.assertEqual(before[1:], tx.validation_revision()[1:])
+                with self.assertRaisesRegex(AdmissionDenied, "CONTEXT_RUN_UNAVAILABLE"):
+                    f.sources._assembly_facts(tx, f.basis, f.now)
+
+    async def test_source_provider_and_tool_revocation_invalidate_reuse(self):
+        f = self.f
+        source = f.basis.sources.sources[0]
+        with f.db.transaction() as tx, f.sources.replay.verification(tx, f.now):
+            for kind in ("source", "provider", "tool"):
+                with self.subTest(kind=kind):
+                    tx.execute("SAVEPOINT revoke")
+                    f.sources._assembly_facts(tx, f.basis, f.now)
+                    if kind == "source":
+                        f.sources.invalidate(tx, run_id=f.run["id"], source_id=source.source_id,
+                            expected_validity_version=source.validity_version, status="stale",
+                            reason="withdrawn", actor="test", server_now=f.now)
+                        error = "CONTEXT_SOURCE_INVALIDATED"
+                    elif kind == "provider":
+                        tx.execute("UPDATE provider_configuration_heads SET revoked_at=? WHERE config_id=?",
+                            (f.now.isoformat(), f.binding.config_id))
+                        error = "PROVIDER_BINDING_REVOKED"
+                    else:
+                        f.native.metadata.set_availability(tx, f.tool, expected_revision=2, status="disabled",
+                            evidence_ref=f.catalog["manifest_ref"], occurred_at=f.now.isoformat())
+                        error = "CONTEXT_TOOL_AVAILABILITY_CHANGED"
+                    with self.assertRaisesRegex(AdmissionDenied, error):
+                        f.sources._assembly_facts(tx, f.basis, f.now)
+                    tx.execute("ROLLBACK TO revoke")
+                    tx.execute("RELEASE revoke")
+                    f.sources._assembly_facts(tx, f.basis, f.now)
+
+    async def test_write_during_validation_and_recursive_assembly_are_rejected(self):
+        f = self.f
+        original = f.sources._load_assembly
+        with f.db.transaction() as tx, f.sources.replay.verification(tx, f.now):
+            def write(*args, **kwargs):
+                result = original(*args, **kwargs)
+                tx.execute("UPDATE runs SET version=version WHERE id=?", (f.run["id"],))
+                return result
+            with patch.object(f.sources, "_load_assembly", side_effect=write):
+                with self.assertRaisesRegex(AdmissionDenied, "CONTEXT_REPLAY_VALIDATION_CHANGED"):
+                    f.sources._assembly_facts(tx, f.basis, f.now)
+            with patch.object(f.sources, "_load_assembly", side_effect=f.sources._verified_assembly):
+                with self.assertRaisesRegex(AdmissionDenied, "CONTEXT_REPLAY_LINEAGE_INVALID"):
+                    f.sources._assembly_facts(tx, f.basis, f.now)
+            f.sources._assembly_facts(tx, f.basis, f.now)
+        self.assertIsNone(f.sources.replay._traversal.get())
+
+
 class AgentHistoricalReplayTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         f = self.f = agent_source_support.AgentSourceTests("test_four_actual_roles_keep_original_plan_and_current_evidence")
@@ -375,9 +469,10 @@ class AgentHistoricalReplayTests(unittest.IsolatedAsyncioTestCase):
         with f.db.transaction() as tx:
             run = reopened._run(tx, f.run["id"])
             self.assertEqual((run["applied_input_seq"], run["context_revision"]), (1, 1))
-            with self.assertRaises(AdmissionDenied):
-                reopened.ledger_source_check(tx, actor.source.basis, f.now)
-            reopened.replay_source_check(tx, actor.source.basis, f.now)
+            with reopened.replay.verification(tx, f.now):
+                reopened.replay_source_check(tx, actor.source.basis, f.now)
+                with self.assertRaises(AdmissionDenied):
+                    reopened.ledger_source_check(tx, actor.source.basis, f.now)
             tx.commit()
         self.assertEqual(reopened.replay.acquire(f.identity, actor.source.model_step_id, server_now=f.now), original)
         self.assertTrue(reopened.replay.material(f.run["id"], (original.response_ref,), server_now=f.now).artifacts)

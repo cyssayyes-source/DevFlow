@@ -38,6 +38,29 @@ class SqliteTests(unittest.TestCase):
             (id, session_id, workspace_id, status, graph_thread_id, created_at)
             VALUES (?, ?, ?, 'queued', ?, ?)""", (run_id, session, workspace, f"devflow:run:{run_id}", NOW))
 
+    def test_validation_revision_changes_on_savepoint_rollback_and_cursor_reuse(self):
+        with self.db.transaction() as tx:
+            cursor = tx.execute("SAVEPOINT validation")
+            tx.execute("UPDATE sessions SET title='temporary' WHERE id='session_one'")
+            before = tx.validation_revision()
+            tx.execute("SELECT title FROM sessions").fetchall()
+            self.assertEqual(tx.validation_revision(), before)
+            cursor.execute("/* control via reused cursor */ ROLLBACK TO validation")
+            after = tx.validation_revision()
+            self.assertNotEqual(before, after)
+            self.assertEqual(before[1:], after[1:])
+            self.assertEqual(tx.execute("SELECT title FROM sessions WHERE id='session_one'").fetchone()[0], "one")
+            tx.execute("RELEASE validation")
+            self.assertNotEqual(tx.validation_revision(), after)
+            before = tx.validation_revision()
+            cursor = tx.execute("WITH chosen AS (SELECT 'session_one' AS id) "
+                "UPDATE sessions SET title='changed' WHERE id IN (SELECT id FROM chosen) RETURNING title")
+            self.assertNotEqual(tx.validation_revision(), before)
+            self.assertEqual(cursor.fetchall()[0][0], "changed")
+            tx.commit()
+        with self.assertRaises(StorageError):
+            tx.validation_revision()
+
     def event(self, seq, run_version=1, run_id="run_one"):
         return {"schema_version": 2, "type": "run.created", "run_id": run_id,
                 "seq": seq, "run_version": run_version, "occurred_at": NOW,

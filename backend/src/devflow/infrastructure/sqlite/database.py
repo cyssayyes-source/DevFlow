@@ -349,6 +349,17 @@ class _UnitOfWorkCursor(sqlite3.Cursor):
         super().__init__(connection)
         self._unit_of_work = unit_of_work
 
+    def execute(self, sql: str, parameters: Any = ()) -> "_UnitOfWorkCursor":
+        with self._unit_of_work._operation():
+            super().execute(sql, parameters)
+            # Only plain SELECT preserves reuse. Conservatively invalidate for
+            # control/DDL and writes with pending RETURNING rows; total_changes
+            # misses rollback and may not advance until those rows are consumed.
+            words = sql.split(None, 1)
+            if not words or words[0].upper() != "SELECT":
+                self._unit_of_work._statement_revision += 1
+            return self
+
     def fetchone(self) -> Any:
         with self._unit_of_work._operation():
             return super().fetchone()
@@ -388,6 +399,13 @@ class SqliteUnitOfWork:
         self.transaction_id = uuid4().hex
         self._active = False
         self._failed = False
+        self._statement_revision = 0
+
+    def validation_revision(self) -> tuple[int, int, int]:
+        """Identity of SQL facts within this active synchronous transaction."""
+        with self._operation():
+            return (self._statement_revision, self._connection.total_changes,
+                    self._connection.execute("PRAGMA schema_version").fetchone()[0])
 
     @property
     def _connection(self) -> sqlite3.Connection:

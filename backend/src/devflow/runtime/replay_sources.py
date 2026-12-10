@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from hashlib import sha256
 import sqlite3
@@ -24,11 +24,12 @@ from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.runtime.ports.context import ContextUnit, SourceVersion
 from devflow.runtime.ports.graph import GraphIdentity
-from devflow.runtime.sources import _Fact, _time
+from devflow.runtime.sources import RegisteredContext, _Fact, _time
 from devflow.runtime.run_limits import read_run_limits
 from devflow.tools.validation import canonical_bytes, validate_harness
 
 if TYPE_CHECKING:
+    from devflow.runtime.model_dispatch import FrozenModelDispatchSpec
     from devflow.runtime.sources_v2 import GenericContextSourceService
 
 
@@ -63,10 +64,12 @@ class ReplayMaterial:
 class _Traversal:
     transaction: SqliteUnitOfWork
     now: datetime | None
-    revision: tuple[int, int]
+    revision: tuple[int, int, int]
     thread_id: int
     documents: dict[tuple[tuple[Any, ...], str], dict[str, Any] | None]
     active: set[tuple[tuple[Any, ...], str]]
+    assemblies: dict[tuple[bytes, bool], tuple[RegisteredContext, dict[str, Any], FrozenModelDispatchSpec]] = field(default_factory=dict)
+    active_assemblies: set[tuple[bytes, bool]] = field(default_factory=set)
 
 
 class ReplaySourceService:
@@ -345,25 +348,26 @@ class ReplaySourceService:
             return self._verified_document(tx, run, source_id)
 
     @staticmethod
-    def _revision(tx: SqliteUnitOfWork) -> tuple[int, int]:
-        with tx._operation():
-            # total_changes retains rolled-back writes but excludes DDL.
-            return tx._connection.total_changes, tx._connection.execute("PRAGMA schema_version").fetchone()[0]
+    def _revision(tx: SqliteUnitOfWork) -> tuple[int, int, int]:
+        return tx.validation_revision()
 
     @contextmanager
-    def verification(self, tx: SqliteUnitOfWork, now: datetime | None) -> Iterator[None]:
-        """Reuse decoding only during one unchanged synchronous SQL validation."""
+    def verification(self, tx: SqliteUnitOfWork, now: datetime | None) -> Iterator[_Traversal]:
+        """Reuse verified SQL facts only during one unchanged synchronous check."""
         revision = self._revision(tx)
         scope = self._traversal.get()
         if (scope is not None and scope.transaction is tx and scope.thread_id == get_ident()
                 and (scope.now == now or now is None) and scope.revision == revision):
-            yield
+            yield scope
             return
-        if scope is not None and scope.transaction is tx and scope.active and scope.revision != revision:
+        if (scope is not None and scope.transaction is tx and (scope.active or scope.active_assemblies)
+                and scope.revision != revision):
             raise AdmissionDenied("CONTEXT_REPLAY_VALIDATION_CHANGED")
         token = self._traversal.set(_Traversal(tx, now, revision, get_ident(), {}, set()))
         try:
-            yield
+            current = self._traversal.get()
+            assert current is not None
+            yield current
         finally:
             self._traversal.reset(token)
 

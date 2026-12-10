@@ -99,9 +99,50 @@ Raw evidence stays in `.local/delivery-r1b-baseline/`, `.local/delivery-r1b-deco
 and `.local/delivery-r1b-decode-benchmark.json`. This source checkpoint has not
 been rebuilt into the R0 desktop package. No paid model call or push occurred.
 
-Next bounded R1b work: reduce repeated assembly/lineage verification within an
-unchanged transaction and explicit validation time, retaining revision/rollback,
-source revocation, identity and commit checks; then address remaining owned
-synchronous work. Do not run the three acceptance repetitions until the measured
-fixed scenario can plausibly meet its target. R2 remains dependent on ordinary
-question completion and the required real Provider authorization/verification.
+The next assembly verification package is recorded below. Do not run the three
+acceptance repetitions until the measured fixed scenario can plausibly meet its
+target. R2 remains dependent on ordinary question completion and the required
+real Provider authorization/verification.
+
+## Assembly Verification Result
+
+Sole writer: this chat. Files: `runtime/replay_sources.py`,
+`runtime/sources_v2.py`, `infrastructure/sqlite/database.py`,
+`tests/runtime/test_replay_sources.py`, `tests/storage/test_sqlite.py`, and this
+record. Source baseline: `2fbdc14`. Successful assembly checks are reused only
+within the existing synchronous verification scope, bounded to 128 entries.
+Complete basis, historical/current mode, transaction, thread, time and revision
+identity are preserved. Callers receive independent copies. Non-SELECT statements
+conservatively invalidate reuse, including savepoint rollback and pending
+`RETURNING` writes that SQLite `total_changes` alone cannot detect.
+
+Verification: 42 storage/scope tests and 29 original source/history/acceptance
+tests passed. After extending invalidation to pending `RETURNING`, 17 affected
+tests were rerun and passed; these are overlapping rechecks, not extra coverage.
+Strict mypy passed for all three production modules. Covered boundaries include
+ancestor/provider/tool revocation, rollback, changed basis/time/transaction/schema,
+historical versus current authority, copy isolation, recursive lineage and writes
+during validation. External artifact reads and commit checks remain at their
+original boundaries.
+
+The unchanged offline four-role consumer passed once in **209.900s** (test runner;
+report interval 210.115s), with four responses/80 tokens, formal success and original
+resource cleanup. Maximum sampled method-notification delay was **6.145s**.
+Assembly verification was requested 1,389 times and fully executed 999 times;
+390 requests reused verified results. Replay loads: 2,448; lineage visits: 1,416.
+The 32 measured method intervals sum to 89.582s. Counter-wrapper wall/CPU were
+211.987s/186.234s, including harness setup. Host: Windows 11, Python 3.13.9,
+Intel family 6/model 154, 20 logical CPUs. No concurrent tests/builds were started
+by this chat; other host load was uncontrolled. No profiler or artificial model
+delay was added. Source identity remained unchanged throughout the probe.
+
+This does **not** establish an end-to-end improvement: the previous differently
+loaded sample took 185.035s, and both fail the 15s/200ms target. These notifications
+also do not measure all event-loop stalls. Evidence and counter script:
+`.local/delivery-r1b-assemblies/`, `.local/delivery-r1b-assembly-probe.py`.
+This is a source checkpoint, not desktop or real-Provider acceptance.
+
+Next bounded package: attribute the currently unmeasured harness/setup, Gateway
+and finalization intervals and isolate the dominant repeated validation path
+before adding further caching or moving work to workers. Do not repeat an
+unchanged acceptance matrix. R1b remains incomplete; startup stays deferred.

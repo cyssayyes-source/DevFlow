@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from copy import deepcopy
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from hashlib import sha256
@@ -409,6 +410,25 @@ class GenericContextSourceService(ContextSourceService):
     def _verified_assembly(self, tx: SqliteUnitOfWork, basis: DecisionBasis, server_now: datetime, *,
                            historical: bool) -> tuple[RegisteredContext, dict[str, Any], FrozenModelDispatchSpec]:
         _time(server_now)
+        with self.replay.verification(tx, server_now) as scope:
+            key = (canonical_bytes(asdict(basis)), historical)
+            if key in scope.assemblies:
+                return deepcopy(scope.assemblies[key])
+            if key in scope.active_assemblies or len(scope.active_assemblies) >= 128:
+                raise AdmissionDenied("CONTEXT_REPLAY_LINEAGE_INVALID")
+            scope.active_assemblies.add(key)
+            try:
+                result = self._load_assembly(tx, basis, server_now, historical=historical)
+                if tx.validation_revision() != scope.revision:
+                    raise AdmissionDenied("CONTEXT_REPLAY_VALIDATION_CHANGED")
+                if len(scope.assemblies) < 128:
+                    scope.assemblies[key] = deepcopy(result)
+                return result
+            finally:
+                scope.active_assemblies.remove(key)
+
+    def _load_assembly(self, tx: SqliteUnitOfWork, basis: DecisionBasis, server_now: datetime, *,
+                       historical: bool) -> tuple[RegisteredContext, dict[str, Any], FrozenModelDispatchSpec]:
         row = tx.execute("SELECT * FROM generic_context_assemblies WHERE assembly_id=? AND run_id=?",
                          (basis.sources.assembly_id, basis.run_id)).fetchone()
         if row is None:
