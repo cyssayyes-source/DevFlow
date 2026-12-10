@@ -217,6 +217,11 @@ class GenericSourceTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
             expires_at=(self.now + timedelta(seconds=1)).isoformat(), server_now=self.now)
         prepared = self.build(source=acquired)
         registered = self.register(prepared)
+        with self.db.transaction() as tx, self.sources.replay.verification(tx, self.now):
+            self.sources._assembly_facts(tx, self.basis(prepared), self.now)
+            self.sources.replay_source_check(tx, self.basis(prepared), self.now)
+            with self.assertRaisesRegex(AdmissionDenied, "EXPIRED"):
+                self.sources.replay_source_check(tx, self.basis(prepared), self.now + timedelta(seconds=1))
         with self.assertRaisesRegex(AdmissionDenied, "EXPIRED"):
             self.check(prepared, registered, now=self.now + timedelta(seconds=1))
         with self.db.transaction() as tx:

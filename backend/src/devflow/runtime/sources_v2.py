@@ -412,8 +412,12 @@ class GenericContextSourceService(ContextSourceService):
         _time(server_now)
         with self.replay.verification(tx, server_now) as scope:
             key = (canonical_bytes(asdict(basis)), historical)
-            if key in scope.assemblies:
-                return deepcopy(scope.assemblies[key])
+            verified = scope.assemblies.get(key)
+            if verified is None and historical:
+                # Current validation includes all historical facts plus execution eligibility.
+                verified = scope.assemblies.get((key[0], False))
+            if verified is not None:
+                return deepcopy(verified)
             if key in scope.active_assemblies or len(scope.active_assemblies) >= 128:
                 raise AdmissionDenied("CONTEXT_REPLAY_LINEAGE_INVALID")
             scope.active_assemblies.add(key)

@@ -366,7 +366,7 @@ class AssemblyValidationScopeTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(service._assembly_facts(tx, f.basis, f.now), expected)
                 self.assertEqual(load.call_count, 1)
                 service.replay_source_check(tx, f.basis, f.now)
-                self.assertEqual(load.call_count, 2)
+                self.assertEqual(load.call_count, 1)
                 for forged, error in (
                     (replace(f.basis, context_revision=1), "CONTEXT_BASIS_SUPERSEDED"),
                     (replace(f.basis, sources=replace(f.basis.sources, manifest_sha256="0" * 64)),
@@ -375,10 +375,23 @@ class AssemblyValidationScopeTests(unittest.IsolatedAsyncioTestCase):
                     with self.assertRaisesRegex(AdmissionDenied, error):
                         service._assembly_facts(tx, forged, f.now)
                 service._assembly_facts(tx, f.basis, f.now + timedelta(microseconds=1))
-                self.assertEqual(load.call_count, 5)
+                self.assertEqual(load.call_count, 4)
             with f.db.transaction() as tx:
                 service._assembly_facts(tx, f.basis, f.now)
-            self.assertEqual(load.call_count, 6)
+            self.assertEqual(load.call_count, 5)
+        self.assertIsNone(service.replay._traversal.get())
+
+    async def test_historical_success_never_grants_current_execution_authority(self):
+        f, service = self.f, self.f.sources
+        with f.db.transaction() as tx, service.replay.verification(tx, f.now):
+            with patch.object(service, "_load_assembly", wraps=service._load_assembly) as load:
+                service.replay_source_check(tx, f.basis, f.now)
+                service._assembly_facts(tx, f.basis, f.now)
+                self.assertEqual(load.call_count, 2)
+            tx.execute("DELETE FROM workspace_claims WHERE run_id=?", (f.run["id"],))
+            service.replay_source_check(tx, f.basis, f.now)
+            with self.assertRaisesRegex(AdmissionDenied, "CONTEXT_WORKSPACE_CLAIM_REQUIRED"):
+                service._assembly_facts(tx, f.basis, f.now)
         self.assertIsNone(service.replay._traversal.get())
 
     async def test_success_inside_savepoint_cannot_survive_rollback(self):
@@ -418,6 +431,8 @@ class AssemblyValidationScopeTests(unittest.IsolatedAsyncioTestCase):
                         error = "CONTEXT_TOOL_AVAILABILITY_CHANGED"
                     with self.assertRaisesRegex(AdmissionDenied, error):
                         f.sources._assembly_facts(tx, f.basis, f.now)
+                    with self.assertRaisesRegex(AdmissionDenied, error):
+                        f.sources.replay_source_check(tx, f.basis, f.now)
                     tx.execute("ROLLBACK TO revoke")
                     tx.execute("RELEASE revoke")
                     f.sources._assembly_facts(tx, f.basis, f.now)
