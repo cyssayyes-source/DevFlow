@@ -165,7 +165,7 @@ class LogicalModelSteps:
 
     def limit(self, tx: SqliteUnitOfWork, identity: GraphIdentity,
               request: ModelRoleRequest) -> ModelLoopLimit | None:
-        """Caller has admitted the current full role source in this transaction."""
+        """Stage a limit receipt. The caller checks full role authority before commit."""
         document, maximum = self._request(tx, identity, request)
         if request.role == "compactor":
             require_summary_not_suppressed(tx, require_compaction_record(tx, identity, request).selection)

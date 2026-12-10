@@ -512,6 +512,12 @@ class AgentSourceService(GenericContextSourceService):
         verified.add(key)
 
     def current_basis(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> DecisionBasis:
+        basis = self._latest_basis(tx, identity)
+        self.ledger_source_check(tx, basis, self.scheduler.clock())
+        return basis
+
+    def _latest_basis(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> DecisionBasis:
+        """Resolve the persisted identity and head for the Ledger's source check."""
         run = self._run(tx, identity.run_id)
         self._identity(run, identity)
         row = tx.execute("SELECT basis FROM agent_context_bindings WHERE run_id=? ORDER BY rowid DESC LIMIT 1", (identity.run_id,)).fetchone()
@@ -533,14 +539,13 @@ class AgentSourceService(GenericContextSourceService):
                 basis = record.basis
             except (ValueError, TypeError, KeyError, AttributeError, OverflowError) as error:
                 raise StorageError("COMPACTION_SUCCESSOR_SOURCE_CORRUPT") from error
-        self.ledger_source_check(tx, basis, self.scheduler.clock())
         return basis
 
     def role_context(self, tx: SqliteUnitOfWork, identity: GraphIdentity,
                      source: DecisionSource) -> RoleCandidateContext:
+        """Project candidate context after RoleCandidateService checks current sources in this UoW."""
         if source.basis.run_id != identity.run_id or source.basis.execution_epoch != identity.execution_epoch:
             raise AdmissionDenied("AGENT_CONTEXT_IDENTITY_MISMATCH")
-        self.source_check(tx, source.basis, self.scheduler.clock())
         snapshot = self._bound(tx, source.basis)
         step = tx.execute("SELECT role,basis FROM model_steps WHERE id=? AND run_id=?", (source.model_step_id, identity.run_id)).fetchone()
         if step is None or step["role"] != snapshot["role"] or step["basis"] != _encoded(source.basis):

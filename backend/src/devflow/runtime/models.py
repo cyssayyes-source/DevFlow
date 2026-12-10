@@ -529,10 +529,14 @@ class ModelGateway:
                                           (request_id,)).fetchone()
                     if original is None or tuple(original) != (basis.applied_input_seq, basis.context_revision):
                         raise AdmissionDenied("AGENT_CONTEXT_SUPERSEDED")
-                if successor_preparation is None:
+                if compactor:
                     self._sources(tx, basis, self.clock())
                 limited = self.logical_steps.limit(tx, identity, logical_request)
                 if limited is not None:
+                    if not compactor and successor_preparation is None:
+                        # The receipt is staged in this transaction. Confirm current
+                        # sources before committing it, including without a model step.
+                        self._sources(tx, basis, self.clock())
                     tx.commit()
                     return limited
             existing = tx.execute("SELECT * FROM model_steps WHERE run_id=? AND request_id=?",

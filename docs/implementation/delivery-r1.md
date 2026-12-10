@@ -410,7 +410,7 @@ fill the local wall-time gap.
 | Active replay and plan/evidence ancestry | At each new execution admission or adoption transaction, resolve currently authorized dependency heads, expiry, exact versions and original identity. Original history can remain readable after a newer input head, while granting no authority for a new action. |
 | Role decision and acceptance | Verify that the decision names an adopted response and current scope, that its evidence still belongs to the plan and step, and that completed dependencies still qualify. Graph routing may inspect a prior committed result. A new acceptance write must still fence revocation and pending input. |
 | Formal terminal result | Keep the stopped graph position, drained writers, exact candidate, current evidence, result, workspace release, and receipt bound together. Recheck after external/async work and immediately before the atomic terminal write. |
-| Audit and recovery | Reconstruct and verify originals at trust boundaries and for explicit audit. Normal history display uses durable message/result projections. Durable state comes from business tables and LangGraph checkpoints alongside append-only evidence. It does not reconstruct the session by folding an event stream on every request. |
+| Audit and recovery | Reconstruct and verify originals at trust boundaries and for explicit audit. Normal history display uses durable message/result projections. Recovery loads durable state from business tables and LangGraph checkpoints, with append-only evidence available for verification. |
 
 Registered replay now validates the immutable request and result when the
 existing materialization is verified. Runtime compares the exact canonical bytes
@@ -440,3 +440,40 @@ authority work into one check per transaction while retaining fresh send,
 adoption, tool execution and terminal commit fences. Source representation and
 historical provenance can be shared inside those operations. Snapshot or
 Validator cache expansion alone does not address the measured critical path.
+
+The committed `338b199` source export ran three times with Python 3.13.9 on
+Windows 11 and 20 logical processors. The offline transport used identical
+model responses and zero configured wait. All three samples report 50 applied
+migrations, exactly four requests, one formal result, and one close per
+transport. Source identity was stable throughout. Concurrent host test jobs
+were observed during this series.
+
+| Run | Setup | Owner to terminal | Whole-run max loop lag | Finalization max loop lag |
+| --- | ---: | ---: | ---: | ---: |
+| [1](../../.local/r1b-338b199-1/report.json) | 11.372s | 63.242s | 4.181s | 38ms |
+| [2](../../.local/r1b-338b199-2/report.json) | 12.413s | 58.452s | 3.968s | 36ms |
+| [3](../../.local/r1b-338b199-3/report.json) | 10.725s | 53.249s | 2.810s | 21ms |
+
+The finalization tests covered rollback, one formal result, receipt replay,
+pause, intervening input, revocation, and retention through repeated task
+cancellation. The fixed scenario passed each functional run. Both local
+performance gates failed in all three runs. Detailed attribution from the
+development run is available at [the diagnostic report](../../.local/r1b-node-attribution/report.json).
+
+The next trial gives each durable operation one owner for a duplicate runtime
+check. The Ledger's existing source callback verifies the selected Basis.
+Role adoption verifies freshness before projecting its context from that same
+transaction. Model registration validates the newly allocated immutable step
+before commit. When the transaction stages a limit receipt without a new step,
+it checks the sources before committing the receipt. Reservation, dispatch,
+provider retirement and result adoption retain their independent fences.
+
+The same benchmark at lower host load measured 23.233s on `338b199` and
+22.127s with the transaction changes. Driver CPU was 18.672s and 17.203s.
+Whole-run max lag was 1.367s and 1.368s. A higher-load trial also completed in
+52.291s following the 53.249s reference, with 4.171s whole-run max lag. Ambient
+load changed between samples. The lower-load pair suggests a roughly one-second
+end-to-end improvement and leaves 7.127s to the local wall-time limit even in the
+fastest run. Reopen/limit, acceptance revocation, and original role readback tests
+and the four-module strict type check passed. [Paired baseline](../../.local/r1b-338b199-paired/report.json)
+[Paired trial](../../.local/r1b-transaction-candidate-paired/report.json)
