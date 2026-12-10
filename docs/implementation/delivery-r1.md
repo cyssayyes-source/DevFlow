@@ -201,3 +201,18 @@ loop-lag or public control-latency measurement. R1b and R2 remain blocked by the
 previously stated exits. Next bounded investigation: identify the callers of the
 remaining 677 connection opens and 2,604 Owner storage checks before changing
 their lifetimes. No authority checks may be cached or omitted.
+
+Caller attribution on clean `6c4e3bc` passed in 117.195s (report 117.292s,
+wrapper 119.889s, CPU 111.500s). Source identity was unchanged; all four HTTP
+clients closed and the workspace claim was released. Extra caller instrumentation
+makes this a diagnostic sample, not another performance-acceptance repetition.
+The 677 connection opens took 11.768s. Of 2,672 Owner storage checks (12.364s),
+1,981 originated in supervisor activity checkpoints (9.417s). The dominant chain
+is `RunSupervisor._checkpoint -> RunActivityService.checkpoint_in ->
+RunActiveTime.snapshot/_checkpoint -> BackendOwner.require_current`.
+Repeated before/after snapshots within each synchronous checkpoint transaction
+are the next inspection target; changes must retain accounting notifications,
+active-time limits, original ownership and durable commit boundaries.
+No further production change was made in this attribution package. Evidence:
+`.local/delivery-r1b-connection-callers/{report,attribution}.json`; reproduce by
+adding `--callers` to the extended diagnostic command above.
