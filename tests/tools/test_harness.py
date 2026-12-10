@@ -10,6 +10,7 @@ from threading import Event
 from unittest.mock import patch
 
 from referencing.exceptions import Unresolvable
+from jsonschema import Draft202012Validator
 
 from contracts.validation import ContractError
 from devflow.tools.executor import ToolExecutor
@@ -145,6 +146,53 @@ class RegistryTests(unittest.TestCase):
         f.registry.schemas.compile(ref).schema["properties"]["text"]["maxLength"] = 1000
         with self.assertRaises(ContractError):
             f.registry.schemas.validate(ref, {"text": "x" * 100}, 1024)
+
+    def test_validation_reuses_compiler_but_reads_artifact_on_every_call(self):
+        f = self.f
+        reader = unittest.mock.Mock(wraps=f.artifacts.read)
+        catalog = SchemaCatalog(reader)
+        ref = f.definition["input_schema"]
+        with patch("devflow.tools.validation.Draft202012Validator", wraps=Draft202012Validator) as compiler:
+            for _ in range(4):
+                catalog.validate(ref, {"text": "ok"}, 1024)
+            self.assertEqual(compiler.call_count, 1)
+            self.assertEqual(compiler.check_schema.call_count, 1)
+        self.assertEqual(reader.call_count, 4)
+        catalog.document(ref)["properties"]["text"]["maxLength"] = 1000
+        with self.assertRaises(ContractError):
+            catalog.validate(ref, {"text": "x" * 100}, 1024)
+        f.artifacts.objects[ref["document_ref"]["artifact_id"]] = b"{}"
+        with self.assertRaises(ContractError) as error:
+            catalog.validate(ref, {"text": "ok"}, 1024)
+        self.assertEqual(error.exception.code, "ARTIFACT_INTEGRITY_FAILED")
+
+    def test_schema_update_uses_new_digest_and_lru_does_not_replace_old_versions(self):
+        f = self.f
+        catalog = SchemaCatalog(f.artifacts.read, cache_size=1)
+        old = f.definition["input_schema"]
+        changed = catalog.document(old)
+        changed["properties"]["text"]["maxLength"] = 2
+        artifact = f.artifacts.put(changed)
+        new = {"schema_id": changed["$id"], "sha256": artifact["sha256"], "document_ref": artifact}
+        with patch.object(catalog, "check_document", wraps=catalog.check_document) as check:
+            with self.assertRaises(ContractError):
+                catalog.validate(new, {"text": "long"}, 1024)
+            catalog.validate(new, {"text": "ok"}, 1024)
+            catalog.validate(old, {"text": "long"}, 1024)
+            self.assertEqual(check.call_count, 2)
+        with self.assertRaises(ContractError):
+            catalog.validate({**old, "schema_id": "urn:wrong"}, {"text": "ok"}, 1024)
+        with self.assertRaises(ContractError):
+            catalog.validate(new, {"text": "ok", "extra": True}, 1024)
+        self.assertEqual(len(catalog._cache), 1)
+
+    def test_shared_schema_compilation_is_safe_across_threads(self):
+        f = self.f
+        catalog = SchemaCatalog(f.artifacts.read)
+        with patch.object(catalog, "check_document", wraps=catalog.check_document) as check:
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                list(pool.map(lambda _: catalog.validate(f.definition["input_schema"], {"text": "ok"}, 1024), range(12)))
+            self.assertEqual(check.call_count, 1)
 
     def test_schema_subset_rejects_external_regex_and_unbounded_objects(self):
         for schema in ({"$ref": "https://example.invalid/schema"}, {"type": "string", "pattern": "(a+)+$", "maxLength": 32},

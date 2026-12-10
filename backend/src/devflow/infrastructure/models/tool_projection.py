@@ -2,11 +2,8 @@
 
 from __future__ import annotations
 
-from copy import deepcopy
 import hashlib
 from typing import Any, Protocol
-
-from jsonschema import Draft202012Validator
 
 from contracts.tools_v2 import validate_tool_fact
 from contracts.validation import ContractError, validate
@@ -17,7 +14,7 @@ from .documents import MODEL_SCHEMA_URI
 
 
 class LoadedSchemaCatalog(Protocol):
-    def compile(self, reference: SchemaRef) -> Draft202012Validator:
+    def document(self, reference: SchemaRef) -> dict[str, Any]:
         """Verify immutable schema bytes loaded by the authorized caller."""
         ...
 
@@ -42,7 +39,7 @@ class FixedToolProjection:
 
     def project(self, provider_name: str, definition: ToolDefinition) -> dict[str, Any]:
         validate_tool_fact("ToolDefinition", definition)
-        parameters = deepcopy(self._schemas.compile(definition["input_schema"]).schema)
+        parameters = self._schemas.document(definition["input_schema"])
         if type(parameters) is not dict or parameters.get("type") != "object":
             raise ContractError("Function arguments must be an object", "TOOL_SCHEMA_UNSUPPORTED")
         # These root annotations do not constrain instances; all constraints stay.

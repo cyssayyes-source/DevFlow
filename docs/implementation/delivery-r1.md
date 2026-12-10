@@ -149,6 +149,13 @@ ModelOutput schema validation still runs 532 times; connection opens remain 677.
 
 ## Remaining Exit
 
+Current P0 validation audit and compiler reuse are recorded in
+[validation performance audit](validation-performance-audit.md). The 532 output
+entries are top-level checks, including 509 persisted-history rechecks; live SSE
+does not validate a complete ModelOutput on every chunk. Tool compiler reuse
+removes rebuilds without a demonstrated end-to-end speedup. P1 must target the
+repeated history/parse boundaries before considering a native validator engine.
+
 R1b remains incomplete: <=15s fixed offline total and <=200ms maximum loop lag
 are unpassed. Three final controlled samples, normal desktop question flows,
 visible failure/cancel feedback and an authorized real Provider remain required.

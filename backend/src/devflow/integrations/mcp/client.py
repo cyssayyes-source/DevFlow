@@ -141,7 +141,7 @@ class McpSessionAdapter:
         provenance = loads(read_artifact(reader, definition["description_ref"], 65536))
         if type(provenance) is not dict or provenance.get("mcp_candidate_digest") != candidate.candidate_digest:
             raise ContractError("MCP candidate differs from the immutable definition", "MCP_DEFINITION_CHANGED")
-        registered_input = dict(cast(dict[str, Any], registry.schemas.compile(definition["input_schema"]).schema))
+        registered_input = registry.schemas.document(definition["input_schema"])
         remote_input = candidate.document["inputSchema"]
         if "$id" not in remote_input:
             registered_input.pop("$id", None)

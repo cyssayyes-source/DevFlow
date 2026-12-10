@@ -5,7 +5,9 @@ from __future__ import annotations
 import hashlib
 import json
 from collections import OrderedDict
-from typing import Any, Callable
+from copy import deepcopy
+from threading import RLock
+from typing import Any, Callable, cast
 
 from jsonschema import Draft202012Validator
 from referencing import Registry
@@ -105,26 +107,37 @@ class SchemaCatalog:
             raise ValueError("Invalid schema cache size")
         self._reader = reader
         self._cache_size = cache_size
-        self._cache: OrderedDict[str, bytes] = OrderedDict()
+        self._cache: OrderedDict[tuple[str, str], Draft202012Validator] = OrderedDict()
+        self._lock = RLock()
 
     def compile(self, reference: SchemaRef) -> Draft202012Validator:
+        """Return a detached validator for callers that may edit its schema."""
+        return Draft202012Validator(self.document(reference), registry=_INLINE_REGISTRY)
+
+    def document(self, reference: SchemaRef) -> dict[str, Any]:
+        """Return a verified schema copy without exposing the cached validator."""
+        return cast(dict[str, Any], deepcopy(self._compiled(reference).schema))
+
+    def _compiled(self, reference: SchemaRef) -> Draft202012Validator:
         validate_harness("SchemaRef", reference)
         if reference["sha256"] != reference["document_ref"]["sha256"]:
             raise ContractError("Schema digest mismatch")
         data = read_artifact(self._reader, reference["document_ref"], 65536)
-        key = reference["sha256"]
-        schema = loads(data)
-        if type(schema) is not dict or schema.get("$id") != reference["schema_id"]:
-            raise ContractError("Schema identifier mismatch")
-        if key in self._cache:
-            self._cache.move_to_end(key)
-            return Draft202012Validator(loads(self._cache[key]), registry=_INLINE_REGISTRY)
-        self.check_document(schema)
-        compiled = Draft202012Validator(schema, registry=_INLINE_REGISTRY)
-        self._cache[key] = data
-        if len(self._cache) > self._cache_size:
-            self._cache.popitem(last=False)
-        return compiled
+        key = (reference["schema_id"], reference["sha256"])
+        # Read and hash before reuse: compilation is cached, artifact authority is not.
+        with self._lock:
+            if key in self._cache:
+                self._cache.move_to_end(key)
+                return self._cache[key]
+            schema = loads(data)
+            if type(schema) is not dict or schema.get("$id") != reference["schema_id"]:
+                raise ContractError("Schema identifier mismatch")
+            self.check_document(schema)
+            compiled = Draft202012Validator(schema, registry=_INLINE_REGISTRY)
+            self._cache[key] = compiled
+            if len(self._cache) > self._cache_size:
+                self._cache.popitem(last=False)
+            return compiled
 
     def check_document(self, schema: Any) -> None:
         """Validate unregistered discovery material with the same offline subset."""
@@ -178,5 +191,5 @@ class SchemaCatalog:
 
     def validate(self, reference: SchemaRef, value: Any, maximum: int) -> None:
         canonical_bytes(value, maximum)
-        if next(self.compile(reference).iter_errors(value), None) is not None:
+        if next(self._compiled(reference).iter_errors(value), None) is not None:
             raise ContractError("Tool payload does not match schema", "TOOL_SCHEMA_VALIDATION_FAILED")

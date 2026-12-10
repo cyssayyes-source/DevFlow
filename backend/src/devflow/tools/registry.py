@@ -56,8 +56,8 @@ class ToolRegistry:
         if tool["tool_id"] != definition["tool_id"] or tool["version"] != definition["version"] or digest(definition) != tool["definition_digest"]:
             raise ContractError("Tool definition binding mismatch", "TOOL_DEFINITION_MISMATCH")
         with self._lock:
-            self.schemas.compile(definition["input_schema"])
-            self.schemas.compile(definition["output_schema"])
+            self.schemas.document(definition["input_schema"])
+            self.schemas.document(definition["output_schema"])
         return deepcopy(definition)
 
     def definition(self, tool: ToolRef) -> ToolDefinition:
