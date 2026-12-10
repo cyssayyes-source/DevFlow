@@ -222,10 +222,12 @@ class SqliteDatabase:
 
     @contextmanager
     def write_session(self) -> Iterator[None]:
-        """Reuse one idle connection during synchronous, lease-owned installation.
+        """Reuse one idle connection within a thread-bound, lease-owned scope.
 
         Transactions still commit or roll back independently. Failed connections
-        are discarded; no transaction, cursor or connection may escape setup.
+        are discarded. An owning task may await between transactions, never
+        inside one; borrowed connections return only after cursors are gone.
+        Copied contexts on another thread or after scope exit cannot reuse it.
         """
         current = self._write_session.get()
         if current is not None and current.available():
@@ -276,7 +278,7 @@ class SqliteDatabase:
 
     @contextmanager
     def read_session(self) -> Iterator[None]:
-        """Reuse one idle read connection during synchronous, lease-owned setup.
+        """Reuse one idle read connection within a thread-bound, lease-owned scope.
 
         Only read_one participates; snapshots and writes retain their ownership.
         Every query still opens a fresh transaction and returns materialized data.

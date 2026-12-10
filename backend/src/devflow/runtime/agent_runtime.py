@@ -466,8 +466,12 @@ class AgentRuntimeService:
             self.scheduler._admit(tx, identity, finishing_preparation=True)
 
         async def prepare() -> PreparedModelStep | PreparedLogicalModel | ModelLoopLimit:
-            work = asyncio.create_task(asyncio.to_thread(self._prepare_model_step, identity, request,
-                logical=True, preparation_check=preparation_check if retained else None))
+            def prepare_on_thread() -> PreparedModelStep | PreparedLogicalModel | ModelLoopLimit:
+                with self.database.read_session(), self.database.write_session():
+                    return self._prepare_model_step(identity, request, logical=True,
+                        preparation_check=preparation_check if retained else None)
+
+            work = asyncio.create_task(asyncio.to_thread(prepare_on_thread))
             cancelled: asyncio.CancelledError | None = None
             while not work.done():
                 try:

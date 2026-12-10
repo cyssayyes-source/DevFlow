@@ -337,34 +337,35 @@ class RunDriver:
 
     async def _run(self) -> RunDriverOutcome:
         try:
-            while not self._stopping and self._outcome is None:
-                self._wake.clear()
-                progressed = False
-                try:
-                    self._turn_task = self.scheduler.health.lifecycle.spawn(self._turn)
-                    progressed = await asyncio.shield(self._turn_task)
-                except AdmissionDenied as error:
-                    if error.code != "LIFECYCLE_INGRESS_CLOSED":
-                        raise
-                    self.phase = "maintenance"
-                finally:
-                    # Loop cancellation can win even when its turn has already failed.
-                    if (self._turn_task is not None and self._turn_task.done()
-                            and not self._turn_task.cancelled() and self._turn_task.exception() is None):
-                        self._turn_task = None
-                if self._outcome is None and not self._stopping:
-                    if progressed:
-                        await asyncio.sleep(0)
-                    else:
-                        try:
-                            async with asyncio.timeout(self._poll):
-                                await self._wake.wait()
-                        except TimeoutError:
-                            pass
-            if self._outcome is None:
-                self.phase = "stopped"
-                self._outcome = RunDriverOutcome("stopped", None, self.position)
-            return self._outcome
+            with self.scheduler.database.read_session(), self.scheduler.database.write_session():
+                while not self._stopping and self._outcome is None:
+                    self._wake.clear()
+                    progressed = False
+                    try:
+                        self._turn_task = self.scheduler.health.lifecycle.spawn(self._turn)
+                        progressed = await asyncio.shield(self._turn_task)
+                    except AdmissionDenied as error:
+                        if error.code != "LIFECYCLE_INGRESS_CLOSED":
+                            raise
+                        self.phase = "maintenance"
+                    finally:
+                        # Loop cancellation can win even when its turn has already failed.
+                        if (self._turn_task is not None and self._turn_task.done()
+                                and not self._turn_task.cancelled() and self._turn_task.exception() is None):
+                            self._turn_task = None
+                    if self._outcome is None and not self._stopping:
+                        if progressed:
+                            await asyncio.sleep(0)
+                        else:
+                            try:
+                                async with asyncio.timeout(self._poll):
+                                    await self._wake.wait()
+                            except TimeoutError:
+                                pass
+                if self._outcome is None:
+                    self.phase = "stopped"
+                    self._outcome = RunDriverOutcome("stopped", None, self.position)
+                return self._outcome
         except (RunCreationError, IdempotencyConflict):
             self.failure.signal_stop(self.identity)
             raise

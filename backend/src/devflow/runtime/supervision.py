@@ -199,53 +199,54 @@ class RunSupervisor:
 
     async def _run(self) -> None:
         try:
-            while not self._stopping:
-                self._wake.clear()
-                if self._update_hold is not None:
-                    await self._acknowledge_update_hold()
-                    await self._wake.wait()
-                    continue
-                observed = await self._checkpoint()
-                if observed is None:
-                    self._resumed()
-                    return
-                facts, deadline, reason, cancelled = observed
-                pending_failure = False
-                now = self.failure.scheduler.clock()
-                if not cancelled and reason in {None, "RUN_ACTIVE_TIME_EXCEEDED", "RUN_DEADLINE_EXCEEDED"}:
-                    if reason == "RUN_ACTIVE_TIME_EXCEEDED" or (reason is None and facts["limit_ns"] is not None
-                                                               and facts["total_ns"] >= facts["limit_ns"]):
-                        self.failure.request_active_failure(self.identity)
-                        pending_failure = True
-                    elif reason == "RUN_DEADLINE_EXCEEDED" or deadline is not None and now >= deadline:
-                        self.failure.request_deadline_failure(self.identity)
-                        pending_failure = True
-                    if pending_failure:
-                        if self._settlement is not None and self._settlement.done():
-                            try:
-                                self._settlement.result()
-                                return
-                            except AdmissionDenied as error:
-                                if error.code != "FAILURE_DRAIN_UNVERIFIED":
-                                    raise
-                            self._settlement = None
-                        if self._settlement is None:
-                            self._settlement = self.failure.scheduler.health.lifecycle.spawn(
-                                lambda: self.failure.settle_failure(self.identity, timeout=self._drain_timeout))
-                            self._settlement.add_done_callback(lambda task: None if task.cancelled() else task.exception())
-                self._resumed()
-                delay = self._flush
-                if not cancelled and reason is None and not pending_failure:
-                    if deadline is not None:
-                        delay = min(delay, max(0.001, (deadline - now).total_seconds()))
-                    interval = facts["interval"]
-                    if facts["limit_ns"] is not None and interval is not None and interval["status"] == "open":
-                        delay = min(delay, max(0.001, (facts["limit_ns"] - facts["total_ns"]) / 1_000_000_000))
-                try:
-                    async with asyncio.timeout(delay):
+            with self.failure.database.read_session(), self.failure.database.write_session():
+                while not self._stopping:
+                    self._wake.clear()
+                    if self._update_hold is not None:
+                        await self._acknowledge_update_hold()
                         await self._wake.wait()
-                except TimeoutError:
-                    pass
+                        continue
+                    observed = await self._checkpoint()
+                    if observed is None:
+                        self._resumed()
+                        return
+                    facts, deadline, reason, cancelled = observed
+                    pending_failure = False
+                    now = self.failure.scheduler.clock()
+                    if not cancelled and reason in {None, "RUN_ACTIVE_TIME_EXCEEDED", "RUN_DEADLINE_EXCEEDED"}:
+                        if reason == "RUN_ACTIVE_TIME_EXCEEDED" or (reason is None and facts["limit_ns"] is not None
+                                                                   and facts["total_ns"] >= facts["limit_ns"]):
+                            self.failure.request_active_failure(self.identity)
+                            pending_failure = True
+                        elif reason == "RUN_DEADLINE_EXCEEDED" or deadline is not None and now >= deadline:
+                            self.failure.request_deadline_failure(self.identity)
+                            pending_failure = True
+                        if pending_failure:
+                            if self._settlement is not None and self._settlement.done():
+                                try:
+                                    self._settlement.result()
+                                    return
+                                except AdmissionDenied as error:
+                                    if error.code != "FAILURE_DRAIN_UNVERIFIED":
+                                        raise
+                                self._settlement = None
+                            if self._settlement is None:
+                                self._settlement = self.failure.scheduler.health.lifecycle.spawn(
+                                    lambda: self.failure.settle_failure(self.identity, timeout=self._drain_timeout))
+                                self._settlement.add_done_callback(lambda task: None if task.cancelled() else task.exception())
+                    self._resumed()
+                    delay = self._flush
+                    if not cancelled and reason is None and not pending_failure:
+                        if deadline is not None:
+                            delay = min(delay, max(0.001, (deadline - now).total_seconds()))
+                        interval = facts["interval"]
+                        if facts["limit_ns"] is not None and interval is not None and interval["status"] == "open":
+                            delay = min(delay, max(0.001, (facts["limit_ns"] - facts["total_ns"]) / 1_000_000_000))
+                    try:
+                        async with asyncio.timeout(delay):
+                            await self._wake.wait()
+                    except TimeoutError:
+                        pass
         except (StorageError, sqlite3.DatabaseError, ArtifactError):
             self.failure.scheduler.health.storage_fault("RUN_SUPERVISION_STORAGE_UNAVAILABLE")
             self.failure.signal_stop(self.identity)

@@ -147,10 +147,57 @@ normal desktop question flows, failure/cancel feedback and an authorized real
 Provider remain required. Startup slowness remains deferred. R2 is not unlocked.
 No unchanged acceptance matrix will be rerun while this far from the target.
 
-Next bounded work: account for the remaining Owner wall time across graph codecs,
-coordinator/owner checks, supervision, SQL and serialization before adding further
-caches. Extend diagnostic timers rather than repeat an unchanged acceptance
-matrix; register precise production ownership only after locating the dominant
-remaining path. Decision loading still blocks for 3.714s. Worker offloading alone
-cannot establish a total-time improvement. Current scope remains ordinary
-question responsiveness; no new graph protocol or frozen enhancement is needed.
+## Owned Connection Sessions
+
+Source baseline `362b563`; sole writer this chat. Full consumer sampling at 50Hz
+recorded 3,800 GIL-held samples without sampling errors: contract validation
+39.13%, graph codecs 4.45%, Owner checks 6.68%, supervision file 17.39%.
+Inclusive percentages overlap and exclude non-GIL waits. The consumer passed in
+169.519s. Raw profile: `.local/delivery-r1b-owner-profile.speedscope.json`.
+
+Measured connection work now selects the implementation: this chat owns
+`infrastructure/sqlite/database.py` (session lifetime documentation),
+`runtime/run_driver.py`, `runtime/supervision.py`, `runtime/agent_runtime.py`,
+`tests/storage/test_connection_sessions.py` and this record. Reuse existing
+thread-bound idle read/write sessions inside retained Run/supervisor tasks and
+the original preparation worker; independent transactions, FULL durability,
+identity checks and cancellation/drain ownership remain unchanged.
+
+Strict mypy and compilation pass for changed production modules. Fifteen storage
+session tests pass (11.817s), covering fresh external commits, distinct transaction
+identities, cross-task reuse, cancelled scope closure and delayed inherited tasks,
+cancelled BEGIN, cursor lifetime and thread isolation. Six runtime regressions
+pass (86.403s): repeated cancellation joins preparation, stop cannot commit or
+drain early, revoked Provider is rechecked, failed commit rolls back and faults,
+Owner retains its claim through transport cleanup, and paused-service capture.
+
+The unchanged offline four-role consumer passed once with four responses/80
+tokens, formal success, four original HTTP closes and released workspace claim.
+Source diff/probe hashes remained unchanged. No concurrent test/build was started;
+host load remains uncontrolled. Same extended timers on both samples:
+
+| Measurement | Before Sessions | After Sessions |
+| --- | ---: | ---: |
+| Test runner total | 170.624s | 110.842s |
+| Owner execution | 155.490s | 95.695s |
+| Finalization | 5.293s | 4.508s |
+| Wrapper CPU | 148.250s | 106.438s |
+| Connection opens / accumulated time | 2,133 / 40.333s | 677 / 12.197s |
+| Commits / accumulated time | 774 / 22.041s | 648 / 3.908s |
+| Transaction BEGIN / accumulated time | 1,355 / 7.317s | 1,259 / 1.885s |
+| Owner storage checks / accumulated time | 3,108 / 13.276s | 2,604 / 11.281s |
+
+Report interval including bookkeeping: 110.946s; wrapper wall: 113.578s.
+Accumulated method times span threads and are not a partition of elapsed time.
+These single diagnostic samples show reduced repeated connections; they do not
+establish stable performance or isolate every cause of the wall-time difference.
+Evidence: `.local/delivery-r1b-owner-attribution/{report,attribution}.json` and
+`.local/delivery-r1b-connection-sessions/{report,attribution}.json`. Reproduce with
+`.venv/Scripts/python.exe .local/delivery-r1b-attribution.py --extended --output <new-directory>`.
+
+Maximum sampled method-notification delay remains 2.681s; reporter decision load
+takes 2.695s and completion staging 1.858s. These are method samples, not a complete
+loop-lag or public control-latency measurement. R1b and R2 remain blocked by the
+previously stated exits. Next bounded investigation: identify the callers of the
+remaining 677 connection opens and 2,604 Owner storage checks before changing
+their lifetimes. No authority checks may be cached or omitted.
