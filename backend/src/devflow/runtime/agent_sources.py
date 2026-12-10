@@ -90,7 +90,8 @@ class AgentSourceService(GenericContextSourceService):
         return plan
 
     def _evidence(self, tx: SqliteUnitOfWork, run_id: str, plan: PlanDocument | None,
-                  *, excluding_assembly: str | None = None, during_wait: bool = False) -> list[dict[str, Any]]:
+                  now: datetime, *, excluding_assembly: str | None = None,
+                  during_wait: bool = False) -> list[dict[str, Any]]:
         if plan is None:
             return []
         rows = tx.execute("SELECT c.*,s.basis AS step_basis,s.accepted_attempt_id,s.status AS step_status,"
@@ -114,9 +115,9 @@ class AgentSourceService(GenericContextSourceService):
                 raise AdmissionDenied("AGENT_EVIDENCE_ADOPTION_MISMATCH")
             try:
                 if during_wait:
-                    self._question_basis(tx, basis, self.scheduler.clock())
+                    self._question_basis(tx, basis, now)
                 else:
-                    self.ledger_source_check(tx, basis, self.scheduler.clock())
+                    self.ledger_source_check(tx, basis, now)
             except AdmissionDenied:
                 continue
             artifact = self._reference(tx, row["candidate_ref"], run_id, "restricted_raw")
@@ -142,18 +143,17 @@ class AgentSourceService(GenericContextSourceService):
         if role not in {"planner", "actor", "evaluator", "reporter"}:
             raise AdmissionDenied("AGENT_ROLE_UNAVAILABLE")
         requirements = self._requirements(tx, identity.run_id)
-        plan = self._effective_plan(tx, identity.run_id, now)
-        if role in {"actor", "evaluator"}:
-            if plan is None or step_id not in {item.step_id for item in plan.steps}:
-                raise AdmissionDenied("AGENT_STEP_REQUIRED")
-        elif step_id is not None:
-            raise AdmissionDenied("AGENT_ROLE_STEP_MISMATCH")
-        if role == "reporter" and plan is None:
-            raise AdmissionDenied("AGENT_PLAN_REQUIRED")
-        evidence = self._evidence(tx, identity.run_id, plan)
-        for item in evidence:
-            source = cast(DecisionSource, decode_agent_document(canonical_bytes(item["source"]), expected_type=DecisionSource))
-            self.ledger_source_check(tx, source.basis, now)
+        # One read operation uses one time and transaction for all prerequisites.
+        with self.replay.verification(tx, now):
+            plan = self._effective_plan(tx, identity.run_id, now)
+            if role in {"actor", "evaluator"}:
+                if plan is None or step_id not in {item.step_id for item in plan.steps}:
+                    raise AdmissionDenied("AGENT_STEP_REQUIRED")
+            elif step_id is not None:
+                raise AdmissionDenied("AGENT_ROLE_STEP_MISMATCH")
+            if role == "reporter" and plan is None:
+                raise AdmissionDenied("AGENT_PLAN_REQUIRED")
+            evidence = self._evidence(tx, identity.run_id, plan, now)
         previous = tx.execute("SELECT plan_id,version FROM agent_plans WHERE run_id=? ORDER BY version DESC LIMIT 1",
                               (identity.run_id,)).fetchone()
         next_plan = PlanPointer("plan_" + sha256(identity.run_id.encode()).hexdigest()[:32], 1) if previous is None else PlanPointer(previous[0], previous[1] + 1)
@@ -353,14 +353,9 @@ class AgentSourceService(GenericContextSourceService):
         actual = None if plan is None else loads(_encoded(plan))
         if snapshot["plan"] != actual:
             raise AdmissionDenied("AGENT_PLAN_SUPERSEDED")
-        evidence = self._evidence(tx, run_id, plan, excluding_assembly=excluding_assembly)
+        evidence = self._evidence(tx, run_id, plan, now, excluding_assembly=excluding_assembly)
         if snapshot["evidence"] != evidence:
             raise AdmissionDenied("AGENT_EVIDENCE_SUPERSEDED")
-        if plan is not None:
-            self.ledger_source_check(tx, plan.basis, now)
-        for item in evidence:
-            source = cast(DecisionSource, decode_agent_document(canonical_bytes(item["source"]), expected_type=DecisionSource))
-            self.ledger_source_check(tx, source.basis, now)
 
     def source_check(self, tx: SqliteUnitOfWork, basis: DecisionBasis, server_now: datetime) -> None:
         with self.replay.verification(tx, server_now):
@@ -431,7 +426,7 @@ class AgentSourceService(GenericContextSourceService):
         plan = self._effective_plan(tx, basis.run_id, server_now, during_wait=True)
         if snapshot["plan"] != (None if plan is None else loads(_encoded(plan))):
             raise AdmissionDenied("AGENT_PLAN_SUPERSEDED")
-        evidence = self._evidence(tx, basis.run_id, plan,
+        evidence = self._evidence(tx, basis.run_id, plan, server_now,
             excluding_assembly=basis.sources.assembly_id, during_wait=True)
         if snapshot["evidence"] != evidence:
             raise AdmissionDenied("AGENT_EVIDENCE_SUPERSEDED")
@@ -459,7 +454,7 @@ class AgentSourceService(GenericContextSourceService):
             plan = self._effective_plan(tx, accepted.run_id, server_now)
             if plan is None or plan.pointer != accepted.plan:
                 raise AdmissionDenied("AGENT_ACCEPTANCE_SUPERSEDED")
-            evidence = self._evidence(tx, accepted.run_id, plan)
+            evidence = self._evidence(tx, accepted.run_id, plan, server_now)
             expected = {item["evidence_id"]: canonical_bytes(item) for item in original["evidence"]}
             actual = {item["evidence_id"]: item for item in evidence}
             if any(key not in actual or canonical_bytes(actual[key]) != item for key, item in expected.items()):
@@ -586,9 +581,10 @@ class AgentSourceService(GenericContextSourceService):
                 self.source_check(tx, original, self.scheduler.clock())
             except AdmissionDenied:
                 current = self.current_basis(tx, identity)
-                plan = self._effective_plan(tx, identity.run_id, self.scheduler.clock())
+                now = self.scheduler.clock()
+                plan = self._effective_plan(tx, identity.run_id, now)
                 pointer = None if plan is None else plan.pointer
-                evidence = self._evidence(tx, identity.run_id, plan)
+                evidence = self._evidence(tx, identity.run_id, plan, now)
                 return replace(current, plan=pointer,
                     step_id=current.step_id if current.plan == pointer else None,
                     evidence_digest=sha256(canonical_bytes(evidence)).hexdigest())

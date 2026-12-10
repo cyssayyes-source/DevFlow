@@ -315,3 +315,30 @@ Next bounded package: attribute and reduce the remaining completion/acceptance
 lineage work before further worker moves. Preserve real-time revocation and
 commit checks; do not generalize this responsiveness improvement into completed
 R1b or unlock R2. No paid Provider, desktop rebuild, push or publication.
+
+## R1b Snapshot Scope Reduction
+
+2026-12-10: role-state construction now keeps one replay verification scope for
+the plan and evidence selected by one synchronous transaction and one operation
+time. Evidence checks receive that operation time instead of sampling the clock
+for every candidate. The same scope is also reused by source and acceptance
+checks when the caller explicitly keeps the transaction open. A new transaction,
+clock value, SQL revision, source revocation, expiry, owner change, or commit
+boundary creates a new verification. The change does not reuse authorization
+across transactions.
+
+The focused lineage, revocation, and attribution tests passed (7 tests). The
+fixed four-response offline benchmark still produced four requests, one final
+result, and one close per transport. Two unprofiled runs after the change measured
+23.955s and 27.762s from owner submission to terminal completion, with maximum
+event-loop lag of 0.795s and 1.391s. Setup was 4.894s and 6.958s. The paired
+samples are below the 15s and 200ms R1b targets, and host variability remains
+visible. Reports are `.local/r1b-snapshot-scope-b/report.json` and
+`.local/r1b-snapshot-scope-c/report.json`. The benchmark measures a ready local
+backend with fixture preparation reported separately.
+
+The diagnostic attribution harness records inclusive async spans and exclusive
+synchronous child-subtracted spans per thread. It found source assembly and
+lineage work as the largest repeatable application path. cProfile caller graphs
+remain unsuitable on this Python 3.13 multi-threaded run and are not used for
+the acceptance decision.

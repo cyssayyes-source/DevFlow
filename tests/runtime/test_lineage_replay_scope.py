@@ -42,19 +42,20 @@ class LineageReplayScopeTests(unittest.IsolatedAsyncioTestCase):
             for check, arguments in ((f.sources.source_check, (current,)),
                                      (f.sources.acceptance_check, (accepted, current))):
                 with self.subTest(check=check.__name__):
-                    for _ in range(2):
-                        with patch.object(f.scheduler, "clock", return_value=f.now), \
-                                patch.object(replay, "_load_stored", wraps=replay._load_stored) as load:
-                            check(tx, *arguments, f.now)
-                        counts = Counter(call.args[2] for call in load.call_args_list)
-                        self.assertTrue(counts)
-                        self.assertTrue(all(count == 1 for count in counts.values()), dict(counts))
-                        self.assertIsNone(replay._traversal.get())
                     later = f.now + timedelta(seconds=1)
-                    with patch.object(f.scheduler, "clock", return_value=later), \
+                    with replay.verification(tx, f.now), \
                             patch.object(f.sources, "_load_lineage", wraps=f.sources._load_lineage) as lineage:
                         check(tx, *arguments, f.now)
-                    self.assertEqual({call.args[2] for call in lineage.call_args_list}, {f.now, later})
+                        first = lineage.call_count
+                        self.assertGreater(first, 0)
+                        check(tx, *arguments, f.now)
+                        self.assertEqual(lineage.call_count, first)
+                    self.assertIsNone(replay._traversal.get())
+                    with patch.object(f.scheduler, "clock", side_effect=AssertionError("Use operation time")), \
+                            patch.object(f.sources, "_load_lineage", wraps=f.sources._load_lineage) as lineage:
+                        check(tx, *arguments, later)
+                    self.assertTrue(lineage.call_count)
+                    self.assertEqual({call.args[2] for call in lineage.call_args_list}, {later})
                     self.assertIsNone(replay._traversal.get())
 
     async def test_acceptance_rechecks_revocation_and_rejects_changed_current_basis(self):
@@ -82,9 +83,9 @@ class LineageReplayScopeTests(unittest.IsolatedAsyncioTestCase):
             for check in (f.sources.ledger_source_check, f.sources.replay_source_check):
                 with self.subTest(check=check.__name__):
                     for _ in range(2):
-                        with patch.object(replay, "_load_stored", wraps=replay._load_stored) as load:
+                        with patch.object(f.sources, "_load_lineage", wraps=f.sources._load_lineage) as load:
                             check(tx, basis, f.now)
-                        counts = Counter(call.args[2] for call in load.call_args_list)
+                        counts = Counter(call.args[1].sources.assembly_id for call in load.call_args_list)
                         self.assertTrue(counts)
                         self.assertTrue(all(count == 1 for count in counts.values()), dict(counts))
                         self.assertIsNone(replay._traversal.get())
