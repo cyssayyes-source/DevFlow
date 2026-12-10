@@ -5,9 +5,11 @@ from dataclasses import replace
 import json
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 from contracts.validation import ContractError, SCHEMA_ROOT, read_json, validate
 from devflow.agent import decisions
+from devflow.agent import agent_documents
 from devflow.agent.agent_documents import (
     AGENT_DOCUMENT_SCHEMA, AGENT_SCHEMA_URI, MAX_DOCUMENT_BYTES,
     AgentDocumentError, decode_agent_document, encode_agent_document,
@@ -126,6 +128,42 @@ class AgentDocumentTests(unittest.TestCase):
                 decode_agent_document(encoded, expected_basis=current)
         with self.assertRaises(AgentDocumentError):
             decode_agent_document(content(self.documents["ToolGroup"]), expected_basis=basis)
+
+    def test_repeated_bytes_reuse_structure_but_keep_expectations_and_copies_independent(self):
+        agent_documents._decoded_structure.cache_clear()
+        raw = content(self.documents["ToolDecision"])
+        with patch.object(agent_documents, "validate", wraps=agent_documents.validate) as validation:
+            first = decode_agent_document(raw)
+            second = decode_agent_document(raw, expected_basis=first.source.basis, expected_role="actor")
+            self.assertEqual(validation.call_count, 1)
+            self.assertEqual(first, second)
+            self.assertIsNot(first, second)
+            self.assertIsNot(first.source.basis, second.source.basis)
+            with self.assertRaises(AgentDocumentError):
+                decode_agent_document(raw, expected_role="reporter")
+            with self.assertRaises(AgentDocumentError):
+                decode_agent_document(raw, expected_basis=replace(first.source.basis, context_revision=99))
+            object.__setattr__(first.source.basis, "context_revision", 99)
+            self.assertEqual(decode_agent_document(raw), second)
+
+    def test_large_and_invalid_documents_are_not_retained(self):
+        agent_documents._decoded_structure.cache_clear()
+        raw = content(self.documents["PlanPointer"])
+        large = b" " * 65_536 + raw
+        self.assertEqual(decode_agent_document(large), decode_agent_document(raw))
+        self.assertEqual(agent_documents._decoded_structure.cache_info().currsize, 1)
+        for _ in range(2):
+            with self.assertRaises(AgentDocumentError):
+                decode_agent_document(b'{"type":"PlanPointer"}')
+        self.assertEqual(agent_documents._decoded_structure.cache_info().currsize, 1)
+
+    def test_structural_cache_evicts_old_documents_at_its_bound(self):
+        agent_documents._decoded_structure.cache_clear()
+        for number in range(129):
+            document = deepcopy(self.documents["PlanPointer"])
+            document["value"]["plan_id"] = f"plan-{number}"
+            decode_agent_document(content(document))
+        self.assertEqual(agent_documents._decoded_structure.cache_info().currsize, 128)
 
     def test_plan_requirements_are_checked_against_original_requirements(self):
         requirements = self.value("PlanRequirements")

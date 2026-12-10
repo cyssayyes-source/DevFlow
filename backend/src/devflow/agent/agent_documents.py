@@ -6,6 +6,7 @@ artifact ownership and transactional acceptance remain runtime obligations.
 
 from __future__ import annotations
 
+from copy import deepcopy
 from dataclasses import fields
 from functools import lru_cache
 import json
@@ -154,6 +155,24 @@ def _basis(value: Any) -> decision.DecisionBasis | None:
     return None
 
 
+def _decode_structure(content: bytes) -> tuple[Any, str | None]:
+    document = loads(content)
+    _exact_numbers(document)
+    validate(AGENT_SCHEMA_URI, document)
+    _require(type(document["schema_version"]) is int)
+    kind = _TYPES[document["type"]]
+    value = _construct(kind, document["value"])
+    if isinstance(value, _DECISIONS):
+        decision.validate_role_decision(document["role"], value, value.source.basis)
+    return value, document.get("role", getattr(value, "role", None))
+
+
+@lru_cache(maxsize=128)
+def _decoded_structure(content: bytes) -> tuple[Any, str | None]:
+    # Bundled schemas are fixed for this process. No runtime authority is cached.
+    return _decode_structure(content)
+
+
 def decode_agent_document(
     content: bytes, *, expected_type: type | None = None,
     expected_role: Role | None = None,
@@ -170,18 +189,12 @@ def decode_agent_document(
     if type(content) is not bytes or not content or len(content) > MAX_DOCUMENT_BYTES:
         raise AgentDocumentError()
     try:
-        document = loads(content)
-        _exact_numbers(document)
-        validate(AGENT_SCHEMA_URI, document)
-        _require(type(document["schema_version"]) is int)
-        kind = _TYPES[document["type"]]
-        _require(expected_type is None or kind is expected_type)
-        value = _construct(kind, document["value"])
-        if isinstance(value, _DECISIONS):
-            decision.validate_role_decision(document["role"], value, value.source.basis)
+        # Bound retained input to 8 MiB and never expose the cached object graph.
+        value, actual_role = (deepcopy(_decoded_structure(content)) if len(content) <= 65_536
+                              else _decode_structure(content))
+        _require(expected_type is None or type(value) is expected_type)
         if expected_role is not None:
-            actual = document.get("role", getattr(value, "role", None))
-            _require(actual == expected_role)
+            _require(actual_role == expected_role)
         if expected_basis is not None:
             actual_basis = _basis(value)
             if not isinstance(expected_basis, decision.DecisionBasis) or actual_basis is None:
