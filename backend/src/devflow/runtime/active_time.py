@@ -186,7 +186,7 @@ class RunActiveTime:
             anchors.current = (identifier, origin)
 
     def _checkpoint(self, tx: SqliteUnitOfWork, identity: GraphIdentity, *,
-                    closure: tuple[str, str] | None = None) -> dict[str, Any]:
+                    closure: tuple[str, str] | None = None) -> tuple[int, dict[str, Any]]:
         self._run(tx, identity, claim=True)
         state = self._state(tx, identity)
         assert state is not None
@@ -194,7 +194,7 @@ class RunActiveTime:
         if interval is None or interval["status"] == "closed":
             if closure is not None and interval is not None and closure != (interval["close_reason"], interval["close_evidence"]):
                 raise AdmissionDenied("ACTIVE_TIME_CLOSE_CONFLICT")
-            return self.snapshot(tx, identity)
+            return state["version"], self.snapshot(tx, identity)
         current = self._elapsed(tx, identity, interval)
         delta = current - interval["high_water_ns"]
         if state["total_ns"] + delta > _MAX or (state["version"] >= _VERSION_MAX and (delta or closure)):
@@ -204,10 +204,15 @@ class RunActiveTime:
                 (current, *closure, interval["id"]))
         elif delta:
             tx.execute("UPDATE active_time_intervals SET high_water_ns=? WHERE id=?", (current, interval["id"]))
-        return self.snapshot(tx, identity)
+        return state["version"], self.snapshot(tx, identity)
 
     def checkpoint(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> dict[str, Any]:
-        return self._checkpoint(tx, identity)
+        return self._checkpoint(tx, identity)[1]
+
+    def checkpoint_with_change(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> tuple[dict[str, Any], bool]:
+        """Return verified facts and whether this transaction advanced their version."""
+        version, result = self._checkpoint(tx, identity)
+        return result, result["version"] != version
 
     def close(self, tx: SqliteUnitOfWork, identity: GraphIdentity, *, reason: str, evidence: dict[str, Any]) -> dict[str, Any]:
         if reason not in {"pause", "human", "terminal"} or type(evidence) is not dict or not evidence:
@@ -216,7 +221,7 @@ class RunActiveTime:
         if len(encoded.encode("utf-8")) > 65536:
             raise AdmissionDenied("ACTIVE_TIME_CLOSE_EVIDENCE_INVALID")
         loads(encoded)
-        return self._checkpoint(tx, identity, closure=(reason, encoded))
+        return self._checkpoint(tx, identity, closure=(reason, encoded))[1]
 
     def snapshot(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> dict[str, Any]:
         self._run(tx, identity, claim=False)

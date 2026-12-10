@@ -3,6 +3,7 @@
 from dataclasses import asdict, replace
 import sqlite3
 import unittest
+from unittest.mock import patch
 
 from devflow.runtime.active_time import RunActiveTime
 from devflow.runtime.ports.admission import AdmissionDenied
@@ -97,6 +98,44 @@ class ActiveTimeTests(RuntimeFixture, unittest.TestCase):
         self.assertEqual((self.snapshot()["total_ns"], self.snapshot()["interval"]["status"]), (2 * NS, "open"))
         self.now += NS
         self.assertEqual(self.close()["total_ns"], 4 * NS)
+
+    def test_checkpoint_change_tracks_persisted_version_across_rollback_and_idle(self):
+        self.configure()
+        idle, changed = self.apply(self.timer.checkpoint_with_change)
+        self.assertFalse(changed)
+        self.assertIsNone(idle["interval"])
+        self.apply(self.timer.begin)
+        before = self.snapshot()
+        self.now += NS
+        rolled_back, changed = self.apply(self.timer.checkpoint_with_change, commit=False)
+        self.assertTrue(changed)
+        self.assertEqual(rolled_back["total_ns"], NS)
+        self.assertEqual(self.snapshot(), before)
+        committed, changed = self.apply(self.timer.checkpoint_with_change)
+        self.assertTrue(changed)
+        self.assertEqual(committed, rolled_back)
+        repeated, changed = self.apply(self.timer.checkpoint_with_change)
+        self.assertFalse(changed)
+        self.assertEqual(repeated, committed)
+        closed = self.close()
+        self.now += NS
+        repeated, changed = self.apply(self.timer.checkpoint_with_change)
+        self.assertFalse(changed)
+        self.assertEqual(repeated, closed)
+
+    def test_checkpoint_change_rechecks_lease_after_write_and_rolls_back_on_refusal(self):
+        self.configure()
+        self.apply(self.timer.begin)
+        before = self.snapshot()
+        self.now += NS
+        with patch.object(self.scheduler.lease, "require_held", side_effect=[
+                None, AdmissionDenied("INJECTED_LEASE_LOST")]):
+            with self.assertRaisesRegex(AdmissionDenied, "INJECTED_LEASE_LOST"):
+                self.apply(self.timer.checkpoint_with_change)
+        self.assertEqual(self.snapshot(), before)
+        committed, changed = self.apply(self.timer.checkpoint_with_change)
+        self.assertTrue(changed)
+        self.assertEqual(committed["total_ns"], NS)
 
     def test_failed_begin_is_not_billed_or_reused_as_committed_execution(self):
         self.configure()

@@ -66,9 +66,9 @@ class RunActivityService:
             append_accounting_update(tx, identity.run_id, _stamp(self.scheduler.clock()))
 
     def checkpoint_in(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> dict[str, Any]:
-        version = self.ledger.snapshot(tx, identity)["version"]
-        result = self.ledger.checkpoint(tx, identity)
-        self._changed(tx, identity, version)
+        result, changed = self.ledger.checkpoint_with_change(tx, identity)
+        if changed:
+            append_accounting_update(tx, identity.run_id, _stamp(self.scheduler.clock()))
         return result
 
     @staticmethod

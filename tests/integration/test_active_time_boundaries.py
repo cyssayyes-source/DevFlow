@@ -37,6 +37,39 @@ class ActiveToolBoundaryTests(GatewayFixture, unittest.IsolatedAsyncioTestCase):
         self.activity = RunActivityService(self.scheduler, self.timer, coordinator=self.coordinator,
             models=self.models, tools=self.gateway)
 
+    def test_checkpoint_notification_is_atomic_and_only_emitted_for_changed_time(self):
+        def events():
+            with self.db.snapshot() as connection:
+                return [dict(row) for row in connection.execute(
+                    "SELECT * FROM run_events WHERE type='budget.updated' ORDER BY seq")]
+
+        original_events = events()
+        idle = self.activity.checkpoint(self.identity)
+        self.assertIsNone(idle["interval"])
+        self.assertEqual(events(), original_events)
+        with self.db.transaction() as tx:
+            self.timer.begin(tx, self.identity)
+            tx.commit()
+        self.elapsed_ns = 2_000_000_000
+        with self.db.transaction() as tx:
+            rolled_back = self.activity.checkpoint_in(tx, self.identity)
+            self.assertEqual(rolled_back["total_ns"], self.elapsed_ns)
+        self.assertEqual(events(), original_events)
+        with self.db.transaction() as tx:
+            self.assertEqual(self.timer.snapshot(tx, self.identity)["total_ns"], 0)
+        committed = self.activity.checkpoint(self.identity)
+        self.assertEqual(committed, rolled_back)
+        changed_events = events()
+        self.assertEqual(len(changed_events), len(original_events) + 1)
+        self.assertEqual(self.activity.checkpoint(self.identity), committed)
+        self.assertEqual(events(), changed_events)
+        with self.db.transaction() as tx:
+            self.timer.close(tx, self.identity, reason="pause", evidence={"stopped": True})
+            tx.commit()
+        self.elapsed_ns = 100_000_000_000
+        self.assertEqual(self.activity.checkpoint(self.identity)["total_ns"], 2_000_000_000)
+        self.assertEqual(events(), changed_events)
+
     async def test_limit_between_reservation_and_physical_claim_is_not_started(self):
         prepared = self.prepare()
         original = ToolExecutor.execute

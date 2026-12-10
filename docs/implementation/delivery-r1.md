@@ -216,3 +216,51 @@ active-time limits, original ownership and durable commit boundaries.
 No further production change was made in this attribution package. Evidence:
 `.local/delivery-r1b-connection-callers/{report,attribution}.json`; reproduce by
 adding `--callers` to the extended diagnostic command above.
+
+## Activity Checkpoint Result Reuse
+
+Completed source package baseline `c21b2fc`; sole writer this chat. Owned files:
+`runtime/active_time.py`, `runtime/activity.py`,
+`tests/runtime/test_active_time.py`,
+`tests/integration/test_active_time_boundaries.py`, and this record. Return the
+version comparison already available inside the synchronous ledger checkpoint,
+so activity notification does not require two additional complete snapshots.
+The original pre-write identity/claim checks and post-write verified snapshot
+remain; no mutable authority is cached.
+
+Three new boundary tests passed (13.542s): no-change/closed interval behavior,
+rollback with later retry, post-write lease refusal, and atomic notification/time
+updates. Twenty existing regressions passed (79.042s), including budget limits,
+unbounded timing, projection failure, ownership loss, pause/freeze, supervision
+fault broadcast and retained streaming cleanup. Strict mypy passed for both
+production modules; `git diff --check` passed.
+
+The original four-role consumer passed once in 110.066s (report 110.167s), with
+unchanged source identity, four responses/80 tokens, four original HTTP closes,
+formal success and released workspace claim. No concurrent test/build was run.
+Same extended caller instrumentation, host and uncontrolled host-load caveat:
+
+| Measurement | Before | After |
+| --- | ---: | ---: |
+| Test runner | 117.195s | 110.066s |
+| Owner execution | 101.657s | 95.129s |
+| Wrapper CPU | 111.500s | 105.141s |
+| Supervisor Owner checks / accumulated time | 1,981 / 9.417s | 995 / 4.510s |
+| All Owner checks / accumulated time | 2,672 / 12.364s | 1,644 / 7.156s |
+| SQL execute calls | 72,657 | 66,521 |
+| Maximum sampled method notification delay | 3.035s | 3.084s |
+
+These single samples demonstrate reduced repeated checkpoint work, not stable
+end-to-end performance. Remaining connection opens are still 677 (11.986s).
+Decision loading still takes 3.096s and completion staging 1.952s; response
+targets remain unpassed. Evidence:
+`.local/delivery-r1b-activity-checkpoint/{report,attribution}.json`, using the
+same `--extended --callers` diagnostic command. No installed desktop or real
+Provider acceptance is claimed.
+
+Next bounded inspection: the remaining decision/source replay path.
+`GenericContextSourceService._load_assembly` still runs 999 times (38.395s
+inclusive, overlapping its children); ModelOutput validation runs 532 times.
+Determine why a four-response conversation reloads this evidence before changing
+call structure or introducing any further reuse. Startup remains deferred;
+R1b and R2 exits remain as recorded above.
