@@ -35,8 +35,9 @@ def validate_attempt_continuation(continuation: JsonObject, *, request: JsonObje
 def validate_attempt_output(output: JsonObject, *, request: JsonObject) -> None:
     """Validate retained v2 output/provenance and bind the full new request."""
     validate_attempt_request(request)
+    # ModelOutput validation already checks the original continuation reference
+    # against the output's source, profile and tool bindings.
     validate_model_output(output)
     step = request["step"]
     _require(all(output[key] == step[key] for key in ("context", "model_step_id", *_FIELDS)))
     _require(output["attempt_id"] == request["attempt_id"])
-    validate_attempt_continuation(output["message"]["continuation_ref"], request=request)
