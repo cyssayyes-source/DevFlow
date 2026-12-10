@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -15,6 +16,7 @@ from referencing import Registry, Resource
 ROOT = Path(__file__).resolve().parent
 SCHEMA_ROOT = ROOT / "schemas"
 SCHEMA_BASE = "https://schemas.devflow.invalid/v1/"
+_SURROGATE = re.compile("[\ud800-\udfff]")
 
 
 class ContractError(ValueError):
@@ -52,7 +54,7 @@ def _check_json(value: Any, depth: int = 0) -> None:
     if depth > 64:
         raise ContractError("JSON nesting limit exceeded")
     if type(value) is str:
-        if any(0xD800 <= ord(character) <= 0xDFFF for character in value):
+        if _SURROGATE.search(value) is not None:
             raise ContractError("Unpaired Unicode surrogate is not supported")
         return
     if value is None or type(value) in (bool, int):

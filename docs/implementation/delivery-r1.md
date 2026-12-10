@@ -146,3 +146,41 @@ Next bounded package: attribute the currently unmeasured harness/setup, Gateway
 and finalization intervals and isolate the dominant repeated validation path
 before adding further caching or moving work to workers. Do not repeat an
 unchanged acceptance matrix. R1b remains incomplete; startup stays deferred.
+
+## Attribution And Unicode Validation
+
+Writer: this chat; baseline `487369c`. Files: `contracts/validation.py`,
+`contracts/tests/test_validation.py`, this record and untracked measurement scripts.
+Lightweight nested timers retain original results, deadlines and cleanup. Before
+the change, 59,479 strict JSON decodes took 23.312s; fixture setup took 11.208s
+and actual Owner execution took 221.777s. The earlier function profile confirms
+Python per-character surrogate checks as the largest self-time entry.
+
+Replace that character loop with a compiled surrogate-range search. No cache,
+schema, authorization, JSON acceptance rule or depth boundary changes. Tests
+cover every Unicode scalar and every surrogate, nested keys/values, escaped
+surrogate pairs, long strings, depth limits and non-echoing errors. Strict mypy
+and 42 schemas/OpenAPI/18 unchanged release baselines/238 contract tests pass.
+
+Same 34-document JSON corpus, 200 repetitions, baseline/changed wall times:
+0.765/0.166s, 0.763/0.167s, 0.904/0.428s. The original offline four-role consumer
+also passes after the change with unchanged source identity, four requests,
+80 tokens, one formal success and original cleanup.
+
+| Instrumented Sample | Runner Total | Owner Execution | Finalization | Strict JSON Decode | Process CPU |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Before Unicode scan change | 239.567s | 221.777s | 10.775s | 23.312s / 59,479 calls | 206.969s |
+| After Unicode scan change | 218.228s | 200.656s | 8.383s | 8.472s / 59,879 calls | 191.438s |
+
+These are single diagnostic samples on the same host with identical timer
+instrumentation, no concurrent test/build, uncontrolled other host load and
+offline transport. They are not interchangeable with earlier uninstrumented
+samples or percentile acceptance. Maximum sampled method-notification delay
+remains 7.003s. R1b still fails 15s/200ms; no desktop rebuild or paid call occurred.
+
+Raw evidence: `.local/delivery-r1b-attribution/`, `.local/delivery-r1b-unicode/`,
+`.local/delivery-r1b-json-benchmark.json`; scripts share those names with `.py`.
+Selected synchronous spans cover only 92.728s after the change, so remaining
+time cannot all be assigned to the measured schema calls. Next package: measure
+graph/checkpoint codecs and coordinator boundary checks, then address the largest
+remaining repeated path. Preserve the original authorization and durability gates.
