@@ -73,7 +73,7 @@ flowchart TB
     RT -.-> OBS["Langfuse 观测适配器"]
 ```
 
-虚线表示按配置启用的扩展。LanceDB 的索引管理和工具链已接入，语义检索需显式配置本地模型；索引可重建，不替代业务账本。Langfuse 的启动与运行时接线已提交，缺少显式绑定时关闭，不参与授权或任务状态判定；远端兼容验收仍有未提交的 SDK 改动依赖。
+虚线表示按配置启用的扩展。LanceDB 是本地语义索引的向量存储，ONNX Runtime 执行本地嵌入，Tree-sitter 提供代码符号索引；引擎有真实数据集和生命周期测试。语义搜索目前默认关闭，完整接入常规 Gateway 和发布验收仍未完成。索引可重建，不替代业务账本；模型准备、工作区扫描和建索引均需显式操作。Langfuse 缺少显式绑定时关闭，不参与授权或任务状态判定；远端兼容验收仍有未提交的 SDK 改动依赖。
 
 两个关键边界：
 
@@ -89,7 +89,7 @@ LangGraph 的状态、节点、子图、暂停与恢复由项目自行控制。L
 | Python + LangGraph | 表达有回路的执行流程、嵌套子图和持久等待，同时保留对每次模型/工具调用边界的控制 |
 | LangChain | 在模型适配器内复用 ChatOpenAI / ChatDeepSeek、消息与工具 schema 转换；图编排、重试决策和执行权限仍由 DevFlow 控制 |
 | SQLite + 不可变 artifacts | 本地部署简单；用事务保存业务事实，较大原件独立存储，并通过引用和 hash 核对 |
-| LanceDB + ONNX + Tree-sitter | 离线向量检索与代码符号解析；已接入索引管理、构建与查询工具，并有实际运行时验证；语义检索需显式准备模型，检索质量仍在评测 |
+| LanceDB + ONNX + Tree-sitter | LanceDB 0.42.1 存储本地向量索引，ONNX Runtime 运行本地嵌入，Tree-sitter 解析代码符号；引擎及离线生命周期已有真实运行测试，语义搜索工具的常规 Gateway 接入仍待验收 |
 | Electron + React + TypeScript | 承载本机目录选择、受限 IPC 与任务工作台；主进程持有连接，renderer 只消费受控能力 |
 | HTTP + SSE | 命令回执与事件观察分离；断线后通过快照、游标和序号恢复，而不是猜测任务状态 |
 | JSON Schema + 类型检查 | 固定模块、模型和工具的输入输出边界；结构校验之外继续核对身份、版本与事实 |
@@ -173,6 +173,8 @@ node scripts/stage-backend.mjs --download-dependencies
 npm run dev:desktop
 ```
 
+`--extra index` 安装 LanceDB、ONNX Runtime 和 Tree-sitter；`--extra telemetry` 安装可选 Langfuse SDK。启动不会下载嵌入模型、扫描仓库或自动构建索引。语义检索当前默认关闭，须等产品 Gateway 接入验收后才作为普通任务能力开放。
+
 日常启动：在 `desktop/` 运行 `npm run dev:desktop`。修改后端源码、契约或 Python 依赖后，先退出 DevFlow，再执行 `node scripts/stage-backend.mjs --download-dependencies --replace`，随后重启。桌面使用 `.backend-runtime` 构建副本，不会热加载后端源码。
 
 | 运行方式 | 在 `desktop/` 执行 | 范围 |
@@ -186,7 +188,7 @@ npm run dev:desktop
 
 **默认源码入口为组合工具模式 `logical_tools_agent`。** 文件读取、文本写入/编辑、补丁、受管进程与索引工具已进入同一受控运行时；写入与进程执行仍需对应审批，设置不能绕过授权。已有源码和私有运行目录的启动/退出通过记录，但最新独立 Electron 问答验收仍复现原 20 秒启动超时，完整安装版任务验收尚未通过。旧数据还可能遇到工具目录与配置版本不兼容，不能通过删库解决。详见[交付边界与阻塞](desktop/docs/session-c-delivery-gates.md)。
 
-完整准备步骤、重建规则、后端启动边界及故障排查见[项目启动指南](docs/getting-started.md)。后端回归入口为 `uv run --no-sync python -m devflow.check --all`；真实平台检查需在支持环境运行，收费模型验证单独显式执行。当前 `python -m contracts.check` 因三份新契约缺少发布基线而未通过，桌面生成契约检查已通过；本次同步不视为发布验收。
+完整准备步骤、重建规则、后端启动边界及故障排查见[项目启动指南](docs/getting-started.md)。后端回归入口为 `uv run --no-sync python -m devflow.check --all`；真实平台检查需在支持环境运行，收费模型验证单独显式执行。发布前应在目标提交的干净工作树运行 `uv run --no-sync python -m contracts.check` 和桌面契约检查；共享工作区中的局部通过记录不能替代同一候选的产品验收。
 
 ## 阅读代码
 
@@ -214,12 +216,14 @@ npm run dev:desktop
 
 ## 最新更新
 
-2026-12-09
+2026-12-10
 
 - 主会话改为连续对话，正式答复支持 Markdown；过程可折叠，执行/变更/诊断移到右侧详情。实时内部图与回放仍待实现。
-- 默认启动组合工具 Agent，接入索引管理、LanceDB 查询和工作区 unittest 设置；工具副作用继续经过审批。
+- 默认启动组合工具 Agent，并接入工作区 unittest 设置；LanceDB 本地索引引擎已经过真实数据验证，但语义搜索仍默认关闭，常规 Gateway 接入尚未完成。
+- 首次安装命令明确包含 LanceDB / ONNX / Tree-sitter 依赖；不会自动下载嵌入模型、扫描仓库或构建索引。
 - 修复模型调用前的准备接口不兼容、问答提交受 CSP 阻止及构建清理 Electron 产物等问题；冷启动和后续角色响应阻塞仍有未关闭项。
-- 压缩后继请求与原输入回退已有内部验证，生产双分支合流未完成。Langfuse 启动接线已提交，完整可发布验收仍依赖未提交的兼容改动。
+- 上下文与来源核验开始按实际调用边界收敛；完整问答性能和桌面产品验收仍未通过。压缩后继请求与原输入回退已有内部验证，生产双分支合流未完成。
+- Langfuse 启动接线已提交，完整可发布验收仍依赖未提交的兼容改动。
 
 详细变更与能力边界见[更新记录](docs/releases/release-notes.md)。
 
