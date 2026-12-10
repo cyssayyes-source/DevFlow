@@ -123,6 +123,25 @@ class AgentLedgerTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(connection.execute('SELECT status FROM runs WHERE id=?', (self.identity.run_id,)).fetchone()[0], 'running')
             self.assertEqual(connection.execute('SELECT count(*) FROM workspace_claims WHERE run_id=?', (self.identity.run_id,)).fetchone()[0], 1)
 
+    async def test_planner_answer_stages_without_plan_and_keeps_runtime_ownership(self):
+        report = await self.adopt('planner', {'kind': 'final_report', 'report': 'Direct answer.', 'evidence_ids': []})
+        self.assertTrue(await self.ledger.completion_ready(self.identity))
+        candidate = await self.ledger.stage_completion(self.identity, report)
+        self.assertEqual(await self.restart().stage_completion(self.identity, report), candidate)
+        with self.db.snapshot() as db:
+            row = db.execute('SELECT plan_id,plan_version FROM agent_completion_candidates WHERE id=?', (candidate,)).fetchone()
+            self.assertEqual(tuple(row), (None, None))
+            self.assertEqual(db.execute('SELECT count(*) FROM agent_plans').fetchone()[0], 0)
+            self.assertEqual(db.execute('SELECT status FROM runs WHERE id=?', (self.identity.run_id,)).fetchone()[0], 'running')
+
+    async def test_planner_answer_cannot_skip_existing_unaccepted_plan(self):
+        await self.plan()
+        self.current = replace(self.current, step_id=None)
+        report = await self.adopt('planner', {'kind': 'final_report', 'report': 'Premature answer.', 'evidence_ids': []})
+        self.assertFalse(await self.ledger.completion_ready(self.identity))
+        with self.assertRaisesRegex(AdmissionDenied, 'AGENT_COMPLETION_NOT_READY'):
+            await self.ledger.stage_completion(self.identity, report)
+
     async def test_machine_claim_cannot_become_acceptance(self):
         weakened = AcceptanceCriterion('readable', 'semantic', 'original_requirement')
         with self.assertRaises(IdempotencyConflict):

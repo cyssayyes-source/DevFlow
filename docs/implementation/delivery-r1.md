@@ -166,3 +166,34 @@ Next bounded work must address the remaining local execution/validation cost and
 long synchronous decision calls. Do not repeat an unchanged acceptance matrix,
 add another cache without attribution, relax timeouts, weaken source/authorization/
 durability checks, or treat worker offloading as proof of reduced total work.
+
+## Historical Selection Batch Package
+
+2026-12-10: user-approved first architecture package implemented in the original
+worktree. Same-snapshot 16/64/100/500/1000-message tests reduce each coherent
+selection read/hash/parse from N to one; 500/1000 are storage stress fixtures,
+not an expansion of the 100-message production selection limit. At 100 messages,
+context acquisition/build/publication/registration/check takes 2.841-2.996s
+versus 6.111-6.477s in three paired samples. Temporary index memory increases.
+
+The fixed four-role consumer with 16 selected messages succeeds before and after:
+one sample each, 168.471s -> 116.632s test body, CPU 135.875s -> 98.047s. Maximum
+loop delay is still 4.660s, so R1b remains incomplete. Full comparison isolates
+this package from concurrent shared-worktree edits using temporary non-Git test
+fixtures. Final targeted tests: 49 passed, one host symlink skip; strict mypy
+passes for four production modules. No paid model or desktop/build release.
+Details, exact counts/memory and Runtime/Audit invariant review are in the
+[package record](validation-performance-audit.md#package-1-batch-historical-selection).
+
+## Replay Material Handoff Package
+
+2026-12-10: selected replay history and its artifact material now resolve from
+one final-bundle traversal. The exact immutable bytes are reused during context
+build and publication; source, dispatch, expiry and revocation checks remain
+live at publication. Seventeen focused tests passed: 3 replay materialization, 7
+context materialization, 5 lineage-scope and 2 adopted-replay tests. They cover
+forged/split/duplicate groups, revocation during reads/build, same-transaction
+ancestor revocation, changed basis and cache scope boundaries. Strict mypy and
+`git diff --check` passed. The fixture shows `_materialize_stored` calls fall
+from 3 to 2 for this path, with no claim of end-to-end speedup. Full consumer
+performance and event-loop exits remain open.

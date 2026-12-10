@@ -85,6 +85,7 @@ class LogicalExecutionOwnerTests(RuntimeFixture, unittest.IsolatedAsyncioTestCas
 
     async def test_created_run_uses_original_profile_and_reaches_limit_with_two_actual_requests(self):
         owner = self.build()
+        self.assertIsNone(owner._compaction)
         before = self.durable()
         self.assert_unstarted()
         self.assertEqual(self.durable(), before)
@@ -135,6 +136,7 @@ class LogicalExecutionOwnerTests(RuntimeFixture, unittest.IsolatedAsyncioTestCas
         self.assertIs(owner.start(self.run["id"]), driver)
         self.assertEqual(self.durable(), before)
         self.assertTrue(all(transport.close_count == 1 for transport in self.transports))
+        self.assertIsNone(owner._compaction)
         self.assertTrue(await owner.release_terminal(self.run["id"]))
 
     async def test_original_cancel_keeps_claim_until_actual_transport_cleanup(self):
@@ -189,6 +191,30 @@ class LogicalExecutionOwnerTests(RuntimeFixture, unittest.IsolatedAsyncioTestCas
         self.assertIs(owner.start(self.run["id"]), driver)
         self.assertEqual(self.durable(), before)
         self.assertTrue(all(transport.close_count == 1 for transport in self.transports))
+        self.assertTrue(await owner.release_terminal(self.run["id"]))
+
+    async def test_entry_answer_finishes_with_one_logical_step_and_no_plan(self):
+        def answer(spec, request):
+            role = spec.document()["role"]
+            self.requests.append((role, request))
+            self.assertEqual(role, "planner")
+            payload = {"kind": "final_report", "report": "Direct answer.", "evidence_ids": []}
+            return self.wire_response({"status": "completed", "output": [{"type": "message", "role": "assistant",
+                "status": "completed", "content": [{"type": "output_text", "text": canonical_bytes(payload).decode()}]}],
+                "usage": {"input_tokens": 13, "output_tokens": 7}})
+
+        self.response = answer
+        self.release_request.set()
+        owner = self.build()
+        driver = owner.start(self.run["id"])
+        outcome = await asyncio.wait_for(driver.wait(), 180)
+        self.assertEqual(outcome.status, "succeeded")
+        await asyncio.wait_for(driver.supervisor.wait(), 10)
+        self.assertEqual([role for role, _ in self.requests], ["planner"])
+        self.assertEqual(self.rows("agent_plans"), [])
+        self.assertEqual(self.rows("workspace_claims"), [])
+        self.assertEqual(self.accounting()["consumed"]["logical_steps"], 1)
+        self.assertIsNone(self.rows("agent_completion_candidates")[0]["plan_id"])
         self.assertTrue(await owner.release_terminal(self.run["id"]))
 
     async def test_default_owner_refuses_logical_profile_before_any_claim_or_request(self):

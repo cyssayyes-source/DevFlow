@@ -278,6 +278,31 @@ class RunGraphTests(unittest.IsolatedAsyncioTestCase):
             await self.drive(driver, continued)
             self.assertEqual(self.runtime.executed, ["call-one", "call-two"])
 
+    async def test_entry_tools_return_to_planner_then_can_answer_without_plan(self):
+        runtime = self.runtime
+        async def entry(identity, step):
+            runtime.model_requests.append(step.role)
+            outcome = ModelOutcome(step.model_step_id, "accepted", "attempt-" + step.model_step_id, "response-" + step.model_step_id)
+            source = DecisionSource(await runtime.current_decision_basis(identity, step), step.model_step_id,
+                                    outcome.attempt_id, outcome.response_ref)
+            complete = runtime.db.execute("SELECT 1 FROM receipts WHERE key='call-two'").fetchone()
+            decision = FinalReport(source, "entry-answer") if complete else ToolDecision(source, "group-one")
+            runtime.decisions[outcome.response_ref] = decision
+            runtime.put("decision:" + outcome.response_ref, json.loads(encode_agent_document(decision, role="planner")))
+            return outcome
+
+        runtime.request_model_once = entry
+        runtime.completion_ready = AsyncMock(return_value=True)
+        async with open_checkpoint_store(self.path) as saver:
+            driver = self.driver(saver)
+            complete = await self.drive(driver, await driver.start(self.initial()))
+            self.assertEqual(complete.kind, "completion_candidate")
+            self.assertEqual(runtime.model_requests, ["planner", "planner"])
+            self.assertEqual(runtime.executed, ["call-one", "call-two"])
+            self.assertIsNone(runtime.db.execute("SELECT 1 FROM receipts WHERE key='plan'").fetchone())
+            loop, _ = await runtime.loop_snapshot(self.identity)
+            self.assertEqual([(event.kind, event.step_id) for event in loop.events], [("observation", "run")])
+
     async def test_failed_machine_evidence_cannot_accept_or_finalize(self):
         self.runtime.valid_evidence = False
         async with open_checkpoint_store(self.path) as saver:

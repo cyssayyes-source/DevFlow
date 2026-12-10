@@ -1,0 +1,331 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.devflow.invalid/agent/v3/model-entry.schema.json",
+  "title": "Entry-role model output and result extension",
+  "description": "Retains model.v2 envelope fields and all bindings; admits planner native tool calls through an explicit schema.",
+  "$defs": {
+    "ModelOutput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract_version",
+        "schema_version",
+        "context",
+        "model_profile",
+        "role",
+        "tool_catalog",
+        "tool_exposure_ref",
+        "tool_exposure_digest",
+        "model_step_id",
+        "attempt_id",
+        "message",
+        "finish_reason"
+      ],
+      "properties": {
+        "contract_version": {
+          "const": "model.v2"
+        },
+        "schema_version": {
+          "const": 2
+        },
+        "context": {
+          "$ref": "https://schemas.devflow.invalid/v2/modules.schema.json#/$defs/RunContext"
+        },
+        "model_profile": {
+          "$ref": "https://schemas.devflow.invalid/model/v2/model.schema.json#/$defs/ModelProfile"
+        },
+        "role": {
+          "$ref": "https://schemas.devflow.invalid/context/v1/context.schema.json#/$defs/Role"
+        },
+        "tool_catalog": {
+          "$ref": "https://schemas.devflow.invalid/tools/v2/tools.schema.json#/$defs/ToolCatalogSnapshot"
+        },
+        "tool_exposure_ref": {
+          "$ref": "https://schemas.devflow.invalid/v1/tools.schema.json#/$defs/ArtifactRef"
+        },
+        "tool_exposure_digest": {
+          "$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Hash"
+        },
+        "model_step_id": {
+          "$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Id"
+        },
+        "attempt_id": {
+          "$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Id"
+        },
+        "message": {
+          "allOf": [
+            {
+              "$ref": "https://schemas.devflow.invalid/model/v2/model.schema.json#/$defs/ModelMessage"
+            },
+            {
+              "properties": {
+                "message": {
+                  "properties": {
+                    "role": {
+                      "const": "assistant"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "finish_reason": {
+          "enum": [
+            "stop",
+            "tool_calls"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "finish_reason": {
+                "const": "tool_calls"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "role": {
+                "enum": [
+                  "actor",
+                  "planner"
+                ]
+              },
+              "message": {
+                "properties": {
+                  "message": {
+                    "properties": {
+                      "tool_calls": {
+                        "minItems": 1
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "message": {
+                "properties": {
+                  "message": {
+                    "properties": {
+                      "tool_calls": {
+                        "maxItems": 0
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "ModelAttemptResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract_version",
+        "status",
+        "context",
+        "model_profile",
+        "role",
+        "tool_catalog",
+        "tool_exposure_ref",
+        "tool_exposure_digest",
+        "model_step_id",
+        "attempt_id",
+        "attempt_no",
+        "execution_epoch",
+        "response_complete",
+        "local_finished_at",
+        "finish_reason",
+        "response_ref",
+        "continuation_ref",
+        "usage",
+        "error_code"
+      ],
+      "properties": {
+        "contract_version": {
+          "const": "model.v2"
+        },
+        "status": {
+          "enum": [
+            "completed",
+            "failed",
+            "cancelled",
+            "unknown"
+          ]
+        },
+        "context": {
+          "$ref": "https://schemas.devflow.invalid/v2/modules.schema.json#/$defs/RunContext"
+        },
+        "model_profile": {
+          "$ref": "https://schemas.devflow.invalid/model/v2/model.schema.json#/$defs/ModelProfile"
+        },
+        "role": {
+          "$ref": "https://schemas.devflow.invalid/context/v1/context.schema.json#/$defs/Role"
+        },
+        "tool_catalog": {
+          "$ref": "https://schemas.devflow.invalid/tools/v2/tools.schema.json#/$defs/ToolCatalogSnapshot"
+        },
+        "tool_exposure_ref": {
+          "$ref": "https://schemas.devflow.invalid/v1/tools.schema.json#/$defs/ArtifactRef"
+        },
+        "tool_exposure_digest": {
+          "$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Hash"
+        },
+        "model_step_id": {
+          "$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Id"
+        },
+        "attempt_id": {
+          "$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Id"
+        },
+        "attempt_no": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "execution_epoch": {
+          "$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Version"
+        },
+        "response_complete": {
+          "type": "boolean"
+        },
+        "local_finished_at": {
+          "$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/Timestamp"
+        },
+        "finish_reason": {
+          "enum": [
+            "stop",
+            "tool_calls",
+            "length",
+            "content_filter",
+            "error",
+            "cancelled",
+            "unknown"
+          ]
+        },
+        "response_ref": {
+          "oneOf": [
+            {
+              "$ref": "https://schemas.devflow.invalid/v1/tools.schema.json#/$defs/ArtifactRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "continuation_ref": {
+          "oneOf": [
+            {
+              "$ref": "https://schemas.devflow.invalid/model/v2/model.schema.json#/$defs/ContinuationRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "usage": {
+          "$ref": "https://schemas.devflow.invalid/v1/modules.schema.json#/$defs/ModelUsage"
+        },
+        "error_code": {
+          "oneOf": [
+            {
+              "$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/ErrorCode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "completed"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "response_complete": {
+                "const": true
+              },
+              "response_ref": {
+                "type": "object"
+              },
+              "continuation_ref": {
+                "type": "object"
+              },
+              "finish_reason": {
+                "enum": [
+                  "stop",
+                  "tool_calls"
+                ]
+              },
+              "error_code": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "error_code": {
+                "$ref": "https://schemas.devflow.invalid/v1/common.schema.json#/$defs/ErrorCode"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "response_complete": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "response_ref": {
+                "type": "object"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "continuation_ref": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "finish_reason": {
+                "const": "tool_calls"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "role": {
+                "enum": [
+                  "actor",
+                  "planner"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

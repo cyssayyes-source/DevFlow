@@ -39,8 +39,6 @@ class LineageReplayScopeTests(unittest.IsolatedAsyncioTestCase):
         accepted, current = await self.acceptance()
         f, replay = self.f, self.f.sources.replay
         with f.db.transaction() as tx:
-            trigger = tx.execute("SELECT trigger_message_id FROM run_inputs WHERE run_id=?",
-                (f.run["id"],)).fetchone()[0]
             for check, arguments in ((f.sources.source_check, (current,)),
                                      (f.sources.acceptance_check, (accepted, current))):
                 with self.subTest(check=check.__name__):
@@ -54,10 +52,9 @@ class LineageReplayScopeTests(unittest.IsolatedAsyncioTestCase):
                         self.assertIsNone(replay._traversal.get())
                     later = f.now + timedelta(seconds=1)
                     with patch.object(f.scheduler, "clock", return_value=later), \
-                            patch.object(replay, "_load_stored", wraps=replay._load_stored) as load:
+                            patch.object(f.sources, "_load_lineage", wraps=f.sources._load_lineage) as lineage:
                         check(tx, *arguments, f.now)
-                    self.assertEqual({call.args[3] for call in load.call_args_list
-                        if call.args[2] == trigger}, {f.now, later})
+                    self.assertEqual({call.args[2] for call in lineage.call_args_list}, {f.now, later})
                     self.assertIsNone(replay._traversal.get())
 
     async def test_acceptance_rechecks_revocation_and_rejects_changed_current_basis(self):
@@ -107,6 +104,23 @@ class LineageReplayScopeTests(unittest.IsolatedAsyncioTestCase):
                 with self.subTest(check=check.__name__), self.assertRaisesRegex(AdmissionDenied, "CONTEXT_SOURCE_INVALIDATED"):
                     check(tx, basis, f.now)
                 self.assertIsNone(replay._traversal.get())
+
+    async def test_nested_lineage_reuses_full_basis_only_until_sql_changes(self):
+        _, basis = await self.lineage()
+        f, replay = self.f, self.f.sources.replay
+        with f.db.transaction() as tx, replay.verification(tx, f.now):
+            with patch.object(f.sources, "_load_lineage", wraps=f.sources._load_lineage) as load:
+                f.sources.ledger_source_check(tx, basis, f.now)
+                first = load.call_count
+                self.assertGreater(first, 0)
+                f.sources.ledger_source_check(tx, basis, f.now)
+                self.assertEqual(load.call_count, first)
+                tx.execute("SAVEPOINT lineage_probe")
+                f.sources.ledger_source_check(tx, basis, f.now)
+                self.assertGreater(load.call_count, first)
+                tx.execute("ROLLBACK TO lineage_probe")
+                with self.assertRaisesRegex(AdmissionDenied, "AGENT_CONTEXT_BASIS_MISMATCH"):
+                    f.sources.ledger_source_check(tx, replace(basis, evidence_digest="0" * 64), f.now)
 
 
 if __name__ == "__main__":

@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from referencing._core import Resolver
 
 
-VERSION = "devflow.role-instructions.v2"
+VERSION = "devflow.role-instructions.v3"
 _MAX_BYTES = 65_536
 _COMMON = (
     "Use the confirmed user requirements and the verified agent-state data supplied in this request. "
@@ -41,10 +41,16 @@ _COMMON = (
 )
 _ROLES = {
     "planner": (
-        "Propose a finite dependency-ordered plan covering all required goals, constraints and acceptance criteria. "
+        "Choose the smallest sufficient next action. When the verified context already supports an answer and no plan "
+        "is active, return final_report with the answer; a plan is not required for ordinary conversation. "
+        "When information or an operation is needed, request only native tools exposed in this request using their "
+        "exact names and argument schemas. If none are exposed, ask a bounded question when user input is needed, "
+        "or make a finite plan when the operation requires steps. Native calls are the exception to the JSON text "
+        "response; do not encode them as text or add a second textual decision. Runtime checks permissions and approvals. "
+        "For multi-step work, propose a finite dependency-ordered plan covering all required goals, constraints and acceptance criteria. "
         "Keep each dependency before its dependent step and preserve the required capability limits. "
         "When a necessary user choice is missing, propose an ask_question with a bounded response schema. "
-        "Do not call tools or choose runtime plan IDs or versions."
+        "Do not bypass unfinished plan acceptance or choose runtime plan IDs or versions."
     ),
     "actor": (
         "Work on the supplied current plan step. Request only native tools actually exposed in this request, "

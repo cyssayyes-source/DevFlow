@@ -31,6 +31,7 @@ from devflow.runtime.ports.context import Role
 
 
 ROLE_OUTPUT_SCHEMA_URI = "https://schemas.devflow.invalid/agent/v1/role-output.schema.json"
+ENTRY_SCHEMA_URI = "https://schemas.devflow.invalid/agent/v3/entry.schema.json"
 MAX_TEXT_BYTES = 65_536
 MAX_CANDIDATE_BYTES = 1_048_576
 _ROLES = {"planner": "PlannerOutput", "actor": "ActorOutput", "evaluator": "EvaluatorOutput", "reporter": "ReporterOutput"}
@@ -102,7 +103,8 @@ def role_output_schema(role: Role) -> str:
     """Return the exact text schema identity for a runtime-fixed role."""
     if type(role) is not str or role not in _ROLES:
         raise RoleOutputError()
-    return f"{ROLE_OUTPUT_SCHEMA_URI}#/$defs/{_ROLES[role]}"
+    schema = ENTRY_SCHEMA_URI if role == "planner" else ROLE_OUTPUT_SCHEMA_URI
+    return f"{schema}#/$defs/{_ROLES[role]}"
 
 
 def _artifact(reference: Mapping[str, Any], content: bytes) -> dict[str, Any]:

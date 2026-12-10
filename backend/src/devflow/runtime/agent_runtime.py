@@ -42,7 +42,7 @@ from devflow.runtime.ports.agent import (
     WaitConsumption, WaitEntry, WaitRequest, WaitRoute,
 )
 from devflow.runtime.ports.artifacts import ArtifactError, ArtifactRef
-from devflow.runtime.ports.context import CapacityPolicy, InputMeasurement, Role, ToolExposureSnapshot
+from devflow.runtime.ports.context import CapacityPolicy, InputMeasurement, PreparedContext, Role, ToolExposureSnapshot
 from devflow.runtime.ports.graph import GraphIdentity, GraphPosition, WaitBinding
 from devflow.runtime.ports.credentials import ProviderBinding
 from devflow.runtime.ports.model import ModelBinding
@@ -157,7 +157,7 @@ class AgentRuntimeService:
                 spec, instruction = specs[role], role_instruction(role)
                 self.sources._dispatch_facts(tx, run, spec)
                 exposure = self.sources._exposure(tx, run, spec.document()["tool_exposure_ref"])
-                if exposure["role"] != role or role != "actor" and exposure["entries"]:
+                if exposure["role"] != role or role not in {"planner", "actor"} and exposure["entries"]:
                     raise AdmissionDenied("AGENT_ROLE_TOOL_EXPOSURE")
                 values = (spec.content.decode(), spec.sha256, instruction.sha256, instruction.version, instruction.expected_schema)
                 prior = tx.execute("SELECT dispatch_spec,dispatch_hash,instruction_ref,instruction_hash,"
@@ -217,7 +217,7 @@ class AgentRuntimeService:
             exposure = self.sources._exposure(tx, run, document["tool_exposure_ref"])
             actual = [{"provider_name": item["provider_name"], "tool": item["tool"]}
                       for item in exposure["entries"]]
-            if exposure["role"] != role or actual != (value["actor_tools"] if role == "actor" else []):
+            if exposure["role"] != role or actual != (value["actor_tools"] if role in {"planner", "actor"} else []):
                 raise AdmissionDenied("AGENT_RUN_PROFILE_MISMATCH")
 
     def configure_from_run(self, identity: GraphIdentity, runs: RunService) -> None:
@@ -257,7 +257,7 @@ class AgentRuntimeService:
             if existing:
                 specs.append(existing[role])
                 continue
-            expected = value["actor_tools"] if role == "actor" else []
+            expected = value["actor_tools"] if role in {"planner", "actor"} else []
             reference = None
             for row in exposures:
                 exposure = loads(row["exposure"])
@@ -394,8 +394,8 @@ class AgentRuntimeService:
         if trigger is None or 3 + len(inputs) + len(history) > 128:
             raise AdmissionDenied("AGENT_CONTEXT_SOURCE_LIMIT")
         acquired = [self.sources.acquire(identity.run_id, instruction.artifact_id, kind="artifact", server_now=now)]
-        acquired.extend(self.sources.acquire(identity.run_id, row["source_message_id"],
-            kind="historical_user" if row["role"] == "user" else "formal_result", server_now=now) for row in history)
+        acquired.extend(self.sources.acquire_many(identity.run_id, tuple((row["source_message_id"],
+            "historical_user" if row["role"] == "user" else "formal_result") for row in history), server_now=now))
         acquired.append(self.sources.acquire(identity.run_id, trigger[0], kind="trigger", server_now=now))
         acquired.extend(self.sources.acquire(identity.run_id, row[0], kind="input", server_now=now) for row in inputs)
         acquired.append(self.sources.prepare_role_state(identity, request["id"], role=request["role"],
@@ -429,26 +429,22 @@ class AgentRuntimeService:
             units.append(item.unit(unit_id="unit_" + str(len(units)), ordinal=len(units), mandatory=mandatory))
         units.append(self.sources.prepare_unit(acquired[-1], unit_id="unit_" + str(len(units)),
             ordinal=len(units), mandatory=True, server_now=now))
-        history = self.sources.replay.material(identity.run_id, tuple(item.response_ref for item in replays), server_now=now)
-        material = dict(self.sources.load_tool_material(identity.run_id, ArtifactRef(**value["tool_exposure_ref"])))
-        for identifier, content in history.tool_artifacts.items():
-            if identifier in material and material[identifier] != content:
-                raise AdmissionDenied("CONTEXT_REPLAY_ARTIFACT_MISMATCH")
-            material[identifier] = content
-        if len(material) > 4096 or sum(map(len, material.values())) > 32 * 1024 * 1024:
-            raise AdmissionDenied("CONTEXT_TOOL_MATERIAL_TOO_LARGE")
         with self.database.transaction() as tx:
             run = self.sources._run(tx, identity.run_id)
             exposure = self.sources._exposure(tx, run, value["tool_exposure_ref"])
             context = {"run_id": identity.run_id, "workspace_id": run["workspace_id"],
                 "execution_epoch": identity.execution_epoch, "based_input_seq": request["based_input_seq"],
                 "context_revision": request["context_revision"]}
-        prepared = GenericContextBuilder(_Meter(spec, material, history.artifacts), tool_exposure_ref=value["tool_exposure_ref"]).build(
-            assembly_id=request["id"], context=context, model_profile=value["model_binding"]["profile"],
-            role=request["role"], units=tuple(units), sources=source_versions,
-            exposure=ToolExposureSnapshot(canonical_bytes(exposure), value["tool_exposure_ref"]["sha256"]),
-            capacity=CapacityPolicy(**value["capacity"]), server_now=now)
-        publication = self.sources.prepare_context(identity.run_id, prepared, dispatch=spec)
+        def build(material: Mapping[str, bytes], replay: Mapping[str, bytes]) -> PreparedContext:
+            return GenericContextBuilder(_Meter(spec, material, replay), tool_exposure_ref=value["tool_exposure_ref"]).build(
+                assembly_id=request["id"], context=context, model_profile=value["model_binding"]["profile"],
+                role=request["role"], units=tuple(units), sources=source_versions,
+                exposure=ToolExposureSnapshot(canonical_bytes(exposure), value["tool_exposure_ref"]["sha256"]),
+                capacity=CapacityPolicy(**value["capacity"]), server_now=now)
+
+        publication = self.sources.build_context(identity.run_id, dispatch=spec,
+            response_refs=tuple(item.response_ref for item in replays), build=build, server_now=now,
+            clock=self.scheduler.clock)
         with self.database.transaction() as tx:
             self.sources.register_context(tx, identity, publication, server_now=self.scheduler.clock())
             tx.commit()

@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.devflow.invalid/agent/v3/entry.schema.json",
+  "title": "DevFlow entry decisions v3",
+  "$defs": {
+    "PlannerOutput": {
+      "oneOf": [
+        {"$ref": "https://schemas.devflow.invalid/agent/v1/role-output.schema.json#/$defs/PlanProposal"},
+        {"$ref": "https://schemas.devflow.invalid/agent/v1/role-output.schema.json#/$defs/QuestionProposal"},
+        {"$ref": "https://schemas.devflow.invalid/agent/v1/role-output.schema.json#/$defs/FinalReport"}
+      ]
+    },
+    "PlannerDecision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "type", "role", "value"],
+      "properties": {
+        "schema_version": {"const": 3},
+        "role": {"const": "planner"},
+        "type": {"enum": ["FinalReport", "ToolDecision"]},
+        "value": {}
+      },
+      "oneOf": [
+        {"properties": {"type": {"const": "FinalReport"}, "value": {"$ref": "https://schemas.devflow.invalid/agent/v1/agent.schema.json#/$defs/FinalReport"}}},
+        {"properties": {"type": {"const": "ToolDecision"}, "value": {"$ref": "https://schemas.devflow.invalid/agent/v1/agent.schema.json#/$defs/ToolDecision"}}}
+      ]
+    },
+    "ToolCallsCandidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract_version", "schema_version", "kind", "model_output"],
+      "properties": {
+        "contract_version": {"const": "agent.v3"},
+        "schema_version": {"const": 3},
+        "kind": {"const": "tool_calls"},
+        "model_output": {
+          "allOf": [
+            {"$ref": "https://schemas.devflow.invalid/agent/v3/model-entry.schema.json#/$defs/ModelOutput"},
+            {"properties": {"role": {"const": "planner"}, "finish_reason": {"const": "tool_calls"}}}
+          ]
+        }
+      }
+    }
+  }
+}

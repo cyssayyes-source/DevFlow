@@ -158,7 +158,10 @@ def _basis(value: Any) -> decision.DecisionBasis | None:
 def _decode_structure(content: bytes) -> tuple[Any, str | None]:
     document = loads(content)
     _exact_numbers(document)
-    validate(AGENT_SCHEMA_URI, document)
+    if document.get("schema_version") == 3:
+        validate("https://schemas.devflow.invalid/agent/v3/entry.schema.json", document, "PlannerDecision")
+    else:
+        validate(AGENT_SCHEMA_URI, document)
     _require(type(document["schema_version"]) is int)
     kind = _TYPES[document["type"]]
     value = _construct(kind, document["value"])
@@ -233,6 +236,8 @@ def encode_agent_document(value: Any, *, role: Role | None = None) -> bytes:
         document = {"schema_version": 1, "type": type(value).__name__, "value": _plain(value, 0, [0])}
         if role is not None:
             document["role"] = role
+        if role == "planner" and isinstance(value, (decision.FinalReport, decision.ToolDecision)):
+            document["schema_version"] = 3
         encoded = bytearray()
         encoder = json.JSONEncoder(ensure_ascii=False, allow_nan=False, sort_keys=True, separators=(",", ":"))
         for chunk in encoder.iterencode(document):

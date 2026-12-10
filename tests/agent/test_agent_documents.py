@@ -101,6 +101,9 @@ class AgentDocumentTests(unittest.TestCase):
                 with self.assertRaises(AgentDocumentError):
                     encode_agent_document(value)
                 for wrong_role in set(variants) - {role}:
+                    if wrong_role == "planner" and isinstance(value, (decisions.ToolDecision, decisions.FinalReport)):
+                        # Entry planner may route a tool request or direct answer.
+                        continue
                     with self.assertRaises(AgentDocumentError):
                         decode_agent_document(encoded, expected_role=wrong_role)
                     with self.assertRaises(AgentDocumentError):

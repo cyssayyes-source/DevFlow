@@ -1,0 +1,9 @@
+{
+  "format_version": 1,
+  "release": "2.16.0",
+  "files": {
+    "schemas/agent-v3/context-entry.schema.json": "ba916ab7144ca54324ec6bf7d0180997c4b373f51de5bbf5f3cc224996ca898a",
+    "schemas/agent-v3/entry.schema.json": "4adf70f9a0870ba47c8740a4d54467d596abceff0649d92081f928da0ce89380",
+    "schemas/agent-v3/model-entry.schema.json": "704986f5d6f9e5f9bb0d49f38232d165ec020339d2d5d8660ed86b33f3146f8b"
+  }
+}

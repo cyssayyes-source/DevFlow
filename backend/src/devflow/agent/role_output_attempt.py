@@ -9,9 +9,10 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 from contracts.model_attempt_v1 import encode_attempt_document
+from contracts.validation import loads
 from devflow.agent import role_output as common
 from devflow.agent import role_output_v2 as generic
 from devflow.agent.decisions import (
@@ -19,7 +20,6 @@ from devflow.agent.decisions import (
     RoleDecision,
 )
 from devflow.infrastructure.models.attempt_documents import validate_attempt_output
-from devflow.infrastructure.models.documents_v2 import decode_model_document
 from devflow.runtime.ports.agent import ToolGroup
 from devflow.runtime.ports.context import Role
 
@@ -30,9 +30,9 @@ class PreparedAttemptRoleOutput(common.PreparedRoleOutput):
 
 
 def _decode_output(content: bytes, request: dict[str, Any]) -> dict[str, Any]:
-    output = decode_model_document("ModelOutput", content)
+    output = loads(content)
     validate_attempt_output(output, request=request)
-    return output
+    return cast(dict[str, Any], output)
 
 
 def prepare_attempt_role_output(

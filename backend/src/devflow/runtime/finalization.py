@@ -111,9 +111,15 @@ class RunFinalizer:
                 or basis.run_id != identity.run_id or basis.execution_epoch != identity.execution_epoch):
             raise AdmissionDenied("COMPLETION_CANDIDATE_MISMATCH")
         current = self.ledger._basis(tx, identity)
-        self.ledger._decision(tx, identity, decision, current)
+        registered = self.ledger._decision(tx, identity, decision, current)
         plan = self.ledger._complete(tx, identity, current)
-        if plan is None or (plan.pointer.plan_id, plan.pointer.version) != (candidate["plan_id"], candidate["plan_version"]):
+        if candidate["plan_id"] is None:
+            ready = (candidate["plan_version"] is None and registered["role"] == "planner"
+                     and self.ledger._direct_complete(tx, identity, current))
+        else:
+            ready = plan is not None and (plan.pointer.plan_id, plan.pointer.version) == (
+                candidate["plan_id"], candidate["plan_version"])
+        if not ready:
             raise AdmissionDenied("AGENT_COMPLETION_NOT_READY")
         return run, candidate, position
 

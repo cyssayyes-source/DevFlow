@@ -2,7 +2,7 @@
 
 from copy import deepcopy
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 from pathlib import Path
 import shutil
@@ -12,6 +12,7 @@ import unittest
 from unittest.mock import patch
 
 from contracts.validation import loads
+from devflow.runtime import sources as source_module
 from devflow.agent.decisions import DecisionBasis
 from devflow.context.builder import DeterministicContextBuilder, canonical_bytes, freeze_tool_exposure
 from devflow.conversations.messages import MessageRepository
@@ -19,6 +20,7 @@ from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.context import CapacityPolicy
 from devflow.runtime.sources import ContextSourceService, EMPTY_EVIDENCE_DIGEST
+from devflow.runtime.sources_v2 import GenericContextSourceService
 from tests.runtime.support import RuntimeFixture
 from tests.runtime.test_sources import Meter
 
@@ -29,14 +31,14 @@ class HistoricalUserTests(RuntimeFixture, unittest.TestCase):
         self.now = datetime.now(timezone.utc)
         self.content = "Earlier user requirement, quoted for reference"
         with self.db.transaction() as tx:
-            for identifier in ("chosen", "not_chosen"):
+            for identifier in ("chosen", "chosen_second", "not_chosen"):
                 MessageRepository(self.db).create(tx, {"id": identifier, "session_id": "first", "run_id": None,
                     "role": "user", "status": "final", "version": 1, "content": self.content,
                     "content_offset": len(self.content), "created_at": self.now.isoformat(),
                     "source_model_step_id": None, "source_attempt_id": None, "source_input_entry_id": None,
                     "based_input_seq": None, "context_revision": None, "usage_class": "process", "superseded_reason": None})
             tx.commit()
-        request = {"text": "Current instruction", "source_message_ids": ["chosen"], "execution_mode": "controlled_local",
+        request = {"text": "Current instruction", "source_message_ids": ["chosen", "chosen_second"], "execution_mode": "controlled_local",
             "model": {"provider_id": "openai", "model_id": "offline", "api_profile": "openai.responses.v1"},
             "budget": {"max_model_attempts": 10, "max_attempts_per_step": 2, "max_total_tokens": 10000,
                 "max_output_tokens_per_attempt": 1000, "max_active_seconds": 60, "deadline_seconds": 600, "max_graph_steps": 30}}
@@ -123,6 +125,135 @@ class HistoricalUserTests(RuntimeFixture, unittest.TestCase):
         with self.db.transaction() as tx, self.assertRaises(AdmissionDenied):
             self.sources.source_check(tx, basis, self.now)
 
+    def test_batch_hashes_and_parses_the_same_snapshot_once_per_read_phase(self):
+        hashes, decoded = [], []
+        original_hash, original_loads = source_module.sha256, source_module.loads
+        with self.db.snapshot() as db:
+            raw = db.execute("SELECT input_snapshot FROM run_inputs WHERE run_id=?", (self.run["id"],)).fetchone()[0].encode()
+
+        def hashing(value):
+            if value == raw:
+                hashes.append(value)
+            return original_hash(value)
+
+        def decoding(value):
+            if value == raw:
+                decoded.append(value)
+            return original_loads(value)
+
+        ids = ("chosen", "chosen_second")
+        with patch.object(source_module, "sha256", side_effect=hashing), patch.object(source_module, "loads", side_effect=decoding):
+            acquired = self.sources.acquire_many(self.run["id"], tuple((key, "historical_user") for key in ids), server_now=self.now)
+        self.assertEqual(len(hashes), 2)  # Before and after the external content-read boundary.
+        self.assertEqual(len(decoded), 2)
+        self.assertTrue(all(left is right for left, right in zip(hashes, decoded)))
+        hashes.clear()
+        decoded.clear()
+        with self.db.transaction() as tx, patch.object(source_module, "sha256", side_effect=hashing), \
+                patch.object(source_module, "loads", side_effect=decoding):
+            run = self.sources._run(tx, self.run["id"])
+            actual = self.sources._current_many(tx, run, ids, self.now)
+        self.assertEqual(actual, tuple(item.source for item in acquired))
+        self.assertEqual(len(hashes), 1)
+        self.assertEqual(len(decoded), 1)
+        self.assertIs(hashes[0], decoded[0])
+
+    def test_batch_rejects_duplicate_requested_ids_and_rolls_back_on_missing_source(self):
+        for ids in (("chosen", "chosen"), ("chosen", "not_chosen")):
+            with self.subTest(ids=ids), self.assertRaises(AdmissionDenied):
+                self.sources.acquire_many(self.run["id"], tuple((key, "historical_user") for key in ids), server_now=self.now)
+        with self.db.snapshot() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM context_source_versions").fetchone()[0], 0)
+
+    def test_selection_rejects_corrupt_bytes_duplicate_ids_wrong_order_and_version(self):
+        for mutation in ("hash", "json", "duplicate", "order", "version", "run", "content"):
+            with self.subTest(mutation=mutation), self.db.transaction() as tx:
+                row = tx.execute("SELECT input_snapshot,input_hash FROM run_inputs WHERE run_id=?", (self.run["id"],)).fetchone()
+                document = loads(row[0])
+                if mutation == "duplicate":
+                    document["source_messages"][1] = document["source_messages"][0]
+                elif mutation == "order":
+                    document["source_messages"].reverse()
+                elif mutation == "version":
+                    document["source_messages"][0]["version"] += 1
+                elif mutation == "run":
+                    document["run_id"] = "another_run"
+                elif mutation == "content":
+                    document["source_messages"][0]["content"] = "Changed history with a recomputed snapshot hash"
+                raw = '{"duplicate":1,"duplicate":2}' if mutation == "json" else canonical_bytes(document).decode()
+                digest = "0" * 64 if mutation == "hash" else sha256(raw.encode()).hexdigest()
+                tx.execute("DROP TRIGGER immutable_run_input")
+                tx.execute("UPDATE run_inputs SET input_snapshot=?,input_hash=? WHERE run_id=?", (raw, digest, self.run["id"]))
+                with self.assertRaisesRegex(AdmissionDenied, "HISTORY_SELECTION_CHANGED"):
+                    self.sources._fact(tx, self.sources._run(tx, self.run["id"]), "chosen", "historical_user")
+
+    def test_selection_rejects_ordinal_gaps_and_cannot_cross_transaction_or_write(self):
+        with self.db.transaction() as tx:
+            tx.execute("DROP TRIGGER immutable_run_source")
+            tx.execute("UPDATE run_source_messages SET ordinal=99 WHERE ordinal=1 AND run_id=?", (self.run["id"],))
+            with self.assertRaisesRegex(AdmissionDenied, "HISTORY_SELECTION_CHANGED"):
+                self.sources._history_selection(tx, self.run["id"])
+        with self.db.transaction() as tx:
+            run = self.sources._run(tx, self.run["id"])
+            selection = self.sources._history_selection(tx, self.run["id"])
+            self.sources._fact(tx, run, "chosen", "historical_user", selection=selection)
+            tx.execute("SAVEPOINT changed")
+            tx.execute("ROLLBACK TO changed")
+            with self.assertRaisesRegex(AdmissionDenied, "HISTORY_SELECTION_CHANGED"):
+                self.sources._fact(tx, run, "chosen", "historical_user", selection=selection)
+        with self.db.transaction() as tx:
+            with self.assertRaisesRegex(AdmissionDenied, "HISTORY_SELECTION_CHANGED"):
+                self.sources._fact(tx, run, "chosen", "historical_user", selection=selection)
+
+    def test_batch_rechecks_revocation_between_content_read_and_commit(self):
+        self.acquire()
+        self.acquire("chosen_second")
+        original = self.sources._history_selection
+        calls = 0
+
+        def load(tx, run_id):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                self.sources.invalidate(tx, run_id=run_id, source_id="chosen_second", expected_validity_version=1,
+                    status="stale", reason="revoked", actor="runtime", server_now=self.now)
+            return original(tx, run_id)
+
+        with patch.object(self.sources, "_history_selection", side_effect=load), self.assertRaisesRegex(AdmissionDenied, "SOURCE_INVALIDATED"):
+            self.sources.acquire_many(self.run["id"], (("chosen", "historical_user"), ("chosen_second", "historical_user")),
+                                      server_now=self.now)
+
+    def test_plain_history_does_not_enter_model_replay_audit(self):
+        service = GenericContextSourceService(self.db, self.store, self.store, catalog=self.catalog_manager.metadata)
+        ids = ("chosen", "chosen_second")
+        with patch.object(service.replay, "fact", side_effect=AssertionError("User history is not model replay")):
+            acquired = service.acquire_many(self.run["id"], tuple((key, "historical_user") for key in ids), server_now=self.now)
+            with self.db.transaction() as tx:
+                actual = service._current_many(tx, service._run(tx, self.run["id"]), ids, self.now)
+        self.assertEqual(actual, tuple(item.source for item in acquired))
+
+    def test_batch_still_checks_current_message_version_and_expiry(self):
+        expiry = self.now + timedelta(seconds=1)
+        self.sources.acquire_many(self.run["id"], (("chosen", "historical_user"), ("chosen_second", "historical_user")),
+                                  expires_at=expiry.isoformat(), server_now=self.now)
+        with self.db.transaction() as tx:
+            run = self.sources._run(tx, self.run["id"])
+            with self.assertRaisesRegex(AdmissionDenied, "SOURCE_EXPIRED"):
+                self.sources._current_many(tx, run, ("chosen", "chosen_second"), expiry)
+            tx.execute("UPDATE messages SET version=version+1 WHERE id='chosen_second'")
+            with self.assertRaisesRegex(AdmissionDenied, "HISTORY_USER_NOT_ELIGIBLE"):
+                self.sources._current_many(tx, run, ("chosen", "chosen_second"), self.now)
+
+    def test_registration_reuses_candidates_for_guard_but_next_action_rechecks(self):
+        prepared = self.build(self.acquire())
+        with patch.object(self.sources, "_history_selection", wraps=self.sources._history_selection) as selection:
+            self.register(prepared)
+            self.assertEqual(selection.call_count, 1)
+            basis = DecisionBasis(self.run["id"], 1, 0, 0, prepared.source_guard, EMPTY_EVIDENCE_DIGEST)
+            with self.db.transaction() as tx:
+                self.sources.source_check(tx, basis, self.now)
+            self.assertEqual(selection.call_count, 2)
+
 
 class HistoricalUserMigrationTests(RuntimeFixture, unittest.TestCase):
     def test_upgrade_preserves_existing_source_versions_and_cas_guards(self):
@@ -139,8 +270,9 @@ class HistoricalUserMigrationTests(RuntimeFixture, unittest.TestCase):
                 return original(database)
             with patch.object(SqliteDatabase, "initialize", through_previous):
                 self.setup_runtime()
-            run = self.new_run()
-            self.scheduler.schedule(run["id"])
+            # This fixture predates creation intents; only source-ledger migration is under test.
+            with patch.object(self.service, "_check_creation_key", return_value=None):
+                run = self.new_run()
             with self.db.snapshot() as db:
                 trigger = db.execute("SELECT trigger_message_id FROM run_inputs").fetchone()[0]
             now = datetime.now(timezone.utc)

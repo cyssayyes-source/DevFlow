@@ -44,7 +44,10 @@ def validate_context_document(kind: str, value: Any) -> None:
     try:
         common._require(kind in _KINDS)
         common._bytes(value)
-        validate(SCHEMA_URI, value, kind)
+        schema = ("https://schemas.devflow.invalid/agent/v3/context-entry.schema.json"
+                  if kind == "ContextAssembly" and isinstance(value, dict)
+                  and value.get("tool_exposure", {}).get("role") == "planner" else SCHEMA_URI)
+        validate(schema, value, kind)
         if kind == "HistoricalRunResult":
             common._integers(value, "message_version")
             common._sources([value["source"]])

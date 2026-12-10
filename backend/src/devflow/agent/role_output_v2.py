@@ -35,7 +35,8 @@ def encode_tool_candidate(value: Mapping[str, Any]) -> bytes:
     try:
         content = common._json(dict(value))
         document = loads(content)
-        validate(ROLE_OUTPUT_SCHEMA_URI, document, "ToolCallsCandidate")
+        schema = common.ENTRY_SCHEMA_URI if document.get("contract_version") == "agent.v3" else ROLE_OUTPUT_SCHEMA_URI
+        validate(schema, document, "ToolCallsCandidate")
         common._integers(document, "schema_version")
         validate_model_output(document["model_output"])
         return content
@@ -111,10 +112,11 @@ def _prepare_role_output(
         common._context_matches(source, output["context"])
         common._known_ids(known_evidence_ids)
         if output["finish_reason"] == "tool_calls":
-            common._require(role == "actor")
+            common._require(role in {"planner", "actor"})
             kind = "tool_calls"
             candidate = encode_tool_candidate({
-                "contract_version": "agent.v2", "schema_version": 2,
+                "contract_version": "agent.v3" if role == "planner" else "agent.v2",
+                "schema_version": 3 if role == "planner" else 2,
                 "kind": kind, "model_output": output,
             })
         else:
@@ -148,7 +150,7 @@ def bind_generic_role_output(
                 prepared.source_sha256, prepared.request_sha256, prepared.response_sha256,
             )
             return common.bind_role_output(shared, registered_ref=registered_ref, source=source, tool_group=tool_group)
-        common._require(prepared.role == "actor" and type(tool_group) is ToolGroup)
+        common._require(prepared.role in {"planner", "actor"} and type(tool_group) is ToolGroup)
         assert tool_group is not None
         common._require(prepared.source_sha256 == common._hash(encode_agent_document(source)))
         reference = common._artifact(registered_ref, prepared.content)

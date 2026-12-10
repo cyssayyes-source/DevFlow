@@ -8,7 +8,7 @@ from contextlib import ExitStack
 from dataclasses import dataclass
 import math
 import sqlite3
-from typing import Any, TypeVar
+from typing import Any, TYPE_CHECKING, TypeVar
 
 import httpx
 
@@ -36,14 +36,10 @@ from devflow.runtime.validation_tool_calls import ValidationToolCalls
 from devflow.runtime.approval_display import ApprovalDisplayService, ApprovalRedactionPolicy
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.compaction_driver import CompactionRunBoundary
-from devflow.runtime.compaction_execution import ActiveSuccessorAdoption
-from devflow.runtime.compaction_model import ActiveCompactionPreparation
-from devflow.runtime.compaction_owner import CompactionContinuationRuntime, CompactionModelRouter
 from devflow.runtime.compaction_policy import CompactionPolicy
-from devflow.runtime.compaction_successor_steps import ActiveSuccessorPreparation
 from devflow.runtime.human import HumanWaitService
 from devflow.runtime.inputs import InputService
-from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, GenericModelDispatch
+from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, GenericModelDispatch, validate_dispatch_request
 from devflow.runtime.models import ModelGateway, ModelProtocol
 from devflow.runtime.observation_bindings import ObservationBinding
 from devflow.runtime.observation_gateway import ObservationGateway
@@ -58,7 +54,7 @@ from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FA
 from devflow.runtime.ports.execution import ExecutionError
 from devflow.runtime.ports.graph import GraphIdentity, GraphPort
 from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
-from devflow.runtime.ports.model import ModelBinding
+from devflow.runtime.ports.model import ModelBinding, ModelProvider
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
 from devflow.runtime.ports.telemetry_product import RunTelemetryObserver
 from devflow.runtime.ports.tools import ToolRef
@@ -73,6 +69,9 @@ from devflow.runtime.tools import NativeReadBinding, ReadOnlyToolGateway
 from devflow.runtime.workspace_validation import WorkspaceValidationPolicies
 from devflow.tools.registry import ToolRegistry
 from devflow.tools.validation import canonical_bytes
+
+if TYPE_CHECKING:
+    from devflow.runtime.compaction_owner import CompactionModelRouter, CompactionOwnerServices
 
 
 GRAPH_VERSION = "devflow-run-graph-v1"
@@ -164,6 +163,7 @@ class AgentExecutionOwner:
         self._process_close: asyncio.Task[None] | None = None
         self._control_tasks: set[asyncio.Task[Any]] = set()
         self._credential_store = credential_store
+        self._compaction: CompactionOwnerServices | None = None
         self._bindings: dict[bytes, NativeReadBinding | NativePatchBinding | NativeProcessBinding | ObservationBinding] = {
             canonical_bytes(loads(binding.tool)): binding for binding in bindings}
         if len(self._bindings) != len(bindings):
@@ -230,11 +230,9 @@ class AgentExecutionOwner:
                 role_preparation_reader=self._role_preparation_reader if model_protocol == ModelProtocol.ATTEMPT_V1 else None)
             self.dispatch = GenericModelDispatch(self.sources, artifacts_factory=self._artifacts,
                 credentials_factory=self._credentials, http_transport_factory=http_transport_factory)
-            self.model_router = (CompactionModelRouter(self.dispatch, self.sources, scheduler)
-                                 if model_protocol is ModelProtocol.ATTEMPT_V1 else self.dispatch)
-            self.models = ModelGateway(scheduler.database, scheduler, store, self.model_router.factory,
+            self.models = ModelGateway(scheduler.database, scheduler, store, self._model_factory,
                 protocol=model_protocol, source_check=self.sources.source_check,
-                tool_check=self.sources.tool_check, provider_check=self.model_router.check,
+                tool_check=self.sources.tool_check, provider_check=self._model_check,
                 checkpoint_check=self.coordinator.verify_prepared_step, clock=scheduler.clock,
                 compaction_checkpoint_check=self.coordinator.verify_compaction_step,
                 successor_checkpoint_check=self.coordinator.verify_successor_step,
@@ -249,10 +247,6 @@ class AgentExecutionOwner:
                     self.coordinator.verify_successor_step(identity, link, outcome=outcome),
                 fallback_retry_check=lambda identity, prepared, outcome:
                     self.coordinator.verify_fallback_step(identity, prepared, outcome=outcome))
-            self.compaction_preparation = ActiveCompactionPreparation(self.coordinator, self.runtime)
-            self.successor_preparation = ActiveSuccessorPreparation(self.coordinator, self.runtime)
-            self.successor_adoption = ActiveSuccessorAdoption(self.coordinator, self.runtime)
-            self.compaction_continuation = CompactionContinuationRuntime(self.coordinator, self.runtime)
             self.activity = RunActivityService(scheduler, RunActiveTime(scheduler),
                 coordinator=self.coordinator, models=self.models, tools=self.tools)
             scheduler.health.lifecycle.register_execution_owner(self)
@@ -396,15 +390,42 @@ class AgentExecutionOwner:
             raise AdmissionDenied("EXECUTION_RUN_NOT_OWNED")
         return handle.driver
 
+    def _compaction_services(self, handle: _RunHandle) -> CompactionOwnerServices:
+        if (self.models.protocol is not ModelProtocol.ATTEMPT_V1
+                or (handle.profile["version"], handle.identity.graph_version, handle.identity.state_schema_version)
+                != (3, FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION)):
+            raise AdmissionDenied("EXECUTION_PROFILE_UNSUPPORTED")
+        if self._compaction is None:
+            from devflow.runtime.compaction_owner import CompactionOwnerServices
+            self._compaction = CompactionOwnerServices(self.coordinator, self.runtime, self.dispatch)
+        return self._compaction
+
+    def _model_dispatch(self, request: dict[str, Any]) -> GenericModelDispatch | CompactionModelRouter:
+        validate_dispatch_request(request)
+        context = request["step"]["context"]
+        handle = self._handles.get(context["run_id"])
+        if handle is None or handle.identity.execution_epoch != context["execution_epoch"]:
+            raise AdmissionDenied("EXECUTION_RUN_NOT_OWNED")
+        if handle.profile["version"] == 3:
+            return self._compaction_services(handle).model_router
+        return self.dispatch
+
+    def _model_factory(self, request: dict[str, Any]) -> ModelProvider:
+        return self._model_dispatch(request).factory(request)
+
+    def _model_check(self, request: dict[str, Any], provider: ModelProvider) -> None:
+        self._model_dispatch(request).check(request, provider)
+
     def _graph(self, identity: GraphIdentity) -> DurableGraphAdapter:
         handle = self._handles.get(identity.run_id)
         if self._closed or handle is None or handle.identity != identity:
             raise AdmissionDenied("EXECUTION_RUN_NOT_OWNED")
         if identity.graph_version == FALLBACK_GRAPH_VERSION:
+            compaction = self._compaction_services(handle)
             graph = compile_compaction_fallback_run_graph(self.runtime, self.saver,
                 logical_runtime=self.runtime, retry_resolver=self.runtime.model_retries,
-                compaction_runtime=self.compaction_preparation, successor_runtime=self.successor_preparation,
-                adoption_runtime=self.successor_adoption, fallback_runtime=self.compaction_continuation,
+                compaction_runtime=compaction.preparation, successor_runtime=compaction.successor_preparation,
+                adoption_runtime=compaction.successor_adoption, fallback_runtime=compaction.continuation,
                 max_tool_calls=handle.profile["max_tool_calls"])
         elif identity.graph_version == LOGICAL_RUN_GRAPH_VERSION:
             graph = compile_logical_run_graph(self.runtime, self.saver, logical_runtime=self.runtime,

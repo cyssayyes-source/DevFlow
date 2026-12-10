@@ -108,7 +108,9 @@ class RoleOutputTests(unittest.TestCase):
         for case in self.fixtures:
             prepared = self.prepare(case["role"], case["payload"])
             for role in ("planner", "actor", "evaluator", "reporter"):
-                if role == case["role"] or (case["payload"]["kind"] == "ask_question" and role != "reporter"):
+                if (role == case["role"] or
+                        (case["payload"]["kind"] == "ask_question" and role != "reporter") or
+                        (case["payload"]["kind"] == "final_report" and role == "planner")):
                     continue
                 with self.subTest(role=role, kind=case["payload"]["kind"]), self.assertRaises(RoleOutputError):
                     self.prepare(role, case["payload"])

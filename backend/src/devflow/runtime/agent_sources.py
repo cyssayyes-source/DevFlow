@@ -34,7 +34,7 @@ from devflow.runtime.compaction_versions import ADOPTED_SUCCESSOR_GRAPHS
 from devflow.runtime.role_candidates import RoleCandidateContext
 from devflow.runtime.scheduler import RunScheduler, _stamp
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, measure_dispatch
-from devflow.runtime.sources import AcquiredSource, ContextPublication, RegisteredContext, _Fact
+from devflow.runtime.sources import AcquiredSource, ContextPublication, RegisteredContext, _Fact, _HistorySelection
 from devflow.runtime.sources_v2 import GenericContextSourceService
 from devflow.tools.validation import canonical_bytes
 
@@ -260,10 +260,11 @@ class AgentSourceService(GenericContextSourceService):
             raise AdmissionDenied("AGENT_CONTEXT_SNAPSHOT_MISMATCH")
         return cast(dict[str, Any], loads(row["document"]))
 
-    def _fact(self, tx: SqliteUnitOfWork, run: sqlite3.Row, source_id: str, kind: str) -> _Fact:
+    def _fact(self, tx: SqliteUnitOfWork, run: sqlite3.Row, source_id: str, kind: str, *,
+              selection: _HistorySelection | None = None) -> _Fact:
         row = tx.execute("SELECT kind FROM artifacts WHERE id=? AND run_id=?", (source_id, run["id"])).fetchone() if kind == "artifact" else None
         if row is None or row[0] != _KIND:
-            return super()._fact(tx, run, source_id, kind)
+            return super()._fact(tx, run, source_id, kind, selection=selection)
         document = self._snapshot(tx, run["id"], source_id)
         reference = self._reference(tx, source_id, run["id"], "restricted_raw")
         return _Fact(1, reference.sha256, canonical_bytes({"kind": "artifact", "artifact_kind": _KIND,
@@ -307,7 +308,7 @@ class AgentSourceService(GenericContextSourceService):
 
     def register_context(self, tx: SqliteUnitOfWork, identity: GraphIdentity,
                          publication: ContextPublication, *, server_now: datetime) -> RegisteredContext:
-        with tx._operation():
+        with tx._operation(), self.replay.verification(tx, server_now):
             manifest = decode_context_document("ContextManifest", publication.prepared.manifest_bytes)
             snapshots = [source.source_id for source in publication.prepared.source_guard.sources if tx.execute(
                 "SELECT 1 FROM agent_context_snapshots WHERE source_ref=? AND run_id=?", (source.source_id, identity.run_id)).fetchone()]
@@ -469,6 +470,24 @@ class AgentSourceService(GenericContextSourceService):
 
     def _lineage(self, tx: SqliteUnitOfWork, basis: DecisionBasis, now: datetime,
                  visited: frozenset[str], verified: set[str], *, historical: bool = False) -> None:
+        with self.replay.verification(tx, now) as scope:
+            key = (_encoded(basis).encode(), historical)
+            if basis.sources.assembly_id in visited or key in scope.active_lineages or len(visited) >= 128:
+                raise AdmissionDenied("AGENT_CONTEXT_LINEAGE_INVALID")
+            if key in scope.lineages:
+                return
+            scope.active_lineages.add(key)
+            try:
+                self._load_lineage(tx, basis, now, visited, verified, historical=historical)
+                if tx.validation_revision() != scope.revision:
+                    raise AdmissionDenied("CONTEXT_REPLAY_VALIDATION_CHANGED")
+                if len(scope.lineages) < 1024:
+                    scope.lineages.add(key)
+            finally:
+                scope.active_lineages.remove(key)
+
+    def _load_lineage(self, tx: SqliteUnitOfWork, basis: DecisionBasis, now: datetime,
+                      visited: frozenset[str], verified: set[str], *, historical: bool = False) -> None:
         key = basis.sources.assembly_id
         if key in visited or len(visited) >= 128:
             raise AdmissionDenied("AGENT_CONTEXT_LINEAGE_INVALID")

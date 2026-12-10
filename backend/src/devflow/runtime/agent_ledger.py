@@ -452,9 +452,27 @@ class AgentLedger:
 
     async def completion_ready(self, identity: GraphIdentity) -> bool:
         with self.database.transaction() as tx:
-            result = self._complete(tx, identity, self._basis(tx, identity)) is not None
+            current = self._basis(tx, identity)
+            result = self._direct_complete(tx, identity, current) or self._complete(tx, identity, current) is not None
             tx.commit()
             return result
+
+    def _direct_complete(self, tx: SqliteUnitOfWork, identity: GraphIdentity, current: DecisionBasis) -> bool:
+        """A plan-free answer cannot discard a previously adopted plan or required evidence."""
+        if current.plan is not None or current.step_id is not None:
+            return False
+        if any(item.kind != "semantic" for item in self._requirements(tx, identity.run_id).acceptance):
+            return False
+        for query in (
+            "SELECT 1 FROM agent_plans WHERE run_id=?",
+            "SELECT 1 FROM tool_calls WHERE run_id=? AND status IN ('planned','started','unknown')",
+            "SELECT 1 FROM model_attempts WHERE run_id=? AND local_retirement_ref IS NULL",
+            "SELECT 1 FROM approvals WHERE run_id=? AND settled=0",
+            "SELECT 1 FROM questions WHERE run_id=? AND settled=0",
+        ):
+            if tx.execute(query + " LIMIT 1", (identity.run_id,)).fetchone():
+                return False
+        return True
 
     async def stage_completion(self, identity: GraphIdentity, decision: FinalReport) -> str:
         with self.database.transaction() as tx:
@@ -466,13 +484,14 @@ class AgentLedger:
                     raise IdempotencyConflict("Completion decision already recorded")
                 return cast(str, prior[0])
             current = self._basis(tx, identity)
-            self._decision(tx, identity, decision, current)
+            registered = self._decision(tx, identity, decision, current)
             plan = self._complete(tx, identity, current)
-            if plan is None:
+            if plan is None and (registered["role"] != "planner" or not self._direct_complete(tx, identity, current)):
                 raise AdmissionDenied("AGENT_COMPLETION_NOT_READY")
             identifier = "completion_" + uuid4().hex
             tx.execute("INSERT INTO agent_completion_candidates VALUES (?,?,?,?,?,?,?,?)", (identifier, identity.run_id,
-                plan.pointer.plan_id, plan.pointer.version, decision.source.model_step_id, decision.report_ref,
+                None if plan is None else plan.pointer.plan_id, None if plan is None else plan.pointer.version,
+                decision.source.model_step_id, decision.report_ref,
                 _encoded(current), _stamp(self.scheduler.clock())))
             tx.commit()
             return identifier
@@ -608,6 +627,6 @@ class AgentLedger:
         # between physical completion and this original group's accounting.
         registered = self._stored_decision(tx, identity, decision)
         self._adoption_facts(tx, identity, decision, cast(Role, registered["role"]), current)
-        if current.step_id is None or not isinstance(progress, ObservationProgress):
+        if (current.step_id is None and registered["role"] != "planner") or not isinstance(progress, ObservationProgress):
             raise AdmissionDenied("AGENT_TOOL_GROUP_RESULT_CONFLICT")
-        return model_step_id, current.step_id, progress
+        return model_step_id, current.step_id or "run", progress

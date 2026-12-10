@@ -501,13 +501,17 @@ def _compile_run_graph(
             return {"route": "input_sync" if result == "needs_sync" else "control", "control_reason": result}
         evidence_ref = state["group_evidence_ref"]
         evidence = await runtime.observation_progress(identity(state), state["group_ref"], evidence_ref)
-        step_id = state.get("step_id")
+        step_id = state.get("step_id") or ("run" if state["role"] == "planner" else None)
         if not isinstance(evidence, ObservationProgress) or not step_id:
             raise RunGraphError("Observation lacks current step progress evidence")
         limits = await count(state, LoopEvent(state["group_ref"] + ":observation", "observation", step_id,
                                              evidence.action_digest, evidence.preconditions_digest, evidence.evidence_digest))
         if limits - {"no_progress"}:
             return {"route": "control", "control_reason": "LOOP_LIMIT_REACHED"}
+        if state["role"] == "planner":
+            if "no_progress" in limits:
+                return {"route": "control", "control_reason": "LOOP_LIMIT_REACHED"}
+            return {"trigger_ref": evidence_ref, "route": "input_sync", "role": "planner"}
         return {"trigger_ref": evidence_ref, "route": "role" if "no_progress" in limits else "input_sync", "role": "evaluator" if "no_progress" in limits else "actor"}
 
     async def human_wrapper(state: RunState) -> dict[str, Any]:

@@ -51,7 +51,10 @@ def _shape(kind: str, value: Any) -> None:
     if type(kind) is not str or kind not in _KINDS:
         _reject()
     loads(_encode(value))
-    validate(MODEL_SCHEMA_URI, value, kind)
+    schema = ("https://schemas.devflow.invalid/agent/v3/model-entry.schema.json"
+              if kind in {"ModelOutput", "ModelAttemptResult"} and isinstance(value, dict)
+              and value.get("role") == "planner" else MODEL_SCHEMA_URI)
+    validate(schema, value, kind)
     _exact_counts(value)
 
 
@@ -98,7 +101,7 @@ def _message(value: dict[str, Any], *, owner: dict[str, Any], original: bool = F
             model_step_id=provenance["source_model_step_id"],
             attempt_id=provenance["source_attempt_id"], original=original,
         )
-        _require(not message["tool_calls"] or continuation["role"] == "actor")
+        _require(not message["tool_calls"] or continuation["role"] in {"planner", "actor"})
     else:
         _require(continuation is None)
     if role == "tool" and message["tool_outcome"] == "not_executed":

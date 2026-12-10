@@ -22,6 +22,7 @@ from contracts.modules_v2 import validate_model_input, validate_model_output, va
 from contracts.validation import loads, validate
 from devflow.agent.agent_documents import decode_agent_document, encode_agent_document
 from devflow.agent.decisions import DecisionBasis, DecisionSource
+from devflow.agent.role_output import role_output_schema
 from devflow.context.compaction_instruction import compaction_instruction
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork, request_digest
 from devflow.infrastructure.models.documents_v2 import validate_model_document
@@ -62,7 +63,7 @@ _RETRYABLE = frozenset({"MODEL_RATE_LIMITED", "MODEL_SERVICE_ERROR", "MODEL_CONN
                         "MODEL_STREAM_INCOMPLETE"})
 _MAX = 9007199254740991
 _ROLE_SCHEMAS = {
-    role: "https://schemas.devflow.invalid/agent/v1/role-output.schema.json#/$defs/" + definition
+    role: role_output_schema(cast(Role, role))
     for role, definition in {"planner": "PlannerOutput", "actor": "ActorOutput",
                              "evaluator": "EvaluatorOutput", "reporter": "ReporterOutput"}.items()
 }

@@ -163,13 +163,13 @@ class SummaryCandidate:
     kind: Literal["summary_candidate"] = field(default="summary_candidate", init=False)
 
 
-PlannerDecision: TypeAlias = PlanProposal | QuestionProposal
+PlannerDecision: TypeAlias = PlanProposal | QuestionProposal | ToolDecision | FinalReport
 ActorDecision: TypeAlias = ToolDecision | QuestionProposal | StepCandidate | ReplanRequest
 EvaluationDecision: TypeAlias = AcceptStep | ContinueStep | ReplanDecision | QuestionProposal
 RoleDecision: TypeAlias = PlannerDecision | ActorDecision | EvaluationDecision | FinalReport | SummaryCandidate
 
 _ROLE_TYPES: dict[str, tuple[type, ...]] = {
-    "planner": (PlanProposal, QuestionProposal),
+    "planner": (PlanProposal, QuestionProposal, ToolDecision, FinalReport),
     "actor": (ToolDecision, QuestionProposal, StepCandidate, ReplanRequest),
     "evaluator": (AcceptStep, ContinueStep, ReplanDecision, QuestionProposal),
     "reporter": (FinalReport,),

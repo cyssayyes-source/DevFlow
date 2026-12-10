@@ -27,7 +27,8 @@ class RoleDecisionTests(unittest.TestCase):
 
     def test_every_role_has_its_own_mutually_exclusive_union(self) -> None:
         values = {
-            "planner": (PlanProposal(self.source, "proposal-1"), QuestionProposal(self.source, "q1", "proposal-1")),
+            "planner": (PlanProposal(self.source, "proposal-1"), QuestionProposal(self.source, "q1", "proposal-1"),
+                        ToolDecision(self.source, "group-1"), FinalReport(self.source, "report-1")),
             "actor": (ToolDecision(self.source, "group-1"), StepCandidate(self.source, "candidate-1"), ReplanRequest(self.source, "reason-1")),
             "evaluator": (AcceptStep(self.source, "acceptance-1"), ContinueStep(self.source, "gaps-1"), ReplanDecision(self.source, "reason-1")),
             "reporter": (FinalReport(self.source, "report-1"),),
@@ -37,7 +38,7 @@ class RoleDecisionTests(unittest.TestCase):
             for decision in decisions:
                 with self.subTest(role=role, kind=decision.kind):
                     validate_role_decision(role, decision, self.current)
-        for role in ("planner", "evaluator", "reporter", "compactor"):
+        for role in ("evaluator", "reporter", "compactor"):
             with self.subTest(role=role), self.assertRaisesRegex(DecisionError, "INVALID_ROLE_DECISION"):
                 validate_role_decision(role, ToolDecision(self.source, "group-1"), self.current)
 

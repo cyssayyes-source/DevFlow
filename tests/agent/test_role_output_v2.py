@@ -25,7 +25,8 @@ class GenericRoleOutputTests(unittest.IsolatedAsyncioTestCase):
         self.text_fixture.setUp()
 
     async def arguments(self, provider, role="actor", payload=None):
-        adapter, request, artifacts, credentials, transport, _ = await make_generic_provider(provider, role=role)
+        adapter, request, artifacts, credentials, transport, _ = await make_generic_provider(
+            provider, role=role, expose_tools=role in {"planner", "actor"})
         if payload is not None:
             text = canonical(payload).decode("utf-8")
             if provider == "openai":
@@ -90,6 +91,18 @@ class GenericRoleOutputTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(prepared.kind, case["payload"]["kind"])
                     self.assertEqual(self.bind(prepared, args).kind, prepared.kind)
                     self.assertEqual(prepared.response_sha256, sha256(args["response_bytes"]).hexdigest())
+
+    async def test_planner_can_answer_or_request_native_tools_without_a_plan(self):
+        for provider in PROVIDERS:
+            args, _, _ = await self.arguments(provider, "planner", {
+                "kind": "final_report", "report": "Direct answer", "evidence_ids": []})
+            prepared = prepare_generic_role_output(**args)
+            self.assertEqual(self.bind(prepared, args).kind, "final_report")
+            args, _, _ = await self.arguments(provider, "planner")
+            prepared = prepare_generic_role_output(**args)
+            self.assertEqual(loads(prepared.content)["contract_version"], "agent.v3")
+            decision = self.bind(prepared, args, tool_group=ToolGroup("entry_group", ("entry_call",)))
+            self.assertEqual(decision.kind, "tool_calls")
 
     async def test_fixed_role_source_schema_and_adopted_response_are_required(self):
         args, _, _ = await self.arguments("deepseek")

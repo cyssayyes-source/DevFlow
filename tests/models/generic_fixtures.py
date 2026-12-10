@@ -24,7 +24,7 @@ def tool_response(provider, *, name="echo_fixed", arguments=None, call_id="call_
             "usage": {"prompt_tokens": 13, "completion_tokens": 7}}
 
 
-async def make_generic_provider(provider, *, role="actor", fixture=None, name="echo_fixed", tool=None):
+async def make_generic_provider(provider, *, role="actor", fixture=None, name="echo_fixed", tool=None, expose_tools=None):
     fixture = HarnessFixture() if fixture is None else fixture
     artifacts, credentials = MemoryArtifacts(), Credentials()
     binding = ModelBinding("https://provider.test/v1", "credential_fixture", profile(provider), thinking=provider == "deepseek")
@@ -33,7 +33,8 @@ async def make_generic_provider(provider, *, role="actor", fixture=None, name="e
     definition = fixture.registry.definition(chosen_tool)
     exposure = {"catalog": deepcopy(fixture.catalog), "role": role, "profile_digest": projection.profile_digest,
                 "entries": [{"provider_name": name, "tool": deepcopy(chosen_tool),
-                "provider_schema_ref": fixture.artifacts.put(projection.project(name, definition))}] if role == "actor" else []}
+                "provider_schema_ref": fixture.artifacts.put(projection.project(name, definition))}]
+                if (role == "actor" if expose_tools is None else expose_tools) else []}
     exposure_ref = fixture.artifacts.put(exposure)
     context = {"run_id": "run_fixture", "workspace_id": "workspace_fixture", "execution_epoch": 1,
                "context_revision": 0, "based_input_seq": 0}

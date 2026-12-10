@@ -23,6 +23,7 @@ from devflow.agent.role_output_v2 import (
 from devflow.infrastructure.models.attempt_providers import (
     ADAPTER_VERSION, AttemptDeepSeekProvider, AttemptOpenAIProvider,
 )
+from devflow.infrastructure.models import documents_v2
 from devflow.runtime.ports.agent import ToolGroup
 from devflow.runtime.ports.context import SourceGuard
 from tests.agent import test_role_output as frozen
@@ -79,6 +80,14 @@ class AttemptRoleOutputTests(unittest.IsolatedAsyncioTestCase):
     def bind(self, prepared, args, **options):
         return bind_attempt_role_output(prepared, source=args["source"],
             registered_ref=frozen.reference(prepared.content, "registered_candidate"), **options)
+
+    async def test_output_structure_is_checked_once_during_preparation(self):
+        args, _, _ = await self.arguments(payload={"kind": "step_candidate", "rationale": "Answer checked",
+                                                  "evidence_ids": []})
+        with patch.object(documents_v2, "validate", wraps=documents_v2.validate) as validate:
+            prepare_attempt_role_output(**args)
+        outputs = [call for call in validate.call_args_list if "ModelOutput" in call.args]
+        self.assertEqual(len(outputs), 1)
 
     async def test_native_candidates_preserve_complete_originals_without_io(self):
         for provider in PROVIDERS:

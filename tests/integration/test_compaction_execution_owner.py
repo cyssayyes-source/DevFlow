@@ -4,6 +4,7 @@ import asyncio
 from dataclasses import replace
 from hashlib import sha256
 import unittest
+from unittest.mock import patch
 
 import httpx
 
@@ -24,6 +25,7 @@ from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles
 from devflow.tools.validation import canonical_bytes
 from tests.context import test_compaction_exchange as exchange
 from tests.integration import test_execution_owner as support
+from tests.integration import test_logical_execution_owner as logical_support
 from tests.runtime.support import RuntimeFixture
 
 
@@ -43,6 +45,7 @@ class CompactionExecutionOwnerTests(RuntimeFixture, unittest.IsolatedAsyncioTest
         await support.ExecutionOwnerTests.asyncSetUp(self)
 
     def create_run(self, original, key, session=None):
+        self.original_profile = original
         value = original.document()
         self.profile = value["model_binding"]["profile"] | {"adapter_version": ADAPTER_VERSION}
         self.profiled = FrozenRunProfile.create(profile_id="compaction_owner", profile_version=1,
@@ -118,10 +121,12 @@ class CompactionExecutionOwnerTests(RuntimeFixture, unittest.IsolatedAsyncioTest
 
     async def execute(self):
         owner = self.build()
+        self.assertIsNone(owner._compaction)
         self.assert_unstarted()
         self.release_request.set()
         driver = owner.start(self.run["id"])
         outcome = await asyncio.wait_for(driver.wait(), 300)
+        self.assertIsNotNone(owner._compaction)
         self.assertEqual((outcome.status, outcome.reason), ("failed", "MODEL_LOOP_LIMIT_REACHED"))
         await asyncio.wait_for(driver.supervisor.wait(), 10)
         self.assertEqual(len(self.rows("model_steps")), 2)
@@ -150,12 +155,28 @@ class CompactionExecutionOwnerTests(RuntimeFixture, unittest.IsolatedAsyncioTest
         self.assertEqual([role for role, _ in self.requests], ["planner", "actor"])
         self.assertEqual(self.rows("compaction_model_requests"), [])
 
+    async def test_ordinary_run_after_compaction_uses_only_ordinary_dispatch(self):
+        owner, _ = await self.execute()
+        self.run = logical_support.LogicalExecutionOwnerTests.create_run(
+            self, self.original_profile, "ordinary-after-compaction")
+        family = owner._compaction
+        self.assertIsNotNone(family)
+        with patch.object(family.model_router, "_select", side_effect=AssertionError("Compaction dispatch")):
+            driver = owner.start(self.run["id"])
+            outcome = await asyncio.wait_for(driver.wait(), 300)
+        self.assertEqual((outcome.status, outcome.reason), ("failed", "MODEL_LOOP_LIMIT_REACHED"))
+        await asyncio.wait_for(driver.supervisor.wait(), 10)
+        self.assertEqual([role for role, _ in self.requests], ["planner", "actor", "planner", "actor"])
+        self.assertIs(owner._compaction, family)
+        self.assertTrue(await owner.release_terminal(self.run["id"]))
+
 
 class AutomaticCompactionOwnerTests(CompactionExecutionOwnerTests):
     history = True
 
     # Keep each expensive original-owner scenario distinct.
     test_profiled_state12_without_eligible_history_uses_original_ordinary_steps = None
+    test_ordinary_run_after_compaction_uses_only_ordinary_dispatch = None
 
     async def test_automatic_summary_adopts_useful_successor_under_original_owner(self):
         await self.execute()

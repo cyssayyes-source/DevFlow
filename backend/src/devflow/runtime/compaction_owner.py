@@ -6,6 +6,9 @@ from devflow.runtime.agent_runtime import AgentRuntimeService
 from devflow.runtime.compaction_continuation import ActiveCompactionContinuation
 from devflow.runtime.compaction_fallback_authority import fallback_for_step
 from devflow.runtime.compaction_fallback_steps import ActiveFallbackPreparation
+from devflow.runtime.compaction_execution import ActiveSuccessorAdoption
+from devflow.runtime.compaction_model import ActiveCompactionPreparation
+from devflow.runtime.compaction_successor_steps import ActiveSuccessorPreparation
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.model_dispatch import (
     CompactionModelDispatch, FallbackModelDispatch, GenericModelDispatch, SuccessorModelDispatch,
@@ -22,6 +25,18 @@ from devflow.runtime.ports.model import ModelProvider
 from devflow.runtime.ports.storage import StorageError
 from devflow.runtime.scheduler import RunScheduler
 from devflow.runtime.agent_sources import AgentSourceService
+
+
+class CompactionOwnerServices:
+    """Optional service family created only for an enabled compaction profile."""
+
+    def __init__(self, coordinator: GraphCoordinator, runtime: AgentRuntimeService,
+                 ordinary: GenericModelDispatch) -> None:
+        self.model_router = CompactionModelRouter(ordinary, runtime.sources, runtime.scheduler)
+        self.preparation = ActiveCompactionPreparation(coordinator, runtime)
+        self.successor_preparation = ActiveSuccessorPreparation(coordinator, runtime)
+        self.successor_adoption = ActiveSuccessorAdoption(coordinator, runtime)
+        self.continuation = CompactionContinuationRuntime(coordinator, runtime)
 
 
 class CompactionModelRouter:

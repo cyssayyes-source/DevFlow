@@ -167,7 +167,10 @@ def validate_context_document(kind: str, value: Any) -> None:
     try:
         _require(kind in _KINDS)
         _bytes(value)
-        validate(SCHEMA_URI, value, kind)
+        schema = ("https://schemas.devflow.invalid/agent/v3/context-entry.schema.json"
+                  if kind == "ModelToolExposure" and isinstance(value, dict) and value.get("role") == "planner"
+                  else SCHEMA_URI)
+        validate(schema, value, kind)
         _semantics(kind, value)
     except (ContractError, ValueError, TypeError, KeyError, AttributeError, RecursionError, UnicodeError):
         raise ContextDocumentError() from None

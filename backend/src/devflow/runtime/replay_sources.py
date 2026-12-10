@@ -70,6 +70,8 @@ class _Traversal:
     active: set[tuple[tuple[Any, ...], str]]
     assemblies: dict[tuple[bytes, bool], tuple[RegisteredContext, dict[str, Any], FrozenModelDispatchSpec]] = field(default_factory=dict)
     active_assemblies: set[tuple[bytes, bool]] = field(default_factory=set)
+    lineages: set[tuple[bytes, bool]] = field(default_factory=set)
+    active_lineages: set[tuple[bytes, bool]] = field(default_factory=set)
 
 
 class ReplaySourceService:
@@ -312,6 +314,20 @@ class ReplaySourceService:
         return messages, data_refs
 
     def acquire(self, identity: GraphIdentity, model_step_id: str, *, server_now: datetime) -> AcquiredReplay:
+        # Registered history needs current authorization, not another registration cycle.
+        with self.database.transaction() as tx, self.verification(tx, server_now):
+            run = self.sources._run(tx, identity.run_id)
+            self.sources._identity(run, identity)
+            prior = tx.execute("SELECT response_ref FROM model_replay_sources WHERE run_id=? AND model_step_id=?",
+                               (identity.run_id, model_step_id)).fetchone()
+            if prior is not None:
+                document = self._stored(tx, run, prior["response_ref"], server_now)
+                assert document is not None
+                identifiers = tuple(document["source_ids"])
+                if all(self.sources._head(tx, identity.run_id, identifier) is not None for identifier in identifiers):
+                    sources = self.sources._current_many(tx, run, identifiers, server_now)
+                    return AcquiredReplay(identity.run_id, prior["response_ref"],
+                                          canonical_bytes(document["messages"]), sources)
         with self.database.transaction() as tx:
             run = self.sources._run(tx, identity.run_id)
             self.sources._identity(run, identity)
@@ -360,7 +376,8 @@ class ReplaySourceService:
                 and (scope.now == now or now is None) and scope.revision == revision):
             yield scope
             return
-        if (scope is not None and scope.transaction is tx and (scope.active or scope.active_assemblies)
+        if (scope is not None and scope.transaction is tx
+                and (scope.active or scope.active_assemblies or scope.active_lineages)
                 and scope.revision != revision):
             raise AdmissionDenied("CONTEXT_REPLAY_VALIDATION_CHANGED")
         token = self._traversal.set(_Traversal(tx, now, revision, get_ident(), {}, set()))
@@ -400,12 +417,22 @@ class ReplaySourceService:
         if row is None:
             return None
         document = loads(row["document"])
+        self._materialize_stored(row, document)
         binding = self._binding(tx, run, row["model_step_id"], now)
+        if document["binding"] != binding:
+            raise AdmissionDenied("CONTEXT_REPLAY_BINDING_MISMATCH")
+        for reference in (*document["material_refs"], *document["data_refs"]):
+            self._reference(tx, run["id"], reference)
+        return cast(dict[str, Any], document)
+
+    def _materialize_stored(self, row: sqlite3.Row, document: dict[str, Any]) -> None:
+        """Check immutable embedded content separately from current SQL authority."""
+        binding = document["binding"]
         group = binding["group"]
         expected_sources = [binding["response_ref"]["artifact_id"]]
         if group is not None:
             expected_sources.append(group["result_ref"]["artifact_id"])
-        if (document["binding"] != binding or row["binding_hash"] != _hash(binding)
+        if (row["binding_hash"] != _hash(binding)
                 or document["source_ids"] != expected_sources or document["source_ids"][0] != row["response_ref"]
                 or row["attempt_id"] != binding["request"]["attempt_id"]
                 or row["group_ref"] != (None if group is None else group["results"]["group_ref"])
@@ -428,9 +455,6 @@ class ReplaySourceService:
         if (document["messages"] != messages or document["data_refs"] != data_refs
                 or set(document["data_contents"]) != {reference["artifact_id"] for reference in data_refs}):
             raise AdmissionDenied("CONTEXT_REPLAY_BINDING_MISMATCH")
-        for reference in (*document["material_refs"], *document["data_refs"]):
-            self._reference(tx, run["id"], reference)
-        return cast(dict[str, Any], document)
 
     def fact(self, tx: SqliteUnitOfWork, run: sqlite3.Row, source_id: str, now: datetime | None = None) -> _Fact | None:
         document = self._stored(tx, run, source_id, now)
@@ -472,19 +496,34 @@ class ReplaySourceService:
         if offset != len(bundle["messages"]):
             raise AdmissionDenied("CONTEXT_REPLAY_GROUP_SPLIT")
 
-    def material(self, run_id: str, response_refs: tuple[str, ...], *, server_now: datetime) -> ReplayMaterial:
-        if len(response_refs) > 128 or len(set(response_refs)) != len(response_refs):
-            raise AdmissionDenied("CONTEXT_REPLAY_MATERIAL_TOO_LARGE")
+    def material(self, run_id: str, response_refs: tuple[str, ...] | None = None, *, server_now: datetime,
+                 bundle: dict[str, Any] | None = None,
+                 verified_documents: tuple[dict[str, Any], ...] | None = None) -> ReplayMaterial:
+        if (response_refs is None) == (bundle is None) or (verified_documents is not None and bundle is None):
+            raise ValueError("Replay material requires either response references or a bundle")
         documents = []
-        with self.database.transaction() as tx:
+        with self.database.transaction() as tx, self.verification(tx, server_now):
             run = self.sources._run(tx, run_id)
-            for identifier in response_refs:
-                document = self._stored(tx, run, identifier, server_now)
-                if document is None or document["source_ids"][0] != identifier:
-                    raise AdmissionDenied("CONTEXT_REPLAY_NOT_REGISTERED")
+            if verified_documents is not None:
+                documents = list(verified_documents)
+                if len(documents) > 128 or len({doc["source_ids"][0] for doc in documents}) != len(documents):
+                    raise AdmissionDenied("CONTEXT_REPLAY_MATERIAL_TOO_LARGE")
+            else:
+                if bundle is not None:
+                    documents = list(self._bundle_documents(tx, run, bundle, server_now))
+                    response_refs = tuple(document["source_ids"][0] for document in documents)
+                assert response_refs is not None
+                if len(response_refs) > 128 or len(set(response_refs)) != len(response_refs):
+                    raise AdmissionDenied("CONTEXT_REPLAY_MATERIAL_TOO_LARGE")
+                if bundle is None:
+                    for identifier in response_refs:
+                        document = self._stored(tx, run, identifier, server_now)
+                        if document is None or document["source_ids"][0] != identifier:
+                            raise AdmissionDenied("CONTEXT_REPLAY_NOT_REGISTERED")
+                        documents.append(document)
+            for document in documents:
                 for source in document["source_ids"]:
                     self.sources._current(tx, run, source, server_now)
-                documents.append(document)
         references = {ref["artifact_id"]: ref for doc in documents for ref in doc["material_refs"]}
         if len(references) > 512 or sum(ref["size_bytes"] for ref in references.values()) > _MAX_MATERIAL_BYTES:
             raise AdmissionDenied("CONTEXT_REPLAY_MATERIAL_TOO_LARGE")
@@ -498,38 +537,48 @@ class ReplaySourceService:
                 tools[identifier] = content
             if len(tools) > 4096 or sum(map(len, tools.values())) > _MAX_MATERIAL_BYTES:
                 raise AdmissionDenied("CONTEXT_TOOL_MATERIAL_TOO_LARGE")
-        with self.database.transaction() as tx:
+        with self.database.transaction() as tx, self.verification(tx, server_now):
             run = self.sources._run(tx, run_id)
             for document in documents:
-                if self._stored(tx, run, document["source_ids"][0], server_now) != document:
+                stored = self._stored(tx, run, document["source_ids"][0], server_now)
+                if stored is None or stored != document:
                     raise AdmissionDenied("CONTEXT_REPLAY_BINDING_MISMATCH")
                 for identifier in document["source_ids"]:
                     self.sources._current(tx, run, identifier, server_now)
         return ReplayMaterial(MappingProxyType(tools), MappingProxyType(artifacts))
 
     def bundle_sources(self, run_id: str, bundle: dict[str, Any], *, server_now: datetime) -> tuple[str, ...]:
-        response_refs = []
-        with self.database.transaction() as tx:
+        with self.database.transaction() as tx, self.verification(tx, server_now):
             run = self.sources._run(tx, run_id)
-            messages, offset = bundle["messages"], 0
-            while offset < len(messages):
-                wrapper = messages[offset]
-                role = wrapper["message"]["role"]
-                if role == "tool":
-                    raise AdmissionDenied("CONTEXT_REPLAY_GROUP_SPLIT")
-                if role != "assistant":
-                    offset += 1
-                    continue
-                step_id = wrapper["provenance"]["source_model_step_id"]
-                row = tx.execute("SELECT response_ref FROM model_replay_sources WHERE run_id=? AND model_step_id=?",
-                                 (run_id, step_id)).fetchone()
-                if row is None:
-                    raise AdmissionDenied("CONTEXT_REPLAY_NOT_REGISTERED")
-                document = self._stored(tx, run, row[0], server_now)
-                assert document is not None
-                expected = document["messages"]
-                if messages[offset:offset + len(expected)] != expected:
-                    raise AdmissionDenied("CONTEXT_REPLAY_GROUP_MISMATCH")
-                response_refs.append(row[0])
-                offset += len(expected)
-        return tuple(response_refs)
+            return self._bundle_sources(tx, run, bundle, server_now)
+
+    def _bundle_sources(self, tx: SqliteUnitOfWork, run: sqlite3.Row, bundle: dict[str, Any],
+                        server_now: datetime) -> tuple[str, ...]:
+        return tuple(document["source_ids"][0]
+                     for document in self._bundle_documents(tx, run, bundle, server_now))
+
+    def _bundle_documents(self, tx: SqliteUnitOfWork, run: sqlite3.Row, bundle: dict[str, Any],
+                          server_now: datetime) -> tuple[dict[str, Any], ...]:
+        documents = []
+        messages, offset = bundle["messages"], 0
+        while offset < len(messages):
+            wrapper = messages[offset]
+            role = wrapper["message"]["role"]
+            if role == "tool":
+                raise AdmissionDenied("CONTEXT_REPLAY_GROUP_SPLIT")
+            if role != "assistant":
+                offset += 1
+                continue
+            step_id = wrapper["provenance"]["source_model_step_id"]
+            row = tx.execute("SELECT response_ref FROM model_replay_sources WHERE run_id=? AND model_step_id=?",
+                             (run["id"], step_id)).fetchone()
+            if row is None:
+                raise AdmissionDenied("CONTEXT_REPLAY_NOT_REGISTERED")
+            document = self._stored(tx, run, row[0], server_now)
+            assert document is not None
+            expected = document["messages"]
+            if messages[offset:offset + len(expected)] != expected:
+                raise AdmissionDenied("CONTEXT_REPLAY_GROUP_MISMATCH")
+            documents.append(document)
+            offset += len(expected)
+        return tuple(documents)

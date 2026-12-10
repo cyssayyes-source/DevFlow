@@ -21,7 +21,10 @@ def _definitions() -> frozenset[str]:
 def validate_tool_fact(kind: str, value: Any) -> None:
     if kind not in _definitions():
         raise ContractError("Unknown tool v2 fact", "UNKNOWN_TOOL_FACT")
-    validate(SCHEMA_URI, value, kind)
+    schema = ("https://schemas.devflow.invalid/agent/v3/context-entry.schema.json"
+              if kind == "ModelToolExposure" and isinstance(value, dict) and value.get("role") == "planner"
+              else SCHEMA_URI)
+    validate(schema, value, kind)
     _bindings(value)
 
 

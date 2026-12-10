@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.devflow.invalid/agent/v3/context-entry.schema.json",
+  "title": "Entry-role tool exposure and context extension",
+  "$defs": {
+    "ModelToolExposure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "catalog",
+        "role",
+        "profile_digest",
+        "entries"
+      ],
+      "properties": {
+        "catalog": {
+          "$ref": "https://schemas.devflow.invalid/tools/v2/tools.schema.json#/$defs/ToolCatalogSnapshot"
+        },
+        "role": {
+          "enum": [
+            "planner",
+            "actor",
+            "evaluator",
+            "reporter",
+            "compactor"
+          ]
+        },
+        "profile_digest": {
+          "$ref": "https://schemas.devflow.invalid/tools/v2/tools.schema.json#/$defs/Hash"
+        },
+        "entries": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "$ref": "https://schemas.devflow.invalid/tools/v2/tools.schema.json#/$defs/ToolExposure"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "role": {
+                "not": {
+                  "enum": [
+                    "actor",
+                    "planner"
+                  ]
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "entries": {
+                "maxItems": 0
+              }
+            }
+          }
+        }
+      ]
+    },
+    "ContextAssembly": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract_version",
+        "schema_version",
+        "bundle",
+        "tool_exposure"
+      ],
+      "properties": {
+        "contract_version": {
+          "const": "context.v2"
+        },
+        "schema_version": {
+          "const": 2
+        },
+        "bundle": {
+          "$ref": "https://schemas.devflow.invalid/model/v2/model.schema.json#/$defs/ModelInputBundle"
+        },
+        "tool_exposure": {
+          "$ref": "#/$defs/ModelToolExposure"
+        }
+      }
+    }
+  }
+}

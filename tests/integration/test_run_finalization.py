@@ -120,6 +120,27 @@ class FinalizationTests(IsolatedAsyncioTestCase):
                 "(SELECT count(*) FROM model_attempts),(SELECT count(*) FROM artifacts)").fetchone()), counts)
         self.assertEqual(len(f.http_calls), 4)
 
+    async def test_single_planner_answer_uses_atomic_formal_result_finalization(self):
+        prepare = self.runtime.prepare_role_request
+
+        async def direct(identity, role, trigger_ref, step_id):
+            self.assertEqual(role, "planner")
+            request = await prepare(identity, role, trigger_ref, step_id)
+            self.fixture.payload = {"kind": "final_report", "report": "Direct answer", "evidence_ids": []}
+            return request
+
+        self.runtime.prepare_role_request = direct
+        await self.ready()
+        outcome = await self.finish()
+        f = self.fixture
+        self.assertEqual(len(f.http_calls), 1)
+        with f.db.snapshot() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM agent_plans").fetchone()[0], 0)
+            self.assertEqual(db.execute("SELECT count(*) FROM workspace_claims").fetchone()[0], 0)
+            row = db.execute("SELECT status,result_message_id FROM runs WHERE id=?", (f.run["id"],)).fetchone()
+            self.assertEqual(tuple(row), ("succeeded", outcome["result_message_id"]))
+        self.assertEqual(await self.finish(), outcome)
+
     async def test_pause_then_input_race_retains_completion_and_claim(self):
         await self.ready()
         f = self.fixture
