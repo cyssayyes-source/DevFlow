@@ -23,6 +23,7 @@ from contracts.desktop_v1 import desktop_to_json
 from contracts.model_attempt_v1 import validate_attempt_request, validate_attempt_result
 from contracts.validation import loads
 from devflow.bootstrap import run_desktop
+from devflow.conversations.messages import MessageRepository
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
 from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
@@ -31,6 +32,9 @@ from tests.api.test_desktop import HEADER, startup
 from tests.models.streaming_fixtures import WireStream, event
 from tests.models.test_owned_graph_stop import CountedTransport
 from tests.runtime.test_attempt_dispatch import setUpModule
+
+_FOLLOW_UP = "Repeat the answer from the preceding turn."
+_LATER_MESSAGE = "This message was written after prepare."
 
 
 @unittest.skipUnless(os.name == "nt", "Original Windows desktop bootstrap and authenticated sockets")
@@ -75,7 +79,11 @@ class LogicalHttpSuccessTests(unittest.IsolatedAsyncioTestCase):
         def response(request):
             role = spec.document()["role"]
             self.requests.append((role, request))
-            if role == "planner":
+            body = loads(request.content)
+            if any(message.get("content") == _FOLLOW_UP for message in body["messages"]):
+                self.assertEqual(role, "planner")
+                payload = {"kind": "final_report", "report": "The prior request was answered.", "evidence_ids": []}
+            elif role == "planner":
                 payload = {"kind": "plan_proposal", "steps": [{"step_id": "answer", "ordinal": 1,
                     "objective": "Answer the original request", "goal_ids": ["original_request"],
                     "depends_on": [], "required": True, "acceptance": [{"criterion_id": "request_addressed",
@@ -89,12 +97,11 @@ class LogicalHttpSuccessTests(unittest.IsolatedAsyncioTestCase):
                 payload = ({"kind": "accept_step", "rationale": "Original request addressed",
                     "criterion_ids": ["request_addressed"], "evidence_ids": [candidate]} if role == "evaluator" else
                     {"kind": "final_report", "report": "The original request was answered.", "evidence_ids": [candidate]})
-            self.assertLessEqual(len(self.requests), 4)
+            self.assertLessEqual(len(self.requests), 5)
             self.assertEqual(request.url.path, "/v1/chat/completions")
-            body = loads(request.content)
             self.assertIs(body["stream"], True)
             self.assertEqual(body["model"], "offline")
-            self.assertEqual(bool(body.get("tools")), role == "actor")
+            self.assertEqual(bool(body.get("tools")), role in {"planner", "actor"})
             base = {"id": "b123_" + str(len(self.requests)), "model": "offline", "object": "chat.completion.chunk"}
             frames = [event({**base, "choices": [{"index": 0, "delta": {"role": "assistant",
                 "content": canonical_bytes(payload).decode(), "reasoning_content": "offline reasoning"}, "finish_reason": None}]}),
@@ -146,6 +153,9 @@ class LogicalHttpSuccessTests(unittest.IsolatedAsyncioTestCase):
                     document = loads(fields["data"])
                     logical_observation_v1.validate_sse_event(fields["id"], fields["event"], document)
                     events.append(document)
+                    if fields["event"] == "run.status_changed":
+                        self.assertNotEqual(document["payload"]["to"], "recovering",
+                                            [role for role, _ in self.requests])
                     if fields["event"] == "run.finished":
                         return events
         finally:
@@ -170,13 +180,15 @@ class LogicalHttpSuccessTests(unittest.IsolatedAsyncioTestCase):
                 {"name": "B123", "root": str(self.workspace)}, expected=201)
             session = await self.exchange("POST", "/api/v2/sessions",
                 {"workspace_id": workspace["id"], "title": "Original request"}, expected=201)
-            prepared = await self.exchange("POST", "/desktop-generation/v2/prepare", instance | {
+            generation = instance | {
                 "contract_version": "desktop-generation.v2", "session_id": session["id"],
                 "idempotency_key": "original-send", "confirmation_scope": "original_main_send",
                 "request": {"contract_version": "logical-run.v1", "text": "Explain the original request.",
+                    "history_selection": "automatic.v1",
                     "execution_mode": "controlled_local", "execution_limits": {"mode": "loop_only.v1", "max_loops": 4},
                     "model": {"provider_id": "deepseek", "api_profile": "deepseek.chat-completions.v1",
-                        "model_id": "offline", "configuration_ref": "b123"}}})
+                        "model_id": "offline", "configuration_ref": "b123"}}}
+            prepared = await self.exchange("POST", "/desktop-generation/v2/prepare", generation)
             desktop_generation_v2.validate_generation("PreparedGeneration", prepared)
             self.assertEqual(self.requests, [])
             started = await self.exchange("POST", "/desktop-generation/v2/confirm", instance | {
@@ -228,6 +240,65 @@ class LogicalHttpSuccessTests(unittest.IsolatedAsyncioTestCase):
                     self.assertNotIn(forbidden, "\n".join(reader.iterdump()))
             self.assertEqual([transport.close_count for transport in self.transports], [1] * 4)
             self.assertTrue(all(wire.closed for wire in self.wires))
+
+            follow_up = generation | {"idempotency_key": "follow-up",
+                "request": generation["request"] | {"text": _FOLLOW_UP}}
+            follow_up_intent = await self.exchange("POST", "/desktop-generation/v2/prepare", follow_up)
+            with self.db.transaction() as transaction:
+                MessageRepository(self.db).create(transaction, {
+                    "id": "later_message", "session_id": session["id"], "run_id": None,
+                    "role": "user", "status": "final", "version": 1, "content": _LATER_MESSAGE,
+                    "content_offset": len(_LATER_MESSAGE), "created_at": session["created_at"],
+                    "source_model_step_id": None, "source_attempt_id": None, "source_input_entry_id": None,
+                    "based_input_seq": None, "context_revision": None, "usage_class": "process",
+                    "superseded_reason": None,
+                })
+                transaction.commit()
+            page = await self.exchange("GET", f"/api/v2/sessions/{session['id']}/messages?limit=1")
+            self.assertEqual(len(page["items"]), 1)
+            retried = await self.exchange("POST", "/desktop-generation/v2/prepare", follow_up)
+            self.assertEqual(retried["intent"], follow_up_intent["intent"])
+            follow_up_ref = instance | {"intent": follow_up_intent["intent"]}
+            second = await self.exchange("POST", "/desktop-generation/v2/confirm", follow_up_ref | {
+                "confirmation_id": "follow-up", "secret": self.secret})
+            second_route = "/logical-observation/v1/runs/" + second["run"]["id"]
+            await self.finished_event(second_route)
+            second_final = await self.exchange("GET", second_route)
+            self.assertEqual(second_final["run"]["status"], "succeeded")
+            self.assertEqual((await self.exchange("POST", "/desktop-generation/v2/resolve", follow_up_ref))["run"],
+                second["run"])
+            self.assertEqual(len(self.requests), 5)
+            wire_body = self.requests[-1][1].content
+            second_messages = loads(wire_body)["messages"]
+            contents = [message["content"] for message in second_messages]
+            contents = "\n".join(contents)
+            first_goal = contents.index(generation["request"]["text"])
+            first_answer = contents.index(projection["text"])
+            current_goal = contents.index(_FOLLOW_UP)
+            self.assertLess(first_goal, first_answer)
+            self.assertLess(first_answer, current_goal)
+            self.assertNotIn(_LATER_MESSAGE, contents)
+            self.assertFalse(any("reasoning_content" in message for message in second_messages))
+            with self.db.snapshot() as reader:
+                frozen, = reader.execute("SELECT input_snapshot FROM run_inputs WHERE run_id=?",
+                    (second["run"]["id"],)).fetchone()
+                snapshot = loads(frozen)
+                self.assertEqual(snapshot["selection_version"], "automatic.v1")
+                historical_user, historical_result = snapshot["source_messages"]
+                self.assertEqual(historical_user["content"], generation["request"]["text"])
+                self.assertEqual(historical_result["id"], result["id"])
+                manifest, = reader.execute("SELECT a.manifest FROM generic_context_assemblies a "
+                    "JOIN model_steps s ON s.input_artifact_id=a.input_ref AND s.run_id=a.run_id WHERE s.run_id=?",
+                    (second["run"]["id"],)).fetchone()
+                manifest = loads(manifest)
+                history_ids = {historical_user["id"], historical_result["id"]}
+                selected_history = [unit for unit in manifest["units"] if history_ids.intersection(unit["source_ids"])]
+                self.assertEqual([unit["source_ids"] for unit in selected_history],
+                    [[historical_user["id"]], [historical_result["id"]]])
+                self.assertTrue(all(unit["selected"] and not unit["mandatory"] for unit in selected_history))
+                self.assertEqual(manifest["measurement"]["quality"], "estimated")
+                self.assertEqual(manifest["measurement"]["request_bytes"], len(wire_body))
+
             shutdown = await self.exchange("POST", "/desktop/v1/shutdown",
                 {"protocol_version": 1, "request_id": "original-exit", "action": "cancel_and_exit"})
             self.assertEqual(shutdown["request_id"], "original-exit")

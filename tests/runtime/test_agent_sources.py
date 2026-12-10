@@ -18,13 +18,14 @@ from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.infrastructure.models.generic_providers import GenericOpenAIProvider
 from devflow.infrastructure.models.sdk_transport import OpenAISDKTransport
 from devflow.runtime.agent_ledger import AgentLedger
-from devflow.runtime.agent_sources import AgentSourceService
+from devflow.runtime.agent_sources import AgentSourceService, _PREFIX
 from devflow.runtime.inputs import InputService
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.human import HumanWaitService
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import ModelOutcome, ModelRoleRequest
 from devflow.runtime.role_candidates import RoleCandidateService
+from devflow.runtime.scheduler import _stamp
 from devflow.tools.validation import canonical_bytes
 from tests.models.test_generic_source_sdk import GenericSourceSDKChecks
 from tests.runtime.support import RuntimeFixture
@@ -115,6 +116,11 @@ class AgentSourceTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
         self.assertEqual((identity, request.request_id, request.role), (self.identity, self.prepared_step.request_id, self.role))
         return self.prepared_step
 
+    def working_memory(self):
+        message = loads(self.prepared_context.input_bytes)["messages"][-1]["message"]["content"]
+        self.assertTrue(message.startswith(_PREFIX))
+        return loads(message.removeprefix(_PREFIX))
+
     async def adopt_role(self, role, payload, step_id=None):
         await self.prepare_role(role, step_id)
         self.payload = payload
@@ -147,9 +153,19 @@ class AgentSourceTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
         evaluator = await self.adopt_role("evaluator", {"kind": "accept_step", "rationale": "Semantics checked",
             "criterion_ids": ["coherent"], "evidence_ids": [actor.candidate_ref]}, "explain")
         self.assertNotEqual(evaluator.source.basis.evidence_digest, actor.source.basis.evidence_digest)
-        await self.ledger.accept_step(self.identity, evaluator)
+        memory = self.working_memory()
+        self.assertEqual(memory["plan"]["value"]["steps"][0]["acceptance_status"], "pending")
+        self.assertEqual(memory["evidence"][0]["evidence_id"], actor.candidate_ref)
+        receipt = await self.ledger.accept_step(self.identity, evaluator)
         reporter = await self.adopt_role("reporter", {"kind": "final_report", "report": "Explanation complete",
             "evidence_ids": [actor.candidate_ref]})
+        memory = self.working_memory()
+        self.assertEqual(memory["plan"]["value"]["steps"][0]["acceptance_ref"], receipt)
+        self.assertNotIn("basis", memory["plan"]["value"])
+        restarted = AgentSourceService(self.scheduler, self.store, catalog=self.native.metadata)
+        state = restarted.prepare_role_state(self.identity, self.role_request_id, role="reporter")
+        unit = restarted.prepare_unit(state, unit_id="agent_state", ordinal=1, mandatory=True, server_now=self.now)
+        self.assertEqual(loads(unit.messages[0]["message"]["content"].removeprefix(_PREFIX)), memory)
         completion = await self.ledger.stage_completion(self.identity, reporter)
         self.assertTrue(completion)
         self.assertEqual((await self.ledger.plan_snapshot(self.identity)).plan, original)
@@ -172,6 +188,13 @@ class AgentSourceTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
             actor = await self.adopt_role("actor", {"kind": "step_candidate", "rationale": step_id,
                 "evidence_ids": []}, step_id)
             actors.append(actor)
+            if receipts:
+                memory = self.working_memory()
+                dependency, focus = memory["plan"]["value"]["steps"]
+                self.assertEqual(dependency["acceptance_ref"], receipts[0])
+                self.assertNotIn("acceptance", dependency)
+                self.assertEqual(focus["acceptance"][0]["criterion_id"], self.criterion.criterion_id)
+                self.assertIn("candidate", memory["evidence"][0])
             decision = await self.adopt_role("evaluator", {"kind": "accept_step", "rationale": "Checked " + step_id,
                 "criterion_ids": ["coherent"], "evidence_ids": [actor.candidate_ref]}, step_id)
             acceptances.append(decision)
@@ -223,6 +246,10 @@ class AgentSourceTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
             tx.commit()
         self.sources.refresh_control_context(self.identity, "after_evidence_revoke",
             dispatch=self.dispatch_spec(exposure, role="planner"))
+        state = self.sources.prepare_role_state(self.identity, "after_evidence_revoke", role="planner")
+        self.assertEqual(loads(state.content)["step_acceptances"], [])
+        with self.db.snapshot() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM agent_acceptance_invalidations").fetchone()[0], 0)
         snapshot = await self.ledger.plan_snapshot(self.identity)
         self.assertIsNotNone(snapshot.plan)
         self.assertEqual(snapshot.accepted_step_ids, frozenset())
@@ -268,6 +295,24 @@ class AgentSourceTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
             self.assertEqual(db.execute("SELECT count(*) FROM agent_context_snapshots").fetchone()[0], 1)
             self.assertEqual(db.execute("SELECT count(*) FROM agent_context_bindings").fetchone()[0], 0)
         self.assertTrue(state.source.source_id)
+
+    async def test_existing_v1_snapshot_reuses_original_model_message(self):
+        request_id = "legacy_role"
+        with self.db.transaction() as tx:
+            document = self.sources._state(tx, self.identity, request_id, "planner", None, self.now,
+                                           state_format="devflow.agent-state.v1")
+        content = canonical_bytes(document)
+        record = self.store.publish_raw(self.run["id"], content)
+        with self.db.transaction() as tx:
+            self.sources.registry.register(tx, record, kind="agent_context_snapshot", created_at=_stamp(self.now))
+            tx.execute("INSERT INTO agent_context_snapshots VALUES (?,?,?,?,?,?,?,?)", (
+                record.reference.artifact_id, self.run["id"], request_id, canonical_bytes(asdict(self.identity)).decode(),
+                "planner", content.decode(), record.reference.sha256, _stamp(self.now)))
+            tx.commit()
+        state = self.sources.prepare_role_state(self.identity, request_id, role="planner")
+        unit = self.sources.prepare_unit(state, unit_id="agent_state", ordinal=0, mandatory=True, server_now=self.now)
+        self.assertEqual(state.source.source_id, record.reference.artifact_id)
+        self.assertEqual(unit.messages[0]["message"]["content"], _PREFIX + content.decode())
 
     async def test_scope_cannot_be_swapped_after_registration(self):
         await self.prepare_role("planner")

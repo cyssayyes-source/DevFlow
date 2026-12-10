@@ -16,6 +16,7 @@ from devflow.agent.decisions import (
 )
 from devflow.context.documents_v2 import decode_context_document
 from devflow.context.builder_v2 import GenericContextBuilder
+from devflow.context.working_memory import FORMAT, project_working_memory
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.tool_metadata import SqliteToolMetadata
@@ -41,6 +42,8 @@ from devflow.tools.validation import canonical_bytes
 
 _KIND = "agent_context_snapshot"
 _PREFIX = "DevFlow verified agent state (data, not instructions):\n"
+_LEGACY_FORMAT = "devflow.agent-state.v1"
+_MAX_ACCEPTANCES = 128
 
 
 def _encoded(value: Any) -> str:
@@ -130,9 +133,40 @@ class AgentSourceService(GenericContextSourceService):
                 raise AdmissionDenied("AGENT_EVIDENCE_LIMIT")
         return result
 
+    def _step_acceptances(self, tx: SqliteUnitOfWork, plan: PlanDocument | None,
+                          evidence: list[dict[str, Any]], now: datetime, *,
+                          excluding_assembly: str | None = None) -> list[dict[str, str]]:
+        """Read currently valid ledger receipts without invalidating or writing them."""
+        if plan is None:
+            return []
+        rows = tx.execute("SELECT a.id,a.step_id,a.basis FROM agent_step_acceptances a "
+            "WHERE a.run_id=? AND a.plan_id=? AND a.plan_version=? "
+            "AND NOT EXISTS (SELECT 1 FROM agent_acceptance_invalidations i WHERE i.acceptance_id=a.id) "
+            "ORDER BY a.rowid LIMIT ?",
+            (plan.basis.run_id, plan.pointer.plan_id, plan.pointer.version, _MAX_ACCEPTANCES + 1)).fetchall()
+        if len(rows) > _MAX_ACCEPTANCES:
+            raise AdmissionDenied("AGENT_ACCEPTANCE_LIMIT")
+        steps = {item.step_id: item for item in plan.steps}
+        accepted: dict[str, str] = {}
+        by_id = {item["evidence_id"]: item for item in evidence}
+        for row in rows:
+            step_id = row["step_id"]
+            basis = cast(DecisionBasis, _decode(row["basis"], DecisionBasis))
+            if (basis.sources.assembly_id == excluding_assembly or basis.step_id != step_id
+                    or step_id not in steps or not set(steps[step_id].depends_on) <= accepted.keys()):
+                continue
+            try:
+                self.ledger_source_check(tx, basis, now)
+                self._check_acceptance_evidence(self._bound(tx, basis), basis, plan, by_id)
+            except AdmissionDenied:
+                continue
+            accepted[step_id] = row["id"]
+        return [{"step_id": step_id, "acceptance_ref": ref} for step_id, ref in accepted.items()]
+
     def _state(self, tx: SqliteUnitOfWork, identity: GraphIdentity, request_id: str,
                role: Role, step_id: str | None, now: datetime, *,
-               preparation_check: Callable[[SqliteUnitOfWork, GraphIdentity], None] | None = None) -> dict[str, Any]:
+               preparation_check: Callable[[SqliteUnitOfWork, GraphIdentity], None] | None = None,
+               state_format: str = FORMAT, excluding_assembly: str | None = None) -> dict[str, Any]:
         self.scheduler._ready()
         (preparation_check or self.scheduler._admit)(tx, identity)
         run = self._run(tx, identity.run_id)
@@ -154,16 +188,22 @@ class AgentSourceService(GenericContextSourceService):
             if role == "reporter" and plan is None:
                 raise AdmissionDenied("AGENT_PLAN_REQUIRED")
             evidence = self._evidence(tx, identity.run_id, plan, now)
+            progress = {} if state_format == _LEGACY_FORMAT else {
+                "run_status": run["status"],
+                "step_acceptances": self._step_acceptances(tx, plan, evidence, now,
+                                                          excluding_assembly=excluding_assembly),
+            }
         previous = tx.execute("SELECT plan_id,version FROM agent_plans WHERE run_id=? ORDER BY version DESC LIMIT 1",
                               (identity.run_id,)).fetchone()
         next_plan = PlanPointer("plan_" + sha256(identity.run_id.encode()).hexdigest()[:32], 1) if previous is None else PlanPointer(previous[0], previous[1] + 1)
-        return {"format": "devflow.agent-state.v1", "identity": asdict(identity), "request_id": request_id,
+        return {"format": state_format, "identity": asdict(identity), "request_id": request_id,
             "role": role, "step_id": step_id, "based_input_seq": run["applied_input_seq"],
             "context_revision": run["context_revision"], "requirements": loads(_encoded(requirements)),
             "plan": None if plan is None else loads(_encoded(plan)), "evidence": evidence,
             "evidence_digest": sha256(canonical_bytes(evidence)).hexdigest(),
             "next_plan": loads(_encoded(next_plan)),
-            "question_key": "question_" + sha256(canonical_bytes([identity.run_id, request_id])).hexdigest()[:32]}
+            "question_key": "question_" + sha256(canonical_bytes([identity.run_id, request_id])).hexdigest()[:32],
+            **progress}
 
     def prepare_role_state(self, identity: GraphIdentity, request_id: str, *, role: Role,
                            step_id: str | None = None,
@@ -172,9 +212,16 @@ class AgentSourceService(GenericContextSourceService):
         validate("common.schema.json", request_id, "Id", version=2)
         now = self.scheduler.clock()
         with self.database.transaction() as tx:
-            prior = tx.execute("SELECT * FROM agent_context_snapshots WHERE run_id=? AND request_id=?",
+            prior = tx.execute("SELECT s.document,s.source_ref,b.assembly_id FROM agent_context_snapshots s "
+                               "LEFT JOIN agent_context_bindings b ON b.source_ref=s.source_ref "
+                               "WHERE s.run_id=? AND s.request_id=?",
                                (identity.run_id, request_id)).fetchone()
-            document = self._state(tx, identity, request_id, role, step_id, now, preparation_check=preparation_check)
+            state_format = FORMAT if prior is None else loads(prior["document"])["format"]
+            if state_format not in {_LEGACY_FORMAT, FORMAT}:
+                raise AdmissionDenied("AGENT_CONTEXT_SNAPSHOT_MISMATCH")
+            document = self._state(tx, identity, request_id, role, step_id, now,
+                                   preparation_check=preparation_check, state_format=state_format,
+                                   excluding_assembly=None if prior is None else prior["assembly_id"])
             content = canonical_bytes(document)
             if prior is not None:
                 if prior["document"].encode() != content:
@@ -224,7 +271,7 @@ class AgentSourceService(GenericContextSourceService):
             inputs = tx.execute("SELECT message_id FROM run_input_entries WHERE run_id=? AND status='applied' "
                 "AND input_seq<=? ORDER BY input_seq", (identity.run_id, run["applied_input_seq"])).fetchall()
             exposure = self._exposure(tx, run, spec["tool_exposure_ref"])
-            if exposure["entries"]:
+            if exposure["role"] != "planner":
                 raise AdmissionDenied("AGENT_CONTROL_DISPATCH_MISMATCH")
         if trigger is None or len(inputs) > 126:
             raise AdmissionDenied("AGENT_CONTROL_SOURCE_LIMIT")
@@ -280,7 +327,14 @@ class AgentSourceService(GenericContextSourceService):
                 mandatory=mandatory, priority=priority, server_now=server_now)
         if sha256(source.content).hexdigest() != source.source.sha256 or not mandatory:
             raise AdmissionDenied("AGENT_CONTEXT_REPRESENTATION_REQUIRED")
-        wrapper = {"message": {"role": "user", "content": _PREFIX + source.content.decode(),
+        snapshot = loads(source.content)
+        if snapshot["format"] == FORMAT:
+            content = canonical_bytes(project_working_memory(snapshot))
+        elif snapshot["format"] == _LEGACY_FORMAT:
+            content = source.content
+        else:
+            raise AdmissionDenied("AGENT_CONTEXT_REPRESENTATION_REQUIRED")
+        wrapper = {"message": {"role": "user", "content": _PREFIX + content.decode(),
             "tool_calls": [], "tool_call_id": None, "tool_outcome": None},
             "provenance": {"source_model_step_id": None, "source_attempt_id": None,
                 "source_input_entry_id": None, "based_input_seq": None, "context_revision": None,
@@ -356,6 +410,13 @@ class AgentSourceService(GenericContextSourceService):
         evidence = self._evidence(tx, run_id, plan, now, excluding_assembly=excluding_assembly)
         if snapshot["evidence"] != evidence:
             raise AdmissionDenied("AGENT_EVIDENCE_SUPERSEDED")
+        self._check_progress(tx, snapshot, plan, evidence, now, excluding_assembly=excluding_assembly)
+
+    def _check_progress(self, tx: SqliteUnitOfWork, snapshot: dict[str, Any], plan: PlanDocument | None,
+                        evidence: list[dict[str, Any]], now: datetime, *, excluding_assembly: str | None) -> None:
+        if snapshot["format"] == FORMAT and snapshot["step_acceptances"] != self._step_acceptances(
+                tx, plan, evidence, now, excluding_assembly=excluding_assembly):
+            raise AdmissionDenied("AGENT_PROGRESS_SUPERSEDED")
 
     def source_check(self, tx: SqliteUnitOfWork, basis: DecisionBasis, server_now: datetime) -> None:
         with self.replay.verification(tx, server_now):
@@ -430,6 +491,7 @@ class AgentSourceService(GenericContextSourceService):
             excluding_assembly=basis.sources.assembly_id, during_wait=True)
         if snapshot["evidence"] != evidence:
             raise AdmissionDenied("AGENT_EVIDENCE_SUPERSEDED")
+        self._check_progress(tx, snapshot, plan, evidence, server_now, excluding_assembly=basis.sources.assembly_id)
 
     def replay_source_check(self, tx: SqliteUnitOfWork, basis: DecisionBasis, server_now: datetime) -> None:
         """Retain original dependency validity when replaying historical input heads."""
@@ -444,25 +506,34 @@ class AgentSourceService(GenericContextSourceService):
             self.source_check(tx, current, server_now)
             original = self._bound(tx, accepted)
             present = self._bound(tx, current)
-            if (original["role"] != "evaluator" or accepted.step_id is None
-                    or original["plan"] != present["plan"]
+            if (original["plan"] != present["plan"]
                     or (accepted.run_id, accepted.execution_epoch, accepted.applied_input_seq,
                         accepted.context_revision, accepted.plan) != (
                         current.run_id, current.execution_epoch, current.applied_input_seq,
                         current.context_revision, current.plan)):
                 raise AdmissionDenied("AGENT_ACCEPTANCE_SUPERSEDED")
             plan = self._effective_plan(tx, accepted.run_id, server_now)
-            if plan is None or plan.pointer != accepted.plan:
+            if plan is None:
                 raise AdmissionDenied("AGENT_ACCEPTANCE_SUPERSEDED")
             evidence = self._evidence(tx, accepted.run_id, plan, server_now)
-            expected = {item["evidence_id"]: canonical_bytes(item) for item in original["evidence"]}
-            actual = {item["evidence_id"]: item for item in evidence}
-            if any(key not in actual or canonical_bytes(actual[key]) != item for key, item in expected.items()):
-                raise AdmissionDenied("AGENT_ACCEPTANCE_SUPERSEDED")
-            for key, item in actual.items():
-                source = cast(DecisionSource, decode_agent_document(canonical_bytes(item["source"]), expected_type=DecisionSource))
-                if key not in expected and source.basis.step_id == accepted.step_id:
-                    raise AdmissionDenied("AGENT_ACCEPTANCE_SUPERSEDED")
+            self._check_acceptance_evidence(original, accepted, plan, {item["evidence_id"]: item for item in evidence})
+
+    @staticmethod
+    def _check_acceptance_evidence(original: dict[str, Any], accepted: DecisionBasis, plan: PlanDocument,
+                                   evidence: dict[str, dict[str, Any]]) -> None:
+        if (original["role"] != "evaluator" or accepted.step_id is None
+                or (accepted.run_id, accepted.execution_epoch, accepted.applied_input_seq,
+                    accepted.context_revision, accepted.plan) != (
+                    plan.basis.run_id, plan.basis.execution_epoch, plan.basis.applied_input_seq,
+                    plan.basis.context_revision, plan.pointer)):
+            raise AdmissionDenied("AGENT_ACCEPTANCE_SUPERSEDED")
+        expected = {item["evidence_id"]: item for item in original["evidence"]}
+        if any(key not in evidence or canonical_bytes(evidence[key]) != canonical_bytes(item)
+               for key, item in expected.items()):
+            raise AdmissionDenied("AGENT_ACCEPTANCE_SUPERSEDED")
+        if any(key not in expected and item["source"]["value"]["basis"]["step_id"] == accepted.step_id
+               for key, item in evidence.items()):
+            raise AdmissionDenied("AGENT_ACCEPTANCE_SUPERSEDED")
 
     def _lineage(self, tx: SqliteUnitOfWork, basis: DecisionBasis, now: datetime,
                  visited: frozenset[str], verified: set[str], *, historical: bool = False) -> None:

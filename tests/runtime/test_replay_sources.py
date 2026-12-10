@@ -197,6 +197,32 @@ class ReplayChecks:
         self.assertEqual(loads(tool["content"])["facts"]["data"]["data"]["lines"], ["first", "needle second"])
         self.assertEqual(len(f.http_calls), 1)
 
+    async def test_existing_replay_keeps_full_result_above_the_new_inline_limit(self):
+        f = self.f
+        lines = [f"line {index} " + "x" * 1000 for index in range(20)]
+        (f.repo / "hello.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        await self.completed()
+        service = f.sources.replay
+        build_document = service._document
+
+        def legacy_document(run_id, binding):
+            document = build_document(run_id, binding)
+            self.assertEqual(loads(document["messages"][1]["message"]["content"])["facts"]["coverage"],
+                             "result_data_excerpt")
+            document["format"] = "devflow.model-replay.v1"
+            document["messages"], document["data_refs"] = service._messages(
+                binding, document["output"], document["data_contents"], replay_format=document["format"])
+            return document
+
+        with patch.object(service, "_document", side_effect=legacy_document):
+            original = service.acquire(f.identity, f.prepared_step.model_step_id, server_now=f.now)
+        reopened = GenericContextSourceService(f.db, f.store, f.store, catalog=f.native.metadata)
+        replay = reopened.replay.acquire(f.identity, f.prepared_step.model_step_id, server_now=f.now)
+        self.assertEqual(replay, original)
+        facts = loads(loads(replay.messages)[1]["message"]["content"])["facts"]
+        self.assertEqual(facts["coverage"], "complete_result_data")
+        self.assertEqual(facts["data"]["data"]["lines"], lines)
+
     async def test_one_current_source_check_loads_its_original_replay_once(self):
         f = await self.completed()
         replay = f.sources.replay.acquire(f.identity, f.prepared_step.model_step_id, server_now=f.now)

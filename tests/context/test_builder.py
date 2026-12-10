@@ -266,8 +266,11 @@ class ContextBuilderTests(unittest.TestCase):
 
 
 class ToolExposureTests(unittest.TestCase):
-    def test_only_actor_has_execution_exposure(self):
-        for role in ("planner", "evaluator", "reporter", "compactor"):
+    def test_only_planner_and_actor_can_have_tool_exposure(self):
+        for role in ("planner", "actor"):
+            with self.subTest(role=role):
+                self.assertEqual(json.loads(exposure(role, (entry(),)).document_bytes)["entries"], [entry()])
+        for role in ("evaluator", "reporter", "compactor"):
             with self.subTest(role=role):
                 self.assertEqual(json.loads(exposure(role).document_bytes)["entries"], [])
                 with self.assertRaises(ContextError):

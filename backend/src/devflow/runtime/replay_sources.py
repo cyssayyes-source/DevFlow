@@ -20,6 +20,7 @@ from contracts.validation import ContractError, loads
 from contracts.model_attempt_v1 import validate_attempt_request, validate_attempt_result
 from devflow.agent.agent_documents import decode_agent_document, encode_agent_document
 from devflow.agent.decisions import DecisionBasis, DecisionSource
+from devflow.context.tool_result_projection import MAX_INLINE_BYTES, result_preview
 from devflow.infrastructure.models.documents_v2 import validate_model_document
 from devflow.infrastructure.models.attempt_documents import validate_attempt_output
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
@@ -42,6 +43,8 @@ _MAX_MATERIAL_BYTES = 32 * 1024 * 1024
 _MAX_MATERIALIZED_DOCUMENTS = 64
 _MAX_MATERIALIZED_BYTES = 16 * 1024 * 1024
 _MATERIALIZATION_VERSION = "replay-materialization.v2"
+_LEGACY_REPLAY_FORMAT = "devflow.model-replay.v1"
+_REPLAY_FORMAT = "devflow.model-replay.v2"
 
 
 def _hash(value: Any) -> str:
@@ -310,16 +313,21 @@ class ReplaySourceService:
             if len(calls) != len(originals) or any(call != {key: value for key, value in mapped.items()
                     if key not in {"call_id", "ordinal"}} for call, mapped in zip(calls, originals, strict=True)):
                 raise AdmissionDenied("CONTEXT_REPLAY_MAPPING_MISMATCH")
+            data_references = {}
             for call in group["results"]["calls"]:
                 value = call["value"]
                 if value["kind"] == "result" and value["result"]["kind"] == "completed":
                     reference = value["result"]["data_ref"]
-                    data_contents[reference["artifact_id"]] = loads(self._read(run_id, reference))
-        messages, data_refs = self._messages(binding, output, data_contents)
+                    data_references[reference["artifact_id"]] = reference
+            if sum(ref["size_bytes"] for ref in data_references.values()) > _MAX_GROUP_BYTES:
+                raise AdmissionDenied("CONTEXT_REPLAY_GROUP_TOO_LARGE")
+            data_contents = {identifier: loads(self._read(run_id, reference))
+                             for identifier, reference in data_references.items()}
+        messages, data_refs = self._messages(binding, output, data_contents, replay_format=_REPLAY_FORMAT)
         source_ids = [binding["response_ref"]["artifact_id"]]
         if group is not None:
             source_ids.append(group["result_ref"]["artifact_id"])
-        document = {"format": "devflow.model-replay.v1", "binding": binding, "output": output,
+        document = {"format": _REPLAY_FORMAT, "binding": binding, "output": output,
             "messages": messages, "source_ids": source_ids, "material_refs": material_refs, "data_refs": data_refs,
             "data_contents": data_contents, "continuation_document": envelope,
             "output_bytes": output_bytes.decode(), "continuation_bytes": continuation_bytes.decode()}
@@ -335,11 +343,12 @@ class ReplaySourceService:
             validate_model_document("ModelOutput", output, request=binding["request"])
 
     @staticmethod
-    def _messages(binding: dict[str, Any], output: dict[str, Any], data_contents: dict[str, Any]) -> tuple[list[Any], list[Any]]:
+    def _messages(binding: dict[str, Any], output: dict[str, Any], data_contents: dict[str, Any], *,
+                  replay_format: str) -> tuple[list[Any], list[Any]]:
         messages, data_refs = [output["message"]], []
         group = binding["group"]
         if group is not None:
-            for call in group["results"]["calls"]:
+            for call, mapping in zip(group["results"]["calls"], group["mapping"]["calls"], strict=True):
                 value = call["value"]
                 if value["kind"] == "not_executed":
                     outcome, details = "not_executed", value
@@ -348,11 +357,16 @@ class ReplaySourceService:
                     if result["kind"] == "completed":
                         reference = result["data_ref"]
                         data = data_contents[reference["artifact_id"]]
-                        if _hash(data) != reference["sha256"]:
+                        raw = canonical_bytes(data)
+                        if sha256(raw).hexdigest() != reference["sha256"] or len(raw) != reference["size_bytes"]:
                             raise AdmissionDenied("CONTEXT_REPLAY_ARTIFACT_MISMATCH")
                         data_refs.append(reference)
                         details = {**value, "data": data, "coverage": "complete_result_data",
                                    "referenced_bodies_included": False, "truncated": result["truncated"]}
+                        if replay_format == _REPLAY_FORMAT and len(raw) > MAX_INLINE_BYTES:
+                            tool_id = mapping["invocation"]["tool"]["tool_id"]
+                            details = {**details, "tool_id": tool_id, "coverage": "result_data_excerpt",
+                                       "data": result_preview(data, raw, tool_id), "truncated": True}
                         outcome = value["status"]
                     elif result["kind"] in {"not_started", "input_superseded"}:
                         if value["status"] not in {"denied", "cancelled"}:
@@ -513,7 +527,11 @@ class ReplaySourceService:
                 or loads(document["continuation_bytes"]) != envelope
                 or envelope["source"] != {key: value for key, value in continuation.items() if key != "artifact"}):
             raise AdmissionDenied("CONTEXT_REPLAY_CONTINUATION_MISMATCH")
-        messages, data_refs = self._messages(binding, document["output"], document["data_contents"])
+        replay_format = document["format"]
+        if replay_format not in {_LEGACY_REPLAY_FORMAT, _REPLAY_FORMAT}:
+            raise AdmissionDenied("CONTEXT_REPLAY_BINDING_MISMATCH")
+        messages, data_refs = self._messages(binding, document["output"], document["data_contents"],
+                                             replay_format=replay_format)
         if (document["messages"] != messages or document["data_refs"] != data_refs
                 or set(document["data_contents"]) != {reference["artifact_id"] for reference in data_refs}):
             raise AdmissionDenied("CONTEXT_REPLAY_BINDING_MISMATCH")

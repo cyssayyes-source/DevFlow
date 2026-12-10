@@ -1,0 +1,42 @@
+# A1 上下文工程交付记录
+
+## R0 基线与边界
+
+- 基线 `195de15748b8983017694e17e82532b2b549dd8c`。自动历史提交 `524ab4e` 使用 `logical-run.v1` 的 `history_selection=automatic.v1`。原生创建意图冻结顺序、消息 ID、版本和内容摘要。运行时数据分别落在 `run_inputs` 与 `run_source_messages`。
+- 历史读路径涉及 `runtime/runs.py`、`tests/runtime/test_runs.py` 与 `tests/models/test_logical_http_success.py`，诊断复用 `tests/runtime/history_selection_probe.py`。HTTP 验收发现 `runtime/agent_sources.py` 的控制上下文仍拒绝原有 planner 工具快照。本批同步修复该检查及 `tests/context/test_builder.py` 的旧角色断言。`runtime/model_retry.py` 将同一操作的时间传给证据核验的两个调用点，补齐基线重试路径遗漏的参数。共享目录的 README、R1 报告、R1b 基准、Memory 模块、`0051_memory_records.sql` 及其测试由现有工作流维护。
+- 主链为桌面逻辑生成 → `RunCreationIntentService` → `RunService` → `AgentSourceService` 与 replay source → `GenericContextBuilder` → manifest/SourceGuard → 模型发送、响应采纳和工具准入。`builder_v2.py` 继承 `builder.py` 的选择与容量逻辑，服务于角色、控制与现有压缩上下文。角色链使用 `context.v2` 和 `model-attempt.v1`。
+- 固定语料复用逻辑 HTTP 正式回复、工具调用分组、角色状态和 R1 四响应场景。基线定向测试 135 项中 134 项通过，既有 `test_only_actor_has_execution_exposure` 对 planner 的断言失败。桌面完整契约检查在 `generate-backend-contracts.mjs --check` 报生成件过期。
+- 首段验收以固定的长历史 UTF-8 边界、逻辑 HTTP 两轮正式回复、创建意图重试及接入 Provider 的语义历史为准。原有容量选择、来源失效、历史显式模式和已持久化快照继续由现有契约验证。若历史候选有缺失来源，确认沿当前来源校验拒绝。回滚仅涉及候选读取边界，已保存的 Run 无需数据回滚。
+
+Windows 11，Python 3.13.9。`uv run --no-sync python -m tests.agent.r1b_benchmark --output <空目录>` 的一次基线采样完成四次受控模型请求。从提交到终态 32.92 秒，运行驱动 CPU 24.98 秒，事件循环延迟 P95 为 117 毫秒，最大值为 1579 毫秒。采样期间宿主有并发任务，该记录用于定位，不作为发布或性能收益结论。
+
+## 固定历史语料
+
+`uv run --no-sync python -m tests.runtime.history_selection_probe --lengths 16 100 --samples 1 --output <报告路径>` 复用 R1 的冻结历史语料。报告记录实际 manifest 的选取顺序、来源 ID、投影和省略字节、计量品质，以及构建 wall/CPU 时间。报告字段来自装配结果和固定测试输入。
+
+| 历史消息 | 本次复测 SQL / 来源 JSON 解码 | 当前管线 wall / CPU | 历史原文 / 单元字节 | 固定计数器估算值 |
+| --- | --- | --- | --- | --- |
+| 16 | 231 / 56 | 0.84 / 0.75 秒 | 7360 / 20208 | 21318 |
+| 100 | 1155 / 308 | 4.13 / 3.97 秒 | 46000 / 126300 | 127326 |
+
+表内 SQL 和解码来自有诊断采样。wall 和 CPU 来自另一次无诊断采样。100 条语料在旧 `3947ff9` 来源读路径上的对照为 2448 次 SQL 和 1004 次来源 JSON 解码，差异归于此前 R1 的来源改动。该语料从已冻结输入开始，没有模型请求。实际 Provider 投影与请求次数由两轮 HTTP 验收另行核对。
+
+## 当前任务与工具结果
+
+- `context/working_memory.py` 从已绑定角色快照纯投影模型所需字段。Planner 看到完整步骤，Actor 和 Evaluator 看到当前步骤及依赖的候选详情，Reporter 看到步骤接受状态和证据。原始用户输入及冻结验证要求继续通过原来源装配。步骤接受记录按 Run、计划版本、输入水位、前置接受和证据来源复核。无效接受记录在投影时排除，账本仍拥有作废写入。暂停、停止及等待状态由现有准入流程拦截。新快照使用 `devflow.agent-state.v2`，既有 v1 快照继续使用其原消息字节。
+- 用固定的 72,120 字节工具结果复现旧回放的 `CONTEXT_REPLAY_MESSAGE_TOO_LARGE`。R1 的回放变更进入 `338b199` 后，A1 在同一服务接入版本化结果投影。新回放沿用 1 MiB 组级上限，内联完整数据的上限为 16 KiB。超限结果保留原 `data_ref`、完成状态和截断标记，文本摘录预算为 8 KiB。`native.read_file` 保留完整行、路径、范围和原始文件 hash，后续按范围和 hash 通过既有工作区读取工具执行。Provider 调用、所有结果和续接仍按整组校验。已落盘旧回放沿用原版本和消息。
+- 原始工具数据继续归 ArtifactStore 管理。桌面内容接口只授权读取脱敏显示产物。任意 restricted_raw 工具产物的模型侧分页读取仍缺少已接入的授权工具，通用结果保留有界 JSON 摘录和原引用。单行超出摘录预算时走 JSON 前缀，当前文件工具按行读取。
+
+## 验证
+
+- 首段 Windows 原生后端离线 HTTP 测试通过，实际请求走过 planner、actor、evaluator、reporter。第二轮在 prepare 之后加入新消息、改变页面并重试幂等键，随后核对 SQLite 快照、实际 manifest 和出站请求。两轮请求保留原历史次序及正式答复。
+- 定向历史、Builder、角色集成回归 59 项通过，重试回归 4 项通过。接入 Working Memory 后，角色来源、重试来源和 Windows 离线 SDK 15 项通过。
+- 角色投影回归覆盖旧角色快照重开、已接受依赖、撤销原证据、暂停准入和冻结验证要求。工具回放回归验证 OpenAI 路径的旧版本消息按原字节重开，以及 DeepSeek 路径的小结果完整回放。另有 4 项 model-attempt 协议回归通过。
+- Windows DeepSeek 离线 SDK 以超过 65,536 字节的实际文件读取验证有界投影。后续请求观察到小于 16 KiB 的工具消息，以及与原调用配对的 ID，再经原工具按 hash 读取目标行。6 次实际 SDK 请求、2 次成功工具操作，正式结果含目标标记。新角色与工具投影接入后的 Windows 两轮 HTTP 场景复测通过。
+- 最后一次 Builder、Run 与验证准备回归共 50 项通过，strict mypy 检查 7 个生产文件通过。共享工作区基于 `1637976` 的四响应功能采样通过，4 次请求且每个传输关闭一次。从提交到终态为 41.59 秒，驱动 CPU 为 31.97 秒，事件循环延迟 P95 为 72 毫秒，最大为 2058 毫秒。该采样同时包含 A1 与 R1 源码，耗时和最大延迟仍超 R1b 目标。原始报告位于 `.local/context-a1-r1b-final/report.json`。
+
+## 未通过的验收门
+
+- `uv run --no-sync python -m contracts.check` 发现已发布的 `schemas/logical-run-v1/run.schema.json` 与冻结基线不同。桌面 `npm run contracts:check` 报 frozen backend bundle 过期。打包 Electron 与实际 Provider 验收仍待完成。
+- Playwright 的默认发送及 `--sources` 场景通过。`--conversation` 已执行两轮、重载和失败、取消状态检查，随后在长报告增长后的滚动定位断言超时。
+- R1 的端到端耗时与 loop lag 门仍未通过。A1 合流还需补齐安装态和在线 Provider 验收，A2 等待合流。

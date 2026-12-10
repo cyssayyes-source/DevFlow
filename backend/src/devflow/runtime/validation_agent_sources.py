@@ -6,6 +6,7 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
+from devflow.context.working_memory import FORMAT
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite.tool_metadata import SqliteToolMetadata
@@ -27,8 +28,10 @@ class ValidationAgentSources(AgentSourceService):
 
     def _state(self, tx: SqliteUnitOfWork, identity: GraphIdentity, request_id: str,
                role: Role, step_id: str | None, now: datetime, *,
-               preparation_check: Callable[[SqliteUnitOfWork, GraphIdentity], None] | None = None) -> dict[str, Any]:
-        state = super()._state(tx, identity, request_id, role, step_id, now, preparation_check=preparation_check)
+               preparation_check: Callable[[SqliteUnitOfWork, GraphIdentity], None] | None = None,
+               state_format: str = FORMAT, excluding_assembly: str | None = None) -> dict[str, Any]:
+        state = super()._state(tx, identity, request_id, role, step_id, now, preparation_check=preparation_check,
+                               state_format=state_format, excluding_assembly=excluding_assembly)
         frozen = self.validation_policies._frozen(tx, identity.run_id)
         if frozen is not None and frozen.scopes:
             state["required_validation"] = {"policy_sha256": frozen.policy_sha256,

@@ -228,7 +228,7 @@ class ModelRetryService:
                 (basis.run_id, original.pointer.plan_id, original.pointer.version)).fetchone()
             if row is None or canonical_bytes(loads(row[0])) != canonical_bytes(original_plan):
                 raise AdmissionDenied("AGENT_PLAN_UNAVAILABLE")
-            evidence = self.sources._evidence(tx, basis.run_id, original,
+            evidence = self.sources._evidence(tx, basis.run_id, original, now,
                 excluding_assembly=basis.sources.assembly_id)
             by_id = {item["evidence_id"]: item for item in evidence}
             if any(item["evidence_id"] not in by_id or canonical_bytes(by_id[item["evidence_id"]]) != canonical_bytes(item)
@@ -280,7 +280,7 @@ class ModelRetryService:
             self.sources.ledger_source_check(tx, candidate_basis, now)
             expected_refs.add(row["candidate_ref"])
         try:
-            current_evidence = self.sources._evidence(tx, basis.run_id, plan,
+            current_evidence = self.sources._evidence(tx, basis.run_id, plan, now,
                 excluding_assembly=basis.sources.assembly_id)
         except AdmissionDenied:
             raise

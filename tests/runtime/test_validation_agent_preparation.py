@@ -5,6 +5,7 @@ import unittest
 from contracts.validation import loads
 from devflow.agent.decisions import AcceptanceCriterion, LoopPolicy, PlanRequirements
 from devflow.runtime.agent_ledger import AgentLedger
+from devflow.runtime.agent_sources import _PREFIX
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.control import PauseCommand
 from devflow.runtime.role_candidates import RoleCandidateService
@@ -37,6 +38,10 @@ class ValidationAgentPreparationTests(RuntimeFixture, unittest.TestCase):
         state = loads(original.content)
         self.assertEqual(state["required_validation"]["policy_sha256"], self.frozen.policy_sha256)
         self.assertEqual([scope["scope_id"] for scope in state["required_validation"]["scopes"]], ["unit"])
+        unit = self.sources.prepare_unit(original, unit_id="agent_state", ordinal=0,
+                                         mandatory=True, server_now=self.scheduler.clock())
+        memory = loads(unit.messages[0]["message"]["content"].removeprefix(_PREFIX))
+        self.assertEqual(memory["required_validation"], state["required_validation"])
         self.policies.configure("one", (), expected_version=1, idempotency_key="later-policy")
         self.assertEqual(self.sources.prepare_role_state(self.identity, "original", role="planner"), original)
 

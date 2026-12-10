@@ -94,6 +94,7 @@ class Fixture(RuntimeFixture, unittest.TestCase):
         units = tuple(service.prepare_unit(item, unit_id=f"history_{i}", ordinal=i, server_now=self.now)
                       for i, item in enumerate(acquired))
         units += (service.prepare_unit(trigger, unit_id="trigger", ordinal=len(units), mandatory=True, server_now=self.now),)
+        build_wall, build_cpu = perf_counter(), process_time()
         prepared = DeterministicContextBuilder(Meter()).build(assembly_id=f"probe_{serial:04}", role="actor",
             context={"run_id": self.run["id"], "workspace_id": "one", "execution_epoch": 1,
                      "based_input_seq": 0, "context_revision": 0}, model_profile=profile, units=units,
@@ -101,6 +102,7 @@ class Fixture(RuntimeFixture, unittest.TestCase):
             exposure=freeze_tool_exposure(role="actor", catalog=self.catalog,
                 profile_sha256=sha256(canonical_bytes(profile)).hexdigest(), entries=()),
             capacity=CapacityPolicy(1_000_000, 900_000, 1000, 0), server_now=self.now)
+        build_seconds = {"wall": perf_counter() - build_wall, "cpu": process_time() - build_cpu}
         publication = service.prepare_context(self.run["id"], prepared)
         with self.db.transaction() as tx:
             service.register_context(tx, self.identity, publication, server_now=self.now)
@@ -108,7 +110,24 @@ class Fixture(RuntimeFixture, unittest.TestCase):
         basis = DecisionBasis(self.run["id"], 1, 0, 0, prepared.source_guard, module.EMPTY_EVIDENCE_DIGEST)
         with self.db.transaction() as tx:
             service.source_check(tx, basis, self.now)
-        return tuple(item.source for item in acquired)
+        return tuple(item.source for item in acquired), prepared, units, (*acquired, trigger), build_seconds
+
+
+def composition(prepared, units, sources, build_seconds):
+    manifest = loads(prepared.manifest_bytes)
+    units_by_id = {unit.unit_id: unit for unit in units}
+    sources_by_id = {item.source.source_id: item for item in sources}
+    totals = {}
+    for entry in manifest["units"]:
+        unit = units_by_id[entry["unit_id"]]
+        source, = (sources_by_id[identifier] for identifier in unit.source_ids)
+        total = totals.setdefault(source.kind, {"source_bytes": 0, "selected_bytes": 0, "omitted_bytes": 0})
+        total["source_bytes"] += len(source.content)
+        byte_field = "selected_bytes" if entry["selected"] else "omitted_bytes"
+        total[byte_field] += len(canonical_bytes(list(unit.messages)))
+    return {"build_seconds": build_seconds, "measurement": manifest["measurement"],
+            "input_budget_tokens": manifest["input_budget_tokens"], "source_totals": totals,
+            "input_sha256": prepared.input_sha256, "units": manifest["units"]}
 
 
 def measure(fixture, module, kind, serial, diagnostic):
@@ -151,10 +170,16 @@ def measure(fixture, module, kind, serial, diagnostic):
             if diagnostic:
                 tracemalloc.stop()
     assertion = perf_counter()
+    context = None
+    if kind == "pipeline":
+        actual, prepared, units, acquired, build_seconds = actual
+        if diagnostic:
+            context = composition(prepared, units, acquired, build_seconds)
     fixture.assertEqual(actual, fixture.expected)
     assertion = perf_counter() - assertion
     return {"wall": elapsed, "cpu": used_cpu, "assertion_wall": assertion,
-            "diagnostic": diagnostic, "python_peak_bytes": peak, "counts": counts if diagnostic else None}
+            "diagnostic": diagnostic, "python_peak_bytes": peak, "counts": counts if diagnostic else None,
+            "composition": context}
 
 
 def main():
@@ -197,7 +222,8 @@ def main():
                         result.update(implementation=name, kind=kind, sample=sample + 1)
                         case["samples"].append(result)
                         options.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-                        print(json.dumps({"length": length, **result}), flush=True)
+                        print(json.dumps({"length": length, **{key: value for key, value in result.items()
+                            if key != "composition"}}), flush=True)
         finally:
             fixture.doCleanups()
 

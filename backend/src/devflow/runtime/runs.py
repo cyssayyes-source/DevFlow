@@ -35,6 +35,8 @@ if TYPE_CHECKING:
 
 _TERMINAL = frozenset({"succeeded", "failed", "cancelled"})
 _MAX_SNAPSHOT_BYTES = 8 * 1024 * 1024
+_MAX_HISTORY_MESSAGES = 100
+_MAX_HISTORY_CONTENT_BYTES = 1024 * 1024
 
 
 class RunCreationError(StorageError):
@@ -491,20 +493,20 @@ class RunService:
     def _selected_sources(cls, tx: SqliteUnitOfWork, session_id: str, request: dict[str, Any]) -> list[dict[str, Any]]:
         if request.get("history_selection") != "automatic.v1":
             return cls._sources(tx, session_id, request.get("source_message_ids", []))
-        rows = tx.execute("SELECT m.id,m.role,m.content,a.size AS artifact_size FROM messages m "
+        rows = tx.execute("SELECT m.id,m.role,COALESCE(length(CAST(m.content AS BLOB)),a.size) AS content_bytes "
+            "FROM messages m "
             "LEFT JOIN artifacts a ON a.id=m.content_ref AND a.run_id=m.run_id WHERE m.session_id=? AND m.status='final' "
             "AND m.usage_class!='superseded' AND m.source_input_entry_id IS NULL AND ("
             "(m.role='user' AND (m.run_id IS NULL OR EXISTS (SELECT 1 FROM run_inputs i "
             "WHERE i.run_id=m.run_id AND i.trigger_message_id=m.id))) OR "
             "(m.role='assistant' AND m.usage_class='run_result' AND EXISTS (SELECT 1 FROM runs r "
             "WHERE r.id=m.run_id AND r.status IN ('succeeded','failed','cancelled') AND r.result_message_id=m.id))"
-            ") ORDER BY m.ordinal DESC", (session_id,)).fetchall()
+            ") ORDER BY m.ordinal DESC LIMIT ?", (session_id, _MAX_HISTORY_MESSAGES)).fetchall()
         selected: list[sqlite3.Row] = []
         total_bytes = 0
         for row in rows:
-            size = (len(row["content"].encode("utf-8")) if row["content"] is not None else
-                    row["artifact_size"] if type(row["artifact_size"]) is int else 1_048_577)
-            if len(selected) >= 100 or total_bytes + size > 1_048_576:
+            size = row["content_bytes"]
+            if size is None or total_bytes + size > _MAX_HISTORY_CONTENT_BYTES:
                 break
             selected.append(row)
             total_bytes += size
