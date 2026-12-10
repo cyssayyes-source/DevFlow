@@ -251,3 +251,25 @@ changed-byte revalidation, Run-release cleanup and one-probe behavior. Strict
 mypy passed for the five affected runtime modules; compile and diff checks
 passed. No full Harness before/after sample was run, so this records a focused
 reduction in materialization calls, not product-wide latency or R1b completion.
+
+## Current Harness Attribution
+
+The full profile after cache integration completed the same four-response
+consumer with unchanged source identity. Across 32 instrumented methods, it
+recorded 612 calls to `_verified_assembly`, 815 to `_lineage`, 579 to
+`_load_lineage`, 561 to `_load_assembly`, and 22,597 calls through
+`jsonschema.iter_errors`. These inclusive totals overlap and are attribution,
+not additive wall time. Synchronous notification delays still peaked at
+1.09s in `load_role_decision`, 0.98s in `completion_ready`, 1.74s in
+`stage_completion`, and 0.78s in `accept_step`. Reports and `.prof` files:
+`.local/delivery-history-materialized-profile/`.
+
+A trial moving only `AgentRuntimeService.load_role_decision` to a worker reduced
+notifications during that method to 0-47ms in observed samples, but the full
+consumer requested Reporter twice and failed its four-response contract. The
+trial was reverted. The same probe after revert passed with four responses in
+51.182s; maximum notification delay was 1.091s. The worker trial shows that this
+work blocks the loop, while its failed response contract shows that moving an
+isolated facade method can change execution ordering. The next bounded package
+must preserve decision loading and acceptance as one owned transition, with the
+single-response/idempotency contract verified end to end.
