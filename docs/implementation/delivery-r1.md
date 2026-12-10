@@ -332,7 +332,7 @@ fixed four-response offline benchmark still produced four requests, one final
 result, and one close per transport. Two unprofiled runs after the change measured
 23.955s and 27.762s from owner submission to terminal completion, with maximum
 event-loop lag of 0.795s and 1.391s. Setup was 4.894s and 6.958s. The paired
-samples are below the 15s and 200ms R1b targets, and host variability remains
+samples exceed the 15s and 200ms R1b targets, and host variability remains
 visible. Reports are `.local/r1b-snapshot-scope-b/report.json` and
 `.local/r1b-snapshot-scope-c/report.json`. The benchmark measures a ready local
 backend with fixture preparation reported separately.
@@ -342,3 +342,101 @@ synchronous child-subtracted spans per thread. It found source assembly and
 lineage work as the largest repeatable application path. cProfile caller graphs
 remain unsuitable on this Python 3.13 multi-threaded run and are not used for
 the acceptance decision.
+
+After the snapshot scope change, one profiled run recorded 12,170 contract
+validations versus 14,994 in the preceding diagnostic and 656 verified-assembly
+calls versus 844. Graph execution dominated the remaining path. The graph wrapper
+recorded 33 `ainvoke` calls totaling 35.1s with nested calls and 163 `aget_state`
+calls totaling 1.0s. These spans overlap with enclosing calls and are diagnostic
+only.
+
+## R1b Acceptance Boundary and Remaining Work
+
+The user confirmed the 15s limit starts at send on an already-ready backend and
+ends at the formal terminal result. Backend startup and fixture setup have
+separate budgets. The fixed four-response benchmark starts at the internal
+Owner entry. Its result is sufficient to identify a local bottleneck and the
+public preparation, acknowledgement and renderer remain to be measured.
+
+The historical 41.392s was a unittest runner measurement. Its recorded method
+spans total 10.684s, including model preparation (4 calls, 5.041s), role decision
+loading (8, 2.474s), and graph completion staging (1, 0.579s). Its other 30.708s
+cover uninstrumented production work and fixture overhead. The historical
+samples cannot apportion those costs. The 568ms notification was sampled inside
+completion staging. The new continuously sampled heartbeat measures a different
+quantity and includes Owner startup.
+
+The net breakdown from the newer snapshot-scope profile is 7.008s for fixture
+setup, 36.576s from Owner entry to driver terminal outcome, and 0.959s for the
+remaining runner time (assertions, fixture glue, and cleanup). Module setup was
+2.094s outside the runner. The fixed transport has zero configured network or
+model wait. One 36.737s unprofiled run on the same host is the timing reference.
+Profiler overhead and ambient host contention were not independently isolated.
+
+| Production phase | Calls | Inclusive wall time |
+| --- | ---: | ---: |
+| Model preparation | 4 | 6.85s |
+| Local execution of model requests, including dispatch and settlement | 4 | 8.59s |
+| Role decision loading and registration | 8 | 4.18s |
+| Plan snapshots, acceptance evidence, and acceptance write | 7 | 2.24s |
+| Completion readiness and staging | 3 | 1.74s |
+| Formal terminal publication | 1 | 1.52s |
+| Checkpoint writes | 85 | 0.92s |
+
+| Synchronous work under those phases | Calls | Inclusive wall | Exclusive wall |
+| --- | ---: | ---: | ---: |
+| Source lineage loads | 579 | 12.98s | 0.02s |
+| Assembly verification loads | 547 | 12.74s | 0.15s |
+| Replayed model adoption bindings | 297 | 5.53s | 0.13s |
+| Contract validator entry | 12,254 | 9.49s | 9.48s |
+| JSON decoding through `contracts.validation.loads` | 26,142 | 2.55s | 2.55s |
+| SQLite connect / begin / commit | 216 / 890 / 299 | 3.44 / 2.32 / 2.41s | 3.44 / 2.32 / 2.41s |
+| SQL cursor execute | 35,763 | 1.66s | 1.60s |
+| Owner storage identity | 977 | 2.81s | 2.81s |
+| Artifact verified reads / writes | 188 / 43 | 0.79 / 1.03s | 0.51 / 0.46s |
+| Terminal transaction barriers | 2 | 1.35s | <0.01s |
+
+Async phases, recursive sources, and threads overlap. Exclusive time subtracts
+instrumented synchronous children on the same thread. The validator count is
+entry into the project validator. It excludes recursive schema evaluator calls.
+The critical path is prepare, dispatch and settle, and adopt for each role,
+followed by plan/evidence acceptance and formal termination. Moving the terminal
+barriers can improve loop lag. The barriers' full measured cost is too small to
+fill the local wall-time gap.
+
+| Runtime responsibility | Required time and invariant |
+| --- | --- |
+| Replay materialization and raw Artifact read | At acquisition, reconstruction/import, and when material is read for dispatch. Verify exact output/continuation bytes, artifact ownership and references, schema and original attempt scope. Restore tool groups with exact adopted and retired results or recorded non-execution. |
+| Active replay and plan/evidence ancestry | At each new execution admission or adoption transaction, resolve currently authorized dependency heads, expiry, exact versions and original identity. Original history can remain readable after a newer input head, while granting no authority for a new action. |
+| Role decision and acceptance | Verify that the decision names an adopted response and current scope, that its evidence still belongs to the plan and step, and that completed dependencies still qualify. Graph routing may inspect a prior committed result. A new acceptance write must still fence revocation and pending input. |
+| Formal terminal result | Keep the stopped graph position, drained writers, exact candidate, current evidence, result, workspace release, and receipt bound together. Recheck after external/async work and immediately before the atomic terminal write. |
+| Audit and recovery | Reconstruct and verify originals at trust boundaries and for explicit audit. Normal history display uses durable message/result projections. Durable state comes from business tables and LangGraph checkpoints alongside append-only evidence. It does not reconstruct the session by folding an event stream on every request. |
+
+Registered replay now validates the immutable request and result when the
+existing materialization is verified. Runtime compares the exact canonical bytes
+against the adopted SQL attempt and still checks live ancestry, retirement,
+protocol, registered artifacts, and expiry. Its existing materialization version
+was bumped because validation responsibility changed. Context registration and
+recovery bind the complete exposure reference before doing one current exposure
+check. Reported diagnostic counts moved from 1,191 to 634 exposure checks.
+The diagnostic's tracked source changed during execution, so its 35.524s and
+operation totals are provisional rather than candidate comparisons.
+
+The terminal storage phases run within the original lifecycle operation. The
+checkpoint verifier stays on its original loop, and interruption waits for an
+active storage phase to finish. The first sample that observes the entire
+formal publication measured 1.583s wall with 17ms maximum heartbeat delay in
+that phase. The same run still had 1.546s maximum global delay at Owner entry.
+Preparation was 6.723s and Owner-to-terminal was 29.934s. Other diagnostic runs
+were 36.737s before the change and 34.514s / 32.258s after replay and exposure
+work. Ambient load and working-tree differences prevent attributing the entire
+change to these patches.
+
+The fixed scenario establishes a functional slice. Desktop submission and the
+1s acknowledgement, installed desktop acceptance, and real Provider acceptance
+remain open. The fixed timing and global loop gates remain open as well. The
+next end-to-end decision concerns grouping repeated model-step and ledger
+authority work into one check per transaction while retaining fresh send,
+adoption, tool execution and terminal commit fences. Source representation and
+historical provenance can be shared inside those operations. Snapshot or
+Validator cache expansion alone does not address the measured critical path.

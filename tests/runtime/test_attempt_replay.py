@@ -137,13 +137,19 @@ class AttemptReplayTests(unittest.IsolatedAsyncioTestCase):
     async def test_replay_request_identity_and_cached_binding_remain_exact(self):
         outcome = await self.f.adopt()
         replay = self.acquire()
-        for mutation in ("original_request", "cached_request", "cached_output"):
+        for mutation in ("original_request", "original_result", "cached_request", "cached_output"):
             with self.subTest(mutation=mutation), self.s.db.transaction() as tx:
                 if mutation == "original_request":
                     request = loads(tx.execute("SELECT request FROM model_attempts WHERE id=?", (outcome.attempt_id,)).fetchone()[0])
                     request["request_id"] = "another_request"
                     tx.execute("DROP TRIGGER immutable_attempt_identity")
                     tx.execute("UPDATE model_attempts SET request=? WHERE id=?", (canonical_bytes(request).decode(), outcome.attempt_id))
+                elif mutation == "original_result":
+                    result = loads(tx.execute("SELECT result FROM model_attempts WHERE id=?", (outcome.attempt_id,)).fetchone()[0])
+                    self.assertIs(result["response_complete"], True)
+                    result["response_complete"] = 1
+                    tx.execute("DROP TRIGGER immutable_model_attempt_result")
+                    tx.execute("UPDATE model_attempts SET result=? WHERE id=?", (canonical_bytes(result).decode(), outcome.attempt_id))
                 else:
                     document = loads(tx.execute("SELECT document FROM model_replay_sources WHERE response_ref=?",
                                                 (replay.response_ref,)).fetchone()[0])

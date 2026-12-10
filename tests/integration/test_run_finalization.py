@@ -1,6 +1,8 @@
 """Actual stopped RunGraph candidates and atomic formal-result publication."""
 
+import asyncio
 from dataclasses import asdict
+from threading import Event
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import patch
 
@@ -182,4 +184,33 @@ class FinalizationTests(IsolatedAsyncioTestCase):
         self.finalizer._verify = revoke_after_check
         with self.assertRaises(AdmissionDenied):
             await self.finish()
+        self.assert_active()
+
+    async def test_cancelled_finalization_waits_for_storage_worker(self):
+        await self.ready()
+        loop = asyncio.get_running_loop()
+        entered, release = asyncio.Event(), Event()
+        observe = self.finalizer.validation.observe_completion
+
+        def blocked(identity):
+            loop.call_soon_threadsafe(entered.set)
+            if not release.wait(10):
+                raise AssertionError("Finalization observation was not released")
+            return observe(identity)
+
+        gate = self.fixture.scheduler.health.lifecycle
+        with patch.object(self.finalizer.validation, "observe_completion", side_effect=blocked):
+            task = asyncio.create_task(self.finish())
+            try:
+                await asyncio.wait_for(entered.wait(), 10)
+                for _ in range(2):
+                    task.cancel()
+                    await asyncio.sleep(0)
+                    self.assertFalse(task.done())
+                with self.assertRaises(AdmissionDenied), gate.hold_ingress():
+                    self.fail("Maintenance entered with a retained finalization worker")
+            finally:
+                release.set()
+                with self.assertRaises(asyncio.CancelledError):
+                    await task
         self.assert_active()

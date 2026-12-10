@@ -287,7 +287,8 @@ class GenericContextSourceService(ContextSourceService):
                         dispatch: FrozenModelDispatchSpec) -> bytes:
         return hmac.digest(self._key, self._proof(run_id, prepared, records) + dispatch.content, "sha256")
 
-    def _dispatch_facts(self, tx: SqliteUnitOfWork, run: sqlite3.Row, dispatch: FrozenModelDispatchSpec) -> None:
+    def _dispatch_facts(self, tx: SqliteUnitOfWork, run: sqlite3.Row, dispatch: FrozenModelDispatchSpec, *,
+                        exposure_ref: dict[str, Any] | None = None) -> dict[str, Any]:
         value = dispatch.document()
         config = loads(run["config_snapshot"])
         if (value["run_id"] != run["id"] or value["provider_binding"] != config["provider_binding"]
@@ -303,7 +304,9 @@ class GenericContextSourceService(ContextSourceService):
             (binding["config_id"], binding["config_version"])).fetchone()
         if provider is None or any(provider[key] != value for key, value in binding.items()):
             raise AdmissionDenied("PROVIDER_BINDING_REVOKED")
-        self._exposure(tx, run, value["tool_exposure_ref"])
+        if exposure_ref is not None and exposure_ref != value["tool_exposure_ref"]:
+            raise AdmissionDenied("CONTEXT_EXPOSURE_REFERENCE_MISMATCH")
+        return self._exposure(tx, run, value["tool_exposure_ref"])
 
     def prepare_context(self, run_id: str, prepared: PreparedContext, *,
                         dispatch: FrozenModelDispatchSpec | None = None) -> GenericContextPublication:
@@ -342,8 +345,7 @@ class GenericContextSourceService(ContextSourceService):
         reference = assembly["bundle"]["tool_exposure_ref"]
         with self.database.transaction() as tx:
             run = self._run(tx, run_id)
-            self._dispatch_facts(tx, run, dispatch)
-            exposure = self._exposure(tx, run, reference)
+            exposure = self._dispatch_facts(tx, run, dispatch, exposure_ref=reference)
         if canonical_bytes(exposure) != prepared.exposure.document_bytes:
             raise AdmissionDenied("CONTEXT_EXPOSURE_REFERENCE_MISMATCH")
         now = server_now or datetime.now(timezone.utc)
@@ -392,8 +394,7 @@ class GenericContextSourceService(ContextSourceService):
         bundle, context = assembly["bundle"], assembly["bundle"]["context"]
         run = self._context(tx, identity.run_id, context)
         self._identity(run, identity)
-        self._dispatch_facts(tx, run, publication.dispatch)
-        exposure = self._exposure(tx, run, bundle["tool_exposure_ref"])
+        exposure = self._dispatch_facts(tx, run, publication.dispatch, exposure_ref=bundle["tool_exposure_ref"])
         if canonical_bytes(exposure) != prepared.exposure.document_bytes:
             raise AdmissionDenied("CONTEXT_EXPOSURE_REFERENCE_MISMATCH")
         self._profile(loads(run["config_snapshot"]), bundle["model_profile"])
@@ -491,11 +492,10 @@ class GenericContextSourceService(ContextSourceService):
                 run["id"], run["workspace_id"], run["execution_epoch"]):
             raise AdmissionDenied("CONTEXT_IDENTITY_CONFLICT")
         self._guard(tx, run, context, registered.guard, server_now)
-        self._exposure(tx, run, asdict(registered.exposure_ref))
         dispatch = FrozenModelDispatchSpec(row["dispatch_spec"].encode())
         if dispatch.sha256 != row["dispatch_hash"]:
             raise AdmissionDenied("CONTEXT_REGISTRATION_CORRUPT")
-        self._dispatch_facts(tx, run, dispatch)
+        self._dispatch_facts(tx, run, dispatch, exposure_ref=asdict(registered.exposure_ref))
         return registered, decode_context_document("ContextManifest", row["manifest"].encode()), dispatch
 
     @staticmethod

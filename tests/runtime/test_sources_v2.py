@@ -315,6 +315,20 @@ class GenericSourceTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
             with self.subTest(sql=sql), self.assertRaises(sqlite3.IntegrityError), self.db.transaction() as tx:
                 tx.execute(sql)
 
+    def test_stored_dispatch_must_match_the_registered_exposure(self):
+        prepared = self.build()
+        self.register(prepared)
+        alternate = self.expose(tools=())
+        value = self.dispatches[prepared.assembly_sha256].document()
+        value["tool_exposure_ref"] = asdict(alternate.reference)
+        changed = FrozenModelDispatchSpec(canonical_bytes(value))
+        with self.db.transaction() as tx:
+            tx.execute("DROP TRIGGER immutable_generic_context_assembly")
+            tx.execute("UPDATE generic_context_assemblies SET dispatch_spec=?, dispatch_hash=? WHERE assembly_id=?",
+                       (changed.content.decode(), changed.sha256, prepared.source_guard.assembly_id))
+            with self.assertRaisesRegex(AdmissionDenied, "CONTEXT_EXPOSURE_REFERENCE_MISMATCH"):
+                self.sources.source_check(tx, self.basis(prepared), self.now)
+
     def test_gateway_callback_binds_actual_generic_step_rows(self):
         prepared = self.build()
         registered = self.register(prepared)

@@ -7,7 +7,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import asdict
 import hashlib
 import sqlite3
-from typing import Any, cast
+from typing import Any, TypeVar, cast
 from uuid import uuid4
 
 from contracts.validation import loads, validate
@@ -21,12 +21,15 @@ from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime.agent_ledger import AgentLedger
 from devflow.runtime.approval_display import ApprovalRedactionPolicy
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.artifacts import ArtifactRef
+from devflow.runtime.ports.artifacts import ArtifactRecord
 from devflow.runtime.ports.graph import DrainEvidence, GraphIdentity, GraphPosition
 from devflow.runtime.scheduler import RunScheduler, _event, _stamp
 from devflow.runtime.validation_records import _encoded
 from devflow.runtime.workspace_validation import ValidationCompletionObservation, WorkspaceValidationPolicies
 from devflow.tools.validation import canonical_bytes
+
+
+_PhaseResult = TypeVar("_PhaseResult")
 
 
 class RunFinalizer:
@@ -50,18 +53,23 @@ class RunFinalizer:
         if self.validation.scheduler is not scheduler or self.validation.store is not store:
             raise ValueError("Finalization requires the original validation services")
 
-    async def _validation_observation(self, identity: GraphIdentity) -> ValidationCompletionObservation:
-        worker = asyncio.create_task(asyncio.to_thread(self.validation.observe_completion, identity))
+    async def _storage_phase(self, work: Callable[[], _PhaseResult]) -> _PhaseResult:
+        def execute() -> _PhaseResult:
+            with self.database.read_session(), self.database.write_session():
+                return work()
+
+        worker = asyncio.create_task(asyncio.to_thread(execute))
         cancelled = False
+        # The outer lifecycle operation retains this stage until its writer exits.
         while not worker.done():
             try:
                 await asyncio.shield(worker)
             except asyncio.CancelledError:
                 cancelled = True
-        observation = worker.result()
+        result = worker.result()
         if cancelled:
             raise asyncio.CancelledError
-        return observation
+        return result
 
     def _barrier(self, tx: SqliteUnitOfWork, identity: GraphIdentity, segment_id: str,
                  candidate_id: str) -> tuple[sqlite3.Row, sqlite3.Row, GraphPosition]:
@@ -141,6 +149,17 @@ class RunFinalizer:
         validate("common.schema.json", candidate_id, "Id", version=2)
         validate("common.schema.json", segment_id, "Id", version=2)
         request = {"identity": asdict(identity), "segment_id": segment_id, "candidate_id": candidate_id}
+        checked = await self._storage_phase(lambda: self._inspect(identity, segment_id, candidate_id, request))
+        if isinstance(checked, dict):
+            return checked
+        version, candidate, position, artifact = checked
+        await self._verify(position, candidate_id)
+        observation = await self._storage_phase(lambda: self.validation.observe_completion(identity))
+        return await self._storage_phase(lambda: self._publish_and_commit(
+            identity, segment_id, candidate_id, request, version, candidate, position, artifact, observation))
+
+    def _inspect(self, identity: GraphIdentity, segment_id: str, candidate_id: str, request: dict[str, Any]
+                 ) -> dict[str, Any] | tuple[int, sqlite3.Row, GraphPosition, ArtifactRecord]:
         with self.database.transaction() as tx:
             self.scheduler.lease.require_held()
             prior = self._prior(tx, identity, request)
@@ -152,8 +171,12 @@ class RunFinalizer:
         if (artifact is None or artifact.run_id != identity.run_id or artifact.reference.classification != "restricted_raw"
                 or artifact.reference.sha256 != candidate["candidate_hash"]):
             raise AdmissionDenied("COMPLETION_REPORT_MISMATCH")
-        await self._verify(position, candidate_id)
-        observation = await self._validation_observation(identity)
+        return version, candidate, position, artifact
+
+    def _publish_and_commit(self, identity: GraphIdentity, segment_id: str, candidate_id: str,
+                            request: dict[str, Any], version: int, candidate: sqlite3.Row,
+                            position: GraphPosition, artifact: ArtifactRecord,
+                            observation: ValidationCompletionObservation) -> dict[str, Any]:
         with self.database.transaction() as tx:
             self.validation.recheck_completion(tx, observation)
         report = loads(self.store.read_internal(artifact.reference, run_id=identity.run_id))

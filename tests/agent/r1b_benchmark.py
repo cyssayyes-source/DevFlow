@@ -14,6 +14,7 @@ from unittest.mock import patch
 
 from devflow.runtime.run_driver import RunDriver
 from devflow.runtime.execution_owner import AgentExecutionOwner
+from devflow.runtime.finalization import RunFinalizer
 from tests.agent.prepare_responsiveness_probe import source_snapshot
 from tests.models.test_logical_owner_success import DeepSeekLogicalOwnerSuccessTests, setUpModule
 
@@ -29,7 +30,8 @@ def main():
     report = {"source_before": before, "benchmark_sha256": sha256(Path(__file__).read_bytes()).hexdigest(),
         "python": platform.python_version(), "platform": platform.platform(), "cpus": os.cpu_count(),
         "profiled": options.profile, "asyncio_debug": options.debug,
-        "scope": "Original four-response fixture, assertions unchanged; no model/network delay; fixture setup separate.",
+        "scope": "Internal Owner entry to driver terminal outcome, with the original four responses and assertions. "
+                 "No model/network delay. Public send feedback is outside this fixture.",
         "host_load": "Not controlled; no concurrent test/build launched by this benchmark."}
     attribution = None
     if options.profile:
@@ -44,12 +46,26 @@ def main():
             started = perf_counter()
             await super().asyncSetUp()
             report["setup_seconds"] = perf_counter() - started
+            with self.f.db.snapshot() as db:
+                report["applied_migrations"] = [dict(row) for row in db.execute(
+                    "SELECT version, name, checksum FROM schema_migrations ORDER BY version")]
 
         async def test_benchmark(self):
             original_run, original_start = RunDriver._run, AgentExecutionOwner.start
+            original_complete = RunFinalizer.complete
             loop = asyncio.get_running_loop()
             submission = None
             graph_spans = []
+            delays = []
+            timer = None
+            heartbeat_interval = .01
+
+            def heartbeat(due):
+                nonlocal timer
+                observed = loop.time()
+                delays.append((due, observed))
+                due = observed + heartbeat_interval
+                timer = loop.call_at(due, heartbeat, due)
 
             async def measured_graph_call(original, label, *args, **kwargs):
                 started = perf_counter()
@@ -59,24 +75,29 @@ def main():
                     graph_spans.append({"operation": label, "seconds": perf_counter() - started})
 
             def measured_start(owner, run_id):
-                nonlocal submission
+                nonlocal submission, timer
                 started = perf_counter()
                 if submission is None:
                     submission = started
+                    due = loop.time() + heartbeat_interval
+                    timer = loop.call_at(due, heartbeat, due)
                 try:
                     return original_start(owner, run_id)
                 finally:
                     report.setdefault("owner_start_seconds", []).append(perf_counter() - started)
 
+            async def measured_complete(finalizer, *args, **kwargs):
+                start = loop.time()
+                try:
+                    return await original_complete(finalizer, *args, **kwargs)
+                finally:
+                    end = loop.time()
+                    pending = end - timer.when() if timer is not None and start <= timer.when() <= end else 0.0
+                    report.setdefault("finalization", []).append({"seconds": end - start,
+                        "loop_lag_max_seconds": max(pending, max((observed - due for due, observed in delays
+                            if start <= due <= end), default=0.0))})
+
             async def measured_run(driver):
-                delays = []
-                async def heartbeat():
-                    while True:
-                        started = loop.time()
-                        await asyncio.sleep(.01)
-                        delays.append(max(0.0, loop.time() - started - .01))
-                heartbeat_task = asyncio.create_task(heartbeat())
-                await asyncio.sleep(0)
                 started, cpu = perf_counter(), process_time()
                 try:
                     with attribution.instrument() if attribution else nullcontext():
@@ -86,13 +107,10 @@ def main():
                     report["driver_cpu_seconds"] = process_time() - cpu
                     report["submission_to_terminal_seconds"] = perf_counter() - submission
                     report["graph_spans"] = graph_spans
-                    await asyncio.sleep(0)
-                    heartbeat_task.cancel()
-                    try:
-                        await heartbeat_task
-                    except asyncio.CancelledError:
-                        pass
-                    ordered = sorted(delays)
+                    if timer is not None:
+                        delays.append((timer.when(), loop.time()))
+                        timer.cancel()
+                    ordered = sorted(max(0.0, observed - due) for due, observed in delays)
                     report["loop_lag_seconds"] = {"count": len(ordered), "max": max(ordered, default=0),
                         **{label: ordered[min(len(ordered) - 1, int((len(ordered) - 1) * q))]
                            if ordered else None for label, q in (("p50", .5), ("p95", .95), ("p99", .99))}}
@@ -112,6 +130,7 @@ def main():
                 return await measured_graph_call(original_aget.__get__(graph, type(graph)), "aget_state", *args, **kwargs)
 
             with patch.object(RunDriver, "_run", measured_run), patch.object(AgentExecutionOwner, "start", measured_start), \
+                    patch.object(RunFinalizer, "complete", measured_complete), \
                     patch.object(CompiledStateGraph, "ainvoke", ainvoke), \
                     patch.object(CompiledStateGraph, "aupdate_state", aupdate), \
                     patch.object(CompiledStateGraph, "aget_state", aget):
@@ -132,7 +151,8 @@ def main():
     if attribution:
         report["attribution"] = attribution.report()
     (options.output / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({key: value for key, value in report.items() if key != "attribution"}))
+    print(json.dumps({key: value for key, value in report.items()
+                      if key not in {"applied_migrations", "attribution", "graph_spans"}}))
     return 0 if report["functional_passed"] else 1
 
 

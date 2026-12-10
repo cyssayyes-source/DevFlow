@@ -10,12 +10,13 @@ from copy import deepcopy
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from hashlib import sha256
+import json
 import sqlite3
 from threading import RLock, get_ident
 from types import MappingProxyType
 from typing import Any, TYPE_CHECKING, cast
 
-from contracts.validation import loads
+from contracts.validation import ContractError, loads
 from contracts.model_attempt_v1 import validate_attempt_request, validate_attempt_result
 from devflow.agent.agent_documents import decode_agent_document, encode_agent_document
 from devflow.agent.decisions import DecisionBasis, DecisionSource
@@ -40,7 +41,7 @@ _MAX_ARTIFACT_BYTES = 8 * 1024 * 1024
 _MAX_MATERIAL_BYTES = 32 * 1024 * 1024
 _MAX_MATERIALIZED_DOCUMENTS = 64
 _MAX_MATERIALIZED_BYTES = 16 * 1024 * 1024
-_MATERIALIZATION_VERSION = "replay-materialization.v1"
+_MATERIALIZATION_VERSION = "replay-materialization.v2"
 
 
 def _hash(value: Any) -> str:
@@ -149,8 +150,17 @@ class ReplaySourceService:
         return ReplaySourceService._reference(tx, run_id, dict(zip(
             ("artifact_id", "sha256", "size_bytes", "classification"), row, strict=True)))
 
-    def _binding(self, tx: SqliteUnitOfWork, run: sqlite3.Row, step_id: str,
-                 now: datetime | None) -> dict[str, Any]:
+    @staticmethod
+    def _validate_attempt(request: dict[str, Any], result: dict[str, Any]) -> None:
+        if request.get("contract_version") == "model-attempt.v1":
+            validate_attempt_request(request)
+            validate_attempt_result(result, request=request)
+        else:
+            validate_model_document("ModelAttemptRequest", request)
+            validate_model_document("ModelAttemptResult", result, request=request)
+
+    def _binding(self, tx: SqliteUnitOfWork, run: sqlite3.Row, step_id: str, now: datetime | None, *,
+                 materialized: dict[str, Any] | None = None) -> dict[str, Any]:
         row = tx.execute("SELECT s.*,a.request AS attempt_request,a.result AS attempt_result,"
             "a.attempt_no AS attempt_no,a.request_id AS attempt_request_id,"
             "a.status AS attempt_status,a.response_ref AS attempt_response,a.execution_epoch AS attempt_epoch,"
@@ -165,16 +175,21 @@ class ReplaySourceService:
                 or row["attempt_epoch"] != run["execution_epoch"]
                 or (row["attempt_epoch"], row["attempt_worker"]) != (row["retirement_epoch"], row["retirement_worker"])):
             raise AdmissionDenied("CONTEXT_REPLAY_ADOPTION_REQUIRED")
-        request, result, step = loads(row["attempt_request"]), loads(row["attempt_result"]), loads(row["request"])
+        if materialized is None:
+            request, result = loads(row["attempt_request"]), loads(row["attempt_result"])
+            self._validate_attempt(request, result)
+        else:
+            request, result = materialized["request"], materialized["result"]
+            # Both persisted envelopes use the model ledger's canonical JSON encoding.
+            # Exact bytes distinguish JSON booleans, integers and floats.
+            for field, document in (("attempt_request", request), ("attempt_result", result)):
+                if row[field] != json.dumps(document, sort_keys=True, separators=(",", ":"),
+                                             ensure_ascii=False, allow_nan=False):
+                    raise AdmissionDenied("CONTEXT_REPLAY_BINDING_MISMATCH")
+        step = loads(row["request"])
         attempt_protocol = request.get("contract_version") == "model-attempt.v1"
         if (read_run_limits(tx, run["id"]).mode == "loop_only.v1") != attempt_protocol:
             raise AdmissionDenied("CONTEXT_REPLAY_PROTOCOL_MISMATCH")
-        if attempt_protocol:
-            validate_attempt_request(request)
-            validate_attempt_result(result, request=request)
-        else:
-            validate_model_document("ModelAttemptRequest", request)
-            validate_model_document("ModelAttemptResult", result, request=request)
         step["expected_step_version"] = request["step"]["expected_step_version"]
         if (step != request["step"] or result["status"] != "completed" or not result["response_complete"]
                 or request["attempt_id"] != row["accepted_attempt_id"]
@@ -461,7 +476,7 @@ class ReplaySourceService:
         if row is None:
             return None
         document = self._materialized_document(run["id"], row)
-        binding = self._binding(tx, run, row["model_step_id"], now)
+        binding = self._binding(tx, run, row["model_step_id"], now, materialized=document["binding"])
         if document["binding"] != binding:
             raise AdmissionDenied("CONTEXT_REPLAY_BINDING_MISMATCH")
         for reference in (*document["material_refs"], *document["data_refs"]):
@@ -483,6 +498,10 @@ class ReplaySourceService:
                 or sha256(document["output_bytes"].encode()).hexdigest() != binding["response_ref"]["sha256"]
                 or loads(document["output_bytes"]) != document["output"]):
             raise AdmissionDenied("CONTEXT_REPLAY_BINDING_MISMATCH")
+        try:
+            self._validate_attempt(binding["request"], binding["result"])
+        except ContractError as error:
+            raise AdmissionDenied("CONTEXT_REPLAY_BINDING_MISMATCH") from error
         self._output(document["output"], binding)
         continuation = document["output"]["message"]["continuation_ref"]
         envelope = document["continuation_document"]

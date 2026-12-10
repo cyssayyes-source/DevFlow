@@ -19,7 +19,8 @@ MODULES = (
     "devflow.runtime.agent_sources", "devflow.runtime.sources_v2", "devflow.runtime.sources",
     "devflow.runtime.replay_sources", "devflow.runtime.agent_ledger",
     "devflow.runtime.owners", "devflow.runtime.model_dispatch", "devflow.runtime.role_candidates",
-    "devflow.runtime.agent_service", "devflow.runtime.finalization", "devflow.runtime.dispatch",
+    "devflow.runtime.agent_runtime", "devflow.runtime.finalization", "devflow.runtime.dispatch",
+    "devflow.runtime.scheduler", "devflow.runtime.models",
     "devflow.runtime.activity", "devflow.runtime.supervision", "devflow.runtime.run_driver",
     "devflow.agent.graph_adapter", "devflow.agent.agent_documents",
     "devflow.infrastructure.sqlite.database", "devflow.infrastructure.checkpoints.sqlite",
@@ -32,6 +33,7 @@ class Attribution:
         self.local = threading.local()
         self.states = []
         self.async_spans = []
+        self.slow_sync_spans = []
         self.started = perf_counter()
 
     def wrap(self, function):
@@ -72,6 +74,9 @@ class Attribution:
                 if stack:
                     stack[-1][1] += elapsed
                     stack[-1][2] += used
+                elif elapsed >= .05:
+                    self.slow_sync_spans.append({"name": name, "thread": threading.get_ident(),
+                        "start": started - self.started, "end": started + elapsed - self.started})
         return measured
 
     @contextmanager
@@ -113,5 +118,5 @@ class Attribution:
                 rows.append({"thread": thread_id, "name": name, "parent": parent, "calls": count,
                     "wall": wall, "exclusive_wall": own_wall, "cpu": cpu, "exclusive_cpu": own_cpu})
         return {"sync": sorted(rows, key=lambda row: row["exclusive_wall"], reverse=True),
-                "async": self.async_spans,
+                "async": self.async_spans, "slow_sync": self.slow_sync_spans,
                 "note": "Exclusive relative to instrumented sync children; wall across threads overlaps; async spans overlap."}
