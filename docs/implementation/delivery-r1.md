@@ -477,3 +477,58 @@ end-to-end improvement and leaves 7.127s to the local wall-time limit even in th
 fastest run. Reopen/limit, acceptance revocation, and original role readback tests
 and the four-module strict type check passed. [Paired baseline](../../.local/r1b-338b199-paired/report.json)
 [Paired trial](../../.local/r1b-transaction-candidate-paired/report.json)
+
+The `1637976` runtime matches the source in the two trial reports. The third
+sample ran with empty tracked diff at `1637976`. All three used the same
+benchmark and migration set. On the third run the fixture took 12.030s and
+Owner-to-terminal took 44.018s. No R1b performance gate passed.
+
+| Sample | Setup | Owner to terminal | Whole-run max loop lag | Finalization max loop lag |
+| --- | ---: | ---: | ---: | ---: |
+| [High-load trial](../../.local/r1b-transaction-candidate-1/report.json) | 12.692s | 52.291s | 4.171s | 25ms |
+| [Paired trial](../../.local/r1b-transaction-candidate-paired/report.json) | 5.904s | 22.127s | 1.368s | 12ms |
+| [Committed source](../../.local/r1b-1637976-repeat-3/report.json) | 12.030s | 44.018s | 3.347s | 31ms |
+
+The latest committed-source profile locates 11.90s in local model request
+execution, 8.04s in model preparation, and 3.83s in role decision loading.
+Four responses still traverse the original SDK and stream parser. The largest
+remaining observed loop stalls include Owner startup, synchronous dispatch
+factory and reservation, and SQLite writer contention during terminal
+publication. Under sampled contention, the profiled finalization heartbeat
+also reached 416ms. [Committed-source profile](../../.local/r1b-1637976-profile/report.json)
+
+The remaining performance experiment belongs at the model preparation-to-send
+boundary. The current source guard follows original model assemblies recursively
+to re-establish provenance during production admission. A narrower runtime
+operation would resolve the exact original dependency identities and versions
+and perform one fresh query of the live heads, expiry, Provider/tool revisions,
+and Run/Owner authority per protected transaction. It would still bind the exact
+request and artifact bytes being dispatched. Expanded prompt and evidence
+reconstruction remains useful at publication, persistent recovery, and explicit
+audit. This needs a direct comparison that injects revocation or pending input
+between preparation and send, between send and adoption, and before terminal
+commit. Repeated provider measurement contributes 1.22s inclusive in this
+profile. Eliminating that repetition alone would leave most of the fastest
+observed 7.13s gap.
+
+The authenticated HTTP path on `1637976` reached `recovering` with zero model
+requests. The first graph advance raised `AGENT_CONTROL_DISPATCH_MISMATCH`
+because the registered desktop profile exposed planner tools while the control
+context still required an empty exposure. The independently committed
+`dc1f466` contains the fix. In the source export, applying only the planner
+role check and matching the fixture's expected tool list let the same public
+prepare → confirm → formal result SSE path succeed with four fixed responses.
+The sends were timed on a ready backend. Prepare took 2.750s, confirm 12.424s,
+and send to the terminal SSE event 66.587s under uncontrolled host load.
+The renderer's immediate feedback and the packaged desktop remain unmeasured.
+[Failure](../../.local/r1b-1637976-http-diagnostic.json)
+[Tightly scoped fix diagnostic](../../.local/r1b-1637976-http-planner-fix.json)
+
+An export of `dc1f466` independently reproduced both desktop build blockers.
+`python -m contracts.check` rejects the changed published
+`schemas/logical-run-v1/run.schema.json`. The change came from `524ab4e` and
+added `automatic.v1` history selection. The generated Electron backend bundle
+also fails its freshness check. Packaging depends on settling the published
+contract boundary for history selection and regenerating the desktop bundle
+from the resulting schema. This build blocker is independent of the measured
+R1b latency.
