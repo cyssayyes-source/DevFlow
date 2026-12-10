@@ -172,6 +172,12 @@ class GenericContextSourceService(ContextSourceService):
             config, config_hash = loads(run["config_snapshot"]), run["config_hash"]
             self._profile(config, profile)
         registry = ToolRegistry(self.catalog.read_artifact, self.catalog.availability)
+        try:
+            registry.require_catalog_tools(config["catalog"], tuple(tool for _, tool in tools))
+        except ContractError as error:
+            if error.code == "TOOL_CATALOG_MISMATCH":
+                raise AdmissionDenied("CONTEXT_CATALOG_MISMATCH") from error
+            raise
         projection = FixedToolProjection(profile, registry.schemas)
         refs = {canonical_bytes(config["catalog"]["manifest_ref"])}
         entries, records = [], []
@@ -180,7 +186,7 @@ class GenericContextSourceService(ContextSourceService):
             if tool not in [item["tool"] for item in config["tools"]]:
                 raise AdmissionDenied("CONTEXT_EXPOSURE_NOT_CONFIGURED")
             registry.register(tool)
-            definition = registry.resolve(config["catalog"], tool)
+            definition = registry.definition(tool)
             for reference in _definition_references(tool, definition):
                 self.catalog.read_artifact(reference, 1_048_576)
                 refs.add(canonical_bytes(reference))
@@ -192,12 +198,6 @@ class GenericContextSourceService(ContextSourceService):
             self._published(record, run_id, raw)
             records.append(record)
             entries.append({"provider_name": name, "tool": tool, "provider_schema_ref": asdict(record.reference)})
-        # The empty case still validates the exact frozen catalog manifest.
-        manifest = loads(self.catalog.read_artifact(config["catalog"]["manifest_ref"], 1_048_576))
-        validate_harness("ToolCatalogManifest", manifest)
-        if (manifest["catalog_id"], manifest["version"], sha256(canonical_bytes(manifest)).hexdigest()) != (
-                config["catalog"]["catalog_id"], config["catalog"]["version"], config["catalog"]["catalog_digest"]):
-            raise AdmissionDenied("CONTEXT_CATALOG_MISMATCH")
         snapshot = freeze_tool_exposure(role=role, catalog=config["catalog"],
             profile_sha256=sha256(canonical_bytes(profile)).hexdigest(), entries=tuple(entries))
         record = self.writer.publish_raw(run_id, snapshot.document_bytes)

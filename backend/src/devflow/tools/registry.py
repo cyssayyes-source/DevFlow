@@ -87,9 +87,13 @@ class ToolRegistry:
             raise ContractError("Invalid tool catalog binding", "TOOL_CATALOG_MISMATCH")
         return tuple(deepcopy(manifest["tools"]))
 
-    def resolve(self, catalog: ToolCatalogSnapshot, tool: ToolRef) -> ToolDefinition:
-        if tool not in self.catalog_tools(catalog):
+    def require_catalog_tools(self, catalog: ToolCatalogSnapshot, tools: tuple[ToolRef, ...]) -> None:
+        members = self.catalog_tools(catalog)
+        if any(tool not in members for tool in tools):
             raise ContractError("Tool is absent from fixed catalog", "TOOL_NOT_EXPOSED")
+
+    def resolve(self, catalog: ToolCatalogSnapshot, tool: ToolRef) -> ToolDefinition:
+        self.require_catalog_tools(catalog, (tool,))
         return self.definition(tool)
 
     def resolve_exposure(self, exposure: ModelToolExposure, provider_name: str) -> ToolRef:

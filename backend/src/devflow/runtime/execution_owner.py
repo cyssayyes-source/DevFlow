@@ -285,13 +285,15 @@ class AgentExecutionOwner:
         except (ValueError, TypeError, KeyError) as error:
             raise StorageError("EXECUTION_CONFIGURATION_CORRUPT") from error
         registry = ToolRegistry(self.runs._metadata.read_artifact, self.runs._metadata.availability)
-        for entry in value["actor_tools"]:
-            tool = entry["tool"]
+        tools = tuple(entry["tool"] for entry in value["actor_tools"])
+        if tools:
+            registry.require_catalog_tools(value["tool_catalog"], tools)
+        for tool in tools:
             binding = self._bindings.get(canonical_bytes(tool))
             if binding is None:
                 raise AdmissionDenied("EXECUTION_TOOL_BINDING_UNAVAILABLE")
             registry.register(tool)
-            definition = registry.resolve(value["tool_catalog"], tool)
+            definition = registry.definition(tool)
             if definition["origin"] != {"kind": "native", "handler_key": binding.handler_key,
                                         "implementation_digest": binding.implementation_digest}:
                 raise AdmissionDenied("EXECUTION_TOOL_BINDING_MISMATCH")
