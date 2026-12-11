@@ -23,8 +23,11 @@ const directory = await mkdtemp(path.join(tmpdir(), 'devflow-electron-send-'));
 const appRoot = path.join(directory, 'application'), runtime = path.join(appRoot, '.backend-runtime');
 const sourceRoot = path.join(directory, 'source'), profile = path.join(directory, 'profile'), project = path.join(directory, 'workspace');
 const output = path.resolve(desktop, '../output/playwright');
-assert.ok(process.argv.slice(2).every((argument) => argument === '--question'));
+assert.ok(process.argv.length <= 3 && process.argv.slice(2).every((argument) => ['--question', '--repair', '--repair-deny', '--repair-test-fails'].includes(argument)));
 const question = process.argv.includes('--question');
+const repair = ({ '--repair': 'approve', '--repair-deny': 'deny', '--repair-test-fails': 'test-fails' })[process.argv[2]];
+const dist = process.env.DEVFLOW_ACCEPTANCE_DESKTOP_DIST ?? path.join(desktop, 'dist');
+const diagnosticStartup = process.env.DEVFLOW_ACCEPTANCE_STARTUP_DIAGNOSTIC === '1';
 let application, page, runId, childPid, passed = false;
 const errors = [], started = performance.now();
 const marker = 'c110-offline-key';
@@ -46,6 +49,14 @@ function database() {
     claims: db.prepare('SELECT count(*) AS n FROM workspace_claims').get().n,
     finished: db.prepare("SELECT count(*) AS n FROM run_events WHERE type='run.finished'").get().n,
     configurations: db.prepare('SELECT budget_limits,deadline_at FROM run_configurations').all().map((row) => ({ ...row })),
+    ...(repair ? {
+      terminal: db.prepare('SELECT status,stop_reason,validation_status,result_message_id FROM runs').get(),
+      tools: db.prepare('SELECT id,operation,status,adopted FROM tool_calls ORDER BY rowid').all(),
+      files: db.prepare('SELECT path,status FROM file_changes ORDER BY rowid').all(),
+      patches: db.prepare('SELECT count(*) AS n FROM patch_authorizations').get().n,
+      processes: db.prepare('SELECT count(*) AS n FROM process_authorizations').get().n,
+      validations: db.prepare('SELECT r.call_id,r.observed_result,v.document FROM validation_records r JOIN validation_requests v USING(call_id)').all(),
+    } : {}),
     ...(question ? { questions: db.prepare('SELECT id,revision,status,answer_input_id FROM questions').all().map((row) => ({ ...row })),
       inputs: db.prepare('SELECT id,question_id,question_revision,status,payload FROM run_input_entries').all().map((row) => ({ ...row })),
       intents: db.prepare('SELECT id,question_id,status,dispatch_segment_id FROM question_resume_intents').all().map((row) => ({ ...row })),
@@ -67,9 +78,13 @@ async function launch() {
     cwd: directory, env, timeout: 30_000 });
   page = await application.firstWindow(); page.setDefaultTimeout(15_000);
   page.on('pageerror', (error) => errors.push(error.message));
-  await until(() => page.evaluate(() => window.devflowDesktop?.getBackendStatus()), (state) => state?.phase === 'ready', 'Backend ready');
+  await until(async () => {
+    const state = await page.evaluate(() => window.devflowDesktop?.getBackendStatus());
+    assert.notEqual(state?.phase, 'failed', state?.code);
+    return state;
+  }, (state) => state?.phase === 'ready', 'Backend ready', diagnosticStartup ? 135_000 : 30_000);
   const status = await page.evaluate(() => window.devflowDesktop.getBackendStatus());
-  for (const capability of ['desktop-profiles.v3', 'desktop-generation.v2', 'logical-observation.v2', 'run.control']) {
+  for (const capability of ['desktop-profiles.v3', 'desktop-generation.v2', 'desktop-generation.v3', 'logical-observation.v2', 'run.control']) {
     assert.ok(status.capabilities.includes(capability), `Missing normal desktop capability: ${capability}`);
   }
   assert.equal(status.capabilities.includes('run.recover'), false);
@@ -100,6 +115,17 @@ async function assertNoMarker(root) {
 try {
   await mkdir(runtime, { recursive: true }); await mkdir(sourceRoot); await mkdir(project);
   await writeFile(path.join(project, 'original.txt'), 'Original workspace');
+  const calculator = path.join(project, 'calculator.py');
+  const before = '# User note: retain this comment.\ndef add(a, b):\n    return a - b\n';
+  const after = before.replace('return a - b', 'return a + b');
+  const projectInterpreter = path.join(project, '.venv/Scripts/python.exe');
+  if (repair) {
+    await writeFile(calculator, before);
+    await writeFile(path.join(project, 'test_calculator.py'), 'import unittest\nfrom calculator import add\n\nclass CalculatorTest(unittest.TestCase):\n    def test_add(self):\n        self.assertEqual(add(2, 3), ' + (repair === 'test-fails' ? '6' : '5') + ')\n');
+    await mkdir(path.join(project, '.devflow-validation'));
+    await mkdir(path.join(project, '.git'));
+    await writeFile(path.join(project, '.git/fixture-marker'), 'Excluded from validation');
+  }
   const pythonSource = path.dirname(await realpath(interpreter));
   await cp(pythonSource, path.join(runtime, 'python'), { recursive: true, errorOnExist: true, force: false,
     filter: (entry) => !path.relative(pythonSource, entry).split(path.sep).some((part) => ['__pycache__', 'site-packages'].includes(part)) && !entry.endsWith('.pyc') });
@@ -109,33 +135,44 @@ try {
   execFileSync('git', ['archive', '--format=tar', '--output', archive, baseline, 'backend/src/devflow', 'backend/migrations', 'contracts'], { cwd: repository, windowsHide: true });
   execFileSync('tar', ['-xf', archive, '-C', sourceRoot], { windowsHide: true });
   const source = path.join(sourceRoot, 'backend/src/devflow'), bridge = path.join(runtime, 'application/devflow');
+  if (repair) {
+    const prepareProject = 'from pathlib import Path; import sys; from tests.integration.test_process_validation import ValidationProcessFixture; ValidationProcessFixture().private_interpreter(Path(sys.argv[1]), clean=True, repository=Path(sys.argv[2]))';
+    execFileSync(python, ['-B', '-c', prepareProject, path.join(project, '.venv'), sourceRoot],
+      { cwd: repository, env: { ...process.env, PYTHONPATH: path.join(sourceRoot, 'backend/src') }, windowsHide: true });
+    execFileSync(projectInterpreter, ['-I', '-B', '-c', 'from devflow.tools.unittest_runner import runner_path; runner_path()'],
+      { cwd: project, windowsHide: true });
+  }
   await mkdir(bridge, { recursive: true });
   await writeFile(path.join(bridge, '__init__.py'), `import sys,importlib.util\nsys.path[:0]=[${JSON.stringify(sourceRoot)},${JSON.stringify(path.join(repository, '.venv/Lib/site-packages'))}]\n`
     + `__path__=[${JSON.stringify(bridge)},${JSON.stringify(source)}]\n__file__=${JSON.stringify(path.join(source, '__init__.py'))}\n`
     + `__spec__=importlib.util.spec_from_file_location('devflow',__file__,submodule_search_locations=__path__)\n__loader__=__spec__.loader\n`);
   await writeFile(path.join(bridge, '__main__.py'), `import importlib.util,runpy\nspec=importlib.util.spec_from_file_location('c110_transport',${JSON.stringify(path.join(desktop, 'tests/fixtures/logical-electron-transport.py'))})\n`
-    + `fixture=importlib.util.module_from_spec(spec)\nspec.loader.exec_module(fixture)\nfixture.install(${JSON.stringify(directory)},question=${question ? 'True' : 'False'})\nrunpy.run_path(${JSON.stringify(path.join(source, '__main__.py'))},run_name='__main__')\n`);
+    + `fixture=importlib.util.module_from_spec(spec)\nspec.loader.exec_module(fixture)\n`
+    + (repair ? `repair=runpy.run_path(${JSON.stringify(path.join(desktop, 'tests/fixtures/logical-electron-repair.py'))})['install'](${JSON.stringify(directory)},${JSON.stringify(repair)})\n` : 'repair=None\n')
+    + `fixture.install(${JSON.stringify(directory)},question=${question ? 'True' : 'False'},repair_transport=repair)\nrunpy.run_path(${JSON.stringify(path.join(source, '__main__.py'))},run_name='__main__')\n`);
   // Match production's checked-hash bytecode instead of recompiling the copied
   // standard library and archived application during the startup deadline.
   await compileBackend(path.join(runtime, 'python/python.exe'), runtime);
   execFileSync(path.join(runtime, 'python/python.exe'), ['-I', '-B', '-m', 'compileall', '-q',
     '--invalidation-mode', 'checked-hash', sourceRoot], { windowsHide: true, timeout: 120_000 });
-  const mainURL = pathToFileURL(path.join(desktop, 'dist/electron/main/index.js')).href;
-  const readerURL = pathToFileURL(path.join(desktop, 'dist/electron/main/backend/generationCredentials.js')).href;
-  const observationURL = pathToFileURL(path.join(desktop, 'dist/electron/main/backend/observationBroker.js')).href;
+  const mainURL = pathToFileURL(path.join(dist, 'electron/main/index.js')).href;
+  const readerURL = pathToFileURL(path.join(dist, 'electron/main/backend/generationCredentials.js')).href;
+  const observationURL = pathToFileURL(path.join(dist, 'electron/main/backend/observationBroker.js')).href;
+  const backendURL = pathToFileURL(path.join(dist, 'electron/main/backend/ownedBackend.js')).href;
   await writeFile(path.join(appRoot, 'package.json'), JSON.stringify({ name: 'devflow-source-acceptance', type: 'module', main: 'entry.mjs' }));
   await writeFile(path.join(appRoot, 'entry.mjs'), `import { dialog,ipcMain } from 'electron';\nimport { GenerationCredentialReader } from ${JSON.stringify(readerURL)};\n`
     + `import { RunObservationBroker } from ${JSON.stringify(observationURL)};\n`
     + `const facts=globalThis.c110Facts={reads:0,dialogs:[],calls:{},historyReplies:[],observationEpoch:0};\nconst read=GenerationCredentialReader.prototype.read;\n`
     + `GenerationCredentialReader.prototype.read=function(...args){facts.reads++;return read.apply(this,args)};\n`
     + `const observe=RunObservationBroker.prototype.observe;RunObservationBroker.prototype.observe=function(request,send){const epoch=++facts.observationEpoch;return observe.call(this,request,(update)=>{if(update.kind==='state'){const s=update.state;facts.observation={epoch,stale:s.stale,connection:s.connection,error:s.error,runId:s.snapshot?.run.id,status:s.snapshot?.run.status,pause:s.snapshot?.run.pause_status,question:s.snapshot?.question,inputSeq:s.snapshot?.run.received_input_seq,limits:s.snapshot?.accounting?.limits}};send(update)})};\n`
-    + `const handle=ipcMain.handle.bind(ipcMain);ipcMain.handle=(name,listener)=>handle(name,async(...args)=>{facts.calls[name]=(facts.calls[name]??0)+1;const result=await listener(...args);if(name==='generation:state')facts.historyReplies.push(result.ok?'ok':result.code);if(name==='backend:answer-question')facts.answer={request:args[1],result};return result});\n`
+    + `const handle=ipcMain.handle.bind(ipcMain);ipcMain.handle=(name,listener)=>handle(name,async(...args)=>{facts.calls[name]=(facts.calls[name]??0)+1;const result=await listener(...args);if(name==='generation:state')facts.historyReplies.push(result.ok?'ok':result.code);if(name==='backend:answer-question')facts.answer={request:args[1],result};if(name==='backend:decide-approval')facts.approval={request:args[1],result};return result});\n`
     + `dialog.showOpenDialog=async()=>({canceled:false,filePaths:[${JSON.stringify(project)}]});\n`
     + `dialog.showMessageBox=async(...args)=>{const options=args.at(-1);facts.dialogs.push(options.message);if(!/Cancel unfinished tasks|Safe shutdown|backend has exited|取消未结束任务|尚未确认安全退出|后端已异常退出/.test(options.message))throw Error('Unexpected modal');return {response:1,checkboxChecked:false}};\n`
+    + (diagnosticStartup ? `const {OwnedBackend}=await import(${JSON.stringify(backendURL)});\nconst launch=OwnedBackend.launch;\nOwnedBackend.launch=(target,negotiation,options)=>launch.call(OwnedBackend,target,negotiation,{...options,startupTimeoutMs:120_000});\n` : '')
     + `await import(${JSON.stringify(mainURL)});\n`);
   await launch();
   console.log(`Original Electron and published named-tool backend ready: ${baseline}`);
-  const setup = await page.evaluate(async ({ marker, defaults }) => {
+  const setup = await page.evaluate(async ({ marker, defaults, repair }) => {
     const bridge = window.devflowDesktop;
     const credential = await bridge.saveProviderCredential({ protocol: 'openai-compatible', baseUrl: 'https://example.invalid/v1', apiKey: marker });
     if (!credential.ok) throw new Error(credential.code);
@@ -146,28 +183,152 @@ try {
     if (session.outcome !== 'accepted') throw new Error(session.code);
     const data = JSON.parse(localStorage.getItem('devflow.workbench.v1'))
       ?? { version: 1, workspaces: [], conversations: [], activeConversationId: '', settings: defaults };
-    Object.assign(data.settings, { locale: 'en', selectedProviderId: 'c110_openai', modelName: 'offline-model', maxLoops: 2,
+    Object.assign(data.settings, { locale: 'en', selectedProviderId: 'c110_openai', modelName: 'offline-model', maxLoops: repair === 'deny' ? 3 : repair ? 7 : 2,
       generationOptions: { thinking: false, streaming: false }, providers: [{ id: 'c110_openai', providerType: 'openai', name: 'OpenAI',
         protocol: 'openai-compatible', baseUrl: 'https://example.invalid/v1', credentialEnv: '', credentialRef: credential.credentialRef,
         models: ['offline-model'], enabled: true }] });
     localStorage.setItem('devflow.workbench.v1', JSON.stringify(data));
     return { workspace: workspace.value, session: session.value };
-  }, { marker, defaults: DEFAULT_SETTINGS });
+  }, { marker, defaults: DEFAULT_SETTINGS, repair });
   await page.reload();
   await page.getByRole('button', { name: setup.session.title, exact: true }).click();
-  await page.getByRole('textbox', { name: 'Task description', exact: true }).fill('Inspect original.txt without changing it');
+  if (repair) {
+    await page.getByRole('button', { name: 'Workspace validation', exact: true }).click();
+    await page.getByRole('button', { name: 'Add required test scope' }).click();
+    await page.getByLabel('Python interpreter', { exact: true }).fill(projectInterpreter);
+    await page.getByLabel('Test directory', { exact: true }).fill('.');
+    await page.getByLabel('File pattern', { exact: true }).fill('test_calculator.py');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.getByText('Validation settings saved', { exact: true }).waitFor();
+    await page.keyboard.press('Escape');
+  }
+  await page.getByRole('textbox', { name: 'Task description', exact: true }).fill(repair
+    ? 'Read calculator.py, fix add() to return the sum, retain my existing comment, and run the configured project test.'
+    : 'Inspect original.txt without changing it');
   assert.equal((await mainFacts()).reads, 0);
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   console.log('Clicked original workbench Send.');
-  await until(transport, (state) => state?.requests === 1, 'Original SDK request', 90_000);
-  await page.getByRole('textbox', { name: 'Follow-up message', exact: true }).waitFor();
+  await until(transport, (state) => repair ? state?.roles?.length >= 1 : state?.requests === 1, 'Original SDK request', 90_000);
+  const followUp = page.getByRole('textbox', { name: /^(Follow-up message|补充要求)$/ });
+  if (repair) {
+    const resolve = page.getByRole('button', { name: /^(Check original send result|查询原发送结果)$/ });
+    await followUp.or(resolve).first().waitFor({ timeout: 90_000 });
+    if (await resolve.isVisible()) await resolve.click();
+  }
+  await followUp.waitFor({ timeout: repair ? 90_000 : 15_000 });
   const created = await page.evaluate(() => window.devflowDesktop.getGenerationState());
   assert.equal(created.ok, true, JSON.stringify(created)); assert.equal(created.value.attempts.length, 1);
-  runId = created.value.attempts[0].status.run.id;
-  assert.equal(created.value.attempts[0].status.run.status, 'queued', 'Creation receipt is immutable history');
+  if (repair) {
+    const observed = await until(mainFacts, (facts) => Boolean(facts.observation?.runId), 'Original run observed');
+    runId = observed.observation.runId;
+    assert.deepEqual(database().runs.map((run) => run.id), [runId]);
+  } else {
+    runId = created.value.attempts[0].status.run.id;
+    assert.equal(created.value.attempts[0].status.run.status, 'queued', 'Creation receipt is immutable history');
+  }
   const initial = await mainFacts();
   assert.equal(initial.reads, 1); assert.equal(initial.calls['generation:send-run'], 1); assert.deepEqual(initial.dialogs, []);
   assert.equal(initial.calls['generation:confirm-run'], undefined);
+  if (repair) {
+    const dock = page.locator('.wb-composer-interactions');
+    await dock.getByRole('heading', { name: /^(Tool approval|工具审批)$/ }).waitFor({ timeout: 150_000 });
+    await dock.getByText('apply_patch', { exact: true }).waitFor();
+    await dock.getByText('-    return a - b', { exact: false }).waitFor();
+    assert.equal(await readFile(calculator, 'utf8'), before);
+    assert.deepEqual(database().tools.map(({ operation, status }) => [operation, status]),
+      [['read_file', 'succeeded'], ['apply_patch', 'planned']]);
+    assert.equal(database().patches, 0);
+    const rectangles = await page.evaluate(() => [
+      document.querySelector('.wb-composer-interactions').getBoundingClientRect().bottom,
+      document.querySelector('#server-session-draft').getBoundingClientRect().top,
+    ]);
+    assert.ok(rectangles[0] <= rectangles[1], 'Approval must be above the composer');
+    await mkdir(output, { recursive: true });
+    await page.screenshot({ path: path.join(output, 'logical-repair-' + repair + '-approval.png') });
+    const approve = dock.getByRole('button', { name: /^(Approve this call|批准此次调用)$/ });
+    const deny = dock.getByRole('button', { name: /^(Deny|拒绝)$/ });
+    await (repair === 'deny' ? deny : approve).click();
+    const firstDecision = await until(mainFacts, (state) => state.approval?.result?.outcome === 'accepted', 'Patch decision');
+    if (repair !== 'deny') {
+      const repeat = await page.evaluate((request) => window.devflowDesktop.decideApproval(request), firstDecision.approval.request);
+      assert.deepEqual(repeat, firstDecision.approval.result);
+      const processTool = dock.getByText('execute_process', { exact: true });
+      await until(async () => {
+        const error = await readFile(path.join(directory, 'repair-error.json'), 'utf8').catch((failure) => {
+          if (failure.code === 'ENOENT') return null;
+          throw failure;
+        });
+        assert.equal(error, null, 'Graph failed before process approval');
+        return processTool.isVisible();
+      }, Boolean, 'Project test approval', 150_000);
+      assert.equal(await readFile(calculator, 'utf8'), after);
+      assert.equal(database().patches, 1);
+      assert.equal(database().processes, 0);
+      await approve.click();
+    }
+    const final = await until(async () => {
+      const { terminal, finished, validations } = database();
+      const failure = await readFile(path.join(directory, 'repair-error.json'), 'utf8').catch((error) => {
+        if (error.code === 'ENOENT') return null;
+        throw error;
+      });
+      if (failure && repair !== 'test-fails') assert.fail(failure);
+      return { terminal, finished, records: validations.length, failure: failure && JSON.parse(failure) };
+    }, (state) => state.finished === 1 || (repair === 'test-fails' && state.failure?.method === 'complete'),
+    'Repair terminal state or validation refusal', 300_000);
+    const evidence = database();
+    if (final.finished) {
+      assert.equal(evidence.claims, 0);
+      assert.ok(final.terminal.result_message_id);
+      assert.equal(final.terminal.status, repair === 'approve' ? 'succeeded' : 'failed', JSON.stringify(final.terminal));
+    } else {
+      assert.equal(final.failure.code, 'COMPLETION_VALIDATION_FAILED');
+      assert.equal(final.terminal.status, 'running');
+      assert.equal(evidence.claims, 1);
+      assert.equal(final.terminal.result_message_id, null);
+    }
+    if (repair === 'deny') {
+      assert.equal(final.terminal.stop_reason, 'MODEL_LOOP_LIMIT_REACHED');
+      assert.equal(evidence.tools.at(-1).status, 'denied');
+      assert.equal(evidence.patches, 0);
+      assert.equal(evidence.processes, 0);
+      assert.equal(evidence.validations.length, 0);
+      assert.equal(await readFile(calculator, 'utf8'), before);
+    } else {
+      assert.deepEqual(evidence.files.map(({ path, status }) => ({ path, status })), [{ path: 'calculator.py', status: 'applied' }]);
+      assert.equal(evidence.patches, 1);
+      assert.equal(evidence.processes, 1);
+      assert.equal(evidence.validations.length, 1);
+      assert.equal(evidence.validations[0].call_id, evidence.tools.at(-1).id);
+      const observed = JSON.parse(evidence.validations[0].observed_result);
+      assert.equal(observed.report_verified, true);
+      assert.equal(observed.counts.tests, 1);
+      assert.equal(observed.counts.failures, repair === 'approve' ? 0 : 1);
+      assert.equal(JSON.parse(evidence.validations[0].document).arguments.command.executable, projectInterpreter);
+      assert.equal(await readFile(calculator, 'utf8'), after);
+    }
+    const reply = page.getByRole('article', { name: /^(Formal result|正式结果)$/ });
+    if (final.finished) {
+      await reply.waitFor();
+      const content = reply.getByText(/^(View content|查看正文)$/);
+      if (await content.count()) await content.click();
+      if (repair === 'approve') await reply.getByText('The configured project test passed.', { exact: false }).waitFor();
+      else assert.doesNotMatch(await reply.innerText(), /The configured project test passed/);
+    } else {
+      assert.equal(await reply.count(), 0);
+    }
+    await page.screenshot({ path: path.join(output, 'logical-repair-' + repair + '-result.png') });
+    await close();
+    assert.deepEqual(errors, []);
+    const facts = await transport();
+    assert.deepEqual(facts.errors, []);
+    assert.equal(facts.roles.length, repair === 'deny' ? 3 : 7);
+    assert.equal(facts.closes, facts.roles.length);
+    passed = true;
+    console.log(JSON.stringify({ baseline, scenario: repair, terminal: final.terminal, modelRequests: facts.roles.length,
+      finalizationRefusal: final.failure?.code ?? null, elapsedMs: Math.round(performance.now() - started),
+      sourceElectron: true, diagnosticStartup, installedArtifact: false, paid: false }));
+  } else {
   if (question) {
     await until(mainFacts, (value) => value.observation?.question?.status === 'pending'
       && value.observation.runId === runId && !value.observation.stale && value.observation.connection === 'streaming', 'Original human wait', 120_000);
@@ -274,16 +435,19 @@ try {
       'logical_snapshot_sse', ...(question ? ['actual_question_options_above_composer', 'paused_answer_no_resume', 'reload_original_answer',
         'native_exit_cancels_paused_question_without_resume'] : ['pause_continue_guidance_cancel', 'held_close_claim_and_window']),
       'unique_terminal', 'same_profile_restart'] }));
+  }
 } catch (error) {
   console.error('Original acceptance failure:', error);
   console.error('Retained source fixture:', directory);
   console.error('Startup timing:', await readFile(path.join(directory, 'startup.json'), 'utf8').catch(() => 'unavailable'));
+  if (repair) console.error('Repair transport:', await transport().catch(() => 'unavailable'));
+  if (repair) console.error('Repair graph error:', await readFile(path.join(directory, 'repair-error.json'), 'utf8').catch(() => 'unavailable'));
   if (page && !page.isClosed()) {
     try {
       console.error('Backend status:', await page.evaluate(() => window.devflowDesktop.getBackendStatus()));
       console.error(await page.locator('body').innerText());
       console.error('Main facts:', await mainFacts());
-      await mkdir(output, { recursive: true }); await page.screenshot({ path: path.join(output, 'logical-send-source-failure.png') });
+      await mkdir(output, { recursive: true }); await page.screenshot({ path: path.join(output, repair ? 'logical-repair-' + repair + '-failure.png' : 'logical-send-source-failure.png') });
     } catch (diagnosticError) { console.error('Failure diagnostics:', diagnosticError); }
   }
   throw error;

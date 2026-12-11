@@ -421,9 +421,17 @@ class AgentRuntimeService:
         source_versions = tuple(item.source for item in acquired) + tuple(source for item in replays for source in item.sources)
         if len(source_versions) > 128:
             raise AdmissionDenied("AGENT_CONTEXT_SOURCE_LIMIT")
-        units = [self.sources.prepare_unit(item, unit_id="unit_" + str(index), ordinal=index,
+        experiences = (self.sources.recall_experiences(next(item for item in acquired if item.kind == "trigger"),
+            available=128 - len(source_versions), now=now) if request["role"] == "planner" else ())
+        source_versions += tuple(item.reference_version() for item in experiences)
+        units = [self.sources.prepare_unit(acquired[0], unit_id="unit_0", ordinal=0, mandatory=True, server_now=now)]
+        for experience in reversed(experiences):
+            # With equal optional priority, drop the weaker experience first,
+            # before formal history or any current input.
+            units.append(self.sources.experience_unit(experience, unit_id="unit_" + str(len(units)), ordinal=len(units)))
+        units.extend(self.sources.prepare_unit(item, unit_id="unit_" + str(index), ordinal=index,
             mandatory=item.kind not in {"formal_result", "historical_user"}, server_now=now)
-            for index, item in enumerate(acquired[:-1])]
+            for index, item in enumerate(acquired[1:-1], start=len(units)))
         for item in replays:
             mandatory = any(source.source_id == request["purpose_ref"] for source in item.sources)
             units.append(item.unit(unit_id="unit_" + str(len(units)), ordinal=len(units), mandatory=mandatory))

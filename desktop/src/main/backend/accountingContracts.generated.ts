@@ -7,7 +7,7 @@ export const accountingSourceHashes: Readonly<Record<string, string>> = {
   "contracts/accounting_events_v1.py": "59c8ed4a8c3526272f58824cf88f8f7a2523f34c471cfecc751193a9f90690a6",
   "contracts/schemas/common.schema.json": "b5020e0c19098c8fa2f885509da2d225b7509265820333f9b14fcda1ddb2445c",
   "contracts/schemas/v2/common.schema.json": "5068e2a69b1daf3523b8010d8bbbd4f2bd2d9152105d573a110e36281d5ca1e9",
-  "contracts/validation.py": "eaa22ff5ad9872e925f5d8cb810572e4022572fa4dff7c79b2fbc765659f7b04"
+  "contracts/validation.py": "c8e18234460cae6db8457dc8e6100649268a1d4a7c2922d7427ad55da7c766f6"
 };
 
 export const accountingSchema = {

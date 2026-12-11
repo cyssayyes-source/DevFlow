@@ -4,7 +4,7 @@ import { DesktopLifecycleCodec, canonicalLifecycleJson, type Listening, type Lif
 import { lifecycleSchema } from './lifecycleContracts.generated.js';
 import { OwnerHandshakeCodec, type OwnerListening } from './ownerHandshakeCodec.js';
 import { GenerationCodec, LogicalGenerationCodec, GenerationError, GENERATION_CAPABILITY, LOGICAL_GENERATION_CAPABILITY,
-  type LogicalPrepareRequest, type LogicalPreparedGeneration, type GenerationKind, type IntentReference,
+  AUTOMATIC_HISTORY_CAPABILITY, type LogicalPrepareRequest, type LogicalPreparedGeneration, type GenerationKind, type IntentReference,
   type PrepareRequest, type ConfirmRequest, type ResolveRequest, type RevokeRequest,
   type PreparedGeneration, type GenerationStatus } from './generationCodec.js';
 
@@ -30,7 +30,6 @@ const generationErrors: Readonly<Record<string, readonly string[]>> = {
   422: ['INVALID_REQUEST'], 429: ['GENERATION_CAPACITY'], 500: ['INTERNAL_ERROR'], 503: ['SERVICE_UNAVAILABLE'],
 };
 const desktopErrors: Readonly<Record<string, readonly string[]>> = lifecycleSchema['x-devflow-http'].error_statuses;
-type Operation = 'prepare' | 'confirm' | 'resolve' | 'revoke';
 
 function same(left: unknown, right: unknown): boolean {
   return canonicalLifecycleJson(left) === canonicalLifecycleJson(right);
@@ -41,6 +40,7 @@ class GenerationHttpClient<Request extends PrepareRequest | LogicalPrepareReques
   Prepared extends PreparedGeneration | LogicalPreparedGeneration> {
   readonly #codec: GenerationCodec | LogicalGenerationCodec;
   readonly #prefix: string;
+  readonly #automaticHistory: boolean;
   readonly #desktopCodec = new DesktopLifecycleCodec();
   readonly #origin: string;
   readonly #fetch: (input: string, init: RequestInit) => Promise<Response>;
@@ -68,6 +68,7 @@ class GenerationHttpClient<Request extends PrepareRequest | LogicalPrepareReques
       throw new GenerationError('GENERATION_PROTOCOL_INCOMPATIBLE');
     }
     if (!listening.capabilities.includes(protocol)) throw new GenerationError('GENERATION_CAPABILITY_UNAVAILABLE');
+    this.#automaticHistory = protocol === LOGICAL_GENERATION_CAPABILITY && listening.capabilities.includes(AUTOMATIC_HISTORY_CAPABILITY);
     this.#timeoutMs = options.requestTimeoutMs ?? 15_000;
     if (!Number.isSafeInteger(this.#timeoutMs) || this.#timeoutMs < 1 || this.#timeoutMs > 120_000) {
       throw new GenerationError('GENERATION_OPTIONS_INVALID');
@@ -82,7 +83,10 @@ class GenerationHttpClient<Request extends PrepareRequest | LogicalPrepareReques
     try {
       const body = this.encode('PrepareRequest', input);
       const expected = this.#codec.decode('PrepareRequest', body) as Request;
-      return this.request('prepare', 'PreparedGeneration', body, signal).then((value) => {
+      const automaticHistory = 'contract_version' in expected && expected.contract_version === AUTOMATIC_HISTORY_CAPABILITY;
+      if (automaticHistory && !this.#automaticHistory) throw new GenerationError('GENERATION_CAPABILITY_UNAVAILABLE');
+      const path = automaticHistory ? '/desktop-generation/v3/prepare' : `${this.#prefix}/prepare`;
+      return this.request(path, 'PreparedGeneration', body, signal).then((value) => {
         const result = value as Prepared;
         if (result.instance_id !== this.instanceId || result.session_id !== expected.session_id
           || result.idempotency_key !== expected.idempotency_key || result.intent.confirmation_scope !== expected.confirmation_scope
@@ -98,7 +102,7 @@ class GenerationHttpClient<Request extends PrepareRequest | LogicalPrepareReques
       const reference = structuredClone(input.intent);
       const confirmationId = input.confirmation_id;
       const attempt = `${reference.instance_id}/${reference.intent_id}`;
-      return this.request('confirm', 'GenerationStatus', body, signal, () => {
+      return this.request(`${this.#prefix}/confirm`, 'GenerationStatus', body, signal, () => {
         if (this.#attempted.has(attempt)) throw new GenerationError('GENERATION_CONFIRM_ALREADY_ATTEMPTED');
         if (this.#attempted.size >= MAX_CONFIRM_ATTEMPTS) throw new GenerationError('GENERATION_ATTEMPT_CAPACITY');
         // Receipt loss never permits a second credential upload, even with a different digest or confirmation ID.
@@ -115,7 +119,7 @@ class GenerationHttpClient<Request extends PrepareRequest | LogicalPrepareReques
     try {
       const body = this.encode('ResolveRequest', input);
       const reference = structuredClone(input.intent);
-      return this.request('resolve', 'GenerationStatus', body, signal).then((value) => this.status(value, reference));
+      return this.request(`${this.#prefix}/resolve`, 'GenerationStatus', body, signal).then((value) => this.status(value, reference));
     } catch (error) { return Promise.reject(error); }
   }
 
@@ -123,7 +127,7 @@ class GenerationHttpClient<Request extends PrepareRequest | LogicalPrepareReques
     try {
       const body = this.encode('RevokeRequest', input);
       const reference = structuredClone(input.intent);
-      return this.request('revoke', 'GenerationStatus', body, signal).then((value) => this.status(value, reference));
+      return this.request(`${this.#prefix}/revoke`, 'GenerationStatus', body, signal).then((value) => this.status(value, reference));
     } catch (error) { return Promise.reject(error); }
   }
 
@@ -172,7 +176,7 @@ class GenerationHttpClient<Request extends PrepareRequest | LogicalPrepareReques
     return new GenerationHttpError(code, status);
   }
 
-  private async request(operation: Operation, kind: GenerationKind, body: Buffer | undefined,
+  private async request(path: string, kind: GenerationKind, body: Buffer | undefined,
     external?: AbortSignal, beforeSend?: () => void): Promise<unknown> {
     this.checkOpen();
     if (external?.aborted) throw new GenerationError('GENERATION_CANCELLED');
@@ -192,7 +196,7 @@ class GenerationHttpClient<Request extends PrepareRequest | LogicalPrepareReques
       if (controller.signal.aborted) throw new GenerationError(timedOut ? 'GENERATION_TIMEOUT' : 'GENERATION_CANCELLED');
     };
     try {
-      const url = `${this.#origin}${this.#prefix}/${operation}`;
+      const url = `${this.#origin}${path}`;
       const headers = { Accept: 'application/json', Authorization: `Bearer ${this.#token}`, 'Content-Type': 'application/json' };
       check();
       beforeSend?.();

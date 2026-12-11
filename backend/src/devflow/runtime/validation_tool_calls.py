@@ -25,6 +25,33 @@ def selector_arguments(scope: UnittestScope) -> dict[str, Any]:
         "cwd": ".", "timeout_seconds": scope.timeout_seconds, "max_output_bytes": scope.max_output_bytes}
 
 
+def _selected_request(tx: SqliteUnitOfWork, run_id: str, arguments: dict[str, Any]) -> ValidationRequest | None:
+    frozen = WorkspaceValidationPolicies._frozen(tx, run_id)
+    if frozen is None:
+        return None
+    selected = [request for scope, request in zip(frozen.scopes, frozen.requests(), strict=True)
+                if arguments == selector_arguments(scope)]
+    if len(selected) > 1:
+        raise AdmissionDenied("VALIDATION_SELECTOR_AMBIGUOUS")
+    return selected[0] if selected else None
+
+
+def verify_validation_mapping(tx: SqliteUnitOfWork, request: dict[str, Any], value: dict[str, Any],
+                              call_id: str, invocation: dict[str, Any]) -> None:
+    selected = _selected_request(tx, request["identity"]["run_id"], invocation["arguments"])
+    options = value["options"]
+    if (selected is None or _encoded(options["request"]) != _encoded(asdict(selected))
+            or request["arguments"] != value["arguments"]
+            or options.get("child_environment_binding") != "selected-interpreter.v1"
+            or "environment_binding" not in value or request["validation_request_hash"] != digest(value)
+            or options["identity"] != request["identity"] or options["call_id"] != call_id
+            or options["source_ref"] != request["source_ref"]
+            or options["based_input_seq"] != request["based_input_seq"]
+            or options["context_revision"] != request["context_revision"]
+            or request["operation"] != "execute_process" or request["tool"] != invocation["tool"]):
+        raise AdmissionDenied("VALIDATION_SELECTOR_MISMATCH")
+
+
 class ValidationToolCalls:
     def __init__(self, policies: WorkspaceValidationPolicies, gateway: ReadOnlyToolGateway) -> None:
         if policies.scheduler is not gateway._scheduler or policies.store is not gateway._store:
@@ -36,14 +63,7 @@ class ValidationToolCalls:
         process = self.gateway._process
         if process is None or not process.accepts(invocation["tool"]):
             return None
-        frozen = self.policies._frozen(tx, run_id)
-        if frozen is None:
-            return None
-        selected = [request for scope, request in zip(frozen.scopes, frozen.requests(), strict=True)
-                    if invocation["arguments"] == selector_arguments(scope)]
-        if len(selected) > 1:
-            raise AdmissionDenied("VALIDATION_SELECTOR_AMBIGUOUS")
-        return selected[0] if selected else None
+        return _selected_request(tx, run_id, invocation["arguments"])
 
     def prepare(self, identity: GraphIdentity, mapping: ToolCallMapping,
                 source_ref: WireRef) -> PreparedToolCall | None:
@@ -70,20 +90,9 @@ class ValidationToolCalls:
         request = doc["request"]
         if "validation_request_hash" not in request:
             return False
-        selected = self._request(tx, request["identity"]["run_id"], mapping.invocation)
         prepared = doc.get("validation_request")
-        if selected is None or type(prepared) is not dict:
+        process = self.gateway._process
+        if process is None or not process.accepts(mapping.invocation["tool"]) or type(prepared) is not dict:
             raise AdmissionDenied("VALIDATION_SELECTOR_MISMATCH")
-        value = prepared["document"]
-        options = value["options"]
-        if (_encoded(options["request"]) != _encoded(asdict(selected)) or request["arguments"] != value["arguments"]
-                or options.get("child_environment_binding") != "selected-interpreter.v1"
-                or "environment_binding" not in value
-                or request["validation_request_hash"] != digest(value)
-                or options["identity"] != request["identity"] or options["call_id"] != mapping.call_id
-                or options["source_ref"] != request["source_ref"]
-                or options["based_input_seq"] != request["based_input_seq"]
-                or options["context_revision"] != request["context_revision"]
-                or request["tool"] != mapping.invocation["tool"]):
-            raise AdmissionDenied("VALIDATION_SELECTOR_MISMATCH")
+        verify_validation_mapping(tx, request, prepared["document"], mapping.call_id, mapping.invocation)
         return True

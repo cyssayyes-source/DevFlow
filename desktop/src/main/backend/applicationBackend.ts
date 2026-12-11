@@ -13,6 +13,8 @@ import type { DesktopGenerationClient } from './generationClient.js';
 import type { DesktopProfilesClient } from './profileClient.js';
 import type { LocalIndexClient } from './localIndexClient.js';
 import type { WorkspaceValidationClient } from './workspaceValidationClient.js';
+import { MEMORY_CANDIDATES_CAPABILITY } from './memoryCandidates.js';
+import type { MemoryCandidateResult } from '../../shared/memoryCandidates.js';
 import { LogicalDesktopAgent, NativeDesktopAgent } from './nativeDesktopAgent.js';
 import type { NativeGenerationOptions } from './generationBroker.js';
 import type { LogicalPrepareRequest, LogicalPreparedGeneration } from './generationCodec.js';
@@ -62,6 +64,12 @@ export class ApplicationBackend {
     if (!this.#client || this.#status.phase !== 'ready' || this.#requestId || this.#child?.state.rootExit
       || !this.#status.capabilities.includes('workspace-validation.v1')) return undefined;
     return this.#client.createWorkspaceValidationClient();
+  }
+
+  async manageMemoryCandidates(request: unknown, signal: AbortSignal): Promise<MemoryCandidateResult> {
+    if (!this.#client || this.#status.phase !== 'ready' || this.#requestId || this.#child?.state.rootExit
+      || !this.#status.capabilities.includes(MEMORY_CANDIDATES_CAPABILITY)) return { ok: false, code: 'MEMORY_UNAVAILABLE' };
+    return this.#client.manageMemoryCandidates(request, signal);
   }
 
   profilesClient(): DesktopProfilesClient | undefined {

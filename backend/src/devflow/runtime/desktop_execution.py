@@ -16,6 +16,7 @@ from devflow.infrastructure.checkpoints.sqlite import TrackedSqliteSaver
 from devflow.infrastructure.credentials.persistent import SqliteProviderConfigurations
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
+from devflow.memory.context_source import WorkspaceExperienceSource
 from devflow.runtime.approval_display import ApprovalRedactionPolicy
 from devflow.runtime.desktop_profiles import DesktopProfileRegistry
 from devflow.runtime.execution_owner import AgentExecutionOwner, GRAPH_VERSION, STATE_SCHEMA_VERSION
@@ -92,6 +93,7 @@ def compose_desktop_execution(options: DesktopExecutionOptions, *, database: Sql
         http_transport_factory: Callable[[FrozenModelDispatchSpec], httpx.AsyncBaseTransport] | None = None,
         index_runtime: LocalIndexRuntime | None = None,
         telemetry: RunTelemetryObserver | None = None,
+        experiences: WorkspaceExperienceSource | None = None,
         ) -> DesktopExecution:
     """Build the same original service family after startup reconciliation.
 
@@ -181,5 +183,5 @@ def compose_desktop_execution(options: DesktopExecutionOptions, *, database: Sql
             agent_catalog.tools["build_index"],
         projection_policy=options.projection_policy, credential_store=credentials,
         http_transport_factory=http_transport_factory, model_protocol=options.model_protocol,
-        telemetry=telemetry)
+        telemetry=telemetry, experiences=experiences)
     return DesktopExecution(owner, intents, ExecutionShutdown(owner))

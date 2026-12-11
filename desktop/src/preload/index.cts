@@ -11,6 +11,7 @@ import type { WorkbenchBridge } from '../shared/workbench.js';
 import type { NativeGenerationBridge } from '../shared/nativeGeneration.js';
 import type { OfflineModelBridge } from '../shared/offlineModel.js';
 import type { WorkspaceValidationBridge } from '../shared/workspaceValidation.js';
+import type { MemoryCandidateBridge } from '../shared/memoryCandidates.js';
 
 // Sandboxed Electron preloads cannot require local modules. Keep the small bridge inline.
 function runObservationBridge(): RunObservationBridge {
@@ -131,6 +132,8 @@ const offlineModel = Object.freeze<OfflineModelBridge>({
 
 contextBridge.exposeInMainWorld('devflowDesktop', Object.freeze({
   ...workspaceValidation,
+  manageMemoryCandidates: (request: Parameters<MemoryCandidateBridge['manageMemoryCandidates']>[0]): ReturnType<MemoryCandidateBridge['manageMemoryCandidates']> =>
+    ipcRenderer.invoke('memory-candidates:manage', request).catch(() => ({ ok: false, code: 'MEMORY_UNAVAILABLE', uncertain: true })),
   ...offlineModel,
   ...workbench,
   ...generation,

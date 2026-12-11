@@ -4,6 +4,8 @@ import { DesktopGenerationClient, LogicalDesktopGenerationClient } from './gener
 import { DesktopProfilesClient, LogicalDesktopProfileClient, CombinedDesktopProfileClient } from './profileClient.js';
 import { LocalIndexClient } from './localIndexClient.js';
 import { WorkspaceValidationClient } from './workspaceValidationClient.js';
+import { MEMORY_CANDIDATES_CAPABILITY, memoryCandidateTransfer } from './memoryCandidates.js';
+import type { MemoryCandidateResult } from '../../shared/memoryCandidates.js';
 import { LogicalObservationCodec, LOGICAL_OBSERVATION_CAPABILITY, LOGICAL_OBSERVATION_V2_CAPABILITY } from './logicalObservationCodec.js';
 import { lifecycleSchema } from './lifecycleContracts.generated.js';
 import type { OwnerListening } from './ownerHandshakeCodec.js';
@@ -150,6 +152,21 @@ export class DesktopLifecycleClient {
       this.listening, { fetch: this.#fetch, requestTimeoutMs: this.#timeoutMs });
   }
 
+  async manageMemoryCandidates(input: unknown, signal: AbortSignal): Promise<MemoryCandidateResult> {
+    if (!this.listening.compatible || !this.listening.capabilities.includes(MEMORY_CANDIDATES_CAPABILITY)) {
+      return { ok: false, code: 'MEMORY_UNAVAILABLE' };
+    }
+    let transfer: ReturnType<typeof memoryCandidateTransfer>;
+    try { transfer = memoryCandidateTransfer(input, this.listening.instance_id); }
+    catch { return { ok: false, code: 'INVALID_REQUEST' }; }
+    try {
+      const result = await this.exchange('POST', transfer.path, transfer.body, signal, transfer.decode);
+      this.checkOpen();
+      return result;
+    }
+    catch { return { ok: false, code: 'MEMORY_UNAVAILABLE', uncertain: transfer.write }; }
+  }
+
   async readiness(signal?: AbortSignal): Promise<Readiness> {
     const state = await this.request('GET', route('GET', 'Readiness'), 'Readiness', undefined, signal) as Readiness;
     if (state.instance_id !== this.listening.instance_id || state.compatible !== this.listening.compatible
@@ -229,8 +246,22 @@ export class DesktopLifecycleClient {
     if (this.#closed || this.#retired) throw new LifecycleError('LIFECYCLE_CLOSED');
   }
 
-  private async request(method: 'GET' | 'POST', path: string, kind: LifecycleKind, body?: Uint8Array,
+  private request(method: 'GET' | 'POST', path: string, kind: LifecycleKind, body?: Uint8Array,
     external?: AbortSignal): Promise<unknown> {
+    return this.exchange(method, path, body, external, (status, document) => {
+      const success = status === http.success_status;
+      const errors = errorStatuses[String(status)];
+      if (!success && errors === undefined) throw new LifecycleError('LIFECYCLE_INVALID_RESPONSE');
+      const value = this.#codec.decode(success ? kind : http.error_response, document);
+      if (success) return value;
+      const error = value as LifecycleErrorDocument;
+      if (!errors!.includes(error.error_code)) throw new LifecycleError('LIFECYCLE_INVALID_RESPONSE');
+      throw new LifecycleError(error.error_code);
+    });
+  }
+
+  private async exchange<T>(method: 'GET' | 'POST', path: string, body: Uint8Array | undefined,
+    external: AbortSignal | undefined, decode: (status: number, document: Uint8Array) => T): Promise<T> {
     this.checkOpen();
     if (external?.aborted) throw new LifecycleError('LIFECYCLE_CANCELLED');
     if (this.#active.size >= 4) throw new LifecycleError('LIFECYCLE_BUSY');
@@ -259,8 +290,6 @@ export class DesktopLifecycleClient {
       if (response.redirected || (response.status >= 300 && response.status < 400) || (response.url && response.url !== url)) {
         throw new LifecycleError('LIFECYCLE_REDIRECT_REJECTED');
       }
-      const success = response.status === http.success_status;
-      if (!success && !Object.hasOwn(errorStatuses, response.status)) throw new LifecycleError('LIFECYCLE_INVALID_RESPONSE');
       if (response.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase() !== http.content_type
         || !response.headers.get('cache-control')?.split(',').some((value) => value.trim().toLowerCase() === 'no-store')
         || !response.body) throw new LifecycleError('LIFECYCLE_INVALID_RESPONSE');
@@ -279,13 +308,8 @@ export class DesktopLifecycleClient {
         document.set(result.value, bytes);
         bytes += result.value.byteLength;
       }
-      const value = this.#codec.decode(success ? kind : http.error_response, document.subarray(0, bytes));
-      if (!success) {
-        const error = value as LifecycleErrorDocument;
-        if (!errorStatuses[String(response.status)]!.includes(error.error_code)) throw new LifecycleError('LIFECYCLE_INVALID_RESPONSE');
-        throw new LifecycleError(error.error_code);
-      }
-      return value;
+      if (length !== null && Number(length) !== bytes) throw new LifecycleError('LIFECYCLE_INVALID_RESPONSE');
+      return decode(response.status, document.subarray(0, bytes));
     } catch (error) {
       check();
       if (error instanceof LifecycleError) throw error;

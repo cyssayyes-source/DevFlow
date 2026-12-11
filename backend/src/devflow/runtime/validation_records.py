@@ -148,8 +148,11 @@ class ValidationJournal:
             if reference["classification"] != "restricted_raw":
                 raise AdmissionDenied("VALIDATION_SOURCE_INVALID")
             self.store.read_internal(ArtifactRef(**reference), run_id=identity.run_id)
-        for path in (*request.selection.roots, *request.selection.required_files,
-                     *request.selection.excluded_roots, request.report_directory,
+        # Exclusions only remove paths from the manifest. They do not grant
+        # access, and the collector skips them before inspecting their entries.
+        for path in request.selection.excluded_roots:
+            validate_relative_path(path)
+        for path in (*request.selection.roots, *request.selection.required_files, request.report_directory,
                      request.start_directory, request.top_level_directory):
             validate_relative_path(path, directory=True)
             if not _permitted(path):

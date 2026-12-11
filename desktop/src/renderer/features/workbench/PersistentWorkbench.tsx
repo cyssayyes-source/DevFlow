@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Archive, ArrowDown, ChevronFirst, ChevronLeft, ChevronRight, Folder, History, Home, PanelLeft, PanelRightOpen, Plus, RefreshCw, Search, Settings2, SquarePen, X } from 'lucide-react';
+import { Archive, ArrowDown, Bookmark, ChevronFirst, ChevronLeft, ChevronRight, Folder, History, Home, PanelLeft, PanelRightOpen, Plus, RefreshCw, Search, Settings2, SquarePen, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { BackendLifecycleState } from '../../../shared/backendLifecycle';
 import type { RunStoreState } from '../../../shared/runProjection';
@@ -24,6 +24,7 @@ import { SessionComposer } from './SessionComposer';
 import type { GenerationConfigurationModel } from './generationConfigurationModel';
 import { WorkspaceDialog } from './WorkspaceDialog';
 import { WorkspaceValidationSettings } from './WorkspaceValidationSettings';
+import { MemoryCandidateReview } from './MemoryCandidateReview';
 import { readSelectedSession } from './sessionRefresh';
 import { WorkbenchPageModel, readSessionDrafts, serverDraftKey, updateSessionDraft, type SessionDraft, type WorkbenchPageState } from './workbenchModel';
 import './PersistentWorkbench.css';
@@ -70,6 +71,7 @@ export function PersistentWorkbench({ backend, commands, configuration, generati
   const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 760);
   const [dialog, setDialog] = useState<'workspace' | null>(null);
   const [validationWorkspace, setValidationWorkspace] = useState<WorkspaceView | null>(null);
+  const [memoryWorkspace, setMemoryWorkspace] = useState<{ workspace: WorkspaceView; runId?: string } | null>(null);
   const [query, setQuery] = useState('');
   const [creating, setCreating] = useState(false);
   const [uncertain, setUncertain] = useState(false);
@@ -106,6 +108,9 @@ export function PersistentWorkbench({ backend, commands, configuration, generati
     && runState.selection.workspaceId === workspaceId ? runState : null;
   const currentRun = session?.current_run && selectedRunState?.snapshot?.run.id === session.current_run.id && !selectedRunState.stale
     ? selectedRunState.snapshot.run : session?.current_run ?? null;
+  const memoryRun = selectedRunState?.stale ? null
+    : selectedRunState?.snapshot?.run ?? (currentRun?.id === runId ? currentRun : null);
+  const memoryRunId = memoryRun && ['succeeded', 'failed', 'cancelled'].includes(memoryRun.status) ? memoryRun.id : undefined;
   const selectionKey = JSON.stringify([settings.selectedProviderId, settings.modelName, settings.providers, settings.generationOptions, settings.maxLoops]);
   useLayoutEffect(() => {
     generation.select(sessionId && workspaceId ? { sessionId, workspaceId, selectionKey, currentRun,
@@ -262,7 +267,11 @@ export function PersistentWorkbench({ backend, commands, configuration, generati
           <div className="wb-sidebar-footer"><Folder size={13} /><span title={workspace?.canonical_root}>{workspace?.canonical_root ?? t('未选择工作区')}</span></div>
         </aside></>}
       <main className="wb-main">
-        <header className="wb-chat-header"><button className="wb-icon" title={t('切换侧栏')} aria-label={t('切换侧栏')} aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(!sidebarOpen)}><PanelLeft size={17} /></button><Folder size={15} className="wb-header-folder" /><h1>{session?.title ?? workspace?.name ?? t('工作台')}</h1>{workspace && backend.capabilities.includes('workspace-validation.v1') && <button className="wb-icon" title={t('工作区验收')} aria-label={t('工作区验收')} disabled={!ready} onClick={() => setValidationWorkspace(workspace)}><Settings2 size={17} /></button>}{session && <button type="button" className="wb-icon" title={t('任务详情')} aria-label={t('任务详情')} aria-expanded={Boolean(inspector)} onClick={() => setInspector(inspector ? null : { state: selectedRunState })}><PanelRightOpen size={17} /></button>}<BackendStatus state={backend} /></header>
+        <header className="wb-chat-header"><button className="wb-icon" title={t('切换侧栏')} aria-label={t('切换侧栏')} aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(!sidebarOpen)}><PanelLeft size={17} /></button><Folder size={15} className="wb-header-folder" /><h1>{session?.title ?? workspace?.name ?? t('工作台')}</h1>
+          {workspace && backend.capabilities.includes('memory-candidates.v1') && <button type="button" className="wb-icon"
+            title={t('记忆候选')} aria-label={t('记忆候选')} disabled={!ready}
+            onClick={() => setMemoryWorkspace({ workspace, runId: workspace.id === workspaceId ? memoryRunId : undefined })}><Bookmark size={17} /></button>}
+          {workspace && backend.capabilities.includes('workspace-validation.v1') && <button className="wb-icon" title={t('工作区验收')} aria-label={t('工作区验收')} disabled={!ready} onClick={() => setValidationWorkspace(workspace)}><Settings2 size={17} /></button>}{session && <button type="button" className="wb-icon" title={t('任务详情')} aria-label={t('任务详情')} aria-expanded={Boolean(inspector)} onClick={() => setInspector(inspector ? null : { state: selectedRunState })}><PanelRightOpen size={17} /></button>}<BackendStatus state={backend} /></header>
         {storageError && <div className="wb-storage-error" role="alert">{t(storageError)}</div>}
         {(listError || notice) && <div className="wb-catalog-alert" role="alert"><span>{t(notice || (listError === 'INVALID_WORKBENCH_CURSOR' ? '列表已过期，请刷新。' : '列表读取失败，请刷新。'))}</span><button className="wb-icon small" disabled={!ready} title={t('刷新列表')} aria-label={t('刷新列表')} onClick={refresh}><RefreshCw size={15} /></button></div>}
         <div ref={conversationScroll.scroll} className="wb-conversation-scroll">
@@ -304,6 +313,8 @@ export function PersistentWorkbench({ backend, commands, configuration, generati
       </ExecutionInspector>}
     </div>
     {validationWorkspace && <WorkspaceValidationSettings key={validationWorkspace.id} workspaceId={validationWorkspace.id} workspaceName={validationWorkspace.name} bridge={bridge} onClose={() => setValidationWorkspace(null)} />}
+    {memoryWorkspace && <MemoryCandidateReview key={memoryWorkspace.workspace.id} workspaceId={memoryWorkspace.workspace.id}
+      workspaceName={memoryWorkspace.workspace.name} runId={memoryWorkspace.runId} bridge={bridge} onClose={() => setMemoryWorkspace(null)} />}
     {dialog === 'workspace' && <WorkspaceDialog onClose={() => setDialog(null)} onRegister={async (name, selectionId) => {
       const result = await bridge.createWorkspace({ requestId: crypto.randomUUID(), name, selectionId });
       if (mounted.current) {

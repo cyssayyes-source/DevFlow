@@ -14,7 +14,9 @@ const repository = execFileSync('git', ['rev-parse', '--show-toplevel'], {
   cwd: fileURLToPath(new URL('../../', import.meta.url)), encoding: 'utf8', windowsHide: true }).trim();
 const venv = process.env.DEVFLOW_CONTRACT_PYTHON ?? path.join(repository, '.venv/Scripts/python.exe');
 const interpreter = execFileSync(venv, ['-I', '-B', '-c', 'import sys;print(sys._base_executable)'], { encoding: 'utf8', windowsHide: true }).trim();
-const baseline = execFileSync('git', ['rev-parse', '--verify', '40151b4^{commit}'], { cwd: repository, encoding: 'utf8', windowsHide: true }).trim();
+const revision = process.env.DEVFLOW_ACCEPTANCE_REVISION ?? 'HEAD';
+const baseline = execFileSync('git', ['rev-parse', '--verify', `${revision}^{tree}`],
+  { cwd: repository, encoding: 'utf8', windowsHide: true }).trim();
 const directory = await mkdtemp(path.join(tmpdir(), 'devflow-logical-application-'));
 const installation = path.join(directory, 'installation'), sourceRoot = path.join(directory, 'source');
 const application = path.join(installation, 'application'), data = path.join(directory, 'data'), project = path.join(directory, 'project');
@@ -58,7 +60,7 @@ try {
     + `def _network_guard(event,args):\n if event=='socket.connect' and args[1][0] not in ('127.0.0.1','::1'):\n  raise AssertionError('UNEXPECTED_OUTBOUND_CONNECTION')\n if event=='socket.getaddrinfo' and args[0] not in (None,'localhost','127.0.0.1','::1'):\n  raise AssertionError('UNEXPECTED_OUTBOUND_LOOKUP')\nsys.addaudithook(_network_guard)\n`);
   backend = new ApplicationBackend(installation, data, { mode: 'logical_agent' });
   await backend.start(); assert.equal(backend.state.phase, 'ready', backend.state.code);
-  for (const cap of ['desktop-profiles.v2', 'desktop-generation.v2', 'logical-observation.v1', 'run.control', 'run.observe']) {
+  for (const cap of ['desktop-profiles.v2', 'desktop-generation.v2', 'desktop-generation.v3', 'logical-observation.v1', 'run.control', 'run.observe']) {
     assert.ok(backend.state.capabilities.includes(cap), cap);
   }
   for (const cap of ['desktop-profiles.v1', 'desktop-generation.v1', 'run.recover']) assert.ok(!backend.state.capabilities.includes(cap), cap);
@@ -77,7 +79,7 @@ try {
   assert.equal(profile.limits_mode, 'loop_only.v1'); assert.equal(profile.model_profile.adapter_version, 'langchain_attempt_v1');
   const selection = await invoke('select-workspace', { workspaceId: workspace.id, sessionId: session.id });
   prepared = await invoke('prepare-run', { requestId: 'c105_prepare', selectionId: selection.selectionId, configId: 'c105_config',
-    text: 'Inspect original.txt', maxLoops: 7, sourceMessageIds: [] });
+    text: 'Inspect original.txt', maxLoops: 7 });
   assert.equal(prepared.outcome, 'prepared'); assert.equal(prepared.status.run, null); assert.equal(reads, 0);
   const revoked = await invoke('revoke-run', { handle: prepared.handle, requestId: 'c105_unused_revoke' });
   assert.equal(revoked.status.state, 'revoked'); assert.equal(revoked.status.run, null);

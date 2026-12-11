@@ -9,10 +9,12 @@ import unittest
 from unittest.mock import patch
 
 from contracts import desktop_generation_v2 as codec
+from contracts import desktop_generation_v3 as automatic
 from contracts.desktop_v1 import desktop_to_json
 from devflow.api.desktop import DesktopSession, DrainFacts
 from devflow.api.generation import CAPABILITY, LOGICAL_CAPABILITY, GenerationApi
 from devflow.api.server import DesktopHttpServer
+from devflow.conversations.messages import MessageRepository
 from devflow.conversations.service import ConversationService
 from devflow.runtime.desktop_runtime import DesktopLifecycle
 from devflow.runtime.execution_shutdown import ExecutionShutdown
@@ -56,7 +58,7 @@ class LogicalGenerationHttpTests(unittest.IsolatedAsyncioTestCase):
         lifecycle = DesktopLifecycle(f.db, f.health, f.lease, stop_local,
             instance_id=f.backend.instance_id, execution=self.shutdown)
         lifecycle.reconcile()
-        self.session = DesktopSession(f.health, lifecycle, versions=VERSIONS, capabilities=(LOGICAL_CAPABILITY,))
+        self.session = DesktopSession(f.health, lifecycle, versions=VERSIONS, capabilities=(LOGICAL_CAPABILITY, automatic.CONTRACT_VERSION))
         self.service = GenerationService(self.owner, self.intents, self.shutdown,
             instance_id=self.session._instance_id, contract_version=codec.CONTRACT_VERSION)
         self.server = await DesktopHttpServer(self.session, generation=GenerationApi(self.session, self.service)).start()
@@ -84,8 +86,8 @@ class LogicalGenerationHttpTests(unittest.IsolatedAsyncioTestCase):
         await writer.drain()
         return reader, writer
 
-    async def exchange(self, operation, value, **kwargs):
-        reader, writer = await self.socket("/desktop-generation/v2/" + operation, value, **kwargs)
+    async def exchange(self, operation, value, *, version=2, **kwargs):
+        reader, writer = await self.socket(f"/desktop-generation/v{version}/{operation}", value, **kwargs)
         try:
             response = await asyncio.wait_for(reader.read(), 30)
         finally:
@@ -152,6 +154,49 @@ class LogicalGenerationHttpTests(unittest.IsolatedAsyncioTestCase):
             await writer.wait_closed()
         self.assertEqual(int(response.split()[1]), 404)
         self.assertEqual(self.f.durable(), before)
+
+    async def test_automatic_prepare_recovers_pre_upgrade_intent_without_reselecting(self):
+        original_request = self.f.creation | {"history_selection": "automatic.v1"}
+        session_id = self.request["session_id"]
+
+        def add_history(message_id):
+            with self.f.db.transaction() as transaction:
+                MessageRepository(self.f.db).create(transaction, {
+                    "id": message_id, "session_id": session_id, "run_id": None,
+                    "role": "user", "status": "final", "version": 1, "content": message_id,
+                    "content_offset": len(message_id), "created_at": "2026-12-08T00:00:00Z",
+                    "source_model_step_id": None, "source_attempt_id": None, "source_input_entry_id": None,
+                    "based_input_seq": None, "context_revision": None, "usage_class": "process",
+                    "superseded_reason": None,
+                })
+                transaction.commit()
+
+        add_history("frozen_history")
+        original = self.intents.prepare(session_id, original_request, idempotency_key=self.request["idempotency_key"],
+            confirmation_scope=self.request["confirmation_scope"])
+        add_history("late_history")
+        request = self.request | {"contract_version": automatic.CONTRACT_VERSION,
+            "request": original_request | {"contract_version": automatic.LOGICAL_RUN_VERSION}}
+        with patch.object(self.session, "_capabilities", (LOGICAL_CAPABILITY,)):
+            self.assertEqual((await self.exchange("prepare", request, version=3))[0], 503)
+        self.assertEqual((await self.exchange("prepare", self.request | {"request": original_request}))[0], 422)
+        self.assertEqual((await self.exchange("prepare", self.request))[0], 409)
+        code, prepared = await self.exchange("prepare", request, version=3)
+        self.assertEqual(code, 200, prepared)
+        self.assertEqual(prepared["request"], request["request"])
+        self.assertEqual(prepared["intent"]["sha256"], original.sha256)
+        self.assertEqual(prepared["intent"]["intent_id"], original.id)
+        self.assertEqual([source["id"] for source in prepared["sources"]], ["frozen_history"])
+        query = {"instance_id": self.session._instance_id, "intent": prepared["intent"]}
+        with patch.object(self.owner, "start_confirmed", side_effect=AdmissionDenied("EXECUTION_PROFILE_UNSUPPORTED")):
+            code, result = await self.exchange("confirm", query | {
+                "confirmation_id": "logical-confirmation", "secret": self.secret_marker})
+        self.assertEqual((code, result["state"]), (200, "consumed"))
+        self.assertEqual((await self.exchange("resolve", query))[1]["run"], result["run"])
+        self.assertEqual((await self.exchange("prepare", request, version=3))[1]["intent"], prepared["intent"])
+        snapshot = self.f.runs.input_snapshot(result["run"]["id"])
+        self.assertEqual([source["id"] for source in snapshot["source_messages"]], ["frozen_history"])
+        self.assertEqual(snapshot["selection_version"], "automatic.v1")
 
     async def test_committed_reply_loss_keeps_original_logical_receipt_and_revoke(self):
         code, prepared = await self.exchange("prepare", self.request)

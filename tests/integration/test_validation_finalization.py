@@ -56,7 +56,13 @@ class RequiredValidationFinalizationTests(IsolatedAsyncioTestCase):
         await self.ready()
         f = self.fixture
         assessment = synthetic_assessment(f.identity, self.frozen, "passed")
-        with patch.object(self.finalizer.validation.requirements, "inspect", return_value=assessment):
+        def observe_with_event_cursor_advance(*args, **kwargs):
+            with f.db.transaction() as tx:
+                tx.execute("UPDATE runs SET last_event_seq=last_event_seq+1 WHERE id=?", (f.identity.run_id,))
+                tx.commit()
+            return assessment
+
+        with patch.object(self.finalizer.validation.requirements, "inspect", side_effect=observe_with_event_cursor_advance):
             result = await self.finish()
         with f.db.snapshot() as db:
             run = db.execute("SELECT status,validation_status FROM runs WHERE id=?", (f.identity.run_id,)).fetchone()

@@ -61,7 +61,7 @@ class ValidationProcessFixture(ProcessFixture):
             request or self.validation_request(), based_input_seq=0, context_revision=0,
             source_ref=asdict(self.source.reference))
 
-    def private_interpreter(self, runtime, *, clean=False):
+    def private_interpreter(self, runtime, *, clean=False, repository=None):
         source = Path(sys._base_executable).resolve()
         scripts = runtime / "Scripts"
         scripts.mkdir(parents=True)
@@ -69,12 +69,19 @@ class ValidationProcessFixture(ProcessFixture):
         shutil.copy2(source, executable)
         for dll in source.parent.glob("*.dll"):
             shutil.copy2(dll, scripts / dll.name)
+        # Conda keeps these stdlib extension dependencies outside the Python
+        # directory. The validation process starts with a restricted PATH.
+        library = source.parent / "Library" / "bin"
+        for pattern in ("*ffi*.dll", "*sqlite*.dll"):
+            for dll in library.glob(pattern):
+                if not (scripts / dll.name).exists():
+                    shutil.copy2(dll, scripts / dll.name)
         (runtime / "pyvenv.cfg").write_text(
             f"home = {source.parent}\ninclude-system-site-packages = false\n"
             f"version = {sys.version_info.major}.{sys.version_info.minor}\n", encoding="utf-8")
         site = runtime / "Lib" / "site-packages"
         site.mkdir(parents=True)
-        repository = Path(__file__).resolve().parents[2]
+        repository = repository or Path(__file__).resolve().parents[2]
         paths = [str(repository / "backend" / "src")]
         if clean:
             shutil.copytree(repository / "contracts", site / "contracts", ignore=shutil.ignore_patterns("__pycache__"))

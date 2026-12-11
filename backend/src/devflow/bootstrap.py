@@ -6,6 +6,7 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict
 from pathlib import Path
+import sqlite3
 import stat
 import sys
 from typing import TYPE_CHECKING, Any
@@ -14,6 +15,7 @@ from uuid import uuid4
 import contracts
 from devflow.api.content import ProjectionContentService
 from devflow.api.desktop import DesktopSession, DrainFacts
+from devflow.api.memory import CANDIDATE_CAPABILITY, CAPABILITY as MEMORY_CAPABILITY, MemoryApi
 from devflow.api.owner import OwnerWatch
 from devflow.api.observation import ObservationApi
 from devflow.api.pipe import write_listening_pipe
@@ -27,11 +29,15 @@ from devflow.infrastructure.execution.windows import WindowsExecutionBackend
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
+from devflow.memory.context_source import WorkspaceExperienceSource
+from devflow.memory.service import verify_search_index
+from devflow.memory.workspace_version import WorkspaceMemoryVersions
 from devflow.runtime.desktop_runtime import DesktopLifecycle
 from devflow.runtime.health import HealthGate
 from devflow.runtime.queries import RunQueries
 from devflow.runtime.ports.artifacts import ArtifactAccessDenied
 from devflow.runtime.ports.storage import MigrationError, StorageError
+from devflow.runtime.tools import _permitted
 from devflow.integrations.telemetry.composition import compose_local_telemetry, compose_telemetry
 from devflow.integrations.telemetry.settings import TelemetrySettings
 from devflow.integrations.telemetry.worker import TelemetryBinding
@@ -45,7 +51,8 @@ if TYPE_CHECKING:
 
 
 VERSIONS = {"api": 2, "event": 2, "hitl": 1, "question": 1, "tools": 2, "graph": 1}
-CAPABILITIES = ("desktop.lifecycle", "projection.read", "run.observe", "workbench.read", "workbench.create", "artifacts.read")
+CAPABILITIES = ("desktop.lifecycle", "projection.read", "run.observe", "workbench.read", "workbench.create",
+                "artifacts.read", MEMORY_CAPABILITY, CANDIDATE_CAPABILITY)
 
 # An unsuccessful close cannot release ownership. Keep both the actual
 # inspection and its leases reachable until process teardown or verified cleanup.
@@ -144,6 +151,7 @@ async def run_desktop(data_directory: Path, startup_document: bytes, *, owner_wa
                       logical_agent: bool = False,
                       logical_tools_agent: bool = False,
                       compaction_agent: bool = False,
+                      memory_recall: bool = False,
                       http_transport_factory: Callable[[FrozenModelDispatchSpec], httpx.AsyncBaseTransport] | None = None,
                       telemetry_settings: TelemetrySettings | None = None,
                       telemetry_secret_reader: Callable[[TelemetryBinding], SecretValue] | None = None,
@@ -161,10 +169,13 @@ async def run_desktop(data_directory: Path, startup_document: bytes, *, owner_wa
         raise ValueError("Select one explicit desktop execution policy")
     if execution_options is None and not any(modes) and http_transport_factory is not None:
         raise ValueError("A model transport requires explicit desktop execution options")
+    if type(memory_recall) is not bool:
+        raise ValueError("Expected a boolean workspace recall setting")
     stop_requested = asyncio.Event()
     task = asyncio.create_task(_run_desktop(data_directory, startup_document, owner_watch=owner_watch,
         execution_options=execution_options, readonly_agent=readonly_agent, logical_agent=logical_agent,
         logical_tools_agent=logical_tools_agent, compaction_agent=compaction_agent,
+        memory_recall=memory_recall,
         http_transport_factory=http_transport_factory, stop_requested=stop_requested,
         telemetry_settings=telemetry_settings, telemetry_secret_reader=telemetry_secret_reader))
     cancelled = False
@@ -185,6 +196,7 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
         logical_agent: bool,
         logical_tools_agent: bool,
         compaction_agent: bool,
+        memory_recall: bool,
         http_transport_factory: Callable[[FrozenModelDispatchSpec], httpx.AsyncBaseTransport] | None,
         stop_requested: asyncio.Event,
         telemetry_settings: TelemetrySettings | None,
@@ -217,8 +229,11 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
             _private_file(lease.directory / name)
         checkpoint_path = lease.directory / "checkpoints.sqlite3"
         _checkpoint_preflight(checkpoint_path, directory_lease=lease)
+        if sqlite3.sqlite_version_info < (3, 42, 0):
+            raise StorageError("Memory requires SQLite 3.42 or newer for FTS secure deletion")
         database = SqliteDatabase(lease.directory / "business.sqlite3")
         database.initialize()
+        verify_search_index(database)
         artifacts_path = lease.directory / "artifacts"
         artifacts_path.mkdir(exist_ok=True)
         registry = SqliteArtifactRegistry(database)
@@ -262,6 +277,7 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
 
         lifecycle = DesktopLifecycle(database, health, lease, stop_local, instance_id="backend_" + uuid4().hex)
         lifecycle.reconcile()
+        memory_versions = WorkspaceMemoryVersions(database, permitted=_permitted)
         workspace_observer = WindowsWorkspaceObserver(protected_roots=(
             lease.directory, Path(__file__).resolve().parents[1],
             Path(contracts.__file__).resolve().parent, Path(sys.executable).resolve().parent,
@@ -310,7 +326,8 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
                 execution = compose_desktop_execution(execution_options, database=database, health=health,
                     lease=lease, store=store, saver=saver, probe=probe, observe_root=workspace_observer,
                     instance_id=lifecycle._instance_id, profile_registry=profile_registry,
-                    http_transport_factory=http_transport_factory, index_runtime=index_runtime, telemetry=telemetry)
+                    http_transport_factory=http_transport_factory, index_runtime=index_runtime, telemetry=telemetry,
+                    experiences=WorkspaceExperienceSource(database, memory_versions) if memory_recall else None)
 
             async def close_execution() -> None:
                 nonlocal execution_drained
@@ -325,7 +342,9 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
             capabilities += ("desktop-generation.v2" if logical_execution else "desktop-generation.v1", "run.control",
                 "workspace-validation.v1")
             if logical_execution:
-                capabilities += ("logical-observation.v1",)
+                from devflow.api.generation import AUTOMATIC_HISTORY_CAPABILITY
+
+                capabilities += ("logical-observation.v1", AUTOMATIC_HISTORY_CAPABILITY)
                 if execution_options.agent_catalog is not None:
                     capabilities += ("logical-observation.v2",)
         if profile_registry is not None:
@@ -374,7 +393,8 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
                                          observation=ObservationApi(RunQueries(database), artifacts_enabled=True, health=health),
                                          workbench=workbench, generation=generation, profiles=profiles, controls=controls,
                                          logical_observation=logical_observation, local_index=local_index_api,
-                                         workspace_validation=workspace_validation).start()
+                                         workspace_validation=workspace_validation, memory=MemoryApi(session, lifecycle,
+                                             versions=memory_versions)).start()
         stack.push_async_callback(server.close)
         response = session.accept_startup(startup_document, host=server.host, port=server.port)
         release_allowed = False

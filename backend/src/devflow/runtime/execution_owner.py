@@ -71,6 +71,7 @@ from devflow.tools.registry import ToolRegistry
 from devflow.tools.validation import canonical_bytes
 
 if TYPE_CHECKING:
+    from devflow.memory.context_source import WorkspaceExperienceSource
     from devflow.runtime.compaction_owner import CompactionModelRouter, CompactionOwnerServices
 
 
@@ -110,7 +111,8 @@ class AgentExecutionOwner:
                  http_transport_factory: Callable[[FrozenModelDispatchSpec], httpx.AsyncBaseTransport] | None = None,
                  model_protocol: ModelProtocol = ModelProtocol.GENERIC_V2,
                  poll_interval: float = 0.1, drain_timeout: float = 5.0,
-                 telemetry: RunTelemetryObserver | None = None) -> None:
+                 telemetry: RunTelemetryObserver | None = None,
+                 experiences: WorkspaceExperienceSource | None = None) -> None:
         if type(model_protocol) is not ModelProtocol or model_protocol not in (ModelProtocol.GENERIC_V2, ModelProtocol.ATTEMPT_V1):
             raise ValueError("Execution owner requires an explicit supported model protocol")
         for value, minimum, maximum in ((poll_interval, 0.01, 1), (drain_timeout, 0.001, 60)):
@@ -204,7 +206,7 @@ class AgentExecutionOwner:
             if process is not None:
                 initialization.callback(process.close)
             self.sources = ValidationAgentSources(scheduler, store, catalog=metadata,
-                validation_policies=self.validation_policies)
+                validation_policies=self.validation_policies, experiences=experiences)
             self.roles = RoleCandidateService(scheduler, store, context=self.sources.role_context,
                 source_check=self.sources.source_check, question_source_check=self.sources.question_source_check)
             verifier = ToolCallVerifier(self.roles, self.sources.source_check)

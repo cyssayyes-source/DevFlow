@@ -55,6 +55,7 @@ function fixture(t, { profileJournal, attemptJournal, reader, instanceId = 'desk
     async prepare(request) {
       calls.push(['prepare', structuredClone(request)]);
       const summary = documents(request.request.model.provider_id).PreparedGeneration;
+      summary.contract_version = request.contract_version;
       summary.instance_id = instanceId; summary.request = structuredClone(request.request); summary.idempotency_key = request.idempotency_key;
       summary.intent.confirmation_scope = request.confirmation_scope;
       for (const key of ['provider_binding', 'model_profile', 'profile_id', 'profile_version', 'profile_sha256', 'tool_catalog', 'capabilities']) {
@@ -169,7 +170,7 @@ for (const providerId of ['openai', 'deepseek']) test(`${providerId} single IPC 
   const result = value(await f.invoke('send-run', request));
   assert.equal(result.outcome, 'observed'); assert.equal(result.status.execution, 'started');
   const sent = f.calls.find(([name]) => name === 'prepare')[1];
-  assert.equal(sent.contract_version, 'desktop-generation.v2'); assert.equal(sent.request.contract_version, 'logical-run.v1');
+  assert.equal(sent.contract_version, 'desktop-generation.v3'); assert.equal(sent.request.contract_version, 'logical-run.v2');
   assert.deepEqual(sent.request.execution_limits, { mode: 'loop_only.v1', max_loops: 17 });
   assert.equal('budget' in sent.request, false); assert.equal('deadline_seconds' in sent.request, false);
   assert.equal(sent.session_id, session.id); assert.equal(sent.request.model.configuration_ref, request.configId);

@@ -3,8 +3,8 @@
 export const generationSourceHashes: Readonly<Record<string, string>> = {
   "contracts/schemas/desktop-generation-v1/generation.schema.json": "afcf1c33191c84278aa03a56f814e3c43f338d1b8c7958cec812a8293503694b",
   "contracts/schemas/tools-v2/tools.schema.json": "bc730300cb05e1f11259863113ff2066a9d96a018589e2ea609e5e3d99b74427",
-  "contracts/desktop_generation_v1.py": "dd259009c06165697caaa0f945d625bc6edc87544eaf9727648deae4b01cbb8f",
-  "contracts/validation.py": "eaa22ff5ad9872e925f5d8cb810572e4022572fa4dff7c79b2fbc765659f7b04"
+  "contracts/desktop_generation_v1.py": "6ec2dfbb0f05a0fa3ad8239bce382d9de2bc3cac046438ddca04f61c79c78317",
+  "contracts/validation.py": "c8e18234460cae6db8457dc8e6100649268a1d4a7c2922d7427ad55da7c766f6"
 };
 
 export const generationSchema = {

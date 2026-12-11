@@ -101,7 +101,7 @@ async function launch() {
   assert.equal(path.resolve(identity.userData), profile);
   const status = await until(() => page.evaluate(() => window.devflowDesktop?.getBackendStatus()),
     (value) => value?.phase === 'ready', 'Original installed backend readiness');
-  for (const capability of ['desktop-profiles.v3', 'desktop-generation.v2', 'logical-observation.v2', 'run.control'])
+  for (const capability of ['desktop-profiles.v3', 'desktop-generation.v2', 'desktop-generation.v3', 'logical-observation.v2', 'run.control'])
     assert.ok(status.capabilities.includes(capability), capability);
   assert.ok(!status.capabilities.includes('desktop-profiles.v2')); assert.ok(!status.capabilities.includes('run.recover'));
   const child = await application.evaluate(() => {

@@ -33,10 +33,6 @@
           "maxItems": 100,
           "uniqueItems": true,
           "items": {"$ref": "https://schemas.devflow.invalid/v2/common.schema.json#/$defs/Id"}
-        },
-        "history_selection": {
-          "const": "automatic.v1",
-          "description": "Select eligible prior messages for this exact session in the server; freeze the ordered source facts in the creation intent."
         }
       }
     }

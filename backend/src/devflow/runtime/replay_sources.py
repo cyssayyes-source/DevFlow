@@ -243,12 +243,29 @@ class ReplaySourceService:
                 if physical is not None:
                     invocation = loads(physical["request"])
                     if (invocation["tool"] != call["invocation"]["tool"]
-                            or invocation["arguments"] != call["invocation"]["arguments"]
                             or invocation["source_ref"]["artifact_id"] != group["group_ref"]
                             or invocation["identity"]["run_id"] != run["id"]
                             or invocation["identity"]["execution_epoch"] != basis.execution_epoch
                             or invocation["based_input_seq"] != basis.applied_input_seq
                             or invocation["context_revision"] != basis.context_revision):
+                        raise AdmissionDenied("CONTEXT_REPLAY_MAPPING_MISMATCH")
+                    if "validation_request_hash" in invocation:
+                        from devflow.runtime.validation_tool_calls import verify_validation_mapping
+
+                        validation = tx.execute(
+                            "SELECT v.document,v.request_ref,v.request_hash FROM validation_requests v "
+                            "JOIN artifacts a ON a.id=v.request_ref AND a.run_id=v.run_id AND a.kind='validation_request' "
+                            "WHERE v.call_id=? AND v.run_id=?", (mapping["call_id"], run["id"])).fetchone()
+                        if validation is None:
+                            raise AdmissionDenied("CONTEXT_REPLAY_MAPPING_MISMATCH")
+                        binding = self._by_id(tx, run["id"], validation["request_ref"])
+                        if binding.sha256 != validation["request_hash"] or binding.sha256 != invocation["validation_request_hash"]:
+                            raise AdmissionDenied("CONTEXT_REPLAY_MAPPING_MISMATCH")
+                        raw = self.sources.artifacts.read_internal(binding, run_id=run["id"])
+                        if raw != validation["document"].encode():
+                            raise AdmissionDenied("CONTEXT_REPLAY_MAPPING_MISMATCH")
+                        verify_validation_mapping(tx, invocation, loads(raw), mapping["call_id"], call["invocation"])
+                    elif invocation["arguments"] != call["invocation"]["arguments"]:
                         raise AdmissionDenied("CONTEXT_REPLAY_MAPPING_MISMATCH")
                 if closure is not None:
                     if closure["run_id"] != run["id"] or closure["group_ref"] != group["group_ref"]:

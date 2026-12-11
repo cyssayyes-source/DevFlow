@@ -6,7 +6,7 @@ export const combinedProfilesSourceHashes: Readonly<Record<string, string>> = {
   "contracts/desktop_profiles_v2.py": "802f33dfac5151cc69d23032aa168a610029f6d5e9631855fcba94434cb5b448",
   "contracts/schemas/desktop-profiles-v1/profiles.schema.json": "9275e756ade65fc41f23f45adbcb6fddcf46e069576dbbc454cc40376c46a175",
   "contracts/desktop_profiles_v1.py": "1493f8aca37c68fc3cf1db36f9f5cf3de641722a670616fddc615e67a798769f",
-  "contracts/validation.py": "eaa22ff5ad9872e925f5d8cb810572e4022572fa4dff7c79b2fbc765659f7b04"
+  "contracts/validation.py": "c8e18234460cae6db8457dc8e6100649268a1d4a7c2922d7427ad55da7c766f6"
 };
 
 export const combinedProfilesSchema = {

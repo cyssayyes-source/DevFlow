@@ -1,0 +1,34 @@
+.wb-memory-modal { width: min(620px, calc(100vw - 28px)); }
+.wb-memory-review { display: grid; gap: 16px; max-height: 72dvh; overflow-y: auto; padding-right: 4px; }
+.wb-memory-review > details { border-bottom: 1px solid var(--border); padding-bottom: 12px; }
+.wb-memory-review summary { cursor: pointer; font-weight: 600; }
+.wb-memory-review summary code { display: block; color: var(--muted); font-weight: 400; margin: 4px 0 0 16px; }
+.wb-memory-review summary + form { margin-top: 12px; }
+.wb-memory-review h3, .wb-memory-review h4 { margin: 0; font-size: 13px; }
+.wb-memory-heading, .wb-memory-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.wb-memory-heading { justify-content: space-between; }
+.wb-memory-actions { justify-content: flex-end; }
+.wb-memory-list { display: grid; gap: 4px; padding: 0; margin: 6px 0 0; list-style: none; }
+.wb-memory-list button {
+  display: flex; width: 100%; gap: 10px; align-items: baseline; justify-content: space-between; text-align: left;
+  padding: 8px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: inherit; font: inherit; cursor: pointer;
+}
+.wb-memory-list button:hover, .wb-memory-list button[aria-pressed="true"] { background: var(--hover); }
+.wb-memory-list button[aria-pressed="true"] { border-color: var(--border); }
+.wb-memory-list small, .wb-memory-review dt { color: var(--muted); }
+.wb-memory-list span, .wb-memory-review dd, .wb-memory-review code { min-width: 0; overflow-wrap: anywhere; }
+.wb-memory-detail { display: grid; gap: 12px; border-top: 1px solid var(--border); padding-top: 12px; }
+.wb-memory-detail dl { display: grid; grid-template-columns: minmax(4rem, auto) minmax(0, 1fr); gap: 5px 12px; margin: 0; }
+.wb-memory-detail dd { margin: 0; }
+.wb-memory-detail dd code + code { display: block; }
+.wb-memory-existing { background: var(--sidebar); border-left: 2px solid var(--border); padding: 10px 12px; }
+.wb-memory-existing h4 { margin-bottom: 6px; }
+.wb-memory-existing p { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.wb-memory-fields { min-width: 0; display: grid; gap: 8px; border: 0; padding: 0; margin: 0; }
+.wb-memory-modal .wb-memory-review label { display: grid; gap: 4px; margin: 0; }
+.wb-memory-review input, .wb-memory-review textarea {
+  box-sizing: border-box; width: 100%; min-width: 0; border: 1px solid var(--border); border-radius: 6px;
+  padding: 7px 9px; background: transparent; color: inherit; font: inherit;
+}
+.wb-memory-review textarea { resize: vertical; }
+.wb-memory-notice { margin: 0; }

@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { BackendHttpTransport } from './httpTransport.js';
 import type { GenerationPort, NativeGenerationOptions, PreparedNativeGeneration } from './generationBroker.js';
 import { checkContractJson } from './contractJson.js';
-import { GenerationCodec, LogicalGenerationCodec, GenerationError, type PrepareRequest, type PreparedGeneration,
+import { AUTOMATIC_HISTORY_CAPABILITY, GenerationCodec, LogicalGenerationCodec, GenerationError, type PrepareRequest, type PreparedGeneration,
   type LogicalPrepareRequest, type LogicalPreparedGeneration } from './generationCodec.js';
 import { GenerationWorkspaceSelection } from './generationSelection.js';
 import { generationCredentialSource, requireGenerationCredentialTarget, type GenerationCredentialReader } from './generationCredentials.js';
@@ -386,12 +386,12 @@ class RetainedGenerationIpc<Request extends RequestDocument, Prepared extends Pr
       entry = { restored: false, record: freezeLifecycle({ fingerprint, configId: request.configId,
         sendAttempted: false, confirmationId: null, view: { requestId: request.requestId, handle: randomUUID(),
           workspaceId: selected.context.workspaceId, sessionId: selected.context.sessionId, outcome: 'unknown', status: null } }),
-        request: freezeLifecycle({ ...(this.logical ? { contract_version: 'desktop-generation.v2' } : {}), instance_id: binding.instanceId,
+        request: freezeLifecycle({ ...(this.logical ? { contract_version: AUTOMATIC_HISTORY_CAPABILITY } : {}), instance_id: binding.instanceId,
         session_id: selected.context.sessionId, idempotency_key: request.requestId,
         confirmation_scope: selected.context.confirmationScope, request: { text: request.text, execution_mode: 'controlled_local',
           model: { provider_id: model.provider_id, model_id: model.model_id, api_profile: model.api_profile,
             configuration_ref: request.configId }, ...(this.logical
-              ? { contract_version: 'logical-run.v1', execution_limits: { mode: 'loop_only.v1', max_loops: (request as GenerationPrepareInput).maxLoops } }
+              ? { contract_version: 'logical-run.v2', execution_limits: { mode: 'loop_only.v1', max_loops: (request as GenerationPrepareInput).maxLoops } }
               : { budget: structuredClone((request as LegacyGenerationPrepareInput).budget) }),
           ...(this.logical ? { history_selection: 'automatic.v1' as const } :
             { source_message_ids: structuredClone(('sourceMessageIds' in request ? request.sourceMessageIds : undefined) ?? []) }) } }) as Request };

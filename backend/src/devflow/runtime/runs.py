@@ -58,7 +58,12 @@ def _hash(value: str) -> str:
 
 def _validate_request(request: dict[str, Any]) -> bool:
     if isinstance(request, dict) and "contract_version" in request:
-        encode_logical_request(request)
+        # The durable v1 intent format pre-dates the versioned automatic-history wire request.
+        # Keep validating its original fields without changing the request or its receipt digest.
+        if request.get("history_selection") == "automatic.v1":
+            encode_logical_request({key: value for key, value in request.items() if key != "history_selection"})
+        else:
+            encode_logical_request(request)
         return True
     validate("api.schema.json", request, "CreateRunRequest", version=2)
     return False

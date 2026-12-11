@@ -4,6 +4,7 @@ import unittest
 
 from contracts import desktop_generation_v1 as legacy
 from contracts import desktop_generation_v2 as logical
+from contracts import desktop_generation_v3 as automatic
 from contracts.validation import ContractError
 from contracts.tests import test_desktop_generation_v1 as support
 
@@ -44,6 +45,28 @@ class LogicalGenerationContractTests(unittest.TestCase):
         changed["model_profile"]["adapter_version"] = "langchain_models_v1"
         with self.assertRaises(ContractError):
             logical.validate_generation("PreparedGeneration", changed)
+
+    def test_automatic_history_has_distinct_versioned_prepare_documents(self):
+        for kind in ("PrepareRequest", "PreparedGeneration"):
+            explicit = documents()[kind]
+            old_request = explicit["request"]
+            request = {key: value for key, value in old_request.items() if key != "source_message_ids"}
+            request.update(contract_version=automatic.LOGICAL_RUN_VERSION, history_selection="automatic.v1")
+            document = explicit | {"contract_version": automatic.CONTRACT_VERSION, "request": request}
+            data = automatic.generation_to_json(kind, document)
+            self.assertEqual(automatic.generation_from_json(kind, data), document)
+            for invalid in (request | {"source_message_ids": []}, request | {"contract_version": "logical-run.v1"},
+                            {key: value for key, value in request.items() if key != "history_selection"}):
+                with self.subTest(kind=kind, request=invalid), self.assertRaises(ContractError):
+                    automatic.generation_to_json(kind, document | {"request": invalid})
+            with self.assertRaises(ContractError):
+                logical.generation_to_json(kind, explicit | {"request": old_request | {"history_selection": "automatic.v1"}})
+            with self.assertRaises(ContractError):
+                automatic.generation_to_json(kind, explicit)
+        changed = document | {"model_profile": document["model_profile"] | {"model_id": "other"}}
+        with self.assertRaises(ContractError):
+            automatic.generation_to_json("PreparedGeneration", changed)
+
 
     def test_exact_logical_count_and_no_budget_defaults(self):
         for limit in (1, 9007199254740991):

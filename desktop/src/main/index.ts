@@ -20,6 +20,8 @@ import { ApprovalReviewIpc } from './backend/approvalReviewIpc.js';
 import { WorkbenchIpc } from './backend/workbenchIpc.js';
 import { ConversationReadIpc } from './backend/conversationReadIpc.js';
 import { WorkspaceValidationIpc } from './backend/workspaceValidationIpc.js';
+import { MEMORY_CANDIDATES_CHANNEL } from './backend/memoryCandidates.js';
+import type { MemoryCandidateResult } from '../shared/memoryCandidates.js';
 import { LogicalGenerationIpc } from './backend/generationIpc.js';
 import { GenerationCredentialReader } from './backend/generationCredentials.js';
 import { GenerationProfileJournal } from './backend/generationProfileJournal.js';
@@ -69,6 +71,15 @@ const conversationReads = new ConversationReadIpc(ipcMain, validObservationSende
   () => applicationBackend?.observationTransport());
 const workspaceValidation = new WorkspaceValidationIpc(ipcMain, validObservationSender,
   () => applicationBackend?.workspaceValidationClient());
+let memoryRenderer = new AbortController();
+ipcMain.handle(MEMORY_CANDIDATES_CHANNEL, async (event, ...args: unknown[]): Promise<MemoryCandidateResult> => {
+  const backend = applicationBackend;
+  if (!validObservationSender(event) || args.length !== 1 || !backend) return { ok: false, code: 'MEMORY_UNAVAILABLE' };
+  const owner = memoryRenderer;
+  const result = await backend.manageMemoryCandidates(args[0], owner.signal);
+  return owner === memoryRenderer && backend === applicationBackend && validObservationSender(event)
+    ? result : { ok: false, code: 'MEMORY_UNAVAILABLE', uncertain: true };
+});
 let generationDocument = {};
 const generation = new LogicalGenerationIpc(ipcMain, validObservationSender, () => applicationBackend?.logicalGenerationBackend(),
   () => mainWindow && !mainWindow.isDestroyed() ? generationDocument : null, new GenerationCredentialReader(providerCredentials),
@@ -149,6 +160,8 @@ function requestApplicationExit(): void {
     workbench.close();
     conversationReads.close();
     workspaceValidation.close();
+    memoryRenderer.abort();
+    ipcMain.removeHandler(MEMORY_CANDIDATES_CHANNEL);
     projectionContent.close();
     runPages.close();
     approvalReviews.close();
@@ -183,6 +196,8 @@ function restrictNavigation(contents: WebContents) {
 function invalidateGenerationDocument(): void {
   offlineModels.resetRenderer();
   workspaceValidation.resetRenderer();
+  memoryRenderer.abort();
+  memoryRenderer = new AbortController();
   generationDocument = {};
   generation.resetRenderer();
 }

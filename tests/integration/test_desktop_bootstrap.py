@@ -13,8 +13,11 @@ from contracts.workbench_v1 import validate_workbench
 from contracts.desktop_v1 import desktop_to_json
 from devflow.api.desktop import encode_handshake, verify_listening
 from devflow.bootstrap import VERSIONS, _checkpoint_preflight
+from devflow.conversations.messages import MessageRepository
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
+from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.runtime.ports.storage import MigrationError
+from devflow.runtime.queued_cancellation import cancel_never_started_in
 
 
 class CheckpointPreflightTests(unittest.IsolatedAsyncioTestCase):
@@ -71,11 +74,70 @@ class CheckpointPreflightTests(unittest.IsolatedAsyncioTestCase):
 
 @unittest.skipUnless(os.name == "nt", "Windows supervisor composition")
 class OwnedBackendTests(unittest.IsolatedAsyncioTestCase):
+    async def check_memory_candidates(self, memory, directory, project, workspace_id, session_id):
+        database = SqliteDatabase(Path(directory) / "business.sqlite3")
+        run_id = "memory_review_run"
+        timestamp = "2026-12-11T00:00:00Z"
+        with database.transaction() as tx:
+            tx.execute("""INSERT INTO runs(id, session_id, workspace_id, status, graph_thread_id, created_at)
+                       VALUES (?, ?, ?, 'queued', ?, ?)""",
+                       (run_id, session_id, workspace_id, "devflow:run:" + run_id, timestamp))
+            tx.commit()
+        scope = {"scope": "workspace", "workspace_id": workspace_id}
+        proposal = {
+            "run_id": run_id, "source_paths": ["unchanged.txt"], "user_intent": True,
+            "details": {"title": "Isolated unittest fixture", "content": "Keep the project fixture intact."},
+        }
+        await memory("candidate-propose", status=404, **scope, **proposal)
+        with database.transaction() as tx:
+            run = tx.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
+            terminal = cancel_never_started_in(tx, run, now=timestamp, messages=MessageRepository(database))
+            tx.commit()
+
+        await memory("candidate-propose", status=401, token="b" * 64, **scope, **proposal)
+        await memory("candidate-propose", status=422, workspace_sha256="a" * 64, **scope, **proposal)
+        for path in ("../outside.txt", ".env"):
+            await memory("candidate-propose", status=422, **scope, **(proposal | {"source_paths": [path]}))
+        candidate = (await memory("candidate-propose", **scope, **proposal))["candidate"]
+        self.assertEqual(candidate["source"]["run_status"], "cancelled")
+        self.assertEqual(candidate["source"]["result_message_id"], terminal["result_message_id"])
+        self.assertEqual(candidate["source_paths"], ["unchanged.txt"])
+        self.assertEqual((await memory("candidate-propose", **scope, **proposal))["candidate"], candidate)
+        self.assertEqual((await memory("candidate-list", **scope))["candidates"], [candidate])
+        await memory("candidate-list", scope="workspace", workspace_id="absent_workspace", status=404)
+        await memory("candidate-list", scope="user", status=404)
+        self.assertEqual((await memory("search", query="unittest", **scope))["records"], [])
+
+        review = {"candidate_id": candidate["id"], "action": "accept", "user_intent": True,
+                  "idempotency_key": "review_candidate", "edited": proposal["details"] | {"applies_when": "For fixture tests"}}
+        marker = Path(project) / "unchanged.txt"
+        marker.write_bytes(b"changed fixture")
+        await memory("candidate-review", status=409, **scope, **review)
+        marker.write_bytes(b"original bytes")
+        rule = Path(project) / "AGENTS.md"
+        rule.write_text("Workspace rule changed.", encoding="utf-8")
+        await memory("candidate-review", status=409, **scope, **review)
+        rule.unlink()
+        self.assertEqual((await memory("candidate-list", **scope))["candidates"], [candidate])
+        record = (await memory("candidate-review", **scope, **review))["record"]
+        self.assertEqual(record["applies_when"], "For fixture tests")
+        self.assertEqual((await memory("candidate-review", **scope, **review))["record"], record)
+        self.assertEqual((await memory("candidate-list", **scope))["candidates"], [])
+        self.assertEqual((await memory("search", query="unittest", **scope))["records"], [record])
+        origin = {"memory_id": record["memory_id"], "revision": record["revision"]}
+        self.assertEqual((await memory("candidate-origin", **scope, **origin))["origin"], candidate["source"])
+        await memory("forget", memory_id=record["memory_id"], user_intent=True, **scope)
+        await memory("candidate-review", status=404, **scope, **review)
+        self.assertIsNone((await memory("candidate-origin", **scope, **origin))["origin"])
+        replay = (await memory("candidate-propose", **scope, **proposal))["candidate"]
+        self.assertEqual((replay["status"], replay["details"], replay["source_paths"]), ("accepted", None, []))
+
     async def test_actual_entrypoint_handshake_ready_single_instance_and_safe_shutdown(self):
         with tempfile.TemporaryDirectory() as directory:
             startup = {"protocol_version": 1, "launch_id": "launch", "token": "a" * 64,
                        "supported_versions": {key: [value] for key, value in VERSIONS.items()},
-                       "required_capabilities": ["desktop.lifecycle", "projection.read", "run.observe"]}
+                       "required_capabilities": ["desktop.lifecycle", "projection.read", "run.observe",
+                                                 "memory.v1", "memory-candidates.v1"]}
             # Use the real interpreter, since Windows venv redirectors retain pipes.
             program = "import sys,runpy; sys.path=" + repr([os.path.abspath("backend/src"), *sys.path]) + "; runpy.run_module('devflow',run_name='__main__')"
 
@@ -122,6 +184,29 @@ class OwnedBackendTests(unittest.IsolatedAsyncioTestCase):
 
                 ready = await request("GET", "/desktop/v1/readiness")
                 self.assertEqual(ready["phase"], "ready")
+                initial_instance = ready["instance_id"]
+
+                async def memory(operation, *, instance=initial_instance, scope="user", status=200, token=None, **fields):
+                    return await request("POST", f"/memory/v1/{operation}",
+                        {"instance_id": instance, "scope": scope, **fields}, status=status, token=token)
+
+                preference = {"kind": "user_preference", "user_intent": True, "idempotency_key": "save_pref",
+                    "details": {"title": "Test notes", "content": "Prefer unittest summaries."}}
+                self.assertEqual((await memory("save", token="b" * 64, status=401, **preference))["error_code"],
+                                 "AUTHENTICATION_REQUIRED")
+                self.assertEqual((await memory("save", status=422, **(preference | {"user_intent": False})))["error_code"],
+                                 "MEMORY_INTENT_REQUIRED")
+                self.assertEqual((await memory("save", status=422, user_id="forged", **preference))["error_code"],
+                                 "INVALID_REQUEST")
+                self.assertEqual((await memory("list"))["records"], [])
+                saved = (await memory("save", status=201, **preference))["record"]
+                self.assertEqual((await memory("save", status=201, **preference))["record"], saved)
+                conflict = await memory("save", status=409,
+                    **(preference | {"details": {"title": "Other preference", "content": "Prefer pytest."}}))
+                self.assertEqual(conflict["error_code"], "MEMORY_CONFLICT")
+                rejected = await memory("save", status=422,
+                    **(preference | {"details": {"title": "Test notes", "content": "password=private-value"}}))
+                self.assertEqual(rejected, {"error_code": "SENSITIVE_MEMORY"})
                 for route in ("/api/v2/runs/missing", "/api/v2/runs/missing/inputs", "/api/v2/runs/missing/events",
                               "/api/v2/runs/missing/artifacts"):
                     failure = await request("GET", route, status=404)
@@ -142,6 +227,27 @@ class OwnedBackendTests(unittest.IsolatedAsyncioTestCase):
                         "workspace_id": workspace["id"], "title": "Repair"}, status=201)
                     self.assertIsNone(created["current_run"])
                     self.assertEqual(marker.read_bytes(), b"original bytes")
+                    project_fields = {"scope": "workspace", "workspace_id": workspace["id"]}
+                    self.assertEqual((await memory("search", query="unittest", **project_fields))["records"], [])
+                    await memory("get", memory_id=saved["memory_id"], status=404, **project_fields)
+                    await memory("list", scope="workspace", workspace_id="absent_workspace", status=404)
+                    project_record = (await memory("save", status=201, **project_fields, user_intent=True,
+                        kind="project_convention", idempotency_key="save_project",
+                        details={"title": "Project tests", "content": "Use unittest discovery. " + "\U0001f4dd" * 1400}))["record"]
+                    self.assertEqual((await memory("search", query="unittest"))["records"], [saved])
+                    self.assertEqual((await memory("search", query="unittest", **project_fields))["records"], [project_record])
+                    revised = (await memory("revise", memory_id=project_record["memory_id"], expected_revision=1,
+                        user_intent=True, idempotency_key="revise_project", **project_fields,
+                        details={"title": "Project tests", "content": "Use the focused unittest suite."}))["record"]
+                    self.assertEqual(revised["revision"], 2)
+                    await memory("revoke", memory_id=revised["memory_id"], expected_revision=1,
+                        user_intent=True, status=409, **project_fields)
+                    await memory("revoke", memory_id=revised["memory_id"], expected_revision=2,
+                        user_intent=True, **project_fields)
+                    self.assertEqual((await memory("search", query="unittest", **project_fields))["records"], [])
+                    for _ in range(2):
+                        await memory("forget", memory_id=revised["memory_id"], user_intent=True, **project_fields)
+                    self.assertEqual((await memory("list", include_inactive=True, **project_fields))["records"], [])
                 # Registration is a persistent identity fact, not an ongoing filesystem read.
                 page = await request("GET", "/workbench/v1/workspaces")
                 validate_workbench("WorkspacePage", page)
@@ -174,8 +280,29 @@ class OwnedBackendTests(unittest.IsolatedAsyncioTestCase):
                 child = await launch()
                 frame = await asyncio.wait_for(child.stdout.read(), 15)
                 binding = verify_listening(desktop_to_json("StartupRequest", startup), frame[4:])
+                restarted_instance = (await request("GET", "/desktop/v1/readiness"))["instance_id"]
+                self.assertNotEqual(restarted_instance, initial_instance)
+                self.assertEqual((await memory("list", status=409))["error_code"], "MEMORY_INSTANCE_CHANGED")
+                self.assertEqual((await memory("search", instance=restarted_instance, query="unittest"))["records"], [saved])
+                await memory("set-recall", instance=restarted_instance, enabled=False,
+                    idempotency_key="disable_pref", user_intent=True)
+                self.assertEqual((await memory("search", instance=restarted_instance, query="unittest"))["records"], [])
+                self.assertEqual((await memory("get", instance=restarted_instance, memory_id=saved["memory_id"]))["record"],
+                                 saved)
                 self.assertEqual((await request("GET", "/workbench/v1/workspaces"))["items"], [workspace])
                 self.assertEqual((await request("GET", "/api/v2/sessions"))["items"], [created])
+                with tempfile.TemporaryDirectory(prefix="devflow-memory-candidates-") as project:
+                    (Path(project) / "unchanged.txt").write_bytes(b"original bytes")
+                    candidate_workspace = await request("POST", "/api/v2/workspaces",
+                        {"name": "Memory project", "root": project}, status=201)
+                    candidate_session = await request("POST", "/api/v2/sessions",
+                        {"workspace_id": candidate_workspace["id"], "title": "Memory run"}, status=201)
+
+                    async def restarted_memory(operation, **fields):
+                        return await memory(operation, instance=restarted_instance, **fields)
+
+                    await self.check_memory_candidates(restarted_memory, directory, project,
+                                                       candidate_workspace["id"], candidate_session["id"])
                 shutdown = await request("POST", "/desktop/v1/shutdown", {
                     "protocol_version": 1, "request_id": "exit_reopened", "action": "cancel_and_exit"})
                 for _ in range(50):

@@ -10,6 +10,7 @@ from devflow.context.working_memory import FORMAT
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite.tool_metadata import SqliteToolMetadata
+from devflow.memory.context_source import WorkspaceExperienceSource
 from devflow.runtime.agent_sources import AgentSourceService
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.runtime.ports.context import Role
@@ -20,10 +21,11 @@ from devflow.runtime.workspace_validation import WorkspaceValidationPolicies
 
 class ValidationAgentSources(AgentSourceService):
     def __init__(self, scheduler: RunScheduler, store: LocalArtifactStore, *,
-                 catalog: SqliteToolMetadata, validation_policies: WorkspaceValidationPolicies) -> None:
+                 catalog: SqliteToolMetadata, validation_policies: WorkspaceValidationPolicies,
+                 experiences: WorkspaceExperienceSource | None = None) -> None:
         if validation_policies.scheduler is not scheduler or validation_policies.store is not store:
             raise ValueError("Validation requires the original context store")
-        super().__init__(scheduler, store, catalog=catalog)
+        super().__init__(scheduler, store, catalog=catalog, experiences=experiences)
         self.validation_policies = validation_policies
 
     def _state(self, tx: SqliteUnitOfWork, identity: GraphIdentity, request_id: str,

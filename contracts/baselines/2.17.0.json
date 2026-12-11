@@ -1,0 +1,8 @@
+{
+  "format_version": 1,
+  "release": "2.17.0",
+  "files": {
+    "schemas/desktop-generation-v3/generation.schema.json": "792429815e12e27d8069e6464db93f56096bb6492aaa8ec0374955a14abf6973",
+    "schemas/logical-run-v2/run.schema.json": "7395c17435533f7bf7e31723a73e9322a2a0b3b3ea25f7b3aba357fa06487576"
+  }
+}

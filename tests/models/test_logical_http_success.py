@@ -17,7 +17,7 @@ from unittest.mock import patch
 
 import httpx
 
-from contracts import desktop_generation_v2, desktop_profiles_v2, logical_observation_v1
+from contracts import desktop_generation_v2, desktop_generation_v3, desktop_profiles_v2, logical_observation_v1
 from contracts.api import validate_http_response
 from contracts.desktop_v1 import desktop_to_json
 from contracts.model_attempt_v1 import validate_attempt_request, validate_attempt_result
@@ -167,7 +167,8 @@ class LogicalHttpSuccessTests(unittest.IsolatedAsyncioTestCase):
         marker.write_bytes(b"No tool operation requested")
         with patch("devflow.bootstrap.write_listening_pipe", self.listening):
             self.boot = asyncio.create_task(run_desktop(self.data, desktop_to_json("StartupRequest", startup(
-                required_capabilities=["desktop-profiles.v2", "desktop-generation.v2", "logical-observation.v1"])),
+                required_capabilities=["desktop-profiles.v2", "desktop-generation.v2",
+                    desktop_generation_v3.CONTRACT_VERSION, "logical-observation.v1"])),
                 logical_agent=True, http_transport_factory=self.transport))
             await asyncio.wait_for(self.ready.wait(), 30)
             instance = {"instance_id": self.binding["instance_id"]}
@@ -249,9 +250,14 @@ class LogicalHttpSuccessTests(unittest.IsolatedAsyncioTestCase):
             explicit_follow_up = generation | {"idempotency_key": "follow-up",
                 "request": generation["request"] | {"text": _FOLLOW_UP}}
             automatic_request = {key: value for key, value in explicit_follow_up["request"].items()
-                                 if key != "source_message_ids"} | {"history_selection": "automatic.v1"}
-            follow_up = explicit_follow_up | {"request": automatic_request}
-            follow_up_intent = await self.exchange("POST", "/desktop-generation/v2/prepare", follow_up)
+                                 if key != "source_message_ids"} | {
+                "contract_version": desktop_generation_v3.LOGICAL_RUN_VERSION, "history_selection": "automatic.v1"}
+            follow_up = explicit_follow_up | {
+                "contract_version": desktop_generation_v3.CONTRACT_VERSION, "request": automatic_request}
+            follow_up_intent = await self.exchange("POST", "/desktop-generation/v3/prepare", follow_up)
+            desktop_generation_v3.generation_to_json("PreparedGeneration", follow_up_intent)
+            await self.exchange("POST", "/desktop-generation/v2/prepare", follow_up, expected=422)
+            await self.exchange("POST", "/desktop-generation/v3/prepare", explicit_follow_up, expected=422)
             self.assertEqual(follow_up_intent["request"], automatic_request)
             conflict = await self.exchange("POST", "/desktop-generation/v2/prepare", explicit_follow_up, expected=409)
             self.assertEqual(conflict["error_code"], "GENERATION_CONFLICT")
@@ -267,7 +273,7 @@ class LogicalHttpSuccessTests(unittest.IsolatedAsyncioTestCase):
                 transaction.commit()
             page = await self.exchange("GET", f"/api/v2/sessions/{session['id']}/messages?limit=1")
             self.assertEqual(len(page["items"]), 1)
-            retried = await self.exchange("POST", "/desktop-generation/v2/prepare", follow_up)
+            retried = await self.exchange("POST", "/desktop-generation/v3/prepare", follow_up)
             self.assertEqual(retried["intent"], follow_up_intent["intent"])
             follow_up_ref = instance | {"intent": follow_up_intent["intent"]}
             second = await self.exchange("POST", "/desktop-generation/v2/confirm", follow_up_ref | {

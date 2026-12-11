@@ -25,7 +25,7 @@ export const frozenSourceHashes: Readonly<Record<string, string>> = {
   "contracts/api.py": "c9da9cc6b655aa58c2fb3cef18c2ab582a0f063ab891ebaddd0143c962f23297",
   "contracts/events.py": "b7588ed6a9edef80781c955ebc5806dd7ef3492a2ac4fb3550b9e6a8080f6d1d",
   "contracts/questions.py": "339bbd5682a1bc9ef3b549a2627166f97e12d40e3ce7ee07b02040382c8c5f82",
-  "contracts/validation.py": "eaa22ff5ad9872e925f5d8cb810572e4022572fa4dff7c79b2fbc765659f7b04"
+  "contracts/validation.py": "c8e18234460cae6db8457dc8e6100649268a1d4a7c2922d7427ad55da7c766f6"
 };
 
 export const frozenSchemas: readonly object[] = [

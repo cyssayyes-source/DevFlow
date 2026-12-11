@@ -21,6 +21,11 @@ const confirmed = (changes = {}) => ({ ...documents().GenerationStatus, state: '
   credential_state: 'installed', authorization: 'active', confirmation_id: 'confirmation_one',
   worker_state: 'finished', execution: 'started', ...changes });
 const confirmRequest = () => ({ ...documents().ConfirmRequest, secret: marker });
+const automatic = (value) => {
+  const { source_message_ids: _explicitSources, ...request } = value.request;
+  return { ...value, contract_version: 'desktop-generation.v3',
+    request: { ...request, contract_version: 'logical-run.v2', history_selection: 'automatic.v1' } };
+};
 const client = (fetch, options = {}) => new LogicalDesktopGenerationClient(binding, listening(), { fetch, ...options });
 
 test('logical client requires its own authenticated capability and remains separately cached until lifecycle retirement', () => {
@@ -76,6 +81,34 @@ test('real loopback transport uses only the four v2 POSTs, original loop count a
     value.close(); server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
   }
+});
+
+test('automatic preparation negotiates v3 and uses the original v2 receipt operations', async () => {
+  const request = automatic(documents().PrepareRequest);
+  const prepared = automatic(documents().PreparedGeneration);
+  const paths = [];
+  const capabilities = [...listening().capabilities, 'desktop-generation.v3'];
+  const value = new LogicalDesktopGenerationClient(binding, listening({ capabilities }), {
+    fetch: async (url, init) => {
+      paths.push(new URL(url).pathname);
+      if (url.endsWith('/prepare')) {
+        assert.deepEqual(JSON.parse(init.body), request);
+        return json(prepared);
+      }
+      return json(confirmed());
+    },
+  });
+  assert.deepEqual(await value.prepare(request), prepared);
+  assert.deepEqual(await value.confirm(confirmRequest()), confirmed());
+  assert.deepEqual(await value.resolve(documents().ResolveRequest), confirmed());
+  assert.deepEqual(paths, ['/desktop-generation/v3/prepare', '/desktop-generation/v2/confirm', '/desktop-generation/v2/resolve']);
+  await assert.rejects(client(async () => assert.fail('Unnegotiated request dispatched')).prepare(request),
+    { code: 'GENERATION_CAPABILITY_UNAVAILABLE' });
+  await assert.rejects(value.prepare({ ...request, request: { ...request.request, source_message_ids: [] } }),
+    { code: 'GENERATION_INVALID_DOCUMENT' });
+  await assert.rejects(value.prepare({ ...request, contract_version: 'desktop-generation.v2' }),
+    { code: 'GENERATION_INVALID_DOCUMENT' });
+  value.close();
 });
 
 test('logical request validation precedes dispatch and legacy or substituted responses never become prepared handles', async () => {

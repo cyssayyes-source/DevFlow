@@ -103,7 +103,11 @@ class ValidationApplicabilityService:
             "ORDER BY v.rowid LIMIT 129", (identity.run_id, request["scope_id"])).fetchall()
         if len(related) > 128:
             raise AdmissionDenied("VALIDATION_HISTORY_LIMIT")
-        return {"run": dict(run), "record": dict(record), "request": dict(request),
+        # Accounting events can advance while validation samples the project.
+        # The Run version and all business fields still fence applicability.
+        run_state = dict(run)
+        del run_state["last_event_seq"]
+        return {"run": run_state, "record": dict(record), "request": dict(request),
                 "capture": dict(capture), "call": dict(call), "related": [dict(row) for row in related]}
 
     @staticmethod

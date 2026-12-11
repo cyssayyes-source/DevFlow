@@ -42,7 +42,7 @@ def _status(value: Any) -> None:
         validate_run_invariants(value["run"], version=2)
 
 
-def _bindings(kind: str, value: Any) -> None:
+def _bindings(kind: str, value: Any, *, automatic_history: bool = False) -> None:
     if kind == "GenerationStatus":
         _status(value)
     if kind == "PreparedGeneration":
@@ -55,7 +55,7 @@ def _bindings(kind: str, value: Any) -> None:
             or value["execution_mode"] != value["request"]["execution_mode"]
             or value["instance_id"] != value["status"]["instance_id"]
             or value["intent"] != value["status"]["intent"]
-            or (value["request"].get("history_selection") != "automatic.v1"
+            or (not automatic_history
                 and [source["id"] for source in value["sources"]] != value["request"].get("source_message_ids", []))
         ):
             raise ContractError(_ERROR)

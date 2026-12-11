@@ -2,10 +2,13 @@
 // Referenced generation/logical-run bundles separately pin their full schema dependencies.
 export const logicalGenerationSourceHashes: Readonly<Record<string, string>> = {
   "contracts/schemas/desktop-generation-v2/generation.schema.json": "9abaa25a42f8a9d7144c4126488c996d640b778848c630ade0e0a6ab39d9a747",
-  "contracts/desktop_generation_v2.py": "3956aa2903b59203097719962bdd175eccce90018f6041020dd46bc0e61d82ef",
+  "contracts/desktop_generation_v2.py": "b3ec8461eb9a0b3b08c74df9cdba87d0c2d401fe85c07e78d35bb17f18d646cc",
   "contracts/schemas/desktop-generation-v1/generation.schema.json": "afcf1c33191c84278aa03a56f814e3c43f338d1b8c7958cec812a8293503694b",
-  "contracts/desktop_generation_v1.py": "3fecab41bf8e54de5386c6af966d540383dcb427cc9b5761221930f7e34ec2e1",
-  "contracts/schemas/logical-run-v1/run.schema.json": "ce34507be2315c45095cfd90c2246dd5975291e09907e35a548baf676ef1911b",
+  "contracts/desktop_generation_v1.py": "6ec2dfbb0f05a0fa3ad8239bce382d9de2bc3cac046438ddca04f61c79c78317",
+  "contracts/schemas/desktop-generation-v3/generation.schema.json": "d15e9d901f2a13575dfc38d06c55da3901be2607348ec70a2b39545977e4f596",
+  "contracts/desktop_generation_v3.py": "59dd24f2acc57bb46dacc3886d41af9b7a6186da1e35192246af98eac1da5c54",
+  "contracts/schemas/logical-run-v1/run.schema.json": "db1747408fe0509a330656f7188f34712dc9059ed53f43bd8b36811afb28a5e3",
+  "contracts/schemas/logical-run-v2/run.schema.json": "42297b5224faca1a1e1525ec80c3b53806150538a354f9b4ee537fc2af147253",
   "contracts/logical_run_v1.py": "ea4d219b2d3d33a4fa9423fe7830fd9b9b7a62f37cfc11b914138df3fbd3a10d",
   "contracts/validation.py": "c8e18234460cae6db8457dc8e6100649268a1d4a7c2922d7427ad55da7c766f6"
 };
@@ -198,6 +201,151 @@ export const logicalGenerationSchema = {
         },
         "status": {
           "$ref": "#/$defs/GenerationStatus"
+        }
+      }
+    }
+  }
+} as const;
+
+export const automaticHistoryGenerationSchema = {
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.devflow.invalid/desktop-generation/v3/generation.schema.json",
+  "title": "DevFlow automatic-history desktop preparation",
+  "description": "The prepared reference uses the existing desktop-generation.v2 confirmation, resolution and revocation exchange.",
+  "$defs": {
+    "PrepareRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract_version",
+        "instance_id",
+        "session_id",
+        "idempotency_key",
+        "confirmation_scope",
+        "request"
+      ],
+      "properties": {
+        "contract_version": {
+          "const": "desktop-generation.v3"
+        },
+        "instance_id": {
+          "$ref": "https://schemas.devflow.invalid/desktop-generation/v2/generation.schema.json#/$defs/PrepareRequest/properties/instance_id"
+        },
+        "session_id": {
+          "$ref": "https://schemas.devflow.invalid/desktop-generation/v2/generation.schema.json#/$defs/PrepareRequest/properties/session_id"
+        },
+        "idempotency_key": {
+          "$ref": "https://schemas.devflow.invalid/desktop-generation/v2/generation.schema.json#/$defs/PrepareRequest/properties/idempotency_key"
+        },
+        "confirmation_scope": {
+          "$ref": "https://schemas.devflow.invalid/desktop-generation/v2/generation.schema.json#/$defs/PrepareRequest/properties/confirmation_scope"
+        },
+        "request": {
+          "$ref": "https://schemas.devflow.invalid/logical-run/v2/run.schema.json#/$defs/CreateLogicalRunRequest"
+        }
+      }
+    },
+    "PreparedGeneration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract_version",
+        "instance_id",
+        "intent",
+        "created_at",
+        "expires_at",
+        "idempotency_key",
+        "session_id",
+        "workspace_id",
+        "canonical_root",
+        "root_identity",
+        "request",
+        "provider_binding",
+        "model_profile",
+        "thinking",
+        "streaming",
+        "capabilities",
+        "permission_preset",
+        "profile_id",
+        "profile_version",
+        "profile_sha256",
+        "sources",
+        "tool_catalog",
+        "execution_mode",
+        "status"
+      ],
+      "properties": {
+        "contract_version": {
+          "const": "desktop-generation.v3"
+        },
+        "instance_id": {
+          "$ref": "https://schemas.devflow.invalid/desktop-generation/v2/generation.schema.json#/$defs/PreparedGeneration/properties/instance_id"
+        },
+        "intent": {
+          "$ref": "https://schemas.devflow.invalid/desktop-generation/v2/generation.schema.json#/$defs/PreparedGeneration/properties/intent"
+        },
+        "created_at": {
+          "$ref": "https://schemas.devflow.invalid/desktop-generation/v2/generation.schema.json#/$defs/PreparedGeneration/properties/created_at"
+        },
+        "expires_at": {
+          "$ref": "https://schemas.devflow.invalid/desktop-generation/v2/generation.schema.json#/$defs/PreparedGeneration/properties/expires_at"
+        },
+        "idempotency_key": {
+          "$ref": "https://schemas.devflow.invalid/desktop-generation/v2/generation.schema.json#/$defs/PreparedGeneration/properties/idempotency_key"
+        },
+        "session_id": {
+          "$ref": "https://schemas.devflow.invalid/desktop-generation/v2/generation.schema.json#/$defs/PreparedGeneration/properties/session_id"
+        },
+        "workspace_id": {
+          "$ref": "https://schemas.devflow.invalid/desktop-generation/v2/generation.schema.json#/$defs/PreparedGeneration/properties/workspace_id"
+        },
+        "canonical_root": {
+          "$ref": "https://schemas.devflow.invalid/desktop-generation/v2/generation.schema.json#/$defs/PreparedGeneration/properties/canonical_root"
+        },
+        "root_identity": {
+          "$ref": "https://schemas.devflow.invalid/desktop-generation/v2/generation.schema.json#/$defs/PreparedGeneration/properties/root_identity"
+        },
+        "request": {
+          "$ref": "https://schemas.devflow.invalid/logical-run/v2/run.schema.json#/$defs/CreateLogicalRunRequest"
+        },
+        "provider_binding": {
+          "$ref": "https://schemas.devflow.invalid/desktop-generation/v2/generation.schema.json#/$defs/PreparedGeneration/properties/provider_binding"
+        },
+        "model_profile": {
+          "$ref": "https://schemas.devflow.invalid/desktop-generation/v2/generation.schema.json#/$defs/PreparedGeneration/properties/model_profile"
+        },
+        "thinking": {
+          "$ref": "https://schemas.devflow.invalid/desktop-generation/v2/generation.schema.json#/$defs/PreparedGeneration/properties/thinking"
+        },
+        "streaming": {
+          "$ref": "https://schemas.devflow.invalid/desktop-generation/v2/generation.schema.json#/$defs/PreparedGeneration/properties/streaming"
+        },
+        "capabilities": {
+          "$ref": "https://schemas.devflow.invalid/desktop-generation/v2/generation.schema.json#/$defs/PreparedGeneration/properties/capabilities"
+        },
+        "permission_preset": {
+          "$ref": "https://schemas.devflow.invalid/desktop-generation/v2/generation.schema.json#/$defs/PreparedGeneration/properties/permission_preset"
+        },
+        "profile_id": {
+          "$ref": "https://schemas.devflow.invalid/desktop-generation/v2/generation.schema.json#/$defs/PreparedGeneration/properties/profile_id"
+        },
+        "profile_version": {
+          "$ref": "https://schemas.devflow.invalid/desktop-generation/v2/generation.schema.json#/$defs/PreparedGeneration/properties/profile_version"
+        },
+        "profile_sha256": {
+          "$ref": "https://schemas.devflow.invalid/desktop-generation/v2/generation.schema.json#/$defs/PreparedGeneration/properties/profile_sha256"
+        },
+        "sources": {
+          "$ref": "https://schemas.devflow.invalid/desktop-generation/v2/generation.schema.json#/$defs/PreparedGeneration/properties/sources"
+        },
+        "tool_catalog": {
+          "$ref": "https://schemas.devflow.invalid/desktop-generation/v2/generation.schema.json#/$defs/PreparedGeneration/properties/tool_catalog"
+        },
+        "execution_mode": {
+          "$ref": "https://schemas.devflow.invalid/desktop-generation/v2/generation.schema.json#/$defs/PreparedGeneration/properties/execution_mode"
+        },
+        "status": {
+          "$ref": "https://schemas.devflow.invalid/desktop-generation/v2/generation.schema.json#/$defs/PreparedGeneration/properties/status"
         }
       }
     }

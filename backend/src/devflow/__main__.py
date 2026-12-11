@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import os
 from pathlib import Path
 import sys
 
@@ -40,7 +41,8 @@ def main() -> int:
         from devflow.bootstrap import run_desktop
         asyncio.run(run_desktop(arguments.data_dir, document, owner_watch=owner,
             readonly_agent=arguments.desktop_readonly_agent, logical_agent=arguments.desktop_logical_agent,
-            logical_tools_agent=arguments.desktop_logical_tools_agent, compaction_agent=arguments.desktop_compaction_agent))
+            logical_tools_agent=arguments.desktop_logical_tools_agent, compaction_agent=arguments.desktop_compaction_agent,
+            memory_recall=os.environ.get("DEVFLOW_MEMORY_RECALL") == "1"))
         return 0
     except KeyboardInterrupt:
         return 130

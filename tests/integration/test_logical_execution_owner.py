@@ -12,15 +12,22 @@ from contracts.validation import loads
 from devflow.agent.agent_documents import decode_agent_document
 from devflow.agent.decisions import LoopPolicy, PlanRequirements
 from devflow.context.meter import ByteEstimatePolicy
+from devflow.conversations.messages import MessageRepository
 from devflow.conversations.service import ConversationService
 from devflow.infrastructure.models.attempt_providers import ADAPTER_VERSION
+from devflow.memory import MemoryAccess, MemoryCandidateService, MemoryDetails, MemoryScope, MemoryService
+from devflow.memory.context_source import WorkspaceExperienceSource
+from devflow.memory.workspace_version import WorkspaceMemoryVersions
 from devflow.runtime.accounting import read_loop_accounting
 from devflow.runtime.models import ModelProtocol
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.context import CapacityPolicy
 from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.runtime.ports.model import ModelBinding
+from devflow.runtime.queued_cancellation import cancel_never_started_in
 from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles
+from devflow.runtime.scheduler import _stamp
+from devflow.runtime.tools import _permitted
 from devflow.tools.validation import canonical_bytes
 from tests.integration import test_execution_owner as support
 from tests.runtime.support import RuntimeFixture
@@ -82,6 +89,100 @@ class LogicalExecutionOwnerTests(RuntimeFixture, unittest.IsolatedAsyncioTestCas
     def accounting(self):
         with self.db.snapshot() as reader:
             return read_loop_accounting(reader, self.run["id"])
+
+    def prepare_experience(self):
+        scope = MemoryScope("workspace", self.run["workspace_id"])
+        access = MemoryAccess(workspace_ids=frozenset({scope.id}))
+        versions = WorkspaceMemoryVersions(self.db, permitted=_permitted)
+        path = self.repo / "test_note.txt"
+        path.write_text("Original requirement fixture", encoding="utf-8")
+        with self.db.transaction() as tx:
+            row = tx.execute("SELECT * FROM runs WHERE id=?", (self.run["id"],)).fetchone()
+            cancel_never_started_in(tx, row, now=_stamp(self.scheduler.clock()), messages=MessageRepository(self.db))
+            tx.commit()
+        version = versions.capture(scope.id, (path.name,))
+        candidates = MemoryCandidateService(self.db, access=access)
+        candidate = candidates.propose_from_run(scope=scope, run_id=self.run["id"], version=version,
+            workspace_sha256=version.sha256, user_intent=True,
+            details=MemoryDetails("Explain the original requirement", "Use the fixture sentinel lesson."))
+        saved = candidates.review(scope=scope, candidate_id=candidate.id, action="accept",
+            idempotency_key="accept-experience", user_intent=True, version=version)
+        return WorkspaceExperienceSource(self.db, versions), MemoryService(self.db, access=access), saved, path
+
+    def experience_run(self, key):
+        session = ConversationService(self.db).create_session(workspace_id=self.run["workspace_id"], title=key)
+        self.run = self.runs.create_profiled(session["id"], self.creation, idempotency_key=key,
+            profiles=TrustedRunProfiles((self.profiled,)))
+        return self.run["id"]
+
+    def experience_reply(self, spec, request):
+        self.requests.append((spec.document()["role"], request))
+        payload = {"kind": "final_report", "report": "Direct answer.", "evidence_ids": []}
+        return self.wire_response({"status": "completed", "output": [{"type": "message", "role": "assistant",
+            "status": "completed", "content": [{"type": "output_text", "text": canonical_bytes(payload).decode()}]}],
+            "usage": {"input_tokens": 13, "output_tokens": 7}})
+
+    async def test_workspace_experience_cross_session_with_scope_control_and_forget_fence(self):
+        source, memory, saved, _ = self.prepare_experience()
+        self.release_request.set()
+        owner = self.build(experiences=source)
+        for key, enabled, forget in (("recall-off", False, False), ("recall-on", True, False),
+                                     ("recall-forget", True, True)):
+            memory.set_recall_enabled(scope=saved.scope, enabled=enabled, user_intent=True, idempotency_key=key)
+            self.assertEqual(bool(source.select(saved.scope.id, self.creation["text"], limit=2,
+                                                now=self.scheduler.clock())), enabled)
+            self.assertEqual(source.select("one", self.creation["text"], limit=2, now=self.scheduler.clock()), ())
+            run_id = self.experience_run(key)
+            first_request = len(self.http_requests)
+            def respond(spec, request):
+                result = self.experience_reply(spec, request)
+                if forget and len(self.http_requests) == first_request + 1:
+                    memory.forget(scope=saved.scope, memory_id=saved.memory_id, user_intent=True)
+                return result
+            self.response = respond
+            driver = owner.start(run_id)
+            outcome = await asyncio.wait_for(driver.wait(), 120)
+            await asyncio.wait_for(driver.supervisor.wait(), 10)
+            wire = self.http_requests[first_request].content
+            self.assertEqual(b"Use the fixture sentinel lesson." in wire, enabled)
+            self.assertEqual(b"reference_only" in wire, enabled)
+            self.assertIn(b"Explain the original requirement", wire)
+            step, *_ = self.rows("model_steps")
+            attempt, *_ = self.rows("model_attempts")
+            self.assertEqual(attempt["status"], "completed")
+            self.assertEqual(step["status"], "superseded" if forget else "completed")
+            self.assertEqual(step["accepted_attempt_id"] is None, forget)
+            if not forget:
+                self.assertEqual(outcome.status, "succeeded")
+                self.assertEqual(len(self.http_requests), first_request + 1)
+            self.assertTrue(await owner.release_terminal(run_id))
+        self.assertTrue(all(b"Use the fixture sentinel lesson." not in request.content
+                            for request in self.http_requests[first_request + 1:]))
+
+    async def test_workspace_file_change_between_registration_and_send_blocks_request(self):
+        source, _, saved, path = self.prepare_experience()
+        self.assertTrue(source.select(saved.scope.id, self.creation["text"], limit=2, now=self.scheduler.clock()))
+        self.response = self.experience_reply
+        self.release_request.set()
+        owner = self.build(experiences=source)
+        run_id = self.experience_run("recall-stale-before-send")
+        send = owner.models._send
+        def change_file(identity, request):
+            path.write_text("Changed after assembly", encoding="utf-8")
+            return send(identity, request)
+        with patch.object(owner.models, "_send", side_effect=change_file):
+            driver = owner.start(run_id)
+            await asyncio.wait_for(driver.wait(), 120)
+        await asyncio.wait_for(driver.supervisor.wait(), 10)
+        step, *_ = self.rows("model_steps")
+        self.assertTrue(any(item["source_id"] == "memory_reference_" + saved.memory_id.removeprefix("memory_")
+                            for item in loads(step["basis"])["value"]["sources"]["sources"]))
+        attempt, *_ = self.rows("model_attempts")
+        self.assertEqual(attempt["error_code"], "MODEL_SEND_FENCED")
+        self.assertEqual(attempt["charged_tokens"], 0)
+        self.assertIsNone(step["accepted_attempt_id"])
+        self.assertTrue(all(b"Use the fixture sentinel lesson." not in request.content for request in self.http_requests))
+        self.assertTrue(await owner.release_terminal(run_id))
 
     async def test_created_run_uses_original_profile_and_reaches_limit_with_two_actual_requests(self):
         owner = self.build()
@@ -206,8 +307,10 @@ class LogicalExecutionOwnerTests(RuntimeFixture, unittest.IsolatedAsyncioTestCas
         self.response = answer
         self.release_request.set()
         owner = self.build()
-        driver = owner.start(self.run["id"])
-        outcome = await asyncio.wait_for(driver.wait(), 180)
+        with patch.object(WorkspaceExperienceSource, "select", side_effect=AssertionError("Recall is disabled")), \
+                patch.object(WorkspaceExperienceSource, "current", side_effect=AssertionError("Recall is disabled")):
+            driver = owner.start(self.run["id"])
+            outcome = await asyncio.wait_for(driver.wait(), 180)
         self.assertEqual(outcome.status, "succeeded")
         await asyncio.wait_for(driver.supervisor.wait(), 10)
         self.assertEqual([role for role, _ in self.requests], ["planner"])

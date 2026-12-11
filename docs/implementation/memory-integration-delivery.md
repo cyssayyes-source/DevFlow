@@ -1,0 +1,100 @@
+# 跨 Run 记忆合流
+
+业务库通过现有迁移器从 50 升级到 52。`0051_memory_records.sql` 注册记忆 revision、作用域设置、遗忘记录及 FTS 索引。`0052_memory_candidates.sql` 注册候选和终态来源视图。两步在同一迁移事务中执行。桌面使用 SQLite 3.42 及以上版本支持 FTS secure-delete，并在启动时检查 FTS 索引及其与 active revision 的一致性。需要重建时，`rebuild_search_index()` 从业务库的 active revision 重新生成索引。
+
+## 桌面后端管理入口
+
+桌面握手声明 `memory.v1`。受信桌面客户端使用当前握手凭据发起 `POST /memory/v1/{operation}`。请求 JSON 包含当前 `instance_id` 和 `scope`。用户作用域传 `scope: "user"`，后端在独占数据目录内将其绑定到稳定的本机所有者身份。项目作用域传 `scope: "workspace"` 和已注册的 `workspace_id`。读写在原业务库的同一快照或事务中核对项目身份。
+
+| 操作 | 其他请求字段 |
+| --- | --- |
+| `list` | 可选 `include_inactive`、`limit` |
+| `get` | `memory_id`，可选 `revision` |
+| `search` | `query`，可选 `limit` |
+| `save` | `kind`、`details`、`idempotency_key` |
+| `revise` | `memory_id`、`expected_revision`、`details`、`idempotency_key` |
+| `revoke` | `memory_id`、`expected_revision` |
+| `forget` | `memory_id` |
+| `set-recall` | `enabled`、`idempotency_key` |
+
+写操作须带 `user_intent: true`。`details` 包含 `title` 和 `content`，可附 `keywords`、`applies_when` 和带时区的 ISO 8601 `expires_at`。成功响应包含 `contract_version`、`instance_id` 及相应的 `record` 或 `records`。版本冲突、记忆不可用和敏感文本拒绝以稳定错误码返回。关闭某个作用域的召回会清空该作用域的搜索结果，记录仍可按 ID 查看。
+
+## 验收范围
+
+- 正式迁移覆盖已有业务数据升级、第二步失败时两步回滚、重启、备份、旧版本拒绝打开及 FTS 检查和重建。
+- 真实后端进程通过 loopback 覆盖鉴权、拒绝指定用户身份、注册工作区隔离、幂等重试、敏感文本拒绝、修订、停用、遗忘、重启换实例和作用域开关。
+- 后端 wheel 在独立目录中通过业务库初始化、索引校验和显式读写验证。Memory 19 项、桌面启动和 HTTP 22 项、Context 211 项及契约 243 项通过，Memory 与 API 接线通过严格 mypy。
+- 完整存储回归 330 项，2 项失败、11 项报错、1 项跳过，与 B1 干净基线记录的计数一致。桌面所有者退出的两项超时在干净基线 `1637976` 上复现。
+
+## B2 候选审查
+
+业务库继续升级到 53。迁移 `0053_memory_candidate_files.sql` 保存候选明确选择的工作区相对路径。拒绝候选或遗忘对应记忆时清理这些路径。桌面握手新增 `memory-candidates.v1` 能力，候选操作继续通过已认证的 `memory.v1` 通道。
+
+| 操作 | 请求字段 |
+| --- | --- |
+| `candidate-propose` | `run_id`、`details`、`source_paths`、`user_intent` |
+| `candidate-list` | 可选 `limit` |
+| `candidate-review` | `candidate_id`、`action`、`idempotency_key`、`user_intent`，保存时可带 `edited` |
+| `candidate-origin` | `memory_id`、`revision` |
+
+工作台可对已完成的 Run 提出经验。审查面板展示已落库的 Run 状态、验收状态、正式结果、适用文件及冲突记忆原文。经验正文的依据为用户陈述。用户可接受、编辑后保存为新修订、并存、保留原记忆、拒绝或确认忘记两条。审查结果不确定时，面板使用原请求和幂等键重试。
+
+后端在提案时读取用户选定的一到八个文件，并将文件内容 hash、根和祖先 `AGENTS.md` 的存在状态及内容 hash、已注册根身份和当前验收配置版本纳入工作区摘要。接受、替换或并存前重新读取文件，在保存事务中核对注册信息和配置。该摘要记录候选提出时的适用范围。历史来源通过终态账本与正式结果版本单独核对。
+
+本批通过 19 项 Memory 测试、3 项真实后端启动集成测试及 14 项 Electron 客户端和 IPC 相关 Node 测试。Chromium 使用模拟桌面桥接，在 390 像素宽视口验证了提出候选、查看冲突原文、取消遗忘和编辑保存。首次保存结果不确定后，重试沿用原请求和幂等键，成功后清除待审候选。Python 严格类型检查和 Electron、renderer 的 TypeScript 检查通过。完整桌面构建在 Electron 的冻结契约校验处退出，同样的问题可在干净基线 `91de5c4` 复现。
+
+## B2 运行时受控召回
+
+桌面启动环境设置 `DEVFLOW_MEMORY_RECALL=1` 后，Agent 的 Planner 可从已注册的当前 Workspace 召回已确认的经验。省略该变量时运行时不读取记忆。既有 `set-recall` API 可进一步关闭指定 Workspace 的召回。
+
+检索使用当前 Run 的用户触发消息，优先匹配标题或关键词的完整文本，再从标题和关键词查找词法命中。每次最多取回 10 条匹配记录，核对两组适用文件，选入两条经验，合计使用 4 KiB 的检索预算。运行时仅消费已绑定适用文件的候选修订。经验作为标明用户陈述的参考数据进入现有容量裁剪，优先让位于对话历史和当前指令。
+
+SourceGuard 使用实际记忆修订、有效性版本、正式结果来源和工作区摘要。现有发送与采纳关口按当前事务的 Workspace 读取已选项，重新核对作用域开关、有效期、候选及结果版本、文件和验收配置。已冻结的旧请求在来源失效后无法发送或采纳，业务账本继续保留原始运行证据。
+
+离线验收复用真实 Run、模型网关和 SDK，Provider 网络响应由测试固定。对照覆盖新 Session 的关闭与开启、同名查询在另一 Workspace 无命中、发送前文件变化以及响应返回前遗忘。3 项运行时验收、19 项 Memory 测试、211 项 Context 测试、3 项桌面后端启动测试和 17 项 Electron 启动及记忆传输测试通过。严格 mypy 与 Electron TypeScript 检查通过。本批复测仍遇到既有冻结契约校验失败，安装态验收待完成。真实 Provider 的任务质量、token、工具调用和缓存收益仍需在获准后按固定任务重复对照，默认开关维持关闭。
+
+## B2 固定任务对照
+
+评测脚本使用真实桌面后端、认证 HTTP、原模型网关和 SDK。在临时工作区通过候选 API 确认一条测试选择器经验，然后让 6 个全新 Session 回答同一任务。开关各运行 3 次，并交替每对的先后顺序。每次切换通过重启同一数据目录生效。系统指令、工具定义及固定工作区文件均有指纹。最终结果用相同的精确字符串规则判分，计划中是否送达相关记忆由真实 SDK 请求验证。
+
+```powershell
+$env:PYTHONPATH = 'backend/src'
+& .\.venv\Scripts\python.exe -m tests.memory.recall_eval --output .local/memory-recall-eval
+```
+
+使用一个尚不存在的输出目录。报告记录每次请求的大小、记忆命中、Provider 用量、工具调用、从准备请求到终态 SSE 的耗时、选取延迟和事件循环延迟。SQLite 计数来自业务库 trace 回调，JSON 计数包含同一进程内的诊断解析。离线 Provider 使用固定回复及用量，其任务成功率和 token 字段仅用于验证采集。评测开启显式 `--live --credential-file <路径>` 后使用 DeepSeek，凭据文件沿用既有 probe 格式。每轮最多 6 个逻辑模型步骤及 12 个物理请求。
+
+2026-12-11 在隔离的源码副本完成 3 对离线测量，运行前后的源码指纹一致。种子经验来自一轮有正式结果的成功 Run。
+
+| 指标 | 关闭 | 开启 |
+| --- | ---: | ---: |
+| 预期的记忆引用出现次数 | 0/3 | 3/3 |
+| 单次模型请求大小 | 10,031 B | 10,914 B |
+| 模型请求输入 token 估算 | 11,343 | 12,258 |
+| 记忆相关 SQL trace 条目/轮 | 0 | 66 |
+| 召回选取用时 | 无 | 47.3–50.7 ms |
+| 准备请求到终态 SSE 中位数 | 17.47 s | 16.25 s |
+
+六轮的系统指令和工具定义指纹一致。每轮产生一次模型请求、零次工具调用，并从固定模型回复得到相同的正式答案。终态耗时包含诊断计数和宿主负载，三对样本仅作为测量记录。原始数据见 `.local/memory-recall-paired-20261211/report.json`。
+
+安装态仍受 `logical-run-v1/run.schema.json` 与已发布基线不一致阻塞。`524ab4e` 在已发布 schema 中新增了 `history_selection`，`python -m contracts.check` 在这个文件失败。桌面生成件校验也报过期。契约版本演进和完整打包验收见[上下文 A1 契约合流交接](context-a1-delivery.md#契约合流交接)。
+
+### DeepSeek 实测
+
+经授权，使用官方 DeepSeek `deepseek-flash`，沿用桌面后端的流式和 thinking 配置。原任务的首次模型请求收到 HTTP 200，Planner 返回两次原生工具调用。角色指令允许 Planner 请求工具，但 attempt 结果引用的冻结 `model.v2` 契约仅允许 Actor 返回 `tool_calls`。结果校验失败，网关记为 `MODEL_REQUEST_FAILED`，该 Run 未得到正式结果。诊断证据保存在 `.local/memory-recall-deepseek-diagnostic/report.json`。
+
+对照使用 `--plan-first`，在两个组同时要求 Planner 在需要查证时先计划，再由 Actor 读取同一份测试说明。保留原有的精确答案判分，同时记录正式答案是否包含正确选择器。两种配置都沿用原模型网关、工具约束和账本。
+
+| 六轮对照 | 关闭 | 开启 |
+| --- | ---: | ---: |
+| 首次 Planner 请求包含预期记忆 | 0/3 | 3/3 |
+| Run 正式成功 | 2/3 | 3/3 |
+| 正式答案包含正确选择器 | 2/3 | 3/3 |
+| 正式答案严格等于选择器 | 0/3 | 2/3 |
+| 模型物理请求总数 | 17 | 16 |
+| 工具调用总数 | 5 | 5 |
+| DeepSeek 报告的输入 token | 54,059 | 50,458 |
+| DeepSeek 报告的输出 token | 4,307 | 4,688 |
+| 其中缓存输入 token | 31,488 | 27,392 |
+
+六轮使用同一份源码、任务和工作区文件。首轮请求的系统指令和工具定义指纹在各组一致，启用召回使首个 Planner 请求增加 883 字节，选取耗时为 24.1–50.3 毫秒。两组都实际读取了文件。关闭组有一轮在第 6 个模型步骤后进入 `recovering`，该轮仍纳入总请求数和用量。样本只覆盖一个任务，共三对，默认关闭自动召回。原始数据见 `.local/memory-recall-deepseek-pairs/report.json`。前置探测保存在 `.local/memory-recall-deepseek-20261211/initial-attempt.json`、`.local/memory-recall-deepseek-diagnostic/report.json` 和 `.local/memory-recall-deepseek-planned/report.json`。

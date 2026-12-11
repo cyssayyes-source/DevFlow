@@ -10,10 +10,11 @@ import type { WorkbenchBridge } from '../shared/workbench';
 import type { NativeGenerationBridge } from '../shared/nativeGeneration';
 import type { OfflineModelBridge } from '../shared/offlineModel';
 import type { WorkspaceValidationBridge } from '../shared/workspaceValidation';
+import type { MemoryCandidateBridge } from '../shared/memoryCandidates';
 
 declare global {
   interface Window {
-    devflowDesktop?: RunObservationBridge & RunControlBridge & BackendLifecycleBridge & ProjectionContentBridge & RunPageBridge & ApprovalReviewBridge & WorkspaceDirectoryBridge & WorkbenchBridge & NativeGenerationBridge & OfflineModelBridge & WorkspaceValidationBridge & {
+    devflowDesktop?: RunObservationBridge & RunControlBridge & BackendLifecycleBridge & ProjectionContentBridge & RunPageBridge & ApprovalReviewBridge & WorkspaceDirectoryBridge & WorkbenchBridge & NativeGenerationBridge & OfflineModelBridge & WorkspaceValidationBridge & MemoryCandidateBridge & {
       prepareProviderConnection: (request: ProviderConnectionRequest) => Promise<ProviderConnectionBinding>;
       testProviderConnection: (bindingId: string) => Promise<ProviderConnectionResult>;
       cancelProviderConnection: () => Promise<void>;

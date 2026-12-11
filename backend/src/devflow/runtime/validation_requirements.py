@@ -182,7 +182,10 @@ class ValidationRequirementsService:
         if len(rows) > 128 or any(row["document_bytes"] > 1024 * 1024 for row in rows) or sum(
                 row["document_bytes"] for row in rows) > 16 * 1024 * 1024:
             raise AdmissionDenied("VALIDATION_HISTORY_LIMIT")
-        return {"run": dict(run), "requests": [dict(row) for row in rows]}
+        # The event cursor also advances on accounting-only observations.
+        run_state = dict(run)
+        del run_state["last_event_seq"]
+        return {"run": run_state, "requests": [dict(row) for row in rows]}
 
     def _original_specifications(self, identity: GraphIdentity, rows: list[dict[str, Any]]) -> dict[str, bytes]:
         result: dict[str, bytes] = {}

@@ -225,7 +225,8 @@ class WorkspaceValidationPolicies:
                 self._fault()
                 raise
 
-    def _frozen(self, db: sqlite3.Connection | SqliteUnitOfWork, run_id: str) -> FrozenRunValidation | None:
+    @staticmethod
+    def _frozen(db: sqlite3.Connection | SqliteUnitOfWork, run_id: str) -> FrozenRunValidation | None:
         row = db.execute("SELECT * FROM run_validation_policies WHERE run_id=?", (run_id,)).fetchone()
         if row is None:
             return None

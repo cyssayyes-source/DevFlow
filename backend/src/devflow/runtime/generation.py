@@ -9,7 +9,7 @@ from datetime import datetime
 import sqlite3
 from typing import Any, TypeVar, cast
 
-from contracts import desktop_generation_v1, desktop_generation_v2
+from contracts import desktop_generation_v1, desktop_generation_v2, desktop_generation_v3
 from contracts.logical_run_v1 import CONTRACT_VERSION as LOGICAL_RUN_CONTRACT
 from contracts.validation import loads
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
@@ -146,13 +146,19 @@ class GenerationService:
                 _stamp(self.intents._now()))
             tx.commit()
 
-    async def prepare(self, request: dict[str, Any]) -> dict[str, Any]:
-        request = self._codec.generation_from_json("PrepareRequest", self._codec.generation_to_json("PrepareRequest", request))
+    async def prepare(self, request: dict[str, Any], *, automatic_history: bool = False) -> dict[str, Any]:
+        if automatic_history and self._contract_version != desktop_generation_v2.CONTRACT_VERSION:
+            raise AdmissionDenied("GENERATION_PROTOCOL_MISMATCH")
+        codec = desktop_generation_v3 if automatic_history else self._codec
+        request = codec.generation_from_json("PrepareRequest", codec.generation_to_json("PrepareRequest", request))
         if request["instance_id"] != self.instance_id:
             raise AdmissionDenied("GENERATION_INSTANCE_CHANGED")
+        wire_request = request["request"]
+        # Normalize to the persisted representation so an exact retry can recover a pre-upgrade intent.
+        original_request = wire_request | {"contract_version": LOGICAL_RUN_CONTRACT} if automatic_history else wire_request
 
         async def perform() -> dict[str, Any]:
-            intent = await _worker(lambda: self.intents.prepare(request["session_id"], request["request"],
+            intent = await _worker(lambda: self.intents.prepare(request["session_id"], original_request,
                 idempotency_key=request["idempotency_key"], confirmation_scope=request["confirmation_scope"]))
             document = intent.document()
             configuration = document["configuration"]
@@ -162,7 +168,7 @@ class GenerationService:
             result = {"instance_id": self.instance_id, "intent": reference,
                 "created_at": document["created_at"], "expires_at": document["expires_at"],
                 "session_id": document["session_id"], "idempotency_key": document["idempotency_key"],
-                "request": document["request"],
+                "request": wire_request if automatic_history else document["request"],
                 **{key: configuration[key] for key in ("workspace_id", "canonical_root", "root_identity",
                     "capabilities", "permission_preset", "execution_mode")},
                 "provider_binding": profile["provider_binding"], "model_profile": profile["model_binding"]["profile"],
@@ -172,8 +178,8 @@ class GenerationService:
                 "sources": [{key: source[key] for key in ("id", "version", "content_hash")}
                             for source in document["sources"]], "status": self.resolve(reference)}
             if self._contract_version == desktop_generation_v2.CONTRACT_VERSION:
-                result["contract_version"] = self._contract_version
-            self._codec.validate_generation("PreparedGeneration", result)
+                result["contract_version"] = request["contract_version"]
+            codec.generation_to_json("PreparedGeneration", result)
             return result
 
         return await asyncio.shield(self.owner.spawn_control(perform))

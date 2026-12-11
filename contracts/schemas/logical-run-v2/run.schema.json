@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.devflow.invalid/logical-run/v2/run.schema.json",
+  "title": "Logical-loop Run creation with automatic conversation history",
+  "$ref": "#/$defs/CreateLogicalRunRequest",
+  "$defs": {
+    "CreateLogicalRunRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract_version",
+        "text",
+        "execution_mode",
+        "model",
+        "execution_limits",
+        "history_selection"
+      ],
+      "properties": {
+        "contract_version": {
+          "const": "logical-run.v2"
+        },
+        "text": {
+          "$ref": "https://schemas.devflow.invalid/logical-run/v1/run.schema.json#/$defs/CreateLogicalRunRequest/properties/text"
+        },
+        "execution_mode": {
+          "$ref": "https://schemas.devflow.invalid/logical-run/v1/run.schema.json#/$defs/CreateLogicalRunRequest/properties/execution_mode"
+        },
+        "model": {
+          "$ref": "https://schemas.devflow.invalid/logical-run/v1/run.schema.json#/$defs/CreateLogicalRunRequest/properties/model"
+        },
+        "execution_limits": {
+          "$ref": "https://schemas.devflow.invalid/logical-run/v1/run.schema.json#/$defs/LogicalRunLimits"
+        },
+        "history_selection": {
+          "const": "automatic.v1"
+        }
+      }
+    }
+  }
+}

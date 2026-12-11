@@ -7,12 +7,13 @@ export type * from '../../shared/logicalGenerationDocuments.js';
 import { checkContractJson, decodeContractJson } from './contractJson.js';
 import { frozenSchemas } from './frozenContracts.generated.js';
 import { generationDependencySchemas, generationSchema } from './generationContracts.generated.js';
-import { logicalGenerationSchema } from './logicalGenerationContracts.generated.js';
-import { logicalRunSchema } from './logicalRunContracts.generated.js';
+import { automaticHistoryGenerationSchema, logicalGenerationSchema } from './logicalGenerationContracts.generated.js';
+import { automaticHistoryRunSchema, logicalRunSchema } from './logicalRunContracts.generated.js';
 import { canonicalLifecycleJson, freezeLifecycle } from './lifecycleCodec.js';
 
 export const GENERATION_CAPABILITY = 'desktop-generation.v1';
 export const LOGICAL_GENERATION_CAPABILITY = 'desktop-generation.v2';
+export const AUTOMATIC_HISTORY_CAPABILITY = 'desktop-generation.v3';
 export const GENERATION_MAX_REQUEST_BYTES = 16_384;
 export const GENERATION_MAX_RESPONSE_BYTES = 262_144;
 
@@ -23,7 +24,7 @@ export class GenerationError extends Error {
 
 const kinds: readonly GenerationKind[] = ['IntentReference', 'PrepareRequest', 'PreparedGeneration', 'ConfirmRequest',
   'ResolveRequest', 'RevokeRequest', 'GenerationStatus', 'Error'];
-type Protocol = typeof GENERATION_CAPABILITY | typeof LOGICAL_GENERATION_CAPABILITY;
+type Protocol = typeof GENERATION_CAPABILITY | typeof LOGICAL_GENERATION_CAPABILITY | typeof AUTOMATIC_HISTORY_CAPABILITY;
 type DocumentMap = { readonly [K in GenerationKind]: GenerationDocuments[K] | LogicalGenerationDocuments[K] };
 const validators = new Map<Protocol, ReadonlyMap<GenerationKind, ValidateFunction>>();
 function compiled(protocol: Protocol): ReadonlyMap<GenerationKind, ValidateFunction> {
@@ -35,12 +36,18 @@ function compiled(protocol: Protocol): ReadonlyMap<GenerationKind, ValidateFunct
   for (const schema of frozenSchemas) ajv.addSchema(schema);
   for (const schema of generationDependencySchemas) ajv.addSchema(schema);
   ajv.addSchema(generationSchema);
-  if (protocol === LOGICAL_GENERATION_CAPABILITY) {
+  if (protocol !== GENERATION_CAPABILITY) {
     ajv.addSchema(logicalRunSchema);
     ajv.addSchema(logicalGenerationSchema);
+    if (protocol === AUTOMATIC_HISTORY_CAPABILITY) {
+      ajv.addSchema(automaticHistoryRunSchema);
+      ajv.addSchema(automaticHistoryGenerationSchema);
+    }
   }
-  const schema = protocol === LOGICAL_GENERATION_CAPABILITY ? logicalGenerationSchema : generationSchema;
-  const result = new Map(kinds.map((kind) => [kind, ajv.compile({ $ref: `${schema.$id}#/$defs/${kind}` })]));
+  const schema = protocol === AUTOMATIC_HISTORY_CAPABILITY ? automaticHistoryGenerationSchema
+    : protocol === LOGICAL_GENERATION_CAPABILITY ? logicalGenerationSchema : generationSchema;
+  const result = new Map(kinds.filter((kind) => Object.hasOwn(schema.$defs, kind))
+    .map((kind) => [kind, ajv.compile({ $ref: `${schema.$id}#/$defs/${kind}` })]));
   validators.set(protocol, result);
   return result;
 }
@@ -63,13 +70,17 @@ function statusFacts(value: GenerationStatus): void {
 class GenerationDocumentCodec<Documents extends DocumentMap> {
   readonly #validators: ReadonlyMap<GenerationKind, ValidateFunction>;
 
-  constructor(protocol: Protocol) { this.#validators = compiled(protocol); }
+  constructor(private readonly protocol: Protocol) { this.#validators = compiled(protocol); }
 
   validate<K extends GenerationKind>(kind: K, value: unknown): void {
     try {
       const maximum = limit(kind);
       checkContractJson(value, { maxBytes: maximum, maxNodes: 100_000, maxDepth: 64 });
-      if (!this.#validators.get(kind)?.(value)) throw new Error();
+      const automaticHistory = this.protocol === LOGICAL_GENERATION_CAPABILITY
+        && (kind === 'PrepareRequest' || kind === 'PreparedGeneration')
+        && (value as { readonly contract_version?: string } | null)?.contract_version === AUTOMATIC_HISTORY_CAPABILITY;
+      const validators = automaticHistory ? compiled(AUTOMATIC_HISTORY_CAPABILITY) : this.#validators;
+      if (!validators.get(kind)?.(value)) throw new Error();
       exactNumbers(value);
       if (kind === 'GenerationStatus') statusFacts(value as GenerationStatus);
       if (kind === 'PreparedGeneration') {
@@ -82,8 +93,8 @@ class GenerationDocumentCodec<Documents extends DocumentMap> {
           || (selection.configuration_ref !== undefined && selection.configuration_ref !== binding.config_id)
           || prepared.execution_mode !== prepared.request.execution_mode || prepared.instance_id !== prepared.status.instance_id
           || canonicalLifecycleJson(prepared.intent) !== canonicalLifecycleJson(prepared.status.intent)
-          || (!('history_selection' in prepared.request && prepared.request.history_selection === 'automatic.v1')
-            && canonicalLifecycleJson(prepared.sources.map((source) => source.id)) !== canonicalLifecycleJson(prepared.request.source_message_ids ?? []))) throw new Error();
+          || (!automaticHistory && canonicalLifecycleJson(prepared.sources.map((source) => source.id))
+            !== canonicalLifecycleJson(('source_message_ids' in prepared.request ? prepared.request.source_message_ids : undefined) ?? []))) throw new Error();
       }
       if (Buffer.byteLength(canonicalLifecycleJson(value), 'utf8') > maximum) throw new Error();
     } catch { throw new GenerationError('GENERATION_INVALID_DOCUMENT'); }

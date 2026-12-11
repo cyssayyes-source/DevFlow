@@ -9,7 +9,7 @@ import time
 import httpx
 
 
-def install(directory: str, *, question: bool = False) -> None:
+def install(directory: str, *, question: bool = False, repair_transport=None) -> None:
     started = time.monotonic()
     from devflow import bootstrap
     from devflow.runtime import desktop_agent, desktop_readonly, desktop_execution
@@ -37,6 +37,25 @@ def install(directory: str, *, question: bool = False) -> None:
                         (desktop_agent, "prepare_desktop_agent"),
                         (desktop_execution, "compose_desktop_execution"), (bootstrap, "write_listening_pipe")):
         instrument(owner, name)
+
+    if repair_transport is not None:
+        from devflow.runtime.dispatch import GraphCoordinator
+        from devflow.runtime.finalization import RunFinalizer
+
+        def capture_error(method):
+            async def record_failure(self, *args, **kwargs):
+                try:
+                    return await method(self, *args, **kwargs)
+                except Exception as error:
+                    (root / "repair-error.json").write_text(json.dumps({
+                        "method": method.__name__, "type": type(error).__name__,
+                        "code": getattr(error, "code", str(error))}), encoding="ascii")
+                    raise
+
+            return record_failure
+
+        GraphCoordinator._execute_operation = capture_error(GraphCoordinator._execute_operation)
+        RunFinalizer.complete = capture_error(RunFinalizer.complete)
 
     def publish() -> None:
         temporary = root / "transport.tmp"
@@ -74,7 +93,7 @@ def install(directory: str, *, question: bool = False) -> None:
     original = bootstrap.run_desktop
 
     async def run(*args, **kwargs):
-        kwargs["http_transport_factory"] = lambda _: Transport()
+        kwargs["http_transport_factory"] = repair_transport or (lambda _: Transport())
         return await original(*args, **kwargs)
 
     bootstrap.run_desktop = run

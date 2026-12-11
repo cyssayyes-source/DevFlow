@@ -6,13 +6,14 @@ import { DesktopLifecycleClient, type LifecycleClientOptions } from './lifecycle
 import { DesktopLifecycleCodec, LifecycleError, freezeLifecycle, type SupportedVersions } from './lifecycleCodec.js';
 import { decodeContractJson } from './contractJson.js';
 import { StartupHandshake } from './lifecycleHandshake.js';
+import { AUTOMATIC_HISTORY_CAPABILITY } from './generationCodec.js';
 
 export type BackendStartupMode = 'metadata' | 'readonly_agent' | 'logical_agent' | 'logical_tools_agent';
 export const BACKEND_AGENT_CAPABILITIES = Object.freeze({
   metadata: Object.freeze([] as string[]),
   readonly_agent: Object.freeze(['desktop-profiles.v1', 'desktop-generation.v1']),
-  logical_agent: Object.freeze(['desktop-profiles.v2', 'desktop-generation.v2', 'logical-observation.v1', 'run.control']),
-  logical_tools_agent: Object.freeze(['desktop-profiles.v3', 'desktop-generation.v2', 'logical-observation.v2', 'run.control']),
+  logical_agent: Object.freeze(['desktop-profiles.v2', 'desktop-generation.v2', AUTOMATIC_HISTORY_CAPABILITY, 'logical-observation.v1', 'run.control']),
+  logical_tools_agent: Object.freeze(['desktop-profiles.v3', 'desktop-generation.v2', AUTOMATIC_HISTORY_CAPABILITY, 'logical-observation.v2', 'run.control']),
 });
 
 export interface TrustedBackendTarget {
@@ -79,6 +80,7 @@ function environment(): NodeJS.ProcessEnv {
   }
   values.PYTHONNOUSERSITE = '1';
   values.PYTHONDONTWRITEBYTECODE = '1';
+  if (process.env.DEVFLOW_MEMORY_RECALL === '1') values.DEVFLOW_MEMORY_RECALL = '1';
   return values;
 }
 

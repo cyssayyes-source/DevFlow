@@ -4,7 +4,7 @@
 
 Python · LangGraph · LangChain · SQLite · LanceDB · Tree-sitter · Electron · React · TypeScript
 
-[项目动机](#为什么做-devflow) · [界面预览](#界面预览) · [系统架构](#系统架构) · [工程实践](#工程实践与踩坑) · [评测](#如何评测) · [本地运行](#本地运行)
+[项目动机](#为什么做-devflow) · [界面预览](#界面预览) · [系统架构](#系统架构) · [项目结构](#项目结构) · [Skill 接入设计](#skill-接入设计) · [工程实践](#工程实践与踩坑) · [评测](#如何评测) · [本地运行](#本地运行)
 
 ## 为什么做 DevFlow
 
@@ -189,6 +189,84 @@ npm run dev:desktop
 **默认源码入口为组合工具模式 `logical_tools_agent`。** 文件读取、文本写入/编辑、补丁、受管进程与索引工具已进入同一受控运行时；写入与进程执行仍需对应审批，设置不能绕过授权。已有源码和私有运行目录的启动/退出通过记录，但最新独立 Electron 问答验收仍复现原 20 秒启动超时，完整安装版任务验收尚未通过。旧数据还可能遇到工具目录与配置版本不兼容，不能通过删库解决。详见[交付边界与阻塞](desktop/docs/session-c-delivery-gates.md)。
 
 完整准备步骤、重建规则、后端启动边界及故障排查见[项目启动指南](docs/getting-started.md)。后端回归入口为 `uv run --no-sync python -m devflow.check --all`；真实平台检查需在支持环境运行，收费模型验证单独显式执行。发布前应在目标提交的干净工作树运行 `uv run --no-sync python -m contracts.check` 和桌面契约检查；共享工作区中的局部通过记录不能替代同一候选的产品验收。
+
+## 项目结构
+
+以下列出主要源码与文档入口，省略依赖、缓存、构建产物和本机数据。注释说明各包的职责；具体能力是否通过产品验收，仍以对应实现与验收记录为准。
+
+```text
+DevFlow/
+|-- backend/
+|   |-- src/devflow/
+|   |   |-- __main__.py           # 桌面后端启动参数、私有管道握手与退出
+|   |   |-- bootstrap.py          # 数据库、适配器、运行时及 API 的依赖装配
+|   |   |-- check.py              # 后端检查与回归测试入口
+|   |   |-- api/                  # 本机鉴权、请求/响应、事件观察与用例入口
+|   |   |-- workspaces/           # 工作区身份、路径及后端归属
+|   |   |-- conversations/        # Session、消息、正式答复及来源关系
+|   |   |-- runtime/              # Run 调度、模型/工具网关、审批、计量与恢复
+|   |   |   `-- ports/            # 图、存储、模型、工具和执行能力的边界类型
+|   |   |-- agent/                # 自定义 LangGraph、角色循环、人工等待与图恢复
+|   |   |-- context/              # 上下文组装、容量计量、来源清单及压缩文档
+|   |   |-- tools/                # 工具注册/发现/分派、文件/进程/检索实现
+|   |   |-- infrastructure/
+|   |   |   |-- sqlite/           # 业务库连接、事务、迁移与持久化基础
+|   |   |   |-- checkpoints/      # LangGraph checkpoint 存储适配
+|   |   |   |-- artifacts/        # 原始证据与展示投影的受管存储
+|   |   |   |-- models/           # OpenAI/DeepSeek 协议及 LangChain 适配
+|   |   |   |-- execution/        # 本机命令、进程监督与执行证据
+|   |   |   |-- workspace/        # 文件路径、内容读取和修改的底层适配
+|   |   |   |-- credentials/      # 运行所需凭据的受控访问
+|   |   |   `-- backups/          # 业务库、checkpoint 与 artifacts 的备份校验
+|   |   `-- integrations/
+|   |       |-- mcp/              # MCP 发现、调用及协议边界适配
+|   |       `-- telemetry/        # Langfuse 投影、队列与可选导出
+|   `-- migrations/              # 按序执行的业务 SQLite schema 迁移
+|-- contracts/
+|   |-- schemas/                 # 版本化 JSON Schema 和协议定义
+|   |-- baselines/               # 已冻结契约的兼容性基线
+|   |-- fixtures/                # 契约样例
+|   `-- tests/                   # 契约校验与兼容性测试
+|-- desktop/
+|   |-- src/
+|   |   |-- main/                # Electron 主进程、后端生命周期、HTTP/SSE 与请求身份
+|   |   |-- preload/             # 向 renderer 暴露有限 IPC 能力
+|   |   |-- renderer/            # React 对话、工作台、审批、详情栏与设置
+|   |   `-- shared/              # 主进程与渲染端共用的类型和协议投影
+|   |-- scripts/                 # 契约生成、私有后端打包、桌面启动与发布检查
+|   `-- tests/                   # IPC、交互模型及浏览器组件回归
+|-- tests/                       # 后端领域、工具、图、存储和集成测试
+|-- docs/
+|   |-- design/                  # 架构与协议职责规范
+|   |-- implementation/          # 工作包、接入设计、交接与验收证据
+|   |-- releases/                # 用户可见的变更记录
+|   `-- getting-started.md       # 环境准备、启动与排错
+|-- pyproject.toml               # Python 包、可选能力依赖和类型检查配置
+`-- uv.lock                      # Python 依赖锁定
+```
+
+### 关键文件与调用关系
+
+| 文件或包 | 具体职责 | 不承担的职责 |
+| --- | --- | --- |
+| [runtime/runs.py](backend/src/devflow/runtime/runs.py)、[run_creation_intents.py](backend/src/devflow/runtime/run_creation_intents.py) | 创建 Run、冻结输入来源并保留创建意图 | 不让 UI 分页决定模型历史 |
+| [runtime/run_driver.py](backend/src/devflow/runtime/run_driver.py)、[execution_owner.py](backend/src/devflow/runtime/execution_owner.py) | 驱动已获准的执行段、管理执行所有权与收尾 | 不根据模型自述推断副作用成功 |
+| [runtime/models.py](backend/src/devflow/runtime/models.py)、[tools.py](backend/src/devflow/runtime/tools.py) | 模型/工具调用的准备、准入、账本与结果提交 | 不在图节点里重复实现授权或重试 |
+| [context/builder.py](backend/src/devflow/context/builder.py)、[builder_v2.py](backend/src/devflow/context/builder_v2.py) | 对已提供来源做确定性选择、完整消息组裁剪和 manifest 生成 | 不暗中读文件、执行命令或调用额外模型 |
+| [tools/registry.py](backend/src/devflow/tools/registry.py)、[executor.py](backend/src/devflow/tools/executor.py) | 解析固定工具身份、校验目录，并分派已预留调用 | 注册/发现不等于获得执行权限 |
+| [tools/semantic_index.py](backend/src/devflow/tools/semantic_index.py)、[local_embeddings.py](backend/src/devflow/tools/local_embeddings.py)、[symbol_index.py](backend/src/devflow/tools/symbol_index.py) | LanceDB 向量索引、本地嵌入和代码符号检索实现 | 索引命中不证明当前文件内容，也不是长期记忆存储 |
+| [PersistentWorkbench.tsx](desktop/src/renderer/features/workbench/PersistentWorkbench.tsx)、[ConversationTimeline.tsx](desktop/src/renderer/features/workbench/ConversationTimeline.tsx)、[ExecutionInspector.tsx](desktop/src/renderer/features/workbench/ExecutionInspector.tsx) | 组织会话、展示正式消息及按需展开执行详情 | 不自行维护后端 Run 权威状态 |
+| [stage-backend.mjs](desktop/scripts/stage-backend.mjs)、[desktop.mjs](desktop/scripts/desktop.mjs) | 构建桌面专用后端副本并启动应用 | 修改 Python 源码不会自动热更新已打包后端 |
+
+阅读主链可以从 `desktop/main -> api -> runtime -> agent/context -> model/tool gateway` 开始，再追踪 SQLite 事实、Artifact 原件和 checkpoint 各自的持久化边界。`memory/` 和 `skills/` 是设计中的新增包，目前不列入已实现目录树。
+
+## Skill 接入设计
+
+Skill 定位为包含 `SKILL.md`、参考资料及可选脚本的工作方法包。设计采用渐进加载：先向模型提供名称和适用场景，再按任务读取具体正文与必要资源；普通问答可直接回答，不必经过 Skill 选择阶段。
+
+Skill 描述“如何完成任务”，Tool 提供“可以执行的动作”，Memory 提供“过去可参考的经验”。加载 Skill 不会扩大工具目录或获得审批；脚本和命令仍通过已有 Gateway 执行。LangGraph 节点、路由和状态继续由 DevFlow 控制，不引入另一个 Agent 执行框架。
+
+接入方案目前是**设计，尚未实现**，覆盖目录发现、格式解析、按需读取、来源版本、桌面管理与分批验收。详见[Skill 系统接入方案](docs/implementation/skill-system-integration.md)，以及配套的[上下文工程](docs/implementation/context-engineering-implementation.md)和[记忆管理](docs/implementation/memory-management-implementation.md)规格。
 
 ## 阅读代码
 

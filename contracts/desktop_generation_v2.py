@@ -21,12 +21,12 @@ def _limit(kind: str) -> int:
     return MAX_RESPONSE_BYTES if kind in {"PreparedGeneration", "GenerationStatus"} else MAX_REQUEST_BYTES
 
 
-def generation_to_json(kind: str, value: Any) -> bytes:
+def _generation_to_json(kind: str, value: Any, *, schema_uri: str, automatic_history: bool = False) -> bytes:
     limit = _limit(kind)
     try:
-        validate(SCHEMA_URI, value, kind)
+        validate(schema_uri, value, kind)
         _exact_numbers(value)
-        _bindings(kind, value)
+        _bindings(kind, value, automatic_history=automatic_history)
         encoded = json.dumps(value, ensure_ascii=False, sort_keys=True,
                              separators=(",", ":"), allow_nan=False).encode("utf-8")
         if len(encoded) > limit:
@@ -38,18 +38,26 @@ def generation_to_json(kind: str, value: Any) -> bytes:
     raise ContractError(_ERROR, _CODE)
 
 
+def generation_to_json(kind: str, value: Any) -> bytes:
+    return _generation_to_json(kind, value, schema_uri=SCHEMA_URI)
+
+
 def validate_generation(kind: str, value: Any) -> None:
     generation_to_json(kind, value)
 
 
-def generation_from_json(kind: str, document: bytes) -> Any:
+def _generation_from_json(kind: str, document: bytes, *, schema_uri: str, automatic_history: bool = False) -> Any:
     if type(document) is not bytes or len(document) > _limit(kind):
         raise ContractError(_ERROR, _CODE)
     try:
         value = loads(document.decode("utf-8", errors="strict"))
-        validate_generation(kind, value)
+        _generation_to_json(kind, value, schema_uri=schema_uri, automatic_history=automatic_history)
     except (ValueError, TypeError, RecursionError):
         pass
     else:
         return value
     raise ContractError(_ERROR, _CODE)
+
+
+def generation_from_json(kind: str, document: bytes) -> Any:
+    return _generation_from_json(kind, document, schema_uri=SCHEMA_URI)

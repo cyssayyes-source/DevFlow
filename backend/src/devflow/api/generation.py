@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from typing import TYPE_CHECKING, Any
 
-from contracts import desktop_generation_v1, desktop_generation_v2
+from contracts import desktop_generation_v1, desktop_generation_v2, desktop_generation_v3
 from contracts.desktop_generation_v1 import generation_to_json
 from contracts.validation import ContractError
 from devflow.api.desktop import DesktopProtocolError, DesktopSession
@@ -22,6 +22,8 @@ if TYPE_CHECKING:
 
 CAPABILITY = "desktop-generation.v1"
 LOGICAL_CAPABILITY = "desktop-generation.v2"
+AUTOMATIC_HISTORY_CAPABILITY = desktop_generation_v3.CONTRACT_VERSION
+_AUTOMATIC_PREPARE = "/desktop-generation/v3/prepare"
 _PREFIXES = {CAPABILITY: "/desktop-generation/v1/", LOGICAL_CAPABILITY: "/desktop-generation/v2/"}
 _REQUESTS = {"prepare": "PrepareRequest", "confirm": "ConfirmRequest",
              "resolve": "ResolveRequest", "revoke": "RevokeRequest"}
@@ -33,7 +35,8 @@ _REFUSALS = frozenset({"GENERATION_INSTANCE_CHANGED", "GENERATION_ALREADY_RECEIV
 
 
 def is_generation_path(path: str) -> bool:
-    return any(path == prefix[:-1] or path.startswith(prefix) for prefix in _PREFIXES.values())
+    return path == _AUTOMATIC_PREPARE or any(
+        path == prefix[:-1] or path.startswith(prefix) for prefix in _PREFIXES.values())
 
 
 def generation_error(error: Exception) -> tuple[int, bytes]:
@@ -74,16 +77,19 @@ class GenerationApi:
     async def response(self, method: str, path: str, query: str, authorization: str | None,
                        body: bytes, last_event_id: str | None) -> tuple[int, bytes]:
         self.session.authenticate(authorization)
-        if self._capability not in self.session._capabilities:
+        automatic_history = path == _AUTOMATIC_PREPARE and self._capability == LOGICAL_CAPABILITY
+        capability = AUTOMATIC_HISTORY_CAPABILITY if automatic_history else self._capability
+        if capability not in self.session._capabilities:
             raise DesktopProtocolError("SERVICE_UNAVAILABLE")
-        operation = path.removeprefix(self._prefix)
-        if not path.startswith(self._prefix) or operation not in _REQUESTS:
+        operation = "prepare" if automatic_history else path.removeprefix(self._prefix)
+        if not automatic_history and (not path.startswith(self._prefix) or operation not in _REQUESTS):
             raise DesktopProtocolError("NOT_FOUND")
         if method != "POST":
             raise DesktopProtocolError("METHOD_NOT_ALLOWED")
         if query or last_event_id is not None:
             raise DesktopProtocolError("INVALID_REQUEST")
-        document: dict[str, Any] = self._codec.generation_from_json(_REQUESTS[operation], body)
+        codec = desktop_generation_v3 if automatic_history else self._codec
+        document: dict[str, Any] = codec.generation_from_json(_REQUESTS[operation], body)
         body = b""
         if document["instance_id"] != self.session._instance_id:
             raise AdmissionDenied("GENERATION_INSTANCE_CHANGED")
@@ -92,8 +98,8 @@ class GenerationApi:
             if not readiness["admission_open"]:
                 raise DesktopProtocolError("SERVICE_UNAVAILABLE")
         if operation == "prepare":
-            result = await self.service.prepare(document)
-            return 200, self._codec.generation_to_json("PreparedGeneration", result)
+            result = await self.service.prepare(document, automatic_history=automatic_history)
+            return 200, codec.generation_to_json("PreparedGeneration", result)
         if operation == "confirm":
             secret = SecretValue(document.pop("secret"))
             try:

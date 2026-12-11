@@ -19,6 +19,7 @@ from devflow.api.desktop import DesktopProtocolError, DesktopSession
 from devflow.api.generation import GenerationApi, generation_error, is_generation_path
 from devflow.api.logical_observation import LogicalObservationApi
 from devflow.api.local_index import LocalIndexApi, is_local_index_path, local_index_error
+from devflow.api.memory import MAX_REQUEST_BYTES as MEMORY_REQUEST_LIMIT, MemoryApi, is_memory_path, memory_error
 from devflow.api.observation import ObservationApi, error_response, is_observation_path, parse_observation
 from devflow.api.observation import is_logical_observation_path, parse_logical_observation
 from devflow.api.profiles import DesktopProfilesApi, is_profiles_path, profiles_error
@@ -95,7 +96,8 @@ class DesktopHttpServer:
                  profiles: DesktopProfilesApi | None = None, controls: DesktopControlsApi | None = None,
                  logical_observation: LogicalObservationApi | None = None,
                  local_index: LocalIndexApi | None = None,
-                 workspace_validation: WorkspaceValidationApi | None = None) -> None:
+                 workspace_validation: WorkspaceValidationApi | None = None,
+                 memory: MemoryApi | None = None) -> None:
         if isinstance(heartbeat_seconds, bool) or not 0.05 <= heartbeat_seconds <= 60:
             raise ValueError("Invalid SSE heartbeat interval")
         self._session, self._content, self._limits = session, content, limits
@@ -116,6 +118,9 @@ class DesktopHttpServer:
         if workspace_validation is not None and workspace_validation.session is not session:
             raise ValueError("Validation settings require the original HTTP session")
         self._workspace_validation = workspace_validation
+        if memory is not None and memory.session is not session:
+            raise ValueError("Memory management requires the original HTTP session")
+        self._memory = memory
         self._workbench = workbench
         if generation is not None and generation.session is not session:
             raise ValueError("Generation requires the original HTTP session")
@@ -194,7 +199,8 @@ class DesktopHttpServer:
         if len(fields) != 3 or fields[2] != "HTTP/1.1" or not re.fullmatch(r"[A-Z]+", fields[0]):
             raise _Rejected("INVALID_REQUEST")
         method, target, _ = fields
-        observation = is_observation_path(urlsplit(target).path) or is_workbench_path(urlsplit(target).path)
+        target_parts = urlsplit(target)
+        observation = is_observation_path(target_parts.path) or is_workbench_path(target_parts.path)
         if (not target.startswith("/") or target.startswith("//") or "#" in target
                 or any(ord(value) <= 32 or ord(value) >= 127 for value in target)):
             raise _Rejected("INVALID_REQUEST", observation=observation)
@@ -229,7 +235,9 @@ class DesktopHttpServer:
             raise _Rejected("INVALID_REQUEST", observation=observation)
         size = int(length)
         body_limit = (VALIDATION_SETTINGS_LIMIT if self._workspace_validation is not None
-            and is_workspace_validation_path(urlsplit(target).path) else self._limits.body_bytes)
+            and is_workspace_validation_path(target_parts.path) else self._limits.body_bytes)
+        if self._memory is not None and is_memory_path(target_parts.path):
+            body_limit = MEMORY_REQUEST_LIMIT
         if size > body_limit:
             raise _Rejected("PAYLOAD_TOO_LARGE", observation=observation)
         if method != "POST" and size:
@@ -245,7 +253,6 @@ class DesktopHttpServer:
             raise _Rejected("INVALID_REQUEST", observation=observation) from None
         except TimeoutError:
             raise _Rejected("REQUEST_TIMEOUT", observation=observation) from None
-        target_parts = urlsplit(target)
         return _Request(method, target_parts.path, target_parts.query, headers.get("authorization"), body,
                         headers.get("last-event-id"), headers.get("idempotency-key"), headers.get("x-devflow-hitl-version"))
 
@@ -303,6 +310,11 @@ class DesktopHttpServer:
                         raise DesktopProtocolError("SERVICE_UNAVAILABLE")
                     status, document = await self._workspace_validation.response(request.method, request.path,
                         request.query, request.authorization, request.body, request.last_event_id)
+                elif is_memory_path(request.path):
+                    if self._memory is None or self._closing:
+                        raise DesktopProtocolError("SERVICE_UNAVAILABLE")
+                    status, document = await self._memory.response(request.method, request.path,
+                        request.query, request.authorization, request.body, request.last_event_id)
                 elif is_local_index_path(request.path):
                     if self._local_index is None or self._closing:
                         raise DesktopProtocolError("SERVICE_UNAVAILABLE")
@@ -342,7 +354,7 @@ class DesktopHttpServer:
                     kind, result = await asyncio.to_thread(self._dispatch, request)
                 if not (control or is_workbench_path(request.path) or is_generation_path(request.path)
                         or is_profiles_path(request.path) or is_local_index_path(request.path)
-                        or is_workspace_validation_path(request.path)):
+                        or is_workspace_validation_path(request.path) or is_memory_path(request.path)):
                     document = desktop_to_json(kind, result)
                     status = 200
                     safe = kind == "ShutdownStatus" and result["safe_to_exit"] is True
@@ -351,6 +363,8 @@ class DesktopHttpServer:
                     status, document = controls_error(error)
                 elif request is not None and is_workspace_validation_path(request.path):
                     status, document = workspace_validation_error(error)
+                elif request is not None and is_memory_path(request.path):
+                    status, document = memory_error(error)
                 elif request is not None and is_local_index_path(request.path):
                     status, document = local_index_error(error)
                 elif request is not None and is_profiles_path(request.path):

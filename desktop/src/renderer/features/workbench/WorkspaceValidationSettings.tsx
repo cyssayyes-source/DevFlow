@@ -6,10 +6,11 @@ import type { UnittestScope, WorkspaceValidationBridge, WorkspaceValidationReque
 import './WorkspaceValidationSettings.css';
 
 function newUnittestScope(): UnittestScope {
+  const reportDirectory = '.devflow-validation';
   return { executable: '', selection: { scope_id: crypto.randomUUID(), roots: ['.'], required_files: [],
-    excluded_roots: ['.git', '.venv', 'node_modules', '.devflow'], version: 'validation-selection.v1' },
+    excluded_roots: [reportDirectory, '.git', '.venv', 'node_modules'], version: 'validation-selection.v1' },
     environment: { distributions: [], environment_names: [], configuration: [], version: 'validation-selection.v1' },
-    report_directory: '.devflow/validation', start_directory: 'tests', top_level_directory: '.', pattern: 'test*.py',
+    report_directory: reportDirectory, start_directory: 'tests', top_level_directory: '.', pattern: 'test*.py',
     timeout_seconds: 30, max_output_bytes: 65536,
     limits: { max_entries: 2000, max_depth: 32, max_file_bytes: 8388608, max_total_bytes: 67108864,
       max_document_bytes: 4194304, max_cases: 2000, max_distributions: 128 } };
