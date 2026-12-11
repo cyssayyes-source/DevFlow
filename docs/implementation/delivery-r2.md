@@ -20,6 +20,8 @@ P03 用临时 Python 小项目复现 `calculator.py` 的 `add()` 错误地执行
 | --- | ---: | --- |
 | 批准 | 485.913 秒 | 七次离线响应。批准回执重放，补丁执行一次。项目解释器运行 1 项测试并通过，显示正式答复。 |
 | 拒绝 | 234.719 秒 | 三次离线响应。进入 `MODEL_LOOP_LIMIT_REACHED` 失败终态，原文件字节保留，未执行补丁或测试。 |
-| 项目测试失败 | 343.538 秒 | 七次离线响应。报告验证了 1 项失败，`COMPLETION_VALIDATION_INCONCLUSIVE` 拦截成功答复。关闭前仍为 `running`，用户可见的测试失败终态待交付。 |
+| 项目测试失败 | 219.964 秒 | 七次固定离线响应。报告验证了 1 项失败，Run 以 `failed`、`REQUIRED_VALIDATION_FAILED` 和 `validation_status=failed` 结束。已批准补丁保留，claim 释放，正式答复明确说明测试失败且不宣称修复成功。源码 Electron 使用诊断启动观察窗口，未放宽生产启动门。 |
+
+失败终态修复提交为 `04f81f3`、`80552eb`、`a2fb131`、`bf1b387`、`333efaf` 和 `31a3560`。失败结算 10 项、验证成功终结 3 项及进程验证 15 项后端定向测试通过，失败场景 Electron 回放通过。安装态桌面、最终 Diff 和测试记录展示、真实 Provider 仍待验收。
 
 在仓库根目录运行 `node desktop/tests/logical-send-source.electron.mjs --repair`。拒绝与测试失败分别用 `--repair-deny` 和 `--repair-test-fails`。已安装桌面、最终 Diff 和测试记录展示、真实 Provider 仍待验收。
