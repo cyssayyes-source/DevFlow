@@ -345,8 +345,10 @@ class WorkspaceValidationPolicies:
             self._fault()
             raise
 
-    def recheck_completion(self, tx: SqliteUnitOfWork, observation: ValidationCompletionObservation) -> None:
+    def recheck_completion(self, tx: SqliteUnitOfWork, observation: ValidationCompletionObservation, *,
+                           require_passed: bool = True) -> None:
         if observation.source_stamp != self._stamp(tx, observation.identity, observation.frozen):
             raise AdmissionDenied("VALIDATION_COMPLETION_BASIS_CHANGED")
-        if observation.frozen and observation.frozen.scopes and observation.status != "passed":
+        if (require_passed and observation.frozen and observation.frozen.scopes
+                and observation.status != "passed"):
             raise AdmissionDenied("COMPLETION_VALIDATION_" + observation.status.upper())
