@@ -47,6 +47,7 @@ Python · LangGraph · LangChain · SQLite · LanceDB · Tree-sitter · Electron
 | 如何限制工具副作用 | 模型提案经过 schema、工具身份、权限和预留校验；文件修改记录前像、后像及逐文件执行结果 |
 | 如何约束循环与计量 | 新任务显式设置最大逻辑轮次，同一 step 的失败重试不重复占轮次；请求与 token 按实际 attempt 记账，保留单次技术限制，关闭 SDK 自动重试 |
 | 如何追溯与恢复 | 业务账本保存执行事实，LangGraph checkpoint 保存执行位置，ArtifactStore 保存不可变原件和展示投影 |
+| 如何管理上下文与经验 | 服务端自动冻结同会话历史，按角色投影当前 Run 状态；长期记忆使用业务 SQLite / FTS5，候选需用户确认，召回受作用域与来源校验约束 |
 
 这里的多角色由一个受控运行时编排，工具调用按协议串行执行。多个开发会话协作建设本项目，与产品内部多个 Agent 并发修改工作区，是两件不同的事。
 
@@ -73,7 +74,7 @@ flowchart TB
     RT -.-> OBS["Langfuse 观测适配器"]
 ```
 
-虚线表示按配置启用的扩展。LanceDB 是本地语义索引的向量存储，ONNX Runtime 执行本地嵌入，Tree-sitter 提供代码符号索引；引擎有真实数据集和生命周期测试。语义搜索目前默认关闭，完整接入常规 Gateway 和发布验收仍未完成。索引可重建，不替代业务账本；模型准备、工作区扫描和建索引均需显式操作。Langfuse 缺少显式绑定时关闭，不参与授权或任务状态判定；远端兼容验收仍有未提交的 SDK 改动依赖。
+虚线表示按配置启用的扩展。LanceDB 是本地语义索引的向量存储，ONNX Runtime 执行本地嵌入，Tree-sitter 提供代码符号索引；引擎有真实数据集和生命周期测试。语义搜索目前默认关闭，完整接入常规 Gateway 和发布验收仍未完成。索引可重建，不替代业务账本；模型准备、工作区扫描和建索引均需显式操作。Langfuse 缺少显式绑定时关闭，不参与授权或任务状态判定；兼容改动已保存为源码提交，当前发布候选的远端验收仍待完成。
 
 两个关键边界：
 
@@ -94,9 +95,17 @@ LangGraph 的状态、节点、子图、暂停与恢复由项目自行控制。L
 | HTTP + SSE | 命令回执与事件观察分离；断线后通过快照、游标和序号恢复，而不是猜测任务状态 |
 | JSON Schema + 类型检查 | 固定模块、模型和工具的输入输出边界；结构校验之外继续核对身份、版本与事实 |
 | OpenAI / DeepSeek 独立适配 | 统一上层调用契约，保留各自流结束、usage 和 continuation 的协议差异 |
-| Langfuse | 通过独立投影和有界导出器观察模型、工具与等待；启动接线已提交，固定目标曾通过迟到 usage 对账，但该验收依赖尚未提交的 SDK/worker 兼容改动，不能视为干净构建验收 |
+| Langfuse | 通过独立投影和有界导出器观察模型、工具与等待；启动接线与 SDK/worker 兼容代码已提交，历史固定目标的对账记录不替代当前候选的远端验收 |
 
 Windows 执行环境定位为 `controlled_local`：路径约束、受管进程和权限检查不等于容器沙箱，不能据此承诺运行任意不可信代码。
+
+### 上下文与跨会话记忆
+
+新任务由后端自动选择同一会话中符合来源规则的用户消息和正式答复，并冻结顺序、版本及内容摘要；页面分页和之后出现的消息不会改变已创建 Run 的输入。当前任务状态按角色生成只读 Working Memory，大型工具结果保留完整 Artifact 原件，以有界投影进入模型请求。
+
+长期记忆复用业务 SQLite，FTS5 是可重建检索索引，LanceDB 继续承担代码向量索引。记忆支持显式保存、修订、停用、遗忘和作用域隔离；桌面可对已完成任务提出经验，查看来源和冲突后确认。当前经验正文属于用户陈述，不等同于系统验证的事实。自动召回默认关闭，显式启用后，仅将匹配当前工作区与适用文件的经验作为参考材料交给 Planner。
+
+实现和验收范围见[上下文交付](docs/implementation/context-a1-delivery.md)与[记忆合流记录](docs/implementation/memory-integration-delivery.md)。项目规则读取已有在制实现；Workspace Snapshot、Skill 加载和完整图可视化仍在后续接入范围。
 
 ## 工程实践与踩坑
 
@@ -158,6 +167,10 @@ Windows 执行环境定位为 `controlled_local`：路径约束、受管进程�
 
 本地语义检索另有固定 **7 文件、16 个中英文查询**的定位评测：Hit@5 为 **68.75%**，中文 Hit@1 为 **12.5%**。漏召回目标都存在于索引中，当前主要暴露排序与片段表达问题；这不是代码修复成功率，也不代表大仓库检索质量。数据与限制见[索引评测记录](docs/implementation/session-b-index-consumption.md)。
 
+单文件 Python 修复已在源码 Electron 诊断中完成真实读取、会话内补丁审批、文件修改、项目解释器测试及正式成功答复。模型回复使用固定离线序列，启动使用诊断观察窗口；该结果验证执行链路，安装版和真实 Provider 的代码修复效果仍待验。见[修复闭环记录](docs/implementation/delivery-r2.md)。
+
+记忆召回已有一个固定任务、DeepSeek 开关各三次的跨 Session 对照；样本不足以推导通用成功率，自动召回保持默认关闭。当前进展、已提交和在制边界见[本次进展核查](docs/implementation/2026-12-11-progress.md)。
+
 ## 本地运行
 
 环境：Windows x64、Python 3.12/3.13、[uv](https://docs.astral.sh/uv/)、Node.js 22.12+。
@@ -186,6 +199,8 @@ npm run dev:desktop
 
 启动后，在设置中保存供应商与 API Key，添加或获取模型；创建工作区与会话，在输入框下选择模型并填写最大推理轮次，然后发送。当前任务生成支持 **OpenAI 和 DeepSeek**；其他供应商设置及连接探针不代表对应生成适配器已接通。问题与审批位于输入框上方，未知发送结果只查询原请求，不自动创建另一任务。
 
+历史由服务端自动管理，无需勾选消息。需要试用工作区经验召回时，在启动桌面的 PowerShell 中先设置 `$env:DEVFLOW_MEMORY_RECALL = '1'`，再正常启动；省略该变量则不读取长期记忆。当前工作区的召回开关仍可进一步禁用它，已有记忆不会因此删除。
+
 **默认源码入口为组合工具模式 `logical_tools_agent`。** 文件读取、文本写入/编辑、补丁、受管进程与索引工具已进入同一受控运行时；写入与进程执行仍需对应审批，设置不能绕过授权。已有源码和私有运行目录的启动/退出通过记录，但最新独立 Electron 问答验收仍复现原 20 秒启动超时，完整安装版任务验收尚未通过。旧数据还可能遇到工具目录与配置版本不兼容，不能通过删库解决。详见[交付边界与阻塞](desktop/docs/session-c-delivery-gates.md)。
 
 完整准备步骤、重建规则、后端启动边界及故障排查见[项目启动指南](docs/getting-started.md)。后端回归入口为 `uv run --no-sync python -m devflow.check --all`；真实平台检查需在支持环境运行，收费模型验证单独显式执行。发布前应在目标提交的干净工作树运行 `uv run --no-sync python -m contracts.check` 和桌面契约检查；共享工作区中的局部通过记录不能替代同一候选的产品验收。
@@ -208,6 +223,7 @@ DevFlow/
 |   |   |   `-- ports/            # 图、存储、模型、工具和执行能力的边界类型
 |   |   |-- agent/                # 自定义 LangGraph、角色循环、人工等待与图恢复
 |   |   |-- context/              # 上下文组装、容量计量、来源清单及压缩文档
+|   |   |-- memory/               # 记忆修订、FTS 检索、候选审查及工作区经验来源
 |   |   |-- tools/                # 工具注册/发现/分派、文件/进程/检索实现
 |   |   |-- infrastructure/
 |   |   |   |-- sqlite/           # 业务库连接、事务、迁移与持久化基础
@@ -253,12 +269,14 @@ DevFlow/
 | [runtime/run_driver.py](backend/src/devflow/runtime/run_driver.py)、[execution_owner.py](backend/src/devflow/runtime/execution_owner.py) | 驱动已获准的执行段、管理执行所有权与收尾 | 不根据模型自述推断副作用成功 |
 | [runtime/models.py](backend/src/devflow/runtime/models.py)、[tools.py](backend/src/devflow/runtime/tools.py) | 模型/工具调用的准备、准入、账本与结果提交 | 不在图节点里重复实现授权或重试 |
 | [context/builder.py](backend/src/devflow/context/builder.py)、[builder_v2.py](backend/src/devflow/context/builder_v2.py) | 对已提供来源做确定性选择、完整消息组裁剪和 manifest 生成 | 不暗中读文件、执行命令或调用额外模型 |
+| [context/working_memory.py](backend/src/devflow/context/working_memory.py)、[tool_result_projection.py](backend/src/devflow/context/tool_result_projection.py) | 按角色投影当前任务状态，并限制工具结果内联大小 | 不创建可独立编辑的任务状态或丢弃原始工具证据 |
+| [memory/service.py](backend/src/devflow/memory/service.py)、[candidates.py](backend/src/devflow/memory/candidates.py)、[context_source.py](backend/src/devflow/memory/context_source.py) | 记忆读写/修订/遗忘、候选审核及作用域内的经验召回 | 不自动把经验作为当前事实或提高工具权限 |
 | [tools/registry.py](backend/src/devflow/tools/registry.py)、[executor.py](backend/src/devflow/tools/executor.py) | 解析固定工具身份、校验目录，并分派已预留调用 | 注册/发现不等于获得执行权限 |
 | [tools/semantic_index.py](backend/src/devflow/tools/semantic_index.py)、[local_embeddings.py](backend/src/devflow/tools/local_embeddings.py)、[symbol_index.py](backend/src/devflow/tools/symbol_index.py) | LanceDB 向量索引、本地嵌入和代码符号检索实现 | 索引命中不证明当前文件内容，也不是长期记忆存储 |
 | [PersistentWorkbench.tsx](desktop/src/renderer/features/workbench/PersistentWorkbench.tsx)、[ConversationTimeline.tsx](desktop/src/renderer/features/workbench/ConversationTimeline.tsx)、[ExecutionInspector.tsx](desktop/src/renderer/features/workbench/ExecutionInspector.tsx) | 组织会话、展示正式消息及按需展开执行详情 | 不自行维护后端 Run 权威状态 |
 | [stage-backend.mjs](desktop/scripts/stage-backend.mjs)、[desktop.mjs](desktop/scripts/desktop.mjs) | 构建桌面专用后端副本并启动应用 | 修改 Python 源码不会自动热更新已打包后端 |
 
-阅读主链可以从 `desktop/main -> api -> runtime -> agent/context -> model/tool gateway` 开始，再追踪 SQLite 事实、Artifact 原件和 checkpoint 各自的持久化边界。`memory/` 和 `skills/` 是设计中的新增包，目前不列入已实现目录树。
+阅读主链可以从 `desktop/main -> api -> runtime -> agent/context -> model/tool gateway` 开始，再追踪 SQLite 事实、Artifact 原件和 checkpoint 各自的持久化边界。`skills/` 仍是设计中的新增包，目前不列入已实现目录树。
 
 ## Skill 接入设计
 
@@ -290,18 +308,17 @@ Skill 描述“如何完成任务”，Tool 提供“可以执行的动作”，
 3. **从单步执行到持久编排**：建立 Plan-and-Execute / ReAct、步骤评估和人工等待，处理重试、取消及图与账本的一致性。
 4. **从演示到故障验证**：补充 Windows 进程监管、备份导出、原请求保留和可重复的协议/恢复测试。
 
-接下来重点解决冷启动、后续角色执行阻塞和旧配置升级，完成安装版任务验收；将压缩后继请求与原输入回退接入统一生产生命周期，收齐 Langfuse 兼容改动并提高索引检索质量。对话改造第一阶段已交付，下一阶段是有真实事件支撑的执行时间线、LangGraph 图可视化和回放；交付级 Reflection 与更复杂的多 Agent 协作仍在路线中。现有步骤 evaluator 不等于交付级 Reflection 已全部完成。
+当前已接通自动历史、角色工作状态投影、记忆候选审查和可选经验召回，并完成单文件修复的源码离线诊断。后续先补齐失败场景的用户可见终态、Diff/测试结果展示和安装版闭环，继续解决启动与端到端性能问题；再逐项接入项目规则、Workspace Snapshot 和 Skills。压缩生产双分支、实时执行时间线、LangGraph 图可视化、索引检索质量与远端观测验收保留各自门槛。交付级 Reflection 和更复杂的多 Agent 协作仍在路线中。
 
 ## 最新更新
 
-2026-12-10
+### 2026-12-11
 
-- 主会话改为连续对话，正式答复支持 Markdown；过程可折叠，执行/变更/诊断移到右侧详情。实时内部图与回放仍待实现。
-- 默认启动组合工具 Agent，并接入工作区 unittest 设置；LanceDB 本地索引引擎已经过真实数据验证，但语义搜索仍默认关闭，常规 Gateway 接入尚未完成。
-- 首次安装命令明确包含 LanceDB / ONNX / Tree-sitter 依赖；不会自动下载嵌入模型、扫描仓库或构建索引。
-- 修复模型调用前的准备接口不兼容、问答提交受 CSP 阻止及构建清理 Electron 产物等问题；冷启动和后续角色响应阻塞仍有未关闭项。
-- 上下文与来源核验开始按实际调用边界收敛；完整问答性能和桌面产品验收仍未通过。压缩后继请求与原输入回退已有内部验证，生产双分支合流未完成。
-- Langfuse 启动接线已提交，完整可发布验收仍依赖未提交的兼容改动。
+- 同会话历史由服务端自动选择和冻结，无需逐条勾选；当前任务按角色投影，大型工具结果以有界内容进入上下文。
+- 增加显式记忆管理、任务经验候选审查及可选的工作区经验召回；召回默认关闭，旧经验须满足作用域和当前文件约束。
+- 修复发送确认超时后原回执查询入口被隐藏，以及会话重载时滚动位置不稳定的问题。
+- 单文件 Python 修复已通过源码 Electron 离线诊断，覆盖审批、补丁、项目测试与正式结果；安装版、原启动时限和真实模型修复仍待验。
+- README 补充实际目录职责，并整理上下文、记忆及 Skill 接入规格；Skill 系统目前处于设计阶段。
 
 详细变更与能力边界见[更新记录](docs/releases/release-notes.md)。
 

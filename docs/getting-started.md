@@ -2,7 +2,7 @@
 
 本指南从仓库根目录开始，使用 Windows PowerShell。启动桌面、启用模型执行、完成任务验收是不同的能力；以下命令不会自动执行模型请求或修改目标仓库。
 
-当前源码默认启动组合工具 Agent，已接入连续对话、右侧执行详情、会话内审批、索引管理和工作区验证设置。已有正常启动及退出记录，但最新独立 Electron 问答验收仍在原 20 秒门出现 `BACKEND_STARTUP_TIMEOUT`，不能认定冷启动可靠性或完整安装验收已通过。详见[桌面交付核查](../desktop/docs/session-c-delivery-gates.md)。
+当前源码默认启动组合工具 Agent，已接入自动会话历史、右侧执行详情、会话内审批、索引管理、工作区验证设置和记忆候选审查。已有源码 Electron 离线修复闭环记录，但安装版在原 20 秒门仍有 `BACKEND_STARTUP_TIMEOUT`，不能认定冷启动可靠性或完整安装验收已通过。当前结果见[进展核查](implementation/2026-12-11-progress.md)，历史范围见[桌面交付核查](../desktop/docs/session-c-delivery-gates.md)。
 
 ## 环境准备
 
@@ -97,7 +97,7 @@ node scripts/verify-windows-package.mjs '生成的应用目录绝对路径' 'pac
 
 1. 在 Electron 设置的供应商页面添加 OpenAI 或 DeepSeek，确认协议和 API 地址，填写 API Key。主进程使用系统加密保存密钥，页面仅保留引用；地址改变时需要重新配置凭据。
 2. 获取或手动添加模型 ID 并保存，在工作台添加目标仓库、创建或选择会话。
-3. 在输入框下选择供应商/模型，显式设置最大推理轮次 `max_loops`；需要引用历史消息时，通过来源选择器选择。
+3. 在输入框下选择供应商/模型，显式设置最大推理轮次 `max_loops`；同会话历史由服务端自动选择并冻结，无需逐条勾选。
 4. 点击发送。主进程绑定当前选择并执行一次 prepare/start，不弹出额外 Windows 生成确认窗。发送结果未知时查询原回执，避免重新发起同一任务。
 5. 运行时在同一输入框补充要求；问题和工具审批显示在输入框上方。暂停、继续、取消按任务状态开放，回答不会自动解除暂停。
 
@@ -111,11 +111,13 @@ node scripts/verify-windows-package.mjs '生成的应用目录绝对路径' 'pac
 
 后端由 Electron main 启动并管理，通过私有启动帧和 fd3 存活管道建立信任。`python -m devflow --desktop ... --owner-fd 3` 是受管子进程协议，不能直接粘贴到普通终端作为独立服务器启动；项目没有通用的 `uvicorn app:app` 入口。
 
-当前 Electron main 固定选择 `logical_tools_agent`，受管启动器传入 `--desktop-logical-tools-agent`，要求 `desktop-profiles.v3`、`desktop-generation.v2`、`logical-observation.v2` 和 `run.control`。该模式接入读文件、目录、文本写入/编辑、补丁、受管进程及索引工具，具体调用仍经过权限和审批。新任务按显式 `max_loops` 限制逻辑步骤，同步骤重试不增加轮次，真实请求与 token 继续计量。
+当前 Electron main 固定选择 `logical_tools_agent`，受管启动器传入 `--desktop-logical-tools-agent`，使用 `desktop-profiles.v3`、`logical-observation.v2` 和 `run.control`。自动历史准备协商 `desktop-generation.v3`，发送 `logical-run.v2` 请求；旧显式来源保留 v2 准备入口，确认、回执查询和撤销沿用现有协议。该模式接入读文件、目录、文本写入/编辑、补丁、受管进程及索引工具，具体调用仍经过权限和审批。新任务按显式 `max_loops` 限制逻辑步骤，同步骤重试不增加轮次，真实请求与 token 继续计量。
 
 Python 不带 Agent 模式时仍为元数据服务，旧 `--desktop-readonly-agent` 保留预算模式兼容，`--desktop-logical-agent` 保留逻辑只读模式。它们都不等于当前 Electron 默认选择。当前提供 `local-index.v1`、`workspace-validation.v1` 及逻辑观察中的验证投影，不声明独立 `validation.read` 或 `run.recover`；界面不能自行扩大能力。
 
-默认 staging 已包含 LangChain、LanceDB / ONNX / Tree-sitter 和 Langfuse SDK。Langfuse 仅在存在显式本地绑定时启用，由 Windows 凭据管理器提供密钥；无绑定时关闭，不扫描仓库中的密钥文件。接线已提交，但固定远端的通过记录依赖尚未提交的 SDK/worker 兼容改动，不能据此声明干净克隆已通过遥测验收。日常启动不需要重新配置凭据或连接远端。
+默认 staging 已包含 LangChain、LanceDB / ONNX / Tree-sitter 和 Langfuse SDK。Langfuse 仅在存在显式本地绑定时启用，由 Windows 凭据管理器提供密钥；无绑定时关闭，不扫描仓库中的密钥文件。接线及 SDK/worker 兼容代码已提交，但历史固定远端记录不能证明当前候选已通过遥测验收。日常启动不需要重新配置凭据或连接远端。
+
+记忆管理复用业务库，支持显式写入、修订、遗忘和已完成任务的经验候选审查。自动经验召回默认关闭。需要试用时，在启动桌面的 PowerShell 中设置 `$env:DEVFLOW_MEMORY_RECALL = '1'` 后正常启动；不设置该变量时运行时不查询记忆。Workspace 作用域开关还可进一步禁用召回。候选正文仍是用户陈述，确认不代表当前代码事实已验证。详见[记忆合流记录](implementation/memory-integration-delivery.md)。
 
 上下文压缩的后继请求、原输入回退与重试已有内部验证，新版双分支的生产 Owner/RunDriver 合流和默认配置启用仍未完成。详见[剩余集成门槛](implementation/session-b-remaining-acceptance.md)、[索引产品接线](implementation/session-a2-index-product.md)与[Langfuse 接线证据](implementation/langfuse-production-wiring.md)。
 
@@ -130,7 +132,7 @@ uv run --no-sync python -m devflow.check --all
 
 平台及可选组件测试需准备各自声明的环境；真实收费模型验证应单独显式执行。桌面构建检查在 `desktop/` 执行 `npm run build:desktop`。
 
-本次同步检查中，`npm run contracts:check` 通过；后端 `contracts.check` 报 `New public contracts need a release baseline`，缺少 `local-index-v1`、`logical-observation-v2`、`workspace-validation-v1` 三份 schema 的发布基线。这是未关闭的发布检查项，不是 Python 依赖安装失败。首次启动命令与验收命令分列，不通过删除 schema 或跳过检查宣称发布通过。
+`ab71f55` 的独立源码导出通过后端契约检查：47 个 Schema、20 份发布基线及 244 项测试；合流记录也有桌面完整构建和生成件检查通过结果。此前自动历史改动导致的已发布契约不一致已由版本化入口处理。后续在制修改不继承该通过结论，发布前仍须在目标提交的干净源码上复核。
 
 | 现象 | 检查方式 |
 | --- | --- |
