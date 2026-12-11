@@ -65,7 +65,8 @@ async def commit_terminal(scheduler: RunScheduler, store: LocalArtifactStore, *,
                           outcome: Literal["cancelled", "failed"],
                           barrier: Callable[[SqliteUnitOfWork], dict[str, Any]],
                           prior: Callable[[SqliteUnitOfWork], dict[str, Any] | None],
-                          terminal_graph: bool = False) -> dict[str, Any]:
+                          terminal_graph: bool = False,
+                          validation_status: Literal["not_run", "passed", "failed", "inconclusive"] = "not_run") -> dict[str, Any]:
     if terminal_graph and coordinator is None:
         raise ValueError("Graph retirement requires its actual coordinator")
     database, registry = scheduler.database, SqliteArtifactRegistry(scheduler.database)
@@ -97,7 +98,8 @@ async def commit_terminal(scheduler: RunScheduler, store: LocalArtifactStore, *,
             _event(tx, identity.run_id, "run.status_changed", {"from": origin, "to": intermediate}, now)
             origin = intermediate
         apply_dispositions(tx, identity, basis["dispositions"], evidence.reference.artifact_id, now, reason=reason)
-        tx.execute("UPDATE runs SET status=?,finished_at=?,recovery_reason=NULL WHERE id=?", (outcome, now, identity.run_id))
+        tx.execute("UPDATE runs SET status=?,finished_at=?,validation_status=?,recovery_reason=NULL WHERE id=?",
+                   (outcome, now, validation_status, identity.run_id))
         messages.create(tx, {"id": message_id, "session_id": run["session_id"], "run_id": identity.run_id,
             "role": "assistant", "status": "final", "version": 1, "content_ref": projection.reference.artifact_id,
             "content_hash": hashlib.sha256(summary.encode()).hexdigest(), "content_offset": len(summary),
@@ -109,7 +111,7 @@ async def commit_terminal(scheduler: RunScheduler, store: LocalArtifactStore, *,
             assert coordinator is not None
             coordinator.record_terminal_retirement(tx, identity, evidence.reference.artifact_id, message_id, now)
         _event(tx, identity.run_id, "run.status_changed", {"from": origin, "to": outcome}, now)
-        _event(tx, identity.run_id, "run.finished", {"status": outcome, "validation_status": "not_run",
+        _event(tx, identity.run_id, "run.finished", {"status": outcome, "validation_status": validation_status,
             "finished_at": now, "result_message_id": message_id}, now)
         if tx.execute("DELETE FROM workspace_claims WHERE run_id=? AND workspace_id=?",
                       (identity.run_id, run["workspace_id"])).rowcount != 1:
