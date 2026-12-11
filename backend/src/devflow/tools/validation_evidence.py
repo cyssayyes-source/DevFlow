@@ -269,8 +269,7 @@ class ValidationEvidenceCollector:
                 self._reasons.add("PROCESS_STOP_UNVERIFIED")
             if facts.truncated:
                 self._reasons.add("PROCESS_OUTPUT_TRUNCATED")
-            if facts.error_code is not None or observation.stop_reason is not None:
-                self._reasons.add("PROCESS_INTERRUPTED_OR_FAILED")
+            process_failure = facts.error_code is not None or observation.stop_reason is not None
             report: UnittestReport | None = None
             raw: bytes | None = None
             report_snapshot: FileSnapshot | None = None
@@ -297,6 +296,13 @@ class ValidationEvidenceCollector:
                     report = None
             else:
                 self._reasons.add("REPORT_NOT_READ_WHILE_WRITERS_UNVERIFIED")
+            verified_test_failure = (
+                facts.error_code == "PROCESS_EXIT_NONZERO" and observation.stop_reason is None
+                and not facts.truncated and report is not None and observation.exit_code == 1
+                and bool(report.failures or report.errors or report.unexpected_successes)
+            )
+            if process_failure and not verified_test_failure:
+                self._reasons.add("PROCESS_INTERRUPTED_OR_FAILED")
             value: dict[str, Any] = {
                 "profile": "validation-evidence.v1", "canonical_version": CANONICAL_VERSION,
                 "capture_id": capture.capture_id, "spec": execution_to_wire("ExecutionSpec", capture.spec),

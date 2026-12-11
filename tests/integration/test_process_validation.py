@@ -216,6 +216,7 @@ class ProcessValidationTests(ValidationProcessFixture, unittest.IsolatedAsyncioT
         self.assertEqual(observed["counts"]["failures"], 1)
         self.assertEqual(observed["physical"]["observation"]["exit_code"], 1)
         self.assertEqual(observed["physical"]["outcome"], "failed")
+        self.assertNotIn("PROCESS_INTERRUPTED_OR_FAILED", observed["uncertainty_reasons"])
 
     async def test_malformed_report_retains_raw_bytes_without_changing_physical_success(self):
         prepared = self.prepare_validation()

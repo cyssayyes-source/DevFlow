@@ -274,23 +274,15 @@ try {
         if (error.code === 'ENOENT') return null;
         throw error;
       });
-      if (failure && repair !== 'test-fails') assert.fail(failure);
-      return { terminal, finished, records: validations.length, failure: failure && JSON.parse(failure) };
-    }, (state) => state.finished === 1 || (repair === 'test-fails' && state.failure?.method === 'complete'),
-    'Repair terminal state or validation refusal', 300_000);
+      if (failure) assert.fail(failure);
+      return { terminal, finished, records: validations.length };
+    }, (state) => state.finished === 1, 'Repair terminal state', 300_000);
     const evidence = database();
-    if (final.finished) {
-      assert.equal(evidence.claims, 0);
-      assert.ok(final.terminal.result_message_id);
-      assert.equal(final.terminal.status, repair === 'approve' ? 'succeeded' : 'failed', JSON.stringify(final.terminal));
-    } else {
-      // The current applicability check conservatively treats a nonzero process
-      // outcome as inconclusive. The persisted report below proves the failed test.
-      assert.equal(final.failure.code, 'COMPLETION_VALIDATION_INCONCLUSIVE');
-      assert.equal(final.terminal.status, 'running');
-      assert.equal(evidence.claims, 1);
-      assert.equal(final.terminal.result_message_id, null);
-    }
+    assert.equal(evidence.claims, 0);
+    assert.ok(final.terminal.result_message_id);
+    assert.equal(final.terminal.status, repair === 'approve' ? 'succeeded' : 'failed', JSON.stringify(final.terminal));
+    assert.equal(final.terminal.validation_status, repair === 'approve' ? 'passed' : 'failed');
+    if (repair === 'test-fails') assert.equal(final.terminal.stop_reason, 'REQUIRED_VALIDATION_FAILED');
     if (repair === 'deny') {
       assert.equal(final.terminal.stop_reason, 'MODEL_LOOP_LIMIT_REACHED');
       assert.equal(evidence.tools.at(-1).status, 'denied');
@@ -312,14 +304,13 @@ try {
       assert.equal(await readFile(calculator, 'utf8'), after);
     }
     const reply = page.getByRole('article', { name: /^(Formal result|正式结果)$/ });
-    if (final.finished) {
-      await reply.waitFor();
-      const content = reply.getByText(/^(View content|查看正文)$/);
-      if (await content.count()) await content.click();
-      if (repair === 'approve') await reply.getByText('The configured project test passed.', { exact: false }).waitFor();
-      else assert.doesNotMatch(await reply.innerText(), /The configured project test passed/);
-    } else {
-      assert.equal(await reply.count(), 0);
+    await reply.waitFor();
+    const content = reply.getByText(/^(View content|查看正文)$/);
+    if (await content.count()) await content.click();
+    if (repair === 'approve') await reply.getByText('The configured project test passed.', { exact: false }).waitFor();
+    else {
+      await reply.getByText(/Required project tests failed/, { exact: false }).waitFor();
+      assert.doesNotMatch(await reply.innerText(), /The configured project test passed/);
     }
     await page.screenshot({ path: path.join(output, 'logical-repair-' + repair + '-result.png') });
     await close();

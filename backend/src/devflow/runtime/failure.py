@@ -15,6 +15,8 @@ from devflow.agent.logical_model import preparation
 from devflow.conversations.messages import MessageRepository
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
+from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
+from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.runtime.approval_display import ApprovalRedactionPolicy
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.models import ModelGateway
@@ -29,12 +31,15 @@ from devflow.runtime.run_limits import read_run_limits
 from devflow.runtime.scheduler import RunScheduler, _event, _stamp
 from devflow.runtime.termination import commit_terminal, execution_basis
 from devflow.runtime.tools import ReadOnlyToolGateway
+from devflow.runtime.workspace_validation import ValidationCompletionObservation, WorkspaceValidationPolicies
 from devflow.tools.validation import canonical_bytes
 
 
 _LOOP_LIMIT = "MODEL_LOOP_LIMIT_REACHED"
+_VALIDATION_FAILED = "REQUIRED_VALIDATION_FAILED"
 _CAUSES = frozenset({
     "CONTEXT_LIMIT_EXCEEDED", "RUN_DEADLINE_EXCEEDED", "RUN_ACTIVE_TIME_EXCEEDED", _LOOP_LIMIT,
+    _VALIDATION_FAILED,
 })
 
 
@@ -43,13 +48,17 @@ class RunFailureService:
 
     def __init__(self, scheduler: RunScheduler, store: LocalArtifactStore, *,
                  coordinator: GraphCoordinator, models: ModelGateway, tools: ReadOnlyToolGateway,
-                 projection_policy: ApprovalRedactionPolicy) -> None:
+                 projection_policy: ApprovalRedactionPolicy,
+                 validation: WorkspaceValidationPolicies | None = None) -> None:
         if (coordinator._scheduler is not scheduler or models.scheduler is not scheduler
                 or tools._scheduler is not scheduler or tools._store is not store
                 or not isinstance(projection_policy, ApprovalRedactionPolicy)):
             raise ValueError("Failure settlement requires the actual shared execution owners")
         self.scheduler, self.store, self.database = scheduler, store, scheduler.database
         self.coordinator, self.models, self.tools = coordinator, models, tools
+        self.validation = validation or WorkspaceValidationPolicies(scheduler, store)
+        if self.validation.scheduler is not scheduler or self.validation.store is not store:
+            raise ValueError("Failure settlement requires the original validation services")
         self.messages, self.policy = MessageRepository(self.database), projection_policy
         self._settlements: dict[GraphIdentity, asyncio.Task[dict[str, Any]]] = {}
 
@@ -58,7 +67,7 @@ class RunFailureService:
         self.models.signal_stop(identity)
         self.tools.signal_stop(identity)
 
-    def _run(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> sqlite3.Row:
+    def _run(self, tx: sqlite3.Connection | SqliteUnitOfWork, identity: GraphIdentity) -> sqlite3.Row:
         self.scheduler.lease.require_held()
         row = tx.execute("SELECT r.*,c.graph_version,c.state_schema_version,c.deadline_at FROM runs r "
             "JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?", (identity.run_id,)).fetchone()
@@ -72,6 +81,82 @@ class RunFailureService:
     def request_failure(self, identity: GraphIdentity) -> dict[str, Any]:
         with self.scheduler.health.lifecycle.operation():
             return self._request_failure(identity)
+
+    async def settle_validation_failure(self, identity: GraphIdentity, segment_id: str, candidate_id: str,
+                                        observation: ValidationCompletionObservation, *,
+                                        timeout: float = 5.0) -> dict[str, Any]:
+        """Retire a verified completion whose required tests have a verified failed result."""
+        with self.scheduler.health.lifecycle.operation():
+            await self._request_validation_failure(identity, segment_id, candidate_id, observation)
+            return await self._begin_settlement(identity, timeout=timeout)
+
+    async def _request_validation_failure(self, identity: GraphIdentity, segment_id: str, candidate_id: str,
+                                          observation: ValidationCompletionObservation) -> None:
+        if (type(observation) is not ValidationCompletionObservation or observation.identity != identity
+                or observation.status != "failed" or observation.frozen is None
+                or not observation.frozen.scopes or observation.assessment is None
+                or observation.assessment.current_status != "failed"):
+            raise AdmissionDenied("VALIDATION_FAILURE_EVIDENCE_REQUIRED")
+        if (type(segment_id) is not str or type(candidate_id) is not str
+                or not segment_id or not candidate_id):
+            raise AdmissionDenied("VALIDATION_FAILURE_BINDING_INVALID")
+        with self.database.snapshot() as connection:
+            run = self._run(connection, identity)
+            segment = connection.execute("SELECT * FROM graph_segments WHERE run_id=? ORDER BY rowid DESC LIMIT 1",
+                (identity.run_id,)).fetchone()
+            candidate = connection.execute("SELECT report_ref FROM agent_completion_candidates WHERE id=? AND run_id=?",
+                (candidate_id, identity.run_id)).fetchone()
+        if (run["status"] not in {"running", "recovering", "recovery_required"}
+                or run["cancel_requested_at"] is not None
+                or segment is None or segment["id"] != segment_id or segment["status"] != "settled"
+                or candidate is None):
+            raise AdmissionDenied("VALIDATION_FAILURE_BINDING_INVALID")
+        position = decode_graph_document(segment["position"].encode(), expected_type=GraphPosition)
+        if position.identity != identity or position.kind != "completion_candidate":
+            raise AdmissionDenied("VALIDATION_FAILURE_BINDING_INVALID")
+        await self.coordinator.verify_completion_candidate(position, candidate_id)
+        document = {
+            "profile": "devflow.required-tests-failure.v1", "identity": asdict(identity),
+            "segment_id": segment_id, "candidate_id": candidate_id, "report_ref": candidate["report_ref"],
+            "validation_status": observation.status, "validation": asdict(observation),
+        }
+        publication = self.store.publish_raw(identity.run_id, canonical_bytes(document))
+        reference = asdict(publication.reference)
+        origin = {"error_code": _VALIDATION_FAILED, "segment_id": segment_id, "candidate_id": candidate_id,
+                  "validation_ref": reference}
+        request = {"identity": asdict(identity), "origin": origin}
+        with self.database.transaction() as tx:
+            run = self._run(tx, identity)
+            receipt = tx.execute("SELECT response_body FROM command_receipts WHERE scope=? AND idempotency_key=?",
+                ("failure:" + identity.run_id, identity.run_id)).fetchone()
+            if receipt is not None:
+                prior = self._intent(tx, identity)
+                if prior["origin"]["error_code"] != _VALIDATION_FAILED or prior["origin"]["candidate_id"] != candidate_id:
+                    raise AdmissionDenied("FAILURE_INTENT_CONFLICT")
+                return
+            if (run["status"] not in {"running", "recovering", "recovery_required"}
+                    or run["cancel_requested_at"] is not None or run["stop_reason"] is not None):
+                raise AdmissionDenied("FAILURE_INTENT_CONFLICT")
+            current_segment = tx.execute("SELECT id,status,position FROM graph_segments WHERE run_id=? ORDER BY rowid DESC LIMIT 1",
+                (identity.run_id,)).fetchone()
+            current_candidate = tx.execute("SELECT report_ref FROM agent_completion_candidates WHERE id=? AND run_id=?",
+                (candidate_id, identity.run_id)).fetchone()
+            if (current_segment is None or current_segment["id"] != segment_id or current_segment["status"] != "settled"
+                    or current_segment["position"] != segment["position"] or current_candidate is None
+                    or current_candidate["report_ref"] != candidate["report_ref"]):
+                raise AdmissionDenied("VALIDATION_FAILURE_BASIS_CHANGED")
+            self.validation.recheck_completion(tx, observation, require_passed=False)
+            SqliteArtifactRegistry(self.database).register(tx, publication, kind="run_validation_failure",
+                created_at=_stamp(self.scheduler.clock()))
+            now = _stamp(self.scheduler.clock())
+            tx.execute("UPDATE runs SET stop_reason=?,status='recovering',recovery_reason=?,version=version+1 WHERE id=?",
+                (_VALIDATION_FAILED, _VALIDATION_FAILED, identity.run_id))
+            _event(tx, identity.run_id, "run.status_changed",
+                {"from": run["status"], "to": "recovering"}, now)
+            response = {"identity": asdict(identity), "origin": origin, "run_version": run["version"] + 1}
+            tx.store_receipt("failure:" + identity.run_id, identity.run_id, request, 202, response, now)
+            tx.commit()
+        self.signal_stop(identity)
 
     def _request_failure(self, identity: GraphIdentity) -> dict[str, Any]:
         try:
@@ -188,9 +273,47 @@ class RunFailureService:
             self._active_origin(tx, identity, document.get("origin"))
         elif run["stop_reason"] == _LOOP_LIMIT:
             self._loop_origin(tx, identity, document.get("origin"))
+        elif run["stop_reason"] == _VALIDATION_FAILED:
+            self._validation_origin(tx, identity, document.get("origin"))
         elif document.get("origin") != self.coordinator.failure_origin(tx, identity):
             raise AdmissionDenied("FAILURE_CAUSE_UNVERIFIED")
         return cast(dict[str, Any], document)
+
+    def _validation_origin(self, tx: SqliteUnitOfWork, identity: GraphIdentity, origin: Any) -> None:
+        if (type(origin) is not dict or set(origin) != {
+                "error_code", "segment_id", "candidate_id", "validation_ref"}
+                or origin["error_code"] != _VALIDATION_FAILED):
+            raise AdmissionDenied("VALIDATION_FAILURE_CAUSE_UNVERIFIED")
+        reference = origin["validation_ref"]
+        if type(reference) is not dict:
+            raise AdmissionDenied("VALIDATION_FAILURE_CAUSE_UNVERIFIED")
+        try:
+            artifact_ref = ArtifactRef(**reference)
+            record = SqliteArtifactRegistry(self.database).get_artifact(artifact_ref.artifact_id)
+            registered_kind = tx.execute("SELECT kind FROM artifacts WHERE id=? AND run_id=?",
+                (artifact_ref.artifact_id, identity.run_id)).fetchone()
+            if (record is None or record.run_id != identity.run_id or record.reference != artifact_ref
+                    or artifact_ref.classification != "restricted_raw" or registered_kind is None
+                    or registered_kind["kind"] != "run_validation_failure"):
+                raise ValueError
+            document = loads(self.store.read_internal(artifact_ref, run_id=identity.run_id))
+            if (type(document) is not dict or document.get("profile") != "devflow.required-tests-failure.v1"
+                    or document.get("identity") != asdict(identity)
+                    or document.get("segment_id") != origin["segment_id"]
+                    or document.get("candidate_id") != origin["candidate_id"]
+                    or document.get("validation_status") != "failed"
+                    or document.get("validation", {}).get("status") != "failed"):
+                raise ValueError
+            candidate = tx.execute("SELECT report_ref FROM agent_completion_candidates WHERE id=? AND run_id=?",
+                (origin["candidate_id"], identity.run_id)).fetchone()
+            segment = tx.execute("SELECT id,status,position FROM graph_segments WHERE id=? AND run_id=?",
+                (origin["segment_id"], identity.run_id)).fetchone()
+            if (candidate is None or candidate["report_ref"] != document.get("report_ref")
+                    or segment is None or segment["status"] != "settled"
+                    or decode_graph_document(segment["position"].encode(), expected_type=GraphPosition).kind != "completion_candidate"):
+                raise ValueError
+        except (ArtifactError, StorageError, ValueError, TypeError, KeyError, AttributeError):
+            raise AdmissionDenied("VALIDATION_FAILURE_CAUSE_UNVERIFIED") from None
 
     def _loop_origin(self, tx: SqliteUnitOfWork, identity: GraphIdentity, origin: Any) -> dict[str, Any]:
         try:
@@ -452,17 +575,21 @@ class RunFailureService:
                     basis = self._barrier(tx, identity)
                     tx.commit()
             cause = intent["origin"]["error_code"]
-            explanation = ("The fixed Run deadline has elapsed." if cause == "RUN_DEADLINE_EXCEEDED"
+            explanation = ("Required project tests failed. The patch was retained and no successful repair is claimed."
+                           if cause == _VALIDATION_FAILED
+                           else "The fixed Run deadline has elapsed." if cause == "RUN_DEADLINE_EXCEEDED"
                            else "The fixed Run active-time budget is exhausted." if cause == "RUN_ACTIVE_TIME_EXCEEDED"
                            else "The configured number of logical model steps has been reached." if cause == _LOOP_LIMIT
                            else "Mandatory context exceeds the fixed capacity.")
+            failed_validation = cause == _VALIDATION_FAILED
             return await commit_terminal(self.scheduler, self.store, coordinator=self.coordinator,
                 messages=self.messages, policy=self.policy, identity=identity, basis=basis,
                 evidence_document={"kind": "owned_failure.v1", "error_code": cause, "origin": intent["origin"],
                     "basis": basis, "projection_policy": self.policy.version},
                 summary=f"Run failed: {cause}. {explanation} Execution has stopped; recorded work and usage are retained.",
                 outcome="failed", barrier=lambda tx: self._barrier(tx, identity),
-                prior=lambda tx: self._prior(tx, identity), terminal_graph=True)
+                prior=lambda tx: self._prior(tx, identity), terminal_graph=True,
+                validation_status="failed" if failed_validation else "not_run")
         except (StorageError, sqlite3.DatabaseError, ArtifactError):
             self.scheduler.health.storage_fault("FAILURE_STORAGE_UNAVAILABLE")
             raise
