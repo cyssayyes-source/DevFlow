@@ -32,6 +32,7 @@ from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
 from devflow.runtime.run_limits import read_run_limits
 from devflow.runtime.runs import RunCreationError, RunService
 from devflow.runtime.supervision import RunSupervisor
+from devflow.runtime.workspace_validation import WorkspaceValidationPolicies
 from devflow.tools.validation import canonical_bytes
 
 
@@ -84,9 +85,12 @@ class RunDriver:
         self.cancellation = RunCancellationService(scheduler, runtime.store, coordinator=coordinator,
             models=activity.models, tools=activity.tools, projection_policy=projection_policy)
         self.failure = RunFailureService(scheduler, runtime.store, coordinator=coordinator,
-            models=activity.models, tools=activity.tools, projection_policy=projection_policy)
+            models=activity.models, tools=activity.tools, projection_policy=projection_policy,
+            validation=WorkspaceValidationPolicies(scheduler, runtime.store))
         self.finalizer = RunFinalizer(scheduler, runtime.ledger, runtime.store,
-            verify_completion=coordinator.verify_completion_candidate, projection_policy=projection_policy)
+            verify_completion=coordinator.verify_completion_candidate, projection_policy=projection_policy,
+            validation=self.failure.validation,
+            settle_failed_validation=self.failure.settle_validation_failure)
         self.supervisor = RunSupervisor(activity, self.failure, identity,
             flush_interval=poll_interval, drain_timeout=drain_timeout)
         self._poll, self._drain_timeout = float(poll_interval), float(drain_timeout)

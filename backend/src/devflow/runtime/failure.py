@@ -302,7 +302,7 @@ class RunFailureService:
                     or document.get("segment_id") != origin["segment_id"]
                     or document.get("candidate_id") != origin["candidate_id"]
                     or document.get("validation_status") != "failed"
-                    or document.get("validation", {}).get("status") != "failed"):
+                    or document.get("validation", {}).get("assessment", {}).get("current_status") != "failed"):
                 raise ValueError
             candidate = tx.execute("SELECT report_ref FROM agent_completion_candidates WHERE id=? AND run_id=?",
                 (origin["candidate_id"], identity.run_id)).fetchone()

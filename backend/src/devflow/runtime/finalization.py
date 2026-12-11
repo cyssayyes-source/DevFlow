@@ -25,7 +25,9 @@ from devflow.runtime.ports.artifacts import ArtifactRecord
 from devflow.runtime.ports.graph import DrainEvidence, GraphIdentity, GraphPosition
 from devflow.runtime.scheduler import RunScheduler, _event, _stamp
 from devflow.runtime.validation_records import _encoded
-from devflow.runtime.workspace_validation import ValidationCompletionObservation, WorkspaceValidationPolicies
+from devflow.runtime.workspace_validation import (
+    ValidationCompletionObservation, WorkspaceValidationPolicies,
+)
 from devflow.tools.validation import canonical_bytes
 
 
@@ -42,7 +44,10 @@ class RunFinalizer:
     def __init__(self, scheduler: RunScheduler, ledger: AgentLedger, store: LocalArtifactStore, *,
                  verify_completion: Callable[[GraphPosition, str], Awaitable[None]],
                  projection_policy: ApprovalRedactionPolicy,
-                 validation: WorkspaceValidationPolicies | None = None) -> None:
+                 validation: WorkspaceValidationPolicies | None = None,
+                 settle_failed_validation: Callable[
+                     [GraphIdentity, str, str, ValidationCompletionObservation], Awaitable[dict[str, Any]]
+                 ] | None = None) -> None:
         if ledger.scheduler is not scheduler or not isinstance(projection_policy, ApprovalRedactionPolicy):
             raise ValueError("Finalization requires the same scheduler and trusted projection policy")
         self.scheduler, self.ledger, self.store = scheduler, ledger, store
@@ -50,6 +55,7 @@ class RunFinalizer:
         self.messages = MessageRepository(self.database)
         self._verify, self._policy = verify_completion, projection_policy
         self.validation = validation or WorkspaceValidationPolicies(scheduler, store)
+        self._settle_failed_validation = settle_failed_validation
         if self.validation.scheduler is not scheduler or self.validation.store is not store:
             raise ValueError("Finalization requires the original validation services")
 
@@ -155,6 +161,8 @@ class RunFinalizer:
         version, candidate, position, artifact = checked
         await self._verify(position, candidate_id)
         observation = await self._storage_phase(lambda: self.validation.observe_completion(identity))
+        if observation.status == "failed" and self._settle_failed_validation is not None:
+            return await self._settle_failed_validation(identity, segment_id, candidate_id, observation)
         return await self._storage_phase(lambda: self._publish_and_commit(
             identity, segment_id, candidate_id, request, version, candidate, position, artifact, observation))
 
