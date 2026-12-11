@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from dataclasses import asdict
 from datetime import datetime
+import hashlib
 import math
 import sqlite3
 from typing import Any, cast
@@ -118,7 +119,10 @@ class RunFailureService:
         document = {
             "profile": "devflow.required-tests-failure.v1", "identity": asdict(identity),
             "segment_id": segment_id, "candidate_id": candidate_id, "report_ref": candidate["report_ref"],
-            "validation_status": observation.status, "validation": asdict(observation),
+            "validation_status": observation.status,
+            "validation": {"identity": asdict(observation.identity),
+                "frozen": asdict(observation.frozen), "assessment": asdict(observation.assessment),
+                "source_stamp_sha256": hashlib.sha256(observation.source_stamp).hexdigest()},
         }
         publication = self.store.publish_raw(identity.run_id, canonical_bytes(document))
         reference = asdict(publication.reference)
