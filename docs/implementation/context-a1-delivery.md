@@ -38,5 +38,19 @@ Windows 11，Python 3.13.9。`uv run --no-sync python -m tests.agent.r1b_benchma
 ## 未通过的验收门
 
 - `uv run --no-sync python -m contracts.check` 发现已发布的 `schemas/logical-run-v1/run.schema.json` 与冻结基线不同。桌面 `npm run contracts:check` 报 frozen backend bundle 过期。打包 Electron 与实际 Provider 验收仍待完成。
-- Playwright 的默认发送及 `--sources` 场景通过。`--conversation` 已执行两轮、重载和失败、取消状态检查，随后在长报告增长后的滚动定位断言超时。
 - R1 的端到端耗时与 loop lag 门仍未通过。A1 合流还需补齐安装态和在线 Provider 验收，A2 等待合流。
+
+## A1 提交复验
+
+- `dc1f466` 的独立工作树通过 64 项 Run 创建、幂等意图和 Builder 回归，以及 243 项契约行为测试。后端冻结指纹差异追溯到 `524ab4e` 向 `logical-run.v1` 请求增加 `history_selection`。合流时需保持已发行 v1 基线并为自动历史选择发布明确的兼容入口，同时保留旧创建意图及其已冻结来源回读。桌面单独运行 16 个生成检查，发现 6 个生成件的源 hash 滞后，涉及 `15e6496` 的 `contracts/validation.py` 及 `524ab4e` 的 `contracts/desktop_generation_v1.py`。共享契约及生成件由合流写者处理。
+- 两次源码 Electron 用例都完成启动并发出一次离线模型请求，任务已在后台运行，但客户端确认请求报 `GENERATION_TIMEOUT`。运行视图已启动 follow-up 模式时隐藏了原回执查询。修复让待核实的发送保留查询入口，Playwright 回归先复现原界面失败，再验证修复后只查询一次原回执、保留同一 Run，且没有重发。
+- 在独立工作树，用 `dc1f466` 归档的后端与修复后的源码 Electron 复验。诊断夹具在回执为空时点击查询，实际调用 `generation:resolve-run` 一次。场景完成暂停、继续、补充指令、取消、唯一终态和同配置重启，共一次离线 SDK 请求，历时 95.33 秒。该次复验经过确认超时恢复路径，安装包与在线 Provider 待验。
+- 会话重载分批加载时，自动滚动事件可能在后续内容增高后才送达。由移动端恢复桌面时，浏览器也可能先按中间布局收紧滚动位置，再派发滚动事件。修复保留这两种情况下的跟随状态。回归等待新内容实际渲染，再核对靠底、向上阅读位置及切换会话后的恢复。Microsoft Edge 的 `--conversation` 连续 10 次通过，默认发送、`--sources`、`--receipt-recovery` 与桌面 TypeScript 构建检查通过。
+- Windows 离线 HTTP 模块在独立工作树显式绑定该树的 `backend/src` 后复跑，3 项通过，包含原生两轮续聊与回执回读。
+- 扩展回归 131 项，127 项通过。OpenAI 和 DeepSeek 各有两项回放测试的物化次数断言失败，实际为 0，期望为 1 或 2。用 A1 前的 `1637976` 归档单独复跑这四项，均得到相同结果。该差异归于已有回放缓存路径。
+
+## 契约合流交接
+
+建议在新的逻辑请求与桌面准备契约中声明自动历史能力。两处准备文档须同时校验，因为当前 `PrepareRequest.request` 和 `PreparedGeneration.request` 都引用已发布的 `CreateLogicalRunRequest`。兼容层需在创建意图时将新请求归一到已有冻结逻辑，并依据原意图版本回读确认与查询。已有显式来源请求与已落盘的自动历史意图分别按原来源集合完成重试。
+
+合流测试需覆盖已发布 v1 字节与冻结基线、旧客户端显式来源、新客户端自动历史、升级前已冻结但未确认的意图，以及跨版本重试时请求摘要与原回执的对应。通过后重新生成桌面契约并跑完整打包验收。

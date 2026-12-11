@@ -12,10 +12,17 @@ export function useConversationScroll(sessionKey: string) {
     setHasNewContent(false);
     let height = element.scrollHeight;
     let follow = saved?.bottom ?? true;
+    let followedTop = element.scrollTop;
+    let viewportWidth = element.offsetWidth;
+    let viewportHeight = element.clientHeight;
     let restoring = saved && !saved.bottom ? saved.top : null;
     const update = () => {
-      if (follow) element.scrollTop = element.scrollHeight;
-      else if (restoring !== null) {
+      if (follow) {
+        element.scrollTop = element.scrollHeight;
+        followedTop = element.scrollTop;
+        viewportWidth = element.offsetWidth;
+        viewportHeight = element.clientHeight;
+      } else if (restoring !== null) {
         element.scrollTop = restoring;
         if (element.scrollHeight - element.clientHeight >= restoring) restoring = null;
       }
@@ -24,9 +31,17 @@ export function useConversationScroll(sessionKey: string) {
     };
     const readPosition = () => {
       if (restoring !== null) return;
-      follow = element.scrollHeight - element.clientHeight - element.scrollTop < 48;
-      if (follow) setHasNewContent(false);
-      positions.current.set(sessionKey, { top: element.scrollTop, bottom: follow });
+      // A viewport resize can clamp scrollTop before its resize callback runs.
+      if (follow && (element.offsetWidth !== viewportWidth || element.clientHeight !== viewportHeight)) update();
+      const top = element.scrollTop;
+      const maxTop = element.scrollHeight - element.clientHeight;
+      // Automatic scroll events may arrive after another layout has changed the bottom.
+      if (!follow || top !== Math.min(followedTop, maxTop)) follow = maxTop - top < 48;
+      if (follow) {
+        followedTop = top;
+        setHasNewContent(false);
+      }
+      positions.current.set(sessionKey, { top, bottom: follow });
     };
     const interact = () => { restoring = null; };
     element.addEventListener('scroll', readPosition);

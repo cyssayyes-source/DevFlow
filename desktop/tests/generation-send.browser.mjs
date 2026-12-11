@@ -138,7 +138,8 @@ const responseFor = (operation, value, mode) => {
     const entry = { requestId: value.requestId, originalText: value.text, handle: `handle_${value.requestId}`, workspaceId: selected.workspaceId,
       sessionId: selected.sessionId, outcome: 'unknown', status: { ...status(), intent: { ...status().intent, intent_id: `intent_${value.requestId}` } } };
     attempts.push(entry);
-    return { ok: true, value: mode === 'unknown' ? entry : consumed(entry) };
+    if (mode === 'unknown-created') consumed(structuredClone(entry));
+    return { ok: true, value: ['unknown', 'unknown-created'].includes(mode) ? entry : consumed(entry) };
   }
   assert.equal(operation, 'resolve'); const entry = attempts.find((item) => item.handle === value); assert.ok(entry);
   return { ok: true, value: consumed(entry) };
@@ -189,7 +190,22 @@ try {
     await page.getByRole('textbox', { name: 'Follow-up message', exact: true }).waitFor();
     assert.equal(count(), 1); assert.equal(calls.filter((item) => item.operation === 'register').length, 1);
     assert.equal(await page.evaluate(() => localStorage.getItem('devflow.workbench.server-drafts.v1')?.includes('Original task') ?? false), false);
-    if (process.argv.includes('--conversation')) {
+    if (process.argv.includes('--receipt-recovery')) {
+      await choose('two'); await mode('unknown-created'); await input().fill('Task with an unverified receipt'); await send().click();
+      const recover = page.getByRole('button', { name: 'Check original send result', exact: true });
+      await recover.waitFor();
+      await page.getByRole('button', { name: 'Refresh lists', exact: true }).click();
+      await choose('two');
+      await page.getByRole('textbox', { name: 'Follow-up message', exact: true }).waitFor();
+      const activeRun = sessions[1].current_run.id;
+      await recover.click(); await recover.waitFor({ state: 'detached' });
+      assert.equal(count(), 2);
+      assert.deepEqual(calls.filter((item) => item.operation === 'resolve').map((item) => item.value), [attempts[1].handle]);
+      assert.equal(attempts[1].status.run.id, activeRun);
+      assert.equal(sessions[1].current_run.id, activeRun);
+      assert.deepEqual(errors, []);
+      console.log('Original send receipt resolved while its run was active without resending.');
+    } else if (process.argv.includes('--conversation')) {
       const perform = (operation, value) => page.evaluate(({ operation, value }) => fetch('/__send', { method: 'POST', body: JSON.stringify({ operation, value }) }), { operation, value });
       const refresh = () => page.evaluate(() => window.generationSendFixture.control.refreshRun());
       const timeline = page.locator('.conversation-timeline');
@@ -232,7 +248,10 @@ try {
       assert.equal(await timeline.getByText('Second consecutive turn', { exact: true }).isVisible(), true);
       await page.setViewportSize({ width: 1365, height: 1000 });
       await perform('grow-result', 'session_one'); await refresh();
-      await page.waitForFunction(() => { const element = document.querySelector('.wb-conversation-scroll'); return element.scrollHeight - element.scrollTop - element.clientHeight < 48; });
+      await page.waitForFunction(() => {
+        const scroll = document.querySelector('.wb-conversation-scroll');
+        return scroll.textContent.includes('Confirmed result line.') && scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 48;
+      });
       await page.locator('.wb-conversation-scroll').evaluate((element) => { element.scrollTop = 160; });
       await page.waitForFunction(() => document.querySelector('.wb-conversation-scroll').scrollTop === 160);
       await perform('grow-result', 'session_one'); await refresh();

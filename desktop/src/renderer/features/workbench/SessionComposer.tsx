@@ -66,7 +66,7 @@ export function SessionComposer({ sessionId, workspaceId, draft, onDraft, settin
       </footer>
     </form>
     <div className="wb-composer-meta" role="status"><span>{t(status)}</span></div>
-    {!guidance && (sendPending || blocked === 'GENERATION_RESOLVE_REQUIRED' || generation?.code) && <div className="wb-composer-receipt" role="status">
+    {(sendPending || (!guidance && (blocked === 'GENERATION_RESOLVE_REQUIRED' || generation?.code))) && <div className="wb-composer-receipt" role="status">
       {!sendPending && blocked !== 'GENERATION_RESOLVE_REQUIRED' && <span>{t('尚未发送，草稿已保留')}</span>}
       {generation?.code && <code>{generation.code}</code>}
       <button className="wb-button" type="button" disabled={!configurationAvailable || generation?.busy}
