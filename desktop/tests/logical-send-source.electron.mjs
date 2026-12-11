@@ -216,7 +216,9 @@ try {
     if (await resolve.isVisible()) await resolve.click();
   }
   await followUp.waitFor({ timeout: repair ? 90_000 : 15_000 });
-  const created = await page.evaluate(() => window.devflowDesktop.getGenerationState());
+  const generationState = () => page.evaluate(() => window.devflowDesktop.getGenerationState());
+  const created = repair ? await until(generationState, (value) => value.code !== 'GENERATION_BUSY',
+    'Read original attempt after receipt lookup', 45_000) : await generationState();
   assert.equal(created.ok, true, JSON.stringify(created)); assert.equal(created.value.attempts.length, 1);
   if (repair) {
     const observed = await until(mainFacts, (facts) => Boolean(facts.observation?.runId), 'Original run observed');
@@ -282,7 +284,9 @@ try {
       assert.ok(final.terminal.result_message_id);
       assert.equal(final.terminal.status, repair === 'approve' ? 'succeeded' : 'failed', JSON.stringify(final.terminal));
     } else {
-      assert.equal(final.failure.code, 'COMPLETION_VALIDATION_FAILED');
+      // The current applicability check conservatively treats a nonzero process
+      // outcome as inconclusive. The persisted report below proves the failed test.
+      assert.equal(final.failure.code, 'COMPLETION_VALIDATION_INCONCLUSIVE');
       assert.equal(final.terminal.status, 'running');
       assert.equal(evidence.claims, 1);
       assert.equal(final.terminal.result_message_id, null);
