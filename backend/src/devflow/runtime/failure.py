@@ -32,6 +32,7 @@ from devflow.runtime.run_limits import read_run_limits
 from devflow.runtime.scheduler import RunScheduler, _event, _stamp
 from devflow.runtime.termination import commit_terminal, execution_basis
 from devflow.runtime.tools import ReadOnlyToolGateway
+from devflow.runtime.validation_records import _encoded
 from devflow.runtime.workspace_validation import ValidationCompletionObservation, WorkspaceValidationPolicies
 from devflow.tools.validation import canonical_bytes
 
@@ -124,7 +125,7 @@ class RunFailureService:
                 "frozen": asdict(observation.frozen), "assessment": asdict(observation.assessment),
                 "source_stamp_sha256": hashlib.sha256(observation.source_stamp).hexdigest()},
         }
-        publication = self.store.publish_raw(identity.run_id, canonical_bytes(document))
+        publication = self.store.publish_raw(identity.run_id, _encoded(document))
         reference = asdict(publication.reference)
         origin = {"error_code": _VALIDATION_FAILED, "segment_id": segment_id, "candidate_id": candidate_id,
                   "validation_ref": reference}
