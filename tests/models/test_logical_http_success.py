@@ -184,12 +184,14 @@ class LogicalHttpSuccessTests(unittest.IsolatedAsyncioTestCase):
                 "contract_version": "desktop-generation.v2", "session_id": session["id"],
                 "idempotency_key": "original-send", "confirmation_scope": "original_main_send",
                 "request": {"contract_version": "logical-run.v1", "text": "Explain the original request.",
-                    "history_selection": "automatic.v1",
+                    "source_message_ids": [],
                     "execution_mode": "controlled_local", "execution_limits": {"mode": "loop_only.v1", "max_loops": 4},
                     "model": {"provider_id": "deepseek", "api_profile": "deepseek.chat-completions.v1",
                         "model_id": "offline", "configuration_ref": "b123"}}}
             prepared = await self.exchange("POST", "/desktop-generation/v2/prepare", generation)
             desktop_generation_v2.validate_generation("PreparedGeneration", prepared)
+            self.assertEqual(prepared["request"], generation["request"])
+            self.assertEqual(prepared["sources"], [])
             self.assertEqual(self.requests, [])
             started = await self.exchange("POST", "/desktop-generation/v2/confirm", instance | {
                 "intent": prepared["intent"], "confirmation_id": "original-send", "secret": self.secret})
@@ -220,6 +222,9 @@ class LogicalHttpSuccessTests(unittest.IsolatedAsyncioTestCase):
             replay = await self.finished_event(route)
             self.assertEqual(replay, events)
             with self.db.snapshot() as reader:
+                original_input, = reader.execute("SELECT input_snapshot FROM run_inputs WHERE run_id=?",
+                    (run_id,)).fetchone()
+                self.assertEqual(loads(original_input)["selection_version"], "explicit-current-v1")
                 self.assertEqual(reader.execute("SELECT count(*) FROM runs").fetchone()[0], 1)
                 self.assertEqual(reader.execute("SELECT count(*) FROM workspace_claims").fetchone()[0], 0)
                 self.assertEqual(reader.execute("SELECT count(*) FROM tool_calls").fetchone()[0], 0)
@@ -241,9 +246,15 @@ class LogicalHttpSuccessTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([transport.close_count for transport in self.transports], [1] * 4)
             self.assertTrue(all(wire.closed for wire in self.wires))
 
-            follow_up = generation | {"idempotency_key": "follow-up",
+            explicit_follow_up = generation | {"idempotency_key": "follow-up",
                 "request": generation["request"] | {"text": _FOLLOW_UP}}
+            automatic_request = {key: value for key, value in explicit_follow_up["request"].items()
+                                 if key != "source_message_ids"} | {"history_selection": "automatic.v1"}
+            follow_up = explicit_follow_up | {"request": automatic_request}
             follow_up_intent = await self.exchange("POST", "/desktop-generation/v2/prepare", follow_up)
+            self.assertEqual(follow_up_intent["request"], automatic_request)
+            conflict = await self.exchange("POST", "/desktop-generation/v2/prepare", explicit_follow_up, expected=409)
+            self.assertEqual(conflict["error_code"], "GENERATION_CONFLICT")
             with self.db.transaction() as transaction:
                 MessageRepository(self.db).create(transaction, {
                     "id": "later_message", "session_id": session["id"], "run_id": None,

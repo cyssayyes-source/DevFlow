@@ -234,29 +234,33 @@ class ReplayChecks:
             self.assertEqual(sum(call.args[2] == replay.response_ref for call in load.call_args_list), 1)
             self.assertIsNone(f.sources.replay._traversal.get())
 
-    async def test_registered_acquisition_reuses_one_materialization_and_rechecks_revocation(self):
+    async def test_registered_acquisition_reuses_materialization_and_rechecks_revocation(self):
         f = await self.completed()
         service = f.sources.replay
         acquired = service.acquire(f.identity, f.prepared_step.model_step_id, server_now=f.now)
         with patch.object(service, "_materialize_stored", wraps=service._materialize_stored) as materialize, \
                 patch.object(f.sources, "acquire", side_effect=AssertionError("Registered source reacquired")):
             self.assertEqual(service.acquire(f.identity, f.prepared_step.model_step_id, server_now=f.now), acquired)
-        self.assertEqual(materialize.call_count, 1)
-        with f.db.transaction() as tx:
-            f.sources.invalidate(tx, run_id=f.run["id"], source_id=acquired.sources[-1].source_id,
-                expected_validity_version=1, status="stale", reason="Replay revoked", actor="test", server_now=f.now)
-            tx.commit()
-        with self.assertRaisesRegex(AdmissionDenied, "CONTEXT_SOURCE_INVALIDATED"):
-            service.acquire(f.identity, f.prepared_step.model_step_id, server_now=f.now)
+            with f.db.transaction() as tx:
+                f.sources.invalidate(tx, run_id=f.run["id"], source_id=acquired.sources[-1].source_id,
+                    expected_validity_version=1, status="stale", reason="Replay revoked", actor="test", server_now=f.now)
+                tx.commit()
+            with self.assertRaisesRegex(AdmissionDenied, "CONTEXT_SOURCE_INVALIDATED"):
+                service.acquire(f.identity, f.prepared_step.model_step_id, server_now=f.now)
+        materialize.assert_not_called()
 
     async def test_material_checks_each_document_once_per_read_boundary(self):
         f = await self.completed()
         service = f.sources.replay
         acquired = service.acquire(f.identity, f.prepared_step.model_step_id, server_now=f.now)
-        with patch.object(service, "_materialize_stored", wraps=service._materialize_stored) as materialize:
+        with patch.object(service, "_load_stored", wraps=service._load_stored) as load, \
+                patch.object(service, "_materialize_stored", wraps=service._materialize_stored) as materialize:
             result = service.material(f.run["id"], (acquired.response_ref,), server_now=f.now)
         self.assertTrue(result.artifacts)
-        self.assertEqual(materialize.call_count, 2)
+        reads = [call for call in load.call_args_list if call.args[2] == acquired.response_ref]
+        self.assertEqual(len(reads), 2)
+        self.assertIsNot(reads[0].args[0], reads[1].args[0])
+        materialize.assert_not_called()
         self.assertIsNone(service._traversal.get())
 
     async def test_unknown_or_incomplete_groups_never_become_replay(self):
