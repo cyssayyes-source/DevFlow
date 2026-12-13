@@ -2,8 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
-import { cp, mkdtemp, mkdir, readFile, realpath, readdir, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { cp, lstat, mkdtemp, mkdir, readFile, realpath, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -19,16 +18,27 @@ const interpreter = execFileSync(python, ['-I', '-B', '-c', 'import sys;print(sy
 // Archive an immutable source tree, including an explicitly selected repair candidate.
 const baseline = execFileSync('git', ['rev-parse', '--verify', `${process.env.DEVFLOW_ACCEPTANCE_REVISION ?? 'HEAD'}^{tree}`],
   { cwd: repository, encoding: 'utf8', windowsHide: true }).trim();
-const directory = await mkdtemp(path.join(tmpdir(), 'devflow-electron-send-'));
-const appRoot = path.join(directory, 'application'), runtime = path.join(appRoot, '.backend-runtime');
-const sourceRoot = path.join(directory, 'source'), profile = path.join(directory, 'profile'), project = path.join(directory, 'workspace');
-const output = path.resolve(desktop, '../output/playwright');
+const keepFixture = process.env.DEVFLOW_KEEP_TEST_FIXTURE === '1';
 assert.ok(process.argv.length <= 3 && process.argv.slice(2).every((argument) => ['--question', '--repair', '--repair-deny', '--repair-test-fails'].includes(argument)));
 const question = process.argv.includes('--question');
 const repair = ({ '--repair': 'approve', '--repair-deny': 'deny', '--repair-test-fails': 'test-fails' })[process.argv[2]];
+const fixtureRoot = path.join(repository, '.local', 'test-fixtures');
+await mkdir(fixtureRoot, { recursive: true });
+assert.equal(await realpath(fixtureRoot), path.join(await realpath(repository), '.local', 'test-fixtures'));
+const retained = path.join(fixtureRoot, 'logical-send-source-retained');
+if (keepFixture) {
+  const occupied = await lstat(retained).catch((error) => {
+    if (error.code !== 'ENOENT') throw error;
+  });
+  assert.ok(!occupied, `A complete fixture is already retained at ${retained}`);
+}
+const directory = await mkdtemp(path.join(fixtureRoot, 'devflow-electron-send-'));
+const appRoot = path.join(directory, 'application'), runtime = path.join(appRoot, '.backend-runtime');
+const sourceRoot = path.join(directory, 'source'), profile = path.join(directory, 'profile'), project = path.join(directory, 'workspace');
+const output = path.resolve(desktop, '../output/playwright');
 const dist = process.env.DEVFLOW_ACCEPTANCE_DESKTOP_DIST ?? path.join(desktop, 'dist');
 const diagnosticStartup = process.env.DEVFLOW_ACCEPTANCE_STARTUP_DIAGNOSTIC === '1';
-let application, page, runId, childPid, passed = false;
+let application, page, runId, childPid;
 const errors = [], started = performance.now();
 const marker = 'c110-offline-key';
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -113,6 +123,9 @@ async function assertNoMarker(root) {
   }
 }
 try {
+  const temp = path.join(directory, 'tmp');
+  await mkdir(temp);
+  Object.assign(process.env, { TEMP: temp, TMP: temp, TMPDIR: temp });
   await mkdir(runtime, { recursive: true }); await mkdir(sourceRoot); await mkdir(project);
   await writeFile(path.join(project, 'original.txt'), 'Original workspace');
   const calculator = path.join(project, 'calculator.py');
@@ -319,7 +332,6 @@ try {
     assert.deepEqual(facts.errors, []);
     assert.equal(facts.roles.length, repair === 'deny' ? 3 : 7);
     assert.equal(facts.closes, facts.roles.length);
-    passed = true;
     console.log(JSON.stringify({ baseline, scenario: repair, terminal: final.terminal, modelRequests: facts.roles.length,
       finalizationRefusal: final.failure?.code ?? null, elapsedMs: Math.round(performance.now() - started),
       sourceElectron: true, diagnosticStartup, installedArtifact: false, paid: false }));
@@ -423,7 +435,6 @@ try {
   await page.screenshot({ path: path.join(output, question ? 'logical-question-source-reopened.png' : 'logical-send-source-reopened.png') });
   await close();
   assert.deepEqual(errors, []);
-  passed = true;
   console.log(JSON.stringify({ baseline, scenario: question ? 'paused_question_exit' : 'held_sdk_exit', elapsedMs: Math.round(performance.now() - started), sourceElectron: true,
     installedArtifact: false, modelRequests: 1, credentialReads: 1, paid: false,
     verified: ['original_main_preload_renderer', 'original_python_cli_fd3_hmac', 'encrypted_fake_key', 'single_send_without_modal',
@@ -433,7 +444,10 @@ try {
   }
 } catch (error) {
   console.error('Original acceptance failure:', error);
-  console.error('Retained source fixture:', directory);
+  const diagnosticsRoot = path.join(repository, '.local', 'acceptance-diagnostics');
+  await mkdir(diagnosticsRoot, { recursive: true });
+  const diagnostics = await mkdtemp(path.join(diagnosticsRoot, 'logical-send-source-'));
+  await writeFile(path.join(diagnostics, 'failure.log'), error.stack ?? String(error));
   console.error('Startup timing:', await readFile(path.join(directory, 'startup.json'), 'utf8').catch(() => 'unavailable'));
   if (repair) console.error('Repair transport:', await transport().catch(() => 'unavailable'));
   if (repair) console.error('Repair graph error:', await readFile(path.join(directory, 'repair-error.json'), 'utf8').catch(() => 'unavailable'));
@@ -442,14 +456,35 @@ try {
       console.error('Backend status:', await page.evaluate(() => window.devflowDesktop.getBackendStatus()));
       console.error(await page.locator('body').innerText());
       console.error('Main facts:', await mainFacts());
-      await mkdir(output, { recursive: true }); await page.screenshot({ path: path.join(output, repair ? 'logical-repair-' + repair + '-failure.png' : 'logical-send-source-failure.png') });
+      await page.screenshot({ path: path.join(diagnostics, 'failure.png') });
     } catch (diagnosticError) { console.error('Failure diagnostics:', diagnosticError); }
   }
+  for (const file of ['startup.json', 'transport.json', 'repair-error.json']) {
+    await cp(path.join(directory, file), path.join(diagnostics, file)).catch((copyError) => {
+      if (copyError.code !== 'ENOENT') console.error('Could not save diagnostic file:', file, copyError);
+    });
+  }
+  console.error('Saved diagnostics:', diagnostics);
   throw error;
 } finally {
-  await writeFile(path.join(directory, 'release-close'), 'cleanup release');
-  if (application) await close();
-  assert.equal(path.dirname(directory), path.resolve(tmpdir()));
+  if (application) {
+    try {
+      await writeFile(path.join(directory, 'release-close'), 'cleanup release');
+      await close();
+    } catch (shutdownError) {
+      await application.close();
+      console.error('Graceful fixture shutdown failed:', shutdownError);
+    }
+  }
+  assert.equal(path.dirname(directory), fixtureRoot);
+  assert.equal(path.dirname(await realpath(directory)), await realpath(fixtureRoot));
   assert.ok(path.basename(directory).startsWith('devflow-electron-send-'));
-  if (passed) await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  try {
+    if (keepFixture) {
+      await rename(directory, retained);
+      console.error('Retained source fixture:', retained);
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
 }
