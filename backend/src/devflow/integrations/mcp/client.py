@@ -18,7 +18,7 @@ from mcp.shared._stream_protocols import ReadStream, WriteStream
 from mcp.shared.message import SessionMessage
 
 from contracts.validation import ContractError, loads
-from devflow.runtime.ports.tools import AdapterResult, McpOrigin, ReservedInvocation, ToolRef
+from devflow.tools.types import AdapterResult, McpOrigin, ReservedInvocation, ToolRef
 from devflow.tools.executor import ExecutionControl
 from devflow.tools.registry import ToolRegistry
 from devflow.tools.validation import ArtifactReader, SchemaCatalog, canonical_bytes, digest, read_artifact, validate_harness

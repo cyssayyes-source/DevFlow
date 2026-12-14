@@ -18,7 +18,7 @@ from devflow.runtime.desktop_runtime import DesktopLifecycle
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import ArtifactError
 from devflow.application.common.errors import IdempotencyConflict, StorageError
-from devflow.runtime.ports.validation_facts import EnvironmentSelection, ManifestSelection, ValidationLimits
+from devflow.tools.validation_facts import EnvironmentSelection, ManifestSelection, ValidationLimits
 from devflow.runtime.workspace_validation import UnittestScope, WorkspaceValidationPolicies, WorkspaceValidationPolicy
 
 if TYPE_CHECKING:
