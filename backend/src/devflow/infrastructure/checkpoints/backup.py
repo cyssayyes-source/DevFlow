@@ -14,7 +14,7 @@ import time
 import aiosqlite
 
 from devflow.infrastructure.checkpoints.layout import check_layout, inspect_layout
-from devflow.runtime.ports.checkpoint_backup import CheckpointBackupError
+from devflow.application.workspace_protection.checkpoint import CheckpointBackupError
 from devflow.application.common.errors import StorageError
 
 

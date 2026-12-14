@@ -18,8 +18,8 @@ from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
 from devflow.infrastructure.checkpoints.backup import BackupBudget, copy_backup, verify_source
 from devflow.infrastructure.checkpoints.layout import ReadOnlyPreflight, initialize_layout
-from devflow.runtime.ports.checkpoint_backup import FrozenCheckpointStore
-from devflow.runtime.ports.checkpoint_recovery import CheckpointAbsence
+from devflow.application.workspace_protection.checkpoint import FrozenCheckpointStore
+from devflow.application.workspace_protection.checkpoint import CheckpointAbsence
 
 
 T = TypeVar("T")
