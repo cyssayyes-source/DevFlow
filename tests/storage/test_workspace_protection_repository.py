@@ -1,0 +1,89 @@
+"""Focused persistence contracts for workspace-protection metadata."""
+
+from pathlib import Path
+import tempfile
+import unittest
+
+from devflow.infrastructure.sqlite import SqliteDatabase
+from devflow.infrastructure.sqlite.repositories.workspace_protection import SqliteWorkspaceProtectionRepository
+
+
+NOW = "2026-12-14T00:00:00Z"
+
+
+class WorkspaceProtectionRepositoryTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.database = SqliteDatabase(Path(self.temporary.name) / "business.sqlite3")
+        self.database.initialize()
+        self.repository = SqliteWorkspaceProtectionRepository(self.database)
+        with self.database.transaction() as tx:
+            tx.execute(
+                "INSERT INTO workspaces VALUES ('workspace', 'project', 'C:/project', 'volume:1', ?)",
+                (NOW,),
+            )
+            tx.execute("INSERT INTO sessions VALUES ('session', 'workspace', 'session', NULL, ?)", (NOW,))
+            tx.execute(
+                "INSERT INTO runs (id,session_id,workspace_id,status,graph_thread_id,created_at) "
+                "VALUES ('run', 'session', 'workspace', 'queued', 'devflow:run:run', ?)", (NOW,),
+            )
+            tx.commit()
+
+    def test_task_registration_and_checkpoint_state_share_repository_contract(self):
+        with self.database.transaction() as tx:
+            registered = self.repository.register_task(
+                tx,
+                workspace_id="workspace",
+                root_identity="volume:1",
+                run_id="run",
+                created_at=NOW,
+            )
+            tx.commit()
+        self.assertTrue(registered)
+
+        checkpoint = "checkpoint_" + "1" * 32
+        with self.database.transaction() as tx:
+            self.repository.insert_checkpoint(
+                tx,
+                checkpoint_id=checkpoint,
+                run_id="run",
+                ordinal=0,
+                phase="baseline",
+                call_id=None,
+                backend="snapshot",
+                revision=None,
+                created_at=NOW,
+                exclusions={"node_modules": "generated"},
+                files=[("src/main.py", "a" * 64, 4, "a" * 64, "1:2", "1:3")],
+            )
+            tx.commit()
+
+        task, baseline = self.repository.task_and_baseline("run")
+        self.assertIsNotNone(task)
+        self.assertIsNotNone(baseline)
+        self.assertEqual(self.repository.checkpoint_position("run", "baseline", None), (checkpoint, 1))
+        self.assertEqual(self.repository.checkpoint_files(checkpoint)["src/main.py"]["size"], 4)
+        workspace, tasks = self.repository.list_checkpoints("workspace", "run", 10)
+        self.assertEqual(workspace[0], "volume:1")
+        self.assertEqual(tasks[0]["checkpoints"][0]["excluded_count"], 1)
+
+    def test_registration_persists_root_identity_conflict(self):
+        with self.database.transaction() as tx:
+            tx.execute("INSERT INTO protection_repositories VALUES ('workspace', 'volume:1', 1)")
+            registered = self.repository.register_task(
+                tx,
+                workspace_id="workspace",
+                root_identity="volume:changed",
+                run_id="run",
+                created_at=NOW,
+            )
+            tx.commit()
+        task, baseline = self.repository.task_and_baseline("run")
+        self.assertFalse(registered)
+        self.assertEqual(task["protection_error"], "WORKSPACE_IDENTITY_CHANGED")
+        self.assertIsNone(baseline)
+
+
+if __name__ == "__main__":
+    unittest.main()

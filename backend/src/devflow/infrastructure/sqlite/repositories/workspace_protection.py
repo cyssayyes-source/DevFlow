@@ -1,0 +1,142 @@
+"""Persistence operations for workspace checkpoint metadata."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
+
+
+class SqliteWorkspaceProtectionRepository:
+    """Keep checkpoint SQL in one repository while callers own transactions."""
+
+    def __init__(self, database: SqliteDatabase) -> None:
+        self.database = database
+
+    def run(self, run_id: str) -> Any:
+        with self.database.snapshot() as db:
+            return db.execute(
+                "SELECT w.id AS workspace_id,w.canonical_root,w.root_identity,r.status,c.config_snapshot "
+                "FROM runs r JOIN workspaces w ON w.id=r.workspace_id "
+                "JOIN run_configurations c ON c.run_id=r.id JOIN workspace_claims l ON l.run_id=r.id "
+                "WHERE r.id=?", (run_id,)
+            ).fetchone()
+
+    @staticmethod
+    def register_task(
+        transaction: SqliteUnitOfWork,
+        *,
+        workspace_id: str,
+        root_identity: str,
+        run_id: str,
+        created_at: str,
+    ) -> bool:
+        transaction.execute(
+            "INSERT OR IGNORE INTO protection_repositories VALUES (?,?,1)",
+            (workspace_id, root_identity),
+        )
+        repository = transaction.execute(
+            "SELECT root_identity FROM protection_repositories WHERE workspace_id=?", (workspace_id,)
+        ).fetchone()
+        transaction.execute(
+            "INSERT OR IGNORE INTO protection_tasks VALUES (?,?,?,NULL)",
+            (run_id, workspace_id, created_at),
+        )
+        if repository is not None and repository[0] == root_identity:
+            return True
+        transaction.execute(
+            "UPDATE protection_tasks SET protection_error='WORKSPACE_IDENTITY_CHANGED' WHERE run_id=?",
+            (run_id,),
+        )
+        return False
+
+    @staticmethod
+    def record_error(transaction: SqliteUnitOfWork, run_id: str, code: str) -> None:
+        transaction.execute("UPDATE protection_tasks SET protection_error=? WHERE run_id=?", (code, run_id))
+
+    def task_and_baseline(self, run_id: str) -> tuple[Any, Any]:
+        with self.database.snapshot() as db:
+            task = db.execute(
+                "SELECT protection_error FROM protection_tasks WHERE run_id=?", (run_id,)
+            ).fetchone()
+            baseline = db.execute(
+                "SELECT 1 FROM protection_checkpoints WHERE run_id=? AND phase='baseline'", (run_id,)
+            ).fetchone()
+        return task, baseline
+
+    def has_task(self, run_id: str) -> bool:
+        with self.database.snapshot() as db:
+            return db.execute(
+                "SELECT 1 FROM protection_tasks WHERE run_id=?", (run_id,)
+            ).fetchone() is not None
+
+    def checkpoint_position(self, run_id: str, phase: str, call_id: str | None) -> tuple[str | None, int]:
+        with self.database.snapshot() as db:
+            previous = db.execute(
+                "SELECT id FROM protection_checkpoints WHERE run_id=? AND phase=? AND call_id IS ?",
+                (run_id, phase, call_id),
+            ).fetchone()
+            ordinal = db.execute(
+                "SELECT coalesce(max(ordinal)+1,0) FROM protection_checkpoints WHERE run_id=?", (run_id,)
+            ).fetchone()[0]
+        return (None if previous is None else previous[0]), ordinal
+
+    @staticmethod
+    def insert_checkpoint(
+        transaction: SqliteUnitOfWork,
+        *,
+        checkpoint_id: str,
+        run_id: str,
+        ordinal: int,
+        phase: str,
+        call_id: str | None,
+        backend: str,
+        revision: str | None,
+        created_at: str,
+        exclusions: dict[str, str],
+        files: list[tuple[Any, ...]],
+    ) -> None:
+        transaction.execute(
+            "INSERT INTO protection_checkpoints VALUES (?,?,?,?,?,?,?,?,?)",
+            (checkpoint_id, run_id, ordinal, phase, call_id, backend, revision, created_at,
+             json.dumps(exclusions, sort_keys=True)),
+        )
+        for item in files:
+            transaction.execute(
+                "INSERT INTO protection_file_states VALUES (?,?,?,?,?,?,?)", (checkpoint_id, *item)
+            )
+
+    def checkpoint_files(self, checkpoint_id: str) -> dict[str, dict[str, Any]]:
+        with self.database.snapshot() as db:
+            rows = db.execute(
+                "SELECT path,sha256,size,object_id,file_identity,parent_identity "
+                "FROM protection_file_states WHERE checkpoint_id=?", (checkpoint_id,)
+            ).fetchall()
+        return {row["path"].casefold(): dict(row) for row in rows}
+
+    def latest_files(self, run_id: str) -> dict[str, dict[str, Any]]:
+        with self.database.snapshot() as db:
+            latest = db.execute(
+                "SELECT id FROM protection_checkpoints WHERE run_id=? ORDER BY ordinal DESC LIMIT 1", (run_id,)
+            ).fetchone()
+        return {} if latest is None else self.checkpoint_files(latest[0])
+
+    def list_checkpoints(self, workspace_id: str, run_id: str | None, limit: int) -> tuple[Any, list[Any]]:
+        with self.database.snapshot() as db:
+            workspace = db.execute("SELECT root_identity FROM workspaces WHERE id=?", (workspace_id,)).fetchone()
+            tasks = db.execute(
+                "SELECT t.run_id,t.created_at,t.protection_error,r.status FROM protection_tasks t "
+                "JOIN runs r ON r.id=t.run_id WHERE t.workspace_id=? AND (? IS NULL OR t.run_id=?) "
+                "ORDER BY t.created_at DESC,t.run_id DESC LIMIT ?",
+                (workspace_id, run_id, run_id, limit),
+            ).fetchall()
+            checkpoint_rows = {
+                task["run_id"]: [dict(item) for item in db.execute(
+                    "SELECT id,ordinal,phase,call_id,backend,revision,created_at,json_array_length("
+                    "(SELECT json_group_array(key) FROM json_each(exclusions))) AS excluded_count "
+                    "FROM protection_checkpoints WHERE run_id=? ORDER BY ordinal", (task["run_id"],)
+                )]
+                for task in tasks
+            }
+        return workspace, [{**dict(task), "checkpoints": checkpoint_rows[task["run_id"]]} for task in tasks]

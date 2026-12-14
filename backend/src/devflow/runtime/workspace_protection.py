@@ -15,6 +15,7 @@ from contracts.execution_v2 import execution_from_wire
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
+from devflow.infrastructure.sqlite.repositories.workspace_protection import SqliteWorkspaceProtectionRepository
 from devflow.infrastructure.workspace.protection_store import ProtectionObjects, protection_error
 from devflow.infrastructure.workspace.protection.scanner import WorkspaceScanner
 from devflow.infrastructure.workspace.protection.shadow_git import ShadowGitRepository
@@ -63,6 +64,7 @@ class WorkspaceProtectionService:
         self.database, self.store, self.objects = database, store, objects
         self.shadow_git = shadow_git
         self.registry = SqliteArtifactRegistry(database)
+        self.repository = SqliteWorkspaceProtectionRepository(database)
         self.retain_tasks, self.max_checkpoints = retain_tasks, max_checkpoints
         self.scanner = WorkspaceScanner(objects, exclude_directories=exclude_directories)
 
@@ -77,12 +79,7 @@ class WorkspaceProtectionService:
         return workspace
 
     def _run(self, run_id: str) -> Any:
-        with self.database.snapshot() as db:
-            return db.execute(
-                "SELECT w.id AS workspace_id,w.canonical_root,w.root_identity,r.status,c.config_snapshot "
-                "FROM runs r JOIN workspaces w ON w.id=r.workspace_id "
-                "JOIN run_configurations c ON c.run_id=r.id JOIN workspace_claims l ON l.run_id=r.id "
-                "WHERE r.id=?", (run_id,)).fetchone()
+        return self.repository.run(run_id)
 
     def baseline(self, run_id: str) -> None:
         row = self._run(run_id)
@@ -90,23 +87,21 @@ class WorkspaceProtectionService:
                 json.loads(row["config_snapshot"])["capabilities"]):
             return
         with self.database.transaction() as tx:
-            tx.execute("INSERT OR IGNORE INTO protection_repositories VALUES (?,?,1)",
-                       (row["workspace_id"], row["root_identity"]))
-            repository = tx.execute("SELECT root_identity FROM protection_repositories WHERE workspace_id=?",
-                                    (row["workspace_id"],)).fetchone()
-            tx.execute("INSERT OR IGNORE INTO protection_tasks VALUES (?,?,?,NULL)",
-                       (run_id, row["workspace_id"], _now()))
-            if repository is None or repository[0] != row["root_identity"]:
-                tx.execute("UPDATE protection_tasks SET protection_error='WORKSPACE_IDENTITY_CHANGED' WHERE run_id=?",
-                           (run_id,))
-                tx.commit()
-                return
+            registered = self.repository.register_task(
+                tx,
+                workspace_id=row["workspace_id"],
+                root_identity=row["root_identity"],
+                run_id=run_id,
+                created_at=_now(),
+            )
             tx.commit()
+        if not registered:
+            return
         self._capture_run(run_id, row, "baseline")
 
     def _record_error(self, run_id: str, code: str) -> None:
         with self.database.transaction() as tx:
-            tx.execute("UPDATE protection_tasks SET protection_error=? WHERE run_id=?", (code, run_id))
+            self.repository.record_error(tx, run_id, code)
             tx.commit()
 
     def _capture_run(self, run_id: str, row: Any, phase: str, call_id: str | None = None,
@@ -121,10 +116,7 @@ class WorkspaceProtectionService:
 
     def before(self, run_id: str, call_id: str, paths: tuple[str, ...]) -> None:
         row = self._run(run_id)
-        with self.database.snapshot() as db:
-            task = db.execute("SELECT protection_error FROM protection_tasks WHERE run_id=?", (run_id,)).fetchone()
-            baseline = db.execute("SELECT 1 FROM protection_checkpoints WHERE run_id=? AND phase='baseline'",
-                                  (run_id,)).fetchone()
+        task, baseline = self.repository.task_and_baseline(run_id)
         if row is None or task is None or baseline is None or task[0] is not None:
             raise protection_error("PROTECTION_BASELINE_UNAVAILABLE" if task is None or task[0] is None else task[0])
         self._capture_run(run_id, row, "before", call_id, paths)
@@ -136,9 +128,8 @@ class WorkspaceProtectionService:
         self._capture_run(run_id, row, "after", call_id)
 
     def terminal(self, run_id: str) -> None:
-        with self.database.snapshot() as db:
-            if not db.execute("SELECT 1 FROM protection_tasks WHERE run_id=?", (run_id,)).fetchone():
-                return
+        if not self.repository.has_task(run_id):
+            return
         row = self._run(run_id)
         if row is not None:
             self._capture_run(run_id, row, "terminal")
@@ -185,13 +176,9 @@ class WorkspaceProtectionService:
 
     def _capture(self, run_id: str, row: Any, phase: str, call_id: str | None = None, *,
                  paths: tuple[str, ...] = ()) -> str:
-        with self.database.snapshot() as db:
-            previous = db.execute("SELECT id FROM protection_checkpoints WHERE run_id=? AND phase=? AND call_id IS ?",
-                                  (run_id, phase, call_id)).fetchone()
-            ordinal = db.execute("SELECT coalesce(max(ordinal)+1,0) FROM protection_checkpoints WHERE run_id=?",
-                                 (run_id,)).fetchone()[0]
+        previous, ordinal = self.repository.checkpoint_position(run_id, phase, call_id)
         if previous is not None and phase != "rollback":
-            return previous[0]
+            return previous
         reserve = 2 if phase == "before" else 1 if phase == "after" else 0
         if ordinal + reserve >= self.max_checkpoints:
             raise protection_error("PROTECTION_CHECKPOINT_LIMIT")
@@ -206,30 +193,27 @@ class WorkspaceProtectionService:
         checkpoint = "checkpoint_" + uuid4().hex
         revision = self.shadow_git.commit(directory, checkpoint, [(p, h, s) for p, h, s, *_ in files])
         with self.database.transaction() as tx:
-            tx.execute("INSERT INTO protection_checkpoints VALUES (?,?,?,?,?,?,?,?,?)",
-                       (checkpoint, run_id, ordinal, phase, call_id, "git" if revision else "snapshot",
-                        revision, _now(), json.dumps(exclusions, sort_keys=True)))
-            for item in files:
-                tx.execute("INSERT INTO protection_file_states VALUES (?,?,?,?,?,?,?)", (checkpoint, *item))
+            self.repository.insert_checkpoint(
+                tx,
+                checkpoint_id=checkpoint,
+                run_id=run_id,
+                ordinal=ordinal,
+                phase=phase,
+                call_id=call_id,
+                backend="git" if revision else "snapshot",
+                revision=revision,
+                created_at=_now(),
+                exclusions=exclusions,
+                files=files,
+            )
             tx.commit()
         return checkpoint
 
     def list_checkpoints(self, workspace_id: str, run_id: str | None = None) -> dict[str, Any]:
-        with self.database.snapshot() as db:
-            workspace = db.execute("SELECT root_identity FROM workspaces WHERE id=?", (workspace_id,)).fetchone()
-            if workspace is None:
-                raise protection_error("WORKSPACE_NOT_FOUND")
-            tasks = db.execute(
-                "SELECT t.run_id,t.created_at,t.protection_error,r.status FROM protection_tasks t "
-                "JOIN runs r ON r.id=t.run_id WHERE t.workspace_id=? AND (? IS NULL OR t.run_id=?) "
-                "ORDER BY t.created_at DESC,t.run_id DESC LIMIT ?", (workspace_id, run_id, run_id, self.retain_tasks)
-            ).fetchall()
-            return {"workspace_id": workspace_id, "root_identity": workspace[0], "tasks": [
-                {**dict(task), "checkpoints": [dict(item) for item in db.execute(
-                    "SELECT id,ordinal,phase,call_id,backend,revision,created_at,json_array_length("
-                    "(SELECT json_group_array(key) FROM json_each(exclusions))) AS excluded_count "
-                    "FROM protection_checkpoints WHERE run_id=? ORDER BY ordinal", (task["run_id"],))]}
-                for task in tasks]}
+        workspace, tasks = self.repository.list_checkpoints(workspace_id, run_id, self.retain_tasks)
+        if workspace is None:
+            raise protection_error("WORKSPACE_NOT_FOUND")
+        return {"workspace_id": workspace_id, "root_identity": workspace[0], "tasks": tasks}
 
     def _steps(self, run_id: str, target: int) -> dict[str, list[Any]]:
         with self.database.snapshot() as db:
@@ -356,14 +340,8 @@ class WorkspaceProtectionService:
         return result
 
     def _checkpoint_files(self, checkpoint_id: str) -> dict[str, dict[str, Any]]:
-        with self.database.snapshot() as db:
-            rows = db.execute("SELECT path,sha256,size,object_id,file_identity,parent_identity "
-                              "FROM protection_file_states WHERE checkpoint_id=?", (checkpoint_id,)).fetchall()
-        return {row["path"].casefold(): dict(row) for row in rows}
+        return self.repository.checkpoint_files(checkpoint_id)
 
     def _latest_files(self, run_id: str) -> dict[str, dict[str, Any]]:
-        with self.database.snapshot() as db:
-            latest = db.execute("SELECT id FROM protection_checkpoints WHERE run_id=? "
-                                "ORDER BY ordinal DESC LIMIT 1", (run_id,)).fetchone()
-        return {} if latest is None else self._checkpoint_files(latest[0])
+        return self.repository.latest_files(run_id)
 
