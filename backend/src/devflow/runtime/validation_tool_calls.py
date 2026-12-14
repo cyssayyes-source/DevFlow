@@ -8,7 +8,7 @@ from typing import Any
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.state.ports import GraphIdentity
-from devflow.runtime.ports.tools import ArtifactRef as WireRef
+from devflow.tools.types import ArtifactRef as WireRef
 from devflow.runtime.role_candidates import ToolCallMapping
 from devflow.runtime.tools import PreparedToolCall, ReadOnlyToolGateway
 from devflow.runtime.validation_records import ValidationRequest

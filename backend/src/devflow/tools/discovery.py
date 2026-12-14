@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import cast
 
 from contracts.validation import ContractError, loads
-from devflow.runtime.ports.tools import ToolAvailability, ToolCatalogSnapshot, ToolDefinition, ToolRef
+from devflow.tools.types import ToolAvailability, ToolCatalogSnapshot, ToolDefinition, ToolRef
 
 from .registry import ToolRegistry
 from .validation import canonical_bytes

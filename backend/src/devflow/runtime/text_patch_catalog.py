@@ -14,7 +14,7 @@ from devflow.runtime.native_catalog import _NativeCatalogArtifacts
 from devflow.runtime.native_patch_catalog import _schemas
 from devflow.runtime.patches import NativePatchBinding
 from devflow.application.common.errors import StorageError
-from devflow.runtime.ports.tools import ToolCatalogSnapshot, ToolDefinition, ToolRef
+from devflow.tools.types import ToolCatalogSnapshot, ToolDefinition, ToolRef
 from devflow.tools.text_write import TextWriteOperation, text_write_schema
 from devflow.tools.validation import canonical_bytes, digest, validate_harness
 

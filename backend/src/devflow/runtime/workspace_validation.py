@@ -18,7 +18,7 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict, StorageError
-from devflow.runtime.ports.tools import ArtifactRef as WireRef
+from devflow.tools.types import ArtifactRef as WireRef
 from devflow.tools.validation_facts import EnvironmentSelection, ManifestSelection, ValidationLimits
 from devflow.workspaces.models import WorkspaceError
 from devflow.runtime.scheduler import RunScheduler, _stamp

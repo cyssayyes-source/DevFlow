@@ -14,7 +14,7 @@ from referencing import Registry
 
 from contracts.validation import ContractError, loads, validate
 from contracts.tools_v2 import validate_tool_fact
-from devflow.runtime.ports.tools import ArtifactRef, SchemaRef
+from devflow.tools.types import ArtifactRef, SchemaRef
 
 
 ArtifactReader = Callable[[ArtifactRef, int], bytes]

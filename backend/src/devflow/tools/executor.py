@@ -10,7 +10,7 @@ from time import monotonic
 from typing import Any, Callable, Literal, Protocol
 
 from contracts.validation import ContractError, loads
-from devflow.runtime.ports.tools import AdapterResult, ArtifactRef, McpOrigin, ReservedInvocation, ToolCatalogSnapshot, ToolRef, UnknownResult
+from devflow.tools.types import AdapterResult, ArtifactRef, McpOrigin, ReservedInvocation, ToolCatalogSnapshot, ToolRef, UnknownResult
 
 from .registry import ToolRegistry
 from .validation import ArtifactReader, canonical_bytes, digest, read_artifact, validate_harness

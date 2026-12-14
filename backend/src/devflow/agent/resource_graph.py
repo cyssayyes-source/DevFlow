@@ -16,7 +16,7 @@ from devflow.runtime.ports.resource_graph import (
     ResourceBoundary, ResourceDecision, ResourceGraphError,
     ResourceGraphRuntime, ResourceOperation, ResourceOperationResult,
 )
-from devflow.runtime.ports.tools import ArtifactRef, ManagedProcessRef, ReservedInvocation
+from devflow.tools.types import ArtifactRef, ManagedProcessRef, ReservedInvocation
 
 
 class ResourceState(TypedDict, total=False):

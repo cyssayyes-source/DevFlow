@@ -7,7 +7,7 @@ from typing import Any, Protocol
 
 from contracts.tools_v2 import validate_tool_fact
 from contracts.validation import ContractError, validate
-from devflow.runtime.ports.tools import SchemaRef, ToolDefinition
+from devflow.tools.types import SchemaRef, ToolDefinition
 from devflow.tools.validation import canonical_bytes
 
 from .documents import MODEL_SCHEMA_URI

@@ -8,7 +8,7 @@ from typing import Any, Literal, Protocol, cast
 
 from contracts.execution_v2 import validate_execution_fact
 from contracts.validation import ContractError, loads
-from devflow.runtime.ports.tools import ArtifactRef, ManagedProcessRef, ReservedInvocation, ToolRef
+from devflow.tools.types import ArtifactRef, ManagedProcessRef, ReservedInvocation, ToolRef
 
 from .executor import ExecutionControl
 from .native_types import NativeObservation

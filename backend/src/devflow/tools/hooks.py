@@ -7,7 +7,7 @@ from threading import Lock
 from typing import cast
 
 from contracts.validation import ContractError, loads
-from devflow.runtime.ports.tools import ArtifactRef, HookDecision, HookView, ToolTrace
+from devflow.tools.types import ArtifactRef, HookDecision, HookView, ToolTrace
 
 from .validation import ArtifactReader, canonical_bytes, read_artifact, validate_harness
 

@@ -8,7 +8,7 @@ from threading import RLock
 from typing import Any, Callable, cast
 
 from contracts.validation import ContractError, loads
-from devflow.runtime.ports.tools import ModelToolExposure, ToolAvailability, ToolCatalogSnapshot, ToolDefinition, ToolRef
+from devflow.tools.types import ModelToolExposure, ToolAvailability, ToolCatalogSnapshot, ToolDefinition, ToolRef
 
 from .validation import ArtifactReader, SchemaCatalog, digest, read_artifact, validate_harness
 

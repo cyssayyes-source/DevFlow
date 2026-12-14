@@ -31,7 +31,7 @@ from devflow.runtime.ports.artifacts import ArtifactRecord, ArtifactRef
 from devflow.application.tool_execution.ports import ExecutionBackend, ExecutionError, ExecutionReservation, ExecutionSpec, ExecutionWorkspace, ReservationVerifier
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict, StorageError
-from devflow.runtime.ports.tools import AdapterResult, ArtifactRef as WireRef, ToolRef
+from devflow.tools.types import AdapterResult, ArtifactRef as WireRef, ToolRef
 from devflow.runtime.runs import RunService
 from devflow.runtime.run_limits import read_run_limits
 from devflow.runtime.scheduler import RunScheduler, _stamp

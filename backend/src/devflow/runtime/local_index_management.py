@@ -26,7 +26,7 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import StorageError
-from devflow.runtime.ports.tools import ToolRef
+from devflow.tools.types import ToolRef
 from devflow.workspaces.models import WorkspaceError
 from devflow.tools.executor import ExecutionControl
 from devflow.tools.index_queries import IndexWorkspace

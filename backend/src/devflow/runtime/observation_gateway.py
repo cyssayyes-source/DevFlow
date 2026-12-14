@@ -20,7 +20,7 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactIntegrityError, ArtifactRef
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict, StorageError
-from devflow.runtime.ports.tools import ArtifactRef as WireRef, ReservedInvocation, ToolRef
+from devflow.tools.types import ArtifactRef as WireRef, ReservedInvocation, ToolRef
 from devflow.runtime.runs import RunCreationError, RunService
 from devflow.runtime.scheduler import RunScheduler
 from devflow.workspaces.policy import is_permitted_workspace_path

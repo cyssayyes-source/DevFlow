@@ -19,7 +19,7 @@ from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FA
 from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
 from devflow.runtime.ports.credentials import ProviderBinding
 from devflow.runtime.ports.model import ModelBinding
-from devflow.runtime.ports.tools import ToolCatalogSnapshot, ToolRef
+from devflow.tools.types import ToolCatalogSnapshot, ToolRef
 from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.runtime.run_profiles import FrozenRunProfile
 from devflow.runtime.tools import NativeReadBinding, ReadOperation

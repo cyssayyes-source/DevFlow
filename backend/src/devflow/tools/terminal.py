@@ -13,7 +13,7 @@ from contracts.validation import validate
 from devflow.infrastructure.workspace.git import GitObservation, GitObserver
 from devflow.workspaces.policy import validate_relative_path
 from devflow.application.tool_execution.ports import ExecutionReservation, ExecutionSpec, ExecutionWorkspace
-from devflow.runtime.ports.tools import ArtifactRef
+from devflow.tools.types import ArtifactRef
 from devflow.workspaces.models import WorkspaceError
 
 from .executor import ExecutionControl

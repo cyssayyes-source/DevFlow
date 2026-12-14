@@ -13,7 +13,7 @@ from contracts.validation import loads, validate
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
 from devflow.runtime.ports.artifacts import CatalogArtifactPublication, validate_artifact_id
 from devflow.application.common.errors import StorageError
-from devflow.runtime.ports.tools import ArtifactRef, ToolAvailability, ToolDefinition, ToolRef
+from devflow.tools.types import ArtifactRef, ToolAvailability, ToolDefinition, ToolRef
 from devflow.tools.registry import ToolRegistry
 from devflow.tools.validation import ArtifactReader, SchemaCatalog, canonical_bytes, read_artifact, validate_harness
 

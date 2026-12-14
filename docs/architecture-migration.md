@@ -27,6 +27,8 @@ subprocess boundary remain unchanged.
 - `tools/validation_facts.py` owns validation manifests, environment facts, and
   report DTOs. `runtime/ports/validation_facts.py` remains a compatibility
   export.
+- `tools/types.py` owns tool wire types, invocation results, and tool capability
+  protocols. `runtime/ports/tools.py` remains a compatibility export.
 - `context/ports.py` owns context units, source guards, measurements, and
   builder capabilities. `runtime/ports/context.py` is a compatibility export.
 - `context/historical.py` owns immutable historical Run result facts, while

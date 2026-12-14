@@ -26,7 +26,7 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactRecord, ArtifactRef
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict, StorageError
-from devflow.runtime.ports.tools import (
+from devflow.tools.types import (
     AdapterResult, ArtifactRef as WireRef, HookView, ReservedInvocation,
     ToolCatalogSnapshot, ToolHookPort, ToolRef,
 )

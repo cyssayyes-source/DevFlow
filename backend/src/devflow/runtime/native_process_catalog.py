@@ -12,7 +12,7 @@ from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.runtime.native_source_digest import SOURCE_FORMAT, source_digest
 from devflow.runtime.native_catalog import _NativeCatalogArtifacts, _object
 from devflow.application.common.errors import StorageError
-from devflow.runtime.ports.tools import ToolCatalogSnapshot, ToolDefinition, ToolRef
+from devflow.tools.types import ToolCatalogSnapshot, ToolDefinition, ToolRef
 from devflow.runtime.processes import NativeProcessBinding
 from devflow.tools.validation import canonical_bytes, digest, validate_harness
 

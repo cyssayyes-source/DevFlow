@@ -27,7 +27,7 @@ from devflow.runtime.ports.credentials import ProviderBinding
 from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
 from devflow.application.common.errors import IdempotencyConflict, StorageError
-from devflow.runtime.ports.tools import ToolCatalogSnapshot, ToolDefinition, ToolRef
+from devflow.tools.types import ToolCatalogSnapshot, ToolDefinition, ToolRef
 from devflow.tools.registry import ToolRegistry
 from devflow.workspaces.service import WorkspaceRoot
 

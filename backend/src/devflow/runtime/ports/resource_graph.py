@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import Literal, Protocol
 
 from devflow.agent.state.ports import GraphIdentity, GraphPosition
-from devflow.runtime.ports.tools import ArtifactRef, ManagedProcessRef, ReservedInvocation
+from devflow.tools.types import ArtifactRef, ManagedProcessRef, ReservedInvocation
 
 
 RESOURCE_GRAPH_PROTOCOL = "resource-graph.v1"

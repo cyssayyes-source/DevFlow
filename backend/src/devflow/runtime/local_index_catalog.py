@@ -19,7 +19,7 @@ from devflow.runtime.native_catalog import _NativeCatalogArtifacts, _object
 from devflow.runtime.observation_bindings import ObservationBinding
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import StorageError
-from devflow.runtime.ports.tools import ToolCatalogSnapshot, ToolDefinition, ToolRef
+from devflow.tools.types import ToolCatalogSnapshot, ToolDefinition, ToolRef
 from devflow.tools.index_queries import index_query_schema
 from devflow.tools.validation import canonical_bytes, digest, validate_harness
 

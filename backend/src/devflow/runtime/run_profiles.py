@@ -26,7 +26,7 @@ from devflow.runtime.ports.credentials import ProviderBinding
 from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.runtime.ports.model import ModelBinding
 from devflow.runtime.ports.role_preparation import ROLE_PREPARATION_GRAPH_VERSION
-from devflow.runtime.ports.tools import ToolCatalogSnapshot, ToolRef
+from devflow.tools.types import ToolCatalogSnapshot, ToolRef
 from devflow.tools.validation import canonical_bytes, validate_harness
 
 

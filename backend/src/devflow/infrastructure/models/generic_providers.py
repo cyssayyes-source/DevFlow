@@ -15,7 +15,7 @@ from typing import cast
 
 from contracts.validation import loads
 from devflow.runtime.ports.model import JsonObject, ModelArtifacts, ModelBinding, ModelCredentials
-from devflow.runtime.ports.tools import ArtifactRef, ModelToolExposure, ToolAvailability, ToolRef
+from devflow.tools.types import ArtifactRef, ModelToolExposure, ToolAvailability, ToolRef
 from devflow.tools.registry import ToolRegistry, VerifiedProviderExposure
 from devflow.tools.validation import canonical_bytes, read_artifact, validate_harness
 

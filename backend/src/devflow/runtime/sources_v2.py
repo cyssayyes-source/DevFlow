@@ -29,7 +29,7 @@ from devflow.runtime.ports.artifacts import ArtifactRecord, ArtifactRef, Artifac
 from devflow.context.ports import InputMeasurement, PreparedContext, Role, SourceGuard, SourceVersion, ToolExposureSnapshot
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict, StorageError
-from devflow.runtime.ports.tools import ToolRef
+from devflow.tools.types import ToolRef
 from devflow.tools.registry import ToolRegistry
 from devflow.tools.validation import validate_harness
 

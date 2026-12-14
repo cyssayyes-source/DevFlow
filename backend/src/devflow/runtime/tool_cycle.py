@@ -26,7 +26,7 @@ from devflow.agent.ports import ObservationProgress, ToolCallState, ToolGroup, T
 from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.agent.state.ports import GraphIdentity, GraphPosition, WaitBinding
 from devflow.agent.ports import WaitConsumption, WaitEntry, WaitRoute
-from devflow.runtime.ports.tools import ArtifactRef as WireRef
+from devflow.tools.types import ArtifactRef as WireRef
 from devflow.runtime.role_candidates import RoleCandidateService, ToolCallMapping
 from devflow.runtime.scheduler import RunScheduler, _event, _stamp
 from devflow.runtime.tools import PreparedToolCall, ReadOnlyToolGateway

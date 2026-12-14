@@ -11,7 +11,7 @@ from devflow.runtime.ports.artifacts import (
     ArtifactAccessDenied, ArtifactLimitExceeded, ArtifactRef, CatalogArtifactRecord,
     validate_artifact_id,
 )
-from devflow.runtime.ports.tools import ArtifactRef as ToolArtifactRef
+from devflow.tools.types import ArtifactRef as ToolArtifactRef
 
 
 class SqliteCatalogArtifactRegistry:
