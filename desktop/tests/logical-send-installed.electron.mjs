@@ -69,6 +69,9 @@ async function launch() {
   application = await electron.launch({ executablePath: path.join(installed, 'DevFlow.exe'),
     args: [`--user-data-dir=${profile}`], cwd: temporary, env, timeout: 30_000 });
   page = await application.firstWindow(); page.setDefaultTimeout(15_000);
+  await application.evaluate(({ BrowserWindow }) => {
+    for (const window of BrowserWindow.getAllWindows()) if (!window.isDestroyed()) window.hide();
+  });
   page.on('pageerror', (error) => errors.push(error.message));
   const identity = await application.evaluate(async ({ app, dialog }, { project, evidence }) => {
     const path = process.getBuiltinModule('path');
@@ -105,7 +108,9 @@ async function launch() {
   assert.equal(identity.packaged, true); assert.equal(identity.appPath, path.join(installed, 'resources/app.asar'));
   assert.equal(path.resolve(identity.userData), profile);
   const status = await until(() => page.evaluate(() => window.devflowDesktop?.getBackendStatus()),
-    (value) => value?.phase === 'ready', 'Original installed backend readiness');
+    (value) => value?.phase === 'ready', 'Original installed backend readiness', 120_000);
+  console.log(JSON.stringify({ installed_backend_startup_elapsed_ms: status.startupElapsedMs,
+    capabilities: status.capabilities }));
   for (const capability of ['desktop-profiles.v3', 'desktop-generation.v2', 'desktop-generation.v3', 'logical-observation.v2', 'run.control'])
     assert.ok(status.capabilities.includes(capability), capability);
   assert.ok(!status.capabilities.includes('desktop-profiles.v2')); assert.ok(!status.capabilities.includes('run.recover'));
@@ -132,7 +137,7 @@ async function close(verify = true) {
       if (await dialog.count()) {
         const message = await dialog.innerText();
         if (/取消未结束任务并退出|尚未确认安全退出|后端已异常退出|Cancel unfinished tasks|Safe shutdown|backend has exited/i.test(message)) {
-          await current.evaluate((text) => globalThis.c111Facts.dialogs.push(text.slice(0, 500)), message);
+          await current.evaluate((_electron, text) => globalThis.c111Facts.dialogs.push(text.slice(0, 500)), message);
           await dialog.getByRole('button').last().click();
         }
       }

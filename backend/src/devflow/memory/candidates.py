@@ -16,7 +16,7 @@ from devflow.memory.models import (
 )
 from devflow.memory.service import (
     MemoryConflict, MemoryNotFound, MemoryScopeError, _SqlReader, _current_revision, _forget_record,
-    _identifier, _insert, _limit, _receipt_key, _receipt_record, _receipt_scope, _require_intent, _revision,
+    _identifier, _insert, _limit, _notify_commit, _receipt_key, _receipt_record, _receipt_scope, _require_intent, _revision,
     _require_scope, _require_workspace, _retire, _timestamp, _utc_now, _validated_details,
 )
 from devflow.memory.workspace_version import WorkspaceVersion, workspace_binding
@@ -144,8 +144,10 @@ class MemoryCandidateService:
 
     def __init__(
         self, database: SqliteDatabase, *, access: MemoryAccess, clock: Callable[[], datetime] = _utc_now,
+        on_commit: Callable[[MemoryScope], None] | None = None,
     ) -> None:
         self._database, self._access, self._clock = database, access, clock
+        self._on_commit = on_commit
 
     def propose_from_run(
         self, *, scope: MemoryScope, run_id: str, details: MemoryDetails, workspace_sha256: str,
@@ -275,7 +277,9 @@ class MemoryCandidateService:
             body = {} if result is None else {"memory_id": result.memory_id, "revision": result.revision}
             tx.store_receipt(_receipt_scope(scope), key, request, 204 if result is None else 200, body, now)
             tx.commit()
-            return result
+        if result is not None or action == "forget_both":
+            _notify_commit(self._on_commit, scope)
+        return result
 
     @staticmethod
     def _review(

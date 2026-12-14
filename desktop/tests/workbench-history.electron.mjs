@@ -33,6 +33,9 @@ const seed = async (...args) => JSON.parse((await execute(path.join(installation
 async function launch() {
   application = await electron.launch({ executablePath: require('electron'), args: [applicationDirectory, `--user-data-dir=${profile}`], cwd: desktop, env, timeout: 30_000 });
   page = await application.firstWindow();
+  await application.evaluate(({ BrowserWindow }) => {
+    for (const window of BrowserWindow.getAllWindows()) if (!window.isDestroyed()) window.hide();
+  });
   await application.evaluate(({ dialog }) => { dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false }); });
   page.setDefaultTimeout(60_000);
   page.on('pageerror', (error) => errors.push(error.message));

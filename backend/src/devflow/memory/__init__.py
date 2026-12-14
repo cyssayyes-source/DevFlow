@@ -17,6 +17,7 @@ from devflow.memory.ports import (
     LongTermMemoryRetriever, LongTermMemoryStore, ShortTermMemoryProvider, WorkingMemoryProvider,
 )
 from devflow.memory.short_term import ShortTermMemoryAssembler, ShortTermMemoryConflict, ShortTermMemoryError
+from devflow.memory.retrieval import SQLiteLongTermMemoryRetriever
 from devflow.memory.service import (
     MemoryConflict,
     MemoryIntentRequired,
@@ -34,5 +35,6 @@ __all__ = [
     "MemoryService", "MemorySource", "MemoryStatus", "SensitiveMemoryError",
     "LongTermMemoryReference", "ShortTermMemorySnapshot", "WorkingMemoryProjection",
     "LongTermMemoryRetriever", "LongTermMemoryStore", "ShortTermMemoryProvider", "WorkingMemoryProvider",
+    "SQLiteLongTermMemoryRetriever",
     "ShortTermMemoryAssembler", "ShortTermMemoryConflict", "ShortTermMemoryError",
 ]

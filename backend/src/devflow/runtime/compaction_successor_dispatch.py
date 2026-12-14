@@ -15,6 +15,7 @@ from devflow.agent.dispatch import require_dispatch_position
 from devflow.context.builder import canonical_bytes
 from devflow.infrastructure.models.documents_v2 import validate_model_input
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
+from devflow.memory.short_term_context import check_history
 from devflow.runtime.compaction_adoption_records import load_adoption_record
 from devflow.runtime.compaction_attempts import require_compaction_dispatch_position
 from devflow.runtime.compaction_successor_authority import require_adopted_successor
@@ -165,13 +166,23 @@ def load_successor_dispatch(sources: AgentSourceService, scheduler: RunScheduler
         assembly_bytes = _read(sources, identity.run_id, successor.assembly_ref)
         snapshot_bytes = _read(sources, identity.run_id, successor.original_snapshot_ref)
         history = _read(sources, identity.run_id, successor.history_ref)
+        selection = record.original.selection
+        check_history(selection, history)
         evaluation = loads(_read(sources, identity.run_id, successor.evaluation_ref))
         _read(sources, identity.run_id, successor.candidate_ref)
         exposure = _read(sources, identity.run_id, successor.exposure_ref)
         bundle = loads(input_bytes)
         validate_model_input(bundle)
         manifest, assembly = loads(manifest_bytes), loads(assembly_bytes)
-        if (canonical_bytes(bundle) != input_bytes or canonical_bytes(manifest) != manifest_bytes
+        start, end = manifest["original_message_interval"]
+        if (type(start) is not int or type(end) is not int or not 0 <= start < len(bundle["messages"])
+                or end != start + len(selection.units)
+                or manifest["original_message_interval"] != evaluation["original_message_interval"]
+                or manifest["replaced_unit_ids"] != [unit.unit_id for unit in selection.units]
+                or manifest["replaced_unit_ids"] != evaluation["replaced_unit_ids"]
+                or bundle["messages"][start]["message"]["role"] != "user"
+                or bundle["messages"][start]["message"]["content"] != history.decode("utf-8")
+                or canonical_bytes(bundle) != input_bytes or canonical_bytes(manifest) != manifest_bytes
                 or canonical_bytes(assembly) != assembly_bytes
                 or assembly != {"format": "devflow.compaction-successor-assembly.v1",
                     "request": asdict(successor.request), "bundle": bundle, "tool_exposure": loads(exposure)}

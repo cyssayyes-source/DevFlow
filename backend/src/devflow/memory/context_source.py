@@ -11,6 +11,7 @@ from typing import Literal
 
 from devflow.infrastructure.sqlite import SqliteDatabase, request_digest
 from devflow.memory.candidates import _workspace_scope, terminal_source, workspace_digest
+from devflow.memory.layers import LongTermMemoryReference
 from devflow.memory.models import MemoryAccess, MemoryScope, TerminalMemorySource
 from devflow.memory.service import (
     MemoryConflict, MemoryScopeError, _SqlReader, _TERM, _recall_allowed, _require_workspace,
@@ -69,6 +70,14 @@ class MemoryCandidateContext:
     evidence_class: Literal["user_asserted"] = "user_asserted"
     status: Literal["active"] = "active"
     trust_label: Literal["reference_only"] = "reference_only"
+
+    def as_reference(self) -> LongTermMemoryReference:
+        return LongTermMemoryReference(
+            memory_id=self.memory_id, revision=self.revision, validity_version=self.validity_version,
+            scope=self.scope, title=self.title, content=self.content, selection_reason=self.selection_reason,
+            source_hash=self.source_version().sha256, evidence_class=self.evidence_class,
+            trust_label=self.trust_label, expires_at=datetime.fromisoformat(self.expires_at) if self.expires_at else None,
+        )
 
     def source_version(self) -> SourceVersion:
         """Return the source identity for the consumer's existing SourceGuard."""
@@ -197,38 +206,53 @@ class WorkspaceExperienceSource:
 
     def select(self, workspace_id: str, trigger: str, *, limit: int, now: datetime
                ) -> tuple[MemoryCandidateContext, ...]:
-        if not 1 <= limit <= MAX_WORKSPACE_REFERENCES:
+        return self.search(workspace_id, trigger, limit=limit, now=now, max_bytes=4096, mode="ranked")
+
+    def search(self, workspace_id: str, trigger: str, *, limit: int, now: datetime,
+               max_bytes: int, mode: Literal["exact", "keyword", "ranked"]) -> tuple[MemoryCandidateContext, ...]:
+        if type(limit) is not int or not 1 <= limit <= MAX_WORKSPACE_REFERENCES:
             raise ValueError("Invalid workspace experience limit")
+        if type(max_bytes) is not int or not 1 <= max_bytes <= _MAX_BYTES:
+            raise ValueError("Invalid workspace experience byte budget")
         # Use only the accepted trigger, with whole terms from the front of the
         # task. Match titles/keywords so arbitrary prose in an old lesson does
         # not itself make the lesson relevant.
         query = trigger[:512].strip()
         terms = tuple(dict.fromkeys(term.lower() for term in _TERM.findall(query) if 3 <= len(term) <= 64))[:12]
-        if not terms:
+        if not query or (not terms and mode != "exact"):
             return ()
-        match = "{title keywords} : (" + " OR ".join(f'"{term}"' for term in terms) + ")"
+        exact = "(m.title=? COLLATE NOCASE OR m.keywords=? COLLATE NOCASE)"
+        parameters: tuple[str, ...]
+        if mode == "exact":
+            join, predicate = "", exact
+            parameters = (query, query)
+        else:
+            join = " JOIN memory_records_fts ON memory_records_fts.rowid=m.ordinal "
+            predicate = "memory_records_fts MATCH ?"
+            match = "{title keywords} : (" + " OR ".join(f'"{term}"' for term in terms) + ")"
+            parameters = (match,)
         scope = MemoryScope("workspace", workspace_id)
         with self.database.snapshot() as reader:
             if not _recall_allowed(reader, scope):
                 return ()
             rows = reader.execute(
                 _PROJECTION + _WORKSPACE_COLUMNS
-                + ", (m.title=? COLLATE NOCASE OR m.keywords=? COLLATE NOCASE) AS exact_match "
-                + _ELIGIBLE + " JOIN memory_records_fts ON memory_records_fts.rowid=m.ordinal "
-                + _WORKSPACE_FILTER
-                + """ AND memory_records_fts MATCH ?
-                      AND EXISTS (SELECT 1 FROM memory_candidate_files WHERE candidate_id=c.id)
+                + ", " + exact + " AS exact_match "
+                + _ELIGIBLE + join + _WORKSPACE_FILTER + " AND " + predicate
+                + """ AND EXISTS (SELECT 1 FROM memory_candidate_files WHERE candidate_id=c.id)
                       ORDER BY exact_match DESC, m.created_at DESC, m.memory_id LIMIT ?""",
-                (query, query, workspace_id, _timestamp(now), match, _MAX_ITEMS),
+                (query, query, workspace_id, _timestamp(now), *parameters, _MAX_ITEMS),
             ).fetchall()
             binding = workspace_binding(reader, workspace_id) if rows else None
         if binding is None:
             return ()
         checked: dict[tuple[str, ...], str | None] = {}
         selected = []
-        budget = 4096
+        budget = min(max_bytes, 4096)
         for row in rows:
-            reason: Literal["exact", "fts_keyword"] = "exact" if row["exact_match"] else "fts_keyword"
+            reason: Literal["exact", "fts_keyword"] = (
+                "exact" if mode != "keyword" and row["exact_match"] else "fts_keyword"
+            )
             item = _item(row, scope, row["workspace_sha256"], reason)
             if item is None:
                 continue
@@ -247,6 +271,23 @@ class WorkspaceExperienceSource:
                 if len(selected) == limit:
                     break
         return tuple(selected)
+
+    def index_candidates(self, scope: MemoryScope, *, now: datetime, limit: int
+                         ) -> tuple[MemoryCandidateContext, ...]:
+        """Read one bounded generation for an already authorized workspace."""
+        with self.database.snapshot() as reader:
+            if not _recall_allowed(reader, scope):
+                return ()
+            rows = reader.execute(
+                _PROJECTION + ", c.workspace_sha256 " + _ELIGIBLE + _WORKSPACE_FILTER
+                + """ AND EXISTS (SELECT 1 FROM memory_candidate_files WHERE candidate_id=c.id)
+                      ORDER BY m.memory_id LIMIT ?""",
+                (scope.id, _timestamp(now), limit + 1),
+            ).fetchall()
+        if len(rows) > limit:
+            raise MemoryConflict("Workspace exceeds experimental index capacity")
+        return tuple(item for row in rows
+                     if (item := _item(row, scope, row["workspace_sha256"], "fts_keyword")) is not None)
 
     def current(self, reader: _SqlReader, workspace_id: str, source_ids: tuple[str, ...], *,
                 now: datetime, verify_files: bool = True) -> dict[str, MemoryCandidateContext]:

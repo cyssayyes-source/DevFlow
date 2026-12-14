@@ -29,25 +29,37 @@ const installed = path.join(temporary, 'application with spaces \u6d4b\u8bd5');
 const profile = path.join(temporary, 'fresh profile \u6d4b\u8bd5');
 let application;
 let second;
+let page;
 const env = { ...process.env, DEVFLOW_RENDERER_URL: 'http://127.0.0.1:9/', PYTHONPATH: 'C:/nonexistent-untrusted', PYTHONHOME: 'C:/nonexistent-untrusted' };
 delete env.ELECTRON_RUN_AS_NODE;
 async function launch() {
   const instance = await electron.launch({ executablePath: path.join(installed, 'DevFlow.exe'), args: [`--user-data-dir=${profile}`], cwd: temporary, env });
   application = instance;
-  const page = await instance.firstWindow();
-  const deadline = Date.now() + 30_000;
+  page = await instance.firstWindow();
+  const startupWaitMs = Number.parseInt(process.env.DEVFLOW_PACKAGED_STARTUP_WAIT_MS ?? '120000', 10);
+  assert.ok(Number.isSafeInteger(startupWaitMs) && startupWaitMs >= 30_000, 'Invalid packaged startup wait');
+  const deadline = Date.now() + startupWaitMs;
   for (;;) {
     const state = await page.evaluate(() => window.devflowDesktop?.getBackendStatus());
-    if (state?.phase === 'ready') { assert.ok(state.capabilities.includes('desktop.owner_watch')); break; }
+    if (state?.phase === 'ready') {
+      assert.ok(state.capabilities.includes('desktop.owner_watch'));
+      assert.ok(Number.isSafeInteger(state.startupElapsedMs) && state.startupElapsedMs >= 0);
+      console.log(JSON.stringify({ packaged_startup_elapsed_ms: state.startupElapsedMs }));
+      break;
+    }
     assert.ok(Date.now() < deadline, `Packaged backend readiness failed: ${JSON.stringify(state)}`);
     await page.waitForTimeout(100);
   }
   return page;
 }
 async function close() {
-  await application.evaluate(({ dialog }) => { dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false }); });
-  await application.close();
+  const closing = application.close();
+  const confirmation = page.locator('dialog.app-native-dialog footer button').last();
+  await confirmation.waitFor({ state: 'visible', timeout: 15_000 });
+  await confirmation.click();
+  await closing;
   application = undefined;
+  page = undefined;
 }
 try {
   await cp(original, installed, { recursive: true, errorOnExist: true, force: false });

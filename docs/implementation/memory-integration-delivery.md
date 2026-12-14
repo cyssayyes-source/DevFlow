@@ -1,5 +1,37 @@
 # 跨 Run 记忆合流
 
+## 阶段五首轮联合评测（2026-12-14）
+
+`tests/memory/test_retrieval_eval.py` 的 HOLDOUT 在上轮基础上增加 9 条近义负例，共 9 条正例和 12 条负例。三个策略统一最多返回一条，余弦距离上限沿用 0.5。样本与上轮重叠，不能当成新的独立验证集。
+
+| 策略 | 精确率 | 正例召回 | 负例误召回 |
+| --- | --- | --- | --- |
+| 词法 | 3/8 | 3/9 | 5/12 |
+| 向量 | 6/8 | 6/9 | 2/12 |
+| 词法优先 | 7/13 | 7/9 | 6/12 |
+
+单查中位数为词法 13.0 毫秒、向量 4.48 秒。组合整批 21 条耗时 4.47 秒，重建 3 条经验耗时 3.96 秒。词法优先会保留全部 5 个词法误报，仅收紧向量距离无法排除这些误报。生产开关保持关闭。
+
+`test_planner_reconstruction_keeps_run_and_session_independent_of_recall` 在同一 Run 重建 Planner 来源服务和短期组装器，进行三对关闭和开启召回的对照。另一 Session 确认的经验仅作为参考返回，当前只读约束、证据和 Session 快照保持一致，遗忘后召回为空。这里验证了同进程来源重建。后续仍需验证进程重启和模型实际执行，记录任务成功率、约束遵循率、重复探索、输入 token 和工具调用数。
+
+本轮扩大后的 HOLDOUT 词法基线复测通过，共 21 条查询（9 正例、12 负例），正确命中 3/9，返回精确率 3/9，负例误召回 5/12，中位检索 10.36 ms。记录保存于 `.local/memory-retrieval-current.log`。本机没有已验证的 embedding 模型，因此没有新的向量或组合结果。Planner 重建测试现另以重新初始化的 `SqliteDatabase` 读取并复核已接受经验，再从重开实例执行遗忘，确认记忆经数据库重开仍可读取且遗忘后原 Planner 也不再召回。这验证数据库重开路径，不等同于独立操作系统进程验收。
+
+## 阶段四留出集复测（2026-12-14）
+
+离线实验的 `lexical_first=True` 每个请求最多返回一条，词法未命中的查询共用一次 embedding 调用。等待期间已命中的词法结果会重新查询并核对，已遗忘或变化的结果丢弃。向量结果继续回查 SQLite 和工作区文件。索引目录要求可信本地绝对路径，连接前检查至工作区索引目录的各级链接和重解析点。协调器应在停止写入并等待写线程完成后在所属事件循环关闭。
+
+固定 HOLDOUT 包含 9 条正例和 3 条负例，余弦距离上限 0.5 为实验参数。Planner 词法基线最多返回两条，组合和纯向量各返回至多一条，精确率受返回上限影响。
+
+| 策略 | 精确率 | 正例召回 | 负例误召回 |
+| --- | --- | --- | --- |
+| 词法 | 3/5 | 3/9 | 1/3 |
+| 向量 | 6/7 | 6/9 | 1/3 |
+| 词法优先 | 7/9 | 7/9 | 2/3 |
+
+本机一次测量中，3 条经验重建耗时 3.64 秒，12 条组合查询整批耗时 3.92 秒，单条纯向量查询中位数 3.83 秒。模拟 embedding 立即抛出 ImportError 后回退词法耗时 25.4 毫秒，不覆盖超时等待。复测时设置 `DEVFLOW_TEST_MODEL_PATH` 指向已验证模型并设置 `DEVFLOW_MEMORY_VECTOR_RECALL=1`，运行 `python -m unittest tests.memory.test_retrieval_eval`。
+
+当前保留离线实验。下一步扩大近义负例，统一返回上限，在独立样本验证拒答阈值和单请求延迟后再评估灰度。生产 Planner 未接入向量召回。
+
 ## 三层架构重评估（阶段一）
 
 记忆边界已明确为 Working Memory、Short-Term Memory 和 Long-Term Memory。阶段一的内部不可变 DTO 与端口位于 `backend/src/devflow/memory/layers.py` 和 `backend/src/devflow/memory/ports.py`，用于隔离 Run 投影、Session 连续性和跨 Session 记忆检索。
@@ -8,9 +40,68 @@
 
 ## 阶段二短期快照与恢复引用
 
-已实现 Session 动态分页、Run 事件窗口、输入游标、partial 标识及来源哈希。真实压缩流程测试验证了采纳前不返回摘要、采纳后读出摘要与 manifest、输入修订后移除摘要引用。checkpoint 仅记录业务库中的位置与版本。下一步接入运行时的实际来源复核和 Context 选择，保留冻结历史与原始恢复路径。
+已实现 Session 动态分页、Run 事件窗口、输入游标、partial 标识及来源哈希。真实压缩流程测试验证了采纳前不返回摘要、采纳后读出摘要与 manifest、输入修订后移除摘要引用。checkpoint 仅记录业务库中的位置与版本。
 
 本批使用项目虚拟环境运行 `python -m unittest tests.memory.test_layers tests.memory.test_short_term tests.memory.test_memory_service tests.memory.test_candidates -q` 和 `python -m unittest tests.memory.test_continuity -q`，分别通过 34 项和 1 项。另通过 `python -m mypy --strict backend/src/devflow/memory`。
+
+## 阶段二运行时接线
+
+本批将短期记忆的恢复引用接入压缩准备、替换、Successor 上下文验证和发送前加载。接线通过 `backend/src/devflow/memory/short_term_context.py` 的纯校验适配层完成，避免运行时模块直接依赖 Session 分页实现。
+
+摘要必须携带与正式结果选择一致的 `historical_source_guard`、`context_sha256` 和 `excerpt_coverage`。发送前加载时核验摘要正文、manifest、evaluation 和消息区间。覆盖范围只能是连续的完整 formal-result user unit。mandatory unit、tool group、continuation、重复 unit、非连续选择和多消息 unit 均会拒绝替换。校验失败时保留原始恢复路径并将候选视为损坏或失效。
+
+这项接线没有改变 Run 冻结输入的权威性。Session 动态分页只用于构建只读快照，当前 Run 的正式来源仍由 `run_inputs`、`run_source_messages`、Graph、Checkpoint、Artifact 和 SourceGuard 共同约束。短期摘要也不会自动生成或写入长期记忆。
+
+验证覆盖摘要来源版本变化、覆盖范围篡改、重复区间、mandatory unit 和输入 `context_revision` 变化。当前尚未将 `ShortTermMemorySnapshot` 作为通用 Context Builder 单元消费，完整上下文生产链路仍属于后续阶段。
+
+## 阶段三长期检索适配
+
+新增 `devflow.memory.retrieval.SQLiteLongTermMemoryRetriever`。测试覆盖未接受候选、跨工作区隔离、禁用时跳过数据库、来源篡改、过期、文件变化、FTS 清空与重建、遗忘后重建。37 项记忆测试、Windows 后端启动和 3 项运行时集成测试通过，记忆模块通过严格类型检查。运行时沿用现有 Planner 入口，共享检索与来源复核逻辑。自动召回和向量检索继续默认关闭。
+
+## 阶段四前置评测（2026-12-14）
+
+在 Windows 项目虚拟环境中运行 `python -m tests.memory.test_retrieval_eval`，设置 `PYTHONPATH=backend/src` 和 `PYTHONIOENCODING=utf-8`。标准输出为 JSON。本次报告位于 `.local/lexical-baseline-v1.json`。
+
+两个工作区各通过候选审查写入三条同名经验。用构造的触发消息调用 Planner 的 `recall_experiences`，每条任务交替执行三对关闭和开启样本。共 15 条独立任务，90 次调用。下表按开启组统计，正例要求仅返回目标经验，负例要求返回空集。
+
+| 查询组 | 每轮任务数 | 三轮结果完全正确 |
+| --- | ---: | ---: |
+| 完整标题或关键词 | 3 | 9/9 |
+| 关键词出现在句中且有分隔 | 3 | 9/9 |
+| 同义改写 | 3 | 0/9 |
+| 连续中文 | 2 | 0/6 |
+| 跨语言 | 1 | 0/3 |
+| 无关任务 | 3 | 3/9 |
+
+开启组召回率 18/36，精确率 18/24。浏览器测试和窗口排列误匹配了 test 和 windows。开启组单次检索中位数 15.31 ms，共 294 条 SQLite trace 记录，含事务语句，排除以双横线开头的内部语句。关闭组零查询、零返回。未观察到跨工作区命中。新增 AGENTS.md 后，重新选择和已选来源复核均拒绝旧经验。
+
+固定样例有意覆盖词法弱点，重复执行仅检验稳定性。这轮没有测量模型任务成功率。允许进行隔离的 LanceDB 实验，优先对照漏召回样例，同时保留无关任务和隔离测试。中文分词与语义匹配需分别比较。灰度仍需独立任务集证明收益，并通过来源失效、遗忘重建和降级检查。
+
+本轮回归复核了 `tests/memory` 全量 44 项测试，向量实验的 2 项仍在未配置本地模型时跳过。`mypy --strict backend/src/devflow/memory` 对 13 个模块通过。评测增加了关闭召回零查询、完整标题/关键词场景全命中的硬断言，但没有把同义改写或中文连续文本的有限样本结果升级为产品阈值。
+
+## 阶段四独立向量实验
+
+`devflow.memory.vector_index` 使用现有离线 MiniLM、LanceDB 和 Arrow。每个工作区使用独立的 memory-v1 目录。全量重建最多读取 128 条已确认且绑定文件的有效经验，嵌入标题和正文。索引仅保存 ID、修订、有效性版本、代次和向量。代次绑定模型、工作区和完整来源集合。检索前核对 SQLite 允许集和索引代次，命中后重新读取 SQLite 并核验工作区文件与规则。旧代次、依赖故障会触发 FTS 降级并标记待重建。遗忘后旧向量被屏蔽，未承诺历史文件物理擦除。
+
+在项目虚拟环境设置 `PYTHONPATH=backend/src`、`TEMP` 与 `TMP` 指向项目 .local，设置 `DEVFLOW_TEST_MODEL_PATH` 为已验证的本地模型目录和 `DEVFLOW_MEMORY_VECTOR_RECALL=1`，运行 `python -m unittest tests.memory.test_retrieval_eval`。开关仅控制实验测试，Planner 仍沿用词法检索。
+
+2026-12-14 使用上节 15 条固定任务，向量只取余弦距离不超过 0.5 的第一条。报告见 `.local/memory-vector-v1.json`。三条记录重建约 5.12 秒，15 条查询整批约 3.77 秒，包含嵌入进程开销。组合结果由两组输出离线计算。
+
+| 策略 | 正例召回 | 精确率 |
+| --- | ---: | ---: |
+| 词法 | 6/12 | 6/8 |
+| 纯向量 | 5/12 | 5/5 |
+| 词法为空时补向量 | 8/12 | 8/10 |
+
+增益来自两条中文会话恢复任务，原有误召回仍在。样本不足以决定灰度。当前仅显式异步重建，未接入提交后更新、生产发送或自动恢复。下一步用独立样本验证组合策略、模型长度上限和单次请求延迟。
+
+## 阶段四提交后更新
+
+长期记忆写事务现在支持可选的 `on_commit(scope)` 通知。通知发生在 SQLite commit 成功之后，幂等重试不会重复通知，事务回滚不会通知。观察者异常只记录告警，不影响权威写入。候选审查、保存、修订、撤销和遗忘均覆盖 Workspace 作用域。
+
+`WorkspaceIndexUpdates` 将通知合并成一个异步重建任务。重建期间再次提交会合并为下一代，重建失败保留 SQLite active revision 并标记待重建。索引更新回调只传递作用域，不传递记忆正文。当前 API 未默认构造该观察者，因此生产 Planner 不会因为本批代码自动启用向量召回。
+
+新增测试覆盖提交回滚、幂等通知、观察者故障隔离、连续写入合并和索引故障降级。完整记忆回归 37 项通过，严格 mypy 14 个模块通过。
 
 ## 既有长期记忆交付
 

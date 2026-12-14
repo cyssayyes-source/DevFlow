@@ -11,6 +11,7 @@ from devflow.context.builder import canonical_bytes
 from devflow.context.documents_v2 import validate_prepared_context
 from devflow.infrastructure.models.documents_v2 import validate_model_input
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
+from devflow.memory.short_term_context import HistoryMismatch, check_history, history_interval
 from devflow.runtime.agent_runtime import AgentRuntimeService
 from devflow.runtime.compaction_context import _message
 from devflow.runtime.compaction_ready import CompactionReadyService, ReadyCompaction, _Prepared
@@ -110,29 +111,13 @@ class CompactionReplacementService:
         now = self.runtime.scheduler.clock()
         self.sources._units(tx, run, manifest, bundle, now)
         units = tuple(self.sources.replay.partition_units(tx, run, manifest, bundle, now))
-        selected = {unit.unit_id: unit for unit in selection.units}
-        observed: list[str] = []
-        messages: list[dict[str, Any]] = []
-        offset, start, end = 0, -1, -1
-        for unit, group in units:
-            if unit["unit_id"] not in selected:
-                messages.extend(group)
-                offset += len(group)
-                continue
-            source = selected[unit["unit_id"]]
-            if (unit["mandatory"] or unit["source_ids"] != [source.source.source_id]
-                    or unit["unit_sha256"] != source.unit_sha256 or unit["ordinal"] != source.ordinal
-                    or len(group) != 1 or group[0]["message"]["role"] != "user"
-                    or group[0]["message"]["tool_calls"] or group[0]["continuation_ref"] is not None):
-                raise StorageError(_CORRUPT)
-            if not observed:
-                start = offset
-                messages.append(_message("user", prepared.candidate.history.content))
-            observed.append(unit["unit_id"])
-            offset += len(group)
-            end = offset
-        if observed != [unit.unit_id for unit in selection.units]:
-            raise StorageError(_CORRUPT)
+        history = prepared.candidate.history.content
+        try:
+            check_history(selection, history)
+            start, end = history_interval(selection, units)
+        except HistoryMismatch as error:
+            raise StorageError(_CORRUPT) from error
+        messages = [*bundle["messages"][:start], _message("user", history), *bundle["messages"][end:]]
         candidate = {**bundle, "messages": messages}
         try:
             validate_model_input(candidate)

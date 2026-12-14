@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from dataclasses import asdict
 from datetime import datetime
 import json
@@ -119,10 +120,12 @@ def _candidate(candidate: MemoryCandidate) -> dict[str, Any]:
 
 class MemoryApi:
     def __init__(self, session: DesktopSession, lifecycle: DesktopLifecycle, *,
-                 versions: WorkspaceMemoryVersions | None = None) -> None:
+                 versions: WorkspaceMemoryVersions | None = None,
+                 on_commit: Callable[[MemoryScope], None] | None = None) -> None:
         if session._runtime is not lifecycle or session._health is not lifecycle.health:
             raise ValueError("Memory management requires the original desktop data domain")
         self.session, self._lifecycle, self._versions = session, lifecycle, versions
+        self._on_commit = on_commit
 
     async def response(self, method: str, path: str, query: str, authorization: str | None,
                        body: bytes, last_event_id: str | None) -> tuple[int, bytes]:
@@ -177,10 +180,10 @@ class MemoryApi:
             if not self.session.readiness(authorization)["admission_open"]:
                 raise DesktopProtocolError("SERVICE_UNAVAILABLE")
             if operation.startswith("candidate-"):
-                candidates = MemoryCandidateService(self._lifecycle.database, access=access)
+                candidates = MemoryCandidateService(self._lifecycle.database, access=access, on_commit=self._on_commit)
                 status, result = self._apply_candidate(candidates, operation, scope, request)
             else:
-                service = MemoryService(self._lifecycle.database, access=access)
+                service = MemoryService(self._lifecycle.database, access=access, on_commit=self._on_commit)
                 status, result = self._apply(service, operation, scope, request)
         except IdempotencyConflict:
             raise

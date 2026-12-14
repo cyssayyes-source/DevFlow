@@ -12,11 +12,12 @@ from typing import Any, Literal, cast
 from contracts.validation import loads
 from devflow.agent.agent_documents import encode_agent_document
 from devflow.agent.graph_documents import encode_graph_document
-from devflow.context.builder import ContextError, _source_digest, canonical_bytes
+from devflow.context.builder import ContextError, canonical_bytes
 from devflow.context.compaction_formal import prepare_formal_result_fact
 from devflow.context.compaction_input import prepare_compaction_data
 from devflow.context.compaction_sources import prepare_compaction_sources
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
+from devflow.memory.short_term_context import historical_guard
 from devflow.runtime.agent_runtime import AgentRuntimeService
 from devflow.runtime.compaction_selection import CompactionSelectionService
 from devflow.runtime.ports.admission import AdmissionDenied
@@ -173,9 +174,8 @@ class CompactionPreparationService:
                    "execution_epoch": identity.execution_epoch,
                    "based_input_seq": selection.basis.applied_input_seq,
                    "context_revision": selection.basis.context_revision}
-        sources = tuple(unit.source for unit in selection.units)
-        guard = replace(selection.basis.sources, sources=sources, source_validity_digest=_source_digest(sources))
-        material = prepare_compaction_sources(source_guard=guard, context=context, current_sources=sources,
+        guard = historical_guard(selection)
+        material = prepare_compaction_sources(source_guard=guard, context=context, current_sources=guard.sources,
             originals=tuple(replace(original, kind="formal_result") for original in loaded.originals),
             excerpts=tuple(SourceExcerpt(unit.unit_id, unit.source.source_id, 0, unit.size_bytes)
                            for unit in selection.units), server_now=self.scheduler.clock())

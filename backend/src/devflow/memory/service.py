@@ -4,6 +4,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import asdict
 from datetime import datetime, timezone
 from hashlib import sha256
+import logging
 import re
 import sqlite3
 from typing import Protocol, cast
@@ -214,12 +215,12 @@ def _receipt_record(
     return _find_record(tx, scope, body["memory_id"], body["revision"])
 
 
-def _forget_record(tx: SqliteUnitOfWork, scope: MemoryScope, memory_id: str, now: str) -> None:
+def _forget_record(tx: SqliteUnitOfWork, scope: MemoryScope, memory_id: str, now: str) -> bool:
     parameters = (scope.type, scope.id, memory_id)
     if tx.execute(
         "SELECT 1 FROM memory_tombstones WHERE scope_type=? AND scope_id=? AND memory_id=?", parameters,
     ).fetchone() is not None:
-        return
+        return False
     tombstone = tx.execute(
         """INSERT INTO memory_tombstones(memory_id, scope_type, scope_id, forgotten_at)
            SELECT memory_id, scope_type, scope_id, ? FROM memory_records
@@ -229,6 +230,7 @@ def _forget_record(tx: SqliteUnitOfWork, scope: MemoryScope, memory_id: str, now
     if tombstone.rowcount == 0:
         raise MemoryNotFound("Memory is unavailable in this scope")
     tx.execute("DELETE FROM memory_records WHERE scope_type=? AND scope_id=? AND memory_id=?", parameters)
+    return True
 
 
 def _search_terms(query: str) -> str | None:
@@ -247,6 +249,16 @@ def _recall_allowed(reader: _SqlReader, scope: MemoryScope) -> bool:
     return setting is None or bool(setting["recall_enabled"])
 
 
+def _notify_commit(callback: Callable[[MemoryScope], None] | None, scope: MemoryScope) -> None:
+    if callback is None or scope.type != "workspace":
+        return
+    try:
+        callback(scope)
+    except Exception:
+        # A derived index failure cannot undo or misreport an authoritative commit.
+        logging.getLogger(__name__).warning("Memory index notification failed")
+
+
 class MemoryService:
     """Local use cases for trusted callers with pre-authorized scope grants.
 
@@ -256,10 +268,12 @@ class MemoryService:
 
     def __init__(
         self, database: SqliteDatabase, *, access: MemoryAccess, clock: Callable[[], datetime] = _utc_now,
+        on_commit: Callable[[MemoryScope], None] | None = None,
     ) -> None:
         if not isinstance(access, MemoryAccess):
             raise TypeError("Memory requires authorized scope grants")
         self._database, self._access, self._clock = database, access, clock
+        self._on_commit = on_commit
 
     def _authorize(self, scope: MemoryScope) -> None:
         _require_scope(self._access, scope)
@@ -287,7 +301,8 @@ class MemoryService:
             tx.store_receipt(_receipt_scope(scope), key, request, 201,
                              {"memory_id": result.memory_id, "revision": result.revision}, now)
             tx.commit()
-            return result
+        _notify_commit(self._on_commit, scope)
+        return result
 
     def revise(
         self, *, scope: MemoryScope, memory_id: str, expected_revision: int, details: MemoryDetails,
@@ -315,7 +330,8 @@ class MemoryService:
             tx.store_receipt(_receipt_scope(scope), key, request, 200,
                              {"memory_id": result.memory_id, "revision": result.revision}, now)
             tx.commit()
-            return result
+        _notify_commit(self._on_commit, scope)
+        return result
 
     def revoke(
         self, *, scope: MemoryScope, memory_id: str, expected_revision: int, user_intent: bool = False,
@@ -333,6 +349,7 @@ class MemoryService:
                 return
             _retire(tx, current, "revoked", _timestamp(self._clock()))
             tx.commit()
+        _notify_commit(self._on_commit, scope)
 
     def forget(self, *, scope: MemoryScope, memory_id: str, user_intent: bool = False) -> None:
         _require_intent(user_intent)
@@ -340,8 +357,10 @@ class MemoryService:
         _identifier(memory_id)
         with self._database.transaction() as tx:
             _require_workspace(tx, scope)
-            _forget_record(tx, scope, memory_id, _timestamp(self._clock()))
+            if not _forget_record(tx, scope, memory_id, _timestamp(self._clock())):
+                return
             tx.commit()
+        _notify_commit(self._on_commit, scope)
 
     def set_recall_enabled(
         self, *, scope: MemoryScope, enabled: bool, idempotency_key: str, user_intent: bool = False,
@@ -365,6 +384,7 @@ class MemoryService:
             )
             tx.store_receipt(_receipt_scope(scope), key, request, 204, {}, now)
             tx.commit()
+        _notify_commit(self._on_commit, scope)
 
     def get(self, *, scope: MemoryScope, memory_id: str, revision: int | None = None) -> MemoryRecord:
         """Inspect a record, including retained inactive revisions."""
@@ -425,14 +445,15 @@ def verify_search_index(database: SqliteDatabase) -> None:
             raise StorageError("Memory search index differs from active revisions")
 
 
-def rebuild_search_index(database: SqliteDatabase) -> None:
+def rebuild_search_index(database: SqliteDatabase) -> int:
     """Repair the derived index within one business transaction."""
     with database.transaction() as tx:
         tx.execute("INSERT INTO memory_records_fts(memory_records_fts, rank) VALUES ('secure-delete', 1)")
         tx.execute("DELETE FROM memory_records_fts")
-        tx.execute(
+        inserted = tx.execute(
             """INSERT INTO memory_records_fts(rowid, title, content, keywords)
                SELECT ordinal, title, content, keywords FROM memory_records WHERE status='active'""",
         )
         tx.execute("INSERT INTO memory_records_fts(memory_records_fts) VALUES ('integrity-check')")
         tx.commit()
+        return inserted.rowcount

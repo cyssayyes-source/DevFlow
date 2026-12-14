@@ -2,7 +2,6 @@
 
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
-from hashlib import sha256
 from pathlib import Path
 import shutil
 import sqlite3
@@ -11,23 +10,21 @@ import unittest
 from unittest.mock import patch
 
 from devflow.context.builder import ContextError, DeterministicContextBuilder, verify_source_guard
-from devflow.conversations.messages import MessageRepository
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
 from devflow.memory import (
     MemoryAccess, MemoryCandidateService, MemoryConflict, MemoryContextSource, MemoryDetails,
     MemoryIntentRequired, MemoryNotFound, MemoryScope, MemoryScopeError, MemoryService, SensitiveMemoryError,
+    SQLiteLongTermMemoryRetriever,
 )
 from devflow.memory.context_source import WorkspaceExperienceSource
 from devflow.memory.service import verify_search_index
 from devflow.memory.workspace_version import WorkspaceMemoryVersions
-from devflow.runtime.queued_cancellation import cancel_never_started_in
 from devflow.runtime.ports.context import CapacityPolicy, SourceVersion
-from devflow.runtime.scheduler import _event
+from tests.memory.candidate_fixture import CandidateRunFixture, STAMP
 from tests.context.test_builder import CONTEXT, PROFILE, FixtureMeter, exposure, unit, wrapper
 
 
 NOW = datetime(2026, 12, 10, tzinfo=timezone.utc)
-STAMP = "2026-12-10T00:00:00Z"
 ONE = MemoryScope("workspace", "workspace_one")
 TWO = MemoryScope("workspace", "workspace_two")
 ACCESS = MemoryAccess(workspace_ids=frozenset({ONE.id, TWO.id}))
@@ -37,7 +34,7 @@ DETAILS = MemoryDetails("Python test discovery", "Use unittest discovery for the
 CANDIDATE_MIGRATION = "0052_memory_candidates.sql"
 
 
-class CandidateTests(unittest.TestCase):
+class CandidateTests(CandidateRunFixture, unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -56,36 +53,6 @@ class CandidateTests(unittest.TestCase):
                 )
             tx.commit()
 
-    def make_run(self, run_id, *, status="succeeded", scope=ONE, validation="not_run", with_event=True):
-        session_id = "session_" + run_id
-        with self.db.transaction() as tx:
-            tx.execute("INSERT INTO sessions VALUES (?, ?, 'Task', NULL, ?)", (session_id, scope.id, STAMP))
-            tx.execute(
-                """INSERT INTO runs(id, session_id, workspace_id, status, graph_thread_id, created_at,
-                                    finished_at, validation_status)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-                (run_id, session_id, scope.id, "queued" if status == "cancelled" else status,
-                 f"devflow:run:{run_id}", STAMP, STAMP if status in {"succeeded", "failed"} else None, validation),
-            )
-            if status == "cancelled":
-                row = tx.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
-                cancel_never_started_in(tx, row, now=STAMP, messages=MessageRepository(self.db))
-            if status in {"succeeded", "failed"} and with_event:
-                content = f"Original {status} result"
-                message_id = "message_" + run_id
-                MessageRepository(self.db).create(tx, {
-                    "id": message_id, "run_id": run_id, "session_id": session_id, "role": "assistant",
-                    "status": "final", "version": 1, "content": content, "content_offset": len(content),
-                    "content_hash": sha256(content.encode()).hexdigest(), "created_at": STAMP,
-                    "source_model_step_id": None, "source_attempt_id": None, "source_input_entry_id": None,
-                    "based_input_seq": 0, "context_revision": 0, "usage_class": "run_result",
-                    "superseded_reason": None,
-                })
-                tx.execute("UPDATE runs SET result_message_id=? WHERE id=?", (message_id, run_id))
-                _event(tx, run_id, "run.finished", {"status": status, "finished_at": STAMP,
-                       "validation_status": validation, "result_message_id": message_id}, STAMP)
-            tx.commit()
-
     def propose(self, run_id="run_prior", *, details=DETAILS, scope=ONE):
         return self.review.propose_from_run(
             scope=scope, run_id=run_id, details=details, workspace_sha256=VERSION, user_intent=True,
@@ -99,6 +66,98 @@ class CandidateTests(unittest.TestCase):
 
     def select(self, *, scope=ONE, version=VERSION, max_bytes=4096):
         return self.source.select(scope=scope, query="unittest", workspace_sha256=version, max_bytes=max_bytes)
+
+    def test_only_committed_changes_notify_once_and_observer_failure_is_isolated(self):
+        changes = []
+        review = MemoryCandidateService(self.db, access=ACCESS, clock=self.clock,
+            on_commit=lambda scope: changes.append(self.memory.list(scope=scope)))
+        self.make_run("run_prior")
+        proposal = self.propose()
+        request = dict(scope=ONE, candidate_id=proposal.id, action="accept",
+                       idempotency_key="approved", user_intent=True)
+        with patch.object(SqliteUnitOfWork, "commit", side_effect=RuntimeError("rollback")):
+            with self.assertRaises(RuntimeError):
+                review.review(**request)
+        self.assertEqual(changes, [])
+        record = review.review(**request)
+        self.assertEqual(review.review(**request), record)
+        self.assertEqual(changes, [(record,)])
+        def fail(scope):
+            raise OSError("unavailable")
+        writer = MemoryService(self.db, access=ACCESS, clock=self.clock, on_commit=fail)
+        with self.assertLogs("devflow.memory.service", level="WARNING"):
+            writer.forget(scope=ONE, memory_id=record.memory_id, user_intent=True)
+        self.assertEqual(self.memory.list(scope=ONE), ())
+
+    def test_workspace_writes_notify_once_per_change(self):
+        changes = []
+        writer = MemoryService(self.db, access=ACCESS, clock=self.clock, on_commit=changes.append)
+        for _ in range(2):
+            record = writer.save(scope=ONE, kind="project_convention", details=DETAILS,
+                                 idempotency_key="save", user_intent=True)
+        target = dict(scope=ONE, memory_id=record.memory_id, user_intent=True)
+        for _ in range(2):
+            writer.revise(**target, expected_revision=1, details=replace(DETAILS, title="Updated"),
+                          idempotency_key="revise")
+        self.assertEqual(changes, [ONE, ONE])
+        for _ in range(2):
+            writer.revoke(**target, expected_revision=2)
+        self.assertEqual(changes, [ONE] * 3)
+        for _ in range(2):
+            writer.forget(**target)
+        self.assertEqual(changes, [ONE] * 4)
+
+    def test_workspace_retriever_shares_planner_guards_and_preserves_authority(self):
+        self.make_run("run_prior")
+        versions = WorkspaceMemoryVersions(self.db, permitted=lambda _: True)
+        source = WorkspaceExperienceSource(self.db, versions)
+        retriever = SQLiteLongTermMemoryRetriever(source, access=ACCESS, enabled=True, clock=self.clock)
+        with patch.object(versions, "_inspect", return_value={"note.txt": "a" * 64}) as inspect:
+            version = versions.capture(ONE.id, ("note.txt",))
+            proposal = self.review.propose_from_run(
+                scope=ONE, run_id="run_prior", version=version, workspace_sha256=version.sha256,
+                details=replace(DETAILS, expires_at=NOW + timedelta(days=1)), user_intent=True,
+            )
+            self.assertEqual(retriever.exact_search(scope=ONE, query="unittest"), ())
+            saved = self.review.review(scope=ONE, candidate_id=proposal.id, action="accept",
+                idempotency_key="accept", user_intent=True, version=version)
+            exact, = retriever.exact_search(scope=ONE, query="UNITTEST")
+            keyword, = retriever.keyword_search(scope=ONE, query="discovery")
+            self.assertEqual(exact.selection_reason, "exact")
+            self.assertEqual(keyword, replace(exact, selection_reason="fts_keyword"))
+            self.assertEqual(source.select(ONE.id, "unittest", limit=1, now=NOW)[0].as_reference(), exact)
+            self.assertEqual(retriever.exact_search(scope=ONE, query="discovery"), ())
+            self.assertEqual(retriever.keyword_search(scope=ONE, query="backend"), ())
+            self.assertEqual(retriever.keyword_search(scope=TWO, query="unittest"), ())
+            self.assertEqual(retriever.keyword_search(scope=ONE, query="unittest", max_bytes=1), ())
+            self.assertTrue(retriever.validate_selected(scope=ONE, selected=[exact], at=NOW))
+            self.assertFalse(retriever.validate_selected(scope=ONE, selected=[keyword], at=NOW + timedelta(days=1)))
+            for invalid in (replace(exact, content="changed"), replace(exact, validity_version=99),
+                            replace(exact, revision=99), replace(exact, trust_label="confirmed")):
+                self.assertFalse(retriever.validate_selected(scope=ONE, selected=[invalid], at=NOW))
+            disabled = SQLiteLongTermMemoryRetriever(source, access=ACCESS)
+            with patch.object(self.db, "snapshot", side_effect=AssertionError("Unexpected SQL")):
+                self.assertEqual(disabled.keyword_search(scope=ONE, query="unittest"), ())
+                self.assertEqual(disabled.exact_search(scope=ONE, query="unittest"), ())
+                self.assertFalse(disabled.validate_selected(scope=ONE, selected=[exact], at=NOW))
+                self.assertEqual(retriever.vector_search(scope=ONE, query="unittest"), ())
+                with self.assertRaises(MemoryScopeError):
+                    retriever.keyword_search(scope=MemoryScope("workspace", "other"), query="unittest")
+            with self.db.transaction() as tx:
+                tx.execute("DELETE FROM memory_records_fts")
+                tx.commit()
+            self.assertEqual(retriever.keyword_search(scope=ONE, query="unittest"), ())
+            self.assertEqual(retriever.exact_search(scope=ONE, query="unittest"), (exact,))
+            self.assertEqual(retriever.rebuild_index(), 1)
+            self.assertEqual(retriever.keyword_search(scope=ONE, query="discovery"), (keyword,))
+            self.assertEqual(self.memory.get(scope=ONE, memory_id=saved.memory_id), saved)
+            inspect.return_value = {"note.txt": "b" * 64}
+            self.assertFalse(retriever.validate_selected(scope=ONE, selected=[keyword], at=NOW))
+            self.assertEqual(retriever.exact_search(scope=ONE, query="unittest"), ())
+            inspect.return_value = {"note.txt": "a" * 64}
+            self.memory.forget(scope=ONE, memory_id=saved.memory_id, user_intent=True)
+            self.assertEqual(retriever.rebuild_index(), 0)
+            self.assertFalse(retriever.validate_selected(scope=ONE, selected=[exact], at=NOW))
 
     def test_confirmation_recall_in_new_session_and_source_revalidation(self):
         self.make_run("run_prior", status="failed")
@@ -210,6 +269,8 @@ class CandidateTests(unittest.TestCase):
             self.approve(pending, "keep_both", key="keep-both")
 
     def test_keep_both_with_edit_and_later_forget_both(self):
+        changes = []
+        self.review = MemoryCandidateService(self.db, access=ACCESS, clock=self.clock, on_commit=changes.append)
         self.make_run("run_prior")
         self.make_run("run_alternative")
         self.make_run("run_remove")
@@ -223,6 +284,8 @@ class CandidateTests(unittest.TestCase):
         self.assertEqual({item.memory_id for item in self.select()}, {accepted.memory_id, alternative.memory_id})
         duplicate = self.propose("run_remove", details=DETAILS)
         self.assertIsNone(self.approve(duplicate, "forget_both", key="forget-both"))
+        self.assertIsNone(self.approve(duplicate, "forget_both", key="forget-both"))
+        self.assertEqual(changes, [ONE] * 3)
         self.assertEqual(tuple(item.memory_id for item in self.select()), (alternative.memory_id,))
 
     def test_flag_disabled_has_zero_database_calls_and_expiry_invalidates_selected(self):

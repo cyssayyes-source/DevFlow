@@ -12,6 +12,7 @@ from devflow.context.documents import _bytes as bounded_document
 from devflow.context.documents_v2 import validate_prepared_context
 from devflow.infrastructure.models.documents_v2 import validate_model_input
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
+from devflow.memory.short_term_context import HistoryMismatch, check_history, history_interval
 from devflow.runtime.agent_runtime import AgentRuntimeService
 from devflow.runtime.compaction_context import _message
 from devflow.runtime.compaction_model import StoppedCompactionExchange
@@ -159,26 +160,14 @@ class SuccessorContextVerifier:
             run = self.sources._run(tx, identity.run_id)
             self.sources._units(tx, run, manifest, bundle, self.runtime.scheduler.clock())
             units = tuple(self.sources.replay.partition_units(tx, run, manifest, bundle, self.runtime.scheduler.clock()))
-        selected = {unit.unit_id for unit in original.units}
-        observed: list[str] = []
-        messages: list[dict[str, Any]] = []
-        offset, start, end = 0, -1, -1
-        for unit, group in units:
-            if unit["unit_id"] in selected:
-                selected_unit = original.units[len(observed)]
-                _same([unit["mandatory"], unit["source_ids"], unit["unit_sha256"], unit["ordinal"], len(group)],
-                      [False, [selected_unit.source.source_id], selected_unit.unit_sha256, selected_unit.ordinal, 1])
-                _same([group[0]["message"]["role"], group[0]["message"]["tool_calls"], group[0]["continuation_ref"]],
-                      ["user", [], None])
-                if not observed:
-                    start = offset
-                    messages.append(_message("user", history))
-                observed.append(unit["unit_id"])
-                end = offset + len(group)
-            else:
-                messages.extend(group)
-            offset += len(group)
-        _same(observed, [unit.unit_id for unit in original.units])
+        selection = original
+        observed = [unit.unit_id for unit in selection.units]
+        try:
+            check_history(selection, history)
+            start, end = history_interval(selection, units)
+        except HistoryMismatch as error:
+            raise StorageError(_CORRUPT) from error
+        messages = [*bundle["messages"][:start], _message("user", history), *bundle["messages"][end:]]
         replacement = {**bundle, "messages": messages}
         validate_model_input(replacement)
         if canonical_bytes(replacement) != input_bytes:

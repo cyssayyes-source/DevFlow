@@ -228,7 +228,7 @@ R0 未通过不写 schema/代码。
 - `LongTermMemoryReference` 描述已通过长期记忆边界筛选的结果，携带 scope、revision、validity、来源 hash 和选择原因。
 - `WorkingMemoryProvider`、`ShortTermMemoryProvider`、`LongTermMemoryStore` 和 `LongTermMemoryRetriever` 只定义依赖方向，不改变现有 Provider、Graph State 或桌面协议。
 
-当前实现仍由现有 `MemoryService`、`MemoryCandidateService` 和 `MemoryContextSource` 提供长期记忆行为。阶段三将现有 FTS 查询适配到长期检索端口。LanceDB 只在固定评测证明 FTS 不足后作为可重建的向量 adapter 接入，默认保持关闭，SQLite 继续是唯一事实权威。
+当前实现仍由现有 `MemoryService`、`MemoryCandidateService` 和 `MemoryContextSource` 提供长期记忆行为。阶段三已为工作区经验提供长期检索端口实现。LanceDB 只在固定评测证明 FTS 不足后作为可重建的向量 adapter 接入，默认保持关闭，SQLite 继续是唯一事实权威。
 
 ### 阶段二的短期只读快照
 
@@ -237,6 +237,24 @@ R0 未通过不写 schema/代码。
 Session 页随会话增长，可以包含后续 Run 的消息。模型历史仍由 `run_inputs` 和 `run_source_messages` 冻结。不得直接把动态页送入模型。快照哈希绑定所选消息、事件、输入游标和恢复引用，不能代替 SourceGuard。
 
 `read_continuity` 仅使用当前执行轮次最新的 settled 图段，核验图身份、停止证据和 checkpoint ID，以位置文档 SHA-256 标记版本。仅当该图段存在采纳记录、输入版本一致且绑定及 Artifact 登记校验通过时才返回摘要与 manifest 引用。进入下一图段后不沿用旧引用。实际恢复仍由运行时读取 checkpoint 和 Artifact，重新核验来源、覆盖及有效性。快照尚未接入 Context 选择。
+
+### 阶段二运行时接线
+
+短期记忆的摘要引用已接入压缩恢复链路，但仍保持只读恢复职责。`devflow.memory.short_term_context` 提供三个纯校验入口。
+
+- `historical_guard` 从正式结果选择生成绑定的历史 `SourceGuard`，并重新计算来源有效性摘要。
+- `check_history` 校验摘要正文的格式、上下文摘要、完整来源 guard 和正式结果覆盖范围。
+- `history_interval` 在当前正式结果消息分区中定位唯一连续区间，并拒绝重复、非连续、mandatory、工具调用、续接消息及多消息替换。
+
+准备时构建历史来源绑定。替换和恢复时核验正文与原始消息区间。发送前加载时核对摘要正文、manifest、evaluation、消息位置和选择单元。不一致时阻止发送，保留原始消息、工具结果和 checkpoint。
+
+本批没有把 Session 短期快照接入长期记忆召回，也没有新增持久化表。长期记忆仍由 SQLite、现有 revision/scope 生命周期和 SourceGuard 负责。LanceDB 仍是后续阶段的可重建派生索引，默认关闭。
+
+### 阶段三的长期检索
+
+`SQLiteLongTermMemoryRetriever` 实现 `LongTermMemoryRetriever`，只召回已接受且绑定文件的 Workspace 经验。独立精确查询直接比较 SQLite 标题或关键词，FTS 查询限定相同字段。两条路径与 Planner 共用 `WorkspaceExperienceSource.search` 和 `current`，最多选两条、合计 4 KiB。Planner 继续一次 FTS 查询并优先排列精确命中，保留原有带 Run 来源的 Context 表示。管理 API 的正文搜索保持独立。
+
+`LongTermMemoryReference.source_hash` 使用 SourceGuard 的来源摘要。校验时按授权范围回读当前修订，核验终态证据、文件、规则、有效期和投影字段。选择原因用于解释检索方式，不授予权限。关闭自动召回时搜索和已选项验证均不访问数据库。显式重建是全库维护操作，返回重新索引的 active 修订数。向量入口暂时返回空结果。
 
 可在新证据出现后另立工作包的内容：Workspace/Session 摘要生命周期、模型语义压缩、混合语义检索、历史候选批量审核、经验到 Skill 候选。每项须说明实际用户任务、当前失败、权威状态、隐私/版本边界、性能与收益门。
 
