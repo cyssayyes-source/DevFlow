@@ -26,7 +26,8 @@ from devflow.api.profiles import DesktopProfilesApi, is_profiles_path, profiles_
 from devflow.api.workspace_validation import WorkspaceValidationApi, is_workspace_validation_path, workspace_validation_error
 from devflow.api.workspace_protection import WorkspaceProtectionApi, is_workspace_protection_path, protection_error_response
 from devflow.api.skill_sources import SkillSourcesApi, is_skill_sources_path, skill_sources_error
-from devflow.api.workbench import WorkbenchApi, is_workbench_path, parse_workbench, workbench_error_code
+from devflow.api.workbench import WorkbenchApi, is_workbench_path, workbench_error_code
+from devflow.api.routes.workspaces import WorkspaceRouteServices, dispatch_workspace_route
 from devflow.api.app import create_api_router
 from devflow.runtime.queries import QueryError
 from devflow.runtime.ports.artifacts import ArtifactAccessDenied, ArtifactIntegrityError, ArtifactLimitExceeded
@@ -331,33 +332,10 @@ class DesktopHttpServer:
                 api_request.idempotency_key,
                 api_request.hitl_version,
             )
-        elif is_workspace_protection_path(api_request.path):
-            if self._workspace_protection is None or self._closing:
-                raise DesktopProtocolError("SERVICE_UNAVAILABLE")
-            status, document = await self._workspace_protection.response(
-                api_request.method,
-                api_request.path,
-                api_request.query,
-                api_request.authorization,
-                api_request.body,
-                api_request.last_event_id,
-                api_request.idempotency_key,
-            )
         elif is_skill_sources_path(api_request.path):
             if self._skill_sources is None or self._closing:
                 raise DesktopProtocolError("SERVICE_UNAVAILABLE")
             status, document = await self._skill_sources.response(
-                api_request.method,
-                api_request.path,
-                api_request.query,
-                api_request.authorization,
-                api_request.body,
-                api_request.last_event_id,
-            )
-        elif is_workspace_validation_path(api_request.path):
-            if self._workspace_validation is None or self._closing:
-                raise DesktopProtocolError("SERVICE_UNAVAILABLE")
-            status, document = await self._workspace_validation.response(
                 api_request.method,
                 api_request.path,
                 api_request.query,
@@ -411,23 +389,24 @@ class DesktopHttpServer:
             )
             request.scope["state"]["devflow_request"] = replace(api_request, body=b"")
             status, document = await generation_response
-        elif is_workbench_path(api_request.path):
-            if self._workbench is None or self._closing:
-                raise QueryError("SERVICE_UNAVAILABLE")
-            parsed = parse_workbench(
-                api_request.method,
-                api_request.path,
-                api_request.query,
-                api_request.body,
-                api_request.last_event_id,
-            )
-            status, document = await asyncio.to_thread(self._workbench.response, parsed)
         else:
-            kind, result = await asyncio.to_thread(self._dispatch, api_request)
-            status, document = 200, desktop_to_json(kind, result)
-            request.scope["state"]["devflow_safe_response"] = (
-                kind == "ShutdownStatus" and result["safe_to_exit"] is True
+            workspace_response = await dispatch_workspace_route(
+                request,
+                WorkspaceRouteServices(
+                    workbench=self._workbench,
+                    validation=self._workspace_validation,
+                    protection=self._workspace_protection,
+                    closing=self._closing,
+                ),
             )
+            if workspace_response is not None:
+                status, document = workspace_response
+            else:
+                kind, result = await asyncio.to_thread(self._dispatch, api_request)
+                status, document = 200, desktop_to_json(kind, result)
+                request.scope["state"]["devflow_safe_response"] = (
+                    kind == "ShutdownStatus" and result["safe_to_exit"] is True
+                )
         return StarletteResponse(document, status_code=status, media_type="application/json")
 
     async def _route_api(self, request: _Request) -> tuple[int, bytes, bool]:
