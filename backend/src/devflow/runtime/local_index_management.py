@@ -22,7 +22,7 @@ from devflow.workspaces.policy import validate_relative_path
 from devflow.runtime.local_index_bindings import IndexContextProvider, LocalIndexContext
 from devflow.runtime.local_index_download import LocalIndexDownloader, verify_model_directory
 from devflow.runtime.local_index_service import LocalIndexRecord, LocalIndexService
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.application.common.errors import StorageError

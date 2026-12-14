@@ -12,7 +12,7 @@ from typing import Any, Literal
 from contracts.validation import loads, validate
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.runtime.ports.execution import ExecutionError
 from devflow.runtime.ports.graph import GraphIdentity

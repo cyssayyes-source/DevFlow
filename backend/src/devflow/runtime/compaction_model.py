@@ -19,7 +19,7 @@ from devflow.runtime.compaction_preparation import CompactionPreparationService
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.model_retry import ModelRetryService
 from devflow.runtime.models import compaction_output_schema
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.agent import ModelRoleRequest
 from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.runtime.ports.compaction_boundary import StoppedCompactionResult

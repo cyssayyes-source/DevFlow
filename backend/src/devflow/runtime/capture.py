@@ -31,7 +31,7 @@ from devflow.runtime.execution_shutdown import ExecutionShutdown
 from devflow.runtime.graph_retirement import UNRETIRED_GRAPH_SEGMENTS
 from devflow.runtime.lifecycle_gate import LifecycleHold
 from devflow.runtime.models import ModelGateway
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.checkpoint_backup import CheckpointBackupPort, FrozenCheckpointStore
 from devflow.runtime.ports.checkpoint_binding import CheckpointStoreBinding
 from devflow.runtime.ports.graph import GraphIdentity

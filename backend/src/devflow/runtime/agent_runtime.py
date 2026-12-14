@@ -36,7 +36,7 @@ from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, measure_disp
 from devflow.runtime.models import ModelGateway, ModelProtocol
 from devflow.runtime.model_retry import ModelRetryService
 from devflow.runtime.replay_sources import AcquiredReplay
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.agent import (
     AcceptanceEvidence, ModelOutcome, ModelRoleRequest, ObservationProgress,
     PlanSnapshot, PreparedModelStep, ToolCallState, ToolGroup, ToolObservation,

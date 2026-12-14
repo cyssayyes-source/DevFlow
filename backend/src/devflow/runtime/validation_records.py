@@ -21,7 +21,7 @@ from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.workspaces.policy import validate_relative_path
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactRecord, ArtifactRef
 from devflow.runtime.ports.execution import ExecutionCapabilities, ExecutionReservation, ExecutionSpec, ExecutionWorkspace
 from devflow.runtime.ports.graph import GraphIdentity

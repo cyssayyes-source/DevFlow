@@ -14,7 +14,7 @@ from devflow.runtime.compaction_successor_context import InspectedSuccessorConte
 from devflow.runtime.compaction_successor_records import require_successor_record
 from devflow.runtime.compaction_versions import SUCCESSOR_GRAPHS
 from devflow.runtime.dispatch import GraphCoordinator
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.agent import ModelRoleRequest
 from devflow.runtime.ports.compaction_request import CompactionRequest
 from devflow.runtime.ports.compaction_successor import CompactionSuccessor

@@ -16,7 +16,7 @@ from devflow.agent.graph_recovery_documents import encode_graph_recovery_documen
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.agent import WaitConsumption, WaitEntry, WaitRequest, WaitRoute
 from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.runtime.ports.graph import (

@@ -16,7 +16,7 @@ from devflow.runtime.health import HealthGate
 from devflow.runtime.local_index_runtime import LocalIndexRuntime
 from devflow.runtime.models import ModelProtocol
 from devflow.runtime.native_agent_catalog import NativeAgentCatalog
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.tools.validation import canonical_bytes
 
 

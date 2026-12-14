@@ -21,7 +21,7 @@ from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.memory.short_term_context import historical_guard
 from devflow.runtime.agent_runtime import AgentRuntimeService
 from devflow.runtime.compaction_selection import CompactionSelectionService
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.agent import ModelRoleRequest
 from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.runtime.ports.graph import GraphIdentity

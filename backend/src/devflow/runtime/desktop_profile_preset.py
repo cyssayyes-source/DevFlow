@@ -13,7 +13,7 @@ from devflow.runtime.compaction_policy import CompactionPolicy
 from devflow.runtime.execution_owner import GRAPH_VERSION, STATE_SCHEMA_VERSION
 from devflow.runtime.native_catalog import InstalledNativeCatalog
 from devflow.runtime.native_agent_catalog import InstalledAgentCatalog
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.context import CapacityPolicy
 from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
 from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION

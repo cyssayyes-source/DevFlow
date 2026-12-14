@@ -31,7 +31,7 @@ from devflow.runtime.local_index_runtime import LocalIndexRuntime
 from devflow.runtime.patches import NativePatchBinding
 from devflow.runtime.processes import NativeProcessBinding
 from devflow.runtime.owners import BackendOwner
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.backend_process import BackendProcessProbe
 from devflow.runtime.ports.credentials import ProviderBinding
 from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION

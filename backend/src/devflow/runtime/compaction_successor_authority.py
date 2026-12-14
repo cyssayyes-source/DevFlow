@@ -7,7 +7,7 @@ from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.compaction_adoption_records import AdoptedSuccessor, CORRUPT, load_adoption_record
 from devflow.runtime.compaction_versions import ADOPTED_SUCCESSOR_GRAPHS
 from devflow.runtime.logical_steps import LogicalModelSteps
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.agent import ModelRoleRequest, PreparedModelStep
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.application.common.errors import StorageError

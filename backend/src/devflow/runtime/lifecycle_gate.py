@@ -9,7 +9,7 @@ from threading import RLock, get_ident
 from typing import Any, Protocol, TypeVar
 from weakref import WeakSet
 
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 
 
 T = TypeVar("T")

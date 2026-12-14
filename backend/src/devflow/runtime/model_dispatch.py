@@ -26,7 +26,7 @@ from devflow.infrastructure.models.attempt_providers import (
 from devflow.infrastructure.models.sdk_transport import OpenAISDKTransport
 from devflow.infrastructure.models.langchain_provider import create_langchain_provider
 from devflow.infrastructure.models.langchain_transport import ADAPTER_VERSION, LangChainTransport
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.context import CapacityPolicy, InputMeasurement, Role, ToolExposureSnapshot
 from devflow.runtime.ports.credentials import ProviderBinding
 from devflow.runtime.ports.model import ModelArtifacts, ModelBinding, ModelCredentials, ModelProvider

@@ -9,7 +9,7 @@ from uuid import uuid4
 
 from devflow.conversations.messages import MessageRepository
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.scheduler import _event
 
 

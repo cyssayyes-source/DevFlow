@@ -17,7 +17,7 @@ from devflow.runtime.compaction_adoption_records import (
 from devflow.runtime.compaction_successor_context import InspectedSuccessorContext, SuccessorContextVerifier
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.models import _ROLE_SCHEMAS
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.compaction_link import StoppedCompactionLink
 from devflow.runtime.ports.graph import GraphPosition
 from devflow.application.common.errors import StorageError

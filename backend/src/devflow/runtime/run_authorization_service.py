@@ -9,7 +9,7 @@ from contracts.validation import loads, validate
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.database import request_digest
 from devflow.runtime.cancellation import RunCancellationService
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.queued_cancellation import cancel_never_started_in

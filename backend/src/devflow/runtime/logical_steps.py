@@ -11,7 +11,7 @@ from devflow.agent.graph_documents import encode_graph_document
 from devflow.agent.logical_model import preparation
 from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
 from devflow.runtime.accounting_events import append_accounting_update
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.agent import ModelRoleRequest, PreparedModelStep
 from devflow.runtime.ports.compaction_successor import CompactionSuccessor
 from devflow.runtime.ports.graph import GraphIdentity

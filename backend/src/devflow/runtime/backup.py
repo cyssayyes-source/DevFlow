@@ -17,7 +17,7 @@ from devflow.infrastructure.backups.business import BackupExportError
 from devflow.infrastructure.backups.materialize import materialize_backup
 from devflow.infrastructure.backups.staging import private_backup_stage
 from devflow.runtime.capture import FrozenRuntime, RuntimeCapture, _join
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 
 
 T = TypeVar("T")

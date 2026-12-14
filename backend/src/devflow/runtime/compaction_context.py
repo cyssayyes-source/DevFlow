@@ -18,7 +18,7 @@ from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.agent_runtime import AgentRuntimeService, _Meter
 from devflow.runtime.compaction_preparation import CompactionPreparationService
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, measure_dispatch
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.agent import ModelRoleRequest
 from devflow.runtime.ports.artifacts import ArtifactIntegrityError, ArtifactRef
 from devflow.runtime.ports.compaction_selection import PreparedCompactionSelection

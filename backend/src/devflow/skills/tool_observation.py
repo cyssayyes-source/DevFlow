@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any, cast
 
 from devflow.runtime.agent_sources import AgentSourceService
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.workspaces.models import WorkspaceError
 from devflow.tools.executor import ExecutionControl

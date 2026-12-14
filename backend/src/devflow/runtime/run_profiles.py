@@ -19,7 +19,7 @@ from devflow.context.compaction_instruction import compaction_instruction
 from devflow.infrastructure.models.documents import MODEL_SCHEMA_URI, validate_model_binding
 from devflow.runtime.compaction_policy import CompactionPolicy
 from devflow.runtime.compaction_versions import COMPACTION_GRAPHS
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
 from devflow.runtime.ports.context import CapacityPolicy, Role
 from devflow.runtime.ports.credentials import ProviderBinding

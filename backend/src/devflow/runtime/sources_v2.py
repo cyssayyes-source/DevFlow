@@ -24,7 +24,7 @@ from devflow.infrastructure.models.attempt_providers import ADAPTER_VERSION as A
 from devflow.infrastructure.models.tool_projection import FixedToolProjection
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
 from devflow.infrastructure.sqlite.tool_metadata import SqliteToolMetadata, _definition_references
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactRecord, ArtifactRef, ArtifactWriter, InternalArtifactReader
 from devflow.runtime.ports.context import InputMeasurement, PreparedContext, Role, SourceGuard, SourceVersion, ToolExposureSnapshot
 from devflow.runtime.ports.graph import GraphIdentity

@@ -29,7 +29,7 @@ from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork, requ
 from devflow.infrastructure.models.documents_v2 import validate_model_document
 from devflow.infrastructure.models.attempt_documents import validate_attempt_output
 from devflow.infrastructure.models.retry_advice import RETRY_CODEC, decode_retry_advice
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.agent import ModelOutcome, ModelRoleRequest, PreparedModelStep
 from devflow.runtime.ports.artifacts import ArtifactRef, InternalArtifactReader
 from devflow.runtime.ports.context import Role

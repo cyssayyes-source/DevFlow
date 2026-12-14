@@ -15,7 +15,7 @@ from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.approval_display import ApprovalRedactionPolicy
 from devflow.runtime.cancellation_dispositions import snapshot_dispositions
 from devflow.runtime.owners import BackendOwner
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.checkpoint_recovery import CheckpointAbsence
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict, StorageError

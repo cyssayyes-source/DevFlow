@@ -15,7 +15,7 @@ from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.cancellation import RunCancellationService
 from devflow.runtime.execution_owner import AgentExecutionOwner
 from devflow.runtime.graph_retirement import UNRETIRED_GRAPH_SEGMENTS
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.queued_cancellation import cancel_never_started_in, never_started_in

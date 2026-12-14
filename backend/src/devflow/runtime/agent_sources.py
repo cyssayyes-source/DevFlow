@@ -23,7 +23,7 @@ from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.tool_metadata import SqliteToolMetadata
 from devflow.infrastructure.skills import SkillSourceStore
 from devflow.memory.context_source import MAX_WORKSPACE_REFERENCES, MemoryCandidateContext, WorkspaceExperienceSource
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.agent import PreparedModelStep
 from devflow.runtime.ports.agent import ModelRoleRequest
 from devflow.runtime.ports.artifacts import ArtifactRef

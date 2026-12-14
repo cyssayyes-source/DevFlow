@@ -9,7 +9,7 @@ from typing import Any
 
 from contracts.validation import loads
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.context import ContextUnit
 from devflow.workspaces.models import FileIdentity, WorkspaceError
 from devflow.workspaces.policy import is_permitted_workspace_path

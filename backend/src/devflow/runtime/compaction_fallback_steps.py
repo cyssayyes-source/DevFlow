@@ -15,7 +15,7 @@ from devflow.runtime.compaction_model import ActiveCompactionPreparation
 from devflow.runtime.compaction_records import CompactionRecord
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION, CompactionFallback
 from devflow.runtime.ports.context import PreparedContext
 from devflow.runtime.ports.graph import GraphIdentity, GraphPosition

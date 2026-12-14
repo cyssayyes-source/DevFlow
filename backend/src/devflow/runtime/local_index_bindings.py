@@ -10,7 +10,7 @@ from contracts.validation import ContractError
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.runtime.local_index_service import LocalIndexRecord, LocalIndexService, PreparedLocalIndex
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.tools.executor import ExecutionControl
 from devflow.tools.index_queries import IndexWorkspace

@@ -18,7 +18,7 @@ from devflow.runtime.compaction_records import CompactionRecord, require_compact
 from devflow.runtime.compaction_selection import _command
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, _PreparationPorts, _provider, measure_dispatch
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactIntegrityError, ArtifactRef
 from devflow.runtime.ports.compaction_selection import LoadedCompactionSelection, PreparedCompactionSelection
 from devflow.runtime.ports.compaction_sources import CompactionLeafSource

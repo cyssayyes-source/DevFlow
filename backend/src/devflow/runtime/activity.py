@@ -13,7 +13,7 @@ from devflow.runtime.active_time import RunActiveTime
 from devflow.runtime.accounting_events import append_accounting_update
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.models import ModelGateway
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.graph import GraphIdentity, GraphPosition
 from devflow.application.common.errors import StorageError
 from devflow.runtime.scheduler import RunScheduler, _stamp

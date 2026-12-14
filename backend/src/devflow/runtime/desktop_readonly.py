@@ -14,7 +14,7 @@ from devflow.runtime.desktop_profiles import DesktopProfileRegistry
 from devflow.runtime.health import HealthGate
 from devflow.runtime.models import ModelProtocol
 from devflow.runtime.native_catalog import NativeReadCatalog
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.tools.validation import canonical_bytes
 
 

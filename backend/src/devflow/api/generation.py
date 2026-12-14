@@ -10,7 +10,7 @@ from contracts.desktop_generation_v1 import generation_to_json
 from contracts.validation import ContractError
 from devflow.api.desktop import DesktopProtocolError, DesktopSession
 from devflow.runtime.desktop_runtime import DesktopLifecycle
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import ArtifactError
 from devflow.runtime.ports.credentials import SecretValue
 from devflow.application.common.errors import IdempotencyConflict, StorageError

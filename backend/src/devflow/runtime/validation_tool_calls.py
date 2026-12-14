@@ -6,7 +6,7 @@ from dataclasses import asdict
 from typing import Any
 
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.runtime.ports.tools import ArtifactRef as WireRef
 from devflow.runtime.role_candidates import ToolCallMapping

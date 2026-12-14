@@ -16,7 +16,7 @@ from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
 from devflow.runtime.compaction_records import CompactionRecord, require_compaction_record
 from devflow.runtime.compaction_versions import COMPACTION_GRAPHS
 from devflow.runtime.logical_steps import LogicalModelSteps
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.agent import ModelRoleRequest
 from devflow.runtime.ports.graph import GraphIdentity, GraphPosition
 from devflow.runtime.ports.logical_model import PreparedLogicalModel

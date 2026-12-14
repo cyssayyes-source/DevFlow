@@ -21,7 +21,7 @@ from devflow.runtime.approval_display import ApprovalDisplayService
 from devflow.runtime.human import HumanWaitService
 from devflow.runtime.local_index_progress import build_progress
 from devflow.runtime.patches import PatchJournal, retire_patch_plan
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.agent import ObservationProgress, ToolCallState, ToolGroup, ToolObservation, WaitRequest
 from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.runtime.ports.graph import GraphIdentity, GraphPosition, WaitBinding

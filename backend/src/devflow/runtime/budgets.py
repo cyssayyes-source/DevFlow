@@ -7,7 +7,7 @@ import sqlite3
 from typing import Any, Protocol
 
 from contracts.validation import loads, validate
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 
 
 class BudgetReader(Protocol):

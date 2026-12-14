@@ -17,7 +17,7 @@ from devflow.runtime.compaction_context import _message
 from devflow.runtime.compaction_ready import CompactionReadyService, ReadyCompaction, _Prepared
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, _PreparationPorts, _provider, measure_dispatch
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactIntegrityError, ArtifactRef
 from devflow.runtime.ports.compaction_boundary import StoppedCompactionResult
 from devflow.runtime.ports.context import InputMeasurement, PreparedContext, ToolExposureSnapshot

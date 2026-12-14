@@ -15,7 +15,7 @@ from contracts.validation import loads
 from devflow.agent.graph_documents import encode_graph_document
 from devflow.context.builder import ContextError, canonical_bytes
 from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.agent import ModelOutcome, ModelRoleRequest, PreparedModelStep
 from devflow.runtime.ports.compaction_boundary import CompactionCheckpointReader, StoppedCompactionResult
 from devflow.runtime.ports.compaction_request import CompactionRequest

@@ -11,6 +11,7 @@ from datetime import datetime
 from typing import Literal, Protocol
 
 from contracts.runtime_v2 import validate_runtime_snapshot
+from devflow.application.common.errors import AdmissionDenied
 
 
 RunStatus = Literal[
@@ -20,12 +21,6 @@ RunStatus = Literal[
 PauseStatus = Literal["active", "requested", "paused"]
 HealthStatus = Literal["healthy", "storage_fault", "reconciling"]
 Operation = Literal["graph_control", "model_request", "tool_start"]
-
-
-class AdmissionDenied(ValueError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
 
 
 @dataclass(frozen=True, slots=True)

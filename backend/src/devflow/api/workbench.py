@@ -17,7 +17,7 @@ from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.database import _canonical_json
 from devflow.infrastructure.write_barrier import WriteBarrierError
 from devflow.runtime.health import HealthGate
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import StorageError
 from devflow.workspaces.models import WorkspaceError
 from devflow.application.common.errors import QueryError

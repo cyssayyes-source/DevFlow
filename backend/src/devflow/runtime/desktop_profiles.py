@@ -26,7 +26,7 @@ from devflow.runtime.native_agent_catalog import InstalledAgentCatalog
 from devflow.runtime.observation_bindings import ObservationBinding
 from devflow.runtime.patches import NativePatchBinding
 from devflow.runtime.processes import NativeProcessBinding
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.credentials import ProviderBinding
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles

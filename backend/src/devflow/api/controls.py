@@ -13,7 +13,7 @@ from contracts.validation import ContractError, loads
 from devflow.api.desktop import DesktopProtocolError, DesktopSession
 from devflow.infrastructure.sqlite.database import _canonical_json
 from devflow.runtime.desktop_runtime import DesktopLifecycle
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import ArtifactError
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 

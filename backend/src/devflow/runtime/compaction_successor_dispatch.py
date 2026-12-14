@@ -22,7 +22,7 @@ from devflow.runtime.compaction_successor_authority import require_adopted_succe
 from devflow.runtime.compaction_successor_records import SuccessorRecord, require_successor_record
 from devflow.runtime.compaction_versions import ADOPTED_SUCCESSOR_GRAPHS
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, measure_dispatch, validate_dispatch_request
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.agent import ModelRoleRequest
 from devflow.runtime.ports.artifacts import ArtifactIntegrityError, ArtifactRef
 from devflow.runtime.ports.context import InputMeasurement

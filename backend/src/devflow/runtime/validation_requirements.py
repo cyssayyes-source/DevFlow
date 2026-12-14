@@ -10,7 +10,7 @@ import sqlite3
 from typing import Any, Literal
 
 from contracts.validation import loads, validate
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.application.common.errors import StorageError

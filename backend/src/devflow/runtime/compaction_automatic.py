@@ -8,7 +8,7 @@ from devflow.runtime.compaction_policy import CompactionPolicy
 from devflow.runtime.compaction_records import load_compaction_record
 from devflow.runtime.compaction_requests import CompactionModelRequests
 from devflow.runtime.dispatch import GraphCoordinator
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.logical_model import ModelLoopLimit
 from devflow.runtime.ports.graph import GraphPosition
 from devflow.runtime.ports.role_preparation import StoppedRolePreparation

@@ -24,7 +24,7 @@ from devflow.context.tool_result_projection import MAX_INLINE_BYTES, result_prev
 from devflow.infrastructure.models.documents_v2 import validate_model_document
 from devflow.infrastructure.models.attempt_documents import validate_attempt_output
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.runtime.ports.context import ContextUnit, SourceVersion
 from devflow.runtime.ports.graph import GraphIdentity

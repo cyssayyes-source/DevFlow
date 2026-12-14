@@ -31,7 +31,7 @@ from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.models.documents_v2 import encode_model_document, validate_model_document
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.agent import ModelOutcome, ToolGroup
 from devflow.runtime.ports.artifacts import ArtifactIntegrityError, ArtifactRecord, ArtifactRef
 from devflow.runtime.ports.context import Role

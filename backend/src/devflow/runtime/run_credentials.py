@@ -13,7 +13,7 @@ from devflow.infrastructure.models.runtime_bindings import BoundModelCredentials
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.database import request_digest
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.credentials import ProviderBinding, SecretValue
 from devflow.runtime.ports.model import ModelBinding
 from devflow.application.common.errors import StorageError

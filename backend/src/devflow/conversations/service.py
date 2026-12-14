@@ -9,7 +9,7 @@ from uuid import uuid4
 from contracts.validation import validate
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.runtime.health import HealthGate
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import StorageError
 from devflow.workspaces.models import WorkspaceError
 

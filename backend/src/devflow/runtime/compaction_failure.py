@@ -18,7 +18,7 @@ from devflow.runtime.compaction_model import StoppedCompactionExchange
 from devflow.runtime.compaction_records import require_compaction_record
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.model_retry import ModelRetryService
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactIntegrityError, ArtifactRef
 from devflow.runtime.ports.compaction_boundary import StoppedCompactionResult
 from devflow.runtime.ports.graph import GraphPosition

@@ -15,7 +15,7 @@ from contracts.workspace_validation_v1 import (
 from devflow.api.desktop import DesktopProtocolError, DesktopSession
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime.desktop_runtime import DesktopLifecycle
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import ArtifactError
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.ports.validation_facts import EnvironmentSelection, ManifestSelection, ValidationLimits

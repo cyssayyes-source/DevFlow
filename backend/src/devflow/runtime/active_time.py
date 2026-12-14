@@ -14,7 +14,7 @@ from uuid import uuid4
 from contracts.validation import loads
 from devflow.agent.graph_documents import encode_graph_document
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.application.common.errors import StorageError
 from devflow.runtime.run_limits import read_run_limits
