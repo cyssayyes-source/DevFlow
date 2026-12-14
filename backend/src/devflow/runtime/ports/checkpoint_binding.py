@@ -1,17 +1,8 @@
-"""Local graph store identity, separate from frozen graph and retirement DTOs."""
+"""Compatibility exports for checkpoint store binding capabilities."""
 
-from dataclasses import dataclass
-from typing import Protocol, runtime_checkable
+from devflow.application.workspace_protection.checkpoint import (
+    CheckpointBoundGraph,
+    CheckpointStoreBinding,
+)
 
-
-@dataclass(frozen=True, slots=True)
-class CheckpointStoreBinding:
-    store_path: str
-    store_instance_id: str
-
-
-@runtime_checkable
-class CheckpointBoundGraph(Protocol):
-    def checkpoint_store_binding(self) -> CheckpointStoreBinding:
-        """Identify the original live saver; this does not prove it is idle."""
-        ...
+__all__ = ["CheckpointBoundGraph", "CheckpointStoreBinding"]

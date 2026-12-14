@@ -33,7 +33,7 @@ from devflow.runtime.lifecycle_gate import LifecycleHold
 from devflow.runtime.models import ModelGateway
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.workspace_protection.checkpoint import CheckpointBackupPort, FrozenCheckpointStore
-from devflow.runtime.ports.checkpoint_binding import CheckpointStoreBinding
+from devflow.application.workspace_protection.checkpoint import CheckpointStoreBinding
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import StorageError
 from devflow.runtime.run_driver import RunDriver

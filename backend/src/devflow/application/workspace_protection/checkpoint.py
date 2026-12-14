@@ -5,7 +5,7 @@ from __future__ import annotations
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, Protocol
+from typing import Literal, Protocol, runtime_checkable
 
 
 class CheckpointBackupError(RuntimeError):
@@ -70,7 +70,24 @@ class CheckpointAbsencePort(Protocol):
     ) -> AbstractAsyncContextManager[CheckpointAbsence]: ...
 
 
+
+@dataclass(frozen=True, slots=True)
+class CheckpointStoreBinding:
+    """Identity of the original live checkpoint store bound to a graph."""
+
+    store_path: str
+    store_instance_id: str
+
+
+@runtime_checkable
+class CheckpointBoundGraph(Protocol):
+    def checkpoint_store_binding(self) -> CheckpointStoreBinding:
+        """Identify the live saver without proving that it is idle."""
+        ...
+
+
 __all__ = [
     "CheckpointAbsence", "CheckpointAbsencePort", "CheckpointBackupError",
-    "CheckpointBackupPort", "FrozenCheckpointStore",
+    "CheckpointBackupPort", "CheckpointBoundGraph", "CheckpointStoreBinding",
+    "FrozenCheckpointStore",
 ]
