@@ -16,7 +16,7 @@ from devflow.runtime.native_agent_catalog import InstalledAgentCatalog
 from devflow.application.common.errors import AdmissionDenied
 from devflow.context.ports import CapacityPolicy
 from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
-from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
+from devflow.agent.state.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
 from devflow.application.common.credentials import ProviderBinding
 from devflow.application.models.ports import ModelBinding
 from devflow.tools.types import ToolCatalogSnapshot, ToolRef

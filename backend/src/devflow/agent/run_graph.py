@@ -33,13 +33,13 @@ from devflow.agent.ports import (
     RunGraphError as RunGraphError,
 )
 from devflow.context.ports import Role
-from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_PROTOCOL
+from devflow.agent.state.controlled_run import CONTROLLED_RUN_PROTOCOL
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.models.retry_resolution import ModelRetryResolver
 from devflow.runtime.ports.logical_model import (
     LOGICAL_RUN_PROTOCOL, LogicalModelRuntime, ModelLoopLimit,
 )
-from devflow.runtime.ports.tool_control import TOOL_CONTROL_PROTOCOL
+from devflow.agent.state.tool_control import TOOL_CONTROL_PROTOCOL
 from devflow.runtime.ports.role_preparation import ROLE_PREPARATION_PROTOCOL
 from devflow.runtime.ports.compaction_boundary import COMPACTION_PROTOCOL
 from devflow.runtime.ports.compaction_request import CompactionRequest, CompactionRuntime

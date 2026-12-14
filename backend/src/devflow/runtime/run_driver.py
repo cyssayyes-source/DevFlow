@@ -23,7 +23,7 @@ from devflow.runtime.failure import RunFailureService
 from devflow.runtime.finalization import RunFinalizer
 from devflow.runtime.pause import RunPauseService
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_GRAPH_VERSION
+from devflow.agent.state.controlled_run import CONTROLLED_RUN_GRAPH_VERSION
 from devflow.runtime.ports.compaction_adopted import ADOPTED_GRAPH_VERSION
 from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
 from devflow.agent.state.ports import GraphIdentity, GraphPosition

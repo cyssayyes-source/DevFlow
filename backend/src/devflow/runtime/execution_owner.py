@@ -50,7 +50,7 @@ from devflow.runtime.patches import NativePatchBinding, PatchJournal
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactRecord
 from devflow.application.common.credentials import ProviderBinding
-from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
+from devflow.agent.state.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
 from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
 from devflow.application.tool_execution.ports import ExecutionError
 from devflow.agent.state.ports import GraphIdentity, GraphPort

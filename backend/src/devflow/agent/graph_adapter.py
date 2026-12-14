@@ -25,7 +25,7 @@ from devflow.agent.graph_documents import encode_graph_document
 from devflow.infrastructure.checkpoints.sqlite import TrackedSqliteSaver
 from devflow.agent.ports import ModelOutcome, ModelRoleRequest, PreparedModelStep, WaitConsumption, WaitEntry
 from devflow.application.workspace_protection.checkpoint import CheckpointStoreBinding
-from devflow.runtime.ports.controlled_run import (
+from devflow.agent.state.controlled_run import (
     CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_PROTOCOL, CONTROLLED_RUN_STATE_VERSION,
 )
 from devflow.agent.state.ports import (
@@ -38,7 +38,7 @@ from devflow.runtime.ports.graph_continuation import CompletionContinuationProof
 from devflow.application.models.retry_resolution import (
     RETRY_RESOLUTION_GRAPH_VERSION, RETRY_RESOLUTION_STATE_VERSION,
 )
-from devflow.runtime.ports.tool_control import TOOL_CONTROL_GRAPH_VERSION, TOOL_CONTROL_STATE_VERSION
+from devflow.agent.state.tool_control import TOOL_CONTROL_GRAPH_VERSION, TOOL_CONTROL_STATE_VERSION
 from devflow.runtime.ports.logical_model import (
     LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION, LOGICAL_RUN_PROTOCOL,
     PreparedLogicalModel,

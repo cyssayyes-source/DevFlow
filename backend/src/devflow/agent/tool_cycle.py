@@ -15,7 +15,7 @@ from devflow.agent.ports import (
     ToolObservation as ToolObservation,
 )
 from devflow.agent.state.ports import GraphIdentity
-from devflow.runtime.ports.tool_control import TOOL_CONTROL_PROTOCOL
+from devflow.agent.state.tool_control import TOOL_CONTROL_PROTOCOL
 
 
 def _text(value: object) -> bool:

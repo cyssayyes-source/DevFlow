@@ -1,5 +1,7 @@
-"""Explicit graph selection for retained approval control; no new authority."""
+"""Compatibility exports for agent graph protocol constants."""
 
-TOOL_CONTROL_GRAPH_VERSION = "devflow-run-graph-tool-control-v1"
-TOOL_CONTROL_STATE_VERSION = 4
-TOOL_CONTROL_PROTOCOL = "tool-control.v1"
+from devflow.agent.state.tool_control import (
+    TOOL_CONTROL_GRAPH_VERSION, TOOL_CONTROL_PROTOCOL, TOOL_CONTROL_STATE_VERSION,
+)
+
+__all__ = ["TOOL_CONTROL_GRAPH_VERSION", "TOOL_CONTROL_PROTOCOL", "TOOL_CONTROL_STATE_VERSION"]
