@@ -14,7 +14,7 @@ from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactError
 from devflow.runtime.ports.credentials import SecretValue
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
-from devflow.runtime.runs import RunCreationError
+from devflow.application.common.errors import RunCreationError
 
 if TYPE_CHECKING:
     from devflow.runtime.generation import GenerationService

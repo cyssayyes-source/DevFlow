@@ -15,6 +15,7 @@ from contracts.logical_run_v1 import CONTRACT_VERSION as LOGICAL_RUN_CONTRACT, e
 from contracts.tools_v2 import validate_tool_fact
 from contracts.validation import loads, validate, validate_run_invariants
 from devflow.application.runs.projections import run_projection
+from devflow.application.common.errors import RunCreationError
 from devflow.conversations.messages import MessageRepository
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
 from devflow.infrastructure.sqlite.database import _canonical_json
@@ -38,12 +39,6 @@ _TERMINAL = frozenset({"succeeded", "failed", "cancelled"})
 _MAX_SNAPSHOT_BYTES = 8 * 1024 * 1024
 _MAX_HISTORY_MESSAGES = 100
 _MAX_HISTORY_CONTENT_BYTES = 1024 * 1024
-
-
-class RunCreationError(StorageError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
 
 
 def _encode(value: Any) -> str:
