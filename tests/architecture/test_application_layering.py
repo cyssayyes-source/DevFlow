@@ -6,6 +6,7 @@ import unittest
 
 
 APPLICATION_ROOT = Path(__file__).resolve().parents[2] / "backend" / "src" / "devflow" / "application"
+SOURCE_ROOT = APPLICATION_ROOT.parent
 
 
 class ApplicationLayeringTests(unittest.TestCase):
@@ -25,6 +26,18 @@ class ApplicationLayeringTests(unittest.TestCase):
                         violations.append(f"{source.relative_to(APPLICATION_ROOT)}:{node.lineno}: {module}")
 
         self.assertEqual(violations, [])
+
+    def test_desktop_execution_does_not_construct_protection_adapters(self):
+        source = SOURCE_ROOT / "runtime" / "desktop_execution.py"
+        text = source.read_text(encoding="utf-8")
+        for forbidden in (
+            "ProtectionObjects(", "WorkspaceScanner(", "ShadowGitRepository(",
+            "SqliteWorkspaceProtectionRepository(",
+        ):
+            self.assertNotIn(forbidden, text)
+        bootstrap = (SOURCE_ROOT / "bootstrap.py").read_text(encoding="utf-8")
+        for required in ("ProtectionObjects(", "WorkspaceScanner(", "ShadowGitRepository("):
+            self.assertIn(required, bootstrap)
 
 
 if __name__ == "__main__":
