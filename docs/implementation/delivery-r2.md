@@ -24,4 +24,6 @@ P03 用临时 Python 小项目复现 `calculator.py` 的 `add()` 错误地执行
 
 失败终态修复提交为 `04f81f3`、`80552eb`、`a2fb131`、`bf1b387`、`333efaf` 和 `31a3560`。失败结算 10 项、验证成功终结 3 项及进程验证 15 项后端定向测试通过，失败场景 Electron 回放通过。安装态桌面、最终 Diff 和测试记录展示、真实 Provider 仍待验收。
 
+`c371bbc` 将源码 Electron 临时现场移入项目 `.local/test-fixtures`，默认在进程关闭后清理。失败时仅保存启动/传输/错误记录与截图到 `.local/acceptance-diagnostics`，完整现场需要显式设置 `DEVFLOW_KEEP_TEST_FIXTURE=1`。清理后的项目测试失败场景再次通过，用时 211.307 秒。随后用无效桌面产物路径触发验收脚本失败，确认诊断日志保留、完整夹具目录清空，且没有该夹具对应的 Electron/后端进程。
+
 在仓库根目录运行 `node desktop/tests/logical-send-source.electron.mjs --repair`。拒绝与测试失败分别用 `--repair-deny` 和 `--repair-test-fails`。已安装桌面、最终 Diff 和测试记录展示、真实 Provider 仍待验收。
