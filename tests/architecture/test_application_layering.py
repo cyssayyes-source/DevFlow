@@ -10,6 +10,29 @@ SOURCE_ROOT = APPLICATION_ROOT.parent
 
 
 class ApplicationLayeringTests(unittest.TestCase):
+    def test_agent_uses_canonical_state_ports_for_migrated_contracts(self):
+        agent_root = SOURCE_ROOT / "agent"
+        forbidden = (
+            "devflow.runtime.ports.checkpoint_backup",
+            "devflow.runtime.ports.checkpoint_binding",
+            "devflow.runtime.ports.checkpoint_recovery",
+            "devflow.runtime.ports.controlled_run",
+            "devflow.runtime.ports.graph_boundary",
+            "devflow.runtime.ports.graph_continuation",
+            "devflow.runtime.ports.graph_recovery",
+            "devflow.runtime.ports.resource_boundary",
+            "devflow.runtime.ports.resource_graph",
+            "devflow.runtime.ports.tool_control",
+        )
+        violations = []
+        for source in agent_root.rglob("*.py"):
+            tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
+            for node in ast.walk(tree):
+                module = node.module if isinstance(node, ast.ImportFrom) else None
+                if module in forbidden:
+                    violations.append(f"{source.relative_to(SOURCE_ROOT)}:{node.lineno}: {module}")
+        self.assertEqual(violations, [])
+
     def test_legacy_ports_reexport_canonical_errors_and_workspace_facts(self):
         from devflow.application.common.errors import AdmissionDenied, ArtifactError, StorageError
         from devflow.runtime.ports.admission import AdmissionDenied as LegacyAdmissionDenied
@@ -43,6 +66,12 @@ class ApplicationLayeringTests(unittest.TestCase):
         from devflow.context.ports import SourceVersion
         from devflow.runtime.ports.context_v2 import HistoricalRunResult as LegacyHistoricalRunResult
         from devflow.context.historical import HistoricalRunResult
+        from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_PROTOCOL as LegacyControlledProtocol
+        from devflow.agent.state.controlled_run import CONTROLLED_RUN_PROTOCOL
+        from devflow.runtime.ports.graph_recovery import UnenteredWaitProof as LegacyUnenteredWaitProof
+        from devflow.agent.state.graph_recovery import UnenteredWaitProof
+        from devflow.runtime.ports.resource_graph import ResourceBoundary as LegacyResourceBoundary
+        from devflow.agent.state.resource import ResourceBoundary
 
         self.assertIs(LegacyAdmissionDenied, AdmissionDenied)
         self.assertIs(LegacyArtifactError, ArtifactError)
@@ -61,6 +90,9 @@ class ApplicationLayeringTests(unittest.TestCase):
         self.assertIs(LegacyRetryAfter, RetryAfter)
         self.assertIs(LegacySourceVersion, SourceVersion)
         self.assertIs(LegacyHistoricalRunResult, HistoricalRunResult)
+        self.assertEqual(LegacyControlledProtocol, CONTROLLED_RUN_PROTOCOL)
+        self.assertIs(LegacyUnenteredWaitProof, UnenteredWaitProof)
+        self.assertIs(LegacyResourceBoundary, ResourceBoundary)
 
     def test_application_modules_follow_dependency_direction(self):
         violations: list[str] = []
