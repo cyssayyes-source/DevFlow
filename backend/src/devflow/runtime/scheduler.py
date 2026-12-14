@@ -18,7 +18,7 @@ from devflow.runtime.owners import BackendOwner
 from devflow.runtime.run_authorization import require_run_authorization
 from devflow.runtime.run_limits import read_run_limits
 from devflow.runtime.graph_retirement import UNRETIRED_GRAPH_SEGMENTS
-from devflow.runtime.ports.admission import (
+from devflow.application.runs.admission import (
     AdmissionDenied, AdmissionRequest, PauseStatus, RunAdmission, RunStatus,
     WorkspaceClaim, check_admission,
 )

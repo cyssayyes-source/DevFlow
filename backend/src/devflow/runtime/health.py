@@ -7,7 +7,7 @@ from collections.abc import Callable
 from threading import RLock
 from weakref import WeakMethod
 
-from devflow.runtime.ports.admission import AdmissionGate, HealthStatus
+from devflow.application.runs.admission import AdmissionGate, HealthStatus
 from devflow.runtime.lifecycle_gate import LifecycleGate
 
 
