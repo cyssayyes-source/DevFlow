@@ -6,6 +6,7 @@ import unittest
 
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.repositories.workspace_protection import SqliteWorkspaceProtectionRepository
+from devflow.application.workspace_protection.ports import ProtectionTransaction, WorkspaceProtectionRepository
 
 
 NOW = "2026-12-14T00:00:00Z"
@@ -18,7 +19,9 @@ class WorkspaceProtectionRepositoryTests(unittest.TestCase):
         self.database = SqliteDatabase(Path(self.temporary.name) / "business.sqlite3")
         self.database.initialize()
         self.repository = SqliteWorkspaceProtectionRepository(self.database)
+        self.assertIsInstance(self.repository, WorkspaceProtectionRepository)
         with self.database.transaction() as tx:
+            self.assertIsInstance(tx, ProtectionTransaction)
             tx.execute(
                 "INSERT INTO workspaces VALUES ('workspace', 'project', 'C:/project', 'volume:1', ?)",
                 (NOW,),

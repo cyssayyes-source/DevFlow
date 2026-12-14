@@ -14,12 +14,14 @@ import httpx
 
 from contracts.validation import loads
 from devflow.infrastructure.artifacts import LocalArtifactStore
+from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.infrastructure.checkpoints.sqlite import TrackedSqliteSaver
 from devflow.infrastructure.credentials.persistent import SqliteProviderConfigurations
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.workspace.protection_store import ProtectionObjects
 from devflow.infrastructure.workspace.protection.shadow_git import ShadowGitRepository
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
+from devflow.infrastructure.sqlite.repositories.workspace_protection import SqliteWorkspaceProtectionRepository
 from devflow.memory.context_source import WorkspaceExperienceSource
 from devflow.runtime.approval_display import ApprovalRedactionPolicy
 from devflow.runtime.desktop_profiles import DesktopProfileRegistry
@@ -177,7 +179,8 @@ def compose_desktop_execution(options: DesktopExecutionOptions, *, database: Sql
     cache_root = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData/Local") / "DevFlow" / "shadow-git"
     protection_objects = ProtectionObjects(cache_root)
     protection = WorkspaceProtectionService(database, store, protection_objects,
-        ShadowGitRepository(None if git_path is None else Path(git_path).resolve(), protection_objects))
+        ShadowGitRepository(None if git_path is None else Path(git_path).resolve(), protection_objects),
+        SqliteWorkspaceProtectionRepository(database), SqliteArtifactRegistry(database))
     scheduler.protection = protection
     runs = RunService(database, metadata, observe_root=observe_root, health=health,
         patch_tools=() if agent_catalog is None else tuple(agent_catalog.tools[name]

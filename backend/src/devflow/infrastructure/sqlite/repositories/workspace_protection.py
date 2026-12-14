@@ -3,30 +3,15 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
 from typing import Any
 
-from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
-
-
-@dataclass(frozen=True, slots=True)
-class WorkspaceProtectionCleanup:
-    revisions: tuple[str, ...]
-    referenced_objects: frozenset[str]
-
-
-@dataclass(frozen=True, slots=True)
-class WorkspaceProtectionRollback:
-    checkpoint: Any
-    previous: Any
-    busy: bool
-    checkpoint_count: int
-
-
-@dataclass(frozen=True, slots=True)
-class WorkspaceCheckpointPosition:
-    existing_id: str | None
-    next_ordinal: int
+from devflow.application.workspace_protection.models import (
+    WorkspaceCheckpointPosition,
+    WorkspaceProtectionCleanup,
+    WorkspaceProtectionRollback,
+)
+from devflow.application.workspace_protection.ports import ProtectionTransaction
+from devflow.infrastructure.sqlite import SqliteDatabase
 
 
 class SqliteWorkspaceProtectionRepository:
@@ -46,7 +31,7 @@ class SqliteWorkspaceProtectionRepository:
 
     @staticmethod
     def register_task(
-        transaction: SqliteUnitOfWork,
+        transaction: ProtectionTransaction,
         *,
         workspace_id: str,
         root_identity: str,
@@ -73,7 +58,7 @@ class SqliteWorkspaceProtectionRepository:
         return False
 
     @staticmethod
-    def record_error(transaction: SqliteUnitOfWork, run_id: str, code: str) -> None:
+    def record_error(transaction: ProtectionTransaction, run_id: str, code: str) -> None:
         transaction.execute("UPDATE protection_tasks SET protection_error=? WHERE run_id=?", (code, run_id))
 
     def task_and_baseline(self, run_id: str) -> tuple[Any, Any]:
@@ -105,7 +90,7 @@ class SqliteWorkspaceProtectionRepository:
 
     @staticmethod
     def insert_checkpoint(
-        transaction: SqliteUnitOfWork,
+        transaction: ProtectionTransaction,
         *,
         checkpoint_id: str,
         run_id: str,
@@ -164,7 +149,7 @@ class SqliteWorkspaceProtectionRepository:
 
     @staticmethod
     def begin_cleanup(
-        transaction: SqliteUnitOfWork,
+        transaction: ProtectionTransaction,
         *,
         workspace_id: str,
         operation_id: str,
@@ -202,7 +187,7 @@ class SqliteWorkspaceProtectionRepository:
         return WorkspaceProtectionCleanup(tuple(revisions), referenced)
 
     @staticmethod
-    def finish_maintenance(transaction: SqliteUnitOfWork, workspace_id: str, operation_id: str) -> None:
+    def finish_maintenance(transaction: ProtectionTransaction, workspace_id: str, operation_id: str) -> None:
         transaction.execute(
             "DELETE FROM protection_maintenance WHERE workspace_id=? AND operation_id=?",
             (workspace_id, operation_id),
@@ -210,7 +195,7 @@ class SqliteWorkspaceProtectionRepository:
 
     @staticmethod
     def rollback_context(
-        transaction: SqliteUnitOfWork,
+        transaction: ProtectionTransaction,
         *,
         workspace_id: str,
         run_id: str,
@@ -237,7 +222,7 @@ class SqliteWorkspaceProtectionRepository:
 
     @staticmethod
     def start_rollback(
-        transaction: SqliteUnitOfWork,
+        transaction: ProtectionTransaction,
         *,
         workspace_id: str,
         run_id: str,
@@ -254,7 +239,7 @@ class SqliteWorkspaceProtectionRepository:
 
     @staticmethod
     def finish_rollback(
-        transaction: SqliteUnitOfWork,
+        transaction: ProtectionTransaction,
         *,
         workspace_id: str,
         operation_id: str,

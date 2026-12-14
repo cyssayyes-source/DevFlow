@@ -12,15 +12,14 @@ from typing import Any
 from uuid import uuid4
 
 from contracts.execution_v2 import execution_from_wire
+from devflow.application.workspace_protection.ports import WorkspaceProtectionRepository
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteDatabase
-from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
-from devflow.infrastructure.sqlite.repositories.workspace_protection import SqliteWorkspaceProtectionRepository
 from devflow.infrastructure.workspace.protection_store import ProtectionObjects, protection_error
 from devflow.infrastructure.workspace.protection.scanner import WorkspaceScanner
 from devflow.infrastructure.workspace.protection.shadow_git import ShadowGitRepository
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
-from devflow.runtime.ports.artifacts import ArtifactError, ArtifactRef
+from devflow.runtime.ports.artifacts import ArtifactError, ArtifactRegistry
 from devflow.runtime.ports.workspace import FileIdentity, FileSnapshot, FileWritePlan, WorkspaceError
 
 
@@ -56,15 +55,16 @@ class _RollbackGuard:
 
 class WorkspaceProtectionService:
     def __init__(self, database: SqliteDatabase, store: LocalArtifactStore, objects: ProtectionObjects,
-                 shadow_git: ShadowGitRepository, *,
+                 shadow_git: ShadowGitRepository, repository: WorkspaceProtectionRepository,
+                 registry: ArtifactRegistry, *,
                  retain_tasks: int = 10, max_checkpoints: int = 100,
                  exclude_directories: tuple[str, ...] = ("node_modules", "dist", "build", ".venv", "__pycache__")) -> None:
         if not 1 <= retain_tasks <= 100 or not 4 <= max_checkpoints <= 100:
             raise ValueError("Invalid workspace checkpoint retention")
         self.database, self.store, self.objects = database, store, objects
         self.shadow_git = shadow_git
-        self.registry = SqliteArtifactRegistry(database)
-        self.repository = SqliteWorkspaceProtectionRepository(database)
+        self.registry = registry
+        self.repository = repository
         self.retain_tasks, self.max_checkpoints = retain_tasks, max_checkpoints
         self.scanner = WorkspaceScanner(objects, exclude_directories=exclude_directories)
 
