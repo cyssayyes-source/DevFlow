@@ -3,7 +3,7 @@
 from typing import Any
 
 from contracts.validation import loads
-from devflow.runtime.ports.validation_facts import EvidenceDocument, ValidationFactsError
+from devflow.tools.validation_facts import EvidenceDocument, ValidationFactsError
 from .validation import canonical_bytes
 
 

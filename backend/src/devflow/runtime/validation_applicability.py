@@ -17,7 +17,7 @@ from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.application.tool_execution.ports import ExecutionError
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import StorageError
-from devflow.runtime.ports.validation_facts import (
+from devflow.tools.validation_facts import (
     EnvironmentSelection, EvidenceDocument, InputManifest, ManifestEntry, ManifestSelection,
     ValidationFactsError, ValidationLimits,
 )

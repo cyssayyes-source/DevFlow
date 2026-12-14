@@ -14,7 +14,7 @@ from devflow.workspaces.policy import validate_relative_path
 from devflow.application.tool_execution.ports import (
     ExecutionCapabilities, ExecutionReservation, ExecutionSpec, ExecutionWorkspace, ProcessIdentity,
 )
-from devflow.runtime.ports.validation_facts import (
+from devflow.tools.validation_facts import (
     CANONICAL_VERSION, REPORT_PROFILE, EnvironmentFacts, EnvironmentSelection,
     EvidenceDocument, InputManifest, UnittestReport, ValidationEvidence,
     ValidationFactsError, ValidationLimits,

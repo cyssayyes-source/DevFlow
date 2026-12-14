@@ -22,7 +22,7 @@ from devflow.infrastructure.execution.backend_process import WindowsBackendProce
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.workspaces.policy import validate_relative_path
 from devflow.application.tool_execution.backend_process import BackendProcessError, BackendProcessIdentity
-from devflow.runtime.ports.validation_facts import (
+from devflow.tools.validation_facts import (
     CANONICAL_VERSION, SELECTION_VERSION, EnvironmentFacts, EnvironmentSelection,
     EvidenceDocument, ValidationFactsError, ValidationLimits,
 )

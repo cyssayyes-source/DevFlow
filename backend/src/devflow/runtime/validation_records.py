@@ -27,7 +27,7 @@ from devflow.application.tool_execution.ports import ExecutionCapabilities, Exec
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict
 from devflow.runtime.ports.tools import AdapterResult, ArtifactRef as WireRef
-from devflow.runtime.ports.validation_facts import (
+from devflow.tools.validation_facts import (
     EnvironmentSelection, EvidenceDocument, ManifestSelection, ValidationEvidence, ValidationFactsError, ValidationLimits,
 )
 from devflow.workspaces.models import WorkspaceError

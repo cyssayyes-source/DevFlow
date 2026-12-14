@@ -9,7 +9,7 @@ from typing import Any, Literal
 
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.workspaces.policy import validate_relative_path
-from devflow.runtime.ports.validation_facts import (
+from devflow.tools.validation_facts import (
     CANONICAL_VERSION, SELECTION_VERSION, InputManifest, ManifestEntry,
     ManifestSelection, ValidationFactsError, ValidationLimits,
 )

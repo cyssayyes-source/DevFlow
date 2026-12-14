@@ -835,7 +835,7 @@ class ReadOnlyToolGateway:
             tx.commit()
         dispatch.reservation_id = reservation_id
         if request["operation"] == "execute_process" and self._process is not None and self._process.validation is not None:
-            from devflow.runtime.ports.validation_facts import ValidationFactsError
+            from devflow.tools.validation_facts import ValidationFactsError
 
             validation = self._process.validation
             backend = self._process.backend

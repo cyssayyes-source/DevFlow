@@ -16,7 +16,7 @@ from typing import Any, BinaryIO
 import unittest
 
 from devflow.workspaces.policy import validate_relative_path
-from devflow.runtime.ports.validation_facts import (
+from devflow.tools.validation_facts import (
     CANONICAL_VERSION, REPORT_PROFILE, EnvironmentSelection, TestCaseFact, TestOutcome, ValidationFactsError, ValidationLimits,
 )
 from .validation_documents import canonical_document, read_document

@@ -4,7 +4,7 @@ from collections import Counter
 import re
 from typing import Any, cast
 
-from devflow.runtime.ports.validation_facts import (
+from devflow.tools.validation_facts import (
     CANONICAL_VERSION, REPORT_PROFILE, EvidenceDocument, TestCaseFact, TestOutcome, UnittestReport,
     ValidationFactsError, ValidationLimits,
 )

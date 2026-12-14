@@ -12,7 +12,7 @@ from contracts.execution_v2 import execution_from_wire, execution_to_wire
 from contracts.validation import loads
 from devflow.infrastructure.execution.windows import WindowsExecutionBackend, execution_spec_digest
 from devflow.application.tool_execution.ports import ExecutionReservation, ExecutionSpec, ProcessIdentity, ProcessObservation
-from devflow.runtime.ports.validation_facts import (
+from devflow.tools.validation_facts import (
     EnvironmentFacts, EnvironmentSelection, ValidationFactsError, ValidationLimits,
 )
 from devflow.tools.validation_documents import canonical_document
