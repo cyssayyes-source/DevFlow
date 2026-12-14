@@ -15,6 +15,7 @@ from uuid import uuid4
 from contracts.execution_v2 import execution_from_wire, execution_to_wire
 from contracts.tools import validate_tool_arguments
 from contracts.validation import loads, validate
+from devflow.application.workspace_protection.write_boundary import protected_workspace_write
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.execution.windows import execution_spec_digest
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
@@ -360,24 +361,19 @@ class ProcessJournal:
                 raise AdmissionDenied("TOOL_CALL_UNSETTLED")
             self._controls[spec.reservation_id] = control
             self._checks[spec.reservation_id] = check_current
-        if self.protection is not None:
-            try:
-                self.protection.before(request["identity"]["run_id"], request["call_id"],
-                                       (request["arguments"]["cwd"],))
-            except BaseException:
-                with self._lock:
-                    self._controls.pop(spec.reservation_id, None)
-                    self._checks.pop(spec.reservation_id, None)
-                raise
         try:
-            facts = await self.process.execute(spec, reservation, control)
-            doc["_physical_facts"] = facts
+            with protected_workspace_write(
+                self.protection,
+                request["identity"]["run_id"],
+                request["call_id"],
+                (request["arguments"]["cwd"],),
+            ):
+                facts = await self.process.execute(spec, reservation, control)
+                doc["_physical_facts"] = facts
         finally:
             with self._lock:
                 self._controls.pop(spec.reservation_id, None)
                 self._checks.pop(spec.reservation_id, None)
-            if self.protection is not None:
-                self.protection.after(request["identity"]["run_id"], request["call_id"])
         disposed = False
         if facts.outcome != "unknown":
             try:

@@ -13,6 +13,7 @@ from uuid import uuid4
 from contracts.execution_v2 import execution_from_wire, execution_to_wire, validate_file_write_binding
 from contracts.tools import validate_tool_arguments
 from contracts.validation import ContractError, loads, validate
+from devflow.application.workspace_protection.write_boundary import protected_workspace_write
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
@@ -384,20 +385,18 @@ class PatchJournal:
 
     def execute(self, doc: dict[str, Any], control: ExecutionControl,
                 put: Callable[[bytes, str], WireRef]) -> AdapterResult:
-        if self.protection is not None:
-            request = doc["request"]
-            paths = tuple(item["path"] for item in request["arguments"]["operations"]) if request.get(
-                "patch_operation", "apply_patch") == "apply_patch" else (request["arguments"]["path"],)
-            self.protection.before(request["identity"]["run_id"], request["call_id"], paths)
+        request = doc["request"]
+        paths = tuple(item["path"] for item in request["arguments"]["operations"]) if request.get(
+            "patch_operation", "apply_patch") == "apply_patch" else (request["arguments"]["path"],)
         try:
-            result = self._execute(doc, control, put)
+            with protected_workspace_write(
+                self.protection, request["identity"]["run_id"], request["call_id"], paths,
+            ):
+                result = self._execute(doc, control, put)
             return result
         except (sqlite3.DatabaseError, ArtifactError):
             self.scheduler.health.storage_fault("PATCH_STORAGE_UNAVAILABLE")
             raise
-        finally:
-            if self.protection is not None:
-                self.protection.after(doc["request"]["identity"]["run_id"], doc["request"]["call_id"])
 
     def _execute(self, doc: dict[str, Any], control: ExecutionControl,
                  put: Callable[[bytes, str], WireRef]) -> AdapterResult:
