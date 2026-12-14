@@ -31,6 +31,7 @@ from devflow.api.routes.workspaces import WorkspaceRouteServices, dispatch_works
 from devflow.api.routes.runs import RunRouteServices, dispatch_run_route
 from devflow.api.routes.profiles import ProfileRouteServices, dispatch_profile_route
 from devflow.api.routes.local_index import LocalIndexRouteServices, dispatch_local_index_route
+from devflow.api.routes.skills import SkillRouteServices, dispatch_skill_route
 from devflow.api.app import create_api_router
 from devflow.runtime.queries import QueryError
 from devflow.runtime.ports.artifacts import ArtifactAccessDenied, ArtifactIntegrityError, ArtifactLimitExceeded
@@ -329,17 +330,6 @@ class DesktopHttpServer:
         )
         if run_response is not None:
             status, document = run_response
-        elif is_skill_sources_path(api_request.path):
-            if self._skill_sources is None or self._closing:
-                raise DesktopProtocolError("SERVICE_UNAVAILABLE")
-            status, document = await self._skill_sources.response(
-                api_request.method,
-                api_request.path,
-                api_request.query,
-                api_request.authorization,
-                api_request.body,
-                api_request.last_event_id,
-            )
         elif is_memory_path(api_request.path):
             if self._memory is None or self._closing:
                 raise DesktopProtocolError("SERVICE_UNAVAILABLE")
@@ -352,37 +342,44 @@ class DesktopHttpServer:
                 api_request.last_event_id,
             )
         else:
-            local_index_response = await dispatch_local_index_route(
+            skill_response = await dispatch_skill_route(
                 request,
-                LocalIndexRouteServices(api=self._local_index, closing=self._closing),
+                SkillRouteServices(sources=self._skill_sources, closing=self._closing),
             )
-            if local_index_response is not None:
-                status, document = local_index_response
+            if skill_response is not None:
+                status, document = skill_response
             else:
-                profile_response = await dispatch_profile_route(
+                local_index_response = await dispatch_local_index_route(
                     request,
-                    ProfileRouteServices(profiles=self._profiles, closing=self._closing),
+                    LocalIndexRouteServices(api=self._local_index, closing=self._closing),
                 )
-                if profile_response is not None:
-                    status, document = profile_response
+                if local_index_response is not None:
+                    status, document = local_index_response
                 else:
-                    workspace_response = await dispatch_workspace_route(
+                    profile_response = await dispatch_profile_route(
                         request,
-                        WorkspaceRouteServices(
-                            workbench=self._workbench,
-                            validation=self._workspace_validation,
-                            protection=self._workspace_protection,
-                            closing=self._closing,
-                        ),
+                        ProfileRouteServices(profiles=self._profiles, closing=self._closing),
                     )
-                    if workspace_response is not None:
-                        status, document = workspace_response
+                    if profile_response is not None:
+                        status, document = profile_response
                     else:
-                        kind, result = await asyncio.to_thread(self._dispatch, api_request)
-                        status, document = 200, desktop_to_json(kind, result)
-                        request.scope["state"]["devflow_safe_response"] = (
-                            kind == "ShutdownStatus" and result["safe_to_exit"] is True
+                        workspace_response = await dispatch_workspace_route(
+                            request,
+                            WorkspaceRouteServices(
+                                workbench=self._workbench,
+                                validation=self._workspace_validation,
+                                protection=self._workspace_protection,
+                                closing=self._closing,
+                            ),
                         )
+                        if workspace_response is not None:
+                            status, document = workspace_response
+                        else:
+                            kind, result = await asyncio.to_thread(self._dispatch, api_request)
+                            status, document = 200, desktop_to_json(kind, result)
+                            request.scope["state"]["devflow_safe_response"] = (
+                                kind == "ShutdownStatus" and result["safe_to_exit"] is True
+                            )
         return StarletteResponse(document, status_code=status, media_type="application/json")
 
     async def _route_api(self, request: _Request) -> tuple[int, bytes, bool]:
