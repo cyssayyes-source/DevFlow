@@ -12,7 +12,7 @@ from langgraph.types import StateSnapshot
 
 from devflow.agent.graph_adapter import DurableGraphAdapter, GraphConflict
 from devflow.agent.state.ports import GraphPosition
-from devflow.runtime.ports.graph_continuation import CompletionContinuationProof
+from devflow.agent.state.graph_continuation import CompletionContinuationProof
 
 
 def _json(value: Any) -> str:

@@ -11,7 +11,7 @@ from devflow.agent.consumed_interrupt import consumed_interrupt
 from devflow.agent.graph_adapter import DurableGraphAdapter, GraphConflict
 from devflow.agent.ports import ModelOutcome, ModelRoleRequest, PreparedModelStep
 from devflow.agent.state.ports import GraphPosition, TaskPosition
-from devflow.runtime.ports.graph_boundary import ModelRetryBoundary, StoppedBoundaryFacts
+from devflow.agent.state.graph_boundary import ModelRetryBoundary, StoppedBoundaryFacts
 
 
 def _text(value: Any) -> bool:

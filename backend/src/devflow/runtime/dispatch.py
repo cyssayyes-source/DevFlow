@@ -35,7 +35,7 @@ from devflow.agent.state.ports import (
     AppliedInputs, DrainEvidence, GraphIdentity, GraphPort, GraphPosition, InputBatch,
     ResumeIntent, WaitBinding, WaitEvidence,
 )
-from devflow.runtime.ports.graph_boundary import StoppedBoundaryFacts, StoppedBoundaryReader
+from devflow.agent.state.graph_boundary import StoppedBoundaryFacts, StoppedBoundaryReader
 from devflow.runtime.ports.logical_model import ModelLoopLimit, ModelLoopLimitReader, StoppedModelLoopLimit
 from devflow.runtime.ports.role_preparation import (
     ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION,

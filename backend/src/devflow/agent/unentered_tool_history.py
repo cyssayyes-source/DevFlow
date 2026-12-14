@@ -12,7 +12,7 @@ from devflow.agent.graph_adapter import DurableGraphAdapter, GraphConflict
 from devflow.agent.graph_documents import encode_graph_document
 from devflow.agent.ports import WaitEntry, WaitRequest
 from devflow.agent.state.ports import WaitBinding
-from devflow.runtime.ports.graph_recovery import HUMAN_WAIT_MARKER
+from devflow.agent.state.graph_recovery import HUMAN_WAIT_MARKER
 
 
 def _entry(record: CheckpointTuple, binding: WaitBinding, outcome: str) -> WaitEntry:

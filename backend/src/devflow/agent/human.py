@@ -20,7 +20,7 @@ from devflow.agent.ports import (
     WaitRequest as WaitRequest, WaitRoute as WaitRoute,
 )
 from devflow.agent.state.ports import GraphIdentity, WaitBinding
-from devflow.runtime.ports.graph_recovery import HUMAN_WAIT_MARKER
+from devflow.agent.state.graph_recovery import HUMAN_WAIT_MARKER
 
 
 class HumanState(TypedDict, total=False):

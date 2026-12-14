@@ -12,7 +12,7 @@ from devflow.agent.agent_documents import decode_agent_document
 from devflow.agent.graph_documents import decode_graph_document
 from devflow.agent.ports import WaitEntry
 from devflow.agent.state.ports import GraphIdentity, GraphPosition, TaskPosition
-from devflow.runtime.ports.graph_recovery import UnenteredWaitProof
+from devflow.agent.state.graph_recovery import UnenteredWaitProof
 
 
 MAX_DOCUMENT_BYTES = 262_144
