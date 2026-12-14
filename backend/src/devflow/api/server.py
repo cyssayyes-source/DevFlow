@@ -27,8 +27,12 @@ from devflow.api.workspace_validation import WorkspaceValidationApi, is_workspac
 from devflow.api.workspace_protection import WorkspaceProtectionApi, is_workspace_protection_path, protection_error_response
 from devflow.api.skill_sources import SkillSourcesApi, is_skill_sources_path, skill_sources_error
 from devflow.api.workbench import WorkbenchApi, is_workbench_path, parse_workbench, workbench_error_code
+from devflow.api.app import create_api_router
 from devflow.runtime.queries import QueryError
 from devflow.runtime.ports.artifacts import ArtifactAccessDenied, ArtifactIntegrityError, ArtifactLimitExceeded
+from starlette.requests import Request as StarletteRequest
+from starlette.responses import Response as StarletteResponse
+from starlette.types import Message, Scope
 
 
 _HEADER_NAME = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+\Z")
@@ -112,6 +116,7 @@ class DesktopHttpServer:
         self._safe_notified = False
         self._port: int | None = None
         self._projection_slot = asyncio.Semaphore(1)
+        self._api_router = create_api_router(self._api_endpoint)
         self._observation = observation
         if logical_observation is not None and logical_observation.session is not session:
             raise ValueError("Logical observation requires the original HTTP session")
@@ -308,83 +313,204 @@ class DesktopHttpServer:
             "offset": int(query["offset"]), "limit": int(query["limit"]),
         })
 
+    async def _api_endpoint(self, request: StarletteRequest) -> StarletteResponse:
+        api_request = request.scope["state"]["devflow_request"]
+        control = is_controls_path(api_request.path) and not (
+            api_request.method == "GET" and api_request.path.endswith("/inputs")
+        )
+        if control:
+            if self._controls is None or self._closing:
+                raise DesktopProtocolError("SERVICE_UNAVAILABLE")
+            status, document = await self._controls.response(
+                api_request.method,
+                api_request.path,
+                api_request.query,
+                api_request.authorization,
+                api_request.body,
+                api_request.last_event_id,
+                api_request.idempotency_key,
+                api_request.hitl_version,
+            )
+        elif is_workspace_protection_path(api_request.path):
+            if self._workspace_protection is None or self._closing:
+                raise DesktopProtocolError("SERVICE_UNAVAILABLE")
+            status, document = await self._workspace_protection.response(
+                api_request.method,
+                api_request.path,
+                api_request.query,
+                api_request.authorization,
+                api_request.body,
+                api_request.last_event_id,
+                api_request.idempotency_key,
+            )
+        elif is_skill_sources_path(api_request.path):
+            if self._skill_sources is None or self._closing:
+                raise DesktopProtocolError("SERVICE_UNAVAILABLE")
+            status, document = await self._skill_sources.response(
+                api_request.method,
+                api_request.path,
+                api_request.query,
+                api_request.authorization,
+                api_request.body,
+                api_request.last_event_id,
+            )
+        elif is_workspace_validation_path(api_request.path):
+            if self._workspace_validation is None or self._closing:
+                raise DesktopProtocolError("SERVICE_UNAVAILABLE")
+            status, document = await self._workspace_validation.response(
+                api_request.method,
+                api_request.path,
+                api_request.query,
+                api_request.authorization,
+                api_request.body,
+                api_request.last_event_id,
+            )
+        elif is_memory_path(api_request.path):
+            if self._memory is None or self._closing:
+                raise DesktopProtocolError("SERVICE_UNAVAILABLE")
+            status, document = await self._memory.response(
+                api_request.method,
+                api_request.path,
+                api_request.query,
+                api_request.authorization,
+                api_request.body,
+                api_request.last_event_id,
+            )
+        elif is_local_index_path(api_request.path):
+            if self._local_index is None or self._closing:
+                raise DesktopProtocolError("SERVICE_UNAVAILABLE")
+            status, document = await self._local_index.response(
+                api_request.method,
+                api_request.path,
+                api_request.query,
+                api_request.authorization,
+                api_request.body,
+                api_request.last_event_id,
+            )
+        elif is_profiles_path(api_request.path):
+            if self._profiles is None or self._closing:
+                raise DesktopProtocolError("SERVICE_UNAVAILABLE")
+            status, document = await self._profiles.response(
+                api_request.method,
+                api_request.path,
+                api_request.query,
+                api_request.authorization,
+                api_request.body,
+                api_request.last_event_id,
+            )
+        elif is_generation_path(api_request.path):
+            if self._generation is None or self._closing:
+                raise DesktopProtocolError("SERVICE_UNAVAILABLE")
+            generation_response = self._generation.response(
+                api_request.method,
+                api_request.path,
+                api_request.query,
+                api_request.authorization,
+                api_request.body,
+                api_request.last_event_id,
+            )
+            request.scope["state"]["devflow_request"] = replace(api_request, body=b"")
+            status, document = await generation_response
+        elif is_workbench_path(api_request.path):
+            if self._workbench is None or self._closing:
+                raise QueryError("SERVICE_UNAVAILABLE")
+            parsed = parse_workbench(
+                api_request.method,
+                api_request.path,
+                api_request.query,
+                api_request.body,
+                api_request.last_event_id,
+            )
+            status, document = await asyncio.to_thread(self._workbench.response, parsed)
+        else:
+            kind, result = await asyncio.to_thread(self._dispatch, api_request)
+            status, document = 200, desktop_to_json(kind, result)
+            request.scope["state"]["devflow_safe_response"] = (
+                kind == "ShutdownStatus" and result["safe_to_exit"] is True
+            )
+        return StarletteResponse(document, status_code=status, media_type="application/json")
+
+    async def _route_api(self, request: _Request) -> tuple[int, bytes, bool]:
+        """Adapt one bounded transport request to the Starlette ASGI router."""
+
+        state: dict[str, Any] = {"devflow_request": request}
+        scope: Scope = {
+            "type": "http",
+            "asgi": {"version": "3.0", "spec_version": "2.3"},
+            "http_version": "1.1",
+            "method": request.method,
+            "scheme": "http",
+            "path": request.path,
+            "raw_path": request.path.encode("ascii"),
+            "query_string": request.query.encode("ascii"),
+            "root_path": "",
+            "headers": [
+                (b"authorization", request.authorization.encode("ascii"))
+            ] if request.authorization is not None else [],
+            "client": ("127.0.0.1", 0),
+            "server": (self.host, self.port),
+            "state": state,
+        }
+        received = False
+        response_status = 500
+        response_body = b""
+
+        async def receive() -> Message:
+            nonlocal received
+            if received:
+                return {"type": "http.disconnect"}
+            received = True
+            return {"type": "http.request", "body": request.body, "more_body": False}
+
+        async def send(message: Message) -> None:
+            nonlocal response_status, response_body
+            if message["type"] == "http.response.start":
+                response_status = message["status"]
+            elif message["type"] == "http.response.body":
+                response_body = message["body"]
+
+        await self._api_router(scope, receive, send)
+        return response_status, response_body, state.get("devflow_safe_response", False)
+
     async def _serve(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         safe = False
         request: _Request | None = None
         try:
             try:
                 request = await self._request(reader)
-                control = is_controls_path(request.path) and not (request.method == "GET" and request.path.endswith("/inputs"))
-                if control:
-                    if self._controls is None or self._closing:
-                        raise DesktopProtocolError("SERVICE_UNAVAILABLE")
-                    status, document = await self._controls.response(request.method, request.path, request.query,
-                        request.authorization, request.body, request.last_event_id, request.idempotency_key, request.hitl_version)
-                elif is_workspace_protection_path(request.path):
-                    if self._workspace_protection is None or self._closing:
-                        raise DesktopProtocolError("SERVICE_UNAVAILABLE")
-                    status, document = await self._workspace_protection.response(request.method, request.path,
-                        request.query, request.authorization, request.body, request.last_event_id, request.idempotency_key)
-                elif is_skill_sources_path(request.path):
-                    if self._skill_sources is None or self._closing:
-                        raise DesktopProtocolError("SERVICE_UNAVAILABLE")
-                    status, document = await self._skill_sources.response(request.method, request.path,
-                        request.query, request.authorization, request.body, request.last_event_id)
-                elif is_workspace_validation_path(request.path):
-                    if self._workspace_validation is None or self._closing:
-                        raise DesktopProtocolError("SERVICE_UNAVAILABLE")
-                    status, document = await self._workspace_validation.response(request.method, request.path,
-                        request.query, request.authorization, request.body, request.last_event_id)
-                elif is_memory_path(request.path):
-                    if self._memory is None or self._closing:
-                        raise DesktopProtocolError("SERVICE_UNAVAILABLE")
-                    status, document = await self._memory.response(request.method, request.path,
-                        request.query, request.authorization, request.body, request.last_event_id)
-                elif is_local_index_path(request.path):
-                    if self._local_index is None or self._closing:
-                        raise DesktopProtocolError("SERVICE_UNAVAILABLE")
-                    status, document = await self._local_index.response(request.method, request.path,
-                        request.query, request.authorization, request.body, request.last_event_id)
-                elif is_profiles_path(request.path):
-                    if self._profiles is None or self._closing:
-                        raise DesktopProtocolError("SERVICE_UNAVAILABLE")
-                    status, document = await self._profiles.response(request.method, request.path,
-                        request.query, request.authorization, request.body, request.last_event_id)
-                elif is_generation_path(request.path):
-                    if self._generation is None or self._closing:
-                        raise DesktopProtocolError("SERVICE_UNAVAILABLE")
-                    response = self._generation.response(request.method, request.path,
-                        request.query, request.authorization, request.body, request.last_event_id)
-                    request = replace(request, body=b"")
-                    status, document = await response
-                elif is_workbench_path(request.path):
-                    if self._workbench is None or self._closing:
-                        raise QueryError("SERVICE_UNAVAILABLE")
-                    parsed = parse_workbench(request.method, request.path, request.query, request.body,
-                                             request.last_event_id)
-                    status, document = await asyncio.to_thread(self._workbench.response, parsed)
-                elif is_observation_path(request.path):
+                control = is_controls_path(request.path) and not (
+                    request.method == "GET" and request.path.endswith("/inputs")
+                )
+                routed_api_path = (
+                    control
+                    or is_workspace_protection_path(request.path)
+                    or is_skill_sources_path(request.path)
+                    or is_workspace_validation_path(request.path)
+                    or is_memory_path(request.path)
+                    or is_local_index_path(request.path)
+                    or is_profiles_path(request.path)
+                    or is_generation_path(request.path)
+                    or is_workbench_path(request.path)
+                )
+                if is_observation_path(request.path) and not routed_api_path:
                     await self._observe(request, writer)
                     return
-                elif _PROJECTION.fullmatch(request.path):
+                if self._closing:
+                    raise _Rejected("SERVICE_UNAVAILABLE")
+                routed_request = request
+                if is_generation_path(request.path):
+                    # Keep the transport frame from retaining secret request data
+                    # while generation services perform asynchronous work.
+                    request = replace(request, body=b"")
+                if _PROJECTION.fullmatch(request.path):
                     # The artifact reader verifies a whole bounded file. Serialize
                     # these larger reads without delaying lifecycle observations.
                     async with self._projection_slot:
                         if self._closing:
                             raise _Rejected("SERVICE_UNAVAILABLE")
-                        kind, result = await asyncio.to_thread(self._dispatch, request)
+                        status, document, safe = await self._route_api(routed_request)
                 else:
-                    if self._closing:
-                        raise _Rejected("SERVICE_UNAVAILABLE")
-                    kind, result = await asyncio.to_thread(self._dispatch, request)
-                if not (control or is_workbench_path(request.path) or is_generation_path(request.path)
-                        or is_profiles_path(request.path) or is_local_index_path(request.path)
-                        or is_workspace_validation_path(request.path) or is_workspace_protection_path(request.path)
-                        or is_skill_sources_path(request.path)
-                        or is_memory_path(request.path)):
-                    document = desktop_to_json(kind, result)
-                    status = 200
-                    safe = kind == "ShutdownStatus" and result["safe_to_exit"] is True
+                    status, document, safe = await self._route_api(routed_request)
             except Exception as error:
                 if request is not None and is_controls_path(request.path) and request.method != "GET":
                     status, document = controls_error(error)
