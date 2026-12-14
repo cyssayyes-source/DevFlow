@@ -84,7 +84,8 @@ class DesktopAgentPolicyTests(RuntimeFixture, unittest.TestCase):
         before = self.dump()
         with self.assertRaisesRegex(ValueError, "original registry"):
             compose_desktop_execution(options, database=self.db, health=self.health, lease=self.lease,
-                store=self.store, saver=None, probe=None, observe_root=None, instance_id="original", profile_registry=reads)
+                store=self.store, protection=self.protection, saver=None, probe=None, observe_root=None,
+                instance_id="original", profile_registry=reads)
         with self.assertRaises(ValueError):
             DesktopProfileRegistry(self.db, self.health, self.lease, agent.catalog, agent.metadata)
         changed = replace(agent.catalog, process_binding=replace(agent.catalog.process_binding,

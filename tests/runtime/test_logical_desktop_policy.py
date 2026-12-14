@@ -24,7 +24,7 @@ class LogicalDesktopPolicyTests(RuntimeFixture, unittest.TestCase):
 
     def compose(self, options, registry=None):
         return compose_desktop_execution(options, database=self.db, health=self.health, lease=self.lease,
-            store=self.store, saver=None, probe=None, observe_root=None, instance_id="original",
+            store=self.store, protection=self.protection, saver=None, probe=None, observe_root=None, instance_id="original",
             profile_registry=registry)
 
     def test_explicit_mode_reopens_original_profile_without_reinterpreting_old_mode(self):

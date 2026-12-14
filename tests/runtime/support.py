@@ -1,14 +1,21 @@
 """Real SQLite and shared artifact setup for runtime use-case tests."""
 
 from pathlib import Path
+from shutil import which
 import tempfile
 
+from devflow.application.workspace_protection.service import WorkspaceProtectionService
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.artifacts.catalog import CatalogArtifactManagement, SqliteCatalogArtifactRegistry
 from devflow.infrastructure.credentials.persistent import SqliteProviderConfigurations
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
+from devflow.infrastructure.sqlite.repositories.workspace_protection import SqliteWorkspaceProtectionRepository
+from devflow.infrastructure.workspace.protection_store import ProtectionObjects
+from devflow.infrastructure.workspace.protection.scanner import WorkspaceScanner
+from devflow.infrastructure.workspace.protection.shadow_git import ShadowGitRepository
+from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.runtime.health import HealthGate
 from devflow.runtime.ports.credentials import ProviderBinding
 from devflow.runtime.ports.workspace import FileIdentity
@@ -33,6 +40,18 @@ class RuntimeFixture:
         (self.root / "artifacts").mkdir()
         self.store = LocalArtifactStore(self.root / "artifacts", SqliteArtifactRegistry(self.db),
                                         catalog_registry=SqliteCatalogArtifactRegistry(self.db))
+        protection_objects = ProtectionObjects(self.root / "workspace-protection")
+        git = which("git")
+        self.protection = WorkspaceProtectionService(
+            transactions=self.db,
+            store=self.store,
+            objects=protection_objects,
+            shadow_git=ShadowGitRepository(None if git is None else Path(git).resolve(), protection_objects),
+            repository=SqliteWorkspaceProtectionRepository(self.db),
+            registry=SqliteArtifactRegistry(self.db),
+            workspace_factory=WindowsWorkspace,
+            scanner=WorkspaceScanner(protection_objects),
+        )
         self.catalog_manager = CatalogArtifactManagement(self.db, self.store, owner_id="catalog")
         manifest = {"catalog_id": "empty", "version": 1, "tools": []}
         publication = self.catalog_manager.prepare(canonical_bytes(manifest))

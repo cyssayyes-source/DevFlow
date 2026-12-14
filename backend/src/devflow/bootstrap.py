@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict
+import os
 from pathlib import Path
 import sqlite3
 import stat
@@ -315,17 +316,40 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
             execution_options, profile_registry = prepare_desktop_readonly(database, health, lease, store,
                                                                           logical=logical_agent)
         if execution_options is not None:
+            from shutil import which
+            from devflow.application.workspace_protection.service import WorkspaceProtectionService
+            from devflow.infrastructure.sqlite.repositories.workspace_protection import SqliteWorkspaceProtectionRepository
+            from devflow.infrastructure.workspace.protection_store import ProtectionObjects
+            from devflow.infrastructure.workspace.protection.scanner import WorkspaceScanner
+            from devflow.infrastructure.workspace.protection.shadow_git import ShadowGitRepository
+            from devflow.infrastructure.workspace.windows import WindowsWorkspace
             from devflow.infrastructure.execution.backend_process import WindowsBackendProcessProbe
             from devflow.runtime.desktop_execution import compose_desktop_execution
             from devflow.runtime.models import ModelProtocol
             logical_execution = execution_options.model_protocol == ModelProtocol.ATTEMPT_V1
             probe = WindowsBackendProcessProbe()
             stack.callback(probe.close)
+            git_path = which("git")
+            cache_root = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData/Local") / "DevFlow" / "shadow-git"
+            protection_objects = ProtectionObjects(cache_root)
+            protection = WorkspaceProtectionService(
+                transactions=database,
+                store=store,
+                objects=protection_objects,
+                shadow_git=ShadowGitRepository(
+                    None if git_path is None else Path(git_path).resolve(), protection_objects,
+                ),
+                repository=SqliteWorkspaceProtectionRepository(database),
+                registry=SqliteArtifactRegistry(database),
+                workspace_factory=WindowsWorkspace,
+                scanner=WorkspaceScanner(protection_objects),
+            )
             # Composition re-verifies the original catalog and profile snapshot.
             # Reuse only idle read connections, closing the scope before Listening.
             with database.read_session():
                 execution = compose_desktop_execution(execution_options, database=database, health=health,
                     lease=lease, store=store, saver=saver, probe=probe, observe_root=workspace_observer,
+                    protection=protection,
                     instance_id=lifecycle._instance_id, profile_registry=profile_registry,
                     http_transport_factory=http_transport_factory, index_runtime=index_runtime, telemetry=telemetry,
                     experiences=WorkspaceExperienceSource(database, memory_versions) if memory_recall else None)

@@ -62,7 +62,8 @@ class DesktopReadonlyTests(RuntimeFixture, unittest.TestCase):
         options, _ = self.prepare()
         with self.assertRaisesRegex(ValueError, "Empty profiles require"):
             compose_desktop_execution(options, database=self.db, health=self.health, lease=self.lease,
-                store=self.store, saver=None, probe=None, observe_root=None, instance_id="instance")
+                store=self.store, protection=self.protection, saver=None, probe=None, observe_root=None,
+                instance_id="instance")
 
 
 if __name__ == "__main__":

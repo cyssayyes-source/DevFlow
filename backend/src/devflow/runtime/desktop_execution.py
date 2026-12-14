@@ -5,26 +5,17 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
-import os
-from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
 import httpx
 
 from contracts.validation import loads
-from devflow.application.workspace_protection.service import WorkspaceProtectionService
 from devflow.infrastructure.artifacts import LocalArtifactStore
-from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.infrastructure.checkpoints.sqlite import TrackedSqliteSaver
 from devflow.infrastructure.credentials.persistent import SqliteProviderConfigurations
 from devflow.infrastructure.sqlite import SqliteDatabase
-from devflow.infrastructure.workspace.protection_store import ProtectionObjects
-from devflow.infrastructure.workspace.protection.scanner import WorkspaceScanner
-from devflow.infrastructure.workspace.protection.shadow_git import ShadowGitRepository
-from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
-from devflow.infrastructure.sqlite.repositories.workspace_protection import SqliteWorkspaceProtectionRepository
 from devflow.memory.context_source import WorkspaceExperienceSource
 from devflow.runtime.approval_display import ApprovalRedactionPolicy
 from devflow.runtime.desktop_profiles import DesktopProfileRegistry
@@ -57,6 +48,7 @@ from devflow.runtime.tools import NativeReadBinding
 from devflow.tools.registry import ToolRegistry
 from devflow.tools.validation import canonical_bytes
 from devflow.workspaces.service import WorkspaceRoot
+from devflow.application.workspace_protection.service import WorkspaceProtectionService
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,6 +89,7 @@ class DesktopExecution:
 
 def compose_desktop_execution(options: DesktopExecutionOptions, *, database: SqliteDatabase,
         health: HealthGate, lease: DataDirectoryLease, store: LocalArtifactStore,
+        protection: WorkspaceProtectionService,
         saver: TrackedSqliteSaver, probe: BackendProcessProbe,
         observe_root: Callable[[str], WorkspaceRoot], instance_id: str,
         profile_registry: DesktopProfileRegistry | None = None,
@@ -112,6 +105,8 @@ def compose_desktop_execution(options: DesktopExecutionOptions, *, database: Sql
     """
     if type(options) is not DesktopExecutionOptions:
         raise TypeError("Trusted desktop execution options are required")
+    if protection is None:
+        raise TypeError("Workspace protection service is required")
     logical = options.model_protocol == ModelProtocol.ATTEMPT_V1
     agent_catalog = options.agent_catalog
     if profile_registry is not None:
@@ -176,20 +171,6 @@ def compose_desktop_execution(options: DesktopExecutionOptions, *, database: Sql
         worker_id="worker_" + uuid4().hex, instance_id=instance_id)
     backend.register(now=datetime.now(timezone.utc))
     scheduler = RunScheduler(database, health, lease, worker_id=backend.worker_id, owner=backend)
-    from shutil import which
-    git_path = which("git")
-    cache_root = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData/Local") / "DevFlow" / "shadow-git"
-    protection_objects = ProtectionObjects(cache_root)
-    protection = WorkspaceProtectionService(
-        transactions=database,
-        store=store,
-        objects=protection_objects,
-        shadow_git=ShadowGitRepository(None if git_path is None else Path(git_path).resolve(), protection_objects),
-        repository=SqliteWorkspaceProtectionRepository(database),
-        registry=SqliteArtifactRegistry(database),
-        workspace_factory=WindowsWorkspace,
-        scanner=WorkspaceScanner(protection_objects),
-    )
     scheduler.protection = protection
     runs = RunService(database, metadata, observe_root=observe_root, health=health,
         patch_tools=() if agent_catalog is None else tuple(agent_catalog.tools[name]

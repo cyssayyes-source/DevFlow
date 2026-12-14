@@ -67,7 +67,7 @@ class DesktopAgentCompositionTests(RuntimeFixture, unittest.IsolatedAsyncioTestC
 
     def compose(self, options=None, **kwargs):
         return compose_desktop_execution(options or self.options, database=self.db, health=self.health,
-            lease=self.lease, store=self.store, saver=self.saver, probe=self.probe,
+            lease=self.lease, store=self.store, protection=self.protection, saver=self.saver, probe=self.probe,
             observe_root=self.observe, instance_id="combined_original", http_transport_factory=self.transport, **kwargs)
 
     async def drain(self):

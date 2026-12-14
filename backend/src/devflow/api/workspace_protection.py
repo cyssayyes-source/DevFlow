@@ -40,8 +40,7 @@ def protection_error_response(error: Exception) -> tuple[int, bytes]:
 class WorkspaceProtectionApi:
     def __init__(self, session: DesktopSession, database: SqliteDatabase,
                  protection: WorkspaceProtectionService) -> None:
-        runtime = session._runtime
-        if runtime is None or runtime.database is not database or protection.database is not database:
+        if protection.transactions is not database:
             raise ValueError("Workspace protection must use the original desktop database and session")
         self.session, self.database, self.protection = session, database, protection
 
