@@ -10,7 +10,7 @@ from pathlib import Path
 
 SUITES = (
     "runtime", "storage", "integration", "api", "agent", "context", "models",
-    "checkpoints", "tools", "execution", "workspace", "adapter_contracts",
+    "checkpoints", "tools", "execution", "workspace", "adapter_contracts", "architecture",
 )
 
 

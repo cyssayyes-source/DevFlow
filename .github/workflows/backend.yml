@@ -23,6 +23,7 @@ jobs:
       - run: uv sync --locked --extra dev --extra agent --extra telemetry --python ${{ matrix.python }}
       - run: uv run --no-sync python -m devflow.check
       - run: uv run --no-sync python -m devflow.check_architecture
+      - run: uv run --no-sync python -m devflow.check --suite architecture
       - run: uv run --no-sync pytest tests/api/test_server.py
       - run: uv run --no-sync ruff check backend/src/devflow/api/app.py backend/src/devflow/api/routes
       - run: uv run --no-sync python -m devflow.check --suite adapter_contracts
