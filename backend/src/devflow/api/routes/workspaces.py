@@ -10,7 +10,7 @@ from starlette.requests import Request
 from devflow.api.desktop import DesktopProtocolError
 from devflow.api.workbench import WorkbenchApi, is_workbench_path, parse_workbench
 from devflow.api.workspace_validation import WorkspaceValidationApi, is_workspace_validation_path
-from devflow.runtime.queries import QueryError
+from devflow.application.common.errors import QueryError
 
 
 @dataclass(frozen=True, slots=True)

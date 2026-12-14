@@ -20,7 +20,7 @@ from devflow.runtime.health import HealthGate
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.storage import StorageError
 from devflow.runtime.ports.workspace import WorkspaceError
-from devflow.runtime.queries import QueryError
+from devflow.application.common.errors import QueryError
 from devflow.runtime.workbench import WorkbenchQueries
 from devflow.workspaces.service import WorkspaceRoot, WorkspaceService
 
