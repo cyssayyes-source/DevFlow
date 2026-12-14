@@ -14,7 +14,7 @@ from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactRef
-from devflow.runtime.ports.execution import ExecutionError
+from devflow.application.tool_execution.ports import ExecutionError
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import StorageError
 from devflow.runtime.ports.validation_facts import (

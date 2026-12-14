@@ -23,7 +23,7 @@ from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.workspaces.policy import validate_relative_path
 from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactRecord, ArtifactRef
-from devflow.runtime.ports.execution import ExecutionCapabilities, ExecutionReservation, ExecutionSpec, ExecutionWorkspace
+from devflow.application.tool_execution.ports import ExecutionCapabilities, ExecutionReservation, ExecutionSpec, ExecutionWorkspace
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict
 from devflow.runtime.ports.tools import AdapterResult, ArtifactRef as WireRef

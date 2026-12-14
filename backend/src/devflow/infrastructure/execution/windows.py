@@ -14,7 +14,7 @@ import time
 from typing import BinaryIO, Literal, Mapping, Self
 import uuid
 
-from devflow.runtime.ports.execution import (
+from devflow.application.tool_execution.ports import (
     ExecutionCapabilities, ExecutionError, ExecutionOutput, ExecutionReservation,
     ExecutionSpec, ExecutionWorkspace, ProcessIdentity, ProcessObservation, ReservationVerifier,
 )

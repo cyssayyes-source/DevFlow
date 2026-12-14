@@ -23,6 +23,8 @@ class ApplicationLayeringTests(unittest.TestCase):
         from devflow.agent.state.ports import GraphIdentity
         from devflow.runtime.ports.agent import AgentRuntime as LegacyAgentRuntime
         from devflow.agent.ports import AgentRuntime
+        from devflow.runtime.ports.execution import ExecutionBackend as LegacyExecutionBackend
+        from devflow.application.tool_execution.ports import ExecutionBackend
         from devflow.runtime.ports.context import SourceVersion as LegacySourceVersion
         from devflow.context.ports import SourceVersion
         from devflow.runtime.ports.context_v2 import HistoricalRunResult as LegacyHistoricalRunResult
@@ -35,6 +37,7 @@ class ApplicationLayeringTests(unittest.TestCase):
         self.assertIs(LegacyRunAdmission, RunAdmission)
         self.assertIs(LegacyGraphIdentity, GraphIdentity)
         self.assertIs(LegacyAgentRuntime, AgentRuntime)
+        self.assertIs(LegacyExecutionBackend, ExecutionBackend)
         self.assertIs(LegacySourceVersion, SourceVersion)
         self.assertIs(LegacyHistoricalRunResult, HistoricalRunResult)
 

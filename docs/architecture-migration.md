@@ -19,6 +19,9 @@ subprocess boundary remain unchanged.
   export.
 - `agent/ports.py` owns Agent capability values and protocols. The former
   `runtime/ports/agent.py` remains a compatibility export.
+- `application/tool_execution/ports.py` owns execution backend, process, and
+  reservation contracts. `runtime/ports/execution.py` remains a compatibility
+  export for native adapters.
 - `context/ports.py` owns context units, source guards, measurements, and
   builder capabilities. `runtime/ports/context.py` is a compatibility export.
 - `context/historical.py` owns immutable historical Run result facts, while
