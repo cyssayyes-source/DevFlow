@@ -28,6 +28,10 @@ from devflow.api.workspace_protection import WorkspaceProtectionApi, is_workspac
 from devflow.api.skill_sources import SkillSourcesApi, is_skill_sources_path, skill_sources_error
 from devflow.api.workbench import WorkbenchApi, is_workbench_path, workbench_error_code
 from devflow.api.routes.workspaces import WorkspaceRouteServices, dispatch_workspace_route
+from devflow.api.routes.workspace_protection import (
+    WorkspaceProtectionRouteServices,
+    dispatch_workspace_protection_route,
+)
 from devflow.api.routes.runs import RunRouteServices, dispatch_run_route
 from devflow.api.routes.profiles import ProfileRouteServices, dispatch_profile_route
 from devflow.api.routes.local_index import LocalIndexRouteServices, dispatch_local_index_route
@@ -308,12 +312,15 @@ class DesktopHttpServer:
                 request,
                 ProfileRouteServices(profiles=self._profiles, closing=self._closing),
             ),
+            lambda: dispatch_workspace_protection_route(
+                request,
+                WorkspaceProtectionRouteServices(api=self._workspace_protection, closing=self._closing),
+            ),
             lambda: dispatch_workspace_route(
                 request,
                 WorkspaceRouteServices(
                     workbench=self._workbench,
                     validation=self._workspace_validation,
-                    protection=self._workspace_protection,
                     closing=self._closing,
                 ),
             ),
