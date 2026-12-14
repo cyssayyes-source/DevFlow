@@ -9,7 +9,7 @@ APPLICATION_ROOT = Path(__file__).resolve().parents[2] / "backend" / "src" / "de
 
 
 class ApplicationLayeringTests(unittest.TestCase):
-    def test_application_modules_do_not_import_infrastructure(self):
+    def test_application_modules_follow_dependency_direction(self):
         violations: list[str] = []
         for source in APPLICATION_ROOT.rglob("*.py"):
             tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
