@@ -81,6 +81,7 @@ function environment(): NodeJS.ProcessEnv {
   values.PYTHONNOUSERSITE = '1';
   values.PYTHONDONTWRITEBYTECODE = '1';
   if (process.env.DEVFLOW_MEMORY_RECALL === '1') values.DEVFLOW_MEMORY_RECALL = '1';
+  if (process.env.DEVFLOW_WORKSPACE_SNAPSHOT === '1') values.DEVFLOW_WORKSPACE_SNAPSHOT = '1';
   return values;
 }
 
@@ -309,7 +310,7 @@ export class OwnedBackend {
 
   static async launch(target: TrustedBackendTarget, negotiation: BackendNegotiation,
     options: BackendLaunchOptions = {}): Promise<BackendLaunchResult> {
-    const timeoutMs = milliseconds(options.startupTimeoutMs, 10_000, 120_000);
+    const timeoutMs = options.startupTimeoutMs === undefined ? null : milliseconds(options.startupTimeoutMs, 10_000, 120_000);
     const cleanupMs = milliseconds(options.cleanupTimeoutMs, 5_000, 30_000);
     const probeMs = milliseconds(options.probeTimeoutMs, 5_000, 30_000);
     const stderrLimit = milliseconds(options.stderrByteLimit, 65536, 1048576);
@@ -342,13 +343,13 @@ export class OwnedBackend {
     options.signal?.addEventListener('abort', abort, { once: true });
     let timedOut = false;
     const startedAt = Date.now();
-    const timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
+    const timer = timeoutMs === null ? undefined : setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
     if (options.signal?.aborted) controller.abort();
     try {
       const spawned = await owner.waitForSpawn(controller.signal);
       if (!spawned) throw new LifecycleError('BACKEND_SPAWN_FAILED');
       if (ownerWatch && !ownerPipe) throw new LifecycleError('BACKEND_OWNER_PIPE_UNAVAILABLE');
-      const remaining = Math.max(1, timeoutMs - (Date.now() - startedAt));
+      const remaining = timeoutMs === null ? null : Math.max(1, timeoutMs - (Date.now() - startedAt));
       const connection = await handshake.exchange({ input: child.stdin, output: child.stdout,
         verifyChild: () => owner.originalChildAlive() }, { fetch: options.fetch,
         requestTimeoutMs: options.requestTimeoutMs, handshakeTimeoutMs: remaining, signal: controller.signal });

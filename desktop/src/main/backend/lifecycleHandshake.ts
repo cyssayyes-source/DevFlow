@@ -74,10 +74,10 @@ export class StartupHandshake {
     this.#codec.validate('StartupRequest', this.#request);
   }
 
-  async exchange(pipes: OwnedStartupPipes, options: LifecycleClientOptions & { signal?: AbortSignal; handshakeTimeoutMs?: number } = {}): Promise<DesktopLifecycleClient> {
+  async exchange(pipes: OwnedStartupPipes, options: LifecycleClientOptions & { signal?: AbortSignal; handshakeTimeoutMs?: number | null } = {}): Promise<DesktopLifecycleClient> {
     if (this.#consumed || !this.#request) throw new LifecycleError('HANDSHAKE_CLOSED');
-    const timeout = options.handshakeTimeoutMs ?? 10_000;
-    if (!Number.isSafeInteger(timeout) || timeout < 1 || timeout > 120_000) throw new RangeError('Invalid handshake timeout');
+    const timeout = options.handshakeTimeoutMs === null ? null : options.handshakeTimeoutMs ?? 10_000;
+    if (timeout !== null && (!Number.isSafeInteger(timeout) || timeout < 1 || timeout > 120_000)) throw new RangeError('Invalid handshake timeout');
     this.#consumed = true;
     const request = this.#request;
     this.#request = undefined;
@@ -130,7 +130,7 @@ export class StartupHandshake {
             complete();
           } catch (error) { fail(error instanceof LifecycleError ? error : new LifecycleError('INVALID_HANDSHAKE_FRAME')); }
         };
-        const timer = setTimeout(() => fail(new LifecycleError('HANDSHAKE_TIMEOUT')), timeout);
+        const timer = timeout === null ? undefined : setTimeout(() => fail(new LifecycleError('HANDSHAKE_TIMEOUT')), timeout);
         options.signal?.addEventListener('abort', onAbort, { once: true });
         pipes.output.on('data', onData);
         pipes.output.once('end', onEnd);

@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 import sys
 from uuid import uuid4
@@ -17,6 +18,7 @@ from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.runtime.ports.credentials import ProviderBinding
+from devflow.runtime.queued_cancellation import cancel_never_started_in
 from devflow.runtime.runs import RunService
 from devflow.runtime.scheduler import _event
 from devflow.tools.validation import canonical_bytes, digest
@@ -66,6 +68,50 @@ if len(sys.argv) == 6 and sys.argv[3] == "inputs":
         sequence = tx.execute("SELECT last_event_seq FROM runs WHERE id=?", (run_id,)).fetchone()[0]
         tx.commit()
     print(json.dumps({"count": count, "last_text": text, "sequence": sequence}, ensure_ascii=True))
+elif len(sys.argv) == 4 and sys.argv[3] == "memory":
+    from devflow.infrastructure.sqlite.instance import DataDirectoryLease
+    from devflow.runtime.desktop_agent import prepare_desktop_agent
+    from devflow.runtime.desktop_profiles import DesktopProfileProposal
+    from devflow.runtime.health import HealthGate
+    from devflow.runtime.local_index_runtime import LocalIndexRuntime
+    from devflow.runtime.local_index_service import LocalIndexService
+    from devflow.runtime.native_agent_catalog import NativeAgentCatalog
+
+    with DataDirectoryLease(root) as lease:
+        database.initialize()
+        project = root.parent / "workspace"
+        project.mkdir()
+        workspace = WorkspaceService(database, observe_root=observe).create(name="Memory fixture", root=str(project))
+        session = ConversationService(database).create_session(workspace_id=workspace["id"], title="Terminal fixture")
+        blobs = root / "artifacts"
+        blobs.mkdir()
+        store = LocalArtifactStore(blobs, SqliteArtifactRegistry(database),
+                                   catalog_registry=SqliteCatalogArtifactRegistry(database))
+        health = HealthGate()
+        assert health.finish_reconcile(0)
+        index = LocalIndexRuntime(LocalIndexService(database, store))
+        options, profiles = prepare_desktop_agent(database, health, lease, store, index=index)
+        assert options.agent_catalog is not None
+        tools = options.agent_catalog.tools
+        profile = DesktopProfileProposal("memory_profile", None, "openai", "https://example.invalid/v1",
+                                         "unused-test-reference", "offline", False, False)
+        profiles.register(profile, idempotency_key="memory_profile")
+        service = RunService(database, NativeAgentCatalog(database, store).metadata, observe_root=observe,
+                             patch_tools=tuple(tools[name] for name in ("apply_patch", "write_file", "edit_file")),
+                             process_tools=(tools["execute_process"],), health=health)
+        request = {"contract_version": "logical-run.v1", "text": "Check the test selector",
+                   "execution_mode": "controlled_local",
+                   "model": {"provider_id": "openai", "model_id": "offline", "api_profile": "openai.responses.v1",
+                             "configuration_ref": "memory_profile"},
+                   "execution_limits": {"mode": "loop_only.v1", "max_loops": 2}}
+        run = service.create_profiled(session["id"], request, idempotency_key="memory_run", profiles=profiles.snapshot())
+        with database.transaction() as tx:
+            row = tx.execute("SELECT * FROM runs WHERE id=?", (run["id"],)).fetchone()
+            stamp = datetime.now(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
+            terminal = cancel_never_started_in(tx, row, now=stamp, messages=MessageRepository(database))
+            tx.commit()
+    print(json.dumps({"runId": run["id"], "sessionId": session["id"], "workspaceId": workspace["id"],
+                      "resultMessageId": terminal["result_message_id"]}))
 elif len(sys.argv) == 5 and sys.argv[3] == "projection":
     run_id = sys.argv[4]
     registry = SqliteArtifactRegistry(database)

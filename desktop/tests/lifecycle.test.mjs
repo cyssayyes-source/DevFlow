@@ -214,7 +214,7 @@ time.sleep(30)
   try {
     await once(child, 'spawn');
     connection = await new StartupHandshake(supported, ['run.control']).exchange({ input: child.stdin, output: child.stdout,
-      verifyChild: () => Number.isInteger(child.pid) && child.exitCode === null && child.signalCode === null });
+      verifyChild: () => Number.isInteger(child.pid) && child.exitCode === null && child.signalCode === null }, { handshakeTimeoutMs: null });
     assert.equal(connection.listening.compatible, true);
     assert.equal(child.exitCode, null);
     assert.equal(child.stdout.destroyed, true);

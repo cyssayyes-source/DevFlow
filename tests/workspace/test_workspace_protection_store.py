@@ -1,0 +1,77 @@
+"""Private shadow repository and content-addressed fallback invariants."""
+
+import hashlib
+from pathlib import Path
+import subprocess
+from shutil import which
+import tempfile
+import unittest
+
+from devflow.infrastructure.workspace.protection_store import ProtectionObjects
+
+
+class ProtectionObjectTests(unittest.TestCase):
+    def setUp(self):
+        self.fixture_root = Path("build/test-workspace-protection").resolve()
+        self.fixture_root.mkdir(parents=True, exist_ok=True)
+        self.temp = tempfile.TemporaryDirectory(prefix="fixture-", dir=self.fixture_root)
+        self.root = Path(self.temp.name)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_snapshot_fallback_verifies_object_content(self):
+        objects = ProtectionObjects(self.root, None)
+        directory = objects.directory("workspace_fixture")
+        content = b"pre-existing uncommitted user change\n"
+        digest = hashlib.sha256(content).hexdigest()
+
+        objects.put(directory, digest, content)
+
+        self.assertEqual(objects.read(directory, digest, len(content)), content)
+        self.assertIsNone(objects.commit(directory, "checkpoint_" + "1" * 32, []))
+        self.assertFalse((self.root / ".git").exists())
+
+    @unittest.skipUnless(which("git"), "Git executable is unavailable")
+    def test_shadow_git_commit_contains_raw_worktree_bytes(self):
+        objects = ProtectionObjects(self.root, Path(which("git")).resolve())
+        directory = objects.directory("workspace_fixture")
+        content = b"original bytes\r\nwith no filters\n"
+        digest = hashlib.sha256(content).hexdigest()
+        objects.put(directory, digest, content)
+
+        revision = objects.commit(directory, "checkpoint_" + "2" * 32,
+                                  [("src/example.py", digest, len(content))])
+
+        self.assertIsNotNone(revision)
+        result = subprocess.run(
+            [str(Path(which("git")).resolve()), "--git-dir", str((directory / "git").resolve()),
+             "show", revision + ":src/example.py"], capture_output=True, check=True, timeout=10,
+        )
+        self.assertEqual(result.stdout, content)
+        self.assertFalse((self.root / ".git").exists())
+
+    @unittest.skipUnless(which("git"), "Git executable is unavailable")
+    def test_retention_removes_only_expired_checkpoint_reference(self):
+        git = Path(which("git")).resolve()
+        objects = ProtectionObjects(self.root, git)
+        directory = objects.directory("workspace_fixture")
+        content = b"retained checkpoint\n"
+        digest = hashlib.sha256(content).hexdigest()
+        objects.put(directory, digest, content)
+        expired = "checkpoint_" + "3" * 32
+        retained = "checkpoint_" + "4" * 32
+        objects.commit(directory, expired, [("source.py", digest, len(content))])
+        revision = objects.commit(directory, retained, [("source.py", digest, len(content))])
+
+        objects.prune_revisions(directory, [expired])
+
+        result = subprocess.run(
+            [str(git), "--git-dir", str((directory / "git").resolve()), "show", revision + ":source.py"],
+            capture_output=True, check=True, timeout=10,
+        )
+        self.assertEqual(result.stdout, content)
+
+
+if __name__ == "__main__":
+    unittest.main()

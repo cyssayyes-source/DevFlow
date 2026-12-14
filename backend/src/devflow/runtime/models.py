@@ -185,7 +185,7 @@ class ModelGateway:
                 model_attempt_v1.validate_attempt_request(value)
                 profile = value["step"]["model_profile"]
             elif kind == "ModelAttemptResult":
-                model_attempt_v1.validate_attempt_result(value, request=request)
+                model_attempt_v1.validate_agent_attempt_result(value, request=request)
                 profile = value["model_profile"]
             elif kind == "ModelOutput":
                 if request is None:

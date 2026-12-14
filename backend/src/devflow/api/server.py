@@ -24,6 +24,8 @@ from devflow.api.observation import ObservationApi, error_response, is_observati
 from devflow.api.observation import is_logical_observation_path, parse_logical_observation
 from devflow.api.profiles import DesktopProfilesApi, is_profiles_path, profiles_error
 from devflow.api.workspace_validation import WorkspaceValidationApi, is_workspace_validation_path, workspace_validation_error
+from devflow.api.workspace_protection import WorkspaceProtectionApi, is_workspace_protection_path, protection_error_response
+from devflow.api.skill_sources import SkillSourcesApi, is_skill_sources_path, skill_sources_error
 from devflow.api.workbench import WorkbenchApi, is_workbench_path, parse_workbench, workbench_error_code
 from devflow.runtime.queries import QueryError
 from devflow.runtime.ports.artifacts import ArtifactAccessDenied, ArtifactIntegrityError, ArtifactLimitExceeded
@@ -97,6 +99,8 @@ class DesktopHttpServer:
                  logical_observation: LogicalObservationApi | None = None,
                  local_index: LocalIndexApi | None = None,
                  workspace_validation: WorkspaceValidationApi | None = None,
+                 workspace_protection: WorkspaceProtectionApi | None = None,
+                 skill_sources: SkillSourcesApi | None = None,
                  memory: MemoryApi | None = None) -> None:
         if isinstance(heartbeat_seconds, bool) or not 0.05 <= heartbeat_seconds <= 60:
             raise ValueError("Invalid SSE heartbeat interval")
@@ -118,6 +122,12 @@ class DesktopHttpServer:
         if workspace_validation is not None and workspace_validation.session is not session:
             raise ValueError("Validation settings require the original HTTP session")
         self._workspace_validation = workspace_validation
+        self._workspace_protection = workspace_protection
+        if workspace_protection is not None and workspace_protection.session is not session:
+            raise ValueError("Workspace protection requires the original HTTP session")
+        self._skill_sources = skill_sources
+        if skill_sources is not None and skill_sources.session is not session:
+            raise ValueError("Skill source management requires the original HTTP session")
         if memory is not None and memory.session is not session:
             raise ValueError("Memory management requires the original HTTP session")
         self._memory = memory
@@ -200,7 +210,8 @@ class DesktopHttpServer:
             raise _Rejected("INVALID_REQUEST")
         method, target, _ = fields
         target_parts = urlsplit(target)
-        observation = is_observation_path(target_parts.path) or is_workbench_path(target_parts.path)
+        observation = (is_observation_path(target_parts.path) or is_workbench_path(target_parts.path)
+                       or is_workspace_protection_path(target_parts.path) or is_skill_sources_path(target_parts.path))
         if (not target.startswith("/") or target.startswith("//") or "#" in target
                 or any(ord(value) <= 32 or ord(value) >= 127 for value in target)):
             raise _Rejected("INVALID_REQUEST", observation=observation)
@@ -238,6 +249,10 @@ class DesktopHttpServer:
             and is_workspace_validation_path(target_parts.path) else self._limits.body_bytes)
         if self._memory is not None and is_memory_path(target_parts.path):
             body_limit = MEMORY_REQUEST_LIMIT
+        if is_workspace_protection_path(target_parts.path):
+            body_limit = 4096
+        if is_skill_sources_path(target_parts.path):
+            body_limit = 8192
         if size > body_limit:
             raise _Rejected("PAYLOAD_TOO_LARGE", observation=observation)
         if method != "POST" and size:
@@ -305,6 +320,16 @@ class DesktopHttpServer:
                         raise DesktopProtocolError("SERVICE_UNAVAILABLE")
                     status, document = await self._controls.response(request.method, request.path, request.query,
                         request.authorization, request.body, request.last_event_id, request.idempotency_key, request.hitl_version)
+                elif is_workspace_protection_path(request.path):
+                    if self._workspace_protection is None or self._closing:
+                        raise DesktopProtocolError("SERVICE_UNAVAILABLE")
+                    status, document = await self._workspace_protection.response(request.method, request.path,
+                        request.query, request.authorization, request.body, request.last_event_id, request.idempotency_key)
+                elif is_skill_sources_path(request.path):
+                    if self._skill_sources is None or self._closing:
+                        raise DesktopProtocolError("SERVICE_UNAVAILABLE")
+                    status, document = await self._skill_sources.response(request.method, request.path,
+                        request.query, request.authorization, request.body, request.last_event_id)
                 elif is_workspace_validation_path(request.path):
                     if self._workspace_validation is None or self._closing:
                         raise DesktopProtocolError("SERVICE_UNAVAILABLE")
@@ -354,7 +379,9 @@ class DesktopHttpServer:
                     kind, result = await asyncio.to_thread(self._dispatch, request)
                 if not (control or is_workbench_path(request.path) or is_generation_path(request.path)
                         or is_profiles_path(request.path) or is_local_index_path(request.path)
-                        or is_workspace_validation_path(request.path) or is_memory_path(request.path)):
+                        or is_workspace_validation_path(request.path) or is_workspace_protection_path(request.path)
+                        or is_skill_sources_path(request.path)
+                        or is_memory_path(request.path)):
                     document = desktop_to_json(kind, result)
                     status = 200
                     safe = kind == "ShutdownStatus" and result["safe_to_exit"] is True
@@ -363,6 +390,10 @@ class DesktopHttpServer:
                     status, document = controls_error(error)
                 elif request is not None and is_workspace_validation_path(request.path):
                     status, document = workspace_validation_error(error)
+                elif request is not None and is_workspace_protection_path(request.path):
+                    status, document = protection_error_response(error)
+                elif request is not None and is_skill_sources_path(request.path):
+                    status, document = skill_sources_error(error)
                 elif request is not None and is_memory_path(request.path):
                     status, document = memory_error(error)
                 elif request is not None and is_local_index_path(request.path):

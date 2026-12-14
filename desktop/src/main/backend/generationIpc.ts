@@ -27,7 +27,7 @@ export interface GenerationIpcBackend<Request extends RequestDocument = PrepareR
   profilesClient(): Pick<DesktopProfileClient, 'instanceId' | 'get'> | undefined;
   generationClient(): GenerationPort<Request, Prepared> | undefined;
   workbenchTransport(write: boolean): BackendHttpTransport | undefined;
-  createNativeAgent(options: Pick<NativeGenerationOptions, 'context' | 'resolveCredential' | 'beforeCredential'>
+  createNativeAgent(options: Pick<NativeGenerationOptions, 'context' | 'resolveCredential' | 'beforeCredential' | 'showMessageBox'>
     & { readonly profileJournal?: GenerationProfileJournalPort }): MainAgent<Request, Prepared>;
 }
 interface Binding<Request extends RequestDocument, Prepared extends PreparedDocument> {
@@ -90,7 +90,8 @@ class RetainedGenerationIpc<Request extends RequestDocument, Prepared extends Pr
     private readonly credentials: Pick<GenerationCredentialReader, 'read'> | undefined,
     private readonly profileJournal: GenerationProfileJournalPort | undefined,
     private readonly attemptJournal: GenerationAttemptJournalPort | undefined,
-    private readonly logical: boolean) {
+    private readonly logical: boolean,
+    private readonly showMessageBox: NativeGenerationOptions['showMessageBox']) {
     this.#profileCodec = logical ? new LogicalProfilesCodec() : new ProfilesCodec();
     this.#generationCodec = logical ? new LogicalGenerationCodec() : new GenerationCodec();
     for (const channel of channels) ipc.handle(`generation:${channel}`,
@@ -130,6 +131,7 @@ class RetainedGenerationIpc<Request extends RequestDocument, Prepared extends Pr
         ? { instanceId: client.instanceId, document, connection } : null;
     }, () => { agent?.invalidate(); });
     agent = backend.createNativeAgent({ context: () => selection.current()?.context ?? null,
+      ...(this.showMessageBox ? { showMessageBox: this.showMessageBox } : {}),
       ...(this.credentials ? { resolveCredential: this.credentials.read.bind(this.credentials) } : {}),
       beforeCredential: async (handle, confirmationId) => {
         const entry = [...this.#attempts.values()].find((item) => item.brokerHandle === handle);
@@ -443,14 +445,14 @@ type Sender = (event: IpcMainInvokeEvent) => boolean;
 type Credentials = Pick<GenerationCredentialReader, 'read'>;
 export class NativeGenerationIpc extends RetainedGenerationIpc<PrepareRequest, PreparedGeneration> {
   constructor(ipc: Ipc, valid: Sender, backend: () => GenerationIpcBackend | undefined, document: () => object | null,
-    credentials?: Credentials, profiles?: GenerationProfileJournalPort, attempts?: GenerationAttemptJournalPort) {
-    super(ipc, valid, backend, document, credentials, profiles, attempts, false);
+    credentials?: Credentials, profiles?: GenerationProfileJournalPort, attempts?: GenerationAttemptJournalPort, showMessageBox?: NativeGenerationOptions['showMessageBox']) {
+    super(ipc, valid, backend, document, credentials, profiles, attempts, false, showMessageBox);
   }
 }
 
 export class LogicalGenerationIpc extends RetainedGenerationIpc<LogicalPrepareRequest, LogicalPreparedGeneration> {
   constructor(ipc: Ipc, valid: Sender, backend: () => GenerationIpcBackend<LogicalPrepareRequest, LogicalPreparedGeneration> | undefined,
-    document: () => object | null, credentials?: Credentials, profiles?: GenerationProfileJournalPort, attempts?: GenerationAttemptJournalPort) {
-    super(ipc, valid, backend, document, credentials, profiles, attempts, true);
+    document: () => object | null, credentials?: Credentials, profiles?: GenerationProfileJournalPort, attempts?: GenerationAttemptJournalPort, showMessageBox?: NativeGenerationOptions['showMessageBox']) {
+    super(ipc, valid, backend, document, credentials, profiles, attempts, true, showMessageBox);
   }
 }

@@ -31,13 +31,14 @@ export class ApplicationBackend {
   #start: Promise<void> | undefined;
   #child: OwnedBackend | undefined;
   #client: DesktopLifecycleClient | undefined;
-  #status: BackendLifecycleState = freezeLifecycle({ phase: 'unavailable', health: null, capabilities: [], code: null, backendExit: null, shutdown: null });
+  #status: BackendLifecycleState = freezeLifecycle({ phase: 'unavailable', health: null, capabilities: [], code: null, backendExit: null, shutdown: null, startupElapsedMs: null });
   #refresh: Promise<BackendLifecycleState> | undefined;
   #lastRefresh = 0;
   #stop: Promise<boolean> | undefined;
   #requestId: string | undefined;
   #safe = false;
   #launchUnverified = false;
+  #startupBeganAt: number | undefined;
   #agent: NativeDesktopAgent | LogicalDesktopAgent | undefined;
   #logicalGeneration: GenerationIpcBackend<LogicalPrepareRequest, LogicalPreparedGeneration> | undefined;
 
@@ -64,6 +65,12 @@ export class ApplicationBackend {
     if (!this.#client || this.#status.phase !== 'ready' || this.#requestId || this.#child?.state.rootExit
       || !this.#status.capabilities.includes('workspace-validation.v1')) return undefined;
     return this.#client.createWorkspaceValidationClient();
+  }
+
+  skillSourcesTransport(): BackendHttpTransport | undefined {
+    if (!this.#client || this.#status.phase !== 'ready' || this.#requestId || this.#child?.state.rootExit
+      || !this.#status.capabilities.includes('skill-sources.v1')) return undefined;
+    return this.#client.createBackendTransport();
   }
 
   async manageMemoryCandidates(request: unknown, signal: AbortSignal): Promise<MemoryCandidateResult> {
@@ -218,6 +225,7 @@ export class ApplicationBackend {
   }
 
   private async launch(): Promise<void> {
+    this.#startupBeganAt = performance.now();
     this.update({ phase: 'starting' });
     try {
       const info = await lstat(this.#installation).catch((error: NodeJS.ErrnoException) => {
@@ -245,7 +253,7 @@ export class ApplicationBackend {
         supportedVersions: { api: [2], event: [2], hitl: [1], question: [1], tools: [2], graph: [1] },
         requiredCapabilities: ['desktop.lifecycle', 'projection.read', 'desktop.owner_watch',
           ...BACKEND_AGENT_CAPABILITIES[this.#mode]],
-      }, { startupTimeoutMs: 20_000 });
+      });
       this.#child = result.backend;
       if (!result.ok) {
         this.#launchUnverified = result.cleanup !== 'root_exit_observed';
@@ -276,7 +284,10 @@ export class ApplicationBackend {
     try {
       const ready = await this.#client!.readiness();
       if (!this.#requestId && !this.#child?.state.rootExit) {
-        this.update({ phase: ready.phase === 'ready' ? 'ready' : 'reconciling', health: ready.health, code: ready.reason_code });
+        const phase = ready.phase === 'ready' ? 'ready' : 'reconciling';
+        this.update({ phase, health: ready.health, code: ready.reason_code,
+          ...(phase === 'ready' && this.#startupBeganAt !== undefined && this.#status.startupElapsedMs === null
+            ? { startupElapsedMs: Math.max(0, Math.round(performance.now() - this.#startupBeganAt)) } : {}) });
       }
     } catch (error) {
       if (!this.#requestId && !this.#child?.state.rootExit) this.update({ phase: 'reconciling', code: error instanceof LifecycleError ? error.code : 'BACKEND_STATUS_UNAVAILABLE' });

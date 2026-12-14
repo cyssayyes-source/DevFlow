@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const { _electron: electron } = require(process.env.DEVFLOW_PLAYWRIGHT_MODULE || 'playwright');
+import { autoRespondAppDialogs } from './app-dialog-helpers.mjs';
 const desktop = path.resolve(fileURLToPath(new URL('../', import.meta.url)));
 const applicationDirectory = process.env.DEVFLOW_TEST_APPLICATION ?? desktop;
 const root = await mkdtemp(path.join(tmpdir(), 'devflow-workbench-electron-'));
@@ -27,10 +28,7 @@ async function launch() {
   page.on('pageerror', (error) => errors.push(error.message));
   await page.waitForFunction(async () => (await window.devflowDesktop?.getBackendStatus())?.phase === 'ready', undefined, { timeout: 30_000 });
   await page.getByTestId('persistent-workbench').waitFor({ state: 'visible', timeout: 20_000 });
-  await application.evaluate(({ dialog }, directory) => {
-    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [directory] });
-    dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false });
-  }, chosen);
+  await autoRespondAppDialogs(page, { directory: chosen });
 }
 async function stop() {
   await application.close();

@@ -1,9 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Brain, Check, ChevronRight, Globe2, Laptop, Moon, Pencil, Plus, Settings2, Sun, Terminal, Trash2, Wrench } from 'lucide-react';
+import { ArrowLeft, Brain, Check, ChevronRight, Globe2, Laptop, Moon, Pencil, Plus, Settings2, Sparkles, Sun, Terminal, Trash2, Wrench } from 'lucide-react';
 import { Modal } from './Modal';
 import type { MemoryEntry, ProviderConfig, SettingsSection, ToolName, WorkbenchSettings, Workspace } from './types';
 import { ProviderEditor } from './ProviderEditor';
+import { SkillSourcesSettings } from './SkillSourcesSettings';
 import { OfflineModelSettings } from './OfflineModelSettings';
 import { retireProviderCredential } from './providerCatalog';
 import { SETTINGS_NAVIGATION_EVENT } from './settingsNavigation';
@@ -17,6 +18,7 @@ export interface SettingsPageProps {
   onSectionChange: (section: SettingsSection) => void;
   onSave: (patch: Partial<WorkbenchSettings>) => void;
   onBack: () => void;
+  skillSourcesAvailable?: boolean;
 }
 
 const SECTIONS = [
@@ -25,6 +27,7 @@ const SECTIONS = [
   { id: 'tools', label: '工具', Icon: Wrench },
   { id: 'terminal', label: '终端', Icon: Terminal },
   { id: 'memory', label: '记忆', Icon: Brain },
+  { id: 'skills', label: '技能来源', Icon: Sparkles },
 ] as const;
 
 const TOOLS: { id: ToolName; label: string; description: string }[] = [
@@ -52,7 +55,7 @@ function validUrl(value: string) {
   return url.toString().replace(/\/$/, '');
 }
 
-export function SettingsPage({ settings, persistenceError, workspaces, section, onSectionChange, onSave, onBack }: SettingsPageProps) {
+export function SettingsPage({ settings, persistenceError, workspaces, section, onSectionChange, onSave, onBack, skillSourcesAvailable = false }: SettingsPageProps) {
   const { t } = useTranslation();
   const [general, setGeneral] = useState(() => generalValues(settings));
   const [tools, setTools] = useState(settings.tools);
@@ -188,6 +191,8 @@ export function SettingsPage({ settings, persistenceError, workspaces, section, 
             <div className="settings-list-toolbar"><span>{t('{{count}} 条记忆', { count: settings.memory.entries.length })}</span><button className="wb-button" disabled={settings.memory.entries.length >= 100} onClick={() => setEditor({ kind: 'memory', isNew: true, value: { id: crypto.randomUUID(), title: '', content: '', workspaceId: '', enabled: true } })}><Plus size={15} />{t('添加记忆')}</button></div>
             <div className="settings-item-list">{settings.memory.entries.map((entry) => <div className="settings-list-row settings-memory-row" key={entry.id}><div className="settings-list-description"><strong>{entry.title}</strong><span className="settings-memory-content">{entry.content}</span><small>{entry.workspaceId ? workspaces.find((workspace) => workspace.id === entry.workspaceId)?.name : t('所有工作区')}</small></div><div className="settings-row-actions"><label className="settings-toggle" title={t(entry.enabled ? '已启用' : '已停用')}><input type="checkbox" aria-label={t('启用 {{name}}', { name: entry.title })} checked={entry.enabled} onChange={(event) => save({ memory: { ...settings.memory, entries: settings.memory.entries.map((item) => item.id === entry.id ? { ...item, enabled: event.target.checked } : item) } })} /><span /></label><button className="wb-icon" title={t('编辑 {{name}}', { name: entry.title })} aria-label={t('编辑 {{name}}', { name: entry.title })} onClick={() => setEditor({ kind: 'memory', value: entry, isNew: false })}><Pencil size={15} /></button><button className="wb-icon" title={t('删除 {{name}}', { name: entry.title })} aria-label={t('删除 {{name}}', { name: entry.title })} onClick={() => setDeletion({ kind: 'memory', value: entry })}><Trash2 size={15} /></button></div></div>)}{!settings.memory.entries.length && <div className="settings-empty"><Brain size={24} /><span>{t('暂无记忆')}</span></div>}</div>{feedbackNode}
           </>}
+
+          {section === 'skills' && <SkillSourcesSettings workspaces={workspaces} available={skillSourcesAvailable} />}
         </div>
       </div>
     </div>

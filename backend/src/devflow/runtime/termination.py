@@ -69,6 +69,8 @@ async def commit_terminal(scheduler: RunScheduler, store: LocalArtifactStore, *,
                           validation_status: Literal["not_run", "passed", "failed", "inconclusive"] = "not_run") -> dict[str, Any]:
     if terminal_graph and coordinator is None:
         raise ValueError("Graph retirement requires its actual coordinator")
+    if scheduler.protection is not None:
+        await asyncio.to_thread(scheduler.protection.terminal, identity.run_id)
     database, registry = scheduler.database, SqliteArtifactRegistry(scheduler.database)
     reason: Literal["RUN_CANCELLED", "RUN_FAILED"] = "RUN_CANCELLED" if outcome == "cancelled" else "RUN_FAILED"
     prefix = "CANCELLATION" if outcome == "cancelled" else "FAILURE"
@@ -120,4 +122,6 @@ async def commit_terminal(scheduler: RunScheduler, store: LocalArtifactStore, *,
                     "evidence_ref": evidence.reference.artifact_id}
         tx.store_receipt(outcome + ":" + identity.run_id, identity.run_id, {"identity": asdict(identity)}, 200, response, now)
         tx.commit()
+    if scheduler.protection is not None:
+        scheduler.protection.prune(run["workspace_id"])
     return response

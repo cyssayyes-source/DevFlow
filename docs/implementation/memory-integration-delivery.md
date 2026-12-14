@@ -1,5 +1,19 @@
 # 跨 Run 记忆合流
 
+## 三层架构重评估（阶段一）
+
+记忆边界已明确为 Working Memory、Short-Term Memory 和 Long-Term Memory。阶段一的内部不可变 DTO 与端口位于 `backend/src/devflow/memory/layers.py` 和 `backend/src/devflow/memory/ports.py`，用于隔离 Run 投影、Session 连续性和跨 Session 记忆检索。
+
+这次整理没有新增数据库表，也没有改变现有 `memory_records`、候选生命周期、scope/revision 或 SourceGuard 行为。FTS 检索适配留在阶段三，LanceDB 仅作为默认关闭的可重建派生索引候选。
+
+## 阶段二短期快照与恢复引用
+
+已实现 Session 动态分页、Run 事件窗口、输入游标、partial 标识及来源哈希。真实压缩流程测试验证了采纳前不返回摘要、采纳后读出摘要与 manifest、输入修订后移除摘要引用。checkpoint 仅记录业务库中的位置与版本。下一步接入运行时的实际来源复核和 Context 选择，保留冻结历史与原始恢复路径。
+
+本批使用项目虚拟环境运行 `python -m unittest tests.memory.test_layers tests.memory.test_short_term tests.memory.test_memory_service tests.memory.test_candidates -q` 和 `python -m unittest tests.memory.test_continuity -q`，分别通过 34 项和 1 项。另通过 `python -m mypy --strict backend/src/devflow/memory`。
+
+## 既有长期记忆交付
+
 业务库通过现有迁移器从 50 升级到 52。`0051_memory_records.sql` 注册记忆 revision、作用域设置、遗忘记录及 FTS 索引。`0052_memory_candidates.sql` 注册候选和终态来源视图。两步在同一迁移事务中执行。桌面使用 SQLite 3.42 及以上版本支持 FTS secure-delete，并在启动时检查 FTS 索引及其与 active revision 的一致性。需要重建时，`rebuild_search_index()` 从业务库的 active revision 重新生成索引。
 
 ## 桌面后端管理入口

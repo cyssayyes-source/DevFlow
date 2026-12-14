@@ -185,6 +185,8 @@ class RunFinalizer:
                             request: dict[str, Any], version: int, candidate: sqlite3.Row,
                             position: GraphPosition, artifact: ArtifactRecord,
                             observation: ValidationCompletionObservation) -> dict[str, Any]:
+        if self.scheduler.protection is not None:
+            self.scheduler.protection.terminal(identity.run_id)
         with self.database.transaction() as tx:
             self.validation.recheck_completion(tx, observation)
         report = loads(self.store.read_internal(artifact.reference, run_id=identity.run_id))
@@ -252,4 +254,6 @@ class RunFinalizer:
                         "evidence_ref": evidence.reference.artifact_id}
             tx.store_receipt("run_completion:" + identity.run_id, candidate_id, request, 200, response, now)
             tx.commit()
+        if self.scheduler.protection is not None:
+            self.scheduler.protection.prune(current_run["workspace_id"])
         return response

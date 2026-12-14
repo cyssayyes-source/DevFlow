@@ -350,3 +350,42 @@ test('real loopback fetch carries authentication and never follows a redirect', 
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test('Skill source management uses fixed authenticated routes and validates path-free responses', async () => {
+  const received = [];
+  const source = { source_id: 'user-skills', scope: 'user', workspace_id: null,
+    root_name: 'skills', enabled: true, config_version: 1 };
+  const rootPath = 'C:\\Users\\test\\skills';
+  const server = createServer(async (request, response) => {
+    const chunks = [];
+    for await (const chunk of request) chunks.push(chunk);
+    received.push({ path: request.url, method: request.method, token: request.headers.authorization,
+      body: Buffer.concat(chunks).toString('utf8') });
+    response.writeHead(200, { 'Content-Type': 'application/json' });
+    response.end(request.method === 'GET' ? JSON.stringify({ sources: [source] }) : JSON.stringify({ source }));
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const client = new BackendHttpTransport({ ...binding(), port: server.address().port }, codec());
+  try {
+    const registered = await client.manageSkillSources({ operation: 'registerSkillSource', source_id: 'user-skills',
+      scope: 'user', workspace_id: null, root_path: rootPath, expected_version: null });
+    assert.deepEqual(registered, { source });
+    const listed = await client.manageSkillSources({ operation: 'listSkillSources', workspace_id: 'workspace_1' });
+    assert.deepEqual(listed, { sources: [source] });
+    const userOnly = await client.manageSkillSources({ operation: 'listSkillSources', workspace_id: null,
+      include_disabled: true });
+    assert.deepEqual(userOnly, { sources: [source] });
+    assert.deepEqual(received, [
+      { path: '/api/v2/skills/sources/register', method: 'POST', token: 'Bearer ' + token,
+        body: JSON.stringify({ source_id: 'user-skills', scope: 'user', workspace_id: null,
+          root_path: rootPath, expected_version: null }) },
+      { path: '/api/v2/skills/sources?workspace_id=workspace_1', method: 'GET', token: 'Bearer ' + token, body: '' },
+      { path: '/api/v2/skills/sources?include_disabled=1', method: 'GET', token: 'Bearer ' + token, body: '' },
+    ]);
+    assert.equal(JSON.stringify(registered).includes(rootPath), false);
+  } finally {
+    client.disconnect();
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

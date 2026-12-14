@@ -2,6 +2,7 @@ import { Component, lazy, Suspense, useCallback, useEffect, useState, type React
 import { useTranslation } from 'react-i18next';
 import mark from './assets/devflow-mark.svg';
 import './Startup.css';
+import { ApplicationDialogHost } from './features/workbench/ApplicationDialogHost';
 
 const Workbench = lazy(() => import('./features/workbench/Workbench').then((module) => ({ default: module.Workbench })));
 const Splash = lazy(() => import('./components/splash/DevFlowSplash').then((module) => ({ default: module.DevFlowSplash })));
@@ -46,10 +47,11 @@ export function App() {
     return () => { stopped = true; clearTimeout(timer); };
   }, [backendReady, bridge, finishStartup, splash]);
   if (splash) return <Suspense fallback={null}><Splash /></Suspense>;
-  if (!backendReady) return <StartupScreen animationFailed={animationFailed} startupError={startupError}
-    onFailure={failAnimation} />;
-  return <Suspense fallback={<StartupScreen animationFailed={animationFailed} startupError={null}
-    onFailure={failAnimation} connected />}><Workbench /></Suspense>;
+  return <>
+    {!backendReady ? <StartupScreen animationFailed={animationFailed} startupError={startupError} onFailure={failAnimation} />
+      : <Suspense fallback={<StartupScreen animationFailed={animationFailed} startupError={null} onFailure={failAnimation} connected />}><Workbench /></Suspense>}
+    <ApplicationDialogHost />
+  </>;
 }
 
 function StartupScreen({ animationFailed, startupError, onFailure, connected = false }: {

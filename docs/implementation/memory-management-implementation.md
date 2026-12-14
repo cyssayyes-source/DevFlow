@@ -219,9 +219,28 @@ R0 未通过不写 schema/代码。
 
 前两批不建设：完整 Memory Inspector 管理工作台、自动 active 写入、复杂 ADD/UPDATE/MERGE/知识图谱引擎、模型 confidence 传播、Redis/独立数据库、默认向量 Memory DB、自动从记忆生成 Skill、MCP 任意执行、所有 historical messages 的递归 lineage 核验、后台全局学习平台和单独持久 Working Memory 表。
 
+## 12. 三层契约落地状态
+
+阶段一已在 `devflow.memory.layers` 和 `devflow.memory.ports` 建立内部只读契约：
+
+- `WorkingMemoryProjection` 是按 Run 和模型调用重建的不可变投影，不创建新的持久状态表。
+- `ShortTermMemorySnapshot` 只描述 Session 消息、事件、摘要和 checkpoint 引用，不能把摘要或历史直接写入长期记忆。
+- `LongTermMemoryReference` 描述已通过长期记忆边界筛选的结果，携带 scope、revision、validity、来源 hash 和选择原因。
+- `WorkingMemoryProvider`、`ShortTermMemoryProvider`、`LongTermMemoryStore` 和 `LongTermMemoryRetriever` 只定义依赖方向，不改变现有 Provider、Graph State 或桌面协议。
+
+当前实现仍由现有 `MemoryService`、`MemoryCandidateService` 和 `MemoryContextSource` 提供长期记忆行为。阶段三将现有 FTS 查询适配到长期检索端口。LanceDB 只在固定评测证明 FTS 不足后作为可重建的向量 adapter 接入，默认保持关闭，SQLite 继续是唯一事实权威。
+
+### 阶段二的短期只读快照
+
+`ShortTermMemoryAssembler.snapshot` 在同一个业务库只读事务中核验 Workspace 授权、Session 归属和 Run 输入游标。默认取最近 50 条消息、32 个 Run 事件，上限分别是 100 和 64。指定消息游标后按序向后分页。快照显式列出 partial 引用，排除 draft 和 superseded。覆盖范围表示首尾消息序号，序号间允许有空缺。
+
+Session 页随会话增长，可以包含后续 Run 的消息。模型历史仍由 `run_inputs` 和 `run_source_messages` 冻结。不得直接把动态页送入模型。快照哈希绑定所选消息、事件、输入游标和恢复引用，不能代替 SourceGuard。
+
+`read_continuity` 仅使用当前执行轮次最新的 settled 图段，核验图身份、停止证据和 checkpoint ID，以位置文档 SHA-256 标记版本。仅当该图段存在采纳记录、输入版本一致且绑定及 Artifact 登记校验通过时才返回摘要与 manifest 引用。进入下一图段后不沿用旧引用。实际恢复仍由运行时读取 checkpoint 和 Artifact，重新核验来源、覆盖及有效性。快照尚未接入 Context 选择。
+
 可在新证据出现后另立工作包的内容：Workspace/Session 摘要生命周期、模型语义压缩、混合语义检索、历史候选批量审核、经验到 Skill 候选。每项须说明实际用户任务、当前失败、权威状态、隐私/版本边界、性能与收益门。
 
-## 12. B 会话开始与交接清单
+## 13. B 会话开始与交接清单
 
 开始前：
 

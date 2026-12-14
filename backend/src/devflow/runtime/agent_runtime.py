@@ -58,6 +58,8 @@ from devflow.runtime.sources import AcquiredSource
 from devflow.runtime.tool_cycle import ToolCycleService
 from devflow.tools.validation import canonical_bytes
 from devflow.context.meter import ByteEstimatePolicy
+from devflow.skills.context import catalog_unit
+from devflow.skills.run_catalog import RunSkillCatalog
 
 
 _ROLES: tuple[Role, ...] = ("planner", "actor", "evaluator", "reporter")
@@ -424,7 +426,20 @@ class AgentRuntimeService:
         experiences = (self.sources.recall_experiences(next(item for item in acquired if item.kind == "trigger"),
             available=128 - len(source_versions), now=now) if request["role"] == "planner" else ())
         source_versions += tuple(item.reference_version() for item in experiences)
+        workspace = self.sources.prepare_workspace_context(identity, request, server_now=now) if len(source_versions) < 128 else None
+        if workspace is not None:
+            source_versions += (workspace.source,)
+        skill_catalog = (self.sources.prepare_run_skill_catalog(identity, server_now=now)
+            if len(source_versions) < 128 else None)
+        skill_projection = None if skill_catalog is None else RunSkillCatalog.decode(skill_catalog.content).project()
+        if skill_catalog is not None and skill_projection is not None and skill_projection.available_count:
+            source_versions += (skill_catalog.source,)
         units = [self.sources.prepare_unit(acquired[0], unit_id="unit_0", ordinal=0, mandatory=True, server_now=now)]
+        if workspace is not None:
+            units.append(self.sources.prepare_unit(workspace, unit_id="unit_1", ordinal=1, server_now=now))
+        if skill_catalog is not None and skill_projection is not None and skill_projection.available_count:
+            units.append(catalog_unit(skill_projection, source_id=skill_catalog.source.source_id,
+                unit_id="unit_" + str(len(units)), ordinal=len(units)))
         for experience in reversed(experiences):
             # With equal optional priority, drop the weaker experience first,
             # before formal history or any current input.

@@ -1,6 +1,6 @@
 # DevFlow Skill 系统接入设计与实施方案
 
-状态：设计，尚未实现。本文安排接入工作，不表示 Skill 能力已经发布。依据[上下文工程规格](context-engineering-implementation.md)、[记忆管理规格](memory-management-implementation.md)、[工具框架](../design/13-tool-harness.md)及当前 Registry/Executor 实现制定；保留现有 LangGraph 编排与工具授权边界。
+状态：部分实现。S1 本地包加载器已实现为独立模块，尚未注册 Skill root、接入模型目录或工具调用，也不是已发布功能。本文余下内容继续作为接入规范。依据[上下文工程规格](context-engineering-implementation.md)、[记忆管理规格](memory-management-implementation.md)、[工具框架](../design/13-tool-harness.md)及当前 Registry/Executor 实现制定；保留现有 LangGraph 编排与工具授权边界。
 
 ## 1. 目标与非目标
 
@@ -12,7 +12,7 @@ Skill 是可复用的工作方法包：用名称和描述帮助模型发现适�
 
 ## 2. 现状与复用点
 
-本次检查在 `backend/src`、`desktop/src` 和 `contracts` 中未找到 Skill 专用实现。以下能力已存在，新增工作以这些入口为基础；设计文档中的旧“尚未实现”标题不能代替源码状态检查。
+S1 已新增 `backend/src/devflow/skills/models.py` 和 `loader.py`，使用直接依赖 PyYAML 6.0.4。加载器只接受调用方提供的 source ID、root 与注册 root identity。root 配置持久化、发现结果登记、Agent 及桌面接入仍未实现。以下现有能力继续作为后续接线入口。
 
 | 入口 | 复用方式 |
 | --- | --- |

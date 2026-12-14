@@ -13,7 +13,7 @@ from typing import Any, cast
 from uuid import uuid4
 
 from contracts.validation import loads
-from contracts.model_attempt_v1 import encode_attempt_document, validate_attempt_result
+from contracts.model_attempt_v1 import encode_attempt_document, validate_agent_attempt_result
 from devflow.agent.agent_documents import decode_agent_document, encode_agent_document
 from devflow.agent.decisions import (
     AcceptanceCriterion, DecisionBasis, DecisionSource, PlanPointer, PlanRequirements,
@@ -210,7 +210,7 @@ class RoleCandidateService:
             raise AdmissionDenied("ROLE_MODEL_PROTOCOL_UNSUPPORTED")
         if attempt_protocol:
             request_bytes = encode_attempt_document("ModelAttemptRequest", request)
-            validate_attempt_result(result, request=request)
+            validate_agent_attempt_result(result, request=request)
         else:
             request_bytes = encode_model_document("ModelAttemptRequest", request)
             validate_model_document("ModelAttemptResult", result, request=request)

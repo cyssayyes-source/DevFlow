@@ -12,6 +12,8 @@ import type { NativeGenerationBridge } from '../shared/nativeGeneration.js';
 import type { OfflineModelBridge } from '../shared/offlineModel.js';
 import type { WorkspaceValidationBridge } from '../shared/workspaceValidation.js';
 import type { MemoryCandidateBridge } from '../shared/memoryCandidates.js';
+import type { SkillSourceBridge, SkillSourceRequest } from '../shared/skillSources.js';
+import type { AppDialogRequest, AppDialogResult } from '../shared/appDialog.js';
 
 // Sandboxed Electron preloads cannot require local modules. Keep the small bridge inline.
 function runObservationBridge(): RunObservationBridge {
@@ -131,9 +133,34 @@ const offlineModel = Object.freeze<OfflineModelBridge>({
 });
 
 contextBridge.exposeInMainWorld('devflowDesktop', Object.freeze({
+  onAppDialog: (listener: (request: AppDialogRequest) => void): (() => void) => {
+    if (typeof listener !== 'function') throw new Error('INVALID_DIALOG_LISTENER');
+    const handler = (_event: unknown, request: AppDialogRequest) => listener(request);
+    ipcRenderer.on('app-dialog:request', handler);
+    return () => ipcRenderer.removeListener('app-dialog:request', handler);
+  },
+  onAppDialogCancel: (listener: (id: string) => void): (() => void) => {
+    if (typeof listener !== 'function') throw new Error('INVALID_DIALOG_LISTENER');
+    const handler = (_event: unknown, id: string) => { if (typeof id === 'string') listener(id); };
+    ipcRenderer.on('app-dialog:cancel', handler);
+    return () => ipcRenderer.removeListener('app-dialog:cancel', handler);
+  },
+  onAppDialogResolved: (listener: (id: string) => void): (() => void) => {
+    if (typeof listener !== 'function') throw new Error('INVALID_DIALOG_LISTENER');
+    const handler = (_event: unknown, id: string) => { if (typeof id === 'string') listener(id); };
+    ipcRenderer.on('app-dialog:resolved', handler);
+    return () => ipcRenderer.removeListener('app-dialog:resolved', handler);
+  },
+  respondAppDialog: (id: string, result: AppDialogResult): Promise<boolean> => ipcRenderer.invoke('app-dialog:respond', id, result).catch(() => false),
+  listAppDialogDirectory: (requestId: string, path: string): Promise<{ ok: boolean; path?: string; parent?: string | null; entries: readonly { name: string; path: string; kind: 'directory' | 'file' }[] }> =>
+    ipcRenderer.invoke('app-dialog:list-directory', requestId, path).catch(() => ({ ok: false, entries: [] })),
   ...workspaceValidation,
   manageMemoryCandidates: (request: Parameters<MemoryCandidateBridge['manageMemoryCandidates']>[0]): ReturnType<MemoryCandidateBridge['manageMemoryCandidates']> =>
     ipcRenderer.invoke('memory-candidates:manage', request).catch(() => ({ ok: false, code: 'MEMORY_UNAVAILABLE', uncertain: true })),
+  selectSkillSourceDirectory: (): ReturnType<SkillSourceBridge['selectSkillSourceDirectory']> =>
+    ipcRenderer.invoke('skill-sources:select-directory').catch(() => { throw new Error('SKILL_SOURCE_DIRECTORY_SELECTION_FAILED'); }),
+  manageSkillSources: (request: SkillSourceRequest): ReturnType<SkillSourceBridge['manageSkillSources']> =>
+    ipcRenderer.invoke('skill-sources:manage', request).catch(() => ({ ok: false, code: 'SKILL_SOURCE_UNAVAILABLE' })),
   ...offlineModel,
   ...workbench,
   ...generation,

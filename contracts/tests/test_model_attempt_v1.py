@@ -10,7 +10,7 @@ from contracts import model_attempt_v1 as attempts
 from contracts.model_attempt_v1 import (
     CONTRACT_VERSION, KINDS, MAX_ATTEMPT_NUMBER, MAX_DOCUMENT_BYTES, SCHEMA_URI,
     decode_attempt_document, encode_attempt_document, validate_attempt_request,
-    validate_attempt_result,
+    validate_agent_attempt_result, validate_attempt_result,
 )
 from contracts.validation import ContractError, ROOT, read_json, validate
 
@@ -53,6 +53,24 @@ class ModelAttemptTests(unittest.TestCase):
                 self.assertEqual(request["step"]["contract_version"], "model.v2")
                 self.assertEqual(values["ModelAttemptResult"]["continuation_ref"]["contract_version"], "model.v2")
                 self.assertEqual(values["ModelAttemptResult"]["continuation_ref"]["schema_version"], 2)
+
+    def test_internal_planner_tool_result_keeps_the_original_attempt_binding(self):
+        values = documents(MAX_ATTEMPT_NUMBER)
+        request, result = values["ModelAttemptRequest"], values["ModelAttemptResult"]
+        request["step"]["role"] = result["role"] = result["continuation_ref"]["role"] = "planner"
+        result["finish_reason"] = "tool_calls"
+        validate_agent_attempt_result(result, request=request)
+        with self.assertRaises(ContractError):
+            validate_attempt_result(result, request=request)
+        for edited in ({**result, "attempt_no": MAX_ATTEMPT_NUMBER + 1},
+                       {**result, "attempt_no": MAX_ATTEMPT_NUMBER - 1},
+                       {**result, "role": "evaluator"},
+                       {**result, "continuation_ref": {**result["continuation_ref"], "role": "actor"}},
+                       {**result, "usage": {**result["usage"], "cached_input_tokens": 1.0}},
+                       {**result, "contract_version": "model.v2"}):
+            with self.subTest(fields=edited.keys()):
+                with self.assertRaises(ContractError):
+                    validate_agent_attempt_result(edited, request=request)
 
     def test_old_and_new_envelopes_require_explicit_selection(self):
         originals = read_json(ROOT / "fixtures/model-v2/valid.json")

@@ -16,6 +16,7 @@ import contracts
 from devflow.api.content import ProjectionContentService
 from devflow.api.desktop import DesktopSession, DrainFacts
 from devflow.api.memory import CANDIDATE_CAPABILITY, CAPABILITY as MEMORY_CAPABILITY, MemoryApi
+from devflow.api.skill_sources import CAPABILITY as SKILL_SOURCES_CAPABILITY
 from devflow.api.owner import OwnerWatch
 from devflow.api.observation import ObservationApi
 from devflow.api.pipe import write_listening_pipe
@@ -340,7 +341,7 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
             stack.push_async_callback(close_execution)
             lifecycle.bind_execution(execution.shutdown)
             capabilities += ("desktop-generation.v2" if logical_execution else "desktop-generation.v1", "run.control",
-                "workspace-validation.v1")
+                "workspace-validation.v1", SKILL_SOURCES_CAPABILITY)
             if logical_execution:
                 from devflow.api.generation import AUTOMATIC_HISTORY_CAPABILITY
 
@@ -365,7 +366,9 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
         profiles = None
         logical_observation = None
         workspace_validation = None
+        skill_sources = None
         if execution is not None:
+            from devflow.api.workspace_protection import WorkspaceProtectionApi
             from devflow.api.generation import GenerationApi
             from devflow.runtime.generation import GenerationService
             from devflow.api.controls import DesktopControlsApi
@@ -374,6 +377,10 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
                 execution.shutdown, instance_id=session._instance_id,
                 contract_version="desktop-generation.v2" if logical_execution else "desktop-generation.v1"))
             controls = DesktopControlsApi(session, DesktopControls(execution.owner, execution.shutdown))
+            workspace_protection = WorkspaceProtectionApi(session, database, execution.protection)
+            from devflow.api.skill_sources import SkillSourcesApi
+            from devflow.infrastructure.skills import SkillSourceStore
+            skill_sources = SkillSourcesApi(session, SkillSourceStore(database))
             from devflow.api.workspace_validation import WorkspaceValidationApi
             workspace_validation = WorkspaceValidationApi(session, execution.owner.validation_policies,
                 owner=execution.owner)
@@ -393,7 +400,10 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
                                          observation=ObservationApi(RunQueries(database), artifacts_enabled=True, health=health),
                                          workbench=workbench, generation=generation, profiles=profiles, controls=controls,
                                          logical_observation=logical_observation, local_index=local_index_api,
-                                         workspace_validation=workspace_validation, memory=MemoryApi(session, lifecycle,
+                                         workspace_validation=workspace_validation,
+                                         workspace_protection=None if execution is None else workspace_protection,
+                                         skill_sources=skill_sources,
+                                         memory=MemoryApi(session, lifecycle,
                                              versions=memory_versions)).start()
         stack.push_async_callback(server.close)
         response = session.accept_startup(startup_document, host=server.host, port=server.port)

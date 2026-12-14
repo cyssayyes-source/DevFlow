@@ -18,7 +18,7 @@ function fixture() {
   const calls = [];
   let display = { id: 1, scaleFactor: 1, workArea: { x: 0, y: 0, width: 1280, height: 720 } };
   const displays = { getDisplayMatching: () => display };
-  const dialog = new NativeGenerationDialog(() => ({ window, document }), { showMessageBox: async (owner, options) => {
+  const dialog = new NativeGenerationDialog(() => ({ window, document }), { present: async (owner, options) => {
     calls.push({ owner, options });
     const reply = deferred(); replies.push(reply); return reply.promise;
   } }, displays);
@@ -132,14 +132,14 @@ test('a late reply cannot transfer consent to a replacement main document', asyn
 });
 
 test('unavailable owners and native failures expose fixed errors and release listeners', async () => {
-  const unavailable = new NativeGenerationDialog(() => null, { showMessageBox: () => { throw new Error('must not open'); } },
+  const unavailable = new NativeGenerationDialog(() => null, { present: () => { throw new Error('must not open'); } },
     { getDisplayMatching: () => { throw new Error('must not inspect'); } });
   await assert.rejects(unavailable.showMessageBox(options), { code: 'GENERATION_DIALOG_UNAVAILABLE' });
   const f = fixture();
   const broken = new NativeGenerationDialog(() => ({ window: f.window, document: f }),
-    { showMessageBox: async () => { throw new Error('PRIVATE_NATIVE_ERROR'); } }, f.displays);
+    { present: async () => { throw new Error('PRIVATE_RENDERER_ERROR'); } }, f.displays);
   await assert.rejects(broken.showMessageBox(options), (error) => error.code === 'GENERATION_DIALOG_UNAVAILABLE'
-    && !error.message.includes('PRIVATE_NATIVE_ERROR')); detached(f);
+    && !error.message.includes('PRIVATE_RENDERER_ERROR')); detached(f);
   f.dialog.close();
   await assert.rejects(f.dialog.showMessageBox(options), { code: 'GENERATION_DIALOG_UNAVAILABLE' });
 });

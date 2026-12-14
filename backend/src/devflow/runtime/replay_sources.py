@@ -17,7 +17,7 @@ from types import MappingProxyType
 from typing import Any, TYPE_CHECKING, cast
 
 from contracts.validation import ContractError, loads
-from contracts.model_attempt_v1 import validate_attempt_request, validate_attempt_result
+from contracts.model_attempt_v1 import validate_agent_attempt_result
 from devflow.agent.agent_documents import decode_agent_document, encode_agent_document
 from devflow.agent.decisions import DecisionBasis, DecisionSource
 from devflow.context.tool_result_projection import MAX_INLINE_BYTES, result_preview
@@ -156,8 +156,7 @@ class ReplaySourceService:
     @staticmethod
     def _validate_attempt(request: dict[str, Any], result: dict[str, Any]) -> None:
         if request.get("contract_version") == "model-attempt.v1":
-            validate_attempt_request(request)
-            validate_attempt_result(result, request=request)
+            validate_agent_attempt_result(result, request=request)
         else:
             validate_model_document("ModelAttemptRequest", request)
             validate_model_document("ModelAttemptResult", result, request=request)

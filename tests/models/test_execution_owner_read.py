@@ -84,7 +84,7 @@ class ExecutionReadContract(RuntimeFixture):
         while not await self.execution.stop_and_drain(timeout=60):
             await asyncio.sleep(0.05)
 
-    def assert_original_replay(self):
+    def assert_original_replay(self, *, tool_roles=("actor",)):
         continued = loads(self.requests[2][1].content)
         if self.provider_id == "openai":
             output = [item for item in continued["input"] if item.get("type") == "function_call_output"]
@@ -107,7 +107,7 @@ class ExecutionReadContract(RuntimeFixture):
             body = loads(request.content)
             self.assertEqual(body["model"], self.profile["model_id"])
             self.assertIs(body["stream"], self.streaming)
-            self.assertEqual(bool(body.get("tools")), role == "actor")
+            self.assertEqual(bool(body.get("tools")), role in tool_roles)
 
     async def test_original_native_read_and_continuation_reach_unique_formal_result(self):
         owner = self.build()

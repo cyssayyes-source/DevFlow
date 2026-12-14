@@ -81,6 +81,7 @@ class ProcessJournal:
         self.database, self.binding = scheduler.database, binding
         self.registry = SqliteArtifactRegistry(self.database)
         self.validation = validation
+        self.protection = scheduler.protection
         if validation is not None and (validation.scheduler is not scheduler or validation.store is not store):
             raise ValueError("Validation must use this process owner's storage and scheduler")
         self._lock = threading.RLock()
@@ -359,6 +360,15 @@ class ProcessJournal:
                 raise AdmissionDenied("TOOL_CALL_UNSETTLED")
             self._controls[spec.reservation_id] = control
             self._checks[spec.reservation_id] = check_current
+        if self.protection is not None:
+            try:
+                self.protection.before(request["identity"]["run_id"], request["call_id"],
+                                       (request["arguments"]["cwd"],))
+            except BaseException:
+                with self._lock:
+                    self._controls.pop(spec.reservation_id, None)
+                    self._checks.pop(spec.reservation_id, None)
+                raise
         try:
             facts = await self.process.execute(spec, reservation, control)
             doc["_physical_facts"] = facts
@@ -366,6 +376,8 @@ class ProcessJournal:
             with self._lock:
                 self._controls.pop(spec.reservation_id, None)
                 self._checks.pop(spec.reservation_id, None)
+            if self.protection is not None:
+                self.protection.after(request["identity"]["run_id"], request["call_id"])
         disposed = False
         if facts.outcome != "unknown":
             try:

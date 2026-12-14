@@ -2,14 +2,15 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ApplicationBackend } from '../dist/electron/main/backend/applicationBackend.js';
 
 const desktop = path.resolve(fileURLToPath(new URL('../', import.meta.url)));
 const installation = path.join(process.env.DEVFLOW_TEST_APPLICATION ?? desktop, '.backend-runtime');
-const directory = await mkdtemp(path.join(tmpdir(), 'devflow-application-backend-'));
+const temporaryRoot = path.join(desktop, '.test-tmp');
+await mkdir(temporaryRoot, { recursive: true });
+const directory = await mkdtemp(path.join(temporaryRoot, 'application-backend-'));
 const backend = new ApplicationBackend(installation, path.join(directory, 'actual-data'), { shutdownWaitMs: 6500 });
 let cleaned = false;
 let locker;
@@ -22,9 +23,11 @@ try {
   assert.equal(backend.workbenchTransport(false), undefined);
   await first;
   assert.equal(backend.state.phase, 'ready', backend.state.code);
-  assert.deepEqual(backend.state.capabilities, ['desktop.lifecycle', 'projection.read', 'run.observe', 'workbench.read', 'workbench.create', 'desktop.owner_watch']);
+  assert.deepEqual(backend.state.capabilities, ['desktop.lifecycle', 'projection.read', 'run.observe', 'workbench.read', 'workbench.create', 'artifacts.read', 'memory.v1', 'memory-candidates.v1', 'desktop.owner_watch']);
+  assert.ok(Number.isSafeInteger(backend.state.startupElapsedMs) && backend.state.startupElapsedMs >= 0);
+  const startupElapsedMs = backend.state.startupElapsedMs;
   assert.ok(backend.observationTransport());
-  assert.equal(backend.artifactTransport(), undefined, 'run.observe does not grant artifacts.read');
+  assert.ok(backend.artifactTransport(), 'negotiated artifacts.read capability enables artifact reads');
   assert.equal(backend.validationTransport(), undefined, 'run.observe does not grant validation.read');
   assert.equal(backend.controlTransport(), undefined, 'run.observe does not grant run.control');
   await assert.rejects(backend.controlReadiness(new AbortController().signal), { code: 'CONTROL_UNAVAILABLE' });
@@ -33,6 +36,7 @@ try {
   assert.ok(Object.isFrozen(backend.state));
   assert.ok(!JSON.stringify(backend.state).includes(directory));
   assert.equal((await backend.status()).health, 'healthy');
+  assert.equal(backend.state.startupElapsedMs, startupElapsedMs, 'startup duration remains the first-ready measurement');
   const program = 'import sqlite3,sys\nc=sqlite3.connect(sys.argv[1]);c.execute("BEGIN IMMEDIATE")\nprint("locked",flush=True)\nsys.stdin.buffer.read()\nc.rollback();c.close()';
   locker = spawn(path.join(installation, 'python/python.exe'), ['-I', '-c', program,
     path.join(directory, 'actual-data/business.sqlite3')], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -78,7 +82,7 @@ try {
     await lockExit;
   }
   if (!cleaned && !await backend.cancelAndExit()) throw new Error(`Unverified backend cleanup; retained ${directory}`);
-  assert.equal(path.dirname(directory), path.resolve(tmpdir()));
-  assert.ok(path.basename(directory).startsWith('devflow-application-backend-'));
+  assert.equal(path.dirname(directory), temporaryRoot);
+  assert.ok(path.basename(directory).startsWith('application-backend-'));
   await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 }

@@ -125,6 +125,7 @@ class PatchJournal:
                 or any(type(item) is not NativePatchBinding for item in (binding, *additional_bindings))):
             raise ValueError("Bounded trusted patch bindings are required")
         self.bindings = (binding, *additional_bindings)
+        self.protection = scheduler.protection
         self._bindings = {item.tool: item for item in self.bindings}
         if len(self._bindings) != len(self.bindings):
             raise ValueError("Duplicate patch bindings")
@@ -383,11 +384,20 @@ class PatchJournal:
 
     def execute(self, doc: dict[str, Any], control: ExecutionControl,
                 put: Callable[[bytes, str], WireRef]) -> AdapterResult:
+        if self.protection is not None:
+            request = doc["request"]
+            paths = tuple(item["path"] for item in request["arguments"]["operations"]) if request.get(
+                "patch_operation", "apply_patch") == "apply_patch" else (request["arguments"]["path"],)
+            self.protection.before(request["identity"]["run_id"], request["call_id"], paths)
         try:
-            return self._execute(doc, control, put)
+            result = self._execute(doc, control, put)
+            return result
         except (sqlite3.DatabaseError, ArtifactError):
             self.scheduler.health.storage_fault("PATCH_STORAGE_UNAVAILABLE")
             raise
+        finally:
+            if self.protection is not None:
+                self.protection.after(doc["request"]["identity"]["run_id"], doc["request"]["call_id"])
 
     def _execute(self, doc: dict[str, Any], control: ExecutionControl,
                  put: Callable[[bytes, str], WireRef]) -> AdapterResult:

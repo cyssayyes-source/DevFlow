@@ -1,9 +1,12 @@
-import type { BrowserWindow, Dialog, MessageBoxOptions, Screen } from 'electron';
+import type { BrowserWindow, MessageBoxOptions, Screen } from 'electron';
 import { GenerationError } from './generationCodec.js';
 
 export interface NativeGenerationDocument {
   readonly window: BrowserWindow;
   readonly document: object;
+}
+export interface ApplicationGenerationDialogPresenter {
+  present(owner: BrowserWindow, options: MessageBoxOptions): Promise<{ response: number }>;
 }
 
 /** Main supplies an opaque document identity and the original trusted window. */
@@ -13,7 +16,7 @@ export class NativeGenerationDialog {
   #revision = 0;
 
   constructor(private readonly current: () => NativeGenerationDocument | null,
-    private readonly native: Pick<Dialog, 'showMessageBox'>,
+    private readonly presenter: ApplicationGenerationDialogPresenter,
     private readonly displays: Pick<Screen, 'getDisplayMatching'>) {}
 
   readonly showMessageBox = async (options: MessageBoxOptions): Promise<{ response: number }> => {
@@ -84,7 +87,7 @@ export class NativeGenerationDialog {
           defaultId: 0, cancelId: 0,
         };
         let result;
-        try { result = await this.native.showMessageBox(owner, { ...pageOptions, signal }); }
+        try { result = await this.presenter.present(owner, { ...pageOptions, signal }); }
         catch { throw new GenerationError('GENERATION_DIALOG_UNAVAILABLE'); }
         if (!unchanged()) throw new GenerationError('GENERATION_SELECTION_CHANGED');
         if (result.response === 2 && page > 0 && pages.length > 1) { page--; continue; }

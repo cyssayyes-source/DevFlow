@@ -12,6 +12,11 @@ from devflow.memory.models import (
     MemorySource,
     MemoryStatus,
 )
+from devflow.memory.layers import LongTermMemoryReference, ShortTermMemorySnapshot, WorkingMemoryProjection
+from devflow.memory.ports import (
+    LongTermMemoryRetriever, LongTermMemoryStore, ShortTermMemoryProvider, WorkingMemoryProvider,
+)
+from devflow.memory.short_term import ShortTermMemoryAssembler, ShortTermMemoryConflict, ShortTermMemoryError
 from devflow.memory.service import (
     MemoryConflict,
     MemoryIntentRequired,
@@ -27,4 +32,7 @@ __all__ = [
     "MemoryContextSource", "MemoryDetails", "MemoryIntentRequired",
     "MemoryKind", "MemoryNotFound", "MemoryOperationError", "MemoryRecord", "MemoryScope", "MemoryScopeError",
     "MemoryService", "MemorySource", "MemoryStatus", "SensitiveMemoryError",
+    "LongTermMemoryReference", "ShortTermMemorySnapshot", "WorkingMemoryProjection",
+    "LongTermMemoryRetriever", "LongTermMemoryStore", "ShortTermMemoryProvider", "WorkingMemoryProvider",
+    "ShortTermMemoryAssembler", "ShortTermMemoryConflict", "ShortTermMemoryError",
 ]

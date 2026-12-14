@@ -10,7 +10,9 @@ import json
 from functools import lru_cache
 from typing import Any, cast
 
-from .validation import ContractError, _check_json, loads, validate
+from jsonschema import Draft202012Validator, FormatChecker
+
+from .validation import ContractError, _check_json, loads, registry, validate
 
 
 CONTRACT_VERSION = "model-attempt.v1"
@@ -22,6 +24,7 @@ KINDS = frozenset({"ModelAttemptRequest", "ModelAttemptResult"})
 _BINDING_FIELDS = ("role", "tool_catalog", "tool_exposure_ref", "tool_exposure_digest")
 _ERROR = "Invalid model attempt document"
 _CODE = "MODEL_ATTEMPT_DOCUMENT_INVALID"
+_ENTRY_RESULT = "https://schemas.devflow.invalid/agent/v3/model-entry.schema.json#/$defs/ModelAttemptResult"
 
 
 def _require(condition: bool) -> None:
@@ -73,19 +76,34 @@ def _invariants(kind: str, value: dict[str, Any]) -> None:
         _same(continuation, value, ("model_profile", *_BINDING_FIELDS))
 
 
-def _validate_metadata(kind: str, value: Any) -> None:
-    validate(SCHEMA_URI, value, kind)
+@lru_cache(maxsize=1)
+def _entry_attempt_validator() -> Draft202012Validator:
+    # The internal Agent entry path uses the published entry-role shape
+    # with the explicit attempt envelope's independent counter and version.
+    schemas = registry()
+    entry = cast(dict[str, Any], schemas.resolver().lookup(_ENTRY_RESULT).contents)
+    schema = {**entry, "properties": {**entry["properties"],
+        "contract_version": {"const": CONTRACT_VERSION},
+        "attempt_no": {"$ref": SCHEMA_URI + "#/$defs/AttemptNumber"}}}
+    return Draft202012Validator(schema, registry=schemas, format_checker=FormatChecker())
+
+
+def _validate_metadata(kind: str, value: Any, entry_tools: bool = False) -> None:
+    if entry_tools:
+        _require(_entry_attempt_validator().is_valid(value))
+    else:
+        validate(SCHEMA_URI, value, kind)
     _exact_numbers(value)
     _invariants(kind, value)
 
 
 @lru_cache(maxsize=128)
-def _validated_metadata(kind: str, content: bytes) -> None:
+def _validated_metadata(kind: str, content: bytes, entry_tools: bool = False) -> None:
     # Only fixed-schema envelope facts are retained, never admission or bodies.
-    _validate_metadata(kind, loads(content))
+    _validate_metadata(kind, loads(content), entry_tools)
 
 
-def _encode(kind: str, value: Any) -> bytes:
+def _encode(kind: str, value: Any, *, entry_tools: bool = False) -> bytes:
     _require(type(kind) is str and kind in KINDS)
     try:
         # Reject Python-only values before JSON could normalize them into a hit.
@@ -93,9 +111,9 @@ def _encode(kind: str, value: Any) -> bytes:
         encoded = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
         _require(len(encoded) <= MAX_DOCUMENT_BYTES)
         if len(encoded) <= _MAX_CACHED_BYTES:
-            _validated_metadata(kind, encoded)
+            _validated_metadata(kind, encoded, entry_tools)
         else:
-            _validate_metadata(kind, value)
+            _validate_metadata(kind, value, entry_tools)
     except (ContractError, UnicodeError, TypeError, ValueError, RecursionError):
         pass
     else:
@@ -110,7 +128,18 @@ def validate_attempt_request(request: Any) -> None:
 
 def validate_attempt_result(result: Any, *, request: Any = None) -> None:
     """Bind a result to the original new-protocol request without renumbering."""
-    _encode("ModelAttemptResult", result)
+    _validate_bound_result(result, request, entry_tools=False)
+
+
+def validate_agent_attempt_result(result: Any, *, request: Any = None) -> None:
+    """Validate attempt results for the Agent's existing native Planner entry path."""
+    entry_tools = (type(result) is dict and result.get("role") == "planner"
+                   and result.get("finish_reason") == "tool_calls")
+    _validate_bound_result(result, request, entry_tools=entry_tools)
+
+
+def _validate_bound_result(result: Any, request: Any, *, entry_tools: bool) -> None:
+    _encode("ModelAttemptResult", result, entry_tools=entry_tools)
     if request is not None:
         validate_attempt_request(request)
         _same(result, request["step"], ("context", "model_profile", "model_step_id", *_BINDING_FIELDS))

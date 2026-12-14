@@ -11,10 +11,17 @@ import type { NativeGenerationBridge } from '../shared/nativeGeneration';
 import type { OfflineModelBridge } from '../shared/offlineModel';
 import type { WorkspaceValidationBridge } from '../shared/workspaceValidation';
 import type { MemoryCandidateBridge } from '../shared/memoryCandidates';
+import type { SkillSourceBridge } from '../shared/skillSources';
+import type { AppDialogRequest, AppDialogResult } from '../shared/appDialog';
 
 declare global {
   interface Window {
-    devflowDesktop?: RunObservationBridge & RunControlBridge & BackendLifecycleBridge & ProjectionContentBridge & RunPageBridge & ApprovalReviewBridge & WorkspaceDirectoryBridge & WorkbenchBridge & NativeGenerationBridge & OfflineModelBridge & WorkspaceValidationBridge & MemoryCandidateBridge & {
+    devflowDesktop?: RunObservationBridge & RunControlBridge & BackendLifecycleBridge & ProjectionContentBridge & RunPageBridge & ApprovalReviewBridge & WorkspaceDirectoryBridge & WorkbenchBridge & NativeGenerationBridge & OfflineModelBridge & WorkspaceValidationBridge & MemoryCandidateBridge & SkillSourceBridge & {
+      onAppDialog: (listener: (request: AppDialogRequest) => void) => () => void;
+      onAppDialogCancel: (listener: (id: string) => void) => () => void;
+      onAppDialogResolved: (listener: (id: string) => void) => () => void;
+      respondAppDialog: (id: string, result: AppDialogResult) => Promise<boolean>;
+      listAppDialogDirectory: (requestId: string, path: string) => Promise<{ ok: boolean; path?: string; parent?: string | null; entries: readonly { name: string; path: string; kind: 'directory' | 'file' }[] }>;
       prepareProviderConnection: (request: ProviderConnectionRequest) => Promise<ProviderConnectionBinding>;
       testProviderConnection: (bindingId: string) => Promise<ProviderConnectionResult>;
       cancelProviderConnection: () => Promise<void>;

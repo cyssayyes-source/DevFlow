@@ -49,7 +49,7 @@ class _AttemptProvider(_GenericProvider):
         model_attempt_v1.validate_attempt_request(request)
 
     def _validate_result(self, result: JsonObject, request: JsonObject) -> None:
-        model_attempt_v1.validate_attempt_result(result, request=request)
+        model_attempt_v1.validate_agent_attempt_result(result, request=request)
 
     def _validate_output(self, output: JsonObject, request: JsonObject) -> None:
         validate_attempt_output(output, request=request)

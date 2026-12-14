@@ -1,5 +1,6 @@
 import { BoundedSseDecoder, SseProtocolError, type SseFrame } from './sse.js';
 import type { WorkbenchPage, WorkbenchPageQuery, WorkspaceView } from '../../shared/workbench.js';
+import type { SkillSourceRecord } from '../../shared/skillSources.js';
 import { validateWorkbenchQuery, validateWorkspacePage } from './workbenchCodec.js';
 
 type PageQuery = Readonly<{ cursor?: string; limit?: number }>;
@@ -16,6 +17,13 @@ export type BackendRequest =
   | Readonly<{ operation: 'getRun'; id: string; query?: RunQuery }>
   | Readonly<{ operation: 'listInputs'; id: string; query?: InputQuery }>
   | Readonly<{ operation: CommandOperation; id: string; idempotencyKey: string; body: unknown }>;
+
+export type { SkillSourceRecord } from '../../shared/skillSources.js';
+export type SkillSourceManagementRequest =
+  | Readonly<{ operation: 'listSkillSources'; workspace_id: string | null; include_disabled?: boolean }>
+  | Readonly<{ operation: 'registerSkillSource'; source_id: string; scope: 'user' | 'workspace';
+      workspace_id: string | null; root_path: string; expected_version: number | null }>
+  | Readonly<{ operation: 'setSkillSourceEnabled'; source_id: string; enabled: boolean; expected_version: number }>;
 
 export interface RunStreamRequest {
   readonly operation: 'streamRunEvents';
@@ -294,6 +302,89 @@ export class BackendHttpTransport {
         if (limit !== undefined && body.items.length > limit) throw new Error();
       } catch { throw new BackendTransportError('BACKEND_INVALID_RESPONSE', response.status); }
       return body;
+    } catch (error) { return this.failure(error, transfer); }
+    finally { this.finish(transfer); }
+  }
+
+  /** Main-only Skill management. Paths must come from a consumed native folder selection. */
+  async manageSkillSources(request: SkillSourceManagementRequest, options: { signal?: AbortSignal } = {}):
+    Promise<Readonly<{ sources?: readonly SkillSourceRecord[]; source?: SkillSourceRecord }>> {
+    if (this.#closed) throw new BackendTransportError('BACKEND_DISCONNECTED');
+    let method: 'GET' | 'POST';
+    let path: string;
+    let body: object | undefined;
+    if (request.operation === 'listSkillSources') {
+      if (request.workspace_id !== null && !/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(request.workspace_id)) invalidRequest();
+      if (request.include_disabled !== undefined && typeof request.include_disabled !== 'boolean') invalidRequest();
+      method = 'GET';
+      const query = [request.workspace_id === null ? '' : 'workspace_id=' + encodeURIComponent(request.workspace_id),
+        request.include_disabled ? 'include_disabled=1' : ''].filter(Boolean).join('&');
+      path = '/api/v2/skills/sources' + (query ? '?' + query : '');
+    } else if (request.operation === 'registerSkillSource') {
+      if (!/^[A-Za-z0-9_-]{1,64}$/.test(request.source_id) || !['user', 'workspace'].includes(request.scope)
+        || request.scope === 'user' && request.workspace_id !== null
+        || request.scope === 'workspace' && (typeof request.workspace_id !== 'string'
+          || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(request.workspace_id))
+        || typeof request.root_path !== 'string' || request.root_path.length < 3 || request.root_path.length > 32767
+        || request.expected_version !== null && (!Number.isSafeInteger(request.expected_version) || request.expected_version < 1)) invalidRequest();
+      method = 'POST';
+      path = '/api/v2/skills/sources/register';
+      body = { source_id: request.source_id, scope: request.scope, workspace_id: request.workspace_id,
+        root_path: request.root_path, expected_version: request.expected_version };
+    } else if (request.operation === 'setSkillSourceEnabled') {
+      if (!/^[A-Za-z0-9_-]{1,64}$/.test(request.source_id) || typeof request.enabled !== 'boolean'
+        || !Number.isSafeInteger(request.expected_version) || request.expected_version < 1) invalidRequest();
+      method = 'POST';
+      path = '/api/v2/skills/sources/set-enabled';
+      body = { source_id: request.source_id, enabled: request.enabled, expected_version: request.expected_version };
+    } else invalidRequest();
+
+    const headers: Record<string, string> = { Accept: 'application/json', Authorization: 'Bearer ' + this.#token };
+    let encoded: string | undefined;
+    if (body !== undefined) {
+      encoded = JSON.stringify(body);
+      if (Buffer.byteLength(encoded, 'utf8') > 8192) throw new BackendTransportError('BACKEND_LIMIT_EXCEEDED');
+      headers['Content-Type'] = 'application/json';
+    }
+    const transfer = this.start(options.signal);
+    try {
+      const response = await this.send(path, { method, headers, body: encoded, redirect: 'manual',
+        credentials: 'omit', cache: 'no-store' }, transfer);
+      const value = await this.readJson(response, transfer);
+      if (!response.ok) {
+        if (!object(value) || typeof value.error_code !== 'string') {
+          throw new BackendTransportError('BACKEND_INVALID_RESPONSE', response.status);
+        }
+        throw new BackendHttpError(response.status, value);
+      }
+      const parseSource = (item: unknown): SkillSourceRecord => {
+        if (!object(item) || Object.keys(item).sort().join(',') !==
+          'config_version,enabled,root_name,scope,source_id,workspace_id'
+          || typeof item.source_id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(item.source_id)
+          || (item.scope !== 'user' && item.scope !== 'workspace')
+          || !(item.workspace_id === null || typeof item.workspace_id === 'string')
+          || typeof item.root_name !== 'string' || !item.root_name || item.root_name.length > 255
+          || typeof item.enabled !== 'boolean' || typeof item.config_version !== 'number'
+          || !Number.isSafeInteger(item.config_version) || item.config_version < 1) {
+          throw new BackendTransportError('BACKEND_INVALID_RESPONSE', response.status);
+        }
+        return Object.freeze({ source_id: item.source_id, scope: item.scope, workspace_id: item.workspace_id,
+          root_name: item.root_name, enabled: item.enabled, config_version: item.config_version });
+      };
+      if (!object(value)) throw new BackendTransportError('BACKEND_INVALID_RESPONSE', response.status);
+      if (request.operation === 'listSkillSources') {
+        if (Object.keys(value).length !== 1 || !Array.isArray(value.sources)) throw new BackendTransportError('BACKEND_INVALID_RESPONSE', response.status);
+        const sources = value.sources.map((item) => parseSource(item));
+        if (sources.some((item) => (!request.include_disabled && !item.enabled)
+          || item.scope === 'workspace' && (request.workspace_id === null || item.workspace_id !== request.workspace_id))) {
+          throw new BackendTransportError('BACKEND_INVALID_RESPONSE', response.status);
+        }
+        return Object.freeze({ sources: Object.freeze(sources) });
+      }
+      if (Object.keys(value).length !== 1 || !Object.hasOwn(value, 'source')) throw new BackendTransportError('BACKEND_INVALID_RESPONSE', response.status);
+      const source = parseSource(value.source);
+      if (source.source_id !== request.source_id) throw new BackendTransportError('BACKEND_INVALID_RESPONSE', response.status);
+      return Object.freeze({ source });
     } catch (error) { return this.failure(error, transfer); }
     finally { this.finish(transfer); }
   }

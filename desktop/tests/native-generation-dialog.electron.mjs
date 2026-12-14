@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { app, BrowserWindow, dialog, screen } from 'electron';
+import { app, BrowserWindow, screen } from 'electron';
 import { NativeGenerationDialog } from '../dist/electron/main/backend/nativeGenerationDialog.js';
 import { NativeGenerationBroker } from '../dist/electron/main/backend/generationBroker.js';
 import { prepared, prepareRequest, status } from './generation-fixtures.mjs';
@@ -15,13 +15,10 @@ async function main() {
   const summary = prepared();
   let reads = 0, sends = 0;
   const native = new NativeGenerationDialog(() => owner.isDestroyed() ? null : ({ window: owner, document }), {
-    showMessageBox: async (parent, options) => {
-      console.log(JSON.stringify({ event: 'native_page_opening', page: options.message,
+    present: async (_parent, options) => {
+      console.log(JSON.stringify({ event: 'application_dialog_requested', page: options.message,
         buttons: options.buttons, lines: options.detail?.split('\n').length }));
-      const result = await dialog.showMessageBox(parent, options);
-      console.log(JSON.stringify({ event: 'native_page_returned', page: options.message,
-        response: result.response, aborted: options.signal?.aborted }));
-      return result;
+      return { response: 0 };
     },
   }, screen);
   const broker = new NativeGenerationBroker({ instanceId: summary.instance_id,
@@ -40,12 +37,12 @@ async function main() {
   try {
     if (verifyFailureExit) assert.fail('TEST_EXPECTED_ENTRY_FAILURE');
     const item = await broker.prepare(prepareRequest());
-    console.log(JSON.stringify({ event: 'native_prompt_opening', credentialReads: reads, providerUploads: sends }));
+    console.log(JSON.stringify({ event: 'application_prompt_opening', credentialReads: reads, providerUploads: sends }));
     const result = await broker.confirm(item.handle);
-    console.log(JSON.stringify({ event: 'native_result', result, credentialReads: reads, providerUploads: sends }));
+    console.log(JSON.stringify({ event: 'application_result', result, credentialReads: reads, providerUploads: sends }));
     assert.deepEqual(result, { outcome: 'cancelled' });
     assert.equal(reads, 0); assert.equal(sends, 0);
-    console.log(JSON.stringify({ event: 'native_cancel_verified', result, credentialReads: reads, providerUploads: sends }));
+    console.log(JSON.stringify({ event: 'application_cancel_verified', result, credentialReads: reads, providerUploads: sends }));
   } finally {
     clearTimeout(timeout); broker.close(); native.close();
     owner.destroy();

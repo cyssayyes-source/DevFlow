@@ -28,6 +28,7 @@ from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
 
 if TYPE_CHECKING:
     from devflow.runtime.activity import RunActivityService
+    from devflow.runtime.workspace_protection import WorkspaceProtectionService
 
 
 Operation = Literal["start", "advance", "resume", "apply_inputs"]
@@ -82,6 +83,7 @@ class RunScheduler:
             raise ValueError("Backend owner must match the actual scheduler stores and worker")
         self.owner = owner
         self.activity: RunActivityService | None = None
+        self.protection: WorkspaceProtectionService | None = None
 
     def _activity_for(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> RunActivityService | None:
         configured = tx.execute("SELECT 1 FROM active_time_runs WHERE run_id=?", (identity.run_id,)).fetchone()
@@ -101,7 +103,8 @@ class RunScheduler:
     def schedule(self, run_id: str) -> GraphIdentity:
         """Acquire the Workspace claim once. A duplicate never increments epoch."""
         with self.health.lifecycle.operation():
-            return self._schedule(run_id)
+            identity = self._schedule(run_id)
+            return identity
 
     def _authorize_run(self, tx: SqliteUnitOfWork, run_id: str, *, require_native: bool = False) -> None:
         try:
@@ -127,7 +130,9 @@ class RunScheduler:
             if row["cancel_requested_at"] is not None or row["stop_reason"] is not None:
                 raise AdmissionDenied("RUN_STOPPING")
             read_run_limits(tx, run_id).require_time(now)
-            if tx.execute("SELECT 1 FROM workspace_claims WHERE workspace_id=?", (row["workspace_id"],)).fetchone():
+            if tx.execute("SELECT 1 FROM workspace_claims WHERE workspace_id=? UNION ALL "
+                          "SELECT 1 FROM protection_maintenance WHERE workspace_id=?",
+                          (row["workspace_id"], row["workspace_id"])).fetchone():
                 raise AdmissionDenied("WORKSPACE_BUSY")
             tx.execute("INSERT INTO workspace_claims VALUES (?, ?, ?)", (row["workspace_id"], run_id, _stamp(now)))
             tx.execute("UPDATE runs SET status='running', version=version+1, execution_epoch=execution_epoch+1, "
@@ -140,8 +145,9 @@ class RunScheduler:
                 self.owner.bind_run(tx, identity, now=_stamp(now))
             self._ready()
             tx.commit()
-            return identity
-
+        if self.protection is not None:
+            self.protection.baseline(run_id)
+        return identity
     def _admit(self, tx: SqliteUnitOfWork, identity: GraphIdentity, *, finishing_preparation: bool = False) -> None:
         self._authorize_run(tx, identity.run_id)
         if self.owner is not None:

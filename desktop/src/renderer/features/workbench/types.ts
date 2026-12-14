@@ -20,7 +20,7 @@ export type Conversation = {
 };
 
 export type PermissionPreset = 'deny' | 'ask' | 'allow';
-export type SettingsSection = 'general' | 'providers' | 'tools' | 'terminal' | 'memory';
+export type SettingsSection = 'general' | 'providers' | 'tools' | 'terminal' | 'memory' | 'skills';
 export type ToolName = 'list_files' | 'read_file' | 'search_text' | 'apply_patch' | 'execute_process' | 'git_observe';
 
 export type ProviderConfig = {
