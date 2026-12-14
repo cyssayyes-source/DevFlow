@@ -7,7 +7,7 @@ from devflow.infrastructure.sqlite.instance import DataDirectoryLease
 from devflow.integrations.telemetry.settings import TelemetrySettings
 from devflow.integrations.telemetry.worker import TelemetryBinding, _UnavailableTelemetry, build_bound_telemetry
 from devflow.application.common.credentials import SecretValue
-from devflow.runtime.ports.telemetry import NoopTelemetry
+from devflow.integrations.telemetry.ports import NoopTelemetry
 from devflow.runtime.telemetry_consumer import CommittedTelemetryConsumer
 
 

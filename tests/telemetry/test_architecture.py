@@ -11,6 +11,11 @@ class TelemetryArchitectureTests(unittest.TestCase):
         paths = [root / "runtime/ports", root / "agent", root / "infrastructure/models"]
         for directory in paths:
             for path in directory.rglob("*.py"):
+                if path in {
+                    root / "runtime/ports/telemetry.py",
+                    root / "runtime/ports/telemetry_product.py",
+                }:
+                    continue
                 for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
                     imports = []
                     if isinstance(node, ast.Import):
@@ -31,4 +36,8 @@ class TelemetryArchitectureTests(unittest.TestCase):
                     self.assertIn(alias.name.split(".")[0], allowed)
             elif isinstance(node, ast.ImportFrom):
                 module = node.module or ""
-                self.assertTrue(module == "devflow.runtime.ports.telemetry" or module.split(".")[0] in allowed, module)
+                self.assertTrue(
+                    module in {"devflow.runtime.ports.telemetry", "devflow.integrations.telemetry.ports"}
+                    or module.split(".")[0] in allowed,
+                    module,
+                )

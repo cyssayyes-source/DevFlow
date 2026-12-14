@@ -20,7 +20,7 @@ import re
 from threading import Lock, Thread
 import time
 
-from devflow.runtime.ports.telemetry import (
+from devflow.integrations.telemetry.ports import (
     NoopTelemetry, TelemetryEvent, TelemetryLifecycle, TelemetryStats,
 )
 from devflow.runtime.telemetry import MAX_EVENT_BYTES, decode_event, encode_event, observation_id

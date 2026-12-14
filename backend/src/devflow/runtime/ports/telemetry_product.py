@@ -2,7 +2,7 @@
 
 from typing import Protocol
 
-from devflow.runtime.ports.telemetry import TelemetrySink
+from devflow.integrations.telemetry.ports import TelemetrySink
 
 
 class RunTelemetryObserver(TelemetrySink, Protocol):

@@ -15,7 +15,7 @@ import json
 import re
 from typing import cast
 
-from devflow.runtime.ports.telemetry import (
+from devflow.integrations.telemetry.ports import (
     MeasurementQuality,
     ObservationKind,
     TelemetryEvent,

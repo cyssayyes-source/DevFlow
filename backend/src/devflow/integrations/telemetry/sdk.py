@@ -15,7 +15,7 @@ import math
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
-from devflow.runtime.ports.telemetry import TelemetryEvent
+from devflow.integrations.telemetry.ports import TelemetryEvent
 from devflow.runtime.telemetry import event_bytes, event_id, observation_id, trace_id
 
 if TYPE_CHECKING:

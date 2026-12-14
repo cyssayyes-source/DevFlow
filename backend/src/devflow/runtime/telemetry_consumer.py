@@ -12,7 +12,7 @@ from threading import Event, Lock, Thread
 import time
 
 from devflow.infrastructure.sqlite import SqliteDatabase
-from devflow.runtime.ports.telemetry import NoopTelemetry, TelemetryEvent, TelemetryLifecycle, TelemetryStats
+from devflow.integrations.telemetry.ports import NoopTelemetry, TelemetryEvent, TelemetryLifecycle, TelemetryStats
 from devflow.runtime.telemetry import (
     encode_event, observation_id, project_control, project_graph_segment,
     project_run, project_tool_call, project_wait,

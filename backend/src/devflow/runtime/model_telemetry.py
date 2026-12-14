@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from devflow.infrastructure.sqlite import SqliteDatabase
-from devflow.runtime.ports.telemetry import NoopTelemetry, TelemetrySink
+from devflow.integrations.telemetry.ports import NoopTelemetry, TelemetrySink
 from devflow.runtime.telemetry import offer_committed, project_model_attempt
 
 

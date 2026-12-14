@@ -38,7 +38,7 @@ from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, C
 from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
 from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.application.common.errors import StorageError
-from devflow.runtime.ports.telemetry_product import RunTelemetryObserver
+from devflow.integrations.telemetry.ports_product import RunTelemetryObserver
 from devflow.runtime.run_creation_intents import RunCreationIntentService
 from devflow.runtime.run_credentials import RunCredentialStore
 from devflow.runtime.run_profiles import TrustedRunProfiles

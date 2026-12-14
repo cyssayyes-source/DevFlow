@@ -1,40 +1,67 @@
-diff --git a/backend/src/devflow/infrastructure/sqlite/database.py b/backend/src/devflow/infrastructure/sqlite/database.py
---- a/backend/src/devflow/infrastructure/sqlite/database.py
-+++ b/backend/src/devflow/infrastructure/sqlite/database.py
-@@ -17,6 +17,8 @@
-     CommandReceipt, IdempotencyConflict, MigrationError, StorageError,
- )
-+from devflow.runtime.ports.telemetry import TelemetryEvent, TelemetrySink
+diff --git "a/backend/src/devflow/infrastructure/sqlite/database.py" "b/backend/src/devflow/infrastructure/sqlite/database.py"
+index 517bf05..2124f42 100644
+--- "a/backend/src/devflow/infrastructure/sqlite/database.py"
++++ "b/backend/src/devflow/infrastructure/sqlite/database.py"
+@@ -23,6 +23,8 @@ from devflow.application.common.ports import CommandReceipt
+ from devflow.infrastructure.write_barrier import WriteBarrier, storage_write_barrier
+ from devflow.infrastructure.sqlite.writers import local_sqlite_writers
+ from devflow.application.common.errors import IdempotencyConflict, MigrationError, StorageError
++from devflow.integrations.telemetry.ports import TelemetryEvent, TelemetrySink
 +from devflow.runtime.telemetry import decode_event, encode_event, offer_committed
  
  
  _MIGRATION_TABLE_SQL = """CREATE TABLE IF NOT EXISTS schema_migrations (
-@@ -89,6 +91,7 @@
+@@ -96,6 +98,7 @@ class SqliteDatabase:
+     def __init__(
          self, path: Path, *, migrations_dir: Path | None = None,
          busy_timeout_ms: int = 5000,
 +        telemetry: TelemetrySink | None = None,
      ) -> None:
-@@ -98,6 +101,7 @@
+         if type(busy_timeout_ms) is not int or not 0 <= busy_timeout_ms <= 30000:
+             raise ValueError("busy_timeout_ms must be between 0 and 30000")
+@@ -103,6 +106,7 @@ class SqliteDatabase:
+         self.migrations_dir = migrations_dir or Path(str(files("backend.migrations")))
          self.busy_timeout_ms = busy_timeout_ms
          self.write_barrier = storage_write_barrier(self.path)
 +        self._telemetry = telemetry
+         self._read_session: ContextVar[_ConnectionSession | None] = ContextVar("sqlite_read_session", default=None)
+         self._write_session: ContextVar[_ConnectionSession | None] = ContextVar("sqlite_write_session", default=None)
  
-     def _connect(self, *, readonly: bool = False) -> sqlite3.Connection:
-@@ -190,7 +194,7 @@
+@@ -202,7 +206,7 @@ class SqliteDatabase:
      def transaction(self) -> "SqliteUnitOfWork":
--        return SqliteUnitOfWork(self._connect, self.write_barrier)
-+        return SqliteUnitOfWork(self._connect, self.write_barrier, telemetry=self._telemetry)
+         session = self._write_session.get()
+         if session is None or not session.available():
+-            return SqliteUnitOfWork(self._connect, self.write_barrier)
++            return SqliteUnitOfWork(self._connect, self.write_barrier, telemetry=self._telemetry)
+ 
+         def connect() -> sqlite3.Connection:
+             if not session.available():
+@@ -217,7 +221,7 @@ class SqliteDatabase:
+             else:
+                 connection.close()
+ 
+-        return SqliteUnitOfWork(connect, self.write_barrier, release=release)
++        return SqliteUnitOfWork(connect, self.write_barrier, release=release, telemetry=self._telemetry)
  
      @contextmanager
-@@ -235,7 +239,10 @@
--    def __init__(self, connect: Callable[[], sqlite3.Connection], barrier: WriteBarrier) -> None:
-+    def __init__(self, connect: Callable[[], sqlite3.Connection], barrier: WriteBarrier,
-+                 *, telemetry: TelemetrySink | None = None) -> None:
+     def write_session(self) -> Iterator[None]:
+@@ -389,8 +393,11 @@ class SqliteUnitOfWork:
+     """A connection belongs to one synchronous use case; no external await inside."""
+ 
+     def __init__(self, connect: Callable[[], sqlite3.Connection], barrier: WriteBarrier, *,
+-                 release: Callable[[sqlite3.Connection, bool], None] | None = None) -> None:
++                 release: Callable[[sqlite3.Connection, bool], None] | None = None,
++                 telemetry: TelemetrySink | None = None) -> None:
          self._connect, self._barrier = connect, barrier
 +        self._telemetry = telemetry
 +        self._telemetry_events: list[TelemetryEvent] = []
-         self._raw_connection: sqlite3.Connection | None = None
-@@ -294,6 +301,18 @@
+         self._release = release
+         self._cursors: WeakSet[sqlite3.Cursor] = WeakSet()
+         self._writers = local_sqlite_writers(barrier)
+@@ -484,6 +491,16 @@ class SqliteUnitOfWork:
+             self._failed = True
+             raise
+ 
 +    def stage_telemetry(self, event: TelemetryEvent) -> bool:
 +        """Optional metadata only. Rollback discards this bounded in-memory batch."""
 +        if self._telemetry is None or not self._active or self._failed or len(self._telemetry_events) >= 32:
@@ -48,7 +75,8 @@ diff --git a/backend/src/devflow/infrastructure/sqlite/database.py b/backend/src
      def commit(self) -> None:
          if not self._active or self._failed:
              raise StorageError("Unit of work is inactive or failed")
-@@ -302,11 +321,18 @@
+@@ -493,9 +510,15 @@ class SqliteUnitOfWork:
+             self._writers.released(self.transaction_id)
          except BaseException:
              self._failed = True
 +            self._telemetry_events.clear()
@@ -61,5 +89,5 @@ diff --git a/backend/src/devflow/infrastructure/sqlite/database.py b/backend/src
      def rollback(self) -> None:
 +        self._telemetry_events.clear()
          if self._active:
-             self._connection.rollback()
-             self._active = False
+             try:
+                 self._connection.rollback()

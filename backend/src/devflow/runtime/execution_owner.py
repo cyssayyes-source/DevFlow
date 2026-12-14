@@ -57,7 +57,7 @@ from devflow.agent.state.ports import GraphIdentity, GraphPort
 from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.application.models.ports import ModelBinding, ModelProvider
 from devflow.application.common.errors import IdempotencyConflict, StorageError
-from devflow.runtime.ports.telemetry_product import RunTelemetryObserver
+from devflow.integrations.telemetry.ports_product import RunTelemetryObserver
 from devflow.tools.types import ToolRef
 from devflow.runtime.processes import NativeProcessBinding, ProcessJournal
 from devflow.runtime.role_candidates import RoleCandidateService

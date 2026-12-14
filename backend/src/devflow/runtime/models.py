@@ -51,7 +51,7 @@ from devflow.runtime.compaction_attempts import require_compaction_preparation, 
 from devflow.runtime.compaction_successor_authority import require_adopted_successor
 from devflow.runtime.run_limits import RunLimits, read_run_limits
 from devflow.runtime.model_telemetry import publish_model_evidence
-from devflow.runtime.ports.telemetry import TelemetrySink
+from devflow.integrations.telemetry.ports import TelemetrySink
 from devflow.runtime.scheduler import RunScheduler, _event, _stamp
 
 if TYPE_CHECKING:
