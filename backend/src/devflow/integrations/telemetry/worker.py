@@ -24,7 +24,7 @@ from devflow.runtime.ports.telemetry import (
     NoopTelemetry, TelemetryEvent, TelemetryLifecycle, TelemetryStats,
 )
 from devflow.runtime.telemetry import MAX_EVENT_BYTES, decode_event, encode_event, observation_id
-from devflow.runtime.ports.credentials import SecretValue, canonicalize_endpoint
+from devflow.application.common.credentials import SecretValue, canonicalize_endpoint
 
 
 @dataclass(frozen=True, slots=True)

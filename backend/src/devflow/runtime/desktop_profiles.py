@@ -27,7 +27,7 @@ from devflow.runtime.observation_bindings import ObservationBinding
 from devflow.runtime.patches import NativePatchBinding
 from devflow.runtime.processes import NativeProcessBinding
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.credentials import ProviderBinding
+from devflow.application.common.credentials import ProviderBinding
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles
 from devflow.tools.registry import ToolRegistry

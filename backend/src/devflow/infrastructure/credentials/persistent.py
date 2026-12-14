@@ -6,7 +6,7 @@ import sqlite3
 from typing import cast, Literal
 
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
-from devflow.runtime.ports.credentials import (
+from devflow.application.common.credentials import (
     CredentialBindingRejected, CredentialUnavailable, ProviderBinding, SecretValue,
 )
 from devflow.application.common.errors import StorageError

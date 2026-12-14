@@ -12,7 +12,7 @@ from devflow.api.desktop import DesktopProtocolError, DesktopSession
 from devflow.runtime.desktop_runtime import DesktopLifecycle
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import ArtifactError
-from devflow.runtime.ports.credentials import SecretValue
+from devflow.application.common.credentials import SecretValue
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.application.common.errors import RunCreationError
 

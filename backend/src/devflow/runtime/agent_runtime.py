@@ -45,7 +45,7 @@ from devflow.agent.ports import (
 from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.context.ports import CapacityPolicy, InputMeasurement, PreparedContext, Role, ToolExposureSnapshot
 from devflow.agent.state.ports import GraphIdentity, GraphPosition, WaitBinding
-from devflow.runtime.ports.credentials import ProviderBinding
+from devflow.application.common.credentials import ProviderBinding
 from devflow.runtime.ports.model import ModelBinding
 from devflow.runtime.ports.logical_model import ModelLoopLimit, PreparedLogicalModel
 from devflow.runtime.ports.compaction_request import CompactionRequest

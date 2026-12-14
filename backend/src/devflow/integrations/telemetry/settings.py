@@ -11,7 +11,7 @@ from typing import Any
 
 from contracts.validation import loads
 from devflow.integrations.telemetry.worker import TelemetryBinding
-from devflow.runtime.ports.credentials import CredentialBindingRejected, SecretValue
+from devflow.application.common.credentials import CredentialBindingRejected, SecretValue
 
 
 _LIMIT = 16384

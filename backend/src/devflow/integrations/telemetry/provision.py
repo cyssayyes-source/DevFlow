@@ -17,7 +17,7 @@ from devflow.infrastructure.sqlite.instance import DataDirectoryLease
 from devflow.integrations.telemetry.local_credentials import TelemetryCredentialStore, WindowsTelemetryCredentials
 from devflow.integrations.telemetry.settings import TelemetrySettings, TelemetrySettingsFile, _signature
 from devflow.integrations.telemetry.worker import TelemetryBinding
-from devflow.runtime.ports.credentials import CredentialBindingRejected, CredentialUnavailable, SecretValue
+from devflow.application.common.credentials import CredentialBindingRejected, CredentialUnavailable, SecretValue
 
 
 SETTINGS_NAME = "telemetry-settings.json"

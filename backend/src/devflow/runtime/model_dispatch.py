@@ -28,7 +28,7 @@ from devflow.infrastructure.models.langchain_provider import create_langchain_pr
 from devflow.infrastructure.models.langchain_transport import ADAPTER_VERSION, LangChainTransport
 from devflow.application.common.errors import AdmissionDenied
 from devflow.context.ports import CapacityPolicy, InputMeasurement, Role, ToolExposureSnapshot
-from devflow.runtime.ports.credentials import ProviderBinding
+from devflow.application.common.credentials import ProviderBinding
 from devflow.runtime.ports.model import ModelArtifacts, ModelBinding, ModelCredentials, ModelProvider
 from devflow.tools.validation import validate_harness
 

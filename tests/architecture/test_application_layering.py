@@ -31,6 +31,8 @@ class ApplicationLayeringTests(unittest.TestCase):
         from devflow.tools.validation_facts import EvidenceDocument
         from devflow.runtime.ports.tools import ToolRef as LegacyToolRef
         from devflow.tools.types import ToolRef
+        from devflow.runtime.ports.credentials import SecretValue as LegacySecretValue
+        from devflow.application.common.credentials import SecretValue
         from devflow.runtime.ports.context import SourceVersion as LegacySourceVersion
         from devflow.context.ports import SourceVersion
         from devflow.runtime.ports.context_v2 import HistoricalRunResult as LegacyHistoricalRunResult
@@ -47,6 +49,7 @@ class ApplicationLayeringTests(unittest.TestCase):
         self.assertIs(LegacyBackendProcessIdentity, BackendProcessIdentity)
         self.assertIs(LegacyEvidenceDocument, EvidenceDocument)
         self.assertIs(LegacyToolRef, ToolRef)
+        self.assertIs(LegacySecretValue, SecretValue)
         self.assertIs(LegacySourceVersion, SourceVersion)
         self.assertIs(LegacyHistoricalRunResult, HistoricalRunResult)
 

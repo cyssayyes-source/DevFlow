@@ -3,7 +3,7 @@
 from collections.abc import Callable, Iterable
 from threading import RLock
 
-from devflow.runtime.ports.credentials import (
+from devflow.application.common.credentials import (
     CredentialBindingRejected, CredentialUnavailable, ProviderBinding, SecretValue,
 )
 

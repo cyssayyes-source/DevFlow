@@ -29,6 +29,9 @@ subprocess boundary remain unchanged.
   export.
 - `tools/types.py` owns tool wire types, invocation results, and tool capability
   protocols. `runtime/ports/tools.py` remains a compatibility export.
+- `application/common/credentials.py` owns provider binding and secret
+  capability contracts. `runtime/ports/credentials.py` remains a compatibility
+  export.
 - `context/ports.py` owns context units, source guards, measurements, and
   builder capabilities. `runtime/ports/context.py` is a compatibility export.
 - `context/historical.py` owns immutable historical Run result facts, while

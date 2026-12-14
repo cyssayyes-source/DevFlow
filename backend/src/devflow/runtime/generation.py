@@ -19,7 +19,7 @@ from devflow.runtime.execution_owner import AgentExecutionOwner
 from devflow.runtime.execution_shutdown import ExecutionShutdown
 from devflow.runtime.models import ModelProtocol
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.credentials import CredentialError, SecretValue
+from devflow.application.common.credentials import CredentialError, SecretValue
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.run_authorization_service import RunAuthorizationService
 from devflow.runtime.run_creation_intents import RunCreationIntentService

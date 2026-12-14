@@ -17,7 +17,7 @@ from devflow.runtime.ports.artifacts import (
     ArtifactAccessDenied, ArtifactRecord, ArtifactRef, ArtifactWriter,
     InternalArtifactReader, validate_artifact_id,
 )
-from devflow.runtime.ports.credentials import (
+from devflow.application.common.credentials import (
     CredentialBindingRejected, CredentialResolver, ProviderBinding,
     canonicalize_endpoint,
 )

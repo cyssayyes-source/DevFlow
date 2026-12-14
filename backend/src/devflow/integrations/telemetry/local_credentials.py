@@ -13,7 +13,7 @@ from typing import Any, Protocol
 
 from contracts.validation import loads
 from devflow.integrations.telemetry.worker import TelemetryBinding
-from devflow.runtime.ports.credentials import CredentialBindingRejected, CredentialUnavailable, SecretValue
+from devflow.application.common.credentials import CredentialBindingRejected, CredentialUnavailable, SecretValue
 
 
 _REFERENCE = re.compile(r"windows-credential:DevFlow/telemetry/[a-f0-9]{32}\Z", re.ASCII)
