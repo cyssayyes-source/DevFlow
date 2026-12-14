@@ -1,6 +1,16 @@
-"""Stable errors shared by API adapters and application read use cases."""
+"""Stable errors shared by API adapters and application use cases."""
 
-from devflow.runtime.ports.storage import StorageError
+
+class StorageError(RuntimeError):
+    """Storage cannot provide the requested durable fact."""
+
+
+class MigrationError(StorageError):
+    """The database and migration history are incompatible."""
+
+
+class IdempotencyConflict(StorageError):
+    """A command key is already bound to a different request."""
 
 
 class QueryError(StorageError):

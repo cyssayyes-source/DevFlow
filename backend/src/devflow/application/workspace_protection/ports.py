@@ -12,7 +12,7 @@ from devflow.application.workspace_protection.models import (
     WorkspaceProtectionRollback,
     ManifestFile,
 )
-from devflow.runtime.ports.workspace import (
+from devflow.workspaces.models import (
     FileIdentity,
     FileObservation,
     FileSnapshot,

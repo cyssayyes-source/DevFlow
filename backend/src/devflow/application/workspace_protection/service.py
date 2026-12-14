@@ -23,7 +23,7 @@ from devflow.application.workspace_protection.ports import (
     WorkspaceProtectionWorkspace,
 )
 from devflow.runtime.ports.artifacts import ArtifactError, ArtifactRegistry, InternalArtifactReader
-from devflow.runtime.ports.workspace import FileIdentity, FileSnapshot, FileWritePlan, WorkspaceError
+from devflow.workspaces.models import FileIdentity, FileSnapshot, FileWritePlan, WorkspaceError
 
 
 def _now() -> str:

@@ -1,19 +1,9 @@
-"""Framework-independent transaction boundary for business storage."""
+"""Compatibility exports for the former runtime storage port module."""
 
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-
-class StorageError(RuntimeError):
-    """Storage cannot provide the requested durable fact."""
-
-
-class MigrationError(StorageError):
-    """The database and migration history are incompatible."""
-
-
-class IdempotencyConflict(StorageError):
-    """A command key is already bound to a different request."""
+from devflow.application.common.errors import IdempotencyConflict, MigrationError, StorageError
 
 
 @dataclass(frozen=True)
