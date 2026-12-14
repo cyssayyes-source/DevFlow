@@ -64,10 +64,10 @@ class InstalledAgentCatalog:
                  or {item.reference()["tool_id"].removeprefix("native.") for item in self.index_bindings}
                     != set(_INDEX_VERSIONS))):
             raise ValueError("Exact independent index bindings are required")
-        if (type(self.skill_bindings) is not tuple or self.skill_bindings and
-                (len(self.skill_bindings) != 2 or
-                 {item.reference()["tool_id"].removeprefix("native.") for item in self.skill_bindings}
-                    != set(_SKILL_VERSIONS))):
+        if (type(self.skill_bindings) is not tuple or len(self.skill_bindings) != 2
+                or {item.reference()["tool_id"].removeprefix("native.") for item in self.skill_bindings}
+                    != set(_SKILL_VERSIONS)
+                or any(type(item) is not ObservationBinding for item in self.skill_bindings)):
             raise ValueError("Exact Skill tool bindings are required")
         snapshot = self.snapshot
         validate_harness("ToolCatalogSnapshot", snapshot)
