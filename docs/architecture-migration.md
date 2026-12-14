@@ -19,6 +19,8 @@ subprocess boundary remain unchanged.
   export.
 - `context/ports.py` owns context units, source guards, measurements, and
   builder capabilities. `runtime/ports/context.py` is a compatibility export.
+- `context/historical.py` owns immutable historical Run result facts, while
+  `runtime/ports/context_v2.py` remains a compatibility export.
 - `application/common/errors.py` owns storage, artifact, admission, query, and
   run application errors. Runtime port modules keep compatibility exports.
 - `workspaces/models.py` owns workspace identities, snapshots, and write

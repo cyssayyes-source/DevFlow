@@ -12,7 +12,7 @@ from contracts.validation import ContractError, loads, validate
 from devflow.infrastructure.models.documents_v2 import validate_model_input
 from devflow.context.ports import PreparedContext
 from devflow.context.ports import SourceVersion
-from devflow.runtime.ports.context_v2 import HistoricalRunResult
+from devflow.context.historical import HistoricalRunResult
 
 from . import documents as common
 

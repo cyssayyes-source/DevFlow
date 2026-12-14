@@ -28,7 +28,7 @@ from devflow.runtime.ports.compaction_request import CompactionRequest
 from devflow.runtime.ports.compaction_selection import CompactionSourceSelection, SelectedFormalResult
 from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.context.ports import SourceGuard, SourceVersion
-from devflow.runtime.ports.context_v2 import HistoricalRunResult
+from devflow.context.historical import HistoricalRunResult
 from devflow.agent.state.ports import GraphIdentity, GraphPosition
 from devflow.runtime.ports.role_preparation import StoppedRolePreparation
 from devflow.application.common.errors import IdempotencyConflict, StorageError

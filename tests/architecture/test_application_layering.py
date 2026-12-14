@@ -23,6 +23,8 @@ class ApplicationLayeringTests(unittest.TestCase):
         from devflow.agent.state.ports import GraphIdentity
         from devflow.runtime.ports.context import SourceVersion as LegacySourceVersion
         from devflow.context.ports import SourceVersion
+        from devflow.runtime.ports.context_v2 import HistoricalRunResult as LegacyHistoricalRunResult
+        from devflow.context.historical import HistoricalRunResult
 
         self.assertIs(LegacyAdmissionDenied, AdmissionDenied)
         self.assertIs(LegacyArtifactError, ArtifactError)
@@ -31,6 +33,7 @@ class ApplicationLayeringTests(unittest.TestCase):
         self.assertIs(LegacyRunAdmission, RunAdmission)
         self.assertIs(LegacyGraphIdentity, GraphIdentity)
         self.assertIs(LegacySourceVersion, SourceVersion)
+        self.assertIs(LegacyHistoricalRunResult, HistoricalRunResult)
 
     def test_application_modules_follow_dependency_direction(self):
         violations: list[str] = []

@@ -15,7 +15,7 @@ from contracts.validation import ContractError, loads, validate
 from devflow.runtime.ports.compaction_facts import LoadedCompactionFact
 from devflow.runtime.ports.compaction_sources import PreparedCompactionSources, PreparedExcerpt
 from devflow.runtime.ports.compaction_summary import CompactionFactReference
-from devflow.runtime.ports.context_v2 import HistoricalRunResult
+from devflow.context.historical import HistoricalRunResult
 
 from .builder import canonical_bytes
 from .compaction_summary import _material, _references

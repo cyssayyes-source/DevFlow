@@ -11,7 +11,7 @@ from contracts.tools_v2 import tool_fact_to_json
 from contracts.validation import ContractError, loads
 from devflow.infrastructure.models.documents_v2 import validate_model_input
 from devflow.context.ports import ContextUnit, PreparedContext, RequestMeter, Role, ToolExposureSnapshot
-from devflow.runtime.ports.context_v2 import HistoricalRunResult
+from devflow.context.historical import HistoricalRunResult
 
 from .builder import ContextError, DeterministicContextBuilder, _now, _source
 from .documents import ContextDocumentError
