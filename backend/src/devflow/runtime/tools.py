@@ -39,6 +39,7 @@ from devflow.tools.native_types import NativeObservation
 from devflow.tools.readonly import ReadOnlyLimits, ReadOnlyTools
 from devflow.tools.registry import ToolRegistry
 from devflow.tools.validation import canonical_bytes, digest, validate_harness
+from devflow.tools.contracts import NativeReadBinding, ReadOperation
 
 if TYPE_CHECKING:
     from devflow.runtime.observation_gateway import ObservationGateway
@@ -47,26 +48,9 @@ if TYPE_CHECKING:
     from devflow.runtime.validation_records import ValidationRequest
 
 
-ReadOperation = Literal["list_files", "read_file", "search_text"]
 _TERMINAL = frozenset({"succeeded", "failed", "cancelled", "denied", "unknown"})
 def _wire(record: ArtifactRecord) -> WireRef:
     return cast(WireRef, asdict(record.reference))
-
-
-@dataclass(frozen=True, slots=True)
-class NativeReadBinding:
-    """Composition-owned binding; exact definitions, never inferred from tool names."""
-
-    tool: bytes
-    operation: ReadOperation
-    handler_key: str
-    implementation_digest: str
-
-    def __post_init__(self) -> None:
-        validate_harness("ToolRef", loads(self.tool))
-        if self.operation not in ("list_files", "read_file", "search_text"):
-            raise ValueError("Only native read observations are supported")
-        validate("common.schema.json", self.implementation_digest, "Hash", version=2)
 
 
 @dataclass(frozen=True, slots=True)

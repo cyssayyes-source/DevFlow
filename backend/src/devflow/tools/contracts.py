@@ -12,6 +12,24 @@ from typing import Literal
 from contracts.validation import loads, validate
 from devflow.tools.validation import canonical_bytes, validate_harness
 
+ReadOperation = Literal["list_files", "read_file", "search_text"]
+
+
+@dataclass(frozen=True, slots=True)
+class NativeReadBinding:
+    """Exact composition-owned binding for a read-only native tool."""
+
+    tool: bytes
+    operation: ReadOperation
+    handler_key: str
+    implementation_digest: str
+
+    def __post_init__(self) -> None:
+        validate_harness("ToolRef", loads(self.tool))
+        if self.operation not in ("list_files", "read_file", "search_text"):
+            raise ValueError("Only native read observations are supported")
+        validate("common.schema.json", self.implementation_digest, "Hash", version=2)
+
 
 @dataclass(frozen=True, slots=True)
 class NativePatchBinding:
