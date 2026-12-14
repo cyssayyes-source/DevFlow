@@ -15,6 +15,14 @@ class WorkspaceProtectionCleanup:
     referenced_objects: frozenset[str]
 
 
+@dataclass(frozen=True, slots=True)
+class WorkspaceProtectionRollback:
+    checkpoint: Any
+    previous: Any
+    busy: bool
+    checkpoint_count: int
+
+
 class SqliteWorkspaceProtectionRepository:
     """Keep checkpoint SQL in one repository while callers own transactions."""
 
@@ -193,3 +201,75 @@ class SqliteWorkspaceProtectionRepository:
             "DELETE FROM protection_maintenance WHERE workspace_id=? AND operation_id=?",
             (workspace_id, operation_id),
         )
+
+    @staticmethod
+    def rollback_context(
+        transaction: SqliteUnitOfWork,
+        *,
+        workspace_id: str,
+        run_id: str,
+        target_id: str,
+        operation_id: str,
+    ) -> WorkspaceProtectionRollback:
+        checkpoint = transaction.execute(
+            "SELECT w.id AS workspace_id,w.canonical_root,w.root_identity,r.status,r.finished_at,c.ordinal,c.phase "
+            "FROM protection_checkpoints c JOIN protection_tasks t ON t.run_id=c.run_id "
+            "JOIN runs r ON r.id=t.run_id JOIN workspaces w ON w.id=t.workspace_id "
+            "WHERE w.id=? AND r.id=? AND c.id=?", (workspace_id, run_id, target_id),
+        ).fetchone()
+        previous = transaction.execute(
+            "SELECT * FROM protection_rollbacks WHERE id=?", (operation_id,)
+        ).fetchone()
+        busy = transaction.execute(
+            "SELECT 1 FROM workspace_claims WHERE workspace_id=? UNION ALL "
+            "SELECT 1 FROM protection_maintenance WHERE workspace_id=?", (workspace_id, workspace_id)
+        ).fetchone() is not None
+        checkpoint_count = transaction.execute(
+            "SELECT count(*) FROM protection_checkpoints WHERE run_id=?", (run_id,)
+        ).fetchone()[0]
+        return WorkspaceProtectionRollback(checkpoint, previous, busy, checkpoint_count)
+
+    @staticmethod
+    def start_rollback(
+        transaction: SqliteUnitOfWork,
+        *,
+        workspace_id: str,
+        run_id: str,
+        target_id: str,
+        operation_id: str,
+    ) -> None:
+        transaction.execute(
+            "INSERT INTO protection_maintenance VALUES (?,?,'rollback')", (workspace_id, operation_id)
+        )
+        transaction.execute(
+            "INSERT INTO protection_rollbacks VALUES (?,?,?,'started',NULL)",
+            (operation_id, run_id, target_id),
+        )
+
+    @staticmethod
+    def finish_rollback(
+        transaction: SqliteUnitOfWork,
+        *,
+        workspace_id: str,
+        operation_id: str,
+        status: str,
+        result: dict[str, Any],
+    ) -> None:
+        transaction.execute(
+            "UPDATE protection_rollbacks SET status=?,result=? WHERE id=?",
+            (status, json.dumps(result), operation_id),
+        )
+        transaction.execute(
+            "DELETE FROM protection_maintenance WHERE workspace_id=? AND operation_id=?",
+            (workspace_id, operation_id),
+        )
+
+    def rollback_steps(self, run_id: str, target_ordinal: int) -> list[Any]:
+        with self.database.snapshot() as db:
+            return db.execute(
+                "SELECT f.path,f.plan,f.status,f.evidence_ref,f.before_ref FROM file_changes f "
+                "JOIN change_sets s ON s.id=f.change_set_id JOIN protection_checkpoints c ON c.call_id=s.call_id "
+                "WHERE s.run_id=? AND c.phase='before' AND c.ordinal>=? "
+                "AND f.status IN ('applied','started','unknown') ORDER BY c.ordinal,f.ordinal",
+                (run_id, target_ordinal),
+            ).fetchall()

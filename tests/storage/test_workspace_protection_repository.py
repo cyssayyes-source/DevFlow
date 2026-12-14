@@ -115,6 +115,77 @@ class WorkspaceProtectionRepositoryTests(unittest.TestCase):
                 "SELECT 1 FROM protection_maintenance WHERE operation_id='cleanup_test'"
             ).fetchone())
 
+    def test_rollback_claim_is_persisted_and_settled_idempotently(self):
+        checkpoint = "checkpoint_" + "2" * 32
+        with self.database.transaction() as tx:
+            self.repository.register_task(
+                tx,
+                workspace_id="workspace",
+                root_identity="volume:1",
+                run_id="run",
+                created_at=NOW,
+            )
+            self.repository.insert_checkpoint(
+                tx,
+                checkpoint_id=checkpoint,
+                run_id="run",
+                ordinal=0,
+                phase="baseline",
+                call_id=None,
+                backend="snapshot",
+                revision=None,
+                created_at=NOW,
+                exclusions={},
+                files=[],
+            )
+            state = self.repository.rollback_context(
+                tx,
+                workspace_id="workspace",
+                run_id="run",
+                target_id=checkpoint,
+                operation_id="rollback_test",
+            )
+            self.assertFalse(state.busy)
+            self.assertEqual(state.checkpoint_count, 1)
+            self.repository.start_rollback(
+                tx,
+                workspace_id="workspace",
+                run_id="run",
+                target_id=checkpoint,
+                operation_id="rollback_test",
+            )
+            tx.commit()
+
+        with self.database.transaction() as tx:
+            state = self.repository.rollback_context(
+                tx,
+                workspace_id="workspace",
+                run_id="run",
+                target_id=checkpoint,
+                operation_id="rollback_test",
+            )
+            self.assertTrue(state.busy)
+            self.repository.finish_rollback(
+                tx,
+                workspace_id="workspace",
+                operation_id="rollback_test",
+                status="completed",
+                result={"status": "completed"},
+            )
+            tx.commit()
+
+        with self.database.transaction() as tx:
+            state = self.repository.rollback_context(
+                tx,
+                workspace_id="workspace",
+                run_id="run",
+                target_id=checkpoint,
+                operation_id="rollback_test",
+            )
+            self.assertFalse(state.busy)
+            self.assertEqual(state.previous["status"], "completed")
+            tx.commit()
+
 
 if __name__ == "__main__":
     unittest.main()
