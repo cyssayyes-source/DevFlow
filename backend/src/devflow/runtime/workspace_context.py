@@ -11,7 +11,7 @@ from contracts.validation import loads
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.context import ContextUnit
-from devflow.runtime.ports.workspace import FileIdentity, WorkspaceError
+from devflow.workspaces.models import FileIdentity, WorkspaceError
 from devflow.workspaces.policy import is_permitted_workspace_path
 from devflow.tools.native_types import Checkpoint
 from devflow.tools.validation import canonical_bytes

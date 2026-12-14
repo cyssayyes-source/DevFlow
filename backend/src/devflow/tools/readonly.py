@@ -17,7 +17,7 @@ from contracts.tools import validate_tool_arguments
 from devflow.infrastructure.workspace.windows import (
     WindowsWorkspace, decode_text, validate_relative_path,
 )
-from devflow.runtime.ports.workspace import FileObservation, WorkspaceError
+from devflow.workspaces.models import FileObservation, WorkspaceError
 from devflow.tools.native_types import Checkpoint, FileAccessGuard, NativeObservation
 
 

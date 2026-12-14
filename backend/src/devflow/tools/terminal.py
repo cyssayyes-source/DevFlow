@@ -14,7 +14,7 @@ from devflow.infrastructure.workspace.git import GitObservation, GitObserver
 from devflow.workspaces.policy import validate_relative_path
 from devflow.runtime.ports.execution import ExecutionReservation, ExecutionSpec, ExecutionWorkspace
 from devflow.runtime.ports.tools import ArtifactRef
-from devflow.runtime.ports.workspace import WorkspaceError
+from devflow.workspaces.models import WorkspaceError
 
 from .executor import ExecutionControl
 from .native_types import Checkpoint, FileAccessGuard, NativeObservation

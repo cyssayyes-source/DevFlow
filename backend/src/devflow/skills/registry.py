@@ -7,7 +7,7 @@ from typing import Literal, cast
 
 from devflow.infrastructure.skills import SkillSourceRegistration, SkillSourceStore
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
-from devflow.runtime.ports.workspace import WorkspaceError
+from devflow.workspaces.models import WorkspaceError
 
 from .loader import LocalSkillLoader
 from .models import SkillCatalog

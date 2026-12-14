@@ -7,7 +7,7 @@ from typing import Any, cast
 from devflow.runtime.agent_sources import AgentSourceService
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.graph import GraphIdentity
-from devflow.runtime.ports.workspace import WorkspaceError
+from devflow.workspaces.models import WorkspaceError
 from devflow.tools.executor import ExecutionControl
 from devflow.tools.native_types import NativeObservation
 from devflow.tools.readonly import ReadOnlyLimits

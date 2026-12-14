@@ -8,7 +8,7 @@ import re
 import sqlite3
 
 from devflow.infrastructure.sqlite import SqliteDatabase
-from devflow.runtime.ports.workspace import FileIdentity
+from devflow.workspaces.models import FileIdentity
 from devflow.runtime.ports.storage import StorageError
 
 

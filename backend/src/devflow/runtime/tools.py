@@ -29,7 +29,7 @@ from devflow.runtime.ports.tools import (
     AdapterResult, ArtifactRef as WireRef, HookView, ReservedInvocation,
     ToolCatalogSnapshot, ToolHookPort, ToolRef,
 )
-from devflow.runtime.ports.workspace import WorkspaceError
+from devflow.workspaces.models import WorkspaceError
 from devflow.runtime.runs import RunService
 from devflow.runtime.run_limits import LimitsReader, RunLimits, read_run_limits
 from devflow.runtime.scheduler import RunScheduler, _event, _stamp

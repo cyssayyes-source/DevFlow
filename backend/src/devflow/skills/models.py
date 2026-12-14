@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import re
 from typing import Literal
 
-from devflow.runtime.ports.workspace import FileIdentity
+from devflow.workspaces.models import FileIdentity
 
 
 SkillStatus = Literal["available", "invalid", "unsupported"]

@@ -38,7 +38,7 @@ from devflow.runtime.compaction_versions import ADOPTED_SUCCESSOR_GRAPHS
 from devflow.runtime import workspace_context
 from devflow.runtime.role_candidates import RoleCandidateContext
 from devflow.runtime.scheduler import RunScheduler, _stamp
-from devflow.runtime.ports.workspace import WorkspaceError
+from devflow.workspaces.models import WorkspaceError
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, measure_dispatch
 from devflow.runtime.sources import AcquiredSource, ContextPublication, RegisteredContext, _Fact, _HistorySelection
 from devflow.runtime.sources_v2 import GenericContextSourceService

@@ -19,7 +19,7 @@ from devflow.runtime.ports.graph import GraphIdentity
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
 from devflow.runtime.ports.tools import ArtifactRef as WireRef
 from devflow.runtime.ports.validation_facts import EnvironmentSelection, ManifestSelection, ValidationLimits
-from devflow.runtime.ports.workspace import WorkspaceError
+from devflow.workspaces.models import WorkspaceError
 from devflow.runtime.scheduler import RunScheduler, _stamp
 from devflow.runtime.validation_applicability import ValidationApplicabilityService
 from devflow.runtime.validation_records import ValidationRequest, _encoded

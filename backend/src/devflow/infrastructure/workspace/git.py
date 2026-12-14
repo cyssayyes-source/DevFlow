@@ -10,7 +10,7 @@ import stat
 import time
 from typing import Callable
 
-from devflow.runtime.ports.workspace import WorkspaceError
+from devflow.workspaces.models import WorkspaceError
 from .windows import WindowsWorkspace, validate_relative_path
 
 

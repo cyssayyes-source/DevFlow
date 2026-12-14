@@ -27,7 +27,7 @@ from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.runtime.ports.storage import StorageError
 from devflow.runtime.ports.tools import ToolRef
-from devflow.runtime.ports.workspace import WorkspaceError
+from devflow.workspaces.models import WorkspaceError
 from devflow.tools.executor import ExecutionControl
 from devflow.tools.index_queries import IndexWorkspace
 from devflow.tools.local_embeddings import SemanticSearchSettings

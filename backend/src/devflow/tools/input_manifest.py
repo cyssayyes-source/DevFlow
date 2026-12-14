@@ -13,7 +13,7 @@ from devflow.runtime.ports.validation_facts import (
     CANONICAL_VERSION, SELECTION_VERSION, InputManifest, ManifestEntry,
     ManifestSelection, ValidationFactsError, ValidationLimits,
 )
-from devflow.runtime.ports.workspace import FileIdentity, WorkspaceError
+from devflow.workspaces.models import FileIdentity, WorkspaceError
 from .native_types import Checkpoint, FileAccessGuard
 from .validation_documents import canonical_document, read_document
 

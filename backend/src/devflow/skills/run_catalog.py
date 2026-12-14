@@ -40,7 +40,7 @@ class RunSkillCatalog:
     @classmethod
     def decode(cls, content: bytes) -> RunSkillCatalog:
         from contracts.validation import loads
-        from devflow.runtime.ports.workspace import FileIdentity
+        from devflow.workspaces.models import FileIdentity
 
         try:
             document = loads(content)

@@ -9,7 +9,7 @@ from time import monotonic
 from devflow.application.workspace_protection.errors import protection_error
 from devflow.application.workspace_protection.models import ManifestFile
 from devflow.application.workspace_protection.ports import ProtectionObjectStore, WorkspaceProtectionWorkspace
-from devflow.runtime.ports.workspace import FileIdentity
+from devflow.workspaces.models import FileIdentity
 from devflow.workspaces.policy import is_permitted_workspace_path
 
 def _identity_key(identity: FileIdentity | None) -> str | None:

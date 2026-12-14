@@ -14,7 +14,7 @@ from referencing import Registry
 from contracts.validation import ContractError, loads
 from devflow.infrastructure.workspace.windows import decode_text
 from devflow.workspaces.policy import validate_relative_path
-from devflow.runtime.ports.workspace import FileIdentity, FileObservation, WorkspaceError, WorkspacePort
+from devflow.workspaces.models import FileIdentity, FileObservation, WorkspaceError, WorkspacePort
 
 from .executor import ExecutionControl
 from .native_types import FileAccessGuard, NativeObservation

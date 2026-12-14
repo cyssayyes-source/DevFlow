@@ -23,7 +23,7 @@ from devflow.runtime.ports.execution import (
     ExecutionError, ExecutionOutput, ExecutionReservation, ExecutionSpec,
     ExecutionWorkspace, ProcessObservation,
 )
-from devflow.runtime.ports.workspace import WorkspaceError
+from devflow.workspaces.models import WorkspaceError
 
 from .directory_search import DirectorySearchTools
 from .executor import ExecutionControl

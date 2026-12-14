@@ -20,7 +20,7 @@ from devflow.runtime.ports.validation_facts import (
     EnvironmentSelection, EvidenceDocument, InputManifest, ManifestEntry, ManifestSelection,
     ValidationFactsError, ValidationLimits,
 )
-from devflow.runtime.ports.workspace import FileIdentity, WorkspaceError
+from devflow.workspaces.models import FileIdentity, WorkspaceError
 from devflow.runtime.scheduler import RunScheduler, _stamp
 from devflow.workspaces.policy import is_permitted_workspace_path
 from devflow.tools.input_manifest import ManifestCollector, validate_input_manifest, validate_manifest_selection

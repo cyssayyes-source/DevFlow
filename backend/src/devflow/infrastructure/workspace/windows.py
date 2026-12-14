@@ -9,7 +9,7 @@ from pathlib import Path
 import re
 from typing import Callable, Iterator, cast
 
-from devflow.runtime.ports.workspace import (
+from devflow.workspaces.models import (
     FileIdentity, FileObservation, FileSnapshot, FileWritePlan, FileWriteResult,
     WorkspaceError, WriteEvidenceGuard,
 )

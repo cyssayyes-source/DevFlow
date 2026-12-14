@@ -19,7 +19,7 @@ from devflow.runtime.ports.validation_facts import (
     EvidenceDocument, InputManifest, UnittestReport, ValidationEvidence,
     ValidationFactsError, ValidationLimits,
 )
-from devflow.runtime.ports.workspace import FileSnapshot, WorkspaceError
+from devflow.workspaces.models import FileSnapshot, WorkspaceError
 from .input_manifest import validate_input_manifest
 from .native_types import Checkpoint, FileAccessGuard
 from .process import ProcessFacts

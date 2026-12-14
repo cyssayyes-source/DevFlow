@@ -10,7 +10,7 @@ from typing import Any
 from contracts.validation import loads
 from devflow.api.desktop import DesktopProtocolError, DesktopSession
 from devflow.infrastructure.sqlite import SqliteDatabase
-from devflow.runtime.ports.workspace import WorkspaceError
+from devflow.workspaces.models import WorkspaceError
 from devflow.application.workspace_protection.service import WorkspaceProtectionService
 
 

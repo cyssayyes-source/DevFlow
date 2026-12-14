@@ -11,7 +11,7 @@ from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.runtime.health import HealthGate
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.storage import StorageError
-from devflow.runtime.ports.workspace import WorkspaceError
+from devflow.workspaces.models import WorkspaceError
 
 
 class ConversationService:

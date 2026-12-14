@@ -21,7 +21,7 @@ from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactRecord, ArtifactRef
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.runtime.ports.storage import StorageError
-from devflow.runtime.ports.workspace import FileSnapshot, WorkspaceError, WorkspacePort
+from devflow.workspaces.models import FileSnapshot, WorkspaceError, WorkspacePort
 from devflow.workspaces.policy import is_permitted_workspace_path
 from devflow.tools.executor import ExecutionControl
 from devflow.tools.index_queries import IndexQueryTools, IndexWorkspace, SemanticPage, SemanticQuery

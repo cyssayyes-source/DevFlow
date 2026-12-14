@@ -26,7 +26,7 @@ from devflow.runtime.ports.artifacts import ArtifactError, ArtifactRecord, Artif
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
 from devflow.runtime.ports.tools import AdapterResult, ArtifactRef as WireRef, ToolRef
-from devflow.runtime.ports.workspace import FileIdentity, FileSnapshot, FileWritePlan, FileWriteResult, WorkspaceError
+from devflow.workspaces.models import FileIdentity, FileSnapshot, FileWritePlan, FileWriteResult, WorkspaceError
 from devflow.runtime.runs import RunService
 from devflow.runtime.run_limits import read_run_limits
 from devflow.runtime.scheduler import RunScheduler, _event, _stamp

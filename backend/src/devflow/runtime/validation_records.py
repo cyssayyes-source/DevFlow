@@ -30,7 +30,7 @@ from devflow.runtime.ports.tools import AdapterResult, ArtifactRef as WireRef
 from devflow.runtime.ports.validation_facts import (
     EnvironmentSelection, EvidenceDocument, ManifestSelection, ValidationEvidence, ValidationFactsError, ValidationLimits,
 )
-from devflow.runtime.ports.workspace import WorkspaceError
+from devflow.workspaces.models import WorkspaceError
 from devflow.runtime.scheduler import RunScheduler, _stamp
 from devflow.tools.input_manifest import ManifestCollector
 from devflow.tools.process import ProcessFacts

@@ -26,7 +26,7 @@ from devflow.runtime.ports.validation_facts import (
     CANONICAL_VERSION, SELECTION_VERSION, EnvironmentFacts, EnvironmentSelection,
     EvidenceDocument, ValidationFactsError, ValidationLimits,
 )
-from devflow.runtime.ports.workspace import WorkspaceError
+from devflow.workspaces.models import WorkspaceError
 from .validation_documents import canonical_document, read_document
 
 

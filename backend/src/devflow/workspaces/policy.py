@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from devflow.runtime.ports.workspace import WorkspaceError
+from devflow.workspaces.models import WorkspaceError
 
 
 _RESERVED = re.compile(
