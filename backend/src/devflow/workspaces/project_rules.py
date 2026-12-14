@@ -6,7 +6,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from devflow.infrastructure.workspace.windows import WindowsWorkspace, decode_text, validate_relative_path
+from devflow.infrastructure.workspace.windows import WindowsWorkspace, decode_text
+from devflow.workspaces.policy import validate_relative_path
 from devflow.runtime.ports.workspace import FileIdentity, WorkspaceError
 from devflow.tools.native_types import Checkpoint, FileAccessGuard
 

@@ -15,7 +15,7 @@ from types import TracebackType
 from typing import Any, BinaryIO
 import unittest
 
-from devflow.infrastructure.workspace.windows import validate_relative_path
+from devflow.workspaces.policy import validate_relative_path
 from devflow.runtime.ports.validation_facts import (
     CANONICAL_VERSION, REPORT_PROFILE, EnvironmentSelection, TestCaseFact, TestOutcome, ValidationFactsError, ValidationLimits,
 )

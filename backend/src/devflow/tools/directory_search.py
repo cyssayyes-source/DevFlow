@@ -11,7 +11,7 @@ from typing import Any, cast
 from jsonschema import Draft202012Validator
 
 from contracts.validation import ContractError, loads
-from devflow.infrastructure.workspace.windows import validate_relative_path
+from devflow.workspaces.policy import validate_relative_path
 from devflow.runtime.ports.workspace import WorkspaceError
 
 from .native_types import NativeObservation

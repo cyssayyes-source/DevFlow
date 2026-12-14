@@ -4,7 +4,8 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from devflow.infrastructure.sqlite import SqliteDatabase, request_digest
-from devflow.infrastructure.workspace.windows import WindowsWorkspace, validate_relative_path
+from devflow.infrastructure.workspace.windows import WindowsWorkspace
+from devflow.workspaces.policy import validate_relative_path
 from devflow.memory.service import MemoryConflict, MemoryScopeError, _SqlReader
 from devflow.runtime.ports.workspace import WorkspaceError
 

@@ -29,7 +29,7 @@ from devflow.runtime.ports.workspace import FileIdentity, FileSnapshot, FileWrit
 from devflow.runtime.runs import RunService
 from devflow.runtime.run_limits import read_run_limits
 from devflow.runtime.scheduler import RunScheduler, _event, _stamp
-from devflow.runtime.tools import _permitted
+from devflow.workspaces.policy import is_permitted_workspace_path
 from devflow.tools.executor import ExecutionControl
 from devflow.tools.patch import PatchPreflight
 from devflow.tools.text_write import TextWritePreflight
@@ -164,7 +164,7 @@ class PatchJournal:
         registry.schemas.validate(definition["input_schema"], arguments, definition["limits"]["max_argument_bytes"])
         paths = ([item["path"] for item in arguments["operations"]] if binding.operation == "apply_patch"
                  else [arguments["path"]])
-        if any(not _permitted(path) for path in paths):
+        if any(not is_permitted_workspace_path(path) for path in paths):
             raise AdmissionDenied("FILE_ACCESS_DENIED")
         if len(paths) > definition["limits"]["max_items"]:
             raise AdmissionDenied("TOOL_LIMIT_EXCEEDED")
@@ -196,10 +196,10 @@ class PatchJournal:
             raise AdmissionDenied("WORKSPACE_IDENTITY_CHANGED")
         maximum = min(8 * 1024 * 1024, definition["limits"]["max_artifact_bytes"])
         if binding.operation == "apply_patch":
-            prepared = PatchPreflight(workspace, lambda path, operation: path in paths and _permitted(path),
+            prepared = PatchPreflight(workspace, lambda path, operation: path in paths and is_permitted_workspace_path(path),
                 self.scheduler._ready, max_file_bytes=maximum).prepare(arguments)
         else:
-            preflight = TextWritePreflight(workspace, lambda path, operation: path in paths and _permitted(path),
+            preflight = TextWritePreflight(workspace, lambda path, operation: path in paths and is_permitted_workspace_path(path),
                 self.scheduler._ready, max_file_bytes=maximum, max_total_image_bytes=maximum * 2)
             prepared = (preflight.write_file(arguments) if binding.operation == "write_file"
                         else preflight.edit_file(arguments))

@@ -19,7 +19,8 @@ from typing import Any
 import zipfile
 
 from contracts.validation import ContractError, loads
-from devflow.infrastructure.workspace.windows import decode_text, validate_relative_path
+from devflow.infrastructure.workspace.windows import decode_text
+from devflow.workspaces.policy import validate_relative_path
 from devflow.runtime.ports.workspace import WorkspaceError
 from .executor import ExecutionControl
 from .index_queries import IndexCoverage, IndexWorkspace, SemanticHit, SemanticPage, SemanticProfile, SemanticQuery

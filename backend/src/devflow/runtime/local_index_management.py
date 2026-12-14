@@ -17,7 +17,8 @@ from contracts.validation import ContractError, loads
 from devflow.infrastructure.private_directory import verify_private_directory
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
-from devflow.infrastructure.workspace.windows import WindowsWorkspace, validate_relative_path
+from devflow.infrastructure.workspace.windows import WindowsWorkspace
+from devflow.workspaces.policy import validate_relative_path
 from devflow.runtime.local_index_bindings import IndexContextProvider, LocalIndexContext
 from devflow.runtime.local_index_download import LocalIndexDownloader, verify_model_directory
 from devflow.runtime.local_index_service import LocalIndexRecord, LocalIndexService

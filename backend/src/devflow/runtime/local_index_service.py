@@ -16,13 +16,13 @@ from contracts.validation import ContractError, loads, validate
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
-from devflow.infrastructure.workspace.windows import validate_relative_path
+from devflow.workspaces.policy import validate_relative_path
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactRecord, ArtifactRef
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.runtime.ports.storage import StorageError
 from devflow.runtime.ports.workspace import FileSnapshot, WorkspaceError, WorkspacePort
-from devflow.runtime.tools import _permitted
+from devflow.workspaces.policy import is_permitted_workspace_path
 from devflow.tools.executor import ExecutionControl
 from devflow.tools.index_queries import IndexQueryTools, IndexWorkspace, SemanticPage, SemanticQuery
 from devflow.tools.local_embeddings import LocalEmbeddings, SemanticSearchSettings, offline_model_options
@@ -146,7 +146,7 @@ class LocalIndexService:
             control.check()
             validate_relative_path(path, directory=True)
             covered = scope == "." or path.casefold() == scope.casefold() or path.casefold().startswith(scope.casefold() + "/")
-            return covered and _permitted(path) and guard(path, operation) is True
+            return covered and is_permitted_workspace_path(path) and guard(path, operation) is True
         return allowed
 
     @staticmethod

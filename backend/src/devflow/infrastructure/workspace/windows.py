@@ -13,23 +13,10 @@ from devflow.runtime.ports.workspace import (
     FileIdentity, FileObservation, FileSnapshot, FileWritePlan, FileWriteResult,
     WorkspaceError, WriteEvidenceGuard,
 )
+from devflow.workspaces.policy import validate_relative_path
 
 
-_RESERVED = re.compile(r"^(CON|PRN|AUX|NUL|COM[1-9\u00b9\u00b2\u00b3]|LPT[1-9\u00b9\u00b2\u00b3])(?:\.|$)", re.I)
 _REPARSE = 0x400
-
-
-def validate_relative_path(path: str, *, directory: bool = False) -> tuple[str, ...]:
-    if directory and path == ".":
-        return ()
-    if not isinstance(path, str) or not path or len(path) > 1024:
-        raise WorkspaceError("PATH_INVALID", "Expected a bounded relative path.")
-    parts = tuple(path.split("/"))
-    if any(not part or part in {".", ".."} or part[-1:] in {".", " "}
-           or _RESERVED.match(part) or any(ord(c) < 32 or c in '<>:"\\|?*' for c in part)
-           for part in parts):
-        raise WorkspaceError("PATH_INVALID", "Path contains traversal, a device name or an alias.")
-    return parts
 
 
 def decode_text(content: bytes) -> tuple[str, str]:

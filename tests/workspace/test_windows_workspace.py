@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from devflow.infrastructure.workspace.windows import WindowsWorkspace, decode_text, validate_relative_path
 from devflow.runtime.ports.workspace import WorkspaceError
+from devflow.workspaces.policy import is_permitted_workspace_path
 
 
 class RecordedGuard:
@@ -161,6 +162,14 @@ class PathAndEncodingTests(unittest.TestCase):
                      "CON.txt", "x/NUL", "x.", "x ", "x/COM1.txt", "x\x00y"):
             with self.subTest(path=path), self.assertRaises(WorkspaceError):
                 validate_relative_path(path)
+
+    def test_shared_access_policy_rejects_private_and_credential_paths(self):
+        for path in (".git/config", ".env", ".env.local", ".ssh/id_rsa", "certs/client.pem"):
+            with self.subTest(path=path):
+                self.assertFalse(is_permitted_workspace_path(path))
+        for path in ("src/main.py", "docs/readme.md"):
+            with self.subTest(path=path):
+                self.assertTrue(is_permitted_workspace_path(path))
 
     def test_unknown_encoding_is_not_replaced(self):
         with self.assertRaises(WorkspaceError):

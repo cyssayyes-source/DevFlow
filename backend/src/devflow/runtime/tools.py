@@ -20,7 +20,7 @@ from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.infrastructure.sqlite.tool_metadata import SqliteToolMetadata
-from devflow.infrastructure.workspace.windows import WindowsWorkspace, validate_relative_path
+from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactError, ArtifactRecord, ArtifactRef
 from devflow.runtime.ports.graph import GraphIdentity
@@ -33,6 +33,7 @@ from devflow.runtime.ports.workspace import WorkspaceError
 from devflow.runtime.runs import RunService
 from devflow.runtime.run_limits import LimitsReader, RunLimits, read_run_limits
 from devflow.runtime.scheduler import RunScheduler, _event, _stamp
+from devflow.workspaces.policy import is_permitted_workspace_path
 from devflow.tools.executor import ExecutionControl, ToolExecutor
 from devflow.tools.native_types import NativeObservation
 from devflow.tools.readonly import ReadOnlyLimits, ReadOnlyTools
@@ -48,22 +49,8 @@ if TYPE_CHECKING:
 
 ReadOperation = Literal["list_files", "read_file", "search_text"]
 _TERMINAL = frozenset({"succeeded", "failed", "cancelled", "denied", "unknown"})
-_FORBIDDEN_PARTS = frozenset({".git", ".ssh", ".aws", ".azure", ".kube", ".codex", ".devflow"})
-_SECRET_NAMES = frozenset({"apikey.txt", "credentials", "credentials.json", "secrets.json", "id_rsa", "id_ed25519", ".npmrc", ".pypirc", ".netrc"})
-
-
 def _wire(record: ArtifactRecord) -> WireRef:
     return cast(WireRef, asdict(record.reference))
-
-
-def _permitted(path: str) -> bool:
-    parts = validate_relative_path(path, directory=True)
-    for part in parts:
-        name = part.casefold()
-        if (name in _FORBIDDEN_PARTS or name in _SECRET_NAMES or name == ".env" or name.startswith(".env.")
-                or name.endswith((".pem", ".p12", ".pfx", ".key", ".keystore"))):
-            return False
-    return True
 
 
 @dataclass(frozen=True, slots=True)
@@ -251,7 +238,7 @@ class ReadOnlyToolGateway:
                 raise ContractError("Native counters must be integers")
         if any(arguments.get(name, 0) > definition["limits"]["max_items"] for name in ("max_lines", "max_entries", "max_matches")):
             raise AdmissionDenied("TOOL_LIMIT_EXCEEDED")
-        if not _permitted(arguments["path"]):
+        if not is_permitted_workspace_path(arguments["path"]):
             raise AdmissionDenied("FILE_ACCESS_DENIED")
         root = PureWindowsPath(config["canonical_root"])
         data = PureWindowsPath(self._db.path.parent)
@@ -934,7 +921,7 @@ class ReadOnlyToolGateway:
 
             def guard(path: str, operation: Literal["list", "read"]) -> bool:
                 control.check()
-                if not _permitted(path):
+                if not is_permitted_workspace_path(path):
                     return False
                 if request["operation"] == "read_file":
                     return path == scope and operation == "read"

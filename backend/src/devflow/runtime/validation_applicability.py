@@ -22,7 +22,7 @@ from devflow.runtime.ports.validation_facts import (
 )
 from devflow.runtime.ports.workspace import FileIdentity, WorkspaceError
 from devflow.runtime.scheduler import RunScheduler, _stamp
-from devflow.runtime.tools import _permitted
+from devflow.workspaces.policy import is_permitted_workspace_path
 from devflow.tools.input_manifest import ManifestCollector, validate_input_manifest, validate_manifest_selection
 from devflow.tools.unittest_report import parse_unittest_report
 from devflow.tools.validation_documents import canonical_document
@@ -309,7 +309,7 @@ class ValidationApplicabilityService:
         if f"{workspace.root_identity.volume}:{workspace.root_identity.file_id}" != config["root_identity"]:
             raise ValidationFactsError("WORKSPACE_IDENTITY_CHANGED")
         current = ManifestCollector(workspace, selection=selection,
-            access_guard=lambda path, operation: _permitted(path), checkpoint=checkpoint, limits=limits).capture()
+            access_guard=lambda path, operation: is_permitted_workspace_path(path), checkpoint=checkpoint, limits=limits).capture()
         original_request = loads(material["request"])
         expected = expected_environment(original_request, config["canonical_root"])
         if expected is None:

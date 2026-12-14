@@ -19,7 +19,8 @@ from typing import Any
 
 from contracts.validation import loads
 from devflow.infrastructure.execution.backend_process import WindowsBackendProcessProbe
-from devflow.infrastructure.workspace.windows import WindowsWorkspace, validate_relative_path
+from devflow.infrastructure.workspace.windows import WindowsWorkspace
+from devflow.workspaces.policy import validate_relative_path
 from devflow.runtime.ports.backend_process import BackendProcessError, BackendProcessIdentity
 from devflow.runtime.ports.validation_facts import (
     CANONICAL_VERSION, SELECTION_VERSION, EnvironmentFacts, EnvironmentSelection,

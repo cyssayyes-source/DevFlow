@@ -3,7 +3,8 @@
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 
-from devflow.infrastructure.workspace.windows import WindowsWorkspace, validate_relative_path
+from devflow.infrastructure.workspace.windows import WindowsWorkspace
+from devflow.workspaces.policy import validate_relative_path
 from devflow.runtime.ports.workspace import FileIdentity, WorkspaceError
 from devflow.tools.native_types import Checkpoint, FileAccessGuard
 

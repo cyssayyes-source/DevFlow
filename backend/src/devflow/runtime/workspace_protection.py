@@ -21,7 +21,7 @@ from devflow.infrastructure.workspace.protection_store import ProtectionObjects,
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.runtime.ports.artifacts import ArtifactError, ArtifactRef
 from devflow.runtime.ports.workspace import FileIdentity, FileSnapshot, FileWritePlan, WorkspaceError
-from devflow.runtime.tools import _permitted
+from devflow.workspaces.policy import is_permitted_workspace_path
 
 
 def _now() -> str:
@@ -89,7 +89,7 @@ class WorkspaceProtectionService:
                     if count > 20000 or monotonic() > deadline:
                         raise protection_error("PROTECTION_SCAN_LIMIT")
                     path = name if parent == "." else parent + "/" + name
-                    if not _permitted(path):
+                    if not is_permitted_workspace_path(path):
                         exclusions[path] = "protected"
                         continue
                     info = entries.stat(name)

@@ -3,7 +3,8 @@
 from pathlib import Path, PureWindowsPath
 import re
 
-from devflow.infrastructure.workspace.windows import WindowsWorkspace, validate_relative_path
+from devflow.infrastructure.workspace.windows import WindowsWorkspace
+from devflow.workspaces.policy import validate_relative_path
 from devflow.runtime.ports.workspace import WorkspaceError
 from devflow.workspaces.service import WorkspaceRoot
 

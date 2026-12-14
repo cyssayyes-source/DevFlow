@@ -19,7 +19,8 @@ from contracts.validation import ContractError, loads, validate
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
-from devflow.infrastructure.workspace.windows import WindowsWorkspace, validate_relative_path
+from devflow.infrastructure.workspace.windows import WindowsWorkspace
+from devflow.workspaces.policy import validate_relative_path
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactRecord, ArtifactRef
 from devflow.runtime.ports.execution import ExecutionCapabilities, ExecutionReservation, ExecutionSpec, ExecutionWorkspace
@@ -132,7 +133,7 @@ class ValidationJournal:
                         config: dict[str, Any], source_ref: WireRef, *, based_input_seq: int,
                         context_revision: int, bind_child_environment: bool = False,
                         check_stop: Callable[[], None] | None = None) -> tuple[dict[str, Any], dict[str, Any]]:
-        from devflow.runtime.tools import _permitted
+        from devflow.workspaces.policy import is_permitted_workspace_path
 
         if not isinstance(request, ValidationRequest):
             raise TypeError("ValidationRequest is required")
@@ -155,7 +156,7 @@ class ValidationJournal:
         for path in (*request.selection.roots, *request.selection.required_files, request.report_directory,
                      request.start_directory, request.top_level_directory):
             validate_relative_path(path, directory=True)
-            if not _permitted(path):
+            if not is_permitted_workspace_path(path):
                 raise AdmissionDenied("FILE_ACCESS_DENIED")
         if (not Path(request.executable).is_absolute() or request.selection.roots == ()
                 or request.report_directory == "."
@@ -285,7 +286,7 @@ class ValidationJournal:
 
     def capture_before(self, doc: dict[str, Any], capabilities: ExecutionCapabilities,
                        check_current: Callable[[SqliteUnitOfWork], None], check_stop: Callable[[], None]) -> None:
-        from devflow.runtime.tools import _permitted
+        from devflow.workspaces.policy import is_permitted_workspace_path
         from devflow.tools.validation_evidence import ReportRequest
         from .validation_child_environment import expected_environment
 
@@ -329,7 +330,7 @@ class ValidationJournal:
 
         def guard(path: str, operation: str) -> bool:
             checkpoint()
-            if not _permitted(path):
+            if not is_permitted_workspace_path(path):
                 return False
             if path == report.path and operation == "read":
                 return True

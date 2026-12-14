@@ -23,7 +23,7 @@ from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
 from devflow.runtime.ports.tools import ArtifactRef as WireRef, ReservedInvocation, ToolRef
 from devflow.runtime.runs import RunCreationError, RunService
 from devflow.runtime.scheduler import RunScheduler
-from devflow.runtime.tools import _permitted
+from devflow.workspaces.policy import is_permitted_workspace_path
 from devflow.tools.executor import ExecutionControl
 from devflow.tools.native_types import NativeObservation
 from devflow.tools.readonly import ReadOnlyLimits
@@ -118,7 +118,7 @@ class ObservationGateway:
         if tool == self._index_build_tool and len(arguments["paths"]) > arguments["max_files"]:
             raise AdmissionDenied("TOOL_LIMIT_EXCEEDED")
         scope = None if binding.scope_field is None else arguments.get(binding.scope_field)
-        if scope is not None and (type(scope) is not str or not _permitted(scope)):
+        if scope is not None and (type(scope) is not str or not is_permitted_workspace_path(scope)):
             raise AdmissionDenied("FILE_ACCESS_DENIED")
         root, data = PureWindowsPath(config["canonical_root"]), PureWindowsPath(self.scheduler.database.path.parent)
         if root == data or root in data.parents or data in root.parents:
@@ -161,7 +161,7 @@ class ObservationGateway:
 
         def guard(path: str, operation: Literal["list", "read"]) -> bool:
             control.check()
-            return scope is not None and _permitted(path) and (scope == "." or path == scope or path.startswith(scope + "/"))
+            return scope is not None and is_permitted_workspace_path(path) and (scope == "." or path == scope or path.startswith(scope + "/"))
 
         key = (GraphIdentity(**request["identity"]), binding.tool)
         with self._lock:

@@ -33,7 +33,7 @@ from devflow.runtime.ports.tools import AdapterResult, ArtifactRef as WireRef, T
 from devflow.runtime.runs import RunService
 from devflow.runtime.run_limits import read_run_limits
 from devflow.runtime.scheduler import RunScheduler, _stamp
-from devflow.runtime.tools import _permitted
+from devflow.workspaces.policy import is_permitted_workspace_path
 from devflow.tools.executor import ExecutionControl
 from devflow.tools.process import ForegroundProcessTool
 from devflow.tools.registry import ToolRegistry
@@ -111,7 +111,7 @@ class ProcessJournal:
         validate_tool_arguments("execute_process", 1, arguments)
         if arguments["command"]["mode"] != "direct":
             raise AdmissionDenied("EXECUTION_CAPABILITY_UNAVAILABLE")
-        if not _permitted(arguments["cwd"]):
+        if not is_permitted_workspace_path(arguments["cwd"]):
             raise AdmissionDenied("FILE_ACCESS_DENIED")
         for name in ("timeout_seconds", "max_output_bytes"):
             if type(arguments[name]) is not int:

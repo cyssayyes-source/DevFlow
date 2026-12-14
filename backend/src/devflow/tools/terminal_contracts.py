@@ -9,7 +9,7 @@ from jsonschema import Draft202012Validator
 
 from contracts.tools import validate_tool_arguments
 from contracts.validation import ContractError
-from devflow.infrastructure.workspace.windows import validate_relative_path
+from devflow.workspaces.policy import validate_relative_path
 from devflow.tools.validation import canonical_bytes
 
 

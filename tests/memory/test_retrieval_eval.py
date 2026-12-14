@@ -19,7 +19,7 @@ from devflow.memory.workspace_version import WorkspaceMemoryVersions
 from devflow.runtime.agent_sources import AgentSourceService
 from devflow.runtime.ports.context import SourceVersion
 from devflow.runtime.sources import AcquiredSource
-from devflow.runtime.tools import _permitted
+from devflow.workspaces.policy import is_permitted_workspace_path
 from tests.memory.candidate_fixture import CandidateRunFixture
 from tests.runtime.support import RuntimeFixture
 
@@ -84,7 +84,7 @@ class RetrievalEvaluation(CandidateRunFixture, RuntimeFixture, unittest.TestCase
             self.setup_runtime()
         access = MemoryAccess(workspace_ids=frozenset({"eval_one", "eval_two"}))
         candidates = MemoryCandidateService(self.db, access=access, clock=lambda: NOW)
-        versions = WorkspaceMemoryVersions(self.db, permitted=_permitted)
+        versions = WorkspaceMemoryVersions(self.db, permitted=is_permitted_workspace_path)
         self.labels = {}
         for workspace in ("eval_one", "eval_two"):
             root = self.root / workspace
@@ -443,7 +443,7 @@ class RetrievalEvaluation(CandidateRunFixture, RuntimeFixture, unittest.TestCase
         ledger.configure(identity, requirements, LoopPolicy("basic", 1, 20, 3, 3, 3, 3, 3, 3))
         with self.db.snapshot() as reader:
             trigger_id = reader.execute("SELECT trigger_message_id FROM run_inputs WHERE run_id=?", (run_id,)).fetchone()[0]
-        versions = WorkspaceMemoryVersions(self.db, permitted=_permitted)
+        versions = WorkspaceMemoryVersions(self.db, permitted=is_permitted_workspace_path)
         version = versions.capture(scope.id, ("guide.txt",))
         self.make_run("prior_inspection", scope=scope)
         candidates = MemoryCandidateService(self.db, access=access)
@@ -479,7 +479,7 @@ class RetrievalEvaluation(CandidateRunFixture, RuntimeFixture, unittest.TestCase
         from devflow.infrastructure.sqlite import SqliteDatabase
         reopened = SqliteDatabase(self.db.path)
         reopened.initialize()
-        reopened_versions = WorkspaceMemoryVersions(reopened, permitted=_permitted)
+        reopened_versions = WorkspaceMemoryVersions(reopened, permitted=is_permitted_workspace_path)
         reopened_source = WorkspaceExperienceSource(reopened, reopened_versions)
         recovered, = reopened_source.select(scope.id, "Inspect workspace", limit=1, now=NOW)
         self.assertEqual((recovered.memory_id, recovered.reference_version()),

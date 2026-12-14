@@ -38,7 +38,7 @@ from devflow.runtime.health import HealthGate
 from devflow.runtime.queries import RunQueries
 from devflow.runtime.ports.artifacts import ArtifactAccessDenied
 from devflow.runtime.ports.storage import MigrationError, StorageError
-from devflow.runtime.tools import _permitted
+from devflow.workspaces.policy import is_permitted_workspace_path
 from devflow.integrations.telemetry.composition import compose_local_telemetry, compose_telemetry
 from devflow.integrations.telemetry.settings import TelemetrySettings
 from devflow.integrations.telemetry.worker import TelemetryBinding
@@ -278,7 +278,7 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
 
         lifecycle = DesktopLifecycle(database, health, lease, stop_local, instance_id="backend_" + uuid4().hex)
         lifecycle.reconcile()
-        memory_versions = WorkspaceMemoryVersions(database, permitted=_permitted)
+        memory_versions = WorkspaceMemoryVersions(database, permitted=is_permitted_workspace_path)
         workspace_observer = WindowsWorkspaceObserver(protected_roots=(
             lease.directory, Path(__file__).resolve().parents[1],
             Path(contracts.__file__).resolve().parent, Path(sys.executable).resolve().parent,

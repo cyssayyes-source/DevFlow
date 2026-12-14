@@ -9,7 +9,8 @@ import threading
 from typing import Any
 
 from contracts.execution_v2 import execution_to_wire, validate_execution_binding
-from devflow.infrastructure.workspace.windows import WindowsWorkspace, validate_relative_path
+from devflow.infrastructure.workspace.windows import WindowsWorkspace
+from devflow.workspaces.policy import validate_relative_path
 from devflow.runtime.ports.execution import (
     ExecutionCapabilities, ExecutionReservation, ExecutionSpec, ExecutionWorkspace, ProcessIdentity,
 )

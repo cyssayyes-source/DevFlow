@@ -12,7 +12,7 @@ from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.context import ContextUnit
 from devflow.runtime.ports.workspace import FileIdentity, WorkspaceError
-from devflow.runtime.tools import _permitted
+from devflow.workspaces.policy import is_permitted_workspace_path
 from devflow.tools.native_types import Checkpoint
 from devflow.tools.validation import canonical_bytes
 from devflow.workspaces.project_rules import ProjectRuleSource
@@ -61,7 +61,7 @@ def capture(run: sqlite3.Row, target: str, *, kind: str, checkpoint: Checkpoint)
         raise AdmissionDenied("CONTEXT_SOURCE_INVALIDATED") from error
 
     def guard(path: str, operation: str) -> bool:
-        return operation == "read" and _permitted(path)
+        return operation == "read" and is_permitted_workspace_path(path)
 
     workspace_id, root, identity = run["workspace_id"], config["canonical_root"], FileIdentity(volume, file_id)
     source = ProjectRuleSource(workspace_id, root, identity, access_guard=guard, checkpoint=checkpoint)

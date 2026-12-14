@@ -18,7 +18,7 @@ import uuid
 from jsonschema import Draft202012Validator
 
 from contracts.validation import ContractError, loads
-from devflow.infrastructure.workspace.windows import validate_relative_path
+from devflow.workspaces.policy import validate_relative_path
 from devflow.runtime.ports.execution import (
     ExecutionError, ExecutionOutput, ExecutionReservation, ExecutionSpec,
     ExecutionWorkspace, ProcessObservation,

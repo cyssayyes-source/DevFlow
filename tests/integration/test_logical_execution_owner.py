@@ -27,7 +27,7 @@ from devflow.runtime.ports.model import ModelBinding
 from devflow.runtime.queued_cancellation import cancel_never_started_in
 from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles
 from devflow.runtime.scheduler import _stamp
-from devflow.runtime.tools import _permitted
+from devflow.workspaces.policy import is_permitted_workspace_path
 from devflow.tools.validation import canonical_bytes
 from tests.integration import test_execution_owner as support
 from tests.runtime.support import RuntimeFixture
@@ -93,7 +93,7 @@ class LogicalExecutionOwnerTests(RuntimeFixture, unittest.IsolatedAsyncioTestCas
     def prepare_experience(self):
         scope = MemoryScope("workspace", self.run["workspace_id"])
         access = MemoryAccess(workspace_ids=frozenset({scope.id}))
-        versions = WorkspaceMemoryVersions(self.db, permitted=_permitted)
+        versions = WorkspaceMemoryVersions(self.db, permitted=is_permitted_workspace_path)
         path = self.repo / "test_note.txt"
         path.write_text("Original requirement fixture", encoding="utf-8")
         with self.db.transaction() as tx:
