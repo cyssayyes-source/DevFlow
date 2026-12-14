@@ -11,8 +11,8 @@ from devflow.agent.graph_documents import encode_graph_document
 from devflow.agent.resource_graph import ResourceState, _decision, _operation, _state
 from devflow.agent.stopped_boundary import inspect_boundary
 from devflow.agent.state.ports import GraphPosition
-from devflow.runtime.ports.resource_boundary import StoppedResourceFacts
-from devflow.runtime.ports.resource_graph import (
+from devflow.agent.state.resource import StoppedResourceFacts
+from devflow.agent.state.resource import (
     RESOURCE_GRAPH_PROTOCOL, RESOURCE_GRAPH_VERSION, RESOURCE_STATE_VERSION,
 )
 

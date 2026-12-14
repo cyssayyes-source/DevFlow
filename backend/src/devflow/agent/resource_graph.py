@@ -11,7 +11,7 @@ from langgraph.graph.state import CompiledStateGraph
 
 from devflow.agent.dispatch import require_dispatch_position
 from devflow.agent.state.ports import GraphIdentity
-from devflow.runtime.ports.resource_graph import (
+from devflow.agent.state.resource import (
     RESOURCE_GRAPH_PROTOCOL, RESOURCE_GRAPH_VERSION, RESOURCE_STATE_VERSION,
     ResourceBoundary, ResourceDecision, ResourceGraphError,
     ResourceGraphRuntime, ResourceOperation, ResourceOperationResult,
