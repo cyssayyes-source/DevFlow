@@ -109,7 +109,7 @@ def live_transport(root: Path):
 
         async def handle_async_request(self, request):
             if (request.method != "POST"
-                    or str(request.url) != "https://api.deepseek.com/v1/chat/completions"
+                    or str(request.url) != "https://api.deepseek.com/chat/completions"
                     or not request.headers.get("authorization", "").startswith("Bearer ")):
                 raise AssertionError("Unexpected live provider request target")
             if facts["requests"] >= 10:

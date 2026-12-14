@@ -32,4 +32,4 @@ P03 用临时 Python 小项目复现 `calculator.py` 的 `add()` 错误地执行
 
 真实 Provider 验收未形成有效响应。用户授权的一次 DeepSeek `deepseek-flash` 验收期间，受限 transport 记录了连接尝试但没有收到 HTTP 响应，Run 停留在模型阶段并由验收超时清理。此前两次启动前的尝试因本地网络审计规则拦截而未到达 Provider。未继续重试付费请求，因此真实模型成功、失败处理和费用结果仍待后续单独授权。live 配置已修正为生产 adapter 所需的 `https://api.deepseek.com/v1` 基地址。该结论不替代受控离线验收。
 
-后续源码核对确认，桌面 Provider 目录原先把 DeepSeek 默认地址写成 `https://api.deepseek.com`。生产 SDK 会在基础地址后追加 `/chat/completions`，因此会生成缺少 `/v1` 的请求地址。live 夹具此前按 DeepSeek 官方 OpenAI 兼容地址校验为 `/v1/chat/completions`，这解释了验收中反复出现的本地 `AssertionError` 和零响应记录。目录默认值已改为 `https://api.deepseek.com/v1`。已有用户配置仍需在设置页重新保存为带 `/v1` 的地址后才会使用修正值。
+后续复核发现，前一条 `/v1` 结论不适用于 DevFlow 当前 DeepSeek 适配器。项目既有 live probe、DeepSeek provider profile 和 SDK 配置都使用 `https://api.deepseek.com`，再由 SDK 追加 `/chat/completions`。本地 live 夹具曾错误地把 `/v1/chat/completions` 当作唯一地址，导致请求在夹具断言处被拦截。已恢复桌面默认地址为 `https://api.deepseek.com`，并同步修正夹具断言。此前真实 Provider 未收到有效响应的结论仍保持不变。

@@ -2,7 +2,7 @@ import type { ProviderConfig } from './types';
 
 export const PROVIDER_CATALOG = {
   openai: { name: 'OpenAI', protocol: 'openai-compatible', baseUrl: 'https://api.openai.com/v1' },
-  deepseek: { name: 'DeepSeek', protocol: 'openai-compatible', baseUrl: 'https://api.deepseek.com/v1' },
+  deepseek: { name: 'DeepSeek', protocol: 'openai-compatible', baseUrl: 'https://api.deepseek.com' },
   kimi: { name: 'Kimi (Moonshot)', protocol: 'openai-compatible', baseUrl: 'https://api.moonshot.cn/v1' },
   glm: { name: '智谱 GLM', protocol: 'openai-compatible', baseUrl: 'https://open.bigmodel.cn/api/paas/v4' },
   gemini: { name: 'Google Gemini', protocol: 'gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta' },
