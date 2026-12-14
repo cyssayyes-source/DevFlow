@@ -22,7 +22,7 @@ from devflow.application.runs.admission import (
     AdmissionDenied, AdmissionRequest, PauseStatus, RunAdmission, RunStatus,
     WorkspaceClaim, check_admission,
 )
-from devflow.runtime.ports.control import ControlReceipt, PauseCommand
+from devflow.application.runs.control import ControlReceipt, PauseCommand
 from devflow.agent.state.ports import DrainEvidence, GraphIdentity, GraphPosition
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 
