@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from devflow.runtime.ports.agent import ModelRoleRequest
-from devflow.runtime.ports.graph import GraphPosition
+from devflow.agent.state.ports import GraphPosition
 
 
 ROLE_PREPARATION_GRAPH_VERSION = "devflow-run-graph-role-preparation-v1"

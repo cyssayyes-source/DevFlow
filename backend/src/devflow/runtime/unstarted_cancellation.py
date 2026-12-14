@@ -17,7 +17,7 @@ from devflow.runtime.cancellation_dispositions import snapshot_dispositions
 from devflow.runtime.owners import BackendOwner
 from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.checkpoint_recovery import CheckpointAbsence
-from devflow.runtime.ports.graph import GraphIdentity
+from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.scheduler import RunScheduler, _stamp
 from devflow.runtime.termination import commit_terminal

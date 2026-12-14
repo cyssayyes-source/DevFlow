@@ -19,7 +19,7 @@ from devflow.runtime.ports.agent import (
     WaitEntry as WaitEntry, WaitProtocolError as WaitProtocolError,
     WaitRequest as WaitRequest, WaitRoute as WaitRoute,
 )
-from devflow.runtime.ports.graph import GraphIdentity, WaitBinding
+from devflow.agent.state.ports import GraphIdentity, WaitBinding
 from devflow.runtime.ports.graph_recovery import HUMAN_WAIT_MARKER
 
 

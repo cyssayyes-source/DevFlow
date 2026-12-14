@@ -19,7 +19,7 @@ from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.workspaces.policy import validate_relative_path
 from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactRecord, ArtifactRef
-from devflow.runtime.ports.graph import GraphIdentity
+from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import StorageError
 from devflow.workspaces.models import FileSnapshot, WorkspaceError, WorkspacePort
 from devflow.workspaces.policy import is_permitted_workspace_path

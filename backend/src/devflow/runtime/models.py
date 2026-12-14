@@ -33,7 +33,7 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.agent import ModelOutcome, ModelRoleRequest, PreparedModelStep
 from devflow.runtime.ports.artifacts import ArtifactRef, InternalArtifactReader
 from devflow.runtime.ports.context import Role
-from devflow.runtime.ports.graph import GraphIdentity, GraphPosition
+from devflow.agent.state.ports import GraphIdentity, GraphPosition
 from devflow.runtime.ports.compaction_request import CompactionRequest
 from devflow.runtime.ports.compaction_link import PreparedCompactionLink
 from devflow.runtime.ports.compaction_fallback import PreparedCompactionFallback

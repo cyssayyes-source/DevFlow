@@ -24,7 +24,7 @@ from devflow.runtime.human import HumanWaitService
 from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.agent import WaitRequest
 from devflow.runtime.ports.artifacts import ArtifactRecord, ArtifactRef
-from devflow.runtime.ports.graph import GraphIdentity
+from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.ports.tools import AdapterResult, ArtifactRef as WireRef, ToolRef
 from devflow.workspaces.models import FileIdentity, FileSnapshot, FileWritePlan, FileWriteResult, WorkspaceError

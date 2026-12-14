@@ -14,7 +14,7 @@ from devflow.runtime.local_index_management import LocalIndexReceiptReader
 from devflow.runtime.local_index_service import LocalIndexService
 from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactRef
-from devflow.runtime.ports.graph import GraphIdentity
+from devflow.agent.state.ports import GraphIdentity
 from devflow.runtime.ports.tools import ReservedInvocation, ToolRef
 from devflow.tools.index_queries import IndexWorkspace
 from devflow.tools.validation import canonical_bytes

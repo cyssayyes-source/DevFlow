@@ -15,7 +15,7 @@ from devflow.agent.decisions import (
     ReplanDecision, ReplanRequest, RoleDecision,
 )
 from devflow.runtime.ports.context import Role
-from devflow.runtime.ports.graph import GraphIdentity, GraphPosition, WaitBinding
+from devflow.agent.state.ports import GraphIdentity, GraphPosition, WaitBinding
 
 class WaitProtocolError(ValueError):
     pass

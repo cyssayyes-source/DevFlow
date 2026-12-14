@@ -10,7 +10,7 @@ from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.database import request_digest
 from devflow.runtime.cancellation import RunCancellationService
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.graph import GraphIdentity
+from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.queued_cancellation import cancel_never_started_in
 from devflow.runtime.run_creation_intents import RunCreationIntentService

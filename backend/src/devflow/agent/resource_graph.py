@@ -10,7 +10,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
 from devflow.agent.dispatch import require_dispatch_position
-from devflow.runtime.ports.graph import GraphIdentity
+from devflow.agent.state.ports import GraphIdentity
 from devflow.runtime.ports.resource_graph import (
     RESOURCE_GRAPH_PROTOCOL, RESOURCE_GRAPH_VERSION, RESOURCE_STATE_VERSION,
     ResourceBoundary, ResourceDecision, ResourceGraphError,

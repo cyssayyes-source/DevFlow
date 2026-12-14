@@ -17,7 +17,7 @@ from devflow.runtime.ports.agent import ModelRoleRequest, PreparedModelStep
 from devflow.runtime.ports.compaction_fallback import (
     FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION, CompactionFallback, PreparedCompactionFallback,
 )
-from devflow.runtime.ports.graph import GraphIdentity, GraphPosition
+from devflow.agent.state.ports import GraphIdentity, GraphPosition
 from devflow.runtime.ports.logical_model import PreparedLogicalModel
 from devflow.application.common.errors import StorageError
 from devflow.runtime.run_limits import read_run_limits

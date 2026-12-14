@@ -20,7 +20,7 @@ from devflow.runtime.ports.compaction_boundary import StoppedCompactionResult
 from devflow.runtime.ports.compaction_candidate import PreparedCompactionCandidate
 from devflow.runtime.ports.compaction_request import CompactionRequest
 from devflow.runtime.ports.compaction_selection import PreparedCompactionSelection
-from devflow.runtime.ports.graph import GraphIdentity, GraphPosition
+from devflow.agent.state.ports import GraphIdentity, GraphPosition
 from devflow.runtime.ports.logical_model import PreparedLogicalModel
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.scheduler import _stamp

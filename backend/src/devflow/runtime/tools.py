@@ -24,7 +24,7 @@ from devflow.infrastructure.sqlite.tool_metadata import SqliteToolMetadata
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactRecord, ArtifactRef
-from devflow.runtime.ports.graph import GraphIdentity
+from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.ports.tools import (
     AdapterResult, ArtifactRef as WireRef, HookView, ReservedInvocation,

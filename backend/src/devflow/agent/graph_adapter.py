@@ -28,7 +28,7 @@ from devflow.runtime.ports.checkpoint_binding import CheckpointStoreBinding
 from devflow.runtime.ports.controlled_run import (
     CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_PROTOCOL, CONTROLLED_RUN_STATE_VERSION,
 )
-from devflow.runtime.ports.graph import (
+from devflow.agent.state.ports import (
     AppliedInputs, DrainEvidence, GraphIdentity, GraphPosition, InputBatch,
     ResumeIntent, TaskPosition, WaitBinding, WaitEvidence, WaitPosition,
 )

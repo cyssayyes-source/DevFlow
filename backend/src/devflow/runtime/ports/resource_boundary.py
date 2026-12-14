@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
-from devflow.runtime.ports.graph import GraphPosition, TaskPosition
+from devflow.agent.state.ports import GraphPosition, TaskPosition
 from devflow.runtime.ports.resource_graph import (
     ResourceBoundary, ResourceDecision, ResourceOperation, ResourceOperationResult,
 )

@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import Literal, Protocol
 
 from devflow.runtime.ports.agent import ModelOutcome, PreparedModelStep
-from devflow.runtime.ports.graph import GraphPosition, TaskPosition
+from devflow.agent.state.ports import GraphPosition, TaskPosition
 
 
 @dataclass(frozen=True, slots=True)

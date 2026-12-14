@@ -8,7 +8,7 @@ from typing import Any, Protocol, cast, runtime_checkable
 
 from contracts.validation import loads, validate
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
-from devflow.runtime.ports.graph import GraphIdentity
+from devflow.agent.state.ports import GraphIdentity
 from devflow.runtime.ports.tools import ToolDefinition, ToolRef
 from devflow.tools.executor import ExecutionControl
 from devflow.tools.native_types import FileAccessGuard, NativeObservation

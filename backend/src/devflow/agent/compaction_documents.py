@@ -8,7 +8,7 @@ from devflow.agent.graph_documents import encode_graph_document
 from devflow.runtime.ports.agent import ModelGraphError, ModelOutcome, ModelRoleRequest, PreparedModelStep
 from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.runtime.ports.compaction_request import CompactionRequest
-from devflow.runtime.ports.graph import GraphIdentity
+from devflow.agent.state.ports import GraphIdentity
 from devflow.runtime.ports.model_retry_resolution import ModelRetryResolution
 
 

@@ -12,7 +12,7 @@ from typing import Any, Literal
 from contracts.validation import loads, validate
 from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactRef
-from devflow.runtime.ports.graph import GraphIdentity
+from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import StorageError
 from devflow.runtime.scheduler import _stamp
 from devflow.runtime.validation_applicability import ValidationApplicability, ValidationApplicabilityService

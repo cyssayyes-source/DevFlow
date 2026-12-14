@@ -13,7 +13,7 @@ from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.models import ModelGateway
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.graph import GraphIdentity
+from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import StorageError
 from devflow.runtime.scheduler import RunScheduler, _event, _stamp
 from devflow.runtime.tools import ReadOnlyToolGateway

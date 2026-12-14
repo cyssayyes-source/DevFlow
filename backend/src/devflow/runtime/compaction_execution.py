@@ -9,7 +9,7 @@ from devflow.runtime.compaction_successor_steps import _origin
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.compaction_link import PreparedCompactionLink
-from devflow.runtime.ports.graph import GraphIdentity, GraphPosition
+from devflow.agent.state.ports import GraphIdentity, GraphPosition
 
 
 class ActiveSuccessorAdoption:

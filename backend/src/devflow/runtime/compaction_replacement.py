@@ -21,7 +21,7 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactIntegrityError, ArtifactRef
 from devflow.runtime.ports.compaction_boundary import StoppedCompactionResult
 from devflow.runtime.ports.context import InputMeasurement, PreparedContext, ToolExposureSnapshot
-from devflow.runtime.ports.graph import GraphPosition
+from devflow.agent.state.ports import GraphPosition
 from devflow.runtime.ports.compaction_selection import CompactionSourceSelection
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.scheduler import _stamp

@@ -9,7 +9,7 @@ from devflow.agent.decisions import DecisionError, validate_role_decision
 from devflow.runtime.ports.agent import (
     ModelCallRuntime, ModelGraphError, ModelOutcome, PreparedModelStep,
 )
-from devflow.runtime.ports.graph import GraphIdentity
+from devflow.agent.state.ports import GraphIdentity
 from devflow.runtime.ports.model_retry_resolution import ModelRetryResolution, ModelRetryResolver
 
 

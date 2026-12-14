@@ -14,7 +14,7 @@ from devflow.runtime.accounting_events import append_accounting_update
 from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.agent import ModelRoleRequest, PreparedModelStep
 from devflow.runtime.ports.compaction_successor import CompactionSuccessor
-from devflow.runtime.ports.graph import GraphIdentity
+from devflow.agent.state.ports import GraphIdentity
 from devflow.runtime.ports.logical_model import (
     LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION, ModelLoopLimit, PreparedLogicalModel,
 )

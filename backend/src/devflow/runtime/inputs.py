@@ -22,7 +22,7 @@ from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime.human import HumanWaitService, _graph, _json
 from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.agent import WaitEntry, WaitRequest
-from devflow.runtime.ports.graph import AppliedInputs, GraphIdentity, GraphPosition, InputBatch, WaitBinding
+from devflow.agent.state.ports import AppliedInputs, GraphIdentity, GraphPosition, InputBatch, WaitBinding
 from devflow.application.common.errors import IdempotencyConflict
 from devflow.runtime.run_limits import read_run_limits
 from devflow.application.runs.projections import run_projection

@@ -6,7 +6,7 @@ from typing import Any, Literal
 
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.graph import GraphIdentity
+from devflow.agent.state.ports import GraphIdentity
 from devflow.runtime.scheduler import _event
 from devflow.tools.validation import canonical_bytes
 

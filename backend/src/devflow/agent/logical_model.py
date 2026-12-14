@@ -6,7 +6,7 @@ from typing import Any
 from devflow.agent.agent_documents import encode_agent_document
 from devflow.agent.graph_documents import encode_graph_document
 from devflow.runtime.ports.agent import ModelGraphError, ModelRoleRequest, PreparedModelStep
-from devflow.runtime.ports.graph import GraphIdentity
+from devflow.agent.state.ports import GraphIdentity
 from devflow.runtime.ports.logical_model import ModelLoopLimit, PreparedLogicalModel
 
 

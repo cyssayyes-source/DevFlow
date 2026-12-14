@@ -34,7 +34,7 @@ from devflow.runtime.models import ModelGateway
 from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.checkpoint_backup import CheckpointBackupPort, FrozenCheckpointStore
 from devflow.runtime.ports.checkpoint_binding import CheckpointStoreBinding
-from devflow.runtime.ports.graph import GraphIdentity
+from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import StorageError
 from devflow.runtime.run_driver import RunDriver
 from devflow.runtime.supervision import RunSupervisor, SupervisorUpdateHold

@@ -21,7 +21,7 @@ from devflow.runtime.ports.agent import ModelRoleRequest
 from devflow.runtime.ports.artifacts import ArtifactIntegrityError, ArtifactRef
 from devflow.runtime.ports.compaction_boundary import StoppedCompactionResult
 from devflow.runtime.ports.compaction_successor import CompactionSuccessor
-from devflow.runtime.ports.graph import GraphPosition
+from devflow.agent.state.ports import GraphPosition
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.scheduler import _stamp
 from devflow.runtime.sources import RegisteredContext

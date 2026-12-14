@@ -23,7 +23,7 @@ from devflow.application.runs.admission import (
     WorkspaceClaim, check_admission,
 )
 from devflow.runtime.ports.control import ControlReceipt, PauseCommand
-from devflow.runtime.ports.graph import DrainEvidence, GraphIdentity, GraphPosition
+from devflow.agent.state.ports import DrainEvidence, GraphIdentity, GraphPosition
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 
 if TYPE_CHECKING:

@@ -29,7 +29,7 @@ from devflow.runtime.ports.compaction_selection import CompactionSourceSelection
 from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.runtime.ports.context import SourceGuard, SourceVersion
 from devflow.runtime.ports.context_v2 import HistoricalRunResult
-from devflow.runtime.ports.graph import GraphIdentity, GraphPosition
+from devflow.agent.state.ports import GraphIdentity, GraphPosition
 from devflow.runtime.ports.role_preparation import StoppedRolePreparation
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.sources import RegisteredContext

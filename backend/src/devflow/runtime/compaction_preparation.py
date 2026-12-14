@@ -24,7 +24,7 @@ from devflow.runtime.compaction_selection import CompactionSelectionService
 from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.agent import ModelRoleRequest
 from devflow.runtime.ports.artifacts import ArtifactRef
-from devflow.runtime.ports.graph import GraphIdentity
+from devflow.agent.state.ports import GraphIdentity
 from devflow.runtime.ports.logical_model import ModelLoopLimit
 from devflow.runtime.ports.compaction_selection import LoadedCompactionSelection, PreparedCompactionSelection
 from devflow.runtime.ports.compaction_sources import SourceExcerpt

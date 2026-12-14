@@ -17,7 +17,7 @@ from contracts.validation import ContractError, SCHEMA_ROOT, loads, read_json, v
 from devflow.agent import decisions as decision
 from devflow.runtime.ports import agent as ports
 from devflow.runtime.ports.context import Role, SourceGuard, SourceVersion
-from devflow.runtime.ports.graph import WaitBinding
+from devflow.agent.state.ports import WaitBinding
 
 
 MAX_DOCUMENT_BYTES = 1_048_576

@@ -16,7 +16,7 @@ from devflow.infrastructure.sqlite.instance import DataDirectoryLease
 from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.backend_process import BackendProcessIdentity, BackendProcessProbe
 from devflow.runtime.ports.checkpoint_recovery import CheckpointAbsencePort
-from devflow.runtime.ports.graph import GraphIdentity
+from devflow.agent.state.ports import GraphIdentity
 
 
 def _json(value: Any) -> str:

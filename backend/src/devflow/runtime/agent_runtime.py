@@ -44,7 +44,7 @@ from devflow.runtime.ports.agent import (
 )
 from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.runtime.ports.context import CapacityPolicy, InputMeasurement, PreparedContext, Role, ToolExposureSnapshot
-from devflow.runtime.ports.graph import GraphIdentity, GraphPosition, WaitBinding
+from devflow.agent.state.ports import GraphIdentity, GraphPosition, WaitBinding
 from devflow.runtime.ports.credentials import ProviderBinding
 from devflow.runtime.ports.model import ModelBinding
 from devflow.runtime.ports.logical_model import ModelLoopLimit, PreparedLogicalModel

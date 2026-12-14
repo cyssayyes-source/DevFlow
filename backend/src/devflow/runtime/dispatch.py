@@ -31,7 +31,7 @@ from devflow.runtime.compaction_versions import (
     ADOPTED_SUCCESSOR_GRAPHS, COMPACTION_GRAPHS, SUCCESSOR_GRAPHS, SUCCESSOR_ROUTE_GRAPHS,
 )
 from devflow.runtime.ports.checkpoint_binding import CheckpointBoundGraph, CheckpointStoreBinding
-from devflow.runtime.ports.graph import (
+from devflow.agent.state.ports import (
     AppliedInputs, DrainEvidence, GraphIdentity, GraphPort, GraphPosition, InputBatch,
     ResumeIntent, WaitBinding, WaitEvidence,
 )

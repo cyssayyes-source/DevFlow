@@ -11,7 +11,7 @@ from devflow.agent.consumed_interrupt import _plain
 from devflow.agent.graph_adapter import DurableGraphAdapter, GraphConflict
 from devflow.agent.graph_documents import encode_graph_document
 from devflow.runtime.ports.agent import WaitEntry, WaitRequest
-from devflow.runtime.ports.graph import WaitBinding
+from devflow.agent.state.ports import WaitBinding
 from devflow.runtime.ports.graph_recovery import HUMAN_WAIT_MARKER
 
 

@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from devflow.runtime.ports.agent import ModelGraphError, ModelRoleRequest, PreparedModelStep
-from devflow.runtime.ports.graph import GraphIdentity, GraphPosition, TaskPosition
+from devflow.agent.state.ports import GraphIdentity, GraphPosition, TaskPosition
 
 
 LOGICAL_RUN_GRAPH_VERSION = "devflow-run-graph-loop-only-v1"

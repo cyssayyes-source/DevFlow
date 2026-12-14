@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import Literal, Protocol
 
 from devflow.runtime.ports.agent import ModelGraphError, ModelOutcome, PreparedModelStep
-from devflow.runtime.ports.graph import GraphIdentity
+from devflow.agent.state.ports import GraphIdentity
 
 
 RETRY_RESOLUTION_GRAPH_VERSION = "devflow-run-graph-retry-resolution-v1"

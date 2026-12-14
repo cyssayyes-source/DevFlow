@@ -14,7 +14,7 @@ from typing import Any
 from devflow.runtime.activity import RunActivityService
 from devflow.runtime.failure import RunFailureService
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.graph import GraphIdentity
+from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import StorageError
 from devflow.runtime.run_limits import read_run_limits
 

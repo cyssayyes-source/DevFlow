@@ -5,7 +5,7 @@ from hashlib import sha256
 import sqlite3
 
 from devflow.agent.graph_documents import decode_graph_document
-from devflow.runtime.ports.graph import DrainEvidence, GraphIdentity, GraphPosition
+from devflow.agent.state.ports import DrainEvidence, GraphIdentity, GraphPosition
 
 
 @dataclass(frozen=True, slots=True)

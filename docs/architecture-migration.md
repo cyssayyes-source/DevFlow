@@ -14,6 +14,9 @@ subprocess boundary remain unchanged.
 - `application/runs/admission.py` owns Run admission facts, workspace claims,
   and admission validation. `runtime/ports/admission.py` is a compatibility
   export.
+- `agent/state/ports.py` owns framework-independent graph positions, waits,
+  inputs, and graph capabilities. `runtime/ports/graph.py` is a compatibility
+  export.
 - `application/common/errors.py` owns storage, artifact, admission, query, and
   run application errors. Runtime port modules keep compatibility exports.
 - `workspaces/models.py` owns workspace identities, snapshots, and write

@@ -14,7 +14,7 @@ from devflow.runtime.ports.agent import (
     ToolCycleRuntime as ToolCycleRuntime, ToolGroup as ToolGroup,
     ToolObservation as ToolObservation,
 )
-from devflow.runtime.ports.graph import GraphIdentity
+from devflow.agent.state.ports import GraphIdentity
 from devflow.runtime.ports.tool_control import TOOL_CONTROL_PROTOCOL
 
 

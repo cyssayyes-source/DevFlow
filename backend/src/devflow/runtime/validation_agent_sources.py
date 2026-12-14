@@ -12,7 +12,7 @@ from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite.tool_metadata import SqliteToolMetadata
 from devflow.memory.context_source import WorkspaceExperienceSource
 from devflow.runtime.agent_sources import AgentSourceService
-from devflow.runtime.ports.graph import GraphIdentity
+from devflow.agent.state.ports import GraphIdentity
 from devflow.runtime.ports.context import Role
 from devflow.runtime.scheduler import RunScheduler
 from devflow.runtime.validation_tool_calls import selector_arguments

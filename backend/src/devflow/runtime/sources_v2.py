@@ -27,7 +27,7 @@ from devflow.infrastructure.sqlite.tool_metadata import SqliteToolMetadata, _def
 from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactRecord, ArtifactRef, ArtifactWriter, InternalArtifactReader
 from devflow.runtime.ports.context import InputMeasurement, PreparedContext, Role, SourceGuard, SourceVersion, ToolExposureSnapshot
-from devflow.runtime.ports.graph import GraphIdentity
+from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.ports.tools import ToolRef
 from devflow.tools.registry import ToolRegistry

@@ -7,7 +7,7 @@ from dataclasses import asdict
 from typing import Any
 
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.graph import GraphIdentity
+from devflow.agent.state.ports import GraphIdentity
 
 
 def build_progress(identity: GraphIdentity, call_id: str, data: dict[str, Any],

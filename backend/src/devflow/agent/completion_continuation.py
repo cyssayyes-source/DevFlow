@@ -11,7 +11,7 @@ from langgraph.checkpoint.base import CheckpointTuple
 from langgraph.types import StateSnapshot
 
 from devflow.agent.graph_adapter import DurableGraphAdapter, GraphConflict
-from devflow.runtime.ports.graph import GraphPosition
+from devflow.agent.state.ports import GraphPosition
 from devflow.runtime.ports.graph_continuation import CompletionContinuationProof
 
 

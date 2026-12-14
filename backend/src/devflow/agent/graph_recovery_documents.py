@@ -11,7 +11,7 @@ from contracts.validation import ContractError, SCHEMA_ROOT, loads, read_json, r
 from devflow.agent.agent_documents import decode_agent_document
 from devflow.agent.graph_documents import decode_graph_document
 from devflow.runtime.ports.agent import WaitEntry
-from devflow.runtime.ports.graph import GraphIdentity, GraphPosition, TaskPosition
+from devflow.agent.state.ports import GraphIdentity, GraphPosition, TaskPosition
 from devflow.runtime.ports.graph_recovery import UnenteredWaitProof
 
 

@@ -10,7 +10,7 @@ from devflow.agent.graph_adapter import DurableGraphAdapter, GraphConflict
 from devflow.agent.graph_documents import encode_graph_document
 from devflow.agent.resource_graph import ResourceState, _decision, _operation, _state
 from devflow.agent.stopped_boundary import inspect_boundary
-from devflow.runtime.ports.graph import GraphPosition
+from devflow.agent.state.ports import GraphPosition
 from devflow.runtime.ports.resource_boundary import StoppedResourceFacts
 from devflow.runtime.ports.resource_graph import (
     RESOURCE_GRAPH_PROTOCOL, RESOURCE_GRAPH_VERSION, RESOURCE_STATE_VERSION,

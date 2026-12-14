@@ -19,7 +19,7 @@ from devflow.runtime.ports.compaction_link import (
 )
 from devflow.runtime.ports.compaction_request import CompactionRuntime
 from devflow.runtime.ports.compaction_successor import CompactionSuccessor
-from devflow.runtime.ports.graph import GraphIdentity
+from devflow.agent.state.ports import GraphIdentity
 from devflow.runtime.ports.logical_model import LogicalModelRuntime, ModelLoopLimit, PreparedLogicalModel
 from devflow.runtime.ports.model_retry_resolution import ModelRetryResolver
 

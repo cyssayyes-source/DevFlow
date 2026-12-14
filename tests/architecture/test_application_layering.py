@@ -19,12 +19,15 @@ class ApplicationLayeringTests(unittest.TestCase):
         from devflow.runtime.ports.workspace import FileSnapshot as LegacyFileSnapshot
         from devflow.workspaces.models import FileSnapshot
         from devflow.application.runs.admission import RunAdmission
+        from devflow.runtime.ports.graph import GraphIdentity as LegacyGraphIdentity
+        from devflow.agent.state.ports import GraphIdentity
 
         self.assertIs(LegacyAdmissionDenied, AdmissionDenied)
         self.assertIs(LegacyArtifactError, ArtifactError)
         self.assertIs(LegacyStorageError, StorageError)
         self.assertIs(LegacyFileSnapshot, FileSnapshot)
         self.assertIs(LegacyRunAdmission, RunAdmission)
+        self.assertIs(LegacyGraphIdentity, GraphIdentity)
 
     def test_application_modules_follow_dependency_direction(self):
         violations: list[str] = []

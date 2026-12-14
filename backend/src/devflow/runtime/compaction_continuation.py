@@ -14,7 +14,7 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.agent import ModelRoleRequest
 from devflow.runtime.ports.compaction_fallback import CompactionContinuation, CompactionFallback
 from devflow.runtime.ports.compaction_request import CompactionRequest
-from devflow.runtime.ports.graph import GraphIdentity, GraphPosition
+from devflow.agent.state.ports import GraphIdentity, GraphPosition
 from devflow.application.common.errors import StorageError
 
 

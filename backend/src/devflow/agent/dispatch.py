@@ -4,7 +4,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from collections.abc import Iterator
 
-from devflow.runtime.ports.graph import GraphIdentity, GraphPosition
+from devflow.agent.state.ports import GraphIdentity, GraphPosition
 
 
 _POSITION: ContextVar[GraphPosition | None] = ContextVar("devflow_graph_dispatch_position", default=None)

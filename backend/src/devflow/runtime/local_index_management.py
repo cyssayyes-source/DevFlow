@@ -24,7 +24,7 @@ from devflow.runtime.local_index_download import LocalIndexDownloader, verify_mo
 from devflow.runtime.local_index_service import LocalIndexRecord, LocalIndexService
 from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactRef
-from devflow.runtime.ports.graph import GraphIdentity
+from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import StorageError
 from devflow.runtime.ports.tools import ToolRef
 from devflow.workspaces.models import WorkspaceError

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Final, Literal, Protocol
 
 from devflow.runtime.ports.agent import WaitEntry
-from devflow.runtime.ports.graph import GraphPosition, TaskPosition
+from devflow.agent.state.ports import GraphPosition, TaskPosition
 
 
 HUMAN_WAIT_MARKER: Final = "human-wait.v2"

@@ -18,7 +18,7 @@ from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.runtime.observation_bindings import AccessGuard, AsyncObservationHandler, ObservationBinding, ObservationHandler
 from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactIntegrityError, ArtifactRef
-from devflow.runtime.ports.graph import GraphIdentity
+from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.ports.tools import ArtifactRef as WireRef, ReservedInvocation, ToolRef
 from devflow.runtime.runs import RunCreationError, RunService

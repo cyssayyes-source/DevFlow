@@ -28,7 +28,7 @@ from devflow.runtime.ports.artifacts import (
 )
 from devflow.runtime.ports.context import ContextUnit, PreparedContext, SourceGuard, SourceVersion
 from devflow.runtime.ports.context_v2 import HistoricalRunResult
-from devflow.runtime.ports.graph import GraphIdentity
+from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict
 
 
