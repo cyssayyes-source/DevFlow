@@ -3,9 +3,16 @@
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from typing import Any
 
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
+
+
+@dataclass(frozen=True, slots=True)
+class WorkspaceProtectionCleanup:
+    revisions: tuple[str, ...]
+    referenced_objects: frozenset[str]
 
 
 class SqliteWorkspaceProtectionRepository:
@@ -140,3 +147,49 @@ class SqliteWorkspaceProtectionRepository:
                 for task in tasks
             }
         return workspace, [{**dict(task), "checkpoints": checkpoint_rows[task["run_id"]]} for task in tasks]
+
+    @staticmethod
+    def begin_cleanup(
+        transaction: SqliteUnitOfWork,
+        *,
+        workspace_id: str,
+        operation_id: str,
+        retain_tasks: int,
+    ) -> WorkspaceProtectionCleanup | None:
+        if transaction.execute(
+            "SELECT 1 FROM workspace_claims WHERE workspace_id=? UNION ALL "
+            "SELECT 1 FROM protection_maintenance WHERE workspace_id=?",
+            (workspace_id, workspace_id),
+        ).fetchone():
+            return None
+        transaction.execute(
+            "INSERT INTO protection_maintenance VALUES (?,?,'cleanup')", (workspace_id, operation_id)
+        )
+        stale = transaction.execute(
+            "SELECT t.run_id FROM protection_tasks t JOIN runs r ON r.id=t.run_id "
+            "WHERE t.workspace_id=? AND r.finished_at IS NOT NULL "
+            "ORDER BY r.finished_at DESC,t.run_id DESC LIMIT -1 OFFSET ?",
+            (workspace_id, retain_tasks),
+        ).fetchall()
+        stale_ids = [item["run_id"] for item in stale]
+        revisions: list[str] = []
+        if stale_ids:
+            placeholders = ",".join("?" for _ in stale_ids)
+            revisions = [item[0] for item in transaction.execute(
+                f"SELECT id FROM protection_checkpoints WHERE run_id IN ({placeholders})", stale_ids
+            ).fetchall()]
+        for run_id in stale_ids:
+            transaction.execute("DELETE FROM protection_tasks WHERE run_id=?", (run_id,))
+        referenced = frozenset(
+            item[0] for item in transaction.execute(
+                "SELECT DISTINCT object_id FROM protection_file_states"
+            ).fetchall()
+        )
+        return WorkspaceProtectionCleanup(tuple(revisions), referenced)
+
+    @staticmethod
+    def finish_maintenance(transaction: SqliteUnitOfWork, workspace_id: str, operation_id: str) -> None:
+        transaction.execute(
+            "DELETE FROM protection_maintenance WHERE workspace_id=? AND operation_id=?",
+            (workspace_id, operation_id),
+        )

@@ -84,6 +84,37 @@ class WorkspaceProtectionRepositoryTests(unittest.TestCase):
         self.assertEqual(task["protection_error"], "WORKSPACE_IDENTITY_CHANGED")
         self.assertIsNone(baseline)
 
+    def test_cleanup_claim_tracks_repository_transaction_and_releases_idempotently(self):
+        with self.database.transaction() as tx:
+            self.repository.register_task(
+                tx,
+                workspace_id="workspace",
+                root_identity="volume:1",
+                run_id="run",
+                created_at=NOW,
+            )
+            cleanup = self.repository.begin_cleanup(
+                tx,
+                workspace_id="workspace",
+                operation_id="cleanup_test",
+                retain_tasks=10,
+            )
+            self.assertIsNotNone(cleanup)
+            tx.commit()
+
+        with self.database.snapshot() as db:
+            self.assertEqual(db.execute(
+                "SELECT kind FROM protection_maintenance WHERE operation_id='cleanup_test'"
+            ).fetchone()[0], "cleanup")
+
+        with self.database.transaction() as tx:
+            self.repository.finish_maintenance(tx, "workspace", "cleanup_test")
+            tx.commit()
+        with self.database.snapshot() as db:
+            self.assertIsNone(db.execute(
+                "SELECT 1 FROM protection_maintenance WHERE operation_id='cleanup_test'"
+            ).fetchone())
+
 
 if __name__ == "__main__":
     unittest.main()

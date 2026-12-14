@@ -138,40 +138,30 @@ class WorkspaceProtectionService:
         """Retire completed, unclaimed task history beyond configured retention."""
         operation = "cleanup_" + uuid4().hex
         with self.database.transaction() as tx:
-            if tx.execute("SELECT 1 FROM workspace_claims WHERE workspace_id=? UNION ALL "
-                          "SELECT 1 FROM protection_maintenance WHERE workspace_id=?",
-                          (workspace_id, workspace_id)).fetchone():
+            cleanup = self.repository.begin_cleanup(
+                tx,
+                workspace_id=workspace_id,
+                operation_id=operation,
+                retain_tasks=self.retain_tasks,
+            )
+            if cleanup is None:
                 return
-            tx.execute("INSERT INTO protection_maintenance VALUES (?,?,'cleanup')", (workspace_id, operation))
-            stale = tx.execute(
-                "SELECT t.run_id FROM protection_tasks t JOIN runs r ON r.id=t.run_id "
-                "WHERE t.workspace_id=? AND r.finished_at IS NOT NULL ORDER BY r.finished_at DESC,t.run_id DESC "
-                "LIMIT -1 OFFSET ?", (workspace_id, self.retain_tasks)).fetchall()
-            stale_ids = [item["run_id"] for item in stale]
-            revisions = []
-            if stale_ids:
-                placeholders = ",".join("?" for _ in stale_ids)
-                revisions = [item[0] for item in tx.execute(
-                    f"SELECT id FROM protection_checkpoints WHERE run_id IN ({placeholders})", stale_ids).fetchall()]
-            for item in stale:
-                tx.execute("DELETE FROM protection_tasks WHERE run_id=?", (item["run_id"],))
-            referenced = {row[0] for row in tx.execute("SELECT DISTINCT object_id FROM protection_file_states").fetchall()}
             tx.commit()
         try:
             directory = self.objects.directory(workspace_id)
-            self.shadow_git.prune_revisions(directory, revisions)
+            self.shadow_git.prune_revisions(directory, list(cleanup.revisions))
             objects = directory / "objects"
             if objects.exists():
                 info = objects.lstat()
                 if objects.is_symlink() or getattr(info, "st_file_attributes", 0) & 0x400:
                     raise protection_error("PROTECTION_STORE_UNSAFE")
                 for path in objects.iterdir():
-                    if path.is_file() and re.fullmatch(r"[0-9a-f]{64}", path.name) and path.name not in referenced:
+                    if (path.is_file() and re.fullmatch(r"[0-9a-f]{64}", path.name)
+                            and path.name not in cleanup.referenced_objects):
                         path.unlink(missing_ok=True)
         finally:
             with self.database.transaction() as tx:
-                tx.execute("DELETE FROM protection_maintenance WHERE workspace_id=? AND operation_id=?",
-                           (workspace_id, operation))
+                self.repository.finish_maintenance(tx, workspace_id, operation)
                 tx.commit()
 
     def _capture(self, run_id: str, row: Any, phase: str, call_id: str | None = None, *,
