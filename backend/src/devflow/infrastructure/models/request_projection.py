@@ -5,7 +5,7 @@ from __future__ import annotations
 from copy import deepcopy
 from collections.abc import Sequence
 
-from devflow.runtime.ports.model import JsonObject, ModelBinding, ToolSchema
+from devflow.application.models.ports import JsonObject, ModelBinding, ToolSchema
 
 
 def build_request_payload(

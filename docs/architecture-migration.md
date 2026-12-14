@@ -35,6 +35,9 @@ subprocess boundary remain unchanged.
 - `application/common/artifacts.py` owns immutable artifact references, access
   errors, and trusted artifact capabilities. `runtime/ports/artifacts.py`
   remains a compatibility export.
+- `application/models/ports.py` owns provider, model binding, schema, and
+  model artifact capabilities. `runtime/ports/model.py` remains a compatibility
+  export for existing adapters.
 - `context/ports.py` owns context units, source guards, measurements, and
   builder capabilities. `runtime/ports/context.py` is a compatibility export.
 - `context/historical.py` owns immutable historical Run result facts, while

@@ -29,7 +29,7 @@ from devflow.infrastructure.models.langchain_transport import ADAPTER_VERSION, L
 from devflow.application.common.errors import AdmissionDenied
 from devflow.context.ports import CapacityPolicy, InputMeasurement, Role, ToolExposureSnapshot
 from devflow.application.common.credentials import ProviderBinding
-from devflow.runtime.ports.model import ModelArtifacts, ModelBinding, ModelCredentials, ModelProvider
+from devflow.application.models.ports import ModelArtifacts, ModelBinding, ModelCredentials, ModelProvider
 from devflow.tools.validation import validate_harness
 
 if TYPE_CHECKING:

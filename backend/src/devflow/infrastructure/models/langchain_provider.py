@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 
 import httpx
 
-from devflow.runtime.ports.model import ModelArtifacts, ModelBinding, ModelCredentials
+from devflow.application.models.ports import ModelArtifacts, ModelBinding, ModelCredentials
 from .documents import validate_model_binding
 from .generic_providers import GenericDeepSeekProvider, GenericOpenAIProvider
 from .langchain_transport import ADAPTER_VERSION, LangChainTransport

@@ -12,7 +12,7 @@ from typing import NoReturn
 from contracts.modules_v2 import validate_module_request, validate_module_response
 from contracts import model_attempt_v1
 from contracts.validation import ContractError, loads, validate
-from devflow.runtime.ports.model import JsonObject
+from devflow.application.models.ports import JsonObject
 from devflow.runtime.ports.model_retry import RetryAfter
 
 from .documents_v2 import validate_model_document

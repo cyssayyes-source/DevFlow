@@ -21,7 +21,7 @@ from devflow.runtime.ports.compaction_fallback import (
 from devflow.runtime.ports.compaction_request import CompactionRequest
 from devflow.agent.state.ports import GraphIdentity
 from devflow.runtime.ports.logical_model import ModelLoopLimit, PreparedLogicalModel
-from devflow.runtime.ports.model import ModelProvider
+from devflow.application.models.ports import ModelProvider
 from devflow.application.common.errors import StorageError
 from devflow.runtime.scheduler import RunScheduler
 from devflow.runtime.agent_sources import AgentSourceService

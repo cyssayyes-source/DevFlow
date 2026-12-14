@@ -12,7 +12,7 @@ from contracts.modules_v2 import (
     validate_module_request, validate_module_response,
 )
 from contracts.validation import ContractError, loads, validate
-from devflow.runtime.ports.model import ModelBinding
+from devflow.application.models.ports import ModelBinding
 
 
 MODEL_SCHEMA_URI = "https://schemas.devflow.invalid/model/v1/model.schema.json"

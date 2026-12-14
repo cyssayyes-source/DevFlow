@@ -24,7 +24,7 @@ from contracts.modules_v2 import (
     validate_module_response,
 )
 from contracts.validation import ContractError, loads, validate
-from devflow.runtime.ports.model import (
+from devflow.application.models.ports import (
     JsonObject, ModelArtifacts, ModelBinding, ModelCredentials, ModelToolSchemas,
     ProviderCancelled, ToolSchema,
 )

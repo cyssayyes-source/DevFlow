@@ -21,7 +21,7 @@ from devflow.application.common.credentials import (
     CredentialBindingRejected, CredentialResolver, ProviderBinding,
     canonicalize_endpoint,
 )
-from devflow.runtime.ports.model import JsonObject, ModelBinding
+from devflow.application.models.ports import JsonObject, ModelBinding
 
 
 T = TypeVar("T")

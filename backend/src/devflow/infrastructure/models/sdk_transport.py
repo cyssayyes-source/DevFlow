@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     from openai._response import AsyncAPIResponse
 
 from contracts.validation import ContractError, loads
-from devflow.runtime.ports.model import JsonObject, ModelBinding
+from devflow.application.models.ports import JsonObject, ModelBinding
 from devflow.runtime.ports.model_retry import RetryAfter
 from .retry_advice import parse_retry_after
 from .streaming import StreamCancelled, StreamProtocolError, StreamReducer, StreamResponse

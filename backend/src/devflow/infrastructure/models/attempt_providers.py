@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 import httpx
 
 from contracts import model_attempt_v1
-from devflow.runtime.ports.model import JsonObject, ModelArtifacts, ModelBinding, ModelCredentials
+from devflow.application.models.ports import JsonObject, ModelArtifacts, ModelBinding, ModelCredentials
 
 from .attempt_documents import validate_attempt_output
 from .documents import validate_model_binding

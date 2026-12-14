@@ -24,7 +24,7 @@ from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FA
 from devflow.context.ports import CapacityPolicy, Role
 from devflow.application.common.credentials import ProviderBinding
 from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
-from devflow.runtime.ports.model import ModelBinding
+from devflow.application.models.ports import ModelBinding
 from devflow.runtime.ports.role_preparation import ROLE_PREPARATION_GRAPH_VERSION
 from devflow.tools.types import ToolCatalogSnapshot, ToolRef
 from devflow.tools.validation import canonical_bytes, validate_harness

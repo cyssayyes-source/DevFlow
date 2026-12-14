@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from contracts.model_attempt_v1 import validate_attempt_request
 from contracts.validation import ContractError
-from devflow.runtime.ports.model import JsonObject
+from devflow.application.models.ports import JsonObject
 
 from .documents_v2 import validate_model_document, validate_model_output
 

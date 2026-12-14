@@ -37,7 +37,7 @@ from devflow.agent.state.ports import GraphIdentity, GraphPosition
 from devflow.runtime.ports.compaction_request import CompactionRequest
 from devflow.runtime.ports.compaction_link import PreparedCompactionLink
 from devflow.runtime.ports.compaction_fallback import PreparedCompactionFallback
-from devflow.runtime.ports.model import ModelProvider, ProviderCancelled
+from devflow.application.models.ports import ModelProvider, ProviderCancelled
 from devflow.runtime.ports.model_retry import RetryAfter
 from devflow.runtime.ports.logical_model import ModelLoopLimit, PreparedLogicalModel
 from devflow.application.common.errors import IdempotencyConflict, StorageError
