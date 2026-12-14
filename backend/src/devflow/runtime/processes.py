@@ -15,7 +15,7 @@ from uuid import uuid4
 from contracts.execution_v2 import execution_from_wire, execution_to_wire
 from contracts.tools import validate_tool_arguments
 from contracts.validation import loads, validate
-from devflow.application.workspace_protection.write_boundary import protected_workspace_write
+from devflow.application.tool_execution.boundary import protected_workspace_write
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.execution.windows import execution_spec_digest
 from devflow.infrastructure.sqlite import SqliteUnitOfWork

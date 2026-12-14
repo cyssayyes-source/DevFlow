@@ -3,7 +3,7 @@
 import asyncio
 import unittest
 
-from devflow.application.workspace_protection.write_boundary import protected_workspace_write
+from devflow.application.tool_execution.boundary import protected_workspace_write
 
 
 class _Protection:
