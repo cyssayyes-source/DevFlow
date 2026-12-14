@@ -1,6 +1,7 @@
 """Cancel a deceased backend's claimed Run only when both stores prove no work."""
 
 from __future__ import annotations
+from devflow.application.common.errors import ArtifactError
 
 import asyncio
 from dataclasses import asdict
@@ -15,7 +16,6 @@ from devflow.runtime.approval_display import ApprovalRedactionPolicy
 from devflow.runtime.cancellation_dispositions import snapshot_dispositions
 from devflow.runtime.owners import BackendOwner
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.artifacts import ArtifactError
 from devflow.runtime.ports.checkpoint_recovery import CheckpointAbsence
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict, StorageError

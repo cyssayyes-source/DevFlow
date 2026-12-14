@@ -1,4 +1,5 @@
 """Original compactor preparation and stopped exchange inspection."""
+from devflow.application.common.errors import ArtifactError
 
 from dataclasses import dataclass
 from contextlib import nullcontext
@@ -20,7 +21,7 @@ from devflow.runtime.model_retry import ModelRetryService
 from devflow.runtime.models import compaction_output_schema
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import ModelRoleRequest
-from devflow.runtime.ports.artifacts import ArtifactError, ArtifactRef
+from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.runtime.ports.compaction_boundary import StoppedCompactionResult
 from devflow.runtime.ports.compaction_exchange import ParsedCompactionExchange
 from devflow.runtime.ports.compaction_request import CompactionRequest

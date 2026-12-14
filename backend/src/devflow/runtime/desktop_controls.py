@@ -1,6 +1,7 @@
 """Frozen same-Run commands through the original native execution family."""
 
 from __future__ import annotations
+from devflow.application.common.errors import ArtifactError
 
 import asyncio
 import sqlite3
@@ -13,7 +14,6 @@ from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
 from devflow.runtime.execution_owner import AgentExecutionOwner
 from devflow.runtime.execution_shutdown import ExecutionShutdown
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.artifacts import ArtifactError
 from devflow.runtime.ports.control import PauseCommand
 from devflow.runtime.ports.graph import GraphIdentity, WaitBinding
 from devflow.application.common.errors import IdempotencyConflict, StorageError

@@ -5,6 +5,7 @@ await all of its I/O before returning; only the original task may use the proof.
 """
 
 from __future__ import annotations
+from devflow.application.common.errors import ArtifactError
 
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -31,7 +32,6 @@ from devflow.runtime.graph_retirement import UNRETIRED_GRAPH_SEGMENTS
 from devflow.runtime.lifecycle_gate import LifecycleHold
 from devflow.runtime.models import ModelGateway
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.artifacts import ArtifactError
 from devflow.runtime.ports.checkpoint_backup import CheckpointBackupPort, FrozenCheckpointStore
 from devflow.runtime.ports.checkpoint_binding import CheckpointStoreBinding
 from devflow.runtime.ports.graph import GraphIdentity

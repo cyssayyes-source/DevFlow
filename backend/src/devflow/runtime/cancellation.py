@@ -1,6 +1,7 @@
 """Cancel a current owner only after its original execution has retired."""
 
 from __future__ import annotations
+from devflow.application.common.errors import ArtifactError
 
 import asyncio
 from dataclasses import asdict
@@ -16,7 +17,6 @@ from devflow.runtime.approval_display import ApprovalRedactionPolicy
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.models import ModelGateway
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.artifacts import ArtifactError
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.scheduler import RunScheduler, _event, _stamp

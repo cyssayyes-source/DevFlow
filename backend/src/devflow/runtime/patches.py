@@ -1,6 +1,7 @@
 """Exact approved patch plans and durable per-file writes for the common Gateway."""
 
 from __future__ import annotations
+from devflow.application.common.errors import ArtifactError
 
 from collections.abc import Callable
 from dataclasses import asdict
@@ -22,7 +23,7 @@ from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.runtime.human import HumanWaitService
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import WaitRequest
-from devflow.runtime.ports.artifacts import ArtifactError, ArtifactRecord, ArtifactRef
+from devflow.runtime.ports.artifacts import ArtifactRecord, ArtifactRef
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.ports.tools import AdapterResult, ArtifactRef as WireRef, ToolRef

@@ -1,6 +1,7 @@
 """Durable nonsecret model choices for the trusted desktop composition."""
 
 from __future__ import annotations
+from devflow.application.common.errors import ArtifactError
 
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -26,7 +27,6 @@ from devflow.runtime.observation_bindings import ObservationBinding
 from devflow.runtime.patches import NativePatchBinding
 from devflow.runtime.processes import NativeProcessBinding
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.artifacts import ArtifactError
 from devflow.runtime.ports.credentials import ProviderBinding
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles

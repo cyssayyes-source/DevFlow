@@ -1,6 +1,7 @@
 """Owned periodic budget checks and failure wakeups for one actual Run identity."""
 
 from __future__ import annotations
+from devflow.application.common.errors import ArtifactError
 
 import asyncio
 from collections.abc import AsyncIterator
@@ -13,7 +14,6 @@ from typing import Any
 from devflow.runtime.activity import RunActivityService
 from devflow.runtime.failure import RunFailureService
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.artifacts import ArtifactError
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.application.common.errors import StorageError
 from devflow.runtime.run_limits import read_run_limits

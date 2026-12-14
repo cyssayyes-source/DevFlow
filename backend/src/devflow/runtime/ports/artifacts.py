@@ -3,12 +3,12 @@
 References describe content, not permission. The runtime owns registrations and
 decides which narrowly scoped reader may be injected into each consumer.
 """
+from devflow.application.common.errors import ArtifactError
 
 from dataclasses import dataclass
 import re
 from typing import Literal, Protocol
 
-from devflow.application.common.errors import ArtifactError
 
 
 ArtifactClassification = Literal["restricted_raw", "redacted_projection"]

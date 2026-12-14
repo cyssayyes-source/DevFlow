@@ -1,6 +1,7 @@
 """Transactional decisions for the explicitly versioned model retry gate."""
 
 from __future__ import annotations
+from devflow.application.common.errors import ArtifactError
 
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict
@@ -22,7 +23,6 @@ from devflow.runtime.compaction_fallback_authority import fallback_for_step, req
 from devflow.runtime.compaction_versions import COMPACTION_GRAPHS
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import ModelOutcome, PreparedModelStep
-from devflow.runtime.ports.artifacts import ArtifactError
 from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
 from devflow.runtime.ports.compaction_request import CompactionRequest
 from devflow.runtime.ports.compaction_link import PreparedCompactionLink

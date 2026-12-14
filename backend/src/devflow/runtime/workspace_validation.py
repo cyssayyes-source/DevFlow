@@ -1,6 +1,7 @@
 """Trusted workspace unittest policies and immutable per-Run acceptance selection."""
 
 from __future__ import annotations
+from devflow.application.common.errors import ArtifactError
 
 from dataclasses import asdict, dataclass, field
 from hashlib import sha256
@@ -14,7 +15,7 @@ from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.artifacts import ArtifactError, ArtifactRef
+from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.ports.tools import ArtifactRef as WireRef

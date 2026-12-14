@@ -1,6 +1,7 @@
 """Exact approved foreground process specs over the common tool call ledger."""
 
 from __future__ import annotations
+from devflow.application.common.errors import ArtifactError
 
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -26,7 +27,7 @@ from devflow.runtime.approval_display import ApprovalDisplayService
 from devflow.runtime.human import HumanWaitService
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import WaitRequest
-from devflow.runtime.ports.artifacts import ArtifactError, ArtifactRecord, ArtifactRef
+from devflow.runtime.ports.artifacts import ArtifactRecord, ArtifactRef
 from devflow.runtime.ports.execution import ExecutionBackend, ExecutionError, ExecutionReservation, ExecutionSpec, ExecutionWorkspace, ReservationVerifier
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict, StorageError

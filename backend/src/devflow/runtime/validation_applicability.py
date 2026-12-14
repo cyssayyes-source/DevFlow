@@ -1,6 +1,7 @@
 """Read current scope applicability without changing historical validation facts."""
 
 from __future__ import annotations
+from devflow.application.common.errors import ArtifactError
 
 from dataclasses import asdict, dataclass
 from hashlib import sha256
@@ -12,7 +13,7 @@ from contracts.validation import loads, validate
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.artifacts import ArtifactError, ArtifactRef
+from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.runtime.ports.execution import ExecutionError
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.application.common.errors import StorageError

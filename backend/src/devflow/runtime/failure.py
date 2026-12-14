@@ -1,6 +1,7 @@
 """Same-owner failure settlement from verified capacity, deadline or active time."""
 
 from __future__ import annotations
+from devflow.application.common.errors import ArtifactError
 
 import asyncio
 from dataclasses import asdict
@@ -22,7 +23,6 @@ from devflow.runtime.approval_display import ApprovalRedactionPolicy
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.models import ModelGateway
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.artifacts import ArtifactError
 from devflow.runtime.ports.compaction_adopted import ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION
 from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
 from devflow.runtime.ports.graph import DrainEvidence, GraphIdentity, GraphPosition

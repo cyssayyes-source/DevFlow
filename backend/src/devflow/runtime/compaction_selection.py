@@ -5,6 +5,7 @@ not mark a protocol segment removable, create a summary, or admit a successor.
 """
 
 from __future__ import annotations
+from devflow.application.common.errors import ArtifactError
 
 from dataclasses import asdict
 from datetime import datetime
@@ -18,7 +19,7 @@ from devflow.context.documents_v2 import decode_context_document, validate_prepa
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import ModelRoleRequest
-from devflow.runtime.ports.artifacts import ArtifactError, ArtifactIntegrityError
+from devflow.runtime.ports.artifacts import ArtifactIntegrityError
 from devflow.runtime.ports.compaction_selection import (
     CompactionSourceSelection, LoadedCompactionSelection, SelectedFormalResult,
 )

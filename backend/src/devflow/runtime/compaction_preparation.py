@@ -1,6 +1,7 @@
 """Register original task context before any compaction or task step is counted."""
 
 from __future__ import annotations
+from devflow.application.common.errors import ArtifactError
 
 import sqlite3
 from collections.abc import Iterator
@@ -22,7 +23,7 @@ from devflow.runtime.agent_runtime import AgentRuntimeService
 from devflow.runtime.compaction_selection import CompactionSelectionService
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import ModelRoleRequest
-from devflow.runtime.ports.artifacts import ArtifactError, ArtifactRef
+from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.runtime.ports.logical_model import ModelLoopLimit
 from devflow.runtime.ports.compaction_selection import LoadedCompactionSelection, PreparedCompactionSelection

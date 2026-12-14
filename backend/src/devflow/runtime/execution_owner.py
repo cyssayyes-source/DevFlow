@@ -1,6 +1,7 @@
 """Trusted composition of the original services for explicitly started Runs."""
 
 from __future__ import annotations
+from devflow.application.common.errors import ArtifactError
 
 import asyncio
 from collections.abc import Callable, Coroutine
@@ -47,7 +48,7 @@ from devflow.runtime.local_index_bindings import LocalIndexBuildJob
 from devflow.runtime.local_index_runtime import LocalIndexRuntime
 from devflow.runtime.patches import NativePatchBinding, PatchJournal
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.artifacts import ArtifactError, ArtifactRecord
+from devflow.runtime.ports.artifacts import ArtifactRecord
 from devflow.runtime.ports.credentials import ProviderBinding
 from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
 from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION

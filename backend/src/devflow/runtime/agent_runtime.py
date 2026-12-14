@@ -1,6 +1,7 @@
 """Trusted role preparation and explicit composition over the business services."""
 
 from __future__ import annotations
+from devflow.application.common.errors import ArtifactError
 
 import asyncio
 from collections.abc import Awaitable, Callable, Iterator
@@ -41,7 +42,7 @@ from devflow.runtime.ports.agent import (
     PlanSnapshot, PreparedModelStep, ToolCallState, ToolGroup, ToolObservation,
     WaitConsumption, WaitEntry, WaitRequest, WaitRoute,
 )
-from devflow.runtime.ports.artifacts import ArtifactError, ArtifactRef
+from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.runtime.ports.context import CapacityPolicy, InputMeasurement, PreparedContext, Role, ToolExposureSnapshot
 from devflow.runtime.ports.graph import GraphIdentity, GraphPosition, WaitBinding
 from devflow.runtime.ports.credentials import ProviderBinding

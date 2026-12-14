@@ -1,6 +1,7 @@
 """Bounded current observations for a trusted, explicit set of required tests."""
 
 from __future__ import annotations
+from devflow.application.common.errors import ArtifactError
 
 from dataclasses import asdict, dataclass, replace
 from hashlib import sha256
@@ -10,7 +11,7 @@ from typing import Any, Literal
 
 from contracts.validation import loads, validate
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.artifacts import ArtifactError, ArtifactRef
+from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.application.common.errors import StorageError
 from devflow.runtime.scheduler import _stamp
