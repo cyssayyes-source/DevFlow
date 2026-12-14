@@ -28,6 +28,7 @@ from devflow.api.workspace_protection import WorkspaceProtectionApi, is_workspac
 from devflow.api.skill_sources import SkillSourcesApi, is_skill_sources_path, skill_sources_error
 from devflow.api.workbench import WorkbenchApi, is_workbench_path, workbench_error_code
 from devflow.api.routes.workspaces import WorkspaceRouteServices, dispatch_workspace_route
+from devflow.api.routes.runs import RunRouteServices, dispatch_run_route
 from devflow.api.app import create_api_router
 from devflow.runtime.queries import QueryError
 from devflow.runtime.ports.artifacts import ArtifactAccessDenied, ArtifactIntegrityError, ArtifactLimitExceeded
@@ -316,22 +317,16 @@ class DesktopHttpServer:
 
     async def _api_endpoint(self, request: StarletteRequest) -> StarletteResponse:
         api_request = request.scope["state"]["devflow_request"]
-        control = is_controls_path(api_request.path) and not (
-            api_request.method == "GET" and api_request.path.endswith("/inputs")
+        run_response = await dispatch_run_route(
+            request,
+            RunRouteServices(
+                controls=self._controls,
+                generation=self._generation,
+                closing=self._closing,
+            ),
         )
-        if control:
-            if self._controls is None or self._closing:
-                raise DesktopProtocolError("SERVICE_UNAVAILABLE")
-            status, document = await self._controls.response(
-                api_request.method,
-                api_request.path,
-                api_request.query,
-                api_request.authorization,
-                api_request.body,
-                api_request.last_event_id,
-                api_request.idempotency_key,
-                api_request.hitl_version,
-            )
+        if run_response is not None:
+            status, document = run_response
         elif is_skill_sources_path(api_request.path):
             if self._skill_sources is None or self._closing:
                 raise DesktopProtocolError("SERVICE_UNAVAILABLE")
@@ -376,19 +371,6 @@ class DesktopHttpServer:
                 api_request.body,
                 api_request.last_event_id,
             )
-        elif is_generation_path(api_request.path):
-            if self._generation is None or self._closing:
-                raise DesktopProtocolError("SERVICE_UNAVAILABLE")
-            generation_response = self._generation.response(
-                api_request.method,
-                api_request.path,
-                api_request.query,
-                api_request.authorization,
-                api_request.body,
-                api_request.last_event_id,
-            )
-            request.scope["state"]["devflow_request"] = replace(api_request, body=b"")
-            status, document = await generation_response
         else:
             workspace_response = await dispatch_workspace_route(
                 request,
