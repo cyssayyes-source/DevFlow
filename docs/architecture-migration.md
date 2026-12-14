@@ -11,6 +11,9 @@ subprocess boundary remain unchanged.
 - `application/tool_execution` owns the shared before/after boundary used by
   patch and process adapters.
 - `application/runs` owns public Run projections.
+- `application/runs/admission.py` owns Run admission facts, workspace claims,
+  and admission validation. `runtime/ports/admission.py` is a compatibility
+  export.
 - `application/common/errors.py` owns storage, artifact, admission, query, and
   run application errors. Runtime port modules keep compatibility exports.
 - `workspaces/models.py` owns workspace identities, snapshots, and write
