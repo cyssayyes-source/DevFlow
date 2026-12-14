@@ -1,0 +1,7 @@
+# R3 连续使用与故障处置
+
+2026-12-14。运行 `desktop/tests/run-observation-reconnect.electron.mjs`，耗时 35.918 秒。固定离线 HTTP/SSE 夹具覆盖实时快照、SSE 断开、503 重试上限、保留旧快照、重连去重、legacy `/api/v2` 降级、workspace/URL/窗口身份冲突、无凭据与无发送副作用检查。场景通过。
+
+测试脚本的截图等待在 Electron 字体加载阶段可能卡住，已改为非阻塞证据。失败时仅把 `failure.json` 复制到 `.local/acceptance-diagnostics`，完整夹具始终在进程关闭后清理。现场目录统一位于项目 `.local/test-fixtures`。
+
+该证据只覆盖观测重连边界，属于离线产品路径验证，不代表 Python 后端安装态、真实模型或同 Run 写入恢复已通过。

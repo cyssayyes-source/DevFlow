@@ -2,8 +2,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { cp, mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { fixtures, snapshot, selection } from './logical-observation-fixtures.mjs';
@@ -14,7 +13,10 @@ const require = createRequire(import.meta.url);
 const { _electron: electron } = require(process.env.DEVFLOW_PLAYWRIGHT_MODULE || 'playwright');
 const desktop = fileURLToPath(new URL('../', import.meta.url));
 const compiled = path.join(desktop, 'dist/electron');
-const directory = await mkdtemp(path.join(tmpdir(), 'devflow-observation-reconnect-'));
+const repository = path.resolve(desktop, '..');
+const fixtureRoot = path.join(repository, '.local', 'test-fixtures');
+await mkdir(fixtureRoot, { recursive: true });
+const directory = await mkdtemp(path.join(fixtureRoot, 'devflow-observation-reconnect-'));
 const output = path.resolve(desktop, '../output/playwright');
 const token = randomBytes(32).toString('hex'), requests = [], failures = [], streams = new Set();
 const logical = snapshot(), legacy = structuredClone(fixtures.http.getRun.response);
@@ -164,7 +166,9 @@ try {
   assert.ok(!JSON.stringify(await page.evaluate(() => window.devflowDesktop.getBackendStatus())).includes(token));
   await page.locator('.wb-shell').waitFor({ state: 'visible', timeout: 15_000 });
   await mkdir(output, { recursive: true });
-  await page.screenshot({ path: path.join(output, 'observation-reconnect-electron.png') });
+  await page.screenshot({ path: path.join(output, 'observation-reconnect-electron.png'), timeout: 60_000 }).catch((failure) => {
+    failures.push(`screenshot:${failure.name}`);
+  });
   const closed = application.waitForEvent('close', { timeout: 15_000 });
   await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
   await closed; application = undefined;
@@ -172,8 +176,14 @@ try {
   passed = true;
   console.log(`Original Electron reconnect boundary passed in ${((performance.now() - started) / 1000).toFixed(3)}s: real IPC/HTTP/SSE, retained logical and legacy stores, lifecycle/identity/protocol refusals. Lifecycle and server are offline fixtures, not Python/installed acceptance.`);
 } finally {
-  if (!passed) await writeFile(path.join(directory, 'failure.json'), JSON.stringify({ requests, failures,
-    elapsedSeconds: (performance.now() - started) / 1000, main: application ? await facts().catch(() => null) : null }, null, 2));
+  if (!passed) {
+    const failureFile = path.join(directory, 'failure.json');
+    await writeFile(failureFile, JSON.stringify({ requests, failures,
+      elapsedSeconds: (performance.now() - started) / 1000, main: application ? await facts().catch(() => null) : null }, null, 2));
+    const diagnostics = path.join(repository, '.local', 'acceptance-diagnostics', `observation-reconnect-${path.basename(directory)}`);
+    await mkdir(diagnostics, { recursive: true });
+    await cp(failureFile, path.join(diagnostics, 'failure.json'));
+  }
   if (application) {
     await other?.close().catch(() => undefined);
     await application.close();
@@ -181,9 +191,7 @@ try {
   held?.();
   for (const stream of streams) stream.end();
   await new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); });
-  if (passed) {
-    assert.equal(path.dirname(directory), path.resolve(tmpdir()));
-    assert.ok(path.basename(directory).startsWith('devflow-observation-reconnect-'));
-    await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-  } else console.error(`Retained failed fixture: ${directory}`);
+  assert.equal(path.dirname(directory), fixtureRoot);
+  assert.ok(path.basename(directory).startsWith('devflow-observation-reconnect-'));
+  await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 }
