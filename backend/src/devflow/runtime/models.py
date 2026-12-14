@@ -38,7 +38,7 @@ from devflow.runtime.ports.compaction_request import CompactionRequest
 from devflow.runtime.ports.compaction_link import PreparedCompactionLink
 from devflow.runtime.ports.compaction_fallback import PreparedCompactionFallback
 from devflow.application.models.ports import ModelProvider, ProviderCancelled
-from devflow.runtime.ports.model_retry import RetryAfter
+from devflow.application.models.retry import RetryAfter
 from devflow.runtime.ports.logical_model import ModelLoopLimit, PreparedLogicalModel
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.logical_steps import LogicalModelSteps

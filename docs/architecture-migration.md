@@ -38,6 +38,9 @@ subprocess boundary remain unchanged.
 - `application/models/ports.py` owns provider, model binding, schema, and
   model artifact capabilities. `runtime/ports/model.py` remains a compatibility
   export for existing adapters.
+- `application/models/retry.py` and `retry_resolution.py` own provider timing
+  and retry decision facts. Their runtime port modules remain compatibility
+  exports.
 - `context/ports.py` owns context units, source guards, measurements, and
   builder capabilities. `runtime/ports/context.py` is a compatibility export.
 - `context/historical.py` owns immutable historical Run result facts, while

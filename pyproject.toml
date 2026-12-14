@@ -87,6 +87,8 @@ files = [
     "backend/src/devflow/application/common/credentials.py",
     "backend/src/devflow/application/common/artifacts.py",
     "backend/src/devflow/application/models/ports.py",
+    "backend/src/devflow/application/models/retry.py",
+    "backend/src/devflow/application/models/retry_resolution.py",
     "backend/src/devflow/application/workspace_protection/errors.py",
     "backend/src/devflow/application/workspace_protection/models.py",
     "backend/src/devflow/application/workspace_protection/ports.py",

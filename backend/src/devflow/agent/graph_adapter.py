@@ -35,7 +35,7 @@ from devflow.agent.state.ports import (
 from devflow.runtime.ports.graph_recovery import HUMAN_WAIT_MARKER, UnenteredWaitProof
 from devflow.runtime.ports.graph_boundary import StoppedBoundaryFacts
 from devflow.runtime.ports.graph_continuation import CompletionContinuationProof
-from devflow.runtime.ports.model_retry_resolution import (
+from devflow.application.models.retry_resolution import (
     RETRY_RESOLUTION_GRAPH_VERSION, RETRY_RESOLUTION_STATE_VERSION,
 )
 from devflow.runtime.ports.tool_control import TOOL_CONTROL_GRAPH_VERSION, TOOL_CONTROL_STATE_VERSION

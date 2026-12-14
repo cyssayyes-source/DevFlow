@@ -10,7 +10,7 @@ from devflow.agent.ports import (
     ModelCallRuntime, ModelGraphError, ModelOutcome, PreparedModelStep,
 )
 from devflow.agent.state.ports import GraphIdentity
-from devflow.runtime.ports.model_retry_resolution import ModelRetryResolution, ModelRetryResolver
+from devflow.application.models.retry_resolution import ModelRetryResolution, ModelRetryResolver
 
 
 class ModelCallState(TypedDict, total=False):

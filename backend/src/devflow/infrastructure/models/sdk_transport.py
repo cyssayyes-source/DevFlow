@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 
 from contracts.validation import ContractError, loads
 from devflow.application.models.ports import JsonObject, ModelBinding
-from devflow.runtime.ports.model_retry import RetryAfter
+from devflow.application.models.retry import RetryAfter
 from .retry_advice import parse_retry_after
 from .streaming import StreamCancelled, StreamProtocolError, StreamReducer, StreamResponse
 

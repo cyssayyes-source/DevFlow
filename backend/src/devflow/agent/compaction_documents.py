@@ -9,7 +9,7 @@ from devflow.agent.ports import ModelGraphError, ModelOutcome, ModelRoleRequest,
 from devflow.application.common.artifacts import ArtifactRef
 from devflow.runtime.ports.compaction_request import CompactionRequest
 from devflow.agent.state.ports import GraphIdentity
-from devflow.runtime.ports.model_retry_resolution import ModelRetryResolution
+from devflow.application.models.retry_resolution import ModelRetryResolution
 
 
 COMPACTION_OUTPUTS = {

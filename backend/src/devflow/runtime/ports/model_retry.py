@@ -1,11 +1,7 @@
-"""Bounded provider timing facts, never retry admission or remote stop evidence."""
+"""Compatibility exports for application model retry contracts."""
 
-from dataclasses import dataclass
-from datetime import datetime
+from devflow.application.models.retry import (
+    RetryAfter
+)
 
-
-@dataclass(frozen=True, slots=True)
-class RetryAfter:
-    status_code: int
-    received_at: datetime
-    delay_seconds: int
+__all__ = ['RetryAfter']

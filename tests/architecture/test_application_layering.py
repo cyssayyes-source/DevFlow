@@ -37,6 +37,8 @@ class ApplicationLayeringTests(unittest.TestCase):
         from devflow.application.common.artifacts import ArtifactRef
         from devflow.runtime.ports.model import ModelBinding as LegacyModelBinding
         from devflow.application.models.ports import ModelBinding
+        from devflow.runtime.ports.model_retry import RetryAfter as LegacyRetryAfter
+        from devflow.application.models.retry import RetryAfter
         from devflow.runtime.ports.context import SourceVersion as LegacySourceVersion
         from devflow.context.ports import SourceVersion
         from devflow.runtime.ports.context_v2 import HistoricalRunResult as LegacyHistoricalRunResult
@@ -56,6 +58,7 @@ class ApplicationLayeringTests(unittest.TestCase):
         self.assertIs(LegacySecretValue, SecretValue)
         self.assertIs(LegacyArtifactRef, ArtifactRef)
         self.assertIs(LegacyModelBinding, ModelBinding)
+        self.assertIs(LegacyRetryAfter, RetryAfter)
         self.assertIs(LegacySourceVersion, SourceVersion)
         self.assertIs(LegacyHistoricalRunResult, HistoricalRunResult)
 

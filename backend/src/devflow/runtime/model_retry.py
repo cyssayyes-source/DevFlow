@@ -29,7 +29,7 @@ from devflow.runtime.ports.compaction_link import PreparedCompactionLink
 from devflow.runtime.ports.compaction_fallback import PreparedCompactionFallback
 from devflow.agent.state.ports import GraphIdentity, GraphPosition
 from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
-from devflow.runtime.ports.model_retry_resolution import ModelRetryResolution
+from devflow.application.models.retry_resolution import ModelRetryResolution
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.scheduler import _stamp
 from devflow.tools.validation import canonical_bytes

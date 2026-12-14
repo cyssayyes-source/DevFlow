@@ -19,7 +19,7 @@ from devflow.runtime.ports.compaction_adopted import ADOPTED_GRAPH_VERSION, ADOP
 from devflow.runtime.ports.compaction_link import PreparedCompactionLink, SUCCESSOR_PROTOCOL
 from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION, PreparedCompactionFallback
 from devflow.agent.state.ports import GraphIdentity, GraphPosition
-from devflow.runtime.ports.model_retry_resolution import ModelRetryResolution
+from devflow.application.models.retry_resolution import ModelRetryResolution
 
 
 _DYNAMIC_FIELDS = {"model_outcome", "model_retry_ready", "model_retry_resolution"}

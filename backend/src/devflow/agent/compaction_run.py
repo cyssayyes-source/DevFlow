@@ -7,7 +7,7 @@ from devflow.infrastructure.checkpoints.sqlite import TrackedSqliteSaver
 from devflow.agent.ports import AgentRuntime, RunGraphError
 from devflow.runtime.ports.compaction_request import CompactionRuntime
 from devflow.runtime.ports.logical_model import LogicalModelRuntime
-from devflow.runtime.ports.model_retry_resolution import ModelRetryResolver
+from devflow.application.models.retry_resolution import ModelRetryResolver
 
 
 def compile_compaction_run_graph(

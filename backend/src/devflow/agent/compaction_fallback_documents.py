@@ -19,7 +19,7 @@ from devflow.runtime.ports.compaction_fallback import (
 from devflow.runtime.ports.compaction_request import CompactionRequest
 from devflow.agent.state.ports import GraphIdentity, GraphPosition, TaskPosition
 from devflow.runtime.ports.logical_model import PreparedLogicalModel
-from devflow.runtime.ports.model_retry_resolution import ModelRetryResolution
+from devflow.application.models.retry_resolution import ModelRetryResolution
 
 
 _VALUES = (CompactionFallback, PreparedCompactionFallback)

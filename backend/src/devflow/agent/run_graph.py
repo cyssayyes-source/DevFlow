@@ -35,7 +35,7 @@ from devflow.agent.ports import (
 from devflow.context.ports import Role
 from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_PROTOCOL
 from devflow.agent.state.ports import GraphIdentity
-from devflow.runtime.ports.model_retry_resolution import ModelRetryResolver
+from devflow.application.models.retry_resolution import ModelRetryResolver
 from devflow.runtime.ports.logical_model import (
     LOGICAL_RUN_PROTOCOL, LogicalModelRuntime, ModelLoopLimit,
 )
