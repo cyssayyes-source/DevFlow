@@ -10,7 +10,7 @@ import sys
 from types import TracebackType
 from typing import BinaryIO
 
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 
 
 class InstanceAlreadyRunning(StorageError):

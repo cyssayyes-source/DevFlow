@@ -20,7 +20,7 @@ from devflow.memory.service import (
     _require_scope, _require_workspace, _retire, _timestamp, _utc_now, _validated_details,
 )
 from devflow.memory.workspace_version import WorkspaceVersion, workspace_binding
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 
 ReviewAction = Literal["accept", "replace", "keep_both", "keep_existing", "forget_both", "reject"]
 _REVIEW_ACTIONS = {

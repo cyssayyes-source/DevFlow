@@ -19,7 +19,7 @@ from typing import TypeVar
 
 from devflow.infrastructure.sqlite.database import SqliteDatabase
 from devflow.infrastructure.write_barrier import WriteBarrierError, WriteFreeze, storage_write_barrier
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 
 from .manifest import MAX_DATABASE_BYTES
 

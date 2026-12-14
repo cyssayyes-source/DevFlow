@@ -9,7 +9,7 @@ import sqlite3
 from contracts import logical_observation_v1, logical_observation_v2
 from devflow.api.desktop import DesktopSession
 from devflow.api.observation import ObservationApi, ObservationRequest
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 from devflow.application.common.errors import QueryError
 from devflow.runtime.queries import EventPage, RunQueries
 

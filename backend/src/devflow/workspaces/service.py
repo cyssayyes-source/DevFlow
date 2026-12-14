@@ -13,7 +13,7 @@ from contracts.validation import validate
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.runtime.health import HealthGate
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 from devflow.workspaces.models import FileIdentity, WorkspaceError
 
 

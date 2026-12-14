@@ -15,7 +15,7 @@ from collections.abc import Iterator
 from devflow.agent.graph_documents import decode_graph_document
 from devflow.infrastructure.sqlite.database import SqliteDatabase
 from devflow.runtime.ports.graph import GraphPosition
-from devflow.runtime.ports.storage import MigrationError
+from devflow.application.common.errors import MigrationError
 from .manifest import (
     ArtifactEntry, BackupManifest, BackupVerificationError, CheckpointReference, MAX_ARTIFACTS,
     MAX_CHECKPOINTS, MAX_MANIFEST_BYTES, MAX_POSITIONS, Migration, PackageFile, PositionReference, RunBoundary, decode_manifest, require,

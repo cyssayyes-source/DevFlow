@@ -9,7 +9,7 @@ from devflow.infrastructure.sqlite.database import SqliteDatabase, SqliteUnitOfW
 from devflow.runtime.ports.artifacts import (
     ArtifactClassification, ArtifactRecord, ArtifactRef, validate_artifact_id,
 )
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 
 
 def _record(row: sqlite3.Row) -> ArtifactRecord:

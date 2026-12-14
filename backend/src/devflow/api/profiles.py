@@ -17,7 +17,7 @@ from devflow.runtime.models import ModelProtocol
 from devflow.runtime.native_agent_catalog import InstalledAgentCatalog
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactError
-from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
+from devflow.application.common.errors import IdempotencyConflict, StorageError
 
 if TYPE_CHECKING:
     from devflow.runtime.desktop_profiles import DesktopProfileRecord, DesktopProfileRegistry, ProfileMutationReceipt

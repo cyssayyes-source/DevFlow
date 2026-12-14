@@ -13,7 +13,7 @@ from devflow.runtime.desktop_runtime import DesktopLifecycle
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactError
 from devflow.runtime.ports.credentials import SecretValue
-from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
+from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.application.common.errors import RunCreationError
 
 if TYPE_CHECKING:

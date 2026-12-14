@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 
 import aiosqlite
 
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 
 
 CHECKPOINT_DDL = {

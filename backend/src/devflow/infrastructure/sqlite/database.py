@@ -21,9 +21,8 @@ from contracts.modules_v2 import validate_module_request
 from contracts.validation import loads
 from devflow.infrastructure.write_barrier import WriteBarrier, storage_write_barrier
 from devflow.infrastructure.sqlite.writers import local_sqlite_writers
-from devflow.runtime.ports.storage import (
-    CommandReceipt, IdempotencyConflict, MigrationError, StorageError,
-)
+from devflow.application.common.errors import IdempotencyConflict, MigrationError, StorageError
+from devflow.runtime.ports.storage import CommandReceipt
 
 
 _MIGRATION_TABLE_SQL = """CREATE TABLE IF NOT EXISTS schema_migrations (

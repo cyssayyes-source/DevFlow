@@ -9,7 +9,7 @@ import sqlite3
 
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.workspaces.models import FileIdentity
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 
 
 _SOURCE_ID = re.compile(r"[A-Za-z0-9_-]{1,64}\Z")

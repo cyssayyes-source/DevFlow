@@ -13,7 +13,7 @@ from devflow.api.desktop import DesktopProtocolError, DesktopSession
 from devflow.infrastructure.skills import SkillSourceConflict, SkillSourceRegistration, SkillSourceStore
 from devflow.runtime.desktop_runtime import DesktopLifecycle
 from devflow.workspaces.models import WorkspaceError
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 from devflow.skills.registry import SkillSourceRegistry
 
 

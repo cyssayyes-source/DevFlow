@@ -25,7 +25,7 @@ from devflow.infrastructure.backups.manifest import (
 from devflow.infrastructure.backups.verify import _position
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.runtime.ports.artifacts import ArtifactClassification, ArtifactRecord, ArtifactRef, CatalogArtifactRecord
-from devflow.runtime.ports.storage import MigrationError, StorageError
+from devflow.application.common.errors import MigrationError, StorageError
 
 
 class BackupMaterializationError(RuntimeError):

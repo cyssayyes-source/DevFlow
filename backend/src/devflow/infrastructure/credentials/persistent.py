@@ -9,7 +9,7 @@ from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
 from devflow.runtime.ports.credentials import (
     CredentialBindingRejected, CredentialUnavailable, ProviderBinding, SecretValue,
 )
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 
 
 def _timestamp() -> str:

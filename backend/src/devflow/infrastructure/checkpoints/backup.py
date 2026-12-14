@@ -15,7 +15,7 @@ import aiosqlite
 
 from devflow.infrastructure.checkpoints.layout import check_layout, inspect_layout
 from devflow.runtime.ports.checkpoint_backup import CheckpointBackupError
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 
 
 class BackupBudget:

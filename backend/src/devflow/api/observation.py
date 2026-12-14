@@ -14,7 +14,7 @@ from contracts.events import validate_cursor
 from contracts.validation import ContractError
 from devflow.infrastructure.sqlite.database import _canonical_json
 from devflow.runtime.health import HealthGate
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 from devflow.application.common.errors import QueryError
 from devflow.runtime.queries import EventPage, RunQueries
 

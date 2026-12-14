@@ -12,7 +12,7 @@ from typing import Any, cast
 
 from contracts.validation import validate
 from devflow.infrastructure.sqlite.database import SqliteDatabase, SqliteUnitOfWork
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 
 
 _PROVENANCE = (

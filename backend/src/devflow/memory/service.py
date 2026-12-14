@@ -16,7 +16,7 @@ from devflow.memory.models import (
     MemoryAccess, MemoryDetails, MemoryKind, MemoryRecord, MemoryScope, MemoryScopeType,
     MemorySource, MemoryStatus,
 )
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 
 _KINDS = frozenset(("user_preference", "project_convention", "task_experience"))
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")

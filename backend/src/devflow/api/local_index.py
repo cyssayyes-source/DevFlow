@@ -16,7 +16,7 @@ from devflow.runtime.desktop_runtime import DesktopLifecycle
 from devflow.runtime.local_index_management import LocalIndexManagement
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactError
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 from devflow.tools.executor import ExecutionControl
 
 if TYPE_CHECKING:

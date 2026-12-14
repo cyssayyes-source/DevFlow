@@ -15,7 +15,7 @@ from devflow.infrastructure.sqlite.database import _canonical_json
 from devflow.runtime.desktop_runtime import DesktopLifecycle
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactError
-from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
+from devflow.application.common.errors import IdempotencyConflict, StorageError
 
 if TYPE_CHECKING:
     from devflow.runtime.execution_owner import AgentExecutionOwner
