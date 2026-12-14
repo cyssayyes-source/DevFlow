@@ -19,9 +19,14 @@ const interpreter = execFileSync(python, ['-I', '-B', '-c', 'import sys;print(sy
 const baseline = execFileSync('git', ['rev-parse', '--verify', `${process.env.DEVFLOW_ACCEPTANCE_REVISION ?? 'HEAD'}^{tree}`],
   { cwd: repository, encoding: 'utf8', windowsHide: true }).trim();
 const keepFixture = process.env.DEVFLOW_KEEP_TEST_FIXTURE === '1';
-assert.ok(process.argv.length <= 3 && process.argv.slice(2).every((argument) => ['--question', '--repair', '--repair-deny', '--repair-test-fails'].includes(argument)));
+assert.ok(process.argv.length <= 3 && process.argv.slice(2).every((argument) => ['--question', '--repair', '--repair-deny', '--repair-test-fails', '--repair-live'].includes(argument)));
 const question = process.argv.includes('--question');
-const repair = ({ '--repair': 'approve', '--repair-deny': 'deny', '--repair-test-fails': 'test-fails' })[process.argv[2]];
+const repair = ({ '--repair': 'approve', '--repair-deny': 'deny', '--repair-test-fails': 'test-fails',
+  '--repair-live': 'live' })[process.argv[2]];
+const live = repair === 'live';
+const liveCredential = live ? execFileSync(python, ['-I', '-B', '-c',
+  'from pathlib import Path; import sys; sys.path.insert(0, sys.argv[2]); from tests.models.live_probe import read_probe_secret; sys.stdout.write(read_probe_secret(Path(sys.argv[1]), "deepseek"))',
+  path.join(repository, 'APIKEY.txt'), repository], { cwd: repository, encoding: 'utf8', windowsHide: true }).trim() : null;
 const fixtureRoot = path.join(repository, '.local', 'test-fixtures');
 await mkdir(fixtureRoot, { recursive: true });
 assert.equal(await realpath(fixtureRoot), path.join(await realpath(repository), '.local', 'test-fixtures'));
@@ -117,8 +122,10 @@ async function assertNoMarker(root) {
     if (item.isDirectory()) await assertNoMarker(file);
     else if (item.isFile()) {
       const bytes = await readFile(file);
-      assert.ok(!bytes.includes(Buffer.from(marker)), `Plaintext marker in ${item.name}`);
-      assert.ok(!bytes.includes(Buffer.from(createHash('sha256').update(marker).digest('hex'))), `Secret digest in ${item.name}`);
+      for (const secret of [marker, ...(liveCredential ? [liveCredential] : [])]) {
+        assert.ok(!bytes.includes(Buffer.from(secret)), `Plaintext secret in ${item.name}`);
+        assert.ok(!bytes.includes(Buffer.from(createHash('sha256').update(secret).digest('hex'))), `Secret digest in ${item.name}`);
+      }
     }
   }
 }
@@ -162,7 +169,7 @@ try {
   await writeFile(path.join(bridge, '__main__.py'), `import importlib.util,runpy\nspec=importlib.util.spec_from_file_location('c110_transport',${JSON.stringify(path.join(desktop, 'tests/fixtures/logical-electron-transport.py'))})\n`
     + `fixture=importlib.util.module_from_spec(spec)\nspec.loader.exec_module(fixture)\n`
     + (repair ? `repair=runpy.run_path(${JSON.stringify(path.join(desktop, 'tests/fixtures/logical-electron-repair.py'))})['install'](${JSON.stringify(directory)},${JSON.stringify(repair)})\n` : 'repair=None\n')
-    + `fixture.install(${JSON.stringify(directory)},question=${question ? 'True' : 'False'},repair_transport=repair)\nrunpy.run_path(${JSON.stringify(path.join(source, '__main__.py'))},run_name='__main__')\n`);
+    + `fixture.install(${JSON.stringify(directory)},question=${question ? 'True' : 'False'},repair_transport=repair,repair_live=${live ? 'True' : 'False'})\nrunpy.run_path(${JSON.stringify(path.join(source, '__main__.py'))},run_name='__main__')\n`);
   // Match production's checked-hash bytecode instead of recompiling the copied
   // standard library and archived application during the startup deadline.
   await compileBackend(path.join(runtime, 'python/python.exe'), runtime);
@@ -187,7 +194,12 @@ try {
   console.log(`Original Electron and published named-tool backend ready: ${baseline}`);
   const setup = await page.evaluate(async ({ marker, defaults, repair }) => {
     const bridge = window.devflowDesktop;
-    const credential = await bridge.saveProviderCredential({ protocol: 'openai-compatible', baseUrl: 'https://example.invalid/v1', apiKey: marker });
+    const provider = repair === 'live' ? { id: 'c110_deepseek', providerType: 'deepseek', name: 'DeepSeek',
+      protocol: 'openai-compatible', baseUrl: 'https://api.deepseek.com/v1', credentialEnv: '',
+      apiKey: marker, models: ['deepseek-flash'], enabled: true }
+      : { id: 'c110_openai', providerType: 'openai', name: 'OpenAI', protocol: 'openai-compatible',
+        baseUrl: 'https://example.invalid/v1', credentialEnv: '', apiKey: marker, models: ['offline-model'], enabled: true };
+    const credential = await bridge.saveProviderCredential({ protocol: provider.protocol, baseUrl: provider.baseUrl, apiKey: provider.apiKey });
     if (!credential.ok) throw new Error(credential.code);
     const selection = await bridge.selectWorkspaceDirectory();
     const workspace = await bridge.createWorkspace({ requestId: 'c110_workspace', name: 'Offline acceptance', selectionId: selection.selectionId });
@@ -196,13 +208,14 @@ try {
     if (session.outcome !== 'accepted') throw new Error(session.code);
     const data = JSON.parse(localStorage.getItem('devflow.workbench.v1'))
       ?? { version: 1, workspaces: [], conversations: [], activeConversationId: '', settings: defaults };
-    Object.assign(data.settings, { locale: 'en', selectedProviderId: 'c110_openai', modelName: 'offline-model', maxLoops: repair === 'deny' ? 3 : repair ? 7 : 2,
-      generationOptions: { thinking: false, streaming: false }, providers: [{ id: 'c110_openai', providerType: 'openai', name: 'OpenAI',
-        protocol: 'openai-compatible', baseUrl: 'https://example.invalid/v1', credentialEnv: '', credentialRef: credential.credentialRef,
-        models: ['offline-model'], enabled: true }] });
+    const configuredProvider = { ...provider, credentialRef: credential.credentialRef };
+    delete configuredProvider.apiKey;
+    Object.assign(data.settings, { locale: 'en', selectedProviderId: provider.id,
+      modelName: repair === 'live' ? 'deepseek-flash' : 'offline-model', maxLoops: repair === 'deny' ? 3 : repair ? 7 : 2,
+      generationOptions: { thinking: false, streaming: false }, providers: [configuredProvider] });
     localStorage.setItem('devflow.workbench.v1', JSON.stringify(data));
     return { workspace: workspace.value, session: session.value };
-  }, { marker, defaults: DEFAULT_SETTINGS, repair });
+  }, { marker: liveCredential ?? marker, defaults: DEFAULT_SETTINGS, repair });
   await page.reload();
   await page.getByRole('button', { name: setup.session.title, exact: true }).click();
   if (repair) {
@@ -221,7 +234,8 @@ try {
   assert.equal((await mainFacts()).reads, 0);
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   console.log('Clicked original workbench Send.');
-  await until(transport, (state) => repair ? state?.roles?.length >= 1 : state?.requests === 1, 'Original SDK request', 90_000);
+  await until(transport, (state) => live ? state?.requests >= 1 : repair ? state?.roles?.length >= 1 : state?.requests === 1,
+    'Original SDK request', 90_000);
   const followUp = page.getByRole('textbox', { name: /^(Follow-up message|补充要求)$/ });
   if (repair) {
     const resolve = page.getByRole('button', { name: /^(Check original send result|查询原发送结果)$/ });
@@ -259,7 +273,7 @@ try {
     ]);
     assert.ok(rectangles[0] <= rectangles[1], 'Approval must be above the composer');
     await mkdir(output, { recursive: true });
-    await page.screenshot({ path: path.join(output, 'logical-repair-' + repair + '-approval.png') });
+    await page.screenshot({ path: path.join(output, 'logical-repair-' + repair + '-approval.png'), timeout: 60_000 });
     const approve = dock.getByRole('button', { name: /^(Approve this call|批准此次调用)$/ });
     const deny = dock.getByRole('button', { name: /^(Deny|拒绝)$/ });
     await (repair === 'deny' ? deny : approve).click();
@@ -293,8 +307,9 @@ try {
     const evidence = database();
     assert.equal(evidence.claims, 0);
     assert.ok(final.terminal.result_message_id);
-    assert.equal(final.terminal.status, repair === 'approve' ? 'succeeded' : 'failed', JSON.stringify(final.terminal));
-    assert.equal(final.terminal.validation_status, repair === 'approve' ? 'passed' : 'failed');
+    const expectedSuccess = repair === 'approve' || live;
+    assert.equal(final.terminal.status, expectedSuccess ? 'succeeded' : 'failed', JSON.stringify(final.terminal));
+    assert.equal(final.terminal.validation_status, expectedSuccess ? 'passed' : 'failed');
     if (repair === 'test-fails') assert.equal(final.terminal.stop_reason, 'REQUIRED_VALIDATION_FAILED');
     if (repair === 'deny') {
       assert.equal(final.terminal.stop_reason, 'MODEL_LOOP_LIMIT_REACHED');
@@ -312,7 +327,7 @@ try {
       const observed = JSON.parse(evidence.validations[0].observed_result);
       assert.equal(observed.report_verified, true);
       assert.equal(observed.counts.tests, 1);
-      assert.equal(observed.counts.failures, repair === 'approve' ? 0 : 1);
+      assert.equal(observed.counts.failures, expectedSuccess ? 0 : 1);
       assert.equal(JSON.parse(evidence.validations[0].document).arguments.command.executable, projectInterpreter);
       assert.equal(await readFile(calculator, 'utf8'), after);
     }
@@ -320,21 +335,26 @@ try {
     await reply.waitFor();
     const content = reply.getByText(/^(View content|查看正文)$/);
     if (await content.count()) await content.click();
-    if (repair === 'approve') await reply.getByText('The configured project test passed.', { exact: false }).waitFor();
+    if (expectedSuccess) {
+      if (live) await reply.getByText(/configured project test passed/i).waitFor();
+      else await reply.getByText('The configured project test passed.', { exact: false }).waitFor();
+    }
     else {
       await reply.getByText(/Required project tests failed/, { exact: false }).waitFor();
       assert.doesNotMatch(await reply.innerText(), /The configured project test passed/);
     }
-    await page.screenshot({ path: path.join(output, 'logical-repair-' + repair + '-result.png') });
+    await page.screenshot({ path: path.join(output, 'logical-repair-' + repair + '-result.png'), timeout: 60_000 });
     await close();
     assert.deepEqual(errors, []);
     const facts = await transport();
     assert.deepEqual(facts.errors, []);
-    assert.equal(facts.roles.length, repair === 'deny' ? 3 : 7);
-    assert.equal(facts.closes, facts.roles.length);
-    console.log(JSON.stringify({ baseline, scenario: repair, terminal: final.terminal, modelRequests: facts.roles.length,
+    if (!live) assert.equal(facts.roles.length, repair === 'deny' ? 3 : 7);
+    else assert.ok(facts.requests >= 1 && facts.requests <= 10);
+    assert.equal(facts.closes, live ? facts.requests : facts.roles.length);
+    if (live) await assertNoMarker(profile);
+    console.log(JSON.stringify({ baseline, scenario: repair, terminal: final.terminal, modelRequests: live ? facts.requests : facts.roles.length,
       finalizationRefusal: final.failure?.code ?? null, elapsedMs: Math.round(performance.now() - started),
-      sourceElectron: true, diagnosticStartup, installedArtifact: false, paid: false }));
+      sourceElectron: true, diagnosticStartup, installedArtifact: false, paid: live }));
   } else {
   if (question) {
     await until(mainFacts, (value) => value.observation?.question?.status === 'pending'

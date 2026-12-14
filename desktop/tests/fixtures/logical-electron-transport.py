@@ -3,13 +3,14 @@
 import asyncio
 import json
 from pathlib import Path
+import socket
 import sys
 import time
 
 import httpx
 
 
-def install(directory: str, *, question: bool = False, repair_transport=None) -> None:
+def install(directory: str, *, question: bool = False, repair_transport=None, repair_live: bool = False) -> None:
     started = time.monotonic()
     from devflow import bootstrap
     from devflow.runtime import desktop_agent, desktop_readonly, desktop_execution
@@ -49,7 +50,7 @@ def install(directory: str, *, question: bool = False, repair_transport=None) ->
                 except Exception as error:
                     (root / "repair-error.json").write_text(json.dumps({
                         "method": method.__name__, "type": type(error).__name__,
-                        "code": getattr(error, "code", str(error))}), encoding="ascii")
+                        "code": ("LIVE_PROVIDER_ERROR" if repair_live else getattr(error, "code", str(error)))}), encoding="ascii")
                     raise
 
             return record_failure
@@ -98,10 +99,29 @@ def install(directory: str, *, question: bool = False, repair_transport=None) ->
 
     bootstrap.run_desktop = run
 
+    live_addresses = set()
+    original_getaddrinfo = socket.getaddrinfo
+
+    def guarded_getaddrinfo(host, port, *args, **kwargs):
+        if host in (None, "localhost", "127.0.0.1", "::1"):
+            return original_getaddrinfo(host, port, *args, **kwargs)
+        if not repair_live or host != "api.deepseek.com" or port not in (443, "443", "https"):
+            raise AssertionError("Unexpected outbound lookup")
+        results = original_getaddrinfo(host, port, *args, **kwargs)
+        live_addresses.update(item[4][0] for item in results)
+        return results
+
+    socket.getaddrinfo = guarded_getaddrinfo
+
     def network_guard(event, args):
         if event == "socket.connect" and args[1][0] not in ("127.0.0.1", "::1"):
-            raise AssertionError("Unexpected outbound connection")
-        if event == "socket.getaddrinfo" and args[0] not in (None, "localhost", "127.0.0.1", "::1"):
+            address = args[1]
+            if (not repair_live or len(address) < 2 or address[1] != 443
+                    or address[0] not in live_addresses):
+                raise AssertionError("Unexpected outbound connection")
+        allowed_hosts = (None, "localhost", "127.0.0.1", "::1") + (("api.deepseek.com",) if repair_live else ())
+        if event == "socket.getaddrinfo" and (args[0] not in allowed_hosts
+                or (args[0] == "api.deepseek.com" and args[1] not in (443, "443", "https"))):
             raise AssertionError("Unexpected outbound lookup")
 
     sys.addaudithook(network_guard)

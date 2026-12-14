@@ -14,6 +14,8 @@ REPORT = "Fixed add() in calculator.py. The configured project test passed."
 
 def install(directory: str, scenario: str):
     root = Path(directory)
+    if scenario == "live":
+        return live_transport(root)
     request_roles = ["planner", "actor", "actor"]
     if scenario != "deny":
         request_roles += ["actor", "actor", "evaluator", "reporter"]
@@ -88,3 +90,64 @@ def install(directory: str, scenario: str):
             publish()
 
     return Transport
+
+
+def live_transport(root: Path):
+    """Forward one authorized DeepSeek repair run while persisting metadata only."""
+    facts = {"requests": 0, "closes": 0, "errors": [], "observations": []}
+    upstream = httpx.AsyncHTTPTransport(retries=0, trust_env=False)
+
+    def publish():
+        temporary = root / "repair-transport.tmp"
+        temporary.write_text(json.dumps(facts, separators=(",", ":")), encoding="ascii")
+        temporary.replace(root / "transport.json")
+
+    class LiveTransport(httpx.AsyncBaseTransport):
+        def __init__(self, spec):
+            # The SDK factory contract supplies its immutable role specification.
+            self.role = spec.document().get("role")
+
+        async def handle_async_request(self, request):
+            if (request.method != "POST"
+                    or str(request.url) != "https://api.deepseek.com/v1/chat/completions"
+                    or not request.headers.get("authorization", "").startswith("Bearer ")):
+                raise AssertionError("Unexpected live provider request target")
+            if facts["requests"] >= 10:
+                raise AssertionError("Live provider request limit exceeded")
+            facts["requests"] += 1
+            request_bytes = await request.aread()
+            request_hash = sha256(request_bytes).hexdigest()
+            publish()
+            try:
+                response = await upstream.handle_async_request(request)
+                response_bytes = await response.aread()
+                try:
+                    payload = json.loads(response_bytes)
+                except (UnicodeDecodeError, json.JSONDecodeError):
+                    payload = {}
+                usage = payload.get("usage") if isinstance(payload, dict) else None
+                usage = usage if isinstance(usage, dict) else {}
+                facts["observations"].append({
+                    "request_bytes": len(request_bytes), "request_sha256": request_hash,
+                    "status": response.status_code, "response_bytes": len(response_bytes),
+                    "response_sha256": sha256(response_bytes).hexdigest(),
+                    "input_tokens": usage.get("prompt_tokens", usage.get("input_tokens")),
+                    "output_tokens": usage.get("completion_tokens", usage.get("output_tokens")),
+                })
+                result = httpx.Response(response.status_code, headers=response.headers,
+                                        content=response_bytes, request=request)
+                await response.aclose()
+                return result
+            except Exception as error:
+                # Never persist exception text because HTTP libraries may include request details.
+                facts["errors"].append(type(error).__name__)
+                raise
+            finally:
+                publish()
+
+        async def aclose(self):
+            await upstream.aclose()
+            facts["closes"] += 1
+            publish()
+
+    return LiveTransport

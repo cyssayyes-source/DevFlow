@@ -27,3 +27,7 @@ P03 用临时 Python 小项目复现 `calculator.py` 的 `add()` 错误地执行
 `c371bbc` 将源码 Electron 临时现场移入项目 `.local/test-fixtures`，默认在进程关闭后清理。失败时仅保存启动/传输/错误记录与截图到 `.local/acceptance-diagnostics`，完整现场需要显式设置 `DEVFLOW_KEEP_TEST_FIXTURE=1`。清理后的项目测试失败场景再次通过，用时 211.307 秒。随后用无效桌面产物路径触发验收脚本失败，确认诊断日志保留、完整夹具目录清空，且没有该夹具对应的 Electron/后端进程。
 
 在仓库根目录运行 `node desktop/tests/logical-send-source.electron.mjs --repair`。拒绝与测试失败分别用 `--repair-deny` 和 `--repair-test-fails`。已安装桌面、最终 Diff 和测试记录展示、真实 Provider 仍待验收。
+
+2026-12-14。增加 `--repair-live` 的受限 DeepSeek 验收夹具。live transport 只允许 `https://api.deepseek.com/v1/chat/completions`，底层 HTTP 与 SDK 重试均为 0，最多 10 次请求，持久化记录只含请求/响应字节数、SHA-256、HTTP 状态和 token 用量。离线正向场景已完成审批、单次补丁、项目解释器测试和正式答复。截图等待曾导致离线脚本末尾超时，已将证据截图等待上限调整为 60 秒。
+
+真实 Provider 验收未形成有效响应。用户授权的一次 DeepSeek `deepseek-flash` 验收期间，受限 transport 记录了连接尝试但没有收到 HTTP 响应，Run 停留在模型阶段并由验收超时清理。此前两次启动前的尝试因本地网络审计规则拦截而未到达 Provider。未继续重试付费请求，因此真实模型成功、失败处理和费用结果仍待后续单独授权。live 配置已修正为生产 adapter 所需的 `https://api.deepseek.com/v1` 基地址。该结论不替代受控离线验收。
