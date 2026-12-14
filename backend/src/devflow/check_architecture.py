@@ -35,8 +35,7 @@ def main() -> int:
         for line, module in _imported_modules(tree):
             if module.startswith(_FORBIDDEN_APPLICATION_PREFIXES):
                 violations.append(f"{source}:{line}: forbidden application dependency {module}")
-            elif module == "devflow.runtime" or (
-                    module.startswith("devflow.runtime.") and not module.startswith("devflow.runtime.ports")):
+            elif module == "devflow.runtime" or module.startswith("devflow.runtime."):
                 violations.append(f"{source}:{line}: forbidden application dependency {module}")
     if violations:
         print("\n".join(violations), file=sys.stderr)

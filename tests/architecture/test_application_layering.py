@@ -21,8 +21,7 @@ class ApplicationLayeringTests(unittest.TestCase):
                 for module in modules:
                     if module == "devflow.infrastructure" or module.startswith("devflow.infrastructure."):
                         violations.append(f"{source.relative_to(APPLICATION_ROOT)}:{node.lineno}: {module}")
-                    if (module == "devflow.runtime" or module.startswith("devflow.runtime.")) and not module.startswith(
-                            "devflow.runtime.ports"):
+                    if module == "devflow.runtime" or module.startswith("devflow.runtime."):
                         violations.append(f"{source.relative_to(APPLICATION_ROOT)}:{node.lineno}: {module}")
 
         self.assertEqual(violations, [])
