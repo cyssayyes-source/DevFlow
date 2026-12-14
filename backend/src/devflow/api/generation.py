@@ -11,7 +11,7 @@ from contracts.validation import ContractError
 from devflow.api.desktop import DesktopProtocolError, DesktopSession
 from devflow.runtime.desktop_runtime import DesktopLifecycle
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.artifacts import ArtifactError
+from devflow.application.common.errors import ArtifactError
 from devflow.runtime.ports.credentials import SecretValue
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.application.common.errors import RunCreationError
