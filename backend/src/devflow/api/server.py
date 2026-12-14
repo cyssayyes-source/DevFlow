@@ -8,7 +8,7 @@ from dataclasses import dataclass, field, replace
 from http import HTTPStatus
 import re
 from typing import Any
-from urllib.parse import parse_qsl, urlsplit
+from urllib.parse import urlsplit
 
 from contracts.desktop_v1 import desktop_to_json
 from contracts.validation import ContractError
@@ -33,6 +33,7 @@ from devflow.api.routes.profiles import ProfileRouteServices, dispatch_profile_r
 from devflow.api.routes.local_index import LocalIndexRouteServices, dispatch_local_index_route
 from devflow.api.routes.skills import SkillRouteServices, dispatch_skill_route
 from devflow.api.routes.memory import MemoryRouteServices, dispatch_memory_route
+from devflow.api.routes.lifecycle import dispatch_lifecycle_route, is_projection_path
 from devflow.api.app import create_api_router
 from devflow.runtime.queries import QueryError
 from devflow.runtime.ports.artifacts import ArtifactAccessDenied, ArtifactIntegrityError, ArtifactLimitExceeded
@@ -42,7 +43,6 @@ from starlette.types import Message, Scope
 
 
 _HEADER_NAME = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+\Z")
-_PROJECTION = re.compile(r"/desktop/v1/runs/([A-Za-z0-9][A-Za-z0-9_-]{0,127})/projections/([A-Za-z0-9][A-Za-z0-9_-]{0,127})\Z")
 _DECIMAL = re.compile(r"(?:0|[1-9][0-9]{0,15})\Z")
 _ERRORS = {
     "INVALID_REQUEST": 400, "AUTHENTICATION_REQUIRED": 401,
@@ -282,45 +282,7 @@ class DesktopHttpServer:
         return _Request(method, target_parts.path, target_parts.query, headers.get("authorization"), body,
                         headers.get("last-event-id"), headers.get("idempotency-key"), headers.get("x-devflow-hitl-version"))
 
-    def _dispatch(self, request: _Request) -> tuple[str, dict[str, Any]]:
-        self._session.authenticate(request.authorization)
-        if request.path == "/desktop/v1/readiness":
-            if request.method != "GET":
-                raise _Rejected("METHOD_NOT_ALLOWED")
-            if request.query:
-                raise _Rejected("INVALID_REQUEST")
-            return "Readiness", self._session.readiness(request.authorization)
-        if request.path == "/desktop/v1/shutdown":
-            if request.query:
-                raise _Rejected("INVALID_REQUEST")
-            if request.method == "POST":
-                return "ShutdownStatus", self._session.request_shutdown(request.authorization, request.body)
-            if request.method == "GET":
-                return "ShutdownStatus", self._session.shutdown_status(request.authorization)
-            raise _Rejected("METHOD_NOT_ALLOWED")
-        projection = _PROJECTION.fullmatch(request.path)
-        if projection is None:
-            raise _Rejected("NOT_FOUND")
-        if request.method != "GET":
-            raise _Rejected("METHOD_NOT_ALLOWED")
-        # These fields have no escaped representation; reject query aliases.
-        if "%" in request.query or "+" in request.query:
-            raise _Rejected("INVALID_REQUEST")
-        items = parse_qsl(request.query, keep_blank_values=True, strict_parsing=True, max_num_fields=3)
-        query = dict(items)
-        if len(items) != 3 or set(query) != {"sha256", "offset", "limit"}:
-            raise _Rejected("INVALID_REQUEST")
-        if not _DECIMAL.fullmatch(query["offset"]) or not _DECIMAL.fullmatch(query["limit"]):
-            raise _Rejected("INVALID_REQUEST")
-        if self._content is None:
-            raise _Rejected("SERVICE_UNAVAILABLE")
-        return "ProjectionPage", self._content.read(request.authorization, {
-            "run_id": projection[1], "artifact_id": projection[2], "sha256": query["sha256"],
-            "offset": int(query["offset"]), "limit": int(query["limit"]),
-        })
-
     async def _api_endpoint(self, request: StarletteRequest) -> StarletteResponse:
-        api_request = request.scope["state"]["devflow_request"]
         for dispatch in (
             lambda: dispatch_run_route(
                 request,
@@ -361,11 +323,9 @@ class DesktopHttpServer:
                 status, document = route_response
                 break
         else:
-            kind, result = await asyncio.to_thread(self._dispatch, api_request)
-            status, document = 200, desktop_to_json(kind, result)
-            request.scope["state"]["devflow_safe_response"] = (
-                kind == "ShutdownStatus" and result["safe_to_exit"] is True
-            )
+            lifecycle = await dispatch_lifecycle_route(request, self._session, self._content)
+            status, document = lifecycle.status, lifecycle.document
+            request.scope["state"]["devflow_safe_response"] = lifecycle.safe_to_exit
         return StarletteResponse(document, status_code=status, media_type="application/json")
 
     async def _route_api(self, request: _Request) -> tuple[int, bytes, bool]:
@@ -440,7 +400,7 @@ class DesktopHttpServer:
                     # Keep the transport frame from retaining secret request data
                     # while generation services perform asynchronous work.
                     request = replace(request, body=b"")
-                if _PROJECTION.fullmatch(request.path):
+                if is_projection_path(request.path):
                     # The artifact reader verifies a whole bounded file. Serialize
                     # these larger reads without delaying lifecycle observations.
                     async with self._projection_slot:
