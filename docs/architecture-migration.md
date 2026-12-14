@@ -32,6 +32,9 @@ subprocess boundary remain unchanged.
 - `application/common/credentials.py` owns provider binding and secret
   capability contracts. `runtime/ports/credentials.py` remains a compatibility
   export.
+- `application/common/artifacts.py` owns immutable artifact references, access
+  errors, and trusted artifact capabilities. `runtime/ports/artifacts.py`
+  remains a compatibility export.
 - `context/ports.py` owns context units, source guards, measurements, and
   builder capabilities. `runtime/ports/context.py` is a compatibility export.
 - `context/historical.py` owns immutable historical Run result facts, while

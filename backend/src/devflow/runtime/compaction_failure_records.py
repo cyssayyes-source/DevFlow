@@ -27,7 +27,7 @@ from devflow.runtime.compaction_records import (
 )
 from devflow.runtime.compaction_successor_records import _artifact, _receipt
 from devflow.agent.ports import ModelOutcome, ModelRoleRequest
-from devflow.runtime.ports.artifacts import ArtifactRef
+from devflow.application.common.artifacts import ArtifactRef
 from devflow.runtime.ports.compaction_boundary import StoppedCompactionResult
 from devflow.agent.state.ports import GraphIdentity, GraphPosition
 from devflow.runtime.ports.logical_model import PreparedLogicalModel

@@ -23,7 +23,7 @@ from devflow.runtime.local_index_progress import build_progress
 from devflow.runtime.patches import PatchJournal, retire_patch_plan
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.ports import ObservationProgress, ToolCallState, ToolGroup, ToolObservation, WaitRequest
-from devflow.runtime.ports.artifacts import ArtifactRef
+from devflow.application.common.artifacts import ArtifactRef
 from devflow.agent.state.ports import GraphIdentity, GraphPosition, WaitBinding
 from devflow.agent.ports import WaitConsumption, WaitEntry, WaitRoute
 from devflow.tools.types import ArtifactRef as WireRef

@@ -21,7 +21,7 @@ from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime.agent_ledger import AgentLedger
 from devflow.runtime.approval_display import ApprovalRedactionPolicy
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.artifacts import ArtifactRecord
+from devflow.application.common.artifacts import ArtifactRecord
 from devflow.agent.state.ports import DrainEvidence, GraphIdentity, GraphPosition
 from devflow.runtime.scheduler import RunScheduler, _event, _stamp
 from devflow.runtime.validation_records import _encoded

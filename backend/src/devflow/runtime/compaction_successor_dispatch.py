@@ -24,7 +24,7 @@ from devflow.runtime.compaction_versions import ADOPTED_SUCCESSOR_GRAPHS
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, measure_dispatch, validate_dispatch_request
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.ports import ModelRoleRequest
-from devflow.runtime.ports.artifacts import ArtifactIntegrityError, ArtifactRef
+from devflow.application.common.artifacts import ArtifactIntegrityError, ArtifactRef
 from devflow.context.ports import InputMeasurement
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import StorageError

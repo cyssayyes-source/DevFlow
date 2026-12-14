@@ -23,7 +23,7 @@ from devflow.context.documents_v2 import decode_historical_result
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.artifacts import (
+from devflow.application.common.artifacts import (
     ArtifactClassification, ArtifactRecord, ArtifactRef, ArtifactWriter, InternalArtifactReader,
 )
 from devflow.context.ports import ContextUnit, PreparedContext, SourceGuard, SourceVersion

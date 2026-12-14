@@ -17,7 +17,7 @@ from devflow.infrastructure.models.documents import MAX_DOCUMENT_BYTES
 from devflow.infrastructure.models.documents_v2 import (
     decode_model_document, encode_model_document, validate_model_input,
 )
-from devflow.runtime.ports.artifacts import ArtifactRef
+from devflow.application.common.artifacts import ArtifactRef
 from devflow.runtime.ports.compaction_facts import LoadedCompactionFact
 from devflow.runtime.ports.compaction_input import ParsedCompactionInput, PreparedCompactionData
 from devflow.runtime.ports.compaction_response import CompactionAttemptProtocol

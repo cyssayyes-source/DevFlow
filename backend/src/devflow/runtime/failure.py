@@ -18,7 +18,7 @@ from devflow.conversations.messages import MessageRepository
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
-from devflow.runtime.ports.artifacts import ArtifactRef
+from devflow.application.common.artifacts import ArtifactRef
 from devflow.runtime.approval_display import ApprovalRedactionPolicy
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.models import ModelGateway

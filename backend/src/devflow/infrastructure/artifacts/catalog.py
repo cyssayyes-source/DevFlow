@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from devflow.infrastructure.artifacts.store import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
 from devflow.infrastructure.sqlite.tool_metadata import SqliteToolMetadata, VerifiedCatalogArtifact
-from devflow.runtime.ports.artifacts import (
+from devflow.application.common.artifacts import (
     ArtifactAccessDenied, ArtifactLimitExceeded, ArtifactRef, CatalogArtifactRecord,
     validate_artifact_id,
 )

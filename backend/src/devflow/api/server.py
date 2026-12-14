@@ -40,7 +40,7 @@ from devflow.api.routes.memory import MemoryRouteServices, dispatch_memory_route
 from devflow.api.routes.lifecycle import dispatch_lifecycle_route, is_projection_path
 from devflow.api.app import create_api_router
 from devflow.application.common.errors import QueryError
-from devflow.runtime.ports.artifacts import ArtifactAccessDenied, ArtifactIntegrityError, ArtifactLimitExceeded
+from devflow.application.common.artifacts import ArtifactAccessDenied, ArtifactIntegrityError, ArtifactLimitExceeded
 from starlette.requests import Request as StarletteRequest
 from starlette.responses import Response as StarletteResponse
 from starlette.types import Message, Scope

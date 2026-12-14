@@ -13,7 +13,7 @@ from contracts.approval_display_v1 import MAX_NODES, approval_display_to_json
 from contracts.validation import ContractError, loads, validate
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
-from devflow.runtime.ports.artifacts import (
+from devflow.application.common.artifacts import (
     ArtifactAccessDenied, ArtifactIntegrityError, ArtifactLimitExceeded,
     ArtifactRecord, ArtifactRef, ArtifactWriter, InternalArtifactReader,
 )

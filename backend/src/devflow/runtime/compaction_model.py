@@ -21,7 +21,7 @@ from devflow.runtime.model_retry import ModelRetryService
 from devflow.runtime.models import compaction_output_schema
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.ports import ModelRoleRequest
-from devflow.runtime.ports.artifacts import ArtifactRef
+from devflow.application.common.artifacts import ArtifactRef
 from devflow.runtime.ports.compaction_boundary import StoppedCompactionResult
 from devflow.runtime.ports.compaction_exchange import ParsedCompactionExchange
 from devflow.runtime.ports.compaction_request import CompactionRequest

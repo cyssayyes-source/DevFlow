@@ -17,7 +17,7 @@ from devflow.infrastructure.sqlite.tool_metadata import SqliteToolMetadata
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.runtime.observation_bindings import AccessGuard, AsyncObservationHandler, ObservationBinding, ObservationHandler
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.artifacts import ArtifactIntegrityError, ArtifactRef
+from devflow.application.common.artifacts import ArtifactIntegrityError, ArtifactRef
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.tools.types import ArtifactRef as WireRef, ReservedInvocation, ToolRef

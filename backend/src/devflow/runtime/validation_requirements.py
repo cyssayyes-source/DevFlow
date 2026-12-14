@@ -11,7 +11,7 @@ from typing import Any, Literal
 
 from contracts.validation import loads, validate
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.artifacts import ArtifactRef
+from devflow.application.common.artifacts import ArtifactRef
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import StorageError
 from devflow.runtime.scheduler import _stamp

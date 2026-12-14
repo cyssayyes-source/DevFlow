@@ -19,7 +19,7 @@ from devflow.runtime.compaction_records import require_compaction_record
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.model_retry import ModelRetryService
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.artifacts import ArtifactIntegrityError, ArtifactRef
+from devflow.application.common.artifacts import ArtifactIntegrityError, ArtifactRef
 from devflow.runtime.ports.compaction_boundary import StoppedCompactionResult
 from devflow.agent.state.ports import GraphPosition
 from devflow.runtime.ports.logical_model import PreparedLogicalModel

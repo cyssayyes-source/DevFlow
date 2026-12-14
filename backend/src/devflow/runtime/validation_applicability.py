@@ -13,7 +13,7 @@ from contracts.validation import loads, validate
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.artifacts import ArtifactRef
+from devflow.application.common.artifacts import ArtifactRef
 from devflow.application.tool_execution.ports import ExecutionError
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import StorageError

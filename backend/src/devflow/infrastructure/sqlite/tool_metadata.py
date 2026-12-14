@@ -11,7 +11,7 @@ from typing import Literal, cast
 
 from contracts.validation import loads, validate
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
-from devflow.runtime.ports.artifacts import CatalogArtifactPublication, validate_artifact_id
+from devflow.application.common.artifacts import CatalogArtifactPublication, validate_artifact_id
 from devflow.application.common.errors import StorageError
 from devflow.tools.types import ArtifactRef, ToolAvailability, ToolDefinition, ToolRef
 from devflow.tools.registry import ToolRegistry

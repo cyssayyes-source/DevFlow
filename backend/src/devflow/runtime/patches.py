@@ -23,7 +23,7 @@ from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.runtime.human import HumanWaitService
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.ports import WaitRequest
-from devflow.runtime.ports.artifacts import ArtifactRecord, ArtifactRef
+from devflow.application.common.artifacts import ArtifactRecord, ArtifactRef
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.tools.types import AdapterResult, ArtifactRef as WireRef, ToolRef

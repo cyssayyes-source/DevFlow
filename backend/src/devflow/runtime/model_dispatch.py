@@ -88,7 +88,7 @@ class FrozenModelDispatchSpec:
                 raise ValueError("Dispatch policy mismatch")
             validate_harness("ToolCatalogSnapshot", value["tool_catalog"])
             validate_harness("ArtifactRef", value["tool_exposure_ref"])
-            from devflow.runtime.ports.artifacts import validate_artifact_id
+            from devflow.application.common.artifacts import validate_artifact_id
             validate_artifact_id(value["run_id"])
             return cast(dict[str, Any], value)
         except (ValueError, TypeError, KeyError, AttributeError) as exc:

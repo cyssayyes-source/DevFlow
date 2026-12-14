@@ -26,7 +26,7 @@ from devflow.memory.context_source import MAX_WORKSPACE_REFERENCES, MemoryCandid
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.ports import PreparedModelStep
 from devflow.agent.ports import ModelRoleRequest
-from devflow.runtime.ports.artifacts import ArtifactRef
+from devflow.application.common.artifacts import ArtifactRef
 from devflow.context.ports import CapacityPolicy, ContextUnit, InputMeasurement, Role, SourceGuard, SourceVersion, ToolExposureSnapshot
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict, StorageError

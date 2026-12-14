@@ -6,7 +6,7 @@ import hashlib
 from typing import Any, Protocol
 
 from contracts.desktop_v1 import validate_desktop
-from devflow.runtime.ports.artifacts import (
+from devflow.application.common.artifacts import (
     ArtifactAccessDenied, ArtifactIntegrityError, ArtifactLimitExceeded,
     ArtifactRegistry, ProjectionReader,
 )

@@ -6,7 +6,7 @@ from typing import Any
 from devflow.agent.agent_documents import encode_agent_document
 from devflow.agent.graph_documents import encode_graph_document
 from devflow.agent.ports import ModelGraphError, ModelOutcome, ModelRoleRequest, PreparedModelStep
-from devflow.runtime.ports.artifacts import ArtifactRef
+from devflow.application.common.artifacts import ArtifactRef
 from devflow.runtime.ports.compaction_request import CompactionRequest
 from devflow.agent.state.ports import GraphIdentity
 from devflow.runtime.ports.model_retry_resolution import ModelRetryResolution

@@ -23,7 +23,7 @@ from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.database import _canonical_json
 from devflow.runtime.budgets import read_budget
 from devflow.runtime.accounting import read_loop_accounting
-from devflow.runtime.ports.artifacts import ArtifactClassification, ArtifactRecord, ArtifactRef
+from devflow.application.common.artifacts import ArtifactClassification, ArtifactRecord, ArtifactRef
 from devflow.application.runs.projections import run_projection
 from devflow.runtime.run_limits import RunLimits, read_run_limits
 

@@ -14,7 +14,7 @@ from uuid import uuid4
 
 from devflow.infrastructure.write_barrier import storage_write_barrier
 
-from devflow.runtime.ports.artifacts import (
+from devflow.application.common.artifacts import (
     ArtifactAccessDenied, ArtifactClassification, ArtifactError, ArtifactIntegrityError,
     ArtifactLimitExceeded, ArtifactRecord, ArtifactRef, ArtifactRegistry,
     CatalogArtifactPublication, CatalogArtifactRecord, CatalogArtifactRegistry,

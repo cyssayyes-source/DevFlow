@@ -20,7 +20,7 @@ from devflow.runtime.compaction_preparation import CompactionPreparationService
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, measure_dispatch
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.ports import ModelRoleRequest
-from devflow.runtime.ports.artifacts import ArtifactIntegrityError, ArtifactRef
+from devflow.application.common.artifacts import ArtifactIntegrityError, ArtifactRef
 from devflow.runtime.ports.compaction_selection import PreparedCompactionSelection
 from devflow.context.ports import CapacityPolicy, ContextUnit, PreparedContext, ToolExposureSnapshot
 from devflow.agent.state.ports import GraphIdentity

@@ -42,7 +42,7 @@ from devflow.agent.ports import (
     PlanSnapshot, PreparedModelStep, ToolCallState, ToolGroup, ToolObservation,
     WaitConsumption, WaitEntry, WaitRequest, WaitRoute,
 )
-from devflow.runtime.ports.artifacts import ArtifactRef
+from devflow.application.common.artifacts import ArtifactRef
 from devflow.context.ports import CapacityPolicy, InputMeasurement, PreparedContext, Role, ToolExposureSnapshot
 from devflow.agent.state.ports import GraphIdentity, GraphPosition, WaitBinding
 from devflow.application.common.credentials import ProviderBinding

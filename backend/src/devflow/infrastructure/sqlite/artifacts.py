@@ -6,7 +6,7 @@ import sqlite3
 from typing import cast
 
 from devflow.infrastructure.sqlite.database import SqliteDatabase, SqliteUnitOfWork
-from devflow.runtime.ports.artifacts import (
+from devflow.application.common.artifacts import (
     ArtifactClassification, ArtifactRecord, ArtifactRef, validate_artifact_id,
 )
 from devflow.application.common.errors import StorageError

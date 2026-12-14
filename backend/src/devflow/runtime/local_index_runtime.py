@@ -13,7 +13,7 @@ from devflow.runtime.local_index_bindings import LocalIndexContext
 from devflow.runtime.local_index_management import LocalIndexReceiptReader
 from devflow.runtime.local_index_service import LocalIndexService
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.artifacts import ArtifactRef
+from devflow.application.common.artifacts import ArtifactRef
 from devflow.agent.state.ports import GraphIdentity
 from devflow.tools.types import ReservedInvocation, ToolRef
 from devflow.tools.index_queries import IndexWorkspace

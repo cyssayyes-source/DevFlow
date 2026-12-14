@@ -31,7 +31,7 @@ from devflow.infrastructure.models.attempt_documents import validate_attempt_out
 from devflow.infrastructure.models.retry_advice import RETRY_CODEC, decode_retry_advice
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.ports import ModelOutcome, ModelRoleRequest, PreparedModelStep
-from devflow.runtime.ports.artifacts import ArtifactRef, InternalArtifactReader
+from devflow.application.common.artifacts import ArtifactRef, InternalArtifactReader
 from devflow.context.ports import Role
 from devflow.agent.state.ports import GraphIdentity, GraphPosition
 from devflow.runtime.ports.compaction_request import CompactionRequest

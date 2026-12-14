@@ -33,7 +33,7 @@ from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.ports import ModelOutcome, ToolGroup
-from devflow.runtime.ports.artifacts import ArtifactIntegrityError, ArtifactRecord, ArtifactRef
+from devflow.application.common.artifacts import ArtifactIntegrityError, ArtifactRecord, ArtifactRef
 from devflow.context.ports import Role
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict

@@ -13,7 +13,7 @@ from dataclasses import asdict
 from typing import TypeVar
 
 from contracts.validation import validate
-from devflow.runtime.ports.artifacts import (
+from devflow.application.common.artifacts import (
     ArtifactAccessDenied, ArtifactRecord, ArtifactRef, ArtifactWriter,
     InternalArtifactReader, validate_artifact_id,
 )

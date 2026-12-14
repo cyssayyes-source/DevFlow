@@ -21,7 +21,7 @@ from devflow.runtime.compaction_successor_records import _artifact, _ready, _rec
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.ports import ModelOutcome, ModelRoleRequest
-from devflow.runtime.ports.artifacts import ArtifactRef
+from devflow.application.common.artifacts import ArtifactRef
 from devflow.runtime.ports.compaction_boundary import StoppedCompactionResult
 from devflow.runtime.ports.compaction_selection import CompactionSourceSelection
 from devflow.agent.state.ports import GraphIdentity, GraphPosition

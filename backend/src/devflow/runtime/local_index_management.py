@@ -23,7 +23,7 @@ from devflow.runtime.local_index_bindings import IndexContextProvider, LocalInde
 from devflow.runtime.local_index_download import LocalIndexDownloader, verify_model_directory
 from devflow.runtime.local_index_service import LocalIndexRecord, LocalIndexService
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.artifacts import ArtifactRef
+from devflow.application.common.artifacts import ArtifactRef
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import StorageError
 from devflow.tools.types import ToolRef
