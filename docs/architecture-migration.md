@@ -38,5 +38,6 @@ modules. The architecture check rejects every `devflow.runtime` import from
 Use focused `unittest` modules for local iteration. Protection repository,
 scanner, snapshot, route, and write-boundary tests complete substantially
 faster than the complete integration suite. The architecture test checks the
-application dependency rule. Full integration tests remain required before a
+application dependency rule. `python -m devflow.check --quick` runs only that
+fast architecture guard. Full integration tests remain required before a
 release.

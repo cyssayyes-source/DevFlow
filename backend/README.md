@@ -210,6 +210,7 @@ From the repository root, with [uv](https://docs.astral.sh/uv/) installed:
 ```powershell
 uv sync --locked --extra dev
 uv run --no-sync python -m devflow.check
+uv run --no-sync python -m devflow.check --quick
 uv run --no-sync mypy
 uv run --no-sync python -m contracts.check
 uv build
@@ -220,6 +221,8 @@ suites use `--suite adapter_contracts` or `--all`. For B's validated graph/SDK
 dependencies, run `uv sync --locked --extra dev --extra agent` first. Missing dependencies are errors, not silently
 skipped capability checks. The default CI checks Windows/Linux with Python
 3.12/3.13; configured jobs are not evidence they have already run remotely.
+Use `--quick` during local architecture edits. It runs only the fast layering
+guard and cannot be combined with `--suite` or `--all`.
 
 The root `pyproject.toml` owns Python requirements and `uv.lock` fixes transitive
 versions. The optional `agent` group pins B's tested SDK/checkpointer combination
