@@ -19,7 +19,8 @@ from devflow.runtime.ports.graph import GraphIdentity, WaitBinding
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
 from devflow.runtime.queued_cancellation import cancel_never_started_in
 from devflow.runtime.run_authorization import require_run_authorization
-from devflow.runtime.runs import RunCreationError, run_projection
+from devflow.application.common.errors import RunCreationError
+from devflow.application.runs.projections import run_projection
 from devflow.runtime.scheduler import _stamp
 from devflow.tools.validation import canonical_bytes
 

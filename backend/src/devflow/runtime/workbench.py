@@ -16,7 +16,7 @@ from devflow.infrastructure.sqlite.database import _canonical_json
 from devflow.runtime.health import HealthGate
 from devflow.runtime.ports.storage import StorageError
 from devflow.runtime.queries import QueryError, _limit
-from devflow.runtime.runs import run_projection
+from devflow.application.runs.projections import run_projection
 
 
 _Collection = Literal["workspaces", "sessions"]

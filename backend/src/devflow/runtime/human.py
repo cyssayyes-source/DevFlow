@@ -25,7 +25,7 @@ from devflow.runtime.ports.graph import (
 from devflow.runtime.ports.storage import IdempotencyConflict
 from devflow.runtime.run_limits import read_run_limits
 from devflow.runtime.ports.graph_recovery import UnenteredWaitProof
-from devflow.runtime.runs import run_projection
+from devflow.application.runs.projections import run_projection
 from devflow.runtime.approval_arguments import ApprovalArguments
 from devflow.runtime.scheduler import RunScheduler, _event, _stamp
 from devflow.tools.validation import canonical_bytes

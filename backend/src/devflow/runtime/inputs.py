@@ -25,7 +25,7 @@ from devflow.runtime.ports.agent import WaitEntry, WaitRequest
 from devflow.runtime.ports.graph import AppliedInputs, GraphIdentity, GraphPosition, InputBatch, WaitBinding
 from devflow.runtime.ports.storage import IdempotencyConflict
 from devflow.runtime.run_limits import read_run_limits
-from devflow.runtime.runs import run_projection
+from devflow.application.runs.projections import run_projection
 from devflow.runtime.scheduler import RunScheduler, _event, _stamp
 from devflow.tools.validation import canonical_bytes
 
