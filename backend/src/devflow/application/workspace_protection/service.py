@@ -12,6 +12,8 @@ from typing import Any
 from uuid import uuid4
 
 from contracts.execution_v2 import execution_from_wire
+from devflow.application.common.errors import ArtifactError
+from devflow.application.common.ports import ArtifactRegistry, InternalArtifactReader
 from devflow.application.workspace_protection.errors import protection_error
 from devflow.application.workspace_protection.ports import (
     ProtectionObjectStore,
@@ -22,7 +24,6 @@ from devflow.application.workspace_protection.ports import (
     WorkspaceProtectionRepository,
     WorkspaceProtectionWorkspace,
 )
-from devflow.runtime.ports.artifacts import ArtifactError, ArtifactRegistry, InternalArtifactReader
 from devflow.workspaces.models import FileIdentity, FileSnapshot, FileWritePlan, WorkspaceError
 
 

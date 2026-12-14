@@ -13,6 +13,10 @@ class IdempotencyConflict(StorageError):
     """A command key is already bound to a different request."""
 
 
+class ArtifactError(RuntimeError):
+    """Artifact storage cannot provide the requested evidence."""
+
+
 class QueryError(StorageError):
     def __init__(self, code: str) -> None:
         super().__init__(code)

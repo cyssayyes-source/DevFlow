@@ -8,14 +8,12 @@ from dataclasses import dataclass
 import re
 from typing import Literal, Protocol
 
+from devflow.application.common.errors import ArtifactError
+
 
 ArtifactClassification = Literal["restricted_raw", "redacted_projection"]
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
 _SHA256 = re.compile(r"[a-f0-9]{64}")
-
-
-class ArtifactError(RuntimeError):
-    """Artifact storage cannot provide the requested evidence."""
 
 
 class ArtifactAccessDenied(ArtifactError):
