@@ -98,3 +98,37 @@ $env:PYTHONPATH = 'backend/src'
 | 其中缓存输入 token | 31,488 | 27,392 |
 
 六轮使用同一份源码、任务和工作区文件。首轮请求的系统指令和工具定义指纹在各组一致，启用召回使首个 Planner 请求增加 883 字节，选取耗时为 24.1–50.3 毫秒。两组都实际读取了文件。关闭组有一轮在第 6 个模型步骤后进入 `recovering`，该轮仍纳入总请求数和用量。样本只覆盖一个任务，共三对，默认关闭自动召回。原始数据见 `.local/memory-recall-deepseek-pairs/report.json`。前置探测保存在 `.local/memory-recall-deepseek-20261211/initial-attempt.json`、`.local/memory-recall-deepseek-diagnostic/report.json` 和 `.local/memory-recall-deepseek-planned/report.json`。
+
+### Planner 工具响应修复与原任务复测
+
+Provider、网关、采纳与回放使用同一套 Agent 尝试结果校验。Planner 的原生工具响应复用已发布的 entry-role 结构，保留原尝试编号、请求与续接绑定。公开 JSON Schema 与严格校验入口保留原行为。Windows 离线 SDK 回归验证，从 Planner 发起工作区只读调用，到同一 Planner 接收配对结果并写入唯一正式答复。
+
+用 DeepSeek `deepseek-flash` 复跑原始任务，关闭和开启召回各一轮，均通过正式答复的精确判分。每轮两次 Planner 请求和两次工具调用。关闭组输入/输出为 6,655/293 token，开启组为 7,205/422 token。开启组两次 Planner 请求均包含预期记忆，关闭组无引用。本次复测用于确认原任务可以直接走 Planner 工具通路，自动召回继续默认关闭。数据见 `.local/memory-recall-deepseek-entry/report.json`。
+
+本次工作树通过 245 项契约测试、两项 Windows Planner/Actor 原生读取回归、5 个变更模块的严格 mypy 检查和桌面构建。旧冻结基线问题已由[上下文 A1 合流](context-a1-delivery.md#与-memory-和-r2-的合流验证)解决。完整安装态仍待验证。
+
+### Windows 包内桌面验收
+
+从 `ab71f55` 的隔离 Git 导出构建全量后端 wheel，并叠加 Planner 尝试结果修复。使用同一 wheel 构建两个未签名 Windows x64 便携包。验收把包复制到含空格和中文的临时路径，通过包内 Electron、preload、IPC 与原后端进程启动。业务库中的终态 Run 使用包内服务预置。候选提出及审查通过真实界面执行。
+
+原包 `6a72d25cf8e7` 验证了提出候选、修改适用文件后拒绝确认、同一用户目录重启恢复候选，以及编辑确认后只留下一个 active 修订和一个 FTS 命中。两个后端进程均以退出码 0 关闭，业务库无模型尝试。首次、二次从 Electron 启动调用到界面报告 ready 分别为 20.63 秒和 19.89 秒，这段计时也包含窗口创建。
+
+打开记忆面板时，任务观察尚在加载可能使提案表单一直缺失。修复后面板跟随当前工作区的终态任务快照更新。回归脚本 `desktop/tests/memory-candidates-installed.electron.mjs` 在第一轮暂停任务快照请求，打开记忆面板后释放该请求，再从同一面板提出候选。
+
+修复包 `f1286ecd74007acf7249d883d8037cc65f7909f70b6389369298fca576583327` 的完整 20,877 文件清单校验通过。上述场景在修复包通过，两个 ready 用时为 20.02 秒和 19.15 秒。每次均在原应用配置下启动和关闭。本次验证预置终态后的便携包候选流程，安装器升级和生产冷启动指标另行验收。自动召回维持默认关闭。
+
+```powershell
+node desktop/tests/memory-candidates-installed.electron.mjs <Windows便携包目录>
+```
+
+### 第 53 版候选文件迁移回归
+
+新增业务库升级回归，从 schema 52 的真实迁移目录构建旧库，并保留一条已持久化的待审候选及其 Run、终态事件和 Workspace 来源记录。升级至 schema 53 并重新打开后，候选仍可按原 workspace 列出，另一 workspace 看不到该候选，FTS 不会在确认前返回其正文。用户显式接受后，记忆和 FTS 同事务可见，候选转为已处理状态，启动索引检查通过。
+
+该旧候选没有 schema 53 新增的适用文件绑定。测试确认它不会因此进入 `WorkspaceExperienceSource` 的自动召回。完整验证命令为 `$env:TEMP = (Resolve-Path .local).Path; $env:TMP = $env:TEMP; .\.venv\Scripts\python.exe -m unittest tests.memory.test_candidates tests.memory.test_memory_service`，20 项通过。临时目录限定在仓库 `.local` 下。
+
+同一回归还对 `0053_memory_candidate_files.sql` 注入迁移故障。失败后数据库保持 schema 52，候选仍可读取，`memory_candidate_files` 表不会半创建；随后使用正式迁移目录可继续升级到 schema 53。该故障路径与成功升级路径共用测试夹具，未保留应用或运行时副本。
+
+后端候选确认集成新增适用文件删除负例。候选提出后删除已绑定文件会返回冲突，候选仍保持待审；文件恢复后，规则和内容均重新核对通过才可确认。该 Windows 集成类回归通过，测试文件只使用既有 `TemporaryDirectory`，未留下应用或运行时副本。
+
+2026-12-14 回归复测：`tests/memory` 全部 20 项通过，`OwnedBackendTests` Windows 后端入口通过，Memory 目录 strict mypy 检查通过。此次复测未修改业务数据库、未启动模型请求，也未改变默认关闭的自动记忆召回开关。

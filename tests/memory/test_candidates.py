@@ -17,6 +17,9 @@ from devflow.memory import (
     MemoryAccess, MemoryCandidateService, MemoryConflict, MemoryContextSource, MemoryDetails,
     MemoryIntentRequired, MemoryNotFound, MemoryScope, MemoryScopeError, MemoryService, SensitiveMemoryError,
 )
+from devflow.memory.context_source import WorkspaceExperienceSource
+from devflow.memory.service import verify_search_index
+from devflow.memory.workspace_version import WorkspaceMemoryVersions
 from devflow.runtime.queued_cancellation import cancel_never_started_in
 from devflow.runtime.ports.context import CapacityPolicy, SourceVersion
 from devflow.runtime.scheduler import _event
@@ -299,3 +302,57 @@ class CandidateTests(unittest.TestCase):
         self.assertEqual(MemoryService(upgraded, access=ACCESS, clock=self.clock).search(scope=ONE, query="unittest"),
                          (original,))
         self.assertEqual(MemoryCandidateService(upgraded, access=ACCESS).list_pending(scope=ONE), ())
+
+    def test_pending_candidate_survives_file_binding_migration(self):
+        self.make_run("run_prior")
+        candidate = self.propose()
+        root = self.db.path.parent
+        prior_migrations = root / "candidate-schema-52"
+        prior_migrations.mkdir()
+        for migration in self.db.migrations_dir.glob("*.sql"):
+            if migration.name <= CANDIDATE_MIGRATION:
+                shutil.copy2(migration, prior_migrations)
+        prior_db = SqliteDatabase(root / "candidate-schema-52.sqlite3", migrations_dir=prior_migrations)
+        self.assertEqual(prior_db.initialize(), 52)
+        with self.db.snapshot() as reader:
+            rows = {table: reader.execute(f"SELECT * FROM {table}").fetchall()
+                    for table in ("workspaces", "sessions", "runs", "messages", "run_events", "memory_candidates")}
+        with prior_db.transaction() as tx:
+            tx.execute("PRAGMA defer_foreign_keys=ON")
+            for table, records in rows.items():
+                for record in records:
+                    columns = {column[1] for column in tx.execute(f"PRAGMA table_info({table})")}
+                    fields = [field for field in record.keys() if field in columns]
+                    tx.execute(f"INSERT INTO {table} ({','.join(fields)}) VALUES ({','.join('?' for _ in fields)})",
+                               tuple(record[field] for field in fields))
+            tx.commit()
+
+        broken_migrations = root / "candidate-schema-53-broken"
+        shutil.copytree(self.db.migrations_dir, broken_migrations)
+        with (broken_migrations / "0053_memory_candidate_files.sql").open("a", encoding="utf-8") as script:
+            script.write("\nSELECT * FROM missing_candidate_migration_probe;\n")
+        with self.assertRaises(sqlite3.OperationalError):
+            SqliteDatabase(prior_db.path, migrations_dir=broken_migrations).initialize()
+        with prior_db.snapshot() as reader:
+            self.assertEqual(reader.execute("PRAGMA user_version").fetchone()[0], 52)
+            self.assertEqual(reader.execute("SELECT count(*) FROM memory_candidates").fetchone()[0], 1)
+            self.assertIsNone(reader.execute("SELECT name FROM sqlite_master WHERE name='memory_candidate_files'").fetchone())
+
+        upgraded = SqliteDatabase(prior_db.path, migrations_dir=self.db.migrations_dir)
+        self.assertGreaterEqual(upgraded.initialize(), 53)
+        reopened = SqliteDatabase(upgraded.path, migrations_dir=self.db.migrations_dir)
+        self.assertEqual(reopened.initialize(), upgraded.initialize())
+        review = MemoryCandidateService(reopened, access=ACCESS, clock=self.clock)
+        memory = MemoryService(reopened, access=ACCESS, clock=self.clock)
+        self.assertEqual(review.list_pending(scope=ONE), (candidate,))
+        self.assertEqual(review.list_pending(scope=TWO), ())
+        self.assertEqual(memory.search(scope=ONE, query="unittest"), ())
+        accepted = review.review(scope=ONE, candidate_id=candidate.id, action="accept",
+                                 idempotency_key="upgrade-accept", user_intent=True)
+        self.assertIsNotNone(accepted)
+        self.assertEqual(memory.search(scope=ONE, query="unittest"), (accepted,))
+        self.assertEqual(review.list_pending(scope=ONE), ())
+        verify_search_index(reopened)
+        versions = WorkspaceMemoryVersions(reopened, permitted=lambda *_: True)
+        experience = WorkspaceExperienceSource(reopened, versions)
+        self.assertEqual(experience.select(ONE.id, "unittest", limit=2, now=NOW), ())

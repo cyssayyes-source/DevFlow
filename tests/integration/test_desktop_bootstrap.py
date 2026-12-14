@@ -118,6 +118,9 @@ class OwnedBackendTests(unittest.IsolatedAsyncioTestCase):
         rule.write_text("Workspace rule changed.", encoding="utf-8")
         await memory("candidate-review", status=409, **scope, **review)
         rule.unlink()
+        marker.unlink()
+        await memory("candidate-review", status=409, **scope, **review)
+        marker.write_bytes(b"original bytes")
         self.assertEqual((await memory("candidate-list", **scope))["candidates"], [candidate])
         record = (await memory("candidate-review", **scope, **review))["record"]
         self.assertEqual(record["applies_when"], "For fixture tests")
