@@ -23,6 +23,12 @@ class WorkspaceProtectionRollback:
     checkpoint_count: int
 
 
+@dataclass(frozen=True, slots=True)
+class WorkspaceCheckpointPosition:
+    existing_id: str | None
+    next_ordinal: int
+
+
 class SqliteWorkspaceProtectionRepository:
     """Keep checkpoint SQL in one repository while callers own transactions."""
 
@@ -86,7 +92,7 @@ class SqliteWorkspaceProtectionRepository:
                 "SELECT 1 FROM protection_tasks WHERE run_id=?", (run_id,)
             ).fetchone() is not None
 
-    def checkpoint_position(self, run_id: str, phase: str, call_id: str | None) -> tuple[str | None, int]:
+    def checkpoint_position(self, run_id: str, phase: str, call_id: str | None) -> WorkspaceCheckpointPosition:
         with self.database.snapshot() as db:
             previous = db.execute(
                 "SELECT id FROM protection_checkpoints WHERE run_id=? AND phase=? AND call_id IS ?",
@@ -95,7 +101,7 @@ class SqliteWorkspaceProtectionRepository:
             ordinal = db.execute(
                 "SELECT coalesce(max(ordinal)+1,0) FROM protection_checkpoints WHERE run_id=?", (run_id,)
             ).fetchone()[0]
-        return (None if previous is None else previous[0]), ordinal
+        return WorkspaceCheckpointPosition(None if previous is None else previous[0], ordinal)
 
     @staticmethod
     def insert_checkpoint(

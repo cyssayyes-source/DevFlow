@@ -166,7 +166,8 @@ class WorkspaceProtectionService:
 
     def _capture(self, run_id: str, row: Any, phase: str, call_id: str | None = None, *,
                  paths: tuple[str, ...] = ()) -> str:
-        previous, ordinal = self.repository.checkpoint_position(run_id, phase, call_id)
+        position = self.repository.checkpoint_position(run_id, phase, call_id)
+        previous, ordinal = position.existing_id, position.next_ordinal
         if previous is not None and phase != "rollback":
             return previous
         reserve = 2 if phase == "before" else 1 if phase == "after" else 0
