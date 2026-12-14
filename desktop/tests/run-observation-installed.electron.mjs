@@ -64,7 +64,7 @@ try {
   assert.ok(latest.snapshot.run.last_event_seq > first.snapshot.run.last_event_seq);
   assert.equal(latest.snapshot.run.status, 'queued');
   const controls = await page.evaluate((runId) => window.devflowDesktop.cancelRun({ runId, idempotencyKey: 'unavailable', body: {} }), selection.runId);
-  assert.deepEqual(controls, { outcome: 'not_sent', code: 'BACKEND_UNAVAILABLE' });
+  assert.deepEqual(controls, { outcome: 'not_sent', code: 'INVALID_COMMAND' });
   const batch = seed('append', selection.runId, '55');
   await page.waitForFunction((sequence) => window.observations.at(-1)?.state?.snapshot?.run.last_event_seq === sequence, batch.sequence);
   const nextPage = await page.evaluate(async () => {

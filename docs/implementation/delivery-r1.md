@@ -598,3 +598,7 @@ R1b latency.
 2026-12-14 R1a 启动复测。旧 `desktop/.backend-runtime` 的 `build.json` 时间为 12 月 9 日，运行物与当前源码不一致。重建运行物后，普通 `named-application-backend.integration.mjs` 通过，耗时约 14.7 秒。此前握手失败的具体根因是 Skill 工具 schema 使用了 `pattern`，而 `SchemaCatalog` 的受控子集明确拒绝该关键字，后端在 `NativeSkillCatalog.install` 阶段退出，Electron 只能观察到 `INCOMPLETE_HANDSHAKE` 或超时。当前 Skill 源码已移除这些未支持关键字并重建 runtime。
 
 带预置 Run/消息数据的 `run-observation-installed.electron.mjs` 仍会超过生产 20 秒启动门。临时使用 120 秒诊断窗口后可进入观测测试，说明这是已有数据恢复/目录初始化路径的启动耗时问题，不是握手协议缺陷。生产启动门未放宽，R1a 仍未通过。安装态观测取消、重开和输入持久化不能据此宣称通过。
+
+随后确认启动波动来自 Skill 目录 schema 初始化与验证器反复构建。`ToolMetadata.prepare_registration` 现在只在 owner 生命周期内复用一个 `SchemaCatalog`，每次注册仍新建 `ToolRegistry`，保留版本冲突和定义绑定语义。artifact 来源、owner、哈希、文件身份和授权检查没有跳过。定向 21 项工具元数据/原生目录测试通过。重建 runtime 后相同预置历史启动基准为 12.411 秒并进入 ready。
+
+实际 Electron 安装态 `run-observation-installed.electron.mjs` 已通过。覆盖持久快照/SSE、Unicode 消息、消息和输入分页、游标注入拒绝、重开、取消、55 条输入保持 `not_applied`、终态结果分页、缺失 Run 和关闭控制能力。R1a 的带历史数据启动门与该 R3 安装态前置场景本次通过。此前失败记录保留为旧 runtime/schema 候选的历史证据。

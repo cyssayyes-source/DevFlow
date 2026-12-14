@@ -24,10 +24,11 @@ class VerifiedProviderExposure:
 
 
 class ToolRegistry:
-    def __init__(self, reader: ArtifactReader, availability: Callable[[ToolRef], ToolAvailability]) -> None:
+    def __init__(self, reader: ArtifactReader, availability: Callable[[ToolRef], ToolAvailability],
+                 *, schemas: SchemaCatalog | None = None) -> None:
         self._reader = reader
         self._availability = availability
-        self.schemas = SchemaCatalog(reader)
+        self.schemas = schemas or SchemaCatalog(reader)
         self._definitions: dict[tuple[str, int], tuple[ToolRef, ToolDefinition]] = {}
         self._lock = RLock()
 

@@ -15,7 +15,7 @@ from devflow.runtime.ports.artifacts import CatalogArtifactPublication, validate
 from devflow.runtime.ports.storage import StorageError
 from devflow.runtime.ports.tools import ArtifactRef, ToolAvailability, ToolDefinition, ToolRef
 from devflow.tools.registry import ToolRegistry
-from devflow.tools.validation import ArtifactReader, canonical_bytes, read_artifact, validate_harness
+from devflow.tools.validation import ArtifactReader, SchemaCatalog, canonical_bytes, read_artifact, validate_harness
 
 
 AvailabilityStatus = Literal["enabled", "disabled", "revoked", "unavailable"]
@@ -84,6 +84,10 @@ class SqliteToolMetadata:
             raise TypeError("A trusted catalog artifact reader is required")
         self._database, self._owner_id, self._reader = database, owner_id, reader
         self._issuer = object()
+        # SchemaCatalog is bounded and content-addressed. Keep this owner-scoped
+        # registry for the metadata lifetime so repeated registrations reuse
+        # compiled validators while read_artifact still verifies bytes each time.
+        self._schemas = SchemaCatalog(self.read_artifact)
 
     def _require_transaction(self, transaction: SqliteUnitOfWork) -> None:
         databases = transaction.execute("PRAGMA database_list").fetchall()
@@ -160,7 +164,7 @@ class SqliteToolMetadata:
         return read_artifact(self._reader, reference, min(maximum, 1048576))
 
     def prepare_registration(self, tool: ToolRef) -> VerifiedToolDefinition:
-        registry = ToolRegistry(self.read_artifact, self.availability)
+        registry = ToolRegistry(self.read_artifact, self.availability, schemas=self._schemas)
         canonical = registry.register(tool)
         definition = registry.definition(canonical)
         references = _definition_references(canonical, definition)
