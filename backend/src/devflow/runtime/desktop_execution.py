@@ -32,7 +32,7 @@ from devflow.runtime.patches import NativePatchBinding
 from devflow.runtime.processes import NativeProcessBinding
 from devflow.runtime.owners import BackendOwner
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.backend_process import BackendProcessProbe
+from devflow.application.tool_execution.backend_process import BackendProcessProbe
 from devflow.runtime.ports.credentials import ProviderBinding
 from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
 from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION

@@ -22,6 +22,8 @@ subprocess boundary remain unchanged.
 - `application/tool_execution/ports.py` owns execution backend, process, and
   reservation contracts. `runtime/ports/execution.py` remains a compatibility
   export for native adapters.
+- `application/tool_execution/backend_process.py` owns backend process identity
+  and observation facts. The former runtime port remains a compatibility export.
 - `context/ports.py` owns context units, source guards, measurements, and
   builder capabilities. `runtime/ports/context.py` is a compatibility export.
 - `context/historical.py` owns immutable historical Run result facts, while

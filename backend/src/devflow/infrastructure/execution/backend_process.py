@@ -9,7 +9,7 @@ from types import TracebackType
 from typing import Self
 from uuid import UUID
 
-from devflow.runtime.ports.backend_process import (
+from devflow.application.tool_execution.backend_process import (
     BackendProcessError, BackendProcessIdentity, BackendProcessObservation,
     BackendProcessUnknownReason,
 )
