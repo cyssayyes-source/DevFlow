@@ -37,13 +37,13 @@ from devflow.memory.workspace_version import WorkspaceMemoryVersions
 from devflow.runtime.desktop_runtime import DesktopLifecycle
 from devflow.runtime.health import HealthGate
 from devflow.runtime.queries import RunQueries
-from devflow.runtime.ports.artifacts import ArtifactAccessDenied
+from devflow.application.common.artifacts import ArtifactAccessDenied
 from devflow.application.common.errors import MigrationError, StorageError
 from devflow.workspaces.policy import is_permitted_workspace_path
 from devflow.integrations.telemetry.composition import compose_local_telemetry, compose_telemetry
 from devflow.integrations.telemetry.settings import TelemetrySettings
 from devflow.integrations.telemetry.worker import TelemetryBinding
-from devflow.runtime.ports.credentials import SecretValue
+from devflow.application.common.credentials import SecretValue
 from devflow.workspaces.registration import WindowsWorkspaceObserver
 
 if TYPE_CHECKING:
