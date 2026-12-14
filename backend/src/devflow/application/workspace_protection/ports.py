@@ -2,12 +2,23 @@
 
 from __future__ import annotations
 
+from contextlib import AbstractContextManager
+from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
 from devflow.application.workspace_protection.models import (
     WorkspaceCheckpointPosition,
     WorkspaceProtectionCleanup,
     WorkspaceProtectionRollback,
+    ManifestFile,
+)
+from devflow.runtime.ports.workspace import (
+    FileIdentity,
+    FileObservation,
+    FileSnapshot,
+    FileWriteResult,
+    WriteEvidenceGuard,
+    WorkspacePort,
 )
 
 
@@ -18,6 +29,50 @@ class ProtectionTransaction(Protocol):
     def execute(self, sql: str, parameters: tuple[Any, ...] = ()) -> Any: ...
 
     def commit(self) -> None: ...
+
+
+class ProtectionTransactionFactory(Protocol):
+    def transaction(self) -> AbstractContextManager[ProtectionTransaction]: ...
+
+
+class ProtectionObjectStore(Protocol):
+    @property
+    def root(self) -> Path: ...
+
+    def directory(self, workspace_id: str) -> Path: ...
+
+    def put(self, directory: Path, digest: str, content: bytes) -> None: ...
+
+    def read(self, directory: Path, digest: str, size: int) -> bytes: ...
+
+
+class WorkspaceProtectionWorkspace(WorkspacePort, Protocol):
+    root: Path
+    root_identity: FileIdentity
+
+    def inspect_file(self, path: str) -> FileObservation: ...
+
+    def scandir(self, path: str = ".") -> AbstractContextManager[Any]: ...
+
+    def write_file(self, expected: FileSnapshot, content: bytes | None) -> FileWriteResult: ...
+
+
+class WorkspaceFactory(Protocol):
+    def __call__(
+        self, root: Path, *, write_guard: WriteEvidenceGuard | None = None,
+    ) -> WorkspaceProtectionWorkspace: ...
+
+
+class WorkspaceManifestScanner(Protocol):
+    def scan(
+        self, workspace: WorkspaceProtectionWorkspace, directory: Path,
+    ) -> tuple[list[ManifestFile], dict[str, str]]: ...
+
+
+class ShadowGitCheckpoints(Protocol):
+    def commit(self, directory: Path, checkpoint_id: str, files: list[tuple[str, str, int]]) -> str | None: ...
+
+    def prune_revisions(self, directory: Path, checkpoints: list[str]) -> None: ...
 
 
 @runtime_checkable

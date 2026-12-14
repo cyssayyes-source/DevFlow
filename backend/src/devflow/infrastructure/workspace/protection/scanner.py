@@ -5,20 +5,12 @@ from __future__ import annotations
 from pathlib import Path
 import stat
 from time import monotonic
-from typing import Protocol
 
-from devflow.infrastructure.workspace.protection_store import protection_error
-from devflow.infrastructure.workspace.windows import WindowsWorkspace
+from devflow.application.workspace_protection.errors import protection_error
+from devflow.application.workspace_protection.models import ManifestFile
+from devflow.application.workspace_protection.ports import ProtectionObjectStore, WorkspaceProtectionWorkspace
 from devflow.runtime.ports.workspace import FileIdentity
 from devflow.workspaces.policy import is_permitted_workspace_path
-
-
-ManifestFile = tuple[str, str, int, str, str | None, str | None]
-
-
-class ContentObjectWriter(Protocol):
-    def put(self, directory: Path, digest: str, content: bytes) -> None: ...
-
 
 def _identity_key(identity: FileIdentity | None) -> str | None:
     return None if identity is None else f"{identity.volume}:{identity.file_id}"
@@ -29,7 +21,7 @@ class WorkspaceScanner:
 
     def __init__(
         self,
-        objects: ContentObjectWriter,
+        objects: ProtectionObjectStore,
         *,
         exclude_directories: tuple[str, ...] = ("node_modules", "dist", "build", ".venv", "__pycache__"),
         max_entries: int = 20_000,
@@ -42,7 +34,7 @@ class WorkspaceScanner:
         self.exclude_directories = frozenset(name.casefold() for name in exclude_directories)
         self.max_entries, self.max_bytes, self.timeout_seconds = max_entries, max_bytes, timeout_seconds
 
-    def scan(self, workspace: WindowsWorkspace, directory: Path) -> tuple[list[ManifestFile], dict[str, str]]:
+    def scan(self, workspace: WorkspaceProtectionWorkspace, directory: Path) -> tuple[list[ManifestFile], dict[str, str]]:
         files: list[ManifestFile] = []
         exclusions: dict[str, str] = {}
         pending = ["."]

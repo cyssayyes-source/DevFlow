@@ -11,7 +11,7 @@ from contracts.validation import loads
 from devflow.api.desktop import DesktopProtocolError, DesktopSession
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.runtime.ports.workspace import WorkspaceError
-from devflow.runtime.workspace_protection import WorkspaceProtectionService
+from devflow.application.workspace_protection.service import WorkspaceProtectionService
 
 
 _LIST = re.compile(r"/api/v2/workspaces/([A-Za-z0-9][A-Za-z0-9_-]{0,127})/checkpoints\Z")

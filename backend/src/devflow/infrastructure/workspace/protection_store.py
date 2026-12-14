@@ -8,11 +8,7 @@ from pathlib import Path
 import re
 from uuid import uuid4
 
-from devflow.runtime.ports.workspace import WorkspaceError
-
-
-def protection_error(code: str) -> WorkspaceError:
-    return WorkspaceError(code, "Workspace checkpoint protection could not complete safely.")
+from devflow.application.workspace_protection.errors import protection_error
 
 
 class ProtectionObjects:

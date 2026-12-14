@@ -24,3 +24,6 @@ class WorkspaceProtectionRollback:
 class WorkspaceCheckpointPosition:
     existing_id: str | None
     next_ordinal: int
+
+
+ManifestFile = tuple[str, str, int, str, str | None, str | None]

@@ -8,18 +8,14 @@ from pathlib import Path
 import re
 import subprocess
 
-from devflow.infrastructure.workspace.protection_store import protection_error
-
-
-class ContentObjectReader:
-    def read(self, directory: Path, digest: str, size: int) -> bytes:
-        raise NotImplementedError
+from devflow.application.workspace_protection.errors import protection_error
+from devflow.application.workspace_protection.ports import ProtectionObjectStore
 
 
 class ShadowGitRepository:
     """Store checkpoint trees in a separate bare Git repository."""
 
-    def __init__(self, executable: Path | None, objects: ContentObjectReader) -> None:
+    def __init__(self, executable: Path | None, objects: ProtectionObjectStore) -> None:
         self.executable = executable
         self.objects = objects
 

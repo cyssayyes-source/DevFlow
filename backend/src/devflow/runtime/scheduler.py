@@ -28,7 +28,7 @@ from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
 
 if TYPE_CHECKING:
     from devflow.runtime.activity import RunActivityService
-    from devflow.runtime.workspace_protection import WorkspaceProtectionService
+    from devflow.application.workspace_protection.service import WorkspaceProtectionService
 
 
 Operation = Literal["start", "advance", "resume", "apply_inputs"]

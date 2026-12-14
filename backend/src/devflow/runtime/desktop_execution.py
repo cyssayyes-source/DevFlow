@@ -13,13 +13,16 @@ from uuid import uuid4
 import httpx
 
 from contracts.validation import loads
+from devflow.application.workspace_protection.service import WorkspaceProtectionService
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.infrastructure.checkpoints.sqlite import TrackedSqliteSaver
 from devflow.infrastructure.credentials.persistent import SqliteProviderConfigurations
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.workspace.protection_store import ProtectionObjects
+from devflow.infrastructure.workspace.protection.scanner import WorkspaceScanner
 from devflow.infrastructure.workspace.protection.shadow_git import ShadowGitRepository
+from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
 from devflow.infrastructure.sqlite.repositories.workspace_protection import SqliteWorkspaceProtectionRepository
 from devflow.memory.context_source import WorkspaceExperienceSource
@@ -51,7 +54,6 @@ from devflow.runtime.run_profiles import TrustedRunProfiles
 from devflow.runtime.runs import RunService
 from devflow.runtime.scheduler import RunScheduler
 from devflow.runtime.tools import NativeReadBinding
-from devflow.runtime.workspace_protection import WorkspaceProtectionService
 from devflow.tools.registry import ToolRegistry
 from devflow.tools.validation import canonical_bytes
 from devflow.workspaces.service import WorkspaceRoot
@@ -178,9 +180,16 @@ def compose_desktop_execution(options: DesktopExecutionOptions, *, database: Sql
     git_path = which("git")
     cache_root = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData/Local") / "DevFlow" / "shadow-git"
     protection_objects = ProtectionObjects(cache_root)
-    protection = WorkspaceProtectionService(database, store, protection_objects,
-        ShadowGitRepository(None if git_path is None else Path(git_path).resolve(), protection_objects),
-        SqliteWorkspaceProtectionRepository(database), SqliteArtifactRegistry(database))
+    protection = WorkspaceProtectionService(
+        transactions=database,
+        store=store,
+        objects=protection_objects,
+        shadow_git=ShadowGitRepository(None if git_path is None else Path(git_path).resolve(), protection_objects),
+        repository=SqliteWorkspaceProtectionRepository(database),
+        registry=SqliteArtifactRegistry(database),
+        workspace_factory=WindowsWorkspace,
+        scanner=WorkspaceScanner(protection_objects),
+    )
     scheduler.protection = protection
     runs = RunService(database, metadata, observe_root=observe_root, health=health,
         patch_tools=() if agent_catalog is None else tuple(agent_catalog.tools[name]
