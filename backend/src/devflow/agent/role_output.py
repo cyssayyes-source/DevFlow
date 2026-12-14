@@ -27,7 +27,7 @@ from devflow.infrastructure.models.documents import (
     decode_model_document, encode_model_document,
 )
 from devflow.runtime.ports.agent import ToolGroup
-from devflow.runtime.ports.context import Role
+from devflow.context.ports import Role
 
 
 ROLE_OUTPUT_SCHEMA_URI = "https://schemas.devflow.invalid/agent/v1/role-output.schema.json"

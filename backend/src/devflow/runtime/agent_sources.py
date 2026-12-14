@@ -27,7 +27,7 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.agent import PreparedModelStep
 from devflow.runtime.ports.agent import ModelRoleRequest
 from devflow.runtime.ports.artifacts import ArtifactRef
-from devflow.runtime.ports.context import CapacityPolicy, ContextUnit, InputMeasurement, Role, SourceGuard, SourceVersion, ToolExposureSnapshot
+from devflow.context.ports import CapacityPolicy, ContextUnit, InputMeasurement, Role, SourceGuard, SourceVersion, ToolExposureSnapshot
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.compaction_records import require_compaction_record

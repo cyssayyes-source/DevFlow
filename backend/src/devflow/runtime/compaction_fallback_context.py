@@ -22,7 +22,7 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactIntegrityError, ArtifactRef
 from devflow.runtime.ports.compaction_selection import LoadedCompactionSelection, PreparedCompactionSelection
 from devflow.runtime.ports.compaction_sources import CompactionLeafSource
-from devflow.runtime.ports.context import InputMeasurement, PreparedContext
+from devflow.context.ports import InputMeasurement, PreparedContext
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 

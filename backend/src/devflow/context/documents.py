@@ -17,7 +17,7 @@ from typing import Any
 from contracts.modules_v2 import validate_model_input
 from contracts.tools_v2 import validate_tool_fact
 from contracts.validation import ContractError, loads, validate
-from devflow.runtime.ports.context import (
+from devflow.context.ports import (
     CapacityPolicy, InputMeasurement, PreparedContext, SourceGuard, SourceVersion,
 )
 

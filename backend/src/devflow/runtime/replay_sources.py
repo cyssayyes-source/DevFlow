@@ -26,7 +26,7 @@ from devflow.infrastructure.models.attempt_documents import validate_attempt_out
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactRef
-from devflow.runtime.ports.context import ContextUnit, SourceVersion
+from devflow.context.ports import ContextUnit, SourceVersion
 from devflow.agent.state.ports import GraphIdentity
 from devflow.runtime.sources import RegisteredContext, _Fact, _time
 from devflow.runtime.run_limits import read_run_limits

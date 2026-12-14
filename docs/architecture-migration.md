@@ -17,6 +17,8 @@ subprocess boundary remain unchanged.
 - `agent/state/ports.py` owns framework-independent graph positions, waits,
   inputs, and graph capabilities. `runtime/ports/graph.py` is a compatibility
   export.
+- `context/ports.py` owns context units, source guards, measurements, and
+  builder capabilities. `runtime/ports/context.py` is a compatibility export.
 - `application/common/errors.py` owns storage, artifact, admission, query, and
   run application errors. Runtime port modules keep compatibility exports.
 - `workspaces/models.py` owns workspace identities, snapshots, and write

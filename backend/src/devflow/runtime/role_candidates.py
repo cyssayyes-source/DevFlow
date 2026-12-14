@@ -34,7 +34,7 @@ from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.agent import ModelOutcome, ToolGroup
 from devflow.runtime.ports.artifacts import ArtifactIntegrityError, ArtifactRecord, ArtifactRef
-from devflow.runtime.ports.context import Role
+from devflow.context.ports import Role
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict
 from devflow.runtime.scheduler import RunScheduler, _stamp

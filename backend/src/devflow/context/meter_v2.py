@@ -18,7 +18,7 @@ from devflow.context.meter import ByteEstimatePolicy
 from devflow.context.projected_request import projected_request_bytes
 from devflow.infrastructure.models.documents_v2 import encode_model_document
 from devflow.infrastructure.models.request_projection import project_wire_request
-from devflow.runtime.ports.context import InputMeasurement, Role, ToolExposureSnapshot
+from devflow.context.ports import InputMeasurement, Role, ToolExposureSnapshot
 
 
 _MAX_ARTIFACT_BYTES = 8 * 1024 * 1024

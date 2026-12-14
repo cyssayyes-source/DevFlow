@@ -17,7 +17,7 @@ from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec
 from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION, CompactionFallback
-from devflow.runtime.ports.context import PreparedContext
+from devflow.context.ports import PreparedContext
 from devflow.agent.state.ports import GraphIdentity, GraphPosition
 from devflow.runtime.ports.logical_model import ModelLoopLimit, PreparedLogicalModel
 from devflow.application.common.errors import StorageError

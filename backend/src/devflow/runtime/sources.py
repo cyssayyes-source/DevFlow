@@ -26,7 +26,7 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.artifacts import (
     ArtifactClassification, ArtifactRecord, ArtifactRef, ArtifactWriter, InternalArtifactReader,
 )
-from devflow.runtime.ports.context import ContextUnit, PreparedContext, SourceGuard, SourceVersion
+from devflow.context.ports import ContextUnit, PreparedContext, SourceGuard, SourceVersion
 from devflow.runtime.ports.context_v2 import HistoricalRunResult
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict

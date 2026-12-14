@@ -16,7 +16,7 @@ from typing import Any, Literal, Union, get_args, get_origin, get_type_hints
 from contracts.validation import ContractError, SCHEMA_ROOT, loads, read_json, validate
 from devflow.agent import decisions as decision
 from devflow.runtime.ports import agent as ports
-from devflow.runtime.ports.context import Role, SourceGuard, SourceVersion
+from devflow.context.ports import Role, SourceGuard, SourceVersion
 from devflow.agent.state.ports import WaitBinding
 
 

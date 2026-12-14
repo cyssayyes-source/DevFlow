@@ -19,7 +19,7 @@ from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, _Preparation
 from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.agent import ModelRoleRequest
 from devflow.runtime.ports.artifacts import ArtifactRef
-from devflow.runtime.ports.context import PreparedContext
+from devflow.context.ports import PreparedContext
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import StorageError
 

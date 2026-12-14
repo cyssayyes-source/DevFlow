@@ -25,7 +25,7 @@ from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, measure_disp
 from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.agent import ModelRoleRequest
 from devflow.runtime.ports.artifacts import ArtifactIntegrityError, ArtifactRef
-from devflow.runtime.ports.context import InputMeasurement
+from devflow.context.ports import InputMeasurement
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import StorageError
 from devflow.runtime.scheduler import RunScheduler

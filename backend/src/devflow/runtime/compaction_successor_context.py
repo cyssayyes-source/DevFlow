@@ -23,7 +23,7 @@ from devflow.runtime.model_dispatch import _PreparationPorts, _provider, measure
 from devflow.runtime.ports.agent import ModelOutcome, ModelRoleRequest
 from devflow.runtime.ports.artifacts import ArtifactIntegrityError, ArtifactRef
 from devflow.runtime.ports.compaction_boundary import StoppedCompactionResult
-from devflow.runtime.ports.context import InputMeasurement, PreparedContext, ToolExposureSnapshot
+from devflow.context.ports import InputMeasurement, PreparedContext, ToolExposureSnapshot
 from devflow.agent.state.ports import GraphIdentity, GraphPosition
 from devflow.application.common.errors import StorageError
 

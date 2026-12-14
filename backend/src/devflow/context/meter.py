@@ -18,7 +18,7 @@ from contracts.validation import ContractError, loads, validate
 from devflow.context.builder import ContextError, ValidatedRequestOverflow, canonical_bytes, freeze_tool_exposure
 from devflow.context.projected_request import projected_request_bytes
 from devflow.infrastructure.models.request_projection import project_wire_request
-from devflow.runtime.ports.context import InputMeasurement, ToolExposureSnapshot
+from devflow.context.ports import InputMeasurement, ToolExposureSnapshot
 
 
 _HASH = re.compile(r"[0-9a-f]{64}\Z")

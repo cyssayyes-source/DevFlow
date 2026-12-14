@@ -32,7 +32,7 @@ from devflow.runtime.ports.agent import (
     ObservationProgress as ObservationProgress, PlanSnapshot as PlanSnapshot,
     RunGraphError as RunGraphError,
 )
-from devflow.runtime.ports.context import Role
+from devflow.context.ports import Role
 from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_PROTOCOL
 from devflow.agent.state.ports import GraphIdentity
 from devflow.runtime.ports.model_retry_resolution import ModelRetryResolver

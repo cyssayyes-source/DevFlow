@@ -18,7 +18,7 @@ from devflow.memory.service import (
     _search_terms, _timestamp, _utc_now,
 )
 from devflow.memory.workspace_version import WorkspaceBinding, WorkspaceMemoryVersions, workspace_binding
-from devflow.runtime.ports.context import SourceVersion
+from devflow.context.ports import SourceVersion
 
 _MAX_ITEMS = 10
 _MAX_BYTES = 16 * 1024

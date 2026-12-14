@@ -21,7 +21,7 @@ from devflow.agent.decisions import (
 )
 from devflow.infrastructure.models.attempt_documents import validate_attempt_output
 from devflow.runtime.ports.agent import ToolGroup
-from devflow.runtime.ports.context import Role
+from devflow.context.ports import Role
 
 
 @dataclass(frozen=True, slots=True)

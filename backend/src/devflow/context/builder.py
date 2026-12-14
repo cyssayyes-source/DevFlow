@@ -15,7 +15,7 @@ from devflow.context.documents import (
     ContextDocumentError, encode_context_document, validate_context_document,
     validate_prepared_context,
 )
-from devflow.runtime.ports.context import (
+from devflow.context.ports import (
     CapacityPolicy, ContextUnit, HistoryMessage, InputMeasurement, PreparedContext,
     RequestMeter, Role, SourceGuard, SourceVersion, ToolExposureSnapshot,
 )

@@ -10,7 +10,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Literal, TypeAlias
 
-from devflow.runtime.ports.context import Role, SourceGuard
+from devflow.context.ports import Role, SourceGuard
 
 
 class DecisionError(ValueError):

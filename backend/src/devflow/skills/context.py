@@ -5,7 +5,7 @@ from __future__ import annotations
 from hashlib import sha256
 from typing import Any
 
-from devflow.runtime.ports.context import ContextUnit
+from devflow.context.ports import ContextUnit
 from devflow.tools.validation import canonical_bytes
 
 from .catalog import SkillCatalogProjection

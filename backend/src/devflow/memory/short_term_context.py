@@ -8,7 +8,7 @@ from contracts.validation import loads
 from devflow.context.builder import _source_digest, canonical_bytes
 from devflow.context.compaction_history import MAX_HISTORY_BYTES
 from devflow.runtime.ports.compaction_selection import CompactionSourceSelection
-from devflow.runtime.ports.context import SourceGuard
+from devflow.context.ports import SourceGuard
 
 
 class HistoryMismatch(ValueError):

@@ -22,7 +22,7 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.agent import ModelRoleRequest
 from devflow.runtime.ports.artifacts import ArtifactIntegrityError, ArtifactRef
 from devflow.runtime.ports.compaction_selection import PreparedCompactionSelection
-from devflow.runtime.ports.context import CapacityPolicy, ContextUnit, PreparedContext, ToolExposureSnapshot
+from devflow.context.ports import CapacityPolicy, ContextUnit, PreparedContext, ToolExposureSnapshot
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import StorageError
 from devflow.runtime.run_limits import read_run_limits

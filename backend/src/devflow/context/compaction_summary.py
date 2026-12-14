@@ -18,7 +18,7 @@ from devflow.runtime.ports.compaction_sources import (
     PreparedCompactionSources, PreparedExcerpt, PreparedQuotation,
 )
 from devflow.runtime.ports.compaction_summary import CompactionFactReference, ParsedCompactionSummary
-from devflow.runtime.ports.context import SourceGuard, SourceVersion
+from devflow.context.ports import SourceGuard, SourceVersion
 
 from .builder import canonical_bytes
 from .compaction_sources import (

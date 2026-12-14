@@ -19,7 +19,7 @@ from referencing.exceptions import Unresolvable
 from contracts.validation import registry
 from devflow.agent.role_output import RoleOutputError, role_output_schema
 from devflow.context.builder import canonical_bytes
-from devflow.runtime.ports.context import Role
+from devflow.context.ports import Role
 
 if TYPE_CHECKING:
     from referencing._core import Resolver

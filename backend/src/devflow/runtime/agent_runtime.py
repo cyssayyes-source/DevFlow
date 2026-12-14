@@ -43,7 +43,7 @@ from devflow.runtime.ports.agent import (
     WaitConsumption, WaitEntry, WaitRequest, WaitRoute,
 )
 from devflow.runtime.ports.artifacts import ArtifactRef
-from devflow.runtime.ports.context import CapacityPolicy, InputMeasurement, PreparedContext, Role, ToolExposureSnapshot
+from devflow.context.ports import CapacityPolicy, InputMeasurement, PreparedContext, Role, ToolExposureSnapshot
 from devflow.agent.state.ports import GraphIdentity, GraphPosition, WaitBinding
 from devflow.runtime.ports.credentials import ProviderBinding
 from devflow.runtime.ports.model import ModelBinding

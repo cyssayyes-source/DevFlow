@@ -18,7 +18,7 @@ from devflow.runtime.ports.compaction_sources import (
     CompactionLeafSource, PreparedCompactionSources, PreparedExcerpt, PreparedQuotation,
     SourceExcerpt, SourceQuotation,
 )
-from devflow.runtime.ports.context import SourceGuard, SourceVersion
+from devflow.context.ports import SourceGuard, SourceVersion
 
 from .builder import ContextError, canonical_bytes, verify_source_guard
 
