@@ -17,6 +17,7 @@ from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.infrastructure.workspace.protection_store import ProtectionObjects, protection_error
 from devflow.infrastructure.workspace.protection.scanner import WorkspaceScanner
+from devflow.infrastructure.workspace.protection.shadow_git import ShadowGitRepository
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.runtime.ports.artifacts import ArtifactError, ArtifactRef
 from devflow.runtime.ports.workspace import FileIdentity, FileSnapshot, FileWritePlan, WorkspaceError
@@ -53,12 +54,14 @@ class _RollbackGuard:
 
 
 class WorkspaceProtectionService:
-    def __init__(self, database: SqliteDatabase, store: LocalArtifactStore, objects: ProtectionObjects, *,
+    def __init__(self, database: SqliteDatabase, store: LocalArtifactStore, objects: ProtectionObjects,
+                 shadow_git: ShadowGitRepository, *,
                  retain_tasks: int = 10, max_checkpoints: int = 100,
                  exclude_directories: tuple[str, ...] = ("node_modules", "dist", "build", ".venv", "__pycache__")) -> None:
         if not 1 <= retain_tasks <= 100 or not 4 <= max_checkpoints <= 100:
             raise ValueError("Invalid workspace checkpoint retention")
         self.database, self.store, self.objects = database, store, objects
+        self.shadow_git = shadow_git
         self.registry = SqliteArtifactRegistry(database)
         self.retain_tasks, self.max_checkpoints = retain_tasks, max_checkpoints
         self.scanner = WorkspaceScanner(objects, exclude_directories=exclude_directories)
@@ -165,7 +168,7 @@ class WorkspaceProtectionService:
             tx.commit()
         try:
             directory = self.objects.directory(workspace_id)
-            self.objects.prune_revisions(directory, revisions)
+            self.shadow_git.prune_revisions(directory, revisions)
             objects = directory / "objects"
             if objects.exists():
                 info = objects.lstat()
@@ -201,7 +204,7 @@ class WorkspaceProtectionService:
             if any("/".join(components[:index]) in excluded for index in range(1, len(components) + 1)):
                 raise protection_error("PROTECTION_TARGET_EXCLUDED")
         checkpoint = "checkpoint_" + uuid4().hex
-        revision = self.objects.commit(directory, checkpoint, [(p, h, s) for p, h, s, *_ in files])
+        revision = self.shadow_git.commit(directory, checkpoint, [(p, h, s) for p, h, s, *_ in files])
         with self.database.transaction() as tx:
             tx.execute("INSERT INTO protection_checkpoints VALUES (?,?,?,?,?,?,?,?,?)",
                        (checkpoint, run_id, ordinal, phase, call_id, "git" if revision else "snapshot",

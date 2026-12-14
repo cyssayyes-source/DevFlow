@@ -8,6 +8,7 @@ import tempfile
 import unittest
 
 from devflow.infrastructure.workspace.protection_store import ProtectionObjects
+from devflow.infrastructure.workspace.protection.shadow_git import ShadowGitRepository
 
 
 class ProtectionObjectTests(unittest.TestCase):
@@ -21,7 +22,8 @@ class ProtectionObjectTests(unittest.TestCase):
         self.temp.cleanup()
 
     def test_snapshot_fallback_verifies_object_content(self):
-        objects = ProtectionObjects(self.root, None)
+        objects = ProtectionObjects(self.root)
+        shadow_git = ShadowGitRepository(None, objects)
         directory = objects.directory("workspace_fixture")
         content = b"pre-existing uncommitted user change\n"
         digest = hashlib.sha256(content).hexdigest()
@@ -29,18 +31,19 @@ class ProtectionObjectTests(unittest.TestCase):
         objects.put(directory, digest, content)
 
         self.assertEqual(objects.read(directory, digest, len(content)), content)
-        self.assertIsNone(objects.commit(directory, "checkpoint_" + "1" * 32, []))
+        self.assertIsNone(shadow_git.commit(directory, "checkpoint_" + "1" * 32, []))
         self.assertFalse((self.root / ".git").exists())
 
     @unittest.skipUnless(which("git"), "Git executable is unavailable")
     def test_shadow_git_commit_contains_raw_worktree_bytes(self):
-        objects = ProtectionObjects(self.root, Path(which("git")).resolve())
+        objects = ProtectionObjects(self.root)
+        shadow_git = ShadowGitRepository(Path(which("git")).resolve(), objects)
         directory = objects.directory("workspace_fixture")
         content = b"original bytes\r\nwith no filters\n"
         digest = hashlib.sha256(content).hexdigest()
         objects.put(directory, digest, content)
 
-        revision = objects.commit(directory, "checkpoint_" + "2" * 32,
+        revision = shadow_git.commit(directory, "checkpoint_" + "2" * 32,
                                   [("src/example.py", digest, len(content))])
 
         self.assertIsNotNone(revision)
@@ -54,17 +57,18 @@ class ProtectionObjectTests(unittest.TestCase):
     @unittest.skipUnless(which("git"), "Git executable is unavailable")
     def test_retention_removes_only_expired_checkpoint_reference(self):
         git = Path(which("git")).resolve()
-        objects = ProtectionObjects(self.root, git)
+        objects = ProtectionObjects(self.root)
+        shadow_git = ShadowGitRepository(git, objects)
         directory = objects.directory("workspace_fixture")
         content = b"retained checkpoint\n"
         digest = hashlib.sha256(content).hexdigest()
         objects.put(directory, digest, content)
         expired = "checkpoint_" + "3" * 32
         retained = "checkpoint_" + "4" * 32
-        objects.commit(directory, expired, [("source.py", digest, len(content))])
-        revision = objects.commit(directory, retained, [("source.py", digest, len(content))])
+        shadow_git.commit(directory, expired, [("source.py", digest, len(content))])
+        revision = shadow_git.commit(directory, retained, [("source.py", digest, len(content))])
 
-        objects.prune_revisions(directory, [expired])
+        shadow_git.prune_revisions(directory, [expired])
 
         result = subprocess.run(
             [str(git), "--git-dir", str((directory / "git").resolve()), "show", revision + ":source.py"],

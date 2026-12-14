@@ -18,6 +18,7 @@ from devflow.infrastructure.checkpoints.sqlite import TrackedSqliteSaver
 from devflow.infrastructure.credentials.persistent import SqliteProviderConfigurations
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.workspace.protection_store import ProtectionObjects
+from devflow.infrastructure.workspace.protection.shadow_git import ShadowGitRepository
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
 from devflow.memory.context_source import WorkspaceExperienceSource
 from devflow.runtime.approval_display import ApprovalRedactionPolicy
@@ -174,8 +175,9 @@ def compose_desktop_execution(options: DesktopExecutionOptions, *, database: Sql
     from shutil import which
     git_path = which("git")
     cache_root = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData/Local") / "DevFlow" / "shadow-git"
-    protection = WorkspaceProtectionService(database, store, ProtectionObjects(cache_root,
-        None if git_path is None else Path(git_path).resolve()))
+    protection_objects = ProtectionObjects(cache_root)
+    protection = WorkspaceProtectionService(database, store, protection_objects,
+        ShadowGitRepository(None if git_path is None else Path(git_path).resolve(), protection_objects))
     scheduler.protection = protection
     runs = RunService(database, metadata, observe_root=observe_root, health=health,
         patch_tools=() if agent_catalog is None else tuple(agent_catalog.tools[name]
