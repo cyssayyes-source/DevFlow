@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import sqlite3
 from typing import Any
 
 from contracts.validation import validate_run_invariants
+from devflow.application.runs.ports import RunRow
 
 
-def run_projection(row: sqlite3.Row, configuration: dict[str, Any]) -> dict[str, Any]:
+def run_projection(row: RunRow, configuration: dict[str, Any]) -> dict[str, Any]:
     """Project current facts without authorizing incomplete records."""
     keys = set(row.keys())
     result = {key: row[key] for key in (
