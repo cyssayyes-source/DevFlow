@@ -10,6 +10,19 @@ SOURCE_ROOT = APPLICATION_ROOT.parent
 
 
 class ApplicationLayeringTests(unittest.TestCase):
+    def test_legacy_ports_reexport_canonical_errors_and_workspace_facts(self):
+        from devflow.application.common.errors import AdmissionDenied, ArtifactError, StorageError
+        from devflow.runtime.ports.admission import AdmissionDenied as LegacyAdmissionDenied
+        from devflow.runtime.ports.artifacts import ArtifactError as LegacyArtifactError
+        from devflow.runtime.ports.storage import StorageError as LegacyStorageError
+        from devflow.runtime.ports.workspace import FileSnapshot as LegacyFileSnapshot
+        from devflow.workspaces.models import FileSnapshot
+
+        self.assertIs(LegacyAdmissionDenied, AdmissionDenied)
+        self.assertIs(LegacyArtifactError, ArtifactError)
+        self.assertIs(LegacyStorageError, StorageError)
+        self.assertIs(LegacyFileSnapshot, FileSnapshot)
+
     def test_application_modules_follow_dependency_direction(self):
         violations: list[str] = []
         for source in APPLICATION_ROOT.rglob("*.py"):
