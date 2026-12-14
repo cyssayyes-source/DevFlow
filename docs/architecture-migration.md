@@ -11,7 +11,13 @@ subprocess boundary remain unchanged.
 - `application/tool_execution` owns the shared before/after boundary used by
   patch and process adapters.
 - `application/runs` owns public Run projections.
-- `application/common/errors.py` owns `QueryError` and `RunCreationError`.
+- `application/common/errors.py` owns storage, artifact, query, and run
+  application errors. `runtime/ports/storage.py` keeps compatibility exports.
+- `workspaces/models.py` owns workspace identities, snapshots, and write
+  capability protocols. `runtime/ports/workspace.py` keeps compatibility
+  exports.
+- `application/common/ports.py` owns the artifact capabilities consumed by
+  application use cases.
 - `tools/contracts.py` owns exact native read, patch, and process bindings.
 - `infrastructure/sqlite/repositories/workspace_protection.py` is the SQLite
   adapter for the protection repository.
@@ -23,7 +29,9 @@ subprocess boundary remain unchanged.
 `bootstrap.py` constructs concrete protection adapters and passes them into
 the runtime composition. Legacy imports under `runtime` remain thin forwards
 while callers migrate. New application modules may depend on contracts and
-ports. They must not import infrastructure or runtime business modules.
+application or domain ports. They must not import infrastructure or runtime
+modules. The architecture check rejects every `devflow.runtime` import from
+`application`.
 
 ## Fast verification
 
