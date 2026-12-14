@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
+import os
+from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
@@ -15,6 +17,7 @@ from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.checkpoints.sqlite import TrackedSqliteSaver
 from devflow.infrastructure.credentials.persistent import SqliteProviderConfigurations
 from devflow.infrastructure.sqlite import SqliteDatabase
+from devflow.infrastructure.workspace.protection_store import ProtectionObjects
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
 from devflow.memory.context_source import WorkspaceExperienceSource
 from devflow.runtime.approval_display import ApprovalRedactionPolicy
@@ -45,6 +48,7 @@ from devflow.runtime.run_profiles import TrustedRunProfiles
 from devflow.runtime.runs import RunService
 from devflow.runtime.scheduler import RunScheduler
 from devflow.runtime.tools import NativeReadBinding
+from devflow.runtime.workspace_protection import WorkspaceProtectionService
 from devflow.tools.registry import ToolRegistry
 from devflow.tools.validation import canonical_bytes
 from devflow.workspaces.service import WorkspaceRoot
@@ -83,6 +87,7 @@ class DesktopExecution:
     owner: AgentExecutionOwner
     intents: RunCreationIntentService
     shutdown: ExecutionShutdown
+    protection: WorkspaceProtectionService
 
 
 def compose_desktop_execution(options: DesktopExecutionOptions, *, database: SqliteDatabase,
@@ -127,7 +132,8 @@ def compose_desktop_execution(options: DesktopExecutionOptions, *, database: Sql
     if agent_catalog is not None:
         additional: tuple[NativePatchBinding | NativeProcessBinding | ObservationBinding, ...] = (
             agent_catalog.patch_binding, agent_catalog.process_binding,
-            *agent_catalog.text_bindings, *agent_catalog.observation_bindings, *agent_catalog.index_bindings)
+            *agent_catalog.text_bindings, *agent_catalog.observation_bindings, *agent_catalog.index_bindings,
+            *agent_catalog.skill_bindings)
         for extra_binding in additional:
             bindings[canonical_bytes(loads(extra_binding.tool))] = extra_binding
         capabilities.update(("workspace_write", "process_execute"))
@@ -165,6 +171,12 @@ def compose_desktop_execution(options: DesktopExecutionOptions, *, database: Sql
         worker_id="worker_" + uuid4().hex, instance_id=instance_id)
     backend.register(now=datetime.now(timezone.utc))
     scheduler = RunScheduler(database, health, lease, worker_id=backend.worker_id, owner=backend)
+    from shutil import which
+    git_path = which("git")
+    cache_root = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData/Local") / "DevFlow" / "shadow-git"
+    protection = WorkspaceProtectionService(database, store, ProtectionObjects(cache_root,
+        None if git_path is None else Path(git_path).resolve()))
+    scheduler.protection = protection
     runs = RunService(database, metadata, observe_root=observe_root, health=health,
         patch_tools=() if agent_catalog is None else tuple(agent_catalog.tools[name]
             for name in ("apply_patch", "write_file", "edit_file")),
@@ -177,11 +189,11 @@ def compose_desktop_execution(options: DesktopExecutionOptions, *, database: Sql
         process_binding=None if agent_catalog is None else agent_catalog.process_binding,
         text_bindings=() if agent_catalog is None else agent_catalog.text_bindings,
         observation_bindings=() if agent_catalog is None else
-            (*agent_catalog.observation_bindings, *agent_catalog.index_bindings),
+            (*agent_catalog.observation_bindings, *agent_catalog.index_bindings, *agent_catalog.skill_bindings),
         index_runtime=index_runtime,
         index_build_tool=None if agent_catalog is None or not agent_catalog.index_bindings else
             agent_catalog.tools["build_index"],
         projection_policy=options.projection_policy, credential_store=credentials,
         http_transport_factory=http_transport_factory, model_protocol=options.model_protocol,
         telemetry=telemetry, experiences=experiences)
-    return DesktopExecution(owner, intents, ExecutionShutdown(owner))
+    return DesktopExecution(owner, intents, ExecutionShutdown(owner), protection)

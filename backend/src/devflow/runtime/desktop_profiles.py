@@ -170,7 +170,8 @@ class DesktopProfileRegistry:
             if isinstance(self.catalog, InstalledAgentCatalog):
                 additional: tuple[NativePatchBinding | NativeProcessBinding | ObservationBinding, ...] = (
                     self.catalog.patch_binding, self.catalog.process_binding,
-                    *self.catalog.text_bindings, *self.catalog.observation_bindings, *self.catalog.index_bindings)
+                    *self.catalog.text_bindings, *self.catalog.observation_bindings, *self.catalog.index_bindings,
+                    *self.catalog.skill_bindings)
                 bindings.extend((loads(binding.tool), binding.handler_key, binding.implementation_digest)
                     for binding in additional)
             for tool, handler_key, implementation_digest in bindings:

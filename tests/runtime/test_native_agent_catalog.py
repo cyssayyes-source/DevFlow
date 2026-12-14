@@ -12,6 +12,7 @@ from devflow.runtime.native_agent_catalog import NativeAgentCatalog
 from devflow.runtime.native_catalog import NativeReadCatalog
 from devflow.runtime.native_patch_catalog import NativePatchCatalog
 from devflow.runtime.native_process_catalog import NativeProcessCatalog
+from devflow.runtime.native_skill_catalog import NativeSkillCatalog
 from devflow.runtime.observation_catalog import NativeObservationCatalog
 from devflow.runtime.text_patch_catalog import NativeTextPatchCatalog
 from devflow.runtime.ports.admission import AdmissionDenied
@@ -25,7 +26,7 @@ class NativeAgentCatalogTests(RuntimeFixture, unittest.TestCase):
         self.setup_runtime()
         self.sources = []
         for factory in (NativeReadCatalog, NativePatchCatalog, NativeProcessCatalog,
-                        NativeTextPatchCatalog, NativeObservationCatalog):
+                        NativeTextPatchCatalog, NativeObservationCatalog, NativeSkillCatalog):
             manager = factory(self.db, self.store)
             installed = manager.install(created_at=NOW)
             self.sources.append((manager, installed))
@@ -46,7 +47,8 @@ class NativeAgentCatalogTests(RuntimeFixture, unittest.TestCase):
         self.assertEqual({tool["tool_id"]: tool["version"] for tool in tools}, {
             "native.list_files": 15, "native.read_file": 15, "native.search_text": 15,
             "native.apply_patch": 13, "native.execute_process": 12, "native.list_directory": 6,
-            "native.write_file": 5, "native.edit_file": 5})
+            "native.write_file": 5, "native.edit_file": 5,
+            "native.search_skills": 2, "native.read_skill": 2})
         originals = {}
         for source, installed in self.sources:
             source_registry = ToolRegistry(source.metadata.read_artifact, source.metadata.availability)
@@ -95,7 +97,7 @@ class NativeAgentCatalogTests(RuntimeFixture, unittest.TestCase):
         copied = reopened.snapshot
         copied["version"] = 99
         reopened.tools["apply_patch"]["version"] = 99
-        self.assertEqual(self.installed.snapshot["version"], 4)
+        self.assertEqual(self.installed.snapshot["version"], 5)
         self.assertEqual(self.installed.tools["apply_patch"]["version"], 13)
 
     def test_changed_component_implementation_cannot_replace_combined_definition(self):

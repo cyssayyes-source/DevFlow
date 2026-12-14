@@ -41,8 +41,8 @@ class ObservationBinding:
     tool: bytes
     definition: bytes
     profile_id: str
-    scope_field: str
-    item_limit_field: str
+    scope_field: str | None
+    item_limit_field: str | None
     integer_fields: tuple[str, ...]
     factory: Callable[[], ObservationHandler] = field(repr=False, compare=False)
     argument_cursor: str | None = None
@@ -64,11 +64,16 @@ class ObservationBinding:
                 or definition["execution_modes"] != ["controlled_local"]
                 or definition["required_capabilities"] != ["workspace_read"]):
             raise ValueError("An exact cooperative read-only native definition is required")
-        for value in (self.profile_id, self.scope_field, self.item_limit_field):
+        for value in (self.profile_id,):
             validate("common.schema.json", value, "Id", version=2)
-        if (type(self.integer_fields) is not tuple or not 1 <= len(self.integer_fields) <= 16
+        if self.scope_field is not None:
+            validate("common.schema.json", self.scope_field, "Id", version=2)
+        if self.item_limit_field is not None:
+            validate("common.schema.json", self.item_limit_field, "Id", version=2)
+        if (type(self.integer_fields) is not tuple or len(self.integer_fields) > 16
                 or len(set(self.integer_fields)) != len(self.integer_fields)
-                or self.item_limit_field not in self.integer_fields or not callable(self.factory)):
+                or self.item_limit_field is not None and self.item_limit_field not in self.integer_fields
+                or not callable(self.factory)):
             raise ValueError("A bounded observation argument policy and factory are required")
         if type(self.async_dispatch) is not bool or self.factory_for is not None and not callable(self.factory_for):
             raise ValueError("An explicit observation dispatch policy is required")

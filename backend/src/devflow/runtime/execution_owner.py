@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable, Coroutine
 from contextlib import ExitStack
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import math
 import sqlite3
 from typing import Any, TYPE_CHECKING, TypeVar
@@ -41,7 +41,7 @@ from devflow.runtime.human import HumanWaitService
 from devflow.runtime.inputs import InputService
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, GenericModelDispatch, validate_dispatch_request
 from devflow.runtime.models import ModelGateway, ModelProtocol
-from devflow.runtime.observation_bindings import ObservationBinding
+from devflow.runtime.observation_bindings import ObservationBinding, ObservationHandler
 from devflow.runtime.observation_gateway import ObservationGateway
 from devflow.runtime.local_index_bindings import LocalIndexBuildJob
 from devflow.runtime.local_index_runtime import LocalIndexRuntime
@@ -213,8 +213,15 @@ class AgentExecutionOwner:
             journal = (None if patch_binding is None else
                        PatchJournal(scheduler, runs, metadata, store, binding=patch_binding,
                            additional_bindings=text_bindings))
-            observations = (None if not observation_bindings else
-                ObservationGateway(scheduler, runs, metadata, store, bindings=observation_bindings,
+            from devflow.skills.tool_observation import SkillToolObservation
+            def skill_factory(item: ObservationBinding) -> Callable[[GraphIdentity], ObservationHandler]:
+                operation = item.reference()["tool_id"].removeprefix("native.")
+                return lambda identity: SkillToolObservation(self.sources, identity, operation)
+
+            bound_observations = tuple(replace(item, factory_for=skill_factory(item))
+                if item.profile_id == "skill-tools-v1" else item for item in observation_bindings)
+            observations = (None if not bound_observations else
+                ObservationGateway(scheduler, runs, metadata, store, bindings=bound_observations,
                     index_runtime=index_runtime, index_build_tool=index_build_tool,
                     index_build=None if index_runtime is None else
                         LocalIndexBuildJob(index_runtime.context, service=index_runtime.service)))

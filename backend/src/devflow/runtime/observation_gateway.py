@@ -112,12 +112,13 @@ class ObservationGateway:
         registry.schemas.validate(definition["input_schema"], arguments, definition["limits"]["max_argument_bytes"])
         if any(type(arguments.get(name)) is not int for name in binding.integer_fields):
             raise ContractError("Observation counters must be exact integers")
-        if arguments[binding.item_limit_field] > definition["limits"]["max_items"]:
+        if (binding.item_limit_field is not None
+                and arguments[binding.item_limit_field] > definition["limits"]["max_items"]):
             raise AdmissionDenied("TOOL_LIMIT_EXCEEDED")
         if tool == self._index_build_tool and len(arguments["paths"]) > arguments["max_files"]:
             raise AdmissionDenied("TOOL_LIMIT_EXCEEDED")
-        scope = arguments.get(binding.scope_field)
-        if type(scope) is not str or not _permitted(scope):
+        scope = None if binding.scope_field is None else arguments.get(binding.scope_field)
+        if scope is not None and (type(scope) is not str or not _permitted(scope)):
             raise AdmissionDenied("FILE_ACCESS_DENIED")
         root, data = PureWindowsPath(config["canonical_root"]), PureWindowsPath(self.scheduler.database.path.parent)
         if root == data or root in data.parents or data in root.parents:
@@ -156,11 +157,11 @@ class ObservationGateway:
         if (request["operation"] != "observe" or request["observation_profile"] != binding.profile_id
                 or canonical_bytes(definition) != binding.definition):
             raise AdmissionDenied("EXECUTION_CAPABILITY_UNAVAILABLE")
-        scope = request["arguments"][binding.scope_field]
+        scope = None if binding.scope_field is None else request["arguments"][binding.scope_field]
 
         def guard(path: str, operation: Literal["list", "read"]) -> bool:
             control.check()
-            return _permitted(path) and (scope == "." or path == scope or path.startswith(scope + "/"))
+            return scope is not None and _permitted(path) and (scope == "." or path == scope or path.startswith(scope + "/"))
 
         key = (GraphIdentity(**request["identity"]), binding.tool)
         with self._lock:
