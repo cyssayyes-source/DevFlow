@@ -9,3 +9,7 @@
 同日尝试运行 `desktop/tests/run-observation-installed.electron.mjs`，在进入观测前以 `BACKEND_STARTUP_TIMEOUT` 退出，后端进程收到 SIGTERM，未执行安装态取消、重开和 55 条输入持久化断言。该结果记录为 R1a 启动前置阻塞，不计入 R3 通过。
 
 后续重建包含 Skill schema 修复和 SchemaCatalog 生命周期复用的 runtime 后，带历史数据的实际安装态 Electron 场景通过。验证了持久快照/SSE、分页、重开、取消、55 条输入保持未应用、终态结果分页和控制能力关闭边界。后端同构造启动基准约 12.4 秒，低于 20 秒门。
+
+同日 `desktop/tests/workbench-history.electron.mjs` 在当前工作台构建下通过，覆盖双 Run 切换、延迟会话消息页在切换后丢弃、Unicode 投影分页与 HTML 转义、空会话草稿隔离、退出时排队 Run 终态发现、正式结果分页以及新 Run 详情不混入旧 Run 消息。修正了该脚本中已失效的旧界面选择器和安全拒绝错误码断言。Electron 每次关闭都会处理工作台内的安全退出确认框，测试失败时也会结束客户端、保留小型诊断并清理项目 `.local/test-fixtures` 中的大体积副本。测试进程正常退出，完整历史现场已清理。
+
+同日以 `DevFlow-0.1.0-a83608dab7f7-win32-x64` 包运行 `desktop/tests/logical-send-installed.electron.mjs`。包清单完整校验以及 ASAR 主进程文件与当前 Electron 构建的一致性检查通过。实际安装态后端在测试 90 秒就绪窗口内仍停留在 `starting`，未进入 Provider TLS 握手或交互断言。失败 JSON 和截图保留在项目诊断目录，1.41 GB 临时安装副本在应用退出后删除。此安装态逻辑发送出口仍待验证，不计为 R3 通过。该脚本的退出路径现与历史场景一样显式确认安全关闭对话框。

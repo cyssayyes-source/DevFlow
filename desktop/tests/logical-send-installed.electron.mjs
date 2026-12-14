@@ -3,7 +3,6 @@ import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
@@ -19,10 +18,16 @@ assert.equal(path.dirname(original), path.join(desktop, 'release'));
 const { manifest } = await verifyWindowsPackage(original);
 assert.deepEqual(extractFile(path.join(original, 'resources/app.asar'), path.join('dist', 'electron', 'main', 'index.js')),
   await readFile(path.join(desktop, 'dist/electron/main/index.js')));
-const temporary = await mkdtemp(path.join(tmpdir(), 'devflow-installed-send-'));
+const fixtureRoot = path.resolve(desktop, '../.local/test-fixtures');
+await mkdir(fixtureRoot, { recursive: true });
+const retainedFixtures = (await readdir(fixtureRoot)).filter((name) => name.startsWith('logical-send-installed-'));
+if (process.env.DEVFLOW_KEEP_TEST_FIXTURE === '1' && retainedFixtures.length > 0)
+  throw new Error(`A retained installed-send fixture already exists: ${path.join(fixtureRoot, retainedFixtures[0])}`);
+const temporary = await mkdtemp(path.join(fixtureRoot, 'logical-send-installed-'));
 const installed = path.join(temporary, 'application with spaces \u6d4b\u8bd5'), profile = path.join(temporary, 'profile');
 const project = path.join(temporary, 'workspace'), evidence = path.join(temporary, 'exit.json');
 const output = path.resolve(desktop, '../output/playwright'), marker = 'c111-offline-key';
+const diagnostics = path.resolve(desktop, '../.local/acceptance-diagnostics/logical-send-installed');
 const sockets = new Set(), records = [], errors = [];
 let application, page, passed = false, runId, connectionCount = 0, peerCloses = 0;
 const started = performance.now();
@@ -119,6 +124,25 @@ async function close(verify = true) {
   const current = application, process = current.process();
   const closed = current.waitForEvent('close', { timeout: 60_000 });
   await current.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((item) => !item.isDestroyed())?.close());
+  const deadline = Date.now() + 60_000;
+  while (Date.now() < deadline) {
+    if (page.isClosed()) break;
+    try {
+      const dialog = page.locator('.app-native-dialog');
+      if (await dialog.count()) {
+        const message = await dialog.innerText();
+        if (/取消未结束任务并退出|尚未确认安全退出|后端已异常退出|Cancel unfinished tasks|Safe shutdown|backend has exited/i.test(message)) {
+          await current.evaluate((text) => globalThis.c111Facts.dialogs.push(text.slice(0, 500)), message);
+          await dialog.getByRole('button').last().click();
+        }
+      }
+    } catch (error) {
+      if (page.isClosed()) break;
+      throw error;
+    }
+    if (await current.process().exitCode !== null) break;
+    await page.waitForTimeout(100);
+  }
   await closed; application = undefined;
   if (!verify) return;
   assert.equal(process.exitCode, 0);
@@ -207,13 +231,23 @@ try {
       'backend_exit_before_will_quit', 'unique_terminal', 'encrypted_journals', 'same_profile_restart'] }));
 } catch (error) {
   console.error('Installed acceptance failed:', { elapsedMs: Math.round(performance.now() - started), error });
-  console.error('Retained fixture:', temporary);
   try {
+    const state = {
+      error: error instanceof Error ? { name: error.name, message: error.message } : String(error),
+      elapsedMs: Math.round(performance.now() - started),
+      backend: null,
+      mainFacts: null,
+      pageText: null,
+    };
     if (page && !page.isClosed()) {
-      console.error('Backend:', await page.evaluate(() => window.devflowDesktop.getBackendStatus()));
-      console.error('Main facts:', await mainFacts()); console.error(await page.locator('body').innerText());
+      state.backend = await page.evaluate(() => window.devflowDesktop.getBackendStatus());
+      state.mainFacts = await mainFacts();
+      state.pageText = (await page.locator('body').innerText()).slice(0, 8000);
+    }
+    await mkdir(diagnostics, { recursive: true });
+    await writeFile(path.join(diagnostics, 'failure.json'), `${JSON.stringify(state, null, 2)}\n`);
+    if (page && !page.isClosed()) {
       await mkdir(output, { recursive: true }); await page.screenshot({ path: path.join(output, 'logical-send-installed-failure.png') });
-      await page.screenshot({ path: path.join(temporary, 'failure.png') });
     }
   } catch (diagnosticError) { console.error('Failure diagnostics unavailable:', diagnosticError); }
   throw error;
@@ -224,7 +258,9 @@ try {
   }
   for (const socket of sockets) socket.destroy();
   await new Promise((resolve) => server.close(resolve));
-  assert.equal(path.dirname(temporary), path.resolve(tmpdir()));
-  assert.ok(path.basename(temporary).startsWith('devflow-installed-send-'));
-  if (passed) await rm(temporary, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  assert.equal(path.dirname(temporary), fixtureRoot);
+  assert.ok(path.basename(temporary).startsWith('logical-send-installed-'));
+  if (process.env.DEVFLOW_KEEP_TEST_FIXTURE !== '1' || passed)
+    await rm(temporary, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  else console.log('Retained test fixture:', temporary);
 }
