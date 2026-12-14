@@ -26,7 +26,7 @@ from devflow.runtime.compaction_records import (
     CompactionRecord, _agent, _graph, _object, _reference, require_compaction_record,
 )
 from devflow.runtime.compaction_successor_records import _artifact, _receipt
-from devflow.runtime.ports.agent import ModelOutcome, ModelRoleRequest
+from devflow.agent.ports import ModelOutcome, ModelRoleRequest
 from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.runtime.ports.compaction_boundary import StoppedCompactionResult
 from devflow.agent.state.ports import GraphIdentity, GraphPosition

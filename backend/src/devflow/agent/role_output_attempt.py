@@ -20,7 +20,7 @@ from devflow.agent.decisions import (
     RoleDecision,
 )
 from devflow.infrastructure.models.attempt_documents import validate_attempt_output
-from devflow.runtime.ports.agent import ToolGroup
+from devflow.agent.ports import ToolGroup
 from devflow.context.ports import Role
 
 

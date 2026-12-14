@@ -14,7 +14,7 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import interrupt
 
 from devflow.agent.dispatch import require_dispatch_position
-from devflow.runtime.ports.agent import (
+from devflow.agent.ports import (
     HumanRuntime as HumanRuntime, WaitConsumption as WaitConsumption,
     WaitEntry as WaitEntry, WaitProtocolError as WaitProtocolError,
     WaitRequest as WaitRequest, WaitRoute as WaitRoute,

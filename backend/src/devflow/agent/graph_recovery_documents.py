@@ -10,7 +10,7 @@ from jsonschema import Draft202012Validator
 from contracts.validation import ContractError, SCHEMA_ROOT, loads, read_json, registry
 from devflow.agent.agent_documents import decode_agent_document
 from devflow.agent.graph_documents import decode_graph_document
-from devflow.runtime.ports.agent import WaitEntry
+from devflow.agent.ports import WaitEntry
 from devflow.agent.state.ports import GraphIdentity, GraphPosition, TaskPosition
 from devflow.runtime.ports.graph_recovery import UnenteredWaitProof
 

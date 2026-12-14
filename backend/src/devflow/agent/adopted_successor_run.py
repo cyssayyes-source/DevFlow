@@ -16,7 +16,7 @@ from devflow.agent.successor_run import (
     prepared_link, successor,
 )
 from devflow.infrastructure.checkpoints.sqlite import TrackedSqliteSaver
-from devflow.runtime.ports.agent import AgentRuntime, ModelCallRuntime, ModelGraphError, ModelOutcome, RunGraphError
+from devflow.agent.ports import AgentRuntime, ModelCallRuntime, ModelGraphError, ModelOutcome, RunGraphError
 from devflow.runtime.ports.compaction_adopted import ADOPTED_PROTOCOL, CompactionAdoptionRuntime
 from devflow.runtime.ports.compaction_link import CompactionSuccessorRuntime
 from devflow.runtime.ports.compaction_request import CompactionRuntime

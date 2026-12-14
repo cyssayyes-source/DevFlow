@@ -14,7 +14,7 @@ from devflow.agent.logical_model import preparation
 from devflow.context.documents import (
     MAX_DOCUMENT_BYTES, _bytes, decode_context_document,
 )
-from devflow.runtime.ports.agent import ModelRoleRequest, PreparedModelStep
+from devflow.agent.ports import ModelRoleRequest, PreparedModelStep
 from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.runtime.ports.compaction_boundary import COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION
 from devflow.runtime.ports.compaction_adopted import ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION

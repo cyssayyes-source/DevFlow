@@ -9,7 +9,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
 from devflow.agent.human import HumanState, WaitRequest, _consumption, _entry, compile_human_graph
-from devflow.runtime.ports.agent import (
+from devflow.agent.ports import (
     ToolCallState as ToolCallState, ToolCycleError as ToolCycleError,
     ToolCycleRuntime as ToolCycleRuntime, ToolGroup as ToolGroup,
     ToolObservation as ToolObservation,

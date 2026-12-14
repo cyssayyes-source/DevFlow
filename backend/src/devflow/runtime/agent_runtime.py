@@ -37,7 +37,7 @@ from devflow.runtime.models import ModelGateway, ModelProtocol
 from devflow.runtime.model_retry import ModelRetryService
 from devflow.runtime.replay_sources import AcquiredReplay
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.agent import (
+from devflow.agent.ports import (
     AcceptanceEvidence, ModelOutcome, ModelRoleRequest, ObservationProgress,
     PlanSnapshot, PreparedModelStep, ToolCallState, ToolGroup, ToolObservation,
     WaitConsumption, WaitEntry, WaitRequest, WaitRoute,

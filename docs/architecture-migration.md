@@ -17,6 +17,8 @@ subprocess boundary remain unchanged.
 - `agent/state/ports.py` owns framework-independent graph positions, waits,
   inputs, and graph capabilities. `runtime/ports/graph.py` is a compatibility
   export.
+- `agent/ports.py` owns Agent capability values and protocols. The former
+  `runtime/ports/agent.py` remains a compatibility export.
 - `context/ports.py` owns context units, source guards, measurements, and
   builder capabilities. `runtime/ports/context.py` is a compatibility export.
 - `context/historical.py` owns immutable historical Run result facts, while

@@ -23,7 +23,7 @@ from devflow.context.documents_v2 import decode_context_document
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.agent import ModelRoleRequest
+from devflow.agent.ports import ModelRoleRequest
 from devflow.runtime.ports.compaction_request import CompactionRequest
 from devflow.runtime.ports.compaction_selection import CompactionSourceSelection, SelectedFormalResult
 from devflow.runtime.ports.artifacts import ArtifactRef

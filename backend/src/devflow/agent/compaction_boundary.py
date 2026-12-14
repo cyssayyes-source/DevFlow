@@ -15,7 +15,7 @@ from devflow.agent.graph_documents import encode_graph_document
 from devflow.agent.dispatch import require_dispatch_position
 from devflow.agent.logical_model import preparation
 from devflow.agent.tool_interrupt_history import _previous, _transition
-from devflow.runtime.ports.agent import ModelOutcome, ModelRoleRequest
+from devflow.agent.ports import ModelOutcome, ModelRoleRequest
 from devflow.runtime.ports.compaction_boundary import (
     COMPACTION_GRAPH_VERSION, COMPACTION_PROTOCOL, COMPACTION_STATE_VERSION, StoppedCompactionResult,
 )

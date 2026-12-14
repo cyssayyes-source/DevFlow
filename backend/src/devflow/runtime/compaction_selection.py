@@ -18,7 +18,7 @@ from devflow.context.builder import canonical_bytes
 from devflow.context.documents_v2 import decode_context_document, validate_prepared_context
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.agent import ModelRoleRequest
+from devflow.agent.ports import ModelRoleRequest
 from devflow.runtime.ports.artifacts import ArtifactIntegrityError
 from devflow.runtime.ports.compaction_selection import (
     CompactionSourceSelection, LoadedCompactionSelection, SelectedFormalResult,

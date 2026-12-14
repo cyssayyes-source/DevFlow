@@ -23,7 +23,7 @@ from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.agent import AcceptanceEvidence, ObservationProgress, PlanSnapshot, PreparedModelStep
+from devflow.agent.ports import AcceptanceEvidence, ObservationProgress, PlanSnapshot, PreparedModelStep
 from devflow.context.ports import Role
 from devflow.agent.state.ports import GraphIdentity
 from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION

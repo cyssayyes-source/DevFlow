@@ -13,7 +13,7 @@ from devflow.agent.consumed_interrupt import (
     _config, _interrupts, _plain, _record, _version, _writes, verify_await_consumption,
 )
 from devflow.agent.graph_adapter import DurableGraphAdapter, GraphConflict
-from devflow.runtime.ports.agent import ToolGroup
+from devflow.agent.ports import ToolGroup
 from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_GRAPH_VERSION
 from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION
 from devflow.runtime.ports.role_preparation import ROLE_PREPARATION_GRAPH_VERSION

@@ -10,7 +10,7 @@ from devflow.context.builder import canonical_bytes
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.compaction_context import CompactionContextService, RegisteredCompactionContext
 from devflow.runtime.compaction_fallback_records import require_summary_not_suppressed
-from devflow.runtime.ports.agent import ModelRoleRequest
+from devflow.agent.ports import ModelRoleRequest
 from devflow.runtime.ports.compaction_request import CompactionRequest
 from devflow.runtime.ports.compaction_selection import PreparedCompactionSelection
 from devflow.runtime.ports.role_preparation import StoppedRolePreparation

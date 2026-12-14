@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from typing import Protocol
 
-from devflow.runtime.ports.agent import ModelRoleRequest
+from devflow.agent.ports import ModelRoleRequest
 from devflow.agent.state.ports import GraphPosition
 
 

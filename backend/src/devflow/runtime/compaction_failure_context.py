@@ -17,7 +17,7 @@ from devflow.runtime.compaction_records import CompactionRecord, require_compact
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, _PreparationPorts, _provider, measure_dispatch
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.agent import ModelRoleRequest
+from devflow.agent.ports import ModelRoleRequest
 from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.context.ports import PreparedContext
 from devflow.agent.state.ports import GraphIdentity

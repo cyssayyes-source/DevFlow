@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Final, Literal, Protocol
 
-from devflow.runtime.ports.agent import WaitEntry
+from devflow.agent.ports import WaitEntry
 from devflow.agent.state.ports import GraphPosition, TaskPosition
 
 

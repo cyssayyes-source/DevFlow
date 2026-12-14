@@ -13,7 +13,7 @@ from devflow.runtime.compaction_fallback_records import RegisteredCompactionFall
 from devflow.runtime.compaction_records import require_compaction_record
 from devflow.runtime.logical_steps import LogicalModelSteps, ordinary_preparation_command
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.agent import ModelRoleRequest, PreparedModelStep
+from devflow.agent.ports import ModelRoleRequest, PreparedModelStep
 from devflow.runtime.ports.compaction_fallback import (
     FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION, CompactionFallback, PreparedCompactionFallback,
 )

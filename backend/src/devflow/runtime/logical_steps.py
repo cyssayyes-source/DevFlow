@@ -12,7 +12,7 @@ from devflow.agent.logical_model import preparation
 from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
 from devflow.runtime.accounting_events import append_accounting_update
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.agent import ModelRoleRequest, PreparedModelStep
+from devflow.agent.ports import ModelRoleRequest, PreparedModelStep
 from devflow.runtime.ports.compaction_successor import CompactionSuccessor
 from devflow.agent.state.ports import GraphIdentity
 from devflow.runtime.ports.logical_model import (

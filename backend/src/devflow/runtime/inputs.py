@@ -21,7 +21,7 @@ from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime.human import HumanWaitService, _graph, _json
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.agent import WaitEntry, WaitRequest
+from devflow.agent.ports import WaitEntry, WaitRequest
 from devflow.agent.state.ports import AppliedInputs, GraphIdentity, GraphPosition, InputBatch, WaitBinding
 from devflow.application.common.errors import IdempotencyConflict
 from devflow.runtime.run_limits import read_run_limits

@@ -26,7 +26,7 @@ from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.runtime.approval_display import ApprovalDisplayService
 from devflow.runtime.human import HumanWaitService
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.agent import WaitRequest
+from devflow.agent.ports import WaitRequest
 from devflow.runtime.ports.artifacts import ArtifactRecord, ArtifactRef
 from devflow.runtime.ports.execution import ExecutionBackend, ExecutionError, ExecutionReservation, ExecutionSpec, ExecutionWorkspace, ReservationVerifier
 from devflow.agent.state.ports import GraphIdentity

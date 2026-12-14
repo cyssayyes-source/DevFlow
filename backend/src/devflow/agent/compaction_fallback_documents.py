@@ -9,7 +9,7 @@ from devflow.agent.compaction_documents import compaction_request, compaction_re
 from devflow.agent.graph_documents import decode_graph_document
 from devflow.agent.logical_model import preparation
 from devflow.context.documents import MAX_DOCUMENT_BYTES, _bytes
-from devflow.runtime.ports.agent import ModelOutcome, ModelRoleRequest, PreparedModelStep
+from devflow.agent.ports import ModelOutcome, ModelRoleRequest, PreparedModelStep
 from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.runtime.ports.compaction_boundary import StoppedCompactionResult
 from devflow.runtime.ports.compaction_fallback import (

@@ -22,10 +22,10 @@ from devflow.runtime.human import HumanWaitService
 from devflow.runtime.local_index_progress import build_progress
 from devflow.runtime.patches import PatchJournal, retire_patch_plan
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.agent import ObservationProgress, ToolCallState, ToolGroup, ToolObservation, WaitRequest
+from devflow.agent.ports import ObservationProgress, ToolCallState, ToolGroup, ToolObservation, WaitRequest
 from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.agent.state.ports import GraphIdentity, GraphPosition, WaitBinding
-from devflow.runtime.ports.agent import WaitConsumption, WaitEntry, WaitRoute
+from devflow.agent.ports import WaitConsumption, WaitEntry, WaitRoute
 from devflow.runtime.ports.tools import ArtifactRef as WireRef
 from devflow.runtime.role_candidates import RoleCandidateService, ToolCallMapping
 from devflow.runtime.scheduler import RunScheduler, _event, _stamp

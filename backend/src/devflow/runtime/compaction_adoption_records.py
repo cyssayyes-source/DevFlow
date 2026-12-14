@@ -14,7 +14,7 @@ from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
 from devflow.runtime.compaction_records import _object
 from devflow.runtime.compaction_successor_records import require_successor_record
 from devflow.runtime.logical_steps import LogicalModelSteps, successor_preparation_command
-from devflow.runtime.ports.agent import ModelRoleRequest
+from devflow.agent.ports import ModelRoleRequest
 from devflow.runtime.ports.compaction_link import PreparedCompactionLink, StoppedCompactionLink
 from devflow.agent.state.ports import DrainEvidence, GraphIdentity, GraphPosition
 from devflow.application.common.errors import IdempotencyConflict, StorageError

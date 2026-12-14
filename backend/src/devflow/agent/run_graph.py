@@ -27,7 +27,7 @@ from devflow.agent.model_call import (
 from devflow.agent.tool_cycle import ToolCycleState, _compile_tool_cycle_graph
 from devflow.agent.logical_model import preparation
 from devflow.infrastructure.checkpoints.sqlite import TrackedSqliteSaver
-from devflow.runtime.ports.agent import (
+from devflow.agent.ports import (
     AcceptanceEvidence as AcceptanceEvidence, AgentRuntime as AgentRuntime,
     ObservationProgress as ObservationProgress, PlanSnapshot as PlanSnapshot,
     RunGraphError as RunGraphError,

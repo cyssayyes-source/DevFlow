@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from typing import Protocol
 
-from devflow.runtime.ports.agent import ModelGraphError, ModelRoleRequest, PreparedModelStep
+from devflow.agent.ports import ModelGraphError, ModelRoleRequest, PreparedModelStep
 from devflow.agent.state.ports import GraphIdentity, GraphPosition, TaskPosition
 
 

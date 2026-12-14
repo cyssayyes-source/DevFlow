@@ -23,7 +23,7 @@ from devflow.agent.agent_documents import encode_agent_document
 from devflow.agent.dispatch import graph_dispatch, require_dispatch_position
 from devflow.agent.graph_documents import encode_graph_document
 from devflow.infrastructure.checkpoints.sqlite import TrackedSqliteSaver
-from devflow.runtime.ports.agent import ModelOutcome, ModelRoleRequest, PreparedModelStep, WaitConsumption, WaitEntry
+from devflow.agent.ports import ModelOutcome, ModelRoleRequest, PreparedModelStep, WaitConsumption, WaitEntry
 from devflow.runtime.ports.checkpoint_binding import CheckpointStoreBinding
 from devflow.runtime.ports.controlled_run import (
     CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_PROTOCOL, CONTROLLED_RUN_STATE_VERSION,

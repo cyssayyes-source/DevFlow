@@ -19,7 +19,7 @@ from devflow.agent.run_graph import RunState, _compile_run_graph
 from devflow.agent.successor_run import document as successor_document
 from devflow.context.documents import _bytes
 from devflow.infrastructure.checkpoints.sqlite import TrackedSqliteSaver
-from devflow.runtime.ports.agent import AgentRuntime, ModelCallRuntime, ModelGraphError, ModelOutcome, RunGraphError
+from devflow.agent.ports import AgentRuntime, ModelCallRuntime, ModelGraphError, ModelOutcome, RunGraphError
 from devflow.runtime.ports.compaction_adopted import CompactionAdoptionRuntime
 from devflow.runtime.ports.compaction_fallback import (
     FALLBACK_PROTOCOL, CompactionFallback, CompactionFallbackRuntime, PreparedCompactionFallback,

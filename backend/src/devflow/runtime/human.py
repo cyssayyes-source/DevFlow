@@ -17,7 +17,7 @@ from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.agent import WaitConsumption, WaitEntry, WaitRequest, WaitRoute
+from devflow.agent.ports import WaitConsumption, WaitEntry, WaitRequest, WaitRoute
 from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.agent.state.ports import (
     DrainEvidence, GraphIdentity, GraphPosition, ResumeIntent, WaitBinding, WaitEvidence, WaitPosition,

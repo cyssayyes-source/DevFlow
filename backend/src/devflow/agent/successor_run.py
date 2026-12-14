@@ -13,7 +13,7 @@ from devflow.agent.compaction_link_documents import (
 from devflow.agent.logical_model import preparation
 from devflow.agent.run_graph import CompactionRunState, RunState, _compile_run_graph
 from devflow.infrastructure.checkpoints.sqlite import TrackedSqliteSaver
-from devflow.runtime.ports.agent import AgentRuntime, ModelGraphError, RunGraphError
+from devflow.agent.ports import AgentRuntime, ModelGraphError, RunGraphError
 from devflow.runtime.ports.compaction_link import (
     CompactionSuccessorRuntime, PreparedCompactionLink, SUCCESSOR_PROTOCOL,
 )

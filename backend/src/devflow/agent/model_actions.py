@@ -6,7 +6,7 @@ from dataclasses import asdict
 from typing import Any, TypedDict
 
 from devflow.agent.decisions import DecisionError, validate_role_decision
-from devflow.runtime.ports.agent import (
+from devflow.agent.ports import (
     ModelCallRuntime, ModelGraphError, ModelOutcome, PreparedModelStep,
 )
 from devflow.agent.state.ports import GraphIdentity

@@ -10,7 +10,7 @@ from devflow.agent.consumed_interrupt import _plain, _record, verify_await_consu
 from devflow.agent.graph_adapter import DurableGraphAdapter, GraphConflict
 from devflow.agent.tool_interrupt_history import _previous, _transition
 from devflow.agent.unentered_tool_history import verify_unentered_child
-from devflow.runtime.ports.agent import WaitRequest
+from devflow.agent.ports import WaitRequest
 
 
 async def _input_boundary(driver: DurableGraphAdapter, root: CheckpointTuple) -> CheckpointTuple:

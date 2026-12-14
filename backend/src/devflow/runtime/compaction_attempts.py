@@ -17,7 +17,7 @@ from devflow.runtime.compaction_records import CompactionRecord, require_compact
 from devflow.runtime.compaction_versions import COMPACTION_GRAPHS
 from devflow.runtime.logical_steps import LogicalModelSteps
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.agent import ModelRoleRequest
+from devflow.agent.ports import ModelRoleRequest
 from devflow.agent.state.ports import GraphIdentity, GraphPosition
 from devflow.runtime.ports.logical_model import PreparedLogicalModel
 from devflow.application.common.errors import StorageError

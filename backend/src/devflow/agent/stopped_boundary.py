@@ -9,7 +9,7 @@ from langgraph.types import Interrupt, StateSnapshot
 from devflow.agent.agent_documents import encode_agent_document
 from devflow.agent.consumed_interrupt import consumed_interrupt
 from devflow.agent.graph_adapter import DurableGraphAdapter, GraphConflict
-from devflow.runtime.ports.agent import ModelOutcome, ModelRoleRequest, PreparedModelStep
+from devflow.agent.ports import ModelOutcome, ModelRoleRequest, PreparedModelStep
 from devflow.agent.state.ports import GraphPosition, TaskPosition
 from devflow.runtime.ports.graph_boundary import ModelRetryBoundary, StoppedBoundaryFacts
 

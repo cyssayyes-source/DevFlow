@@ -32,7 +32,7 @@ from devflow.infrastructure.models.documents_v2 import encode_model_document, va
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.agent import ModelOutcome, ToolGroup
+from devflow.agent.ports import ModelOutcome, ToolGroup
 from devflow.runtime.ports.artifacts import ArtifactIntegrityError, ArtifactRecord, ArtifactRef
 from devflow.context.ports import Role
 from devflow.agent.state.ports import GraphIdentity

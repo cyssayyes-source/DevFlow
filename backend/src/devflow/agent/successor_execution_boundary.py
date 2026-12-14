@@ -14,7 +14,7 @@ from devflow.agent.graph_adapter import DurableGraphAdapter, GraphConflict
 from devflow.agent.successor_boundary import _child, _prepared
 from devflow.agent.successor_run import document
 from devflow.agent.tool_interrupt_history import _previous, _transition
-from devflow.runtime.ports.agent import ModelOutcome
+from devflow.agent.ports import ModelOutcome
 from devflow.runtime.ports.compaction_adopted import ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION
 from devflow.runtime.ports.compaction_link import PreparedCompactionLink, SUCCESSOR_PROTOCOL
 from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION, PreparedCompactionFallback

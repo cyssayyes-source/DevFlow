@@ -22,7 +22,7 @@ from devflow.runtime.compaction_successor_records import require_successor_recor
 from devflow.runtime.compaction_fallback_authority import fallback_for_step, require_fallback_preparation
 from devflow.runtime.compaction_versions import COMPACTION_GRAPHS
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.agent import ModelOutcome, PreparedModelStep
+from devflow.agent.ports import ModelOutcome, PreparedModelStep
 from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
 from devflow.runtime.ports.compaction_request import CompactionRequest
 from devflow.runtime.ports.compaction_link import PreparedCompactionLink

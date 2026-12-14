@@ -16,7 +16,7 @@ from devflow.agent.decisions import (
 from devflow.infrastructure.models.documents_v2 import (
     decode_model_document, encode_model_document, validate_model_output,
 )
-from devflow.runtime.ports.agent import ToolGroup
+from devflow.agent.ports import ToolGroup
 from devflow.context.ports import Role
 
 
