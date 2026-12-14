@@ -8,8 +8,6 @@ import hashlib
 import json
 from pathlib import Path
 import re
-import stat
-from time import monotonic
 from typing import Any
 from uuid import uuid4
 
@@ -18,10 +16,10 @@ from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.infrastructure.workspace.protection_store import ProtectionObjects, protection_error
+from devflow.infrastructure.workspace.protection.scanner import WorkspaceScanner
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.runtime.ports.artifacts import ArtifactError, ArtifactRef
 from devflow.runtime.ports.workspace import FileIdentity, FileSnapshot, FileWritePlan, WorkspaceError
-from devflow.workspaces.policy import is_permitted_workspace_path
 
 
 def _now() -> str:
@@ -63,7 +61,7 @@ class WorkspaceProtectionService:
         self.database, self.store, self.objects = database, store, objects
         self.registry = SqliteArtifactRegistry(database)
         self.retain_tasks, self.max_checkpoints = retain_tasks, max_checkpoints
-        self.exclude_directories = frozenset(name.casefold() for name in exclude_directories)
+        self.scanner = WorkspaceScanner(objects, exclude_directories=exclude_directories)
 
     def _workspace(self, row: Any) -> WindowsWorkspace:
         root = Path(row["canonical_root"])
@@ -74,54 +72,6 @@ class WorkspaceProtectionService:
         if _key(workspace.root_identity) != row["root_identity"]:
             raise protection_error("WORKSPACE_IDENTITY_CHANGED")
         return workspace
-
-    def _scan(self, workspace: WindowsWorkspace, directory: Path) -> tuple[list[tuple[Any, ...]], dict[str, str]]:
-        files: list[tuple[Any, ...]] = []
-        exclusions: dict[str, str] = {}
-        pending = ["."]
-        count = size = 0
-        deadline = monotonic() + 15
-        while pending:
-            parent = pending.pop()
-            with workspace.scandir(parent) as entries:
-                for name in entries:
-                    count += 1
-                    if count > 20000 or monotonic() > deadline:
-                        raise protection_error("PROTECTION_SCAN_LIMIT")
-                    path = name if parent == "." else parent + "/" + name
-                    if not is_permitted_workspace_path(path):
-                        exclusions[path] = "protected"
-                        continue
-                    info = entries.stat(name)
-                    if getattr(info, "st_file_attributes", 0) & 0x400:
-                        exclusions[path] = "reparse_point"
-                    elif stat.S_ISDIR(info.st_mode):
-                        if name.casefold() in self.exclude_directories:
-                            exclusions[path] = "generated"
-                        else:
-                            with workspace.scandir(path) as children:
-                                nested = any(child.casefold() == ".git" for child in children)
-                            if nested:
-                                exclusions[path] = "nested_repository"
-                            else:
-                                pending.append(path)
-                    elif stat.S_ISREG(info.st_mode):
-                        if info.st_nlink != 1:
-                            exclusions[path] = "hard_link"
-                            continue
-                        item = workspace.inspect_file(path)
-                        snapshot = item.snapshot
-                        if item.content is None or snapshot.sha256 is None:
-                            raise protection_error("PROTECTION_WORKSPACE_CHANGED")
-                        size += len(item.content)
-                        if size > 128 * 1024 * 1024:
-                            raise protection_error("PROTECTION_SCAN_LIMIT")
-                        self.objects.put(directory, snapshot.sha256, item.content)
-                        files.append((path, snapshot.sha256, snapshot.size, snapshot.sha256,
-                                      _key(snapshot.identity), _key(snapshot.parent_identity)))
-                    else:
-                        exclusions[path] = "unsupported_type"
-        return sorted(files), exclusions
 
     def _run(self, run_id: str) -> Any:
         with self.database.snapshot() as db:
@@ -244,7 +194,7 @@ class WorkspaceProtectionService:
             raise protection_error("PROTECTION_CHECKPOINT_LIMIT")
         workspace = self._workspace(row)
         directory = self.objects.directory(row["workspace_id"])
-        files, exclusions = self._scan(workspace, directory)
+        files, exclusions = self.scanner.scan(workspace, directory)
         excluded = {path.casefold() for path in exclusions}
         for path in paths:
             components = path.casefold().split("/")
