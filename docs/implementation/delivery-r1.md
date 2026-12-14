@@ -594,3 +594,7 @@ R1b latency.
 | 真实 Provider | 待既有授权约束下的真实请求及身份核验。 |
 
 性能瓶颈跨越确认后的角色启动与整个执行链。一次原生目录读取、一次线程迁移或单独更换 Validator 都无法覆盖实测差距。确认后的角色配置可以作为完整的受管准备阶段，跨线程保留原启动 Owner、工作区 claim 与取消排空，并在图开始前重验当前授权。持续执行需要在保持真实 LangGraph 位置和持久恢复的前提下，给每个有外部副作用的事务保留一次实时检查，压缩纯读取和调度之间重复的证明及停点。审计和恢复继续保留原始文档与来源链重建。两个方向需分别用鉴权 HTTP 和原四响应基准验证。
+
+2026-12-14 R1a 启动复测。旧 `desktop/.backend-runtime` 的 `build.json` 时间为 12 月 9 日，运行物与当前源码不一致。重建运行物后，普通 `named-application-backend.integration.mjs` 通过，耗时约 14.7 秒。此前握手失败的具体根因是 Skill 工具 schema 使用了 `pattern`，而 `SchemaCatalog` 的受控子集明确拒绝该关键字，后端在 `NativeSkillCatalog.install` 阶段退出，Electron 只能观察到 `INCOMPLETE_HANDSHAKE` 或超时。当前 Skill 源码已移除这些未支持关键字并重建 runtime。
+
+带预置 Run/消息数据的 `run-observation-installed.electron.mjs` 仍会超过生产 20 秒启动门。临时使用 120 秒诊断窗口后可进入观测测试，说明这是已有数据恢复/目录初始化路径的启动耗时问题，不是握手协议缺陷。生产启动门未放宽，R1a 仍未通过。安装态观测取消、重开和输入持久化不能据此宣称通过。
