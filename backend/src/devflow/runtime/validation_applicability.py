@@ -15,7 +15,7 @@ from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactError, ArtifactRef
 from devflow.runtime.ports.execution import ExecutionError
 from devflow.runtime.ports.graph import GraphIdentity
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 from devflow.runtime.ports.validation_facts import (
     EnvironmentSelection, EvidenceDocument, InputManifest, ManifestEntry, ManifestSelection,
     ValidationFactsError, ValidationLimits,

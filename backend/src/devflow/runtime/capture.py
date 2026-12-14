@@ -35,7 +35,7 @@ from devflow.runtime.ports.artifacts import ArtifactError
 from devflow.runtime.ports.checkpoint_backup import CheckpointBackupPort, FrozenCheckpointStore
 from devflow.runtime.ports.checkpoint_binding import CheckpointStoreBinding
 from devflow.runtime.ports.graph import GraphIdentity
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 from devflow.runtime.run_driver import RunDriver
 from devflow.runtime.supervision import RunSupervisor, SupervisorUpdateHold
 from devflow.runtime.tools import ReadOnlyToolGateway

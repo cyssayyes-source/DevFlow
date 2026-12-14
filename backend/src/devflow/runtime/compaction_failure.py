@@ -23,7 +23,7 @@ from devflow.runtime.ports.artifacts import ArtifactIntegrityError, ArtifactRef
 from devflow.runtime.ports.compaction_boundary import StoppedCompactionResult
 from devflow.runtime.ports.graph import GraphPosition
 from devflow.runtime.ports.logical_model import PreparedLogicalModel
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 
 
 CORRUPT = "COMPACTION_FAILURE_EVIDENCE_CORRUPT"

@@ -15,7 +15,7 @@ from devflow.runtime.ports.agent import ModelRoleRequest
 from devflow.runtime.ports.compaction_fallback import CompactionContinuation, CompactionFallback
 from devflow.runtime.ports.compaction_request import CompactionRequest
 from devflow.runtime.ports.graph import GraphIdentity, GraphPosition
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 
 
 _CORRUPT = "COMPACTION_CONTINUATION_CORRUPT"

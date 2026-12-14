@@ -18,7 +18,7 @@ from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactError
 from devflow.runtime.ports.checkpoint_recovery import CheckpointAbsence
 from devflow.runtime.ports.graph import GraphIdentity
-from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
+from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.scheduler import RunScheduler, _stamp
 from devflow.runtime.termination import commit_terminal
 from devflow.runtime.unstarted_recovery import UnstartedRunRecovery

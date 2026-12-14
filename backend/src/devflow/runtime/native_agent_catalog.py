@@ -18,7 +18,7 @@ from devflow.runtime.observation_bindings import ObservationBinding
 from devflow.runtime.observation_catalog import NativeObservationCatalog
 from devflow.runtime.native_skill_catalog import NativeSkillCatalog
 from devflow.runtime.patches import NativePatchBinding
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 from devflow.runtime.ports.tools import ArtifactRef, ToolCatalogSnapshot, ToolDefinition, ToolRef
 from devflow.runtime.processes import NativeProcessBinding
 from devflow.runtime.tools import NativeReadBinding

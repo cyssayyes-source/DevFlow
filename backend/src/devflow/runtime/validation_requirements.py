@@ -12,7 +12,7 @@ from contracts.validation import loads, validate
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactError, ArtifactRef
 from devflow.runtime.ports.graph import GraphIdentity
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 from devflow.runtime.scheduler import _stamp
 from devflow.runtime.validation_applicability import ValidationApplicability, ValidationApplicabilityService
 from devflow.runtime.validation_records import ValidationRequest, _encoded

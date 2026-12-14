@@ -50,7 +50,7 @@ from devflow.runtime.ports.logical_model import ModelLoopLimit, PreparedLogicalM
 from devflow.runtime.ports.compaction_request import CompactionRequest
 from devflow.runtime.ports.compaction_link import PreparedCompactionLink
 from devflow.runtime.ports.compaction_fallback import PreparedCompactionFallback
-from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
+from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.scheduler import RunScheduler, _stamp
 from devflow.runtime.runs import RunCreationError, RunService
 from devflow.runtime.run_limits import read_run_limits

@@ -8,7 +8,7 @@ from typing import Any, Protocol
 
 from contracts.run_accounting_v1 import CONTRACT_VERSION, encode_accounting
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 from devflow.runtime.run_limits import read_run_limits
 
 

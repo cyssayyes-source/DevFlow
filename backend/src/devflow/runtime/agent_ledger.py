@@ -28,7 +28,7 @@ from devflow.runtime.ports.context import Role
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
-from devflow.runtime.ports.storage import IdempotencyConflict
+from devflow.application.common.errors import IdempotencyConflict
 from devflow.runtime.run_limits import read_run_limits
 from devflow.runtime.scheduler import RunScheduler, _stamp
 from devflow.tools.validation import canonical_bytes

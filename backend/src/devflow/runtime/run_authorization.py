@@ -11,7 +11,7 @@ from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.database import request_digest
 from devflow.runtime.owners import BackendOwner
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 from devflow.runtime.runs import RunCreationError, _encode, _hash
 
 

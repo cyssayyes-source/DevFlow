@@ -28,7 +28,7 @@ from devflow.runtime.ports.logical_model import ModelLoopLimit
 from devflow.runtime.ports.compaction_selection import LoadedCompactionSelection, PreparedCompactionSelection
 from devflow.runtime.ports.compaction_sources import SourceExcerpt
 from devflow.runtime.ports.context_v2 import HistoricalRunResult
-from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
+from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec
 from devflow.runtime.run_limits import read_run_limits
 from devflow.runtime.sources import RegisteredContext

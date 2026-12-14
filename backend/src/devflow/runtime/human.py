@@ -22,7 +22,7 @@ from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.runtime.ports.graph import (
     DrainEvidence, GraphIdentity, GraphPosition, ResumeIntent, WaitBinding, WaitEvidence, WaitPosition,
 )
-from devflow.runtime.ports.storage import IdempotencyConflict
+from devflow.application.common.errors import IdempotencyConflict
 from devflow.runtime.run_limits import read_run_limits
 from devflow.runtime.ports.graph_recovery import UnenteredWaitProof
 from devflow.application.runs.projections import run_projection

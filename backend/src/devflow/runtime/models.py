@@ -39,7 +39,7 @@ from devflow.runtime.ports.compaction_fallback import PreparedCompactionFallback
 from devflow.runtime.ports.model import ModelProvider, ProviderCancelled
 from devflow.runtime.ports.model_retry import RetryAfter
 from devflow.runtime.ports.logical_model import ModelLoopLimit, PreparedLogicalModel
-from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
+from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.logical_steps import LogicalModelSteps
 from devflow.runtime.compaction_records import require_compaction_record
 from devflow.runtime.compaction_fallback_records import load_original_fallback

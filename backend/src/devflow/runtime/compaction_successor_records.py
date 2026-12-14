@@ -23,7 +23,7 @@ from devflow.runtime.ports.compaction_successor import CompactionSuccessor
 from devflow.runtime.ports.context import InputMeasurement, SourceGuard
 from devflow.runtime.ports.graph import GraphIdentity, GraphPosition
 from devflow.runtime.ports.logical_model import PreparedLogicalModel
-from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
+from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.sources import RegisteredContext
 
 

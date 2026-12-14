@@ -27,7 +27,7 @@ from devflow.runtime.ports.compaction_request import CompactionRequest
 from devflow.runtime.ports.compaction_selection import PreparedCompactionSelection
 from devflow.runtime.ports.graph import GraphIdentity, GraphPosition
 from devflow.runtime.ports.logical_model import ModelLoopLimit, PreparedLogicalModel
-from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
+from devflow.application.common.errors import IdempotencyConflict, StorageError
 
 
 T = TypeVar("T")

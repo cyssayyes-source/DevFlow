@@ -16,7 +16,7 @@ from devflow.runtime.model_dispatch import FrozenModelDispatchSpec
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.credentials import ProviderBinding, SecretValue
 from devflow.runtime.ports.model import ModelBinding
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 from devflow.runtime.run_creation_intents import RunCreationIntentService
 from devflow.runtime.runs import _encode, _hash
 from devflow.runtime.scheduler import RunScheduler, _stamp

@@ -27,7 +27,7 @@ from devflow.runtime.ports.agent import ModelRoleRequest
 from devflow.runtime.ports.artifacts import ArtifactIntegrityError, ArtifactRef
 from devflow.runtime.ports.context import InputMeasurement
 from devflow.runtime.ports.graph import GraphIdentity
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 from devflow.runtime.scheduler import RunScheduler
 
 if TYPE_CHECKING:

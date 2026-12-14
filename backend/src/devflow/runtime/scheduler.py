@@ -24,7 +24,7 @@ from devflow.runtime.ports.admission import (
 )
 from devflow.runtime.ports.control import ControlReceipt, PauseCommand
 from devflow.runtime.ports.graph import DrainEvidence, GraphIdentity, GraphPosition
-from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
+from devflow.application.common.errors import IdempotencyConflict, StorageError
 
 if TYPE_CHECKING:
     from devflow.runtime.activity import RunActivityService

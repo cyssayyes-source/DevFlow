@@ -14,7 +14,7 @@ from contracts.workbench_v1 import validate_workbench
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.database import _canonical_json
 from devflow.runtime.health import HealthGate
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 from devflow.runtime.queries import QueryError, _limit
 from devflow.application.runs.projections import run_projection
 

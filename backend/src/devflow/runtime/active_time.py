@@ -16,7 +16,7 @@ from devflow.agent.graph_documents import encode_graph_document
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.graph import GraphIdentity
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 from devflow.runtime.run_limits import read_run_limits
 from devflow.runtime.scheduler import RunScheduler
 

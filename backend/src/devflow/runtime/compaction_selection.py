@@ -25,7 +25,7 @@ from devflow.runtime.ports.compaction_selection import (
 from devflow.runtime.ports.compaction_sources import CompactionLeafSource
 from devflow.runtime.ports.context import InputMeasurement, PreparedContext, ToolExposureSnapshot
 from devflow.runtime.ports.graph import GraphIdentity
-from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
+from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.scheduler import RunScheduler, _stamp
 from devflow.runtime.sources import AcquiredSource
 

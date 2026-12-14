@@ -28,7 +28,7 @@ from devflow.runtime.ports.compaction_adopted import ADOPTED_GRAPH_VERSION
 from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
 from devflow.runtime.ports.graph import GraphIdentity, GraphPosition
 from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
-from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
+from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.run_limits import read_run_limits
 from devflow.runtime.runs import RunCreationError, RunService
 from devflow.runtime.supervision import RunSupervisor

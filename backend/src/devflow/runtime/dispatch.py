@@ -41,7 +41,7 @@ from devflow.runtime.ports.role_preparation import (
     ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION,
     RolePreparationReader, StoppedRolePreparation,
 )
-from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
+from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.scheduler import Operation, RunScheduler, SegmentReservation
 
 

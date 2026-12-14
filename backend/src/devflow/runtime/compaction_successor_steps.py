@@ -20,7 +20,7 @@ from devflow.runtime.ports.compaction_request import CompactionRequest
 from devflow.runtime.ports.compaction_successor import CompactionSuccessor
 from devflow.runtime.ports.graph import GraphIdentity, GraphPosition
 from devflow.runtime.ports.logical_model import ModelLoopLimit, PreparedLogicalModel
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 
 
 def _origin(tx: SqliteUnitOfWork, runtime: AgentRuntimeService, identity: GraphIdentity,

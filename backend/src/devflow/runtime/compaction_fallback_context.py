@@ -24,7 +24,7 @@ from devflow.runtime.ports.compaction_selection import LoadedCompactionSelection
 from devflow.runtime.ports.compaction_sources import CompactionLeafSource
 from devflow.runtime.ports.context import InputMeasurement, PreparedContext
 from devflow.runtime.ports.graph import GraphIdentity
-from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
+from devflow.application.common.errors import IdempotencyConflict, StorageError
 
 
 class FallbackContextVerifier:

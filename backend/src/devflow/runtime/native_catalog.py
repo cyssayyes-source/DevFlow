@@ -14,7 +14,7 @@ from devflow.infrastructure.artifacts.catalog import CatalogArtifactManagement
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.tool_metadata import SqliteToolMetadata
 from devflow.runtime.native_source_digest import SOURCE_FORMAT, source_digest
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 from devflow.runtime.ports.tools import ArtifactRef, SchemaRef, ToolCatalogSnapshot, ToolDefinition, ToolRef
 from devflow.runtime.tools import NativeReadBinding, ReadOperation
 from devflow.tools.validation import canonical_bytes, digest, validate_harness

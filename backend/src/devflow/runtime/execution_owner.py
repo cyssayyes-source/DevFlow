@@ -55,7 +55,7 @@ from devflow.runtime.ports.execution import ExecutionError
 from devflow.runtime.ports.graph import GraphIdentity, GraphPort
 from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.runtime.ports.model import ModelBinding, ModelProvider
-from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
+from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.ports.telemetry_product import RunTelemetryObserver
 from devflow.runtime.ports.tools import ToolRef
 from devflow.runtime.processes import NativeProcessBinding, ProcessJournal

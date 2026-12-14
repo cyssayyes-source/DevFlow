@@ -21,7 +21,7 @@ from devflow.runtime.ports.agent import ModelRoleRequest
 from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.runtime.ports.context import PreparedContext
 from devflow.runtime.ports.graph import GraphIdentity
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 
 
 _CORRUPT = "COMPACTION_FAILURE_CONTEXT_CORRUPT"

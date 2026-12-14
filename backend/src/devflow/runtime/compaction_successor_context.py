@@ -25,7 +25,7 @@ from devflow.runtime.ports.artifacts import ArtifactIntegrityError, ArtifactRef
 from devflow.runtime.ports.compaction_boundary import StoppedCompactionResult
 from devflow.runtime.ports.context import InputMeasurement, PreparedContext, ToolExposureSnapshot
 from devflow.runtime.ports.graph import GraphIdentity, GraphPosition
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 
 
 _CORRUPT = "COMPACTION_SUCCESSOR_CONTEXT_CORRUPT"

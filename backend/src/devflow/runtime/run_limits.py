@@ -11,7 +11,7 @@ from typing import Any, Literal, Protocol
 
 from contracts.validation import loads, validate
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 
 
 _MAX_INTEGER = 9_007_199_254_740_991

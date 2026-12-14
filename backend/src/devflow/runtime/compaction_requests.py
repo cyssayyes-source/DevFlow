@@ -14,7 +14,7 @@ from devflow.runtime.ports.agent import ModelRoleRequest
 from devflow.runtime.ports.compaction_request import CompactionRequest
 from devflow.runtime.ports.compaction_selection import PreparedCompactionSelection
 from devflow.runtime.ports.role_preparation import StoppedRolePreparation
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 from devflow.runtime.scheduler import _stamp
 
 

@@ -12,7 +12,7 @@ from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.logical_model import ModelLoopLimit
 from devflow.runtime.ports.graph import GraphPosition
 from devflow.runtime.ports.role_preparation import StoppedRolePreparation
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 
 
 def select_formal_units(manifest: dict[str, Any], sizes: dict[str, int],

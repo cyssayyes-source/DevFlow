@@ -24,7 +24,7 @@ from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.compaction_boundary import StoppedCompactionResult
 from devflow.runtime.ports.artifacts import ArtifactIntegrityError, ArtifactRecord, ArtifactRef
 from devflow.runtime.ports.graph import GraphPosition
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 from devflow.runtime.scheduler import _stamp
 
 

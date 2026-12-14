@@ -20,7 +20,7 @@ from devflow.runtime.models import _ROLE_SCHEMAS
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.compaction_link import StoppedCompactionLink
 from devflow.runtime.ports.graph import GraphPosition
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 from devflow.runtime.scheduler import _stamp
 
 
