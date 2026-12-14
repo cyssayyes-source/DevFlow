@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, replace
 from datetime import datetime
 from pathlib import PureWindowsPath
 import sqlite3
@@ -39,24 +39,13 @@ from devflow.tools.executor import ExecutionControl
 from devflow.tools.process import ForegroundProcessTool
 from devflow.tools.registry import ToolRegistry
 from devflow.tools.validation import canonical_bytes, digest, validate_harness
+from devflow.tools.contracts import NativeProcessBinding
 
 if TYPE_CHECKING:
     from devflow.runtime.validation_records import ValidationJournal
 
 
 _CAPABILITIES = ("process_tree", "timeout", "bounded_output", "environment_allowlist")
-
-
-@dataclass(frozen=True, slots=True)
-class NativeProcessBinding:
-    tool: bytes
-    handler_key: str
-    implementation_digest: str
-
-    def __post_init__(self) -> None:
-        validate_harness("ToolRef", loads(self.tool))
-        validate("common.schema.json", self.handler_key, "Id", version=2)
-        validate("common.schema.json", self.implementation_digest, "Hash", version=2)
 
 
 def _wire(record: ArtifactRecord) -> WireRef:

@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict
 from datetime import datetime
 from pathlib import PureWindowsPath
 import sqlite3
-from typing import Any, Literal, cast
+from typing import Any, cast
 from uuid import uuid4
 
 from contracts.execution_v2 import execution_from_wire, execution_to_wire, validate_file_write_binding
@@ -36,25 +36,7 @@ from devflow.tools.patch import PatchPreflight
 from devflow.tools.text_write import TextWritePreflight
 from devflow.tools.registry import ToolRegistry
 from devflow.tools.validation import canonical_bytes, digest, validate_harness
-
-
-@dataclass(frozen=True, slots=True)
-class NativePatchBinding:
-    tool: bytes
-    handler_key: str
-    implementation_digest: str
-    operation: Literal["apply_patch", "write_file", "edit_file"] = "apply_patch"
-
-    def __post_init__(self) -> None:
-        if type(self.tool) is not bytes:
-            raise TypeError("An immutable exact patch ToolRef is required")
-        tool = loads(self.tool)
-        validate_harness("ToolRef", tool)
-        if (canonical_bytes(tool) != self.tool or self.operation not in {"apply_patch", "write_file", "edit_file"}
-                or self.operation != "apply_patch" and tool["tool_id"] != "native." + self.operation):
-            raise ValueError("An exact named patch binding is required")
-        validate("common.schema.json", self.implementation_digest, "Hash", version=2)
-        validate("common.schema.json", self.handler_key, "Id", version=2)
+from devflow.tools.contracts import NativePatchBinding
 
 
 def _wire(record: ArtifactRecord) -> WireRef:
