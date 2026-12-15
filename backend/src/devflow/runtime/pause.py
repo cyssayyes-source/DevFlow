@@ -124,7 +124,7 @@ class RunPauseService:
                 if prior is not None:
                     return prior
                 evidence, now = self._evidence(tx, identity, run), utc_timestamp(self.scheduler.clock())
-                activity = self.scheduler._activity_for(tx, identity)
+                activity = self.scheduler.activity_for(tx, identity)
                 if activity is not None:
                     activity.close_pause(tx, identity, evidence)
                 tx.execute("UPDATE runs SET pause_status='paused',paused_at=?,version=version+1 WHERE id=?",

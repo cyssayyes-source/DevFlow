@@ -60,7 +60,7 @@ class RunAuthorizationTests(unittest.IsolatedAsyncioTestCase):
     async def test_expiry_only_limits_confirmation_and_native_gate_rejects_unmarked_runs(self):
         self.f.now += timedelta(days=1)
         with self.db.transaction() as tx:
-            self.scheduler._authorize_run(tx, self.run["id"], require_native=True)
+            self.scheduler.authorize_run(tx, self.run["id"], require_native=True)
         identity = self.scheduler.schedule(self.run["id"])
         with self.db.transaction() as tx:
             self.scheduler._admit(tx, identity)
@@ -68,8 +68,8 @@ class RunAuthorizationTests(unittest.IsolatedAsyncioTestCase):
             profiles=self.f.fixture.profiles)
         with self.db.transaction() as tx:
             with self.assertRaisesRegex(AdmissionDenied, "RUN_NATIVE_CONFIRMATION_REQUIRED"):
-                self.scheduler._authorize_run(tx, legacy["id"], require_native=True)
-            self.scheduler._authorize_run(tx, legacy["id"])
+                self.scheduler.authorize_run(tx, legacy["id"], require_native=True)
+            self.scheduler.authorize_run(tx, legacy["id"])
 
     async def test_queued_revoke_finishes_once_and_original_creation_receipt_is_still_readable(self):
         inputs = InputService(self.scheduler, self.f.f.store)

@@ -81,7 +81,7 @@ class GenerationService:
         self.owner, self.intents, self.shutdown = owner, intents, shutdown
         self.credentials = owner._credential_store
         self.instance_id = instance_id
-        self.authorization = RunAuthorizationService(intents, shutdown._cancel)
+        self.authorization = RunAuthorizationService(intents, shutdown.cancellation)
         self._confirmations: dict[str, _Confirmation] = {}
         self._busy: set[str] = set()
         self._observation = 0

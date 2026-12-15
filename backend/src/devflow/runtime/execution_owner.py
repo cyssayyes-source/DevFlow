@@ -66,7 +66,8 @@ from devflow.runtime.runs import RunCreationError, RunService
 from devflow.application.common.time import utc_timestamp
 from devflow.runtime.scheduler import RunScheduler
 from devflow.runtime.tool_cycle import ToolCallVerifier, ToolCycleService
-from devflow.runtime.tools import NativeReadBinding, ReadOnlyToolGateway
+from devflow.runtime.tools import ReadOnlyToolGateway
+from devflow.tools.contracts import NativeReadBinding
 from devflow.runtime.workspace_validation import WorkspaceValidationPolicies
 from devflow.tools.registry import ToolRegistry
 from devflow.tools.validation import canonical_bytes
@@ -364,7 +365,7 @@ class AgentExecutionOwner:
         self._require_loop()
         with self.scheduler.health.lifecycle.operation():
             with self.scheduler.database.transaction() as tx:
-                self.scheduler._authorize_run(tx, run_id, require_native=True)
+                self.scheduler.authorize_run(tx, run_id, require_native=True)
             return self.start(run_id)
 
     def spawn_control(self, factory: Callable[[], Coroutine[Any, Any, _ControlResult]], *,

@@ -224,7 +224,7 @@ class RunFinalizer:
             if (current_run["version"] != version or dict(candidate) != dict(current_candidate) or current_position != position):
                 raise AdmissionDenied("COMPLETION_BASIS_CHANGED")
             self.validation.recheck_completion(tx, observation)
-            activity = self.scheduler._activity_for(tx, identity)
+            activity = self.scheduler.activity_for(tx, identity)
             if activity is not None:
                 activity.close_terminal(tx, identity, {"request": request, "run_version": version,
                     "checkpoint_id": current_position.checkpoint_id})

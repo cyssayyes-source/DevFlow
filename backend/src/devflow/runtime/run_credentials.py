@@ -90,7 +90,7 @@ class RunCredentialStore:
                     self.intents._confirmed(tx, row, document, confirmation_id)
                     run_id = row["run_id"]
                     assert run_id is not None
-                    self.scheduler._authorize_run(tx, run_id, require_native=True)
+                    self.scheduler.authorize_run(tx, run_id, require_native=True)
                     run = tx.execute("SELECT status,execution_epoch FROM runs WHERE id=?", (run_id,)).fetchone()
                     if run is None or run["status"] != "queued" or run["execution_epoch"] != 0:
                         raise AdmissionDenied("RUN_CREDENTIAL_ALREADY_STARTED")
@@ -140,7 +140,7 @@ class RunCredentialStore:
         try:
             with self.scheduler.database.transaction() as tx:
                 self.scheduler.require_ready()
-                self.scheduler._authorize_run(tx, run_id, require_native=True)
+                self.scheduler.authorize_run(tx, run_id, require_native=True)
                 self._verify_receipt(tx, run_id, entry)
             with self._lock:
                 if self._closed or self._entries.get(run_id) is not entry:
@@ -159,7 +159,7 @@ class RunCredentialStore:
         try:
             with self.scheduler.health.lifecycle.operation(), self.scheduler.database.transaction() as tx:
                 self.scheduler.require_ready()
-                self.scheduler._authorize_run(tx, run_id, require_native=True)
+                self.scheduler.authorize_run(tx, run_id, require_native=True)
                 run = tx.execute("SELECT status,cancel_requested_at FROM runs WHERE id=?", (run_id,)).fetchone()
                 if run is None or run["status"] in _TERMINAL or run["cancel_requested_at"] is not None:
                     raise AdmissionDenied("RUN_CREDENTIAL_NOT_EXECUTABLE")

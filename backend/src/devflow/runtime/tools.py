@@ -49,7 +49,7 @@ from devflow.tools.native_types import NativeObservation
 from devflow.tools.readonly import ReadOnlyLimits, ReadOnlyTools
 from devflow.tools.registry import ToolRegistry
 from devflow.tools.validation import canonical_bytes, digest, validate_harness
-from devflow.tools.contracts import NativeReadBinding, ReadOperation
+from devflow.tools.contracts import NativeReadBinding as NativeReadBinding, ReadOperation as ReadOperation
 
 if TYPE_CHECKING:
     from devflow.runtime.observation_gateway import ObservationGateway
@@ -312,7 +312,7 @@ class ReadOnlyToolGateway:
         self._require_open(identity)
         if reserved:
             self._scheduler.lease.require_held()
-            self._scheduler._authorize_run(tx, identity.run_id)
+            self._scheduler.authorize_run(tx, identity.run_id)
             if self._scheduler.health.snapshot().status != "healthy":
                 raise AdmissionDenied("BACKEND_NOT_READY")
         else:
@@ -352,7 +352,7 @@ class ReadOnlyToolGateway:
             raise AdmissionDenied("TOOL_AVAILABILITY_CHANGED")
         if self._call_check is not None:
             self._call_check(tx, doc, reserved)
-        activity = self._scheduler._activity_for(tx, identity)
+        activity = self._scheduler.activity_for(tx, identity)
         if activity is not None:
             activity.ledger.require_available(tx, identity)
         return cast(sqlite3.Row, row)
@@ -759,7 +759,7 @@ class ReadOnlyToolGateway:
 
             def before_start() -> None:
                 identity = GraphIdentity(**request["identity"])
-                activity = self._scheduler._activity_for(tx, identity)
+                activity = self._scheduler.activity_for(tx, identity)
                 if activity is not None:
                     activity.before_reservation(tx, identity)
                 self._register(tx, [(workspace_record, "tool_workspace"), (reservation_record, "tool_reservation")])
@@ -1126,10 +1126,10 @@ class ReadOnlyToolGateway:
             identity = GraphIdentity(**request["identity"])
             if adopted:
                 try:
-                    self._scheduler._authorize_run(tx, identity.run_id)
+                    self._scheduler.authorize_run(tx, identity.run_id)
                 except AdmissionDenied:
                     adopted = False
-            activity = self._scheduler._activity_for(tx, identity)
+            activity = self._scheduler.activity_for(tx, identity)
             if activity is not None:
                 activity.checkpoint_in(tx, identity)
                 if adopted:

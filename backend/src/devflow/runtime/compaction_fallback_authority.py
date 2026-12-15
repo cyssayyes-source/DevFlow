@@ -92,7 +92,7 @@ def require_fallback_origin(tx: SqliteUnitOfWork, scheduler: RunScheduler, ident
 def fallback_dispatch_facts(tx: SqliteUnitOfWork, scheduler: RunScheduler, identity: GraphIdentity,
                             step: sqlite3.Row, attempt: sqlite3.Row, request: dict[str, Any]) -> bytes:
     scheduler.require_ready()
-    scheduler._authorize_run(tx, identity.run_id)
+    scheduler.authorize_run(tx, identity.run_id)
     prepared = require_fallback_origin(tx, scheduler, identity, step)
     value = request["step"]
     if (request.get("contract_version") != "model-attempt.v1" or step["status"] != "requesting"

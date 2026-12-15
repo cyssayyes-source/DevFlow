@@ -85,7 +85,7 @@ class RunAuthorizationService:
                             raise IdempotencyConflict("Authorization already has its original revocation command")
                         response = _revocation_receipt(tx, prior, intent)
                     else:
-                        self.scheduler._authorize_run(tx, intent["run_id"], require_native=True)
+                        self.scheduler.authorize_run(tx, intent["run_id"], require_native=True)
                         run = run_revocations.run_state(tx, intent["run_id"])
                         assert run is not None
                         if run["version"] != expected_run_version:
@@ -101,7 +101,7 @@ class RunAuthorizationService:
                             identity = GraphIdentity(run["id"], run["graph_thread_id"], run["execution_epoch"],
                                 run["graph_version"], run["state_schema_version"])
                             cancellation_key = "grant_revoke_" + request_digest({"intent": intent_id, "key": idempotency_key})
-                            response = self.cancellation._request_cancel_in(tx, identity,
+                            response = self.cancellation.request_cancel_in(tx, identity,
                                 expected_run_version=expected_run_version, idempotency_key=cancellation_key)
                         response = response | {"intent_id": intent_id, "authorization": "revoked"}
                         encoded = _encode(response)

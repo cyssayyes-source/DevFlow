@@ -51,6 +51,10 @@ class RunCancellationService:
         self.messages, self.policy = MessageRepository(self.database), projection_policy
         self._settlements: dict[GraphIdentity, asyncio.Task[dict[str, Any]]] = {}
 
+    def settlement_tasks(self) -> tuple[asyncio.Task[dict[str, Any]], ...]:
+        """Snapshot owned tasks for shutdown without exposing the mutable registry."""
+        return tuple(self._settlements.values())
+
     def signal_stop(self, identity: GraphIdentity) -> None:
         self.coordinator.signal_stop(identity)
         self.models.signal_stop(identity)
@@ -77,7 +81,7 @@ class RunCancellationService:
                         idempotency_key: str) -> dict[str, Any]:
         try:
             with self.database.transaction() as tx:
-                response = self._request_cancel_in(tx, identity, expected_run_version=expected_run_version,
+                response = self.request_cancel_in(tx, identity, expected_run_version=expected_run_version,
                     idempotency_key=idempotency_key)
                 tx.commit()
         except IdempotencyConflict:
@@ -90,7 +94,7 @@ class RunCancellationService:
             self.signal_stop(identity)
         return response
 
-    def _request_cancel_in(self, tx: SqliteUnitOfWork, identity: GraphIdentity, *,
+    def request_cancel_in(self, tx: SqliteUnitOfWork, identity: GraphIdentity, *,
                            expected_run_version: int, idempotency_key: str) -> dict[str, Any]:
         """Stage the original cancellation intent without committing or signalling."""
         validate_cancel(expected_run_version, idempotency_key)
@@ -205,7 +209,7 @@ class RunCancellationService:
             with self.database.transaction() as tx:
                 self._intent(tx, identity, command_id)
                 basis = self._barrier(tx, identity)
-                activity = self.scheduler._activity_for(tx, identity)
+                activity = self.scheduler.activity_for(tx, identity)
                 if activity is not None:
                     activity.close_terminal(tx, identity, basis)
                     basis = self._barrier(tx, identity)

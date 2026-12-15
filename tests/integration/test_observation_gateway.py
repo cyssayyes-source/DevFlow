@@ -118,7 +118,7 @@ class ObservationGatewayTests(unittest.IsolatedAsyncioTestCase):
         self.source = self.store.publish_raw(self.run["id"], b'{"plan":"list directory"}')
         with self.db.transaction() as tx:
             self.artifacts.register(tx, self.source, kind="fixed_plan", created_at=self.now.isoformat())
-            self.scheduler._authorize_run(tx, self.run["id"], require_native=True)
+            self.scheduler.authorize_run(tx, self.run["id"], require_native=True)
             tx.commit()
         self.observations = ObservationGateway(self.scheduler, self.runs, self.manager.metadata,
             self.store, bindings=self.catalog.bindings)

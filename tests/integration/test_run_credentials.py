@@ -103,7 +103,7 @@ class RunCredentialExecutionTests(unittest.IsolatedAsyncioTestCase):
         f, owner = self.f, self.owner
         self.install()
         shutdown = ExecutionShutdown(owner)
-        authority = RunAuthorizationService(self.intents, shutdown._cancel)
+        authority = RunAuthorizationService(self.intents, shutdown.cancellation)
         response = authority.revoke(self.intent.id, digest=self.intent.sha256,
             confirmation_scope="original_document", expected_run_version=f.run["version"],
             idempotency_key="native-withdraw")

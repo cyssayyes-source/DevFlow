@@ -42,13 +42,13 @@ class ExecutionShutdown:
         self._loop = asyncio.get_running_loop()
         self._request_id: str | None = None
         self._task: asyncio.Task[bool] | None = None
-        self._cancel = RunCancellationService(owner.scheduler, owner.store, coordinator=owner.coordinator,
+        self.cancellation = RunCancellationService(owner.scheduler, owner.store, coordinator=owner.coordinator,
             models=owner.models, tools=owner.tools, projection_policy=owner._policy)
         self.health.lifecycle.register_execution_owner(self)
 
     def capture_idle(self) -> None:
         if (self._task is not None and not self._task.done()) or any(
-                not task.done() for task in self._cancel._settlements.values()):
+                not task.done() for task in self.cancellation.settlement_tasks()):
             raise AdmissionDenied("CAPTURE_EXECUTION_SHUTDOWN_BUSY")
 
     async def stop(self, request_id: str, *, timeout: float = 5.0) -> bool:
@@ -79,15 +79,15 @@ class ExecutionShutdown:
         tasks: set[asyncio.Task[Any] | None] = {
             self._task, self.owner._cleanup, self.owner._process_close, *self.owner.models._tasks,
             *self.owner.tools._tasks, *self.owner.coordinator._cleanup,
-            *self._cancel._settlements.values(), *self.owner._control_tasks,
+            *self.cancellation.settlement_tasks(), *self.owner._control_tasks,
         }
         for handle in tuple(self.owner._handles.values()):
             driver = handle.driver
             if driver is not None:
                 tasks.update((driver._task, driver._turn_task, driver._cleanup,
                     driver.supervisor._task, driver.supervisor._cleanup, driver.supervisor._settlement))
-                tasks.update(driver.cancellation._settlements.values())
-                tasks.update(driver.failure._settlements.values())
+                tasks.update(driver.cancellation.settlement_tasks())
+                tasks.update(driver.failure.settlement_tasks())
         return {task for task in tasks if task is not None and not task.done()}
 
     async def finish(self, request_id: str) -> bool:
@@ -135,7 +135,7 @@ class ExecutionShutdown:
                 version = response["run_version"] - 1
             except (ValueError, TypeError, KeyError) as error:
                 raise StorageError("SHUTDOWN_CANCELLATION_RECEIPT_CORRUPT") from error
-        self._cancel._request_cancel_in(tx, identity, expected_run_version=version, idempotency_key=key)
+        self.cancellation.request_cancel_in(tx, identity, expected_run_version=version, idempotency_key=key)
         return key
 
     def _intents(self, request_id: str) -> dict[GraphIdentity, str]:
@@ -147,7 +147,7 @@ class ExecutionShutdown:
             now = utc_timestamp(self.owner.scheduler.clock())
             for row in tx.execute(f"SELECT * FROM runs WHERE {_ACTIVE} ORDER BY id").fetchall():
                 if never_started_in(tx, row):
-                    cancel_never_started_in(tx, row, now=now, messages=self._cancel.messages)
+                    cancel_never_started_in(tx, row, now=now, messages=self.cancellation.messages)
                     continue
                 handle = self.owner._handles.get(row["id"])
                 if handle is not None:
@@ -191,8 +191,8 @@ class ExecutionShutdown:
             # A cancelled outer turn can leave its shielded settlement alive.
             tasks = {task for handle in tuple(self.owner._handles.values()) if handle.driver is not None
                 for service in (handle.driver.cancellation, handle.driver.failure)
-                for task in service._settlements.values()}
-            tasks.update(self._cancel._settlements.values())
+                for task in service.settlement_tasks()}
+            tasks.update(self.cancellation.settlement_tasks())
             if not await self._join(tasks, remaining()):
                 return False
             for identity, command in commands.items():
@@ -200,7 +200,7 @@ class ExecutionShutdown:
                     row = connection.execute(f"SELECT 1 FROM runs WHERE id=? AND {_ACTIVE}", (identity.run_id,)).fetchone()
                 if row is None:
                     continue
-                await self._cancel.settle_cancel(identity, command_id=command, timeout=remaining())
+                await self.cancellation.settle_cancel(identity, command_id=command, timeout=remaining())
             if not await self.owner.stop_and_drain(timeout=remaining()):
                 return False
             with self.database.snapshot() as connection:

@@ -142,9 +142,9 @@ class DesktopControls:
                 if row["version"] != request["expected_run_version"]:
                     raise AdmissionDenied("RUN_VERSION_CONFLICT")
                 if row["status"] == "queued":
-                    cancel_never_started_in(tx, row, now=utc_timestamp(self.scheduler.clock()), messages=self.shutdown._cancel.messages)
+                    cancel_never_started_in(tx, row, now=utc_timestamp(self.scheduler.clock()), messages=self.shutdown.cancellation.messages)
                 elif row["status"] not in _TERMINAL:
-                    self.shutdown._cancel._request_cancel_in(tx, self._identity(row),
+                    self.shutdown.cancellation.request_cancel_in(tx, self._identity(row),
                         expected_run_version=request["expected_run_version"], idempotency_key=key)
                 status = 200 if row["status"] in _TERMINAL else 202
             else:
@@ -210,7 +210,7 @@ class DesktopControls:
     def _signal(self, run_id: str) -> None:
         handle = self.owner._handles.get(run_id)
         if handle is not None:
-            self.shutdown._cancel.signal_stop(handle.identity)
+            self.shutdown.cancellation.signal_stop(handle.identity)
             if handle.driver is not None:
                 handle.driver.notify()
 
@@ -237,7 +237,7 @@ class DesktopControls:
                             and (handle.driver is None or handle.driver._task is None or handle.driver._task.done())):
                         async def settle() -> None:
                             try:
-                                await self.shutdown._cancel.settle_cancel(handle.identity, command_id=idempotency_key)
+                                await self.shutdown.cancellation.settle_cancel(handle.identity, command_id=idempotency_key)
                             except AdmissionDenied:
                                 pass
                         self.owner.spawn_control(settle, stopping=True)

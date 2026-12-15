@@ -31,7 +31,6 @@ from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.tools.types import ToolRef
 from devflow.tools.registry import ToolRegistry
-from devflow.tools.validation import validate_harness
 
 from .sources import ContextPublication, ContextSourceService, EMPTY_EVIDENCE_DIGEST, RegisteredContext, _Fact, _HistorySelection, _json, _time
 from .model_dispatch import FrozenModelDispatchSpec, measure_dispatch, validate_dispatch_request
@@ -593,7 +592,7 @@ class GenericContextSourceService(ContextSourceService):
             raise AdmissionDenied("COMPACTION_GRAPH_REQUIRED")
         # The original reservation survives pause. Physical sending still uses
         # the Gateway's current cancellation, authorization and source fence.
-        scheduler._authorize_run(tx, identity.run_id)
+        scheduler.authorize_run(tx, identity.run_id)
         record, prepared = require_compaction_preparation(tx, scheduler, identity, row)
         if (canonical_bytes(asdict(record.basis)) != canonical_bytes(asdict(basis))
                 or canonical_bytes(asdict(record.context)) != canonical_bytes(asdict(registered))

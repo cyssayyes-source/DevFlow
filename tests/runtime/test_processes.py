@@ -59,7 +59,7 @@ class ProcessMigrationTests(unittest.TestCase):
 
         # Build historical facts with the pre-26 slot query and no managed time;
         # later retirement/clock tables did not exist at the 18 -> 19 boundary.
-        with patch.object(RunScheduler, "_activity_for", return_value=None), patch(
+        with patch.object(RunScheduler, "activity_for", return_value=None), patch(
                 "devflow.runtime.scheduler.UNRETIRED_GRAPH_SEGMENTS",
                 "SELECT id FROM graph_segments WHERE status IN ('reserved','unknown')"):
             with patch.object(SqliteDatabase, "initialize", through_previous):

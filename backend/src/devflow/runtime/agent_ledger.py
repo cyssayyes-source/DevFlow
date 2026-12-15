@@ -112,7 +112,7 @@ class AgentLedger:
         """Account for an already completed group without admitting another action."""
         row = self._identity(tx, identity)
         self.scheduler.require_ready()
-        self.scheduler._authorize_run(tx, identity.run_id)
+        self.scheduler.authorize_run(tx, identity.run_id)
         if self.scheduler.owner is not None:
             self.scheduler.owner.require_current(tx)
         if row["status"] != "running":
@@ -123,7 +123,7 @@ class AgentLedger:
         if tx.execute("SELECT 1 FROM workspace_claims WHERE workspace_id=? AND run_id=?",
                       (row["workspace_id"], identity.run_id)).fetchone() is None:
             raise AdmissionDenied("WORKSPACE_CLAIM_CONFLICT")
-        activity = self.scheduler._activity_for(tx, identity)
+        activity = self.scheduler.activity_for(tx, identity)
         if activity is not None:
             activity.ledger.require_available(tx, identity)
         return self._basis_facts(tx, identity, row)

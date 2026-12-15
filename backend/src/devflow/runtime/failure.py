@@ -66,6 +66,10 @@ class RunFailureService:
         self.messages, self.policy = MessageRepository(self.database), projection_policy
         self._settlements: dict[GraphIdentity, asyncio.Task[dict[str, Any]]] = {}
 
+    def settlement_tasks(self) -> tuple[asyncio.Task[dict[str, Any]], ...]:
+        """Snapshot owned tasks for shutdown without exposing the mutable registry."""
+        return tuple(self._settlements.values())
+
     def signal_stop(self, identity: GraphIdentity) -> None:
         self.coordinator.signal_stop(identity)
         self.models.signal_stop(identity)
@@ -466,7 +470,7 @@ class RunFailureService:
                             or run["cancel_requested_at"] is not None
                             or run["stop_reason"] not in {None, "RUN_ACTIVE_TIME_EXCEEDED"}):
                         raise AdmissionDenied("FAILURE_INTENT_CONFLICT")
-                    activity = self.scheduler._activity_for(tx, identity)
+                    activity = self.scheduler.activity_for(tx, identity)
                     if (activity is None or activity.coordinator is not self.coordinator
                             or activity.models is not self.models or activity.tools is not self.tools):
                         raise AdmissionDenied("ACTIVE_TIME_OWNER_REQUIRED")
@@ -576,7 +580,7 @@ class RunFailureService:
             with self.database.transaction() as tx:
                 basis = self._barrier(tx, identity)
                 intent = self._intent(tx, identity)
-                activity = self.scheduler._activity_for(tx, identity)
+                activity = self.scheduler.activity_for(tx, identity)
                 if activity is not None:
                     activity.close_terminal(tx, identity, basis)
                     basis = self._barrier(tx, identity)

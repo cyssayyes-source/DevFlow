@@ -76,7 +76,8 @@ class RunScheduler:
         self.activity: RunActivityService | None = None
         self.protection: WorkspaceProtectionService | None = None
 
-    def _activity_for(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> RunActivityService | None:
+    def activity_for(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> RunActivityService | None:
+        """Verify active-time ownership when the Run has a configured clock."""
         configured = tx.execute("SELECT 1 FROM active_time_runs WHERE run_id=?", (identity.run_id,)).fetchone()
         if configured is None:
             return None
@@ -98,7 +99,8 @@ class RunScheduler:
             identity = self._schedule(run_id)
             return identity
 
-    def _authorize_run(self, tx: SqliteUnitOfWork, run_id: str, *, require_native: bool = False) -> None:
+    def authorize_run(self, tx: SqliteUnitOfWork, run_id: str, *, require_native: bool = False) -> None:
+        """Check the original native grant in the current transaction."""
         try:
             require_run_authorization(tx, run_id, owner=self.owner, require_native=require_native)
         except (StorageError, sqlite3.DatabaseError):
@@ -112,7 +114,7 @@ class RunScheduler:
             now = self.clock()
             facts = schedule_run(
                 SqliteSchedulingLedger(tx), run_id, self.worker_id, now,
-                authorize=lambda: self._authorize_run(tx, run_id),
+                authorize=lambda: self.authorize_run(tx, run_id),
                 require_time=lambda: read_run_limits(tx, run_id).require_time(now),
                 stamp=utc_timestamp,
             )
@@ -128,7 +130,7 @@ class RunScheduler:
         return identity
 
     def _admit(self, tx: SqliteUnitOfWork, identity: GraphIdentity, *, finishing_preparation: bool = False) -> None:
-        self._authorize_run(tx, identity.run_id)
+        self.authorize_run(tx, identity.run_id)
         if self.owner is not None:
             self.owner.require_current(tx)
         row = tx.execute(
@@ -157,7 +159,7 @@ class RunScheduler:
                         AdmissionRequest(identity.run_id, identity.execution_epoch, self.worker_id,
                                          "graph_control", row["applied_input_seq"], row["context_revision"]),
                         now=self.clock())
-        activity = self._activity_for(tx, identity)
+        activity = self.activity_for(tx, identity)
         if activity is not None:
             activity.ledger.require_available(tx, identity)
 
@@ -198,7 +200,7 @@ class RunScheduler:
                 raise AdmissionDenied("GRAPH_BUDGET_EXHAUSTED")
             if reservation_check is not None:
                 reservation_check(tx)
-            activity = self._activity_for(tx, identity)
+            activity = self.activity_for(tx, identity)
             if activity is not None:
                 activity.before_reservation(tx, identity)
             tx.execute("INSERT INTO graph_segments (id,run_id,execution_epoch,worker_id,operation,request_hash,request,"
@@ -236,7 +238,7 @@ class RunScheduler:
                 raise IdempotencyConflict("Graph segment already has different settled evidence")
             tx.execute("UPDATE graph_segments SET status='settled',position=?,drain=?,finished_at=? WHERE id=?",
                        (position_json, drain_json, utc_timestamp(self.clock()), reservation.segment_id))
-            activity = self._activity_for(tx, reservation.identity)
+            activity = self.activity_for(tx, reservation.identity)
             if activity is not None:
                 activity.checkpoint_in(tx, reservation.identity)
             tx.commit()

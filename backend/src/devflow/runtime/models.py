@@ -369,7 +369,7 @@ class ModelGateway:
             health = self.scheduler.health.snapshot()
             if health.status != "healthy":
                 raise AdmissionDenied("BACKEND_NOT_READY")
-            self.scheduler._authorize_run(tx, identity.run_id)
+            self.scheduler.authorize_run(tx, identity.run_id)
         if tx.execute("SELECT 1 FROM workspace_claims WHERE run_id=? AND workspace_id=?",
                       (identity.run_id, row["workspace_id"])).fetchone() is None:
             raise AdmissionDenied("WORKSPACE_CLAIM_CONFLICT")
@@ -396,7 +396,7 @@ class ModelGateway:
                 successor_preparation.check(tx, identity, loads(step["request"]), basis,
                                             step["input_bound"], step["counter_version"])
         self._check_tools(tx, loads(step["request"]), config)
-        activity = self.scheduler._activity_for(tx, identity)
+        activity = self.scheduler.activity_for(tx, identity)
         if activity is not None:
             activity.ledger.require_available(tx, identity)
         return cast(sqlite3.Row, row)
@@ -793,7 +793,7 @@ class ModelGateway:
             if tx.execute("SELECT 1 FROM model_attempts WHERE run_id=? AND local_retirement_ref IS NULL",
                           (identity.run_id,)).fetchone() is not None:
                 raise AdmissionDenied("MODEL_ATTEMPT_UNSETTLED")
-            activity = self.scheduler._activity_for(tx, identity)
+            activity = self.scheduler.activity_for(tx, identity)
             if activity is not None:
                 activity.before_reservation(tx, identity)
             account = tx.execute("SELECT * FROM budget_accounts WHERE run_id=?", (identity.run_id,)).fetchone()
@@ -845,7 +845,7 @@ class ModelGateway:
         # revocation still fence physical sending at this local coordination point.
         with self.database.transaction() as tx:
             self.scheduler.require_ready()
-            self.scheduler._authorize_run(tx, identity.run_id)
+            self.scheduler.authorize_run(tx, identity.run_id)
             row = tx.execute("SELECT r.*,c.config_snapshot,c.deadline_at FROM runs r JOIN run_configurations c ON c.run_id=r.id "
                              "WHERE r.id=?", (identity.run_id,)).fetchone()
             if (row is None or row["status"] != "running" or row["cancel_requested_at"] is not None
@@ -875,7 +875,7 @@ class ModelGateway:
                 require_compaction_dispatch_position(tx, self.scheduler, identity, node="request_once")
             self._sources(tx, self._basis(step), self.clock())
             self._check_tools(tx, request["step"], loads(row["config_snapshot"]))
-            activity = self.scheduler._activity_for(tx, identity)
+            activity = self.scheduler.activity_for(tx, identity)
             if activity is not None:
                 activity.ledger.require_available(tx, identity)
             changed = tx.execute("UPDATE model_attempts SET status='requesting',started_at=? WHERE id=? AND status='reserved'",
@@ -1130,7 +1130,7 @@ class ModelGateway:
                            _encode(result), result["error_code"], now, retirement, retry_at, retry_ref, attempt["id"]))
             tx.execute("INSERT INTO model_usage_evidence VALUES(?,?,1,?,?,?,?)", (
                 attempt["id"], "initial", _encode(result["usage"]), _digest(_encode(result["usage"])), amount, now))
-            activity = self.scheduler._activity_for(tx, identity)
+            activity = self.scheduler.activity_for(tx, identity)
             if activity is not None:
                 activity.ledger.checkpoint(tx, identity)
             time_charge = max(0.0, elapsed) + delay if activity is None else 0.0

@@ -113,7 +113,7 @@ class TextWriteGatewayTests(unittest.IsolatedAsyncioTestCase):
         self.source = self.store.publish_raw(self.run["id"], b'{"plan":"exact named text mutation"}')
         with self.db.transaction() as tx:
             self.artifacts.register(tx, self.source, kind="fixed_plan", created_at=self.now.isoformat())
-            self.scheduler._authorize_run(tx, self.run["id"], require_native=True)
+            self.scheduler.authorize_run(tx, self.run["id"], require_native=True)
             tx.commit()
         self.journal = PatchJournal(self.scheduler, self.runs, self.manager.metadata, self.store,
             binding=self.installed.bindings[0], additional_bindings=self.installed.bindings[1:])

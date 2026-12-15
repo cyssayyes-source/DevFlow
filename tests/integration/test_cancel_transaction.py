@@ -45,7 +45,7 @@ class CancelTransactionTests(RuntimeFixture, unittest.TestCase):
         with patch.object(self.cancellation, "signal_stop", side_effect=AssertionError("No early signal")):
             with self.db.transaction() as tx:
                 tx.execute("UPDATE sessions SET title='Atomic caller change' WHERE id='first'")
-                response = self.cancellation._request_cancel_in(tx, self.identity,
+                response = self.cancellation.request_cancel_in(tx, self.identity,
                     expected_run_version=self.version, idempotency_key="atomic-cancel")
                 staged = tx.execute("SELECT status,version,cancel_requested_at FROM runs WHERE id=?",
                     (self.run["id"],)).fetchone()
@@ -63,7 +63,7 @@ class CancelTransactionTests(RuntimeFixture, unittest.TestCase):
     def test_helper_commits_original_receipt_for_public_replay_and_conflict(self):
         with patch.object(self.cancellation, "signal_stop", side_effect=AssertionError("No helper signal")):
             with self.db.transaction() as tx:
-                response = self.cancellation._request_cancel_in(tx, self.identity,
+                response = self.cancellation.request_cancel_in(tx, self.identity,
                     expected_run_version=self.version, idempotency_key="original-cancel")
                 tx.commit()
         before = self.facts()
@@ -98,7 +98,7 @@ class CancelTransactionTests(RuntimeFixture, unittest.TestCase):
         with patch.object(self.cancellation, "signal_stop", side_effect=AssertionError("No helper signal")):
             for identity, version, key, error, code in cases:
                 with self.subTest(key=key), self.db.transaction() as tx, self.assertRaises(error) as raised:
-                    self.cancellation._request_cancel_in(tx, identity,
+                    self.cancellation.request_cancel_in(tx, identity,
                         expected_run_version=version, idempotency_key=key)
                 if code is not None:
                     self.assertEqual(raised.exception.code, code)
