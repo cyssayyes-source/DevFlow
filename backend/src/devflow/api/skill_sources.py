@@ -10,7 +10,7 @@ from typing import Any
 
 from contracts.validation import loads
 from devflow.api.desktop import DesktopProtocolError, DesktopSession
-from devflow.infrastructure.skills import SkillSourceConflict, SkillSourceRegistration, SkillSourceStore
+from devflow.infrastructure.skills import SkillSourceConflict, SkillSourceRegistration
 from devflow.runtime.desktop_runtime import DesktopLifecycle
 from devflow.workspaces.models import WorkspaceError
 from devflow.application.common.errors import StorageError
@@ -62,12 +62,13 @@ def _view(item: SkillSourceRegistration) -> dict[str, Any]:
 class SkillSourcesApi:
     """Only management calls can register roots; model tools receive source IDs."""
 
-    def __init__(self, session: DesktopSession, store: SkillSourceStore) -> None:
+    def __init__(self, session: DesktopSession, registry: SkillSourceRegistry) -> None:
+        store = registry.store
         runtime = session.runtime
         if not isinstance(runtime, DesktopLifecycle) or runtime.database is not store.database:
             raise ValueError("Skill sources must use the original desktop database and session")
         self.session, self.store = session, store
-        self.registry = SkillSourceRegistry(store)
+        self.registry = registry
         self._runtime = runtime
 
     async def response(self, method: str, path: str, query: str, authorization: str | None,

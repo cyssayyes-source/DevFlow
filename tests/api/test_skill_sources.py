@@ -9,6 +9,7 @@ import unittest
 from contracts.desktop_v1 import desktop_to_json
 from devflow.api.desktop import DesktopProtocolError, DesktopSession, DrainFacts
 from devflow.api.skill_sources import CAPABILITY, SkillSourcesApi, is_skill_sources_path
+from devflow.skills.registry import SkillSourceRegistry
 from devflow.infrastructure.skills import SkillSourceConflict, SkillSourceStore
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
@@ -45,7 +46,7 @@ class SkillSourcesApiTests(unittest.IsolatedAsyncioTestCase):
                                       capabilities=("desktop.lifecycle", CAPABILITY))
         self.session.accept_startup(desktop_to_json("StartupRequest",
             startup(required_capabilities=[CAPABILITY])), host="127.0.0.1", port=12345)
-        self.api = SkillSourcesApi(self.session, SkillSourceStore(self.database))
+        self.api = SkillSourcesApi(self.session, SkillSourceRegistry(SkillSourceStore(self.database)))
         self.selected = self.root / "selected-skills"
         self.selected.mkdir()
 

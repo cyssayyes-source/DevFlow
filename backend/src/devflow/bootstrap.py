@@ -34,6 +34,7 @@ from devflow.infrastructure.execution.windows import WindowsExecutionBackend
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
+from devflow.memory import MemoryCandidateService, MemoryService
 from devflow.memory.context_source import WorkspaceExperienceSource
 from devflow.memory.service import verify_search_index
 from devflow.memory.workspace_version import WorkspaceMemoryVersions
@@ -408,7 +409,8 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
             workspace_protection = WorkspaceProtectionApi(session, database, execution.protection)
             from devflow.api.skill_sources import SkillSourcesApi
             from devflow.infrastructure.skills import SkillSourceStore
-            skill_sources = SkillSourcesApi(session, SkillSourceStore(database))
+            from devflow.skills.registry import SkillSourceRegistry
+            skill_sources = SkillSourcesApi(session, SkillSourceRegistry(SkillSourceStore(database)))
             from devflow.api.workspace_validation import WorkspaceValidationApi
             workspace_validation = WorkspaceValidationApi(session, execution.owner.validation_policies,
                 owner=execution.owner)
@@ -428,6 +430,11 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
             conversations=ConversationService(database, health=health),
             queries=WorkbenchQueries(database, health=health),
         )
+        memory = MemoryApi(
+            session, lifecycle, versions=memory_versions,
+            records=lambda access: MemoryService(database, access=access),
+            candidates=lambda access: MemoryCandidateService(database, access=access),
+        )
         server = await DesktopHttpServer(session, content, on_safe_response=exit_requested.set,
                                          observation=ObservationApi(RunQueries(database), artifacts_enabled=True, health=health),
                                          workbench=workbench, generation=generation, profiles=profiles, controls=controls,
@@ -435,8 +442,7 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
                                          workspace_validation=workspace_validation,
                                          workspace_protection=None if execution is None else workspace_protection,
                                          skill_sources=skill_sources,
-                                         memory=MemoryApi(session, lifecycle,
-                                             versions=memory_versions)).start()
+                                         memory=memory).start()
         stack.push_async_callback(server.close)
         response = session.accept_startup(startup_document, host=server.host, port=server.port)
         release_allowed = False
