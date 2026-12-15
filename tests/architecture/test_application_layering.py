@@ -244,6 +244,13 @@ class ApplicationLayeringTests(unittest.TestCase):
         imports = [node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)]
         self.assertNotIn("devflow.runtime.native_agent_catalog", imports)
 
+    def test_workspace_validation_api_uses_application_policy_port(self):
+        source = SOURCE_ROOT / "api" / "workspace_validation.py"
+        tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
+        imports = [node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)]
+        self.assertIn("devflow.application.workspace_validation.ports", imports)
+        self.assertNotIn("devflow.runtime.workspace_validation", imports)
+
     def test_api_uses_public_lifecycle_execution_identity(self):
         violations = []
         for source in (SOURCE_ROOT / "api").rglob("*.py"):

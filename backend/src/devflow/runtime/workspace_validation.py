@@ -162,6 +162,16 @@ class WorkspaceValidationPolicies:
         self.scheduler.health.storage_fault("VALIDATION_POLICY_STORAGE_FAILED")
 
     @staticmethod
+    def parse_scope(value: dict[str, Any]) -> UnittestScope:
+        return _scope(value)
+
+    @staticmethod
+    def record_document(record: object) -> bytes:
+        if type(record) is not WorkspaceValidationPolicy:
+            raise StorageError("VALIDATION_POLICY_RECORD_CORRUPT")
+        return _encoded(asdict(record))
+
+    @staticmethod
     def _latest(db: sqlite3.Connection | SqliteUnitOfWork, workspace_id: str) -> sqlite3.Row | None:
         return cast(sqlite3.Row | None, db.execute("SELECT * FROM workspace_validation_policies "
             "WHERE workspace_id=? ORDER BY version DESC LIMIT 1", (workspace_id,)).fetchone())
@@ -220,6 +230,8 @@ class WorkspaceValidationPolicies:
             try:
                 self.scheduler._ready()
                 with self.database.snapshot() as db:
+                    if db.execute("SELECT 1 FROM workspaces WHERE id=?", (workspace_id,)).fetchone() is None:
+                        raise AdmissionDenied("WORKSPACE_NOT_AVAILABLE")
                     row = self._latest(db, workspace_id)
                 return self._record(row) if row else None
             except (StorageError, sqlite3.DatabaseError, ArtifactError, OSError):

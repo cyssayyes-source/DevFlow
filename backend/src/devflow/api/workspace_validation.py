@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
-from dataclasses import asdict
 import sqlite3
 from typing import TYPE_CHECKING, Any, TypeVar
 
@@ -17,8 +16,7 @@ from devflow.api.desktop import DesktopProtocolError, DesktopSession
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import ArtifactError
 from devflow.application.common.errors import IdempotencyConflict, StorageError
-from devflow.tools.validation_facts import EnvironmentSelection, ManifestSelection, ValidationLimits
-from devflow.runtime.workspace_validation import UnittestScope, WorkspaceValidationPolicies, WorkspaceValidationPolicy
+from devflow.application.workspace_validation.ports import WorkspaceValidationPolicyPort
 
 if TYPE_CHECKING:
     from devflow.runtime.execution_owner import AgentExecutionOwner
@@ -56,16 +54,6 @@ def workspace_validation_error(error: Exception) -> tuple[int, bytes]:
     return status, workspace_validation_to_json("Error", {"error_code": code})
 
 
-def _scope(value: dict[str, Any]) -> UnittestScope:
-    selection, environment = value["selection"], value["environment"]
-    return UnittestScope(**{**value,
-        "selection": ManifestSelection(selection["scope_id"], tuple(selection["roots"]),
-            tuple(selection["required_files"]), tuple(selection["excluded_roots"]), selection["version"]),
-        "environment": EnvironmentSelection(tuple(environment["distributions"]), tuple(environment["environment_names"]),
-            tuple(tuple(item) for item in environment["configuration"]), environment["version"]),
-        "limits": ValidationLimits(**value["limits"])})
-
-
 async def _worker(work: Callable[[], _T]) -> _T:
     task = asyncio.create_task(asyncio.to_thread(work))
     cancelled = False
@@ -83,7 +71,7 @@ async def _worker(work: Callable[[], _T]) -> _T:
 
 
 class WorkspaceValidationApi:
-    def __init__(self, session: DesktopSession, policies: WorkspaceValidationPolicies, *,
+    def __init__(self, session: DesktopSession, policies: WorkspaceValidationPolicyPort, *,
                  owner: AgentExecutionOwner | None = None) -> None:
         runtime, scheduler = session.runtime, policies.scheduler
         lease = getattr(runtime, "lease", None)
@@ -127,14 +115,10 @@ class WorkspaceValidationApi:
             raise
 
     def _settings(self, operation: str, request: dict[str, Any]) -> tuple[int, bytes]:
-        self.policies.scheduler.require_ready()
-        with self.policies.database.snapshot() as db:
-            exists = db.execute("SELECT 1 FROM workspaces WHERE id=?", (request["workspace_id"],)).fetchone()
-        if exists is None:
-            raise AdmissionDenied("WORKSPACE_NOT_AVAILABLE")
-        record: WorkspaceValidationPolicy | None
+        record: Any
         if operation == "configure":
-            record = self.policies.configure(request["workspace_id"], tuple(_scope(value) for value in request["scopes"]),
+            record = self.policies.configure(request["workspace_id"],
+                tuple(self.policies.parse_scope(value) for value in request["scopes"]),
                 expected_version=request["expected_version"], idempotency_key=request["idempotency_key"])
         else:
             record = self.policies.current(request["workspace_id"])
@@ -144,12 +128,9 @@ class WorkspaceValidationApi:
             "contract_version": CONTRACT_VERSION, "instance_id": self.session.instance_id,
             "workspace_id": request["workspace_id"], "record": value})
 
-    @staticmethod
-    def _record_bytes(record: WorkspaceValidationPolicy) -> bytes:
-        from devflow.runtime.validation_records import _encoded
-
+    def _record_bytes(self, record: object) -> bytes:
         try:
-            raw = _encoded(asdict(record))
+            raw = self.policies.record_document(record)
             workspace_validation_from_json("PolicyRecord", raw)
             return raw
         except (ContractError, ValueError, TypeError, KeyError) as error:
