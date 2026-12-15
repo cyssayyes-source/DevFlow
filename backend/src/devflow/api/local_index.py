@@ -12,7 +12,7 @@ from contracts.local_index_v1 import CONTRACT_VERSION, local_index_from_json, lo
 from contracts.validation import ContractError
 from devflow.api.desktop import DesktopProtocolError, DesktopSession
 from devflow.application.common.errors import PrivateDirectoryError
-from devflow.runtime.desktop_runtime import DesktopLifecycle
+
 from devflow.runtime.local_index_management import LocalIndexManagement
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import ArtifactError
@@ -82,10 +82,12 @@ class LocalIndexApi:
     def __init__(self, session: DesktopSession, management: LocalIndexManagement, *,
                  owner: AgentExecutionOwner | None = None) -> None:
         runtime = session.runtime
-        if (not isinstance(runtime, DesktopLifecycle) or runtime.database is not management.service.database
-                or management.ownership_guard != runtime.lease.require_held
-                or owner is not None and (owner.scheduler.database is not runtime.database
-                    or owner.scheduler.health is not session.health or owner.scheduler.lease is not runtime.lease)):
+        lease = getattr(runtime, "lease", None)
+        database = getattr(runtime, "database", None)
+        if (database is not management.service.database or lease is None
+                or management.ownership_guard != lease.require_held
+                or owner is not None and (owner.scheduler.database is not database
+                    or owner.scheduler.health is not session.health or owner.scheduler.lease is not lease)):
             raise ValueError("Index management requires the original desktop data domain and owner")
         self.session, self.management, self._owner, self._runtime = session, management, owner, runtime
 

@@ -8,6 +8,7 @@ import hmac
 import json
 import re
 from threading import RLock
+from pathlib import Path
 from typing import Any, Literal, Protocol, cast
 from uuid import uuid4
 
@@ -154,8 +155,19 @@ class ShutdownEvidence:
     evidence_refs: tuple[str, ...]
 
 
+class DesktopLease(Protocol):
+    directory: Path
+
+    def require_held(self) -> None: ...
+
+
 class DesktopRuntime(Protocol):
     """Internal coordinator capability; never supplied by a client or graph."""
+
+    database: object
+    health: HealthCapability
+    lease: DesktopLease
+    execution: object | None
 
     def startup_evidence(self) -> StartupEvidence:
         """Observe actual startup completion, held lease and current health revision."""

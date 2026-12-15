@@ -13,7 +13,7 @@ from contracts.workspace_validation_v1 import (
     CONTRACT_VERSION, workspace_validation_from_json, workspace_validation_to_json,
 )
 from devflow.api.desktop import DesktopProtocolError, DesktopSession
-from devflow.runtime.desktop_runtime import DesktopLifecycle
+
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import ArtifactError
 from devflow.application.common.errors import IdempotencyConflict, StorageError
@@ -86,10 +86,11 @@ class WorkspaceValidationApi:
     def __init__(self, session: DesktopSession, policies: WorkspaceValidationPolicies, *,
                  owner: AgentExecutionOwner | None = None) -> None:
         runtime, scheduler = session.runtime, policies.scheduler
-        if (not isinstance(runtime, DesktopLifecycle) or runtime.database is not policies.database
-                or runtime.lease is not scheduler.lease or session.health is not scheduler.health
+        lease = getattr(runtime, "lease", None)
+        if (getattr(runtime, "database", None) is not policies.database
+                or lease is not scheduler.lease or session.health is not scheduler.health
                 or policies.store.registry.database is not policies.database
-                or policies.store.root.resolve() != runtime.lease.directory.resolve() / "artifacts"
+                or policies.store.root.resolve() != lease.directory.resolve() / "artifacts"
                 or owner is not None and (owner.scheduler is not scheduler or owner.store is not policies.store)):
             raise ValueError("Validation settings require the original desktop stores, lease and owner")
         self.session, self.policies, self._owner = session, policies, owner

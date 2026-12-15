@@ -8,7 +8,7 @@ import sys
 
 
 _FORBIDDEN_ROUTE_PREFIXES = ("devflow.infrastructure",)
-_FORBIDDEN_API_PREFIXES = ("devflow.infrastructure",)
+_FORBIDDEN_API_PREFIXES = ("devflow.infrastructure", "devflow.runtime.desktop_runtime")
 _FORBIDDEN_APPLICATION_PREFIXES = ("devflow.infrastructure",)
 _FORBIDDEN_API_AGGREGATES = ("devflow.memory",)
 

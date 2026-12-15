@@ -11,13 +11,13 @@ import sqlite3
 from typing import Any
 
 from contracts.validation import loads
-from devflow.api.desktop import DesktopProtocolError, DesktopSession
+from devflow.api.desktop import DesktopProtocolError, DesktopRuntime, DesktopSession
 from devflow.application.memory.models import MemoryAccess, MemoryCandidate, MemoryDetails, MemoryRecord, MemoryScope
 from devflow.application.memory.policy import MemoryConflict, MemoryIntentRequired, MemoryNotFound, MemoryScopeError, SensitiveMemoryError
 from devflow.application.memory.service import MemoryService
 from devflow.application.memory.candidates import MemoryCandidateService, SAVING_ACTIONS
 from devflow.memory.workspace_version import WorkspaceMemoryVersions
-from devflow.runtime.desktop_runtime import DesktopLifecycle
+
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 
@@ -118,7 +118,7 @@ def _candidate(candidate: MemoryCandidate) -> dict[str, Any]:
 
 
 class MemoryApi:
-    def __init__(self, session: DesktopSession, lifecycle: DesktopLifecycle, *,
+    def __init__(self, session: DesktopSession, lifecycle: DesktopRuntime, *,
                  versions: WorkspaceMemoryVersions | None = None,
                  records: Callable[[MemoryAccess], MemoryService],
                  candidates: Callable[[MemoryAccess], MemoryCandidateService]) -> None:

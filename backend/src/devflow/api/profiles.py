@@ -12,7 +12,7 @@ from contracts import desktop_profiles_v1, desktop_profiles_v2, desktop_profiles
 from contracts.desktop_profiles_v1 import MAX_RESPONSE_BYTES, profiles_to_json
 from contracts.validation import ContractError
 from devflow.api.desktop import DesktopProtocolError, DesktopSession
-from devflow.runtime.desktop_runtime import DesktopLifecycle
+
 from devflow.runtime.models import ModelProtocol
 from devflow.runtime.native_agent_catalog import InstalledAgentCatalog
 from devflow.application.common.errors import AdmissionDenied
@@ -74,9 +74,9 @@ class DesktopProfilesApi:
                 or isinstance(registry.catalog, InstalledAgentCatalog) != (contract_version in {AGENT_CAPABILITY, COMPACTION_CAPABILITY})
                 or registry.compaction != (contract_version == COMPACTION_CAPABILITY)):
             raise ValueError("The explicit profile protocol must match the original registry mode")
-        if (not isinstance(session.runtime, DesktopLifecycle)
-                or session.runtime.database is not registry.database or session.health is not registry.health
-                or session.runtime.lease is not registry.lease):
+        if (getattr(session.runtime, "database", None) is not registry.database
+                or session.health is not registry.health
+                or getattr(session.runtime, "lease", None) is not registry.lease):
             raise ValueError("Profiles require the original desktop data domain")
         if (intents is None) != (owner is None) or (intents is not None and (
                 intents.database is not registry.database or intents.profile_loader != registry.snapshot

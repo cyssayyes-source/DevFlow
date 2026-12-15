@@ -12,7 +12,7 @@ from contracts.logical_observation_v2 import validate_control_response
 from contracts.validation import ContractError, loads
 from devflow.api.desktop import DesktopProtocolError, DesktopSession
 from devflow.application.common.serialization import canonical_json
-from devflow.runtime.desktop_runtime import DesktopLifecycle
+
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import ArtifactError
 from devflow.application.common.errors import IdempotencyConflict, StorageError
@@ -92,7 +92,7 @@ def controls_error(error: Exception) -> tuple[int, bytes]:
 class DesktopControlsApi:
     def __init__(self, session: DesktopSession, service: _ControlsService) -> None:
         if (session.health is not service.owner.scheduler.health or service.shutdown.owner is not service.owner
-                or not isinstance(session.runtime, DesktopLifecycle) or session.runtime.execution is not service.shutdown):
+                or getattr(session.runtime, "execution", None) is not service.shutdown):
             raise ValueError("Controls require the original desktop connection and execution shutdown")
         self.session, self.service = session, service
 

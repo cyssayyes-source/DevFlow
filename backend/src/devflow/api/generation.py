@@ -9,7 +9,7 @@ from contracts import desktop_generation_v1, desktop_generation_v2, desktop_gene
 from contracts.desktop_generation_v1 import generation_to_json
 from contracts.validation import ContractError
 from devflow.api.desktop import DesktopProtocolError, DesktopSession
-from devflow.runtime.desktop_runtime import DesktopLifecycle
+
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import ArtifactError
 from devflow.application.common.credentials import SecretValue
@@ -66,8 +66,7 @@ def generation_error(error: Exception) -> tuple[int, bytes]:
 class GenerationApi:
     def __init__(self, session: DesktopSession, service: GenerationService) -> None:
         if (session.instance_id != service.instance_id or session.health is not service.owner.scheduler.health
-                or not isinstance(session.runtime, DesktopLifecycle)
-                or session.runtime.execution is not service.shutdown):
+                or getattr(session.runtime, "execution", None) is not service.shutdown):
             raise ValueError("Generation requires the original desktop connection and execution shutdown")
         self.session, self.service = session, service
         self._capability = service.contract_version

@@ -13,7 +13,7 @@ from devflow.api.desktop import DesktopProtocolError, DesktopSession
 from devflow.application.skills.errors import SkillSourceConflict
 from devflow.application.skills.models import SkillSourceRegistration
 from devflow.application.skills.ports import SkillSourceStore
-from devflow.runtime.desktop_runtime import DesktopLifecycle
+
 from devflow.workspaces.models import WorkspaceError
 from devflow.application.common.errors import StorageError
 from devflow.skills.registry import SkillSourceRegistry
@@ -67,7 +67,7 @@ class SkillSourcesApi:
     def __init__(self, session: DesktopSession, registry: SkillSourceRegistry) -> None:
         store = registry.store
         runtime = session.runtime
-        if not isinstance(runtime, DesktopLifecycle) or runtime.database is not store.database:
+        if getattr(runtime, "database", None) is not store.database:
             raise ValueError("Skill sources must use the original desktop database and session")
         self.session, self.store = session, store
         self.registry = registry
@@ -76,7 +76,7 @@ class SkillSourcesApi:
     async def response(self, method: str, path: str, query: str, authorization: str | None,
                        body: bytes, last_event_id: str | None) -> tuple[int, bytes]:
         self.session.authenticate(authorization)
-        if CAPABILITY not in self.session.capabilities or self._runtime.database is not self.store.database:
+        if CAPABILITY not in self.session.capabilities or getattr(self._runtime, "database", None) is not self.store.database:
             raise DesktopProtocolError("SERVICE_UNAVAILABLE")
         if not self.session.readiness(authorization)["admission_open"]:
             raise DesktopProtocolError("SERVICE_UNAVAILABLE")
