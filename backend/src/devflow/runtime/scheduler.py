@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 import json
 import sqlite3
 from typing import TYPE_CHECKING, Any, Literal, cast
 
+from devflow.application.runs.schedule import schedule as schedule_run
+from devflow.infrastructure.sqlite.repositories.runs import SqliteSchedulingLedger
 from contracts.validation import loads, validate
 from devflow.agent.graph_documents import decode_graph_document, encode_graph_document
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork, request_digest
@@ -122,29 +124,15 @@ class RunScheduler:
         with self.database.transaction() as tx:
             self._ready()
             now = self.clock()
-            row = tx.execute(
-                "SELECT r.*, c.graph_version, c.state_schema_version, c.deadline_at FROM runs r "
-                "JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?", (run_id,),
-            ).fetchone()
-            if row is None:
-                raise AdmissionDenied("RUN_CONFIGURATION_UNAVAILABLE")
-            self._authorize_run(tx, run_id)
-            if row["status"] != "queued" or row["pause_status"] != "active":
-                raise AdmissionDenied("RUN_NOT_QUEUED")
-            if row["cancel_requested_at"] is not None or row["stop_reason"] is not None:
-                raise AdmissionDenied("RUN_STOPPING")
-            read_run_limits(tx, run_id).require_time(now)
-            if tx.execute("SELECT 1 FROM workspace_claims WHERE workspace_id=? UNION ALL "
-                          "SELECT 1 FROM protection_maintenance WHERE workspace_id=?",
-                          (row["workspace_id"], row["workspace_id"])).fetchone():
-                raise AdmissionDenied("WORKSPACE_BUSY")
-            tx.execute("INSERT INTO workspace_claims VALUES (?, ?, ?)", (row["workspace_id"], run_id, _stamp(now)))
-            tx.execute("UPDATE runs SET status='running', version=version+1, execution_epoch=execution_epoch+1, "
-                       "worker_id=?, lease_expires_at=?, started_at=? WHERE id=? AND status='queued'",
-                       (self.worker_id, _stamp(now + timedelta(seconds=30)), _stamp(now), run_id))
+            facts = schedule_run(
+                SqliteSchedulingLedger(tx), run_id, self.worker_id, now,
+                authorize=lambda: self._authorize_run(tx, run_id),
+                require_time=lambda: read_run_limits(tx, run_id).require_time(now),
+                stamp=_stamp,
+            )
             _event(tx, run_id, "run.status_changed", {"from": "queued", "to": "running"}, _stamp(now))
-            identity = GraphIdentity(run_id, row["graph_thread_id"], row["execution_epoch"] + 1,
-                                     row["graph_version"], row["state_schema_version"])
+            identity = GraphIdentity(run_id, facts.graph_thread_id, facts.execution_epoch + 1,
+                                     facts.graph_version, facts.state_schema_version)
             if self.owner is not None:
                 self.owner.bind_run(tx, identity, now=_stamp(now))
             self._ready()
@@ -152,6 +140,7 @@ class RunScheduler:
         if self.protection is not None:
             self.protection.baseline(run_id)
         return identity
+
     def _admit(self, tx: SqliteUnitOfWork, identity: GraphIdentity, *, finishing_preparation: bool = False) -> None:
         self._authorize_run(tx, identity.run_id)
         if self.owner is not None:

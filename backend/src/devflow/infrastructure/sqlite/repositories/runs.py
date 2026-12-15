@@ -1,6 +1,9 @@
 """Read Run snapshots and creation intent ownership in caller-held scopes."""
 
+from dataclasses import dataclass
 import sqlite3
+
+from devflow.application.runs.schedule import SchedulingFacts
 
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 
@@ -30,3 +33,34 @@ def input_snapshot(connection: sqlite3.Connection, run_id: str) -> sqlite3.Row |
     return connection.execute(
         "SELECT input_snapshot, input_hash FROM run_inputs WHERE run_id=?", (run_id,)
     ).fetchone()
+
+
+@dataclass(frozen=True, slots=True)
+class SqliteSchedulingLedger:
+    tx: SqliteUnitOfWork
+
+    def facts(self, run_id: str) -> SchedulingFacts | None:
+        row = self.tx.execute(
+            """SELECT r.workspace_id, r.graph_thread_id, r.execution_epoch,
+                      c.graph_version, c.state_schema_version, r.status, r.pause_status,
+                      r.cancel_requested_at, r.stop_reason
+               FROM runs r JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?""",
+            (run_id,),
+        ).fetchone()
+        return None if row is None else SchedulingFacts(**dict(row))
+
+    def busy(self, workspace_id: str) -> bool:
+        return self.tx.execute(
+            "SELECT 1 FROM workspace_claims WHERE workspace_id=? UNION ALL "
+            "SELECT 1 FROM protection_maintenance WHERE workspace_id=?",
+            (workspace_id, workspace_id),
+        ).fetchone() is not None
+
+    def claim(self, workspace_id: str, run_id: str, worker_id: str, started: str, expires: str) -> bool:
+        self.tx.execute("INSERT INTO workspace_claims VALUES (?, ?, ?)", (workspace_id, run_id, started))
+        changed = self.tx.execute(
+            "UPDATE runs SET status='running', version=version+1, execution_epoch=execution_epoch+1, "
+            "worker_id=?, lease_expires_at=?, started_at=? WHERE id=? AND status='queued'",
+            (worker_id, expires, started, run_id),
+        )
+        return changed.rowcount == 1
