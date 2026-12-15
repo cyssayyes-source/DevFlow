@@ -15,7 +15,7 @@ from jsonschema import Draft202012Validator
 from referencing import Registry
 
 from contracts.validation import ContractError, SCHEMA_ROOT, loads, read_json
-from devflow.runtime.ports import graph as ports
+from devflow.agent.state import ports
 
 
 MAX_DOCUMENT_BYTES = 262_144
