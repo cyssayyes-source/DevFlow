@@ -135,6 +135,11 @@ class DesktopProfileRegistry:
     def compaction(self) -> bool:
         return self._compaction
 
+    @property
+    def uses_agent_catalog(self) -> bool:
+        """Whether the registry owns the published agent-capable catalog."""
+        return type(self.catalog) is InstalledAgentCatalog
+
     @contextmanager
     def _source(self) -> Iterator[None]:
         try:

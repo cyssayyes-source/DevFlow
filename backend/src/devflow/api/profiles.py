@@ -14,7 +14,6 @@ from contracts.validation import ContractError
 from devflow.api.desktop import DesktopProtocolError, DesktopSession
 
 from devflow.application.models.protocol import ModelProtocol
-from devflow.runtime.native_agent_catalog import InstalledAgentCatalog
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import ArtifactError
 from devflow.application.common.errors import IdempotencyConflict, StorageError
@@ -71,7 +70,7 @@ class DesktopProfilesApi:
                  contract_version: str = CAPABILITY) -> None:
         if (contract_version not in _PREFIXES
                 or registry.logical != (contract_version != CAPABILITY)
-                or isinstance(registry.catalog, InstalledAgentCatalog) != (contract_version in {AGENT_CAPABILITY, COMPACTION_CAPABILITY})
+                or registry.uses_agent_catalog != (contract_version in {AGENT_CAPABILITY, COMPACTION_CAPABILITY})
                 or registry.compaction != (contract_version == COMPACTION_CAPABILITY)):
             raise ValueError("The explicit profile protocol must match the original registry mode")
         if (getattr(session.runtime, "database", None) is not registry.database

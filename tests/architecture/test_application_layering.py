@@ -238,6 +238,12 @@ class ApplicationLayeringTests(unittest.TestCase):
         self.assertIn("devflow.application.models.protocol", imports)
         self.assertNotIn("devflow.runtime.models", imports)
 
+    def test_profiles_api_does_not_depend_on_native_agent_catalog_implementation(self):
+        source = SOURCE_ROOT / "api" / "profiles.py"
+        tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
+        imports = [node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)]
+        self.assertNotIn("devflow.runtime.native_agent_catalog", imports)
+
     def test_api_uses_public_lifecycle_execution_identity(self):
         violations = []
         for source in (SOURCE_ROOT / "api").rglob("*.py"):
