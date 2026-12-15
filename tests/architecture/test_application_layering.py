@@ -265,6 +265,25 @@ class ApplicationLayeringTests(unittest.TestCase):
         for required in ("ProtectionObjects(", "WorkspaceScanner(", "ShadowGitRepository("):
             self.assertIn(required, bootstrap)
 
+    def test_composition_adapters_are_constructed_only_by_bootstrap(self):
+        root = SOURCE_ROOT
+        forbidden = (
+            "SqliteDatabase(", "LocalArtifactStore(", "WindowsExecutionBackend(",
+            "ProtectionObjects(", "WorkspaceScanner(", "ShadowGitRepository(",
+            "SqliteWorkspaceProtectionRepository(",
+        )
+        violations = []
+        inspected_roots = (root / "api", root / "application", root / "tools", root / "agent")
+        for inspected_root in inspected_roots:
+            for source in inspected_root.rglob("*.py"):
+                if "tests" in source.parts:
+                    continue
+                text = source.read_text(encoding="utf-8")
+                for marker in forbidden:
+                    if marker in text:
+                        violations.append(f"{source.relative_to(root)}: {marker}")
+        self.assertEqual(violations, [])
+
 
 if __name__ == "__main__":
     unittest.main()
