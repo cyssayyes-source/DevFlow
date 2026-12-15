@@ -6,7 +6,7 @@ import asyncio
 from collections.abc import Callable
 import sqlite3
 from time import monotonic
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import Any, TypeVar
 
 from contracts.local_index_v1 import CONTRACT_VERSION, local_index_from_json, local_index_to_json
 from contracts.validation import ContractError
@@ -18,9 +18,7 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import ArtifactError
 from devflow.application.common.errors import StorageError
 from devflow.tools.executor import ExecutionControl
-
-if TYPE_CHECKING:
-    from devflow.runtime.execution_owner import AgentExecutionOwner
+from devflow.application.runs.execution import ExecutionOwner
 
 
 CAPABILITY = CONTRACT_VERSION
@@ -80,7 +78,7 @@ class LocalIndexApi:
     """Use the original authenticated desktop session, instance, data lease and owner."""
 
     def __init__(self, session: DesktopSession, management: LocalIndexManagementPort, *,
-                 owner: AgentExecutionOwner | None = None) -> None:
+                 owner: ExecutionOwner | None = None) -> None:
         runtime = session.runtime
         lease = getattr(runtime, "lease", None)
         database = getattr(runtime, "database", None)

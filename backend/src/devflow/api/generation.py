@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from contracts import desktop_generation_v1, desktop_generation_v2, desktop_generation_v3
 from contracts.desktop_generation_v1 import generation_to_json
@@ -15,9 +15,7 @@ from devflow.application.common.errors import ArtifactError
 from devflow.application.common.credentials import SecretValue
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.application.common.errors import RunCreationError
-
-if TYPE_CHECKING:
-    from devflow.runtime.generation import GenerationService
+from devflow.application.runs.execution import GenerationPort
 
 
 CAPABILITY = "desktop-generation.v1"
@@ -64,7 +62,7 @@ def generation_error(error: Exception) -> tuple[int, bytes]:
 
 
 class GenerationApi:
-    def __init__(self, session: DesktopSession, service: GenerationService) -> None:
+    def __init__(self, session: DesktopSession, service: GenerationPort) -> None:
         if (session.instance_id != service.instance_id or session.health is not service.owner.scheduler.health
                 or getattr(session.runtime, "execution", None) is not service.shutdown):
             raise ValueError("Generation requires the original desktop connection and execution shutdown")

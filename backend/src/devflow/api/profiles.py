@@ -6,7 +6,7 @@ import asyncio
 from dataclasses import asdict
 import json
 import sqlite3
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from contracts import desktop_profiles_v1, desktop_profiles_v2, desktop_profiles_v3, desktop_profiles_v4
 from contracts.desktop_profiles_v1 import MAX_RESPONSE_BYTES, profiles_to_json
@@ -20,11 +20,8 @@ from devflow.application.models.protocol import ModelProtocol
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import ArtifactError
 from devflow.application.common.errors import IdempotencyConflict, StorageError
-
-if TYPE_CHECKING:
-    from devflow.runtime.desktop_profiles import DesktopProfileRegistry
-    from devflow.runtime.run_creation_intents import RunCreationIntentService
-    from devflow.runtime.execution_owner import AgentExecutionOwner
+from devflow.application.runs.execution import ExecutionOwner
+from devflow.application.models.profile_ports import ProfileRegistry, ProfileSelection
 
 
 CAPABILITY = "desktop-profiles.v1"
@@ -68,8 +65,8 @@ def profiles_error(error: Exception) -> tuple[int, bytes]:
 
 
 class DesktopProfilesApi:
-    def __init__(self, session: DesktopSession, registry: DesktopProfileRegistry, *,
-                 intents: RunCreationIntentService | None = None, owner: AgentExecutionOwner | None = None,
+    def __init__(self, session: DesktopSession, registry: ProfileRegistry, *,
+                 intents: ProfileSelection | None = None, owner: ExecutionOwner | None = None,
                  contract_version: str = CAPABILITY) -> None:
         if (contract_version not in _PREFIXES
                 or registry.logical != (contract_version != CAPABILITY)

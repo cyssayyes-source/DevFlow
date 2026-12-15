@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -10,36 +9,50 @@ from devflow.application.common.health import HealthCapability
 
 
 class ValidationLease(Protocol):
-    directory: Path
+    @property
+    def directory(self) -> Path: ...
 
     def require_held(self) -> None: ...
 
 
 class ValidationScheduler(Protocol):
-    health: HealthCapability
-    lease: ValidationLease
+    @property
+    def health(self) -> HealthCapability: ...
+
+    @property
+    def lease(self) -> ValidationLease: ...
 
     def require_ready(self) -> None: ...
 
 
 class ValidationArtifactRegistry(Protocol):
-    database: object
+    @property
+    def database(self) -> object: ...
 
 
 class ValidationArtifactStore(Protocol):
-    registry: ValidationArtifactRegistry
-    root: Path
+    @property
+    def registry(self) -> ValidationArtifactRegistry: ...
+
+    @property
+    def root(self) -> Path: ...
 
 
 class WorkspaceValidationPolicyPort(Protocol):
-    database: object
-    scheduler: ValidationScheduler
-    store: ValidationArtifactStore
+    @property
+    def database(self) -> object: ...
+
+    @property
+    def scheduler(self) -> ValidationScheduler: ...
+
+    @property
+    def store(self) -> ValidationArtifactStore: ...
 
     def parse_scope(self, value: dict[str, Any]) -> Any: ...
 
-    def configure(self, workspace_id: str, scopes: tuple[Any, ...], *,
-                  expected_version: int | None, idempotency_key: str) -> Any: ...
+    def configure(
+        self, workspace_id: str, scopes: tuple[Any, ...], *, expected_version: int | None, idempotency_key: str
+    ) -> Any: ...
 
     def current(self, workspace_id: str) -> Any | None: ...
 

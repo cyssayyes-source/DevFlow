@@ -183,21 +183,25 @@ class ApplicationLayeringTests(unittest.TestCase):
         self.assertIs(LegacyUnenteredWaitProof, UnenteredWaitProof)
         self.assertIs(LegacyResourceBoundary, ResourceBoundary)
 
-    def test_application_modules_follow_dependency_direction(self):
-        violations: list[str] = []
-        for source in APPLICATION_ROOT.rglob("*.py"):
-            tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
-            for node in ast.walk(tree):
-                modules = ([node.module] if isinstance(node, ast.ImportFrom) and node.module else [])
-                if isinstance(node, ast.Import):
-                    modules.extend(alias.name for alias in node.names)
-                for module in modules:
-                    if module == "devflow.infrastructure" or module.startswith("devflow.infrastructure."):
-                        violations.append(f"{source.relative_to(APPLICATION_ROOT)}:{node.lineno}: {module}")
-                    if module == "devflow.runtime" or module.startswith("devflow.runtime."):
-                        violations.append(f"{source.relative_to(APPLICATION_ROOT)}:{node.lineno}: {module}")
+    def test_api_and_application_dependencies(self):
+        from devflow.check_architecture import main
 
-        self.assertEqual(violations, [])
+        self.assertEqual(main(), 0)
+
+    def test_layer_guard_resolves_relative_and_nested_imports(self):
+        from devflow.check_architecture import violations
+
+        for package in ("devflow.api.routes", "devflow.application.runs"):
+            for statement in (
+                "import devflow.runtime.models as models",
+                "from devflow import runtime",
+                "from ... import infrastructure",
+                "if TYPE_CHECKING:\n    from ...runtime import models",
+                "def dispatch():\n    from devflow.infrastructure.sqlite import SqliteDatabase",
+            ):
+                with self.subTest(package=package, statement=statement):
+                    self.assertTrue(violations(ast.parse(statement), package))
+            self.assertEqual(violations(ast.parse("from . import local"), package), [])
 
     def test_api_does_not_import_private_sqlite_serialization(self):
         violations = []

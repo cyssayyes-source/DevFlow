@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import re
 import sqlite3
-from typing import TYPE_CHECKING, Any, Protocol
 from uuid import uuid4
 
 from contracts.api import validate_http_request, validate_http_response
@@ -16,10 +15,7 @@ from devflow.application.common.serialization import canonical_json
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import ArtifactError
 from devflow.application.common.errors import IdempotencyConflict, StorageError
-
-if TYPE_CHECKING:
-    from devflow.runtime.execution_owner import AgentExecutionOwner
-    from devflow.runtime.execution_shutdown import ExecutionShutdown
+from devflow.application.runs.execution import ControlsPort
 
 
 CAPABILITY = "run.control"
@@ -57,14 +53,6 @@ _ERRORS = {
 }
 
 
-class _ControlsService(Protocol):
-    owner: AgentExecutionOwner
-    shutdown: ExecutionShutdown
-
-    async def execute(self, operation_id: str, resource_id: str, body: dict[str, Any], *,
-                      idempotency_key: str) -> tuple[int, dict[str, Any]]: ...
-
-
 def is_controls_path(path: str) -> bool:
     """Identify control-shaped paths; the server preserves GET inputs observation."""
     return any(pattern.fullmatch(path) is not None for pattern, _ in _ROUTES) or _UNSUPPORTED.fullmatch(path) is not None
@@ -90,7 +78,7 @@ def controls_error(error: Exception) -> tuple[int, bytes]:
 
 
 class DesktopControlsApi:
-    def __init__(self, session: DesktopSession, service: _ControlsService) -> None:
+    def __init__(self, session: DesktopSession, service: ControlsPort) -> None:
         if (session.health is not service.owner.scheduler.health or service.shutdown.owner is not service.owner
                 or getattr(session.runtime, "execution", None) is not service.shutdown):
             raise ValueError("Controls require the original desktop connection and execution shutdown")

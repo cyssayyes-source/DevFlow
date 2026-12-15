@@ -9,7 +9,7 @@ import json
 import re
 from threading import RLock
 from pathlib import Path
-from typing import Any, Literal, Protocol, cast
+from typing import Any, Literal, Protocol
 from uuid import uuid4
 
 from contracts.desktop_v1 import desktop_from_json, validate_desktop
@@ -156,7 +156,8 @@ class ShutdownEvidence:
 
 
 class DesktopLease(Protocol):
-    directory: Path
+    @property
+    def directory(self) -> Path: ...
 
     def require_held(self) -> None: ...
 
@@ -164,10 +165,17 @@ class DesktopLease(Protocol):
 class DesktopRuntime(Protocol):
     """Internal coordinator capability; never supplied by a client or graph."""
 
-    database: object
-    health: HealthCapability
-    lease: DesktopLease
-    execution: object | None
+    @property
+    def database(self) -> object: ...
+
+    @property
+    def health(self) -> HealthCapability: ...
+
+    @property
+    def lease(self) -> DesktopLease: ...
+
+    @property
+    def execution(self) -> object | None: ...
 
     def startup_evidence(self) -> StartupEvidence:
         """Observe actual startup completion, held lease and current health revision."""

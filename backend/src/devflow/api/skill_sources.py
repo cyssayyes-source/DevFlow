@@ -12,7 +12,6 @@ from contracts.validation import loads
 from devflow.api.desktop import DesktopProtocolError, DesktopSession
 from devflow.application.skills.errors import SkillSourceConflict
 from devflow.application.skills.models import SkillSourceRegistration
-from devflow.application.skills.ports import SkillSourceStore
 
 from devflow.workspaces.models import WorkspaceError
 from devflow.application.common.errors import StorageError

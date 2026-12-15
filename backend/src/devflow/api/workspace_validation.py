@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 import sqlite3
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import Any, TypeVar
 
 from contracts.validation import ContractError, loads
 from contracts.workspace_validation_v1 import (
@@ -17,9 +17,7 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import ArtifactError
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.application.workspace_validation.ports import WorkspaceValidationPolicyPort
-
-if TYPE_CHECKING:
-    from devflow.runtime.execution_owner import AgentExecutionOwner
+from devflow.application.runs.execution import ExecutionOwner
 
 
 CAPABILITY = CONTRACT_VERSION
@@ -72,7 +70,7 @@ async def _worker(work: Callable[[], _T]) -> _T:
 
 class WorkspaceValidationApi:
     def __init__(self, session: DesktopSession, policies: WorkspaceValidationPolicyPort, *,
-                 owner: AgentExecutionOwner | None = None) -> None:
+                 owner: ExecutionOwner | None = None) -> None:
         runtime, scheduler = session.runtime, policies.scheduler
         lease = getattr(runtime, "lease", None)
         if (getattr(runtime, "database", None) is not policies.database

@@ -9,7 +9,8 @@ from devflow.tools.executor import ExecutionControl
 
 
 class LocalIndexManagementPort(Protocol):
-    database: object
+    @property
+    def database(self) -> object: ...
 
     @property
     def ownership_guard(self) -> Callable[[], None]: ...
@@ -20,10 +21,12 @@ class LocalIndexManagementPort(Protocol):
 
     def set_enabled(self, enabled: bool, *, expected_revision: int | None = None) -> dict[str, Any]: ...
 
-    def select_model(self, selected_path: str, *, control: ExecutionControl,
-                     expected_revision: int | None = None) -> dict[str, Any]: ...
+    def select_model(
+        self, selected_path: str, *, control: ExecutionControl, expected_revision: int | None = None
+    ) -> dict[str, Any]: ...
 
-    async def download(self, *, confirmed: bool, control: ExecutionControl,
-                       expected_revision: int | None = None) -> dict[str, Any]: ...
+    async def download(
+        self, *, confirmed: bool, control: ExecutionControl, expected_revision: int | None = None
+    ) -> dict[str, Any]: ...
 
     def cancel_download(self) -> dict[str, Any]: ...
