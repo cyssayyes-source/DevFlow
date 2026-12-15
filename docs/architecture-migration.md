@@ -57,6 +57,14 @@ subprocess boundary remain unchanged.
   adapter for the protection repository.
 - `api/routes/workspace_protection.py` is the dedicated checkpoint route
   dispatcher.
+- API adapters consume explicit capabilities for health state, lifecycle
+  execution identity, artifact registration/root identity, local-index lease
+  ownership, profile operation guards, and scheduler readiness. They do not
+  reach through adapter private members for these checks.
+- Architecture tests enforce that API, application, tools, and agent modules
+  do not construct concrete storage, execution, artifact, or workspace
+  protection adapters. Those composition-owned objects are created by
+  `bootstrap.py`.
 
 ## Composition and compatibility
 
