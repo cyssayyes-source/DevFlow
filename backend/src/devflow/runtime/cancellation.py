@@ -9,8 +9,8 @@ import math
 import sqlite3
 from typing import Any, cast
 
-from devflow.application.runs.cancel import TERMINAL as _TERMINAL, cancellation_receipt, validate_cancel
-from devflow.infrastructure.sqlite.repositories import runs as run_repository
+from devflow.application.runs.cancel import TERMINAL as _TERMINAL, stage_cancel
+from devflow.infrastructure.sqlite.repositories import run_cancellation, runs as run_repository
 from contracts.validation import loads
 from devflow.infrastructure.sqlite.repositories.messages import MessageRepository
 from devflow.infrastructure.artifacts import LocalArtifactStore
@@ -62,14 +62,13 @@ class RunCancellationService:
 
     def _run(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> sqlite3.Row:
         self.scheduler.lease.require_held()
-        row = tx.execute("SELECT r.*,c.graph_version,c.state_schema_version FROM runs r "
-            "JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?", (identity.run_id,)).fetchone()
+        row = run_repository.run_state(tx, identity.run_id)
         if row is None or (row["graph_thread_id"], row["execution_epoch"], row["worker_id"],
                             row["graph_version"], row["state_schema_version"]) != (
                 identity.graph_thread_id, identity.execution_epoch, self.scheduler.worker_id,
                 identity.graph_version, identity.state_schema_version):
             raise AdmissionDenied("EXECUTION_IDENTITY_CONFLICT")
-        return cast(sqlite3.Row, row)
+        return row
 
     def request_cancel(self, identity: GraphIdentity, *, expected_run_version: int,
                        idempotency_key: str) -> dict[str, Any]:
@@ -97,22 +96,12 @@ class RunCancellationService:
     def request_cancel_in(self, tx: SqliteUnitOfWork, identity: GraphIdentity, *,
                            expected_run_version: int, idempotency_key: str) -> dict[str, Any]:
         """Stage the original cancellation intent without committing or signalling."""
-        validate_cancel(expected_run_version, idempotency_key)
-        request = {"identity": asdict(identity), "expected_run_version": expected_run_version}
-        row = self._run(tx, identity)
-        prior = tx.find_receipt("cancel:" + identity.run_id, idempotency_key, request)
-        if prior is not None:
-            return cast(dict[str, Any], prior.response_body)
-        code, response = cancellation_receipt(
-            asdict(identity), idempotency_key, row["status"], row["version"], expected_run_version,
+        return stage_cancel(
+            run_cancellation.SqliteCancellationLedger(tx, identity.run_id), asdict(identity),
+            expected_run_version=expected_run_version, idempotency_key=idempotency_key,
+            owned_run=lambda: self._run(tx, identity),
+            timestamp=lambda: utc_timestamp(self.scheduler.clock()),
         )
-        now = utc_timestamp(self.scheduler.clock())
-        if row["status"] not in _TERMINAL:
-            run_repository.request_cancel(tx, identity.run_id, now)
-            if row["status"] != "cancelling":
-                append_run_event(tx, identity.run_id, "run.status_changed", {"from": row["status"], "to": "cancelling"}, now)
-        tx.store_receipt("cancel:" + identity.run_id, idempotency_key, request, code, response, now)
-        return response
 
     def _intent(self, tx: SqliteUnitOfWork, identity: GraphIdentity, command_id: str) -> None:
         receipt = run_repository.cancellation_intent(tx, identity.run_id, command_id)
@@ -145,8 +134,7 @@ class RunCancellationService:
             if run["status"] in _TERMINAL or run["cancel_requested_at"] is None:
                 return
             if run["status"] != "recovery_required" or run["recovery_reason"] != code:
-                tx.execute("UPDATE runs SET status='recovery_required',recovery_reason=?,version=version+1 WHERE id=?",
-                           (code, identity.run_id))
+                run_cancellation.require_recovery(tx, identity.run_id, code)
                 if run["status"] != "recovery_required":
                     append_run_event(tx, identity.run_id, "run.status_changed",
                         {"from": run["status"], "to": "recovery_required"}, utc_timestamp(self.scheduler.clock()))
@@ -195,15 +183,12 @@ class RunCancellationService:
                 raise AdmissionDenied("CANCELLATION_DRAIN_UNVERIFIED")
             self.coordinator.confirm_for_termination(identity)
             with self.database.snapshot() as connection:
-                planned = connection.execute("SELECT c.id FROM tool_calls c LEFT JOIN process_plans p ON p.call_id=c.id "
-                    "WHERE c.run_id=? AND c.reservation_id IS NULL AND (c.status='planned' OR "
-                    "(p.call_id IS NOT NULL AND c.status IN ('cancelled','denied'))) ORDER BY c.rowid",
-                    (identity.run_id,)).fetchall()
-            for call in planned:
+                planned = run_cancellation.planned_calls(connection, identity.run_id)
+            for call_id in planned:
                 if remaining() <= 0:
                     raise AdmissionDenied("CANCELLATION_DRAIN_UNVERIFIED")
                 async with asyncio.timeout(remaining()):
-                    await self.tools.cancel_planned(identity, call["id"])
+                    await self.tools.cancel_planned(identity, call_id)
             if not await self.tools.drain_run(identity, remaining()):
                 raise AdmissionDenied("CANCELLATION_DRAIN_UNVERIFIED")
             with self.database.transaction() as tx:

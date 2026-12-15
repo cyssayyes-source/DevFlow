@@ -1,4 +1,4 @@
-"""Read Run snapshots and creation intent ownership in caller-held scopes."""
+"""Run snapshots, execution claims and terminal state in caller-held scopes."""
 
 from dataclasses import dataclass
 import sqlite3
@@ -17,22 +17,25 @@ def creation_intent(tx: SqliteUnitOfWork, session_id: str, key: str) -> tuple[st
 
 
 def configuration(connection: sqlite3.Connection, run_id: str) -> sqlite3.Row | None:
-    return connection.execute(
+    row: sqlite3.Row | None = connection.execute(
         "SELECT config_snapshot, config_hash FROM run_configurations WHERE run_id=?", (run_id,)
     ).fetchone()
+    return row
 
 
 def configured_run(connection: sqlite3.Connection, run_id: str) -> sqlite3.Row | None:
-    return connection.execute(
+    row: sqlite3.Row | None = connection.execute(
         """SELECT r.*, c.config_snapshot, c.config_hash FROM runs AS r
            JOIN run_configurations AS c ON c.run_id=r.id WHERE r.id=?""", (run_id,)
     ).fetchone()
+    return row
 
 
 def input_snapshot(connection: sqlite3.Connection, run_id: str) -> sqlite3.Row | None:
-    return connection.execute(
+    row: sqlite3.Row | None = connection.execute(
         "SELECT input_snapshot, input_hash FROM run_inputs WHERE run_id=?", (run_id,)
     ).fetchone()
+    return row
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,11 +69,13 @@ class SqliteSchedulingLedger:
         return changed.rowcount == 1
 
 
-def request_cancel(tx: SqliteUnitOfWork, run_id: str, now: str) -> None:
-    tx.execute(
-        "UPDATE runs SET status='cancelling',cancel_requested_at=coalesce(cancel_requested_at,?),"
-        "version=version+1 WHERE id=?", (now, run_id),
-    )
+def run_state(tx: SqliteUnitOfWork, run_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT r.*,c.graph_version,c.state_schema_version FROM runs r "
+        "JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?",
+        (run_id,),
+    ).fetchone()
+    return row
 
 
 def cancellation_intent(tx: SqliteUnitOfWork, run_id: str, command_id: str) -> str | None:

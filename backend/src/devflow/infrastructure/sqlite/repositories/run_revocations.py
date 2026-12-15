@@ -24,15 +24,6 @@ def cancellation_receipt(tx: SqliteUnitOfWork, run_id: str, key: str) -> sqlite3
     return row
 
 
-def run_state(tx: SqliteUnitOfWork, run_id: str) -> sqlite3.Row | None:
-    row: sqlite3.Row | None = tx.execute(
-        "SELECT r.*,c.graph_version,c.state_schema_version FROM runs r "
-        "JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?",
-        (run_id,),
-    ).fetchone()
-    return row
-
-
 def record(
     tx: SqliteUnitOfWork,
     *,

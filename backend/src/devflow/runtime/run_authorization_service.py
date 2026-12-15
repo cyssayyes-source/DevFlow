@@ -7,7 +7,7 @@ from typing import Any, cast
 
 from contracts.validation import loads, validate
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
-from devflow.infrastructure.sqlite.repositories import run_revocations
+from devflow.infrastructure.sqlite.repositories import run_revocations, runs
 from devflow.infrastructure.sqlite.database import request_digest
 from devflow.runtime.cancellation import RunCancellationService
 from devflow.application.common.errors import AdmissionDenied
@@ -86,7 +86,7 @@ class RunAuthorizationService:
                         response = _revocation_receipt(tx, prior, intent)
                     else:
                         self.scheduler.authorize_run(tx, intent["run_id"], require_native=True)
-                        run = run_revocations.run_state(tx, intent["run_id"])
+                        run = runs.run_state(tx, intent["run_id"])
                         assert run is not None
                         if run["version"] != expected_run_version:
                             raise AdmissionDenied("RUN_VERSION_CONFLICT")
