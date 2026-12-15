@@ -9,7 +9,7 @@ from typing import Literal
 
 from devflow.application.common.errors import StorageError
 from devflow.application.common.ports import BusinessUnitOfWork
-from devflow.application.memory.ports import MemoryCandidateReader, MemoryReader, MemoryWriter, MemoryCandidateStore
+from devflow.application.memory.ports import MemoryCandidateReader, MemoryCandidateWriter, MemoryReader, MemoryWriter, MemoryCandidateStore
 from devflow.application.memory.models import WorkspaceVersion
 from devflow.application.memory.policy import MemoryConflict
 from devflow.infrastructure.sqlite import SqliteDatabase
