@@ -30,18 +30,28 @@ ACCESS = MemoryAccess(user_id=USER.id, workspace_ids=frozenset({ONE.id, TWO.id})
 
 
 class MemoryServiceTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        directory = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(directory.cleanup)
+        root = Path(directory.name)
+        template = SqliteDatabase(root / "prior.sqlite3")
+        prior_migrations = root / "prior_migrations"
+        shutil.copytree(
+            template.migrations_dir, prior_migrations,
+            ignore=lambda _, names: [name for name in names if name.endswith(".sql") and name >= MEMORY_MIGRATIONS[0]],
+        )
+        cls.prior_migrations = prior_migrations
+        cls.template_path = template.path
+        cls.base_version = SqliteDatabase(template.path, migrations_dir=prior_migrations).initialize()
+
     def setUp(self) -> None:
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         root = Path(self.directory.name)
         self.db = SqliteDatabase(root / "business.sqlite3")
-        prior_migrations = root / "prior_migrations"
-        shutil.copytree(
-            self.db.migrations_dir, prior_migrations,
-            ignore=lambda _, names: [name for name in names if name.endswith(".sql") and name >= MEMORY_MIGRATIONS[0]],
-        )
-        self.base = SqliteDatabase(self.db.path, migrations_dir=prior_migrations)
-        self.base_version = self.base.initialize()
+        shutil.copyfile(self.template_path, self.db.path)
+        self.base = SqliteDatabase(self.db.path, migrations_dir=self.prior_migrations)
         with self.base.transaction() as tx:
             for identity, scope in enumerate((ONE, TWO), start=1):
                 tx.execute(

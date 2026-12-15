@@ -15,6 +15,7 @@ from contracts.events import validate_event
 from contracts.validation import ContractError, loads, validate
 from devflow.conversations.messages import MessageRepository
 from devflow.infrastructure.credentials.persistent import SqliteProviderConfigurations
+from tests.support.sqlite import fresh_database
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.tool_metadata import SqliteToolMetadata
 from devflow.runtime.ports.credentials import ProviderBinding
@@ -38,8 +39,7 @@ class RunCreationTests(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name)
-        self.db = SqliteDatabase(self.root / "business.sqlite3")
-        self.db.initialize()
+        self.db = fresh_database(self.root / "business.sqlite3")
         self.blobs = self.root / "blobs"
         self.blobs.mkdir()
         self.reads = 0

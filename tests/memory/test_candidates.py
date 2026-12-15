@@ -10,6 +10,7 @@ import unittest
 from unittest.mock import patch
 
 from devflow.context.builder import ContextError, DeterministicContextBuilder, verify_source_guard
+from tests.support.sqlite import fresh_database
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
 from devflow.memory import (
     MemoryAccess, MemoryCandidateService, MemoryConflict, MemoryContextSource, MemoryDetails,
@@ -38,8 +39,7 @@ class CandidateTests(CandidateRunFixture, unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        self.db = SqliteDatabase(Path(directory.name) / "business.sqlite3")
-        self.db.initialize()
+        self.db = fresh_database(Path(directory.name) / "business.sqlite3")
         self.now = NOW
         self.clock = lambda: self.now
         self.review = MemoryCandidateService(self.db, access=ACCESS, clock=self.clock)

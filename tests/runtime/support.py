@@ -8,7 +8,7 @@ from devflow.application.workspace_protection.service import WorkspaceProtection
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.artifacts.catalog import CatalogArtifactManagement, SqliteCatalogArtifactRegistry
 from devflow.infrastructure.credentials.persistent import SqliteProviderConfigurations
-from devflow.infrastructure.sqlite import SqliteDatabase
+from tests.support.sqlite import fresh_database
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
 from devflow.infrastructure.sqlite.repositories.workspace_protection import SqliteWorkspaceProtectionRepository
@@ -35,8 +35,7 @@ class RuntimeFixture:
         self.root = Path(temporary.name)
         self.lease = DataDirectoryLease(self.root).__enter__()
         self.addCleanup(self.lease.close)
-        self.db = SqliteDatabase(self.root / "business.sqlite3")
-        self.db.initialize()
+        self.db = fresh_database(self.root / "business.sqlite3")
         (self.root / "artifacts").mkdir()
         self.store = LocalArtifactStore(self.root / "artifacts", SqliteArtifactRegistry(self.db),
                                         catalog_registry=SqliteCatalogArtifactRegistry(self.db))
