@@ -224,6 +224,14 @@ class ApplicationLayeringTests(unittest.TestCase):
                     violations.append(f"{source.relative_to(SOURCE_ROOT)}:{line_number}")
         self.assertEqual(violations, [])
 
+    def test_api_does_not_cross_local_index_private_state(self):
+        violations = []
+        source = SOURCE_ROOT / "api" / "local_index.py"
+        for line_number, line in enumerate(source.read_text(encoding="utf-8").splitlines(), 1):
+            if "management._require_held" in line or "_runtime.lease" in line:
+                violations.append(f"{source.relative_to(SOURCE_ROOT)}:{line_number}")
+        self.assertEqual(violations, [])
+
     def test_desktop_execution_does_not_construct_protection_adapters(self):
         source = SOURCE_ROOT / "runtime" / "desktop_execution.py"
         text = source.read_text(encoding="utf-8")
