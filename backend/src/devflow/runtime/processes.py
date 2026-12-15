@@ -6,7 +6,6 @@ from devflow.application.common.errors import ArtifactError
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict, replace
-from datetime import datetime
 from pathlib import PureWindowsPath
 import sqlite3
 import threading
@@ -15,6 +14,8 @@ from uuid import uuid4
 
 from contracts.execution_v2 import execution_from_wire, execution_to_wire
 from contracts.tools import validate_tool_arguments
+from devflow.application.approvals.consume import require_consumed
+from devflow.infrastructure.sqlite.repositories import approvals
 from contracts.validation import loads, validate
 from devflow.application.tool_execution.boundary import protected_workspace_write
 from devflow.infrastructure.artifacts import LocalArtifactStore
@@ -266,25 +267,11 @@ class ProcessJournal:
         with self._lock:
             if manifest["workspace"]["execution_workspace_ref"] not in self._prepared:
                 raise AdmissionDenied("PROCESS_PREPARATION_UNAVAILABLE")
-        row = tx.execute("SELECT a.*,p.arguments_ref,p.review,p.request,p.binding_hash,p.expires_at,"
-            "i.id AS intent_id,i.kind AS intent_kind,i.status AS intent_status,i.payload,i.dispatch_segment_id,"
-            "g.status AS segment_status,g.operation AS segment_operation FROM approvals a JOIN human_proposals p USING(request_id) "
-            "LEFT JOIN human_resume_intents i ON i.approval_id=a.id LEFT JOIN graph_segments g ON g.id=i.dispatch_segment_id "
-            "WHERE a.call_id=? AND a.run_id=? ORDER BY a.revision DESC LIMIT 1",
-            (request["call_id"], request["identity"]["run_id"])).fetchone()
-        call = tx.execute("SELECT * FROM tool_calls WHERE id=?", (request["call_id"],)).fetchone()
-        if (row is None or call is None or row["execution_epoch"] != request["identity"]["execution_epoch"]
-                or row["status"] != "approved" or row["decision"] != "approve" or row["settled"] != 1
-                or row["intent_kind"] != "decision" or row["intent_status"] != "settled"
-                or row["segment_status"] != "settled" or row["segment_operation"] != "resume"
-                or row["confirmed_segment_id"] != row["dispatch_segment_id"]
-                or row["arguments_ref"] != call["arguments_artifact_id"]
-                or loads(row["payload"]) != {"decision": "approve", "binding_hash": row["binding_hash"]}
-                or row["expires_at"] is not None and self.scheduler.clock() >= datetime.fromisoformat(row["expires_at"].replace("Z", "+00:00"))):
-            raise AdmissionDenied("PROCESS_APPROVAL_NOT_CONSUMED")
-        original, review = loads(row["request"]), loads(row["review"])
-        if (original["based_input_seq"], original["context_revision"]) != (request["based_input_seq"], request["context_revision"]):
-            raise AdmissionDenied("CONTEXT_SUPERSEDED")
+        evidence = require_consumed(
+            approvals.latest_evidence(tx, request["call_id"], request["identity"]["run_id"]),
+            request, clock=self.scheduler.clock, refusal="PROCESS_APPROVAL_NOT_CONSUMED",
+        )
+        review = loads(evidence.review)
         validate("api.schema.json", review, "ApprovalReview", version=2)
         if (review["tool_name"] != "execute_process" or review["tool_version"] != 1
                 or review["cwd"] != request["arguments"]["cwd"] or review["arguments_hash"] != digest(request["arguments"])
@@ -292,8 +279,7 @@ class ProcessJournal:
                 or review["policy_summary"] != self._summary(manifest) or len(review["permissions"]) != 1
                 or review["permissions"][0]["capability"] != "process_execute" or review["permissions"][0]["scope"] != "process"):
             raise AdmissionDenied("APPROVAL_REVIEW_MISMATCH")
-        tx.execute("INSERT INTO process_authorizations VALUES (?,?,?,?,?,?)", (
-            request["call_id"], row["id"], row["revision"], row["binding_hash"], row["intent_id"], _stamp(self.scheduler.clock())))
+        approvals.record_authorization(tx, "process", request["call_id"], evidence, _stamp(self.scheduler.clock()))
 
     def verify_reservation(self, reservation: ExecutionReservation) -> bool:
         try:
