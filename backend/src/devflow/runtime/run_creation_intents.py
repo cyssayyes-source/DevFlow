@@ -55,6 +55,11 @@ class RunCreationIntentService:
         self.database, self.clock = owner.database, clock
         self._profile_loader = profile_loader
 
+    @property
+    def profile_loader(self) -> Callable[[], TrustedRunProfiles] | None:
+        """Trusted dynamic profile source bound by composition."""
+        return self._profile_loader
+
     def _now(self) -> datetime:
         value = self.clock()
         if not isinstance(value, datetime) or value.tzinfo is None or value.utcoffset() is None:

@@ -147,6 +147,12 @@ class DesktopProfileRegistry:
                 self.health.storage_fault("DESKTOP_PROFILE_STORAGE_FAILED")
             raise
 
+    @contextmanager
+    def source(self) -> Iterator[None]:
+        """Guard a profile API operation with the original storage domain."""
+        with self._source():
+            yield
+
     def _ready(self) -> None:
         self.lease.require_held()
         state = self.health.snapshot()

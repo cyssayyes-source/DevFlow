@@ -79,7 +79,7 @@ class DesktopProfilesApi:
                 or session.runtime.lease is not registry.lease):
             raise ValueError("Profiles require the original desktop data domain")
         if (intents is None) != (owner is None) or (intents is not None and (
-                intents.database is not registry.database or intents._profile_loader != registry.snapshot
+                intents.database is not registry.database or intents.profile_loader != registry.snapshot
                 or owner is None or owner.runs is not intents.runs or owner.scheduler.owner is not intents.owner)):
             raise ValueError("Dynamic selection requires the original registry loader")
         if owner is not None and owner.models.protocol != (
@@ -165,7 +165,7 @@ class DesktopProfilesApi:
         common = {"instance_id": self.session.instance_id, "selection_mode": self.selection_mode}
         if self._capability != CAPABILITY:
             common |= {"contract_version": self._capability, "registration_mode": "loop_only.v1"}
-        with self.registry._source(), self.registry.health.lifecycle.operation():
+        with self.registry.source(), self.registry.health.lifecycle.operation():
             if operation in {"register", "resolve-register"}:
                 proposal = DesktopProfileProposal(**request["proposal"])
                 register = self.registry.register if operation == "register" else self.registry.resolve_register
