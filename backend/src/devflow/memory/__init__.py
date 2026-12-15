@@ -1,6 +1,6 @@
 """Explicit, scope-isolated user and workspace memory."""
 
-from devflow.memory.candidates import MemoryCandidateService
+from devflow.application.memory.candidates import MemoryCandidateService
 from devflow.memory.context_source import MemoryCandidateContext, MemoryContextSource
 from devflow.memory.models import (
     MemoryAccess,

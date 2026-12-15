@@ -12,8 +12,10 @@ from time import perf_counter_ns
 import unittest
 from unittest.mock import patch
 
+from devflow.application.memory.candidates import MemoryCandidateService
+from devflow.infrastructure.sqlite.repositories.memory_candidates import SqliteMemoryCandidateStore
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
-from devflow.memory import MemoryAccess, MemoryCandidateService, MemoryDetails, MemoryScope
+from devflow.memory import MemoryAccess, MemoryDetails, MemoryScope
 from devflow.memory.context_source import WorkspaceExperienceSource
 from devflow.memory.workspace_version import WorkspaceMemoryVersions
 from devflow.runtime.agent_sources import AgentSourceService
@@ -83,7 +85,7 @@ class RetrievalEvaluation(CandidateRunFixture, RuntimeFixture, unittest.TestCase
         with patch.object(tempfile, "tempdir", str(scratch)):
             self.setup_runtime()
         access = MemoryAccess(workspace_ids=frozenset({"eval_one", "eval_two"}))
-        candidates = MemoryCandidateService(self.db, access=access, clock=lambda: NOW)
+        candidates = MemoryCandidateService(SqliteMemoryCandidateStore(self.db), access=access, clock=lambda: NOW)
         versions = WorkspaceMemoryVersions(self.db, permitted=is_permitted_workspace_path)
         self.labels = {}
         for workspace in ("eval_one", "eval_two"):
@@ -446,7 +448,7 @@ class RetrievalEvaluation(CandidateRunFixture, RuntimeFixture, unittest.TestCase
         versions = WorkspaceMemoryVersions(self.db, permitted=is_permitted_workspace_path)
         version = versions.capture(scope.id, ("guide.txt",))
         self.make_run("prior_inspection", scope=scope)
-        candidates = MemoryCandidateService(self.db, access=access)
+        candidates = MemoryCandidateService(SqliteMemoryCandidateStore(self.db), access=access)
         proposal = candidates.propose_from_run(scope=scope, run_id="prior_inspection", version=version,
             workspace_sha256=version.sha256, user_intent=True,
             details=MemoryDetails("Inspect workspace", "Previously edited the guide."))

@@ -9,11 +9,13 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from devflow.application.memory.candidates import MemoryCandidateService
+from devflow.infrastructure.sqlite.repositories.memory_candidates import SqliteMemoryCandidateStore
 from devflow.context.builder import ContextError, DeterministicContextBuilder, verify_source_guard
 from tests.support.sqlite import fresh_database
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
 from devflow.memory import (
-    MemoryAccess, MemoryCandidateService, MemoryConflict, MemoryContextSource, MemoryDetails,
+    MemoryAccess, MemoryConflict, MemoryContextSource, MemoryDetails,
     MemoryIntentRequired, MemoryNotFound, MemoryScope, MemoryScopeError, MemoryService, SensitiveMemoryError,
     SQLiteLongTermMemoryRetriever,
 )
@@ -42,7 +44,7 @@ class CandidateTests(CandidateRunFixture, unittest.TestCase):
         self.db = fresh_database(Path(directory.name) / "business.sqlite3")
         self.now = NOW
         self.clock = lambda: self.now
-        self.review = MemoryCandidateService(self.db, access=ACCESS, clock=self.clock)
+        self.review = MemoryCandidateService(SqliteMemoryCandidateStore(self.db), access=ACCESS, clock=self.clock)
         self.memory = MemoryService(self.db, access=ACCESS, clock=self.clock)
         self.source = MemoryContextSource(self.db, access=ACCESS, enabled=True, clock=self.clock)
         with self.db.transaction() as tx:
@@ -69,7 +71,7 @@ class CandidateTests(CandidateRunFixture, unittest.TestCase):
 
     def test_only_committed_changes_notify_once_and_observer_failure_is_isolated(self):
         changes = []
-        review = MemoryCandidateService(self.db, access=ACCESS, clock=self.clock,
+        review = MemoryCandidateService(SqliteMemoryCandidateStore(self.db), access=ACCESS, clock=self.clock,
             on_commit=lambda scope: changes.append(self.memory.list(scope=scope)))
         self.make_run("run_prior")
         proposal = self.propose()
@@ -211,7 +213,7 @@ class CandidateTests(CandidateRunFixture, unittest.TestCase):
         with self.assertRaises(MemoryNotFound):
             self.review.review(scope=TWO, candidate_id=candidate.id, action="accept",
                                idempotency_key="x", user_intent=True)
-        foreign = MemoryCandidateService(self.db, access=MemoryAccess(workspace_ids=frozenset({TWO.id})))
+        foreign = MemoryCandidateService(SqliteMemoryCandidateStore(self.db), access=MemoryAccess(workspace_ids=frozenset({TWO.id})))
         with self.assertRaises(MemoryScopeError):
             foreign.list_pending(scope=ONE)
 
@@ -270,7 +272,7 @@ class CandidateTests(CandidateRunFixture, unittest.TestCase):
 
     def test_keep_both_with_edit_and_later_forget_both(self):
         changes = []
-        self.review = MemoryCandidateService(self.db, access=ACCESS, clock=self.clock, on_commit=changes.append)
+        self.review = MemoryCandidateService(SqliteMemoryCandidateStore(self.db), access=ACCESS, clock=self.clock, on_commit=changes.append)
         self.make_run("run_prior")
         self.make_run("run_alternative")
         self.make_run("run_remove")
@@ -364,7 +366,7 @@ class CandidateTests(CandidateRunFixture, unittest.TestCase):
             self.assertEqual(upgraded.inspect_migration_history(reader)[version][1], CANDIDATE_MIGRATION)
         self.assertEqual(MemoryService(upgraded, access=ACCESS, clock=self.clock).search(scope=ONE, query="unittest"),
                          (original,))
-        self.assertEqual(MemoryCandidateService(upgraded, access=ACCESS).list_pending(scope=ONE), ())
+        self.assertEqual(MemoryCandidateService(SqliteMemoryCandidateStore(upgraded), access=ACCESS).list_pending(scope=ONE), ())
 
     def test_pending_candidate_survives_file_binding_migration(self):
         self.make_run("run_prior")
@@ -405,7 +407,7 @@ class CandidateTests(CandidateRunFixture, unittest.TestCase):
         self.assertGreaterEqual(upgraded.initialize(), 53)
         reopened = SqliteDatabase(upgraded.path, migrations_dir=self.db.migrations_dir)
         self.assertEqual(reopened.initialize(), upgraded.initialize())
-        review = MemoryCandidateService(reopened, access=ACCESS, clock=self.clock)
+        review = MemoryCandidateService(SqliteMemoryCandidateStore(reopened), access=ACCESS, clock=self.clock)
         memory = MemoryService(reopened, access=ACCESS, clock=self.clock)
         self.assertEqual(review.list_pending(scope=ONE), (candidate,))
         self.assertEqual(review.list_pending(scope=TWO), ())

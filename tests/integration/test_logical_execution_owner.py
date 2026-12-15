@@ -7,6 +7,8 @@ import os
 import unittest
 from unittest.mock import patch
 
+from devflow.application.memory.candidates import MemoryCandidateService
+from devflow.infrastructure.sqlite.repositories.memory_candidates import SqliteMemoryCandidateStore
 from contracts.model_attempt_v1 import validate_attempt_request, validate_attempt_result
 from contracts.validation import loads
 from devflow.agent.agent_documents import decode_agent_document
@@ -15,7 +17,7 @@ from devflow.context.meter import ByteEstimatePolicy
 from devflow.conversations.messages import MessageRepository
 from devflow.conversations.service import ConversationService
 from devflow.infrastructure.models.attempt_providers import ADAPTER_VERSION
-from devflow.memory import MemoryAccess, MemoryCandidateService, MemoryDetails, MemoryScope, MemoryService
+from devflow.memory import MemoryAccess, MemoryDetails, MemoryScope, MemoryService
 from devflow.memory.context_source import WorkspaceExperienceSource
 from devflow.memory.workspace_version import WorkspaceMemoryVersions
 from devflow.runtime.accounting import read_loop_accounting
@@ -101,7 +103,7 @@ class LogicalExecutionOwnerTests(RuntimeFixture, unittest.IsolatedAsyncioTestCas
             cancel_never_started_in(tx, row, now=_stamp(self.scheduler.clock()), messages=MessageRepository(self.db))
             tx.commit()
         version = versions.capture(scope.id, (path.name,))
-        candidates = MemoryCandidateService(self.db, access=access)
+        candidates = MemoryCandidateService(SqliteMemoryCandidateStore(self.db), access=access)
         candidate = candidates.propose_from_run(scope=scope, run_id=self.run["id"], version=version,
             workspace_sha256=version.sha256, user_intent=True,
             details=MemoryDetails("Explain the original requirement", "Use the fixture sentinel lesson."))

@@ -109,6 +109,7 @@ class MemoryCandidateService:
             "edited": None if edited is None else policy.validated_details(edited),
         }
         with self._store.transaction() as (tx, writer, candidate_writer):
+            writer.require_workspace(scope)
             prior = tx.find_receipt(policy.receipt_scope(scope), key, request)
             if prior is not None:
                 return None if prior.response_status == 204 else writer.find_record(
