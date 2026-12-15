@@ -8,6 +8,7 @@ from typing import Any, cast
 
 from contracts.validation import loads
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
+from devflow.infrastructure.sqlite.repositories import run_intents
 from devflow.infrastructure.sqlite.database import request_digest
 from devflow.runtime.owners import BackendOwner
 from devflow.application.common.errors import AdmissionDenied
@@ -37,10 +38,7 @@ def creation_document(row: sqlite3.Row) -> dict[str, Any]:
 
 def creation_receipt(reader: SqliteUnitOfWork | sqlite3.Connection, row: sqlite3.Row,
                      document: dict[str, Any]) -> dict[str, Any]:
-    receipt = reader.execute("SELECT * FROM command_receipts WHERE scope=? AND idempotency_key=?",
-        ("create_run:" + row["session_id"], row["idempotency_key"])).fetchone()
-    config = reader.execute("SELECT * FROM run_configurations WHERE run_id=?", (row["run_id"],)).fetchone()
-    inputs = reader.execute("SELECT * FROM run_inputs WHERE run_id=?", (row["run_id"],)).fetchone()
+    receipt, config, inputs = run_intents.receipt_facts(reader, row)
     try:
         if (receipt is None or config is None or inputs is None
                 or receipt["response_status"] != 201 or receipt["request_hash"] != request_digest(document["request"])
@@ -73,8 +71,7 @@ def require_run_authorization(tx: SqliteUnitOfWork, run_id: str, *, owner: Backe
     The native-only entry point rejects them. Intent expiry limits confirmation,
     not the lifetime of an already consumed Run.
     """
-    row = tx.execute("SELECT r.session_id,r.worker_id,r.execution_epoch,c.config_snapshot,c.config_hash "
-        "FROM runs r JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?", (run_id,)).fetchone()
+    row = run_intents.authorization(tx, run_id)
     if row is None:
         raise AdmissionDenied("RUN_CONFIGURATION_UNAVAILABLE")
     try:
@@ -85,7 +82,7 @@ def require_run_authorization(tx: SqliteUnitOfWork, run_id: str, *, owner: Backe
             raise ValueError("Run configuration is not an object")
     except (ValueError, TypeError) as error:
         raise StorageError("RUN_AUTHORIZATION_CONFIGURATION_CORRUPT") from error
-    intent = tx.execute("SELECT * FROM run_creation_intents WHERE run_id=?", (run_id,)).fetchone()
+    intent = run_intents.for_run(tx, run_id)
     markers = {"creation_intent_id", "creation_intent_hash"} & config.keys()
     if intent is None and not markers:
         if require_native:

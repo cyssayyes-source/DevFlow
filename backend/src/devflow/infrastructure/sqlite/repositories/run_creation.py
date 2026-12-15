@@ -7,6 +7,7 @@ from typing import Any, cast
 from devflow.application.common.credentials import ProviderBinding
 from devflow.application.common.errors import StorageError
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
+from devflow.infrastructure.sqlite.repositories import run_intents
 from devflow.infrastructure.sqlite.repositories.messages import MessageRepository
 from devflow.infrastructure.sqlite.repositories.run_history import SqliteHistoryReader
 from devflow.infrastructure.sqlite.repositories.runs import creation_intent
@@ -25,12 +26,7 @@ class SqliteCreationLedger:
         return creation_intent(self.tx, session_id, key)
 
     def has_receipt(self, scope: str, key: str) -> bool:
-        return (
-            self.tx.execute(
-                "SELECT 1 FROM command_receipts WHERE scope=? AND idempotency_key=?", (scope, key)
-            ).fetchone()
-            is not None
-        )
+        return run_intents.has_receipt(self.tx, scope, key)
 
     def has_active_run(self, session_id: str) -> bool:
         return (

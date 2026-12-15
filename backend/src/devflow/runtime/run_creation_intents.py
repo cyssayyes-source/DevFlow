@@ -11,6 +11,7 @@ from uuid import uuid4
 
 from contracts.validation import loads, validate
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
+from devflow.infrastructure.sqlite.repositories import run_intents
 from devflow.runtime.owners import BackendOwner
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import IdempotencyConflict, StorageError
@@ -85,7 +86,7 @@ class RunCreationIntentService:
         if (type(digest) is not str or len(digest) != 64
                 or any(character not in "0123456789abcdef" for character in digest)):
             raise AdmissionDenied("RUN_CREATION_INTENT_DIGEST_REQUIRED")
-        row = reader.execute("SELECT * FROM run_creation_intents WHERE id=?", (intent_id,)).fetchone()
+        row = run_intents.load(reader, intent_id)
         if row is None:
             raise AdmissionDenied("RUN_CREATION_INTENT_NOT_FOUND")
         document = self._document(row)
@@ -151,19 +152,14 @@ class RunCreationIntentService:
                     "created_at": utc_timestamp(now), "expires_at": utc_timestamp(now + timedelta(seconds=ttl_seconds))}
                 encoded = _encode(document)
                 digest = _hash(encoded)
-                tx.execute("""INSERT INTO run_creation_intents(id,session_id,idempotency_key,worker_id,
-                    instance_id,confirmation_scope,document,document_hash,created_at,expires_at,status)
-                    VALUES(?,?,?,?,?,?,?,?,?,?,'prepared')""", (document["id"], session_id, idempotency_key,
-                        self.owner.worker_id, self.owner.instance_id, confirmation_scope, encoded, digest,
-                        document["created_at"], document["expires_at"]))
+                run_intents.insert(tx, document, encoded, digest)
                 self.runs.require_ready()
                 tx.commit()
                 return RunCreationIntent(document["id"], digest, encoded.encode("utf-8"))
 
     def _existing(self, tx: SqliteUnitOfWork, session_id: str, key: str, request: dict[str, Any],
                   scope: str) -> RunCreationIntent | None:
-        row = tx.execute("SELECT * FROM run_creation_intents WHERE session_id=? AND idempotency_key=?",
-                         (session_id, key)).fetchone()
+        row = run_intents.existing(tx, session_id, key)
         if row is not None:
             document = self._document(row)
             if _encode(document["request"]) != _encode(request):
@@ -172,8 +168,7 @@ class RunCreationIntentService:
                     scope, self.owner.worker_id, self.owner.instance_id):
                 raise AdmissionDenied("RUN_CREATION_INTENT_MISMATCH")
             return self._intent(row)
-        if tx.execute("SELECT 1 FROM command_receipts WHERE scope=? AND idempotency_key=?",
-                      ("create_run:" + session_id, key)).fetchone() is not None:
+        if run_intents.has_receipt(tx, "create_run:" + session_id, key):
             raise AdmissionDenied("RUN_CREATION_RECEIPT_CONFLICT")
         return None
 
@@ -202,16 +197,14 @@ class RunCreationIntentService:
                     return self._confirmed(tx, row, document, confirmation_id)
                 self._original(tx, row)
                 self._unused(row)
-                if tx.execute("SELECT 1 FROM run_creation_intents WHERE instance_id=? AND confirmation_scope=? "
-                              "AND confirmation_id=?", (row["instance_id"], confirmation_scope, confirmation_id)).fetchone():
+                if run_intents.confirmation_used(tx, row["instance_id"], confirmation_scope, confirmation_id):
                     raise AdmissionDenied("RUN_CREATION_CONFIRMATION_REUSED")
                 result = self.runs.stage_creation(tx, document["session_id"], document["request"],
                     idempotency_key=document["idempotency_key"], prepared=prepared,
                     creation_intent_id=intent_id, expected_sources=_encode(document["sources"]))
                 self._unused(row)
-                tx.execute("""UPDATE run_creation_intents SET status='consumed',run_id=?,confirmation_id=?,
-                    receipt_hash=?,consumed_at=? WHERE id=? AND status='prepared'""",
-                    (result["id"], confirmation_id, _hash(_encode(result)), utc_timestamp(self._now()), intent_id))
+                run_intents.consume(tx, intent_id, result["id"], confirmation_id,
+                                    _hash(_encode(result)), utc_timestamp(self._now()))
                 self.runs.require_ready()
                 tx.commit()
                 return result
@@ -246,8 +239,7 @@ class RunCreationIntentService:
                 if row["status"] == "revoked":
                     return CreationResolution("revoked", None)
                 self._original(tx, row)
-                tx.execute("UPDATE run_creation_intents SET status='revoked',revoked_at=? WHERE id=?",
-                    (utc_timestamp(self._now()), intent_id))
+                run_intents.revoke(tx, intent_id, utc_timestamp(self._now()))
                 self.runs.require_ready()
                 tx.commit()
                 return CreationResolution("revoked", None)
