@@ -42,6 +42,20 @@ class ApplicationLayeringTests(unittest.TestCase):
                     violations.append(f"{source.relative_to(SOURCE_ROOT)}:{node.lineno}: {module}")
         self.assertEqual(violations, [])
 
+    def test_agent_never_imports_runtime_ports(self):
+        violations = []
+        for source in (SOURCE_ROOT / "agent").rglob("*.py"):
+            tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.ImportFrom) and node.module:
+                    if node.module == "devflow.runtime.ports" or node.module.startswith("devflow.runtime.ports."):
+                        violations.append(f"{source.relative_to(SOURCE_ROOT)}:{node.lineno}: {node.module}")
+                elif isinstance(node, ast.Import):
+                    for alias in node.names:
+                        if alias.name == "devflow.runtime.ports" or alias.name.startswith("devflow.runtime.ports."):
+                            violations.append(f"{source.relative_to(SOURCE_ROOT)}:{node.lineno}: {alias.name}")
+        self.assertEqual(violations, [])
+
     def test_legacy_ports_reexport_canonical_errors_and_workspace_facts(self):
         from devflow.application.common.errors import AdmissionDenied, ArtifactError, StorageError
         from devflow.runtime.ports.admission import AdmissionDenied as LegacyAdmissionDenied
