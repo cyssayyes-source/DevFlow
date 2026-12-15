@@ -34,7 +34,7 @@ from devflow.infrastructure.execution.windows import WindowsExecutionBackend
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
-from devflow.memory import MemoryCandidateService
+from devflow.memory.candidates import MemoryCandidateService
 from devflow.application.memory.service import MemoryService
 from devflow.infrastructure.sqlite.repositories.memory import SqliteMemoryStore
 from devflow.memory.context_source import WorkspaceExperienceSource
