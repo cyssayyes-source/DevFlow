@@ -1,8 +1,10 @@
 """Approval evidence and authorization writes within the caller's unit of work."""
 
+import sqlite3
 from typing import Literal
 
 from devflow.application.approvals.consume import ApprovalEvidence
+from devflow.application.approvals.stage import StoredProposal
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 
 
@@ -35,3 +37,25 @@ def record_authorization(
     }[kind]
     tx.execute(sql, (call_id, evidence.approval_id, evidence.revision, evidence.binding_hash,
                      evidence.intent_id, recorded_at))
+
+
+def proposal(reader: sqlite3.Connection | SqliteUnitOfWork, request_id: str) -> StoredProposal | None:
+    row = reader.execute(
+        "SELECT binding_hash, request FROM human_proposals WHERE request_id=?", (request_id,)
+    ).fetchone()
+    return None if row is None else StoredProposal(row["binding_hash"], row["request"])
+
+
+def insert_proposal(
+    tx: SqliteUnitOfWork, *, request_id: str, run_id: str, epoch: int, call_id: str,
+    proposal_ref: str, arguments_ref: str, request: str, review: str, binding_hash: str,
+    expires_at: str | None, created_at: str,
+) -> None:
+    tx.execute(
+        """INSERT INTO human_proposals (
+               request_id, run_id, execution_epoch, call_id, proposal_ref, arguments_ref,
+               request, review, binding_hash, expires_at, created_at
+           ) VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+        (request_id, run_id, epoch, call_id, proposal_ref, arguments_ref, request,
+         review, binding_hash, expires_at, created_at),
+    )

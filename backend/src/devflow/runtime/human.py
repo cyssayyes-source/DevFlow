@@ -22,7 +22,8 @@ from devflow.application.common.artifacts import ArtifactRef
 from devflow.agent.state.ports import (
     DrainEvidence, GraphIdentity, GraphPosition, ResumeIntent, WaitBinding, WaitEvidence, WaitPosition,
 )
-from devflow.application.common.errors import IdempotencyConflict
+from devflow.application.approvals.stage import require_current_basis, validate_proposal
+from devflow.infrastructure.sqlite.repositories import approvals
 from devflow.runtime.run_limits import read_run_limits
 from devflow.agent.state.graph_recovery import UnenteredWaitProof
 from devflow.application.runs.projections import run_projection
@@ -102,19 +103,7 @@ class HumanWaitService:
         The caller owns redaction and call preparation. This entry point is not
         an HTTP command, and neither it nor a user decision can authorize writes.
         """
-        for value in (request_id, call_id):
-            validate("common.schema.json", value, "Id", version=2)
-        validate("../approval-v2/approval.schema.json", review, "ApprovalReview", version=2)
-        if type(review["tool_version"]) is not int:
-            raise ValueError("Approval tool version requires an integer")
-        for counter in (based_input_seq, context_revision):
-            if type(counter) is not int or not 0 <= counter <= 9007199254740991:
-                raise ValueError("Approval basis requires integer counters")
-        validate("common.schema.json", expires_at, "NullableTimestamp", version=2)
-        if arguments_ref.classification != "restricted_raw" or review["arguments_hash"] != arguments_ref.sha256:
-            raise AdmissionDenied("APPROVAL_ARGUMENTS_MISMATCH")
-        if arguments_ref.size_bytes > 1048576:
-            raise AdmissionDenied("APPROVAL_ARGUMENTS_TOO_LARGE")
+        validate_proposal(request_id, call_id, arguments_ref, review, based_input_seq, context_revision, expires_at)
         arguments = loads(self.store.read_internal(arguments_ref, run_id=identity.run_id))
         display = review["arguments_display"]
         if display["mode"] == "reference":
@@ -129,11 +118,9 @@ class HumanWaitService:
                     "expires_at": expires_at}
         binding_hash = request_digest(proposal)
         with self.database.snapshot() as connection:
-            prior = connection.execute("SELECT * FROM human_proposals WHERE request_id=?", (request_id,)).fetchone()
+            prior = approvals.proposal(connection, request_id)
         if prior is not None:
-            if prior["binding_hash"] != binding_hash:
-                raise IdempotencyConflict("Approval request already binds another proposal")
-            return WaitRequest(**loads(prior["request"]))
+            return WaitRequest(**loads(prior.replay(binding_hash)))
         checked_arguments = ApprovalArguments.prepare(self.database, self.store, identity,
             worker_id=self.scheduler.worker_id, call_id=call_id, arguments_ref=arguments_ref, arguments=arguments,
             review=review, based_input_seq=based_input_seq, context_revision=context_revision)
@@ -144,23 +131,23 @@ class HumanWaitService:
             self.scheduler._admit(tx, identity)
             run = self._run(tx, identity)
             checked_arguments.recheck(tx, run)
-            if (run["received_input_seq"], run["applied_input_seq"], run["context_revision"]) != (
-                    based_input_seq, based_input_seq, context_revision):
-                raise AdmissionDenied("CONTEXT_SUPERSEDED")
-            if review["execution_policy_digest"] != run["execution_policy_digest"]:
-                raise AdmissionDenied("POLICY_CHANGED")
-            if expires_at is not None and self.scheduler.clock() >= datetime.fromisoformat(expires_at.replace("Z", "+00:00")):
-                raise AdmissionDenied("APPROVAL_EXPIRED")
-            prior = tx.execute("SELECT * FROM human_proposals WHERE request_id=?", (request_id,)).fetchone()
+            require_current_basis(
+                received=run["received_input_seq"], applied=run["applied_input_seq"],
+                revision=run["context_revision"], policy=run["execution_policy_digest"],
+                based_input_seq=based_input_seq, context_revision=context_revision,
+                reviewed_policy=review["execution_policy_digest"], expires_at=expires_at, clock=self.scheduler.clock,
+            )
+            prior = approvals.proposal(tx, request_id)
             if prior is not None:
-                if prior["binding_hash"] != binding_hash:
-                    raise IdempotencyConflict("Approval request already binds another proposal")
-                return WaitRequest(**loads(prior["request"]))
+                return WaitRequest(**loads(prior.replay(binding_hash)))
             now = _stamp(self.scheduler.clock())
             self.registry.register(tx, record, kind="approval_proposal", created_at=now)
-            tx.execute("INSERT INTO human_proposals VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                       (request_id, identity.run_id, identity.execution_epoch, call_id, request.proposal_ref,
-                        arguments_ref.artifact_id, _json(asdict(request)), _json(review), binding_hash, expires_at, now))
+            approvals.insert_proposal(
+                tx, request_id=request_id, run_id=identity.run_id, epoch=identity.execution_epoch,
+                call_id=call_id, proposal_ref=request.proposal_ref, arguments_ref=arguments_ref.artifact_id,
+                request=_json(asdict(request)), review=_json(review), binding_hash=binding_hash,
+                expires_at=expires_at, created_at=now,
+            )
             tx.commit()
         return request
 
