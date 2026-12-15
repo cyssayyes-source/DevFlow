@@ -65,6 +65,15 @@ class LocalIndexManagement:
         self._require_held()
         verify_private_directory(self.directory, expected_identity=self._identity)
 
+    def require_held(self) -> None:
+        """Verify that the original private management directory is held."""
+        self._owned()
+
+    @property
+    def ownership_guard(self) -> Callable[[], None]:
+        """Original composition lease guard used for identity binding."""
+        return self._require_held
+
     def _load(self) -> None:
         self._owned()
         path = self.directory / "settings.json"

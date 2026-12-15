@@ -83,7 +83,7 @@ class LocalIndexApi:
                  owner: AgentExecutionOwner | None = None) -> None:
         runtime = session.runtime
         if (not isinstance(runtime, DesktopLifecycle) or runtime.database is not management.service.database
-                or management._require_held != runtime.lease.require_held
+                or management.ownership_guard != runtime.lease.require_held
                 or owner is not None and (owner.scheduler.database is not runtime.database
                     or owner.scheduler.health is not session.health or owner.scheduler.lease is not runtime.lease)):
             raise ValueError("Index management requires the original desktop data domain and owner")
@@ -91,7 +91,7 @@ class LocalIndexApi:
 
     def _stopping(self) -> bool:
         try:
-            self._runtime.lease.require_held()
+            self.management.require_held()
         except StorageError:
             return True
         return self.session.health.snapshot().status != "healthy"
