@@ -113,11 +113,12 @@ class MemoryCandidateService:
             "edited": None if edited is None else policy.validated_details(edited),
         }
         with self._database.transaction() as tx:
-            records.require_workspace(tx, scope)
+            writer = records.SqliteMemoryWriter(tx)
+            writer.require_workspace(scope)
             prior = tx.find_receipt(policy.receipt_scope(scope), key, request)
             if prior is not None:
-                return None if prior.response_status == 204 else records.find_record(
-                    tx, scope, *policy.receipt_reference(prior.response_body),
+                return None if prior.response_status == 204 else writer.find_record(
+                    scope, *policy.receipt_reference(prior.response_body),
                 )
             candidate = candidates.get(tx, scope, candidate_id)
             if candidate.details is None:
@@ -131,7 +132,7 @@ class MemoryCandidateService:
                     raise MemoryConflict("The candidate's workspace files must be reverified")
                 _require_current(tx, scope, version, candidate.workspace_sha256)
             now = policy.timestamp(self._clock())
-            result = self._review(tx, candidate, candidate.details, action, edited, now)
+            result = self._review(tx, writer, candidate, candidate.details, action, edited, now)
             body = {} if result is None else {"memory_id": result.memory_id, "revision": result.revision}
             tx.store_receipt(policy.receipt_scope(scope), key, request, 204 if result is None else 200, body, now)
             tx.commit()
@@ -141,7 +142,7 @@ class MemoryCandidateService:
 
     @staticmethod
     def _review(
-        tx: SqliteUnitOfWork, candidate: MemoryCandidate, original: MemoryDetails,
+        tx: SqliteUnitOfWork, writer: records.SqliteMemoryWriter, candidate: MemoryCandidate, original: MemoryDetails,
         action: ReviewAction, edited: MemoryDetails | None, now: str,
     ) -> MemoryRecord | None:
         if action == "reject":
@@ -156,7 +157,7 @@ class MemoryCandidateService:
         if action == "forget_both":
             assert candidate.related is not None
             candidates.finish(tx, candidate, "revoked", None)
-            records.forget_record(tx, scope, candidate.related[0], now)
+            writer.forget_record(scope, candidate.related[0], now)
             return None
         if candidates.terminal(tx, scope.id, candidate.source.run_id) != candidate.source:
             raise MemoryConflict("The terminal source has changed")
@@ -169,11 +170,11 @@ class MemoryCandidateService:
         if action == "replace":
             assert candidate.related is not None
             memory_id, expected_revision = candidate.related
-            current = policy.require_active(records.find_record(tx, scope, memory_id, None), expected_revision)
-            records.retire(tx, current, "superseded", now)
+            current = policy.require_active(writer.find_record(scope, memory_id, None), expected_revision)
+            writer.retire(current, "superseded", now)
             revision, validity = current.revision + 1, current.validity_version + 1
-        result = records.insert(
-            tx, scope, memory_id, revision, "task_experience", details, now=now, validity_version=validity,
+        result = writer.insert(
+            scope, memory_id, revision, "task_experience", details, now=now, validity_version=validity,
             source_digest=request_digest({"candidate_id": candidate.id, "source_sha256": candidate.source.sha256,
                                           "action": action, "details": policy.validated_details(details)}),
         )

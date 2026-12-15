@@ -14,8 +14,9 @@ from contracts.validation import loads
 from devflow.api.desktop import DesktopProtocolError, DesktopSession
 from devflow.memory import (
     MemoryAccess, MemoryCandidate, MemoryCandidateService, MemoryConflict, MemoryDetails, MemoryIntentRequired, MemoryNotFound,
-    MemoryRecord, MemoryScope, MemoryScopeError, MemoryService, SensitiveMemoryError,
+    MemoryRecord, MemoryScope, MemoryScopeError, SensitiveMemoryError,
 )
+from devflow.application.memory.service import MemoryService
 from devflow.memory.candidates import SAVING_ACTIONS
 from devflow.memory.workspace_version import WorkspaceMemoryVersions
 from devflow.runtime.desktop_runtime import DesktopLifecycle

@@ -20,7 +20,7 @@ from contracts.accounting_events_v1 import validate_accounting_append
 from contracts.modules_v2 import validate_module_request
 from contracts.validation import loads
 from devflow.application.common.ports import CommandReceipt
-from devflow.application.common.serialization import canonical_json
+from devflow.application.common.serialization import canonical_json, request_digest as request_digest
 from devflow.infrastructure.write_barrier import WriteBarrier, storage_write_barrier
 from devflow.infrastructure.sqlite.writers import local_sqlite_writers
 from devflow.application.common.errors import IdempotencyConflict, MigrationError, StorageError
@@ -43,11 +43,6 @@ class _ConnectionSession:
 
 # Compatibility for runtime adapters that still import the former private name.
 _canonical_json = canonical_json
-
-
-def request_digest(request: Any) -> str:
-    """Hash a parsed JSON request including its command and resource scope."""
-    return hashlib.sha256(_canonical_json(request).encode("utf-8")).hexdigest()
 
 
 def _statements(script: str) -> Iterator[str]:

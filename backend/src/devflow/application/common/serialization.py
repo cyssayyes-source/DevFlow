@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from typing import Any
 
@@ -14,3 +15,8 @@ def canonical_json(value: Any) -> str:
     if loads(encoded) != value:
         raise ValueError("Value is outside the JSON data model")
     return encoded
+
+
+def request_digest(request: Any) -> str:
+    """Hash a parsed JSON request including its command and resource scope."""
+    return hashlib.sha256(canonical_json(request).encode("utf-8")).hexdigest()
