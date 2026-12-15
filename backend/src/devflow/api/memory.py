@@ -122,7 +122,7 @@ class MemoryApi:
     def __init__(self, session: DesktopSession, lifecycle: DesktopLifecycle, *,
                  versions: WorkspaceMemoryVersions | None = None,
                  on_commit: Callable[[MemoryScope], None] | None = None) -> None:
-        if session._runtime is not lifecycle or session._health is not lifecycle.health:
+        if session.runtime is not lifecycle or session.health is not lifecycle.health:
             raise ValueError("Memory management requires the original desktop data domain")
         self.session, self._lifecycle, self._versions = session, lifecycle, versions
         self._on_commit = on_commit

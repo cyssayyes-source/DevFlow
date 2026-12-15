@@ -65,9 +65,9 @@ def generation_error(error: Exception) -> tuple[int, bytes]:
 
 class GenerationApi:
     def __init__(self, session: DesktopSession, service: GenerationService) -> None:
-        if (session._instance_id != service.instance_id or session._health is not service.owner.scheduler.health
-                or not isinstance(session._runtime, DesktopLifecycle)
-                or session._runtime._execution is not service.shutdown):
+        if (session._instance_id != service.instance_id or session.health is not service.owner.scheduler.health
+                or not isinstance(session.runtime, DesktopLifecycle)
+                or session.runtime._execution is not service.shutdown):
             raise ValueError("Generation requires the original desktop connection and execution shutdown")
         self.session, self.service = session, service
         self._capability = service.contract_version

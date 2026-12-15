@@ -86,9 +86,9 @@ async def _worker(work: Callable[[], _T]) -> _T:
 class WorkspaceValidationApi:
     def __init__(self, session: DesktopSession, policies: WorkspaceValidationPolicies, *,
                  owner: AgentExecutionOwner | None = None) -> None:
-        runtime, scheduler = session._runtime, policies.scheduler
+        runtime, scheduler = session.runtime, policies.scheduler
         if (not isinstance(runtime, DesktopLifecycle) or runtime.database is not policies.database
-                or runtime.lease is not scheduler.lease or session._health is not scheduler.health
+                or runtime.lease is not scheduler.lease or session.health is not scheduler.health
                 or not isinstance(policies.store._registry, SqliteArtifactRegistry)
                 or policies.store._registry._database is not policies.database
                 or policies.store._root.resolve() != runtime.lease.directory.resolve() / "artifacts"
@@ -119,12 +119,12 @@ class WorkspaceValidationApi:
 
     async def _dispatch(self, operation: str, request: dict[str, Any]) -> tuple[int, bytes]:
         try:
-            with self.session._health.lifecycle.operation():
+            with self.session.health.lifecycle.operation():
                 return await _worker(lambda: self._settings(operation, request))
         except IdempotencyConflict:
             raise
         except (StorageError, sqlite3.DatabaseError, ArtifactError, OSError):
-            self.session._health.storage_fault("VALIDATION_SETTINGS_STORAGE_FAILED")
+            self.session.health.storage_fault("VALIDATION_SETTINGS_STORAGE_FAILED")
             raise
 
     def _settings(self, operation: str, request: dict[str, Any]) -> tuple[int, bytes]:

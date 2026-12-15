@@ -81,11 +81,11 @@ class LocalIndexApi:
 
     def __init__(self, session: DesktopSession, management: LocalIndexManagement, *,
                  owner: AgentExecutionOwner | None = None) -> None:
-        runtime = session._runtime
+        runtime = session.runtime
         if (not isinstance(runtime, DesktopLifecycle) or runtime.database is not management.service.database
                 or management._require_held != runtime.lease.require_held
                 or owner is not None and (owner.scheduler.database is not runtime.database
-                    or owner.scheduler.health is not session._health or owner.scheduler.lease is not runtime.lease)):
+                    or owner.scheduler.health is not session.health or owner.scheduler.lease is not runtime.lease)):
             raise ValueError("Index management requires the original desktop data domain and owner")
         self.session, self.management, self._owner, self._runtime = session, management, owner, runtime
 
@@ -94,7 +94,7 @@ class LocalIndexApi:
             self._runtime.lease.require_held()
         except StorageError:
             return True
-        return self.session._health.snapshot().status != "healthy"
+        return self.session.health.snapshot().status != "healthy"
 
     async def response(self, method: str, path: str, query: str, authorization: str | None,
                        body: bytes, last_event_id: str | None) -> tuple[int, bytes]:
@@ -119,7 +119,7 @@ class LocalIndexApi:
 
     async def _dispatch(self, operation: str, request: dict[str, Any]) -> tuple[int, bytes]:
         try:
-            with self.session._health.lifecycle.operation():
+            with self.session.health.lifecycle.operation():
                 control = ExecutionControl(monotonic() + (1800 if operation == "download" else 120), self._stopping)
                 revision = request.get("expected_settings_revision")
                 if operation == "download":
@@ -137,5 +137,5 @@ class LocalIndexApi:
                 return 200, local_index_to_json("StatusResult", {"contract_version": CONTRACT_VERSION,
                     "instance_id": self.session._instance_id, "status": status})
         except (StorageError, sqlite3.DatabaseError, ArtifactError, OSError, PrivateDirectoryError):
-            self.session._health.storage_fault("LOCAL_INDEX_MANAGEMENT_STORAGE_FAILED")
+            self.session.health.storage_fault("LOCAL_INDEX_MANAGEMENT_STORAGE_FAILED")
             raise

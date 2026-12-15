@@ -74,9 +74,9 @@ class DesktopProfilesApi:
                 or isinstance(registry.catalog, InstalledAgentCatalog) != (contract_version in {AGENT_CAPABILITY, COMPACTION_CAPABILITY})
                 or registry.compaction != (contract_version == COMPACTION_CAPABILITY)):
             raise ValueError("The explicit profile protocol must match the original registry mode")
-        if (not isinstance(session._runtime, DesktopLifecycle)
-                or session._runtime.database is not registry.database or session._health is not registry.health
-                or session._runtime.lease is not registry.lease):
+        if (not isinstance(session.runtime, DesktopLifecycle)
+                or session.runtime.database is not registry.database or session.health is not registry.health
+                or session.runtime.lease is not registry.lease):
             raise ValueError("Profiles require the original desktop data domain")
         if (intents is None) != (owner is None) or (intents is not None and (
                 intents.database is not registry.database or intents._profile_loader != registry.snapshot

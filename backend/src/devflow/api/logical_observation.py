@@ -20,12 +20,12 @@ V2_CAPABILITY = logical_observation_v2.CONTRACT_VERSION
 
 class LogicalObservationApi(ObservationApi):
     def __init__(self, session: DesktopSession, queries: RunQueries) -> None:
-        super().__init__(queries, health=session._health)
+        super().__init__(queries, health=session.health)
         self.session = session
 
     def _fault(self) -> None:
-        if self.session._health.snapshot().status != "storage_fault":
-            self.session._health.storage_fault("LOGICAL_OBSERVATION_STORAGE_FAILED")
+        if self.session.health.snapshot().status != "storage_fault":
+            self.session.health.storage_fault("LOGICAL_OBSERVATION_STORAGE_FAILED")
 
     @contextmanager
     def _reading(self, version: int = 1) -> Iterator[None]:

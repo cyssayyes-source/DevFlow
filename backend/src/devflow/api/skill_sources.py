@@ -63,7 +63,7 @@ class SkillSourcesApi:
     """Only management calls can register roots; model tools receive source IDs."""
 
     def __init__(self, session: DesktopSession, store: SkillSourceStore) -> None:
-        runtime = session._runtime
+        runtime = session.runtime
         if not isinstance(runtime, DesktopLifecycle) or runtime.database is not store.database:
             raise ValueError("Skill sources must use the original desktop database and session")
         self.session, self.store = session, store
@@ -96,7 +96,7 @@ class SkillSourcesApi:
             include_disabled = parameters.get("include_disabled", "0")
             if include_disabled not in {"0", "1"}:
                 raise DesktopProtocolError("INVALID_REQUEST")
-            with self.session._health.lifecycle.operation():
+            with self.session.health.lifecycle.operation():
                 sources = (self.store.user_sources(include_disabled=include_disabled == "1")
                            if workspace_id is None else self.store.for_workspace(
                                workspace_id, include_disabled=include_disabled == "1"))
@@ -111,7 +111,7 @@ class SkillSourcesApi:
             raise DesktopProtocolError("INVALID_REQUEST") from None
         if type(request) is not dict:
             raise DesktopProtocolError("INVALID_REQUEST")
-        with self.session._health.lifecycle.operation():
+        with self.session.health.lifecycle.operation():
             if path.endswith("/register"):
                 required = {"source_id", "scope", "workspace_id", "root_path", "expected_version"}
                 if set(request) != required:

@@ -53,7 +53,7 @@ class WorkspaceProtectionApi:
             raise DesktopProtocolError("INVALID_REQUEST")
         match = _LIST.fullmatch(path)
         if match and method == "GET":
-            with self.session._health.lifecycle.operation():
+            with self.session.health.lifecycle.operation():
                 if body:
                     raise DesktopProtocolError("INVALID_REQUEST")
                 if query:
@@ -80,7 +80,7 @@ class WorkspaceProtectionApi:
         if (type(request) is not dict or set(request) != {"run_id", "root_identity"}
                 or type(request["run_id"]) is not str or type(request["root_identity"]) is not str):
             raise DesktopProtocolError("INVALID_REQUEST")
-        with self.session._health.lifecycle.operation():
+        with self.session.health.lifecycle.operation():
             result = await __import__("asyncio").to_thread(self.protection.rollback, match[1], request["run_id"],
                 match[2], request["root_identity"], idempotency_key)
         return 200, json.dumps(result, separators=(",", ":")).encode()

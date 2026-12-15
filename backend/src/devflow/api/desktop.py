@@ -198,6 +198,16 @@ class DesktopSession:
         self._compatible = False
         self._shutdown_id: str | None = None
 
+    @property
+    def runtime(self) -> DesktopRuntime:
+        """Expose the trusted lifecycle capability to API adapters."""
+        return self._runtime
+
+    @property
+    def health(self) -> HealthGate:
+        """Expose the health capability to API adapters."""
+        return self._health
+
     def accept_startup(self, document: bytes, *, host: str, port: int) -> dict[str, Any]:
         """Called once from the trusted private pipe after the actual bind."""
         with self._lock:
