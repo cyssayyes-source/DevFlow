@@ -92,7 +92,7 @@ def controls_error(error: Exception) -> tuple[int, bytes]:
 class DesktopControlsApi:
     def __init__(self, session: DesktopSession, service: _ControlsService) -> None:
         if (session.health is not service.owner.scheduler.health or service.shutdown.owner is not service.owner
-                or not isinstance(session.runtime, DesktopLifecycle) or session.runtime._execution is not service.shutdown):
+                or not isinstance(session.runtime, DesktopLifecycle) or session.runtime.execution is not service.shutdown):
             raise ValueError("Controls require the original desktop connection and execution shutdown")
         self.session, self.service = session, service
 

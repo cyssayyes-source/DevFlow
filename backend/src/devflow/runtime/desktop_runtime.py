@@ -72,6 +72,12 @@ class DesktopLifecycle:
             execution.owner._require_original()
             self._execution = execution
 
+    @property
+    def execution(self) -> ExecutionShutdown | None:
+        """Return the bound execution owner for trusted API identity checks."""
+        with self._lock:
+            return self._execution
+
     def _reconcile(self) -> None:
         revision = self.health.begin_reconcile()
         now = _stamp(datetime.now(timezone.utc))
