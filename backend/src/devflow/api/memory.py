@@ -12,7 +12,10 @@ from typing import Any
 
 from contracts.validation import loads
 from devflow.api.desktop import DesktopProtocolError, DesktopSession
-from devflow.application.memory.models import MemoryAccess, MemoryCandidate, MemoryDetails, MemoryRecord, MemoryScope`r`nfrom devflow.application.memory.policy import MemoryConflict, MemoryIntentRequired, MemoryNotFound, MemoryScopeError, SensitiveMemoryError`r`nfrom devflow.application.memory.service import MemoryService`r`nfrom devflow.memory.candidates import MemoryCandidateService, SAVING_ACTIONS`r`nfrom devflow.memory.candidates import SAVING_ACTIONS
+from devflow.application.memory.models import MemoryAccess, MemoryCandidate, MemoryDetails, MemoryRecord, MemoryScope
+from devflow.application.memory.policy import MemoryConflict, MemoryIntentRequired, MemoryNotFound, MemoryScopeError, SensitiveMemoryError
+from devflow.application.memory.service import MemoryService
+from devflow.memory.candidates import MemoryCandidateService, SAVING_ACTIONS
 from devflow.memory.workspace_version import WorkspaceMemoryVersions
 from devflow.runtime.desktop_runtime import DesktopLifecycle
 from devflow.application.common.errors import AdmissionDenied
