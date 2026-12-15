@@ -14,11 +14,10 @@ from devflow.infrastructure.sqlite.database import SqliteUnitOfWork
 from devflow.memory.models import (
     MemoryAccess, MemoryCandidate, MemoryDetails, MemoryRecord, MemoryScope, TerminalMemorySource,
 )
-from devflow.memory.service import (
-    MemoryConflict, MemoryNotFound, MemoryScopeError, _SqlReader, _current_revision, _forget_record,
-    _identifier, _insert, _limit, _notify_commit, _receipt_key, _receipt_record, _receipt_scope, _require_intent, _revision,
-    _require_scope, _require_workspace, _retire, _timestamp, _utc_now, _validated_details,
-)
+from devflow.application.memory import policy
+from devflow.application.memory.policy import MemoryConflict, MemoryNotFound, MemoryScopeError
+from devflow.infrastructure.sqlite.repositories import memory as records
+from devflow.infrastructure.sqlite.repositories.memory import SqlReader
 from devflow.memory.workspace_version import WorkspaceVersion, workspace_binding
 from devflow.application.common.errors import StorageError
 
@@ -58,12 +57,12 @@ def terminal_source(row: sqlite3.Row) -> TerminalMemorySource:
 
 
 def _workspace_scope(access: MemoryAccess, scope: MemoryScope) -> None:
-    _require_scope(access, scope)
+    policy.require_scope(access, scope)
     if scope.type != "workspace":
         raise MemoryScopeError("Run candidates require a workspace grant")
 
 
-def _terminal(reader: _SqlReader, workspace_id: str, run_id: str) -> TerminalMemorySource:
+def _terminal(reader: SqlReader, workspace_id: str, run_id: str) -> TerminalMemorySource:
     row = reader.execute(
         """SELECT * FROM memory_terminal_run_sources WHERE workspace_id=? AND run_id=?
            ORDER BY event_seq DESC LIMIT 1""",
@@ -101,15 +100,15 @@ def _published_candidate(row: sqlite3.Row) -> MemoryCandidate:
     return _candidate(row, tuple(json.loads(row["source_paths"])))
 
 
-def _require_current(reader: _SqlReader, scope: MemoryScope, version: WorkspaceVersion, sha256: str) -> None:
+def _require_current(reader: SqlReader, scope: MemoryScope, version: WorkspaceVersion, sha256: str) -> None:
     if version.sha256 != sha256 or workspace_binding(reader, scope.id) != version.binding:
         raise MemoryConflict("Workspace version has changed")
 
 
 def _related(
-    reader: _SqlReader, scope: MemoryScope, details: MemoryDetails,
+    reader: SqlReader, scope: MemoryScope, details: MemoryDetails,
 ) -> tuple[Literal["add", "duplicate", "conflict"], tuple[str, int] | None]:
-    expiry = None if details.expires_at is None else _timestamp(details.expires_at)
+    expiry = None if details.expires_at is None else policy.timestamp(details.expires_at)
     row = reader.execute(
         """SELECT memory_id, revision,
                   (title=? AND content=? AND keywords=? AND applies_when=? AND expires_at IS ?) AS identical
@@ -143,7 +142,7 @@ class MemoryCandidateService:
     """Local review entry point, called after the user selects a terminal Run."""
 
     def __init__(
-        self, database: SqliteDatabase, *, access: MemoryAccess, clock: Callable[[], datetime] = _utc_now,
+        self, database: SqliteDatabase, *, access: MemoryAccess, clock: Callable[[], datetime] = policy.utc_now,
         on_commit: Callable[[MemoryScope], None] | None = None,
     ) -> None:
         self._database, self._access, self._clock = database, access, clock
@@ -153,11 +152,11 @@ class MemoryCandidateService:
         self, *, scope: MemoryScope, run_id: str, details: MemoryDetails, workspace_sha256: str,
         user_intent: bool = False, version: WorkspaceVersion | None = None,
     ) -> MemoryCandidate:
-        _require_intent(user_intent)
+        policy.require_intent(user_intent)
         _workspace_scope(self._access, scope)
-        _identifier(run_id)
+        policy.identifier(run_id)
         workspace_digest(workspace_sha256)
-        payload = _validated_details(details)
+        payload = policy.validated_details(details)
         with self._database.transaction() as tx:
             source = _terminal(tx, scope.id, run_id)
             proposal_sha256 = request_digest({
@@ -187,7 +186,7 @@ class MemoryCandidateService:
                  source.result_version, source.result_sha256, source.sha256,
                  workspace_sha256, _POLICY_VERSION, proposal_sha256, details.title, details.content,
                  details.keywords, details.applies_when, payload["expires_at"], *(related or (None, None)),
-                 review, _timestamp(self._clock())),
+                 review, policy.timestamp(self._clock())),
             ).fetchone()
             if row is None:
                 raise StorageError("Memory candidate write did not return its record")
@@ -201,24 +200,24 @@ class MemoryCandidateService:
     def list_pending(self, *, scope: MemoryScope, limit: int = 20) -> tuple[MemoryCandidate, ...]:
         _workspace_scope(self._access, scope)
         with self._database.snapshot() as reader:
-            _require_workspace(reader, scope)
+            records.require_workspace(reader, scope)
             rows = reader.execute(
                 _CANDIDATES + "WHERE c.workspace_id=? AND c.status='candidate' ORDER BY c.created_at, c.id LIMIT ?",
-                (scope.id, _limit(limit)),
+                (scope.id, policy.limit(limit)),
             ).fetchall()
         return tuple(_published_candidate(row) for row in rows)
 
     def terminal_for(self, *, scope: MemoryScope, run_id: str) -> TerminalMemorySource:
         _workspace_scope(self._access, scope)
         with self._database.snapshot() as reader:
-            return _terminal(reader, scope.id, _identifier(run_id))
+            return _terminal(reader, scope.id, policy.identifier(run_id))
 
     def pending_paths(self, *, scope: MemoryScope, candidate_id: str) -> tuple[str, ...] | None:
         _workspace_scope(self._access, scope)
         with self._database.snapshot() as reader:
             row = reader.execute(
                 _CANDIDATES + "WHERE c.workspace_id=? AND c.id=? AND c.status='candidate'",
-                (scope.id, _identifier(candidate_id)),
+                (scope.id, policy.identifier(candidate_id)),
             ).fetchone()
         return None if row is None else tuple(json.loads(row["source_paths"]))
 
@@ -227,15 +226,15 @@ class MemoryCandidateService:
     ) -> TerminalMemorySource | None:
         """Inspect the historical provenance of a retained revision."""
         _workspace_scope(self._access, scope)
-        _identifier(memory_id)
+        policy.identifier(memory_id)
         with self._database.snapshot() as reader:
-            _require_workspace(reader, scope)
+            records.require_workspace(reader, scope)
             row = reader.execute(
                 """SELECT c.* FROM memory_candidates c JOIN memory_records m
                      ON m.scope_type='workspace' AND m.scope_id=c.workspace_id
                      AND m.memory_id=c.memory_id AND m.revision=c.memory_revision
                    WHERE c.workspace_id=? AND c.memory_id=? AND c.memory_revision=?""",
-                (scope.id, memory_id, _revision(revision)),
+                (scope.id, memory_id, policy.revision(revision)),
             ).fetchone()
         return None if row is None else _candidate(row).source
 
@@ -243,19 +242,21 @@ class MemoryCandidateService:
         self, *, scope: MemoryScope, candidate_id: str, action: ReviewAction, idempotency_key: str,
         edited: MemoryDetails | None = None, user_intent: bool = False, version: WorkspaceVersion | None = None,
     ) -> MemoryRecord | None:
-        _require_intent(user_intent)
+        policy.require_intent(user_intent)
         _workspace_scope(self._access, scope)
-        _identifier(candidate_id)
-        key = _receipt_key(idempotency_key)
+        policy.identifier(candidate_id)
+        key = policy.receipt_key(idempotency_key)
         request = {
             "operation": "review_candidate", "candidate_id": candidate_id, "action": action,
-            "edited": None if edited is None else _validated_details(edited),
+            "edited": None if edited is None else policy.validated_details(edited),
         }
         with self._database.transaction() as tx:
-            _require_workspace(tx, scope)
-            prior = tx.find_receipt(_receipt_scope(scope), key, request)
+            records.require_workspace(tx, scope)
+            prior = tx.find_receipt(policy.receipt_scope(scope), key, request)
             if prior is not None:
-                return None if prior.response_status == 204 else _receipt_record(tx, scope, prior.response_body)
+                return None if prior.response_status == 204 else records.find_record(
+                    tx, scope, *policy.receipt_reference(prior.response_body),
+                )
             row = tx.execute(
                 _CANDIDATES + "WHERE c.workspace_id=? AND c.id=?", (scope.id, candidate_id),
             ).fetchone()
@@ -272,13 +273,13 @@ class MemoryCandidateService:
                 if version is None or version.paths != candidate.source_paths:
                     raise MemoryConflict("The candidate's workspace files must be reverified")
                 _require_current(tx, scope, version, candidate.workspace_sha256)
-            now = _timestamp(self._clock())
+            now = policy.timestamp(self._clock())
             result = self._review(tx, candidate, candidate.details, action, edited, now)
             body = {} if result is None else {"memory_id": result.memory_id, "revision": result.revision}
-            tx.store_receipt(_receipt_scope(scope), key, request, 204 if result is None else 200, body, now)
+            tx.store_receipt(policy.receipt_scope(scope), key, request, 204 if result is None else 200, body, now)
             tx.commit()
         if result is not None or action == "forget_both":
-            _notify_commit(self._on_commit, scope)
+            policy.notify_commit(self._on_commit, scope)
         return result
 
     @staticmethod
@@ -298,7 +299,7 @@ class MemoryCandidateService:
         if action == "forget_both":
             assert candidate.related is not None
             _finish(tx, candidate, "revoked", None)
-            _forget_record(tx, scope, candidate.related[0], now)
+            records.forget_record(tx, scope, candidate.related[0], now)
             return None
         if _terminal(tx, scope.id, candidate.source.run_id) != candidate.source:
             raise MemoryConflict("The terminal source has changed")
@@ -311,13 +312,13 @@ class MemoryCandidateService:
         if action == "replace":
             assert candidate.related is not None
             memory_id, expected_revision = candidate.related
-            current = _current_revision(tx, scope, memory_id, expected_revision)
-            _retire(tx, current, "superseded", now)
+            current = policy.require_active(records.find_record(tx, scope, memory_id, None), expected_revision)
+            records.retire(tx, current, "superseded", now)
             revision, validity = current.revision + 1, current.validity_version + 1
-        result = _insert(
+        result = records.insert(
             tx, scope, memory_id, revision, "task_experience", details, now=now, validity_version=validity,
             source_digest=request_digest({"candidate_id": candidate.id, "source_sha256": candidate.source.sha256,
-                                          "action": action, "details": _validated_details(details)}),
+                                          "action": action, "details": policy.validated_details(details)}),
         )
         _finish(tx, candidate, "accepted", result)
         return result

@@ -1,8 +1,14 @@
 """Validation shared by explicit memory commands and candidate review."""
 
+from collections.abc import Callable
+from dataclasses import asdict
 from datetime import datetime, timezone
 from hashlib import sha256
+import logging
 import re
+
+from devflow.application.common.errors import StorageError
+from devflow.application.memory.models import MemoryAccess, MemoryDetails, MemoryRecord, MemoryScope
 
 
 KINDS = frozenset(("user_preference", "project_convention", "task_experience"))
@@ -98,3 +104,50 @@ def search_terms(query: str) -> str | None:
     if any(len(term) > 64 for term in terms) or len(terms) > 16:
         raise ValueError("Memory query contains too many or oversized terms")
     return " AND ".join(f'"{term}"*' for term in terms) if terms else None
+
+
+def require_scope(access: MemoryAccess, scope: MemoryScope) -> None:
+    if not isinstance(access, MemoryAccess):
+        raise TypeError("Memory requires authorized scope grants")
+    if not isinstance(scope, MemoryScope) or scope.type not in ("user", "workspace"):
+        raise MemoryScopeError("Expected a user or workspace scope")
+    identifier(scope.id)
+    authorized = scope.id == access.user_id if scope.type == "user" else scope.id in access.workspace_ids
+    if not authorized:
+        raise MemoryScopeError("Memory scope is unavailable")
+
+
+def validated_details(details: MemoryDetails) -> dict[str, object]:
+    validate_text(details.title, 1, 256)
+    validate_text(details.content, 1, 4096)
+    validate_text(details.keywords, 0, 512)
+    validate_text(details.applies_when, 0, 1024)
+    values = asdict(details)
+    values["expires_at"] = None if details.expires_at is None else timestamp(details.expires_at)
+    return values
+
+
+def require_active(current: MemoryRecord, expected_revision: int) -> MemoryRecord:
+    if current.revision != expected_revision or current.status != "active":
+        raise MemoryConflict("Memory revision is no longer active")
+    return current
+
+
+def receipt_scope(scope: MemoryScope) -> str:
+    return f"memory:{scope.type}:{scope.id}"
+
+
+def receipt_reference(body: object) -> tuple[str, int]:
+    if not isinstance(body, dict) or type(body.get("memory_id")) is not str or type(body.get("revision")) is not int:
+        raise StorageError("Memory receipt is invalid")
+    return body["memory_id"], body["revision"]
+
+
+def notify_commit(callback: Callable[[MemoryScope], None] | None, scope: MemoryScope) -> None:
+    if callback is None or scope.type != "workspace":
+        return
+    try:
+        callback(scope)
+    except Exception:
+        # A derived index failure cannot undo or misreport an authoritative commit.
+        logging.getLogger("devflow.memory.service").warning("Memory index notification failed")

@@ -3,16 +3,33 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import datetime
 from hashlib import sha256
 import sqlite3
-from typing import TYPE_CHECKING, Protocol, cast
+from typing import Protocol, cast
 
 from devflow.application.common.errors import StorageError
 from devflow.application.memory.policy import MemoryNotFound, MemoryScopeError, timestamp
 from devflow.infrastructure.sqlite.database import SqliteUnitOfWork
 
-if TYPE_CHECKING:
-    from devflow.memory.models import MemoryDetails, MemoryKind, MemoryRecord, MemoryScope, MemoryStatus
+from devflow.application.memory.models import (
+    MemoryDetails, MemoryKind, MemoryRecord, MemoryScope, MemoryScopeType, MemorySource, MemoryStatus,
+)
+
+
+def _record(row: sqlite3.Row) -> MemoryRecord:
+    return MemoryRecord(
+        memory_id=row["memory_id"], revision=row["revision"], schema_version=row["schema_version"],
+        kind=cast(MemoryKind, row["kind"]), scope=MemoryScope(cast(MemoryScopeType, row["scope_type"]), row["scope_id"]),
+        title=row["title"], content=row["content"], content_sha256=row["content_sha256"],
+        keywords=row["keywords"], applies_when=row["applies_when"],
+        source=MemorySource(row["source_kind"], row["source_ref"], row["source_sha256"]),
+        evidence_class=row["evidence_class"], status=cast(MemoryStatus, row["status"]),
+        validity_version=row["validity_version"],
+        verified_at=None if row["verified_at"] is None else datetime.fromisoformat(row["verified_at"]),
+        expires_at=None if row["expires_at"] is None else datetime.fromisoformat(row["expires_at"]),
+        created_at=datetime.fromisoformat(row["created_at"]), updated_at=datetime.fromisoformat(row["updated_at"]),
+    )
 
 
 class SqlReader(Protocol):
@@ -26,7 +43,7 @@ def require_workspace(reader: SqlReader, scope: MemoryScope) -> None:
         raise MemoryScopeError("Memory workspace is unavailable")
 
 
-def find_record(reader: SqlReader, scope: MemoryScope, memory_id: str, revision: int | None) -> sqlite3.Row:
+def find_record(reader: SqlReader, scope: MemoryScope, memory_id: str, revision: int | None) -> MemoryRecord:
     row = reader.execute(
         """SELECT * FROM memory_records
            WHERE scope_type=? AND scope_id=? AND memory_id=? AND (? IS NULL OR revision=?)
@@ -35,13 +52,13 @@ def find_record(reader: SqlReader, scope: MemoryScope, memory_id: str, revision:
     ).fetchone()
     if row is None:
         raise MemoryNotFound("Memory is unavailable in this scope")
-    return cast(sqlite3.Row, row)
+    return _record(row)
 
 
 def insert(
     tx: SqliteUnitOfWork, scope: MemoryScope, memory_id: str, revision: int, kind: MemoryKind,
     details: MemoryDetails, *, now: str, source_digest: str, validity_version: int,
-) -> sqlite3.Row:
+) -> MemoryRecord:
     expires = None if details.expires_at is None else timestamp(details.expires_at)
     row = tx.execute(
         """INSERT INTO memory_records
@@ -56,7 +73,7 @@ def insert(
     ).fetchone()
     if row is None:
         raise StorageError("Memory write did not return its revision")
-    return cast(sqlite3.Row, row)
+    return _record(row)
 
 
 def retire(
@@ -103,17 +120,17 @@ def set_recall(tx: SqliteUnitOfWork, scope: MemoryScope, enabled: bool, now: str
     )
 
 
-def list_records(reader: SqlReader, scope: MemoryScope, include_inactive: bool, limit: int) -> list[sqlite3.Row]:
+def list_records(reader: SqlReader, scope: MemoryScope, include_inactive: bool, limit: int) -> tuple[MemoryRecord, ...]:
     rows = reader.execute(
         """SELECT * FROM memory_records
            WHERE scope_type=? AND scope_id=? AND (? OR status='active')
            ORDER BY updated_at DESC, memory_id, revision DESC LIMIT ?""",
         (scope.type, scope.id, include_inactive, limit),
     ).fetchall()
-    return rows
+    return tuple(_record(row) for row in rows)
 
 
-def search(reader: SqlReader, scope: MemoryScope, now: str, match: str, limit: int) -> list[sqlite3.Row]:
+def search(reader: SqlReader, scope: MemoryScope, now: str, match: str, limit: int) -> tuple[MemoryRecord, ...]:
     rows = reader.execute(
         """SELECT m.* FROM memory_records_fts
            JOIN memory_records m ON m.ordinal=memory_records_fts.rowid
@@ -122,7 +139,7 @@ def search(reader: SqlReader, scope: MemoryScope, now: str, match: str, limit: i
            ORDER BY m.updated_at DESC, m.memory_id, m.revision DESC LIMIT ?""",
         (scope.type, scope.id, now, match, limit),
     ).fetchall()
-    return rows
+    return tuple(_record(row) for row in rows)
 
 
 def verify_search_index(tx: SqliteUnitOfWork) -> None:
