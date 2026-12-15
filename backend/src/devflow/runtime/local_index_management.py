@@ -61,6 +61,11 @@ class LocalIndexManagement:
         self._load()
         service.configure(SemanticSearchSettings(self._enabled, self._selected))
 
+    @property
+    def database(self) -> SqliteDatabase:
+        """Database identity used to bind this capability to the desktop session."""
+        return self.service.database
+
     def _owned(self) -> None:
         self._require_held()
         verify_private_directory(self.directory, expected_identity=self._identity)

@@ -224,6 +224,13 @@ class ApplicationLayeringTests(unittest.TestCase):
         self.assertIn("devflow.application.workbench.queries", imports)
         self.assertNotIn("devflow.runtime.workbench", imports)
 
+    def test_local_index_api_depends_on_application_management_port(self):
+        source = SOURCE_ROOT / "api" / "local_index.py"
+        tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
+        imports = [node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)]
+        self.assertIn("devflow.application.local_index.ports", imports)
+        self.assertNotIn("devflow.runtime.local_index_management", imports)
+
     def test_api_uses_public_lifecycle_execution_identity(self):
         violations = []
         for source in (SOURCE_ROOT / "api").rglob("*.py"):

@@ -13,7 +13,7 @@ from contracts.validation import ContractError
 from devflow.api.desktop import DesktopProtocolError, DesktopSession
 from devflow.application.common.errors import PrivateDirectoryError
 
-from devflow.runtime.local_index_management import LocalIndexManagement
+from devflow.application.local_index.ports import LocalIndexManagementPort
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import ArtifactError
 from devflow.application.common.errors import StorageError
@@ -79,12 +79,12 @@ async def _worker(work: Callable[[], _T]) -> _T:
 class LocalIndexApi:
     """Use the original authenticated desktop session, instance, data lease and owner."""
 
-    def __init__(self, session: DesktopSession, management: LocalIndexManagement, *,
+    def __init__(self, session: DesktopSession, management: LocalIndexManagementPort, *,
                  owner: AgentExecutionOwner | None = None) -> None:
         runtime = session.runtime
         lease = getattr(runtime, "lease", None)
         database = getattr(runtime, "database", None)
-        if (database is not management.service.database or lease is None
+        if (database is not management.database or lease is None
                 or management.ownership_guard != lease.require_held
                 or owner is not None and (owner.scheduler.database is not database
                     or owner.scheduler.health is not session.health or owner.scheduler.lease is not lease)):
