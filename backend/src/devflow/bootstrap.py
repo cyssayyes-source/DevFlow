@@ -38,7 +38,7 @@ from devflow.memory import MemoryCandidateService
 from devflow.application.memory.service import MemoryService
 from devflow.infrastructure.sqlite.repositories.memory import SqliteMemoryStore
 from devflow.memory.context_source import WorkspaceExperienceSource
-from devflow.memory.service import verify_search_index
+from devflow.infrastructure.sqlite.repositories.memory import verify_search_index
 from devflow.memory.workspace_version import WorkspaceMemoryVersions
 from devflow.runtime.desktop_runtime import DesktopLifecycle
 from devflow.runtime.health import HealthGate

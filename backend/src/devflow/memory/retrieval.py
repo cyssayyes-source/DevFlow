@@ -11,7 +11,7 @@ from devflow.memory.layers import LongTermMemoryReference
 from devflow.memory.models import MemoryAccess, MemoryScope
 from devflow.memory.ports import LongTermMemoryRetriever
 from devflow.application.memory.policy import utc_now as _utc_now
-from devflow.memory.service import rebuild_search_index
+from devflow.infrastructure.sqlite.repositories.memory import rebuild_search_index
 
 
 class SQLiteLongTermMemoryRetriever(LongTermMemoryRetriever):
