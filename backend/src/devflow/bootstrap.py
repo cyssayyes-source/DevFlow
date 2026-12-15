@@ -34,9 +34,10 @@ from devflow.infrastructure.execution.windows import WindowsExecutionBackend
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
-from devflow.memory.candidates import MemoryCandidateService
+from devflow.application.memory.candidates import MemoryCandidateService
 from devflow.application.memory.service import MemoryService
 from devflow.infrastructure.sqlite.repositories.memory import SqliteMemoryStore
+from devflow.infrastructure.sqlite.repositories.memory_candidates import SqliteMemoryCandidateStore
 from devflow.memory.context_source import WorkspaceExperienceSource
 from devflow.infrastructure.sqlite.repositories.memory import verify_search_index
 from devflow.memory.workspace_version import WorkspaceMemoryVersions
@@ -436,7 +437,7 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
         memory = MemoryApi(
             session, lifecycle, versions=memory_versions,
             records=lambda access: MemoryService(memory_store, access=access),
-            candidates=lambda access: MemoryCandidateService(database, access=access),
+            candidates=lambda access: MemoryCandidateService(SqliteMemoryCandidateStore(database), access=access),
         )
         server = await DesktopHttpServer(session, content, on_safe_response=exit_requested.set,
                                          observation=ObservationApi(RunQueries(database), artifacts_enabled=True, health=health),

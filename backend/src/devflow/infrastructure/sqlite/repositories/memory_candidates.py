@@ -1,11 +1,20 @@
 """Candidate and terminal Run projections in caller-owned transactions."""
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime
 import json
 import sqlite3
 from typing import Literal
 
 from devflow.application.common.errors import StorageError
+from devflow.application.common.ports import BusinessUnitOfWork
+from devflow.application.memory.ports import MemoryCandidateReader, MemoryReader, MemoryWriter, MemoryCandidateStore
+from devflow.application.memory.models import WorkspaceVersion
+from devflow.application.memory.policy import MemoryConflict
+from devflow.infrastructure.sqlite import SqliteDatabase
+from devflow.infrastructure.sqlite.repositories.memory import SqliteMemoryReader, SqliteMemoryWriter
+from devflow.infrastructure.sqlite.repositories.workspace_memory import binding as workspace_binding
 from devflow.application.memory import policy
 from devflow.application.memory.models import MemoryCandidate, MemoryDetails, MemoryRecord, MemoryScope, TerminalMemorySource
 from devflow.application.memory.policy import MemoryNotFound
@@ -175,3 +184,72 @@ def get(tx: SqliteUnitOfWork, scope: MemoryScope, candidate_id: str) -> MemoryCa
     if row is None:
         raise MemoryNotFound("Candidate is unavailable in this workspace")
     return _published_candidate(row)
+
+
+class SqliteMemoryCandidateReader:
+    def __init__(self, reader: SqlReader) -> None:
+        self._reader = reader
+
+    def terminal(self, scope: MemoryScope, run_id: str) -> TerminalMemorySource:
+        return terminal(self._reader, scope.id, run_id)
+
+    def proposal(self, scope: MemoryScope, run_id: str, version: int) -> tuple[str, MemoryCandidate] | None:
+        return proposal(self._reader, scope, run_id, version)
+
+    def list_pending(self, scope: MemoryScope, limit: int) -> tuple[MemoryCandidate, ...]:
+        return list_pending(self._reader, scope, limit)
+
+    def pending_paths(self, scope: MemoryScope, candidate_id: str) -> tuple[str, ...] | None:
+        return pending_paths(self._reader, scope, candidate_id)
+
+    def origin(self, scope: MemoryScope, memory_id: str, revision: int) -> TerminalMemorySource | None:
+        return origin(self._reader, scope, memory_id, revision)
+
+    def get(self, scope: MemoryScope, candidate_id: str) -> MemoryCandidate:
+        return get(self._reader, scope, candidate_id)
+
+    def related(self, scope: MemoryScope, details: MemoryDetails) -> tuple[str, tuple[str, int] | None]:
+        return related(self._reader, scope, details)
+
+    def require_current(self, scope: MemoryScope, version: WorkspaceVersion, sha256: str) -> None:
+        if version.sha256 != sha256 or workspace_binding(self._reader, scope.id) != version.binding:
+            raise MemoryConflict("Workspace version has changed")
+
+
+class SqliteMemoryCandidateWriter(SqliteMemoryCandidateReader):
+    def __init__(self, tx: SqliteUnitOfWork) -> None:
+        super().__init__(tx)
+        self._tx = tx
+
+    def insert(
+        self, *, candidate_id: str, scope: MemoryScope, source: TerminalMemorySource, workspace_sha256: str,
+        version: int, proposal_sha256: str, details: MemoryDetails, related: tuple[str, int] | None,
+        review: str, now: str, source_paths: tuple[str, ...],
+    ) -> MemoryCandidate:
+        return insert(
+            self._tx, candidate_id=candidate_id, scope=scope, source=source, workspace_sha256=workspace_sha256,
+            version=version, proposal_sha256=proposal_sha256, details=details, related=related, review=review,
+            now=now, source_paths=source_paths,
+        )
+
+    def finish(
+        self, candidate: MemoryCandidate, status: Literal["accepted", "revoked"], result: MemoryRecord | None,
+    ) -> None:
+        finish(self._tx, candidate, status, result)
+
+
+class SqliteMemoryCandidateStore:
+    """Provide candidate and record views over one SQLite transaction boundary."""
+
+    def __init__(self, database: SqliteDatabase) -> None:
+        self._database = database
+
+    @contextmanager
+    def snapshot(self) -> Iterator[tuple[MemoryReader, MemoryCandidateReader]]:
+        with self._database.snapshot() as reader:
+            yield SqliteMemoryReader(reader), SqliteMemoryCandidateReader(reader)
+
+    @contextmanager
+    def transaction(self) -> Iterator[tuple[BusinessUnitOfWork, MemoryWriter, MemoryCandidateWriter]]:
+        with self._database.transaction() as tx:
+            yield tx, SqliteMemoryWriter(tx), SqliteMemoryCandidateWriter(tx)

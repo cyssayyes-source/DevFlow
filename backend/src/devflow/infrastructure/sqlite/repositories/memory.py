@@ -52,7 +52,7 @@ def recall_allowed(reader: SqlReader, scope: MemoryScope) -> bool:
     return setting is None or bool(setting["recall_enabled"])
 
 
-def verify_search_index(tx: SqliteUnitOfWork) -> None:
+def _verify_search_index(tx: SqliteUnitOfWork) -> None:
     tx.execute("INSERT INTO memory_records_fts(memory_records_fts) VALUES ('integrity-check')")
     if tx.execute(
         """SELECT 1 FROM memory_records m LEFT JOIN memory_records_fts f ON f.rowid=m.ordinal
@@ -65,7 +65,7 @@ def verify_search_index(tx: SqliteUnitOfWork) -> None:
         raise StorageError("Memory search index differs from active revisions")
 
 
-def rebuild_search_index(tx: SqliteUnitOfWork) -> int:
+def _rebuild_search_index(tx: SqliteUnitOfWork) -> int:
     tx.execute("INSERT INTO memory_records_fts(memory_records_fts, rank) VALUES ('secure-delete', 1)")
     tx.execute("DELETE FROM memory_records_fts")
     inserted = tx.execute(
@@ -198,3 +198,15 @@ class SqliteMemoryStore:
     def transaction(self) -> Iterator[tuple[BusinessUnitOfWork, SqliteMemoryWriter]]:
         with self._database.transaction() as tx:
             yield tx, SqliteMemoryWriter(tx)
+
+
+def verify_search_index(database: SqliteDatabase) -> None:
+    with database.transaction() as tx:
+        _verify_search_index(tx)
+
+
+def rebuild_search_index(database: SqliteDatabase) -> int:
+    with database.transaction() as tx:
+        count = _rebuild_search_index(tx)
+        tx.commit()
+        return count

@@ -27,12 +27,8 @@ class MemoryService(ApplicationMemoryService):
 
 
 def verify_search_index(database: SqliteDatabase) -> None:
-    with database.transaction() as tx:
-        records.verify_search_index(tx)
+    records.verify_search_index(database)
 
 
 def rebuild_search_index(database: SqliteDatabase) -> int:
-    with database.transaction() as tx:
-        count = records.rebuild_search_index(tx)
-        tx.commit()
-        return count
+    return records.rebuild_search_index(database)

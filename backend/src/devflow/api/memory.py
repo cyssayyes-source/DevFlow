@@ -15,7 +15,7 @@ from devflow.api.desktop import DesktopProtocolError, DesktopSession
 from devflow.application.memory.models import MemoryAccess, MemoryCandidate, MemoryDetails, MemoryRecord, MemoryScope
 from devflow.application.memory.policy import MemoryConflict, MemoryIntentRequired, MemoryNotFound, MemoryScopeError, SensitiveMemoryError
 from devflow.application.memory.service import MemoryService
-from devflow.memory.candidates import MemoryCandidateService, SAVING_ACTIONS
+from devflow.application.memory.candidates import MemoryCandidateService, SAVING_ACTIONS
 from devflow.memory.workspace_version import WorkspaceMemoryVersions
 from devflow.runtime.desktop_runtime import DesktopLifecycle
 from devflow.application.common.errors import AdmissionDenied

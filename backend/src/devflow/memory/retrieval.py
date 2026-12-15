@@ -73,7 +73,4 @@ class SQLiteLongTermMemoryRetriever(LongTermMemoryRetriever):
 
     def rebuild_index(self) -> int:
         """Explicit database maintenance, independent of the automatic recall toggle."""
-        with self._source.database.transaction() as tx:
-            count = rebuild_search_index(tx)
-            tx.commit()
-            return count
+        return rebuild_search_index(self._source.database)
