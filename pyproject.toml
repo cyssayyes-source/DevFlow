@@ -137,6 +137,8 @@ files = [
     "backend/src/devflow/application/local_index/ports.py",
     "backend/src/devflow/application/runs/queries.py",
     "backend/src/devflow/application/workbench/queries.py",
+    "backend/src/devflow/application/workbench/service.py",
+    "backend/src/devflow/infrastructure/sqlite/repositories/workbench.py",
     "backend/src/devflow/application/workspace_validation/ports.py",
     "backend/src/devflow/application/models/retry.py",
     "backend/src/devflow/application/models/retry_resolution.py",
