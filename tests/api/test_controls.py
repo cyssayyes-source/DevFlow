@@ -56,7 +56,7 @@ class DesktopControlsApiTests(unittest.IsolatedAsyncioTestCase):
         self.health = HealthGate()
         self.service = _Service(self.health)
         self.lifecycle = Mock(spec=DesktopLifecycle)
-        self.lifecycle._execution = self.service.shutdown
+        self.lifecycle.execution = self.service.shutdown
         self.session = DesktopSession(self.health, self.lifecycle, versions=VERSIONS, capabilities=("run.control",))
         self.session.accept_startup(desktop_to_json("StartupRequest", startup()), host="127.0.0.1", port=23456)
         self.api = DesktopControlsApi(self.session, self.service)
