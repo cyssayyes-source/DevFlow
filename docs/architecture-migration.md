@@ -72,6 +72,24 @@ modules. The architecture check rejects every `devflow.runtime` import from
 Use focused `unittest` modules for local iteration. Protection repository,
 scanner, snapshot, route, and write-boundary tests complete substantially
 faster than the complete integration suite. The architecture test checks the
-application dependency rule. `python -m devflow.check --quick` runs only that
-fast architecture guard. Full integration tests remain required before a
-release.
+application dependency rule.
+
+The recommended local loop is:
+
+```powershell
+# Boundary-only check, usually a few seconds
+python -m devflow.check --quick
+
+# Architecture plus controlled HTTP transport smoke tests, usually under 20s
+python -m devflow.check --smoke
+
+# One domain after a change
+python -m devflow.check --suite workspace
+python -m devflow.check --suite tools --suite execution
+```
+
+`--smoke` is intentionally limited to architecture, pipe protocol, and the
+controlled HTTP server. It does not start Electron, a model provider, an
+indexer, or a project test process. The default command and `--all` remain
+available for release validation. Full integration tests remain required
+before a release.
