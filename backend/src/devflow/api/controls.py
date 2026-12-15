@@ -11,7 +11,7 @@ from contracts.api import validate_http_request, validate_http_response
 from contracts.logical_observation_v2 import validate_control_response
 from contracts.validation import ContractError, loads
 from devflow.api.desktop import DesktopProtocolError, DesktopSession
-from devflow.infrastructure.sqlite.database import _canonical_json
+from devflow.application.common.serialization import canonical_json
 from devflow.runtime.desktop_runtime import DesktopLifecycle
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import ArtifactError
@@ -86,7 +86,7 @@ def controls_error(error: Exception) -> tuple[int, bytes]:
     result = {"request_id": "request_" + uuid4().hex, "error": {
         "code": code, "message": code, "retryable": status in (409, 429, 503), "details": {}}}
     validate_http_response("cancelRun", status, result, version=2)
-    return status, _canonical_json(result).encode("utf-8")
+    return status, canonical_json(result).encode("utf-8")
 
 
 class DesktopControlsApi:
@@ -128,7 +128,7 @@ class DesktopControlsApi:
         status, result = await self.service.execute(operation, match[1], document, idempotency_key=idempotency_key)
         try:
             validate_control_response(operation, status, result)
-            encoded = _canonical_json(result).encode("utf-8")
+            encoded = canonical_json(result).encode("utf-8")
             if len(encoded) > MAX_RESPONSE_BYTES:
                 raise ContractError("Control response exceeds capacity")
         except (ContractError, UnicodeError, TypeError, ValueError, RecursionError):

@@ -14,7 +14,7 @@ from contracts.validation import ContractError, loads
 from contracts.workbench_v1 import validate_workbench, workbench_to_json
 from devflow.conversations.service import ConversationService
 from devflow.infrastructure.sqlite import SqliteDatabase
-from devflow.infrastructure.sqlite.database import _canonical_json
+from devflow.application.common.serialization import canonical_json
 from devflow.infrastructure.write_barrier import WriteBarrierError
 from devflow.runtime.health import HealthGate
 from devflow.application.common.errors import AdmissionDenied
@@ -126,7 +126,7 @@ class WorkbenchApi:
         else:
             raise QueryError("INVALID_REQUEST")
         validate_http_response(request.operation, status, result, version=2)
-        document = _canonical_json(result).encode("utf-8")
+        document = canonical_json(result).encode("utf-8")
         if len(document) > 4 * 1024 * 1024:
             raise QueryError("PAYLOAD_TOO_LARGE")
         return status, document

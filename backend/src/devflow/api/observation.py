@@ -12,7 +12,7 @@ from uuid import uuid4
 from contracts.api import validate_http_request, validate_http_response
 from contracts.events import validate_cursor
 from contracts.validation import ContractError
-from devflow.infrastructure.sqlite.database import _canonical_json
+from devflow.application.common.serialization import canonical_json
 from devflow.runtime.health import HealthGate
 from devflow.application.common.errors import StorageError
 from devflow.application.common.errors import QueryError
@@ -118,7 +118,7 @@ def error_response(code: str) -> tuple[int, bytes]:
     body = {"request_id": "request_" + uuid4().hex, "error": {
         "code": code, "message": code, "retryable": status in (409, 429, 503), "details": {}}}
     validate_http_response("getRun", status, body, version=2)
-    return status, _canonical_json(body).encode()
+    return status, canonical_json(body).encode()
 
 
 class ObservationApi:
@@ -152,7 +152,7 @@ class ObservationApi:
                 raise QueryError("SERVICE_UNAVAILABLE") from None
         else:
             raise QueryError("INVALID_REQUEST")
-        document = _canonical_json(body).encode()
+        document = canonical_json(body).encode()
         if len(document) > 4 * 1024 * 1024:
             raise QueryError("PAYLOAD_TOO_LARGE")
         return document

@@ -20,6 +20,7 @@ from contracts.accounting_events_v1 import validate_accounting_append
 from contracts.modules_v2 import validate_module_request
 from contracts.validation import loads
 from devflow.application.common.ports import CommandReceipt
+from devflow.application.common.serialization import canonical_json
 from devflow.infrastructure.write_barrier import WriteBarrier, storage_write_barrier
 from devflow.infrastructure.sqlite.writers import local_sqlite_writers
 from devflow.application.common.errors import IdempotencyConflict, MigrationError, StorageError
@@ -40,11 +41,8 @@ class _ConnectionSession:
         return not self.closed and self.thread_id == get_ident()
 
 
-def _canonical_json(value: Any) -> str:
-    encoded = json.dumps(value, sort_keys=True, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
-    if loads(encoded) != value:
-        raise ValueError("Value is outside the JSON data model")
-    return encoded
+# Compatibility for runtime adapters that still import the former private name.
+_canonical_json = canonical_json
 
 
 def request_digest(request: Any) -> str:
