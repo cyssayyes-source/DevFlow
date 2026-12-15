@@ -99,7 +99,7 @@ class WorkspaceValidationApi:
     async def response(self, method: str, path: str, query: str, authorization: str | None,
                        body: bytes, last_event_id: str | None) -> tuple[int, bytes]:
         self.session.authenticate(authorization)
-        if CAPABILITY not in self.session._capabilities:
+        if CAPABILITY not in self.session.capabilities:
             raise DesktopProtocolError("SERVICE_UNAVAILABLE")
         operation = path.removeprefix(PREFIX)
         if not path.startswith(PREFIX) or operation not in _REQUESTS:
@@ -109,7 +109,7 @@ class WorkspaceValidationApi:
         if query or last_event_id is not None:
             raise DesktopProtocolError("INVALID_REQUEST")
         request: dict[str, Any] = workspace_validation_from_json(_REQUESTS[operation], body)
-        if request["instance_id"] != self.session._instance_id:
+        if request["instance_id"] != self.session.instance_id:
             raise AdmissionDenied("VALIDATION_INSTANCE_CHANGED")
         if operation == "configure" and not self.session.readiness(authorization)["admission_open"]:
             raise DesktopProtocolError("SERVICE_UNAVAILABLE")
@@ -142,7 +142,7 @@ class WorkspaceValidationApi:
         # Round-trip canonical bytes detach all nested immutable DTO tuples for JSON.
         value = None if record is None else loads(self._record_bytes(record))
         return 200, workspace_validation_to_json("SettingsResult", {
-            "contract_version": CONTRACT_VERSION, "instance_id": self.session._instance_id,
+            "contract_version": CONTRACT_VERSION, "instance_id": self.session.instance_id,
             "workspace_id": request["workspace_id"], "record": value})
 
     @staticmethod

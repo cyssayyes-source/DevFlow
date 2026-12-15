@@ -130,13 +130,13 @@ class MemoryApi:
     async def response(self, method: str, path: str, query: str, authorization: str | None,
                        body: bytes, last_event_id: str | None) -> tuple[int, bytes]:
         await asyncio.to_thread(self.session.authenticate, authorization)
-        if CAPABILITY not in self.session._capabilities:
+        if CAPABILITY not in self.session.capabilities:
             raise DesktopProtocolError("SERVICE_UNAVAILABLE")
         operation = path.removeprefix(PREFIX)
         if not path.startswith(PREFIX) or operation not in _REQUIRED:
             raise DesktopProtocolError("NOT_FOUND")
         if operation.startswith("candidate-") and (
-            self._versions is None or CANDIDATE_CAPABILITY not in self.session._capabilities
+            self._versions is None or CANDIDATE_CAPABILITY not in self.session.capabilities
         ):
             raise DesktopProtocolError("SERVICE_UNAVAILABLE")
         if method != "POST":
@@ -149,7 +149,7 @@ class MemoryApi:
             required["user_intent"] = bool
         request = _fields(loads(body.decode("utf-8")), required,
                           {"workspace_id": str} | _OPTIONAL.get(operation, {}))
-        if request.pop("instance_id") != self.session._instance_id:
+        if request.pop("instance_id") != self.session.instance_id:
             raise DesktopProtocolError("MEMORY_INSTANCE_CHANGED")
         if writes and request["user_intent"] is not True:
             raise MemoryIntentRequired("Memory changes require explicit user intent")
@@ -190,7 +190,7 @@ class MemoryApi:
         except (StorageError, sqlite3.DatabaseError, OSError):
             self._lifecycle.health.storage_fault("MEMORY_STORAGE_FAILED")
             raise
-        return status, _json({"contract_version": CAPABILITY, "instance_id": self.session._instance_id} | result)
+        return status, _json({"contract_version": CAPABILITY, "instance_id": self.session.instance_id} | result)
 
     def _apply_candidate(self, candidates: MemoryCandidateService, operation: str, scope: MemoryScope,
                          request: dict[str, Any]) -> tuple[int, dict[str, Any]]:

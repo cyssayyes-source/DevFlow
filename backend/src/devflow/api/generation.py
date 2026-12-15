@@ -65,7 +65,7 @@ def generation_error(error: Exception) -> tuple[int, bytes]:
 
 class GenerationApi:
     def __init__(self, session: DesktopSession, service: GenerationService) -> None:
-        if (session._instance_id != service.instance_id or session.health is not service.owner.scheduler.health
+        if (session.instance_id != service.instance_id or session.health is not service.owner.scheduler.health
                 or not isinstance(session.runtime, DesktopLifecycle)
                 or session.runtime._execution is not service.shutdown):
             raise ValueError("Generation requires the original desktop connection and execution shutdown")
@@ -79,7 +79,7 @@ class GenerationApi:
         self.session.authenticate(authorization)
         automatic_history = path == _AUTOMATIC_PREPARE and self._capability == LOGICAL_CAPABILITY
         capability = AUTOMATIC_HISTORY_CAPABILITY if automatic_history else self._capability
-        if capability not in self.session._capabilities:
+        if capability not in self.session.capabilities:
             raise DesktopProtocolError("SERVICE_UNAVAILABLE")
         operation = "prepare" if automatic_history else path.removeprefix(self._prefix)
         if not automatic_history and (not path.startswith(self._prefix) or operation not in _REQUESTS):
@@ -91,7 +91,7 @@ class GenerationApi:
         codec = desktop_generation_v3 if automatic_history else self._codec
         document: dict[str, Any] = codec.generation_from_json(_REQUESTS[operation], body)
         body = b""
-        if document["instance_id"] != self.session._instance_id:
+        if document["instance_id"] != self.session.instance_id:
             raise AdmissionDenied("GENERATION_INSTANCE_CHANGED")
         if operation in {"prepare", "confirm"}:
             readiness = self.session.readiness(authorization)

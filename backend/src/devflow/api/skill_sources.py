@@ -73,7 +73,7 @@ class SkillSourcesApi:
     async def response(self, method: str, path: str, query: str, authorization: str | None,
                        body: bytes, last_event_id: str | None) -> tuple[int, bytes]:
         self.session.authenticate(authorization)
-        if CAPABILITY not in self.session._capabilities or self._runtime.database is not self.store.database:
+        if CAPABILITY not in self.session.capabilities or self._runtime.database is not self.store.database:
             raise DesktopProtocolError("SERVICE_UNAVAILABLE")
         if not self.session.readiness(authorization)["admission_open"]:
             raise DesktopProtocolError("SERVICE_UNAVAILABLE")

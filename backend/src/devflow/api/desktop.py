@@ -208,6 +208,14 @@ class DesktopSession:
         """Expose the health capability to API adapters."""
         return self._health
 
+    @property
+    def capabilities(self) -> tuple[str, ...]:
+        return self._capabilities
+
+    @property
+    def instance_id(self) -> str:
+        return self._instance_id
+
     def accept_startup(self, document: bytes, *, host: str, port: int) -> dict[str, Any]:
         """Called once from the trusted private pipe after the actual bind."""
         with self._lock:

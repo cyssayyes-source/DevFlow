@@ -162,7 +162,7 @@ class DesktopProfilesApi:
     def _dispatch(self, operation: str, request: dict[str, Any]) -> tuple[int, bytes]:
         from devflow.runtime.desktop_profiles import DesktopProfileProposal
 
-        common = {"instance_id": self.session._instance_id, "selection_mode": self.selection_mode}
+        common = {"instance_id": self.session.instance_id, "selection_mode": self.selection_mode}
         if self._capability != CAPABILITY:
             common |= {"contract_version": self._capability, "registration_mode": "loop_only.v1"}
         with self.registry._source(), self.registry.health.lifecycle.operation():
@@ -193,7 +193,7 @@ class DesktopProfilesApi:
     async def response(self, method: str, path: str, query: str, authorization: str | None,
                        body: bytes, last_event_id: str | None) -> tuple[int, bytes]:
         self.session.authenticate(authorization)
-        if self._capability not in self.session._capabilities:
+        if self._capability not in self.session.capabilities:
             raise DesktopProtocolError("SERVICE_UNAVAILABLE")
         operation = path.removeprefix(self._prefix)
         if not path.startswith(self._prefix) or operation not in _REQUESTS:
@@ -203,7 +203,7 @@ class DesktopProfilesApi:
         if query or last_event_id is not None:
             raise DesktopProtocolError("INVALID_REQUEST")
         request: dict[str, Any] = self._codec.profiles_from_json(_REQUESTS[operation], body)
-        if request["instance_id"] != self.session._instance_id:
+        if request["instance_id"] != self.session.instance_id:
             raise AdmissionDenied("DESKTOP_PROFILE_INSTANCE_CHANGED")
         if operation in {"register", "revoke"} and not self.session.readiness(authorization)["admission_open"]:
             raise DesktopProtocolError("SERVICE_UNAVAILABLE")

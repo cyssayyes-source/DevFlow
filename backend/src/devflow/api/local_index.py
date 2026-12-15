@@ -99,7 +99,7 @@ class LocalIndexApi:
     async def response(self, method: str, path: str, query: str, authorization: str | None,
                        body: bytes, last_event_id: str | None) -> tuple[int, bytes]:
         self.session.authenticate(authorization)
-        if CAPABILITY not in self.session._capabilities:
+        if CAPABILITY not in self.session.capabilities:
             raise DesktopProtocolError("SERVICE_UNAVAILABLE")
         operation = path.removeprefix(PREFIX)
         if not path.startswith(PREFIX) or operation not in _REQUESTS:
@@ -109,7 +109,7 @@ class LocalIndexApi:
         if query or last_event_id is not None:
             raise DesktopProtocolError("INVALID_REQUEST")
         request: dict[str, Any] = local_index_from_json(_REQUESTS[operation], body)
-        if request["instance_id"] != self.session._instance_id:
+        if request["instance_id"] != self.session.instance_id:
             raise AdmissionDenied("INDEX_INSTANCE_CHANGED")
         if operation in {"set-enabled", "select-model", "download"} and not self.session.readiness(authorization)["admission_open"]:
             raise DesktopProtocolError("SERVICE_UNAVAILABLE")
@@ -135,7 +135,7 @@ class LocalIndexApi:
                 else:
                     status = await _worker(self.management.status)
                 return 200, local_index_to_json("StatusResult", {"contract_version": CONTRACT_VERSION,
-                    "instance_id": self.session._instance_id, "status": status})
+                    "instance_id": self.session.instance_id, "status": status})
         except (StorageError, sqlite3.DatabaseError, ArtifactError, OSError, PrivateDirectoryError):
             self.session.health.storage_fault("LOCAL_INDEX_MANAGEMENT_STORAGE_FAILED")
             raise

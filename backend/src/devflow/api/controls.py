@@ -100,7 +100,7 @@ class DesktopControlsApi:
                        body: bytes, last_event_id: str | None, idempotency_key: str | None,
                        hitl_version: str | None) -> tuple[int, bytes]:
         self.session.authenticate(authorization)
-        if CAPABILITY not in self.session._capabilities:
+        if CAPABILITY not in self.session.capabilities:
             raise DesktopProtocolError("SERVICE_UNAVAILABLE")
         for pattern, operation in _ROUTES:
             match = pattern.fullmatch(path)

@@ -31,7 +31,7 @@ class LogicalObservationApi(ObservationApi):
     def _reading(self, version: int = 1) -> Iterator[None]:
         if type(version) is not int or version not in (1, 2):
             raise QueryError("INVALID_REQUEST")
-        if (V2_CAPABILITY if version == 2 else CAPABILITY) not in self.session._capabilities:
+        if (V2_CAPABILITY if version == 2 else CAPABILITY) not in self.session.capabilities:
             raise QueryError("SERVICE_UNAVAILABLE")
         try:
             yield
