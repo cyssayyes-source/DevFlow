@@ -96,14 +96,14 @@ class RunCreationGateTests(unittest.TestCase):
 
         owner = Owner()
         self.health.register_fault_handler(owner.stop)
-        original = f.service._recheck
+        original = f.service.recheck
 
         def source_fault(tx, *args):
             original(tx, *args)
             tx.execute("SELECT * FROM missing_creation_source").fetchall()
 
         import sqlite3
-        with patch.object(f.service, "_recheck", side_effect=source_fault):
+        with patch.object(f.service, "recheck", side_effect=source_fault):
             with self.assertRaises(sqlite3.OperationalError):
                 f.create()
         self.assertEqual(self.health.snapshot().status, "storage_fault")

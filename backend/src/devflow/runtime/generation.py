@@ -260,7 +260,7 @@ class GenerationService:
         self.owner._require_loop()
         reference = self._reference(reference)
         try:
-            with self.intents.runs._operation(), self.intents.database.snapshot() as reader:
+            with self.intents.runs.operation(), self.intents.database.snapshot() as reader:
                 row, document = self._load(reader, reference)
                 run = self.intents._receipt(reader, row, document) if row["status"] == "consumed" else None
                 received = self._received(reader, reference)

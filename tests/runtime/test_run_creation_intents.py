@@ -230,11 +230,11 @@ class CreationIntentTests(unittest.IsolatedAsyncioTestCase):
         with self.health.lifecycle.hold_ingress():
             with self.assertRaisesRegex(AdmissionDenied, "LIFECYCLE_INGRESS_CLOSED"):
                 self.confirm(intent)
-        original = self.f.service._recheck
+        original = self.f.service.recheck
         def broken(tx, *args):
             original(tx, *args)
             tx.execute("SELECT * FROM missing_creation_intent_source").fetchall()
-        with patch.object(self.f.service, "_recheck", side_effect=broken):
+        with patch.object(self.f.service, "recheck", side_effect=broken):
             with self.assertRaises(sqlite3.OperationalError):
                 self.confirm(intent)
         self.assertEqual(self.health.snapshot().status, "storage_fault")

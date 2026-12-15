@@ -83,7 +83,7 @@ class GenerationShutdownTests(unittest.IsolatedAsyncioTestCase):
             confirmation_scope="original-document")
         entered, release, first_inventory = threading.Event(), threading.Event(), asyncio.Event()
         self.addCleanup(release.set)
-        original_ready = f.runs._ready
+        original_ready = f.runs.require_ready
         worker_id = []
 
         def admitted_ready():
@@ -116,7 +116,7 @@ class GenerationShutdownTests(unittest.IsolatedAsyncioTestCase):
             first_inventory.set()
             return result
 
-        with patch.object(f.runs, "_ready", side_effect=admitted_ready), \
+        with patch.object(f.runs, "require_ready", side_effect=admitted_ready), \
                 patch.object(shutdown, "_intents", side_effect=inventory):
             task = owner.spawn_control(control)
             self.assertTrue(await asyncio.to_thread(entered.wait, 5))

@@ -100,7 +100,7 @@ class RunCreationIntentService:
             raise StorageError("RUN_CREATION_OWNER_STORAGE_UNAVAILABLE") from error
 
     def _original(self, tx: SqliteUnitOfWork, row: sqlite3.Row) -> None:
-        self.runs._ready()
+        self.runs.require_ready()
         self._require_owner(tx)
         if (row["worker_id"], row["instance_id"]) != (self.owner.worker_id, self.owner.instance_id):
             raise AdmissionDenied("RUN_CREATION_OWNER_CHANGED")
@@ -120,9 +120,9 @@ class RunCreationIntentService:
         if type(ttl_seconds) is not int or not 1 <= ttl_seconds <= 300:
             raise ValueError("Intent lifetime must be an integer in [1, 300]")
         request = loads(_encode(request))
-        with self.runs._operation():
+        with self.runs.operation():
             with self.database.transaction() as tx:
-                self.runs._ready()
+                self.runs.require_ready()
                 self._require_owner(tx)
                 existing = self._existing(tx, session_id, idempotency_key, request, confirmation_scope)
                 if existing is not None:
@@ -134,12 +134,12 @@ class RunCreationIntentService:
                 profile=profiles.select(request["model"]))
             configuration = loads(prepared.configuration)
             with self.database.transaction() as tx:
-                self.runs._ready()
+                self.runs.require_ready()
                 self._require_owner(tx)
                 existing = self._existing(tx, session_id, idempotency_key, request, confirmation_scope)
                 if existing is not None:
                     return existing
-                self.runs._recheck(tx, session_id, configuration, prepared.binding)
+                self.runs.recheck(tx, session_id, configuration, prepared.binding)
                 sources = self.runs.selected_sources(tx, session_id, request)
                 now = self._now()
                 document = {"version": "devflow.run-creation-intent.v1", "id": "creation_" + uuid4().hex,
@@ -156,7 +156,7 @@ class RunCreationIntentService:
                     VALUES(?,?,?,?,?,?,?,?,?,?,'prepared')""", (document["id"], session_id, idempotency_key,
                         self.owner.worker_id, self.owner.instance_id, confirmation_scope, encoded, digest,
                         document["created_at"], document["expires_at"]))
-                self.runs._ready()
+                self.runs.require_ready()
                 tx.commit()
                 return RunCreationIntent(document["id"], digest, encoded.encode("utf-8"))
 
@@ -181,7 +181,7 @@ class RunCreationIntentService:
                 confirmation_id: str) -> dict[str, Any]:
         """The trusted main caller authorizes this exact original send digest."""
         self._identifier(confirmation_id)
-        with self.runs._operation():
+        with self.runs.operation():
             with self.database.transaction() as tx:
                 row, document = self._load(tx, intent_id, digest=digest, confirmation_scope=confirmation_scope)
                 if row["status"] == "consumed":
@@ -205,14 +205,14 @@ class RunCreationIntentService:
                 if tx.execute("SELECT 1 FROM run_creation_intents WHERE instance_id=? AND confirmation_scope=? "
                               "AND confirmation_id=?", (row["instance_id"], confirmation_scope, confirmation_id)).fetchone():
                     raise AdmissionDenied("RUN_CREATION_CONFIRMATION_REUSED")
-                result = self.runs._create_in(tx, document["session_id"], document["request"],
+                result = self.runs.stage_creation(tx, document["session_id"], document["request"],
                     idempotency_key=document["idempotency_key"], prepared=prepared,
                     creation_intent_id=intent_id, expected_sources=_encode(document["sources"]))
                 self._unused(row)
                 tx.execute("""UPDATE run_creation_intents SET status='consumed',run_id=?,confirmation_id=?,
                     receipt_hash=?,consumed_at=? WHERE id=? AND status='prepared'""",
                     (result["id"], confirmation_id, _hash(_encode(result)), utc_timestamp(self._now()), intent_id))
-                self.runs._ready()
+                self.runs.require_ready()
                 tx.commit()
                 return result
 
@@ -230,7 +230,7 @@ class RunCreationIntentService:
         The trusted caller must retain the exact scope and digest. This never
         prepares, refreshes, confirms, schedules, or guesses a Run from a Session.
         """
-        with self.runs._operation():
+        with self.runs.operation():
             with self.database.snapshot() as connection:
                 row, document = self._load(connection, intent_id, digest=digest, confirmation_scope=confirmation_scope)
                 result = self._receipt(connection, row, document) if row["status"] == "consumed" else None
@@ -238,7 +238,7 @@ class RunCreationIntentService:
 
     def revoke(self, intent_id: str, *, digest: str, confirmation_scope: str) -> CreationResolution:
         """Withdraw only an unused intent; this does not cancel an existing Run."""
-        with self.runs._operation():
+        with self.runs.operation():
             with self.database.transaction() as tx:
                 row, document = self._load(tx, intent_id, digest=digest, confirmation_scope=confirmation_scope)
                 if row["status"] == "consumed":
@@ -248,6 +248,6 @@ class RunCreationIntentService:
                 self._original(tx, row)
                 tx.execute("UPDATE run_creation_intents SET status='revoked',revoked_at=? WHERE id=?",
                     (utc_timestamp(self._now()), intent_id))
-                self.runs._ready()
+                self.runs.require_ready()
                 tx.commit()
                 return CreationResolution("revoked", None)

@@ -1,29 +1,26 @@
 """Atomic Run creation from trusted, immutable configuration observations."""
 
 from __future__ import annotations
-from devflow.application.runs.events import event_request
+from devflow.application.runs.stage import stage_creation
+from devflow.infrastructure.sqlite.repositories.run_creation import SqliteCreationLedger
 from devflow.application.common.errors import ArtifactError
 
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, nullcontext
 from dataclasses import asdict
-from datetime import datetime, timedelta, timezone
 import sqlite3
 from typing import TYPE_CHECKING, Any, cast
-from uuid import uuid4
 
 from contracts.logical_run_v1 import CONTRACT_VERSION as LOGICAL_RUN_CONTRACT
 from contracts.tools_v2 import validate_tool_fact
 from contracts.validation import loads, validate
-from devflow.application.runs.projections import run_projection
-from devflow.application.common.errors import RunCreationError
+from devflow.application.common.errors import RunCreationError as RunCreationError
 from devflow.infrastructure.sqlite.repositories.messages import MessageRepository
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
 from devflow.application.runs import history, query
 from devflow.infrastructure.sqlite.repositories.run_history import SqliteHistoryReader
 from devflow.application.runs.create import (
-    PreparedRun as PreparedRun, require_creation_intent, require_preflight,
-    validate_creation, validate_request,
+    PreparedRun as PreparedRun, require_creation_intent, validate_creation, validate_request,
 )
 from devflow.application.runs.snapshots import encode_snapshot as _encode, snapshot_hash as _hash
 from devflow.infrastructure.sqlite.repositories import runs as run_repository
@@ -70,14 +67,14 @@ class RunService:
                 or self._process_tools & self._patch_tools):
             raise ValueError("Duplicate, conflicting or excessive reviewed process bindings")
 
-    def _ready(self) -> None:
+    def require_ready(self) -> None:
         if self._health is not None:
             state = self._health.snapshot()
             if state.status != "healthy" or state.maintenance_reasons:
                 raise AdmissionDenied("BACKEND_NOT_READY")
 
     @contextmanager
-    def _operation(self) -> Iterator[None]:
+    def operation(self) -> Iterator[None]:
         with self._health.lifecycle.operation() if self._health is not None else nullcontext():
             try:
                 yield
@@ -108,7 +105,7 @@ class RunService:
         catalog: ToolCatalogSnapshot, graph_version: str, state_schema_version: int,
         capabilities: frozenset[str], permission_preset: str = "ask",
     ) -> PreparedRun:
-        with self._operation():
+        with self.operation():
             return self._prepare(session_id, request, binding=binding, catalog=catalog,
                 graph_version=graph_version, state_schema_version=state_schema_version,
                 capabilities=capabilities, permission_preset=permission_preset)
@@ -118,7 +115,7 @@ class RunService:
         catalog: ToolCatalogSnapshot, graph_version: str, state_schema_version: int,
         capabilities: frozenset[str], permission_preset: str = "ask",
     ) -> PreparedRun:
-        self._ready()
+        self.require_ready()
         validate("common.schema.json", session_id, "Id", version=2)
         logical = validate_request(request)
         request_json = _encode(request)
@@ -195,18 +192,18 @@ class RunService:
         approved_process_tools = [entry["tool"] for entry in tools if _encode(entry["tool"]) in self._process_tools]
         if approved_process_tools:
             configuration["process_tools"] = approved_process_tools
-        self._ready()
+        self.require_ready()
         return PreparedRun(session_id, request_json, binding, _encode(configuration), self._issuer)
 
     def prepare_profiled(self, session_id: str, request: dict[str, Any], *, profile: FrozenRunProfile) -> PreparedRun:
         """Only trusted composition supplies a profile; HTTP supplies a selection."""
-        with self._operation():
+        with self.operation():
             return self._prepare_profiled(session_id, request, profile=profile)
 
     def _prepare_profiled(self, session_id: str, request: dict[str, Any], *, profile: FrozenRunProfile) -> PreparedRun:
         from devflow.runtime.run_profiles import FrozenRunProfile
 
-        self._ready()
+        self.require_ready()
         if type(profile) is not FrozenRunProfile:
             raise RunCreationError("RUN_PROFILE_REQUIRED")
         validate_request(request)
@@ -226,7 +223,7 @@ class RunService:
 
     def create_profiled(self, session_id: str, request: dict[str, Any], *, idempotency_key: str,
                         profiles: TrustedRunProfiles) -> dict[str, Any]:
-        with self._operation():
+        with self.operation():
             validate_creation(session_id, request, idempotency_key)
             request = loads(_encode(request))
             with self._database.transaction() as tx:
@@ -234,7 +231,7 @@ class RunService:
                 receipt = tx.find_receipt("create_run:" + session_id, idempotency_key, request)
                 if receipt is not None:
                     return cast(dict[str, Any], receipt.response_body)
-            self._ready()
+            self.require_ready()
             prepared = self._prepare_profiled(session_id, request, profile=profiles.select(request["model"]))
             return self._create(session_id, request, idempotency_key=idempotency_key, prepared=prepared)
 
@@ -242,13 +239,13 @@ class RunService:
         self, session_id: str, request: dict[str, Any], *, idempotency_key: str,
         prepared: PreparedRun | None = None,
     ) -> dict[str, Any]:
-        with self._operation():
+        with self.operation():
             return self._create(session_id, request, idempotency_key=idempotency_key, prepared=prepared)
 
     def _create(self, session_id: str, request: dict[str, Any], *, idempotency_key: str,
                 prepared: PreparedRun | None = None) -> dict[str, Any]:
         with self._database.transaction() as tx:
-            result = self._create_in(tx, session_id, request, idempotency_key=idempotency_key, prepared=prepared)
+            result = self.stage_creation(tx, session_id, request, idempotency_key=idempotency_key, prepared=prepared)
             tx.commit()
             return result
 
@@ -257,104 +254,18 @@ class RunService:
                             creation_intent_id: str | None = None) -> None:
         require_creation_intent(run_repository.creation_intent(tx, session_id, key), creation_intent_id)
 
-    def _create_in(self, tx: SqliteUnitOfWork, session_id: str, request: dict[str, Any], *,
+    def stage_creation(self, tx: SqliteUnitOfWork, session_id: str, request: dict[str, Any], *,
                    idempotency_key: str, prepared: PreparedRun | None = None,
                    creation_intent_id: str | None = None, expected_sources: str | None = None) -> dict[str, Any]:
         """Stage creation in the caller's transaction without committing it."""
-        validate_creation(session_id, request, idempotency_key)
-        encoded_request = _encode(request)
-        request = loads(encoded_request)
-        scope = "create_run:" + session_id
-        self._check_creation_key(tx, session_id, idempotency_key, creation_intent_id)
-        if creation_intent_id is not None and tx.execute(
-            "SELECT 1 FROM command_receipts WHERE scope=? AND idempotency_key=?", (scope, idempotency_key),
-        ).fetchone() is not None:
-            raise RunCreationError("RUN_CREATION_RECEIPT_CONFLICT")
-        receipt = tx.find_receipt(scope, idempotency_key, request)
-        if receipt is not None:
-            return cast(dict[str, Any], receipt.response_body)
-        self._ready()
-        prepared = require_preflight(prepared, self._issuer, session_id, encoded_request)
-        configuration = loads(prepared.configuration)
-        self._recheck(tx, session_id, configuration, prepared.binding)
-        if tx.execute("SELECT 1 FROM runs WHERE session_id=? AND status NOT IN ('succeeded','failed','cancelled')",
-                      (session_id,)).fetchone() is not None:
-            raise RunCreationError("SESSION_HAS_ACTIVE_RUN")
-        if expected_sources is not None and request.get("history_selection") == "automatic.v1":
-            frozen = loads(expected_sources)
-            sources = history.source_messages(SqliteHistoryReader(tx), session_id, [item["id"] for item in frozen])
-        else:
-            sources = self.selected_sources(tx, session_id, request)
-        if expected_sources is not None and _encode(sources) != expected_sources:
-            raise RunCreationError("RUN_CREATION_SOURCES_CHANGED")
-        now = datetime.now(timezone.utc)
-        deadline_at = None
-        logical = request.get("contract_version") == LOGICAL_RUN_CONTRACT
-        if not logical:
-            try:
-                deadline = now + timedelta(seconds=request["budget"]["deadline_seconds"])
-            except OverflowError:
-                raise RunCreationError("BUDGET_LIMIT_UNSUPPORTED") from None
-            deadline_at = deadline.isoformat().replace("+00:00", "Z")
-        created_at = now.isoformat().replace("+00:00", "Z")
-        run_id, message_id = "run_" + uuid4().hex, "message_" + uuid4().hex
-        configuration.update(run_id=run_id, deadline_at=deadline_at)
-        policy = {
-            "schema_version": 2 if logical else 1, "run_id": run_id, "workspace_id": configuration["workspace_id"],
-            "root_identity": configuration["root_identity"], "canonical_root": configuration["canonical_root"],
-            "preset": "ask", "rule_version": ("approved-process-v1" if configuration.get("process_tools")
-                else "approved-patch-v1" if configuration.get("patch_tools") else "readonly-v1"),
-            "execution_mode": "controlled_local",
-            "catalog": configuration["catalog"], "tools": configuration["tools"],
-            "capabilities": configuration["capabilities"],
-            "network": "unrestricted_local" if configuration.get("process_tools") else "none",
-            "environment": "minimal.v1" if configuration.get("process_tools") else "none",
-            "sensitive_files": "file_tools_denied_process_unisolated" if configuration.get("process_tools") else "denied",
-            "side_effects": "approval_required" if configuration.get("patch_tools") or configuration.get("process_tools") else "unavailable",
-            **({"execution_limits": configuration["execution_limits"]} if logical else {"budget": configuration["budget"]}),
-        }
-        configuration["execution_policy"] = policy
-        configuration["execution_policy_digest"] = _hash(_encode(policy))
-        config_json = _encode(configuration)
-        tx.execute("""INSERT INTO runs (id, session_id, workspace_id, status, graph_thread_id, created_at)
-                      VALUES (?, ?, ?, 'queued', ?, ?)""",
-                   (run_id, session_id, configuration["workspace_id"], "devflow:run:" + run_id, created_at))
-        tx.execute("INSERT INTO run_configurations VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
-            run_id, prepared.binding.config_id, prepared.binding.config_version, prepared.binding.provider_id,
-            request["model"]["model_id"], prepared.binding.api_profile, configuration["graph_version"],
-            configuration["state_schema_version"], "controlled_local", "ask", configuration["execution_policy_digest"],
-            configuration["catalog_owner_id"], configuration["catalog"]["manifest_ref"]["artifact_id"],
-            config_json, _hash(config_json), None if logical else _encode(request["budget"]), deadline_at,
-        ))
-        tx.append_events(event_request(
-            tx.transaction_id, run_id, version=1, last_seq=0, kind="run.created", occurred_at=created_at,
-            payload={"session_id": session_id, "workspace_id": configuration["workspace_id"],
-                     "status": "queued", "execution_mode": "controlled_local",
-                     "provider_id": prepared.binding.provider_id, "model_id": request["model"]["model_id"],
-                     "api_profile": prepared.binding.api_profile},
-        ))
-        message = self._messages.create(tx, {
-            "id": message_id, "session_id": session_id, "run_id": run_id, "role": "user",
-            "status": "final", "version": 1, "content": request["text"], "content_offset": len(request["text"]),
-            "content_hash": _hash(request["text"]), "created_at": created_at,
-            "source_model_step_id": None, "source_attempt_id": None, "source_input_entry_id": None,
-            "based_input_seq": 0, "context_revision": 0, "usage_class": "process", "superseded_reason": None,
-        })
-        input_json = _encode({"schema_version": 1, "run_id": run_id, "trigger_message": message,
-                              "source_messages": sources, "selection_version": request.get("history_selection", "explicit-current-v1"),
-                              "config_hash": _hash(config_json)})
-        tx.execute("INSERT INTO run_inputs VALUES (?, ?, ?, ?, ?)",
-                   (run_id, message_id, _encode([source["id"] for source in sources]), input_json, _hash(input_json)))
-        for ordinal, source in enumerate(sources):
-            tx.execute("INSERT INTO run_source_messages VALUES (?, ?, ?, ?)",
-                       (run_id, ordinal, source["id"], source["version"]))
-        row = tx.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
-        result = run_projection(row, configuration)
-        tx.store_receipt(scope, idempotency_key, request, 201, result, created_at)
-        self._ready()
-        return result
+        return stage_creation(
+            SqliteCreationLedger(tx, self._messages), session_id, request, idempotency_key=idempotency_key,
+            prepared=prepared, issuer=self._issuer, creation_intent_id=creation_intent_id,
+            expected_sources=expected_sources, require_ready=self.require_ready,
+            recheck=lambda config, binding: self.recheck(tx, session_id, config, binding),
+        )
 
-    def _recheck(self, tx: SqliteUnitOfWork, session_id: str, config: dict[str, Any], binding: ProviderBinding) -> None:
+    def recheck(self, tx: SqliteUnitOfWork, session_id: str, config: dict[str, Any], binding: ProviderBinding) -> None:
         workspace = tx.execute("""SELECT w.*, s.archived_at FROM sessions AS s JOIN workspaces AS w
                                   ON w.id=s.workspace_id WHERE s.id=?""", (session_id,)).fetchone()
         if (workspace is None or workspace["archived_at"] is not None
