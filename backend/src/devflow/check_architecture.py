@@ -9,6 +9,7 @@ import sys
 
 _FORBIDDEN_ROUTE_PREFIXES = ("devflow.infrastructure",)
 _FORBIDDEN_APPLICATION_PREFIXES = ("devflow.infrastructure",)
+_FORBIDDEN_API_AGGREGATES = ("devflow.memory",)
 
 
 def _imported_modules(tree: ast.AST) -> list[tuple[int, str]]:
@@ -24,12 +25,19 @@ def _imported_modules(tree: ast.AST) -> list[tuple[int, str]]:
 def main() -> int:
     route_root = Path(__file__).parent / "api" / "routes"
     application_root = Path(__file__).parent / "application"
+    api_root = Path(__file__).parent / "api"
     violations: list[str] = []
     for source in sorted(route_root.rglob("*.py")):
         tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
         for line, module in _imported_modules(tree):
             if module.startswith(_FORBIDDEN_ROUTE_PREFIXES):
                 violations.append(f"{source}:{line}: forbidden route-layer dependency {module}")
+    for source in sorted(api_root.rglob("*.py")):
+        tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
+        for line, module in _imported_modules(tree):
+            if module in _FORBIDDEN_API_AGGREGATES:
+                violations.append(f"{source}:{line}: forbidden API aggregate dependency {module}")
+
     for source in sorted(application_root.rglob("*.py")):
         tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
         for line, module in _imported_modules(tree):
