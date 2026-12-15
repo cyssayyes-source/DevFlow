@@ -15,7 +15,8 @@ from devflow.application.memory import policy
 from devflow.application.memory.policy import MemoryConflict
 from devflow.infrastructure.sqlite.repositories import memory as records
 from devflow.infrastructure.sqlite.repositories.memory import SqlReader
-from devflow.memory.workspace_version import WorkspaceVersion, workspace_binding
+from devflow.memory.workspace_version import WorkspaceVersion
+from devflow.infrastructure.sqlite.repositories.workspace_memory import binding as workspace_binding
 from devflow.infrastructure.sqlite.repositories import memory_candidates as candidates
 
 ReviewAction = Literal["accept", "replace", "keep_both", "keep_existing", "forget_both", "reject"]

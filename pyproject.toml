@@ -119,6 +119,7 @@ files = [
     "backend/src/devflow/application/memory",
     "backend/src/devflow/infrastructure/sqlite/repositories/memory.py",
     "backend/src/devflow/infrastructure/sqlite/repositories/memory_candidates.py",
+    "backend/src/devflow/infrastructure/sqlite/repositories/workspace_memory.py",
     "backend/src/devflow/infrastructure/sqlite/repositories/approvals.py",
     "backend/src/devflow/application/common/ports.py",
     "backend/src/devflow/application/common/credentials.py",

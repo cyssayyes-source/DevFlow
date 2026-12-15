@@ -13,6 +13,15 @@ EvidenceClass = Literal["user_asserted"]
 
 
 @dataclass(frozen=True, slots=True)
+class WorkspaceBinding:
+    workspace_id: str
+    root: str
+    root_identity: str
+    policy_version: int | None
+    policy_hash: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class MemoryScope:
     """The only boundary used for memory authorization and retrieval."""
 

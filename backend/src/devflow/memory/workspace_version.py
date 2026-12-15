@@ -7,7 +7,8 @@ from devflow.infrastructure.sqlite import SqliteDatabase, request_digest
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.workspaces.policy import validate_relative_path
 from devflow.application.memory.policy import MemoryConflict, MemoryScopeError
-from devflow.infrastructure.sqlite.repositories.memory import SqlReader as _SqlReader
+from devflow.application.memory.models import WorkspaceBinding
+from devflow.infrastructure.sqlite.repositories.workspace_memory import binding as workspace_binding
 from devflow.workspaces.models import WorkspaceError
 
 
@@ -25,21 +26,6 @@ class WorkspaceVersion:
     binding: WorkspaceBinding
     paths: tuple[str, ...]
     sha256: str
-
-
-def workspace_binding(reader: _SqlReader, workspace_id: str) -> WorkspaceBinding:
-    row = reader.execute(
-        """SELECT w.canonical_root, w.root_identity, p.version, p.policy_hash
-           FROM workspaces w
-           LEFT JOIN workspace_validation_policies p ON p.workspace_id=w.id AND p.version=(
-               SELECT max(version) FROM workspace_validation_policies WHERE workspace_id=w.id
-           )
-           WHERE w.id=?""",
-        (workspace_id,),
-    ).fetchone()
-    if row is None:
-        raise MemoryScopeError("Memory workspace is unavailable")
-    return WorkspaceBinding(workspace_id, row["canonical_root"], row["root_identity"], row["version"], row["policy_hash"])
 
 
 class WorkspaceMemoryVersions:

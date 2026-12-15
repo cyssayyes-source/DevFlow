@@ -21,7 +21,9 @@ from devflow.application.memory.policy import (
 from devflow.infrastructure.sqlite.repositories.memory import (
     SqlReader as _SqlReader, recall_allowed as _recall_allowed, require_workspace as _require_workspace,
 )
-from devflow.memory.workspace_version import WorkspaceBinding, WorkspaceMemoryVersions, workspace_binding
+from devflow.memory.workspace_version import WorkspaceMemoryVersions
+from devflow.application.memory.models import WorkspaceBinding
+from devflow.infrastructure.sqlite.repositories.workspace_memory import binding as workspace_binding
 from devflow.context.ports import SourceVersion
 
 _MAX_ITEMS = 10

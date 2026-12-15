@@ -12,4 +12,5 @@ from devflow.application.memory.models import (
     MemoryRecord as MemoryRecord,
     TerminalMemorySource as TerminalMemorySource,
     MemoryCandidate as MemoryCandidate,
+    WorkspaceBinding as WorkspaceBinding,
 )
