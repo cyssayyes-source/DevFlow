@@ -49,7 +49,7 @@ class RunCreationIntentService:
     def __init__(self, runs: RunService, profiles: TrustedRunProfiles, owner: BackendOwner, *,
                  clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
                  profile_loader: Callable[[], TrustedRunProfiles] | None = None) -> None:
-        if (runs._database is not owner.database or runs._health is None
+        if (runs.database is not owner.database or runs.health is None
                 or type(profiles) is not TrustedRunProfiles or not callable(clock)
                 or (profile_loader is not None and not callable(profile_loader))):
             raise ValueError("Creation intents require the original registered owner and shared health")

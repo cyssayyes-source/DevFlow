@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 import sqlite3
-from typing import Any
+from typing import Any, cast
 
 from devflow.application.common.credentials import ProviderBinding
 from devflow.application.common.errors import StorageError
@@ -107,3 +107,52 @@ class SqliteCreationLedger:
         if row is None:
             raise StorageError("Unknown Run")
         return row
+
+
+@dataclass(frozen=True, slots=True)
+class SqlitePreflightReader:
+    reader: sqlite3.Connection | SqliteUnitOfWork
+
+    def workspace(self, session_id: str) -> sqlite3.Row | None:
+        return cast(
+            sqlite3.Row | None,
+            self.reader.execute(
+                """SELECT w.*, s.archived_at FROM sessions AS s JOIN workspaces AS w
+               ON w.id=s.workspace_id WHERE s.id=?""",
+                (session_id,),
+            ).fetchone(),
+        )
+
+    def catalog_owner(self, artifact_id: str) -> str | None:
+        row = self.reader.execute("SELECT owner_id FROM catalog_artifacts WHERE id=?", (artifact_id,)).fetchone()
+        return None if row is None else str(row["owner_id"])
+
+    def provider(self, config_id: str, version: int) -> sqlite3.Row | None:
+        return cast(
+            sqlite3.Row | None,
+            self.reader.execute(
+                """SELECT p.* FROM provider_configurations AS p
+               JOIN provider_configuration_heads AS h USING(config_id,config_version)
+               WHERE p.config_id=? AND p.config_version=? AND h.revoked_at IS NULL""",
+                (config_id, version),
+            ).fetchone(),
+        )
+
+    def catalog(self, artifact_id: str, owner_id: str) -> sqlite3.Row | None:
+        return cast(
+            sqlite3.Row | None,
+            self.reader.execute(
+                "SELECT * FROM catalog_artifacts WHERE id=? AND owner_id=?", (artifact_id, owner_id)
+            ).fetchone(),
+        )
+
+    def tool(self, tool_id: str, version: int, owner_id: str) -> sqlite3.Row | None:
+        return cast(
+            sqlite3.Row | None,
+            self.reader.execute(
+                """SELECT d.tool_ref,d.definition,a.status,a.revision FROM tool_definitions AS d
+               JOIN tool_availability AS a USING(tool_id,version,owner_id)
+               WHERE d.tool_id=? AND d.version=? AND d.owner_id=?""",
+                (tool_id, version, owner_id),
+            ).fetchone(),
+        )

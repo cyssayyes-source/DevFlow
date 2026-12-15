@@ -65,7 +65,7 @@ class RunDriver:
         scheduler, coordinator = runtime.scheduler, activity.coordinator
         if (activity.scheduler is not scheduler or scheduler.activity is not activity
                 or activity.models is not runtime.gateway or activity.tools is not runtime.tools.gateway
-                or runs._database is not scheduler.database or runs._health is not scheduler.health
+                or runs.database is not scheduler.database or runs.health is not scheduler.health
                 or coordinator._human is not runtime.tools.human or coordinator._inputs is not runtime.inputs
                 or runtime.gateway._checkpoint != coordinator.verify_prepared_step):
             raise ValueError("Run driver requires the exact original services and checkpoint verifier")

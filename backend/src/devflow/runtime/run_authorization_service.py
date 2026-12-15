@@ -58,7 +58,7 @@ class RunAuthorizationService:
 
     def __init__(self, intents: RunCreationIntentService, cancellation: RunCancellationService) -> None:
         if (cancellation.scheduler.owner is not intents.owner or cancellation.database is not intents.database
-                or cancellation.scheduler.health is not intents.runs._health):
+                or cancellation.scheduler.health is not intents.runs.health):
             raise ValueError("Authorization requires the original creation and execution owners")
         self.intents, self.cancellation = intents, cancellation
         self.scheduler, self.database = cancellation.scheduler, intents.database

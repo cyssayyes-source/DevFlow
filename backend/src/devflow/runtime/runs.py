@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 from devflow.application.runs.stage import stage_creation
-from devflow.infrastructure.sqlite.repositories.run_creation import SqliteCreationLedger
+from devflow.infrastructure.sqlite.repositories.run_creation import SqliteCreationLedger, SqlitePreflightReader
 from devflow.application.common.errors import ArtifactError
 
 from collections.abc import Callable, Iterator
@@ -17,7 +17,7 @@ from contracts.validation import loads, validate
 from devflow.application.common.errors import RunCreationError as RunCreationError
 from devflow.infrastructure.sqlite.repositories.messages import MessageRepository
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
-from devflow.application.runs import history, query
+from devflow.application.runs import history, preflight, query
 from devflow.infrastructure.sqlite.repositories.run_history import SqliteHistoryReader
 from devflow.application.runs.create import (
     PreparedRun as PreparedRun, require_creation_intent, validate_creation, validate_request,
@@ -66,6 +66,14 @@ class RunService:
         if (len(self._process_tools) != len(process_tools) or len(process_tools) > 128
                 or self._process_tools & self._patch_tools):
             raise ValueError("Duplicate, conflicting or excessive reviewed process bindings")
+
+    @property
+    def database(self) -> SqliteDatabase:
+        return self._database
+
+    @property
+    def health(self) -> HealthGate | None:
+        return self._health
 
     def require_ready(self) -> None:
         if self._health is not None:
@@ -143,10 +151,7 @@ class RunService:
         ):
             raise RunCreationError("EXECUTION_CAPABILITY_UNAVAILABLE")
         with self._database.snapshot() as connection:
-            workspace = connection.execute(
-                """SELECT w.*, s.archived_at FROM sessions AS s JOIN workspaces AS w
-                   ON w.id=s.workspace_id WHERE s.id=?""", (session_id,),
-            ).fetchone()
+            workspace = SqlitePreflightReader(connection).workspace(session_id)
         if workspace is None or workspace["archived_at"] is not None:
             raise RunCreationError("SESSION_NOT_AVAILABLE")
         observed = self._observe_root(workspace["canonical_root"])
@@ -172,9 +177,8 @@ class RunService:
                 raise RunCreationError("EXECUTION_CAPABILITY_UNAVAILABLE")
             tools.append({"tool": tool, "availability_revision": availability["revision"]})
         with self._database.snapshot() as connection:
-            artifact = connection.execute("SELECT owner_id FROM catalog_artifacts WHERE id=?",
-                                          (catalog["manifest_ref"]["artifact_id"],)).fetchone()
-        if artifact is None:
+            owner_id = SqlitePreflightReader(connection).catalog_owner(catalog["manifest_ref"]["artifact_id"])
+        if owner_id is None:
             raise RunCreationError("TOOL_CATALOG_NOT_REGISTERED")
         configuration = {
             "schema_version": 2 if logical else 1, "workspace_id": workspace["id"],
@@ -182,7 +186,7 @@ class RunService:
             "graph_version": graph_version, "state_schema_version": state_schema_version,
             "execution_mode": "controlled_local", "permission_preset": "ask",
             "provider_binding": asdict(binding), "model": request["model"],
-            "catalog": catalog, "catalog_owner_id": artifact["owner_id"], "tools": tools,
+            "catalog": catalog, "catalog_owner_id": owner_id, "tools": tools,
             "capabilities": sorted(capabilities),
             **({"execution_limits": request["execution_limits"]} if logical else {"budget": request["budget"]}),
         }
@@ -266,35 +270,7 @@ class RunService:
         )
 
     def recheck(self, tx: SqliteUnitOfWork, session_id: str, config: dict[str, Any], binding: ProviderBinding) -> None:
-        workspace = tx.execute("""SELECT w.*, s.archived_at FROM sessions AS s JOIN workspaces AS w
-                                  ON w.id=s.workspace_id WHERE s.id=?""", (session_id,)).fetchone()
-        if (workspace is None or workspace["archived_at"] is not None
-                or any(workspace[key] != config[key] for key in ("canonical_root", "root_identity"))
-                or workspace["id"] != config["workspace_id"]):
-            raise RunCreationError("WORKSPACE_IDENTITY_CHANGED")
-        provider = tx.execute("""SELECT p.* FROM provider_configurations AS p
-                                 JOIN provider_configuration_heads AS h USING(config_id,config_version)
-                                 WHERE p.config_id=? AND p.config_version=? AND h.revoked_at IS NULL""",
-                              (binding.config_id, binding.config_version)).fetchone()
-        if provider is None or any(provider[key] != value for key, value in asdict(binding).items()):
-            raise RunCreationError("PROVIDER_BINDING_REVOKED")
-        ref = config["catalog"]["manifest_ref"]
-        catalog = tx.execute("SELECT * FROM catalog_artifacts WHERE id=? AND owner_id=?",
-                             (ref["artifact_id"], config["catalog_owner_id"])).fetchone()
-        if catalog is None or (catalog["content_hash"], catalog["size"], catalog["classification"]) != (
-            ref["sha256"], ref["size_bytes"], ref["classification"],
-        ):
-            raise RunCreationError("TOOL_CATALOG_MISMATCH")
-        for entry in config["tools"]:
-            tool = entry["tool"]
-            row = tx.execute("""SELECT d.tool_ref,d.definition,a.status,a.revision FROM tool_definitions AS d
-                                JOIN tool_availability AS a USING(tool_id,version,owner_id)
-                                WHERE d.tool_id=? AND d.version=? AND d.owner_id=?""",
-                             (tool["tool_id"], tool["version"], config["catalog_owner_id"])).fetchone()
-            if (row is None or loads(row["tool_ref"]) != tool or row["status"] != "enabled"
-                    or row["revision"] != entry["availability_revision"]
-                    or not self._supports_tool(tool, loads(row["definition"]))):
-                raise RunCreationError("TOOL_AVAILABILITY_CHANGED")
+        preflight.recheck(SqlitePreflightReader(tx), session_id, config, binding, self._supports_tool)
 
     @staticmethod
     def selected_sources(tx: SqliteUnitOfWork, session_id: str, request: dict[str, Any]) -> list[dict[str, Any]]:

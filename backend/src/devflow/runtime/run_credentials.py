@@ -47,7 +47,7 @@ class RunCredentialStore:
 
     def __init__(self, scheduler: RunScheduler, intents: RunCreationIntentService) -> None:
         if (scheduler.owner is not intents.owner or scheduler.database is not intents.database
-                or scheduler.health is not intents.runs._health):
+                or scheduler.health is not intents.runs.health):
             raise ValueError("Run credentials require the original registered owner")
         self.scheduler, self.intents = scheduler, intents
         self._configurations = SqliteProviderConfigurations(scheduler.database)

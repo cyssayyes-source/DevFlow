@@ -226,7 +226,7 @@ class AgentRuntimeService:
 
     def configure_from_run(self, identity: GraphIdentity, runs: RunService) -> None:
         """Rebuild only the original queued configuration, before any graph write."""
-        if runs._database is not self.database or runs._health is not self.scheduler.health:
+        if runs.database is not self.database or runs.health is not self.scheduler.health:
             raise ValueError("Profile configuration requires the original stores and health gate")
         with self._configuration_operation():
             self._configure_from_run(identity, runs)

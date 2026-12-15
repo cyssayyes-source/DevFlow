@@ -30,7 +30,6 @@ from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime.active_time import RunActiveTime
 from devflow.runtime.activity import RunActivityService
 from devflow.runtime.agent_runtime import AgentRuntimeService
-from devflow.runtime.agent_sources import AgentSourceService
 from devflow.runtime.validation_agent_sources import ValidationAgentSources
 from devflow.runtime.validation_records import ValidationJournal
 from devflow.runtime.validation_tool_calls import ValidationToolCalls
@@ -128,8 +127,8 @@ class AgentExecutionOwner:
                 or credential_store.scheduler is not scheduler or credential_store.intents.runs is not runs):
             raise ValueError("Credentials require the original Run and execution services")
         if (scheduler.owner is None or scheduler.owner.checkpoints is not saver
-                or scheduler.activity is not None or runs._database is not scheduler.database
-                or runs._health is not scheduler.health or runs._metadata._database is not scheduler.database
+                or scheduler.activity is not None or runs.database is not scheduler.database
+                or runs.health is not scheduler.health or runs._metadata._database is not scheduler.database
                 or not isinstance(store._registry, SqliteArtifactRegistry)
                 or store._registry._database is not scheduler.database
                 or not isinstance(store._catalog_registry, SqliteCatalogArtifactRegistry)
