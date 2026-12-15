@@ -13,13 +13,16 @@ from contracts.desktop_profiles_v1 import MAX_RESPONSE_BYTES, profiles_to_json
 from contracts.validation import ContractError
 from devflow.api.desktop import DesktopProtocolError, DesktopSession
 
+from devflow.application.models.profiles import (
+    DesktopProfileProposal, DesktopProfileRecord, FrozenProfile, ProfileMutationReceipt,
+)
 from devflow.application.models.protocol import ModelProtocol
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import ArtifactError
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 
 if TYPE_CHECKING:
-    from devflow.runtime.desktop_profiles import DesktopProfileRecord, DesktopProfileRegistry, ProfileMutationReceipt
+    from devflow.runtime.desktop_profiles import DesktopProfileRegistry
     from devflow.runtime.run_creation_intents import RunCreationIntentService
     from devflow.runtime.execution_owner import AgentExecutionOwner
 
@@ -93,7 +96,7 @@ class DesktopProfilesApi:
                        desktop_profiles_v2 if registry.logical else desktop_profiles_v1)
         self.selection_mode = "registered_only" if intents is None else "current_on_prepare"
 
-    def _record(self, record: DesktopProfileRecord | None) -> dict[str, Any] | None:
+    def _record(self, record: DesktopProfileRecord[FrozenProfile] | None) -> dict[str, Any] | None:
         if record is None:
             return None
         try:
@@ -132,7 +135,7 @@ class DesktopProfilesApi:
             raise StorageError("DESKTOP_PROFILE_RECEIPT_CORRUPT")
         return {"receipt": None if receipt is None else asdict(receipt), "record": self._record(record)}
 
-    def _page(self, records: tuple[DesktopProfileRecord, ...], request: dict[str, Any],
+    def _page(self, records: tuple[DesktopProfileRecord[FrozenProfile], ...], request: dict[str, Any],
               common: dict[str, Any], *, history: bool) -> dict[str, Any]:
         items: list[dict[str, Any]] = []
         cursor_name = "next_after_version" if history else "next_after"
@@ -159,8 +162,6 @@ class DesktopProfilesApi:
         return result
 
     def _dispatch(self, operation: str, request: dict[str, Any]) -> tuple[int, bytes]:
-        from devflow.runtime.desktop_profiles import DesktopProfileProposal
-
         common = {"instance_id": self.session.instance_id, "selection_mode": self.selection_mode}
         if self._capability != CAPABILITY:
             common |= {"contract_version": self._capability, "registration_mode": "loop_only.v1"}

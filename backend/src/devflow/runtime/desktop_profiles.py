@@ -5,7 +5,7 @@ from devflow.application.common.errors import ArtifactError
 
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass
+from dataclasses import asdict
 from datetime import datetime, timezone
 import sqlite3
 from typing import Any, Literal, cast
@@ -27,81 +27,26 @@ from devflow.runtime.observation_bindings import ObservationBinding
 from devflow.runtime.patches import NativePatchBinding
 from devflow.runtime.processes import NativeProcessBinding
 from devflow.application.common.errors import AdmissionDenied
-from devflow.application.common.credentials import ProviderBinding
+from devflow.application.models.profiles import (
+    DesktopProfileProposal as DesktopProfileProposal,
+    DesktopProfileRecord as DesktopProfileRecord,
+    ProfileMutationReceipt as ProfileMutationReceipt,
+    MAX_CONFIG_VERSION as _MAX_VERSION,
+    validate_config_id as _id,
+    validate_config_version as _version,
+)
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles
 from devflow.tools.registry import ToolRegistry
 from devflow.tools.validation import canonical_bytes
 
 
-_MAX_VERSION = 9_007_199_254_740_991
 _MAX_CURRENT = 64
-_PROFILES = {"openai": "openai.responses.v1", "deepseek": "deepseek.chat-completions.v1"}
 _Reader = SqliteUnitOfWork | sqlite3.Connection
-
-
-def _id(value: str) -> None:
-    validate("common.schema.json", value, "Id", version=2)
-
-
-def _version(value: int) -> None:
-    if type(value) is not int or not 1 <= value <= _MAX_VERSION:
-        raise ValueError("A positive exact configuration version is required")
 
 
 def _timestamp(value: str) -> None:
     validate("common.schema.json", value, "Timestamp", version=2)
-
-
-@dataclass(frozen=True, slots=True)
-class DesktopProfileProposal:
-    config_id: str
-    expected_version: int | None
-    provider_id: Literal["openai", "deepseek"]
-    endpoint: str
-    credential_ref: str
-    model_id: str
-    thinking: bool
-    streaming: bool
-
-    def __post_init__(self) -> None:
-        _id(self.config_id)
-        _id(self.credential_ref)
-        if self.expected_version is not None:
-            _version(self.expected_version)
-            if self.expected_version == _MAX_VERSION:
-                raise ValueError("Configuration version is exhausted")
-        if type(self.thinking) is not bool or type(self.streaming) is not bool:
-            raise ValueError("Model modes must be exact booleans")
-        if type(self.provider_id) is not str or self.provider_id not in _PROFILES or (self.provider_id == "openai" and self.thinking):
-            raise ValueError("Unsupported explicit desktop model profile")
-        binding = self.binding()
-        validate("api.schema.json", {"provider_id": binding.provider_id, "model_id": self.model_id,
-            "api_profile": binding.api_profile, "configuration_ref": binding.config_id}, "ModelConfig", version=2)
-        object.__setattr__(self, "endpoint", binding.endpoint)
-
-    def binding(self) -> ProviderBinding:
-        return ProviderBinding(self.config_id, (self.expected_version or 0) + 1,
-            self.provider_id, _PROFILES[self.provider_id], self.endpoint, self.credential_ref)
-
-
-@dataclass(frozen=True, slots=True)
-class DesktopProfileRecord:
-    proposal: DesktopProfileProposal
-    profile: FrozenRunProfile
-    created_at: str
-    status: Literal["current", "historical", "revoked"]
-    revoked_at: str | None
-
-
-@dataclass(frozen=True, slots=True)
-class ProfileMutationReceipt:
-    action: Literal["register", "revoke"]
-    idempotency_key: str
-    config_id: str
-    config_version: int
-    profile_sha256: str
-    completed_at: str
 
 
 class DesktopProfileRegistry:
@@ -236,7 +181,7 @@ class DesktopProfileRegistry:
             if head["revoked_at"] is None:
                 yield row["config_id"], head["config_version"]
 
-    def _record(self, reader: _Reader, config_id: str, version: int) -> DesktopProfileRecord | None:
+    def _record(self, reader: _Reader, config_id: str, version: int) -> DesktopProfileRecord[FrozenRunProfile] | None:
         row = reader.execute("SELECT * FROM desktop_profile_versions WHERE config_id=? AND config_version=?",
                              (config_id, version)).fetchone()
         if row is None:
@@ -396,7 +341,7 @@ class DesktopProfileRegistry:
             return self._receipt(reader, "revoke", idempotency_key,
                                  {"config_id": config_id, "expected_version": expected_version})
 
-    def get(self, config_id: str, *, version: int | None = None) -> DesktopProfileRecord | None:
+    def get(self, config_id: str, *, version: int | None = None) -> DesktopProfileRecord[FrozenRunProfile] | None:
         _id(config_id)
         if version is not None:
             _version(version)
@@ -414,7 +359,7 @@ class DesktopProfileRegistry:
         if type(limit) is not int or not 1 <= limit <= _MAX_CURRENT:
             raise ValueError("Profile page limit must be in [1, 64]")
 
-    def list_current(self, *, after: str = "", limit: int = 50) -> tuple[DesktopProfileRecord, ...]:
+    def list_current(self, *, after: str = "", limit: int = 50) -> tuple[DesktopProfileRecord[FrozenRunProfile], ...]:
         """Include revoked heads. Keyset pages are observations, not one snapshot."""
         self._limit(limit)
         if type(after) is not str:
@@ -433,7 +378,7 @@ class DesktopProfileRegistry:
                 result.append(record)
             return tuple(result)
 
-    def history(self, config_id: str, *, after_version: int = 0, limit: int = 50) -> tuple[DesktopProfileRecord, ...]:
+    def history(self, config_id: str, *, after_version: int = 0, limit: int = 50) -> tuple[DesktopProfileRecord[FrozenRunProfile], ...]:
         _id(config_id)
         self._limit(limit)
         if type(after_version) is not int or not 0 <= after_version <= _MAX_VERSION:
