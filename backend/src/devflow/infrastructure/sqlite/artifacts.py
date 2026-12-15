@@ -36,6 +36,11 @@ class SqliteArtifactRegistry:
     def __init__(self, database: SqliteDatabase) -> None:
         self._database = database
 
+    @property
+    def database(self) -> SqliteDatabase:
+        """Database identity owned by this registry adapter."""
+        return self._database
+
     def get_artifact(self, artifact_id: str) -> ArtifactRecord | None:
         validate_artifact_id(artifact_id)
         row = self._database.read_one("SELECT a.* FROM artifacts AS a WHERE a.id=? "

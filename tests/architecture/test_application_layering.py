@@ -215,6 +215,14 @@ class ApplicationLayeringTests(unittest.TestCase):
                     violations.append(f"{source.relative_to(SOURCE_ROOT)}:{line_number}")
         self.assertEqual(violations, [])
 
+    def test_api_does_not_cross_artifact_adapter_private_state(self):
+        violations = []
+        for source in (SOURCE_ROOT / "api").rglob("*.py"):
+            for line_number, line in enumerate(source.read_text(encoding="utf-8").splitlines(), 1):
+                if "store._registry" in line or "_registry._database" in line:
+                    violations.append(f"{source.relative_to(SOURCE_ROOT)}:{line_number}")
+        self.assertEqual(violations, [])
+
     def test_desktop_execution_does_not_construct_protection_adapters(self):
         source = SOURCE_ROOT / "runtime" / "desktop_execution.py"
         text = source.read_text(encoding="utf-8")

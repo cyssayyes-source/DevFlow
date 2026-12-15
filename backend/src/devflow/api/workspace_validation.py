@@ -89,8 +89,8 @@ class WorkspaceValidationApi:
         runtime, scheduler = session.runtime, policies.scheduler
         if (not isinstance(runtime, DesktopLifecycle) or runtime.database is not policies.database
                 or runtime.lease is not scheduler.lease or session.health is not scheduler.health
-                or not isinstance(policies.store._registry, SqliteArtifactRegistry)
-                or policies.store._registry._database is not policies.database
+                or not isinstance(policies.store.registry, SqliteArtifactRegistry)
+                or policies.store.registry.database is not policies.database
                 or policies.store._root.resolve() != runtime.lease.directory.resolve() / "artifacts"
                 or owner is not None and (owner.scheduler is not scheduler or owner.store is not policies.store)):
             raise ValueError("Validation settings require the original desktop stores, lease and owner")

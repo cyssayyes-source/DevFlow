@@ -76,6 +76,11 @@ class LocalArtifactStore:
         except OSError as error:
             raise ArtifactIntegrityError("Artifact root is unavailable") from error
 
+    @property
+    def registry(self) -> ArtifactRegistry:
+        """Committed registration capability used for composition checks."""
+        return self._registry
+
     def _path(self, artifact_id: str) -> Path:
         validate_artifact_id(artifact_id)
         return self._root / (artifact_id + ".blob")
