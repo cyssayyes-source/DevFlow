@@ -43,7 +43,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from devflow.application.common.artifacts import ArtifactRef
-from devflow.runtime.ports.compaction_facts import ParsedFactualCompactionSummary
+from devflow.context.compaction_fact_ports import ParsedFactualCompactionSummary
 
 
 
