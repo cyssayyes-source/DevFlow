@@ -5,14 +5,12 @@ from devflow.application.common.errors import ArtifactError
 
 import asyncio
 from collections.abc import Callable
-from dataclasses import asdict, dataclass, field
-import hmac
+from dataclasses import asdict, dataclass
 import math
-import secrets
 import sqlite3
 import threading
 from pathlib import PureWindowsPath
-from typing import TYPE_CHECKING, Any, Literal, TypedDict, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 from uuid import uuid4
 
 from contracts.tools import validate_tool_arguments
@@ -31,6 +29,12 @@ from devflow.tools.types import (
     ToolCatalogSnapshot, ToolHookPort, ToolRef,
 )
 from devflow.workspaces.models import WorkspaceError
+from devflow.application.tool_execution.prepare import PreparedToolCall as PreparedToolCall, ToolPreflight
+from devflow.application.tool_execution.settle import (
+    TERMINAL as _TERMINAL, CallResult as CallResult, InputSupersededResult as InputSupersededResult,
+    NotStartedResult as NotStartedResult, ToolCallResult as ToolCallResult, replay,
+)
+from devflow.infrastructure.sqlite.repositories import tools as tool_ledger
 from devflow.runtime.runs import RunService
 from devflow.runtime.run_limits import LimitsReader, RunLimits, read_run_limits
 from devflow.runtime.scheduler import RunScheduler, _event, _stamp
@@ -49,38 +53,8 @@ if TYPE_CHECKING:
     from devflow.runtime.validation_records import ValidationRequest
 
 
-_TERMINAL = frozenset({"succeeded", "failed", "cancelled", "denied", "unknown"})
 def _wire(record: ArtifactRecord) -> WireRef:
     return cast(WireRef, asdict(record.reference))
-
-
-@dataclass(frozen=True, slots=True)
-class PreparedToolCall:
-    document: bytes
-    proof: bytes = field(repr=False)
-
-
-class NotStartedResult(TypedDict):
-    """A-owned disposition, distinct from a validated C adapter output."""
-
-    kind: Literal["not_started"]
-    call_id: str
-    tool: ToolRef
-    status: Literal["denied", "cancelled"]
-    reason_code: str
-    evidence_ref: WireRef
-
-
-class InputSupersededResult(TypedDict):
-    """Never-started cancellation proved by the atomic input invalidation ledger."""
-
-    kind: Literal["input_superseded"]
-    call_id: str
-    input_id: str
-    reason_code: Literal["superseded_by_input"]
-
-
-CallResult = AdapterResult | NotStartedResult | InputSupersededResult
 
 
 @dataclass(slots=True)
@@ -88,16 +62,6 @@ class _Dispatch:
     planned: bool = False
     reservation_id: str | None = None
     handler_entered: bool = False
-
-
-@dataclass(frozen=True, slots=True)
-class ToolCallResult:
-    call_id: str
-    status: str
-    result: CallResult
-    adopted: bool
-    projection_ref: str | None
-    observation_id: str | None
 
 
 class ReadOnlyToolGateway:
@@ -119,7 +83,7 @@ class ReadOnlyToolGateway:
         self._scheduler, self._runs, self._metadata, self._store = scheduler, runs, metadata, store
         self._db: SqliteDatabase = scheduler.database
         self._artifacts = SqliteArtifactRegistry(self._db)
-        self._key = secrets.token_bytes(32)
+        self._preflight = ToolPreflight()
         self._bindings = {canonical_bytes(loads(binding.tool)): binding for binding in bindings}
         if len(self._bindings) != len(bindings) or len(bindings) > 128:
             raise ValueError("Duplicate or excessive native bindings")
@@ -169,13 +133,8 @@ class ReadOnlyToolGateway:
                     or self._validation_pending or self._call_owners):
                 raise AdmissionDenied("CAPTURE_TOOL_BUSY")
 
-    def _proof(self, document: bytes) -> bytes:
-        return hmac.digest(self._key, document, "sha256")
-
     def _document(self, prepared: PreparedToolCall) -> dict[str, Any]:
-        if not isinstance(prepared, PreparedToolCall) or not hmac.compare_digest(self._proof(prepared.document), prepared.proof):
-            raise AdmissionDenied("TOOL_PREFLIGHT_REQUIRED")
-        return cast(dict[str, Any], loads(prepared.document))
+        return self._preflight.open(prepared)
 
     def prepare(self, identity: GraphIdentity, call_id: str, tool: ToolRef, arguments: dict[str, Any], *,
                 based_input_seq: int, context_revision: int, source_ref: WireRef) -> PreparedToolCall:
@@ -190,18 +149,18 @@ class ReadOnlyToolGateway:
         if self._patch is not None and self._patch.accepts(tool):
             document = canonical_bytes(self._patch.prepare(identity, call_id, tool, arguments,
                 based_input_seq=based_input_seq, context_revision=context_revision, source_ref=source_ref))
-            return PreparedToolCall(document, self._proof(document))
+            return self._preflight.seal(document)
         if self._process is not None and self._process.accepts(tool):
             document = canonical_bytes(self._process.prepare(identity, call_id, tool, arguments,
                 based_input_seq=based_input_seq, context_revision=context_revision, source_ref=source_ref))
-            return PreparedToolCall(document, self._proof(document))
+            return self._preflight.seal(document)
         if self._observations is not None and self._observations.accepts(tool):
             document = canonical_bytes(self._observations.prepare(identity, call_id, tool, arguments,
                 based_input_seq=based_input_seq, context_revision=context_revision, source_ref=source_ref))
             with self._ownership_lock:
                 self._require_open(identity)
                 self._observations._reserve_capacity(identity, tool)
-            return PreparedToolCall(document, self._proof(document))
+            return self._preflight.seal(document)
         binding = self._bindings.get(canonical_bytes(tool))
         if binding is None:
             raise AdmissionDenied("EXECUTION_CAPABILITY_UNAVAILABLE")
@@ -241,7 +200,7 @@ class ReadOnlyToolGateway:
                    "operation": binding.operation, "based_input_seq": based_input_seq,
                    "context_revision": context_revision, "source_ref": source_ref}
         document = canonical_bytes({"request": request, "definition": definition, "config": config})
-        return PreparedToolCall(document, self._proof(document))
+        return self._preflight.seal(document)
 
     def prepare_validation(self, identity: GraphIdentity, call_id: str, tool: ToolRef,
                            validation: ValidationRequest, *, based_input_seq: int,
@@ -268,7 +227,7 @@ class ReadOnlyToolGateway:
         document = canonical_bytes(self._process.prepare(identity, call_id, tool, arguments,
             based_input_seq=based_input_seq, context_revision=context_revision, source_ref=source_ref,
             validation_request=validation_request))
-        return PreparedToolCall(document, self._proof(document))
+        return self._preflight.seal(document)
 
     async def prepare_validation_async(self, identity: GraphIdentity, call_id: str, tool: ToolRef,
                                        validation: ValidationRequest, *, based_input_seq: int,
@@ -414,29 +373,19 @@ class ReadOnlyToolGateway:
 
     def _known(self, call_id: str, request_hash: str) -> ToolCallResult | None:
         with self._db.snapshot() as connection:
-            row = connection.execute("SELECT * FROM tool_calls WHERE id=?", (call_id,)).fetchone()
-            observation = connection.execute("SELECT id FROM tool_observations WHERE call_id=?", (call_id,)).fetchone()
-        if row is None:
-            return None
-        if row["request_hash"] != request_hash:
-            raise IdempotencyConflict("Tool call is bound to another request")
-        if row["status"] in _TERMINAL:
-            return ToolCallResult(call_id, row["status"], loads(row["result"]), bool(row["adopted"]), row["result_projection_id"],
-                                  None if observation is None else observation["id"])
-        if row["status"] == "started":
-            raise AdmissionDenied("TOOL_CALL_UNSETTLED")
-        return None
+            receipt = tool_ledger.receipt(connection, call_id)
+        return replay(call_id, request_hash, receipt)
 
     def result(self, identity: GraphIdentity, call_id: str) -> ToolCallResult | None:
-        """Read durable facts without preparing a new execution or rechecking defaults."""
+        """Authorize and replay from the same durable snapshot."""
         validate("common.schema.json", call_id, "Id", version=2)
         with self._db.snapshot() as connection:
-            row = connection.execute("SELECT request,request_hash FROM tool_calls WHERE id=?", (call_id,)).fetchone()
-        if row is None:
+            receipt = tool_ledger.receipt(connection, call_id)
+        if receipt is None:
             return None
-        if loads(row["request"])["identity"] != asdict(identity):
+        if loads(receipt.request)["identity"] != asdict(identity):
             raise AdmissionDenied("TOOL_CALL_CONFLICT")
-        return self._known(call_id, row["request_hash"])
+        return replay(call_id, receipt.request_hash, receipt)
 
     async def execute(self, prepared: PreparedToolCall) -> ToolCallResult:
         doc = self._document(prepared)
