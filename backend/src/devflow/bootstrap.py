@@ -23,6 +23,9 @@ from devflow.api.observation import ObservationApi
 from devflow.api.pipe import write_listening_pipe
 from devflow.api.transport.server import DesktopHttpServer
 from devflow.api.workbench import WorkbenchApi
+from devflow.conversations.service import ConversationService
+from devflow.runtime.workbench import WorkbenchQueries
+from devflow.workspaces.service import WorkspaceService
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.artifacts.catalog import SqliteCatalogArtifactRegistry
 from devflow.infrastructure.checkpoints.layout import ReadOnlyPreflight
@@ -420,7 +423,11 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
                     else "desktop-profiles.v2" if logical_execution else "desktop-profiles.v1")
         if stop_requested.is_set():
             return
-        workbench = WorkbenchApi(database, health, observe_root=workspace_observer)
+        workbench = WorkbenchApi(
+            workspaces=WorkspaceService(database, observe_root=workspace_observer, health=health),
+            conversations=ConversationService(database, health=health),
+            queries=WorkbenchQueries(database, health=health),
+        )
         server = await DesktopHttpServer(session, content, on_safe_response=exit_requested.set,
                                          observation=ObservationApi(RunQueries(database), artifacts_enabled=True, health=health),
                                          workbench=workbench, generation=generation, profiles=profiles, controls=controls,

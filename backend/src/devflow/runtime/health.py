@@ -2,26 +2,13 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from collections.abc import Callable
 from threading import RLock
 from weakref import WeakMethod
 
-from devflow.application.runs.admission import AdmissionGate, HealthStatus
+from devflow.application.common.health import HealthSnapshot as HealthSnapshot
+from devflow.application.runs.admission import AdmissionGate as AdmissionGate, HealthStatus
 from devflow.runtime.lifecycle_gate import LifecycleGate
-
-
-@dataclass(frozen=True, slots=True)
-class HealthSnapshot:
-    status: HealthStatus
-    revision: int
-    durable: bool
-    reason_code: str | None
-    maintenance_reasons: frozenset[str]
-
-    @property
-    def admission(self) -> AdmissionGate:
-        return AdmissionGate(self.status, self.maintenance_reasons)
 
 
 class HealthGate:

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass
 import re
 import sqlite3
@@ -13,16 +12,14 @@ from contracts.api import validate_http_request, validate_http_response
 from contracts.validation import ContractError, loads
 from contracts.workbench_v1 import validate_workbench, workbench_to_json
 from devflow.conversations.service import ConversationService
-from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.application.common.serialization import canonical_json
 from devflow.infrastructure.write_barrier import WriteBarrierError
-from devflow.application.common.health import HealthCapability
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import StorageError
 from devflow.workspaces.models import WorkspaceError
 from devflow.application.common.errors import QueryError
 from devflow.runtime.workbench import WorkbenchQueries
-from devflow.workspaces.service import WorkspaceRoot, WorkspaceService
+from devflow.workspaces.service import WorkspaceService
 
 
 _WORKSPACES = "/api/v2/workspaces"
@@ -105,11 +102,11 @@ def workbench_error_code(error: Exception) -> str:
 
 
 class WorkbenchApi:
-    def __init__(self, database: SqliteDatabase, health: HealthCapability, *,
-                 observe_root: Callable[[str], WorkspaceRoot]) -> None:
-        self._workspaces = WorkspaceService(database, observe_root=observe_root, health=health)
-        self._conversations = ConversationService(database, health=health)
-        self._queries = WorkbenchQueries(database, health=health)
+    def __init__(self, *, workspaces: WorkspaceService, conversations: ConversationService,
+                 queries: WorkbenchQueries) -> None:
+        self._workspaces = workspaces
+        self._conversations = conversations
+        self._queries = queries
 
     def response(self, request: WorkbenchRequest) -> tuple[int, bytes]:
         if request.operation == "listWorkspaces":

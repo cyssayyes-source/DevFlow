@@ -13,6 +13,9 @@ from contracts.workbench_v1 import workbench_from_json
 from devflow.api.desktop import DesktopSession
 from devflow.api.server import DesktopHttpServer
 from devflow.api.workbench import WorkbenchApi
+from devflow.conversations.service import ConversationService
+from devflow.runtime.workbench import WorkbenchQueries
+from devflow.workspaces.service import WorkspaceService
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.database import SqliteUnitOfWork
 from devflow.runtime.health import HealthGate
@@ -23,6 +26,13 @@ from tests.api.test_desktop import HEADER, TOKEN, VERSIONS, Runtime, startup
 
 
 class WorkbenchHttpTests(unittest.IsolatedAsyncioTestCase):
+    def compose_api(self, database, observe):
+        return WorkbenchApi(
+            workspaces=WorkspaceService(database, observe_root=observe, health=self.health),
+            conversations=ConversationService(database, health=self.health),
+            queries=WorkbenchQueries(database, health=self.health),
+        )
+
     async def asyncSetUp(self):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
@@ -35,7 +45,7 @@ class WorkbenchHttpTests(unittest.IsolatedAsyncioTestCase):
         def observe(root):
             self.observations.append(root)
             return self.observer(root)
-        self.api = WorkbenchApi(self.database, self.health, observe_root=observe)
+        self.api = self.compose_api(self.database, observe)
         session = DesktopSession(self.health, Runtime(self.health), versions=VERSIONS,
                                  capabilities=("run.control", "workbench.read", "workbench.create"))
         self.server = await DesktopHttpServer(session, workbench=self.api).start()
@@ -90,8 +100,7 @@ class WorkbenchHttpTests(unittest.IsolatedAsyncioTestCase):
         status, page = await self.request("/api/v2/sessions?limit=1")
         self.assertEqual(status, 200)
         self.assertEqual(page["items"], [session])
-        self.server._workbench = WorkbenchApi(SqliteDatabase(self.database.path), self.health,
-                                            observe_root=self.observer)
+        self.server._workbench = self.compose_api(SqliteDatabase(self.database.path), self.observer)
         self.assertEqual((await self.request("/api/v2/sessions"))[1]["items"], [session])
         self.assertEqual(len(self.rows()[2]), 0)
 

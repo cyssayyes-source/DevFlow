@@ -13,7 +13,7 @@ from contracts.validation import ContractError, loads, validate
 from contracts.workbench_v1 import validate_workbench
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.database import _canonical_json
-from devflow.runtime.health import HealthGate
+from devflow.application.common.health import HealthCapability
 from devflow.application.common.errors import StorageError
 from devflow.runtime.queries import QueryError, _limit
 from devflow.application.runs.projections import run_projection
@@ -42,7 +42,7 @@ class WorkbenchQueries:
     after the first page are discovered on refresh; cursors expire on restart.
     """
 
-    def __init__(self, database: SqliteDatabase, *, health: HealthGate | None = None) -> None:
+    def __init__(self, database: SqliteDatabase, *, health: HealthCapability | None = None) -> None:
         self._database, self._health = database, health
         self._cursor_key = secrets.token_bytes(32)
 

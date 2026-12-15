@@ -11,7 +11,7 @@ from uuid import uuid4
 
 from contracts.validation import validate
 from devflow.infrastructure.sqlite import SqliteDatabase
-from devflow.runtime.health import HealthGate
+from devflow.application.common.health import HealthCapability
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import StorageError
 from devflow.workspaces.models import FileIdentity, WorkspaceError
@@ -51,7 +51,7 @@ class WorkspaceService:
     """
 
     def __init__(self, database: SqliteDatabase, *, observe_root: Callable[[str], WorkspaceRoot],
-                 health: HealthGate | None = None) -> None:
+                 health: HealthCapability | None = None) -> None:
         self._database = database
         self._observe_root = observe_root
         self._health = health
