@@ -117,6 +117,7 @@ files = [
     "backend/src/devflow/application/common/health.py",
     "backend/src/devflow/application/approvals",
     "backend/src/devflow/application/memory",
+    "backend/src/devflow/application/skills",
     "backend/src/devflow/infrastructure/sqlite/repositories/memory.py",
     "backend/src/devflow/infrastructure/sqlite/repositories/memory_candidates.py",
     "backend/src/devflow/infrastructure/sqlite/repositories/workspace_memory.py",

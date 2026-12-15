@@ -1,0 +1,27 @@
+"""Persistence capabilities for explicit Skill source registrations."""
+
+from typing import Protocol
+
+from devflow.application.skills.models import SkillSourceRegistration
+from devflow.workspaces.models import FileIdentity
+
+
+class SkillSourceStore(Protocol):
+    def get(self, source_id: str) -> SkillSourceRegistration | None: ...
+
+    def enabled_for(self, workspace_id: str) -> tuple[SkillSourceRegistration, ...]: ...
+
+    def user_sources(self, *, include_disabled: bool = False) -> tuple[SkillSourceRegistration, ...]: ...
+
+    def for_workspace(
+        self, workspace_id: str, *, include_disabled: bool = False,
+    ) -> tuple[SkillSourceRegistration, ...]: ...
+
+    def register(
+        self, *, source_id: str, scope: str, workspace_id: str | None, root_path: str,
+        root_identity: FileIdentity, created_at: str, expected_version: int | None = None,
+    ) -> SkillSourceRegistration: ...
+
+    def set_enabled(
+        self, source_id: str, *, enabled: bool, expected_version: int, updated_at: str,
+    ) -> SkillSourceRegistration: ...

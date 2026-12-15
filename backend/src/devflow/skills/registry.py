@@ -5,7 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import Literal, cast
 
-from devflow.infrastructure.skills import SkillSourceRegistration, SkillSourceStore
+from devflow.application.skills.models import SkillSourceRegistration
+from devflow.application.skills.ports import SkillSourceStore
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.workspaces.models import WorkspaceError
 

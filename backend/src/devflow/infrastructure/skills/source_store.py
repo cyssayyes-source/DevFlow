@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
 import re
 import sqlite3
@@ -10,26 +9,13 @@ import sqlite3
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.workspaces.models import FileIdentity
 from devflow.application.common.errors import StorageError
+from devflow.application.skills.errors import SkillSourceConflict
+from devflow.application.skills.models import SkillSourceRegistration
 
 
 _SOURCE_ID = re.compile(r"[A-Za-z0-9_-]{1,64}\Z")
 _WORKSPACE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}\Z")
 _ROOT_IDENTITY = re.compile(r"[0-9]{1,20}:[0-9]{1,20}\Z")
-
-
-class SkillSourceConflict(StorageError):
-    """A source registration changed or already exists at another version."""
-
-
-@dataclass(frozen=True, slots=True)
-class SkillSourceRegistration:
-    source_id: str
-    scope: str
-    workspace_id: str | None
-    root_path: str
-    root_identity: FileIdentity
-    enabled: bool
-    config_version: int
 
 
 class SkillSourceStore:
