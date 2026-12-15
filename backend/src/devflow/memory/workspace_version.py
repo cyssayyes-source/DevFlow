@@ -1,31 +1,14 @@
 """Re-observe the bounded workspace inputs a user selected for an experience."""
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
 
 from devflow.infrastructure.sqlite import SqliteDatabase, request_digest
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.workspaces.policy import validate_relative_path
 from devflow.application.memory.policy import MemoryConflict, MemoryScopeError
-from devflow.application.memory.models import WorkspaceBinding
+from devflow.application.memory.models import WorkspaceBinding, WorkspaceVersion
 from devflow.infrastructure.sqlite.repositories.workspace_memory import binding as workspace_binding
 from devflow.workspaces.models import WorkspaceError
-
-
-@dataclass(frozen=True, slots=True)
-class WorkspaceBinding:
-    workspace_id: str
-    root: str
-    root_identity: str
-    policy_version: int | None
-    policy_hash: str | None
-
-
-@dataclass(frozen=True, slots=True)
-class WorkspaceVersion:
-    binding: WorkspaceBinding
-    paths: tuple[str, ...]
-    sha256: str
 
 
 class WorkspaceMemoryVersions:

@@ -22,6 +22,13 @@ class WorkspaceBinding:
 
 
 @dataclass(frozen=True, slots=True)
+class WorkspaceVersion:
+    binding: WorkspaceBinding
+    paths: tuple[str, ...]
+    sha256: str
+
+
+@dataclass(frozen=True, slots=True)
 class MemoryScope:
     """The only boundary used for memory authorization and retrieval."""
 

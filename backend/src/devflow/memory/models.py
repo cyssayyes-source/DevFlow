@@ -13,4 +13,5 @@ from devflow.application.memory.models import (
     TerminalMemorySource as TerminalMemorySource,
     MemoryCandidate as MemoryCandidate,
     WorkspaceBinding as WorkspaceBinding,
+    WorkspaceVersion as WorkspaceVersion,
 )
