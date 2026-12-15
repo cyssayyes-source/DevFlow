@@ -16,7 +16,7 @@ from devflow.conversations.service import ConversationService
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.application.common.serialization import canonical_json
 from devflow.infrastructure.write_barrier import WriteBarrierError
-from devflow.runtime.health import HealthGate
+from devflow.application.common.health import HealthCapability
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import StorageError
 from devflow.workspaces.models import WorkspaceError
@@ -105,7 +105,7 @@ def workbench_error_code(error: Exception) -> str:
 
 
 class WorkbenchApi:
-    def __init__(self, database: SqliteDatabase, health: HealthGate, *,
+    def __init__(self, database: SqliteDatabase, health: HealthCapability, *,
                  observe_root: Callable[[str], WorkspaceRoot]) -> None:
         self._workspaces = WorkspaceService(database, observe_root=observe_root, health=health)
         self._conversations = ConversationService(database, health=health)

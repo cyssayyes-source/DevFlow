@@ -14,7 +14,7 @@ from uuid import uuid4
 from contracts.desktop_v1 import desktop_from_json, validate_desktop
 from contracts import desktop_v2
 from devflow.api.owner import OwnerWatch
-from devflow.runtime.health import HealthGate
+from devflow.application.common.health import HealthCapability
 
 
 MAX_HANDSHAKE_BYTES = 16384
@@ -176,7 +176,7 @@ class DesktopRuntime(Protocol):
 
 class DesktopSession:
     def __init__(
-        self, health: HealthGate, runtime: DesktopRuntime, *,
+        self, health: HealthCapability, runtime: DesktopRuntime, *,
         versions: dict[str, int], capabilities: tuple[str, ...],
         owner_watch: OwnerWatch | None = None,
     ) -> None:
@@ -204,7 +204,7 @@ class DesktopSession:
         return self._runtime
 
     @property
-    def health(self) -> HealthGate:
+    def health(self) -> HealthCapability:
         """Expose the health capability to API adapters."""
         return self._health
 

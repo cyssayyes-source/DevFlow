@@ -13,7 +13,7 @@ from contracts.api import validate_http_request, validate_http_response
 from contracts.events import validate_cursor
 from contracts.validation import ContractError
 from devflow.application.common.serialization import canonical_json
-from devflow.runtime.health import HealthGate
+from devflow.application.common.health import HealthCapability
 from devflow.application.common.errors import StorageError
 from devflow.application.common.errors import QueryError
 from devflow.runtime.queries import EventPage, RunQueries
@@ -122,7 +122,7 @@ def error_response(code: str) -> tuple[int, bytes]:
 
 
 class ObservationApi:
-    def __init__(self, queries: RunQueries, *, artifacts_enabled: bool = False, health: HealthGate | None = None) -> None:
+    def __init__(self, queries: RunQueries, *, artifacts_enabled: bool = False, health: HealthCapability | None = None) -> None:
         if type(artifacts_enabled) is not bool:
             raise ValueError("Artifact listing capability must be explicit")
         if artifacts_enabled and health is None:

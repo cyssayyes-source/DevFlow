@@ -245,6 +245,14 @@ class ApplicationLayeringTests(unittest.TestCase):
         lines = source.read_text(encoding="utf-8").splitlines()
         self.assertEqual([line for line in lines if "scheduler._ready" in line], [])
 
+    def test_api_uses_health_capability_boundary(self):
+        violations = []
+        for source in (SOURCE_ROOT / "api").rglob("*.py"):
+            for line_number, line in enumerate(source.read_text(encoding="utf-8").splitlines(), 1):
+                if "from devflow.runtime.health import" in line:
+                    violations.append(f"{source.relative_to(SOURCE_ROOT)}:{line_number}")
+        self.assertEqual(violations, [])
+
     def test_desktop_execution_does_not_construct_protection_adapters(self):
         source = SOURCE_ROOT / "runtime" / "desktop_execution.py"
         text = source.read_text(encoding="utf-8")
