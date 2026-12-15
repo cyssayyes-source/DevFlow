@@ -18,7 +18,7 @@ from devflow.agent.ports import AgentRuntime, ModelRoleRequest, RunGraphError
 from devflow.agent.state.ports import GraphPosition
 from devflow.agent.state.logical_model import LogicalModelRuntime
 from devflow.application.models.retry_resolution import ModelRetryResolver
-from devflow.runtime.ports.role_preparation import (
+from devflow.agent.state.role_preparation import (
     ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_PROTOCOL, ROLE_PREPARATION_STATE_VERSION,
     StoppedRolePreparation,
 )

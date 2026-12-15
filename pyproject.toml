@@ -93,6 +93,7 @@ files = [
     "backend/src/devflow/agent/state/compaction_adopted.py",
     "backend/src/devflow/agent/state/compaction_fallback.py",
     "backend/src/devflow/agent/state/compaction_fault.py",
+    "backend/src/devflow/agent/state/role_preparation.py",
     "backend/src/devflow/agent/state/resource.py",
     "backend/src/devflow/agent/ports.py",
     "backend/src/devflow/context/ports.py",

@@ -40,7 +40,7 @@ from devflow.agent.state.logical_model import (
     LOGICAL_RUN_PROTOCOL, LogicalModelRuntime, ModelLoopLimit,
 )
 from devflow.agent.state.tool_control import TOOL_CONTROL_PROTOCOL
-from devflow.runtime.ports.role_preparation import ROLE_PREPARATION_PROTOCOL
+from devflow.agent.state.role_preparation import ROLE_PREPARATION_PROTOCOL
 from devflow.agent.state.compaction_boundary import COMPACTION_PROTOCOL
 from devflow.agent.state.compaction_request import CompactionRequest, CompactionRuntime
 from devflow.agent.state.compaction_link import CompactionSuccessorRuntime
