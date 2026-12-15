@@ -29,7 +29,7 @@ from devflow.application.common.artifacts import ArtifactRef
 from devflow.context.ports import ContextUnit, SourceVersion
 from devflow.agent.state.ports import GraphIdentity
 from devflow.runtime.sources import RegisteredContext, _Fact, _time
-from devflow.runtime.run_limits import read_run_limits
+from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
 from devflow.tools.validation import canonical_bytes, validate_harness
 
 if TYPE_CHECKING:

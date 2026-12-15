@@ -32,7 +32,7 @@ from devflow.agent.state.compaction_boundary import StoppedCompactionResult
 from devflow.agent.state.ports import GraphIdentity, GraphPosition
 from devflow.agent.state.logical_model import PreparedLogicalModel
 from devflow.application.common.errors import IdempotencyConflict, StorageError
-from devflow.runtime.run_limits import read_run_limits
+from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
 
 
 FORMAT = "devflow.compaction-failure-fallback.v1"

@@ -18,7 +18,7 @@ from devflow.agent.ports import ModelRoleRequest
 from devflow.agent.state.compaction_link import PreparedCompactionLink, StoppedCompactionLink
 from devflow.agent.state.ports import DrainEvidence, GraphIdentity, GraphPosition
 from devflow.application.common.errors import IdempotencyConflict, StorageError
-from devflow.runtime.run_limits import read_run_limits
+from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
 
 
 FORMAT = "devflow.compaction-adoption.v1"

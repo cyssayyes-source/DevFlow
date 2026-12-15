@@ -25,7 +25,7 @@ from devflow.agent.state.compaction_fallback import FALLBACK_GRAPH_VERSION, FALL
 from devflow.runtime.compaction_successor_records import require_successor_record
 from devflow.runtime.compaction_versions import COMPACTION_GRAPHS, SUCCESSOR_GRAPHS
 from devflow.application.common.errors import IdempotencyConflict, StorageError
-from devflow.runtime.run_limits import read_run_limits
+from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
 from devflow.runtime.scheduler import RunScheduler, _stamp
 from devflow.tools.validation import canonical_bytes
 

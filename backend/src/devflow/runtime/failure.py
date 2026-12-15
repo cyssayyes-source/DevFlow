@@ -28,7 +28,7 @@ from devflow.agent.state.compaction_fallback import FALLBACK_GRAPH_VERSION, FALL
 from devflow.agent.state.ports import DrainEvidence, GraphIdentity, GraphPosition
 from devflow.agent.state.logical_model import ModelLoopLimit
 from devflow.application.common.errors import StorageError
-from devflow.runtime.run_limits import read_run_limits
+from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
 from devflow.runtime.scheduler import RunScheduler, _event, _stamp
 from devflow.runtime.termination import commit_terminal, execution_basis
 from devflow.runtime.tools import ReadOnlyToolGateway

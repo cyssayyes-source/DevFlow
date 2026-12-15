@@ -25,7 +25,7 @@ from devflow.context.compaction_selection_port import PreparedCompactionSelectio
 from devflow.context.ports import CapacityPolicy, ContextUnit, PreparedContext, ToolExposureSnapshot
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import StorageError
-from devflow.runtime.run_limits import read_run_limits
+from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
 from devflow.runtime.scheduler import _stamp
 from devflow.runtime.sources import RegisteredContext
 

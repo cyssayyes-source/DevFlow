@@ -24,7 +24,7 @@ from devflow.agent.state.ports import (
 )
 from devflow.application.approvals.stage import require_current_basis, validate_proposal
 from devflow.infrastructure.sqlite.repositories import approvals
-from devflow.runtime.run_limits import read_run_limits
+from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
 from devflow.agent.state.graph_recovery import UnenteredWaitProof
 from devflow.application.runs.projections import run_projection
 from devflow.runtime.approval_arguments import ApprovalArguments

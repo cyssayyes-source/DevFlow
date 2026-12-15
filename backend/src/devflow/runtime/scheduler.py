@@ -18,7 +18,7 @@ from devflow.infrastructure.sqlite.instance import DataDirectoryLease
 from devflow.runtime.health import HealthGate
 from devflow.runtime.owners import BackendOwner
 from devflow.runtime.run_authorization import require_run_authorization
-from devflow.runtime.run_limits import read_run_limits
+from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
 from devflow.runtime.graph_retirement import UNRETIRED_GRAPH_SEGMENTS
 from devflow.application.runs.admission import (
     AdmissionDenied, AdmissionRequest, PauseStatus, RunAdmission, RunStatus,

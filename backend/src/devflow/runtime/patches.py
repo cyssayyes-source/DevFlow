@@ -30,7 +30,7 @@ from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.tools.types import AdapterResult, ArtifactRef as WireRef, ToolRef
 from devflow.workspaces.models import FileIdentity, FileSnapshot, FileWritePlan, FileWriteResult, WorkspaceError
 from devflow.runtime.runs import RunService
-from devflow.runtime.run_limits import read_run_limits
+from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
 from devflow.runtime.scheduler import RunScheduler, _event, _stamp
 from devflow.workspaces.policy import is_permitted_workspace_path
 from devflow.tools.executor import ExecutionControl

@@ -16,7 +16,7 @@ from devflow.runtime.failure import RunFailureService
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import StorageError
-from devflow.runtime.run_limits import read_run_limits
+from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
 
 
 class SupervisorUpdateHold:

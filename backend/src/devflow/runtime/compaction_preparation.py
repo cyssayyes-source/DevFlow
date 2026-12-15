@@ -31,7 +31,7 @@ from devflow.context.compaction_source_ports import SourceExcerpt
 from devflow.context.historical import HistoricalRunResult
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec
-from devflow.runtime.run_limits import read_run_limits
+from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
 from devflow.runtime.sources import RegisteredContext
 from devflow.runtime.scheduler import _stamp
 

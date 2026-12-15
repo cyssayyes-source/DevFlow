@@ -49,7 +49,8 @@ from devflow.runtime.compaction_fallback_authority import (
 )
 from devflow.runtime.compaction_attempts import require_compaction_preparation, require_compaction_dispatch_position
 from devflow.runtime.compaction_successor_authority import require_adopted_successor
-from devflow.runtime.run_limits import RunLimits, read_run_limits
+from devflow.application.runs.limits import RunLimits
+from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
 from devflow.runtime.model_telemetry import publish_model_evidence
 from devflow.integrations.telemetry.ports import TelemetrySink
 from devflow.runtime.scheduler import RunScheduler, _event, _stamp
@@ -1194,7 +1195,7 @@ class ModelGateway:
         publish_model_evidence(self.database, self._telemetry, attempt_id, revision)
 
     def _budget(self, tx: SqliteUnitOfWork, run_id: str) -> dict[str, Any]:
-        from devflow.runtime.budgets import read_budget
+        from devflow.infrastructure.sqlite.repositories.accounting import read_budget
         return read_budget(tx, run_id)
 
     def _budget_event(self, tx: SqliteUnitOfWork, run_id: str) -> None:

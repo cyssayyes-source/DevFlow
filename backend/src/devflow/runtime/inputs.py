@@ -25,7 +25,7 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.ports import WaitEntry, WaitRequest
 from devflow.agent.state.ports import AppliedInputs, GraphIdentity, GraphPosition, InputBatch, WaitBinding
 from devflow.application.common.errors import IdempotencyConflict
-from devflow.runtime.run_limits import read_run_limits
+from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
 from devflow.application.runs.projections import run_projection
 from devflow.runtime.scheduler import RunScheduler, _event, _stamp
 from devflow.tools.validation import canonical_bytes

@@ -38,7 +38,7 @@ from devflow.context.ports import Role
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict
 from devflow.runtime.scheduler import RunScheduler, _stamp
-from devflow.runtime.run_limits import read_run_limits
+from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
 from devflow.runtime.compaction_fallback_authority import fallback_for_step, require_fallback_preparation
 from devflow.tools.validation import canonical_bytes
 

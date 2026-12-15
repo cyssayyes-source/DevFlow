@@ -54,7 +54,7 @@ from devflow.agent.state.compaction_fallback import PreparedCompactionFallback
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.scheduler import RunScheduler, _stamp
 from devflow.runtime.runs import RunCreationError, RunService
-from devflow.runtime.run_limits import read_run_limits
+from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
 from devflow.runtime.sources import AcquiredSource
 from devflow.runtime.tool_cycle import ToolCycleService
 from devflow.tools.validation import canonical_bytes
