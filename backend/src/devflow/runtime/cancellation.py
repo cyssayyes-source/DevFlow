@@ -9,7 +9,9 @@ import math
 import sqlite3
 from typing import Any, cast
 
-from contracts.validation import loads, validate
+from devflow.application.runs.cancel import TERMINAL as _TERMINAL, cancellation_receipt, validate_cancel
+from devflow.infrastructure.sqlite.repositories import runs as run_repository
+from contracts.validation import loads
 from devflow.conversations.messages import MessageRepository
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
@@ -24,7 +26,7 @@ from devflow.runtime.tools import ReadOnlyToolGateway
 from devflow.runtime.termination import commit_terminal, execution_basis
 
 
-_TERMINAL = frozenset({"succeeded", "failed", "cancelled"})
+
 
 
 class RunCancellationService:
@@ -89,35 +91,28 @@ class RunCancellationService:
     def _request_cancel_in(self, tx: SqliteUnitOfWork, identity: GraphIdentity, *,
                            expected_run_version: int, idempotency_key: str) -> dict[str, Any]:
         """Stage the original cancellation intent without committing or signalling."""
-        validate("api.schema.json", {"expected_run_version": expected_run_version}, "VersionRequest", version=2)
-        if not isinstance(idempotency_key, str) or not 1 <= len(idempotency_key) <= 128:
-            raise ValueError("A bounded idempotency key is required")
+        validate_cancel(expected_run_version, idempotency_key)
         request = {"identity": asdict(identity), "expected_run_version": expected_run_version}
         row = self._run(tx, identity)
         prior = tx.find_receipt("cancel:" + identity.run_id, idempotency_key, request)
         if prior is not None:
             return cast(dict[str, Any], prior.response_body)
-        if row["version"] != expected_run_version:
-            raise AdmissionDenied("RUN_VERSION_CONFLICT")
+        code, response = cancellation_receipt(
+            asdict(identity), idempotency_key, row["status"], row["version"], expected_run_version,
+        )
         now = _stamp(self.scheduler.clock())
         if row["status"] not in _TERMINAL:
-            tx.execute("UPDATE runs SET status='cancelling',cancel_requested_at=coalesce(cancel_requested_at,?),"
-                "version=version+1 WHERE id=?", (now, identity.run_id))
+            run_repository.request_cancel(tx, identity.run_id, now)
             if row["status"] != "cancelling":
                 _event(tx, identity.run_id, "run.status_changed", {"from": row["status"], "to": "cancelling"}, now)
-        response = {"identity": asdict(identity), "command_id": idempotency_key,
-            "run_id": identity.run_id, "status": row["status"] if row["status"] in _TERMINAL else "cancelling",
-            "run_version": row["version"] + int(row["status"] not in _TERMINAL)}
-        tx.store_receipt("cancel:" + identity.run_id, idempotency_key, request,
-            200 if row["status"] in _TERMINAL else 202, response, now)
+        tx.store_receipt("cancel:" + identity.run_id, idempotency_key, request, code, response, now)
         return response
 
     def _intent(self, tx: SqliteUnitOfWork, identity: GraphIdentity, command_id: str) -> None:
-        receipt = tx.execute("SELECT response_body FROM command_receipts WHERE scope=? AND idempotency_key=?",
-                             ("cancel:" + identity.run_id, command_id)).fetchone()
+        receipt = run_repository.cancellation_intent(tx, identity.run_id, command_id)
         if receipt is None:
             raise AdmissionDenied("CANCELLATION_INTENT_REQUIRED")
-        body = loads(receipt[0])
+        body = loads(receipt)
         if body.get("identity") != asdict(identity) or body.get("status") != "cancelling":
             raise AdmissionDenied("CANCELLATION_INTENT_REQUIRED")
 

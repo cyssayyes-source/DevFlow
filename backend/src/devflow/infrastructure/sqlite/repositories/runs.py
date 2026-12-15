@@ -64,3 +64,44 @@ class SqliteSchedulingLedger:
             (worker_id, expires, started, run_id),
         )
         return changed.rowcount == 1
+
+
+def request_cancel(tx: SqliteUnitOfWork, run_id: str, now: str) -> None:
+    tx.execute(
+        "UPDATE runs SET status='cancelling',cancel_requested_at=coalesce(cancel_requested_at,?),"
+        "version=version+1 WHERE id=?", (now, run_id),
+    )
+
+
+def cancellation_intent(tx: SqliteUnitOfWork, run_id: str, command_id: str) -> str | None:
+    row = tx.execute(
+        "SELECT response_body FROM command_receipts WHERE scope=? AND idempotency_key=?",
+        ("cancel:" + run_id, command_id),
+    ).fetchone()
+    return None if row is None else str(row[0])
+
+
+@dataclass(frozen=True, slots=True)
+class TerminalLedger:
+    tx: SqliteUnitOfWork
+    run_id: str
+
+    def advance_version(self) -> None:
+        self.tx.execute("UPDATE runs SET version=version+1 WHERE id=?", (self.run_id,))
+
+    def transition(self, status: str) -> None:
+        self.tx.execute("UPDATE runs SET status=? WHERE id=?", (status, self.run_id))
+
+    def finish(self, outcome: str, now: str, validation_status: str) -> None:
+        self.tx.execute(
+            "UPDATE runs SET status=?,finished_at=?,validation_status=?,recovery_reason=NULL WHERE id=?",
+            (outcome, now, validation_status, self.run_id),
+        )
+
+    def bind_result(self, message_id: str) -> None:
+        self.tx.execute("UPDATE runs SET result_message_id=? WHERE id=?", (message_id, self.run_id))
+
+    def release_claim(self, workspace_id: str) -> bool:
+        return self.tx.execute(
+            "DELETE FROM workspace_claims WHERE run_id=? AND workspace_id=?", (self.run_id, workspace_id),
+        ).rowcount == 1

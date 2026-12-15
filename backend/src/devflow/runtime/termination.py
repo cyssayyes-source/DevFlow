@@ -5,11 +5,12 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 from dataclasses import asdict
-import hashlib
 import sqlite3
 from typing import Any, Literal
 from uuid import uuid4
 
+from devflow.application.runs.finalize import intermediate_status, result_message
+from devflow.infrastructure.sqlite.repositories.runs import TerminalLedger
 from devflow.conversations.messages import MessageRepository
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
@@ -91,32 +92,30 @@ async def commit_terminal(scheduler: RunScheduler, store: LocalArtifactStore, *,
         now, message_id = _stamp(scheduler.clock()), "message_" + uuid4().hex
         registry.register(tx, evidence, kind="run_terminal_evidence", created_at=now)
         registry.register(tx, projection, kind="run_result", created_at=now)
-        tx.execute("UPDATE runs SET version=version+1 WHERE id=?", (identity.run_id,))
+        ledger = TerminalLedger(tx, identity.run_id)
+        ledger.advance_version()
         run = basis["run"]
         origin = run["status"]
-        intermediate = "cancelling" if outcome == "cancelled" else "recovering"
-        if (outcome == "cancelled" and origin != intermediate) or (outcome == "failed" and origin == "recovery_required"):
-            tx.execute("UPDATE runs SET status=? WHERE id=?", (intermediate, identity.run_id))
+        intermediate = intermediate_status(origin, outcome)
+        if intermediate is not None:
+            ledger.transition(intermediate)
             _event(tx, identity.run_id, "run.status_changed", {"from": origin, "to": intermediate}, now)
             origin = intermediate
         apply_dispositions(tx, identity, basis["dispositions"], evidence.reference.artifact_id, now, reason=reason)
-        tx.execute("UPDATE runs SET status=?,finished_at=?,validation_status=?,recovery_reason=NULL WHERE id=?",
-                   (outcome, now, validation_status, identity.run_id))
-        messages.create(tx, {"id": message_id, "session_id": run["session_id"], "run_id": identity.run_id,
-            "role": "assistant", "status": "final", "version": 1, "content_ref": projection.reference.artifact_id,
-            "content_hash": hashlib.sha256(summary.encode()).hexdigest(), "content_offset": len(summary),
-            "created_at": now, "source_model_step_id": None, "source_attempt_id": None,
-            "source_input_entry_id": None, "based_input_seq": run["applied_input_seq"],
-            "context_revision": run["context_revision"], "usage_class": "run_result", "superseded_reason": None})
-        tx.execute("UPDATE runs SET result_message_id=? WHERE id=?", (message_id, identity.run_id))
+        ledger.finish(outcome, now, validation_status)
+        messages.create(tx, result_message(
+            message_id=message_id, session_id=run["session_id"], run_id=identity.run_id,
+            projection_id=projection.reference.artifact_id, summary=summary, now=now,
+            applied_input_seq=run["applied_input_seq"], context_revision=run["context_revision"],
+        ))
+        ledger.bind_result(message_id)
         if terminal_graph:
             assert coordinator is not None
             coordinator.record_terminal_retirement(tx, identity, evidence.reference.artifact_id, message_id, now)
         _event(tx, identity.run_id, "run.status_changed", {"from": origin, "to": outcome}, now)
         _event(tx, identity.run_id, "run.finished", {"status": outcome, "validation_status": validation_status,
             "finished_at": now, "result_message_id": message_id}, now)
-        if tx.execute("DELETE FROM workspace_claims WHERE run_id=? AND workspace_id=?",
-                      (identity.run_id, run["workspace_id"])).rowcount != 1:
+        if not ledger.release_claim(run["workspace_id"]):
             raise AdmissionDenied("WORKSPACE_CLAIM_CONFLICT")
         response = {"run_id": identity.run_id, "status": outcome, "result_message_id": message_id,
                     "evidence_ref": evidence.reference.artifact_id}
