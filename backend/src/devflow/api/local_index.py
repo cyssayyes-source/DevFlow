@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any, TypeVar
 from contracts.local_index_v1 import CONTRACT_VERSION, local_index_from_json, local_index_to_json
 from contracts.validation import ContractError
 from devflow.api.desktop import DesktopProtocolError, DesktopSession
-from devflow.infrastructure.private_directory import PrivateDirectoryError
+from devflow.application.common.errors import PrivateDirectoryError
 from devflow.runtime.desktop_runtime import DesktopLifecycle
 from devflow.runtime.local_index_management import LocalIndexManagement
 from devflow.application.common.errors import AdmissionDenied

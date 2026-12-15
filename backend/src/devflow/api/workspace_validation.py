@@ -13,7 +13,6 @@ from contracts.workspace_validation_v1 import (
     CONTRACT_VERSION, workspace_validation_from_json, workspace_validation_to_json,
 )
 from devflow.api.desktop import DesktopProtocolError, DesktopSession
-from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime.desktop_runtime import DesktopLifecycle
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import ArtifactError
@@ -89,7 +88,6 @@ class WorkspaceValidationApi:
         runtime, scheduler = session.runtime, policies.scheduler
         if (not isinstance(runtime, DesktopLifecycle) or runtime.database is not policies.database
                 or runtime.lease is not scheduler.lease or session.health is not scheduler.health
-                or not isinstance(policies.store.registry, SqliteArtifactRegistry)
                 or policies.store.registry.database is not policies.database
                 or policies.store.root.resolve() != runtime.lease.directory.resolve() / "artifacts"
                 or owner is not None and (owner.scheduler is not scheduler or owner.store is not policies.store)):

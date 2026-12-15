@@ -410,7 +410,7 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
                 execution.shutdown, instance_id=session._instance_id,
                 contract_version="desktop-generation.v2" if logical_execution else "desktop-generation.v1"))
             controls = DesktopControlsApi(session, DesktopControls(execution.owner, execution.shutdown))
-            workspace_protection = WorkspaceProtectionApi(session, database, execution.protection)
+            workspace_protection = WorkspaceProtectionApi(session, execution.protection)
             from devflow.api.skill_sources import SkillSourcesApi
             from devflow.infrastructure.skills import SkillSourceStore
             from devflow.skills.registry import SkillSourceRegistry

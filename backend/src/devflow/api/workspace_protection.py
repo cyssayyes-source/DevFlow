@@ -9,9 +9,9 @@ from typing import Any
 
 from contracts.validation import loads
 from devflow.api.desktop import DesktopProtocolError, DesktopSession
-from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.workspaces.models import WorkspaceError
 from devflow.application.workspace_protection.service import WorkspaceProtectionService
+from devflow.runtime.desktop_runtime import DesktopLifecycle
 
 
 _LIST = re.compile(r"/api/v2/workspaces/([A-Za-z0-9][A-Za-z0-9_-]{0,127})/checkpoints\Z")
@@ -38,11 +38,11 @@ def protection_error_response(error: Exception) -> tuple[int, bytes]:
 
 
 class WorkspaceProtectionApi:
-    def __init__(self, session: DesktopSession, database: SqliteDatabase,
-                 protection: WorkspaceProtectionService) -> None:
-        if protection.transactions is not database:
+    def __init__(self, session: DesktopSession, protection: WorkspaceProtectionService) -> None:
+        runtime = session.runtime
+        if not isinstance(runtime, DesktopLifecycle) or protection.transactions is not runtime.database:
             raise ValueError("Workspace protection must use the original desktop database and session")
-        self.session, self.database, self.protection = session, database, protection
+        self.session, self.protection = session, protection
 
     async def response(self, method: str, path: str, query: str, authorization: str | None,
                        body: bytes, last_event_id: str | None, idempotency_key: str | None) -> tuple[int, bytes]:

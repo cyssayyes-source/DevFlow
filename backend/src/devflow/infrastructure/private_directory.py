@@ -10,9 +10,7 @@ import os
 from pathlib import Path
 from typing import Any, Iterator
 
-
-class PrivateDirectoryError(RuntimeError):
-    pass
+from devflow.application.common.errors import PrivateDirectoryError
 
 
 @dataclass(frozen=True, slots=True)

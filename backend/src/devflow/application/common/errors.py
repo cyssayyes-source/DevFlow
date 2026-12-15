@@ -35,3 +35,15 @@ class RunCreationError(StorageError):
     def __init__(self, code: str) -> None:
         super().__init__(code)
         self.code = code
+
+
+class PrivateDirectoryError(RuntimeError):
+    """A requested private directory could not be safely inspected or created."""
+
+
+class WriteBarrierError(RuntimeError):
+    """Expected writer exclusion during local storage maintenance."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code

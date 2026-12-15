@@ -13,7 +13,7 @@ from contracts.validation import ContractError, loads
 from contracts.workbench_v1 import validate_workbench, workbench_to_json
 from devflow.application.conversations.service import ConversationService
 from devflow.application.common.serialization import canonical_json
-from devflow.infrastructure.write_barrier import WriteBarrierError
+from devflow.application.common.errors import WriteBarrierError
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import StorageError
 from devflow.workspaces.models import WorkspaceError

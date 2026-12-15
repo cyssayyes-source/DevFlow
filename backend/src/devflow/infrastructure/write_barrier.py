@@ -11,13 +11,7 @@ import threading
 import time
 from weakref import WeakValueDictionary
 
-
-class WriteBarrierError(RuntimeError):
-    """Expected maintenance exclusion, distinct from a failed durable write."""
-
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+from devflow.application.common.errors import WriteBarrierError
 
 
 class WriteFreeze:

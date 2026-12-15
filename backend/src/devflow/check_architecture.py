@@ -8,6 +8,7 @@ import sys
 
 
 _FORBIDDEN_ROUTE_PREFIXES = ("devflow.infrastructure",)
+_FORBIDDEN_API_PREFIXES = ("devflow.infrastructure",)
 _FORBIDDEN_APPLICATION_PREFIXES = ("devflow.infrastructure",)
 _FORBIDDEN_API_AGGREGATES = ("devflow.memory",)
 
@@ -35,7 +36,9 @@ def main() -> int:
     for source in sorted(api_root.rglob("*.py")):
         tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
         for line, module in _imported_modules(tree):
-            if module in _FORBIDDEN_API_AGGREGATES:
+            if module.startswith(_FORBIDDEN_API_PREFIXES):
+                violations.append(f"{source}:{line}: forbidden API dependency {module}")
+            elif module in _FORBIDDEN_API_AGGREGATES:
                 violations.append(f"{source}:{line}: forbidden API aggregate dependency {module}")
 
     for source in sorted(application_root.rglob("*.py")):
