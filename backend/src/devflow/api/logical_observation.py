@@ -11,7 +11,7 @@ from devflow.api.desktop import DesktopSession
 from devflow.api.observation import ObservationApi, ObservationRequest
 from devflow.application.common.errors import StorageError
 from devflow.application.common.errors import QueryError
-from devflow.runtime.queries import EventPage, RunQueries
+from devflow.application.runs.queries import EventPage, RunReadQueries
 
 
 CAPABILITY = logical_observation_v1.CONTRACT_VERSION
@@ -19,7 +19,7 @@ V2_CAPABILITY = logical_observation_v2.CONTRACT_VERSION
 
 
 class LogicalObservationApi(ObservationApi):
-    def __init__(self, session: DesktopSession, queries: RunQueries) -> None:
+    def __init__(self, session: DesktopSession, queries: RunReadQueries) -> None:
         super().__init__(queries, health=session.health)
         self.session = session
 

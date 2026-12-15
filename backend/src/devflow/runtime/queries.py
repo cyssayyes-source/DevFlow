@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import base64
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
 import hashlib
 import hmac
 import secrets
@@ -18,6 +17,7 @@ from contracts import logical_observation_v1 as logical_observation
 from contracts import logical_observation_v2
 from contracts.validation import loads, validate
 from devflow.application.common.errors import QueryError
+from devflow.application.runs.queries import EventPage
 from devflow.infrastructure.sqlite.repositories.messages import document as _document
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.database import _canonical_json
@@ -47,12 +47,6 @@ def _page(rows: Iterable[sqlite3.Row], project: Callable[[sqlite3.Row], dict[str
         size += length
         items.append(item)
     return items, False
-
-
-@dataclass(frozen=True, slots=True)
-class EventPage:
-    events: tuple[dict[str, Any], ...]
-    last_event_seq: int
 
 
 class RunQueries:
