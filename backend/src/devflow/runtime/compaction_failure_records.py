@@ -30,7 +30,7 @@ from devflow.agent.ports import ModelOutcome, ModelRoleRequest
 from devflow.application.common.artifacts import ArtifactRef
 from devflow.runtime.ports.compaction_boundary import StoppedCompactionResult
 from devflow.agent.state.ports import GraphIdentity, GraphPosition
-from devflow.runtime.ports.logical_model import PreparedLogicalModel
+from devflow.agent.state.logical_model import PreparedLogicalModel
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.run_limits import read_run_limits
 

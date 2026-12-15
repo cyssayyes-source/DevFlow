@@ -16,7 +16,7 @@ from devflow.agent.tool_interrupt_history import _previous, _transition
 from devflow.infrastructure.checkpoints.sqlite import TrackedSqliteSaver
 from devflow.agent.ports import AgentRuntime, ModelRoleRequest, RunGraphError
 from devflow.agent.state.ports import GraphPosition
-from devflow.runtime.ports.logical_model import LogicalModelRuntime
+from devflow.agent.state.logical_model import LogicalModelRuntime
 from devflow.application.models.retry_resolution import ModelRetryResolver
 from devflow.runtime.ports.role_preparation import (
     ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_PROTOCOL, ROLE_PREPARATION_STATE_VERSION,

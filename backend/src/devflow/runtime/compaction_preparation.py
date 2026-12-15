@@ -25,7 +25,7 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.ports import ModelRoleRequest
 from devflow.application.common.artifacts import ArtifactRef
 from devflow.agent.state.ports import GraphIdentity
-from devflow.runtime.ports.logical_model import ModelLoopLimit
+from devflow.agent.state.logical_model import ModelLoopLimit
 from devflow.context.compaction_selection_port import LoadedCompactionSelection, PreparedCompactionSelection
 from devflow.context.compaction_source_ports import SourceExcerpt
 from devflow.context.historical import HistoricalRunResult

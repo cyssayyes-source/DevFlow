@@ -22,7 +22,7 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactIntegrityError, ArtifactRef
 from devflow.runtime.ports.compaction_boundary import StoppedCompactionResult
 from devflow.agent.state.ports import GraphPosition
-from devflow.runtime.ports.logical_model import PreparedLogicalModel
+from devflow.agent.state.logical_model import PreparedLogicalModel
 from devflow.application.common.errors import StorageError
 
 

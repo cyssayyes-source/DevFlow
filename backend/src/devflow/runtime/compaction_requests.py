@@ -11,7 +11,7 @@ from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.compaction_context import CompactionContextService, RegisteredCompactionContext
 from devflow.runtime.compaction_fallback_records import require_summary_not_suppressed
 from devflow.agent.ports import ModelRoleRequest
-from devflow.runtime.ports.compaction_request import CompactionRequest
+from devflow.agent.state.compaction_request import CompactionRequest
 from devflow.context.compaction_selection_port import PreparedCompactionSelection
 from devflow.runtime.ports.role_preparation import StoppedRolePreparation
 from devflow.application.common.errors import StorageError

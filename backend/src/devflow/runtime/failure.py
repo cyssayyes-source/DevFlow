@@ -26,7 +26,7 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.compaction_adopted import ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION
 from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
 from devflow.agent.state.ports import DrainEvidence, GraphIdentity, GraphPosition
-from devflow.runtime.ports.logical_model import ModelLoopLimit
+from devflow.agent.state.logical_model import ModelLoopLimit
 from devflow.application.common.errors import StorageError
 from devflow.runtime.run_limits import read_run_limits
 from devflow.runtime.scheduler import RunScheduler, _event, _stamp

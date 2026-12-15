@@ -22,7 +22,7 @@ from devflow.application.common.artifacts import ArtifactRef
 from devflow.runtime.ports.compaction_successor import CompactionSuccessor
 from devflow.context.ports import InputMeasurement, SourceGuard
 from devflow.agent.state.ports import GraphIdentity, GraphPosition
-from devflow.runtime.ports.logical_model import PreparedLogicalModel
+from devflow.agent.state.logical_model import PreparedLogicalModel
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.sources import RegisteredContext
 

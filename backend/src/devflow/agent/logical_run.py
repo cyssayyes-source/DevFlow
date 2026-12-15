@@ -5,7 +5,7 @@ from langgraph.graph.state import CompiledStateGraph
 from devflow.agent.run_graph import RunState, _compile_run_graph
 from devflow.infrastructure.checkpoints.sqlite import TrackedSqliteSaver
 from devflow.agent.ports import AgentRuntime, RunGraphError
-from devflow.runtime.ports.logical_model import LogicalModelRuntime
+from devflow.agent.state.logical_model import LogicalModelRuntime
 from devflow.application.models.retry_resolution import ModelRetryResolver
 
 

@@ -18,7 +18,7 @@ from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.ports import ModelOutcome, ModelRoleRequest, PreparedModelStep
 from devflow.runtime.ports.compaction_boundary import CompactionCheckpointReader, StoppedCompactionResult
-from devflow.runtime.ports.compaction_request import CompactionRequest
+from devflow.agent.state.compaction_request import CompactionRequest
 from devflow.runtime.ports.compaction_successor import CompactionSuccessor
 from devflow.runtime.ports.compaction_link import (
     CompactionSuccessorCheckpointReader, PreparedCompactionLink, StoppedCompactionLink,
@@ -36,7 +36,7 @@ from devflow.agent.state.ports import (
     ResumeIntent, WaitBinding, WaitEvidence,
 )
 from devflow.agent.state.graph_boundary import StoppedBoundaryFacts, StoppedBoundaryReader
-from devflow.runtime.ports.logical_model import ModelLoopLimit, ModelLoopLimitReader, StoppedModelLoopLimit
+from devflow.agent.state.logical_model import ModelLoopLimit, ModelLoopLimitReader, StoppedModelLoopLimit
 from devflow.runtime.ports.role_preparation import (
     ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION,
     RolePreparationReader, StoppedRolePreparation,

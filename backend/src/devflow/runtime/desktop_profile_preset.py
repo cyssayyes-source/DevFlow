@@ -20,7 +20,7 @@ from devflow.agent.state.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CON
 from devflow.application.common.credentials import ProviderBinding
 from devflow.application.models.ports import ModelBinding
 from devflow.tools.types import ToolCatalogSnapshot, ToolRef
-from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
+from devflow.agent.state.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.runtime.run_profiles import FrozenRunProfile
 from devflow.runtime.tools import NativeReadBinding, ReadOperation
 from devflow.tools.validation import canonical_bytes

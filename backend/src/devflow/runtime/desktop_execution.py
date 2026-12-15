@@ -36,7 +36,7 @@ from devflow.application.tool_execution.backend_process import BackendProcessPro
 from devflow.application.common.credentials import ProviderBinding
 from devflow.agent.state.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
 from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
-from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
+from devflow.agent.state.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.application.common.errors import StorageError
 from devflow.integrations.telemetry.ports_product import RunTelemetryObserver
 from devflow.runtime.run_creation_intents import RunCreationIntentService

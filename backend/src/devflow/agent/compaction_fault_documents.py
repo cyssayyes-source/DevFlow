@@ -13,7 +13,7 @@ from devflow.application.common.artifacts import ArtifactRef
 from devflow.runtime.ports.compaction_boundary import StoppedCompactionResult
 from devflow.runtime.ports.compaction_fallback import CompactionFallback, PreparedCompactionFallback
 from devflow.runtime.ports.compaction_fault import FAULT_GRAPH_VERSION, FAULT_PROTOCOL, FAULT_STATE_VERSION
-from devflow.runtime.ports.logical_model import PreparedLogicalModel
+from devflow.agent.state.logical_model import PreparedLogicalModel
 
 
 _VALUES = (CompactionFallback, PreparedCompactionFallback)

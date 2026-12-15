@@ -16,12 +16,12 @@ from devflow.agent.ports import (
 )
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.models.retry_resolution import ModelRetryResolver
-from devflow.runtime.ports.logical_model import (
+from devflow.agent.state.logical_model import (
     LOGICAL_RUN_PROTOCOL, LogicalModelRuntime, ModelLoopLimit, PreparedLogicalModel,
 )
 from devflow.agent.logical_model import preparation
 from devflow.agent.compaction_documents import compaction_request
-from devflow.runtime.ports.compaction_request import CompactionRuntime
+from devflow.agent.state.compaction_request import CompactionRuntime
 
 
 class ResolvedModelCallState(ModelCallState, total=False):

@@ -17,10 +17,10 @@ from devflow.agent.ports import AgentRuntime, ModelGraphError, RunGraphError
 from devflow.runtime.ports.compaction_link import (
     CompactionSuccessorRuntime, PreparedCompactionLink, SUCCESSOR_PROTOCOL,
 )
-from devflow.runtime.ports.compaction_request import CompactionRuntime
+from devflow.agent.state.compaction_request import CompactionRuntime
 from devflow.runtime.ports.compaction_successor import CompactionSuccessor
 from devflow.agent.state.ports import GraphIdentity
-from devflow.runtime.ports.logical_model import LogicalModelRuntime, ModelLoopLimit, PreparedLogicalModel
+from devflow.agent.state.logical_model import LogicalModelRuntime, ModelLoopLimit, PreparedLogicalModel
 from devflow.application.models.retry_resolution import ModelRetryResolver
 
 

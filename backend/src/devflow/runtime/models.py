@@ -34,12 +34,12 @@ from devflow.agent.ports import ModelOutcome, ModelRoleRequest, PreparedModelSte
 from devflow.application.common.artifacts import ArtifactRef, InternalArtifactReader
 from devflow.context.ports import Role
 from devflow.agent.state.ports import GraphIdentity, GraphPosition
-from devflow.runtime.ports.compaction_request import CompactionRequest
+from devflow.agent.state.compaction_request import CompactionRequest
 from devflow.runtime.ports.compaction_link import PreparedCompactionLink
 from devflow.runtime.ports.compaction_fallback import PreparedCompactionFallback
 from devflow.application.models.ports import ModelProvider, ProviderCancelled
 from devflow.application.models.retry import RetryAfter
-from devflow.runtime.ports.logical_model import ModelLoopLimit, PreparedLogicalModel
+from devflow.agent.state.logical_model import ModelLoopLimit, PreparedLogicalModel
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.logical_steps import LogicalModelSteps
 from devflow.runtime.compaction_records import require_compaction_record

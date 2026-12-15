@@ -11,7 +11,7 @@ from devflow.agent.graph_documents import encode_graph_document
 from devflow.agent.logical_model import preparation
 from devflow.agent.tool_interrupt_history import _previous, _transition
 from devflow.agent.state.ports import GraphPosition
-from devflow.runtime.ports.logical_model import (
+from devflow.agent.state.logical_model import (
     LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_PROTOCOL, LOGICAL_RUN_STATE_VERSION,
     ModelLoopLimit, StoppedModelLoopLimit,
 )

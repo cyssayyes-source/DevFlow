@@ -18,9 +18,9 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.compaction_fallback import (
     FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION, CompactionContinuation, CompactionFallback,
 )
-from devflow.runtime.ports.compaction_request import CompactionRequest
+from devflow.agent.state.compaction_request import CompactionRequest
 from devflow.agent.state.ports import GraphIdentity
-from devflow.runtime.ports.logical_model import ModelLoopLimit, PreparedLogicalModel
+from devflow.agent.state.logical_model import ModelLoopLimit, PreparedLogicalModel
 from devflow.application.models.ports import ModelProvider
 from devflow.application.common.errors import StorageError
 from devflow.runtime.scheduler import RunScheduler

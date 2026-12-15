@@ -39,7 +39,7 @@ from devflow.application.models.retry_resolution import (
     RETRY_RESOLUTION_GRAPH_VERSION, RETRY_RESOLUTION_STATE_VERSION,
 )
 from devflow.agent.state.tool_control import TOOL_CONTROL_GRAPH_VERSION, TOOL_CONTROL_STATE_VERSION
-from devflow.runtime.ports.logical_model import (
+from devflow.agent.state.logical_model import (
     LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION, LOGICAL_RUN_PROTOCOL,
     PreparedLogicalModel,
 )
@@ -49,7 +49,7 @@ from devflow.runtime.ports.role_preparation import (
 from devflow.runtime.ports.compaction_boundary import (
     COMPACTION_GRAPH_VERSION, COMPACTION_PROTOCOL, COMPACTION_STATE_VERSION, StoppedCompactionResult,
 )
-from devflow.runtime.ports.compaction_request import CompactionRequest
+from devflow.agent.state.compaction_request import CompactionRequest
 from devflow.runtime.ports.compaction_link import (
     PreparedCompactionLink, StoppedCompactionLink, SUCCESSOR_GRAPH_VERSION,
     SUCCESSOR_PROTOCOL, SUCCESSOR_STATE_VERSION,

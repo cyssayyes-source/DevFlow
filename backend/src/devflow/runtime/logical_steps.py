@@ -15,7 +15,7 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.ports import ModelRoleRequest, PreparedModelStep
 from devflow.runtime.ports.compaction_successor import CompactionSuccessor
 from devflow.agent.state.ports import GraphIdentity
-from devflow.runtime.ports.logical_model import (
+from devflow.agent.state.logical_model import (
     LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION, ModelLoopLimit, PreparedLogicalModel,
 )
 from devflow.runtime.ports.role_preparation import ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION

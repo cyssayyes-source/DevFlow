@@ -22,11 +22,11 @@ from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FA
 from devflow.runtime.ports.compaction_link import (
     PreparedCompactionLink, SUCCESSOR_GRAPH_VERSION, SUCCESSOR_PROTOCOL, SUCCESSOR_STATE_VERSION,
 )
-from devflow.runtime.ports.compaction_request import CompactionRequest
+from devflow.agent.state.compaction_request import CompactionRequest
 from devflow.runtime.ports.compaction_successor import CompactionSuccessor
 from devflow.context.ports import InputMeasurement, SourceGuard, SourceVersion
 from devflow.agent.state.ports import GraphIdentity
-from devflow.runtime.ports.logical_model import PreparedLogicalModel
+from devflow.agent.state.logical_model import PreparedLogicalModel
 
 
 _VALUES = (CompactionSuccessor, PreparedCompactionLink)
