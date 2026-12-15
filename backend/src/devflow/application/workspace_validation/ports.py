@@ -5,37 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Protocol
 
-from devflow.application.common.health import HealthCapability
-
-
-class ValidationLease(Protocol):
-    @property
-    def directory(self) -> Path: ...
-
-    def require_held(self) -> None: ...
-
-
-class ValidationScheduler(Protocol):
-    @property
-    def health(self) -> HealthCapability: ...
-
-    @property
-    def lease(self) -> ValidationLease: ...
-
-    def require_ready(self) -> None: ...
-
-
-class ValidationArtifactRegistry(Protocol):
-    @property
-    def database(self) -> object: ...
-
-
-class ValidationArtifactStore(Protocol):
-    @property
-    def registry(self) -> ValidationArtifactRegistry: ...
-
-    @property
-    def root(self) -> Path: ...
+from devflow.application.runs.execution import SchedulerIdentity
 
 
 class WorkspaceValidationPolicyPort(Protocol):
@@ -43,10 +13,12 @@ class WorkspaceValidationPolicyPort(Protocol):
     def database(self) -> object: ...
 
     @property
-    def scheduler(self) -> ValidationScheduler: ...
+    def scheduler(self) -> SchedulerIdentity: ...
 
     @property
-    def store(self) -> ValidationArtifactStore: ...
+    def store(self) -> object: ...
+
+    def owns_artifacts(self, directory: Path) -> bool: ...
 
     def parse_scope(self, value: dict[str, Any]) -> Any: ...
 

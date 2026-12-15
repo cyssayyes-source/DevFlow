@@ -5,7 +5,7 @@ from devflow.application.common.errors import ArtifactError
 
 from dataclasses import asdict, dataclass, field
 from hashlib import sha256
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 import re
 import sqlite3
 from typing import Any, cast
@@ -157,6 +157,13 @@ class WorkspaceValidationPolicies:
         self.scheduler, self.store, self.database = scheduler, store, scheduler.database
         self.registry = SqliteArtifactRegistry(self.database)
         self.requirements = ValidationRequirementsService(ValidationApplicabilityService(scheduler, store))
+
+    def owns_artifacts(self, directory: Path) -> bool:
+        """Require the original registration database and leased artifact directory."""
+        registry = self.store.registry
+        return (isinstance(registry, SqliteArtifactRegistry)
+                and registry.database is self.database
+                and self.store.root.resolve() == directory.resolve() / "artifacts")
 
     def _fault(self) -> None:
         self.scheduler.health.storage_fault("VALIDATION_POLICY_STORAGE_FAILED")

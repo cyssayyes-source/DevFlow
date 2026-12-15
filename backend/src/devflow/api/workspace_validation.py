@@ -74,9 +74,8 @@ class WorkspaceValidationApi:
         runtime, scheduler = session.runtime, policies.scheduler
         lease = getattr(runtime, "lease", None)
         if (getattr(runtime, "database", None) is not policies.database
-                or lease is not scheduler.lease or session.health is not scheduler.health
-                or policies.store.registry.database is not policies.database
-                or policies.store.root.resolve() != lease.directory.resolve() / "artifacts"
+                or lease is None or lease is not scheduler.lease or session.health is not scheduler.health
+                or not policies.owns_artifacts(lease.directory)
                 or owner is not None and (owner.scheduler is not scheduler or owner.store is not policies.store)):
             raise ValueError("Validation settings require the original desktop stores, lease and owner")
         self.session, self.policies, self._owner = session, policies, owner

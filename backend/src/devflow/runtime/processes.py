@@ -41,7 +41,7 @@ from devflow.tools.executor import ExecutionControl
 from devflow.tools.process import ForegroundProcessTool
 from devflow.tools.registry import ToolRegistry
 from devflow.tools.validation import canonical_bytes, digest, validate_harness
-from devflow.tools.contracts import NativeProcessBinding
+from devflow.tools.contracts import NativeProcessBinding as NativeProcessBinding
 
 if TYPE_CHECKING:
     from devflow.runtime.validation_records import ValidationJournal

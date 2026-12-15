@@ -155,6 +155,9 @@ class WorkspaceValidationApiTests(RuntimeFixture, unittest.IsolatedAsyncioTestCa
             WorkspaceValidationApi(self.session, WorkspaceValidationPolicies(scheduler, self.store))
         from devflow.infrastructure.artifacts import LocalArtifactStore
         from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
+        foreign_registry = LocalArtifactStore(self.store.root, SqliteArtifactRegistry(scheduler.database))
+        with self.assertRaises(ValueError):
+            WorkspaceValidationApi(self.session, WorkspaceValidationPolicies(self.scheduler, foreign_registry))
         directory = self.root / "foreign-artifacts"
         directory.mkdir()
         store = LocalArtifactStore(directory, SqliteArtifactRegistry(self.db))

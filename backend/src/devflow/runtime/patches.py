@@ -38,7 +38,7 @@ from devflow.tools.patch import PatchPreflight
 from devflow.tools.text_write import TextWritePreflight
 from devflow.tools.registry import ToolRegistry
 from devflow.tools.validation import canonical_bytes, digest, validate_harness
-from devflow.tools.contracts import NativePatchBinding
+from devflow.tools.contracts import NativePatchBinding as NativePatchBinding
 
 
 def _wire(record: ArtifactRecord) -> WireRef:
