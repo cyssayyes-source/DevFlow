@@ -10,6 +10,14 @@ SOURCE_ROOT = APPLICATION_ROOT.parent
 
 
 class ApplicationLayeringTests(unittest.TestCase):
+    def test_controlled_transport_has_canonical_entrypoints(self):
+        from devflow.api.server import DesktopHttpServer as LegacyServer
+        from devflow.api.transport.server import DesktopHttpServer
+        from devflow.api.transport.protocol import HandshakeDecoder
+
+        self.assertIs(LegacyServer, DesktopHttpServer)
+        self.assertTrue(callable(HandshakeDecoder))
+
     def test_agent_uses_canonical_state_ports_for_migrated_contracts(self):
         agent_root = SOURCE_ROOT / "agent"
         forbidden = (

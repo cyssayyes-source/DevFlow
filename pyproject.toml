@@ -129,6 +129,7 @@ files = [
     "contracts/workspace_validation_v1.py",
     "contracts/logical_observation_v2.py",
     "backend/src/devflow/integrations/telemetry",
+    "backend/src/devflow/api/transport/protocol.py",
     "backend/src/devflow/runtime/ports/telemetry_product.py",
     "backend/src/devflow/runtime/model_telemetry.py",
     "backend/src/devflow/runtime/telemetry_consumer.py",
