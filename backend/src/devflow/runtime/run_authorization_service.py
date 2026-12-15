@@ -7,6 +7,7 @@ from typing import Any, cast
 
 from contracts.validation import loads, validate
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
+from devflow.infrastructure.sqlite.repositories import run_revocations
 from devflow.infrastructure.sqlite.database import request_digest
 from devflow.runtime.cancellation import RunCancellationService
 from devflow.application.common.errors import AdmissionDenied
@@ -31,8 +32,7 @@ def _revocation_receipt(tx: SqliteUnitOfWork, prior: sqlite3.Row, intent: sqlite
                 or type(response.get("run_version")) is not int or response["run_version"] < 1):
             raise ValueError("Original revocation response differs")
         if prior["cancellation_key"] is not None:
-            receipt = tx.execute("SELECT response_body,response_status FROM command_receipts WHERE scope=? "
-                "AND idempotency_key=?", ("cancel:" + intent["run_id"], prior["cancellation_key"])).fetchone()
+            receipt = run_revocations.cancellation_receipt(tx, intent["run_id"], prior["cancellation_key"])
             body = loads(receipt["response_body"]) if receipt is not None else None
             if (not isinstance(body, dict) or receipt is None or receipt["response_status"] != 202
                     or body.get("status") != "cancelling" or body.get("command_id") != prior["cancellation_key"]
@@ -74,21 +74,19 @@ class RunAuthorizationService:
         with self.scheduler.health.lifecycle.operation():
             try:
                 with self.database.transaction() as tx:
-                    intent, document = self.intents._load(tx, intent_id, digest=digest,
+                    intent, document = self.intents.load_verified(tx, intent_id, digest=digest,
                         confirmation_scope=confirmation_scope)
                     if intent["status"] != "consumed":
                         raise AdmissionDenied("RUN_AUTHORIZATION_NOT_CONSUMED")
-                    self.intents._receipt(tx, intent, document)
-                    prior = tx.execute("SELECT * FROM run_authorization_revocations WHERE intent_id=?",
-                                       (intent_id,)).fetchone()
+                    self.intents.verified_receipt(tx, intent, document)
+                    prior = run_revocations.original(tx, intent_id)
                     if prior is not None:
                         if prior["idempotency_key"] != idempotency_key or prior["request_hash"] != request_digest(request):
                             raise IdempotencyConflict("Authorization already has its original revocation command")
                         response = _revocation_receipt(tx, prior, intent)
                     else:
                         self.scheduler._authorize_run(tx, intent["run_id"], require_native=True)
-                        run = tx.execute("SELECT r.*,c.graph_version,c.state_schema_version FROM runs r "
-                            "JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?", (intent["run_id"],)).fetchone()
+                        run = run_revocations.run_state(tx, intent["run_id"])
                         assert run is not None
                         if run["version"] != expected_run_version:
                             raise AdmissionDenied("RUN_VERSION_CONFLICT")
@@ -107,9 +105,11 @@ class RunAuthorizationService:
                                 expected_run_version=expected_run_version, idempotency_key=cancellation_key)
                         response = response | {"intent_id": intent_id, "authorization": "revoked"}
                         encoded = _encode(response)
-                        tx.execute("INSERT INTO run_authorization_revocations VALUES(?,?,?,?,?,?,?,?)",
-                            (intent_id, intent["run_id"], idempotency_key, request_digest(request), encoded,
-                             _hash(encoded), cancellation_key, now))
+                        run_revocations.record(
+                            tx, intent_id=intent_id, run_id=intent["run_id"], key=idempotency_key,
+                            request_hash=request_digest(request), response=encoded, response_hash=_hash(encoded),
+                            cancellation_key=cancellation_key, revoked_at=now,
+                        )
                         tx.commit()
                 if (response.get("identity") is not None and (intent["worker_id"], intent["instance_id"]) == (
                         self.intents.owner.worker_id, self.intents.owner.instance_id)):

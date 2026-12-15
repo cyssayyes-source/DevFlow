@@ -14,6 +14,7 @@ from contracts import desktop_generation_v1, desktop_generation_v2, desktop_gene
 from contracts.logical_run_v1 import CONTRACT_VERSION as LOGICAL_RUN_CONTRACT
 from contracts.validation import loads
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
+from devflow.infrastructure.sqlite.repositories import run_revocations
 from devflow.infrastructure.sqlite.database import request_digest
 from devflow.runtime.execution_owner import AgentExecutionOwner
 from devflow.runtime.execution_shutdown import ExecutionShutdown
@@ -99,7 +100,7 @@ class GenerationService:
 
     def _load(self, reader: SqliteUnitOfWork | sqlite3.Connection,
               reference: dict[str, Any]) -> tuple[sqlite3.Row, dict[str, Any]]:
-        row, document = self.intents._load(reader, reference["intent_id"], digest=reference["sha256"],
+        row, document = self.intents.load_verified(reader, reference["intent_id"], digest=reference["sha256"],
             confirmation_scope=reference["confirmation_scope"])
         if row["instance_id"] != reference["instance_id"]:
             raise AdmissionDenied("RUN_CREATION_INTENT_MISMATCH")
@@ -144,7 +145,7 @@ class GenerationService:
                 self._receipt_request(reference, confirmation_id), 202,
                 {"version": "devflow.generation-received.v1", "intent": reference,
                  "confirmation_id": confirmation_id, "instance_id": self.instance_id},
-                utc_timestamp(self.intents._now()))
+                utc_timestamp(self.intents.now()))
             tx.commit()
 
     async def prepare(self, request: dict[str, Any], *, automatic_history: bool = False) -> dict[str, Any]:
@@ -262,17 +263,16 @@ class GenerationService:
         try:
             with self.intents.runs.operation(), self.intents.database.snapshot() as reader:
                 row, document = self._load(reader, reference)
-                run = self.intents._receipt(reader, row, document) if row["status"] == "consumed" else None
+                run = self.intents.verified_receipt(reader, row, document) if row["status"] == "consumed" else None
                 received = self._received(reader, reference)
                 if run is not None and received is not None and row["confirmation_id"] != received["confirmation_id"]:
                     raise StorageError("GENERATION_RECEIPT_CORRUPT")
-                revocation = reader.execute("SELECT 1 FROM run_authorization_revocations WHERE intent_id=?",
-                    (row["id"],)).fetchone()
+                revocation = run_revocations.original(reader, row["id"])
             record = self._confirmations.get(reference["intent_id"])
             if record is not None and received is not None and record.confirmation_id != received["confirmation_id"]:
                 raise StorageError("GENERATION_RECEIPT_CORRUPT")
             self._observation += 1
-            now = self.intents._now()
+            now = self.intents.now()
             health = self.owner.scheduler.health.snapshot()
             result = {"instance_id": self.instance_id, "intent": reference, "state": row["status"],
                 "expired": now >= datetime.fromisoformat(row["expires_at"]),

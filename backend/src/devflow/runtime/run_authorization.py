@@ -8,6 +8,7 @@ from typing import Any, cast
 
 from contracts.validation import loads
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
+from devflow.infrastructure.sqlite.repositories import run_revocations
 from devflow.infrastructure.sqlite.repositories import run_intents
 from devflow.infrastructure.sqlite.database import request_digest
 from devflow.runtime.owners import BackendOwner
@@ -105,5 +106,5 @@ def require_run_authorization(tx: SqliteUnitOfWork, run_id: str, *, owner: Backe
             or document["storage_binding"] != owner.storage_binding
             or (row["execution_epoch"] > 0 and row["worker_id"] != owner.worker_id)):
         raise AdmissionDenied("RUN_AUTHORIZATION_OWNER_CHANGED")
-    if not allow_revoked and tx.execute("SELECT 1 FROM run_authorization_revocations WHERE run_id=?", (run_id,)).fetchone():
+    if not allow_revoked and run_revocations.revoked(tx, run_id):
         raise AdmissionDenied("RUN_AUTHORIZATION_REVOKED")

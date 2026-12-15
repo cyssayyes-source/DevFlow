@@ -83,7 +83,7 @@ class RunCredentialStore:
             try:
                 with self.scheduler.database.transaction() as tx:
                     self.scheduler.require_ready()
-                    row, document = self.intents._load(tx, intent_id, digest=digest,
+                    row, document = self.intents.load_verified(tx, intent_id, digest=digest,
                         confirmation_scope=confirmation_scope)
                     if row["status"] != "consumed":
                         raise AdmissionDenied("RUN_NATIVE_CONFIRMATION_REQUIRED")

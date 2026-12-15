@@ -63,7 +63,7 @@ class RunCreationIntentService:
         """Trusted dynamic profile source bound by composition."""
         return self._profile_loader
 
-    def _now(self) -> datetime:
+    def now(self) -> datetime:
         value = self.clock()
         if not isinstance(value, datetime) or value.tzinfo is None or value.utcoffset() is None:
             raise ValueError("A timezone-aware trusted clock is required")
@@ -79,7 +79,7 @@ class RunCreationIntentService:
 
     _document = staticmethod(creation_document)
 
-    def _load(self, reader: SqliteUnitOfWork | sqlite3.Connection, intent_id: str, *,
+    def load_verified(self, reader: SqliteUnitOfWork | sqlite3.Connection, intent_id: str, *,
               digest: str, confirmation_scope: str) -> tuple[sqlite3.Row, dict[str, Any]]:
         self._identifier(intent_id)
         self._identifier(confirmation_scope)
@@ -109,7 +109,7 @@ class RunCreationIntentService:
     def _unused(self, row: sqlite3.Row) -> None:
         if row["status"] != "prepared":
             raise AdmissionDenied("RUN_CREATION_INTENT_REVOKED")
-        now = self._now()
+        now = self.now()
         if not datetime.fromisoformat(row["created_at"]) <= now < datetime.fromisoformat(row["expires_at"]):
             raise AdmissionDenied("RUN_CREATION_INTENT_EXPIRED")
 
@@ -142,7 +142,7 @@ class RunCreationIntentService:
                     return existing
                 self.runs.recheck(tx, session_id, configuration, prepared.binding)
                 sources = self.runs.selected_sources(tx, session_id, request)
-                now = self._now()
+                now = self.now()
                 document = {"version": "devflow.run-creation-intent.v1", "id": "creation_" + uuid4().hex,
                     "session_id": session_id, "idempotency_key": idempotency_key,
                     "worker_id": self.owner.worker_id, "instance_id": self.owner.instance_id,
@@ -178,7 +178,7 @@ class RunCreationIntentService:
         self._identifier(confirmation_id)
         with self.runs.operation():
             with self.database.transaction() as tx:
-                row, document = self._load(tx, intent_id, digest=digest, confirmation_scope=confirmation_scope)
+                row, document = self.load_verified(tx, intent_id, digest=digest, confirmation_scope=confirmation_scope)
                 if row["status"] == "consumed":
                     return self._confirmed(tx, row, document, confirmation_id)
                 self._original(tx, row)
@@ -192,7 +192,7 @@ class RunCreationIntentService:
             configuration.update(creation_intent_id=intent_id, creation_intent_hash=digest)
             prepared = replace(prepared, configuration=_encode(configuration))
             with self.database.transaction() as tx:
-                row, document = self._load(tx, intent_id, digest=digest, confirmation_scope=confirmation_scope)
+                row, document = self.load_verified(tx, intent_id, digest=digest, confirmation_scope=confirmation_scope)
                 if row["status"] == "consumed":
                     return self._confirmed(tx, row, document, confirmation_id)
                 self._original(tx, row)
@@ -204,7 +204,7 @@ class RunCreationIntentService:
                     creation_intent_id=intent_id, expected_sources=_encode(document["sources"]))
                 self._unused(row)
                 run_intents.consume(tx, intent_id, result["id"], confirmation_id,
-                                    _hash(_encode(result)), utc_timestamp(self._now()))
+                                    _hash(_encode(result)), utc_timestamp(self.now()))
                 self.runs.require_ready()
                 tx.commit()
                 return result
@@ -213,9 +213,9 @@ class RunCreationIntentService:
                    document: dict[str, Any], confirmation_id: str) -> dict[str, Any]:
         if row["confirmation_id"] != confirmation_id:
             raise AdmissionDenied("RUN_CREATION_CONFIRMATION_MISMATCH")
-        return self._receipt(reader, row, document)
+        return self.verified_receipt(reader, row, document)
 
-    _receipt = staticmethod(creation_receipt)
+    verified_receipt = staticmethod(creation_receipt)
 
     def resolve(self, intent_id: str, *, digest: str, confirmation_scope: str) -> CreationResolution:
         """Read only the original intent/receipt, including after expiry or restart.
@@ -225,21 +225,21 @@ class RunCreationIntentService:
         """
         with self.runs.operation():
             with self.database.snapshot() as connection:
-                row, document = self._load(connection, intent_id, digest=digest, confirmation_scope=confirmation_scope)
-                result = self._receipt(connection, row, document) if row["status"] == "consumed" else None
+                row, document = self.load_verified(connection, intent_id, digest=digest, confirmation_scope=confirmation_scope)
+                result = self.verified_receipt(connection, row, document) if row["status"] == "consumed" else None
                 return CreationResolution(row["status"], result)
 
     def revoke(self, intent_id: str, *, digest: str, confirmation_scope: str) -> CreationResolution:
         """Withdraw only an unused intent; this does not cancel an existing Run."""
         with self.runs.operation():
             with self.database.transaction() as tx:
-                row, document = self._load(tx, intent_id, digest=digest, confirmation_scope=confirmation_scope)
+                row, document = self.load_verified(tx, intent_id, digest=digest, confirmation_scope=confirmation_scope)
                 if row["status"] == "consumed":
                     raise AdmissionDenied("RUN_CREATION_ALREADY_CONSUMED")
                 if row["status"] == "revoked":
                     return CreationResolution("revoked", None)
                 self._original(tx, row)
-                run_intents.revoke(tx, intent_id, utc_timestamp(self._now()))
+                run_intents.revoke(tx, intent_id, utc_timestamp(self.now()))
                 self.runs.require_ready()
                 tx.commit()
                 return CreationResolution("revoked", None)
