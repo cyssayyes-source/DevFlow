@@ -56,6 +56,31 @@ class ApplicationLayeringTests(unittest.TestCase):
                             violations.append(f"{source.relative_to(SOURCE_ROOT)}:{node.lineno}: {alias.name}")
         self.assertEqual(violations, [])
 
+    def test_migrated_runtime_ports_are_not_used_by_production_modules(self):
+        root = SOURCE_ROOT
+        migrated = {
+            "checkpoint_backup", "checkpoint_binding", "checkpoint_recovery",
+            "controlled_run", "graph_boundary", "graph_continuation", "graph_recovery",
+            "resource_boundary", "resource_graph", "tool_control", "logical_model",
+            "compaction_request", "compaction_successor", "compaction_boundary",
+            "compaction_link", "compaction_adopted", "compaction_fallback", "compaction_fault",
+            "role_preparation", "compaction_candidate", "compaction_exchange", "compaction_facts",
+            "compaction_history", "compaction_input", "compaction_instruction", "compaction_response",
+            "compaction_selection", "compaction_sources", "compaction_summary",
+        }
+        violations = []
+        for source in root.rglob("*.py"):
+            if "runtime/ports" in source.as_posix() or "tests" in source.parts:
+                continue
+            tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
+            for node in ast.walk(tree):
+                module = node.module if isinstance(node, ast.ImportFrom) else None
+                if module and module.startswith("devflow.runtime.ports."):
+                    name = module.rsplit(".", 1)[-1]
+                    if name in migrated:
+                        violations.append(f"{source.relative_to(root)}:{node.lineno}: {module}")
+        self.assertEqual(violations, [])
+
     def test_legacy_ports_reexport_canonical_errors_and_workspace_facts(self):
         from devflow.application.common.errors import AdmissionDenied, ArtifactError, StorageError
         from devflow.runtime.ports.admission import AdmissionDenied as LegacyAdmissionDenied

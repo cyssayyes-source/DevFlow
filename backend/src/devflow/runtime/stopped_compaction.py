@@ -6,7 +6,7 @@ from devflow.runtime.dispatch import GraphCoordinator
 from devflow.agent.state.compaction_request import CompactionRequest
 from devflow.agent.state.ports import GraphPosition
 from devflow.agent.state.logical_model import ModelLoopLimit
-from devflow.runtime.ports.role_preparation import StoppedRolePreparation
+from devflow.agent.state.role_preparation import StoppedRolePreparation
 from devflow.runtime.sources import RegisteredContext
 
 

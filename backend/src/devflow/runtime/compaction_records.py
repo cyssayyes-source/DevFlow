@@ -30,7 +30,7 @@ from devflow.application.common.artifacts import ArtifactRef
 from devflow.context.ports import SourceGuard, SourceVersion
 from devflow.context.historical import HistoricalRunResult
 from devflow.agent.state.ports import GraphIdentity, GraphPosition
-from devflow.runtime.ports.role_preparation import StoppedRolePreparation
+from devflow.agent.state.role_preparation import StoppedRolePreparation
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.sources import RegisteredContext
 

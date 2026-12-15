@@ -13,7 +13,7 @@ from devflow.runtime.compaction_fallback_records import require_summary_not_supp
 from devflow.agent.ports import ModelRoleRequest
 from devflow.agent.state.compaction_request import CompactionRequest
 from devflow.context.compaction_selection_port import PreparedCompactionSelection
-from devflow.runtime.ports.role_preparation import StoppedRolePreparation
+from devflow.agent.state.role_preparation import StoppedRolePreparation
 from devflow.application.common.errors import StorageError
 from devflow.runtime.scheduler import _stamp
 
