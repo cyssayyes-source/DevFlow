@@ -30,5 +30,6 @@ jobs:
       - run: uv run --no-sync python -m devflow.check --suite agent --suite context --suite models --suite checkpoints
       - run: uv run --no-sync python -m tests.models.langchain_transport_contract
       - run: uv run --no-sync python -m devflow.check --suite tools --suite execution --suite workspace
+      - run: uv run --no-sync python -m devflow.check --suite memory --suite skills --suite telemetry --suite integrations/telemetry
       - run: uv run --no-sync mypy
       - run: uv build
