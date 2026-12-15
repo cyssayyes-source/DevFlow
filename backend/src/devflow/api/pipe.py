@@ -7,7 +7,7 @@ import stat
 import time
 from typing import Any, BinaryIO
 
-from devflow.api.desktop import DesktopProtocolError, HandshakeDecoder, encode_handshake, handshake_codec
+from devflow.api.transport.protocol import DesktopProtocolError, HandshakeDecoder, encode_handshake, handshake_codec
 
 
 def _deadline(stream: BinaryIO, timeout: float) -> tuple[int, float]:

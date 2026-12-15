@@ -21,7 +21,7 @@ from devflow.api.skill_sources import CAPABILITY as SKILL_SOURCES_CAPABILITY
 from devflow.api.owner import OwnerWatch
 from devflow.api.observation import ObservationApi
 from devflow.api.pipe import write_listening_pipe
-from devflow.api.server import DesktopHttpServer
+from devflow.api.transport.server import DesktopHttpServer
 from devflow.api.workbench import WorkbenchApi
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.artifacts.catalog import SqliteCatalogArtifactRegistry
