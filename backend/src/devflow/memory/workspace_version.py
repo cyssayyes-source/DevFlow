@@ -6,7 +6,8 @@ from dataclasses import dataclass
 from devflow.infrastructure.sqlite import SqliteDatabase, request_digest
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.workspaces.policy import validate_relative_path
-from devflow.memory.service import MemoryConflict, MemoryScopeError, _SqlReader
+from devflow.application.memory.policy import MemoryConflict, MemoryScopeError
+from devflow.infrastructure.sqlite.repositories.memory import SqlReader as _SqlReader
 from devflow.workspaces.models import WorkspaceError
 
 

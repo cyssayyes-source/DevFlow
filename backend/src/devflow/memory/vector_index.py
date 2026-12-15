@@ -22,7 +22,7 @@ from devflow.memory.candidates import _workspace_scope
 from devflow.memory.context_source import MemoryCandidateContext, WorkspaceExperienceSource
 from devflow.memory.layers import LongTermMemoryReference
 from devflow.memory.models import MemoryAccess, MemoryScope
-from devflow.memory.service import MemoryConflict, _utc_now
+from devflow.application.memory.policy import MemoryConflict, utc_now as _utc_now
 
 if TYPE_CHECKING:
     from devflow.tools.local_embeddings import LocalEmbeddings

@@ -13,9 +13,12 @@ from devflow.infrastructure.sqlite import SqliteDatabase, request_digest
 from devflow.memory.candidates import _workspace_scope, terminal_source, workspace_digest
 from devflow.memory.layers import LongTermMemoryReference
 from devflow.memory.models import MemoryAccess, MemoryScope, TerminalMemorySource
-from devflow.memory.service import (
-    MemoryConflict, MemoryScopeError, _SqlReader, _TERM, _recall_allowed, _require_workspace,
-    _search_terms, _timestamp, _utc_now,
+from devflow.application.memory.policy import (
+    MemoryConflict, MemoryScopeError, TERM as _TERM, search_terms as _search_terms,
+    timestamp as _timestamp, utc_now as _utc_now,
+)
+from devflow.infrastructure.sqlite.repositories.memory import (
+    SqlReader as _SqlReader, recall_allowed as _recall_allowed, require_workspace as _require_workspace,
 )
 from devflow.memory.workspace_version import WorkspaceBinding, WorkspaceMemoryVersions, workspace_binding
 from devflow.context.ports import SourceVersion
