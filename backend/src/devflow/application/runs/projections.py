@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from contracts.validation import validate_run_invariants
+from contracts.validation import loads, validate, validate_run_invariants
 from devflow.application.runs.ports import RunRow
 
 
@@ -30,4 +30,21 @@ def run_projection(row: RunRow, configuration: dict[str, Any]) -> dict[str, Any]
         if key in keys and row[key] is not None:
             result[key] = row[key]
     validate_run_invariants(result, version=2)
+    return result
+
+
+def input_projection(row: RunRow) -> dict[str, Any]:
+    payload = loads(row['payload'])
+    result = {key: row[key] for key in ('id', 'run_id', 'input_seq', 'kind', 'message_id',
+                                      'received_at', 'status', 'payload_hash')}
+    if row['kind'] == 'guidance':
+        result['text'] = payload['text']
+    else:
+        result.update(question_id=row['question_id'], question_revision=row['question_revision'],
+                      disposition=payload['disposition'])
+        if 'values' in payload:
+            result['values'] = payload['values']
+    if row['not_applied_reason'] is not None:
+        result['not_applied_reason'] = row['not_applied_reason']
+    validate('api.schema.json', result, 'InputEntry', version=2)
     return result

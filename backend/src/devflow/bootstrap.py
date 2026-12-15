@@ -45,7 +45,11 @@ from devflow.infrastructure.sqlite.repositories.memory import verify_search_inde
 from devflow.memory.workspace_version import WorkspaceMemoryVersions
 from devflow.runtime.desktop_runtime import DesktopLifecycle
 from devflow.runtime.health import HealthGate
-from devflow.runtime.queries import RunQueries
+from devflow.application.runs.observation import RunQueries
+from devflow.infrastructure.sqlite.repositories.observation import SqliteObservationStore
+from devflow.runtime.accounting import read_loop_accounting
+from devflow.runtime.budgets import read_budget
+from devflow.runtime.run_limits import read_run_limits
 from devflow.application.common.artifacts import ArtifactAccessDenied
 from devflow.application.common.errors import MigrationError, StorageError
 from devflow.workspaces.policy import is_permitted_workspace_path
@@ -68,6 +72,11 @@ CAPABILITIES = ("desktop.lifecycle", "projection.read", "run.observe", "workbenc
 # An unsuccessful close cannot release ownership. Keep both the actual
 # inspection and its leases reachable until process teardown or verified cleanup.
 _FAILED_CHECKPOINT_PREFLIGHTS: list[tuple[_StoreLease, ReadOnlyPreflight, DataDirectoryLease | None]] = []
+
+
+def _run_queries(database: SqliteDatabase) -> RunQueries[sqlite3.Connection]:
+    return RunQueries(SqliteObservationStore(database), limits=read_run_limits,
+                      budget=read_budget, accounting=read_loop_accounting)
 
 
 class _DesktopResources:
@@ -421,7 +430,7 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
                 owner=execution.owner)
             if logical_execution:
                 from devflow.api.logical_observation import LogicalObservationApi
-                logical_observation = LogicalObservationApi(session, RunQueries(database))
+                logical_observation = LogicalObservationApi(session, _run_queries(database))
             if profile_registry is not None:
                 from devflow.api.profiles import DesktopProfilesApi
                 profiles = DesktopProfilesApi(session, profile_registry, intents=execution.intents, owner=execution.owner,
@@ -442,7 +451,7 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
             candidates=lambda access: MemoryCandidateService(SqliteMemoryCandidateStore(database), access=access),
         )
         server = await DesktopHttpServer(session, content, on_safe_response=exit_requested.set,
-                                         observation=ObservationApi(RunQueries(database), artifacts_enabled=True, health=health),
+                                         observation=ObservationApi(_run_queries(database), artifacts_enabled=True, health=health),
                                          workbench=workbench, generation=generation, profiles=profiles, controls=controls,
                                          logical_observation=logical_observation, local_index=local_index_api,
                                          workspace_validation=workspace_validation,

@@ -263,7 +263,7 @@ class ArtifactQueryTests(RuntimeFixture, unittest.TestCase):
             ).fetchone()
             return run
 
-        with patch("devflow.runtime.queries.monotonic", side_effect=lambda: clock[0]), \
+        with patch("devflow.application.runs.observation.monotonic", side_effect=lambda: clock[0]), \
                 patch.object(self.queries, "_run", side_effect=expensive):
             with self.assertRaisesRegex(QueryError, "ARTIFACT_QUERY_TIMEOUT") as raised:
                 self.queries.artifacts(self.run["id"])
@@ -280,7 +280,7 @@ class ArtifactQueryTests(RuntimeFixture, unittest.TestCase):
             clock[0] = 5.0
             return result
 
-        with patch("devflow.runtime.queries.monotonic", side_effect=lambda: clock[0]), \
+        with patch("devflow.application.runs.observation.monotonic", side_effect=lambda: clock[0]), \
                 patch.object(self.queries, "_artifact", side_effect=slow_metadata) as projection:
             with self.assertRaisesRegex(QueryError, "ARTIFACT_QUERY_TIMEOUT"):
                 self.queries.artifacts(self.run["id"], limit=1)
@@ -303,7 +303,7 @@ class ArtifactQueryTests(RuntimeFixture, unittest.TestCase):
                         connection.execute("SELECT * FROM missing_artifact_source_table").fetchone()
                     return run
 
-                with patch("devflow.runtime.queries.monotonic", side_effect=lambda: clock[0]), \
+                with patch("devflow.application.runs.observation.monotonic", side_effect=lambda: clock[0]), \
                         patch.object(self.queries, "_run", side_effect=source_failure):
                     with self.assertRaises(sqlite3.OperationalError) as raised:
                         self.queries.artifacts(self.run["id"])

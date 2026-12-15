@@ -1,6 +1,7 @@
 """Ordered user input and stopped-checkpoint application in the business ledger."""
 
 from __future__ import annotations
+from devflow.application.runs.projections import input_projection as _input
 
 from collections.abc import Callable
 from dataclasses import asdict
@@ -32,23 +33,6 @@ from devflow.tools.validation import canonical_bytes
 
 _ACCEPTING = frozenset({'queued', 'running', 'waiting_approval', 'waiting_input', 'recovering', 'recovery_required'})
 _TERMINAL = frozenset({'succeeded', 'failed', 'cancelled'})
-
-
-def _input(row: sqlite3.Row) -> dict[str, Any]:
-    payload = loads(row['payload'])
-    result = {key: row[key] for key in ('id', 'run_id', 'input_seq', 'kind', 'message_id',
-                                      'received_at', 'status', 'payload_hash')}
-    if row['kind'] == 'guidance':
-        result['text'] = payload['text']
-    else:
-        result.update(question_id=row['question_id'], question_revision=row['question_revision'],
-                      disposition=payload['disposition'])
-        if 'values' in payload:
-            result['values'] = payload['values']
-    if row['not_applied_reason'] is not None:
-        result['not_applied_reason'] = row['not_applied_reason']
-    validate('api.schema.json', result, 'InputEntry', version=2)
-    return result
 
 
 class InputService:

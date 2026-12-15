@@ -98,7 +98,7 @@ class LogicalObservationHttpTests(unittest.IsolatedAsyncioTestCase):
             self.append()
             return read_loop_accounting(reader, run_id)
 
-        with patch("devflow.runtime.queries.read_loop_accounting", side_effect=concurrent_commit):
+        with patch.object(self.queries, "_accounting", side_effect=concurrent_commit):
             self.assertEqual(self.queries.logical_snapshot(self.run["id"]), original)
         current = self.queries.logical_snapshot(self.run["id"])
         self.assertEqual(current["run"]["last_event_seq"], original["run"]["last_event_seq"] + 1)
