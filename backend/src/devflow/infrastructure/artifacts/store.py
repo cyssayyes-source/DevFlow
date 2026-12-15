@@ -81,6 +81,11 @@ class LocalArtifactStore:
         """Committed registration capability used for composition checks."""
         return self._registry
 
+    @property
+    def root(self) -> Path:
+        """Application-owned artifact directory identity."""
+        return self._root
+
     def _path(self, artifact_id: str) -> Path:
         validate_artifact_id(artifact_id)
         return self._root / (artifact_id + ".blob")

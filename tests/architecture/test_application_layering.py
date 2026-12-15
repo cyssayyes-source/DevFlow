@@ -219,7 +219,8 @@ class ApplicationLayeringTests(unittest.TestCase):
         violations = []
         for source in (SOURCE_ROOT / "api").rglob("*.py"):
             for line_number, line in enumerate(source.read_text(encoding="utf-8").splitlines(), 1):
-                if "store._registry" in line or "_registry._database" in line:
+                if ("store._registry" in line or "_registry._database" in line
+                        or "store._root" in line):
                     violations.append(f"{source.relative_to(SOURCE_ROOT)}:{line_number}")
         self.assertEqual(violations, [])
 
