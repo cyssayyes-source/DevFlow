@@ -23,7 +23,7 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.ports import ModelRoleRequest
 from devflow.application.common.artifacts import ArtifactRef
 from devflow.runtime.ports.compaction_boundary import StoppedCompactionResult
-from devflow.runtime.ports.compaction_exchange import ParsedCompactionExchange
+from devflow.context.compaction_contracts import ParsedCompactionExchange
 from devflow.runtime.ports.compaction_request import CompactionRequest
 from devflow.runtime.ports.compaction_selection import PreparedCompactionSelection
 from devflow.agent.state.ports import GraphIdentity, GraphPosition
