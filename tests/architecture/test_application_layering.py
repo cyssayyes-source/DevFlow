@@ -207,6 +207,14 @@ class ApplicationLayeringTests(unittest.TestCase):
                 violations.append(str(source.relative_to(SOURCE_ROOT)))
         self.assertEqual(violations, [])
 
+    def test_api_uses_public_lifecycle_execution_identity(self):
+        violations = []
+        for source in (SOURCE_ROOT / "api").rglob("*.py"):
+            for line_number, line in enumerate(source.read_text(encoding="utf-8").splitlines(), 1):
+                if "._execution" in line:
+                    violations.append(f"{source.relative_to(SOURCE_ROOT)}:{line_number}")
+        self.assertEqual(violations, [])
+
     def test_desktop_execution_does_not_construct_protection_adapters(self):
         source = SOURCE_ROOT / "runtime" / "desktop_execution.py"
         text = source.read_text(encoding="utf-8")
