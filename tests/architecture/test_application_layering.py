@@ -199,6 +199,14 @@ class ApplicationLayeringTests(unittest.TestCase):
 
         self.assertEqual(violations, [])
 
+    def test_api_does_not_import_private_sqlite_serialization(self):
+        violations = []
+        for source in (SOURCE_ROOT / "api").rglob("*.py"):
+            text = source.read_text(encoding="utf-8")
+            if "devflow.infrastructure.sqlite.database import _canonical_json" in text:
+                violations.append(str(source.relative_to(SOURCE_ROOT)))
+        self.assertEqual(violations, [])
+
     def test_desktop_execution_does_not_construct_protection_adapters(self):
         source = SOURCE_ROOT / "runtime" / "desktop_execution.py"
         text = source.read_text(encoding="utf-8")
