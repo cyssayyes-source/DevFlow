@@ -217,6 +217,13 @@ class ApplicationLayeringTests(unittest.TestCase):
                     violations.append(f"{source.relative_to(SOURCE_ROOT)}:{node.lineno}")
         self.assertEqual(violations, [])
 
+    def test_workbench_api_depends_on_application_read_port(self):
+        source = SOURCE_ROOT / "api" / "workbench.py"
+        tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
+        imports = [node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)]
+        self.assertIn("devflow.application.workbench.queries", imports)
+        self.assertNotIn("devflow.runtime.workbench", imports)
+
     def test_api_uses_public_lifecycle_execution_identity(self):
         violations = []
         for source in (SOURCE_ROOT / "api").rglob("*.py"):
