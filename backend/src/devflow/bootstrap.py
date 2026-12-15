@@ -23,7 +23,8 @@ from devflow.api.observation import ObservationApi
 from devflow.api.pipe import write_listening_pipe
 from devflow.api.transport.server import DesktopHttpServer
 from devflow.api.workbench import WorkbenchApi
-from devflow.conversations.service import ConversationService
+from devflow.application.conversations.service import ConversationService
+from devflow.infrastructure.sqlite.repositories.conversations import SqliteConversationStore
 from devflow.runtime.workbench import WorkbenchQueries
 from devflow.workspaces.service import WorkspaceService
 from devflow.infrastructure.artifacts import LocalArtifactStore
@@ -430,7 +431,7 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
             return
         workbench = WorkbenchApi(
             workspaces=WorkspaceService(database, observe_root=workspace_observer, health=health),
-            conversations=ConversationService(database, health=health),
+            conversations=ConversationService(SqliteConversationStore(database), health=health),
             queries=WorkbenchQueries(database, health=health),
         )
         memory_store = SqliteMemoryStore(database)

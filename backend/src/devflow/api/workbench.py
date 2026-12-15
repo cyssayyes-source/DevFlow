@@ -11,7 +11,7 @@ from urllib.parse import parse_qsl
 from contracts.api import validate_http_request, validate_http_response
 from contracts.validation import ContractError, loads
 from contracts.workbench_v1 import validate_workbench, workbench_to_json
-from devflow.conversations.service import ConversationService
+from devflow.application.conversations.service import ConversationService
 from devflow.application.common.serialization import canonical_json
 from devflow.infrastructure.write_barrier import WriteBarrierError
 from devflow.application.common.errors import AdmissionDenied
