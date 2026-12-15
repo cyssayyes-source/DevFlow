@@ -5,7 +5,7 @@ from devflow.application.common.errors import ArtifactError
 
 import asyncio
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict
 import math
 import sqlite3
 import threading
@@ -29,7 +29,9 @@ from devflow.tools.types import (
     ToolCatalogSnapshot, ToolHookPort, ToolRef,
 )
 from devflow.workspaces.models import WorkspaceError
+from devflow.application.tool_execution.dispatch import Dispatch as _Dispatch, dispatch_call
 from devflow.application.tool_execution.prepare import PreparedToolCall as PreparedToolCall, ToolPreflight
+from devflow.application.tool_execution.reserve import reserve
 from devflow.application.tool_execution.settle import (
     TERMINAL as _TERMINAL, CallResult as CallResult, InputSupersededResult as InputSupersededResult,
     NotStartedResult as NotStartedResult, ToolCallResult as ToolCallResult, replay,
@@ -55,13 +57,6 @@ if TYPE_CHECKING:
 
 def _wire(record: ArtifactRecord) -> WireRef:
     return cast(WireRef, asdict(record.reference))
-
-
-@dataclass(slots=True)
-class _Dispatch:
-    planned: bool = False
-    reservation_id: str | None = None
-    handler_entered: bool = False
 
 
 class ReadOnlyToolGateway:
@@ -665,27 +660,19 @@ class ReadOnlyToolGateway:
                    (call_id, name, phase, outcome, reason, None if evidence is None else canonical_bytes(evidence).decode(), _stamp(self._scheduler.clock())))
 
     async def _execute(self, doc: dict[str, Any], stop: threading.Event) -> ToolCallResult:
-        dispatch = _Dispatch()
-        try:
-            return await self._execute_call(doc, stop, dispatch)
-        except (AdmissionDenied, WorkspaceError, ContractError) as error:
-            validation_call = "validation_request_hash" in doc["request"]
-            if validation_call and dispatch.handler_entered:
-                raise
-            if validation_call and dispatch.reservation_id is not None:
-                return await self._not_started(doc, dispatch, error.code)
-            known = self._known(doc["request"]["call_id"], digest(doc["request"]))
-            if known is not None:
-                return known
-            if not dispatch.planned or dispatch.handler_entered:
-                raise
-            return await self._not_started(doc, dispatch, error.code)
+        request = doc["request"]
+        return await dispatch_call(
+            validation="validation_request_hash" in request,
+            execute=lambda state: self._execute_call(doc, stop, state),
+            known=lambda: self._known(request["call_id"], digest(request)),
+            not_started=lambda state, code: self._not_started(doc, state, code),
+        )
 
     async def _not_started(self, doc: dict[str, Any], dispatch: _Dispatch, code: str) -> ToolCallResult:
         request = doc["request"]
         if request["operation"] == "execute_process" and self._process is not None:
             await asyncio.to_thread(self._process.abandon_preparation, doc)
-        status: Literal["denied", "cancelled"] = "cancelled" if dispatch.reservation_id is not None or code in {"TOOL_CANCELLED", "TOOL_LOCAL_STOPPING", "RUN_STOPPING"} else "denied"
+        status = dispatch.disposition(code)
         evidence = await asyncio.to_thread(self._store.publish_raw, request["identity"]["run_id"], canonical_bytes({
             "call_id": request["call_id"], "request_hash": digest(request), "reservation_id": dispatch.reservation_id,
             "handler_entered": False, "reason_code": code}))
@@ -766,18 +753,19 @@ class ReadOnlyToolGateway:
                 if self._process is None:
                     raise AdmissionDenied("EXECUTION_CAPABILITY_UNAVAILABLE")
                 self._process.require_approval(tx, doc)
-            if stop.is_set():
-                raise AdmissionDenied("TOOL_CANCELLED")
-            if tx.execute("SELECT 1 FROM tool_calls WHERE run_id=? AND status IN ('started','unknown')", (run_id,)).fetchone():
-                raise AdmissionDenied("TOOL_CALL_UNSETTLED")
-            activity = self._scheduler._activity_for(tx, GraphIdentity(**request["identity"]))
-            if activity is not None:
-                activity.before_reservation(tx, GraphIdentity(**request["identity"]))
-            self._register(tx, [(workspace_record, "tool_workspace"), (reservation_record, "tool_reservation")])
-            changed = tx.execute("UPDATE tool_calls SET status='started',reservation_id=?,invocation=?,started_at=? WHERE id=? AND status='planned'",
-                                 (reservation_id, canonical_bytes(invocation).decode(), _stamp(self._scheduler.clock()), call_id))
-            if changed.rowcount != 1:
-                raise AdmissionDenied("TOOL_CALL_UNSETTLED")
+
+            def before_start() -> None:
+                identity = GraphIdentity(**request["identity"])
+                activity = self._scheduler._activity_for(tx, identity)
+                if activity is not None:
+                    activity.before_reservation(tx, identity)
+                self._register(tx, [(workspace_record, "tool_workspace"), (reservation_record, "tool_reservation")])
+
+            reserve(
+                tool_ledger.ToolLedger(tx), run_id=run_id, call_id=call_id,
+                reservation_id=reservation_id, invocation=canonical_bytes(invocation).decode(),
+                stopped=stop.is_set, before_start=before_start, timestamp=lambda: _stamp(self._scheduler.clock()),
+            )
             tx.execute("UPDATE runs SET version=version+1 WHERE id=?", (run_id,))
             _event(tx, run_id, "tool.started", {"call_id": call_id, "execution_epoch": invocation["execution_epoch"]}, _stamp(self._scheduler.clock()))
             self._require_open(GraphIdentity(**request["identity"]))
@@ -1168,18 +1156,21 @@ class ReadOnlyToolGateway:
                 self._process.finish(tx, doc)
                 if self._process.validation is not None:
                     self._process.validation.settle_in(tx, doc, adopted=adopted)
-            tx.execute("UPDATE tool_calls SET status=?,result=?,result_projection_id=?,adopted=?,finished_at=? WHERE id=?",
-                       (status, canonical_bytes(result).decode(), projection.reference.artifact_id, int(adopted), now, call_id))
+            ledger = tool_ledger.ToolLedger(tx)
+            ledger.finish(call_id, status, canonical_bytes(result).decode(), projection.reference.artifact_id, adopted, now)
             if request["operation"] == "apply_patch" and result["kind"] == "not_started":
                 from devflow.runtime.patches import retire_patch_plan
 
                 retire_patch_plan(tx, call_id, now=now)
             if result["kind"] == "completed" and result["outcome"] == "succeeded":
                 observation_id = "observation_" + uuid4().hex
-                tx.execute("INSERT INTO tool_observations VALUES (?,?,?,?,?,?,?,?,?,?,?)", (
-                    observation_id, call_id, run_id, request["identity"]["execution_epoch"], request["based_input_seq"],
-                    request["context_revision"], result["data_ref"]["artifact_id"], result["evidence_ref"]["artifact_id"],
-                    int(result["truncated"]), int(adopted), now))
+                ledger.record_observation(
+                    observation_id=observation_id, call_id=call_id, run_id=run_id,
+                    epoch=request["identity"]["execution_epoch"], input_seq=request["based_input_seq"],
+                    revision=request["context_revision"], data_id=result["data_ref"]["artifact_id"],
+                    evidence_id=result["evidence_ref"]["artifact_id"], truncated=result["truncated"],
+                    adopted=adopted, created_at=now,
+                )
             tx.execute("UPDATE runs SET version=version+1 WHERE id=?", (run_id,))
             payload = {"call_id": call_id, "status": status, "result_ref": projection.reference.artifact_id}
             error = result.get("error_code", result.get("reason_code"))

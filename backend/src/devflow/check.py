@@ -9,10 +9,10 @@ from pathlib import Path
 
 
 SUITES = (
-    "runtime", "storage", "integration", "api", "agent", "context", "models",
+    "unit/application", "runtime", "storage", "integration", "api", "agent", "context", "models",
     "checkpoints", "tools", "execution", "workspace", "adapter_contracts", "architecture",
 )
-CORE_SUITES = ("runtime", "storage", "integration", "api")
+CORE_SUITES = ("unit/application", "runtime", "storage", "integration", "api")
 # Keep this list deliberately small.  It protects the boundaries that are most
 # likely to regress during a refactor without importing the full runtime or
 # starting process/model fixtures.
@@ -21,6 +21,7 @@ SMOKE_TESTS = (
     "tests.api.test_pipe",
     "tests.api.test_server",
     "tests.api.test_router",
+    "tests.unit.application.test_tool_execution",
 )
 
 
@@ -29,7 +30,7 @@ def main() -> int:
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--suite", action="append", choices=SUITES)
     selection.add_argument("--all", action="store_true", help="Include B/C component suites")
-    selection.add_argument("--core", action="store_true", help="Run runtime, storage, integration and API")
+    selection.add_argument("--core", action="store_true", help="Run application units, runtime, storage, integration and API")
     selection.add_argument("--quick", action="store_true", help="Run only architecture guards")
     selection.add_argument("--smoke", action="store_true", help="Run architecture and HTTP smoke tests (default)")
     arguments = parser.parse_args()

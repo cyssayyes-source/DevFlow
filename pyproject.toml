@@ -122,6 +122,8 @@ files = [
     "backend/src/devflow/application/workspace_protection/write_boundary.py",
     "backend/src/devflow/application/tool_execution/boundary.py",
     "backend/src/devflow/application/tool_execution/prepare.py",
+    "backend/src/devflow/application/tool_execution/reserve.py",
+    "backend/src/devflow/application/tool_execution/dispatch.py",
     "backend/src/devflow/application/tool_execution/settle.py",
     "backend/src/devflow/infrastructure/sqlite/repositories/tools.py",
     "backend/src/devflow/application/tool_execution/ports.py",
