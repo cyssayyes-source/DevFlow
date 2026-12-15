@@ -216,7 +216,8 @@ uv run --no-sync python -m contracts.check
 uv build
 ```
 
-`devflow.check` runs A's runtime/storage/integration suites. Explicit component
+`devflow.check` defaults to the architecture and HTTP smoke tests.
+Use `--core` for runtime/storage/integration/API regression (also run in CI). Explicit component
 suites use `--suite adapter_contracts` or `--all`. For B's validated graph/SDK
 dependencies, run `uv sync --locked --extra dev --extra agent` first. Missing dependencies are errors, not silently
 skipped capability checks. The default CI checks Windows/Linux with Python

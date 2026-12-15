@@ -12,7 +12,7 @@ SUITES = (
     "runtime", "storage", "integration", "api", "agent", "context", "models",
     "checkpoints", "tools", "execution", "workspace", "adapter_contracts", "architecture",
 )
-QUICK_SUITES = ("architecture",)
+CORE_SUITES = ("runtime", "storage", "integration", "api")
 # Keep this list deliberately small.  It protects the boundaries that are most
 # likely to regress during a refactor without importing the full runtime or
 # starting process/model fixtures.
@@ -25,30 +25,22 @@ SMOKE_TESTS = (
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--suite", action="append", choices=SUITES)
-    parser.add_argument("--all", action="store_true", help="Include B/C component suites")
-    parser.add_argument(
-        "--quick", action="store_true",
-        help="Run only the fast architecture guard suite",
-    )
-    parser.add_argument(
-        "--smoke", action="store_true",
-        help="Run the fast architecture and controlled HTTP smoke tests",
-    )
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--suite", action="append", choices=SUITES)
+    selection.add_argument("--all", action="store_true", help="Include B/C component suites")
+    selection.add_argument("--core", action="store_true", help="Run runtime, storage, integration and API")
+    selection.add_argument("--quick", action="store_true", help="Run only architecture guards")
+    selection.add_argument("--smoke", action="store_true", help="Run architecture and HTTP smoke tests (default)")
     arguments = parser.parse_args()
-    if (arguments.quick or arguments.smoke) and (arguments.suite or arguments.all):
-        parser.error("--quick/--smoke cannot be combined with --suite or --all")
-    if arguments.quick and arguments.smoke:
-        parser.error("--quick cannot be combined with --smoke")
     root = Path.cwd()
     if not (root / "tests").is_dir() or not (root / "contracts").is_dir():
         parser.error("Run this command from the DevFlow repository root")
-    if arguments.smoke:
+    if not (arguments.core or arguments.all or arguments.suite or arguments.quick):
         command = [sys.executable, "-m", "unittest", *SMOKE_TESTS, "-q"]
-        print("Running " + " ".join(command), flush=True)
+        print("Running smoke tests (--core for core regression, --all for all suites)", flush=True)
         return subprocess.run(command, cwd=root, check=False).returncode
-    suites = QUICK_SUITES if arguments.quick else (
-        arguments.suite or (SUITES if arguments.all else ("runtime", "storage", "integration", "api"))
+    suites = ("architecture",) if arguments.quick else (
+        arguments.suite or (SUITES if arguments.all else CORE_SUITES)
     )
     commands = []
     for name in suites:
