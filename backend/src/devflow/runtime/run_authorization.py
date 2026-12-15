@@ -12,7 +12,8 @@ from devflow.infrastructure.sqlite.database import request_digest
 from devflow.runtime.owners import BackendOwner
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import StorageError
-from devflow.runtime.runs import RunCreationError, _encode, _hash
+from devflow.application.runs.snapshots import encode_snapshot as _encode, snapshot_hash as _hash
+from devflow.application.common.errors import RunCreationError
 
 
 def creation_document(row: sqlite3.Row) -> dict[str, Any]:

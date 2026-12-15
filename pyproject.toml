@@ -77,6 +77,10 @@ strict = true
 files = [
     "backend/src/devflow/application/runs/projections.py",
     "backend/src/devflow/application/runs/ports.py",
+    "backend/src/devflow/application/runs/create.py",
+    "backend/src/devflow/application/runs/query.py",
+    "backend/src/devflow/application/runs/snapshots.py",
+    "backend/src/devflow/infrastructure/sqlite/repositories/runs.py",
     "backend/src/devflow/application/runs/control.py",
     "backend/src/devflow/application/runs/admission.py",
     "backend/src/devflow/agent/state/ports.py",

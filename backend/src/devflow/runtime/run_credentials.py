@@ -18,7 +18,7 @@ from devflow.application.common.credentials import ProviderBinding, SecretValue
 from devflow.application.models.ports import ModelBinding
 from devflow.application.common.errors import StorageError
 from devflow.runtime.run_creation_intents import RunCreationIntentService
-from devflow.runtime.runs import _encode, _hash
+from devflow.application.runs.snapshots import encode_snapshot as _encode, snapshot_hash as _hash
 from devflow.runtime.scheduler import RunScheduler, _stamp
 
 

@@ -23,7 +23,8 @@ from devflow.application.common.credentials import CredentialError, SecretValue
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.run_authorization_service import RunAuthorizationService
 from devflow.runtime.run_creation_intents import RunCreationIntentService
-from devflow.runtime.runs import RunCreationError, _encode, _hash
+from devflow.application.runs.snapshots import encode_snapshot as _encode, snapshot_hash as _hash
+from devflow.application.common.errors import RunCreationError
 from devflow.runtime.scheduler import _stamp
 
 

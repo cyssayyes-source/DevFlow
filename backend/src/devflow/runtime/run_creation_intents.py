@@ -16,7 +16,9 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles
 from devflow.runtime.run_authorization import creation_document, creation_receipt
-from devflow.runtime.runs import RunService, _encode, _hash
+from devflow.application.runs.snapshots import encode_snapshot as _encode, snapshot_hash as _hash
+from devflow.application.runs.create import validate_creation
+from devflow.runtime.runs import RunService
 from devflow.runtime.scheduler import _stamp
 
 
@@ -113,7 +115,7 @@ class RunCreationIntentService:
     def prepare(self, session_id: str, request: dict[str, Any], *, idempotency_key: str,
                 confirmation_scope: str, ttl_seconds: int = 300) -> RunCreationIntent:
         """Pin the exact original request, profile, root and ordered source facts."""
-        self.runs._validate_creation(session_id, request, idempotency_key)
+        validate_creation(session_id, request, idempotency_key)
         self._identifier(confirmation_scope)
         if type(ttl_seconds) is not int or not 1 <= ttl_seconds <= 300:
             raise ValueError("Intent lifetime must be an integer in [1, 300]")

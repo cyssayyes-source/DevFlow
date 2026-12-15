@@ -14,7 +14,7 @@ from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.queued_cancellation import cancel_never_started_in
 from devflow.runtime.run_creation_intents import RunCreationIntentService
-from devflow.runtime.runs import _encode, _hash
+from devflow.application.runs.snapshots import encode_snapshot as _encode, snapshot_hash as _hash
 from devflow.runtime.scheduler import _stamp
 
 

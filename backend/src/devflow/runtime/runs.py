@@ -5,21 +5,26 @@ from devflow.application.common.errors import ArtifactError
 
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, nullcontext
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict
 from datetime import datetime, timedelta, timezone
-import hashlib
 import sqlite3
 from typing import TYPE_CHECKING, Any, cast
 from uuid import uuid4
 
-from contracts.logical_run_v1 import CONTRACT_VERSION as LOGICAL_RUN_CONTRACT, encode_logical_request
+from contracts.logical_run_v1 import CONTRACT_VERSION as LOGICAL_RUN_CONTRACT
 from contracts.tools_v2 import validate_tool_fact
 from contracts.validation import loads, validate, validate_run_invariants
 from devflow.application.runs.projections import run_projection
 from devflow.application.common.errors import RunCreationError
 from devflow.conversations.messages import MessageRepository
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
-from devflow.infrastructure.sqlite.database import _canonical_json
+from devflow.application.runs import query
+from devflow.application.runs.create import (
+    PreparedRun as PreparedRun, require_creation_intent, require_preflight,
+    validate_creation, validate_request,
+)
+from devflow.application.runs.snapshots import encode_snapshot as _encode, snapshot_hash as _hash
+from devflow.infrastructure.sqlite.repositories import runs as run_repository
 from devflow.infrastructure.sqlite.tool_metadata import SqliteToolMetadata
 from devflow.runtime.health import HealthGate
 from devflow.application.common.errors import AdmissionDenied
@@ -36,44 +41,8 @@ if TYPE_CHECKING:
 
 
 _TERMINAL = frozenset({"succeeded", "failed", "cancelled"})
-_MAX_SNAPSHOT_BYTES = 8 * 1024 * 1024
 _MAX_HISTORY_MESSAGES = 100
 _MAX_HISTORY_CONTENT_BYTES = 1024 * 1024
-
-
-def _encode(value: Any) -> str:
-    result = _canonical_json(value)
-    if len(result.encode("utf-8")) > _MAX_SNAPSHOT_BYTES:
-        raise RunCreationError("RUN_SNAPSHOT_TOO_LARGE")
-    return result
-
-
-def _hash(value: str) -> str:
-    return hashlib.sha256(value.encode("utf-8")).hexdigest()
-
-
-def _validate_request(request: dict[str, Any]) -> bool:
-    if isinstance(request, dict) and "contract_version" in request:
-        # The durable v1 intent format pre-dates the versioned automatic-history wire request.
-        # Keep validating its original fields without changing the request or its receipt digest.
-        if request.get("history_selection") == "automatic.v1":
-            encode_logical_request({key: value for key, value in request.items() if key != "history_selection"})
-        else:
-            encode_logical_request(request)
-        return True
-    validate("api.schema.json", request, "CreateRunRequest", version=2)
-    return False
-
-
-@dataclass(frozen=True, slots=True)
-class PreparedRun:
-    """In-process proof issued after trusted preflight, never accepted from HTTP."""
-
-    session_id: str
-    request: str
-    binding: ProviderBinding
-    configuration: str
-    _issuer: object = field(repr=False, compare=False)
 
 
 class RunService:
@@ -154,7 +123,7 @@ class RunService:
     ) -> PreparedRun:
         self._ready()
         validate("common.schema.json", session_id, "Id", version=2)
-        logical = _validate_request(request)
+        logical = validate_request(request)
         request_json = _encode(request)
         request = loads(request_json)
         if permission_preset != "ask":
@@ -243,7 +212,7 @@ class RunService:
         self._ready()
         if type(profile) is not FrozenRunProfile:
             raise RunCreationError("RUN_PROFILE_REQUIRED")
-        _validate_request(request)
+        validate_request(request)
         profile.check_request(request)
         profile.require_current_instructions()
         value = profile.document()
@@ -261,7 +230,7 @@ class RunService:
     def create_profiled(self, session_id: str, request: dict[str, Any], *, idempotency_key: str,
                         profiles: TrustedRunProfiles) -> dict[str, Any]:
         with self._operation():
-            self._validate_creation(session_id, request, idempotency_key)
+            validate_creation(session_id, request, idempotency_key)
             request = loads(_encode(request))
             with self._database.transaction() as tx:
                 self._check_creation_key(tx, session_id, idempotency_key)
@@ -279,13 +248,6 @@ class RunService:
         with self._operation():
             return self._create(session_id, request, idempotency_key=idempotency_key, prepared=prepared)
 
-    @staticmethod
-    def _validate_creation(session_id: str, request: dict[str, Any], idempotency_key: str) -> None:
-        validate("common.schema.json", session_id, "Id", version=2)
-        _validate_request(request)
-        if not isinstance(idempotency_key, str) or not 1 <= len(idempotency_key) <= 128:
-            raise RunCreationError("IDEMPOTENCY_KEY_REQUIRED")
-
     def _create(self, session_id: str, request: dict[str, Any], *, idempotency_key: str,
                 prepared: PreparedRun | None = None) -> dict[str, Any]:
         with self._database.transaction() as tx:
@@ -296,19 +258,13 @@ class RunService:
     @staticmethod
     def _check_creation_key(tx: SqliteUnitOfWork, session_id: str, key: str,
                             creation_intent_id: str | None = None) -> None:
-        intent = tx.execute("""SELECT id, status FROM run_creation_intents
-                               WHERE session_id=? AND idempotency_key=?""",
-                            (session_id, key)).fetchone()
-        if intent is not None and intent["id"] != creation_intent_id:
-            raise RunCreationError("RUN_CREATION_INTENT_REQUIRED")
-        if creation_intent_id is not None and (intent is None or intent["status"] != "prepared"):
-            raise RunCreationError("RUN_CREATION_INTENT_CONFLICT")
+        require_creation_intent(run_repository.creation_intent(tx, session_id, key), creation_intent_id)
 
     def _create_in(self, tx: SqliteUnitOfWork, session_id: str, request: dict[str, Any], *,
                    idempotency_key: str, prepared: PreparedRun | None = None,
                    creation_intent_id: str | None = None, expected_sources: str | None = None) -> dict[str, Any]:
         """Stage creation in the caller's transaction without committing it."""
-        self._validate_creation(session_id, request, idempotency_key)
+        validate_creation(session_id, request, idempotency_key)
         encoded_request = _encode(request)
         request = loads(encoded_request)
         scope = "create_run:" + session_id
@@ -321,9 +277,7 @@ class RunService:
         if receipt is not None:
             return cast(dict[str, Any], receipt.response_body)
         self._ready()
-        if (not isinstance(prepared, PreparedRun) or prepared._issuer is not self._issuer
-                or prepared.session_id != session_id or prepared.request != encoded_request):
-            raise RunCreationError("RUN_PREFLIGHT_REQUIRED")
+        prepared = require_preflight(prepared, self._issuer, session_id, encoded_request)
         configuration = loads(prepared.configuration)
         self._recheck(tx, session_id, configuration, prepared.binding)
         if tx.execute("SELECT 1 FROM runs WHERE session_id=? AND status NOT IN ('succeeded','failed','cancelled')",
@@ -494,12 +448,7 @@ class RunService:
     def configuration(self, run_id: str) -> dict[str, Any]:
         validate("common.schema.json", run_id, "Id", version=2)
         with self._database.snapshot() as connection:
-            row = connection.execute("SELECT * FROM run_configurations WHERE run_id=?", (run_id,)).fetchone()
-            if row is None:
-                raise RunCreationError("RUN_CONFIGURATION_UNAVAILABLE")
-            if _hash(row["config_snapshot"]) != row["config_hash"]:
-                raise RunCreationError("RUN_CONFIGURATION_CORRUPT")
-            return cast(dict[str, Any], loads(row["config_snapshot"]))
+            return query.configuration(run_repository.configuration(connection, run_id))
 
     def runtime_profile(self, run_id: str) -> FrozenRunProfile:
         """Read original settings; legacy Runs never inherit the current preset."""
@@ -526,18 +475,9 @@ class RunService:
     def get(self, run_id: str) -> dict[str, Any]:
         validate("common.schema.json", run_id, "Id", version=2)
         with self._database.snapshot() as connection:
-            row = connection.execute("""SELECT r.*, c.config_snapshot, c.config_hash FROM runs AS r
-                                        JOIN run_configurations AS c ON c.run_id=r.id WHERE r.id=?""", (run_id,)).fetchone()
-            if row is None:
-                raise RunCreationError("RUN_CONFIGURATION_UNAVAILABLE")
-            if _hash(row["config_snapshot"]) != row["config_hash"]:
-                raise RunCreationError("RUN_CONFIGURATION_CORRUPT")
-            return run_projection(row, loads(row["config_snapshot"]))
+            return query.project(run_repository.configured_run(connection, run_id))
 
     def input_snapshot(self, run_id: str) -> dict[str, Any]:
         validate("common.schema.json", run_id, "Id", version=2)
         with self._database.snapshot() as connection:
-            row = connection.execute("SELECT * FROM run_inputs WHERE run_id=?", (run_id,)).fetchone()
-            if row is None or _hash(row["input_snapshot"]) != row["input_hash"]:
-                raise RunCreationError("RUN_INPUT_UNAVAILABLE")
-            return cast(dict[str, Any], loads(row["input_snapshot"]))
+            return query.input_snapshot(run_repository.input_snapshot(connection, run_id))
