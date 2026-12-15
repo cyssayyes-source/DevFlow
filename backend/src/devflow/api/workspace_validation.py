@@ -128,7 +128,7 @@ class WorkspaceValidationApi:
             raise
 
     def _settings(self, operation: str, request: dict[str, Any]) -> tuple[int, bytes]:
-        self.policies.scheduler._ready()
+        self.policies.scheduler.require_ready()
         with self.policies.database.snapshot() as db:
             exists = db.execute("SELECT 1 FROM workspaces WHERE id=?", (request["workspace_id"],)).fetchone()
         if exists is None:

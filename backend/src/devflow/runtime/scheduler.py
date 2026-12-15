@@ -100,6 +100,10 @@ class RunScheduler:
         if health.status != "healthy" or health.maintenance_reasons:
             raise AdmissionDenied("BACKEND_NOT_READY")
 
+    def require_ready(self) -> None:
+        """Validate the scheduler's storage lease and health for adapters."""
+        self._ready()
+
     def schedule(self, run_id: str) -> GraphIdentity:
         """Acquire the Workspace claim once. A duplicate never increments epoch."""
         with self.health.lifecycle.operation():
