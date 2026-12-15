@@ -93,6 +93,7 @@ files = [
     "backend/src/devflow/context/compaction_source_ports.py",
     "backend/src/devflow/context/compaction_contracts.py",
     "backend/src/devflow/context/compaction_instruction_port.py",
+    "backend/src/devflow/context/compaction_fact_ports.py",
     "backend/src/devflow/context/historical.py",
     "backend/src/devflow/application/common/errors.py",
     "backend/src/devflow/application/common/ports.py",

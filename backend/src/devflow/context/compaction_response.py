@@ -19,7 +19,7 @@ from devflow.infrastructure.models.documents_v2 import (
     decode_model_document, encode_model_document, validate_model_output,
 )
 from devflow.application.common.artifacts import ArtifactRef
-from devflow.runtime.ports.compaction_facts import LoadedCompactionFact
+from devflow.context.compaction_fact_ports import LoadedCompactionFact
 from devflow.context.compaction_contracts import CompactionAttemptProtocol, ParsedCompactionResponse
 from devflow.context.compaction_source_ports import PreparedCompactionSources
 

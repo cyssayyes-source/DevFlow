@@ -13,7 +13,7 @@ from hashlib import sha256
 from typing import Any
 
 from contracts.validation import ContractError, loads
-from devflow.runtime.ports.compaction_facts import LoadedCompactionFact
+from devflow.context.compaction_fact_ports import LoadedCompactionFact
 from devflow.context.compaction_history_port import PreparedCompactionHistory
 from devflow.context.compaction_source_ports import PreparedCompactionSources
 

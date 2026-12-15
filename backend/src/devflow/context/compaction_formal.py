@@ -12,7 +12,7 @@ from typing import Any
 
 from contracts.modules_v2 import SCHEMA
 from contracts.validation import ContractError, loads, validate
-from devflow.runtime.ports.compaction_facts import LoadedCompactionFact
+from devflow.context.compaction_fact_ports import LoadedCompactionFact
 from devflow.context.compaction_source_ports import PreparedCompactionSources, PreparedExcerpt
 from devflow.context.compaction_summary_port import CompactionFactReference
 from devflow.context.historical import HistoricalRunResult

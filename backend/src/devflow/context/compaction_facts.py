@@ -14,7 +14,7 @@ from typing import Any
 from contracts.api import validate_http_response
 from contracts.modules_v2 import SCHEMA
 from contracts.validation import ContractError, loads, validate
-from devflow.runtime.ports.compaction_facts import LoadedCompactionFact, ParsedFactualCompactionSummary
+from devflow.context.compaction_fact_ports import LoadedCompactionFact, ParsedFactualCompactionSummary
 from devflow.context.compaction_source_ports import PreparedCompactionSources
 from devflow.context.compaction_summary_port import CompactionFactReference
 

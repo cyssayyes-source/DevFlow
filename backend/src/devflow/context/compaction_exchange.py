@@ -10,7 +10,7 @@ from contracts.model_attempt_v1 import encode_attempt_document
 from contracts.validation import ContractError, loads
 from devflow.infrastructure.models.documents_v2 import encode_model_document
 from devflow.context.compaction_contracts import ParsedCompactionExchange
-from devflow.runtime.ports.compaction_facts import LoadedCompactionFact
+from devflow.context.compaction_fact_ports import LoadedCompactionFact
 from devflow.context.compaction_contracts import CompactionAttemptProtocol
 from devflow.context.compaction_source_ports import PreparedCompactionSources
 
