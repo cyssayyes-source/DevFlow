@@ -3,17 +3,16 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict
 from datetime import datetime, timezone
-import json
 import sqlite3
-from typing import TYPE_CHECKING, Any, Literal, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from devflow.application.common.time import utc_timestamp
 from devflow.application.runs.schedule import schedule as schedule_run
 from devflow.infrastructure.sqlite.repositories.events import append_run_event
 from devflow.infrastructure.sqlite.repositories.runs import SqliteSchedulingLedger
-from contracts.validation import loads, validate
+from contracts.validation import validate
 from devflow.agent.graph_documents import decode_graph_document, encode_graph_document
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork, request_digest
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
@@ -21,7 +20,10 @@ from devflow.runtime.health import HealthGate
 from devflow.runtime.owners import BackendOwner
 from devflow.runtime.run_authorization import require_run_authorization
 from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
-from devflow.runtime.graph_retirement import UNRETIRED_GRAPH_SEGMENTS
+from devflow.application.runs.segments import (
+    Operation as Operation, SegmentReservation as SegmentReservation, prepare_reservation, reserve_segment,
+)
+from devflow.infrastructure.sqlite.repositories.graph_segments import SqliteSegmentLedger
 from devflow.application.runs.admission import PauseStatus, admit_graph
 from devflow.application.runs.control import ControlReceipt, PauseCommand
 from devflow.agent.state.ports import DrainEvidence, GraphIdentity, GraphPosition
@@ -36,20 +38,9 @@ if TYPE_CHECKING:
 _event = append_run_event
 _stamp = utc_timestamp
 
-Operation = Literal["start", "advance", "resume", "apply_inputs"]
-
 
 def _utc() -> datetime:
     return datetime.now(timezone.utc)
-
-
-@dataclass(frozen=True)
-class SegmentReservation:
-    segment_id: str
-    identity: GraphIdentity
-    operation: Operation
-    request_hash: str
-    worker_id: str
 
 
 class RunScheduler:
@@ -141,50 +132,27 @@ class RunScheduler:
     def reserve(self, identity: GraphIdentity, *, segment_id: str, operation: Operation,
                 request: dict[str, Any],
                 reservation_check: Callable[[SqliteUnitOfWork], None] | None = None) -> SegmentReservation:
-        validate("common.schema.json", segment_id, "Id", version=2)
-        if operation not in ("start", "advance", "resume", "apply_inputs") or (
-                operation in ("resume", "apply_inputs") and reservation_check is None):
-            raise AdmissionDenied("WAIT_OR_INPUT_LEDGER_REQUIRED")
-        document = json.dumps(request, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
-        if len(document.encode("utf-8")) > 1048576:
-            raise ValueError("Graph request exceeds byte limit")
-        digest = request_digest({"operation": operation, "identity": asdict(identity), "request": request})
+        reservation, document = prepare_reservation(
+            identity, segment_id, operation, request, self.worker_id, has_check=reservation_check is not None,
+        )
         with self.database.transaction() as tx:
             self.require_ready()
-            existing = tx.execute("SELECT request_hash FROM graph_segments WHERE id=?", (segment_id,)).fetchone()
-            if existing is not None:
-                if existing["request_hash"] != digest:
-                    raise IdempotencyConflict("Graph segment is already bound to another request")
-                raise AdmissionDenied("GRAPH_SEGMENT_ALREADY_RESERVED")
-            self.admit(tx, identity)
-            if tx.execute("SELECT 1 FROM graph_segments WHERE run_id=? AND status IN ('reserved','unknown')",
-                          (identity.run_id,)).fetchone():
-                raise AdmissionDenied("GRAPH_SEGMENT_UNSETTLED")
-            if tx.execute("SELECT count(*) FROM (" + UNRETIRED_GRAPH_SEGMENTS + ")").fetchone()[0] >= self.capacity:
-                raise AdmissionDenied("EXECUTION_CAPACITY")
-            if operation == "start" and tx.execute("SELECT 1 FROM graph_segments WHERE run_id=?", (identity.run_id,)).fetchone():
-                raise AdmissionDenied("GRAPH_ALREADY_STARTED")
-            if operation in ("advance", "resume", "apply_inputs"):
-                previous = tx.execute("SELECT position FROM graph_segments WHERE run_id=? AND status='settled' "
-                                      "ORDER BY rowid DESC LIMIT 1", (identity.run_id,)).fetchone()
-                if previous is None or loads(previous["position"]) != request.get("expected"):
-                    raise AdmissionDenied("GRAPH_POSITION_CONFLICT")
-            limits = read_run_limits(tx, identity.run_id)
-            used = tx.execute("SELECT count(*) FROM graph_segments WHERE run_id=?", (identity.run_id,)).fetchone()[0]
-            if limits.budget is not None and used >= limits.budget.max_graph_steps:
-                raise AdmissionDenied("GRAPH_BUDGET_EXHAUSTED")
-            if reservation_check is not None:
-                reservation_check(tx)
-            activity = self.activity_for(tx, identity)
-            if activity is not None:
-                activity.before_reservation(tx, identity)
-            tx.execute("INSERT INTO graph_segments (id,run_id,execution_epoch,worker_id,operation,request_hash,request,"
-                       "status,reserved_at) VALUES (?,?,?,?,?,?,?,'reserved',?)",
-                       (segment_id, identity.run_id, identity.execution_epoch, self.worker_id, operation,
-                        digest, document, utc_timestamp(self.clock())))
+
+            def before_insert() -> None:
+                if reservation_check is not None:
+                    reservation_check(tx)
+                activity = self.activity_for(tx, identity)
+                if activity is not None:
+                    activity.before_reservation(tx, identity)
+
+            reserve_segment(
+                SqliteSegmentLedger(tx), reservation, document, capacity=self.capacity,
+                admit=lambda: self.admit(tx, identity), before_insert=before_insert,
+                timestamp=lambda: utc_timestamp(self.clock()),
+            )
             self.require_ready()
             tx.commit()
-        return SegmentReservation(segment_id, identity, operation, digest, self.worker_id)
+        return reservation
 
     def settle(self, reservation: SegmentReservation, position: GraphPosition, drain: DrainEvidence) -> None:
         """The coordinator supplies actual inspected position and explicit drain."""

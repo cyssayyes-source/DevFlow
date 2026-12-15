@@ -42,7 +42,8 @@ from devflow.agent.state.role_preparation import (
     RolePreparationReader, StoppedRolePreparation,
 )
 from devflow.application.common.errors import IdempotencyConflict, StorageError
-from devflow.runtime.scheduler import Operation, RunScheduler, SegmentReservation
+from devflow.application.runs.segments import Operation, SegmentReservation
+from devflow.runtime.scheduler import RunScheduler
 
 
 T = TypeVar("T")

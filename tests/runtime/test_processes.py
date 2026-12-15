@@ -36,6 +36,7 @@ class ProcessMigrationTests(unittest.TestCase):
         # A real approved patch supplies all existing FK/trigger relations. The
         # upgrade is exercised below by executing only the new migration on it.
         from tests.integration.test_patch_gateway import PatchFixture
+        from devflow.infrastructure.sqlite.repositories import graph_segments, run_creation, run_intents, runs
         from devflow.runtime.scheduler import RunScheduler
         import asyncio
         from unittest.mock import patch
@@ -57,11 +58,22 @@ class ProcessMigrationTests(unittest.TestCase):
                 database.migrations_dir = Path("backend/migrations").absolute()
                 temporary.cleanup()
 
-        # Build historical facts with the pre-26 slot query and no managed time;
-        # later retirement/clock tables did not exist at the 18 -> 19 boundary.
-        with patch.object(RunScheduler, "activity_for", return_value=None), patch(
-                "devflow.runtime.scheduler.UNRETIRED_GRAPH_SEGMENTS",
-                "SELECT id FROM graph_segments WHERE status IN ('reserved','unknown')"):
+        # Version 18 predates retirement, clocks, native intents and protection
+        # maintenance. Preserve the original workspace claim and segment gates.
+        def workspace_busy(ledger, workspace_id):
+            return ledger.tx.execute(
+                "SELECT 1 FROM workspace_claims WHERE workspace_id=?", (workspace_id,)
+            ).fetchone() is not None
+
+        with (
+            patch.object(RunScheduler, "activity_for", return_value=None),
+            patch.object(runs.SqliteSchedulingLedger, "busy", workspace_busy),
+            patch.object(runs, "creation_intent", return_value=None),
+            patch.object(run_creation.SqliteCreationLedger, "intent", return_value=None),
+            patch.object(run_intents, "for_run", return_value=None),
+            patch.object(graph_segments, "UNRETIRED_GRAPH_SEGMENTS",
+                         "SELECT id FROM graph_segments WHERE status IN ('reserved','unknown')"),
+        ):
             with patch.object(SqliteDatabase, "initialize", through_previous):
                 fixture.setup_patch()
             prepared = fixture.prepare()
