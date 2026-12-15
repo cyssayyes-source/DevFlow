@@ -78,6 +78,8 @@ class ApplicationLayeringTests(unittest.TestCase):
         from devflow.context.compaction_instruction_port import CompactionInstruction
         from devflow.runtime.ports.compaction_facts import LoadedCompactionFact as LegacyCompactionFact
         from devflow.context.compaction_fact_ports import LoadedCompactionFact
+        from devflow.runtime.ports.compaction_selection import CompactionSourceSelection as LegacyCompactionSelection
+        from devflow.context.compaction_selection_port import CompactionSourceSelection
         from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_PROTOCOL as LegacyControlledProtocol
         from devflow.agent.state.controlled_run import CONTROLLED_RUN_PROTOCOL
         from devflow.runtime.ports.graph_recovery import UnenteredWaitProof as LegacyUnenteredWaitProof
@@ -108,6 +110,7 @@ class ApplicationLayeringTests(unittest.TestCase):
         self.assertIs(LegacyCompactionInput, ParsedCompactionInput)
         self.assertIs(LegacyCompactionInstruction, CompactionInstruction)
         self.assertIs(LegacyCompactionFact, LoadedCompactionFact)
+        self.assertIs(LegacyCompactionSelection, CompactionSourceSelection)
         self.assertEqual(LegacyControlledProtocol, CONTROLLED_RUN_PROTOCOL)
         self.assertIs(LegacyUnenteredWaitProof, UnenteredWaitProof)
         self.assertIs(LegacyResourceBoundary, ResourceBoundary)

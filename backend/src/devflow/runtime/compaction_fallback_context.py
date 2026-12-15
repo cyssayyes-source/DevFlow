@@ -20,7 +20,7 @@ from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, _PreparationPorts, _provider, measure_dispatch
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactIntegrityError, ArtifactRef
-from devflow.runtime.ports.compaction_selection import LoadedCompactionSelection, PreparedCompactionSelection
+from devflow.context.compaction_selection_port import LoadedCompactionSelection, PreparedCompactionSelection
 from devflow.context.compaction_source_ports import CompactionLeafSource
 from devflow.context.ports import InputMeasurement, PreparedContext
 from devflow.agent.state.ports import GraphIdentity

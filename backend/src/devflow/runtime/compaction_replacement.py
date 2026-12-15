@@ -22,7 +22,7 @@ from devflow.application.common.artifacts import ArtifactIntegrityError, Artifac
 from devflow.runtime.ports.compaction_boundary import StoppedCompactionResult
 from devflow.context.ports import InputMeasurement, PreparedContext, ToolExposureSnapshot
 from devflow.agent.state.ports import GraphPosition
-from devflow.runtime.ports.compaction_selection import CompactionSourceSelection
+from devflow.context.compaction_selection_port import CompactionSourceSelection
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.scheduler import _stamp
 

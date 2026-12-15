@@ -26,7 +26,7 @@ from devflow.agent.ports import ModelRoleRequest
 from devflow.application.common.artifacts import ArtifactRef
 from devflow.agent.state.ports import GraphIdentity
 from devflow.runtime.ports.logical_model import ModelLoopLimit
-from devflow.runtime.ports.compaction_selection import LoadedCompactionSelection, PreparedCompactionSelection
+from devflow.context.compaction_selection_port import LoadedCompactionSelection, PreparedCompactionSelection
 from devflow.context.compaction_source_ports import SourceExcerpt
 from devflow.context.historical import HistoricalRunResult
 from devflow.application.common.errors import IdempotencyConflict, StorageError
@@ -206,7 +206,7 @@ class CompactionPreparationService:
         return command, response, digest
 
     def check_material(self, tx: SqliteUnitOfWork, result: PreparedCompactionSelection) -> None:
-        from devflow.runtime.ports.compaction_selection import LoadedCompactionSelection
+        from devflow.context.compaction_selection_port import LoadedCompactionSelection
         self.selections.check_current(tx, LoadedCompactionSelection(result.original, result.selection_sha256, ()))
         command, response, digest = self._material_receipt(result)
         prior = tx.find_receipt("compaction_material:" + result.original.identity.run_id,

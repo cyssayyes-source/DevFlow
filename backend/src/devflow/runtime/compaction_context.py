@@ -21,7 +21,7 @@ from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, measure_disp
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.ports import ModelRoleRequest
 from devflow.application.common.artifacts import ArtifactIntegrityError, ArtifactRef
-from devflow.runtime.ports.compaction_selection import PreparedCompactionSelection
+from devflow.context.compaction_selection_port import PreparedCompactionSelection
 from devflow.context.ports import CapacityPolicy, ContextUnit, PreparedContext, ToolExposureSnapshot
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import StorageError

@@ -9,7 +9,7 @@ from devflow.context.compaction_candidate import CompactionCandidateError, prepa
 from devflow.runtime.compaction_model import StoppedCompactionExchange
 from devflow.runtime.compaction_ready import _Prepared
 from devflow.runtime.ports.compaction_boundary import StoppedCompactionResult
-from devflow.runtime.ports.compaction_selection import PreparedCompactionSelection
+from devflow.context.compaction_selection_port import PreparedCompactionSelection
 
 
 @dataclass(frozen=True, slots=True)

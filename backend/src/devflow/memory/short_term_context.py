@@ -7,7 +7,7 @@ from typing import Any
 from contracts.validation import loads
 from devflow.context.builder import _source_digest, canonical_bytes
 from devflow.context.compaction_history import MAX_HISTORY_BYTES
-from devflow.runtime.ports.compaction_selection import CompactionSourceSelection
+from devflow.context.compaction_selection_port import CompactionSourceSelection
 from devflow.context.ports import SourceGuard
 
 

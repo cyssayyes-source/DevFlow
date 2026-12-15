@@ -19,7 +19,7 @@ from devflow.application.common.artifacts import ArtifactIntegrityError, Artifac
 from devflow.runtime.ports.compaction_boundary import StoppedCompactionResult
 from devflow.context.compaction_contracts import PreparedCompactionCandidate
 from devflow.runtime.ports.compaction_request import CompactionRequest
-from devflow.runtime.ports.compaction_selection import PreparedCompactionSelection
+from devflow.context.compaction_selection_port import PreparedCompactionSelection
 from devflow.agent.state.ports import GraphIdentity, GraphPosition
 from devflow.runtime.ports.logical_model import PreparedLogicalModel
 from devflow.application.common.errors import IdempotencyConflict, StorageError

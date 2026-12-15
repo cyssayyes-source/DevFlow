@@ -12,7 +12,7 @@ from devflow.runtime.compaction_context import CompactionContextService, Registe
 from devflow.runtime.compaction_fallback_records import require_summary_not_suppressed
 from devflow.agent.ports import ModelRoleRequest
 from devflow.runtime.ports.compaction_request import CompactionRequest
-from devflow.runtime.ports.compaction_selection import PreparedCompactionSelection
+from devflow.context.compaction_selection_port import PreparedCompactionSelection
 from devflow.runtime.ports.role_preparation import StoppedRolePreparation
 from devflow.application.common.errors import StorageError
 from devflow.runtime.scheduler import _stamp

@@ -20,7 +20,7 @@ from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.ports import ModelRoleRequest
 from devflow.application.common.artifacts import ArtifactIntegrityError
-from devflow.runtime.ports.compaction_selection import (
+from devflow.context.compaction_selection_port import (
     CompactionSourceSelection, LoadedCompactionSelection, SelectedFormalResult,
 )
 from devflow.context.compaction_source_ports import CompactionLeafSource
