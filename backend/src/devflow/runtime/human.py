@@ -130,7 +130,7 @@ class HumanWaitService:
         request = WaitRequest(request_id, "approval", record.reference.artifact_id, based_input_seq, context_revision)
         with self.database.transaction() as tx:
             self.scheduler.require_ready()
-            self.scheduler._admit(tx, identity)
+            self.scheduler.admit(tx, identity)
             run = self._run(tx, identity)
             checked_arguments.recheck(tx, run)
             require_current_basis(
@@ -194,7 +194,7 @@ class HumanWaitService:
                 return WaitBinding("approval", prior["id"], prior["revision"])
             if run["blocking_approval_id"] is not None or run["blocking_question_id"] is not None:
                 raise AdmissionDenied("RUN_WAIT_SLOT_OCCUPIED")
-            self.scheduler._admit(tx, identity)
+            self.scheduler.admit(tx, identity)
             reason = self._reason(tx, identity, run, proposal)
             if reason:
                 raise AdmissionDenied(reason)
@@ -605,7 +605,7 @@ class HumanWaitService:
             return self._questions().reserve_resume(tx, identity, intent, expected, segment_id)
         row = self._approval(tx, identity, intent.target.binding)
         self.scheduler.require_ready()
-        self.scheduler._admit(tx, identity)
+        self.scheduler.admit(tx, identity)
         self._parked(tx, identity, expected)
         prior = tx.execute(f"SELECT * FROM {self.intent_table} WHERE {self.intent_column}=?", (row["id"],)).fetchone()
         if prior is None or self._resume(prior) != intent or intent.target not in expected.waits or row["wait_position"] != _graph(intent.target):

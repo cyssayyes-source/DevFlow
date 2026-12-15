@@ -364,7 +364,7 @@ class ModelGateway:
             raise AdmissionDenied("MODEL_IDENTITY_CONFLICT")
         if starting:
             self.scheduler.require_ready()
-            (preparation_check or self.scheduler._admit)(tx, identity)
+            (preparation_check or self.scheduler.admit)(tx, identity)
         else:
             health = self.scheduler.health.snapshot()
             if health.status != "healthy":
@@ -521,7 +521,7 @@ class ModelGateway:
                             raise IdempotencyConflict("Logical request already has different immutable input")
                     return prior
                 self.scheduler.require_ready()
-                (preparation_check or self.scheduler._admit)(tx, identity)
+                (preparation_check or self.scheduler.admit)(tx, identity)
                 if not compactor and successor_preparation is None:
                     original = tx.execute("SELECT based_input_seq,context_revision FROM agent_role_requests WHERE id=?",
                                           (request_id,)).fetchone()

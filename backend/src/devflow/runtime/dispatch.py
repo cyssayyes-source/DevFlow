@@ -588,7 +588,7 @@ class GraphCoordinator:
                 if (not active or reader.done() or reader not in state.reads or state.reader is not owned):
                     raise AdmissionDenied("GRAPH_STOPPED_READER_CHANGED")
                 self._scheduler.require_ready()
-                self._scheduler._admit(tx, identity)
+                self._scheduler.admit(tx, identity)
                 retirement = self._retirement_facts(tx, identity, quiescent=True, reader=reader)
                 row = tx.execute("SELECT id,position,drain FROM graph_segments WHERE run_id=? "
                     "ORDER BY rowid DESC LIMIT 1", (identity.run_id,)).fetchone()
@@ -666,7 +666,7 @@ class GraphCoordinator:
         assert owned.segment is not None
         with self._scheduler.database.transaction() as tx:
             self._scheduler.require_ready()
-            self._scheduler._admit(tx, identity)
+            self._scheduler.admit(tx, identity)
             segment = tx.execute("SELECT * FROM graph_segments WHERE run_id=? ORDER BY rowid DESC LIMIT 1",
                                  (identity.run_id,)).fetchone()
             command = {"expected": loads(encode_graph_document(facts.origin))}

@@ -58,7 +58,7 @@ class ActiveCompactionPreparation:
             with runtime.database.transaction() as tx:
                 runtime._request(tx, identity, original_request)
                 runtime.gateway._require_open(identity)
-                runtime.scheduler._admit(tx, identity)
+                runtime.scheduler.admit(tx, identity)
                 record = load_compaction_record(tx, identity, original_request)
                 if record is None:
                     return None
@@ -86,7 +86,7 @@ class ActiveCompactionPreparation:
             prior = runtime.gateway.logical_steps.prior(tx, identity, request.summary_request)
             if prior is not None:
                 return prior
-            runtime.scheduler._admit(tx, identity)
+            runtime.scheduler.admit(tx, identity)
             limited = runtime.gateway.logical_steps.limit(tx, identity, request.summary_request)
             if limited is not None:
                 tx.commit()

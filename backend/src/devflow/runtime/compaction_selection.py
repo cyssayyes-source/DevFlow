@@ -113,7 +113,7 @@ class CompactionSelectionService:
 
     def _scope(self, tx: SqliteUnitOfWork, identity: GraphIdentity, request: ModelRoleRequest) -> sqlite3.Row:
         self.scheduler.require_ready()
-        self.scheduler._admit(tx, identity)
+        self.scheduler.admit(tx, identity)
         run = self.sources._run(tx, identity.run_id)
         self.sources._identity(run, identity)
         role = tx.execute("SELECT * FROM agent_role_requests WHERE run_id=? AND id=?",

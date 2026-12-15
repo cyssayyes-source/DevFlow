@@ -6,12 +6,14 @@ Graph, model and tool adapters receive only the specific capability they need.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Literal, Protocol
 
 from contracts.runtime_v2 import validate_runtime_snapshot
 from devflow.application.common.errors import AdmissionDenied
+from devflow.application.runs.ports import GraphIdentity, RunRow
 
 
 RunStatus = Literal[
@@ -137,3 +139,47 @@ def check_admission(
             or request.context_revision != run.context_revision
         ):
             raise AdmissionDenied("CONTEXT_SUPERSEDED")
+
+
+class AdmissionReader(Protocol):
+    def state(self, run_id: str) -> RunRow | None: ...
+    def deadline(self, run_id: str) -> datetime | None: ...
+    def claimed(self, workspace_id: str, run_id: str) -> bool: ...
+
+
+def admit_graph(
+    reader: AdmissionReader,
+    identity: GraphIdentity,
+    worker_id: str,
+    *,
+    health: Callable[[], AdmissionGate],
+    clock: Callable[[], datetime],
+    finishing_preparation: bool = False,
+) -> None:
+    """Check graph control against the original execution and workspace claim."""
+    row = reader.state(identity.run_id)
+    if row is None or (row["graph_thread_id"], row["graph_version"], row["state_schema_version"]) != (
+        identity.graph_thread_id, identity.graph_version, identity.state_schema_version,
+    ):
+        raise AdmissionDenied("GRAPH_IDENTITY_CONFLICT")
+    run = RunAdmission(
+        run_id=identity.run_id, workspace_id=row["workspace_id"], status=row["status"],
+        pause_status=row["pause_status"], execution_epoch=row["execution_epoch"],
+        received_input_seq=row["received_input_seq"], applied_input_seq=row["applied_input_seq"],
+        context_revision=row["context_revision"], cancel_requested_at=row["cancel_requested_at"],
+        graph_thread_id=row["graph_thread_id"], graph_version=row["graph_version"],
+        state_schema_version=row["state_schema_version"], blocking_approval_id=row["blocking_approval_id"],
+        blocking_question_id=row["blocking_question_id"], stop_reason=row["stop_reason"],
+        deadline_at=reader.deadline(identity.run_id),
+    )
+    claim = None
+    if reader.claimed(run.workspace_id, run.run_id):
+        claim = WorkspaceClaim(run.workspace_id, run.run_id, run.execution_epoch, row["worker_id"])
+    # An already admitted preparation may persist its result before the pause
+    # boundary. A confirmed pause still blocks it, and this never admits a send.
+    if finishing_preparation and run.pause_status == "requested":
+        run = replace(run, pause_status="active")
+    request = AdmissionRequest(
+        run.run_id, identity.execution_epoch, worker_id, "graph_control", run.applied_input_seq, run.context_revision,
+    )
+    check_admission(run, claim, health(), request, now=clock())

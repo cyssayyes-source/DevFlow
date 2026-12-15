@@ -63,7 +63,7 @@ class RunAuthorizationTests(unittest.IsolatedAsyncioTestCase):
             self.scheduler.authorize_run(tx, self.run["id"], require_native=True)
         identity = self.scheduler.schedule(self.run["id"])
         with self.db.transaction() as tx:
-            self.scheduler._admit(tx, identity)
+            self.scheduler.admit(tx, identity)
         legacy = self.runs.create_profiled("other_session", self.f.f.request, idempotency_key="legacy",
             profiles=self.f.fixture.profiles)
         with self.db.transaction() as tx:
@@ -101,7 +101,7 @@ class RunAuthorizationTests(unittest.IsolatedAsyncioTestCase):
         with self.db.transaction() as tx:
             self.cancel._intent(tx, identity, response["command_id"])
             with self.assertRaisesRegex(AdmissionDenied, "RUN_AUTHORIZATION_REVOKED"):
-                self.scheduler._admit(tx, identity)
+                self.scheduler.admit(tx, identity)
         with self.db.snapshot() as connection:
             self.assertEqual(connection.execute("SELECT count(*) FROM workspace_claims").fetchone()[0], 1)
             self.assertEqual(connection.execute("SELECT count(*) FROM run_events WHERE type='run.finished'").fetchone()[0], 0)

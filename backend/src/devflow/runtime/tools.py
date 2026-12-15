@@ -317,7 +317,7 @@ class ReadOnlyToolGateway:
                 raise AdmissionDenied("BACKEND_NOT_READY")
         else:
             self._scheduler.require_ready()
-            self._scheduler._admit(tx, identity)
+            self._scheduler.admit(tx, identity)
         row = tx.execute("SELECT * FROM runs WHERE id=?", (identity.run_id,)).fetchone()
         if row is None:
             raise AdmissionDenied("RUN_NOT_READY")

@@ -133,7 +133,7 @@ class ObservationGateway:
             raise AdmissionDenied("TOOL_LIMIT_EXCEEDED")
         with self.scheduler.database.transaction() as tx:
             self.scheduler.require_ready()
-            self.scheduler._admit(tx, identity)
+            self.scheduler.admit(tx, identity)
         return {"request": {"identity": asdict(identity), "call_id": call_id, "tool": tool,
             "arguments": arguments, "operation": "observe", "observation_profile": binding.profile_id,
             "based_input_seq": based_input_seq, "context_revision": context_revision,

@@ -46,7 +46,7 @@ class FallbackContextVerifier:
                  ) -> tuple[CompactionRecord, FrozenModelDispatchSpec]:
         proof, identity = original.result, original.result.position.identity
         self.ready._open(identity)
-        self.runtime.scheduler._admit(tx, identity)
+        self.runtime.scheduler.admit(tx, identity)
         if load_fallback_record(tx, identity, proof.request.summary_request) != original:
             raise StorageError(CORRUPT)
         record = require_compaction_record(tx, identity, proof.request.summary_request)

@@ -181,7 +181,7 @@ class RoleCandidateService:
         run = self._identity(tx, identity)
         if original_context is None:
             self.scheduler.require_ready()
-            self.scheduler._admit(tx, identity)
+            self.scheduler.admit(tx, identity)
         row = tx.execute(
             "SELECT s.*,a.request AS attempt_request,a.status AS attempt_status,"
             "a.response_ref AS attempt_response,a.result,a.execution_epoch AS attempt_epoch,"

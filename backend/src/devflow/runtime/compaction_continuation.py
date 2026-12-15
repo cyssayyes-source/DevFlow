@@ -35,7 +35,7 @@ class ActiveCompactionContinuation:
         require_compaction_dispatch_position(tx, self.runtime.scheduler, identity,
                                              node="compaction_ready", expected=position)
         self.runtime.gateway._require_open(identity)
-        self.runtime.scheduler._admit(tx, identity)
+        self.runtime.scheduler.admit(tx, identity)
         original = require_compaction_record(tx, identity, request.summary_request)
         if original.request != request:
             raise AdmissionDenied("COMPACTION_REQUEST_CHANGED")

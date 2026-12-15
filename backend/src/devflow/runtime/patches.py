@@ -177,7 +177,7 @@ class PatchJournal:
             return {"request": stored, "definition": definition, "config": config}
         self.scheduler.require_ready()
         with self.database.transaction() as tx:
-            self.scheduler._admit(tx, identity)
+            self.scheduler.admit(tx, identity)
         workspace = WindowsWorkspace(config["canonical_root"])
         if f"{workspace.root_identity.volume}:{workspace.root_identity.file_id}" != config["root_identity"]:
             raise AdmissionDenied("WORKSPACE_IDENTITY_CHANGED")

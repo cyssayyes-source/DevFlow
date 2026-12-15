@@ -1,11 +1,13 @@
 """Run snapshots, execution claims and terminal state in caller-held scopes."""
 
 from dataclasses import dataclass
+from datetime import datetime
 import sqlite3
 
 from devflow.application.runs.schedule import SchedulingFacts
 
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
+from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
 
 
 def creation_intent(tx: SqliteUnitOfWork, session_id: str, key: str) -> tuple[str, str] | None:
@@ -41,6 +43,20 @@ def input_snapshot(connection: sqlite3.Connection, run_id: str) -> sqlite3.Row |
 @dataclass(frozen=True, slots=True)
 class SqliteSchedulingLedger:
     tx: SqliteUnitOfWork
+
+    def state(self, run_id: str) -> sqlite3.Row | None:
+        return run_state(self.tx, run_id)
+
+    def deadline(self, run_id: str) -> datetime | None:
+        return read_run_limits(self.tx, run_id).deadline
+
+    def claimed(self, workspace_id: str, run_id: str) -> bool:
+        return self.tx.execute(
+            "SELECT 1 FROM workspace_claims WHERE workspace_id=? AND run_id=?", (workspace_id, run_id)
+        ).fetchone() is not None
+
+    def tracks_activity(self, run_id: str) -> bool:
+        return self.tx.execute("SELECT 1 FROM active_time_runs WHERE run_id=?", (run_id,)).fetchone() is not None
 
     def facts(self, run_id: str) -> SchedulingFacts | None:
         row = self.tx.execute(

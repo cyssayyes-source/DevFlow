@@ -56,7 +56,7 @@ class FailureFallbackContextVerifier:
         if decision.disposition != "summary_failed" or decision.evidence_ref is None:
             raise AdmissionDenied("COMPACTION_FAILURE_FALLBACK_REQUIRED")
         self.runtime.gateway._require_open(identity)
-        self.runtime.scheduler._admit(tx, identity)
+        self.runtime.scheduler.admit(tx, identity)
         registered = load_fallback_record(tx, identity, proof.request.summary_request)
         if registered is None or canonical_bytes(asdict(registered) | {"binding": registered.binding.decode()}) != (
                 canonical_bytes(asdict(decision) | {"binding": decision.binding.decode()})):
@@ -96,7 +96,7 @@ class FailureFallbackContextVerifier:
     def _inspect(self, identity: GraphIdentity, request: ModelRoleRequest) -> InspectedFailureFallbackContext:
         with self.database.transaction() as tx:
             self.runtime.gateway._require_open(identity)
-            self.runtime.scheduler._admit(tx, identity)
+            self.runtime.scheduler.admit(tx, identity)
             decision = load_original_fallback(tx, identity, request)
             if decision is None:
                 raise AdmissionDenied("COMPACTION_FAILURE_FALLBACK_REQUIRED")

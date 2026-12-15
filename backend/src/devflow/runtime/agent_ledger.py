@@ -94,7 +94,7 @@ class AgentLedger:
     def _basis(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> DecisionBasis:
         row = self._identity(tx, identity)
         self.scheduler.require_ready()
-        self.scheduler._admit(tx, identity)
+        self.scheduler.admit(tx, identity)
         return self._basis_facts(tx, identity, row)
 
     def _basis_facts(self, tx: SqliteUnitOfWork, identity: GraphIdentity, row: sqlite3.Row) -> DecisionBasis:
@@ -151,7 +151,7 @@ class AgentLedger:
                     raise IdempotencyConflict("Run agent policy is already fixed")
                 return
             self.scheduler.require_ready()
-            self.scheduler._admit(tx, identity)
+            self.scheduler.admit(tx, identity)
             tx.execute("INSERT INTO agent_configurations VALUES (?,?,?,?)",
                        (identity.run_id, requirements_json, policy_json, utc_timestamp(self.scheduler.clock())))
             tx.execute("INSERT INTO agent_plan_heads(run_id) VALUES (?)", (identity.run_id,))

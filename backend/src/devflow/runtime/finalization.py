@@ -82,7 +82,7 @@ class RunFinalizer:
     def _barrier(self, tx: SqliteUnitOfWork, identity: GraphIdentity, segment_id: str,
                  candidate_id: str) -> tuple[sqlite3.Row, sqlite3.Row, GraphPosition]:
         self.scheduler.require_ready()
-        self.scheduler._admit(tx, identity)
+        self.scheduler.admit(tx, identity)
         run = self.ledger._identity(tx, identity)
         if run["received_input_seq"] != run["applied_input_seq"]:
             raise AdmissionDenied("COMPLETION_INPUT_PENDING")

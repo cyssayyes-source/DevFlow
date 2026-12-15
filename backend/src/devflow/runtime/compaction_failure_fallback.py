@@ -65,7 +65,7 @@ class FailedCompactionFallbackService:
                 or tx.execute("SELECT 1 FROM compaction_successors WHERE ready_id=? OR original_request_id=?",
                     (summary_id, original_id)).fetchone()):
             raise AdmissionDenied("COMPACTION_FALLBACK_CONFLICT")
-        self.runtime.scheduler._admit(tx, identity)
+        self.runtime.scheduler.admit(tx, identity)
         self.runtime.gateway._require_open(identity)
         return record, spec, original
 

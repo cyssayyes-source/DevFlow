@@ -22,7 +22,7 @@ from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, _PreparationPorts, _provider, measure_dispatch
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.state.compaction_boundary import StoppedCompactionResult
-from devflow.application.common.artifacts import ArtifactIntegrityError, ArtifactRecord, ArtifactRef
+from devflow.application.common.artifacts import ArtifactIntegrityError, ArtifactRef
 from devflow.agent.state.ports import GraphPosition
 from devflow.application.common.errors import StorageError
 from devflow.application.common.time import utc_timestamp
@@ -168,7 +168,7 @@ class CompactionFallbackService:
                     raise AdmissionDenied("COMPACTION_RESULT_CHANGED")
                 self.ready.inspector.material.check_material(tx, rejected.material)
                 self.sources.source_check(tx, record.basis, self.runtime.scheduler.clock())
-                self.runtime.scheduler._admit(tx, identity)
+                self.runtime.scheduler.admit(tx, identity)
                 self.ready._open(identity)
             return existing
 
@@ -187,7 +187,7 @@ class CompactionFallbackService:
             if current_record != record:
                 raise AdmissionDenied("COMPACTION_CONTEXT_CHANGED")
             self.sources.source_check(tx, record.basis, self.runtime.scheduler.clock())
-            self.runtime.scheduler._admit(tx, identity)
+            self.runtime.scheduler.admit(tx, identity)
             self.ready._open(identity)
             if (tx.execute("SELECT 1 FROM compaction_ready WHERE id=?", (request.summary_request.request_id,)).fetchone()
                     or tx.execute("SELECT 1 FROM command_receipts WHERE scope=? AND idempotency_key=?",

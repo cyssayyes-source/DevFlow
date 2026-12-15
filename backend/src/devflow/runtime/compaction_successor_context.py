@@ -88,7 +88,7 @@ class SuccessorContextVerifier:
         if proof.position != record.position:
             raise StorageError(_CORRUPT)
         self.runtime.gateway._require_open(identity)
-        self.runtime.scheduler._admit(tx, identity)
+        self.runtime.scheduler.admit(tx, identity)
         self.inspector._facts(proof, transaction=tx)
         self.inspector.material.selections._check_registered_sources(tx, record.original.selection,
                                                                      self.runtime.scheduler.clock())
@@ -110,7 +110,7 @@ class SuccessorContextVerifier:
     def _inspect(self, identity: GraphIdentity, request: ModelRoleRequest) -> InspectedSuccessorContext:
         with self.runtime.database.transaction() as tx:
             self.runtime.gateway._require_open(identity)
-            self.runtime.scheduler._admit(tx, identity)
+            self.runtime.scheduler.admit(tx, identity)
             record = require_successor_record(tx, identity, request)
         successor, original = record.successor, record.original.selection
         ready = loads(record.ready_binding)

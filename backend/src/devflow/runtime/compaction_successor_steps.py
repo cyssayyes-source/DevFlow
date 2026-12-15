@@ -83,7 +83,7 @@ class ActiveSuccessorPreparation:
             with self.runtime.database.transaction() as tx:
                 _origin(tx, self.runtime, identity, position, "compaction_ready")
                 self.runtime.gateway._require_open(identity)
-                self.runtime.scheduler._admit(tx, identity)
+                self.runtime.scheduler.admit(tx, identity)
                 row = tx.execute("SELECT id FROM compaction_successors WHERE run_id=? AND ready_id=?",
                     (identity.run_id, request.summary_request.request_id)).fetchone()
                 if row is None:

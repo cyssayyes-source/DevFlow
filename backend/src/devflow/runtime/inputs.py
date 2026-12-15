@@ -170,7 +170,7 @@ class InputService:
 
     def _can_apply(self, tx: SqliteUnitOfWork, identity: GraphIdentity, expected: GraphPosition) -> sqlite3.Row:
         self.scheduler.require_ready()
-        self.scheduler._admit(tx, identity)
+        self.scheduler.admit(tx, identity)
         run = self.human._run(tx, identity)
         self.human._parked(tx, identity, expected)
         if run['blocking_approval_id'] is not None or run['blocking_question_id'] is not None or expected.waits:
@@ -366,7 +366,7 @@ class QuestionWaitService(HumanWaitService):
         request = WaitRequest(request_id, 'question', record.reference.artifact_id, based_input_seq, context_revision)
         with self.database.transaction() as tx:
             self.scheduler.require_ready()
-            self.scheduler._admit(tx, identity)
+            self.scheduler.admit(tx, identity)
             run = self._run(tx, identity)
             if (run['received_input_seq'], run['applied_input_seq'], run['context_revision']) != (
                     based_input_seq, based_input_seq, context_revision):
@@ -452,7 +452,7 @@ class QuestionWaitService(HumanWaitService):
                 return WaitBinding('question', prior['id'], prior['revision'])
             if run['blocking_approval_id'] is not None or run['blocking_question_id'] is not None:
                 raise AdmissionDenied('RUN_WAIT_SLOT_OCCUPIED')
-            self.scheduler._admit(tx, identity)
+            self.scheduler.admit(tx, identity)
             question = loads(proposal['question'])
             validate_question_publishability(question)
             if (run['received_input_seq'], run['applied_input_seq'], run['context_revision']) != (

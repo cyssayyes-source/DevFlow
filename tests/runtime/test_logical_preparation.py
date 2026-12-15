@@ -197,7 +197,7 @@ class LogicalPreparationTests(AgentRuntimeFixture, unittest.IsolatedAsyncioTestC
         with self.db.transaction() as tx:
             self.assertEqual(tx.execute("SELECT pause_status FROM runs WHERE id='loop'").fetchone()[0], "requested")
             with self.assertRaisesRegex(AdmissionDenied, "RUN_PAUSED"):
-                self.scheduler._admit(tx, self.identity)
+                self.scheduler.admit(tx, self.identity)
         with self.assertRaisesRegex(AdmissionDenied, "RUN_PAUSED"):
             await self.prepare(self.role_request("new-during-pause"))
         self.assertEqual(self.counts()[:3], (1, 1, 0))

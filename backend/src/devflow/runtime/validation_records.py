@@ -35,7 +35,7 @@ from devflow.application.common.time import utc_timestamp
 from devflow.runtime.scheduler import RunScheduler
 from devflow.tools.input_manifest import ManifestCollector
 from devflow.tools.process import ProcessFacts
-from devflow.tools.validation import canonical_bytes, digest, validate_harness
+from devflow.tools.validation import canonical_bytes, validate_harness
 from devflow.tools.validation_environment import PythonEnvironmentCollector
 from devflow.tools.validation_evidence import ValidationCapture, ValidationEvidenceCollector, new_report_request, report_argv
 
@@ -203,7 +203,7 @@ class ValidationJournal:
                         self.scheduler.require_ready()
                         self.scheduler.lease.require_held()
                         with self.database.transaction() as tx:
-                            self.scheduler._admit(tx, identity)
+                            self.scheduler.admit(tx, identity)
 
                     value["environment_binding"] = capture_child_environment(
                         run_id=identity.run_id, workspace_id=config["workspace_id"], run_epoch=identity.execution_epoch,

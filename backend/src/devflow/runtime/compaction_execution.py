@@ -39,7 +39,7 @@ class ActiveSuccessorAdoption:
             adopted = require_adopted_successor(tx, self.runtime.scheduler, identity, step)
             if adopted.proof.link != link or adopted.proof.position != position:
                 raise AdmissionDenied("COMPACTION_SUCCESSOR_ADOPTION_CHANGED")
-            self.runtime.scheduler._admit(tx, identity)
+            self.runtime.scheduler.admit(tx, identity)
         inspected = self.verifier.inspect(identity, link.successor.request)
         with self.runtime.database.transaction() as tx:
             self._current(tx, identity, link, position, inspected)

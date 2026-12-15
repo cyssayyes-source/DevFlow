@@ -27,7 +27,7 @@ class ObservationPauseTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(AdmissionDenied, "RUN_PAUSED"):
             await support.ledger.plan_snapshot(f.identity)
         with f.db.transaction() as tx, self.assertRaisesRegex(AdmissionDenied, "RUN_PAUSED"):
-            f.scheduler._admit(tx, f.identity)
+            f.scheduler.admit(tx, f.identity)
         progress = await support.ledger.observation_progress(f.identity, support.group.group_ref, evidence)
         self.assertEqual(progress, expected)
         previous, policy = await support.ledger.loop_snapshot(f.identity)

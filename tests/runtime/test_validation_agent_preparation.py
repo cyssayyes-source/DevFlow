@@ -50,7 +50,7 @@ class ValidationAgentPreparationTests(RuntimeFixture, unittest.TestCase):
 
         def check(tx, identity):
             calls.append(identity)
-            self.scheduler._admit(tx, identity)
+            self.scheduler.admit(tx, identity)
 
         self.sources.prepare_role_state(self.identity, "admitted", role="planner", preparation_check=check)
         self.assertEqual(calls, [self.identity, self.identity])

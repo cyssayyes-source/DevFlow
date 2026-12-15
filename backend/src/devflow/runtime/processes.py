@@ -41,7 +41,7 @@ from devflow.workspaces.policy import is_permitted_workspace_path
 from devflow.tools.executor import ExecutionControl
 from devflow.tools.process import ForegroundProcessTool
 from devflow.tools.registry import ToolRegistry
-from devflow.tools.validation import canonical_bytes, digest, validate_harness
+from devflow.tools.validation import canonical_bytes, digest
 from devflow.tools.contracts import NativeProcessBinding as NativeProcessBinding
 
 if TYPE_CHECKING:
@@ -153,7 +153,7 @@ class ProcessJournal:
             return result
         self.scheduler.require_ready()
         with self.database.transaction() as tx:
-            self.scheduler._admit(tx, identity)
+            self.scheduler.admit(tx, identity)
         observed = WindowsWorkspace(config["canonical_root"])
         if f"{observed.root_identity.volume}:{observed.root_identity.file_id}" != config["root_identity"]:
             raise AdmissionDenied("WORKSPACE_IDENTITY_CHANGED")

@@ -371,7 +371,7 @@ class AgentSourceService(GenericContextSourceService):
                preparation_check: Callable[[SqliteUnitOfWork, GraphIdentity], None] | None = None,
                state_format: str = FORMAT, excluding_assembly: str | None = None) -> dict[str, Any]:
         self.scheduler.require_ready()
-        (preparation_check or self.scheduler._admit)(tx, identity)
+        (preparation_check or self.scheduler.admit)(tx, identity)
         run = self._run(tx, identity.run_id)
         self._identity(run, identity)
         self._context(tx, identity.run_id, {"run_id": identity.run_id, "workspace_id": run["workspace_id"],

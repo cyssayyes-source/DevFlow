@@ -131,7 +131,7 @@ class RunLimitsMigrationTests(RuntimeFixture, unittest.TestCase):
         self.scheduler.clock = lambda: datetime(2040, 1, 1, tzinfo=timezone.utc)
         identity = self.scheduler.schedule("loop")
         with self.db.transaction() as tx:
-            self.scheduler._admit(tx, identity)
+            self.scheduler.admit(tx, identity)
             limits = read_run_limits(tx, "loop")
             self.assertEqual((limits.budget, limits.deadline, limits.max_loops), (None, None, 3))
             tx.execute("INSERT INTO budget_accounts(run_id) VALUES('loop')")

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 import json
 import sqlite3
@@ -22,10 +22,7 @@ from devflow.runtime.owners import BackendOwner
 from devflow.runtime.run_authorization import require_run_authorization
 from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
 from devflow.runtime.graph_retirement import UNRETIRED_GRAPH_SEGMENTS
-from devflow.application.runs.admission import (
-    AdmissionRequest, PauseStatus, RunAdmission, RunStatus,
-    WorkspaceClaim, check_admission,
-)
+from devflow.application.runs.admission import PauseStatus, admit_graph
 from devflow.application.runs.control import ControlReceipt, PauseCommand
 from devflow.agent.state.ports import DrainEvidence, GraphIdentity, GraphPosition
 from devflow.application.common.errors import AdmissionDenied, IdempotencyConflict, StorageError
@@ -78,8 +75,7 @@ class RunScheduler:
 
     def activity_for(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> RunActivityService | None:
         """Verify active-time ownership when the Run has a configured clock."""
-        configured = tx.execute("SELECT 1 FROM active_time_runs WHERE run_id=?", (identity.run_id,)).fetchone()
-        if configured is None:
+        if not SqliteSchedulingLedger(tx).tracks_activity(identity.run_id):
             return None
         if self.activity is None:
             raise AdmissionDenied("ACTIVE_TIME_OWNER_REQUIRED")
@@ -129,36 +125,15 @@ class RunScheduler:
             self.protection.baseline(run_id)
         return identity
 
-    def _admit(self, tx: SqliteUnitOfWork, identity: GraphIdentity, *, finishing_preparation: bool = False) -> None:
+    def admit(self, tx: SqliteUnitOfWork, identity: GraphIdentity, *, finishing_preparation: bool = False) -> None:
         self.authorize_run(tx, identity.run_id)
         if self.owner is not None:
             self.owner.require_current(tx)
-        row = tx.execute(
-            "SELECT r.*, c.graph_version, c.state_schema_version, c.deadline_at FROM runs r "
-            "JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?", (identity.run_id,),
-        ).fetchone()
-        if row is None or (row["graph_thread_id"], row["graph_version"], row["state_schema_version"]) != (
-            identity.graph_thread_id, identity.graph_version, identity.state_schema_version,
-        ):
-            raise AdmissionDenied("GRAPH_IDENTITY_CONFLICT")
-        run = RunAdmission(identity.run_id, row["workspace_id"], cast(RunStatus, row["status"]),
-                           cast(PauseStatus, row["pause_status"]), row["execution_epoch"],
-                           row["received_input_seq"], row["applied_input_seq"], row["context_revision"],
-                           row["cancel_requested_at"], row["graph_thread_id"], row["graph_version"],
-                           row["state_schema_version"], row["blocking_approval_id"], row["blocking_question_id"],
-                           row["stop_reason"], read_run_limits(tx, identity.run_id).deadline)
-        claim = tx.execute("SELECT * FROM workspace_claims WHERE workspace_id=? AND run_id=?",
-                           (row["workspace_id"], identity.run_id)).fetchone()
-        bound = None if claim is None else WorkspaceClaim(row["workspace_id"], identity.run_id,
-                                                         row["execution_epoch"], row["worker_id"])
-        # An already admitted preparation may persist its result before the
-        # original graph reaches its pause boundary. This never admits a send.
-        if finishing_preparation and run.pause_status == "requested":
-            run = replace(run, pause_status="active")
-        check_admission(run, bound, self.health.snapshot().admission,
-                        AdmissionRequest(identity.run_id, identity.execution_epoch, self.worker_id,
-                                         "graph_control", row["applied_input_seq"], row["context_revision"]),
-                        now=self.clock())
+        admit_graph(
+            SqliteSchedulingLedger(tx), identity, self.worker_id,
+            health=lambda: self.health.snapshot().admission, clock=self.clock,
+            finishing_preparation=finishing_preparation,
+        )
         activity = self.activity_for(tx, identity)
         if activity is not None:
             activity.ledger.require_available(tx, identity)
@@ -181,7 +156,7 @@ class RunScheduler:
                 if existing["request_hash"] != digest:
                     raise IdempotencyConflict("Graph segment is already bound to another request")
                 raise AdmissionDenied("GRAPH_SEGMENT_ALREADY_RESERVED")
-            self._admit(tx, identity)
+            self.admit(tx, identity)
             if tx.execute("SELECT 1 FROM graph_segments WHERE run_id=? AND status IN ('reserved','unknown')",
                           (identity.run_id,)).fetchone():
                 raise AdmissionDenied("GRAPH_SEGMENT_UNSETTLED")

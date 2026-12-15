@@ -373,7 +373,7 @@ class RunFailureService:
                     response = self._loop_replay(tx, expected, run)
                     if response is None:
                         self.scheduler.require_ready()
-                        self.scheduler._admit(tx, identity)
+                        self.scheduler.admit(tx, identity)
                 if response is None:
                     proof = await self.coordinator.inspect_model_loop_limit(expected)
                     with self.database.transaction() as tx:
@@ -381,7 +381,7 @@ class RunFailureService:
                         response = self._loop_replay(tx, expected, run)
                         if response is None:
                             self.scheduler.require_ready()
-                            self.scheduler._admit(tx, identity)
+                            self.scheduler.admit(tx, identity)
                             if (run["status"] != "running" or run["cancel_requested_at"] is not None
                                     or run["stop_reason"] is not None):
                                 raise AdmissionDenied("FAILURE_INTENT_CONFLICT")
