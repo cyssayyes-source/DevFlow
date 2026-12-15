@@ -14,7 +14,7 @@ from hashlib import sha256
 from typing import Any, NoReturn
 
 from contracts.validation import ContractError
-from devflow.runtime.ports.compaction_sources import (
+from devflow.context.compaction_source_ports import (
     CompactionLeafSource, PreparedCompactionSources, PreparedExcerpt, PreparedQuotation,
     SourceExcerpt, SourceQuotation,
 )

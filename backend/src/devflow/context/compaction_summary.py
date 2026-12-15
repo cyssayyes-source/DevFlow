@@ -14,7 +14,7 @@ from typing import Any
 from jsonschema import Draft202012Validator
 
 from contracts.validation import ContractError, loads
-from devflow.runtime.ports.compaction_sources import (
+from devflow.context.compaction_source_ports import (
     PreparedCompactionSources, PreparedExcerpt, PreparedQuotation,
 )
 from devflow.context.compaction_summary_port import CompactionFactReference, ParsedCompactionSummary

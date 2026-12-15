@@ -15,7 +15,7 @@ from contracts.api import validate_http_response
 from contracts.modules_v2 import SCHEMA
 from contracts.validation import ContractError, loads, validate
 from devflow.runtime.ports.compaction_facts import LoadedCompactionFact, ParsedFactualCompactionSummary
-from devflow.runtime.ports.compaction_sources import PreparedCompactionSources
+from devflow.context.compaction_source_ports import PreparedCompactionSources
 from devflow.context.compaction_summary_port import CompactionFactReference
 
 from .builder import canonical_bytes

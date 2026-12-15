@@ -23,7 +23,7 @@ from devflow.application.common.artifacts import ArtifactIntegrityError
 from devflow.runtime.ports.compaction_selection import (
     CompactionSourceSelection, LoadedCompactionSelection, SelectedFormalResult,
 )
-from devflow.runtime.ports.compaction_sources import CompactionLeafSource
+from devflow.context.compaction_source_ports import CompactionLeafSource
 from devflow.context.ports import InputMeasurement, PreparedContext, ToolExposureSnapshot
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict, StorageError

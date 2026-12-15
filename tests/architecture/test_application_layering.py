@@ -70,6 +70,8 @@ class ApplicationLayeringTests(unittest.TestCase):
         from devflow.context.compaction_history_port import PreparedCompactionHistory
         from devflow.runtime.ports.compaction_summary import ParsedCompactionSummary as LegacyCompactionSummary
         from devflow.context.compaction_summary_port import ParsedCompactionSummary
+        from devflow.runtime.ports.compaction_sources import PreparedCompactionSources as LegacyCompactionSources
+        from devflow.context.compaction_source_ports import PreparedCompactionSources
         from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_PROTOCOL as LegacyControlledProtocol
         from devflow.agent.state.controlled_run import CONTROLLED_RUN_PROTOCOL
         from devflow.runtime.ports.graph_recovery import UnenteredWaitProof as LegacyUnenteredWaitProof
@@ -96,6 +98,7 @@ class ApplicationLayeringTests(unittest.TestCase):
         self.assertIs(LegacyHistoricalRunResult, HistoricalRunResult)
         self.assertIs(LegacyCompactionHistory, PreparedCompactionHistory)
         self.assertIs(LegacyCompactionSummary, ParsedCompactionSummary)
+        self.assertIs(LegacyCompactionSources, PreparedCompactionSources)
         self.assertEqual(LegacyControlledProtocol, CONTROLLED_RUN_PROTOCOL)
         self.assertIs(LegacyUnenteredWaitProof, UnenteredWaitProof)
         self.assertIs(LegacyResourceBoundary, ResourceBoundary)

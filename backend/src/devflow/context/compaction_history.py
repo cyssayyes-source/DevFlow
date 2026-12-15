@@ -15,7 +15,7 @@ from typing import Any
 from contracts.validation import ContractError, loads
 from devflow.runtime.ports.compaction_facts import LoadedCompactionFact
 from devflow.context.compaction_history_port import PreparedCompactionHistory
-from devflow.runtime.ports.compaction_sources import PreparedCompactionSources
+from devflow.context.compaction_source_ports import PreparedCompactionSources
 
 from .builder import canonical_bytes
 from .compaction_facts import parse_factual_compaction_summary

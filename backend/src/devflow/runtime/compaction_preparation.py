@@ -27,7 +27,7 @@ from devflow.application.common.artifacts import ArtifactRef
 from devflow.agent.state.ports import GraphIdentity
 from devflow.runtime.ports.logical_model import ModelLoopLimit
 from devflow.runtime.ports.compaction_selection import LoadedCompactionSelection, PreparedCompactionSelection
-from devflow.runtime.ports.compaction_sources import SourceExcerpt
+from devflow.context.compaction_source_ports import SourceExcerpt
 from devflow.context.historical import HistoricalRunResult
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec

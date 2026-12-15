@@ -21,7 +21,7 @@ from devflow.infrastructure.models.documents_v2 import (
 from devflow.application.common.artifacts import ArtifactRef
 from devflow.runtime.ports.compaction_facts import LoadedCompactionFact
 from devflow.runtime.ports.compaction_response import CompactionAttemptProtocol, ParsedCompactionResponse
-from devflow.runtime.ports.compaction_sources import PreparedCompactionSources
+from devflow.context.compaction_source_ports import PreparedCompactionSources
 
 from .builder import canonical_bytes
 from .compaction_facts import parse_factual_compaction_summary

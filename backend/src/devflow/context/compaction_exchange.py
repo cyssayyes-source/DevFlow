@@ -12,7 +12,7 @@ from devflow.infrastructure.models.documents_v2 import encode_model_document
 from devflow.runtime.ports.compaction_exchange import ParsedCompactionExchange
 from devflow.runtime.ports.compaction_facts import LoadedCompactionFact
 from devflow.runtime.ports.compaction_response import CompactionAttemptProtocol
-from devflow.runtime.ports.compaction_sources import PreparedCompactionSources
+from devflow.context.compaction_source_ports import PreparedCompactionSources
 
 from .builder import canonical_bytes
 from .compaction_input import parse_compaction_input
