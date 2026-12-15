@@ -151,3 +151,18 @@ def notify_commit(callback: Callable[[MemoryScope], None] | None, scope: MemoryS
     except Exception:
         # A derived index failure cannot undo or misreport an authoritative commit.
         logging.getLogger("devflow.memory.service").warning("Memory index notification failed")
+
+
+_SHA256 = re.compile(r"[0-9a-f]{64}")
+
+
+def workspace_digest(value: str) -> str:
+    if not isinstance(value, str) or _SHA256.fullmatch(value) is None:
+        raise ValueError("A current workspace version digest is required")
+    return value
+
+
+def require_workspace_scope(access: MemoryAccess, scope: MemoryScope) -> None:
+    require_scope(access, scope)
+    if scope.type != "workspace":
+        raise MemoryScopeError("Run candidates require a workspace grant")

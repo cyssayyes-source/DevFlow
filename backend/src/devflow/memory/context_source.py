@@ -10,7 +10,8 @@ import sqlite3
 from typing import Literal
 
 from devflow.infrastructure.sqlite import SqliteDatabase, request_digest
-from devflow.memory.candidates import _workspace_scope, terminal_source, workspace_digest
+from devflow.application.memory.policy import require_workspace_scope, workspace_digest
+from devflow.infrastructure.sqlite.repositories.memory_candidates import terminal_source
 from devflow.memory.layers import LongTermMemoryReference
 from devflow.memory.models import MemoryAccess, MemoryScope, TerminalMemorySource
 from devflow.application.memory.policy import (
@@ -134,7 +135,7 @@ class MemoryContextSource:
     ) -> tuple[MemoryCandidateContext, ...]:
         if not self._enabled:
             return ()
-        _workspace_scope(self._access, scope)
+        require_workspace_scope(self._access, scope)
         workspace_digest(workspace_sha256)
         if type(limit) is not int or not 1 <= limit <= _MAX_ITEMS:
             raise ValueError("Invalid context recall limit")
@@ -176,7 +177,7 @@ class MemoryContextSource:
             return True
         if not self._enabled or len(selected) > _MAX_ITEMS:
             return False
-        _workspace_scope(self._access, scope)
+        require_workspace_scope(self._access, scope)
         workspace_digest(workspace_sha256)
         expected = {item.memory_id: item for item in selected}
         if len(expected) != len(selected) or any(item.scope != scope for item in selected):

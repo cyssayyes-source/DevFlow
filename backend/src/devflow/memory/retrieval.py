@@ -5,7 +5,7 @@ from dataclasses import replace
 from datetime import datetime
 from typing import Literal
 
-from devflow.memory.candidates import _workspace_scope
+from devflow.application.memory.policy import require_workspace_scope
 from devflow.memory.context_source import MAX_WORKSPACE_REFERENCES, WorkspaceExperienceSource
 from devflow.memory.layers import LongTermMemoryReference
 from devflow.memory.models import MemoryAccess, MemoryScope
@@ -28,7 +28,7 @@ class SQLiteLongTermMemoryRetriever(LongTermMemoryRetriever):
                 mode: Literal["exact", "keyword"]) -> tuple[LongTermMemoryReference, ...]:
         if not self._enabled:
             return ()
-        _workspace_scope(self._access, scope)
+        require_workspace_scope(self._access, scope)
         if type(limit) is not int or not 1 <= limit <= 10:
             raise ValueError("Invalid retrieval limit")
         if not isinstance(query, str) or len(query) > 512:
@@ -56,7 +56,7 @@ class SQLiteLongTermMemoryRetriever(LongTermMemoryRetriever):
             return True
         if not self._enabled or len(selected) > MAX_WORKSPACE_REFERENCES:
             return False
-        _workspace_scope(self._access, scope)
+        require_workspace_scope(self._access, scope)
         expected = {item.memory_id: item for item in selected}
         if len(expected) != len(selected) or any(
             item.scope != scope or item.selection_reason not in ("exact", "fts_keyword") for item in selected

@@ -18,7 +18,7 @@ from time import monotonic
 from typing import TYPE_CHECKING
 
 from devflow.infrastructure.sqlite import request_digest
-from devflow.memory.candidates import _workspace_scope
+from devflow.application.memory.policy import require_workspace_scope
 from devflow.memory.context_source import MemoryCandidateContext, WorkspaceExperienceSource
 from devflow.memory.layers import LongTermMemoryReference
 from devflow.memory.models import MemoryAccess, MemoryScope
@@ -108,7 +108,7 @@ class VectorRecallExperiment:
     def __init__(self, source: WorkspaceExperienceSource, index: LanceMemoryIndex, *,
                  access: MemoryAccess, enabled: bool = False, clock: Callable[[], datetime] = _utc_now) -> None:
         self.scope = MemoryScope("workspace", index.workspace_id)
-        _workspace_scope(access, self.scope)
+        require_workspace_scope(access, self.scope)
         self.source, self.index = source, index
         self.enabled = enabled is True
         self.clock = clock
