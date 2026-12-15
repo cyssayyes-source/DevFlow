@@ -127,36 +127,48 @@ class DesktopHttpServer:
         self._safe_notified = False
         self._port: int | None = None
         self._projection_slot = asyncio.Semaphore(1)
-        self._api_router = create_api_router(self._api_endpoint)
         self._observation = observation
         if logical_observation is not None and logical_observation.session is not session:
             raise ValueError("Logical observation requires the original HTTP session")
         self._logical_observation = logical_observation
         if local_index is not None and local_index.session is not session:
             raise ValueError("Index management requires the original HTTP session")
-        self._local_index = local_index
         if workspace_validation is not None and workspace_validation.session is not session:
             raise ValueError("Validation settings require the original HTTP session")
         self._workspace_validation = workspace_validation
-        self._workspace_protection = workspace_protection
         if workspace_protection is not None and workspace_protection.session is not session:
             raise ValueError("Workspace protection requires the original HTTP session")
-        self._skill_sources = skill_sources
         if skill_sources is not None and skill_sources.session is not session:
             raise ValueError("Skill source management requires the original HTTP session")
         if memory is not None and memory.session is not session:
             raise ValueError("Memory management requires the original HTTP session")
         self._memory = memory
-        self._workbench = workbench
         if generation is not None and generation.session is not session:
             raise ValueError("Generation requires the original HTTP session")
-        self._generation = generation
         if profiles is not None and profiles.session is not session:
             raise ValueError("Profiles require the original HTTP session")
-        self._profiles = profiles
         if controls is not None and controls.session is not session:
             raise ValueError("Controls require the original HTTP session")
-        self._controls = controls
+        self._profiles = profiles
+        self._workbench = workbench
+        self._api_router = create_api_router(
+            self._lifecycle_endpoint,
+            runs=lambda request: dispatch_run_route(
+                request, RunRouteServices(controls=controls, generation=generation, closing=self._closing)),
+            memory=lambda request: dispatch_memory_route(
+                request, MemoryRouteServices(api=memory, closing=self._closing)),
+            skills=lambda request: dispatch_skill_route(
+                request, SkillRouteServices(sources=skill_sources, closing=self._closing)),
+            local_index=lambda request: dispatch_local_index_route(
+                request, LocalIndexRouteServices(api=local_index, closing=self._closing)),
+            profiles=lambda request: dispatch_profile_route(
+                request, ProfileRouteServices(profiles=self._profiles, closing=self._closing)),
+            protection=lambda request: dispatch_workspace_protection_route(
+                request, WorkspaceProtectionRouteServices(api=workspace_protection, closing=self._closing)),
+            workspaces=lambda request: dispatch_workspace_route(
+                request, WorkspaceRouteServices(workbench=self._workbench, validation=workspace_validation,
+                                                closing=self._closing)),
+        )
         self._heartbeat_seconds = heartbeat_seconds
         self._streams = 0
         self._close_event = asyncio.Event()
@@ -287,53 +299,10 @@ class DesktopHttpServer:
         return _Request(method, target_parts.path, target_parts.query, headers.get("authorization"), body,
                         headers.get("last-event-id"), headers.get("idempotency-key"), headers.get("x-devflow-hitl-version"))
 
-    async def _api_endpoint(self, request: StarletteRequest) -> StarletteResponse:
-        for dispatch in (
-            lambda: dispatch_run_route(
-                request,
-                RunRouteServices(
-                    controls=self._controls,
-                    generation=self._generation,
-                    closing=self._closing,
-                ),
-            ),
-            lambda: dispatch_memory_route(
-                request,
-                MemoryRouteServices(api=self._memory, closing=self._closing),
-            ),
-            lambda: dispatch_skill_route(
-                request,
-                SkillRouteServices(sources=self._skill_sources, closing=self._closing),
-            ),
-            lambda: dispatch_local_index_route(
-                request,
-                LocalIndexRouteServices(api=self._local_index, closing=self._closing),
-            ),
-            lambda: dispatch_profile_route(
-                request,
-                ProfileRouteServices(profiles=self._profiles, closing=self._closing),
-            ),
-            lambda: dispatch_workspace_protection_route(
-                request,
-                WorkspaceProtectionRouteServices(api=self._workspace_protection, closing=self._closing),
-            ),
-            lambda: dispatch_workspace_route(
-                request,
-                WorkspaceRouteServices(
-                    workbench=self._workbench,
-                    validation=self._workspace_validation,
-                    closing=self._closing,
-                ),
-            ),
-        ):
-            route_response = await dispatch()
-            if route_response is not None:
-                status, document = route_response
-                break
-        else:
-            lifecycle = await dispatch_lifecycle_route(request, self._session, self._content)
-            status, document = lifecycle.status, lifecycle.document
-            request.scope["state"]["devflow_safe_response"] = lifecycle.safe_to_exit
+    async def _lifecycle_endpoint(self, request: StarletteRequest) -> StarletteResponse:
+        lifecycle = await dispatch_lifecycle_route(request, self._session, self._content)
+        status, document = lifecycle.status, lifecycle.document
+        request.scope["state"]["devflow_safe_response"] = lifecycle.safe_to_exit
         return StarletteResponse(document, status_code=status, media_type="application/json")
 
     async def _route_api(self, request: _Request) -> tuple[int, bytes, bool]:

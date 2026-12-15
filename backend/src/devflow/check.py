@@ -20,6 +20,7 @@ SMOKE_TESTS = (
     "tests.architecture.test_application_layering",
     "tests.api.test_pipe",
     "tests.api.test_server",
+    "tests.api.test_router",
 )
 
 
