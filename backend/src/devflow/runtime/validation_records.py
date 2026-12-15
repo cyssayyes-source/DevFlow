@@ -31,7 +31,8 @@ from devflow.tools.validation_facts import (
     EnvironmentSelection, EvidenceDocument, ManifestSelection, ValidationEvidence, ValidationFactsError, ValidationLimits,
 )
 from devflow.workspaces.models import WorkspaceError
-from devflow.runtime.scheduler import RunScheduler, _stamp
+from devflow.application.common.time import utc_timestamp
+from devflow.runtime.scheduler import RunScheduler
 from devflow.tools.input_manifest import ManifestCollector
 from devflow.tools.process import ProcessFacts
 from devflow.tools.validation import canonical_bytes, digest, validate_harness
@@ -199,7 +200,7 @@ class ValidationJournal:
                     def checkpoint() -> None:
                         if check_stop is not None:
                             check_stop()
-                        self.scheduler._ready()
+                        self.scheduler.require_ready()
                         self.scheduler.lease.require_held()
                         with self.database.transaction() as tx:
                             self.scheduler._admit(tx, identity)
@@ -254,13 +255,13 @@ class ValidationJournal:
         record = ArtifactRecord(publication["run_id"], ArtifactRef(**publication["reference"]))
         if record.reference.sha256 != sha or record.reference.size_bytes != len(raw):
             raise AdmissionDenied("VALIDATION_REQUEST_MISMATCH")
-        self.registry.register(tx, record, kind="validation_request", created_at=_stamp(self.scheduler.clock()))
+        self.registry.register(tx, record, kind="validation_request", created_at=utc_timestamp(self.scheduler.clock()))
         tx.execute("INSERT INTO validation_requests VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", (
             request["call_id"], record.run_id, options["identity"]["execution_epoch"],
             options["request"]["selection"]["scope_id"], record.reference.artifact_id, sha, raw.decode(),
             options["source_ref"]["artifact_id"], options["request"]["requirements_ref"]["artifact_id"],
             manifest["spec_digest"], options["request"]["supersedes_id"], self.scheduler.worker_id,
-            _stamp(self.scheduler.clock())))
+            utc_timestamp(self.scheduler.clock())))
 
     @staticmethod
     def _source(tx: SqliteUnitOfWork, reference: WireRef, run_id: str) -> None:
@@ -385,7 +386,7 @@ class ValidationJournal:
             self._register(tx, owned)
             tx.execute("INSERT INTO validation_precaptures VALUES (?,?,?,?,?,?,?)", (call_id, capture.capture_id,
                 owned.request_hash, spec.reservation_id, _encoded(self._references(owned)).decode(),
-                owned.publications["capture"].reference.artifact_id, _stamp(self.scheduler.clock())))
+                owned.publications["capture"].reference.artifact_id, utc_timestamp(self.scheduler.clock())))
             tx.commit()
         pre_execution[0] = False
 
@@ -506,7 +507,7 @@ class ValidationJournal:
 
     def _register(self, tx: SqliteUnitOfWork, owned: _OwnedCapture) -> None:
         for name, record in owned.publications.items():
-            self.registry.register(tx, record, kind=owned.documents[name][1], created_at=_stamp(self.scheduler.clock()))
+            self.registry.register(tx, record, kind=owned.documents[name][1], created_at=utc_timestamp(self.scheduler.clock()))
 
     def settle_in(self, tx: SqliteUnitOfWork, doc: dict[str, Any], *, adopted: bool) -> None:
         row = self._original(tx, doc)
@@ -532,7 +533,7 @@ class ValidationJournal:
             "validation_" + uuid4().hex, row["call_id"], row["run_id"], owned.request_hash, owned.capture.capture_id,
             owned.publications["result"].reference.artifact_id, _encoded(owned.result).decode(),
             _encoded(self._references(owned)).decode(), "inconclusive", _encoded(applicability).decode(),
-            row["supersedes_id"], _stamp(self.scheduler.clock())))
+            row["supersedes_id"], utc_timestamp(self.scheduler.clock())))
 
     def settled(self, call_id: str) -> None:
         with self._lock:

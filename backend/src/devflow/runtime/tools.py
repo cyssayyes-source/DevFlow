@@ -41,7 +41,8 @@ from devflow.runtime.runs import RunService
 from devflow.application.runs.limits import RunLimits
 from devflow.infrastructure.sqlite.repositories.accounting import AccountingReader as LimitsReader, read_run_limits
 from devflow.infrastructure.sqlite.repositories.events import append_run_event
-from devflow.runtime.scheduler import RunScheduler, _stamp
+from devflow.application.common.time import utc_timestamp
+from devflow.runtime.scheduler import RunScheduler
 from devflow.workspaces.policy import is_permitted_workspace_path
 from devflow.tools.executor import ExecutionControl, ToolExecutor
 from devflow.tools.native_types import NativeObservation
@@ -315,7 +316,7 @@ class ReadOnlyToolGateway:
             if self._scheduler.health.snapshot().status != "healthy":
                 raise AdmissionDenied("BACKEND_NOT_READY")
         else:
-            self._scheduler._ready()
+            self._scheduler.require_ready()
             self._scheduler._admit(tx, identity)
         row = tx.execute("SELECT * FROM runs WHERE id=?", (identity.run_id,)).fetchone()
         if row is None:
@@ -366,7 +367,7 @@ class ReadOnlyToolGateway:
 
     def _register(self, tx: SqliteUnitOfWork, records: list[tuple[ArtifactRecord, str]]) -> None:
         for record, kind in records:
-            self._artifacts.register(tx, record, kind=kind, created_at=_stamp(self._scheduler.clock()))
+            self._artifacts.register(tx, record, kind=kind, created_at=utc_timestamp(self._scheduler.clock()))
 
     def _known(self, call_id: str, request_hash: str) -> ToolCallResult | None:
         with self._db.snapshot() as connection:
@@ -613,7 +614,7 @@ class ReadOnlyToolGateway:
     def _plan_document(self, doc: dict[str, Any]) -> ArtifactRecord:
         request = doc["request"]
         raw = self._store.publish_raw(request["identity"]["run_id"], canonical_bytes(request["arguments"]))
-        now = _stamp(self._scheduler.clock())
+        now = utc_timestamp(self._scheduler.clock())
         with self._db.transaction() as tx:
             existing = tx.execute("SELECT * FROM tool_calls WHERE id=?", (request["call_id"],)).fetchone()
             if existing is not None:
@@ -659,7 +660,7 @@ class ReadOnlyToolGateway:
     def _audit(self, tx: SqliteUnitOfWork, call_id: str, name: str, phase: str, outcome: str,
                reason: str | None = None, evidence: WireRef | None = None) -> None:
         tx.execute("INSERT INTO tool_hook_audit (call_id,hook_id,phase,outcome,reason_code,evidence_ref,occurred_at) VALUES (?,?,?,?,?,?,?)",
-                   (call_id, name, phase, outcome, reason, None if evidence is None else canonical_bytes(evidence).decode(), _stamp(self._scheduler.clock())))
+                   (call_id, name, phase, outcome, reason, None if evidence is None else canonical_bytes(evidence).decode(), utc_timestamp(self._scheduler.clock())))
 
     async def _execute(self, doc: dict[str, Any], stop: threading.Event) -> ToolCallResult:
         request = doc["request"]
@@ -766,10 +767,10 @@ class ReadOnlyToolGateway:
             reserve(
                 tool_ledger.ToolLedger(tx), run_id=run_id, call_id=call_id,
                 reservation_id=reservation_id, invocation=canonical_bytes(invocation).decode(),
-                stopped=stop.is_set, before_start=before_start, timestamp=lambda: _stamp(self._scheduler.clock()),
+                stopped=stop.is_set, before_start=before_start, timestamp=lambda: utc_timestamp(self._scheduler.clock()),
             )
             tx.execute("UPDATE runs SET version=version+1 WHERE id=?", (run_id,))
-            append_run_event(tx, run_id, "tool.started", {"call_id": call_id, "execution_epoch": invocation["execution_epoch"]}, _stamp(self._scheduler.clock()))
+            append_run_event(tx, run_id, "tool.started", {"call_id": call_id, "execution_epoch": invocation["execution_epoch"]}, utc_timestamp(self._scheduler.clock()))
             self._require_open(GraphIdentity(**request["identity"]))
             tx.commit()
         dispatch.reservation_id = reservation_id
@@ -1082,7 +1083,7 @@ class ReadOnlyToolGateway:
             if "validation_request_hash" in request:
                 doc["_validation_result_projection"] = projection
         assert projection is not None
-        now = _stamp(self._scheduler.clock())
+        now = utc_timestamp(self._scheduler.clock())
         observation_id: str | None = None
         try:
             self._scheduler.lease.require_held()

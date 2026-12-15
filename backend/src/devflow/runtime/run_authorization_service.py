@@ -15,7 +15,7 @@ from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.queued_cancellation import cancel_never_started_in
 from devflow.runtime.run_creation_intents import RunCreationIntentService
 from devflow.application.runs.snapshots import encode_snapshot as _encode, snapshot_hash as _hash
-from devflow.runtime.scheduler import _stamp
+from devflow.application.common.time import utc_timestamp
 
 
 _TERMINAL = frozenset({"succeeded", "failed", "cancelled"})
@@ -92,7 +92,7 @@ class RunAuthorizationService:
                         assert run is not None
                         if run["version"] != expected_run_version:
                             raise AdmissionDenied("RUN_VERSION_CONFLICT")
-                        now = _stamp(self.scheduler.clock())
+                        now = utc_timestamp(self.scheduler.clock())
                         cancellation_key = None
                         if run["status"] == "queued":
                             response = cancel_never_started_in(tx, run, now=now, messages=self.cancellation.messages)

@@ -19,7 +19,8 @@ from devflow.application.models.ports import ModelBinding
 from devflow.application.common.errors import StorageError
 from devflow.runtime.run_creation_intents import RunCreationIntentService
 from devflow.application.runs.snapshots import encode_snapshot as _encode, snapshot_hash as _hash
-from devflow.runtime.scheduler import RunScheduler, _stamp
+from devflow.application.common.time import utc_timestamp
+from devflow.runtime.scheduler import RunScheduler
 
 
 MAX_SECRET_BYTES = 4096
@@ -81,7 +82,7 @@ class RunCredentialStore:
             committed = False
             try:
                 with self.scheduler.database.transaction() as tx:
-                    self.scheduler._ready()
+                    self.scheduler.require_ready()
                     row, document = self.intents._load(tx, intent_id, digest=digest,
                         confirmation_scope=confirmation_scope)
                     if row["status"] != "consumed":
@@ -108,10 +109,10 @@ class RunCredentialStore:
                     response = {"version": "devflow.run-credential.v1", "run_id": run_id,
                         "instance_id": self.intents.owner.instance_id, "worker_id": self.intents.owner.worker_id,
                         "store_token": self._token, "slot_id": "credential_" + uuid4().hex}
-                    tx.store_receipt(scope, "install", request, 201, response, _stamp(self.scheduler.clock()))
+                    tx.store_receipt(scope, "install", request, 201, response, utc_timestamp(self.scheduler.clock()))
                     self._entries[run_id] = _Entry(_encode(request).encode(), _encode(response).encode(), secret)
                     inserted = True
-                    self.scheduler._ready()
+                    self.scheduler.require_ready()
                     tx.commit()
                     committed = True
                     return run_id
@@ -138,7 +139,7 @@ class RunCredentialStore:
                 raise AdmissionDenied("RUN_CREDENTIAL_UNAVAILABLE")
         try:
             with self.scheduler.database.transaction() as tx:
-                self.scheduler._ready()
+                self.scheduler.require_ready()
                 self.scheduler._authorize_run(tx, run_id, require_native=True)
                 self._verify_receipt(tx, run_id, entry)
             with self._lock:
@@ -157,7 +158,7 @@ class RunCredentialStore:
                 raise AdmissionDenied("RUN_CREDENTIAL_UNAVAILABLE")
         try:
             with self.scheduler.health.lifecycle.operation(), self.scheduler.database.transaction() as tx:
-                self.scheduler._ready()
+                self.scheduler.require_ready()
                 self.scheduler._authorize_run(tx, run_id, require_native=True)
                 run = tx.execute("SELECT status,cancel_requested_at FROM runs WHERE id=?", (run_id,)).fetchone()
                 if run is None or run["status"] in _TERMINAL or run["cancel_requested_at"] is not None:

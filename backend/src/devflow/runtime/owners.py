@@ -11,6 +11,7 @@ import stat
 from typing import Any
 
 from contracts.validation import loads, validate
+from devflow.application.common.time import utc_timestamp
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
 from devflow.application.common.errors import AdmissionDenied
@@ -60,8 +61,6 @@ class BackendOwner:
         return result
 
     def register(self, *, now: datetime) -> None:
-        from devflow.runtime.scheduler import _stamp
-
         with self.database.transaction() as tx:
             if self._storage() != self.storage_binding or self.probe.capture_current() != self.identity:
                 raise AdmissionDenied("BACKEND_OWNER_CHANGED")
@@ -74,7 +73,7 @@ class BackendOwner:
                 raise AdmissionDenied("BACKEND_OWNER_REGISTRATION_TOO_LATE")
             tx.execute("INSERT INTO backend_owners VALUES(?,?,?,?,?)", (
                 self.worker_id, self.instance_id, _json(asdict(self.identity)),
-                _json(self.storage_binding), _stamp(now)))
+                _json(self.storage_binding), utc_timestamp(now)))
             tx.commit()
 
     def require_current(self, tx: SqliteUnitOfWork) -> None:

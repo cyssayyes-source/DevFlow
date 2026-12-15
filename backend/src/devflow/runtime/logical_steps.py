@@ -26,7 +26,8 @@ from devflow.runtime.compaction_successor_records import require_successor_recor
 from devflow.runtime.compaction_versions import COMPACTION_GRAPHS, SUCCESSOR_GRAPHS
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
-from devflow.runtime.scheduler import RunScheduler, _stamp
+from devflow.application.common.time import utc_timestamp
+from devflow.runtime.scheduler import RunScheduler
 from devflow.tools.validation import canonical_bytes
 
 
@@ -176,7 +177,7 @@ class LogicalModelSteps:
             return None
         result = ModelLoopLimit(identity, request, self._reference(document), document["limits_ref"], count, maximum)
         tx.store_receipt("logical_step:" + identity.run_id, request.request_id, document, 200,
-            {"format": _FORMAT, "preparation": asdict(result), "step_request_hash": None}, _stamp(self.scheduler.clock()))
+            {"format": _FORMAT, "preparation": asdict(result), "step_request_hash": None}, utc_timestamp(self.scheduler.clock()))
         return result
 
     def prepared(self, tx: SqliteUnitOfWork, identity: GraphIdentity, request: ModelRoleRequest,
@@ -196,6 +197,6 @@ class LogicalModelSteps:
         result = PreparedLogicalModel(identity, request, step, self._reference(document), document["limits_ref"], count, maximum)
         tx.store_receipt("logical_step:" + identity.run_id, request.request_id, document, 201,
             {"format": _FORMAT, "preparation": asdict(result), "step_request_hash": row["request_hash"]},
-            _stamp(self.scheduler.clock()))
-        append_accounting_update(tx, identity.run_id, _stamp(self.scheduler.clock()))
+            utc_timestamp(self.scheduler.clock()))
+        append_accounting_update(tx, identity.run_id, utc_timestamp(self.scheduler.clock()))
         return result

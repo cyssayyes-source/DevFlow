@@ -21,7 +21,7 @@ from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.queued_cancellation import cancel_never_started_in, never_started_in
 from devflow.runtime.runs import RunCreationError
 from devflow.infrastructure.sqlite.repositories.events import append_run_event
-from devflow.runtime.scheduler import _stamp
+from devflow.application.common.time import utc_timestamp
 from devflow.tools.validation import canonical_bytes
 
 
@@ -144,7 +144,7 @@ class ExecutionShutdown:
             self.lease.require_held()
             assert self.owner.scheduler.owner is not None
             self.owner.scheduler.owner.require_current(tx)
-            now = _stamp(self.owner.scheduler.clock())
+            now = utc_timestamp(self.owner.scheduler.clock())
             for row in tx.execute(f"SELECT * FROM runs WHERE {_ACTIVE} ORDER BY id").fetchall():
                 if never_started_in(tx, row):
                     cancel_never_started_in(tx, row, now=now, messages=self._cancel.messages)

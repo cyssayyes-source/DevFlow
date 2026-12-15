@@ -238,7 +238,7 @@ class GraphCoordinator:
         return await asyncio.shield(task)
 
     def _owner_identity(self, connection: sqlite3.Connection, identity: GraphIdentity) -> None:
-        self._scheduler._ready()
+        self._scheduler.require_ready()
         current = connection.execute(
             "SELECT r.execution_epoch,r.worker_id,r.graph_thread_id,c.graph_version,c.state_schema_version "
             "FROM runs r JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?", (identity.run_id,),
@@ -587,7 +587,7 @@ class GraphCoordinator:
                 state = self._runs[identity]
                 if (not active or reader.done() or reader not in state.reads or state.reader is not owned):
                     raise AdmissionDenied("GRAPH_STOPPED_READER_CHANGED")
-                self._scheduler._ready()
+                self._scheduler.require_ready()
                 self._scheduler._admit(tx, identity)
                 retirement = self._retirement_facts(tx, identity, quiescent=True, reader=reader)
                 row = tx.execute("SELECT id,position,drain FROM graph_segments WHERE run_id=? "
@@ -665,7 +665,7 @@ class GraphCoordinator:
             raise AdmissionDenied("GRAPH_ROLE_PREPARATION_CHANGED")
         assert owned.segment is not None
         with self._scheduler.database.transaction() as tx:
-            self._scheduler._ready()
+            self._scheduler.require_ready()
             self._scheduler._admit(tx, identity)
             segment = tx.execute("SELECT * FROM graph_segments WHERE run_id=? ORDER BY rowid DESC LIMIT 1",
                                  (identity.run_id,)).fetchone()
@@ -1140,7 +1140,7 @@ class GraphCoordinator:
                 raise AdmissionDenied("GRAPH_DISPATCH_STOPPED")
             owned = self._driver(identity, coordination, segment)
             driver = owned.driver
-            self._scheduler._ready()
+            self._scheduler.require_ready()
             if initial is not None:
                 position = await driver.start(initial)
             else:

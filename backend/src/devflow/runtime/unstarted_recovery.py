@@ -15,7 +15,8 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.infrastructure.sqlite.repositories.events import append_run_event
-from devflow.runtime.scheduler import RunScheduler, _stamp
+from devflow.application.common.time import utc_timestamp
+from devflow.runtime.scheduler import RunScheduler
 
 
 _HISTORY = (
@@ -47,7 +48,7 @@ class UnstartedRunRecovery:
 
     def _basis(self, tx: SqliteUnitOfWork, identity: GraphIdentity, version: int, *,
                cancelling: bool = False) -> tuple[sqlite3.Row, sqlite3.Row]:
-        self.scheduler._ready()
+        self.scheduler.require_ready()
         self.owner.require_current(tx)
         row = tx.execute("SELECT r.*,c.graph_version,c.state_schema_version,c.deadline_at FROM runs r "
                          "JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?", (identity.run_id,)).fetchone()
@@ -125,7 +126,7 @@ class UnstartedRunRecovery:
         observation = self.owner.probe.inspect(process)
         if observation.identity != process or observation.state != "exited":
             raise AdmissionDenied("RECOVERY_ORIGINAL_OWNER_NOT_EXITED")
-        observed_at = _stamp(self.scheduler.clock())
+        observed_at = utc_timestamp(self.scheduler.clock())
         checkpoints = self.owner.checkpoints
         async with checkpoints.hold_absent_thread(identity.graph_thread_id) as absence:
             if (absence.store_instance_id != checkpoints.store_instance_id
@@ -148,15 +149,15 @@ class UnstartedRunRecovery:
                 if row["status"] != "recovering":
                     tx.execute("UPDATE runs SET status='recovering',version=version+1 WHERE id=?", (identity.run_id,))
                     version += 1
-                    append_run_event(tx, identity.run_id, "run.status_changed", {"from": row["status"], "to": "recovering"}, _stamp(now))
+                    append_run_event(tx, identity.run_id, "run.status_changed", {"from": row["status"], "to": "recovering"}, utc_timestamp(now))
                 changed = tx.execute("UPDATE runs SET status='running',worker_id=?,execution_epoch=?,"
                                      "version=version+1,lease_expires_at=?,recovery_reason=NULL WHERE id=? AND version=? "
                                      "AND execution_epoch=? AND worker_id=?", (
-                                         self.owner.worker_id, target.execution_epoch, _stamp(now + timedelta(seconds=30)),
+                                         self.owner.worker_id, target.execution_epoch, utc_timestamp(now + timedelta(seconds=30)),
                                          identity.run_id, version, identity.execution_epoch, original["worker_id"]))
                 if changed.rowcount != 1:
                     raise AdmissionDenied("RECOVERY_IDENTITY_CONFLICT")
-                self.owner.bind_run(tx, target, now=_stamp(now))
+                self.owner.bind_run(tx, target, now=utc_timestamp(now))
                 evidence: dict[str, Any] = {
                     "kind": "unstarted-owner-takeover.v1", "original": original_facts,
                     "observation": asdict(observation), "observed_at": observed_at,
@@ -165,9 +166,9 @@ class UnstartedRunRecovery:
                 tx.execute("INSERT INTO unstarted_recoveries VALUES(?,?,?,?,?,?,?,?,?,?,?)", (
                     recovery_id, digest, identity.run_id, identity.execution_epoch, original["worker_id"],
                     target.execution_epoch, self.owner.worker_id, version + 1,
-                    _json(evidence), _json(asdict(target)), _stamp(now)))
-                append_run_event(tx, identity.run_id, "run.status_changed", {"from": "recovering", "to": "running"}, _stamp(now))
-                self.scheduler._ready()
+                    _json(evidence), _json(asdict(target)), utc_timestamp(now)))
+                append_run_event(tx, identity.run_id, "run.status_changed", {"from": "recovering", "to": "running"}, utc_timestamp(now))
+                self.scheduler.require_ready()
                 self.owner.require_current(tx)
                 tx.commit()
                 return target

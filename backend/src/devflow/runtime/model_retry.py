@@ -31,7 +31,7 @@ from devflow.agent.state.ports import GraphIdentity, GraphPosition
 from devflow.agent.state.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.application.models.retry_resolution import ModelRetryResolution
 from devflow.application.common.errors import IdempotencyConflict, StorageError
-from devflow.runtime.scheduler import _stamp
+from devflow.application.common.time import utc_timestamp
 from devflow.tools.validation import canonical_bytes
 
 
@@ -418,7 +418,7 @@ class ModelRetryService:
                     resolution = ModelRetryResolution(identity, prepared, outcome, disposition, "retry_decision_" + key)
                     tx.store_receipt("model_retry:" + attempt["id"], key, request, 200,
                         {"format": _FORMAT, "request": request, "facts": facts,
-                         "resolution": asdict(resolution), "reason": reason}, _stamp(self.gateway.clock()))
+                         "resolution": asdict(resolution), "reason": reason}, utc_timestamp(self.gateway.clock()))
                     if disposition == "superseded":
                         tx.execute("UPDATE model_steps SET status='superseded',version=version+1 WHERE id=?", (step["id"],))
                     tx.commit()

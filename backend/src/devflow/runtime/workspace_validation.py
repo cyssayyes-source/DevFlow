@@ -21,7 +21,8 @@ from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.tools.types import ArtifactRef as WireRef
 from devflow.tools.validation_facts import EnvironmentSelection, ManifestSelection, ValidationLimits
 from devflow.workspaces.models import WorkspaceError
-from devflow.runtime.scheduler import RunScheduler, _stamp
+from devflow.application.common.time import utc_timestamp
+from devflow.runtime.scheduler import RunScheduler
 from devflow.runtime.validation_applicability import ValidationApplicabilityService
 from devflow.runtime.validation_records import ValidationRequest, _encoded
 from devflow.runtime.validation_requirements import ValidationAssessment, ValidationRequirementsService
@@ -194,7 +195,7 @@ class WorkspaceValidationPolicies:
         with self.scheduler.health.lifecycle.operation():
             try:
                 with self.database.transaction() as tx:
-                    self.scheduler._ready()
+                    self.scheduler.require_ready()
                     prior = tx.find_receipt("workspace_validation:" + workspace_id, idempotency_key, request)
                     if prior is not None:
                         version = prior.response_body["version"]
@@ -212,7 +213,7 @@ class WorkspaceValidationPolicies:
                     current = self._latest(tx, workspace_id)
                     if (current["version"] if current else None) != expected_version:
                         raise AdmissionDenied("VALIDATION_POLICY_VERSION_CONFLICT")
-                    version, now = (expected_version or 0) + 1, _stamp(self.scheduler.clock())
+                    version, now = (expected_version or 0) + 1, utc_timestamp(self.scheduler.clock())
                     digest = sha256(content).hexdigest()
                     tx.execute("INSERT INTO workspace_validation_policies VALUES (?,?,?,?,?)",
                                (workspace_id, version, content.decode(), digest, now))
@@ -235,7 +236,7 @@ class WorkspaceValidationPolicies:
         validate("common.schema.json", workspace_id, "Id", version=2)
         with self.scheduler.health.lifecycle.operation():
             try:
-                self.scheduler._ready()
+                self.scheduler.require_ready()
                 with self.database.snapshot() as db:
                     if db.execute("SELECT 1 FROM workspaces WHERE id=?", (workspace_id,)).fetchone() is None:
                         raise AdmissionDenied("WORKSPACE_NOT_AVAILABLE")
@@ -274,7 +275,7 @@ class WorkspaceValidationPolicies:
         validate("common.schema.json", run_id, "Id", version=2)
         with self.scheduler.health.lifecycle.operation():
             try:
-                self.scheduler._ready()
+                self.scheduler.require_ready()
                 with self.database.snapshot() as db:
                     prior = self._frozen(db, run_id)
                     if prior is not None:
@@ -291,7 +292,7 @@ class WorkspaceValidationPolicies:
                     "profile": "devflow.run-validation-requirements.v1", "run_id": run_id,
                     "policy_sha256": digest, "trigger_message_id": run["trigger_message_id"]})) if scopes else None
                 with self.database.transaction() as tx:
-                    self.scheduler._ready()
+                    self.scheduler.require_ready()
                     prior = self._frozen(tx, run_id)
                     if prior is not None:
                         return prior
@@ -301,7 +302,7 @@ class WorkspaceValidationPolicies:
                             or current["version"] != run["version"]
                             or (dict(latest) if latest else None) != (dict(policy) if policy else None)):
                         raise AdmissionDenied("VALIDATION_POLICY_FREEZE_BASIS_CHANGED")
-                    now = _stamp(self.scheduler.clock())
+                    now = utc_timestamp(self.scheduler.clock())
                     if publication is not None:
                         self.registry.register(tx, publication, kind="validation_requirements", created_at=now)
                     tx.execute("INSERT INTO run_validation_policies VALUES (?,?,?,?,?,?,?)", (
@@ -320,7 +321,7 @@ class WorkspaceValidationPolicies:
         validate("common.schema.json", run_id, "Id", version=2)
         with self.scheduler.health.lifecycle.operation():
             try:
-                self.scheduler._ready()
+                self.scheduler.require_ready()
                 with self.database.snapshot() as db:
                     result = self._frozen(db, run_id)
                 if result and result.requirements_ref:
@@ -349,7 +350,7 @@ class WorkspaceValidationPolicies:
     def observe_completion(self, identity: GraphIdentity) -> ValidationCompletionObservation:
         """Bounded synchronous collection; the caller must retain and join its worker."""
         try:
-            self.scheduler._ready()
+            self.scheduler.require_ready()
             with self.database.snapshot() as db:
                 frozen = self._frozen(db, identity.run_id)
                 before = self._stamp(db, identity, frozen)

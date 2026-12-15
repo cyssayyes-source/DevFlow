@@ -32,7 +32,8 @@ from devflow.workspaces.models import FileIdentity, FileSnapshot, FileWritePlan,
 from devflow.runtime.runs import RunService
 from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
 from devflow.infrastructure.sqlite.repositories.events import append_run_event
-from devflow.runtime.scheduler import RunScheduler, _stamp
+from devflow.application.common.time import utc_timestamp
+from devflow.runtime.scheduler import RunScheduler
 from devflow.workspaces.policy import is_permitted_workspace_path
 from devflow.tools.executor import ExecutionControl
 from devflow.tools.patch import PatchPreflight
@@ -174,7 +175,7 @@ class PatchJournal:
                 raise IdempotencyConflict("Patch call is bound to another plan")
             self.store.read_internal(ArtifactRef(**stored["patch_manifest"]), run_id=identity.run_id)
             return {"request": stored, "definition": definition, "config": config}
-        self.scheduler._ready()
+        self.scheduler.require_ready()
         with self.database.transaction() as tx:
             self.scheduler._admit(tx, identity)
         workspace = WindowsWorkspace(config["canonical_root"])
@@ -183,10 +184,10 @@ class PatchJournal:
         maximum = min(8 * 1024 * 1024, definition["limits"]["max_artifact_bytes"])
         if binding.operation == "apply_patch":
             prepared = PatchPreflight(workspace, lambda path, operation: path in paths and is_permitted_workspace_path(path),
-                self.scheduler._ready, max_file_bytes=maximum).prepare(arguments)
+                self.scheduler.require_ready, max_file_bytes=maximum).prepare(arguments)
         else:
             preflight = TextWritePreflight(workspace, lambda path, operation: path in paths and is_permitted_workspace_path(path),
-                self.scheduler._ready, max_file_bytes=maximum, max_total_image_bytes=maximum * 2)
+                self.scheduler.require_ready, max_file_bytes=maximum, max_total_image_bytes=maximum * 2)
             prepared = (preflight.write_file(arguments) if binding.operation == "write_file"
                         else preflight.edit_file(arguments))
         records: list[tuple[ArtifactRecord, str]] = []
@@ -228,7 +229,7 @@ class PatchJournal:
         manifest = doc["patch_manifest"]
         if digest(manifest) != request["patch_manifest"]["sha256"]:
             raise AdmissionDenied("PATCH_PLAN_CONFLICT")
-        now = _stamp(self.scheduler.clock())
+        now = utc_timestamp(self.scheduler.clock())
         for publication in doc["patch_publications"]:
             self.registry.register(tx, _record(publication["record"]), kind=publication["kind"], created_at=now)
         change_set = manifest["change_set_id"]
@@ -288,7 +289,7 @@ class PatchJournal:
             request, clock=self.scheduler.clock, refusal="PATCH_APPROVAL_NOT_CONSUMED",
         )
         self._review(loads(evidence.review), request, doc["config"])
-        approvals.record_authorization(tx, "patch", request["call_id"], evidence, _stamp(self.scheduler.clock()))
+        approvals.record_authorization(tx, "patch", request["call_id"], evidence, utc_timestamp(self.scheduler.clock()))
 
     def _running(self, tx: SqliteUnitOfWork, doc: dict[str, Any]) -> sqlite3.Row:
         request, config = doc["request"], doc["config"]
@@ -316,14 +317,14 @@ class PatchJournal:
         payload = {"file_change_id": item["id"], "change_set_id": item["change_set_id"], "status": status}
         run_id = doc["request"]["identity"]["run_id"]
         tx.execute("UPDATE runs SET version=version+1 WHERE id=?", (run_id,))
-        append_run_event(tx, run_id, "file_change.updated", payload, _stamp(self.scheduler.clock()))
+        append_run_event(tx, run_id, "file_change.updated", payload, utc_timestamp(self.scheduler.clock()))
 
     def _begin(self, doc: dict[str, Any], item: dict[str, Any], control: ExecutionControl) -> None:
         control.check()
         with self.database.transaction() as tx:
             self._running(tx, doc)
             changed = tx.execute("UPDATE file_changes SET status='started',started_at=? WHERE id=? AND status='planned'",
-                                 (_stamp(self.scheduler.clock()), item["id"]))
+                                 (utc_timestamp(self.scheduler.clock()), item["id"]))
             if changed.rowcount != 1:
                 raise AdmissionDenied("FILE_STEP_UNSETTLED")
             self._event(tx, doc, item, "started")
@@ -342,10 +343,10 @@ class PatchJournal:
             call = tx.execute("SELECT request_hash,status FROM tool_calls WHERE id=?", (doc["request"]["call_id"],)).fetchone()
             if call is None or call["request_hash"] != digest(doc["request"]) or call["status"] != "started":
                 raise AdmissionDenied("TOOL_CALL_CONFLICT")
-            self.registry.register(tx, evidence, kind="file_write_evidence", created_at=_stamp(self.scheduler.clock()))
+            self.registry.register(tx, evidence, kind="file_write_evidence", created_at=utc_timestamp(self.scheduler.clock()))
             changed = tx.execute("UPDATE file_changes SET status=?,evidence_ref=?,error_code=?,finished_at=? "
                                  "WHERE id=? AND status=?", (status, evidence.reference.artifact_id, code,
-                                  _stamp(self.scheduler.clock()), item["id"], item["status"]))
+                                  utc_timestamp(self.scheduler.clock()), item["id"], item["status"]))
             if changed.rowcount != 1:
                 raise AdmissionDenied("FILE_STEP_CONFLICT")
             self._event(tx, doc, item, status)
@@ -377,7 +378,7 @@ class PatchJournal:
             if changed.rowcount != 1:
                 raise AdmissionDenied("PATCH_CALL_UNSETTLED")
             append_run_event(tx, request["identity"]["run_id"], "change_set.updated", {"change_set_id": manifest["change_set_id"],
-                   "call_id": request["call_id"], "status": "applying"}, _stamp(self.scheduler.clock()))
+                   "call_id": request["call_id"], "status": "applying"}, utc_timestamp(self.scheduler.clock()))
             tx.commit()
         stop_code: str | None = None
         for file in manifest["files"]:
@@ -448,9 +449,9 @@ class PatchJournal:
                   else "partial" if "applied" in statuses else "failed")
         with self.database.transaction() as tx:
             tx.execute("UPDATE change_sets SET status=?,finished_at=? WHERE id=? AND status='applying'",
-                       (set_status, _stamp(self.scheduler.clock()), manifest["change_set_id"]))
+                       (set_status, utc_timestamp(self.scheduler.clock()), manifest["change_set_id"]))
             append_run_event(tx, request["identity"]["run_id"], "change_set.updated", {"change_set_id": manifest["change_set_id"],
-                   "call_id": request["call_id"], "status": set_status}, _stamp(self.scheduler.clock()))
+                   "call_id": request["call_id"], "status": set_status}, utc_timestamp(self.scheduler.clock()))
             tx.commit()
         summary = {"change_set_id": manifest["change_set_id"], "status": set_status, "files": [dict(row) for row in rows]}
         evidence = put(canonical_bytes(summary), "patch_result_evidence")

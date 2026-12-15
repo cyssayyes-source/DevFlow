@@ -15,7 +15,7 @@ from devflow.agent.state.compaction_request import CompactionRequest
 from devflow.context.compaction_selection_port import PreparedCompactionSelection
 from devflow.agent.state.role_preparation import StoppedRolePreparation
 from devflow.application.common.errors import StorageError
-from devflow.runtime.scheduler import _stamp
+from devflow.application.common.time import utc_timestamp
 
 
 _FORMAT = "devflow.compaction-model-request.v1"
@@ -44,7 +44,7 @@ class CompactionModelRequests:
             with self.contexts.database.transaction() as tx:
                 self.contexts._same_current(tx, material, dispatch, count)
                 result = self._register(tx, facts, material, registered)
-                self.contexts.scheduler._ready()
+                self.contexts.scheduler.require_ready()
                 tx.commit()
             return result
 
@@ -92,7 +92,7 @@ class CompactionModelRequests:
         if prior is None:
             require_summary_not_suppressed(tx, material.original)
             tx.execute("INSERT INTO compaction_model_requests VALUES(?,?,?,?,?,?,?,?,?)",
-                       (*values, _stamp(self.contexts.scheduler.clock())))
+                       (*values, utc_timestamp(self.contexts.scheduler.clock())))
         elif tuple(prior)[:-1] != values:
             raise StorageError(_CORRUPT)
         return CompactionRequest(identity, original, summary, registered.context.input_ref,

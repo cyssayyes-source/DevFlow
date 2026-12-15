@@ -21,7 +21,7 @@ from devflow.runtime.queued_cancellation import cancel_never_started_in
 from devflow.runtime.run_authorization import require_run_authorization
 from devflow.application.common.errors import RunCreationError
 from devflow.application.runs.projections import run_projection
-from devflow.runtime.scheduler import _stamp
+from devflow.application.common.time import utc_timestamp
 from devflow.tools.validation import canonical_bytes
 
 
@@ -55,7 +55,7 @@ class DesktopControls:
         if not stopping:
             if self.owner._closed:
                 raise AdmissionDenied("EXECUTION_OWNER_CLOSED")
-            self.scheduler._ready()
+            self.scheduler.require_ready()
         require_run_authorization(tx, run_id, owner=self.scheduler.owner, require_native=True, allow_revoked=stopping)
         row = self._run(tx, run_id)
         if row["status"] not in _TERMINAL and row["execution_epoch"] > 0:
@@ -142,7 +142,7 @@ class DesktopControls:
                 if row["version"] != request["expected_run_version"]:
                     raise AdmissionDenied("RUN_VERSION_CONFLICT")
                 if row["status"] == "queued":
-                    cancel_never_started_in(tx, row, now=_stamp(self.scheduler.clock()), messages=self.shutdown._cancel.messages)
+                    cancel_never_started_in(tx, row, now=utc_timestamp(self.scheduler.clock()), messages=self.shutdown._cancel.messages)
                 elif row["status"] not in _TERMINAL:
                     self.shutdown._cancel._request_cancel_in(tx, self._identity(row),
                         expected_run_version=request["expected_run_version"], idempotency_key=key)
@@ -157,7 +157,7 @@ class DesktopControls:
             response = projection if operation == "cancelRun" else {
                 "run": projection, "blocking_reasons": self._blocking(projection)}
             self._checked(operation, status, response, run_id=run_id, resource_id=run_id)
-            tx.store_receipt(scope, key, request, status, response, _stamp(self.scheduler.clock()))
+            tx.store_receipt(scope, key, request, status, response, utc_timestamp(self.scheduler.clock()))
             tx.commit()
             return status, response
 

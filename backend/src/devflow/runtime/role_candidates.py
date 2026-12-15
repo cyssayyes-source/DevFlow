@@ -37,7 +37,8 @@ from devflow.application.common.artifacts import ArtifactIntegrityError, Artifac
 from devflow.context.ports import Role
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict
-from devflow.runtime.scheduler import RunScheduler, _stamp
+from devflow.application.common.time import utc_timestamp
+from devflow.runtime.scheduler import RunScheduler
 from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
 from devflow.runtime.compaction_fallback_authority import fallback_for_step, require_fallback_preparation
 from devflow.tools.validation import canonical_bytes
@@ -179,7 +180,7 @@ class RoleCandidateService:
                   original_context: RoleCandidateContext | None = None) -> _Adoption:
         run = self._identity(tx, identity)
         if original_context is None:
-            self.scheduler._ready()
+            self.scheduler.require_ready()
             self.scheduler._admit(tx, identity)
         row = tx.execute(
             "SELECT s.*,a.request AS attempt_request,a.status AS attempt_status,"
@@ -429,7 +430,7 @@ class RoleCandidateService:
                 if saved.output.content != prepared.output.content:
                     raise IdempotencyConflict("An adopted response already has a different role candidate")
                 return cast(RoleDecision, decode_agent_document(saved.decision_document))
-            stamp = _stamp(self.scheduler.clock())
+            stamp = utc_timestamp(self.scheduler.clock())
             self.registry.register(tx, prepared.candidate, kind="role_candidate", created_at=stamp)
             if prepared.group is not None:
                 self.registry.register(tx, prepared.group, kind="role_tool_group", created_at=stamp)

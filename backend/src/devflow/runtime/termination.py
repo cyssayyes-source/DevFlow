@@ -22,7 +22,8 @@ from devflow.runtime.models import ModelGateway
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.state.ports import GraphIdentity
 from devflow.infrastructure.sqlite.repositories.events import append_run_event
-from devflow.runtime.scheduler import RunScheduler, _stamp
+from devflow.application.common.time import utc_timestamp
+from devflow.runtime.scheduler import RunScheduler
 from devflow.runtime.tools import ReadOnlyToolGateway
 from devflow.tools.validation import canonical_bytes
 
@@ -80,7 +81,7 @@ async def commit_terminal(scheduler: RunScheduler, store: LocalArtifactStore, *,
     with database.transaction() as tx:
         if barrier(tx) != basis:
             raise AdmissionDenied(prefix + "_BASIS_CHANGED")
-        registry.register(tx, evidence, kind="run_terminal_evidence", created_at=_stamp(scheduler.clock()))
+        registry.register(tx, evidence, kind="run_terminal_evidence", created_at=utc_timestamp(scheduler.clock()))
         tx.commit()
     projection = await asyncio.to_thread(store.publish_projection, identity.run_id, summary.encode(),
         projection_rule_version=policy.projection_rule_version, source_artifact_id=evidence.reference.artifact_id)
@@ -90,7 +91,7 @@ async def commit_terminal(scheduler: RunScheduler, store: LocalArtifactStore, *,
             return previous
         if barrier(tx) != basis:
             raise AdmissionDenied(prefix + "_BASIS_CHANGED")
-        now, message_id = _stamp(scheduler.clock()), "message_" + uuid4().hex
+        now, message_id = utc_timestamp(scheduler.clock()), "message_" + uuid4().hex
         registry.register(tx, evidence, kind="run_terminal_evidence", created_at=now)
         registry.register(tx, projection, kind="run_result", created_at=now)
         ledger = TerminalLedger(tx, identity.run_id)

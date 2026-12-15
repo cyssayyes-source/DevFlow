@@ -14,7 +14,7 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactRef
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import StorageError
-from devflow.runtime.scheduler import _stamp
+from devflow.application.common.time import utc_timestamp
 from devflow.runtime.validation_applicability import ValidationApplicability, ValidationApplicabilityService
 from devflow.runtime.validation_records import ValidationRequest, _encoded
 from devflow.tools.input_manifest import validate_manifest_selection
@@ -111,7 +111,7 @@ class ValidationRequirementsService:
     def inspect(self, identity: GraphIdentity, *, requirements_ref: ArtifactRef,
                 scopes: tuple[ValidationRequest, ...]) -> ValidationAssessment:
         selected = self._selection(scopes, requirements_ref)
-        started = _stamp(self.scheduler.clock())
+        started = utc_timestamp(self.scheduler.clock())
         try:
             self.scheduler.lease.require_held()
             with self.database.snapshot() as db:
@@ -154,7 +154,7 @@ class ValidationRequirementsService:
                 "scopes": {key: sha256(value).hexdigest() for key, value in selected.items()}})).hexdigest()
             return ValidationAssessment(identity, requirements_ref, digest, _overall(assessments), assessments,
                 tuple(scope.scope_id for scope in assessments if scope.current_status in {"not_run", "inconclusive"}),
-                tuple(sorted(reasons)), started, _stamp(self.scheduler.clock()))
+                tuple(sorted(reasons)), started, utc_timestamp(self.scheduler.clock()))
         except (ArtifactError, StorageError, sqlite3.DatabaseError, OSError):
             self.scheduler.health.storage_fault("VALIDATION_ASSESSMENT_STORAGE_FAILED")
             raise

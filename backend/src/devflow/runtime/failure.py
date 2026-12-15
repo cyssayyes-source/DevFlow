@@ -30,7 +30,8 @@ from devflow.agent.state.logical_model import ModelLoopLimit
 from devflow.application.common.errors import StorageError
 from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
 from devflow.infrastructure.sqlite.repositories.events import append_run_event
-from devflow.runtime.scheduler import RunScheduler, _stamp
+from devflow.application.common.time import utc_timestamp
+from devflow.runtime.scheduler import RunScheduler
 from devflow.runtime.termination import commit_terminal, execution_basis
 from devflow.runtime.tools import ReadOnlyToolGateway
 from devflow.runtime.validation_records import _encoded
@@ -153,8 +154,8 @@ class RunFailureService:
                 raise AdmissionDenied("VALIDATION_FAILURE_BASIS_CHANGED")
             self.validation.recheck_completion(tx, observation, require_passed=False)
             SqliteArtifactRegistry(self.database).register(tx, publication, kind="run_validation_failure",
-                created_at=_stamp(self.scheduler.clock()))
-            now = _stamp(self.scheduler.clock())
+                created_at=utc_timestamp(self.scheduler.clock()))
+            now = utc_timestamp(self.scheduler.clock())
             tx.execute("UPDATE runs SET stop_reason=?,status='recovering',recovery_reason=?,version=version+1 WHERE id=?",
                 (_VALIDATION_FAILED, _VALIDATION_FAILED, identity.run_id))
             append_run_event(tx, identity.run_id, "run.status_changed",
@@ -177,7 +178,7 @@ class RunFailureService:
                     if (run["status"] in {"succeeded", "failed", "cancelled", "cancelling"}
                             or run["cancel_requested_at"] is not None or run["stop_reason"] not in {None, origin["error_code"]}):
                         raise AdmissionDenied("FAILURE_INTENT_CONFLICT")
-                    now = _stamp(self.scheduler.clock())
+                    now = utc_timestamp(self.scheduler.clock())
                     tx.execute("UPDATE runs SET stop_reason=?,version=version+1 WHERE id=?", (origin["error_code"], identity.run_id))
                     response = {"identity": asdict(identity), "origin": origin, "run_version": run["version"] + 1}
                     tx.store_receipt("failure:" + identity.run_id, identity.run_id, request, 202, response, now)
@@ -199,7 +200,7 @@ class RunFailureService:
         try:
             deadline = datetime.fromisoformat(run["deadline_at"].replace("Z", "+00:00"))
             observed = datetime.fromisoformat(origin["observed_at"].replace("Z", "+00:00"))
-            if _stamp(observed) != origin["observed_at"] or observed < deadline:
+            if utc_timestamp(observed) != origin["observed_at"] or observed < deadline:
                 raise ValueError("Deadline was not due at the original observation")
         except (TypeError, ValueError) as error:
             raise AdmissionDenied("FAILURE_CAUSE_UNVERIFIED") from error
@@ -233,7 +234,7 @@ class RunFailureService:
                             or run["stop_reason"] not in {None, "RUN_DEADLINE_EXCEEDED"}):
                         raise AdmissionDenied("FAILURE_INTENT_CONFLICT")
                     observed = self.scheduler.clock()
-                    now = _stamp(observed)
+                    now = utc_timestamp(observed)
                     if not limits.deadline_exceeded(observed):
                         raise AdmissionDenied("RUN_DEADLINE_NOT_DUE")
                     origin = {"error_code": "RUN_DEADLINE_EXCEEDED", "deadline_at": run["deadline_at"], "observed_at": now}
@@ -367,7 +368,7 @@ class RunFailureService:
                     run = self._run(tx, identity)
                     response = self._loop_replay(tx, expected, run)
                     if response is None:
-                        self.scheduler._ready()
+                        self.scheduler.require_ready()
                         self.scheduler._admit(tx, identity)
                 if response is None:
                     proof = await self.coordinator.inspect_model_loop_limit(expected)
@@ -375,7 +376,7 @@ class RunFailureService:
                         run = self._run(tx, identity)
                         response = self._loop_replay(tx, expected, run)
                         if response is None:
-                            self.scheduler._ready()
+                            self.scheduler.require_ready()
                             self.scheduler._admit(tx, identity)
                             if (run["status"] != "running" or run["cancel_requested_at"] is not None
                                     or run["stop_reason"] is not None):
@@ -385,7 +386,7 @@ class RunFailureService:
                             origin = {"error_code": _LOOP_LIMIT, "segment_id": None if segment is None else segment[0],
                                       "position": loads(encode_graph_document(expected)), "limit": asdict(proof.limit)}
                             self._loop_origin(tx, identity, origin)
-                            now = _stamp(self.scheduler.clock())
+                            now = utc_timestamp(self.scheduler.clock())
                             tx.execute("UPDATE runs SET stop_reason=?,status='recovering',recovery_reason=?,version=version+1 WHERE id=?",
                                        (_LOOP_LIMIT, _LOOP_LIMIT, identity.run_id))
                             append_run_event(tx, identity.run_id, "run.status_changed", {"from": run["status"], "to": "recovering"}, now)
@@ -433,7 +434,7 @@ class RunFailureService:
             raise AdmissionDenied("FAILURE_CAUSE_UNVERIFIED")
         try:
             observed = datetime.fromisoformat(origin["observed_at"].replace("Z", "+00:00"))
-            if _stamp(observed) != origin["observed_at"]:
+            if utc_timestamp(observed) != origin["observed_at"]:
                 raise ValueError("Noncanonical observation time")
         except (AttributeError, TypeError, ValueError) as error:
             raise AdmissionDenied("FAILURE_CAUSE_UNVERIFIED") from error
@@ -474,7 +475,7 @@ class RunFailureService:
                     if (interval is None or measured["limit_ns"] is None
                             or measured["total_ns"] < measured["limit_ns"]):
                         raise AdmissionDenied("RUN_ACTIVE_TIME_NOT_DUE")
-                    now = _stamp(self.scheduler.clock())
+                    now = utc_timestamp(self.scheduler.clock())
                     origin = {"error_code": "RUN_ACTIVE_TIME_EXCEEDED", "mode": measured["mode"],
                         "ledger_version": measured["version"], "interval_id": interval["id"],
                         "owner_token": interval["owner_token"], "high_water_ns": interval["high_water_ns"],
@@ -610,7 +611,7 @@ class RunFailureService:
                         tx.execute("UPDATE runs SET status='recovery_required',recovery_reason=?,version=version+1 WHERE id=?",
                             (code, identity.run_id))
                         append_run_event(tx, identity.run_id, "run.status_changed", {"from": "recovering", "to": "recovery_required"},
-                            _stamp(self.scheduler.clock()))
+                            utc_timestamp(self.scheduler.clock()))
                         tx.commit()
             except (StorageError, sqlite3.DatabaseError):
                 self.scheduler.health.storage_fault("FAILURE_STORAGE_UNAVAILABLE")

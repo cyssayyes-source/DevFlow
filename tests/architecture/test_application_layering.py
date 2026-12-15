@@ -83,6 +83,14 @@ class ApplicationLayeringTests(unittest.TestCase):
             tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
             for node in ast.walk(tree):
                 module = node.module if isinstance(node, ast.ImportFrom) else None
+                if isinstance(node, ast.ImportFrom) and module == "devflow.runtime.scheduler":
+                    if any(alias.name.startswith("_") for alias in node.names):
+                        violations.append(f"{source.relative_to(root)}:{node.lineno}: private scheduler import")
+                if isinstance(node, ast.Attribute) and node.attr == "_ready":
+                    owner = node.value
+                    if ((isinstance(owner, ast.Name) and owner.id == "scheduler")
+                            or (isinstance(owner, ast.Attribute) and owner.attr in {"scheduler", "_scheduler"})):
+                        violations.append(f"{source.relative_to(root)}:{node.lineno}: private scheduler readiness")
                 if module and module.startswith("devflow.runtime.ports."):
                     name = module.rsplit(".", 1)[-1]
                     if name in migrated:
@@ -287,11 +295,6 @@ class ApplicationLayeringTests(unittest.TestCase):
             if "intents._profile_loader" in line or "registry._source" in line:
                 violations.append(f"{source.relative_to(SOURCE_ROOT)}:{line_number}")
         self.assertEqual(violations, [])
-
-    def test_api_does_not_call_scheduler_private_readiness(self):
-        source = SOURCE_ROOT / "api" / "workspace_validation.py"
-        lines = source.read_text(encoding="utf-8").splitlines()
-        self.assertEqual([line for line in lines if "scheduler._ready" in line], [])
 
     def test_api_uses_health_capability_boundary(self):
         violations = []

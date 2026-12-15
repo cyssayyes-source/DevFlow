@@ -29,7 +29,8 @@ from devflow.agent.ports import WaitConsumption, WaitEntry, WaitRoute
 from devflow.tools.types import ArtifactRef as WireRef
 from devflow.runtime.role_candidates import RoleCandidateService, ToolCallMapping
 from devflow.infrastructure.sqlite.repositories.events import append_run_event
-from devflow.runtime.scheduler import RunScheduler, _stamp
+from devflow.application.common.time import utc_timestamp
+from devflow.runtime.scheduler import RunScheduler
 from devflow.runtime.tools import PreparedToolCall, ReadOnlyToolGateway
 from devflow.runtime.validation_tool_calls import ValidationToolCalls
 from devflow.tools.validation import canonical_bytes
@@ -174,7 +175,7 @@ class ToolCycleService:
             raise AdmissionDenied("EXECUTION_CAPABILITY_UNAVAILABLE")
         publication = self.display.prepare(identity.run_id, arguments.reference)
         with self.database.transaction() as tx:
-            rendered = self.display.register(tx, publication, created_at=_stamp(self.scheduler.clock()))
+            rendered = self.display.register(tx, publication, created_at=utc_timestamp(self.scheduler.clock()))
             tx.commit()
         operation, paths = self.patch.approval_details(doc["request"])
         review_version = 1 if "patch_operation" not in doc["request"] else mapping.invocation["tool"]["version"]
@@ -269,7 +270,7 @@ class ToolCycleService:
             "call_id": call_id, "reason": reason, "not_executed": True}))
         with self.database.transaction() as tx:
             self._mapping(tx, identity, group, call_id)
-            self.registry.register(tx, evidence, kind="tool_group_closure", created_at=_stamp(self.scheduler.clock()))
+            self.registry.register(tx, evidence, kind="tool_group_closure", created_at=utc_timestamp(self.scheduler.clock()))
             tx.commit()
         projection = self.store.publish_projection(identity.run_id, canonical_bytes({
             "call_id": call_id, "not_executed": True, "reason": reason}),
@@ -297,7 +298,7 @@ class ToolCycleService:
                         (group.group_ref, identity.run_id)).fetchone()
                     if invalidated is None:
                         raise AdmissionDenied("TOOL_GROUP_STILL_CURRENT")
-            now = _stamp(self.scheduler.clock())
+            now = utc_timestamp(self.scheduler.clock())
             tx.execute("INSERT INTO tool_group_closures VALUES (?,?,?,?,?,?)",
                        (call_id, group.group_ref, identity.run_id, reason, evidence.reference.artifact_id, now))
             if row is not None:
@@ -365,7 +366,7 @@ class ToolCycleService:
                 if prior["document"].encode() != content:
                     raise AdmissionDenied("TOOL_GROUP_RESULT_CONFLICT")
                 return cast(str, prior["evidence_ref"])
-            now = _stamp(self.scheduler.clock())
+            now = utc_timestamp(self.scheduler.clock())
             self.registry.register(tx, evidence, kind="tool_group_result", created_at=now)
             tx.execute("INSERT INTO tool_group_results VALUES (?,?,?,?,?)",
                        (group.group_ref, identity.run_id, evidence.reference.artifact_id, content.decode(), now))

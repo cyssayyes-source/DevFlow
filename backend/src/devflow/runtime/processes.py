@@ -35,7 +35,8 @@ from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.tools.types import AdapterResult, ArtifactRef as WireRef, ToolRef
 from devflow.runtime.runs import RunService
 from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
-from devflow.runtime.scheduler import RunScheduler, _stamp
+from devflow.application.common.time import utc_timestamp
+from devflow.runtime.scheduler import RunScheduler
 from devflow.workspaces.policy import is_permitted_workspace_path
 from devflow.tools.executor import ExecutionControl
 from devflow.tools.process import ForegroundProcessTool
@@ -150,7 +151,7 @@ class ProcessJournal:
             if validation_request is not None:
                 result["validation_request"] = validation_request
             return result
-        self.scheduler._ready()
+        self.scheduler.require_ready()
         with self.database.transaction() as tx:
             self.scheduler._admit(tx, identity)
         observed = WindowsWorkspace(config["canonical_root"])
@@ -192,11 +193,11 @@ class ProcessJournal:
             return
         publication = doc["process_publication"]
         record = ArtifactRecord(publication["run_id"], ArtifactRef(**publication["reference"]))
-        self.registry.register(tx, record, kind="process_manifest", created_at=_stamp(self.scheduler.clock()))
+        self.registry.register(tx, record, kind="process_manifest", created_at=utc_timestamp(self.scheduler.clock()))
         tx.execute("INSERT INTO process_plans VALUES (?,?,?,?,?,?,?,?,?,?)", (
             request["call_id"], request["identity"]["run_id"], record.reference.artifact_id, record.reference.sha256,
             manifest["spec"]["reservation_id"], canonical_bytes(manifest["spec"]).decode(), manifest["spec_digest"],
-            canonical_bytes(manifest["workspace"]).decode(), manifest["environment_digest"], _stamp(self.scheduler.clock())))
+            canonical_bytes(manifest["workspace"]).decode(), manifest["environment_digest"], utc_timestamp(self.scheduler.clock())))
         if self.validation is not None:
             self.validation.register_request(tx, doc)
 
@@ -248,7 +249,7 @@ class ProcessJournal:
             raise AdmissionDenied("PROCESS_PLAN_REQUIRED")
         prepared = display.prepare(identity.run_id, arguments.reference)
         with self.database.transaction() as tx:
-            rendered = display.register(tx, prepared, created_at=_stamp(self.scheduler.clock()))
+            rendered = display.register(tx, prepared, created_at=utc_timestamp(self.scheduler.clock()))
             tx.commit()
         request = loads(row["request"])
         manifest = {"spec_digest": row["spec_digest"], "environment_digest": row["environment_digest"]}
@@ -279,12 +280,12 @@ class ProcessJournal:
                 or review["policy_summary"] != self._summary(manifest) or len(review["permissions"]) != 1
                 or review["permissions"][0]["capability"] != "process_execute" or review["permissions"][0]["scope"] != "process"):
             raise AdmissionDenied("APPROVAL_REVIEW_MISMATCH")
-        approvals.record_authorization(tx, "process", request["call_id"], evidence, _stamp(self.scheduler.clock()))
+        approvals.record_authorization(tx, "process", request["call_id"], evidence, utc_timestamp(self.scheduler.clock()))
 
     def verify_reservation(self, reservation: ExecutionReservation) -> bool:
         try:
             self.scheduler.lease.require_held()
-            self.scheduler._ready()
+            self.scheduler.require_ready()
             with self._lock:
                 control = self._controls.get(reservation.reservation_id)
                 check_current = self._checks.get(reservation.reservation_id)

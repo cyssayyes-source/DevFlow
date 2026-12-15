@@ -24,7 +24,7 @@ from devflow.context.ports import InputMeasurement, PreparedContext, ToolExposur
 from devflow.agent.state.ports import GraphPosition
 from devflow.context.compaction_selection_port import CompactionSourceSelection
 from devflow.application.common.errors import IdempotencyConflict, StorageError
-from devflow.runtime.scheduler import _stamp
+from devflow.application.common.time import utc_timestamp
 
 
 _FORMAT = "devflow.compaction-replacement.v1"
@@ -248,7 +248,7 @@ class CompactionReplacementService:
                         raise AdmissionDenied("COMPACTION_CONTEXT_CHANGED")
                     result = self._existing(tx, proof, ready, measured)
                     if result is None:
-                        now = _stamp(self.runtime.scheduler.clock())
+                        now = utc_timestamp(self.runtime.scheduler.clock())
                         for publication, kind in zip(publications, _KINDS, strict=True):
                             self.sources.registry.register(tx, publication, kind=kind, created_at=now)
                         refs = (publications[0].reference, publications[1].reference)
@@ -257,7 +257,7 @@ class CompactionReplacementService:
                             self._response(ready, measured, refs), now)
                         result = self._existing(tx, proof, ready, measured)
                     self.ready._open(proof.position.identity)
-                    self.runtime.scheduler._ready()
+                    self.runtime.scheduler.require_ready()
                     tx.commit()
             assert result is not None
             self._read(result, measured)

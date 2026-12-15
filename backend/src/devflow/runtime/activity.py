@@ -16,7 +16,8 @@ from devflow.runtime.models import ModelGateway
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.state.ports import GraphIdentity, GraphPosition
 from devflow.application.common.errors import StorageError
-from devflow.runtime.scheduler import RunScheduler, _stamp
+from devflow.application.common.time import utc_timestamp
+from devflow.runtime.scheduler import RunScheduler
 from devflow.runtime.tools import ReadOnlyToolGateway
 from devflow.tools.validation import canonical_bytes
 
@@ -63,12 +64,12 @@ class RunActivityService:
 
     def _changed(self, tx: SqliteUnitOfWork, identity: GraphIdentity, version: int) -> None:
         if self.ledger.snapshot(tx, identity)["version"] != version:
-            append_accounting_update(tx, identity.run_id, _stamp(self.scheduler.clock()))
+            append_accounting_update(tx, identity.run_id, utc_timestamp(self.scheduler.clock()))
 
     def checkpoint_in(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> dict[str, Any]:
         result, changed = self.ledger.checkpoint_with_change(tx, identity)
         if changed:
-            append_accounting_update(tx, identity.run_id, _stamp(self.scheduler.clock()))
+            append_accounting_update(tx, identity.run_id, utc_timestamp(self.scheduler.clock()))
         return result
 
     @staticmethod
@@ -108,7 +109,7 @@ class RunActivityService:
             with self.scheduler.database.transaction() as tx:
                 if not self.ledger.managed(tx, identity):
                     return
-                self.scheduler._ready()
+                self.scheduler.require_ready()
                 run = tx.execute("SELECT * FROM runs WHERE id=?", (identity.run_id,)).fetchone()
                 segment = tx.execute("SELECT * FROM graph_segments WHERE run_id=? ORDER BY rowid DESC LIMIT 1",
                                      (identity.run_id,)).fetchone()

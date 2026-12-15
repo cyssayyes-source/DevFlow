@@ -37,7 +37,8 @@ from devflow.runtime.compaction_successor_records import require_successor_recor
 from devflow.runtime.compaction_versions import ADOPTED_SUCCESSOR_GRAPHS
 from devflow.runtime import workspace_context
 from devflow.runtime.role_candidates import RoleCandidateContext
-from devflow.runtime.scheduler import RunScheduler, _stamp
+from devflow.application.common.time import utc_timestamp
+from devflow.runtime.scheduler import RunScheduler
 from devflow.workspaces.models import WorkspaceError
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, measure_dispatch
 from devflow.runtime.sources import AcquiredSource, ContextPublication, RegisteredContext, _Fact, _HistorySelection
@@ -104,9 +105,9 @@ class AgentSourceService(GenericContextSourceService):
                 if existing is None:
                     if current["workspace_id"] != run["workspace_id"]:
                         raise AdmissionDenied("CONTEXT_IDENTITY_CONFLICT")
-                    self.registry.register(tx, record, kind=_SKILL_CATALOG_KIND, created_at=_stamp(server_now))
+                    self.registry.register(tx, record, kind=_SKILL_CATALOG_KIND, created_at=utc_timestamp(server_now))
                     tx.execute("INSERT INTO run_skill_catalogs VALUES (?,?,?,?,?)", (identity.run_id,
-                        current["workspace_id"], record.reference.artifact_id, record.reference.sha256, _stamp(server_now)))
+                        current["workspace_id"], record.reference.artifact_id, record.reference.sha256, utc_timestamp(server_now)))
                     existing = tx.execute("SELECT artifact_id,content_hash,workspace_id FROM run_skill_catalogs WHERE run_id=?",
                                           (identity.run_id,)).fetchone()
                 tx.commit()
@@ -235,7 +236,7 @@ class AgentSourceService(GenericContextSourceService):
             target = workspace_context.actor_target(tx, run, request)
         if target is None:
             return None
-        content = workspace_context.capture(run, target, kind=self._workspace_context_kind, checkpoint=self.scheduler._ready)
+        content = workspace_context.capture(run, target, kind=self._workspace_context_kind, checkpoint=self.scheduler.require_ready)
         if content is None:
             return None
         record = self.store.publish_raw(identity.run_id, content)
@@ -246,7 +247,7 @@ class AgentSourceService(GenericContextSourceService):
                     current["context_revision"]) != (run["config_hash"], request["based_input_seq"],
                     request["based_input_seq"], request["context_revision"]):
                 raise AdmissionDenied("AGENT_CONTEXT_SUPERSEDED")
-            self.registry.register(tx, record, kind=self._workspace_context_kind, created_at=_stamp(server_now))
+            self.registry.register(tx, record, kind=self._workspace_context_kind, created_at=utc_timestamp(server_now))
             tx.commit()
         return self.acquire(identity.run_id, record.reference.artifact_id, kind="artifact", server_now=server_now)
 
@@ -257,7 +258,7 @@ class AgentSourceService(GenericContextSourceService):
         for row in refs:
             ref = self._reference(tx, row["id"], run["id"], "restricted_raw")
             content = self.artifacts.read_internal(ref, run_id=run["id"])
-            if not workspace_context.unchanged(run, content, kind=row["kind"], checkpoint=self.scheduler._ready):
+            if not workspace_context.unchanged(run, content, kind=row["kind"], checkpoint=self.scheduler.require_ready):
                 raise AdmissionDenied("CONTEXT_SOURCE_CHANGED")
 
     def _basis_facts(self, tx: SqliteUnitOfWork, basis: DecisionBasis,
@@ -369,7 +370,7 @@ class AgentSourceService(GenericContextSourceService):
                role: Role, step_id: str | None, now: datetime, *,
                preparation_check: Callable[[SqliteUnitOfWork, GraphIdentity], None] | None = None,
                state_format: str = FORMAT, excluding_assembly: str | None = None) -> dict[str, Any]:
-        self.scheduler._ready()
+        self.scheduler.require_ready()
         (preparation_check or self.scheduler._admit)(tx, identity)
         run = self._run(tx, identity.run_id)
         self._identity(run, identity)
@@ -440,11 +441,11 @@ class AgentSourceService(GenericContextSourceService):
                 prior = tx.execute("SELECT source_ref,document FROM agent_context_snapshots WHERE run_id=? AND request_id=?",
                                    (identity.run_id, request_id)).fetchone()
                 if prior is None:
-                    self.registry.register(tx, record, kind=_KIND, created_at=_stamp(now))
+                    self.registry.register(tx, record, kind=_KIND, created_at=utc_timestamp(now))
                     reference = record.reference.artifact_id
                     tx.execute("INSERT INTO agent_context_snapshots VALUES (?,?,?,?,?,?,?,?)", (
                         reference, identity.run_id, request_id, canonical_bytes(asdict(identity)).decode(), role,
-                        content.decode(), record.reference.sha256, _stamp(now)))
+                        content.decode(), record.reference.sha256, utc_timestamp(now)))
                 elif prior["document"].encode() != content:
                     raise IdempotencyConflict("Role context request already has another basis")
                 else:
@@ -640,7 +641,7 @@ class AgentSourceService(GenericContextSourceService):
             prior = tx.execute("SELECT source_ref,basis FROM agent_context_bindings WHERE assembly_id=?", (registered.guard.assembly_id,)).fetchone()
             if prior is None:
                 tx.execute("INSERT INTO agent_context_bindings VALUES (?,?,?,?,?)", (registered.guard.assembly_id,
-                    snapshots[0], identity.run_id, _encoded(basis), _stamp(server_now)))
+                    snapshots[0], identity.run_id, _encoded(basis), utc_timestamp(server_now)))
             elif tuple(prior) != (snapshots[0], _encoded(basis)):
                 raise IdempotencyConflict("Assembly already has another role basis")
             return registered

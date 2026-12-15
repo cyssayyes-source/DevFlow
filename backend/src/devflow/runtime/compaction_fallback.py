@@ -25,7 +25,7 @@ from devflow.agent.state.compaction_boundary import StoppedCompactionResult
 from devflow.application.common.artifacts import ArtifactIntegrityError, ArtifactRecord, ArtifactRef
 from devflow.agent.state.ports import GraphPosition
 from devflow.application.common.errors import StorageError
-from devflow.runtime.scheduler import _stamp
+from devflow.application.common.time import utc_timestamp
 
 
 class CompactionFallbackService:
@@ -105,7 +105,7 @@ class CompactionFallbackService:
                     raise AdmissionDenied("COMPACTION_CONTEXT_CHANGED")
                 existing = load_fallback_record(tx, identity, proof.request.summary_request)
                 if existing is None:
-                    now = _stamp(self.runtime.scheduler.clock())
+                    now = utc_timestamp(self.runtime.scheduler.clock())
                     tx.execute("INSERT INTO compaction_fallbacks VALUES(?,?,?,?,?,?,?,?,?,?,?)", (
                         proof.request.summary_request.request_id, identity.run_id,
                         proof.request.summary_request.request_id, proof.request.original_request.request_id,
@@ -118,7 +118,7 @@ class CompactionFallbackService:
                 if existing is None or existing.binding != encoded:
                     raise StorageError(CORRUPT)
                 self.ready._open(identity)
-                self.runtime.scheduler._ready()
+                self.runtime.scheduler.require_ready()
                 tx.commit()
             return existing
 
@@ -201,7 +201,7 @@ class CompactionFallbackService:
             suppression = canonical_bytes(value["suppression"])
             existing = load_fallback_record(tx, identity, request.summary_request)
             if existing is None:
-                now = _stamp(self.runtime.scheduler.clock())
+                now = utc_timestamp(self.runtime.scheduler.clock())
                 self.sources.registry.register(tx, publication, kind="compaction_candidate_rejection", created_at=now)
                 tx.execute("INSERT INTO compaction_candidate_fallbacks VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", (
                     request.summary_request.request_id, identity.run_id, request.original_request.request_id,
@@ -216,7 +216,7 @@ class CompactionFallbackService:
                     or existing.binding != encoded):
                 raise StorageError(CORRUPT)
             self.ready._open(identity)
-            self.runtime.scheduler._ready()
+            self.runtime.scheduler.require_ready()
             tx.commit()
         self._read_candidate_rejection(existing, evidence_bytes, rejected, record)
         return existing

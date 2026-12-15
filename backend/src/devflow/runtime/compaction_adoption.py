@@ -21,7 +21,7 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.state.compaction_link import StoppedCompactionLink
 from devflow.agent.state.ports import GraphPosition
 from devflow.application.common.errors import StorageError
-from devflow.runtime.scheduler import _stamp
+from devflow.application.common.time import utc_timestamp
 
 
 GraphCheck = Callable[[SqliteUnitOfWork], dict[str, Any]]
@@ -102,7 +102,7 @@ class CompactionAdoptionService:
                     or tx.execute("SELECT 1 FROM model_attempts WHERE model_step_id=? LIMIT 1",
                                   (step["id"],)).fetchone() is not None):
                 raise AdmissionDenied("COMPACTION_SUCCESSOR_ALREADY_SENT")
-            now = _stamp(self.runtime.scheduler.clock())
+            now = utc_timestamp(self.runtime.scheduler.clock())
             reference = "compaction_adoption_" + digest
             tx.execute("INSERT INTO compaction_adoptions VALUES(?,?,?,?,?,?,?,?)", (
                 request.request_id, identity.run_id, step["id"], binding["segment"]["id"],

@@ -102,7 +102,7 @@ def _facts(sources: AgentSourceService, scheduler: RunScheduler, tx: SqliteUnitO
     run = sources._run(tx, step_request["context"]["run_id"])
     identity = GraphIdentity(run["id"], run["graph_thread_id"], run["execution_epoch"],
                              run["graph_version"], run["state_schema_version"])
-    scheduler._ready()
+    scheduler.require_ready()
     scheduler._authorize_run(tx, identity.run_id)
     step = tx.execute("SELECT * FROM model_steps WHERE id=? AND run_id=?",
                       (step_request["model_step_id"], identity.run_id)).fetchone()

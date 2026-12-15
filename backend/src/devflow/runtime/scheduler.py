@@ -9,6 +9,7 @@ import json
 import sqlite3
 from typing import TYPE_CHECKING, Any, Literal, cast
 
+from devflow.application.common.time import utc_timestamp
 from devflow.application.runs.schedule import schedule as schedule_run
 from devflow.infrastructure.sqlite.repositories.events import append_run_event
 from devflow.infrastructure.sqlite.repositories.runs import SqliteSchedulingLedger
@@ -34,19 +35,15 @@ if TYPE_CHECKING:
     from devflow.application.workspace_protection.service import WorkspaceProtectionService
 
 
-_event = append_run_event  # Compatibility for legacy scheduler imports.
+# Compatibility for legacy scheduler imports.
+_event = append_run_event
+_stamp = utc_timestamp
 
 Operation = Literal["start", "advance", "resume", "apply_inputs"]
 
 
 def _utc() -> datetime:
     return datetime.now(timezone.utc)
-
-
-def _stamp(value: datetime) -> str:
-    if value.tzinfo is None or value.utcoffset() is None:
-        raise ValueError("Clock must return a timezone-aware value")
-    return value.astimezone(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
 
 
 @dataclass(frozen=True)
@@ -88,15 +85,12 @@ class RunScheduler:
         self.activity.ledger.managed(tx, identity)
         return self.activity
 
-    def _ready(self) -> None:
+    def require_ready(self) -> None:
+        """Require the original lease and healthy storage before admitting work."""
         self.lease.require_held()
         health = self.health.snapshot()
         if health.status != "healthy" or health.maintenance_reasons:
             raise AdmissionDenied("BACKEND_NOT_READY")
-
-    def require_ready(self) -> None:
-        """Validate the scheduler's storage lease and health for adapters."""
-        self._ready()
 
     def schedule(self, run_id: str) -> GraphIdentity:
         """Acquire the Workspace claim once. A duplicate never increments epoch."""
@@ -114,20 +108,20 @@ class RunScheduler:
     def _schedule(self, run_id: str) -> GraphIdentity:
         validate("common.schema.json", run_id, "Id", version=2)
         with self.database.transaction() as tx:
-            self._ready()
+            self.require_ready()
             now = self.clock()
             facts = schedule_run(
                 SqliteSchedulingLedger(tx), run_id, self.worker_id, now,
                 authorize=lambda: self._authorize_run(tx, run_id),
                 require_time=lambda: read_run_limits(tx, run_id).require_time(now),
-                stamp=_stamp,
+                stamp=utc_timestamp,
             )
-            append_run_event(tx, run_id, "run.status_changed", {"from": "queued", "to": "running"}, _stamp(now))
+            append_run_event(tx, run_id, "run.status_changed", {"from": "queued", "to": "running"}, utc_timestamp(now))
             identity = GraphIdentity(run_id, facts.graph_thread_id, facts.execution_epoch + 1,
                                      facts.graph_version, facts.state_schema_version)
             if self.owner is not None:
-                self.owner.bind_run(tx, identity, now=_stamp(now))
-            self._ready()
+                self.owner.bind_run(tx, identity, now=utc_timestamp(now))
+            self.require_ready()
             tx.commit()
         if self.protection is not None:
             self.protection.baseline(run_id)
@@ -179,7 +173,7 @@ class RunScheduler:
             raise ValueError("Graph request exceeds byte limit")
         digest = request_digest({"operation": operation, "identity": asdict(identity), "request": request})
         with self.database.transaction() as tx:
-            self._ready()
+            self.require_ready()
             existing = tx.execute("SELECT request_hash FROM graph_segments WHERE id=?", (segment_id,)).fetchone()
             if existing is not None:
                 if existing["request_hash"] != digest:
@@ -210,8 +204,8 @@ class RunScheduler:
             tx.execute("INSERT INTO graph_segments (id,run_id,execution_epoch,worker_id,operation,request_hash,request,"
                        "status,reserved_at) VALUES (?,?,?,?,?,?,?,'reserved',?)",
                        (segment_id, identity.run_id, identity.execution_epoch, self.worker_id, operation,
-                        digest, document, _stamp(self.clock())))
-            self._ready()
+                        digest, document, utc_timestamp(self.clock())))
+            self.require_ready()
             tx.commit()
         return SegmentReservation(segment_id, identity, operation, digest, self.worker_id)
 
@@ -241,7 +235,7 @@ class RunScheduler:
                     return
                 raise IdempotencyConflict("Graph segment already has different settled evidence")
             tx.execute("UPDATE graph_segments SET status='settled',position=?,drain=?,finished_at=? WHERE id=?",
-                       (position_json, drain_json, _stamp(self.clock()), reservation.segment_id))
+                       (position_json, drain_json, utc_timestamp(self.clock()), reservation.segment_id))
             activity = self._activity_for(tx, reservation.identity)
             if activity is not None:
                 activity.checkpoint_in(tx, reservation.identity)
@@ -256,7 +250,7 @@ class RunScheduler:
             changed = tx.execute("UPDATE graph_segments SET status='unknown',error_code=?,finished_at=? "
                                  "WHERE id=? AND run_id=? AND execution_epoch=? AND worker_id=? AND request_hash=? "
                                  "AND status='reserved'",
-                                 (error_code, _stamp(self.clock()), reservation.segment_id, reservation.identity.run_id,
+                                 (error_code, utc_timestamp(self.clock()), reservation.segment_id, reservation.identity.run_id,
                                   reservation.identity.execution_epoch, reservation.worker_id, reservation.request_hash))
             if changed.rowcount != 1:
                 raise AdmissionDenied("GRAPH_SEGMENT_MISMATCH")
@@ -268,7 +262,7 @@ class RunScheduler:
             if row["status"] in ("running", "waiting_approval", "waiting_input", "cancelling"):
                 tx.execute("UPDATE runs SET status='recovering',version=version+1 WHERE id=?", (reservation.identity.run_id,))
                 append_run_event(tx, reservation.identity.run_id, "run.status_changed",
-                       {"from": row["status"], "to": "recovering"}, _stamp(self.clock()))
+                       {"from": row["status"], "to": "recovering"}, utc_timestamp(self.clock()))
             tx.commit()
 
     def completed(self, identity: GraphIdentity, *, segment_id: str, operation: Operation,
@@ -313,7 +307,7 @@ class RunScheduler:
         if row["pause_generation"] != command.expected_pause_generation:
             raise AdmissionDenied("PAUSE_GENERATION_CONFLICT")
         changed = (row["pause_status"] == "active") == (command.action == "pause")
-        now = _stamp(self.clock())
+        now = utc_timestamp(self.clock())
         generation = row["pause_generation"] + int(changed)
         status = row["pause_status"]
         if changed:

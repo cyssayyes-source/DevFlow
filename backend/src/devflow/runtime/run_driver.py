@@ -117,7 +117,7 @@ class RunDriver:
                 raise AdmissionDenied("RUN_DRIVER_ALREADY_STARTED")
             loop = asyncio.get_running_loop()
             try:
-                self.scheduler._ready()
+                self.scheduler.require_ready()
                 self.runtime.configure_from_run(self.identity, self.runs)
                 self.activity.ledger.configure(self.identity)
                 with self.scheduler.database.transaction() as tx:
@@ -205,7 +205,7 @@ class RunDriver:
             status: Literal["succeeded", "failed", "cancelled"] = run["status"]
             self._outcome = RunDriverOutcome(status, run["stop_reason"], self.position)
             return False
-        self.scheduler._ready()
+        self.scheduler.require_ready()
         if run["cancel_requested_at"] is not None:
             self.phase = "cancelling"
             await self.cancellation.settle_cancel(self.identity, command_id=self._cancel_command(), timeout=self._drain_timeout)

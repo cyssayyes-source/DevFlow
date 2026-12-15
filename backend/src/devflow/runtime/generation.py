@@ -25,7 +25,7 @@ from devflow.runtime.run_authorization_service import RunAuthorizationService
 from devflow.runtime.run_creation_intents import RunCreationIntentService
 from devflow.application.runs.snapshots import encode_snapshot as _encode, snapshot_hash as _hash
 from devflow.application.common.errors import RunCreationError
-from devflow.runtime.scheduler import _stamp
+from devflow.application.common.time import utc_timestamp
 
 
 T = TypeVar("T")
@@ -144,7 +144,7 @@ class GenerationService:
                 self._receipt_request(reference, confirmation_id), 202,
                 {"version": "devflow.generation-received.v1", "intent": reference,
                  "confirmation_id": confirmation_id, "instance_id": self.instance_id},
-                _stamp(self.intents._now()))
+                utc_timestamp(self.intents._now()))
             tx.commit()
 
     async def prepare(self, request: dict[str, Any], *, automatic_history: bool = False) -> dict[str, Any]:

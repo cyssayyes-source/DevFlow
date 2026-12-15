@@ -54,7 +54,8 @@ from devflow.infrastructure.sqlite.repositories.accounting import read_run_limit
 from devflow.runtime.model_telemetry import publish_model_evidence
 from devflow.integrations.telemetry.ports import TelemetrySink
 from devflow.infrastructure.sqlite.repositories.events import append_run_event
-from devflow.runtime.scheduler import RunScheduler, _stamp
+from devflow.application.common.time import utc_timestamp
+from devflow.runtime.scheduler import RunScheduler
 
 if TYPE_CHECKING:
     from devflow.runtime.compaction_successor_steps import SuccessorStepPreparation
@@ -362,7 +363,7 @@ class ModelGateway:
                 or config["state_schema_version"] != identity.state_schema_version):
             raise AdmissionDenied("MODEL_IDENTITY_CONFLICT")
         if starting:
-            self.scheduler._ready()
+            self.scheduler.require_ready()
             (preparation_check or self.scheduler._admit)(tx, identity)
         else:
             health = self.scheduler.health.snapshot()
@@ -519,7 +520,7 @@ class ModelGateway:
                         if row["request_hash"] != fingerprint:
                             raise IdempotencyConflict("Logical request already has different immutable input")
                     return prior
-                self.scheduler._ready()
+                self.scheduler.require_ready()
                 (preparation_check or self.scheduler._admit)(tx, identity)
                 if not compactor and successor_preparation is None:
                     original = tx.execute("SELECT based_input_seq,context_revision FROM agent_role_requests WHERE id=?",
@@ -549,7 +550,7 @@ class ModelGateway:
                        "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'prepared',?)", (
                            request["model_step_id"], identity.run_id, request_id, role, expected_output_schema,
                            encoded, fingerprint, encoded_basis, request["input_ref"]["artifact_id"],
-                           request["input_hash"], input_token_bound, counter_version, _stamp(self.clock())))
+                           request["input_hash"], input_token_bound, counter_version, utc_timestamp(self.clock())))
             row = tx.execute("SELECT * FROM model_steps WHERE id=?", (request["model_step_id"],)).fetchone()
             assert row is not None
             run = self._current(tx, identity, row, starting=True, preparation_check=preparation_check,
@@ -823,7 +824,7 @@ class ModelGateway:
                        "request_id,request,status,reserved_tokens,reserved_seconds,reserved_at) "
                        "VALUES(?,?,?,?,?,?,?,?,'reserved',?,?,?)", (
                            attempt_id, identity.run_id, step["id"], attempt_no, identity.execution_epoch,
-                           self.scheduler.worker_id, actual["request_id"], _encode(actual), tokens, seconds, _stamp(self.clock())))
+                           self.scheduler.worker_id, actual["request_id"], _encode(actual), tokens, seconds, utc_timestamp(self.clock())))
             updated = tx.execute("UPDATE model_steps SET status='requesting',current_attempt_id=?,version=version+1 "
                                  "WHERE id=? AND version=? AND current_attempt_id IS NULL AND accepted_attempt_id IS NULL",
                                  (attempt_id, step["id"], step["version"]))
@@ -843,7 +844,7 @@ class ModelGateway:
         # A reservation survives pause/new input; cancellation and authorization
         # revocation still fence physical sending at this local coordination point.
         with self.database.transaction() as tx:
-            self.scheduler._ready()
+            self.scheduler.require_ready()
             self.scheduler._authorize_run(tx, identity.run_id)
             row = tx.execute("SELECT r.*,c.config_snapshot,c.deadline_at FROM runs r JOIN run_configurations c ON c.run_id=r.id "
                              "WHERE r.id=?", (identity.run_id,)).fetchone()
@@ -878,7 +879,7 @@ class ModelGateway:
             if activity is not None:
                 activity.ledger.require_available(tx, identity)
             changed = tx.execute("UPDATE model_attempts SET status='requesting',started_at=? WHERE id=? AND status='reserved'",
-                                 (_stamp(self.clock()), request["attempt_id"]))
+                                 (utc_timestamp(self.clock()), request["attempt_id"]))
             if changed.rowcount != 1:
                 raise AdmissionDenied("MODEL_ATTEMPT_ALREADY_DISPATCHED")
             self._require_open(identity)
@@ -891,7 +892,7 @@ class ModelGateway:
                 "model_profile": request["step"]["model_profile"], "model_step_id": request["step"]["model_step_id"],
                 "attempt_id": request["attempt_id"], "attempt_no": request["attempt_no"],
                 "execution_epoch": request["execution_epoch"], "response_complete": False,
-                "local_finished_at": _stamp(self.clock()), "finish_reason": "cancelled" if cancelled else "unknown",
+                "local_finished_at": utc_timestamp(self.clock()), "finish_reason": "cancelled" if cancelled else "unknown",
                 "response_ref": None, "continuation_ref": None, "usage": {
                     "input_tokens": 0 if unsent else None, "output_tokens": 0 if unsent else None,
                     "cached_input_tokens": 0 if unsent else None, "measurement_quality": "measured" if unsent else "unknown"},
@@ -1093,7 +1094,7 @@ class ModelGateway:
                 self._artifact(tx, identity.run_id, result["continuation_ref"]["artifact"])
             retirement = _new("retirement_")
             settled_at = self.clock()
-            now = _stamp(settled_at)
+            now = utc_timestamp(settled_at)
             tx.execute("INSERT INTO model_retirements VALUES(?,?,?,?,1,1,?)",
                        (retirement, attempt["id"], attempt["execution_epoch"], attempt["worker_id"], now))
             amount = self._charge(result["usage"], attempt["reserved_tokens"])
@@ -1121,7 +1122,7 @@ class ModelGateway:
                 if retry_after is not None:
                     retry_time = max(retry_time, retry_after.received_at + timedelta(seconds=retry_after.delay_seconds))
                     delay = (retry_time - settled_at).total_seconds()
-                retry_ref, retry_at = _new("retry_"), _stamp(retry_time)
+                retry_ref, retry_at = _new("retry_"), utc_timestamp(retry_time)
             tx.execute("UPDATE model_attempts SET status=?,charged_tokens=?,measurement_quality=?,usage=?,response_ref=?,"
                        "result=?,error_code=?,local_finished_at=?,local_retirement_ref=?,retry_at=?,retry_ref=? WHERE id=?", (
                            status, amount, result["usage"]["measurement_quality"], _encode(result["usage"]),
@@ -1186,7 +1187,7 @@ class ModelGateway:
                 raise AdmissionDenied("MODEL_USAGE_QUALITY_REGRESSION")
             amount = self._charge(usage, attempt["reserved_tokens"])
             tx.execute("INSERT INTO model_usage_evidence VALUES(?,?,?,?,?,?,?)", (
-                attempt_id, evidence_id, revision, document, _digest(document), amount, _stamp(self.clock())))
+                attempt_id, evidence_id, revision, document, _digest(document), amount, utc_timestamp(self.clock())))
             tx.execute("UPDATE budget_accounts SET version=version+1,consumed_tokens=consumed_tokens+? WHERE run_id=?",
                        (amount - attempt["charged_tokens"], attempt["run_id"]))
             tx.execute("UPDATE model_attempts SET charged_tokens=?,measurement_quality=?,usage=? WHERE id=?",
@@ -1201,7 +1202,7 @@ class ModelGateway:
 
     def _budget_event(self, tx: SqliteUnitOfWork, run_id: str) -> None:
         from devflow.infrastructure.sqlite.repositories.events import append_accounting_update
-        append_accounting_update(tx, run_id, _stamp(self.clock()))
+        append_accounting_update(tx, run_id, utc_timestamp(self.clock()))
 
     def budget(self, run_id: str) -> dict[str, Any]:
         with self.database.transaction() as tx:

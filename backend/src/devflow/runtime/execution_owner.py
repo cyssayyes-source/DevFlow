@@ -64,7 +64,8 @@ from devflow.runtime.role_candidates import RoleCandidateService
 from devflow.runtime.run_driver import RunDriver
 from devflow.runtime.run_credentials import RunCredentialStore
 from devflow.runtime.runs import RunCreationError, RunService
-from devflow.runtime.scheduler import RunScheduler, _stamp
+from devflow.application.common.time import utc_timestamp
+from devflow.runtime.scheduler import RunScheduler
 from devflow.runtime.tool_cycle import ToolCallVerifier, ToolCycleService
 from devflow.runtime.tools import NativeReadBinding, ReadOnlyToolGateway
 from devflow.runtime.workspace_validation import WorkspaceValidationPolicies
@@ -275,7 +276,7 @@ class AgentExecutionOwner:
 
     def _require_original(self) -> None:
         self._require_loop()
-        self.scheduler._ready()
+        self.scheduler.require_ready()
         self.saver._require_open()
         assert self.scheduler.owner is not None
         with self.scheduler.database.transaction() as tx:
@@ -481,7 +482,7 @@ class AgentExecutionOwner:
                     assert self.scheduler.owner is not None
                     self.scheduler.owner.require_current(tx)
                     SqliteArtifactRegistry(self.scheduler.database).register(tx, record, kind="model",
-                        created_at=_stamp(self.scheduler.clock()))
+                        created_at=utc_timestamp(self.scheduler.clock()))
                     tx.commit()
             except (StorageError, sqlite3.DatabaseError, ArtifactError):
                 self._fault()

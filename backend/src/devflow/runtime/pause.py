@@ -16,7 +16,8 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import StorageError
 from devflow.infrastructure.sqlite.repositories.events import append_run_event
-from devflow.runtime.scheduler import RunScheduler, _stamp
+from devflow.application.common.time import utc_timestamp
+from devflow.runtime.scheduler import RunScheduler
 from devflow.runtime.tools import ReadOnlyToolGateway
 from devflow.tools.validation import canonical_bytes
 
@@ -31,7 +32,7 @@ class RunPauseService:
         self.coordinator, self.models, self.tools = coordinator, models, tools
 
     def _run(self, tx: SqliteUnitOfWork, identity: GraphIdentity, generation: int) -> sqlite3.Row:
-        self.scheduler._ready()
+        self.scheduler.require_ready()
         row = tx.execute("SELECT r.*,c.graph_version,c.state_schema_version FROM runs r "
             "JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?", (identity.run_id,)).fetchone()
         if row is None or (row["graph_thread_id"], row["execution_epoch"], row["worker_id"],
@@ -122,7 +123,7 @@ class RunPauseService:
                 prior = self._prior(tx, run, identity)
                 if prior is not None:
                     return prior
-                evidence, now = self._evidence(tx, identity, run), _stamp(self.scheduler.clock())
+                evidence, now = self._evidence(tx, identity, run), utc_timestamp(self.scheduler.clock())
                 activity = self.scheduler._activity_for(tx, identity)
                 if activity is not None:
                     activity.close_pause(tx, identity, evidence)
@@ -133,7 +134,7 @@ class RunPauseService:
                     canonical_bytes(evidence).decode(), now))
                 append_run_event(tx, identity.run_id, "run.paused", {"pause_generation": expected_pause_generation,
                     "pause_status": "paused", "paused_at": now}, now)
-                self.scheduler._ready()
+                self.scheduler.require_ready()
                 tx.commit()
                 return {"run_id": identity.run_id, "pause_generation": expected_pause_generation, "pause_status": "paused",
                         "run_version": run["version"] + 1, "paused_at": now}

@@ -28,7 +28,8 @@ from devflow.application.common.errors import IdempotencyConflict
 from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
 from devflow.application.runs.projections import run_projection
 from devflow.infrastructure.sqlite.repositories.events import append_run_event
-from devflow.runtime.scheduler import RunScheduler, _stamp
+from devflow.application.common.time import utc_timestamp
+from devflow.runtime.scheduler import RunScheduler
 from devflow.tools.validation import canonical_bytes
 
 
@@ -74,7 +75,7 @@ class InputService:
         if backlog[0] >= self.max_pending or backlog[1] + len(content) > self.max_pending_bytes:
             raise AdmissionDenied('INPUT_BACKLOG_FULL')
         input_id, message_id = 'input_' + uuid4().hex, 'message_' + uuid4().hex
-        seq, now = run['received_input_seq'] + 1, _stamp(self.scheduler.clock())
+        seq, now = run['received_input_seq'] + 1, utc_timestamp(self.scheduler.clock())
         kind = 'guidance' if question is None else 'answer'
         text = payload['text'] if question is None else content.decode('utf-8')
         text_hash = hashlib.sha256(text.encode('utf-8')).hexdigest()
@@ -146,7 +147,7 @@ class InputService:
             run = self._run(tx, run_id)
             response = {'input': entry, 'run': run_projection(run, loads(run['config_snapshot']))}
             validate('api.schema.json', response, 'InputResponse', version=2)
-            tx.store_receipt(scope, idempotency_key, request, 200, response, _stamp(self.scheduler.clock()))
+            tx.store_receipt(scope, idempotency_key, request, 200, response, utc_timestamp(self.scheduler.clock()))
             tx.commit()
             return response
 
@@ -168,7 +169,7 @@ class InputService:
         return cast(InputBatch, decode_graph_document(row['batch'].encode(), expected_type=InputBatch))
 
     def _can_apply(self, tx: SqliteUnitOfWork, identity: GraphIdentity, expected: GraphPosition) -> sqlite3.Row:
-        self.scheduler._ready()
+        self.scheduler.require_ready()
         self.scheduler._admit(tx, identity)
         run = self.human._run(tx, identity)
         self.human._parked(tx, identity, expected)
@@ -213,7 +214,7 @@ class InputService:
                 return self._batch(prior)
             if (run['applied_input_seq'], run['context_revision']) != (expected_seq, previous_revision):
                 raise AdmissionDenied('INPUT_WATERMARK_CONFLICT')
-            now = _stamp(self.scheduler.clock())
+            now = utc_timestamp(self.scheduler.clock())
             self.registry.register(tx, record, kind='input_application', created_at=now)
             tx.execute('INSERT INTO input_applications (id,run_id,execution_epoch,expected_applied_input_seq,'
                        'from_seq,to_seq,previous_context_revision,context_revision,input_ids,input_ids_hash,inputs_ref,'
@@ -268,7 +269,7 @@ class InputService:
                               (identity.run_id, batch.from_seq, batch.to_seq)).fetchall()
             if tuple(row['id'] for row in rows) != batch.input_ids or any(row['status'] != 'received' for row in rows):
                 raise AdmissionDenied('INPUT_PREFIX_UNVERIFIED')
-            now = _stamp(self.scheduler.clock())
+            now = utc_timestamp(self.scheduler.clock())
             tx.execute("UPDATE input_applications SET status='confirmed',evidence=?,confirmed_at=? WHERE id=?",
                        (_graph(applied), now, batch.batch_id))
             tx.execute("UPDATE run_input_entries SET status='applied' WHERE run_id=? AND input_seq BETWEEN ? AND ?",
@@ -364,7 +365,7 @@ class QuestionWaitService(HumanWaitService):
         record = self.store.publish_raw(identity.run_id, canonical_bytes(proposal))
         request = WaitRequest(request_id, 'question', record.reference.artifact_id, based_input_seq, context_revision)
         with self.database.transaction() as tx:
-            self.scheduler._ready()
+            self.scheduler.require_ready()
             self.scheduler._admit(tx, identity)
             run = self._run(tx, identity)
             if (run['received_input_seq'], run['applied_input_seq'], run['context_revision']) != (
@@ -379,7 +380,7 @@ class QuestionWaitService(HumanWaitService):
                 if prior['binding_hash'] != binding_hash:
                     raise IdempotencyConflict('Question request binds a different immutable proposal')
                 return WaitRequest(**loads(prior['request']))
-            now = _stamp(self.scheduler.clock())
+            now = utc_timestamp(self.scheduler.clock())
             self.registry.register(tx, record, kind='question_proposal', created_at=now)
             tx.execute('INSERT INTO question_proposals VALUES (?,?,?,?,?,?,?,?,?)',
                        (request_id, identity.run_id, identity.execution_epoch, question_key, request.proposal_ref,
@@ -440,7 +441,7 @@ class QuestionWaitService(HumanWaitService):
         if request.kind != 'question':
             raise AdmissionDenied('WAIT_BINDING_CONFLICT')
         with self.database.transaction() as tx:
-            self.scheduler._ready()
+            self.scheduler.require_ready()
             run = self._run(tx, identity)
             proposal = tx.execute('SELECT * FROM question_proposals WHERE request_id=? AND run_id=? AND execution_epoch=?',
                                   (request.request_id, identity.run_id, identity.execution_epoch)).fetchone()
@@ -463,7 +464,7 @@ class QuestionWaitService(HumanWaitService):
             wait_id = 'question_' + uuid4().hex
             tx.execute('INSERT INTO questions (id,request_id,run_id,execution_epoch,question_key,revision,status,created_at) '
                        "VALUES (?,?,?,?,?,?,'preparing',?)", (wait_id, request.request_id, identity.run_id,
-                        identity.execution_epoch, proposal['question_key'], revision, _stamp(self.scheduler.clock())))
+                        identity.execution_epoch, proposal['question_key'], revision, utc_timestamp(self.scheduler.clock())))
             tx.execute('UPDATE runs SET blocking_question_id=?,version=version+1 WHERE id=?', (wait_id, identity.run_id))
             binding = WaitBinding('question', wait_id, revision)
             row = self._approval(tx, identity, binding)
@@ -493,7 +494,7 @@ class QuestionWaitService(HumanWaitService):
         if run['status'] == 'waiting_input':
             tx.execute("UPDATE runs SET status='running',version=version+1 WHERE id=?", (identity.run_id,))
             append_run_event(tx, identity.run_id, 'run.status_changed', {'from': 'waiting_input', 'to': 'running'},
-                   _stamp(self.scheduler.clock()))
+                   utc_timestamp(self.scheduler.clock()))
 
     def _invalidate(self, tx: SqliteUnitOfWork, identity: GraphIdentity, row: sqlite3.Row, reason: str) -> None:
         if row['status'] in ('answered', 'skipped'):
@@ -501,7 +502,7 @@ class QuestionWaitService(HumanWaitService):
         question = loads(row['question'])
         if row['status'] in ('preparing', 'pending'):
             status = 'expired' if reason == 'QUESTION_EXPIRED' else 'withdrawn'
-            now = _stamp(self.scheduler.clock())
+            now = utc_timestamp(self.scheduler.clock())
             tx.execute('UPDATE questions SET status=?,invalidation_reason=?,version=version+1 WHERE id=?',
                        (status, reason, row['id']))
             tx.execute('UPDATE runs SET version=version+1 WHERE id=?', (identity.run_id,))
@@ -526,7 +527,7 @@ class QuestionWaitService(HumanWaitService):
         validate_question_publishability(self._projection(row))
         tx.execute("UPDATE questions SET status='pending',version=version+1 WHERE id=?", (binding.wait_id,))
         tx.execute("UPDATE runs SET status='waiting_input',version=version+1 WHERE id=?", (identity.run_id,))
-        now = _stamp(self.scheduler.clock())
+        now = utc_timestamp(self.scheduler.clock())
         append_run_event(tx, identity.run_id, 'question.requested', self._projection(self._approval(tx, identity, binding)), now)
         append_run_event(tx, identity.run_id, 'run.status_changed', {'from': 'running', 'to': 'waiting_input',
                                                           'question_id': binding.wait_id}, now)
@@ -561,7 +562,7 @@ class QuestionWaitService(HumanWaitService):
             reason = self._reason(tx, identity, run, row)
             if reason:
                 self._invalidate(tx, identity, row, reason)
-                tx.store_receipt(scope, idempotency_key, request, 409, {'error_code': reason}, _stamp(now))
+                tx.store_receipt(scope, idempotency_key, request, 409, {'error_code': reason}, utc_timestamp(now))
                 tx.commit()
                 raise AdmissionDenied(reason)
             validate_answer(self._projection(row), request, run['status'], now=now)
@@ -574,10 +575,10 @@ class QuestionWaitService(HumanWaitService):
             self._running(tx, identity)
             append_run_event(tx, identity.run_id, 'question.answered', {'question_id': binding.wait_id,
                 'question_revision': binding.revision, 'version': row['version'] + 1, 'status': status,
-                'disposition': request['disposition'], 'input_id': entry['id'], 'input_seq': entry['input_seq']}, _stamp(now))
+                'disposition': request['disposition'], 'input_id': entry['id'], 'input_seq': entry['input_seq']}, utc_timestamp(now))
             run = self._run(tx, identity)
             response = {'input': entry, 'run': run_projection(run, loads(run['config_snapshot'])), 'resume_intent_id': intent_id}
             validate('api.schema.json', response, 'InputResponse', version=2)
-            tx.store_receipt(scope, idempotency_key, request, 200, response, _stamp(now))
+            tx.store_receipt(scope, idempotency_key, request, 200, response, utc_timestamp(now))
             tx.commit()
             return response

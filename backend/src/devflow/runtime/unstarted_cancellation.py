@@ -19,7 +19,8 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.application.workspace_protection.checkpoint import CheckpointAbsence
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict, StorageError
-from devflow.runtime.scheduler import RunScheduler, _stamp
+from devflow.application.common.time import utc_timestamp
+from devflow.runtime.scheduler import RunScheduler
 from devflow.runtime.termination import commit_terminal
 from devflow.runtime.unstarted_recovery import UnstartedRunRecovery
 
@@ -98,7 +99,7 @@ class UnstartedRunCancellation:
         observation = self.owner.probe.inspect(process)
         if observation.identity != process or observation.state != "exited":
             raise AdmissionDenied("RECOVERY_ORIGINAL_OWNER_NOT_EXITED")
-        observed_at = _stamp(self.scheduler.clock())
+        observed_at = utc_timestamp(self.scheduler.clock())
         async with self.owner.checkpoints.hold_absent_thread(identity.graph_thread_id) as absence:
             def barrier(tx: SqliteUnitOfWork) -> dict[str, Any]:
                 return self._barrier(tx, identity, version, absence, original_facts)

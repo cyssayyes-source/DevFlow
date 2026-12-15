@@ -24,7 +24,8 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactRecord
 from devflow.agent.state.ports import DrainEvidence, GraphIdentity, GraphPosition
 from devflow.infrastructure.sqlite.repositories.events import append_run_event
-from devflow.runtime.scheduler import RunScheduler, _stamp
+from devflow.application.common.time import utc_timestamp
+from devflow.runtime.scheduler import RunScheduler
 from devflow.runtime.validation_records import _encoded
 from devflow.runtime.workspace_validation import (
     ValidationCompletionObservation, WorkspaceValidationPolicies,
@@ -80,7 +81,7 @@ class RunFinalizer:
 
     def _barrier(self, tx: SqliteUnitOfWork, identity: GraphIdentity, segment_id: str,
                  candidate_id: str) -> tuple[sqlite3.Row, sqlite3.Row, GraphPosition]:
-        self.scheduler._ready()
+        self.scheduler.require_ready()
         self.scheduler._admit(tx, identity)
         run = self.ledger._identity(tx, identity)
         if run["received_input_seq"] != run["applied_input_seq"]:
@@ -227,7 +228,7 @@ class RunFinalizer:
             if activity is not None:
                 activity.close_terminal(tx, identity, {"request": request, "run_version": version,
                     "checkpoint_id": current_position.checkpoint_id})
-            now, message_id = _stamp(self.scheduler.clock()), "message_" + uuid4().hex
+            now, message_id = utc_timestamp(self.scheduler.clock()), "message_" + uuid4().hex
             self.registry.register(tx, projection, kind="run_result", created_at=now)
             self.registry.register(tx, evidence, kind="run_terminal_evidence", created_at=now)
             self.registry.register(tx, validation_evidence, kind="run_validation_assessment", created_at=now)

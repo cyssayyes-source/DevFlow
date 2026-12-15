@@ -132,7 +132,7 @@ class ObservationGateway:
         if definition["limits"]["max_result_bytes"] < 4096:
             raise AdmissionDenied("TOOL_LIMIT_EXCEEDED")
         with self.scheduler.database.transaction() as tx:
-            self.scheduler._ready()
+            self.scheduler.require_ready()
             self.scheduler._admit(tx, identity)
         return {"request": {"identity": asdict(identity), "call_id": call_id, "tool": tool,
             "arguments": arguments, "operation": "observe", "observation_profile": binding.profile_id,

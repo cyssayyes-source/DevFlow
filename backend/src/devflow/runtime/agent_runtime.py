@@ -52,7 +52,8 @@ from devflow.agent.state.compaction_request import CompactionRequest
 from devflow.agent.state.compaction_link import PreparedCompactionLink
 from devflow.agent.state.compaction_fallback import PreparedCompactionFallback
 from devflow.application.common.errors import IdempotencyConflict, StorageError
-from devflow.runtime.scheduler import RunScheduler, _stamp
+from devflow.application.common.time import utc_timestamp
+from devflow.runtime.scheduler import RunScheduler
 from devflow.runtime.runs import RunCreationError, RunService
 from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
 from devflow.runtime.sources import AcquiredSource
@@ -127,7 +128,7 @@ class AgentRuntimeService:
     def _configuration_operation(self) -> Iterator[None]:
         with self.scheduler.health.lifecycle.operation():
             try:
-                self.scheduler._ready()
+                self.scheduler.require_ready()
                 yield
             except (IdempotencyConflict, RunCreationError):
                 raise
@@ -151,11 +152,11 @@ class AgentRuntimeService:
                         for role in _ROLES if role not in existing}
         with self.database.transaction() as tx:
             self.ledger._identity(tx, identity)
-            self.scheduler._ready()
+            self.scheduler.require_ready()
             self.scheduler._admit(tx, identity)
             run = self.sources._run(tx, identity.run_id)
             self._profile_configuration(tx, identity, requirements, loop_policy, specs)
-            now = _stamp(self.scheduler.clock())
+            now = utc_timestamp(self.scheduler.clock())
             for role in _ROLES:
                 spec, instruction = specs[role], role_instruction(role)
                 self.sources._dispatch_facts(tx, run, spec)
@@ -176,7 +177,7 @@ class AgentRuntimeService:
                 self.registry.register(tx, publication, kind="context_instruction", created_at=now)
                 tx.execute("INSERT INTO agent_role_configurations VALUES (?,?,?,?,?,?,?,?,?)",
                     (identity.run_id, role, *values[:2], publication.reference.artifact_id, *values[2:], now))
-            self.scheduler._ready()
+            self.scheduler.require_ready()
             tx.commit()
 
     def _profile_configuration(self, tx: SqliteUnitOfWork, identity: GraphIdentity,
@@ -242,7 +243,7 @@ class AgentRuntimeService:
         model = ModelBinding(**value["model_binding"])
         with self.database.transaction() as tx:
             self.ledger._identity(tx, identity)
-            self.scheduler._ready()
+            self.scheduler.require_ready()
             self.scheduler._admit(tx, identity)
             existing = {row["role"]: FrozenModelDispatchSpec(row["dispatch_spec"].encode())
                 for row in tx.execute("SELECT role,dispatch_spec FROM agent_role_configurations WHERE run_id=?",
@@ -276,10 +277,10 @@ class AgentRuntimeService:
                 publication = self.sources.prepare_exposure(identity.run_id, model_profile=model.profile, role=role,
                     tools=tuple((item["provider_name"], item["tool"]) for item in expected))
                 with self.database.transaction() as tx:
-                    self.scheduler._ready()
+                    self.scheduler.require_ready()
                     self.scheduler._admit(tx, identity)
                     registered = self.sources.register_exposure(tx, identity, publication, server_now=self.scheduler.clock())
-                    self.scheduler._ready()
+                    self.scheduler.require_ready()
                     tx.commit()
                     reference = asdict(registered.reference)
             specs.append(FrozenModelDispatchSpec.create(run_id=identity.run_id,
@@ -353,12 +354,12 @@ class AgentRuntimeService:
                 "purpose_ref": trigger_ref, "step_id": step_id,
                 "based_input_seq": run["applied_input_seq"], "context_revision": run["context_revision"]}
             request_id = "role_" + sha256(canonical_bytes(document)).hexdigest()
-            self.scheduler._ready()
+            self.scheduler.require_ready()
             self.scheduler._admit(tx, identity)
             self.sources._state(tx, identity, request_id, role, step_id, self.scheduler.clock())
             tx.execute("INSERT INTO agent_role_requests VALUES (?,?,?,?,?,?,?,?,?,?)", (
                 request_id, identity.run_id, role, canonical_bytes(asdict(identity)).decode(), origin,
-                trigger_ref, step_id, document["based_input_seq"], document["context_revision"], _stamp(self.scheduler.clock())))
+                trigger_ref, step_id, document["based_input_seq"], document["context_revision"], utc_timestamp(self.scheduler.clock())))
             tx.commit()
             return ModelRoleRequest(request_id, role, trigger_ref)
 
@@ -515,7 +516,7 @@ class AgentRuntimeService:
                          identity.run_id, request.request_id)).fetchone()
                     if prior is None:
                         self.gateway._require_open(identity)
-                        self.scheduler._ready()
+                        self.scheduler.require_ready()
                         self.scheduler._admit(tx, identity)
                         retained = True
                 worker = self.scheduler.health.lifecycle.spawn(prepare)

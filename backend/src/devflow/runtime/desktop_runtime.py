@@ -20,7 +20,7 @@ from devflow.runtime.graph_retirement import UNRETIRED_GRAPH_SEGMENTS
 from devflow.application.common.errors import StorageError
 from devflow.runtime.queued_cancellation import cancel_never_started_in, never_started_in
 from devflow.infrastructure.sqlite.repositories.events import append_run_event
-from devflow.runtime.scheduler import _stamp
+from devflow.application.common.time import utc_timestamp
 
 if TYPE_CHECKING:
     from devflow.runtime.execution_shutdown import ExecutionShutdown
@@ -81,7 +81,7 @@ class DesktopLifecycle:
 
     def _reconcile(self) -> None:
         revision = self.health.begin_reconcile()
-        now = _stamp(datetime.now(timezone.utc))
+        now = utc_timestamp(datetime.now(timezone.utc))
         with self.database.transaction() as tx:
             self.lease.require_held()
             if tx.execute("PRAGMA quick_check").fetchall()[0][0] != "ok" or tx.execute("PRAGMA foreign_key_check").fetchall():
@@ -136,7 +136,7 @@ class DesktopLifecycle:
             self._shutdown_task = self.health.lifecycle.spawn(self._shutdown)
 
     def _cancel_intents(self) -> None:
-        now = _stamp(datetime.now(timezone.utc))
+        now = utc_timestamp(datetime.now(timezone.utc))
         messages = MessageRepository(self.database)
         with self.database.transaction() as tx:
             self.lease.require_held()
@@ -218,7 +218,7 @@ class DesktopLifecycle:
                                facts.business_flushed, facts.checkpoint_flushed, facts.artifacts_flushed)
             tx.execute("INSERT INTO backend_lifecycle_evidence VALUES (?,?,?,'shutdown',?,?)",
                        (evidence_id, self._instance_id, self._shutdown_id, json.dumps(asdict(facts)),
-                        _stamp(datetime.now(timezone.utc))))
+                        utc_timestamp(datetime.now(timezone.utc))))
             tx.commit()
         with self._lock:
             self._drain, self._evidence = facts, (evidence_id,)

@@ -30,7 +30,8 @@ from devflow.agent.state.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL
 from devflow.agent.state.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
 from devflow.application.common.errors import IdempotencyConflict
 from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
-from devflow.runtime.scheduler import RunScheduler, _stamp
+from devflow.application.common.time import utc_timestamp
+from devflow.runtime.scheduler import RunScheduler
 from devflow.tools.validation import canonical_bytes
 
 
@@ -92,7 +93,7 @@ class AgentLedger:
 
     def _basis(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> DecisionBasis:
         row = self._identity(tx, identity)
-        self.scheduler._ready()
+        self.scheduler.require_ready()
         self.scheduler._admit(tx, identity)
         return self._basis_facts(tx, identity, row)
 
@@ -110,7 +111,7 @@ class AgentLedger:
     def _observation_basis(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> DecisionBasis:
         """Account for an already completed group without admitting another action."""
         row = self._identity(tx, identity)
-        self.scheduler._ready()
+        self.scheduler.require_ready()
         self.scheduler._authorize_run(tx, identity.run_id)
         if self.scheduler.owner is not None:
             self.scheduler.owner.require_current(tx)
@@ -149,14 +150,14 @@ class AgentLedger:
                 if tuple(prior) != (requirements_json, policy_json):
                     raise IdempotencyConflict("Run agent policy is already fixed")
                 return
-            self.scheduler._ready()
+            self.scheduler.require_ready()
             self.scheduler._admit(tx, identity)
             tx.execute("INSERT INTO agent_configurations VALUES (?,?,?,?)",
-                       (identity.run_id, requirements_json, policy_json, _stamp(self.scheduler.clock())))
+                       (identity.run_id, requirements_json, policy_json, utc_timestamp(self.scheduler.clock())))
             tx.execute("INSERT INTO agent_plan_heads(run_id) VALUES (?)", (identity.run_id,))
             if state is not None:
                 tx.execute("INSERT INTO agent_loop_states(run_id,document) VALUES (?,?)", (identity.run_id, state))
-            self.scheduler._ready()
+            self.scheduler.require_ready()
             tx.commit()
 
     @staticmethod
@@ -217,7 +218,7 @@ class AgentLedger:
             self._requirements(tx, identity.run_id)
             tx.execute("INSERT INTO agent_decisions VALUES (?,?,?,?,?,?,?,?,?,?)", (
                 decision.source.model_step_id, identity.run_id, decision.source.attempt_id, decision.source.response_ref,
-                role, document, candidate.reference.artifact_id, candidate.reference.sha256, candidate_document, _stamp(self.scheduler.clock())))
+                role, document, candidate.reference.artifact_id, candidate.reference.sha256, candidate_document, utc_timestamp(self.scheduler.clock())))
             tx.commit()
 
     def _decision(self, tx: SqliteUnitOfWork, identity: GraphIdentity, decision: RoleDecision,
@@ -234,7 +235,7 @@ class AgentLedger:
         return cast(sqlite3.Row, row)
 
     def _invalidate_plan(self, tx: SqliteUnitOfWork, run_id: str, pointer: PlanPointer, reason: str) -> None:
-        now = _stamp(self.scheduler.clock())
+        now = utc_timestamp(self.scheduler.clock())
         tx.execute("INSERT OR IGNORE INTO agent_plan_invalidations VALUES (?,?,?,?,?)", (run_id, pointer.plan_id, pointer.version, reason, now))
         tx.execute("INSERT OR IGNORE INTO agent_acceptance_invalidations SELECT id,?,? FROM agent_step_acceptances "
                    "WHERE run_id=? AND plan_id=? AND plan_version=?", (reason, now, run_id, pointer.plan_id, pointer.version))
@@ -281,7 +282,7 @@ class AgentLedger:
                 if row["step_id"] not in steps or not set(steps[row["step_id"]].depends_on) <= accepted:
                     raise AdmissionDenied("AGENT_ACCEPTANCE_SUPERSEDED")
             except AdmissionDenied:
-                tx.execute("INSERT INTO agent_acceptance_invalidations VALUES (?,?,?)", (row["id"], "basis_changed", _stamp(self.scheduler.clock())))
+                tx.execute("INSERT INTO agent_acceptance_invalidations VALUES (?,?,?)", (row["id"], "basis_changed", utc_timestamp(self.scheduler.clock())))
             else:
                 accepted.add(row["step_id"])
         return frozenset(accepted)
@@ -344,7 +345,7 @@ class AgentLedger:
                 self._invalidate_plan(tx, identity.run_id, current.plan, "replanned")
                 head = tx.execute("SELECT generation FROM agent_plan_heads WHERE run_id=?", (identity.run_id,)).fetchone()
             tx.execute("INSERT INTO agent_plans VALUES (?,?,?,?,?,?,?)", (identity.run_id, plan.pointer.plan_id, plan.pointer.version,
-                decision.source.model_step_id, decision.proposal_ref, _encoded(plan), _stamp(self.scheduler.clock())))
+                decision.source.model_step_id, decision.proposal_ref, _encoded(plan), utc_timestamp(self.scheduler.clock())))
             changed = tx.execute("UPDATE agent_plan_heads SET plan_id=?,plan_version=?,generation=generation+1 WHERE run_id=? AND generation=?",
                                  (plan.pointer.plan_id, plan.pointer.version, identity.run_id, head[0]))
             if changed.rowcount != 1:
@@ -389,7 +390,7 @@ class AgentLedger:
             identifier = "acceptance_" + uuid4().hex
             tx.execute("INSERT INTO agent_step_acceptances VALUES (?,?,?,?,?,?,?,?,?)", (
                 identifier, identity.run_id, plan.pointer.plan_id, plan.pointer.version, current.step_id,
-                decision.source.model_step_id, _encoded(current), canonical_bytes([loads(_encoded(item)) for item in evidence]).decode(), _stamp(self.scheduler.clock())))
+                decision.source.model_step_id, _encoded(current), canonical_bytes([loads(_encoded(item)) for item in evidence]).decode(), utc_timestamp(self.scheduler.clock())))
             tx.commit()
             return identifier
 
@@ -429,7 +430,7 @@ class AgentLedger:
             self._decision(tx, identity, decision, current)
             if current.plan is not None:
                 self._invalidate_plan(tx, identity.run_id, current.plan, "replan_requested")
-            tx.execute("INSERT INTO agent_replans VALUES (?,?,?,?)", (decision.source.model_step_id, identity.run_id, decision.reason_ref, _stamp(self.scheduler.clock())))
+            tx.execute("INSERT INTO agent_replans VALUES (?,?,?,?)", (decision.source.model_step_id, identity.run_id, decision.reason_ref, utc_timestamp(self.scheduler.clock())))
             tx.commit()
             return decision.reason_ref
 
@@ -492,7 +493,7 @@ class AgentLedger:
             tx.execute("INSERT INTO agent_completion_candidates VALUES (?,?,?,?,?,?,?,?)", (identifier, identity.run_id,
                 None if plan is None else plan.pointer.plan_id, None if plan is None else plan.pointer.version,
                 decision.source.model_step_id, decision.report_ref,
-                _encoded(current), _stamp(self.scheduler.clock())))
+                _encoded(current), utc_timestamp(self.scheduler.clock())))
             tx.commit()
             return identifier
 
@@ -594,7 +595,7 @@ class AgentLedger:
             if expected != update:
                 raise AdmissionDenied("AGENT_LOOP_EVENT_CONFLICT")
             tx.execute("INSERT INTO agent_loop_events VALUES (?,?,?,?,?,?,?,?)", (identity.run_id, event.event_id, version + 1,
-                _encoded(event), previous_json, update_json, source, _stamp(self.scheduler.clock())))
+                _encoded(event), previous_json, update_json, source, utc_timestamp(self.scheduler.clock())))
             changed = tx.execute("UPDATE agent_loop_states SET document=?,version=version+1 WHERE run_id=? AND version=?",
                                  (_encoded(update.state), identity.run_id, version))
             if changed.rowcount != 1:

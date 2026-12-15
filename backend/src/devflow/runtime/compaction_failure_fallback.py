@@ -24,7 +24,7 @@ from devflow.agent.state.compaction_boundary import StoppedCompactionResult
 from devflow.context.ports import PreparedContext
 from devflow.agent.state.ports import GraphPosition
 from devflow.application.common.errors import StorageError
-from devflow.runtime.scheduler import _stamp
+from devflow.application.common.time import utc_timestamp
 
 
 class FailedCompactionFallbackService:
@@ -132,7 +132,7 @@ class FailedCompactionFallbackService:
                 digest = sha256(encoded).hexdigest()
                 existing = load_fallback_record(tx, identity, request.summary_request)
                 if existing is None:
-                    now = _stamp(self.runtime.scheduler.clock())
+                    now = utc_timestamp(self.runtime.scheduler.clock())
                     self.sources.registry.register(tx, publication, kind="compaction_failure_evidence", created_at=now)
                     tx.execute("INSERT INTO compaction_failure_fallbacks VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
                         request.summary_request.request_id, identity.run_id, request.original_request.request_id,
@@ -147,7 +147,7 @@ class FailedCompactionFallbackService:
                 if existing is None or existing.binding != encoded or existing.disposition != "summary_failed":
                     raise StorageError(CORRUPT)
                 self.runtime.gateway._require_open(identity)
-                self.runtime.scheduler._ready()
+                self.runtime.scheduler.require_ready()
                 tx.commit()
             return existing
 

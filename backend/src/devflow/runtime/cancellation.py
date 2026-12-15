@@ -22,7 +22,8 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.infrastructure.sqlite.repositories.events import append_run_event
-from devflow.runtime.scheduler import RunScheduler, _stamp
+from devflow.application.common.time import utc_timestamp
+from devflow.runtime.scheduler import RunScheduler
 from devflow.runtime.tools import ReadOnlyToolGateway
 from devflow.runtime.termination import commit_terminal, execution_basis
 
@@ -101,7 +102,7 @@ class RunCancellationService:
         code, response = cancellation_receipt(
             asdict(identity), idempotency_key, row["status"], row["version"], expected_run_version,
         )
-        now = _stamp(self.scheduler.clock())
+        now = utc_timestamp(self.scheduler.clock())
         if row["status"] not in _TERMINAL:
             run_repository.request_cancel(tx, identity.run_id, now)
             if row["status"] != "cancelling":
@@ -144,7 +145,7 @@ class RunCancellationService:
                            (code, identity.run_id))
                 if run["status"] != "recovery_required":
                     append_run_event(tx, identity.run_id, "run.status_changed",
-                        {"from": run["status"], "to": "recovery_required"}, _stamp(self.scheduler.clock()))
+                        {"from": run["status"], "to": "recovery_required"}, utc_timestamp(self.scheduler.clock()))
                 tx.commit()
 
     async def settle_cancel(self, identity: GraphIdentity, *, command_id: str, timeout: float = 5.0) -> dict[str, Any]:

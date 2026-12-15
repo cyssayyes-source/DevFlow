@@ -23,7 +23,7 @@ from devflow.context.compaction_selection_port import PreparedCompactionSelectio
 from devflow.agent.state.ports import GraphIdentity, GraphPosition
 from devflow.agent.state.logical_model import PreparedLogicalModel
 from devflow.application.common.errors import IdempotencyConflict, StorageError
-from devflow.runtime.scheduler import _stamp
+from devflow.application.common.time import utc_timestamp
 
 
 _FORMAT = "devflow.compaction-ready.v1"
@@ -204,7 +204,7 @@ class CompactionReadyService:
                     raise AdmissionDenied("COMPACTION_RESULT_CHANGED")
                 existing = self._existing(tx, proof, evidence, contents)
                 if existing is None:
-                    now = _stamp(self.runtime.scheduler.clock())
+                    now = utc_timestamp(self.runtime.scheduler.clock())
                     for publication, kind in zip(publications, _KINDS, strict=True):
                         self.sources.registry.register(tx, publication, kind=kind, created_at=now)
                     binding = self._binding(proof, evidence, tuple(item.reference for item in publications))
@@ -221,7 +221,7 @@ class CompactionReadyService:
                                                "ready_ref": "compaction_ready_" + digest})), now)
                     existing = self._existing(tx, proof, evidence, contents)
                 self._open(proof.position.identity)
-                self.runtime.scheduler._ready()
+                self.runtime.scheduler.require_ready()
                 tx.commit()
             assert existing is not None
             self._read(existing, contents)

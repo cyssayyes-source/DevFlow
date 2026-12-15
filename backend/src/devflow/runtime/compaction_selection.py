@@ -27,7 +27,8 @@ from devflow.context.compaction_source_ports import CompactionLeafSource
 from devflow.context.ports import InputMeasurement, PreparedContext, ToolExposureSnapshot
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict, StorageError
-from devflow.runtime.scheduler import RunScheduler, _stamp
+from devflow.application.common.time import utc_timestamp
+from devflow.runtime.scheduler import RunScheduler
 from devflow.runtime.sources import AcquiredSource
 
 if TYPE_CHECKING:
@@ -111,7 +112,7 @@ class CompactionSelectionService:
             raise StorageError(_CORRUPT)
 
     def _scope(self, tx: SqliteUnitOfWork, identity: GraphIdentity, request: ModelRoleRequest) -> sqlite3.Row:
-        self.scheduler._ready()
+        self.scheduler.require_ready()
         self.scheduler._admit(tx, identity)
         run = self.sources._run(tx, identity.run_id)
         self.sources._identity(run, identity)
@@ -264,7 +265,7 @@ class CompactionSelectionService:
                 if known.response_status != 201 or canonical_bytes(known.response_body) != canonical_bytes(response):
                     raise StorageError(_CORRUPT)
             else:
-                tx.store_receipt(scope, request.request_id, command, 201, response, _stamp(self.scheduler.clock()))
-            self.scheduler._ready()
+                tx.store_receipt(scope, request.request_id, command, 201, response, utc_timestamp(self.scheduler.clock()))
+            self.scheduler.require_ready()
             tx.commit()
         return LoadedCompactionSelection(selection, digest, tuple(originals))

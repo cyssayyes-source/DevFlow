@@ -19,7 +19,7 @@ from devflow.runtime.run_authorization import creation_document, creation_receip
 from devflow.application.runs.snapshots import encode_snapshot as _encode, snapshot_hash as _hash
 from devflow.application.runs.create import validate_creation
 from devflow.runtime.runs import RunService
-from devflow.runtime.scheduler import _stamp
+from devflow.application.common.time import utc_timestamp
 
 
 @dataclass(frozen=True, slots=True)
@@ -148,7 +148,7 @@ class RunCreationIntentService:
                     "backend_identity": asdict(self.owner.identity), "storage_binding": self.owner.storage_binding,
                     "confirmation_scope": confirmation_scope, "request": request,
                     "configuration": configuration, "sources": sources,
-                    "created_at": _stamp(now), "expires_at": _stamp(now + timedelta(seconds=ttl_seconds))}
+                    "created_at": utc_timestamp(now), "expires_at": utc_timestamp(now + timedelta(seconds=ttl_seconds))}
                 encoded = _encode(document)
                 digest = _hash(encoded)
                 tx.execute("""INSERT INTO run_creation_intents(id,session_id,idempotency_key,worker_id,
@@ -211,7 +211,7 @@ class RunCreationIntentService:
                 self._unused(row)
                 tx.execute("""UPDATE run_creation_intents SET status='consumed',run_id=?,confirmation_id=?,
                     receipt_hash=?,consumed_at=? WHERE id=? AND status='prepared'""",
-                    (result["id"], confirmation_id, _hash(_encode(result)), _stamp(self._now()), intent_id))
+                    (result["id"], confirmation_id, _hash(_encode(result)), utc_timestamp(self._now()), intent_id))
                 self.runs._ready()
                 tx.commit()
                 return result
@@ -247,7 +247,7 @@ class RunCreationIntentService:
                     return CreationResolution("revoked", None)
                 self._original(tx, row)
                 tx.execute("UPDATE run_creation_intents SET status='revoked',revoked_at=? WHERE id=?",
-                    (_stamp(self._now()), intent_id))
+                    (utc_timestamp(self._now()), intent_id))
                 self.runs._ready()
                 tx.commit()
                 return CreationResolution("revoked", None)

@@ -26,7 +26,7 @@ from devflow.context.ports import CapacityPolicy, ContextUnit, PreparedContext, 
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import StorageError
 from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
-from devflow.runtime.scheduler import _stamp
+from devflow.application.common.time import utc_timestamp
 from devflow.runtime.sources import RegisteredContext
 
 
@@ -127,10 +127,10 @@ class CompactionContextService:
                     encoded = canonical_bytes(binding)
                     tx.execute("INSERT INTO compaction_contexts VALUES(?,?,?,?,?,?,?,?)", (
                         assembly_id, identity.run_id, request.request_id, material.original.basis.sources.assembly_id,
-                        instruction_ref.artifact_id, encoded.decode(), sha256(encoded).hexdigest(), _stamp(self.scheduler.clock())))
+                        instruction_ref.artifact_id, encoded.decode(), sha256(encoded).hexdigest(), utc_timestamp(self.scheduler.clock())))
                     existing = RegisteredCompactionContext(registered, replace(material.original.basis, sources=registered.guard),
                                                           dispatch, sha256(encoded).hexdigest())
-                self.scheduler._ready()
+                self.scheduler.require_ready()
                 tx.commit()
             # A competing caller may have committed different artifact IDs for
             # identical bytes. Return only the original committed publication.
@@ -177,10 +177,10 @@ class CompactionContextService:
                 self._same_current(tx, material, original, count)
                 prior = tx.find_receipt(scope, request.request_id, command)
                 if prior is None:
-                    self.sources.registry.register(tx, raw, kind="context_instruction", created_at=_stamp(self.scheduler.clock()))
+                    self.sources.registry.register(tx, raw, kind="context_instruction", created_at=utc_timestamp(self.scheduler.clock()))
                     registered = self.sources.register_exposure(tx, identity, exposure, server_now=self.scheduler.clock())
                     body = {"instruction_ref": asdict(raw.reference), "exposure_ref": asdict(registered.reference)}
-                    tx.store_receipt(scope, request.request_id, command, 201, body, _stamp(self.scheduler.clock()))
+                    tx.store_receipt(scope, request.request_id, command, 201, body, utc_timestamp(self.scheduler.clock()))
                 tx.commit()
         with self.database.transaction() as tx:
             self._same_current(tx, material, original, count)

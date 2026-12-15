@@ -29,7 +29,8 @@ from devflow.agent.state.graph_recovery import UnenteredWaitProof
 from devflow.application.runs.projections import run_projection
 from devflow.runtime.approval_arguments import ApprovalArguments
 from devflow.infrastructure.sqlite.repositories.events import append_run_event
-from devflow.runtime.scheduler import RunScheduler, _stamp
+from devflow.application.common.time import utc_timestamp
+from devflow.runtime.scheduler import RunScheduler
 from devflow.tools.validation import canonical_bytes
 
 if TYPE_CHECKING:
@@ -128,7 +129,7 @@ class HumanWaitService:
         record = self.store.publish_raw(identity.run_id, canonical_bytes(proposal))
         request = WaitRequest(request_id, "approval", record.reference.artifact_id, based_input_seq, context_revision)
         with self.database.transaction() as tx:
-            self.scheduler._ready()
+            self.scheduler.require_ready()
             self.scheduler._admit(tx, identity)
             run = self._run(tx, identity)
             checked_arguments.recheck(tx, run)
@@ -141,7 +142,7 @@ class HumanWaitService:
             prior = approvals.proposal(tx, request_id)
             if prior is not None:
                 return WaitRequest(**loads(prior.replay(binding_hash)))
-            now = _stamp(self.scheduler.clock())
+            now = utc_timestamp(self.scheduler.clock())
             self.registry.register(tx, record, kind="approval_proposal", created_at=now)
             approvals.insert_proposal(
                 tx, request_id=request_id, run_id=identity.run_id, epoch=identity.execution_epoch,
@@ -182,7 +183,7 @@ class HumanWaitService:
         if request.kind != "approval":
             return await self._questions().prepare_wait(identity, request)
         with self.database.transaction() as tx:
-            self.scheduler._ready()
+            self.scheduler.require_ready()
             run = self._run(tx, identity)
             proposal = tx.execute("SELECT * FROM human_proposals WHERE request_id=? AND run_id=? AND execution_epoch=?",
                                   (request.request_id, identity.run_id, identity.execution_epoch)).fetchone()
@@ -202,7 +203,7 @@ class HumanWaitService:
             wait_id = "approval_" + uuid4().hex
             tx.execute("INSERT INTO approvals (id,request_id,run_id,execution_epoch,call_id,revision,status,created_at) "
                        "VALUES (?,?,?,?,?,?,'preparing',?)", (wait_id, request.request_id, identity.run_id,
-                        identity.execution_epoch, proposal["call_id"], revision, _stamp(self.scheduler.clock())))
+                        identity.execution_epoch, proposal["call_id"], revision, utc_timestamp(self.scheduler.clock())))
             tx.execute("UPDATE runs SET blocking_approval_id=?,version=version+1 WHERE id=?", (wait_id, identity.run_id))
             tx.commit()
             return WaitBinding("approval", wait_id, revision)
@@ -323,7 +324,7 @@ class HumanWaitService:
                        (retirement_id, proof.entry.dispatch_id,
                         row["id"] if self.wait_kind == "approval" else None,
                         row["id"] if self.wait_kind == "question" else None, segment_id, encoded,
-                        _graph(proof.position), _stamp(self.scheduler.clock())))
+                        _graph(proof.position), utc_timestamp(self.scheduler.clock())))
             tx.execute(f"UPDATE {self.wait_table} SET confirmed_segment_id=? WHERE id=?", (segment_id, row["id"]))
             result = self._effective_entry(tx, row)
             tx.commit()
@@ -339,7 +340,7 @@ class HumanWaitService:
             if row["entry_outcome"] == "withdrawn_unentered":
                 tx.execute(f"UPDATE {self.wait_table} SET unentered_recorded=1 WHERE id=?", (entry.binding.wait_id,))
             elif not self._unentered_recorded(tx, row):
-                tx.execute("INSERT INTO human_unentered_receipts VALUES (?,?)", (entry.evidence_ref, _stamp(self.scheduler.clock())))
+                tx.execute("INSERT INTO human_unentered_receipts VALUES (?,?)", (entry.evidence_ref, utc_timestamp(self.scheduler.clock())))
             tx.commit()
 
     def _intent(self, tx: SqliteUnitOfWork, row: sqlite3.Row, kind: str, payload: dict[str, Any]) -> str:
@@ -351,7 +352,7 @@ class HumanWaitService:
         intent_id = "intent_" + uuid4().hex
         tx.execute(f"INSERT INTO {self.intent_table} (id,{self.intent_column},kind,target,payload,status,created_at) "
                    "VALUES (?,?,?,?,?,'pending',?)", (intent_id, row["id"], kind, row["wait_position"],
-                    _json(payload), _stamp(self.scheduler.clock())))
+                    _json(payload), utc_timestamp(self.scheduler.clock())))
         return intent_id
 
     def _invalidate(self, tx: SqliteUnitOfWork, identity: GraphIdentity, row: sqlite3.Row, reason: str) -> None:
@@ -362,7 +363,7 @@ class HumanWaitService:
             tx.execute("UPDATE runs SET version=version+1 WHERE id=?", (identity.run_id,))
             append_run_event(tx, identity.run_id, "approval.invalidated", {"approval_id": row["id"],
                    "approval_revision": row["revision"], "version": row["version"] + 1, "reason": reason},
-                   _stamp(self.scheduler.clock()))
+                   utc_timestamp(self.scheduler.clock()))
         if row["wait_position"] is not None and not row["settled"]:
             self._intent(tx, row, "withdraw" if reason == "RUN_STOPPING" else "refresh", {"reason": reason})
             self._running(tx, identity)
@@ -372,7 +373,7 @@ class HumanWaitService:
         if run["status"] == "waiting_approval":
             tx.execute("UPDATE runs SET status='running',version=version+1 WHERE id=?", (identity.run_id,))
             append_run_event(tx, identity.run_id, "run.status_changed", {"from": "waiting_approval", "to": "running"},
-                   _stamp(self.scheduler.clock()))
+                   utc_timestamp(self.scheduler.clock()))
 
     def reconcile_control(self, identity: GraphIdentity, binding: WaitBinding) -> None:
         """Persist invalidation even while paused; never replace an existing decision."""
@@ -430,7 +431,7 @@ class HumanWaitService:
                 if reason:
                     self._invalidate(tx, identity, row, reason)
                 tx.execute(f"UPDATE {self.intent_table} SET status='settled',settled_at=? WHERE id=?",
-                           (_stamp(self.scheduler.clock()), intent["id"]))
+                           (utc_timestamp(self.scheduler.clock()), intent["id"]))
                 self._release(tx, identity, binding, segment_id)
             elif evidence.status in ("not_entered", "unverified"):
                 if row["wait_position"] is not None or evidence.position.waits or segment["operation"] != "advance":
@@ -470,7 +471,7 @@ class HumanWaitService:
             raise AdmissionDenied("WAIT_RUN_STATE_CONFLICT")
         tx.execute("UPDATE approvals SET status='pending',version=version+1 WHERE id=?", (binding.wait_id,))
         tx.execute("UPDATE runs SET status='waiting_approval',version=version+1 WHERE id=?", (identity.run_id,))
-        now = _stamp(self.scheduler.clock())
+        now = utc_timestamp(self.scheduler.clock())
         request = loads(row["request"])
         append_run_event(tx, identity.run_id, "approval.requested", {"approval_id": row["id"], "call_id": row["call_id"],
                "approval_revision": row["revision"], "version": row["version"] + 1, "status": "pending",
@@ -555,7 +556,7 @@ class HumanWaitService:
                 return cast(dict[str, Any], prior.response_body)
             if admit is not None:
                 admit(tx)
-            self.scheduler._ready()
+            self.scheduler.require_ready()
             row = self._approval(tx, identity, binding)
             run = self._run(tx, identity)
             if run["status"] != "waiting_approval" or row["status"] != "pending" or row["wait_position"] is None or run["blocking_approval_id"] != binding.wait_id:
@@ -567,7 +568,7 @@ class HumanWaitService:
             if reason:
                 raise AdmissionDenied(reason)
             decision = request["decision"]
-            now = _stamp(self.scheduler.clock())
+            now = utc_timestamp(self.scheduler.clock())
             tx.execute("UPDATE approvals SET status=?,decision=?,decided_at=?,version=version+1 WHERE id=?",
                        ("approved" if decision == "approve" else "denied", decision, now, binding.wait_id))
             intent_id = self._intent(tx, row, "decision", {"decision": decision, "binding_hash": row["binding_hash"]})
@@ -603,7 +604,7 @@ class HumanWaitService:
         if intent.target.binding.kind != self.wait_kind:
             return self._questions().reserve_resume(tx, identity, intent, expected, segment_id)
         row = self._approval(tx, identity, intent.target.binding)
-        self.scheduler._ready()
+        self.scheduler.require_ready()
         self.scheduler._admit(tx, identity)
         self._parked(tx, identity, expected)
         prior = tx.execute(f"SELECT * FROM {self.intent_table} WHERE {self.intent_column}=?", (row["id"],)).fetchone()

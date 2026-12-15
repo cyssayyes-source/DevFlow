@@ -33,7 +33,7 @@ from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec
 from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
 from devflow.runtime.sources import RegisteredContext
-from devflow.runtime.scheduler import _stamp
+from devflow.application.common.time import utc_timestamp
 
 
 class CompactionPreparationService:
@@ -136,7 +136,7 @@ class CompactionPreparationService:
             basis = self.runtime.sources.basis_for(tx, request.request_id, identity)
             self.runtime.sources.source_check(tx, basis, self.scheduler.clock())
             result = self.runtime.sources._registered(tx, row)
-            self.scheduler._ready()
+            self.scheduler.require_ready()
             return result
 
     def prepare_material(self, identity: GraphIdentity, request: ModelRoleRequest, *,
@@ -160,10 +160,10 @@ class CompactionPreparationService:
             known = tx.find_receipt("compaction_material:" + identity.run_id, request.request_id, command)
             if known is None:
                 tx.store_receipt("compaction_material:" + identity.run_id, request.request_id, command,
-                                 201, response, _stamp(self.scheduler.clock()))
+                                 201, response, utc_timestamp(self.scheduler.clock()))
             elif known.response_status != 201 or canonical_bytes(known.response_body) != canonical_bytes(response):
                 raise StorageError("COMPACTION_MATERIAL_CORRUPT")
-            self.scheduler._ready()
+            self.scheduler.require_ready()
             tx.commit()
         return replace(result, sha256=digest)
 

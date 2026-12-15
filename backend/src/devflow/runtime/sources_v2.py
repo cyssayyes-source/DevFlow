@@ -585,7 +585,7 @@ class GenericContextSourceService(ContextSourceService):
                 or request["contract_version"] != ATTEMPT_CONTRACT_VERSION
                 or value["model_binding"]["profile"]["adapter_version"] != ATTEMPT_ADAPTER_VERSION):
             raise AdmissionDenied("COMPACTION_DISPATCH_PROTOCOL_MISMATCH")
-        scheduler._ready()
+        scheduler.require_ready()
         run = self._run(tx, basis.run_id)
         identity = GraphIdentity(run["id"], run["graph_thread_id"], run["execution_epoch"],
                                  run["graph_version"], run["state_schema_version"])

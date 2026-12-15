@@ -23,7 +23,7 @@ from devflow.agent.state.compaction_boundary import StoppedCompactionResult
 from devflow.agent.state.compaction_successor import CompactionSuccessor
 from devflow.agent.state.ports import GraphPosition
 from devflow.application.common.errors import IdempotencyConflict, StorageError
-from devflow.runtime.scheduler import _stamp
+from devflow.application.common.time import utc_timestamp
 from devflow.runtime.sources import RegisteredContext
 
 
@@ -231,7 +231,7 @@ class CompactionSuccessorService:
                         raise AdmissionDenied("COMPACTION_SUCCESSOR_CHANGED")
                     existing = self._existing(tx, proof, prepared, result, documents, spec)
                     if existing is None:
-                        now = _stamp(self.runtime.scheduler.clock())
+                        now = utc_timestamp(self.runtime.scheduler.clock())
                         for publication, kind in zip(publications, _KINDS, strict=True):
                             self.sources.registry.register(tx, publication, kind=kind, created_at=now)
                         value = self._value(proof, prepared, result, documents, spec,
@@ -251,7 +251,7 @@ class CompactionSuccessorService:
                                                    "receipt_ref": "compaction_successor_" + digest})), now)
                         existing = self._existing(tx, proof, prepared, result, documents, spec)
                     self.ready._open(proof.position.identity)
-                    self.runtime.scheduler._ready()
+                    self.runtime.scheduler.require_ready()
                     tx.commit()
             assert existing is not None
             self._read(existing, documents)

@@ -22,7 +22,8 @@ from devflow.tools.validation_facts import (
     ValidationFactsError, ValidationLimits,
 )
 from devflow.workspaces.models import FileIdentity, WorkspaceError
-from devflow.runtime.scheduler import RunScheduler, _stamp
+from devflow.application.common.time import utc_timestamp
+from devflow.runtime.scheduler import RunScheduler
 from devflow.workspaces.policy import is_permitted_workspace_path
 from devflow.tools.input_manifest import ManifestCollector, validate_input_manifest, validate_manifest_selection
 from devflow.tools.unittest_report import parse_unittest_report
@@ -210,7 +211,7 @@ class ValidationApplicabilityService:
             reasons.add("VALIDATION_BACKEND_NOT_READY")
         status: ValidationStatus = "inconclusive" if reasons else outcome
         return ValidationApplicability(record["id"], call["id"], request["scope_id"], result_ref,
-            outcome, status, tuple(sorted(reasons)), _stamp(self.scheduler.clock()), *fingerprints)
+            outcome, status, tuple(sorted(reasons)), utc_timestamp(self.scheduler.clock()), *fingerprints)
 
     @staticmethod
     def _original_documents(material: dict[str, bytes], request: dict[str, Any], limits: ValidationLimits) -> None:
