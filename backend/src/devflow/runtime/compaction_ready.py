@@ -16,7 +16,7 @@ from devflow.runtime.compaction_records import require_compaction_record
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactIntegrityError, ArtifactRecord, ArtifactRef
-from devflow.runtime.ports.compaction_boundary import StoppedCompactionResult
+from devflow.agent.state.compaction_boundary import StoppedCompactionResult
 from devflow.context.compaction_contracts import PreparedCompactionCandidate
 from devflow.agent.state.compaction_request import CompactionRequest
 from devflow.context.compaction_selection_port import PreparedCompactionSelection

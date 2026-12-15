@@ -46,16 +46,16 @@ from devflow.agent.state.logical_model import (
 from devflow.runtime.ports.role_preparation import (
     ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION, ROLE_PREPARATION_PROTOCOL,
 )
-from devflow.runtime.ports.compaction_boundary import (
+from devflow.agent.state.compaction_boundary import (
     COMPACTION_GRAPH_VERSION, COMPACTION_PROTOCOL, COMPACTION_STATE_VERSION, StoppedCompactionResult,
 )
 from devflow.agent.state.compaction_request import CompactionRequest
-from devflow.runtime.ports.compaction_link import (
+from devflow.agent.state.compaction_link import (
     PreparedCompactionLink, StoppedCompactionLink, SUCCESSOR_GRAPH_VERSION,
     SUCCESSOR_PROTOCOL, SUCCESSOR_STATE_VERSION,
 )
-from devflow.runtime.ports.compaction_successor import CompactionSuccessor
-from devflow.runtime.ports.compaction_adopted import ADOPTED_GRAPH_VERSION, ADOPTED_PROTOCOL, ADOPTED_STATE_VERSION
+from devflow.agent.state.compaction_successor import CompactionSuccessor
+from devflow.agent.state.compaction_adopted import ADOPTED_GRAPH_VERSION, ADOPTED_PROTOCOL, ADOPTED_STATE_VERSION
 from devflow.runtime.ports.compaction_fallback import (
     FALLBACK_GRAPH_VERSION, FALLBACK_PROTOCOL, FALLBACK_STATE_VERSION, CompactionFallback, PreparedCompactionFallback,
 )

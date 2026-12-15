@@ -22,12 +22,12 @@ from devflow.runtime.ports.role_preparation import (
     ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_PROTOCOL, ROLE_PREPARATION_STATE_VERSION,
     StoppedRolePreparation,
 )
-from devflow.runtime.ports.compaction_boundary import COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION
-from devflow.runtime.ports.compaction_link import (
+from devflow.agent.state.compaction_boundary import COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION
+from devflow.agent.state.compaction_link import (
     SUCCESSOR_GRAPH_VERSION, SUCCESSOR_PROTOCOL, SUCCESSOR_STATE_VERSION,
 )
 from devflow.agent.compaction_documents import COMPACTION_RESET_FIELDS
-from devflow.runtime.ports.compaction_adopted import ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION
+from devflow.agent.state.compaction_adopted import ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION
 from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_PROTOCOL, FALLBACK_STATE_VERSION
 
 

@@ -25,7 +25,7 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.ports import ModelOutcome, PreparedModelStep
 from devflow.agent.state.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
 from devflow.agent.state.compaction_request import CompactionRequest
-from devflow.runtime.ports.compaction_link import PreparedCompactionLink
+from devflow.agent.state.compaction_link import PreparedCompactionLink
 from devflow.runtime.ports.compaction_fallback import PreparedCompactionFallback
 from devflow.agent.state.ports import GraphIdentity, GraphPosition
 from devflow.agent.state.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION

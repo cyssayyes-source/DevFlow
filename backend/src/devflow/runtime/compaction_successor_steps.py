@@ -17,7 +17,7 @@ from devflow.runtime.dispatch import GraphCoordinator
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.ports import ModelRoleRequest
 from devflow.agent.state.compaction_request import CompactionRequest
-from devflow.runtime.ports.compaction_successor import CompactionSuccessor
+from devflow.agent.state.compaction_successor import CompactionSuccessor
 from devflow.agent.state.ports import GraphIdentity, GraphPosition
 from devflow.agent.state.logical_model import ModelLoopLimit, PreparedLogicalModel
 from devflow.application.common.errors import StorageError

@@ -49,7 +49,7 @@ from devflow.application.common.credentials import ProviderBinding
 from devflow.application.models.ports import ModelBinding
 from devflow.agent.state.logical_model import ModelLoopLimit, PreparedLogicalModel
 from devflow.agent.state.compaction_request import CompactionRequest
-from devflow.runtime.ports.compaction_link import PreparedCompactionLink
+from devflow.agent.state.compaction_link import PreparedCompactionLink
 from devflow.runtime.ports.compaction_fallback import PreparedCompactionFallback
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.scheduler import RunScheduler, _stamp

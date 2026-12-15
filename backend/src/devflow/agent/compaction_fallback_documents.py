@@ -11,7 +11,7 @@ from devflow.agent.logical_model import preparation
 from devflow.context.documents import MAX_DOCUMENT_BYTES, _bytes
 from devflow.agent.ports import ModelOutcome, ModelRoleRequest, PreparedModelStep
 from devflow.application.common.artifacts import ArtifactRef
-from devflow.runtime.ports.compaction_boundary import StoppedCompactionResult
+from devflow.agent.state.compaction_boundary import StoppedCompactionResult
 from devflow.runtime.ports.compaction_fallback import (
     FALLBACK_GRAPH_VERSION, FALLBACK_PROTOCOL, FALLBACK_STATE_VERSION,
     CompactionFallback, PreparedCompactionFallback,

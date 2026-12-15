@@ -17,10 +17,10 @@ from devflow.context.builder import ContextError, canonical_bytes
 from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.ports import ModelOutcome, ModelRoleRequest, PreparedModelStep
-from devflow.runtime.ports.compaction_boundary import CompactionCheckpointReader, StoppedCompactionResult
+from devflow.agent.state.compaction_boundary import CompactionCheckpointReader, StoppedCompactionResult
 from devflow.agent.state.compaction_request import CompactionRequest
-from devflow.runtime.ports.compaction_successor import CompactionSuccessor
-from devflow.runtime.ports.compaction_link import (
+from devflow.agent.state.compaction_successor import CompactionSuccessor
+from devflow.agent.state.compaction_link import (
     CompactionSuccessorCheckpointReader, PreparedCompactionLink, StoppedCompactionLink,
 )
 from devflow.runtime.ports.compaction_fallback import (

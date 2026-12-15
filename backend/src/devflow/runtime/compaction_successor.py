@@ -19,8 +19,8 @@ from devflow.runtime.model_dispatch import FrozenModelDispatchSpec
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.ports import ModelRoleRequest
 from devflow.application.common.artifacts import ArtifactIntegrityError, ArtifactRef
-from devflow.runtime.ports.compaction_boundary import StoppedCompactionResult
-from devflow.runtime.ports.compaction_successor import CompactionSuccessor
+from devflow.agent.state.compaction_boundary import StoppedCompactionResult
+from devflow.agent.state.compaction_successor import CompactionSuccessor
 from devflow.agent.state.ports import GraphPosition
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.scheduler import _stamp

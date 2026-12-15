@@ -35,7 +35,7 @@ from devflow.application.common.artifacts import ArtifactRef, InternalArtifactRe
 from devflow.context.ports import Role
 from devflow.agent.state.ports import GraphIdentity, GraphPosition
 from devflow.agent.state.compaction_request import CompactionRequest
-from devflow.runtime.ports.compaction_link import PreparedCompactionLink
+from devflow.agent.state.compaction_link import PreparedCompactionLink
 from devflow.runtime.ports.compaction_fallback import PreparedCompactionFallback
 from devflow.application.models.ports import ModelProvider, ProviderCancelled
 from devflow.application.models.retry import RetryAfter

@@ -14,11 +14,11 @@ from devflow.agent.logical_model import preparation
 from devflow.agent.run_graph import CompactionRunState, RunState, _compile_run_graph
 from devflow.infrastructure.checkpoints.sqlite import TrackedSqliteSaver
 from devflow.agent.ports import AgentRuntime, ModelGraphError, RunGraphError
-from devflow.runtime.ports.compaction_link import (
+from devflow.agent.state.compaction_link import (
     CompactionSuccessorRuntime, PreparedCompactionLink, SUCCESSOR_PROTOCOL,
 )
 from devflow.agent.state.compaction_request import CompactionRuntime
-from devflow.runtime.ports.compaction_successor import CompactionSuccessor
+from devflow.agent.state.compaction_successor import CompactionSuccessor
 from devflow.agent.state.ports import GraphIdentity
 from devflow.agent.state.logical_model import LogicalModelRuntime, ModelLoopLimit, PreparedLogicalModel
 from devflow.application.models.retry_resolution import ModelRetryResolver

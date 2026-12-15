@@ -22,7 +22,7 @@ from devflow.runtime.models import compaction_output_schema
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.ports import ModelRoleRequest
 from devflow.application.common.artifacts import ArtifactRef
-from devflow.runtime.ports.compaction_boundary import StoppedCompactionResult
+from devflow.agent.state.compaction_boundary import StoppedCompactionResult
 from devflow.context.compaction_contracts import ParsedCompactionExchange
 from devflow.agent.state.compaction_request import CompactionRequest
 from devflow.context.compaction_selection_port import PreparedCompactionSelection

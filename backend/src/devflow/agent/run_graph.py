@@ -41,10 +41,10 @@ from devflow.agent.state.logical_model import (
 )
 from devflow.agent.state.tool_control import TOOL_CONTROL_PROTOCOL
 from devflow.runtime.ports.role_preparation import ROLE_PREPARATION_PROTOCOL
-from devflow.runtime.ports.compaction_boundary import COMPACTION_PROTOCOL
+from devflow.agent.state.compaction_boundary import COMPACTION_PROTOCOL
 from devflow.agent.state.compaction_request import CompactionRequest, CompactionRuntime
-from devflow.runtime.ports.compaction_link import CompactionSuccessorRuntime
-from devflow.runtime.ports.compaction_adopted import ADOPTED_PROTOCOL, CompactionAdoptionRuntime
+from devflow.agent.state.compaction_link import CompactionSuccessorRuntime
+from devflow.agent.state.compaction_adopted import ADOPTED_PROTOCOL, CompactionAdoptionRuntime
 from devflow.runtime.ports.compaction_fallback import FALLBACK_PROTOCOL, CompactionFallbackRuntime
 from devflow.agent.compaction_documents import COMPACTION_OUTPUTS, COMPACTION_RESET_FIELDS, compaction_request
 from devflow.agent.agent_documents import encode_agent_document
@@ -534,7 +534,7 @@ def _compile_run_graph(
         if compaction_runtime is not None:
             result["compaction_protocol"] = COMPACTION_PROTOCOL
         if successor_runtime is not None:
-            from devflow.runtime.ports.compaction_link import SUCCESSOR_PROTOCOL
+            from devflow.agent.state.compaction_link import SUCCESSOR_PROTOCOL
             result["successor_protocol"] = SUCCESSOR_PROTOCOL
         if adoption_runtime is not None:
             result["compaction_adopted_protocol"] = ADOPTED_PROTOCOL

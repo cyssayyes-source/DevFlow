@@ -22,7 +22,7 @@ from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.model_dispatch import _PreparationPorts, _provider, measure_dispatch
 from devflow.agent.ports import ModelOutcome, ModelRoleRequest
 from devflow.application.common.artifacts import ArtifactIntegrityError, ArtifactRef
-from devflow.runtime.ports.compaction_boundary import StoppedCompactionResult
+from devflow.agent.state.compaction_boundary import StoppedCompactionResult
 from devflow.context.ports import InputMeasurement, PreparedContext, ToolExposureSnapshot
 from devflow.agent.state.ports import GraphIdentity, GraphPosition
 from devflow.application.common.errors import StorageError

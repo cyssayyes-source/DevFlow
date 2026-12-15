@@ -25,6 +25,10 @@ class ApplicationLayeringTests(unittest.TestCase):
             "devflow.runtime.ports.tool_control",
             "devflow.runtime.ports.logical_model",
             "devflow.runtime.ports.compaction_request",
+            "devflow.runtime.ports.compaction_successor",
+            "devflow.runtime.ports.compaction_boundary",
+            "devflow.runtime.ports.compaction_link",
+            "devflow.runtime.ports.compaction_adopted",
         )
         violations = []
         for source in agent_root.rglob("*.py"):
@@ -84,6 +88,8 @@ class ApplicationLayeringTests(unittest.TestCase):
         from devflow.context.compaction_selection_port import CompactionSourceSelection
         from devflow.runtime.ports.logical_model import PreparedLogicalModel as LegacyLogicalModel
         from devflow.agent.state.logical_model import PreparedLogicalModel
+        from devflow.runtime.ports.compaction_successor import CompactionSuccessor as LegacyCompactionSuccessor
+        from devflow.agent.state.compaction_successor import CompactionSuccessor
         from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_PROTOCOL as LegacyControlledProtocol
         from devflow.agent.state.controlled_run import CONTROLLED_RUN_PROTOCOL
         from devflow.runtime.ports.graph_recovery import UnenteredWaitProof as LegacyUnenteredWaitProof
@@ -116,6 +122,7 @@ class ApplicationLayeringTests(unittest.TestCase):
         self.assertIs(LegacyCompactionFact, LoadedCompactionFact)
         self.assertIs(LegacyCompactionSelection, CompactionSourceSelection)
         self.assertIs(LegacyLogicalModel, PreparedLogicalModel)
+        self.assertIs(LegacyCompactionSuccessor, CompactionSuccessor)
         self.assertEqual(LegacyControlledProtocol, CONTROLLED_RUN_PROTOCOL)
         self.assertIs(LegacyUnenteredWaitProof, UnenteredWaitProof)
         self.assertIs(LegacyResourceBoundary, ResourceBoundary)

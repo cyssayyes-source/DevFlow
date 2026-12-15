@@ -18,7 +18,7 @@ from devflow.runtime.compaction_successor_context import InspectedSuccessorConte
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.models import _ROLE_SCHEMAS
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.compaction_link import StoppedCompactionLink
+from devflow.agent.state.compaction_link import StoppedCompactionLink
 from devflow.agent.state.ports import GraphPosition
 from devflow.application.common.errors import StorageError
 from devflow.runtime.scheduler import _stamp

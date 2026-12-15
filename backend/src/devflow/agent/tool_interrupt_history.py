@@ -17,9 +17,9 @@ from devflow.agent.ports import ToolGroup
 from devflow.agent.state.controlled_run import CONTROLLED_RUN_GRAPH_VERSION
 from devflow.agent.state.logical_model import LOGICAL_RUN_GRAPH_VERSION
 from devflow.runtime.ports.role_preparation import ROLE_PREPARATION_GRAPH_VERSION
-from devflow.runtime.ports.compaction_boundary import COMPACTION_GRAPH_VERSION
-from devflow.runtime.ports.compaction_link import SUCCESSOR_GRAPH_VERSION
-from devflow.runtime.ports.compaction_adopted import ADOPTED_GRAPH_VERSION
+from devflow.agent.state.compaction_boundary import COMPACTION_GRAPH_VERSION
+from devflow.agent.state.compaction_link import SUCCESSOR_GRAPH_VERSION
+from devflow.agent.state.compaction_adopted import ADOPTED_GRAPH_VERSION
 from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION
 from devflow.agent.state.tool_control import TOOL_CONTROL_GRAPH_VERSION, TOOL_CONTROL_PROTOCOL
 

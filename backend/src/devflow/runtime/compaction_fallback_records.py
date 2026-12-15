@@ -22,7 +22,7 @@ from devflow.runtime.model_dispatch import FrozenModelDispatchSpec
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.ports import ModelOutcome, ModelRoleRequest
 from devflow.application.common.artifacts import ArtifactRef
-from devflow.runtime.ports.compaction_boundary import StoppedCompactionResult
+from devflow.agent.state.compaction_boundary import StoppedCompactionResult
 from devflow.context.compaction_selection_port import CompactionSourceSelection
 from devflow.agent.state.ports import GraphIdentity, GraphPosition
 from devflow.agent.state.logical_model import PreparedLogicalModel

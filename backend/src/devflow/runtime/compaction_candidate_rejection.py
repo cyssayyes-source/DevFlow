@@ -8,7 +8,7 @@ from typing import Any
 from devflow.context.compaction_candidate import CompactionCandidateError, prepare_compaction_candidate
 from devflow.runtime.compaction_model import StoppedCompactionExchange
 from devflow.runtime.compaction_ready import _Prepared
-from devflow.runtime.ports.compaction_boundary import StoppedCompactionResult
+from devflow.agent.state.compaction_boundary import StoppedCompactionResult
 from devflow.context.compaction_selection_port import PreparedCompactionSelection
 
 

@@ -16,14 +16,14 @@ from devflow.context.documents import (
 )
 from devflow.agent.ports import ModelRoleRequest, PreparedModelStep
 from devflow.application.common.artifacts import ArtifactRef
-from devflow.runtime.ports.compaction_boundary import COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION
-from devflow.runtime.ports.compaction_adopted import ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION
+from devflow.agent.state.compaction_boundary import COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION
+from devflow.agent.state.compaction_adopted import ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION
 from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
-from devflow.runtime.ports.compaction_link import (
+from devflow.agent.state.compaction_link import (
     PreparedCompactionLink, SUCCESSOR_GRAPH_VERSION, SUCCESSOR_PROTOCOL, SUCCESSOR_STATE_VERSION,
 )
 from devflow.agent.state.compaction_request import CompactionRequest
-from devflow.runtime.ports.compaction_successor import CompactionSuccessor
+from devflow.agent.state.compaction_successor import CompactionSuccessor
 from devflow.context.ports import InputMeasurement, SourceGuard, SourceVersion
 from devflow.agent.state.ports import GraphIdentity
 from devflow.agent.state.logical_model import PreparedLogicalModel

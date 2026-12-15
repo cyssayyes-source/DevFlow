@@ -19,7 +19,7 @@ from devflow.runtime.compaction_records import (
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec
 from devflow.agent.ports import ModelRoleRequest
 from devflow.application.common.artifacts import ArtifactRef
-from devflow.runtime.ports.compaction_successor import CompactionSuccessor
+from devflow.agent.state.compaction_successor import CompactionSuccessor
 from devflow.context.ports import InputMeasurement, SourceGuard
 from devflow.agent.state.ports import GraphIdentity, GraphPosition
 from devflow.agent.state.logical_model import PreparedLogicalModel
