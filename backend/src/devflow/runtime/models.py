@@ -7,7 +7,6 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict
 from datetime import datetime, timedelta, timezone
-from enum import Enum
 import hashlib
 import json
 import math
@@ -38,6 +37,7 @@ from devflow.agent.state.compaction_request import CompactionRequest
 from devflow.agent.state.compaction_link import PreparedCompactionLink
 from devflow.agent.state.compaction_fallback import PreparedCompactionFallback
 from devflow.application.models.ports import ModelProvider, ProviderCancelled
+from devflow.application.models.protocol import ModelProtocol
 from devflow.application.models.retry import RetryAfter
 from devflow.agent.state.logical_model import ModelLoopLimit, PreparedLogicalModel
 from devflow.application.common.errors import IdempotencyConflict, StorageError
@@ -73,12 +73,6 @@ _ROLE_SCHEMAS = {
 def compaction_output_schema() -> str:
     return "urn:devflow:compaction-output:candidate:v1:sha256:" + hashlib.sha256(
         compaction_instruction().schema_bytes).hexdigest()
-
-
-class ModelProtocol(Enum):
-    FROZEN_V2 = "modules.v2"
-    GENERIC_V2 = "model.v2"
-    ATTEMPT_V1 = "model-attempt.v1"
 
 
 def _encode(value: Any) -> str:

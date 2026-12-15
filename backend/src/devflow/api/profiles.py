@@ -13,7 +13,7 @@ from contracts.desktop_profiles_v1 import MAX_RESPONSE_BYTES, profiles_to_json
 from contracts.validation import ContractError
 from devflow.api.desktop import DesktopProtocolError, DesktopSession
 
-from devflow.runtime.models import ModelProtocol
+from devflow.application.models.protocol import ModelProtocol
 from devflow.runtime.native_agent_catalog import InstalledAgentCatalog
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import ArtifactError
