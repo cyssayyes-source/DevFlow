@@ -11,7 +11,7 @@ from uuid import uuid4
 
 from devflow.application.runs.finalize import intermediate_status, result_message
 from devflow.infrastructure.sqlite.repositories.runs import TerminalLedger
-from devflow.conversations.messages import MessageRepository
+from devflow.infrastructure.sqlite.repositories.messages import MessageRepository
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry

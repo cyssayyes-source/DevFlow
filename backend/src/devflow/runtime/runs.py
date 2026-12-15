@@ -16,7 +16,7 @@ from contracts.tools_v2 import validate_tool_fact
 from contracts.validation import loads, validate, validate_run_invariants
 from devflow.application.runs.projections import run_projection
 from devflow.application.common.errors import RunCreationError
-from devflow.conversations.messages import MessageRepository
+from devflow.infrastructure.sqlite.repositories.messages import MessageRepository
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
 from devflow.application.runs import query
 from devflow.application.runs.create import (

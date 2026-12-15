@@ -9,7 +9,7 @@ import sqlite3
 from typing import Any, cast
 
 from devflow.agent.graph_documents import encode_graph_document
-from devflow.conversations.messages import MessageRepository
+from devflow.infrastructure.sqlite.repositories.messages import MessageRepository
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.approval_display import ApprovalRedactionPolicy

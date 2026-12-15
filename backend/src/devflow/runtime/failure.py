@@ -14,7 +14,7 @@ from typing import Any, cast
 from contracts.validation import loads
 from devflow.agent.graph_documents import decode_graph_document, encode_graph_document
 from devflow.agent.logical_model import preparation
-from devflow.conversations.messages import MessageRepository
+from devflow.infrastructure.sqlite.repositories.messages import MessageRepository
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry

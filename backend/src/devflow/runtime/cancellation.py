@@ -12,7 +12,7 @@ from typing import Any, cast
 from devflow.application.runs.cancel import TERMINAL as _TERMINAL, cancellation_receipt, validate_cancel
 from devflow.infrastructure.sqlite.repositories import runs as run_repository
 from contracts.validation import loads
-from devflow.conversations.messages import MessageRepository
+from devflow.infrastructure.sqlite.repositories.messages import MessageRepository
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.approval_display import ApprovalRedactionPolicy

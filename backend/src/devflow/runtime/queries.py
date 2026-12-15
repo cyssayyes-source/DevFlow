@@ -18,7 +18,7 @@ from contracts import logical_observation_v1 as logical_observation
 from contracts import logical_observation_v2
 from contracts.validation import loads, validate
 from devflow.application.common.errors import QueryError
-from devflow.conversations.messages import _document
+from devflow.infrastructure.sqlite.repositories.messages import document as _document
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.database import _canonical_json
 from devflow.runtime.budgets import read_budget
