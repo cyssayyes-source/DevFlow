@@ -24,7 +24,7 @@ from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.artifacts.catalog import SqliteCatalogArtifactRegistry
 from devflow.infrastructure.checkpoints.sqlite import TrackedSqliteSaver
 from devflow.infrastructure.credentials.persistent import PersistentCredentialResolver, SqliteProviderConfigurations
-from devflow.infrastructure.execution.windows import WindowsExecutionBackend
+from devflow.application.tool_execution.ports import ExecutionBackendFactory
 from devflow.infrastructure.models.runtime_bindings import BoundModelCredentials, RunModelArtifacts
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime.active_time import RunActiveTime
@@ -103,6 +103,7 @@ class AgentExecutionOwner:
                  projection_policy: ApprovalRedactionPolicy,
                  patch_binding: NativePatchBinding | None = None,
                  process_binding: NativeProcessBinding | None = None,
+                 backend_factory: ExecutionBackendFactory | None = None,
                  text_bindings: tuple[NativePatchBinding, ...] = (),
                  observation_bindings: tuple[ObservationBinding, ...] = (),
                  index_runtime: LocalIndexRuntime | None = None,
@@ -200,11 +201,12 @@ class AgentExecutionOwner:
             self.resolver = (None if secret_reader is None else
                 PersistentCredentialResolver(self.configurations, secret_reader=secret_reader))
             metadata = runs._metadata
-            process = (None if process_binding is None else
-                ProcessJournal(scheduler, runs, metadata, store, binding=process_binding,
-                    backend_factory=lambda verifier: WindowsExecutionBackend(verify_reservation=verifier),
-                    validation=ValidationJournal(scheduler, store)))
-            if process is not None:
+            process = None
+            if process_binding is not None:
+                if backend_factory is None:
+                    raise ValueError("Process binding requires an execution backend factory")
+                process = ProcessJournal(scheduler, runs, metadata, store, binding=process_binding,
+                    backend_factory=backend_factory, validation=ValidationJournal(scheduler, store))
                 initialization.callback(process.close)
             self.sources = ValidationAgentSources(scheduler, store, catalog=metadata,
                 validation_policies=self.validation_policies, experiences=experiences)

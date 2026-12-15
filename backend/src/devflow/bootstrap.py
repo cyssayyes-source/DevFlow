@@ -350,6 +350,7 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
                 execution = compose_desktop_execution(execution_options, database=database, health=health,
                     lease=lease, store=store, saver=saver, probe=probe, observe_root=workspace_observer,
                     protection=protection,
+                    backend_factory=lambda verifier: WindowsExecutionBackend(verify_reservation=verifier),
                     instance_id=lifecycle._instance_id, profile_registry=profile_registry,
                     http_transport_factory=http_transport_factory, index_runtime=index_runtime, telemetry=telemetry,
                     experiences=WorkspaceExperienceSource(database, memory_versions) if memory_recall else None)

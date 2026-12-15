@@ -11,6 +11,7 @@ from uuid import uuid4
 import httpx
 
 from contracts.validation import loads
+from devflow.application.tool_execution.ports import ExecutionBackendFactory
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.checkpoints.sqlite import TrackedSqliteSaver
 from devflow.infrastructure.credentials.persistent import SqliteProviderConfigurations
@@ -92,6 +93,7 @@ def compose_desktop_execution(options: DesktopExecutionOptions, *, database: Sql
         protection: WorkspaceProtectionService,
         saver: TrackedSqliteSaver, probe: BackendProcessProbe,
         observe_root: Callable[[str], WorkspaceRoot], instance_id: str,
+        backend_factory: ExecutionBackendFactory | None = None,
         profile_registry: DesktopProfileRegistry | None = None,
         http_transport_factory: Callable[[FrozenModelDispatchSpec], httpx.AsyncBaseTransport] | None = None,
         index_runtime: LocalIndexRuntime | None = None,
@@ -181,6 +183,7 @@ def compose_desktop_execution(options: DesktopExecutionOptions, *, database: Sql
     credentials = RunCredentialStore(scheduler, intents)
     owner = AgentExecutionOwner(scheduler, runs, store, saver, bindings=options.bindings,
         patch_binding=None if agent_catalog is None else agent_catalog.patch_binding,
+        backend_factory=backend_factory,
         process_binding=None if agent_catalog is None else agent_catalog.process_binding,
         text_bindings=() if agent_catalog is None else agent_catalog.text_bindings,
         observation_bindings=() if agent_catalog is None else

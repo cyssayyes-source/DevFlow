@@ -74,7 +74,8 @@ class LogicalExecutionProcessTests(RuntimeFixture, unittest.IsolatedAsyncioTestC
 
     def construct(self, **kwargs):
         return logical.LogicalExecutionOwnerTests.construct(self,
-            **({"process_binding": self.process_binding} | kwargs))
+            **({"process_binding": self.process_binding,
+                "backend_factory": lambda verifier: WindowsExecutionBackend(verify_reservation=verifier)} | kwargs))
 
     async def drain_execution(self):
         self.release_request.set()
@@ -144,6 +145,10 @@ class LogicalExecutionProcessTests(RuntimeFixture, unittest.IsolatedAsyncioTestC
             owner.start(self.run["id"])
         self.assert_unstarted()
         self.assertEqual(self.durable(), before)
+
+    async def test_process_binding_requires_injected_backend(self):
+        with self.assertRaisesRegex(ValueError, "execution backend factory"):
+            self.construct(backend_factory=None)
 
     async def test_failed_composition_closes_original_unused_backend(self):
         closed = []

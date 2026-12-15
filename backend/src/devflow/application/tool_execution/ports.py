@@ -116,3 +116,6 @@ class ExecutionBackend(Protocol):
     def dispose(self, execution_workspace_ref: str) -> None: ...
 
     def close(self) -> None: ...
+
+
+ExecutionBackendFactory = Callable[[ReservationVerifier], ExecutionBackend]

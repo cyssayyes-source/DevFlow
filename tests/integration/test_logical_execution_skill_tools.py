@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from contracts.validation import loads
+from devflow.infrastructure.execution.windows import WindowsExecutionBackend
 from devflow.conversations.service import ConversationService
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.infrastructure.skills import SkillSourceStore
@@ -98,6 +99,7 @@ class LogicalSkillToolExecutionTests(RuntimeFixture, unittest.IsolatedAsyncioTes
 
     def construct(self, **kwargs):
         defaults = {"patch_binding": self.installed.patch_binding,
+            "backend_factory": lambda verifier: WindowsExecutionBackend(verify_reservation=verifier),
             "process_binding": self.installed.process_binding, "text_bindings": self.installed.text_bindings,
             "observation_bindings": (*self.installed.observation_bindings, *self.installed.index_bindings,
                                      *self.installed.skill_bindings)}
