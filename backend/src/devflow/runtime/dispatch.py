@@ -23,7 +23,7 @@ from devflow.agent.state.compaction_successor import CompactionSuccessor
 from devflow.agent.state.compaction_link import (
     CompactionSuccessorCheckpointReader, PreparedCompactionLink, StoppedCompactionLink,
 )
-from devflow.runtime.ports.compaction_fallback import (
+from devflow.agent.state.compaction_fallback import (
     FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION, CompactionFallback, CompactionFallbackCheckpointReader,
     PreparedCompactionFallback,
 )

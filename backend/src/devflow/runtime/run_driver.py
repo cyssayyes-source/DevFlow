@@ -25,7 +25,7 @@ from devflow.runtime.pause import RunPauseService
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.state.controlled_run import CONTROLLED_RUN_GRAPH_VERSION
 from devflow.agent.state.compaction_adopted import ADOPTED_GRAPH_VERSION
-from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
+from devflow.agent.state.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
 from devflow.agent.state.ports import GraphIdentity, GraphPosition
 from devflow.agent.state.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.application.common.errors import IdempotencyConflict, StorageError

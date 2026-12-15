@@ -15,7 +15,7 @@ from devflow.runtime.model_dispatch import (
     validate_dispatch_request,
 )
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.compaction_fallback import (
+from devflow.agent.state.compaction_fallback import (
     FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION, CompactionContinuation, CompactionFallback,
 )
 from devflow.agent.state.compaction_request import CompactionRequest

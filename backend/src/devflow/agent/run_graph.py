@@ -45,7 +45,7 @@ from devflow.agent.state.compaction_boundary import COMPACTION_PROTOCOL
 from devflow.agent.state.compaction_request import CompactionRequest, CompactionRuntime
 from devflow.agent.state.compaction_link import CompactionSuccessorRuntime
 from devflow.agent.state.compaction_adopted import ADOPTED_PROTOCOL, CompactionAdoptionRuntime
-from devflow.runtime.ports.compaction_fallback import FALLBACK_PROTOCOL, CompactionFallbackRuntime
+from devflow.agent.state.compaction_fallback import FALLBACK_PROTOCOL, CompactionFallbackRuntime
 from devflow.agent.compaction_documents import COMPACTION_OUTPUTS, COMPACTION_RESET_FIELDS, compaction_request
 from devflow.agent.agent_documents import encode_agent_document
 

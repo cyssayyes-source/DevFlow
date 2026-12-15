@@ -20,7 +20,7 @@ from devflow.infrastructure.models.documents import MODEL_SCHEMA_URI, validate_m
 from devflow.runtime.compaction_policy import CompactionPolicy
 from devflow.runtime.compaction_versions import COMPACTION_GRAPHS
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
+from devflow.agent.state.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
 from devflow.context.ports import CapacityPolicy, Role
 from devflow.application.common.credentials import ProviderBinding
 from devflow.agent.state.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION

@@ -28,7 +28,7 @@ from devflow.agent.state.compaction_link import (
 )
 from devflow.agent.compaction_documents import COMPACTION_RESET_FIELDS
 from devflow.agent.state.compaction_adopted import ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION
-from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_PROTOCOL, FALLBACK_STATE_VERSION
+from devflow.agent.state.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_PROTOCOL, FALLBACK_STATE_VERSION
 
 
 def compile_role_preparation_run_graph(

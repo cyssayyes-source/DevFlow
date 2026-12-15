@@ -18,7 +18,7 @@ from devflow.agent.successor_execution_boundary import _DYNAMIC_FIELDS, _state
 from devflow.agent.successor_run import SUCCESSOR_RESET_FIELDS
 from devflow.agent.tool_interrupt_history import _previous, _transition
 from devflow.agent.ports import ModelOutcome
-from devflow.runtime.ports.compaction_fallback import (
+from devflow.agent.state.compaction_fallback import (
     FALLBACK_GRAPH_VERSION, FALLBACK_PROTOCOL, FALLBACK_STATE_VERSION, CompactionFallback, PreparedCompactionFallback,
 )
 from devflow.agent.state.compaction_request import CompactionRequest

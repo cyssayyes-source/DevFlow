@@ -27,7 +27,7 @@ from devflow.agent.ports import AcceptanceEvidence, ObservationProgress, PlanSna
 from devflow.context.ports import Role
 from devflow.agent.state.ports import GraphIdentity
 from devflow.agent.state.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
-from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
+from devflow.agent.state.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
 from devflow.application.common.errors import IdempotencyConflict
 from devflow.runtime.run_limits import read_run_limits
 from devflow.runtime.scheduler import RunScheduler, _stamp

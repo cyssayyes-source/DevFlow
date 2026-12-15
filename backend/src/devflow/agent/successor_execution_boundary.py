@@ -17,7 +17,7 @@ from devflow.agent.tool_interrupt_history import _previous, _transition
 from devflow.agent.ports import ModelOutcome
 from devflow.agent.state.compaction_adopted import ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION
 from devflow.agent.state.compaction_link import PreparedCompactionLink, SUCCESSOR_PROTOCOL
-from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION, PreparedCompactionFallback
+from devflow.agent.state.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION, PreparedCompactionFallback
 from devflow.agent.state.ports import GraphIdentity, GraphPosition
 from devflow.application.models.retry_resolution import ModelRetryResolution
 
