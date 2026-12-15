@@ -78,6 +78,7 @@ files = [
     "backend/src/devflow/application/runs/projections.py",
     "backend/src/devflow/application/runs/ports.py",
     "backend/src/devflow/application/runs/create.py",
+    "backend/src/devflow/application/runs/history.py",
     "backend/src/devflow/application/runs/query.py",
     "backend/src/devflow/application/runs/schedule.py",
     "backend/src/devflow/application/runs/cancel.py",

@@ -324,14 +324,14 @@ class RunCreationTests(unittest.TestCase):
         second = self.source("second", content="Second user message")
         self.source("foreign", session_id="other_session")
         with self.db.transaction() as tx:
-            selected = self.service._selected_sources(tx, "session", {"history_selection": "automatic.v1"})
+            selected = self.service.selected_sources(tx, "session", {"history_selection": "automatic.v1"})
         self.assertEqual([item["id"] for item in selected], [first["id"], second["id"]])
 
     def test_automatic_history_has_content_byte_limit(self):
         for index in range(100):
             self.source(f"history_{index:03d}", content="界" * 4_000)
         with self.db.transaction() as tx:
-            sources = self.service._selected_sources(tx, "session", {"history_selection": "automatic.v1"})
+            sources = self.service.selected_sources(tx, "session", {"history_selection": "automatic.v1"})
         self.assertEqual([item["id"] for item in sources], [f"history_{index:03d}" for index in range(13, 100)])
         self.assertEqual(sum(len(item["content"].encode("utf-8")) for item in sources), 1_044_000)
 
@@ -339,7 +339,7 @@ class RunCreationTests(unittest.TestCase):
         for index in range(110):
             self.source(f"history_{index:03d}")
         with self.db.transaction() as tx:
-            sources = self.service._selected_sources(tx, "session", {"history_selection": "automatic.v1"})
+            sources = self.service.selected_sources(tx, "session", {"history_selection": "automatic.v1"})
         self.assertEqual([item["id"] for item in sources], [f"history_{index:03d}" for index in range(10, 110)])
 
     def test_complete_process_or_unconfirmed_result_is_not_selected_as_formal_history(self):
@@ -359,7 +359,7 @@ class RunCreationTests(unittest.TestCase):
             with self.subTest(identifier=identifier), self.assertRaisesRegex(RunCreationError, "SOURCE_MESSAGE_NOT_ELIGIBLE"):
                 self.create({**self.request, "source_message_ids": [identifier]})
         with self.db.transaction() as tx:
-            self.assertEqual(self.service._selected_sources(tx, "session", {"history_selection": "automatic.v1"}), [])
+            self.assertEqual(self.service.selected_sources(tx, "session", {"history_selection": "automatic.v1"}), [])
         self.assertEqual(self.count("runs"), 1)
 
     def test_archived_session_after_prepare_rejects(self):

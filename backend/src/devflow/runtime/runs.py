@@ -14,12 +14,13 @@ from uuid import uuid4
 
 from contracts.logical_run_v1 import CONTRACT_VERSION as LOGICAL_RUN_CONTRACT
 from contracts.tools_v2 import validate_tool_fact
-from contracts.validation import loads, validate, validate_run_invariants
+from contracts.validation import loads, validate
 from devflow.application.runs.projections import run_projection
 from devflow.application.common.errors import RunCreationError
 from devflow.infrastructure.sqlite.repositories.messages import MessageRepository
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
-from devflow.application.runs import query
+from devflow.application.runs import history, query
+from devflow.infrastructure.sqlite.repositories.run_history import SqliteHistoryReader
 from devflow.application.runs.create import (
     PreparedRun as PreparedRun, require_creation_intent, require_preflight,
     validate_creation, validate_request,
@@ -39,11 +40,6 @@ from devflow.workspaces.service import WorkspaceRoot
 
 if TYPE_CHECKING:
     from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles
-
-
-_TERMINAL = frozenset({"succeeded", "failed", "cancelled"})
-_MAX_HISTORY_MESSAGES = 100
-_MAX_HISTORY_CONTENT_BYTES = 1024 * 1024
 
 
 class RunService:
@@ -286,9 +282,9 @@ class RunService:
             raise RunCreationError("SESSION_HAS_ACTIVE_RUN")
         if expected_sources is not None and request.get("history_selection") == "automatic.v1":
             frozen = loads(expected_sources)
-            sources = self._sources(tx, session_id, [item["id"] for item in frozen])
+            sources = history.source_messages(SqliteHistoryReader(tx), session_id, [item["id"] for item in frozen])
         else:
-            sources = self._selected_sources(tx, session_id, request)
+            sources = self.selected_sources(tx, session_id, request)
         if expected_sources is not None and _encode(sources) != expected_sources:
             raise RunCreationError("RUN_CREATION_SOURCES_CHANGED")
         now = datetime.now(timezone.utc)
@@ -390,61 +386,8 @@ class RunService:
                 raise RunCreationError("TOOL_AVAILABILITY_CHANGED")
 
     @staticmethod
-    def _sources(tx: SqliteUnitOfWork, session_id: str, ids: list[str]) -> list[dict[str, Any]]:
-        sources = []
-        for message_id in ids:
-            row = tx.execute("SELECT * FROM messages WHERE id=? AND session_id=?", (message_id, session_id)).fetchone()
-            if row is None or row["status"] != "final" or row["usage_class"] == "superseded":
-                raise RunCreationError("SOURCE_MESSAGE_NOT_ELIGIBLE")
-            if row["source_input_entry_id"] is not None:
-                raise RunCreationError("SOURCE_INPUT_LEDGER_UNAVAILABLE")
-            if row["role"] == "assistant":
-                run = tx.execute("SELECT * FROM runs WHERE id=?", (row["run_id"],)).fetchone()
-                if (row["usage_class"] != "run_result" or run is None or run["status"] not in _TERMINAL
-                        or "result_message_id" not in run.keys() or run["result_message_id"] != message_id):
-                    raise RunCreationError("SOURCE_MESSAGE_NOT_ELIGIBLE")
-            elif row["run_id"] is not None:
-                initial = tx.execute("SELECT 1 FROM run_inputs WHERE run_id=? AND trigger_message_id=?",
-                                     (row["run_id"], message_id)).fetchone()
-                if initial is None:
-                    raise RunCreationError("SOURCE_MESSAGE_NOT_ELIGIBLE")
-            optional = {"content", "content_ref", "content_hash", "partial_reason"}
-            source = {key: row[key] for key in row.keys()
-                      if key != "ordinal" and (key not in optional or row[key] is not None)}
-            if row["content"] is not None:
-                source["content_hash"] = _hash(row["content"])
-            else:
-                ref = tx.execute("SELECT * FROM artifacts WHERE id=? AND run_id=?", (row["content_ref"], row["run_id"])).fetchone()
-                if ref is None or ref["classification"] != "redacted_projection" or ref["content_hash"] != row["content_hash"]:
-                    raise RunCreationError("SOURCE_MESSAGE_NOT_ELIGIBLE")
-            sources.append(source)
-        return sources
-
-    @classmethod
-    def _selected_sources(cls, tx: SqliteUnitOfWork, session_id: str, request: dict[str, Any]) -> list[dict[str, Any]]:
-        if request.get("history_selection") != "automatic.v1":
-            return cls._sources(tx, session_id, request.get("source_message_ids", []))
-        rows = tx.execute("SELECT m.id,m.role,COALESCE(length(CAST(m.content AS BLOB)),a.size) AS content_bytes "
-            "FROM messages m "
-            "LEFT JOIN artifacts a ON a.id=m.content_ref AND a.run_id=m.run_id WHERE m.session_id=? AND m.status='final' "
-            "AND m.usage_class!='superseded' AND m.source_input_entry_id IS NULL AND ("
-            "(m.role='user' AND (m.run_id IS NULL OR EXISTS (SELECT 1 FROM run_inputs i "
-            "WHERE i.run_id=m.run_id AND i.trigger_message_id=m.id))) OR "
-            "(m.role='assistant' AND m.usage_class='run_result' AND EXISTS (SELECT 1 FROM runs r "
-            "WHERE r.id=m.run_id AND r.status IN ('succeeded','failed','cancelled') AND r.result_message_id=m.id))"
-            ") ORDER BY m.ordinal DESC LIMIT ?", (session_id, _MAX_HISTORY_MESSAGES)).fetchall()
-        selected: list[sqlite3.Row] = []
-        total_bytes = 0
-        for row in rows:
-            size = row["content_bytes"]
-            if size is None or total_bytes + size > _MAX_HISTORY_CONTENT_BYTES:
-                break
-            selected.append(row)
-            total_bytes += size
-        selected.reverse()
-        while selected and selected[0]["role"] == "assistant":
-            selected.pop(0)
-        return cls._sources(tx, session_id, [row["id"] for row in selected])
+    def selected_sources(tx: SqliteUnitOfWork, session_id: str, request: dict[str, Any]) -> list[dict[str, Any]]:
+        return history.selected_sources(SqliteHistoryReader(tx), session_id, request)
 
     def configuration(self, run_id: str) -> dict[str, Any]:
         validate("common.schema.json", run_id, "Id", version=2)
