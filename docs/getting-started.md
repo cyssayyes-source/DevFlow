@@ -126,9 +126,18 @@ Python 不带 Agent 模式时仍为元数据服务，旧 `--desktop-readonly-age
 在仓库根目录检查后端契约和回归：
 
 ```powershell
+# 日常改动优先运行，通常约 10 秒
+uv run --no-sync python -m devflow.check --smoke
+
+# 只检查分层边界
+uv run --no-sync python -m devflow.check --quick
+
+# 发布或大范围迁移前运行完整回归
 uv run --no-sync python -m contracts.check
 uv run --no-sync python -m devflow.check --all
 ```
+
+`--smoke` 只覆盖架构守卫、受控管道和 HTTP server，不启动 Electron、模型、索引器或项目测试进程。按域修改时可使用 `--suite workspace`、`--suite tools` 等定向套件，避免本地迭代重复运行完整集成回归。
 
 平台及可选组件测试需准备各自声明的环境；真实收费模型验证应单独显式执行。桌面构建检查在 `desktop/` 执行 `npm run build:desktop`。
 

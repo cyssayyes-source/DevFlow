@@ -203,7 +203,7 @@ npm run dev:desktop
 
 **默认源码入口为组合工具模式 `logical_tools_agent`。** 文件读取、文本写入/编辑、补丁、受管进程与索引工具已进入同一受控运行时；写入与进程执行仍需对应审批，设置不能绕过授权。已有源码和私有运行目录的启动/退出通过记录，但最新独立 Electron 问答验收仍复现原 20 秒启动超时，完整安装版任务验收尚未通过。旧数据还可能遇到工具目录与配置版本不兼容，不能通过删库解决。详见[交付边界与阻塞](desktop/docs/session-c-delivery-gates.md)。
 
-完整准备步骤、重建规则、后端启动边界及故障排查见[项目启动指南](docs/getting-started.md)。后端回归入口为 `uv run --no-sync python -m devflow.check --all`；真实平台检查需在支持环境运行，收费模型验证单独显式执行。发布前应在目标提交的干净工作树运行 `uv run --no-sync python -m contracts.check` 和桌面契约检查；共享工作区中的局部通过记录不能替代同一候选的产品验收。
+完整准备步骤、重建规则、后端启动边界及故障排查见[项目启动指南](docs/getting-started.md)。日常后端改动优先使用 `uv run --no-sync python -m devflow.check --smoke`，分层边界检查使用 `--quick`，发布或大范围迁移再运行 `--all`。真实平台检查需在支持环境运行，收费模型验证单独显式执行。发布前应在目标提交的干净工作树运行 `uv run --no-sync python -m contracts.check` 和桌面契约检查；共享工作区中的局部通过记录不能替代同一候选的产品验收。
 
 ## 项目结构
 
