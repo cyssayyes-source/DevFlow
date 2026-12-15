@@ -28,7 +28,8 @@ from devflow.infrastructure.sqlite.repositories.accounting import read_run_limit
 from devflow.agent.state.graph_recovery import UnenteredWaitProof
 from devflow.application.runs.projections import run_projection
 from devflow.runtime.approval_arguments import ApprovalArguments
-from devflow.runtime.scheduler import RunScheduler, _event, _stamp
+from devflow.infrastructure.sqlite.repositories.events import append_run_event
+from devflow.runtime.scheduler import RunScheduler, _stamp
 from devflow.tools.validation import canonical_bytes
 
 if TYPE_CHECKING:
@@ -359,7 +360,7 @@ class HumanWaitService:
             tx.execute("UPDATE approvals SET status=?,version=version+1,invalidation_reason=? WHERE id=?",
                        (status, reason, row["id"]))
             tx.execute("UPDATE runs SET version=version+1 WHERE id=?", (identity.run_id,))
-            _event(tx, identity.run_id, "approval.invalidated", {"approval_id": row["id"],
+            append_run_event(tx, identity.run_id, "approval.invalidated", {"approval_id": row["id"],
                    "approval_revision": row["revision"], "version": row["version"] + 1, "reason": reason},
                    _stamp(self.scheduler.clock()))
         if row["wait_position"] is not None and not row["settled"]:
@@ -370,7 +371,7 @@ class HumanWaitService:
         run = self._run(tx, identity)
         if run["status"] == "waiting_approval":
             tx.execute("UPDATE runs SET status='running',version=version+1 WHERE id=?", (identity.run_id,))
-            _event(tx, identity.run_id, "run.status_changed", {"from": "waiting_approval", "to": "running"},
+            append_run_event(tx, identity.run_id, "run.status_changed", {"from": "waiting_approval", "to": "running"},
                    _stamp(self.scheduler.clock()))
 
     def reconcile_control(self, identity: GraphIdentity, binding: WaitBinding) -> None:
@@ -471,10 +472,10 @@ class HumanWaitService:
         tx.execute("UPDATE runs SET status='waiting_approval',version=version+1 WHERE id=?", (identity.run_id,))
         now = _stamp(self.scheduler.clock())
         request = loads(row["request"])
-        _event(tx, identity.run_id, "approval.requested", {"approval_id": row["id"], "call_id": row["call_id"],
+        append_run_event(tx, identity.run_id, "approval.requested", {"approval_id": row["id"], "call_id": row["call_id"],
                "approval_revision": row["revision"], "version": row["version"] + 1, "status": "pending",
                "context_revision": request["context_revision"], "based_input_seq": request["based_input_seq"]}, now)
-        _event(tx, identity.run_id, "run.status_changed", {"from": "running", "to": "waiting_approval",
+        append_run_event(tx, identity.run_id, "run.status_changed", {"from": "running", "to": "waiting_approval",
                "approval_id": binding.wait_id}, now)
 
     def _release(self, tx: SqliteUnitOfWork, identity: GraphIdentity, binding: WaitBinding, segment_id: str) -> None:
@@ -571,7 +572,7 @@ class HumanWaitService:
                        ("approved" if decision == "approve" else "denied", decision, now, binding.wait_id))
             intent_id = self._intent(tx, row, "decision", {"decision": decision, "binding_hash": row["binding_hash"]})
             self._running(tx, identity)
-            _event(tx, identity.run_id, "approval.decided", {"approval_id": binding.wait_id,
+            append_run_event(tx, identity.run_id, "approval.decided", {"approval_id": binding.wait_id,
                    "approval_revision": binding.revision, "version": row["version"] + 1, "decision": decision}, now)
             run = self._run(tx, identity)
             response = {"approval": self._projection(self._approval(tx, identity, binding)),

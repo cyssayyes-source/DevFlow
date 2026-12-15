@@ -13,6 +13,7 @@ from typing import Any, cast
 from contracts.validation import validate
 from devflow.infrastructure.sqlite.database import SqliteDatabase, SqliteUnitOfWork
 from devflow.application.common.errors import StorageError
+from devflow.application.runs.events import event_request
 
 
 _PROVENANCE = (
@@ -261,11 +262,7 @@ class MessageRepository:
         payload: dict[str, Any], occurred_at: str,
     ) -> None:
         run = self._run(tx, message["run_id"])
-        tx.append_events({
-            "transaction_id": tx.transaction_id, "run_id": run["id"],
-            "expected_run_version": run["version"], "events": [{
-                "run_id": run["id"], "seq": run["last_event_seq"] + 1, "type": event_type,
-                "schema_version": 2, "run_version": run["version"],
-                "occurred_at": occurred_at, "payload": payload,
-            }],
-        })
+        tx.append_events(event_request(
+            tx.transaction_id, run["id"], version=run["version"], last_seq=run["last_event_seq"],
+            kind=event_type, payload=payload, occurred_at=occurred_at,
+        ))

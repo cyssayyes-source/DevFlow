@@ -7,7 +7,7 @@ from typing import Any, Literal
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.state.ports import GraphIdentity
-from devflow.runtime.scheduler import _event
+from devflow.infrastructure.sqlite.repositories.events import append_run_event
 from devflow.tools.validation import canonical_bytes
 
 
@@ -48,13 +48,13 @@ def apply_dispositions(tx: SqliteUnitOfWork, identity: GraphIdentity, expected: 
         if row["status"] in {"preparing", "pending", "approved"}:
             tx.execute("UPDATE approvals SET status='invalidated',version=version+1,invalidation_reason=? WHERE id=?",
                        (reason, row["id"]))
-            _event(tx, identity.run_id, "approval.invalidated", {"approval_id": row["id"],
+            append_run_event(tx, identity.run_id, "approval.invalidated", {"approval_id": row["id"],
                 "approval_revision": row["revision"], "version": row["version"] + 1, "reason": reason}, now)
     for row in expected["questions"]:
         if row["status"] in {"preparing", "pending"}:
             tx.execute("UPDATE questions SET status='withdrawn',version=version+1,invalidation_reason=? WHERE id=?",
                        (reason, row["id"]))
-            _event(tx, identity.run_id, "question.withdrawn", {"question_id": row["id"],
+            append_run_event(tx, identity.run_id, "question.withdrawn", {"question_id": row["id"],
                 "question_revision": row["revision"], "version": row["version"] + 1,
                 "status": "withdrawn", "reason": reason}, now)
     uncertain: list[tuple[int, int]] = []
@@ -68,7 +68,7 @@ def apply_dispositions(tx: SqliteUnitOfWork, identity: GraphIdentity, expected: 
     for row in expected["run_input_entries"]:
         disposition_reason = "APPLICATION_UNCONFIRMED" if any(start <= row["input_seq"] <= end for start, end in uncertain) else reason
         tx.execute("UPDATE run_input_entries SET status='not_applied',not_applied_reason=? WHERE id=?", (disposition_reason, row["id"]))
-        _event(tx, identity.run_id, "input.not_applied", {"input_id": row["id"], "input_seq": row["input_seq"],
+        append_run_event(tx, identity.run_id, "input.not_applied", {"input_id": row["id"], "input_seq": row["input_seq"],
             "status": "not_applied", "reason": disposition_reason}, now)
     # The original resume intents and settled flags remain historical facts.
     tx.execute("UPDATE runs SET blocking_approval_id=NULL,blocking_question_id=NULL WHERE id=?", (identity.run_id,))

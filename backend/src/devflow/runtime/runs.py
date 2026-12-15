@@ -1,6 +1,7 @@
 """Atomic Run creation from trusted, immutable configuration observations."""
 
 from __future__ import annotations
+from devflow.application.runs.events import event_request
 from devflow.application.common.errors import ArtifactError
 
 from collections.abc import Callable, Iterator
@@ -329,13 +330,13 @@ class RunService:
             configuration["catalog_owner_id"], configuration["catalog"]["manifest_ref"]["artifact_id"],
             config_json, _hash(config_json), None if logical else _encode(request["budget"]), deadline_at,
         ))
-        tx.append_events({"run_id": run_id, "expected_run_version": 1, "transaction_id": tx.transaction_id,
-                          "events": [{"schema_version": 2, "type": "run.created", "run_id": run_id,
-                                      "seq": 1, "run_version": 1, "occurred_at": created_at,
-                                      "payload": {"session_id": session_id, "workspace_id": configuration["workspace_id"],
-                                                  "status": "queued", "execution_mode": "controlled_local",
-                                                  "provider_id": prepared.binding.provider_id,
-                                                  "model_id": request["model"]["model_id"], "api_profile": prepared.binding.api_profile}}]})
+        tx.append_events(event_request(
+            tx.transaction_id, run_id, version=1, last_seq=0, kind="run.created", occurred_at=created_at,
+            payload={"session_id": session_id, "workspace_id": configuration["workspace_id"],
+                     "status": "queued", "execution_mode": "controlled_local",
+                     "provider_id": prepared.binding.provider_id, "model_id": request["model"]["model_id"],
+                     "api_profile": prepared.binding.api_profile},
+        ))
         message = self._messages.create(tx, {
             "id": message_id, "session_id": session_id, "run_id": run_id, "role": "user",
             "status": "final", "version": 1, "content": request["text"], "content_offset": len(request["text"]),

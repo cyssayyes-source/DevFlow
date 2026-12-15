@@ -10,6 +10,7 @@ import sqlite3
 from typing import TYPE_CHECKING, Any, Literal, cast
 
 from devflow.application.runs.schedule import schedule as schedule_run
+from devflow.infrastructure.sqlite.repositories.events import append_run_event
 from devflow.infrastructure.sqlite.repositories.runs import SqliteSchedulingLedger
 from contracts.validation import loads, validate
 from devflow.agent.graph_documents import decode_graph_document, encode_graph_document
@@ -21,17 +22,19 @@ from devflow.runtime.run_authorization import require_run_authorization
 from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
 from devflow.runtime.graph_retirement import UNRETIRED_GRAPH_SEGMENTS
 from devflow.application.runs.admission import (
-    AdmissionDenied, AdmissionRequest, PauseStatus, RunAdmission, RunStatus,
+    AdmissionRequest, PauseStatus, RunAdmission, RunStatus,
     WorkspaceClaim, check_admission,
 )
 from devflow.application.runs.control import ControlReceipt, PauseCommand
 from devflow.agent.state.ports import DrainEvidence, GraphIdentity, GraphPosition
-from devflow.application.common.errors import IdempotencyConflict, StorageError
+from devflow.application.common.errors import AdmissionDenied, IdempotencyConflict, StorageError
 
 if TYPE_CHECKING:
     from devflow.runtime.activity import RunActivityService
     from devflow.application.workspace_protection.service import WorkspaceProtectionService
 
+
+_event = append_run_event  # Compatibility for legacy scheduler imports.
 
 Operation = Literal["start", "advance", "resume", "apply_inputs"]
 
@@ -44,17 +47,6 @@ def _stamp(value: datetime) -> str:
     if value.tzinfo is None or value.utcoffset() is None:
         raise ValueError("Clock must return a timezone-aware value")
     return value.astimezone(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
-
-
-def _event(tx: SqliteUnitOfWork, run_id: str, kind: str, payload: dict[str, Any], now: str) -> None:
-    row = tx.execute("SELECT version, last_event_seq FROM runs WHERE id=?", (run_id,)).fetchone()
-    if row is None:
-        raise StorageError("Unknown Run")
-    tx.append_events({"transaction_id": tx.transaction_id, "run_id": run_id,
-                      "expected_run_version": row["version"], "events": [{
-                          "schema_version": 2, "type": kind, "run_id": run_id,
-                          "seq": row["last_event_seq"] + 1, "run_version": row["version"],
-                          "occurred_at": now, "payload": payload}]})
 
 
 @dataclass(frozen=True)
@@ -130,7 +122,7 @@ class RunScheduler:
                 require_time=lambda: read_run_limits(tx, run_id).require_time(now),
                 stamp=_stamp,
             )
-            _event(tx, run_id, "run.status_changed", {"from": "queued", "to": "running"}, _stamp(now))
+            append_run_event(tx, run_id, "run.status_changed", {"from": "queued", "to": "running"}, _stamp(now))
             identity = GraphIdentity(run_id, facts.graph_thread_id, facts.execution_epoch + 1,
                                      facts.graph_version, facts.state_schema_version)
             if self.owner is not None:
@@ -275,7 +267,7 @@ class RunScheduler:
                 raise AdmissionDenied("EXECUTION_EPOCH_CONFLICT")
             if row["status"] in ("running", "waiting_approval", "waiting_input", "cancelling"):
                 tx.execute("UPDATE runs SET status='recovering',version=version+1 WHERE id=?", (reservation.identity.run_id,))
-                _event(tx, reservation.identity.run_id, "run.status_changed",
+                append_run_event(tx, reservation.identity.run_id, "run.status_changed",
                        {"from": row["status"], "to": "recovering"}, _stamp(self.clock()))
             tx.commit()
 
@@ -338,7 +330,7 @@ class RunScheduler:
             payload: dict[str, Any] = {"pause_generation": generation, "pause_status": status}
             if status == "paused":
                 payload["paused_at"] = now
-            _event(tx, command.run_id, kind, payload, now)
+            append_run_event(tx, command.run_id, kind, payload, now)
         receipt = ControlReceipt(command.idempotency_key, command.run_id, row["version"] + int(changed),
                                  generation, cast(PauseStatus, status), changed)
         tx.store_receipt(scope, command.idempotency_key, request, 200, asdict(receipt), now)

@@ -40,7 +40,8 @@ from devflow.infrastructure.sqlite.repositories import tools as tool_ledger
 from devflow.runtime.runs import RunService
 from devflow.application.runs.limits import RunLimits
 from devflow.infrastructure.sqlite.repositories.accounting import AccountingReader as LimitsReader, read_run_limits
-from devflow.runtime.scheduler import RunScheduler, _event, _stamp
+from devflow.infrastructure.sqlite.repositories.events import append_run_event
+from devflow.runtime.scheduler import RunScheduler, _stamp
 from devflow.workspaces.policy import is_permitted_workspace_path
 from devflow.tools.executor import ExecutionControl, ToolExecutor
 from devflow.tools.native_types import NativeObservation
@@ -632,7 +633,7 @@ class ReadOnlyToolGateway:
                                canonical_bytes(request["tool"]).decode(), request["operation"], request["based_input_seq"], request["context_revision"],
                                raw.reference.artifact_id, request["source_ref"]["artifact_id"], now))
                 tx.execute("UPDATE runs SET version=version+1 WHERE id=?", (raw.run_id,))
-                _event(tx, raw.run_id, "tool.planned", {"call_id": request["call_id"], "tool_name": request["tool"]["tool_id"], "tool_version": request["tool"]["version"],
+                append_run_event(tx, raw.run_id, "tool.planned", {"call_id": request["call_id"], "tool_name": request["tool"]["tool_id"], "tool_version": request["tool"]["version"],
                        "arguments_hash": raw.reference.sha256, "context_revision": request["context_revision"], "based_input_seq": request["based_input_seq"]}, now)
                 raw_id = raw.reference.artifact_id
             if request["operation"] == "apply_patch":
@@ -768,7 +769,7 @@ class ReadOnlyToolGateway:
                 stopped=stop.is_set, before_start=before_start, timestamp=lambda: _stamp(self._scheduler.clock()),
             )
             tx.execute("UPDATE runs SET version=version+1 WHERE id=?", (run_id,))
-            _event(tx, run_id, "tool.started", {"call_id": call_id, "execution_epoch": invocation["execution_epoch"]}, _stamp(self._scheduler.clock()))
+            append_run_event(tx, run_id, "tool.started", {"call_id": call_id, "execution_epoch": invocation["execution_epoch"]}, _stamp(self._scheduler.clock()))
             self._require_open(GraphIdentity(**request["identity"]))
             tx.commit()
         dispatch.reservation_id = reservation_id
@@ -1177,6 +1178,6 @@ class ReadOnlyToolGateway:
             error = result.get("error_code", result.get("reason_code"))
             if error is not None:
                 payload["error_code"] = error
-            _event(tx, run_id, "tool.completed", payload, now)
+            append_run_event(tx, run_id, "tool.completed", payload, now)
             tx.commit()
         return ToolCallResult(call_id, status, result, adopted, projection.reference.artifact_id, observation_id)

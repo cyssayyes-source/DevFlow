@@ -15,7 +15,8 @@ from devflow.runtime.models import ModelGateway
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import StorageError
-from devflow.runtime.scheduler import RunScheduler, _event, _stamp
+from devflow.infrastructure.sqlite.repositories.events import append_run_event
+from devflow.runtime.scheduler import RunScheduler, _stamp
 from devflow.runtime.tools import ReadOnlyToolGateway
 from devflow.tools.validation import canonical_bytes
 
@@ -130,7 +131,7 @@ class RunPauseService:
                 tx.execute("INSERT INTO pause_confirmations VALUES (?,?,?,?,?,?,?)", (identity.run_id,
                     expected_pause_generation, identity.execution_epoch, self.scheduler.worker_id, run["version"] + 1,
                     canonical_bytes(evidence).decode(), now))
-                _event(tx, identity.run_id, "run.paused", {"pause_generation": expected_pause_generation,
+                append_run_event(tx, identity.run_id, "run.paused", {"pause_generation": expected_pause_generation,
                     "pause_status": "paused", "paused_at": now}, now)
                 self.scheduler._ready()
                 tx.commit()

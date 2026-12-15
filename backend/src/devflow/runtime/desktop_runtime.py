@@ -19,7 +19,8 @@ from devflow.runtime.health import HealthGate
 from devflow.runtime.graph_retirement import UNRETIRED_GRAPH_SEGMENTS
 from devflow.application.common.errors import StorageError
 from devflow.runtime.queued_cancellation import cancel_never_started_in, never_started_in
-from devflow.runtime.scheduler import _event, _stamp
+from devflow.infrastructure.sqlite.repositories.events import append_run_event
+from devflow.runtime.scheduler import _stamp
 
 if TYPE_CHECKING:
     from devflow.runtime.execution_shutdown import ExecutionShutdown
@@ -95,10 +96,10 @@ class DesktopLifecycle:
                 if row["status"] != "recovery_required":
                     if row["status"] != "recovering":
                         tx.execute("UPDATE runs SET status='recovering',version=version+1 WHERE id=?", (row["id"],))
-                        _event(tx, row["id"], "run.status_changed", {"from": row["status"], "to": "recovering"}, now)
+                        append_run_event(tx, row["id"], "run.status_changed", {"from": row["status"], "to": "recovering"}, now)
                     tx.execute("UPDATE runs SET status='recovery_required',version=version+1,recovery_reason=? WHERE id=?",
                                ("RESTART_REQUIRES_EXECUTION_RECONCILIATION", row["id"]))
-                    _event(tx, row["id"], "run.status_changed", {"from": "recovering", "to": "recovery_required"}, now)
+                    append_run_event(tx, row["id"], "run.status_changed", {"from": "recovering", "to": "recovery_required"}, now)
             tx.execute("INSERT INTO backend_lifecycle_evidence VALUES (?,?,NULL,'startup',?,?)",
                        ("startup_" + uuid4().hex, self._instance_id,
                         json.dumps({"health_revision": revision, "examined_runs": [row["id"] for row in rows]}), now))
@@ -150,7 +151,7 @@ class DesktopLifecycle:
                            "finished_at=?,version=version+1 WHERE id=?",
                            (target, now, None, row["id"]))
                 if row["status"] != target:
-                    _event(tx, row["id"], "run.status_changed", {"from": row["status"], "to": target}, now)
+                    append_run_event(tx, row["id"], "run.status_changed", {"from": row["status"], "to": target}, now)
             tx.commit()
 
     async def _shutdown(self) -> None:

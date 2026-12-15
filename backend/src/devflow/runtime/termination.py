@@ -21,7 +21,8 @@ from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.models import ModelGateway
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.state.ports import GraphIdentity
-from devflow.runtime.scheduler import RunScheduler, _event, _stamp
+from devflow.infrastructure.sqlite.repositories.events import append_run_event
+from devflow.runtime.scheduler import RunScheduler, _stamp
 from devflow.runtime.tools import ReadOnlyToolGateway
 from devflow.tools.validation import canonical_bytes
 
@@ -99,7 +100,7 @@ async def commit_terminal(scheduler: RunScheduler, store: LocalArtifactStore, *,
         intermediate = intermediate_status(origin, outcome)
         if intermediate is not None:
             ledger.transition(intermediate)
-            _event(tx, identity.run_id, "run.status_changed", {"from": origin, "to": intermediate}, now)
+            append_run_event(tx, identity.run_id, "run.status_changed", {"from": origin, "to": intermediate}, now)
             origin = intermediate
         apply_dispositions(tx, identity, basis["dispositions"], evidence.reference.artifact_id, now, reason=reason)
         ledger.finish(outcome, now, validation_status)
@@ -112,8 +113,8 @@ async def commit_terminal(scheduler: RunScheduler, store: LocalArtifactStore, *,
         if terminal_graph:
             assert coordinator is not None
             coordinator.record_terminal_retirement(tx, identity, evidence.reference.artifact_id, message_id, now)
-        _event(tx, identity.run_id, "run.status_changed", {"from": origin, "to": outcome}, now)
-        _event(tx, identity.run_id, "run.finished", {"status": outcome, "validation_status": validation_status,
+        append_run_event(tx, identity.run_id, "run.status_changed", {"from": origin, "to": outcome}, now)
+        append_run_event(tx, identity.run_id, "run.finished", {"status": outcome, "validation_status": validation_status,
             "finished_at": now, "result_message_id": message_id}, now)
         if not ledger.release_claim(run["workspace_id"]):
             raise AdmissionDenied("WORKSPACE_CLAIM_CONFLICT")

@@ -10,7 +10,7 @@ from typing import Any
 from devflow.agent.graph_documents import encode_graph_document
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.active_time import RunActiveTime
-from devflow.runtime.accounting_events import append_accounting_update
+from devflow.infrastructure.sqlite.repositories.events import append_accounting_update
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.models import ModelGateway
 from devflow.application.common.errors import AdmissionDenied

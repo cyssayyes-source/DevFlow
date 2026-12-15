@@ -23,7 +23,8 @@ from devflow.runtime.approval_display import ApprovalRedactionPolicy
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactRecord
 from devflow.agent.state.ports import DrainEvidence, GraphIdentity, GraphPosition
-from devflow.runtime.scheduler import RunScheduler, _event, _stamp
+from devflow.infrastructure.sqlite.repositories.events import append_run_event
+from devflow.runtime.scheduler import RunScheduler, _stamp
 from devflow.runtime.validation_records import _encoded
 from devflow.runtime.workspace_validation import (
     ValidationCompletionObservation, WorkspaceValidationPolicies,
@@ -243,8 +244,8 @@ class RunFinalizer:
                 "based_input_seq": current_run["applied_input_seq"], "context_revision": current_run["context_revision"],
                 "usage_class": "run_result", "superseded_reason": None})
             tx.execute("UPDATE runs SET result_message_id=? WHERE id=?", (message_id, identity.run_id))
-            _event(tx, identity.run_id, "run.status_changed", {"from": current_run["status"], "to": "succeeded"}, now)
-            _event(tx, identity.run_id, "run.finished", {"status": "succeeded", "validation_status": observation.status,
+            append_run_event(tx, identity.run_id, "run.status_changed", {"from": current_run["status"], "to": "succeeded"}, now)
+            append_run_event(tx, identity.run_id, "run.finished", {"status": "succeeded", "validation_status": observation.status,
                 "finished_at": now, "result_message_id": message_id}, now)
             removed = tx.execute("DELETE FROM workspace_claims WHERE run_id=? AND workspace_id=?",
                                  (identity.run_id, current_run["workspace_id"])).rowcount

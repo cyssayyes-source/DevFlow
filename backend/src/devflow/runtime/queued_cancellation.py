@@ -10,7 +10,7 @@ from uuid import uuid4
 from devflow.infrastructure.sqlite.repositories.messages import MessageRepository
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.scheduler import _event
+from devflow.infrastructure.sqlite.repositories.events import append_run_event
 
 
 def never_started_in(tx: SqliteUnitOfWork, row: sqlite3.Row) -> bool:
@@ -34,13 +34,13 @@ def cancel_never_started_in(tx: SqliteUnitOfWork, row: sqlite3.Row, *, now: str,
     run_id = row["id"]
     tx.execute("UPDATE runs SET status='cancelled',cancel_requested_at=coalesce(cancel_requested_at,?),"
                "finished_at=?,version=version+1 WHERE id=?", (now, now, run_id))
-    _event(tx, run_id, "run.status_changed", {"from": "queued", "to": "cancelled"}, now)
+    append_run_event(tx, run_id, "run.status_changed", {"from": "queued", "to": "cancelled"}, now)
     inputs = tx.execute("SELECT id,input_seq FROM run_input_entries WHERE run_id=? AND status='received' ORDER BY input_seq",
                         (run_id,)).fetchall()
     for entry in inputs:
         reason = "RUN_CANCELLED_BEFORE_START"
         tx.execute("UPDATE run_input_entries SET status='not_applied',not_applied_reason=? WHERE id=?", (reason, entry["id"]))
-        _event(tx, run_id, "input.not_applied", {"input_id": entry["id"], "input_seq": entry["input_seq"],
+        append_run_event(tx, run_id, "input.not_applied", {"input_id": entry["id"], "input_seq": entry["input_seq"],
                "status": "not_applied", "reason": reason}, now)
     content, message_id = "Cancelled before execution started.", "message_" + uuid4().hex
     messages.create(tx, {"id": message_id, "session_id": row["session_id"], "run_id": run_id,
@@ -50,7 +50,7 @@ def cancel_never_started_in(tx: SqliteUnitOfWork, row: sqlite3.Row, *, now: str,
         "source_input_entry_id": None, "based_input_seq": row["applied_input_seq"],
         "context_revision": row["context_revision"], "usage_class": "run_result", "superseded_reason": None})
     tx.execute("UPDATE runs SET result_message_id=? WHERE id=?", (message_id, run_id))
-    _event(tx, run_id, "run.finished", {"status": "cancelled", "validation_status": "not_run",
+    append_run_event(tx, run_id, "run.finished", {"status": "cancelled", "validation_status": "not_run",
            "finished_at": now, "result_message_id": message_id}, now)
     return {"run_id": run_id, "status": "cancelled", "run_version": row["version"] + 1,
             "result_message_id": message_id}

@@ -31,7 +31,8 @@ from devflow.tools.types import AdapterResult, ArtifactRef as WireRef, ToolRef
 from devflow.workspaces.models import FileIdentity, FileSnapshot, FileWritePlan, FileWriteResult, WorkspaceError
 from devflow.runtime.runs import RunService
 from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
-from devflow.runtime.scheduler import RunScheduler, _event, _stamp
+from devflow.infrastructure.sqlite.repositories.events import append_run_event
+from devflow.runtime.scheduler import RunScheduler, _stamp
 from devflow.workspaces.policy import is_permitted_workspace_path
 from devflow.tools.executor import ExecutionControl
 from devflow.tools.patch import PatchPreflight
@@ -86,10 +87,10 @@ def retire_patch_plan(tx: SqliteUnitOfWork, call_id: str, *, now: str) -> None:
                            (row["change_set_id"],)).fetchall():
         tx.execute("UPDATE file_changes SET status='not_applied',evidence_ref=?,error_code=?,not_dispatched_input_id=?,finished_at=? WHERE id=?",
                    (evidence, code, input_id, now, item["id"]))
-        _event(tx, row["run_id"], "file_change.updated", {"file_change_id": item["id"],
+        append_run_event(tx, row["run_id"], "file_change.updated", {"file_change_id": item["id"],
                "change_set_id": row["change_set_id"], "status": "not_applied"}, now)
     tx.execute("UPDATE change_sets SET status='failed',finished_at=? WHERE id=?", (now, row["change_set_id"]))
-    _event(tx, row["run_id"], "change_set.updated", {"change_set_id": row["change_set_id"], "call_id": call_id, "status": "failed"}, now)
+    append_run_event(tx, row["run_id"], "change_set.updated", {"change_set_id": row["change_set_id"], "call_id": call_id, "status": "failed"}, now)
 
 
 class PatchJournal:
@@ -240,7 +241,7 @@ class PatchJournal:
                         item["plan"]["expected"]["path"], item["operation"], canonical_bytes(item["plan"]).decode(),
                         None if item["before_ref"] is None else item["before_ref"]["artifact_id"],
                         None if item["after_ref"] is None else item["after_ref"]["artifact_id"]))
-        _event(tx, request["identity"]["run_id"], "change_set.updated",
+        append_run_event(tx, request["identity"]["run_id"], "change_set.updated",
                {"change_set_id": change_set, "call_id": request["call_id"], "status": "planned"}, now)
 
     def stage_approval(self, human: HumanWaitService, identity: GraphIdentity, call_id: str, *,
@@ -315,7 +316,7 @@ class PatchJournal:
         payload = {"file_change_id": item["id"], "change_set_id": item["change_set_id"], "status": status}
         run_id = doc["request"]["identity"]["run_id"]
         tx.execute("UPDATE runs SET version=version+1 WHERE id=?", (run_id,))
-        _event(tx, run_id, "file_change.updated", payload, _stamp(self.scheduler.clock()))
+        append_run_event(tx, run_id, "file_change.updated", payload, _stamp(self.scheduler.clock()))
 
     def _begin(self, doc: dict[str, Any], item: dict[str, Any], control: ExecutionControl) -> None:
         control.check()
@@ -375,7 +376,7 @@ class PatchJournal:
                                  (request["call_id"],))
             if changed.rowcount != 1:
                 raise AdmissionDenied("PATCH_CALL_UNSETTLED")
-            _event(tx, request["identity"]["run_id"], "change_set.updated", {"change_set_id": manifest["change_set_id"],
+            append_run_event(tx, request["identity"]["run_id"], "change_set.updated", {"change_set_id": manifest["change_set_id"],
                    "call_id": request["call_id"], "status": "applying"}, _stamp(self.scheduler.clock()))
             tx.commit()
         stop_code: str | None = None
@@ -448,7 +449,7 @@ class PatchJournal:
         with self.database.transaction() as tx:
             tx.execute("UPDATE change_sets SET status=?,finished_at=? WHERE id=? AND status='applying'",
                        (set_status, _stamp(self.scheduler.clock()), manifest["change_set_id"]))
-            _event(tx, request["identity"]["run_id"], "change_set.updated", {"change_set_id": manifest["change_set_id"],
+            append_run_event(tx, request["identity"]["run_id"], "change_set.updated", {"change_set_id": manifest["change_set_id"],
                    "call_id": request["call_id"], "status": set_status}, _stamp(self.scheduler.clock()))
             tx.commit()
         summary = {"change_set_id": manifest["change_set_id"], "status": set_status, "files": [dict(row) for row in rows]}

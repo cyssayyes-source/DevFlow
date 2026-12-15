@@ -20,7 +20,8 @@ from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.queued_cancellation import cancel_never_started_in, never_started_in
 from devflow.runtime.runs import RunCreationError
-from devflow.runtime.scheduler import _event, _stamp
+from devflow.infrastructure.sqlite.repositories.events import append_run_event
+from devflow.runtime.scheduler import _stamp
 from devflow.tools.validation import canonical_bytes
 
 
@@ -156,7 +157,7 @@ class ExecutionShutdown:
                     tx.execute("UPDATE runs SET status='cancelling',cancel_requested_at=coalesce(cancel_requested_at,?),"
                         "version=version+1 WHERE id=?", (now, row["id"]))
                     if row["status"] != "cancelling":
-                        _event(tx, row["id"], "run.status_changed", {"from": row["status"], "to": "cancelling"}, now)
+                        append_run_event(tx, row["id"], "run.status_changed", {"from": row["status"], "to": "cancelling"}, now)
             tx.commit()
         return commands
 

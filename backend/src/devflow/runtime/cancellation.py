@@ -21,7 +21,8 @@ from devflow.runtime.models import ModelGateway
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict, StorageError
-from devflow.runtime.scheduler import RunScheduler, _event, _stamp
+from devflow.infrastructure.sqlite.repositories.events import append_run_event
+from devflow.runtime.scheduler import RunScheduler, _stamp
 from devflow.runtime.tools import ReadOnlyToolGateway
 from devflow.runtime.termination import commit_terminal, execution_basis
 
@@ -104,7 +105,7 @@ class RunCancellationService:
         if row["status"] not in _TERMINAL:
             run_repository.request_cancel(tx, identity.run_id, now)
             if row["status"] != "cancelling":
-                _event(tx, identity.run_id, "run.status_changed", {"from": row["status"], "to": "cancelling"}, now)
+                append_run_event(tx, identity.run_id, "run.status_changed", {"from": row["status"], "to": "cancelling"}, now)
         tx.store_receipt("cancel:" + identity.run_id, idempotency_key, request, code, response, now)
         return response
 
@@ -142,7 +143,7 @@ class RunCancellationService:
                 tx.execute("UPDATE runs SET status='recovery_required',recovery_reason=?,version=version+1 WHERE id=?",
                            (code, identity.run_id))
                 if run["status"] != "recovery_required":
-                    _event(tx, identity.run_id, "run.status_changed",
+                    append_run_event(tx, identity.run_id, "run.status_changed",
                         {"from": run["status"], "to": "recovery_required"}, _stamp(self.scheduler.clock()))
                 tx.commit()
 

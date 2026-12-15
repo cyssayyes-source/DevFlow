@@ -53,7 +53,8 @@ from devflow.application.runs.limits import RunLimits
 from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
 from devflow.runtime.model_telemetry import publish_model_evidence
 from devflow.integrations.telemetry.ports import TelemetrySink
-from devflow.runtime.scheduler import RunScheduler, _event, _stamp
+from devflow.infrastructure.sqlite.repositories.events import append_run_event
+from devflow.runtime.scheduler import RunScheduler, _stamp
 
 if TYPE_CHECKING:
     from devflow.runtime.compaction_successor_steps import SuccessorStepPreparation
@@ -1149,7 +1150,7 @@ class ModelGateway:
                        "context_revision": context["context_revision"], "based_input_seq": context["based_input_seq"]}
             if result["response_ref"] is not None:
                 payload["response_ref"] = result["response_ref"]["artifact_id"]
-            _event(tx, identity.run_id, "model.attempt_completed", payload, now)
+            append_run_event(tx, identity.run_id, "model.attempt_completed", payload, now)
             self._budget_event(tx, identity.run_id)
             tx.commit()
         publish_model_evidence(self.database, self._telemetry, attempt["id"], 1)
@@ -1199,7 +1200,7 @@ class ModelGateway:
         return read_budget(tx, run_id)
 
     def _budget_event(self, tx: SqliteUnitOfWork, run_id: str) -> None:
-        from devflow.runtime.accounting_events import append_accounting_update
+        from devflow.infrastructure.sqlite.repositories.events import append_accounting_update
         append_accounting_update(tx, run_id, _stamp(self.clock()))
 
     def budget(self, run_id: str) -> dict[str, Any]:

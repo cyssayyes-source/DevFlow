@@ -27,7 +27,8 @@ from devflow.agent.state.ports import AppliedInputs, GraphIdentity, GraphPositio
 from devflow.application.common.errors import IdempotencyConflict
 from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
 from devflow.application.runs.projections import run_projection
-from devflow.runtime.scheduler import RunScheduler, _event, _stamp
+from devflow.infrastructure.sqlite.repositories.events import append_run_event
+from devflow.runtime.scheduler import RunScheduler, _stamp
 from devflow.tools.validation import canonical_bytes
 
 
@@ -108,7 +109,7 @@ class InputService:
                 retire_patch_plan(tx, call['call_id'], now=now)
         # input.received makes consumers refresh the committed cancelled-call
         # projection; no adapter output or artifact is fabricated for this fact.
-        _event(tx, run['id'], 'input.received', {'input_id': input_id, 'input_seq': seq,
+        append_run_event(tx, run['id'], 'input.received', {'input_id': input_id, 'input_seq': seq,
                                                'kind': kind, 'status': 'received'}, now)
         return _input(tx.execute('SELECT * FROM run_input_entries WHERE id=?', (input_id,)).fetchone())
 
@@ -274,7 +275,7 @@ class InputService:
                        (identity.run_id, batch.from_seq, batch.to_seq))
             tx.execute('UPDATE runs SET applied_input_seq=?,context_revision=?,version=version+1 WHERE id=?',
                        (batch.to_seq, batch.context_revision, identity.run_id))
-            _event(tx, identity.run_id, 'input.applied', {'batch_id': batch.batch_id, 'from_seq': batch.from_seq,
+            append_run_event(tx, identity.run_id, 'input.applied', {'batch_id': batch.batch_id, 'from_seq': batch.from_seq,
                 'to_seq': batch.to_seq, 'previous_context_revision': batch.previous_context_revision,
                 'context_revision': batch.context_revision, 'status': 'applied'}, now)
             tx.commit()
@@ -491,7 +492,7 @@ class QuestionWaitService(HumanWaitService):
         run = self._run(tx, identity)
         if run['status'] == 'waiting_input':
             tx.execute("UPDATE runs SET status='running',version=version+1 WHERE id=?", (identity.run_id,))
-            _event(tx, identity.run_id, 'run.status_changed', {'from': 'waiting_input', 'to': 'running'},
+            append_run_event(tx, identity.run_id, 'run.status_changed', {'from': 'waiting_input', 'to': 'running'},
                    _stamp(self.scheduler.clock()))
 
     def _invalidate(self, tx: SqliteUnitOfWork, identity: GraphIdentity, row: sqlite3.Row, reason: str) -> None:
@@ -507,7 +508,7 @@ class QuestionWaitService(HumanWaitService):
             payload = {'question_id': row['id'], 'question_revision': row['revision'],
                        'version': row['version'] + 1, 'status': status}
             payload.update({'expiry_action': question['expiry_action']} if status == 'expired' else {'reason': reason})
-            _event(tx, identity.run_id, 'question.' + status, payload, now)
+            append_run_event(tx, identity.run_id, 'question.' + status, payload, now)
         fail = reason in ('RUN_DEADLINE_EXCEEDED', 'RUN_STOPPING') or (
             reason == 'QUESTION_EXPIRED' and question['expiry_action'] == 'fail_run')
         if fail:
@@ -526,8 +527,8 @@ class QuestionWaitService(HumanWaitService):
         tx.execute("UPDATE questions SET status='pending',version=version+1 WHERE id=?", (binding.wait_id,))
         tx.execute("UPDATE runs SET status='waiting_input',version=version+1 WHERE id=?", (identity.run_id,))
         now = _stamp(self.scheduler.clock())
-        _event(tx, identity.run_id, 'question.requested', self._projection(self._approval(tx, identity, binding)), now)
-        _event(tx, identity.run_id, 'run.status_changed', {'from': 'running', 'to': 'waiting_input',
+        append_run_event(tx, identity.run_id, 'question.requested', self._projection(self._approval(tx, identity, binding)), now)
+        append_run_event(tx, identity.run_id, 'run.status_changed', {'from': 'running', 'to': 'waiting_input',
                                                           'question_id': binding.wait_id}, now)
 
     def answer(self, identity: GraphIdentity, binding: WaitBinding, request: dict[str, Any], *,
@@ -571,7 +572,7 @@ class QuestionWaitService(HumanWaitService):
             intent_id = self._intent(tx, row, 'answer', {'input_id': entry['id'], 'input_seq': entry['input_seq'],
                                                        'disposition': request['disposition']})
             self._running(tx, identity)
-            _event(tx, identity.run_id, 'question.answered', {'question_id': binding.wait_id,
+            append_run_event(tx, identity.run_id, 'question.answered', {'question_id': binding.wait_id,
                 'question_revision': binding.revision, 'version': row['version'] + 1, 'status': status,
                 'disposition': request['disposition'], 'input_id': entry['id'], 'input_seq': entry['input_seq']}, _stamp(now))
             run = self._run(tx, identity)

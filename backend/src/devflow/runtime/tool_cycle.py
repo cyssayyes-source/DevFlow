@@ -28,7 +28,8 @@ from devflow.agent.state.ports import GraphIdentity, GraphPosition, WaitBinding
 from devflow.agent.ports import WaitConsumption, WaitEntry, WaitRoute
 from devflow.tools.types import ArtifactRef as WireRef
 from devflow.runtime.role_candidates import RoleCandidateService, ToolCallMapping
-from devflow.runtime.scheduler import RunScheduler, _event, _stamp
+from devflow.infrastructure.sqlite.repositories.events import append_run_event
+from devflow.runtime.scheduler import RunScheduler, _stamp
 from devflow.runtime.tools import PreparedToolCall, ReadOnlyToolGateway
 from devflow.runtime.validation_tool_calls import ValidationToolCalls
 from devflow.tools.validation import canonical_bytes
@@ -311,7 +312,7 @@ class ToolCycleService:
                 if row["operation"] == "apply_patch":
                     retire_patch_plan(tx, call_id, now=now)
                 tx.execute("UPDATE runs SET version=version+1 WHERE id=?", (identity.run_id,))
-                _event(tx, identity.run_id, "tool.completed", {"call_id": call_id, "status": status,
+                append_run_event(tx, identity.run_id, "tool.completed", {"call_id": call_id, "status": status,
                     "result_ref": projection.reference.artifact_id, "error_code": "TOOL_NOT_EXECUTED"}, now)
             tx.commit()
 

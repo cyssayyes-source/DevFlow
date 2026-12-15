@@ -14,7 +14,8 @@ from devflow.runtime.owners import BackendOwner, _json
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict, StorageError
-from devflow.runtime.scheduler import RunScheduler, _event, _stamp
+from devflow.infrastructure.sqlite.repositories.events import append_run_event
+from devflow.runtime.scheduler import RunScheduler, _stamp
 
 
 _HISTORY = (
@@ -147,7 +148,7 @@ class UnstartedRunRecovery:
                 if row["status"] != "recovering":
                     tx.execute("UPDATE runs SET status='recovering',version=version+1 WHERE id=?", (identity.run_id,))
                     version += 1
-                    _event(tx, identity.run_id, "run.status_changed", {"from": row["status"], "to": "recovering"}, _stamp(now))
+                    append_run_event(tx, identity.run_id, "run.status_changed", {"from": row["status"], "to": "recovering"}, _stamp(now))
                 changed = tx.execute("UPDATE runs SET status='running',worker_id=?,execution_epoch=?,"
                                      "version=version+1,lease_expires_at=?,recovery_reason=NULL WHERE id=? AND version=? "
                                      "AND execution_epoch=? AND worker_id=?", (
@@ -165,7 +166,7 @@ class UnstartedRunRecovery:
                     recovery_id, digest, identity.run_id, identity.execution_epoch, original["worker_id"],
                     target.execution_epoch, self.owner.worker_id, version + 1,
                     _json(evidence), _json(asdict(target)), _stamp(now)))
-                _event(tx, identity.run_id, "run.status_changed", {"from": "recovering", "to": "running"}, _stamp(now))
+                append_run_event(tx, identity.run_id, "run.status_changed", {"from": "recovering", "to": "running"}, _stamp(now))
                 self.scheduler._ready()
                 self.owner.require_current(tx)
                 tx.commit()

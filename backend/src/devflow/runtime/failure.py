@@ -29,7 +29,8 @@ from devflow.agent.state.ports import DrainEvidence, GraphIdentity, GraphPositio
 from devflow.agent.state.logical_model import ModelLoopLimit
 from devflow.application.common.errors import StorageError
 from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
-from devflow.runtime.scheduler import RunScheduler, _event, _stamp
+from devflow.infrastructure.sqlite.repositories.events import append_run_event
+from devflow.runtime.scheduler import RunScheduler, _stamp
 from devflow.runtime.termination import commit_terminal, execution_basis
 from devflow.runtime.tools import ReadOnlyToolGateway
 from devflow.runtime.validation_records import _encoded
@@ -156,7 +157,7 @@ class RunFailureService:
             now = _stamp(self.scheduler.clock())
             tx.execute("UPDATE runs SET stop_reason=?,status='recovering',recovery_reason=?,version=version+1 WHERE id=?",
                 (_VALIDATION_FAILED, _VALIDATION_FAILED, identity.run_id))
-            _event(tx, identity.run_id, "run.status_changed",
+            append_run_event(tx, identity.run_id, "run.status_changed",
                 {"from": run["status"], "to": "recovering"}, now)
             response = {"identity": asdict(identity), "origin": origin, "run_version": run["version"] + 1}
             tx.store_receipt("failure:" + identity.run_id, identity.run_id, request, 202, response, now)
@@ -242,7 +243,7 @@ class RunFailureService:
                     if run["status"] not in {"recovering", "recovery_required"}:
                         tx.execute("UPDATE runs SET status='recovering',recovery_reason='RUN_DEADLINE_EXCEEDED' WHERE id=?",
                             (identity.run_id,))
-                        _event(tx, identity.run_id, "run.status_changed", {"from": run["status"], "to": "recovering"}, now)
+                        append_run_event(tx, identity.run_id, "run.status_changed", {"from": run["status"], "to": "recovering"}, now)
                     response = {"identity": asdict(identity), "origin": origin, "run_version": run["version"] + 1}
                     tx.store_receipt("failure:" + identity.run_id, identity.run_id, request, 202, response, now)
                     tx.commit()
@@ -387,7 +388,7 @@ class RunFailureService:
                             now = _stamp(self.scheduler.clock())
                             tx.execute("UPDATE runs SET stop_reason=?,status='recovering',recovery_reason=?,version=version+1 WHERE id=?",
                                        (_LOOP_LIMIT, _LOOP_LIMIT, identity.run_id))
-                            _event(tx, identity.run_id, "run.status_changed", {"from": run["status"], "to": "recovering"}, now)
+                            append_run_event(tx, identity.run_id, "run.status_changed", {"from": run["status"], "to": "recovering"}, now)
                             response = {"identity": asdict(identity), "origin": origin, "run_version": run["version"] + 1}
                             tx.store_receipt("failure:" + identity.run_id, identity.run_id,
                                              {"identity": asdict(identity), "origin": origin}, 202, response, now)
@@ -484,7 +485,7 @@ class RunFailureService:
                     if run["status"] not in {"recovering", "recovery_required"}:
                         tx.execute("UPDATE runs SET status='recovering',recovery_reason='RUN_ACTIVE_TIME_EXCEEDED' WHERE id=?",
                             (identity.run_id,))
-                        _event(tx, identity.run_id, "run.status_changed", {"from": run["status"], "to": "recovering"}, now)
+                        append_run_event(tx, identity.run_id, "run.status_changed", {"from": run["status"], "to": "recovering"}, now)
                     request = {"identity": asdict(identity), "origin": origin}
                     response = {**request, "run_version": run["version"] + 1}
                     tx.store_receipt("failure:" + identity.run_id, identity.run_id, request, 202, response, now)
@@ -608,7 +609,7 @@ class RunFailureService:
                             and code != "FAILURE_BASIS_CHANGED"):
                         tx.execute("UPDATE runs SET status='recovery_required',recovery_reason=?,version=version+1 WHERE id=?",
                             (code, identity.run_id))
-                        _event(tx, identity.run_id, "run.status_changed", {"from": "recovering", "to": "recovery_required"},
+                        append_run_event(tx, identity.run_id, "run.status_changed", {"from": "recovering", "to": "recovery_required"},
                             _stamp(self.scheduler.clock()))
                         tx.commit()
             except (StorageError, sqlite3.DatabaseError):

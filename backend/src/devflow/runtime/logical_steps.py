@@ -10,7 +10,7 @@ from devflow.agent.agent_documents import encode_agent_document
 from devflow.agent.graph_documents import encode_graph_document
 from devflow.agent.logical_model import preparation
 from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
-from devflow.runtime.accounting_events import append_accounting_update
+from devflow.infrastructure.sqlite.repositories.events import append_accounting_update
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.ports import ModelRoleRequest, PreparedModelStep
 from devflow.agent.state.compaction_successor import CompactionSuccessor
