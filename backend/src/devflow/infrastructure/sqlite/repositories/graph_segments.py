@@ -1,10 +1,12 @@
 """Graph segment evidence on the scheduler's existing SQLite transaction."""
 
 from dataclasses import dataclass
+import sqlite3
 
 from devflow.application.runs.segments import SegmentReservation
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
+from devflow.infrastructure.sqlite.repositories.events import append_run_event
 
 # A terminal receipt releases capacity, not the original segment's replay gate.
 UNRETIRED_GRAPH_SEGMENTS = """
@@ -68,3 +70,49 @@ class SqliteSegmentLedger:
                 now,
             ),
         )
+
+    def segment(self, segment_id: str) -> sqlite3.Row | None:
+        return read_segment(self.tx, segment_id)
+
+    def owner(self, run_id: str) -> sqlite3.Row | None:
+        row: sqlite3.Row | None = self.tx.execute(
+            "SELECT status,execution_epoch,worker_id FROM runs WHERE id=?",
+            (run_id,),
+        ).fetchone()
+        return row
+
+    def settle(self, segment_id: str, position: str, drain: str, now: str) -> None:
+        self.tx.execute(
+            "UPDATE graph_segments SET status='settled',position=?,drain=?,finished_at=? WHERE id=?",
+            (position, drain, now, segment_id),
+        )
+
+    def mark_unknown(self, reservation: SegmentReservation, error_code: str, now: str) -> bool:
+        changed = self.tx.execute(
+            "UPDATE graph_segments SET status='unknown',error_code=?,finished_at=? "
+            "WHERE id=? AND run_id=? AND execution_epoch=? AND worker_id=? AND request_hash=? "
+            "AND status='reserved'",
+            (
+                error_code,
+                now,
+                reservation.segment_id,
+                reservation.identity.run_id,
+                reservation.identity.execution_epoch,
+                reservation.worker_id,
+                reservation.request_hash,
+            ),
+        )
+        return changed.rowcount == 1
+
+    def recover(self, run_id: str, previous: str, now: str) -> None:
+        self.tx.execute("UPDATE runs SET status='recovering',version=version+1 WHERE id=?", (run_id,))
+        append_run_event(self.tx, run_id, "run.status_changed", {"from": previous, "to": "recovering"}, now)
+
+
+def read_segment(reader: sqlite3.Connection | SqliteUnitOfWork, segment_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = reader.execute(
+        "SELECT run_id,execution_epoch,worker_id,request_hash,operation,status,position,drain "
+        "FROM graph_segments WHERE id=?",
+        (segment_id,),
+    ).fetchone()
+    return row

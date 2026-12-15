@@ -8,7 +8,8 @@ from typing import Any, Literal, Protocol
 from contracts.validation import loads, validate
 from devflow.application.common.errors import AdmissionDenied, IdempotencyConflict
 from devflow.application.common.serialization import request_digest
-from devflow.application.runs.ports import GraphIdentity
+from devflow.application.runs.graph import DrainEvidence, GraphPosition
+from devflow.application.runs.ports import GraphIdentity, RunRow
 
 Operation = Literal["start", "advance", "resume", "apply_inputs"]
 
@@ -91,3 +92,97 @@ def reserve_segment(
         raise AdmissionDenied("GRAPH_BUDGET_EXHAUSTED")
     before_insert()
     ledger.insert(reservation, document, timestamp())
+
+
+class SettlementLedger(Protocol):
+    def segment(self, segment_id: str) -> RunRow | None: ...
+    def owner(self, run_id: str) -> RunRow | None: ...
+    def settle(self, segment_id: str, position: str, drain: str, now: str) -> None: ...
+    def mark_unknown(self, reservation: SegmentReservation, error_code: str, now: str) -> bool: ...
+    def recover(self, run_id: str, previous: str, now: str) -> None: ...
+
+
+def verify_drain(reservation: SegmentReservation, position: GraphPosition, drain: DrainEvidence) -> None:
+    if (
+        position.identity != reservation.identity
+        or drain.identity != reservation.identity
+        or not drain.driver_stopped
+        or not drain.writers_stopped
+        or drain.pending_writes != 0
+        or drain.write_failures != 0
+        or drain.checkpoint_id != position.checkpoint_id
+    ):
+        raise AdmissionDenied("GRAPH_DRAIN_UNVERIFIED")
+
+
+def _current_owner(ledger: SettlementLedger, reservation: SegmentReservation) -> RunRow:
+    row = ledger.owner(reservation.identity.run_id)
+    if row is None or (row["execution_epoch"], row["worker_id"]) != (
+        reservation.identity.execution_epoch,
+        reservation.worker_id,
+    ):
+        raise AdmissionDenied("EXECUTION_EPOCH_CONFLICT")
+    return row
+
+
+def settle_segment(
+    ledger: SettlementLedger,
+    reservation: SegmentReservation,
+    worker_id: str,
+    position: str,
+    drain: str,
+    timestamp: Callable[[], str],
+) -> bool:
+    """Return false for exact replay so the caller does not checkpoint activity twice."""
+    row = ledger.segment(reservation.segment_id)
+    if (
+        reservation.worker_id != worker_id
+        or row is None
+        or (
+            row["run_id"],
+            row["execution_epoch"],
+            row["worker_id"],
+            row["request_hash"],
+            row["operation"],
+        )
+        != (
+            reservation.identity.run_id,
+            reservation.identity.execution_epoch,
+            reservation.worker_id,
+            reservation.request_hash,
+            reservation.operation,
+        )
+    ):
+        raise AdmissionDenied("GRAPH_SEGMENT_MISMATCH")
+    _current_owner(ledger, reservation)
+    if row["status"] == "settled":
+        if row["position"] == position and row["drain"] == drain:
+            return False
+        raise IdempotencyConflict("Graph segment already has different settled evidence")
+    ledger.settle(reservation.segment_id, position, drain, timestamp())
+    return True
+
+
+def mark_unknown(
+    ledger: SettlementLedger,
+    reservation: SegmentReservation,
+    worker_id: str,
+    error_code: str,
+    timestamp: Callable[[], str],
+) -> None:
+    """Keep the slot occupied and stage recovery in the same transaction."""
+    if reservation.worker_id != worker_id or not ledger.mark_unknown(reservation, error_code, timestamp()):
+        raise AdmissionDenied("GRAPH_SEGMENT_MISMATCH")
+    row = _current_owner(ledger, reservation)
+    if row["status"] in ("running", "waiting_approval", "waiting_input", "cancelling"):
+        ledger.recover(reservation.identity.run_id, row["status"], timestamp())
+
+
+def completed_position(row: RunRow | None, digest: str) -> str | None:
+    if row is None:
+        return None
+    if row["request_hash"] != digest:
+        raise IdempotencyConflict("Graph segment is already bound to another request")
+    if row["status"] != "settled":
+        raise AdmissionDenied("GRAPH_SEGMENT_UNSETTLED")
+    return str(row["position"])

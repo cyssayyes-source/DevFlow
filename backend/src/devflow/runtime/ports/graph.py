@@ -1,6 +1,6 @@
-"""Compatibility exports for the agent-owned graph state contracts."""
+"""Compatibility exports for the application graph contracts."""
 
-from devflow.agent.state.ports import (
+from devflow.application.runs.graph import (
     AppliedInputs,
     DrainEvidence,
     GraphIdentity,

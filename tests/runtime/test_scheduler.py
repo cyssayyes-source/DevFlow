@@ -1,5 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+import sqlite3
 import threading
 import unittest
 
@@ -68,6 +69,27 @@ class SchedulerTests(RuntimeFixture, unittest.TestCase):
         self.assertEqual(self.service.get(identity.run_id)["status"], "recovering")
         with self.db.snapshot() as connection:
             self.assertEqual(connection.execute("SELECT count(*) FROM workspace_claims").fetchone()[0], 2)
+
+    def test_recovery_event_failure_preserves_reservation_and_original_claim(self):
+        identity = self.scheduler.schedule(self.new_run()["id"])
+        reservation = self.scheduler.reserve(identity, segment_id="one", operation="start", request={})
+        with self.db.transaction() as tx:
+            tx.execute("""CREATE TRIGGER reject_recovery BEFORE INSERT ON run_events
+                          WHEN NEW.type='run.status_changed' BEGIN SELECT RAISE(ABORT, 'injected'); END""")
+            tx.commit()
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "injected"):
+            self.scheduler.mark_unknown(reservation, error_code="WRITE_UNVERIFIED")
+        with self.db.snapshot() as connection:
+            segment = connection.execute(
+                "SELECT status,error_code,finished_at FROM graph_segments WHERE id=?", (reservation.segment_id,)
+            ).fetchone()
+            self.assertEqual(tuple(segment), ("reserved", None, None))
+            self.assertIsNotNone(connection.execute(
+                "SELECT 1 FROM workspace_claims WHERE run_id=?", (identity.run_id,)
+            ).fetchone())
+        self.assertEqual(self.service.get(identity.run_id)["status"], "running")
+        with self.assertRaisesRegex(AdmissionDenied, "GRAPH_SEGMENT_UNSETTLED"):
+            self.scheduler.completed(identity, segment_id="one", operation="start", request={})
 
     def test_pause_after_reservation_does_not_block_drain_or_release_claim(self):
         identity = self.scheduler.schedule(self.new_run()["id"])

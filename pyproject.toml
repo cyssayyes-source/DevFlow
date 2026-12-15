@@ -84,6 +84,7 @@ files = [
     "backend/src/devflow/application/runs/query.py",
     "backend/src/devflow/application/runs/schedule.py",
     "backend/src/devflow/application/runs/segments.py",
+    "backend/src/devflow/application/runs/graph.py",
     "backend/src/devflow/infrastructure/sqlite/repositories/graph_segments.py",
     "backend/src/devflow/application/runs/cancel.py",
     "backend/src/devflow/application/runs/finalize.py",

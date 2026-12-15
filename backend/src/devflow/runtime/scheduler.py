@@ -14,20 +14,21 @@ from devflow.infrastructure.sqlite.repositories.events import append_run_event
 from devflow.infrastructure.sqlite.repositories.runs import SqliteSchedulingLedger
 from contracts.validation import validate
 from devflow.agent.graph_documents import decode_graph_document, encode_graph_document
-from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork, request_digest
+from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
 from devflow.runtime.health import HealthGate
 from devflow.runtime.owners import BackendOwner
 from devflow.runtime.run_authorization import require_run_authorization
 from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
+from devflow.application.runs import segments
 from devflow.application.runs.segments import (
-    Operation as Operation, SegmentReservation as SegmentReservation, prepare_reservation, reserve_segment,
+    Operation as Operation, SegmentReservation as SegmentReservation,
 )
-from devflow.infrastructure.sqlite.repositories.graph_segments import SqliteSegmentLedger
+from devflow.infrastructure.sqlite.repositories.graph_segments import SqliteSegmentLedger, read_segment
 from devflow.application.runs.admission import PauseStatus, admit_graph
 from devflow.application.runs.control import ControlReceipt, PauseCommand
-from devflow.agent.state.ports import DrainEvidence, GraphIdentity, GraphPosition
-from devflow.application.common.errors import AdmissionDenied, IdempotencyConflict, StorageError
+from devflow.application.runs.graph import DrainEvidence, GraphIdentity, GraphPosition
+from devflow.application.common.errors import AdmissionDenied, StorageError
 
 if TYPE_CHECKING:
     from devflow.runtime.activity import RunActivityService
@@ -132,7 +133,7 @@ class RunScheduler:
     def reserve(self, identity: GraphIdentity, *, segment_id: str, operation: Operation,
                 request: dict[str, Any],
                 reservation_check: Callable[[SqliteUnitOfWork], None] | None = None) -> SegmentReservation:
-        reservation, document = prepare_reservation(
+        reservation, document = segments.prepare_reservation(
             identity, segment_id, operation, request, self.worker_id, has_check=reservation_check is not None,
         )
         with self.database.transaction() as tx:
@@ -145,7 +146,7 @@ class RunScheduler:
                 if activity is not None:
                     activity.before_reservation(tx, identity)
 
-            reserve_segment(
+            segments.reserve_segment(
                 SqliteSegmentLedger(tx), reservation, document, capacity=self.capacity,
                 admit=lambda: self.admit(tx, identity), before_insert=before_insert,
                 timestamp=lambda: utc_timestamp(self.clock()),
@@ -158,29 +159,14 @@ class RunScheduler:
         """The coordinator supplies actual inspected position and explicit drain."""
         position_json = encode_graph_document(position).decode("utf-8")
         drain_json = encode_graph_document(drain).decode("utf-8")
-        if (position.identity != reservation.identity or drain.identity != reservation.identity
-                or not drain.driver_stopped or not drain.writers_stopped or drain.pending_writes != 0
-                or drain.write_failures != 0 or drain.checkpoint_id != position.checkpoint_id):
-            raise AdmissionDenied("GRAPH_DRAIN_UNVERIFIED")
+        segments.verify_drain(reservation, position, drain)
         with self.database.transaction() as tx:
             self.lease.require_held()
-            row = tx.execute("SELECT * FROM graph_segments WHERE id=?", (reservation.segment_id,)).fetchone()
-            if reservation.worker_id != self.worker_id or row is None or (
-                row["run_id"], row["execution_epoch"], row["worker_id"], row["request_hash"], row["operation"],
-            ) != (
-                reservation.identity.run_id, reservation.identity.execution_epoch, reservation.worker_id,
-                reservation.request_hash, reservation.operation,
+            if not segments.settle_segment(
+                SqliteSegmentLedger(tx), reservation, self.worker_id, position_json, drain_json,
+                timestamp=lambda: utc_timestamp(self.clock()),
             ):
-                raise AdmissionDenied("GRAPH_SEGMENT_MISMATCH")
-            current = tx.execute("SELECT execution_epoch, worker_id FROM runs WHERE id=?", (row["run_id"],)).fetchone()
-            if current is None or (current["execution_epoch"], current["worker_id"]) != (row["execution_epoch"], row["worker_id"]):
-                raise AdmissionDenied("EXECUTION_EPOCH_CONFLICT")
-            if row["status"] == "settled":
-                if row["position"] == position_json and row["drain"] == drain_json:
-                    return
-                raise IdempotencyConflict("Graph segment already has different settled evidence")
-            tx.execute("UPDATE graph_segments SET status='settled',position=?,drain=?,finished_at=? WHERE id=?",
-                       (position_json, drain_json, utc_timestamp(self.clock()), reservation.segment_id))
+                return
             activity = self.activity_for(tx, reservation.identity)
             if activity is not None:
                 activity.checkpoint_in(tx, reservation.identity)
@@ -190,39 +176,22 @@ class RunScheduler:
         validate("common.schema.json", error_code, "ErrorCode", version=2)
         with self.database.transaction() as tx:
             self.lease.require_held()
-            if reservation.worker_id != self.worker_id:
-                raise AdmissionDenied("GRAPH_SEGMENT_MISMATCH")
-            changed = tx.execute("UPDATE graph_segments SET status='unknown',error_code=?,finished_at=? "
-                                 "WHERE id=? AND run_id=? AND execution_epoch=? AND worker_id=? AND request_hash=? "
-                                 "AND status='reserved'",
-                                 (error_code, utc_timestamp(self.clock()), reservation.segment_id, reservation.identity.run_id,
-                                  reservation.identity.execution_epoch, reservation.worker_id, reservation.request_hash))
-            if changed.rowcount != 1:
-                raise AdmissionDenied("GRAPH_SEGMENT_MISMATCH")
-            row = tx.execute("SELECT status,execution_epoch,worker_id FROM runs WHERE id=?", (reservation.identity.run_id,)).fetchone()
-            if row is None or (row["execution_epoch"], row["worker_id"]) != (
-                reservation.identity.execution_epoch, reservation.worker_id,
-            ):
-                raise AdmissionDenied("EXECUTION_EPOCH_CONFLICT")
-            if row["status"] in ("running", "waiting_approval", "waiting_input", "cancelling"):
-                tx.execute("UPDATE runs SET status='recovering',version=version+1 WHERE id=?", (reservation.identity.run_id,))
-                append_run_event(tx, reservation.identity.run_id, "run.status_changed",
-                       {"from": row["status"], "to": "recovering"}, utc_timestamp(self.clock()))
+            segments.mark_unknown(
+                SqliteSegmentLedger(tx), reservation, self.worker_id, error_code,
+                timestamp=lambda: utc_timestamp(self.clock()),
+            )
             tx.commit()
 
     def completed(self, identity: GraphIdentity, *, segment_id: str, operation: Operation,
                   request: dict[str, Any]) -> GraphPosition | None:
-        digest = request_digest({"operation": operation, "identity": asdict(identity), "request": request})
+        digest = segments.segment_digest(identity, operation, request)
         with self.database.snapshot() as connection:
-            row = connection.execute("SELECT * FROM graph_segments WHERE id=?", (segment_id,)).fetchone()
-            if row is None:
-                return None
-            if row["request_hash"] != digest:
-                raise IdempotencyConflict("Graph segment is already bound to another request")
-            if row["status"] != "settled":
-                raise AdmissionDenied("GRAPH_SEGMENT_UNSETTLED")
-            return cast(GraphPosition, decode_graph_document(row["position"].encode("utf-8"),
-                                                            expected_type=GraphPosition, expected_identity=identity))
+            position = segments.completed_position(read_segment(connection, segment_id), digest)
+        if position is None:
+            return None
+        return cast(GraphPosition, decode_graph_document(
+            position.encode("utf-8"), expected_type=GraphPosition, expected_identity=identity,
+        ))
 
     def set_pause(self, command: PauseCommand) -> ControlReceipt:
         with self.health.lifecycle.operation():
