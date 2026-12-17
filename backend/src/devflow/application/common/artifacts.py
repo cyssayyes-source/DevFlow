@@ -7,7 +7,7 @@ from devflow.application.common.errors import ArtifactError
 
 from dataclasses import dataclass
 import re
-from typing import Literal, Protocol
+from typing import Any, Literal, Protocol
 
 
 
@@ -79,6 +79,14 @@ class ArtifactRegistry(Protocol):
     def get_artifact(self, artifact_id: str) -> ArtifactRecord | None:
         """Read committed metadata from the trusted runtime registration store."""
         ...
+
+
+class ArtifactRegistrar(Protocol):
+    """Capability for staging an already published artifact registration."""
+
+    def register(
+        self, transaction: Any, record: ArtifactRecord, *, kind: str, created_at: str,
+    ) -> ArtifactRecord: ...
 
 
 @dataclass(frozen=True, slots=True)

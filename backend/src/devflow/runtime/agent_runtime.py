@@ -27,7 +27,6 @@ from devflow.context.builder_v2 import GenericContextBuilder
 from devflow.context.documents_v2 import decode_context_document
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
-from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime.agent_ledger import AgentLedger
 from devflow.runtime.agent_sources import AgentSourceService
 from devflow.runtime.compaction_fallback_records import load_original_fallback
@@ -42,7 +41,7 @@ from devflow.agent.ports import (
     PlanSnapshot, PreparedModelStep, ToolCallState, ToolGroup, ToolObservation,
     WaitConsumption, WaitEntry, WaitRequest, WaitRoute,
 )
-from devflow.application.common.artifacts import ArtifactRef
+from devflow.application.common.artifacts import ArtifactRef, ArtifactRegistrar
 from devflow.context.ports import CapacityPolicy, InputMeasurement, PreparedContext, Role, ToolExposureSnapshot
 from devflow.agent.state.ports import GraphIdentity, GraphPosition, WaitBinding
 from devflow.application.common.credentials import ProviderBinding
@@ -112,7 +111,7 @@ class AgentRuntimeService:
         self.model_retries = ModelRetryService(gateway, sources, checkpoint_check=retry_checkpoint_check,
             compaction_checkpoint_check=compaction_retry_check, successor_checkpoint_check=successor_retry_check,
             fallback_checkpoint_check=fallback_retry_check)
-        self.registry = SqliteArtifactRegistry(self.database)
+        self.registry = cast(ArtifactRegistrar, store.registry)
         self.inputs = inputs if inputs is not None else InputService(scheduler, store, tools.human)
         self.ledger = AgentLedger(scheduler, store, current_basis=sources._latest_basis,
             source_check=sources.ledger_source_check, decision_check=roles.decision_check,
