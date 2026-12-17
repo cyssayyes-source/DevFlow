@@ -166,7 +166,7 @@ class RuntimeCapture:
                     _file_identity(binding.directory, directory=True), _file_identity(binding.business),
                     _file_identity(binding.artifacts, directory=True), _file_identity(binding.checkpoints))):
             raise StorageError("CAPTURE_STORAGE_BINDING_CHANGED")
-        self.artifacts._check_root()
+        self.artifacts.check_root()
         if self.activity.coordinator.capture_checkpoint_binding() != CheckpointStoreBinding(
                 str(binding.checkpoints), binding.store_instance_id):
             raise AdmissionDenied("CAPTURE_GRAPH_STORE_MISMATCH")
@@ -189,7 +189,7 @@ class RuntimeCapture:
             if isinstance(owner, ModelGateway):
                 scheduler = owner.scheduler
             elif isinstance(owner, (GraphCoordinator, ReadOnlyToolGateway)):
-                scheduler = owner._scheduler
+                scheduler = owner.scheduler
             elif isinstance(owner, (RunDriver, AgentExecutionOwner)):
                 scheduler = owner.scheduler
                 if (owner.activity is not self.activity or owner.coordinator is not self.activity.coordinator

@@ -88,6 +88,10 @@ class LocalArtifactStore:
         """Application-owned artifact directory identity."""
         return self._root
 
+    def check_root(self) -> tuple[int, int]:
+        """Validate and return the application-owned directory identity."""
+        return self._check_root()
+
     @property
     def catalog_registry(self) -> CatalogArtifactRegistry | None:
         """Committed catalog ownership capability used by composition checks."""
