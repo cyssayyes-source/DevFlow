@@ -49,6 +49,8 @@ subprocess boundary remain unchanged.
   artifact metadata, and any associated command receipt. The runtime keeps
   the current owner and graph checks, including the checks made after
   artifact I/O and immediately before commit.
+- Agent plan, plan-head, invalidation, and step-acceptance SQL is owned by
+  the plan repository. Evidence authorization remains in the runtime ledger.
 - Generic context exposure, provider binding, tool definition, model step,
   and assembly reads and writes use their SQLite repository adapters.
 - The replay repository stores original model and tool group evidence in the

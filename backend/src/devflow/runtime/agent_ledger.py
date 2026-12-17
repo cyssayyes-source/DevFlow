@@ -22,6 +22,7 @@ from devflow.agent.decisions import (
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.repositories import agent_context
+from devflow.infrastructure.sqlite.repositories import agent_plans
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.ports import AcceptanceEvidence, ObservationProgress, PlanSnapshot, PreparedModelStep
@@ -237,17 +238,12 @@ class AgentLedger:
 
     def _invalidate_plan(self, tx: SqliteUnitOfWork, run_id: str, pointer: PlanPointer, reason: str) -> None:
         now = utc_timestamp(self.scheduler.clock())
-        tx.execute("INSERT OR IGNORE INTO agent_plan_invalidations VALUES (?,?,?,?,?)", (run_id, pointer.plan_id, pointer.version, reason, now))
-        tx.execute("INSERT OR IGNORE INTO agent_acceptance_invalidations SELECT id,?,? FROM agent_step_acceptances "
-                   "WHERE run_id=? AND plan_id=? AND plan_version=?", (reason, now, run_id, pointer.plan_id, pointer.version))
-        tx.execute("UPDATE agent_plan_heads SET plan_id=NULL,plan_version=NULL,generation=generation+1 WHERE run_id=? AND plan_id=? AND plan_version=?",
-                   (run_id, pointer.plan_id, pointer.version))
+        agent_plans.invalidate_plan(tx, run_id, pointer, reason, now)
 
     def _active(self, tx: SqliteUnitOfWork, identity: GraphIdentity, current: DecisionBasis) -> PlanDocument | None:
         if current.plan is None:
             return None
-        row = tx.execute("SELECT document FROM agent_plans WHERE run_id=? AND plan_id=? AND version=?",
-                         (identity.run_id, current.plan.plan_id, current.plan.version)).fetchone()
+        row = agent_plans.plan(tx, identity.run_id, current.plan.plan_id, current.plan.version)
         if row is None:
             raise AdmissionDenied("AGENT_PLAN_CORRUPT")
         plan = cast(PlanDocument, _decode(row[0], PlanDocument))
@@ -264,9 +260,7 @@ class AgentLedger:
 
     def _accepted(self, tx: SqliteUnitOfWork, identity: GraphIdentity, plan: PlanDocument,
                   current: DecisionBasis) -> frozenset[str]:
-        rows = tx.execute("SELECT a.* FROM agent_step_acceptances a WHERE run_id=? AND plan_id=? AND plan_version=? "
-                          "AND NOT EXISTS (SELECT 1 FROM agent_acceptance_invalidations i WHERE i.acceptance_id=a.id) ORDER BY rowid",
-                          (identity.run_id, plan.pointer.plan_id, plan.pointer.version)).fetchall()
+        rows = agent_plans.acceptances(tx, identity.run_id, plan.pointer)
         accepted: set[str] = set()
         steps = {step.step_id: step for step in plan.steps}
         for row in rows:
@@ -283,7 +277,7 @@ class AgentLedger:
                 if row["step_id"] not in steps or not set(steps[row["step_id"]].depends_on) <= accepted:
                     raise AdmissionDenied("AGENT_ACCEPTANCE_SUPERSEDED")
             except AdmissionDenied:
-                tx.execute("INSERT INTO agent_acceptance_invalidations VALUES (?,?,?)", (row["id"], "basis_changed", utc_timestamp(self.scheduler.clock())))
+                agent_plans.invalidate_acceptance(tx, row["id"], "basis_changed", utc_timestamp(self.scheduler.clock()))
             else:
                 accepted.add(row["step_id"])
         return frozenset(accepted)
@@ -308,8 +302,7 @@ class AgentLedger:
         plan = cast(PlanDocument, decode_agent_document(self.store.read_internal(record.reference, run_id=identity.run_id), expected_type=PlanDocument))
         with self.database.transaction() as tx:
             self._identity(tx, identity)
-            accepted = tx.execute("SELECT proposal_ref,document FROM agent_plans WHERE model_step_id=? AND run_id=?",
-                                  (decision.source.model_step_id, identity.run_id)).fetchone()
+            accepted = agent_plans.plan_proposal(tx, decision.source.model_step_id, identity.run_id)
             if accepted is not None:
                 self._stored_decision(tx, identity, decision)
                 if tuple(accepted) != (decision.proposal_ref, _encoded(plan)):
@@ -328,7 +321,7 @@ class AgentLedger:
             raise AdmissionDenied("AGENT_PLAN_CONTENT_MISMATCH")
         with self.database.transaction() as tx:
             self._identity(tx, identity)
-            existing = tx.execute("SELECT proposal_ref,document FROM agent_plans WHERE model_step_id=?", (decision.source.model_step_id,)).fetchone()
+            existing = agent_plans.plan_for_decision(tx, decision.source.model_step_id)
             if existing is not None:
                 self._stored_decision(tx, identity, decision)
                 if tuple(existing) != (decision.proposal_ref, _encoded(plan)):
@@ -337,19 +330,27 @@ class AgentLedger:
             current = self._basis(tx, identity)
             self._decision(tx, identity, decision, current)
             validate_plan(plan, self._requirements(tx, identity.run_id), current)
-            head = tx.execute("SELECT generation FROM agent_plan_heads WHERE run_id=?", (identity.run_id,)).fetchone()
+            head = agent_plans.plan_head_generation(tx, identity.run_id)
             highest = agent_context.latest_plan_version(tx, identity.run_id)
             if (highest is None and plan.pointer.version != 1) or (highest is not None and (
                     plan.pointer.plan_id != highest["plan_id"] or plan.pointer.version != highest["version"] + 1)):
                 raise AdmissionDenied("AGENT_PLAN_VERSION_CONFLICT")
             if current.plan is not None:
                 self._invalidate_plan(tx, identity.run_id, current.plan, "replanned")
-                head = tx.execute("SELECT generation FROM agent_plan_heads WHERE run_id=?", (identity.run_id,)).fetchone()
-            tx.execute("INSERT INTO agent_plans VALUES (?,?,?,?,?,?,?)", (identity.run_id, plan.pointer.plan_id, plan.pointer.version,
-                decision.source.model_step_id, decision.proposal_ref, _encoded(plan), utc_timestamp(self.scheduler.clock())))
-            changed = tx.execute("UPDATE agent_plan_heads SET plan_id=?,plan_version=?,generation=generation+1 WHERE run_id=? AND generation=?",
-                                 (plan.pointer.plan_id, plan.pointer.version, identity.run_id, head[0]))
-            if changed.rowcount != 1:
+                head = agent_plans.plan_head_generation(tx, identity.run_id)
+            agent_plans.insert_plan(
+                tx,
+                identity.run_id,
+                plan.pointer.plan_id,
+                plan.pointer.version,
+                decision.source.model_step_id,
+                decision.proposal_ref,
+                _encoded(plan),
+                utc_timestamp(self.scheduler.clock()),
+            )
+            if head is None or not agent_plans.advance_plan_head(
+                tx, identity.run_id, plan.pointer.plan_id, plan.pointer.version, head[0]
+            ):
                 raise AdmissionDenied("AGENT_PLAN_VERSION_CONFLICT")
             tx.commit()
         return decision.proposal_ref
@@ -382,16 +383,26 @@ class AgentLedger:
     async def accept_step(self, identity: GraphIdentity, decision: AcceptStep) -> str:
         with self.database.transaction() as tx:
             self._identity(tx, identity)
-            existing = tx.execute("SELECT id FROM agent_step_acceptances WHERE model_step_id=?", (decision.source.model_step_id,)).fetchone()
+            existing = agent_plans.acceptance_for_decision(tx, decision.source.model_step_id)
             if existing is not None:
                 self._stored_decision(tx, identity, decision)
                 return cast(str, existing[0])
             current = self._basis(tx, identity)
             plan, evidence = self._evidence(tx, identity, decision, current)
             identifier = "acceptance_" + uuid4().hex
-            tx.execute("INSERT INTO agent_step_acceptances VALUES (?,?,?,?,?,?,?,?,?)", (
-                identifier, identity.run_id, plan.pointer.plan_id, plan.pointer.version, current.step_id,
-                decision.source.model_step_id, _encoded(current), canonical_bytes([loads(_encoded(item)) for item in evidence]).decode(), utc_timestamp(self.scheduler.clock())))
+            if current.step_id is None:
+                raise AdmissionDenied("AGENT_STEP_REQUIRED")
+            agent_plans.insert_acceptance(
+                tx,
+                identifier,
+                identity.run_id,
+                plan.pointer,
+                current.step_id,
+                decision.source.model_step_id,
+                _encoded(current),
+                canonical_bytes([loads(_encoded(item)) for item in evidence]).decode(),
+                utc_timestamp(self.scheduler.clock()),
+            )
             tx.commit()
             return identifier
 
