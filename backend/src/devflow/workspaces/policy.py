@@ -7,6 +7,7 @@ import re
 from devflow.workspaces.models import WorkspaceError
 
 
+
 _RESERVED = re.compile(
     r"^(CON|PRN|AUX|NUL|COM[1-9\u00b9\u00b2\u00b3]|LPT[1-9\u00b9\u00b2\u00b3])(?:\.|$)",
     re.IGNORECASE,
@@ -53,3 +54,21 @@ def is_permitted_workspace_path(path: str) -> bool:
         ):
             return False
     return True
+
+def decode_text(content: bytes) -> tuple[str, str]:
+    """Decode bounded Unicode workspace text and reject binary content."""
+    if content.startswith(b"\xef\xbb\xbf"):
+        encoding, payload = "utf-8-sig", content
+    elif content.startswith(b"\xff\xfe"):
+        encoding, payload = "utf-16-le", content[2:]
+    elif content.startswith(b"\xfe\xff"):
+        encoding, payload = "utf-16-be", content[2:]
+    else:
+        encoding, payload = "utf-8", content
+    try:
+        text = payload.decode(encoding, errors="strict")
+    except UnicodeError as exc:
+        raise WorkspaceError("ENCODING_UNSUPPORTED", "File is not supported Unicode text.") from exc
+    if "\x00" in text:
+        raise WorkspaceError("ENCODING_UNSUPPORTED", "Binary text is unsupported.")
+    return text, encoding

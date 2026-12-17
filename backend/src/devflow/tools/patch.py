@@ -6,7 +6,7 @@ from io import StringIO
 from typing import Any, NoReturn
 
 from contracts.tools import validate_tool_arguments
-from devflow.infrastructure.workspace.windows import decode_text
+from devflow.workspaces.policy import decode_text
 from devflow.workspaces.policy import validate_relative_path
 from devflow.workspaces.models import FileObservation, FileWritePlan, WorkspaceError, WorkspacePort
 

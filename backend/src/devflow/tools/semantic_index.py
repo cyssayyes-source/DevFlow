@@ -19,7 +19,7 @@ from typing import Any
 import zipfile
 
 from contracts.validation import ContractError, loads
-from devflow.infrastructure.workspace.windows import decode_text
+from devflow.workspaces.policy import decode_text
 from devflow.workspaces.policy import validate_relative_path
 from devflow.workspaces.models import WorkspaceError
 from .executor import ExecutionControl

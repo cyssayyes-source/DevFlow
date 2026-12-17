@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from contracts.validation import ContractError
-from devflow.infrastructure.workspace.windows import decode_text
+from devflow.workspaces.policy import decode_text
 from .executor import ExecutionControl
 from .index_queries import ParseDiagnostic, SymbolLocation, SymbolPage, SymbolProfile, SymbolQuery
 from .local_worker import run_local

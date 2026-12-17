@@ -47,6 +47,11 @@ class ApplicationLayeringTests(unittest.TestCase):
         self.assertIs(LegacyServer, DesktopHttpServer)
         self.assertTrue(callable(HandshakeDecoder))
 
+    def test_tools_use_workspace_policy_for_text_decoding(self):
+        for source in (SOURCE_ROOT / "tools").glob("*.py"):
+            text = source.read_text(encoding="utf-8")
+            self.assertNotIn("infrastructure.workspace.windows import decode_text", text, source.name)
+
     def test_agent_depends_on_checkpoint_port(self):
         violations = []
         for source in (SOURCE_ROOT / "agent").rglob("*.py"):

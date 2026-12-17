@@ -13,28 +13,11 @@ from devflow.workspaces.models import (
     FileIdentity, FileObservation, FileSnapshot, FileWritePlan, FileWriteResult,
     WorkspaceError, WriteEvidenceGuard,
 )
-from devflow.workspaces.policy import validate_relative_path
+from devflow.workspaces.policy import decode_text, validate_relative_path
 
 
 _REPARSE = 0x400
 
-
-def decode_text(content: bytes) -> tuple[str, str]:
-    if content.startswith(b"\xef\xbb\xbf"):
-        encoding, payload = "utf-8-sig", content
-    elif content.startswith(b"\xff\xfe"):
-        encoding, payload = "utf-16-le", content[2:]
-    elif content.startswith(b"\xfe\xff"):
-        encoding, payload = "utf-16-be", content[2:]
-    else:
-        encoding, payload = "utf-8", content
-    try:
-        text = payload.decode(encoding, errors="strict")
-    except UnicodeError as exc:
-        raise WorkspaceError("ENCODING_UNSUPPORTED", "File is not supported Unicode text.") from exc
-    if "\x00" in text:
-        raise WorkspaceError("ENCODING_UNSUPPORTED", "Binary text is unsupported.")
-    return text, encoding
 
 
 class _FileInfo(ctypes.Structure):
