@@ -166,6 +166,21 @@ class RoleCandidateService:
         self._question_sources = question_source_check
         self._issuer, self._key = object(), secrets.token_bytes(32)
 
+    @property
+    def context(self) -> Callable[[SqliteUnitOfWork, GraphIdentity, DecisionSource], RoleCandidateContext]:
+        """Role context capability used by the trusted runtime composition."""
+        return self._context
+
+    @property
+    def source_check(self) -> Callable[[SqliteUnitOfWork, DecisionBasis, datetime], None]:
+        """Authoritative source verification capability for composition checks."""
+        return self._sources
+
+    @property
+    def question_source_check(self) -> Callable[[SqliteUnitOfWork, DecisionBasis, datetime], None] | None:
+        """Optional question source verification capability."""
+        return self._question_sources
+
     def _identity(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> sqlite3.Row:
         self.scheduler.lease.require_held()
         row = agent_ledger.run_identity(tx, identity.run_id)

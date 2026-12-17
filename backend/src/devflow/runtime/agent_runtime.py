@@ -97,10 +97,10 @@ class AgentRuntimeService:
         if (sources.scheduler is not scheduler or sources.store is not store
                 or gateway.scheduler is not scheduler
                 or gateway.protocol not in (ModelProtocol.GENERIC_V2, ModelProtocol.ATTEMPT_V1)
-                or gateway._sources != sources.source_check or gateway._tools != sources.tool_check
+                or gateway.source_check != sources.source_check or gateway.tool_check != sources.tool_check
                 or tools.scheduler is not scheduler or tools.store is not store
-                or roles._context != sources.role_context or roles._sources != sources.source_check
-                or roles._question_sources != sources.question_source_check
+                or roles.context != sources.role_context or roles.source_check != sources.source_check
+                or roles.question_source_check != sources.question_source_check
                 or tools.verifier.source_check != sources.source_check
                 or tools.human.question_source_check != roles.question_check
                 or inputs is not None and (inputs.scheduler is not scheduler or inputs.store is not store

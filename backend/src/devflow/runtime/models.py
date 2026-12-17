@@ -165,6 +165,16 @@ class ModelGateway:
         scheduler.health.lifecycle.register_execution_owner(self)
         scheduler.health.register_fault_handler(self.stop_all)
 
+    @property
+    def source_check(self) -> Callable[[SqliteUnitOfWork, DecisionBasis, datetime], None]:
+        """Authoritative source verification capability for composition checks."""
+        return self._sources
+
+    @property
+    def tool_check(self) -> Callable[[SqliteUnitOfWork, dict[str, Any], dict[str, Any]], None] | None:
+        """Optional tool verification capability for composition checks."""
+        return self._tools
+
     def shutdown_tasks(self) -> tuple[asyncio.Task[Any], ...]:
         return tuple(self._tasks)
 
