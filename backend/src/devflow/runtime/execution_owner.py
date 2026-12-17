@@ -36,7 +36,7 @@ from devflow.runtime.validation_tool_calls import ValidationToolCalls
 from devflow.runtime.approval_display import ApprovalDisplayService, ApprovalRedactionPolicy
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.compaction_driver import CompactionRunBoundary
-from devflow.runtime.compaction_policy import CompactionPolicy
+from devflow.application.context.compaction_automatic import CompactionPolicy
 from devflow.runtime.human import HumanWaitService
 from devflow.runtime.inputs import InputService
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, GenericModelDispatch, validate_dispatch_request

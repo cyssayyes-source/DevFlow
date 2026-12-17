@@ -2,8 +2,7 @@
 
 import unittest
 
-from devflow.runtime.compaction_automatic import select_formal_units
-from devflow.runtime.compaction_policy import CompactionPolicy
+from devflow.application.context.compaction_automatic import CompactionPolicy, select_formal_units
 
 
 class AutomaticSelectionTests(unittest.TestCase):

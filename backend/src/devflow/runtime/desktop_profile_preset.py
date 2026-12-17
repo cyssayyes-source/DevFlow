@@ -9,7 +9,7 @@ from devflow.agent.decisions import AcceptanceCriterion, LoopPolicy, PlanRequire
 from devflow.context.meter import ByteEstimatePolicy
 from devflow.infrastructure.models.langchain_transport import ADAPTER_VERSION
 from devflow.infrastructure.models.attempt_providers import ADAPTER_VERSION as ATTEMPT_ADAPTER_VERSION
-from devflow.runtime.compaction_policy import CompactionPolicy
+from devflow.application.context.compaction_automatic import CompactionPolicy
 from devflow.runtime.execution_owner import GRAPH_VERSION, STATE_SCHEMA_VERSION
 from devflow.runtime.native_catalog import InstalledNativeCatalog
 from devflow.runtime.native_agent_catalog import InstalledAgentCatalog

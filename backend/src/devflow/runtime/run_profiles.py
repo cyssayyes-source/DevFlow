@@ -17,7 +17,7 @@ from devflow.context.documents import encode_context_document
 from devflow.context.meter import ByteEstimatePolicy
 from devflow.context.compaction_instruction import compaction_instruction
 from devflow.infrastructure.models.documents import MODEL_SCHEMA_URI, validate_model_binding
-from devflow.runtime.compaction_policy import CompactionPolicy
+from devflow.application.context.compaction_automatic import CompactionPolicy
 from devflow.runtime.compaction_versions import COMPACTION_GRAPHS
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.state.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
