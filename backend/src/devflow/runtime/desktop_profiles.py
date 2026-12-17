@@ -61,7 +61,7 @@ class DesktopProfileRegistry:
                  catalog: InstalledNativeCatalog | InstalledAgentCatalog, metadata: SqliteToolMetadata, *,
                  logical: bool = False, compaction: bool = False,
                  clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc)) -> None:
-        if (database.path.parent != lease.directory or metadata._database is not database
+        if (database.path.parent != lease.directory or metadata.database is not database
                 or type(catalog) not in (InstalledNativeCatalog, InstalledAgentCatalog)
                 or not callable(clock) or type(logical) is not bool or type(compaction) is not bool
                 or compaction and (not logical or type(catalog) is not InstalledAgentCatalog)
