@@ -70,3 +70,32 @@ def replay(call_id: str, request_hash: str, receipt: CallReceipt | None) -> Tool
         call_id, receipt.status, loads(receipt.result), receipt.adopted,
         receipt.projection_id, receipt.observation_id,
     )
+
+
+@dataclass(frozen=True, slots=True)
+class AdoptionBasis:
+    """Run facts captured in the settlement transaction before live capability checks."""
+
+    status: str
+    execution_epoch: int
+    worker_id: str | None
+    cancel_requested_at: str | None
+    stop_reason: str | None
+    received_input_seq: int
+    applied_input_seq: int
+    context_revision: int
+    blocking_approval_id: str | None
+    blocking_question_id: str | None
+
+    def matches(self, *, epoch: int, worker_id: str, input_seq: int, revision: int) -> bool:
+        return (
+            self.status == "running"
+            and self.execution_epoch == epoch
+            and self.worker_id == worker_id
+            and self.cancel_requested_at is None
+            and self.stop_reason is None
+            and self.received_input_seq == self.applied_input_seq == input_seq
+            and self.context_revision == revision
+            and self.blocking_approval_id is None
+            and self.blocking_question_id is None
+        )

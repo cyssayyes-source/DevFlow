@@ -5,7 +5,7 @@ import sqlite3
 
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 
-from devflow.application.tool_execution.settle import CallReceipt
+from devflow.application.tool_execution.settle import AdoptionBasis, CallReceipt
 
 
 def receipt(connection: sqlite3.Connection, call_id: str) -> CallReceipt | None:
@@ -139,3 +139,12 @@ def availability(tx: SqliteUnitOfWork, tool_id: str, version: int) -> sqlite3.Ro
         "SELECT status,revision FROM tool_availability WHERE tool_id=? AND version=?", (tool_id, version)
     ).fetchone()
     return row
+
+
+def adoption_basis(tx: SqliteUnitOfWork, run_id: str) -> AdoptionBasis | None:
+    row = tx.execute(
+        "SELECT status,execution_epoch,worker_id,cancel_requested_at,stop_reason,received_input_seq,"
+        "applied_input_seq,context_revision,blocking_approval_id,blocking_question_id FROM runs WHERE id=?",
+        (run_id,),
+    ).fetchone()
+    return None if row is None else AdoptionBasis(**row)

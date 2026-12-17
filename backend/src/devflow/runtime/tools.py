@@ -1097,15 +1097,13 @@ class ReadOnlyToolGateway:
                 or row["reservation_id"] != not_started.reservation_id
             ):
                 raise AdmissionDenied("TOOL_CALL_CONFLICT")
-            current = tool_ledger.run(tx, run_id)
+            current = tool_ledger.adoption_basis(tx, run_id)
             if current is None:
                 raise AdmissionDenied("RUN_NOT_READY")
-            adopted = (result["kind"] == "completed" and result["outcome"] == "succeeded" and current["status"] == "running"
-                       and current["execution_epoch"] == request["identity"]["execution_epoch"]
-                       and current["worker_id"] == self._scheduler.worker_id and current["cancel_requested_at"] is None
-                       and current["stop_reason"] is None and current["received_input_seq"] == current["applied_input_seq"] == request["based_input_seq"]
-                       and current["context_revision"] == request["context_revision"]
-                       and current["blocking_approval_id"] is None and current["blocking_question_id"] is None)
+            adopted = result["kind"] == "completed" and result["outcome"] == "succeeded" and current.matches(
+                epoch=request["identity"]["execution_epoch"], worker_id=self._scheduler.worker_id,
+                input_seq=request["based_input_seq"], revision=request["context_revision"],
+            )
             health = self._scheduler.health.snapshot()
             limits = self._run_limits(tx, run_id)
             adopted = bool(adopted and lease_held and health.status == "healthy"
