@@ -111,6 +111,16 @@ def artifact_reference(reader: sqlite3.Connection | SqliteUnitOfWork, run_id: st
     return row
 
 
+def artifact_record(
+    reader: sqlite3.Connection | SqliteUnitOfWork, run_id: str, artifact_id: str,
+) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = reader.execute(
+        "SELECT id,content_hash,size,classification FROM artifacts WHERE id=? AND run_id=?",
+        (artifact_id, run_id),
+    ).fetchone()
+    return row
+
+
 def run(reader: sqlite3.Connection | SqliteUnitOfWork, run_id: str) -> sqlite3.Row | None:
     row: sqlite3.Row | None = reader.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
     return row

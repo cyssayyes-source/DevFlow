@@ -435,11 +435,12 @@ class ToolCycleService:
                     "WHERE c.call_id=? AND f.evidence_ref IS NOT NULL", (call["call_id"],)).fetchall()
                 ids.extend(item[0] for item in files)
                 for reference_id in ids:
-                    artifact = tx.execute("SELECT id,content_hash,size,classification FROM artifacts WHERE id=? AND run_id=?",
-                                          (reference_id, identity.run_id)).fetchone()
-                    if artifact is None:
+                    artifact_record = tool_repository.artifact_record(tx, identity.run_id, reference_id)
+                    if artifact_record is None:
                         raise AdmissionDenied("AGENT_TOOL_GROUP_RESULT_CONFLICT")
-                    references[reference_id] = dict(zip(("artifact_id", "sha256", "size_bytes", "classification"), artifact, strict=True))
+                    references[reference_id] = dict(zip(
+                        ("artifact_id", "sha256", "size_bytes", "classification"), artifact_record, strict=True,
+                    ))
         if len(references) > 512 or sum(item["size_bytes"] for item in references.values()) > 32 * 1024 * 1024:
             raise AdmissionDenied("AGENT_TOOL_PROGRESS_LIMIT")
         material = {key: self.store.read_internal(ArtifactRef(**reference), run_id=identity.run_id)
@@ -469,8 +470,7 @@ class ToolCycleService:
             self._progress_material.reset(token)
 
     def _body(self, tx: SqliteUnitOfWork, run_id: str, reference: dict[str, Any]) -> Any:
-        artifact = tx.execute("SELECT content_hash,size,classification FROM artifacts WHERE id=? AND run_id=?",
-                              (reference["artifact_id"], run_id)).fetchone()
+        artifact = tool_repository.artifact_reference(tx, run_id, reference["artifact_id"])
         material = self._progress_material.get()
         raw = None if material is None else material.get(reference["artifact_id"])
         if (artifact is None or tuple(artifact) != (reference["sha256"], reference["size_bytes"], "restricted_raw")
@@ -481,8 +481,7 @@ class ToolCycleService:
 
     @staticmethod
     def _descriptor(tx: SqliteUnitOfWork, run_id: str, reference_id: str) -> dict[str, Any]:
-        row = tx.execute("SELECT content_hash,size,classification FROM artifacts WHERE id=? AND run_id=?",
-                         (reference_id, run_id)).fetchone()
+        row = tool_repository.artifact_reference(tx, run_id, reference_id)
         if row is None or row["classification"] != "restricted_raw":
             raise AdmissionDenied("AGENT_TOOL_GROUP_RESULT_CONFLICT")
         return {"sha256": row["content_hash"], "size_bytes": row["size"], "classification": row["classification"]}
@@ -502,7 +501,7 @@ class ToolCycleService:
 
     def _semantic_action(self, tx: SqliteUnitOfWork, mapping: ToolCallMapping) -> dict[str, Any]:
         invocation = mapping.invocation
-        row = tx.execute("SELECT operation FROM tool_calls WHERE id=?", (mapping.call_id,)).fetchone()
+        row = tool_repository.tool_call(tx, mapping.call_id)
         arguments = invocation["arguments"]
         cursor = "cursor" if row is not None and row["operation"] == "list_files" else None
         if row is not None and row["operation"] == "observe":
@@ -528,8 +527,7 @@ class ToolCycleService:
             return {**common, "reason_code": result["reason_code"]}
         if result["kind"] != "completed":
             raise AdmissionDenied("AGENT_TOOL_GROUP_NOT_CURRENT")
-        row = tx.execute("SELECT operation FROM tool_calls WHERE id=? AND run_id=?",
-                         (mapping.call_id, identity.run_id)).fetchone()
+        row = tool_repository.tool_call_for_run(tx, mapping.call_id, identity.run_id)
         if row is None:
             raise AdmissionDenied("AGENT_TOOL_GROUP_RESULT_CONFLICT")
         operation = row["operation"]
