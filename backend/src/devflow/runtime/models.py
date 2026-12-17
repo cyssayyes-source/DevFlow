@@ -1009,8 +1009,7 @@ class ModelGateway:
     def _unknown(self, request: dict[str, Any]) -> None:
         try:
             with self.database.transaction() as tx:
-                tx.execute("UPDATE model_attempts SET status='unknown',error_code='MODEL_RETIREMENT_UNVERIFIED' "
-                           "WHERE id=? AND status IN ('reserved','requesting')", (request["attempt_id"],))
+                model_steps.mark_attempt_unknown(tx, request["attempt_id"])
                 tx.commit()
         except IdempotencyConflict:
             raise
@@ -1048,8 +1047,8 @@ class ModelGateway:
                          retry_after: RetryAfter | None) -> ModelOutcome:
         self._validate("ModelAttemptResult", result, request=request)
         with self.database.transaction() as tx:
-            attempt = tx.execute("SELECT * FROM model_attempts WHERE id=?", (request["attempt_id"],)).fetchone()
-            step = tx.execute("SELECT * FROM model_steps WHERE id=?", (request["step"]["model_step_id"],)).fetchone()
+            attempt = model_steps.find_attempt(tx, request["attempt_id"])
+            step = model_steps.find_by_id(tx, request["step"]["model_step_id"])
             assert attempt is not None and step is not None
             self._step_protocol(step)
             # Original fees/retirement still settle after the Run changes epoch.
@@ -1066,8 +1065,9 @@ class ModelGateway:
             retirement = _new("retirement_")
             settled_at = self.clock()
             now = utc_timestamp(settled_at)
-            tx.execute("INSERT INTO model_retirements VALUES(?,?,?,?,1,1,?)",
-                       (retirement, attempt["id"], attempt["execution_epoch"], attempt["worker_id"], now))
+            model_steps.insert_retirement(
+                tx, retirement, attempt["id"], attempt["execution_epoch"], attempt["worker_id"], now
+            )
             amount = self._charge(result["usage"], attempt["reserved_tokens"])
             # Late cleanup may settle fees, but never reopen its unknown status.
             status = result["status"] if attempt["status"] in {"reserved", "requesting"} else attempt["status"]

@@ -133,6 +133,23 @@ def mark_attempt_sending(tx: SqliteUnitOfWork, attempt_id: str, started_at: str)
     return changed.rowcount == 1
 
 
+def mark_attempt_unknown(tx: SqliteUnitOfWork, attempt_id: str) -> None:
+    tx.execute(
+        "UPDATE model_attempts SET status='unknown',error_code='MODEL_RETIREMENT_UNVERIFIED' "
+        "WHERE id=? AND status IN ('reserved','requesting')",
+        (attempt_id,),
+    )
+
+
+def insert_retirement(
+    tx: SqliteUnitOfWork, retirement_id: str, attempt_id: str, epoch: int, worker_id: str, now: str,
+) -> None:
+    tx.execute(
+        "INSERT INTO model_retirements VALUES(?,?,?,?,1,1,?)",
+        (retirement_id, attempt_id, epoch, worker_id, now),
+    )
+
+
 def reserve_attempt(
     tx: SqliteUnitOfWork, *, attempt_id: str, run_id: str, step_id: str, step_version: int,
     attempt_no: int, epoch: int, worker_id: str, request_id: str, request: str,
