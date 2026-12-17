@@ -5,7 +5,37 @@ from datetime import UTC, datetime
 import unittest
 
 from devflow.application.approvals.consume import ApprovalEvidence, require_consumed
+from devflow.application.approvals.decide import ApprovalDecision
 from devflow.application.common.errors import AdmissionDenied
+
+
+class ApprovalDecisionTests(unittest.TestCase):
+    def setUp(self):
+        self.request = dict(decision="approve", approval_revision=1, expected_approval_version=2, expected_run_version=3)
+        self.state = dict(approval_id="a", blocking_id="a", run_status="waiting_approval", approval_status="pending",
+                          parked=True, revision=1, approval_version=2, run_version=3)
+
+    def test_decisions_preserve_outcome(self):
+        for value, expected in (("approve", "approved"), ("deny", "denied")):
+            command = ApprovalDecision.parse({**self.request, "decision": value})
+            self.assertEqual(command.transition(**self.state), expected)
+
+    def test_only_exact_integer_versions_are_valid(self):
+        for key in ("approval_revision", "expected_approval_version", "expected_run_version"):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                ApprovalDecision.parse({**self.request, key: 1.0})
+
+    def test_stale_version_cannot_change_a_decision(self):
+        command = ApprovalDecision.parse(self.request)
+        for key in ("revision", "approval_version", "run_version"):
+            with self.subTest(key=key), self.assertRaisesRegex(AdmissionDenied, "APPROVAL_VERSION_CONFLICT"):
+                command.transition(**{**self.state, key: 4})
+
+    def test_inactive_slot_takes_precedence_over_version_conflict(self):
+        command = ApprovalDecision.parse(self.request)
+        for key, value in dict(blocking_id="b", parked=False, run_status="running", approval_status="denied").items():
+            with self.subTest(key=key), self.assertRaisesRegex(AdmissionDenied, "APPROVAL_NOT_PENDING"):
+                command.transition(**{**self.state, key: value, "revision": 4})
 
 
 class ApprovalTests(unittest.TestCase):

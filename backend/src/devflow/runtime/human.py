@@ -23,6 +23,7 @@ from devflow.agent.state.ports import (
     DrainEvidence, GraphIdentity, GraphPosition, ResumeIntent, WaitBinding, WaitEvidence, WaitPosition,
 )
 from devflow.application.approvals.stage import require_current_basis, validate_proposal
+from devflow.application.approvals.decide import ApprovalDecision
 from devflow.infrastructure.sqlite.repositories import approvals
 from devflow.infrastructure.sqlite.repositories import graph_segments
 from devflow.infrastructure.sqlite.repositories import human_waits
@@ -534,10 +535,7 @@ class HumanWaitService:
 
     def _decide(self, identity: GraphIdentity, binding: WaitBinding, request: dict[str, Any], *,
                 idempotency_key: str, admit: Callable[[SqliteUnitOfWork], None] | None = None) -> dict[str, Any]:
-        validate("api.schema.json", request, "ApprovalDecisionRequest", version=2)
-        for key in ("approval_revision", "expected_run_version", "expected_approval_version"):
-            if type(request[key]) is not int:
-                raise ValueError("Decision counters must be integers")
+        command = ApprovalDecision.parse(request)
         scope = "approval:" + binding.wait_id
         with self.database.transaction() as tx:
             self._receipt_binding(tx, identity, binding)
@@ -549,19 +547,17 @@ class HumanWaitService:
             self.scheduler.require_ready()
             row = self._approval(tx, identity, binding)
             run = self._run(tx, identity)
-            if run["status"] != "waiting_approval" or row["status"] != "pending" or row["wait_position"] is None or run["blocking_approval_id"] != binding.wait_id:
-                raise AdmissionDenied("APPROVAL_NOT_PENDING")
-            if (request["approval_revision"], request["expected_approval_version"], request["expected_run_version"]) != (
-                    row["revision"], row["version"], run["version"]):
-                raise AdmissionDenied("APPROVAL_VERSION_CONFLICT")
+            status = command.transition(
+                approval_id=binding.wait_id, blocking_id=run["blocking_approval_id"],
+                run_status=run["status"], approval_status=row["status"], parked=row["wait_position"] is not None,
+                revision=row["revision"], approval_version=row["version"], run_version=run["version"],
+            )
             reason = self._reason(tx, identity, run, row)
             if reason:
                 raise AdmissionDenied(reason)
-            decision = request["decision"]
+            decision = command.decision
             now = utc_timestamp(self.scheduler.clock())
-            approvals.record_decision(
-                tx, binding.wait_id, "approved" if decision == "approve" else "denied", decision, now,
-            )
+            approvals.record_decision(tx, binding.wait_id, status, decision, now)
             intent_id = self._intent(tx, row, "decision", {"decision": decision, "binding_hash": row["binding_hash"]})
             self._running(tx, identity)
             append_run_event(tx, identity.run_id, "approval.decided", {"approval_id": binding.wait_id,
