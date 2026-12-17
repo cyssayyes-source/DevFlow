@@ -19,7 +19,7 @@ from devflow.tools.validation import digest
 
 
 def _selected_request(tx: SqliteUnitOfWork, run_id: str, arguments: dict[str, Any]) -> ValidationRequest | None:
-    frozen = WorkspaceValidationPolicies._frozen(tx, run_id)
+    frozen = WorkspaceValidationPolicies.frozen_for(tx, run_id)
     if frozen is None:
         return None
     selected = [request for scope, request in zip(frozen.scopes, frozen.requests(), strict=True)

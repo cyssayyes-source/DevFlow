@@ -260,6 +260,11 @@ class WorkspaceValidationPolicies:
             raise StorageError("VALIDATION_POLICY_CORRUPT")
         return FrozenRunValidation(run_id, row["workspace_id"], row["policy_version"], row["policy_hash"], scopes, reference)
 
+    @staticmethod
+    def frozen_for(db: sqlite3.Connection | SqliteUnitOfWork, run_id: str) -> FrozenRunValidation | None:
+        """Read the immutable validation selection for one Run."""
+        return WorkspaceValidationPolicies._frozen(db, run_id)
+
     def freeze_run(self, run_id: str) -> FrozenRunValidation:
         """Call after Run creation and before schedule; replay returns the original selection."""
         validate("common.schema.json", run_id, "Id", version=2)

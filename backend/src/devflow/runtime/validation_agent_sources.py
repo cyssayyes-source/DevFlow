@@ -36,7 +36,7 @@ class ValidationAgentSources(AgentSourceService):
                state_format: str = FORMAT, excluding_assembly: str | None = None) -> dict[str, Any]:
         state = super()._state(tx, identity, request_id, role, step_id, now, preparation_check=preparation_check,
                                state_format=state_format, excluding_assembly=excluding_assembly)
-        frozen = self.validation_policies._frozen(tx, identity.run_id)
+        frozen = self.validation_policies.frozen_for(tx, identity.run_id)
         if frozen is not None and frozen.scopes:
             state["required_validation"] = {"policy_sha256": frozen.policy_sha256,
                 "tool": "execute_process", "command_kind": "frozen_unittest_selector",
