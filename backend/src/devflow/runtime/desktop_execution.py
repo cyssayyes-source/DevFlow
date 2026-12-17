@@ -18,7 +18,7 @@ from devflow.infrastructure.credentials.persistent import SqliteProviderConfigur
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
 from devflow.memory.context_source import WorkspaceExperienceSource
-from devflow.skills.registry import SkillSourceRegistry
+from devflow.application.skills.ports import SkillCatalogSource
 from devflow.runtime.approval_display import ApprovalRedactionPolicy
 from devflow.runtime.desktop_profiles import DesktopProfileRegistry
 from devflow.runtime.execution_owner import AgentExecutionOwner, GRAPH_VERSION, STATE_SCHEMA_VERSION
@@ -99,7 +99,7 @@ def compose_desktop_execution(options: DesktopExecutionOptions, *, database: Sql
         http_transport_factory: Callable[[FrozenModelDispatchSpec], httpx.AsyncBaseTransport] | None = None,
         index_runtime: LocalIndexRuntime | None = None,
         telemetry: RunTelemetryObserver | None = None,
-        skill_sources: SkillSourceRegistry,
+        skill_sources: SkillCatalogSource,
         experiences: WorkspaceExperienceSource | None = None,
         ) -> DesktopExecution:
     """Build the same original service family after startup reconciliation.

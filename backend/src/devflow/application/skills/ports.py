@@ -1,6 +1,8 @@
 """Persistence capabilities for explicit Skill source registrations."""
 
-from typing import Protocol
+from typing import Any, Protocol
+
+from devflow.skills.models import SkillCatalog
 
 from devflow.application.skills.models import SkillSourceRegistration
 from devflow.workspaces.models import FileIdentity
@@ -26,3 +28,9 @@ class SkillSourceStore(Protocol):
     def set_enabled(
         self, source_id: str, *, enabled: bool, expected_version: int, updated_at: str,
     ) -> SkillSourceRegistration: ...
+
+
+class SkillCatalogSource(Protocol):
+    def uses_database(self, database: object) -> bool: ...
+    def discover_for(self, workspace_id: str) -> Any: ...
+    def validate_snapshot(self, snapshot: SkillCatalog, *, workspace_id: str) -> None: ...

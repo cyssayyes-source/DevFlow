@@ -48,7 +48,7 @@ from devflow.runtime.sources import AcquiredSource, ContextPublication, Register
 from devflow.runtime.sources_v2 import GenericContextSourceService
 from devflow.tools.validation import canonical_bytes
 from devflow.skills.context import catalog_unit
-from devflow.skills.registry import SkillSourceRegistry
+from devflow.application.skills.ports import SkillCatalogSource
 from devflow.skills.run_catalog import RunSkillCatalog
 
 
@@ -73,7 +73,7 @@ class AgentSourceService(GenericContextSourceService):
     """
 
     def __init__(self, scheduler: RunScheduler, store: LocalArtifactStore, *,
-                 catalog: SqliteToolMetadata, skill_sources: SkillSourceRegistry,
+                 catalog: SqliteToolMetadata, skill_sources: SkillCatalogSource,
                  experiences: WorkspaceExperienceSource | None = None) -> None:
         if not skill_sources.uses_database(scheduler.database):
             raise ValueError("Skill sources require the original business database")

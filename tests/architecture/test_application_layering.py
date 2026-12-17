@@ -10,6 +10,11 @@ SOURCE_ROOT = APPLICATION_ROOT.parent
 
 
 class ApplicationLayeringTests(unittest.TestCase):
+    def test_runtime_uses_skill_catalog_port(self):
+        for source in (SOURCE_ROOT / "runtime").glob("*.py"):
+            text = source.read_text(encoding="utf-8")
+            self.assertNotIn("devflow.skills.registry", text, source.name)
+
     def test_tool_cycle_uses_public_gateway_capabilities(self):
         runtime = SOURCE_ROOT / "runtime"
         violations = []
