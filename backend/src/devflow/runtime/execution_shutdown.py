@@ -35,7 +35,7 @@ class ExecutionShutdown:
     """
 
     def __init__(self, owner: AgentExecutionOwner) -> None:
-        owner._require_loop()
+        owner.require_loop()
         self.owner = owner
         self.database, self.health, self.lease = owner.scheduler.database, owner.scheduler.health, owner.scheduler.lease
         self._loop = asyncio.get_running_loop()

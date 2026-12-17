@@ -196,7 +196,7 @@ class AgentExecutionOwner:
             try:
                 self._require_original()
             except (StorageError, sqlite3.DatabaseError, ArtifactError):
-                self._fault()
+                self.report_storage_fault()
                 raise
             self.configurations = SqliteProviderConfigurations(scheduler.database)
             self.resolver = (None if secret_reader is None else
@@ -266,16 +266,16 @@ class AgentExecutionOwner:
             scheduler.health.register_fault_handler(self.stop_all)
             initialization.pop_all()
 
-    def _fault(self) -> None:
+    def report_storage_fault(self) -> None:
         if self.scheduler.health.snapshot().status != "storage_fault":
             self.scheduler.health.storage_fault("EXECUTION_OWNER_STORAGE_UNAVAILABLE")
 
-    def _require_loop(self) -> None:
+    def require_loop(self) -> None:
         if asyncio.get_running_loop() is not self._loop:
             raise AdmissionDenied("EXECUTION_OWNER_LOOP_CONFLICT")
 
     def _require_original(self) -> None:
-        self._require_loop()
+        self.require_loop()
         self.scheduler.require_ready()
         self.saver._require_open()
         assert self.scheduler.owner is not None
@@ -314,7 +314,7 @@ class AgentExecutionOwner:
 
     def start(self, run_id: str) -> RunDriver:
         """Explicitly claim a queued Run once and retain partial startup on failure."""
-        self._require_loop()
+        self.require_loop()
         with self.scheduler.health.lifecycle.operation():
             if self._closed:
                 raise AdmissionDenied("EXECUTION_OWNER_CLOSED")
@@ -357,12 +357,12 @@ class AgentExecutionOwner:
             except (RunCreationError, IdempotencyConflict):
                 raise
             except (StorageError, sqlite3.DatabaseError, ArtifactError):
-                self._fault()
+                self.report_storage_fault()
                 raise
 
     def start_confirmed(self, run_id: str) -> RunDriver:
         """Start only a Run bound to this original owner's native confirmation."""
-        self._require_loop()
+        self.require_loop()
         with self.scheduler.health.lifecycle.operation():
             with self.scheduler.database.transaction() as tx:
                 self.scheduler.authorize_run(tx, run_id, require_native=True)
@@ -371,7 +371,7 @@ class AgentExecutionOwner:
     def spawn_control(self, factory: Callable[[], Coroutine[Any, Any, _ControlResult]], *,
                       stopping: bool = False) -> asyncio.Task[_ControlResult]:
         """Retain admitted control work until its original coroutine has ended."""
-        self._require_loop()
+        self.require_loop()
         with self.scheduler.health.lifecycle.operation():
             if self._closed and not stopping:
                 raise AdmissionDenied("EXECUTION_OWNER_CLOSED")
@@ -384,7 +384,7 @@ class AgentExecutionOwner:
                 except (RunCreationError, IdempotencyConflict):
                     raise
                 except (StorageError, sqlite3.DatabaseError, ArtifactError):
-                    self._fault()
+                    self.report_storage_fault()
                     raise
 
             task = self.scheduler.health.lifecycle.spawn(execute)
@@ -398,8 +398,34 @@ class AgentExecutionOwner:
             task.add_done_callback(finished)
             return task
 
+    def require_control_ready(self) -> None:
+        self.require_loop()
+        if self._closed:
+            raise AdmissionDenied("EXECUTION_OWNER_CLOSED")
+        self.scheduler.require_ready()
+
+    def require_owned(self, identity: GraphIdentity) -> None:
+        self.require_loop()
+        handle = self._handles.get(identity.run_id)
+        if handle is None or handle.identity != identity:
+            raise AdmissionDenied("EXECUTION_RUN_NOT_OWNED")
+
+    def notify_control(self, run_id: str, *, stop: Callable[[GraphIdentity], None] | None = None) -> GraphIdentity | None:
+        """Wake an existing driver and return the identity needing separate cancellation settlement."""
+        self.require_loop()
+        handle = self._handles.get(run_id)
+        if handle is None:
+            return None
+        if stop is not None:
+            stop(handle.identity)
+        if handle.driver is not None:
+            handle.driver.notify()
+        if stop is not None and (handle.driver is None or not handle.driver.active):
+            return handle.identity
+        return None
+
     def get(self, run_id: str) -> RunDriver:
-        self._require_loop()
+        self.require_loop()
         handle = self._handles.get(run_id)
         if handle is None or handle.driver is None:
             raise AdmissionDenied("EXECUTION_RUN_NOT_OWNED")
@@ -485,7 +511,7 @@ class AgentExecutionOwner:
                         created_at=utc_timestamp(self.scheduler.clock()))
                     tx.commit()
             except (StorageError, sqlite3.DatabaseError, ArtifactError):
-                self._fault()
+                self.report_storage_fault()
                 raise
 
         return RunModelArtifacts(run_id, reader=self.store, writer=self.store, register=register)
@@ -513,7 +539,7 @@ class AgentExecutionOwner:
                 handle.driver.notify()
 
     async def stop_and_drain(self, *, timeout: float = 5.0) -> bool:
-        self._require_loop()
+        self.require_loop()
         if type(timeout) not in (int, float) or not math.isfinite(timeout) or not 0 < timeout <= 60:
             raise ValueError("Execution drain timeout must be in (0, 60]")
         with self.scheduler.health.lifecycle.operation():
@@ -565,7 +591,7 @@ class AgentExecutionOwner:
         except (RunCreationError, IdempotencyConflict):
             raise
         except (StorageError, sqlite3.DatabaseError, ArtifactError):
-            self._fault()
+            self.report_storage_fault()
             raise
         except AdmissionDenied:
             return False
@@ -596,7 +622,7 @@ class AgentExecutionOwner:
 
     async def release_terminal(self, run_id: str, *, timeout: float = 5.0) -> bool:
         """Release a retained slot only after terminal facts and original cleanup."""
-        self._require_loop()
+        self.require_loop()
         with self.scheduler.health.lifecycle.operation():
             try:
                 driver = self.get(run_id)
@@ -617,5 +643,5 @@ class AgentExecutionOwner:
             except (RunCreationError, IdempotencyConflict):
                 raise
             except (StorageError, sqlite3.DatabaseError, ArtifactError):
-                self._fault()
+                self.report_storage_fault()
                 raise

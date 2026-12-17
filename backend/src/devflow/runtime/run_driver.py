@@ -142,6 +142,10 @@ class RunDriver:
                 self._fault()
                 raise
 
+    @property
+    def active(self) -> bool:
+        return self._task is not None and not self._task.done()
+
     def notify(self) -> None:
         """Wake after a committed control/input command; polling is a fallback."""
         if self._loop is not None and not self._loop.is_closed():

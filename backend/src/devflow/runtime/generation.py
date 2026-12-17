@@ -73,7 +73,7 @@ class GenerationService:
         self._contract_version = contract_version
         self._codec = desktop_generation_v2 if logical else desktop_generation_v1
         intents._identifier(instance_id)
-        owner._require_loop()
+        owner.require_loop()
         if (owner._credential_store is None or owner._credential_store.intents is not intents
                 or intents.runs is not owner.runs or intents.owner is not owner.scheduler.owner
                 or shutdown.owner is not owner):
@@ -187,7 +187,7 @@ class GenerationService:
 
     async def confirm(self, reference: dict[str, Any], *, confirmation_id: str,
                       secret: SecretValue) -> dict[str, Any]:
-        self.owner._require_loop()
+        self.owner.require_loop()
         reference = self._reference(reference)
         self.intents._identifier(confirmation_id)
         if type(secret) is not SecretValue or len(secret.reveal()) > 4096:
@@ -257,7 +257,7 @@ class GenerationService:
 
     def resolve(self, reference: dict[str, Any]) -> dict[str, Any]:
         """Ordered local observations; not an atomic cross-store snapshot or restart command."""
-        self.owner._require_loop()
+        self.owner.require_loop()
         reference = self._reference(reference)
         try:
             with self.intents.runs.operation(), self.intents.database.snapshot() as reader:
@@ -300,7 +300,7 @@ class GenerationService:
 
     async def revoke(self, reference: dict[str, Any], *, expected_run_version: int | None,
                      idempotency_key: str) -> dict[str, Any]:
-        self.owner._require_loop()
+        self.owner.require_loop()
         reference = self._reference(reference)
         self._codec.validate_generation("RevokeRequest", {"instance_id": self.instance_id, "intent": reference,
             "expected_run_version": expected_run_version, "idempotency_key": idempotency_key})

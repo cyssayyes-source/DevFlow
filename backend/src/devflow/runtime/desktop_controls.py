@@ -34,7 +34,7 @@ class DesktopControls:
     """Control acceptance is a receipt, never a graph or process retirement proof."""
 
     def __init__(self, owner: AgentExecutionOwner, shutdown: ExecutionShutdown) -> None:
-        owner._require_loop()
+        owner.require_loop()
         if shutdown.owner is not owner:
             raise ValueError("Controls require the original shutdown owner")
         self.owner, self.shutdown = owner, shutdown
@@ -53,15 +53,11 @@ class DesktopControls:
 
     def _fresh(self, tx: SqliteUnitOfWork, run_id: str, *, stopping: bool = False) -> sqlite3.Row:
         if not stopping:
-            if self.owner._closed:
-                raise AdmissionDenied("EXECUTION_OWNER_CLOSED")
-            self.scheduler.require_ready()
+            self.owner.require_control_ready()
         require_run_authorization(tx, run_id, owner=self.scheduler.owner, require_native=True, allow_revoked=stopping)
         row = self._run(tx, run_id)
         if row["status"] not in _TERMINAL and row["execution_epoch"] > 0:
-            handle = self.owner._handles.get(run_id)
-            if handle is None or handle.identity != self._identity(row):
-                raise AdmissionDenied("EXECUTION_RUN_NOT_OWNED")
+            self.owner.require_owned(self._identity(row))
         return row
 
     @staticmethod
@@ -204,16 +200,12 @@ class DesktopControls:
             raise StorageError("CONTROL_RECEIPT_CORRUPT") from error
         return run_id, status, self._checked(operation, status, response, run_id=run_id, resource_id=resource)
 
-    def _signal(self, run_id: str) -> None:
-        handle = self.owner._handles.get(run_id)
-        if handle is not None:
-            self.shutdown.cancellation.signal_stop(handle.identity)
-            if handle.driver is not None:
-                handle.driver.notify()
+    def _signal(self, run_id: str) -> GraphIdentity | None:
+        return self.owner.notify_control(run_id, stop=self.shutdown.cancellation.signal_stop)
 
     async def execute(self, operation_id: str, resource_id: str, body: dict[str, Any], *,
                       idempotency_key: str) -> tuple[int, dict[str, Any]]:
-        self.owner._require_loop()
+        self.owner.require_loop()
         if operation_id not in _OPERATIONS:
             raise AdmissionDenied("CONTROL_OPERATION_UNSUPPORTED")
         validate_http_request(operation_id, body, headers={"Idempotency-Key": idempotency_key,
@@ -227,24 +219,22 @@ class DesktopControls:
                     status, response = self._control(operation_id, run_id, request, idempotency_key)
                 else:
                     run_id, status, response = self._interaction(operation_id, resource_id, request, idempotency_key)
-                handle = self.owner._handles.get(run_id)
                 if operation_id == "cancelRun":
-                    self._signal(run_id)
-                    if (handle is not None and response["status"] == "cancelling"
-                            and (handle.driver is None or handle.driver._task is None or handle.driver._task.done())):
+                    identity = self._signal(run_id)
+                    if identity is not None and response["status"] == "cancelling":
                         async def settle() -> None:
                             try:
-                                await self.shutdown.cancellation.settle_cancel(handle.identity, command_id=idempotency_key)
+                                await self.shutdown.cancellation.settle_cancel(identity, command_id=idempotency_key)
                             except AdmissionDenied:
                                 pass
                         self.owner.spawn_control(settle, stopping=True)
-                elif handle is not None and handle.driver is not None:
-                    handle.driver.notify()
+                else:
+                    self.owner.notify_control(run_id)
                 return status, response
             except (RunCreationError, IdempotencyConflict):
                 raise
             except (StorageError, sqlite3.DatabaseError, ArtifactError):
-                self.owner._fault()
+                self.owner.report_storage_fault()
                 if operation_id == "cancelRun":
                     self._signal(resource_id)
                 raise
