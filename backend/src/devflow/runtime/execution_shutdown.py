@@ -19,7 +19,6 @@ from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.queued_cancellation import cancel_never_started_in, never_started_in
 from devflow.runtime.runs import RunCreationError
-from devflow.infrastructure.sqlite.repositories.events import append_run_event
 from devflow.infrastructure.sqlite.repositories import run_cancellation
 from devflow.application.common.time import utc_timestamp
 from devflow.tools.validation import canonical_bytes
@@ -153,10 +152,7 @@ class ExecutionShutdown:
                     commands[handle.identity] = self._command(tx, handle.identity, request_id, row["version"])
                 elif row["status"] != "cancelling" or row["cancel_requested_at"] is None:
                     # Persist the requested control, without inventing an owner or retirement.
-                    tx.execute("UPDATE runs SET status='cancelling',cancel_requested_at=coalesce(cancel_requested_at,?),"
-                        "version=version+1 WHERE id=?", (now, row["id"]))
-                    if row["status"] != "cancelling":
-                        append_run_event(tx, row["id"], "run.status_changed", {"from": row["status"], "to": "cancelling"}, now)
+                    run_cancellation.SqliteCancellationLedger(tx, row["id"]).mark_cancelling(row["status"], now)
             tx.commit()
         return commands
 
