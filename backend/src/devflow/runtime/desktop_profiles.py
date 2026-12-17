@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from dataclasses import asdict
 from datetime import datetime, timezone
 import sqlite3
-from typing import Any, Literal, cast
+from typing import Any, Literal
 
 from contracts.validation import loads, validate
 from devflow.infrastructure.credentials.persistent import SqliteProviderConfigurations
@@ -16,6 +16,7 @@ from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
 from devflow.infrastructure.sqlite.database import request_digest
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
 from devflow.infrastructure.sqlite.tool_metadata import SqliteToolMetadata
+from devflow.infrastructure.sqlite.repositories import desktop_profiles as profile_repository
 from devflow.runtime.desktop_profile_preset import (
     AGENT_POLICY_ID, COMPACTION_POLICY_ID, LOGICAL_POLICY_ID,
     build_desktop_agent_profile, build_desktop_read_profile,
@@ -153,8 +154,7 @@ class DesktopProfileRegistry:
 
     @staticmethod
     def _head(reader: _Reader, config_id: str) -> sqlite3.Row | None:
-        row = reader.execute("SELECT config_version,revoked_at FROM provider_configuration_heads "
-                             "WHERE config_id=?", (config_id,)).fetchone()
+        row = profile_repository.head(reader, config_id)
         if row is not None:
             try:
                 _version(row["config_version"])
@@ -162,19 +162,17 @@ class DesktopProfileRegistry:
                     _timestamp(row["revoked_at"])
             except (ValueError, TypeError, KeyError) as error:
                 raise StorageError("DESKTOP_PROFILE_HEAD_CORRUPT") from error
-        return cast(sqlite3.Row | None, row)
+        return row
 
     @staticmethod
     def _unused(reader: _Reader, config_id: str) -> None:
-        if reader.execute("SELECT 1 FROM run_configurations c JOIN runs r ON r.id=c.run_id "
-                "WHERE c.provider_config_id=? AND r.status NOT IN ('succeeded','failed','cancelled') LIMIT 1",
-                (config_id,)).fetchone() is not None:
+        if profile_repository.in_use(reader, config_id):
             raise AdmissionDenied("DESKTOP_PROFILE_IN_USE")
 
     def _current_heads(self, reader: _Reader) -> Iterator[tuple[str, int]]:
         # Validate before filtering: malformed revocations cannot hide from
         # either snapshot selection or the registration capacity check.
-        for row in reader.execute("SELECT DISTINCT config_id FROM desktop_profile_versions ORDER BY config_id"):
+        for row in profile_repository.config_ids(reader):
             head = self._head(reader, row["config_id"])
             if head is None:
                 raise StorageError("DESKTOP_PROFILE_HEAD_CORRUPT")
@@ -182,8 +180,7 @@ class DesktopProfileRegistry:
                 yield row["config_id"], head["config_version"]
 
     def _record(self, reader: _Reader, config_id: str, version: int) -> DesktopProfileRecord[FrozenRunProfile] | None:
-        row = reader.execute("SELECT * FROM desktop_profile_versions WHERE config_id=? AND config_version=?",
-                             (config_id, version)).fetchone()
+        row = profile_repository.profile(reader, config_id, version)
         if row is None:
             return None
         try:
@@ -191,8 +188,7 @@ class DesktopProfileRegistry:
             binding = proposal.binding()
             profile = FrozenRunProfile(row["profile_document"].encode("utf-8"))
             document = profile.document()
-            stored = reader.execute("SELECT * FROM provider_configurations WHERE config_id=? AND config_version=?",
-                                    (config_id, version)).fetchone()
+            stored = profile_repository.provider_configuration(reader, config_id, version)
             head = self._head(reader, config_id)
             if (binding.config_id != config_id or binding.config_version != version
                     or canonical_bytes(asdict(proposal)).decode("utf-8") != row["proposal"]
@@ -217,8 +213,7 @@ class DesktopProfileRegistry:
 
     def _receipt(self, reader: _Reader, action: Literal["register", "revoke"], key: str,
                  request: dict[str, Any]) -> ProfileMutationReceipt | None:
-        row = reader.execute("SELECT * FROM command_receipts WHERE scope=? AND idempotency_key=?",
-                             ("desktop_profile:" + action, key)).fetchone()
+        row = profile_repository.receipt(reader, "desktop_profile:" + action, key)
         if row is None:
             return None
         try:
@@ -242,10 +237,8 @@ class DesktopProfileRegistry:
             if action == "register":
                 if asdict(record.proposal) != request or result.completed_at != record.created_at:
                     raise ValueError("Registration receipt differs from the original proposal")
-            elif (result.config_version != request["expected_version"] or reader.execute(
-                    "SELECT 1 FROM provider_configuration_audit WHERE config_id=? AND config_version=? "
-                    "AND action='revoked' AND occurred_at=?", (result.config_id, result.config_version,
-                                                              result.completed_at)).fetchone() is None):
+            elif (result.config_version != request["expected_version"] or not profile_repository.revoked_audit(
+                    reader, result.config_id, result.config_version, result.completed_at)):
                 raise ValueError("Revocation receipt has no original audit")
             return result
         except (ValueError, TypeError, KeyError, AttributeError, RecursionError) as error:
@@ -283,10 +276,10 @@ class DesktopProfileRegistry:
                     raise AdmissionDenied("DESKTOP_PROFILE_LIMIT")
                 now = self._now()
                 self.configurations.register_in(tx, binding, expected_version=proposal.expected_version)
-                tx.execute("INSERT INTO desktop_profile_versions "
-                    "(config_id,config_version,proposal,profile_document,profile_hash,created_at) VALUES(?,?,?,?,?,?)",
-                    (binding.config_id, binding.config_version, canonical_bytes(request).decode("utf-8"),
-                     profile.content.decode("utf-8"), profile.sha256, now))
+                profile_repository.insert_profile(
+                    tx, binding.config_id, binding.config_version, canonical_bytes(request).decode("utf-8"),
+                    profile.content.decode("utf-8"), profile.sha256, now,
+                )
                 result = ProfileMutationReceipt("register", idempotency_key, binding.config_id,
                                                 binding.config_version, profile.sha256, now)
                 tx.store_receipt("desktop_profile:register", idempotency_key, request, 201, asdict(result), now)
@@ -349,8 +342,7 @@ class DesktopProfileRegistry:
             head = self._head(reader, config_id)
             selected = version if version is not None else None if head is None else head["config_version"]
             record = None if selected is None else self._record(reader, config_id, selected)
-            if version is None and record is None and reader.execute(
-                    "SELECT 1 FROM desktop_profile_versions WHERE config_id=? LIMIT 1", (config_id,)).fetchone():
+            if version is None and record is None and profile_repository.has_profile(reader, config_id):
                 raise StorageError("DESKTOP_PROFILE_HEAD_CORRUPT")
             return record
 
@@ -367,8 +359,7 @@ class DesktopProfileRegistry:
         if after:
             _id(after)
         with self._source(), self.database.snapshot() as reader:
-            rows = reader.execute("SELECT DISTINCT config_id FROM desktop_profile_versions "
-                                  "WHERE config_id>? ORDER BY config_id LIMIT ?", (after, limit)).fetchall()
+            rows = profile_repository.page_current(reader, after, limit)
             result = []
             for row in rows:
                 head = self._head(reader, row["config_id"])
@@ -384,8 +375,7 @@ class DesktopProfileRegistry:
         if type(after_version) is not int or not 0 <= after_version <= _MAX_VERSION:
             raise ValueError("Invalid history position")
         with self._source(), self.database.snapshot() as reader:
-            rows = reader.execute("SELECT config_version FROM desktop_profile_versions WHERE config_id=? "
-                    "AND config_version>? ORDER BY config_version LIMIT ?", (config_id, after_version, limit)).fetchall()
+            rows = profile_repository.history(reader, config_id, after_version, limit)
             result = []
             for row in rows:
                 record = self._record(reader, config_id, row["config_version"])
