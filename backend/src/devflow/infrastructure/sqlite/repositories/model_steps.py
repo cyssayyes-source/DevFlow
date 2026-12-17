@@ -196,6 +196,45 @@ def settle_step(
     )
 
 
+def usage_evidence(tx: SqliteUnitOfWork, attempt_id: str, evidence_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT * FROM model_usage_evidence WHERE attempt_id=? AND evidence_id=?",
+        (attempt_id, evidence_id),
+    ).fetchone()
+    return row
+
+
+def latest_usage_revision(tx: SqliteUnitOfWork, attempt_id: str) -> int:
+    row = tx.execute(
+        "SELECT max(revision) FROM model_usage_evidence WHERE attempt_id=?", (attempt_id,)
+    ).fetchone()
+    return int(row[0])
+
+
+def insert_usage_revision(
+    tx: SqliteUnitOfWork, attempt_id: str, evidence_id: str, revision: int,
+    usage: str, usage_hash: str, charged_tokens: int, now: str,
+) -> None:
+    tx.execute(
+        "INSERT INTO model_usage_evidence VALUES(?,?,?,?,?,?,?)",
+        (attempt_id, evidence_id, revision, usage, usage_hash, charged_tokens, now),
+    )
+
+
+def apply_usage_revision(
+    tx: SqliteUnitOfWork, attempt_id: str, run_id: str, charged_tokens: int,
+    previous_charge: int, quality: str, usage: str,
+) -> None:
+    tx.execute(
+        "UPDATE budget_accounts SET version=version+1,consumed_tokens=consumed_tokens+? WHERE run_id=?",
+        (charged_tokens - previous_charge, run_id),
+    )
+    tx.execute(
+        "UPDATE model_attempts SET charged_tokens=?,measurement_quality=?,usage=? WHERE id=?",
+        (charged_tokens, quality, usage, attempt_id),
+    )
+
+
 def reserve_attempt(
     tx: SqliteUnitOfWork, *, attempt_id: str, run_id: str, step_id: str, step_version: int,
     attempt_no: int, epoch: int, worker_id: str, request_id: str, request: str,

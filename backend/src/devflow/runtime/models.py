@@ -1144,28 +1144,29 @@ class ModelGateway:
             raise ValueError("Usage correction revision must follow initial evidence")
         document = _encode(usage)
         with self.database.transaction() as tx:
-            attempt = tx.execute("SELECT * FROM model_attempts WHERE id=?", (attempt_id,)).fetchone()
+            attempt = model_steps.find_attempt(tx, attempt_id)
             if attempt is None or attempt["local_retirement_ref"] is None:
                 raise AdmissionDenied("MODEL_ATTEMPT_NOT_RETIRED")
             self._validate("ModelAttemptRequest", loads(attempt["request"]))
-            existing = tx.execute("SELECT * FROM model_usage_evidence WHERE attempt_id=? AND evidence_id=?",
-                                  (attempt_id, evidence_id)).fetchone()
+            existing = model_steps.usage_evidence(tx, attempt_id, evidence_id)
             if existing is not None:
                 if existing["usage_hash"] != _digest(document) or existing["revision"] != revision:
                     raise IdempotencyConflict("Usage evidence identity conflict")
                 return
-            previous = tx.execute("SELECT max(revision) FROM model_usage_evidence WHERE attempt_id=?", (attempt_id,)).fetchone()[0]
+            previous = model_steps.latest_usage_revision(tx, attempt_id)
             if revision != previous + 1:
                 raise AdmissionDenied("MODEL_USAGE_REVISION_CONFLICT")
             if attempt["measurement_quality"] == "measured" and usage["measurement_quality"] != "measured":
                 raise AdmissionDenied("MODEL_USAGE_QUALITY_REGRESSION")
             amount = self._charge(usage, attempt["reserved_tokens"])
-            tx.execute("INSERT INTO model_usage_evidence VALUES(?,?,?,?,?,?,?)", (
-                attempt_id, evidence_id, revision, document, _digest(document), amount, utc_timestamp(self.clock())))
-            tx.execute("UPDATE budget_accounts SET version=version+1,consumed_tokens=consumed_tokens+? WHERE run_id=?",
-                       (amount - attempt["charged_tokens"], attempt["run_id"]))
-            tx.execute("UPDATE model_attempts SET charged_tokens=?,measurement_quality=?,usage=? WHERE id=?",
-                       (amount, usage["measurement_quality"], document, attempt_id))
+            model_steps.insert_usage_revision(
+                tx, attempt_id, evidence_id, revision, document, _digest(document), amount,
+                utc_timestamp(self.clock()),
+            )
+            model_steps.apply_usage_revision(
+                tx, attempt_id, attempt["run_id"], amount, attempt["charged_tokens"],
+                usage["measurement_quality"], document,
+            )
             self._budget_event(tx, attempt["run_id"])
             tx.commit()
         publish_model_evidence(self.database, self._telemetry, attempt_id, revision)
