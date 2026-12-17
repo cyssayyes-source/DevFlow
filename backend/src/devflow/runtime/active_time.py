@@ -8,7 +8,7 @@ import json
 import sqlite3
 import threading
 import time
-from typing import Any, cast
+from typing import Any
 from uuid import uuid4
 
 from contracts.validation import loads
@@ -18,6 +18,8 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import StorageError
 from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
+from devflow.infrastructure.sqlite.repositories import accounting
+from devflow.infrastructure.sqlite.repositories import runs as run_repository
 from devflow.runtime.scheduler import RunScheduler
 
 
@@ -25,15 +27,6 @@ _NS = 1_000_000_000
 _MAX = 9_223_372_036_854_775_807
 _VERSION_MAX = 9_007_199_254_740_991
 _MODE = "monotonic.v1"
-_HISTORY = (
-    "graph_segments", "model_steps", "model_attempts", "tool_calls", "human_proposals",
-    "approvals", "question_proposals", "questions", "input_applications", "context_assemblies",
-    "generic_context_assemblies", "agent_context_snapshots", "agent_context_bindings",
-    "agent_role_requests", "agent_decisions", "agent_plans", "agent_replans",
-    "agent_completion_candidates", "agent_loop_events", "change_sets", "pause_confirmations",
-)
-
-
 @dataclass
 class _RunAnchors:
     transaction_id: str
@@ -54,19 +47,17 @@ class RunActiveTime:
         self.scheduler.lease.require_held()
         if self.scheduler.owner is not None:
             self.scheduler.owner.require_current(tx)
-        run = tx.execute("SELECT r.*,c.graph_version,c.state_schema_version,c.budget_limits FROM runs r "
-            "JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?", (identity.run_id,)).fetchone()
+        run = accounting.active_time_run(tx, identity.run_id)
         if run is None or (run["graph_thread_id"], run["execution_epoch"], run["worker_id"],
                 run["graph_version"], run["state_schema_version"]) != (identity.graph_thread_id, identity.execution_epoch,
                 self.scheduler.worker_id, identity.graph_version, identity.state_schema_version):
             raise AdmissionDenied("ACTIVE_TIME_IDENTITY_CONFLICT")
-        if claim and tx.execute("SELECT 1 FROM workspace_claims WHERE run_id=? AND workspace_id=?",
-                (identity.run_id, run["workspace_id"])).fetchone() is None:
+        if claim and not run_repository.has_claim(tx, run["workspace_id"], identity.run_id):
             raise AdmissionDenied("WORKSPACE_CLAIM_REQUIRED")
-        return cast(sqlite3.Row, run)
+        return run
 
     def _state(self, tx: SqliteUnitOfWork, identity: GraphIdentity, *, required: bool = True) -> sqlite3.Row | None:
-        row = tx.execute("SELECT * FROM active_time_runs WHERE run_id=?", (identity.run_id,)).fetchone()
+        row = accounting.active_time_state(tx, identity.run_id)
         if row is None:
             if required:
                 raise AdmissionDenied("ACTIVE_TIME_NOT_CONFIGURED")
@@ -75,10 +66,10 @@ class RunActiveTime:
             raise AdmissionDenied("ACTIVE_TIME_MODE_CONFLICT")
         if row["limit_ns"] != self._limit_ns(tx, identity):
             raise StorageError("ACTIVE_TIME_LIMIT_MISMATCH")
-        account = tx.execute("SELECT active_seconds FROM budget_accounts WHERE run_id=?", (identity.run_id,)).fetchone()
+        account = accounting.active_time_account(tx, identity.run_id)
         if account is None or account[0] != float(row["total_ns"]) / _NS:
             raise AdmissionDenied("ACTIVE_TIME_PROJECTION_MISMATCH")
-        return cast(sqlite3.Row, row)
+        return row
 
     @staticmethod
     def _limit_ns(tx: SqliteUnitOfWork, identity: GraphIdentity) -> int | None:
@@ -90,13 +81,12 @@ class RunActiveTime:
         return budget.max_active_seconds * _NS
 
     def _latest(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> sqlite3.Row | None:
-        row = tx.execute("SELECT * FROM active_time_intervals WHERE run_id=? "
-            "ORDER BY ordinal DESC LIMIT 1", (identity.run_id,)).fetchone()
+        row = accounting.latest_active_interval(tx, identity.run_id)
         if row is not None and (row["graph_thread_id"], row["execution_epoch"], row["worker_id"], row["graph_version"],
                 row["state_schema_version"]) != (identity.graph_thread_id, identity.execution_epoch,
                 self.scheduler.worker_id, identity.graph_version, identity.state_schema_version):
             raise AdmissionDenied("ACTIVE_TIME_IDENTITY_CONFLICT")
-        return cast(sqlite3.Row | None, row)
+        return row
 
     def _read_clock(self, identity: GraphIdentity) -> int:
         value = self._clock()
@@ -137,16 +127,10 @@ class RunActiveTime:
             if run["status"] != "running":
                 raise AdmissionDenied("ACTIVE_TIME_ENROLLMENT_REFUSED")
             limit_ns = self._limit_ns(tx, identity)
-            for table in _HISTORY:
-                if tx.execute(f"SELECT 1 FROM {table} WHERE run_id=? LIMIT 1", (identity.run_id,)).fetchone():
-                    raise AdmissionDenied("ACTIVE_TIME_EXECUTION_HISTORY_PRESENT")
             if (run["applied_input_seq"] != 0 or run["result_message_id"] is not None
-                    or tx.execute("SELECT 1 FROM run_input_entries WHERE run_id=? AND status<>'received' LIMIT 1",
-                        (identity.run_id,)).fetchone()
-                    or tx.execute("SELECT 1 FROM agent_plan_heads WHERE run_id=? AND plan_id IS NOT NULL", (identity.run_id,)).fetchone()
-                    or tx.execute("SELECT 1 FROM agent_loop_states WHERE run_id=? AND version<>0", (identity.run_id,)).fetchone()):
+                    or accounting.active_time_enrollment_blocker(tx, identity.run_id)):
                 raise AdmissionDenied("ACTIVE_TIME_EXECUTION_HISTORY_PRESENT")
-            account = tx.execute("SELECT * FROM budget_accounts WHERE run_id=?", (identity.run_id,)).fetchone()
+            account = accounting.usage_account(tx, identity.run_id)
             if account is not None and any(account[key] != 0 for key in (
                     "model_attempts", "consumed_tokens", "reserved_tokens", "active_seconds", "reserved_seconds")):
                 raise AdmissionDenied("ACTIVE_TIME_LEGACY_CONSUMPTION")
@@ -156,8 +140,8 @@ class RunActiveTime:
                     raise AdmissionDenied("ACTIVE_TIME_ALREADY_STARTED")
                 return
             if account is None:
-                tx.execute("INSERT INTO budget_accounts(run_id) VALUES (?)", (identity.run_id,))
-            tx.execute("INSERT INTO active_time_runs(run_id,mode,limit_ns) VALUES(?,?,?)", (identity.run_id, _MODE, limit_ns))
+                accounting.insert_empty_budget_account(tx, identity.run_id)
+            accounting.insert_active_time_run(tx, identity.run_id, _MODE, limit_ns)
             tx.commit()
 
     def managed(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> bool:
@@ -176,11 +160,13 @@ class RunActiveTime:
             raise AdmissionDenied("ACTIVE_TIME_OVERFLOW")
         origin, identifier = self._read_clock(identity), "active_" + uuid4().hex
         anchors = self._transaction_anchors(tx, identity, interval)
-        tx.execute("INSERT INTO active_time_intervals(id,run_id,ordinal,graph_thread_id,execution_epoch,worker_id,"
-            "graph_version,state_schema_version,owner_token,origin_ns,high_water_ns,status) "
-            "VALUES(?,?,?,?,?,?,?,?,?,?,?,'open')", (identifier, identity.run_id,
-            1 if interval is None else interval["ordinal"] + 1, identity.graph_thread_id, identity.execution_epoch,
-            self.scheduler.worker_id, identity.graph_version, identity.state_schema_version, self._owner_token, origin, origin))
+        accounting.insert_active_time_interval(
+            tx, identifier=identifier, run_id=identity.run_id,
+            ordinal=1 if interval is None else interval["ordinal"] + 1,
+            graph_thread_id=identity.graph_thread_id, epoch=identity.execution_epoch,
+            worker_id=self.scheduler.worker_id, graph_version=identity.graph_version,
+            schema_version=identity.state_schema_version, owner_token=self._owner_token, origin_ns=origin,
+        )
         with self._lock:
             # Retain the transaction's original anchor until its commit/rollback is observed.
             anchors.current = (identifier, origin)
@@ -200,10 +186,9 @@ class RunActiveTime:
         if state["total_ns"] + delta > _MAX or (state["version"] >= _VERSION_MAX and (delta or closure)):
             raise AdmissionDenied("ACTIVE_TIME_OVERFLOW")
         if closure is not None:
-            tx.execute("UPDATE active_time_intervals SET high_water_ns=?,status='closed',close_reason=?,close_evidence=? WHERE id=?",
-                (current, *closure, interval["id"]))
+            accounting.close_active_time_interval(tx, interval["id"], current, *closure)
         elif delta:
-            tx.execute("UPDATE active_time_intervals SET high_water_ns=? WHERE id=?", (current, interval["id"]))
+            accounting.advance_active_time_interval(tx, interval["id"], current)
         return state["version"], self.snapshot(tx, identity)
 
     def checkpoint(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> dict[str, Any]:

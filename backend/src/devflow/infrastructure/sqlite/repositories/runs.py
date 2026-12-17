@@ -95,6 +95,17 @@ def run_state(tx: SqliteUnitOfWork, run_id: str) -> sqlite3.Row | None:
     return row
 
 
+def has_execution_history(tx: SqliteUnitOfWork, run_id: str) -> bool:
+    tables = (
+        "graph_segments", "model_steps", "model_attempts", "tool_calls", "human_proposals",
+        "approvals", "question_proposals", "questions", "input_applications", "context_assemblies",
+        "generic_context_assemblies", "agent_context_snapshots", "agent_context_bindings",
+        "agent_role_requests", "agent_decisions", "agent_plans", "agent_replans",
+        "agent_completion_candidates", "agent_loop_events", "change_sets", "pause_confirmations",
+    )
+    return any(tx.execute(f"SELECT 1 FROM {table} WHERE run_id=? LIMIT 1", (run_id,)).fetchone() for table in tables)
+
+
 def cancellation_intent(tx: SqliteUnitOfWork, run_id: str, command_id: str) -> str | None:
     row = tx.execute(
         "SELECT response_body FROM command_receipts WHERE scope=? AND idempotency_key=?",
