@@ -135,6 +135,9 @@ class ReadOnlyToolGateway:
     def uses_runtime(self, scheduler: RunScheduler, store: LocalArtifactStore) -> bool:
         return self._scheduler is scheduler and self._store is store
 
+    def shutdown_tasks(self) -> tuple[asyncio.Task[Any], ...]:
+        return tuple(self._tasks)
+
     def capture_idle(self) -> None:
         with self._ownership_lock:
             if (any(not task.done() for task in self._tasks) or self._cleanup_pending

@@ -343,10 +343,10 @@ class AgentExecutionOwner:
                     handle.driver = RunDriver(self.runtime, self.runs, self.activity, handle.identity,
                         projection_policy=self._policy, poll_interval=self._poll, drain_timeout=self._timeout,
                         compaction=compaction)
-                if handle.driver._task is not None:
+                if handle.driver.started:
                     handle.started = True
                 if not handle.started:
-                    if handle.driver.supervisor._task is not None:
+                    if handle.driver.supervisor.started:
                         raise AdmissionDenied("EXECUTION_STARTUP_INCOMPLETE")
                     # Current revocation and bindings still apply to interrupted configuration.
                     if self._profile(run_id) != handle.profile:
@@ -397,6 +397,37 @@ class AgentExecutionOwner:
 
             task.add_done_callback(finished)
             return task
+
+    @property
+    def projection_policy(self) -> ApprovalRedactionPolicy:
+        return self._policy
+
+    def owned_identity(self, run_id: str) -> GraphIdentity | None:
+        self.require_loop()
+        handle = self._handles.get(run_id)
+        return handle.identity if handle is not None else None
+
+    def control_tasks(self) -> set[asyncio.Task[Any]]:
+        return set(self._control_tasks)
+
+    def driver_tasks(self, *, include_cleanup: bool = False) -> set[asyncio.Task[Any]]:
+        return {task for handle in tuple(self._handles.values()) if handle.driver is not None
+                for task in handle.driver.shutdown_tasks(include_cleanup=include_cleanup)}
+
+    def settlement_tasks(self) -> set[asyncio.Task[Any]]:
+        return {task for handle in tuple(self._handles.values()) if handle.driver is not None
+                for task in handle.driver.settlement_tasks()}
+
+    def shutdown_tasks(self) -> set[asyncio.Task[Any]]:
+        """Take a fresh snapshot because a draining driver can start late settlement."""
+        tasks = self.driver_tasks(include_cleanup=True)
+        tasks.update(self.settlement_tasks())
+        tasks.update(self.control_tasks())
+        tasks.update(self.models.shutdown_tasks())
+        tasks.update(self.tools.shutdown_tasks())
+        tasks.update(self.coordinator.shutdown_tasks())
+        tasks.update(task for task in (self._cleanup, self._process_close) if task is not None)
+        return tasks
 
     def require_control_ready(self) -> None:
         self.require_loop()
@@ -566,10 +597,10 @@ class AgentExecutionOwner:
             for handle in tuple(self._handles.values()):
                 driver = handle.driver
                 remaining = max(0.001, expires - self._loop.time())
-                if driver is not None and driver._task is not None:
+                if driver is not None and driver.started:
                     current = await driver.stop_and_drain(timeout=remaining)
                     drained = current and drained
-                elif driver is not None and driver.supervisor._task is not None:
+                elif driver is not None and driver.supervisor.started:
                     current = await driver.supervisor.stop_and_drain(timeout=remaining)
                     drained = current and drained
             if not drained and self.tools._process is None:
@@ -629,9 +660,9 @@ class AgentExecutionOwner:
                 if self.runs.get(run_id)["status"] not in _TERMINAL:
                     raise AdmissionDenied("EXECUTION_RUN_NOT_TERMINAL")
                 handle = self._handles[run_id]
-                if driver._task is not None and not await driver.stop_and_drain(timeout=timeout):
+                if driver.started and not await driver.stop_and_drain(timeout=timeout):
                     return False
-                if driver._task is None and driver.supervisor._task is not None:
+                if not driver.started and driver.supervisor.started:
                     if not await driver.supervisor.stop_and_drain(timeout=timeout):
                         return False
                 if self._handles.get(run_id) is handle:

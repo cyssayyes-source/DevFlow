@@ -67,6 +67,14 @@ class RunSupervisor:
         if loop is not None and not loop.is_closed():
             loop.call_soon_threadsafe(self._wake.set)
 
+    @property
+    def started(self) -> bool:
+        return self._task is not None
+
+    def shutdown_tasks(self, *, include_cleanup: bool) -> tuple[asyncio.Task[Any], ...]:
+        tasks = (self._task, self._cleanup, self._settlement) if include_cleanup else (self._task,)
+        return tuple(task for task in tasks if task is not None)
+
     def start(self) -> None:
         with self.failure.scheduler.health.lifecycle.operation():
             self._start()

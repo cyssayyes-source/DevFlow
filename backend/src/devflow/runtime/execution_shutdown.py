@@ -42,7 +42,7 @@ class ExecutionShutdown:
         self._request_id: str | None = None
         self._task: asyncio.Task[bool] | None = None
         self.cancellation = RunCancellationService(owner.scheduler, owner.store, coordinator=owner.coordinator,
-            models=owner.models, tools=owner.tools, projection_policy=owner._policy)
+            models=owner.models, tools=owner.tools, projection_policy=owner.projection_policy)
         self.health.lifecycle.register_execution_owner(self)
 
     def capture_idle(self) -> None:
@@ -76,17 +76,8 @@ class ExecutionShutdown:
 
     def _pending(self) -> set[asyncio.Task[Any]]:
         tasks: set[asyncio.Task[Any] | None] = {
-            self._task, self.owner._cleanup, self.owner._process_close, *self.owner.models._tasks,
-            *self.owner.tools._tasks, *self.owner.coordinator._cleanup,
-            *self.cancellation.settlement_tasks(), *self.owner._control_tasks,
+            self._task, *self.owner.shutdown_tasks(), *self.cancellation.settlement_tasks(),
         }
-        for handle in tuple(self.owner._handles.values()):
-            driver = handle.driver
-            if driver is not None:
-                tasks.update((driver._task, driver._turn_task, driver._cleanup,
-                    driver.supervisor._task, driver.supervisor._cleanup, driver.supervisor._settlement))
-                tasks.update(driver.cancellation.settlement_tasks())
-                tasks.update(driver.failure.settlement_tasks())
         return {task for task in tasks if task is not None and not task.done()}
 
     async def finish(self, request_id: str) -> bool:
@@ -147,9 +138,9 @@ class ExecutionShutdown:
                 if never_started_in(tx, row):
                     cancel_never_started_in(tx, row, now=now, messages=self.cancellation.messages)
                     continue
-                handle = self.owner._handles.get(row["id"])
-                if handle is not None:
-                    commands[handle.identity] = self._command(tx, handle.identity, request_id, row["version"])
+                identity = self.owner.owned_identity(row["id"])
+                if identity is not None:
+                    commands[identity] = self._command(tx, identity, request_id, row["version"])
                 elif row["status"] != "cancelling" or row["cancel_requested_at"] is None:
                     # Persist the requested control, without inventing an owner or retirement.
                     run_cancellation.SqliteCancellationLedger(tx, row["id"]).mark_cancelling(row["status"], now)
@@ -173,20 +164,15 @@ class ExecutionShutdown:
                     pass
                 raise
             await self.owner.stop_and_drain(timeout=remaining())
-            if not await self._join(set(self.owner._control_tasks), remaining()):
+            if not await self._join(self.owner.control_tasks(), remaining()):
                 return False
             # An already admitted confirmation can commit after the first scan.
             commands.update(self._intents(request_id))
             # Planned waits need cancellation dispositions before full retirement.
-            tasks: set[asyncio.Task[Any]] = {task for handle in tuple(self.owner._handles.values()) if handle.driver is not None
-                for task in (handle.driver._task, handle.driver._turn_task, handle.driver.supervisor._task)
-                if task is not None}
-            if not await self._join(tasks, remaining()):
+            if not await self._join(self.owner.driver_tasks(), remaining()):
                 return False
             # A cancelled outer turn can leave its shielded settlement alive.
-            tasks = {task for handle in tuple(self.owner._handles.values()) if handle.driver is not None
-                for service in (handle.driver.cancellation, handle.driver.failure)
-                for task in service.settlement_tasks()}
+            tasks = self.owner.settlement_tasks()
             tasks.update(self.cancellation.settlement_tasks())
             if not await self._join(tasks, remaining()):
                 return False

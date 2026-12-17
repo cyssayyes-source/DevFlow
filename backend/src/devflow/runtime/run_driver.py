@@ -143,6 +143,20 @@ class RunDriver:
                 raise
 
     @property
+    def started(self) -> bool:
+        return self._task is not None
+
+    def shutdown_tasks(self, *, include_cleanup: bool) -> set[asyncio.Task[Any]]:
+        tasks = set(self.supervisor.shutdown_tasks(include_cleanup=include_cleanup))
+        tasks.update(task for task in (self._task, self._turn_task) if task is not None)
+        if include_cleanup and self._cleanup is not None:
+            tasks.add(self._cleanup)
+        return tasks
+
+    def settlement_tasks(self) -> set[asyncio.Task[Any]]:
+        return {*self.cancellation.settlement_tasks(), *self.failure.settlement_tasks()}
+
+    @property
     def active(self) -> bool:
         return self._task is not None and not self._task.done()
 

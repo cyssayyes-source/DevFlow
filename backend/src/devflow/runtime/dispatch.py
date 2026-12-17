@@ -190,6 +190,9 @@ class GraphCoordinator:
         scheduler.health.lifecycle.register_execution_owner(self)
         scheduler.health.register_fault_handler(self.stop_all)
 
+    def shutdown_tasks(self) -> tuple[asyncio.Task[Any], ...]:
+        return tuple(self._cleanup)
+
     def capture_idle(self) -> None:
         """Local task check only; Run evidence and the saver fence remain required."""
         if any(not task.done() for task in self._cleanup):

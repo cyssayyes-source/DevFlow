@@ -165,6 +165,9 @@ class ModelGateway:
         scheduler.health.lifecycle.register_execution_owner(self)
         scheduler.health.register_fault_handler(self.stop_all)
 
+    def shutdown_tasks(self) -> tuple[asyncio.Task[Any], ...]:
+        return tuple(self._tasks)
+
     def capture_idle(self) -> None:
         with self._ownership_lock:
             if any(not task.done() for task in self._tasks):

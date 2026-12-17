@@ -17,6 +17,7 @@ class ApplicationLayeringTests(unittest.TestCase):
             ("tool_cycle.py", {"gateway"}),
             ("validation_tool_calls.py", {"gateway"}),
             ("desktop_controls.py", {"owner", "driver", "inputs", "human"}),
+            ("execution_shutdown.py", {"owner", "driver", "supervisor", "models", "tools", "coordinator"}),
         ):
             source = runtime / name
             tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
