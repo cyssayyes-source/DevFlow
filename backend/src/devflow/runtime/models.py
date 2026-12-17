@@ -634,6 +634,10 @@ class ModelGateway:
         self._step_protocol(row)
         return row
 
+    def read_step(self, tx: SqliteUnitOfWork, step: PreparedModelStep) -> sqlite3.Row:
+        """Read and verify a model step for trusted runtime collaborators."""
+        return self._read_step(tx, step)
+
     def _attempt_limits(self, tx: SqliteUnitOfWork, identity: GraphIdentity, step: sqlite3.Row, *,
                         require_preparation: bool = False) -> RunLimits:
         limits = read_run_limits(tx, identity.run_id)

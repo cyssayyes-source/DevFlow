@@ -57,7 +57,7 @@ class CompactionAdoptionService:
         if gateway.logical_steps.prior(tx, identity, link.successor.request) != link.preparation:
             raise StorageError(CORRUPT)
         try:
-            step = gateway._read_step(tx, link.preparation.step)
+            step = gateway.read_step(tx, link.preparation.step)
             request = loads(step["request"])
             bundle = loads(inspected.input_bytes)
             record.dispatch.check_prepared_step(request)

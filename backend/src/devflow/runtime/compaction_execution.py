@@ -24,7 +24,7 @@ class ActiveSuccessorAdoption:
                  position: GraphPosition, inspected: InspectedSuccessorContext) -> None:
         _origin(tx, self.runtime, identity, position, "successor_adoption_gate")
         self.runtime.gateway.require_open(identity)
-        step = self.runtime.gateway._read_step(tx, link.preparation.step)
+        step = self.runtime.gateway.read_step(tx, link.preparation.step)
         adopted = require_adopted_successor(tx, self.runtime.scheduler, identity, step)
         if (adopted.proof.link != link or adopted.proof.position != position
                 or inspected.record.successor != link.successor):
@@ -35,7 +35,7 @@ class ActiveSuccessorAdoption:
         with self.runtime.database.transaction() as tx:
             _origin(tx, self.runtime, identity, position, "successor_adoption_gate")
             self.runtime.gateway.require_open(identity)
-            step = self.runtime.gateway._read_step(tx, link.preparation.step)
+            step = self.runtime.gateway.read_step(tx, link.preparation.step)
             adopted = require_adopted_successor(tx, self.runtime.scheduler, identity, step)
             if adopted.proof.link != link or adopted.proof.position != position:
                 raise AdmissionDenied("COMPACTION_SUCCESSOR_ADOPTION_CHANGED")

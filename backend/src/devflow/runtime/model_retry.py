@@ -101,7 +101,7 @@ class ModelRetryService:
     def _facts(self, tx: SqliteUnitOfWork, identity: GraphIdentity, prepared: PreparedModelStep,
                outcome: ModelOutcome) -> tuple[sqlite3.Row, sqlite3.Row, dict[str, Any]]:
         try:
-            step = self.gateway._read_step(tx, prepared)
+            step = self.gateway.read_step(tx, prepared)
         except AdmissionDenied:
             raise
         except (ValueError, TypeError, KeyError, AttributeError) as error:
@@ -363,7 +363,7 @@ class ModelRetryService:
         with self.scheduler.health.lifecycle.operation():
             try:
                 with self.database.transaction() as tx:
-                    row = self.gateway._read_step(tx, prepared)
+                    row = self.gateway.read_step(tx, prepared)
                     fallback = (require_fallback_preparation(tx, self.scheduler, identity, row)
                         if fallback_for_step(tx, identity, row) is not None else None)
                     successor = (require_adopted_successor(tx, self.scheduler, identity, row).proof.link
@@ -380,7 +380,7 @@ class ModelRetryService:
                     if self._compaction_checkpoint is None:
                         raise AdmissionDenied("MODEL_RETRY_VERIFIER_REQUIRED")
                     with self.database.transaction() as tx:
-                        row = self.gateway._read_step(tx, prepared)
+                        row = self.gateway.read_step(tx, prepared)
                         record, _ = require_compaction_preparation(tx, self.scheduler, identity, row)
                     origin = await self._compaction_checkpoint(identity, record.request, prepared, outcome)
                 else:

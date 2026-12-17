@@ -125,7 +125,7 @@ class StoppedCompactionExchange:
             raise AdmissionDenied("COMPACTION_ACCEPTED_RESULT_REQUIRED")
         gateway = self.runtime.gateway
         with (self.runtime.database.transaction() if transaction is None else nullcontext(transaction)) as tx:
-            step = gateway._read_step(tx, proof.preparation.step)
+            step = gateway.read_step(tx, proof.preparation.step)
             record, preparation = require_compaction_preparation(tx, self.runtime.scheduler, identity, step)
             if record.request != proof.request or preparation != proof.preparation:
                 raise AdmissionDenied("COMPACTION_REQUEST_CHANGED")
