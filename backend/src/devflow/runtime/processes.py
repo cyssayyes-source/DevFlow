@@ -21,7 +21,6 @@ from devflow.application.tool_execution.boundary import protected_workspace_writ
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.execution.windows import execution_spec_digest
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
-from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.infrastructure.sqlite.tool_metadata import SqliteToolMetadata
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.runtime.approval_display import ApprovalDisplayService
@@ -72,7 +71,7 @@ class ProcessJournal:
                  validation: ValidationJournal | None = None) -> None:
         self.scheduler, self.runs, self.metadata, self.store = scheduler, runs, metadata, store
         self.database, self.binding = scheduler.database, binding
-        self.registry = SqliteArtifactRegistry(self.database)
+        self.registry = store.registry
         self.validation = validation
         self.protection = scheduler.protection
         if validation is not None and (validation.scheduler is not scheduler or validation.store is not store):

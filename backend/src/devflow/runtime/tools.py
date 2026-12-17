@@ -17,7 +17,6 @@ from contracts.tools import validate_tool_arguments
 from contracts.validation import ContractError, loads, validate
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
-from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.infrastructure.sqlite.tool_metadata import SqliteToolMetadata
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.application.common.errors import AdmissionDenied
@@ -84,7 +83,7 @@ class ReadOnlyToolGateway:
                  observations: ObservationGateway | None = None) -> None:
         self._scheduler, self._runs, self._metadata, self._store = scheduler, runs, metadata, store
         self._db: SqliteDatabase = scheduler.database
-        self._artifacts = SqliteArtifactRegistry(self._db)
+        self._artifacts = store.registry
         self._preflight = ToolPreflight()
         self._bindings = {canonical_bytes(loads(binding.tool)): binding for binding in bindings}
         if len(self._bindings) != len(bindings) or len(bindings) > 128:
