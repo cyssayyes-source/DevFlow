@@ -22,6 +22,10 @@ from devflow.context.documents import (
 from devflow.context.documents_v2 import decode_historical_result
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
+from devflow.infrastructure.sqlite.repositories import agent_context as agent_context_repository
+from devflow.infrastructure.sqlite.repositories import context_sources as context_sources_repository
+from devflow.infrastructure.sqlite.repositories import model_steps as model_steps_repository
+from devflow.infrastructure.sqlite.repositories import runs as runs_repository
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import (
     ArtifactClassification, ArtifactRecord, ArtifactRef, ArtifactWriter, InternalArtifactReader,
@@ -126,26 +130,22 @@ class ContextSourceService:
     @staticmethod
     def _run(tx: SqliteUnitOfWork, run_id: str) -> sqlite3.Row:
         validate("common.schema.json", run_id, "Id", version=2)
-        run = tx.execute("SELECT r.*,c.config_snapshot,c.config_hash,c.graph_version,c.state_schema_version "
-                         "FROM runs r JOIN run_configurations c ON c.run_id=r.id "
-                         "JOIN sessions s ON s.id=r.session_id AND s.workspace_id=r.workspace_id "
-                         "WHERE r.id=? AND s.archived_at IS NULL", (run_id,)).fetchone()
+        run = context_sources_repository.active_run(tx, run_id)
         if run is None or sha256(run["config_snapshot"].encode()).hexdigest() != run["config_hash"]:
             raise AdmissionDenied("CONTEXT_RUN_UNAVAILABLE")
-        return cast(sqlite3.Row, run)
+        return run
 
     @staticmethod
     def _reference(tx: SqliteUnitOfWork, artifact_id: str, run_id: str,
                    classification: ArtifactClassification) -> ArtifactRef:
-        row = tx.execute("SELECT * FROM artifacts WHERE id=? AND run_id=? AND classification=?",
-                         (artifact_id, run_id, classification)).fetchone()
+        row = context_sources_repository.classified_artifact(tx, artifact_id, run_id, classification)
         if row is None or row["size"] > _MAX_BYTES:
             raise AdmissionDenied("CONTEXT_ARTIFACT_UNAVAILABLE")
         return ArtifactRef(row["id"], row["content_hash"], row["size"], classification)
 
     @staticmethod
     def _history_selection(tx: SqliteUnitOfWork, run_id: str) -> _HistorySelection:
-        row = tx.execute("SELECT input_snapshot,input_hash FROM run_inputs WHERE run_id=?", (run_id,)).fetchone()
+        row = runs_repository.input_snapshot(tx, run_id)
         if row is None:
             raise AdmissionDenied("CONTEXT_HISTORY_SELECTION_CHANGED")
         # Hash and parse the very same bytes, then bind the index to this SQL read operation.
@@ -157,8 +157,7 @@ class ContextSourceService:
             messages = document["source_messages"]
             if document["run_id"] != run_id or not isinstance(messages, list):
                 raise ValueError("Invalid history selection")
-            selected = tx.execute("SELECT ordinal,source_message_id,source_version FROM run_source_messages "
-                                  "WHERE run_id=? ORDER BY ordinal", (run_id,)).fetchall()
+            selected = context_sources_repository.history_selection(tx, run_id)
             if len(selected) != len(messages):
                 raise ValueError("History selection size changed")
             entries: dict[str, tuple[int, int, dict[str, Any]]] = {}
@@ -181,33 +180,28 @@ class ContextSourceService:
             raise AdmissionDenied("CONTEXT_SOURCE_KIND_UNSUPPORTED")
         if kind == "artifact":
             raw_reference = self._reference(tx, source_id, run["id"], "restricted_raw")
-            artifact = tx.execute("SELECT kind FROM artifacts WHERE id=? AND run_id=?",
-                                  (source_id, run["id"])).fetchone()
+            artifact = agent_context_repository.artifact_kind(tx, run["id"], source_id)
             if artifact is None or artifact["kind"] not in _DATA_KINDS | {_INSTRUCTION_KIND}:
                 raise AdmissionDenied("CONTEXT_ARTIFACT_KIND_UNSUPPORTED")
             return _Fact(1, raw_reference.sha256, _json({"kind": kind, "run_id": run["id"],
                 "artifact_kind": artifact["kind"], "reference": asdict(raw_reference)}), None, raw_reference, run["id"])
-        message = tx.execute("SELECT * FROM messages WHERE id=? AND session_id=?",
-                             (source_id, run["session_id"])).fetchone()
+        message = context_sources_repository.session_message(tx, source_id, run["session_id"])
         if message is None or message["status"] != "final" or message["usage_class"] == "superseded":
             raise AdmissionDenied("CONTEXT_MESSAGE_NOT_ELIGIBLE")
         facts: dict[str, Any] = {"kind": kind, "message": dict(message)}
         if kind == "trigger":
-            initial = tx.execute("SELECT trigger_message_id FROM run_inputs WHERE run_id=?", (run["id"],)).fetchone()
+            initial = agent_context_repository.trigger_message(tx, run["id"])
             if (initial is None or initial["trigger_message_id"] != source_id or message["run_id"] != run["id"]
                     or message["role"] != "user" or message["source_input_entry_id"] is not None):
                 raise AdmissionDenied("CONTEXT_TRIGGER_NOT_ELIGIBLE")
         elif kind == "input":
-            entry = tx.execute("SELECT * FROM run_input_entries WHERE id=? AND run_id=? AND message_id=?",
-                               (message["source_input_entry_id"], run["id"], source_id)).fetchone()
+            entry = context_sources_repository.applied_input_entry(tx, message["source_input_entry_id"], run["id"], source_id)
             if (entry is None or message["run_id"] != run["id"] or message["role"] != "user"
                     or entry["status"] != "applied" or entry["input_seq"] > run["applied_input_seq"]
                     or (entry["message_text"], entry["message_hash"], entry["based_input_seq"], entry["context_revision"]) !=
                     (message["content"], message["content_hash"], message["based_input_seq"], message["context_revision"])):
                 raise AdmissionDenied("CONTEXT_INPUT_NOT_APPLIED")
-            application = tx.execute("SELECT id,execution_epoch,from_seq,to_seq,context_revision,input_ids,input_ids_hash "
-                                     "FROM input_applications WHERE run_id=? AND status='confirmed' "
-                                     "AND ? BETWEEN from_seq AND to_seq", (run["id"], entry["input_seq"])).fetchall()
+            application = context_sources_repository.confirmed_applications(tx, run["id"], entry["input_seq"])
             if len(application) != 1 or application[0]["context_revision"] > run["context_revision"]:
                 raise AdmissionDenied("CONTEXT_INPUT_NOT_APPLIED")
             ids = loads(application[0]["input_ids"])
@@ -224,9 +218,7 @@ class ContextSourceService:
                     or message["source_input_entry_id"] is not None or message["source_model_step_id"] is not None
                     or message["source_attempt_id"] is not None or selected[1] != message["version"]):
                 raise AdmissionDenied("CONTEXT_HISTORY_USER_NOT_ELIGIBLE")
-            if message["run_id"] is not None and tx.execute("SELECT 1 FROM run_inputs i JOIN runs r ON r.id=i.run_id "
-                    "WHERE r.id=? AND r.session_id=? AND r.workspace_id=? AND i.trigger_message_id=?",
-                    (message["run_id"], run["session_id"], run["workspace_id"], source_id)).fetchone() is None:
+            if message["run_id"] is not None and context_sources_repository.original_trigger(tx, message["run_id"], run["session_id"], run["workspace_id"], source_id) is None:
                 raise AdmissionDenied("CONTEXT_HISTORY_USER_NOT_ELIGIBLE")
             optional = {"content", "content_ref", "content_hash", "partial_reason"}
             current = {key: message[key] for key in message.keys()
@@ -237,10 +229,8 @@ class ContextSourceService:
                 raise AdmissionDenied("CONTEXT_HISTORY_SELECTION_CHANGED")
             facts["selection"] = {"input_hash": selection.input_hash, "ordinal": selected[0]}
         else:
-            selected_result = tx.execute("SELECT source_version FROM run_source_messages WHERE run_id=? AND source_message_id=?",
-                                   (run["id"], source_id)).fetchone()
-            origin = tx.execute("SELECT id,status,result_message_id,session_id,workspace_id FROM runs WHERE id=?",
-                                (message["run_id"],)).fetchone()
+            selected_result = context_sources_repository.selected_result(tx, run["id"], source_id)
+            origin = context_sources_repository.result_origin(tx, message["run_id"])
             if (selected_result is None or selected_result["source_version"] != message["version"] or origin is None
                     or origin["id"] == run["id"] or origin["status"] not in _TERMINAL
                     or origin["result_message_id"] != source_id or message["role"] != "assistant"
@@ -264,8 +254,7 @@ class ContextSourceService:
 
     @staticmethod
     def _head(tx: SqliteUnitOfWork, run_id: str, source_id: str) -> sqlite3.Row | None:
-        return cast(sqlite3.Row | None, tx.execute("SELECT * FROM context_source_versions WHERE run_id=? "
-                    "AND source_id=? ORDER BY validity_version DESC LIMIT 1", (run_id, source_id)).fetchone())
+        return context_sources_repository.source_head(tx, run_id, source_id)
 
     @staticmethod
     def _version(row: sqlite3.Row) -> SourceVersion:
@@ -347,9 +336,19 @@ class ContextSourceService:
             for (source_id, kind), fact, content in zip(sources, facts, contents):
                 row = self._head(tx, run_id, source_id)
                 if row is None:
-                    tx.execute("INSERT INTO context_source_versions VALUES(?,?,1,?,?,?,?,?,'active',?,?,?,?,?)", (
-                        run_id, source_id, kind, run["session_id"], run["workspace_id"], fact.version,
-                        fact.content_hash, expires_at, fact.provenance, "source_acquired", "runtime", _time(server_now)))
+                    context_sources_repository.insert_source(
+                        tx,
+                        run_id,
+                        source_id,
+                        kind,
+                        run["session_id"],
+                        run["workspace_id"],
+                        fact.version,
+                        fact.content_hash,
+                        expires_at,
+                        fact.provenance,
+                        _time(server_now),
+                    )
                     row = self._head(tx, run_id, source_id)
                 if row is None:
                     raise AdmissionDenied("CONTEXT_SOURCE_UNAVAILABLE")
@@ -428,10 +427,17 @@ class ContextSourceService:
             row = self._head(tx, run_id, source_id)
             if row is None or row["validity_version"] != expected_validity_version or row["status"] != "active":
                 raise AdmissionDenied("CONTEXT_SOURCE_VERSION_CONFLICT")
-            tx.execute("INSERT INTO context_source_versions VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
-                run_id, source_id, expected_validity_version + 1, row["kind"], row["session_id"], row["workspace_id"],
-                row["source_version"], row["content_hash"], status, row["expires_at"], row["facts"], reason, actor,
-                _time(server_now)))
+            context_sources_repository.append_invalidation(
+                tx,
+                run_id,
+                source_id,
+                expected_validity_version + 1,
+                row,
+                status,
+                reason,
+                actor,
+                _time(server_now),
+            )
             changed = self._head(tx, run_id, source_id)
             if changed is None:
                 raise AdmissionDenied("CONTEXT_SOURCE_UNAVAILABLE")
@@ -466,8 +472,7 @@ class ContextSourceService:
             raise AdmissionDenied("CONTEXT_BASIS_SUPERSEDED")
         if run["status"] != "running" or run["cancel_requested_at"] is not None or run["stop_reason"] is not None:
             raise AdmissionDenied("CONTEXT_RUN_STOPPING")
-        if tx.execute("SELECT 1 FROM workspace_claims WHERE run_id=? AND workspace_id=?",
-                      (run_id, run["workspace_id"])).fetchone() is None:
+        if not runs_repository.has_claim(tx, run["workspace_id"], run_id):
             raise AdmissionDenied("CONTEXT_WORKSPACE_CLAIM_REQUIRED")
         return run
 
@@ -567,8 +572,7 @@ class ContextSourceService:
                     raise AdmissionDenied("CONTEXT_SOURCE_CHANGED")
             self._verify_guard(context, prepared.source_guard, current, server_now)
             self._units(tx, run, manifest, assembly["bundle"], server_now)
-            existing = tx.execute("SELECT * FROM context_assemblies WHERE assembly_id=?",
-                                  (prepared.source_guard.assembly_id,)).fetchone()
+            existing = context_sources_repository.existing_assembly(tx, prepared.source_guard.assembly_id)
             if existing is not None:
                 if (existing["run_id"], existing["identity"], existing["input_hash"], existing["manifest_hash"],
                         existing["assembly_hash"], existing["exposure_hash"]) != (
@@ -578,11 +582,21 @@ class ContextSourceService:
                 return self._registered(tx, existing)
             for name, record in zip(("input", "manifest", "assembly", "exposure"), publication.records):
                 self.registry.register(tx, record, kind="context_" + name, created_at=_time(server_now))
-            tx.execute("INSERT INTO context_assemblies VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
-                prepared.source_guard.assembly_id, identity.run_id, _json(asdict(identity)), _json(context),
-                encode_context_document("SourceGuard", prepared.source_guard).decode(), prepared.manifest_bytes.decode(),
-                *(record.reference.artifact_id for record in publication.records), prepared.input_sha256,
-                prepared.manifest_sha256, prepared.assembly_sha256, prepared.exposure.sha256, _time(server_now)))
+            context_sources_repository.insert_assembly(
+                tx,
+                prepared.source_guard.assembly_id,
+                identity.run_id,
+                _json(asdict(identity)),
+                _json(context),
+                encode_context_document("SourceGuard", prepared.source_guard).decode(),
+                prepared.manifest_bytes.decode(),
+                tuple(record.reference.artifact_id for record in publication.records),
+                prepared.input_sha256,
+                prepared.manifest_sha256,
+                prepared.assembly_sha256,
+                prepared.exposure.sha256,
+                _time(server_now),
+            )
             return RegisteredContext(identity.run_id, prepared.source_guard,
                                      *(record.reference for record in publication.records))
 
@@ -602,8 +616,7 @@ class ContextSourceService:
         _time(server_now)
         if basis.plan is not None or basis.step_id is not None or basis.evidence_digest != EMPTY_EVIDENCE_DIGEST:
             raise AdmissionDenied("CONTEXT_PLAN_EVIDENCE_UNSUPPORTED")
-        row = tx.execute("SELECT * FROM context_assemblies WHERE assembly_id=? AND run_id=?",
-                         (basis.sources.assembly_id, basis.run_id)).fetchone()
+        row = context_sources_repository.assembly(tx, basis.sources.assembly_id, basis.run_id)
         if row is None:
             raise AdmissionDenied("CONTEXT_ASSEMBLY_NOT_REGISTERED")
         registered = self._registered(tx, row)
@@ -621,10 +634,7 @@ class ContextSourceService:
         # Gateway inserts the immutable model step before invoking this callback.
         # Bind every use of this assembly to its actual input artifact, not just
         # the RunContext hash shared by otherwise different model inputs.
-        for step in tx.execute("SELECT input_artifact_id,input_hash,role,request,input_bound,counter_version "
-                               "FROM model_steps WHERE run_id=? "
-                               "AND json_extract(basis,'$.value.sources.assembly_id')=?",
-                               (basis.run_id, basis.sources.assembly_id)).fetchall():
+        for step in model_steps_repository.for_assembly(tx, basis.run_id, basis.sources.assembly_id):
             request = loads(step["request"])
             if request.get("contract_version") is not None:
                 raise AdmissionDenied("CONTEXT_MODEL_PROTOCOL_MISMATCH")

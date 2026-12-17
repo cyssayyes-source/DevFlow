@@ -36,7 +36,7 @@ def configured_run(connection: sqlite3.Connection, run_id: str) -> sqlite3.Row |
     return row
 
 
-def input_snapshot(connection: sqlite3.Connection, run_id: str) -> sqlite3.Row | None:
+def input_snapshot(connection: sqlite3.Connection | SqliteUnitOfWork, run_id: str) -> sqlite3.Row | None:
     row: sqlite3.Row | None = connection.execute(
         "SELECT input_snapshot, input_hash FROM run_inputs WHERE run_id=?", (run_id,)
     ).fetchone()

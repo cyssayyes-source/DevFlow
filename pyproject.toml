@@ -234,6 +234,7 @@ files = [
     "backend/src/devflow/runtime/inputs.py",
     "backend/src/devflow/runtime/queries.py",
     "backend/src/devflow/runtime/workbench.py",
+    "backend/src/devflow/infrastructure/sqlite/repositories/context_sources.py",
     "backend/src/devflow/runtime/sources.py",
     "backend/src/devflow/runtime/sources_v2.py",
     "backend/src/devflow/runtime/compaction_selection.py",
