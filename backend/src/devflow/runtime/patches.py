@@ -13,7 +13,7 @@ from uuid import uuid4
 from contracts.execution_v2 import execution_from_wire, execution_to_wire, validate_file_write_binding
 from contracts.tools import validate_tool_arguments
 from devflow.application.approvals.consume import require_consumed
-from devflow.infrastructure.sqlite.repositories import approvals
+from devflow.infrastructure.sqlite.repositories import approvals, patches as patch_ledger, runs, tools
 from contracts.validation import ContractError, loads, validate
 from devflow.application.tool_execution.boundary import protected_workspace_write
 from devflow.infrastructure.artifacts import LocalArtifactStore
@@ -63,11 +63,10 @@ def _plan(value: dict[str, Any]) -> FileWritePlan:
 
 def retire_patch_plan(tx: SqliteUnitOfWork, call_id: str, *, now: str) -> None:
     """Join terminal call disposition; no synthetic adapter fact or artifact I/O."""
-    call = tx.execute("SELECT operation FROM tool_calls WHERE id=?", (call_id,)).fetchone()
+    call = tools.tool_call(tx, call_id)
     if call is None or call["operation"] != "apply_patch":
         return
-    row = tx.execute("SELECT c.*,s.id AS change_set_id,s.status AS change_status FROM tool_calls c "
-                     "JOIN change_sets s ON s.call_id=c.id WHERE c.id=?", (call_id,)).fetchone()
+    row = patch_ledger.change_call(tx, call_id)
     if row is None or row["change_status"] != "planned":
         return
     result = loads(row["result"]) if row["result"] is not None else None
@@ -79,18 +78,16 @@ def retire_patch_plan(tx: SqliteUnitOfWork, call_id: str, *, now: str) -> None:
         evidence = result["evidence_ref"]["artifact_id"]
         code = result["reason_code"]
     else:
-        invalidation = tx.execute("SELECT input_id FROM tool_call_input_invalidations WHERE call_id=?", (call_id,)).fetchone()
+        invalidation = patch_ledger.invalidation(tx, call_id)
         if row["reservation_id"] is not None or invalidation is None:
             raise AdmissionDenied("PATCH_NOT_STARTED_UNVERIFIED")
         input_id = invalidation[0]
         code = "CONTEXT_SUPERSEDED"
-    for item in tx.execute("SELECT id FROM file_changes WHERE change_set_id=? AND status='planned' ORDER BY ordinal",
-                           (row["change_set_id"],)).fetchall():
-        tx.execute("UPDATE file_changes SET status='not_applied',evidence_ref=?,error_code=?,not_dispatched_input_id=?,finished_at=? WHERE id=?",
-                   (evidence, code, input_id, now, item["id"]))
+    for item in patch_ledger.planned_files(tx, row["change_set_id"]):
+        patch_ledger.mark_unstarted(tx, item["id"], evidence, code, input_id, now)
         append_run_event(tx, row["run_id"], "file_change.updated", {"file_change_id": item["id"],
                "change_set_id": row["change_set_id"], "status": "not_applied"}, now)
-    tx.execute("UPDATE change_sets SET status='failed',finished_at=? WHERE id=?", (now, row["change_set_id"]))
+    patch_ledger.fail_unstarted(tx, row["change_set_id"], now)
     append_run_event(tx, row["run_id"], "change_set.updated", {"change_set_id": row["change_set_id"], "call_id": call_id, "status": "failed"}, now)
 
 
@@ -168,7 +165,7 @@ class PatchJournal:
             request["patch_operation"] = binding.operation
             request["patch_profile"] = "exact-text-images-v1"
         with self.database.snapshot() as connection:
-            prior = connection.execute("SELECT request FROM tool_calls WHERE id=?", (call_id,)).fetchone()
+            prior = tools.tool_call(connection, call_id)
         if prior is not None:
             stored = loads(prior["request"])
             if {key: value for key, value in stored.items() if key != "patch_manifest"} != request:
@@ -221,7 +218,7 @@ class PatchJournal:
 
     def register_plan(self, tx: SqliteUnitOfWork, doc: dict[str, Any]) -> None:
         request = doc["request"]
-        existing = tx.execute("SELECT manifest_ref FROM change_sets WHERE call_id=?", (request["call_id"],)).fetchone()
+        existing = patch_ledger.manifest(tx, request["call_id"])
         if existing is not None:
             if existing[0] != request["patch_manifest"]["artifact_id"]:
                 raise AdmissionDenied("PATCH_PLAN_CONFLICT")
@@ -233,22 +230,24 @@ class PatchJournal:
         for publication in doc["patch_publications"]:
             self.registry.register(tx, _record(publication["record"]), kind=publication["kind"], created_at=now)
         change_set = manifest["change_set_id"]
-        tx.execute("INSERT INTO change_sets VALUES (?,?,?,?,?,'planned',?,NULL)",
-                   (change_set, request["call_id"], request["identity"]["run_id"], request["patch_manifest"]["artifact_id"],
-                    request["patch_manifest"]["sha256"], now))
+        patch_ledger.insert_change_set(
+            tx, change_set, request["call_id"], request["identity"]["run_id"],
+            request["patch_manifest"]["artifact_id"], request["patch_manifest"]["sha256"], now,
+        )
         for ordinal, item in enumerate(manifest["files"]):
-            tx.execute("INSERT INTO file_changes (id,change_set_id,ordinal,path,operation,plan,before_ref,after_ref,status) "
-                       "VALUES (?,?,?,?,?,?,?,?,'planned')", (item["id"], change_set, ordinal,
-                        item["plan"]["expected"]["path"], item["operation"], canonical_bytes(item["plan"]).decode(),
-                        None if item["before_ref"] is None else item["before_ref"]["artifact_id"],
-                        None if item["after_ref"] is None else item["after_ref"]["artifact_id"]))
+            patch_ledger.insert_file(
+                tx, item["id"], change_set, ordinal, item["plan"]["expected"]["path"], item["operation"],
+                canonical_bytes(item["plan"]).decode(),
+                None if item["before_ref"] is None else item["before_ref"]["artifact_id"],
+                None if item["after_ref"] is None else item["after_ref"]["artifact_id"],
+            )
         append_run_event(tx, request["identity"]["run_id"], "change_set.updated",
                {"change_set_id": change_set, "call_id": request["call_id"], "status": "planned"}, now)
 
     def stage_approval(self, human: HumanWaitService, identity: GraphIdentity, call_id: str, *,
                        request_id: str, review: dict[str, Any], expires_at: str | None = None) -> WaitRequest:
         with self.database.snapshot() as connection:
-            call = connection.execute("SELECT c.* FROM tool_calls c JOIN change_sets s ON s.call_id=c.id WHERE c.id=?", (call_id,)).fetchone()
+            call = patch_ledger.change_call(connection, call_id)
         if call is None or call["status"] != "planned" or loads(call["request"])["identity"] != asdict(identity):
             raise AdmissionDenied("PATCH_PLAN_REQUIRED")
         arguments = self.registry.get_artifact(call["arguments_artifact_id"])
@@ -296,36 +295,31 @@ class PatchJournal:
         self.scheduler.lease.require_held()
         if self.scheduler.health.snapshot().status != "healthy":
             raise AdmissionDenied("BACKEND_NOT_READY")
-        row = tx.execute("SELECT c.*,r.status AS run_status,r.worker_id AS current_worker,r.execution_epoch AS current_epoch,"
-                         "r.cancel_requested_at,r.stop_reason FROM tool_calls c JOIN runs r ON r.id=c.run_id WHERE c.id=?",
-                         (request["call_id"],)).fetchone()
+        row = patch_ledger.execution_basis(tx, request["call_id"])
         if (row is None or row["status"] != "started" or row["reservation_id"] is None
                 or row["request_hash"] != digest(request) or row["current_epoch"] != request["identity"]["execution_epoch"]
                 or row["current_worker"] != self.scheduler.worker_id or row["run_status"] != "running"
                 or row["cancel_requested_at"] is not None or row["stop_reason"] is not None
-                or not tx.execute("SELECT 1 FROM workspace_claims WHERE run_id=? AND workspace_id=?",
-                                  (row["run_id"], config["workspace_id"])).fetchone()):
+                or not runs.has_claim(tx, config["workspace_id"], row["run_id"])):
             raise AdmissionDenied("RUN_STOPPING")
         try:
             read_run_limits(tx, row["run_id"]).require_time(self.scheduler.clock())
         except (StorageError, sqlite3.DatabaseError):
             self.scheduler.health.storage_fault("PATCH_STORAGE_UNAVAILABLE")
             raise
-        return cast(sqlite3.Row, row)
+        return row
 
     def _event(self, tx: SqliteUnitOfWork, doc: dict[str, Any], item: dict[str, Any], status: str) -> None:
         payload = {"file_change_id": item["id"], "change_set_id": item["change_set_id"], "status": status}
         run_id = doc["request"]["identity"]["run_id"]
-        tx.execute("UPDATE runs SET version=version+1 WHERE id=?", (run_id,))
+        tools.advance_version(tx, run_id)
         append_run_event(tx, run_id, "file_change.updated", payload, utc_timestamp(self.scheduler.clock()))
 
     def _begin(self, doc: dict[str, Any], item: dict[str, Any], control: ExecutionControl) -> None:
         control.check()
         with self.database.transaction() as tx:
             self._running(tx, doc)
-            changed = tx.execute("UPDATE file_changes SET status='started',started_at=? WHERE id=? AND status='planned'",
-                                 (utc_timestamp(self.scheduler.clock()), item["id"]))
-            if changed.rowcount != 1:
+            if not patch_ledger.start_file(tx, item["id"], utc_timestamp(self.scheduler.clock())):
                 raise AdmissionDenied("FILE_STEP_UNSETTLED")
             self._event(tx, doc, item, "started")
             tx.commit()
@@ -340,14 +334,14 @@ class PatchJournal:
         evidence = self.store.publish_raw(run_id, canonical_bytes(value))
         with self.database.transaction() as tx:
             self.scheduler.lease.require_held()
-            call = tx.execute("SELECT request_hash,status FROM tool_calls WHERE id=?", (doc["request"]["call_id"],)).fetchone()
+            call = tools.tool_call(tx, doc["request"]["call_id"])
             if call is None or call["request_hash"] != digest(doc["request"]) or call["status"] != "started":
                 raise AdmissionDenied("TOOL_CALL_CONFLICT")
             self.registry.register(tx, evidence, kind="file_write_evidence", created_at=utc_timestamp(self.scheduler.clock()))
-            changed = tx.execute("UPDATE file_changes SET status=?,evidence_ref=?,error_code=?,finished_at=? "
-                                 "WHERE id=? AND status=?", (status, evidence.reference.artifact_id, code,
-                                  utc_timestamp(self.scheduler.clock()), item["id"], item["status"]))
-            if changed.rowcount != 1:
+            if not patch_ledger.finish_file(
+                tx, item["id"], item["status"], status, evidence.reference.artifact_id, code,
+                utc_timestamp(self.scheduler.clock()),
+            ):
                 raise AdmissionDenied("FILE_STEP_CONFLICT")
             self._event(tx, doc, item, status)
             tx.commit()
@@ -373,9 +367,7 @@ class PatchJournal:
         manifest = loads(self.store.read_internal(ArtifactRef(**request["patch_manifest"]), run_id=request["identity"]["run_id"]))
         with self.database.transaction() as tx:
             self._running(tx, doc)
-            changed = tx.execute("UPDATE change_sets SET status='applying' WHERE call_id=? AND status='planned'",
-                                 (request["call_id"],))
-            if changed.rowcount != 1:
+            if not patch_ledger.apply_set(tx, request["call_id"]):
                 raise AdmissionDenied("PATCH_CALL_UNSETTLED")
             append_run_event(tx, request["identity"]["run_id"], "change_set.updated", {"change_set_id": manifest["change_set_id"],
                    "call_id": request["call_id"], "status": "applying"}, utc_timestamp(self.scheduler.clock()))
@@ -383,7 +375,7 @@ class PatchJournal:
         stop_code: str | None = None
         for file in manifest["files"]:
             with self.database.snapshot() as connection:
-                stored = connection.execute("SELECT * FROM file_changes WHERE id=?", (file["id"],)).fetchone()
+                stored = patch_ledger.file(connection, file["id"])
             if stored is None or stored["status"] != "planned":
                 raise AdmissionDenied("FILE_STEP_UNSETTLED")
             item = dict(stored)
@@ -413,7 +405,7 @@ class PatchJournal:
                     control.check()
                     with owner.database.transaction() as tx:
                         owner._running(tx, doc)
-                        row = tx.execute("SELECT status,plan FROM file_changes WHERE id=?", (item["id"],)).fetchone()
+                        row = patch_ledger.file(tx, item["id"])
                         if row is None or row["status"] != "started" or loads(row["plan"]) != file["plan"]:
                             raise AdmissionDenied("FILE_INTENT_REQUIRED")
                     self.used = True
@@ -442,14 +434,12 @@ class PatchJournal:
             if status != "applied":
                 stop_code = result.error_code or "PATCH_INCOMPLETE"
         with self.database.snapshot() as connection:
-            rows = connection.execute("SELECT id,path,status,evidence_ref,error_code FROM file_changes WHERE change_set_id=? ORDER BY ordinal",
-                                      (manifest["change_set_id"],)).fetchall()
+            rows = patch_ledger.files(connection, manifest["change_set_id"])
         statuses = [row["status"] for row in rows]
         set_status = ("unknown" if "unknown" in statuses else "applied" if all(value == "applied" for value in statuses)
                   else "partial" if "applied" in statuses else "failed")
         with self.database.transaction() as tx:
-            tx.execute("UPDATE change_sets SET status=?,finished_at=? WHERE id=? AND status='applying'",
-                       (set_status, utc_timestamp(self.scheduler.clock()), manifest["change_set_id"]))
+            patch_ledger.finish_set(tx, set_status, manifest["change_set_id"], utc_timestamp(self.scheduler.clock()))
             append_run_event(tx, request["identity"]["run_id"], "change_set.updated", {"change_set_id": manifest["change_set_id"],
                    "call_id": request["call_id"], "status": set_status}, utc_timestamp(self.scheduler.clock()))
             tx.commit()
