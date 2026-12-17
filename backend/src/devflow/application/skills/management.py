@@ -4,7 +4,8 @@ from collections.abc import Callable
 
 from devflow.application.skills.models import SkillSourceRegistration
 from devflow.application.skills.ports import SkillSourceStore
-from devflow.workspaces.models import FileIdentity
+from devflow.skills.models import SkillCatalog
+from devflow.workspaces.models import FileIdentity, WorkspaceError
 
 
 class SkillSourceManagement:
@@ -34,3 +35,18 @@ class SkillSourceManagement:
                     updated_at: str) -> SkillSourceRegistration:
         return self.store.set_enabled(source_id, enabled=enabled, expected_version=expected_version,
                                       updated_at=updated_at)
+
+    def validate_snapshot(self, snapshot: SkillCatalog, *, workspace_id: str) -> None:
+        registration = self.store.get(snapshot.source_id)
+        if registration is None or not registration.enabled:
+            raise WorkspaceError("SKILL_DISABLED", "A frozen Skill source is no longer enabled.")
+        if ((registration.scope == "workspace" and registration.workspace_id != workspace_id)
+                or registration.config_version != snapshot.config_version
+                or registration.scope != snapshot.scope or registration.workspace_id != snapshot.workspace_id
+                or registration.root_identity != snapshot.root_identity):
+            raise WorkspaceError("SKILL_SOURCE_CHANGED", "A frozen Skill source configuration has changed.")
+        self.require_root(registration)
+
+    def require_root(self, registration: SkillSourceRegistration) -> None:
+        if self._identify_root(registration.root_path) != registration.root_identity:
+            raise WorkspaceError("SKILL_ROOT_CHANGED", "Registered Skill root has changed.")

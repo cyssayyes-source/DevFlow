@@ -15,6 +15,7 @@ from devflow.agent.decisions import DecisionError, validate_role_decision
 from devflow.context.builder_v2 import GenericContextBuilder
 from devflow.context.meter_v2 import GenericRequestMeter
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
+from devflow.infrastructure.sqlite.repositories import skill_catalogs
 from devflow.infrastructure.models.generic_providers import GenericOpenAIProvider
 from devflow.infrastructure.models.sdk_transport import OpenAISDKTransport
 from devflow.runtime.agent_ledger import AgentLedger
@@ -73,6 +74,10 @@ class AgentSourceTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
         self.assertEqual(first.source, second.source)
         self.assertEqual(first.content, second.content)
         self.assertEqual(restarted.load_run_skill_catalog(self.identity), RunSkillCatalog.decode(first.content))
+        with self.db.transaction() as tx:
+            rows = skill_catalogs.matching_sources(tx, self.identity.run_id, ("other", first.source.source_id))
+            self.assertEqual([row.verified_id(first.source.workspace_id) for row in rows], [first.source.source_id])
+            self.assertEqual(skill_catalogs.matching_sources(tx, self.identity.run_id, ("other",)), [])
 
     async def http_handler(self, request):
         self.http_calls.append(request)
