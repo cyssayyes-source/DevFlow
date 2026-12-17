@@ -210,3 +210,59 @@ def insert_adoption(
         (successor_id, run_id, step_id, segment_id, link_hash, encoded, digest, now),
     )
     tx.store_receipt("compaction_adoption:" + run_id, successor_id, command, 201, response, now)
+
+
+def ready_result(tx: SqliteUnitOfWork, run_id: str, request_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT * FROM compaction_ready WHERE id=? AND run_id=?", (request_id, run_id)
+    ).fetchone()
+    return row
+
+
+def successor(tx: SqliteUnitOfWork, run_id: str, request_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT * FROM compaction_successors WHERE id=? AND run_id=?", (request_id, run_id)
+    ).fetchone()
+    return row
+
+
+def successor_for_ready(tx: SqliteUnitOfWork, ready_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute("SELECT * FROM compaction_successors WHERE ready_id=?", (ready_id,)).fetchone()
+    return row
+
+
+def insert_successor(
+    tx: SqliteUnitOfWork,
+    *,
+    successor_id: str,
+    run_id: str,
+    ready_id: str,
+    original_request_id: str,
+    original_context_id: str,
+    snapshot_id: str,
+    replacement_id: str,
+    evaluation_id: str,
+    input_id: str,
+    evidence_id: str,
+    binding: str,
+    digest: str,
+    now: str,
+) -> None:
+    tx.execute(
+        "INSERT INTO compaction_successors VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (
+            successor_id,
+            run_id,
+            ready_id,
+            original_request_id,
+            original_context_id,
+            snapshot_id,
+            replacement_id,
+            evaluation_id,
+            input_id,
+            evidence_id,
+            binding,
+            digest,
+            now,
+        ),
+    )

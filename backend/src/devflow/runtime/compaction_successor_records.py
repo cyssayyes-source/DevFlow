@@ -13,6 +13,7 @@ from devflow.agent.logical_model import preparation
 from devflow.context.builder import canonical_bytes
 from devflow.context.documents import decode_context_document, validate_context_document
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
+from devflow.infrastructure.sqlite.repositories import agent_context, compaction, model_steps
 from devflow.runtime.compaction_records import (
     CompactionRecord, _agent, _graph, _object, _reference, _registered, require_compaction_record,
 )
@@ -64,15 +65,14 @@ def _receipt(tx: SqliteUnitOfWork, scope: str, key: str, command: dict[str, Any]
 
 def _artifact(tx: SqliteUnitOfWork, run_id: str, value: Any, kind: str) -> ArtifactRef:
     ref = _reference(tx, run_id, value)
-    row = tx.execute("SELECT kind FROM artifacts WHERE id=? AND run_id=?", (ref.artifact_id, run_id)).fetchone()
+    row = agent_context.artifact_kind(tx, run_id, ref.artifact_id)
     _require(ref.classification == "restricted_raw" and row is not None and row[0] == kind)
     return ref
 
 
 def _ready(tx: SqliteUnitOfWork, record: CompactionRecord) -> tuple[dict[str, Any], str]:
     identity, request = record.request.identity, record.request
-    row = tx.execute("SELECT * FROM compaction_ready WHERE id=? AND run_id=?",
-                     (request.summary_request.request_id, identity.run_id)).fetchone()
+    row = compaction.ready_result(tx, identity.run_id, request.summary_request.request_id)
     _require(row is not None)
     assert row is not None
     value = _object(row["binding"], row["binding_hash"])
@@ -83,9 +83,9 @@ def _ready(tx: SqliteUnitOfWork, record: CompactionRecord) -> tuple[dict[str, An
     _require(isinstance(original, PreparedLogicalModel))
     assert isinstance(original, PreparedLogicalModel)
     _require(original.identity == identity and original.request == request.summary_request)
-    step = tx.execute("SELECT * FROM model_steps WHERE run_id=? AND id=?", (identity.run_id, row["model_step_id"])).fetchone()
-    attempt = tx.execute("SELECT * FROM model_attempts WHERE run_id=? AND id=?", (identity.run_id, row["attempt_id"])).fetchone()
-    retirement = tx.execute("SELECT * FROM model_retirements WHERE id=?", (row["retirement_ref"],)).fetchone()
+    step = model_steps.find(tx, identity.run_id, row["model_step_id"])
+    attempt = model_steps.attempt_for_run(tx, identity.run_id, row["attempt_id"])
+    retirement = model_steps.retirement(tx, row["retirement_ref"])
     _require(step is not None and attempt is not None and retirement is not None)
     assert step is not None and attempt is not None and retirement is not None
     _same([original.step.request_id, original.step.model_step_id, original.step.role,
@@ -114,18 +114,16 @@ def _ready(tx: SqliteUnitOfWork, record: CompactionRecord) -> tuple[dict[str, An
 
 
 def _load(tx: SqliteUnitOfWork, identity: GraphIdentity, request: ModelRoleRequest) -> SuccessorRecord:
-    row = tx.execute("SELECT * FROM compaction_successors WHERE id=? AND run_id=?",
-                     (request.request_id, identity.run_id)).fetchone()
+    row = compaction.successor(tx, identity.run_id, request.request_id)
     _require(row is not None)
     assert row is not None
     binding = _object(row["binding"], row["binding_hash"])
     _require(set(binding) == {"format", "compaction", "position", "request", "context", "basis", "origin",
         "ready_ref", "evaluation_ref", "dispatch_sha256", "measurement", "state"})
-    summary = tx.execute("SELECT request FROM compaction_model_requests WHERE id=? AND run_id=?",
-                         (row["ready_id"], identity.run_id)).fetchone()
+    summary = compaction.model_request(tx, identity.run_id, row["ready_id"])
     _require(summary is not None)
     assert summary is not None
-    record = require_compaction_record(tx, identity, _agent(ModelRoleRequest, loads(summary[0])["value"]))
+    record = require_compaction_record(tx, identity, _agent(ModelRoleRequest, loads(summary["request"])["value"]))
     original = record.request.original_request
     _same(binding["compaction"], asdict(record.request))
     _same(binding["request"], asdict(request))
@@ -161,11 +159,8 @@ def _load(tx: SqliteUnitOfWork, identity: GraphIdentity, request: ModelRoleReque
                                            record.selection.exposure_ref)))
     basis = replace(record.original_basis, sources=guard)
     _same(binding["basis"], asdict(basis))
-    original_row = tx.execute("SELECT * FROM agent_role_requests WHERE id=? AND run_id=?",
-                              (original.request_id, identity.run_id)).fetchone()
-    snapshot = tx.execute("SELECT s.* FROM agent_context_snapshots s JOIN agent_context_bindings b "
-        "ON b.source_ref=s.source_ref AND b.run_id=s.run_id WHERE b.assembly_id=? AND b.run_id=?",
-        (original.request_id, identity.run_id)).fetchone()
+    original_row = compaction.role_request(tx, identity.run_id, original.request_id)
+    snapshot = agent_context.snapshot_for_assembly(tx, identity.run_id, original.request_id)
     _require(original_row is not None and snapshot is not None)
     assert original_row is not None and snapshot is not None
     snapshot_ref = _artifact(tx, identity.run_id, binding["origin"]["snapshot_ref"], "agent_context_snapshot")
@@ -179,8 +174,7 @@ def _load(tx: SqliteUnitOfWork, identity: GraphIdentity, request: ModelRoleReque
         "compaction": asdict(record.request), "ready_ref": ready_ref, "evaluation_ref": asdict(evaluation_ref),
         "origin_sha256": sha256(origin_bytes).hexdigest()})).hexdigest()
     _require(request.request_id == expected_id)
-    assembly = tx.execute("SELECT * FROM generic_context_assemblies WHERE assembly_id=? AND run_id=?",
-                           (original.request_id, identity.run_id)).fetchone()
+    assembly = compaction.context_assembly(tx, identity.run_id, original.request_id)
     _require(assembly is not None)
     assert assembly is not None
     _registered(tx, assembly)

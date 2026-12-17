@@ -26,3 +26,15 @@ def find_attempt(tx: SqliteUnitOfWork, attempt_id: str) -> sqlite3.Row | None:
 
 def has_attempt(tx: SqliteUnitOfWork, step_id: str) -> bool:
     return tx.execute("SELECT 1 FROM model_attempts WHERE model_step_id=? LIMIT 1", (step_id,)).fetchone() is not None
+
+
+def attempt_for_run(tx: SqliteUnitOfWork, run_id: str, attempt_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT * FROM model_attempts WHERE run_id=? AND id=?", (run_id, attempt_id)
+    ).fetchone()
+    return row
+
+
+def retirement(tx: SqliteUnitOfWork, retirement_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute("SELECT * FROM model_retirements WHERE id=?", (retirement_id,)).fetchone()
+    return row

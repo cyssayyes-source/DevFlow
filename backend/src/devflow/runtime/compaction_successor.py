@@ -11,6 +11,7 @@ from devflow.agent.agent_documents import encode_agent_document
 from devflow.context.builder import canonical_bytes
 from devflow.context.documents import ContextDocumentError, _bytes as bounded_document
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
+from devflow.infrastructure.sqlite.repositories import agent_context, compaction
 from devflow.runtime.agent_runtime import AgentRuntimeService
 from devflow.runtime.compaction_ready import _Prepared
 from devflow.runtime.compaction_replacement import CompactionReplacementService, MeasuredCompaction, _Measured
@@ -65,8 +66,7 @@ class CompactionSuccessorService:
         original = proof.request.original_request
         role = self.runtime._request(tx, proof.position.identity, original)
         selection = prepared.material.original
-        binding = tx.execute("SELECT source_ref,basis FROM agent_context_bindings WHERE assembly_id=? AND run_id=?",
-            (selection.basis.sources.assembly_id, proof.position.identity.run_id)).fetchone()
+        binding = agent_context.binding(tx, proof.position.identity.run_id, selection.basis.sources.assembly_id)
         if binding is None or binding["basis"] != encode_agent_document(selection.basis).decode():
             raise StorageError(_CORRUPT)
         snapshot = self.sources._bound(tx, selection.basis)
@@ -144,8 +144,7 @@ class CompactionSuccessorService:
                   result: MeasuredCompaction, documents: _Documents,
                   spec: FrozenModelDispatchSpec) -> CompactionSuccessor | None:
         identity = proof.position.identity
-        row = tx.execute("SELECT * FROM compaction_successors WHERE ready_id=?",
-                         (proof.request.summary_request.request_id,)).fetchone()
+        row = compaction.successor_for_ready(tx, proof.request.summary_request.request_id)
         try:
             receipt = tx.find_receipt("compaction_successor:" + identity.run_id,
                 proof.request.summary_request.request_id, self._command(proof, result))
@@ -158,7 +157,7 @@ class CompactionSuccessorService:
         references: list[ArtifactRef] = []
         for field, kind, content in zip(("manifest_ref", "assembly_ref"), _KINDS,
                                          (documents.manifest, documents.assembly), strict=True):
-            artifact = tx.execute("SELECT * FROM artifacts WHERE id=? AND run_id=?", (row[field], identity.run_id)).fetchone()
+            artifact = agent_context.registered_artifact(tx, identity.run_id, row[field])
             if artifact is None or artifact["kind"] != kind or artifact["classification"] != "restricted_raw":
                 raise StorageError(_CORRUPT)
             reference = ArtifactRef(artifact["id"], artifact["content_hash"], artifact["size"], artifact["classification"])
@@ -238,13 +237,16 @@ class CompactionSuccessorService:
                                             (publications[0].reference, publications[1].reference))
                         content = canonical_bytes(value)
                         digest = sha256(content).hexdigest()
-                        tx.execute("INSERT INTO compaction_successors VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)", (
-                            documents.request.request_id, proof.position.identity.run_id,
-                            proof.request.summary_request.request_id, proof.request.original_request.request_id,
-                            prepared.material.original.basis.sources.assembly_id, snapshot.artifact_id,
-                            result.input_ref.artifact_id, result.evaluation_ref.artifact_id,
-                            publications[0].reference.artifact_id, publications[1].reference.artifact_id,
-                            content.decode(), digest, now))
+                        compaction.insert_successor(
+                            tx, successor_id=documents.request.request_id, run_id=proof.position.identity.run_id,
+                            ready_id=proof.request.summary_request.request_id,
+                            original_request_id=proof.request.original_request.request_id,
+                            original_context_id=prepared.material.original.basis.sources.assembly_id,
+                            snapshot_id=snapshot.artifact_id, replacement_id=result.input_ref.artifact_id,
+                            evaluation_id=result.evaluation_ref.artifact_id,
+                            input_id=publications[0].reference.artifact_id, evidence_id=publications[1].reference.artifact_id,
+                            binding=content.decode(), digest=digest, now=now,
+                        )
                         tx.store_receipt("compaction_successor:" + proof.position.identity.run_id,
                             proof.request.summary_request.request_id, self._command(proof, result), 201,
                             loads(canonical_bytes({"binding": value, "sha256": digest,

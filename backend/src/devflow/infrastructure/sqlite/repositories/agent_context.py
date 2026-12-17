@@ -199,3 +199,19 @@ def tool_exposure(tx: SqliteUnitOfWork, run_id: str, exposure_id: str) -> sqlite
         "SELECT * FROM context_tool_exposures WHERE exposure_id=? AND run_id=?", (exposure_id, run_id)
     ).fetchone()
     return row
+
+
+def registered_artifact(tx: SqliteUnitOfWork, run_id: str, artifact_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT * FROM artifacts WHERE id=? AND run_id=?", (artifact_id, run_id)
+    ).fetchone()
+    return row
+
+
+def snapshot_for_assembly(tx: SqliteUnitOfWork, run_id: str, assembly_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT s.* FROM agent_context_snapshots s JOIN agent_context_bindings b "
+        "ON b.source_ref=s.source_ref AND b.run_id=s.run_id WHERE b.assembly_id=? AND b.run_id=?",
+        (assembly_id, run_id),
+    ).fetchone()
+    return row
