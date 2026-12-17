@@ -10,8 +10,7 @@ import stat
 from typing import Any, Protocol
 
 from contracts.validation import validate
-from devflow.infrastructure.workspace.git import GitObserver
-from devflow.application.tool_execution.ports import GitObservation
+from devflow.application.tool_execution.ports import GitObservation, GitObserverPort
 from devflow.workspaces.policy import validate_relative_path
 from devflow.application.tool_execution.ports import ExecutionReservation, ExecutionSpec, ExecutionWorkspace
 from devflow.tools.types import ArtifactRef
@@ -130,7 +129,7 @@ class GitTools:
     file handles retain the current paths; the owner must also bind Git history.
     """
 
-    def __init__(self, observer: GitObserver, *, access_guard: FileAccessGuard,
+    def __init__(self, observer: GitObserverPort, *, access_guard: FileAccessGuard,
                  checkpoint: Checkpoint, diff_scope: ExactGitDiffScope | None = None) -> None:
         if not callable(access_guard) or not callable(checkpoint):
             raise TypeError("Git observations require scoped access and cancellation checks")

@@ -123,6 +123,17 @@ class GitObservation:
     index_after_sha256: str | None
 
 
+class GitObserverPort(Protocol):
+    """Read-only Git observation capability supplied by infrastructure."""
+
+    workspace: Any
+
+    def observe(
+        self, observation: str, paths: tuple[str, ...] = (), *,
+        max_output_bytes: int = 1048576,
+    ) -> GitObservation: ...
+
+
 class ExecutionError(RuntimeError):
     def __init__(self, code: str):
         super().__init__(code)

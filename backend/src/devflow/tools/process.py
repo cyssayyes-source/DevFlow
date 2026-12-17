@@ -15,8 +15,7 @@ from typing import Any, Callable, Literal, Mapping
 from contracts.execution_v2 import execution_to_wire
 from contracts.tools import validate_tool_arguments
 from contracts.validation import ContractError
-from devflow.infrastructure.workspace.git import GitObserver
-from devflow.application.tool_execution.ports import GitCommand, GitCommandResult
+from devflow.application.tool_execution.ports import GitCommand, GitCommandResult, GitObserverPort
 from devflow.application.tool_execution.ports import (
     ExecutionBackend, ExecutionError, ExecutionOutput, ExecutionReservation,
     ExecutionSpec, ExecutionWorkspace, ProcessIdentity, ProcessObservation,
@@ -287,7 +286,7 @@ class SupervisedGitRunner:
 class GitObserveTool:
     """Synchronous worker entry; checkpoint and runner must honor invocation stop."""
 
-    def __init__(self, observer: GitObserver, *, checkpoint: Checkpoint) -> None:
+    def __init__(self, observer: GitObserverPort, *, checkpoint: Checkpoint) -> None:
         self.observer = observer
         self._checkpoint = checkpoint
 
