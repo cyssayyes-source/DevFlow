@@ -5,6 +5,11 @@ from datetime import datetime
 
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.runs.ports import GraphIdentity, RunRow
+from devflow.application.tool_execution.backend_process import (
+    BackendProcessIdentity,
+    BackendProcessObservation,
+    BackendProcessProbe,
+)
 from devflow.application.workspace_protection.checkpoint import CheckpointAbsence
 
 
@@ -72,3 +77,10 @@ def require_unused_budget(budget: RunRow | None) -> None:
         for key in ("model_attempts", "consumed_tokens", "reserved_tokens", "active_seconds", "reserved_seconds")
     ):
         raise AdmissionDenied("RECOVERY_EXECUTION_HISTORY_PRESENT")
+
+
+def require_original_exit(probe: BackendProcessProbe, process: BackendProcessIdentity) -> BackendProcessObservation:
+    observation = probe.inspect(process)
+    if observation.identity != process or observation.state != "exited":
+        raise AdmissionDenied("RECOVERY_ORIGINAL_OWNER_NOT_EXITED")
+    return observation

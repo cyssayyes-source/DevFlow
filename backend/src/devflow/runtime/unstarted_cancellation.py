@@ -8,11 +8,12 @@ from dataclasses import asdict
 import sqlite3
 from typing import Any, cast
 
-from devflow.application.recovery.unstarted import require_absence, require_version
+from devflow.application.recovery.unstarted import require_absence, require_original_exit, require_version
 from devflow.agent.graph_documents import encode_graph_document
 from devflow.infrastructure.sqlite.repositories.messages import MessageRepository
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
+from devflow.infrastructure.sqlite.repositories.runs import TerminalLedger
 from devflow.runtime.approval_display import ApprovalRedactionPolicy
 from devflow.runtime.cancellation_dispositions import snapshot_dispositions
 from devflow.runtime.owners import BackendOwner
@@ -48,8 +49,7 @@ class UnstartedRunCancellation:
         if prior is None:
             return None
         result = cast(dict[str, Any], prior.response_body)
-        row = tx.execute("SELECT status,result_message_id,execution_epoch,graph_thread_id FROM runs WHERE id=?",
-                         (identity.run_id,)).fetchone()
+        row = TerminalLedger(tx, identity.run_id).result_identity()
         if row is None or tuple(row) != ("cancelled", result["result_message_id"], identity.execution_epoch, identity.graph_thread_id):
             raise AdmissionDenied("CANCELLATION_RECEIPT_MISMATCH")
         return result
@@ -61,7 +61,9 @@ class UnstartedRunCancellation:
         row, owner = self.recovery.require_basis(tx, identity, version, cancelling=True)
         if dict(owner) != original:
             raise AdmissionDenied("RECOVERY_ORIGINAL_OWNER_UNVERIFIED")
-        claim = tx.execute("SELECT * FROM workspace_claims WHERE run_id=?", (identity.run_id,)).fetchone()
+        claim = TerminalLedger(tx, identity.run_id).claim(row["workspace_id"])
+        if claim is None:
+            raise AdmissionDenied("WORKSPACE_CLAIM_CONFLICT")
         return {"identity": asdict(identity), "worker_id": row["worker_id"], "run": dict(row),
                 "claim": dict(claim), "absence": asdict(absence), "original_owner": original,
                 "dispositions": snapshot_dispositions(tx, identity, reason="RUN_CANCELLED")}
@@ -92,9 +94,7 @@ class UnstartedRunCancellation:
             _, original = self.recovery.require_basis(tx, identity, version, cancelling=True)
             original_facts = dict(original)
         process = BackendOwner.registered_identity(original_facts["process_identity"])
-        observation = self.owner.probe.inspect(process)
-        if observation.identity != process or observation.state != "exited":
-            raise AdmissionDenied("RECOVERY_ORIGINAL_OWNER_NOT_EXITED")
+        observation = require_original_exit(self.owner.probe, process)
         observed_at = utc_timestamp(self.scheduler.clock())
         async with self.owner.checkpoints.hold_absent_thread(identity.graph_thread_id) as absence:
             def barrier(tx: SqliteUnitOfWork) -> dict[str, Any]:

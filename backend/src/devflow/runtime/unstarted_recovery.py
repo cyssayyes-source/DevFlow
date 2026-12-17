@@ -8,7 +8,7 @@ import sqlite3
 from typing import Any
 
 from contracts.validation import loads, validate
-from devflow.application.recovery.unstarted import require_absence, require_version
+from devflow.application.recovery.unstarted import require_absence, require_original_exit, require_version
 from devflow.agent.graph_documents import encode_graph_document
 from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
 from devflow.runtime.owners import BackendOwner
@@ -87,9 +87,7 @@ class UnstartedRunRecovery:
             _, original = self.require_basis(tx, identity, expected_run_version)
             original_facts = dict(original)
         process = BackendOwner.registered_identity(original_facts["process_identity"])
-        observation = self.owner.probe.inspect(process)
-        if observation.identity != process or observation.state != "exited":
-            raise AdmissionDenied("RECOVERY_ORIGINAL_OWNER_NOT_EXITED")
+        observation = require_original_exit(self.owner.probe, process)
         observed_at = utc_timestamp(self.scheduler.clock())
         checkpoints = self.owner.checkpoints
         async with checkpoints.hold_absent_thread(identity.graph_thread_id) as absence:

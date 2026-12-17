@@ -98,7 +98,7 @@ class ApplicationLayeringTests(unittest.TestCase):
         self.assertEqual(violations, [])
 
     def test_migrated_run_services_delegate_sql_to_repositories(self):
-        services = ("unstarted_recovery", "termination", "queued_cancellation", "scheduler", "cancellation", "run_creation_intents", "run_authorization", "run_authorization_service")
+        services = ("unstarted_cancellation", "unstarted_recovery", "termination", "queued_cancellation", "scheduler", "cancellation", "run_creation_intents", "run_authorization", "run_authorization_service")
         for name in services:
             source = SOURCE_ROOT / "runtime" / f"{name}.py"
             tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))

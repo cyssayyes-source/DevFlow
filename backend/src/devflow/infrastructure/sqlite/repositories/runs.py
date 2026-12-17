@@ -160,3 +160,11 @@ class TerminalLedger:
     def receipt(self, identity: dict[str, Any], response: dict[str, Any], now: str) -> None:
         self.tx.store_receipt(response["status"] + ":" + self.run_id, self.run_id,
                               {"identity": identity}, 200, response, now)
+
+
+    def result_identity(self) -> sqlite3.Row | None:
+        row: sqlite3.Row | None = self.tx.execute(
+            "SELECT status,result_message_id,execution_epoch,graph_thread_id FROM runs WHERE id=?",
+            (self.run_id,),
+        ).fetchone()
+        return row
