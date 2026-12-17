@@ -21,8 +21,8 @@ from contracts.model_attempt_v1 import validate_agent_attempt_result
 from devflow.agent.agent_documents import decode_agent_document, encode_agent_document
 from devflow.agent.decisions import DecisionBasis, DecisionSource
 from devflow.context.tool_result_projection import MAX_INLINE_BYTES, result_preview
-from devflow.infrastructure.models.documents_v2 import validate_model_document
-from devflow.infrastructure.models.attempt_documents import validate_attempt_output
+from devflow.application.models.documents_v2 import validate_model_document
+from devflow.application.models.attempt_documents import validate_attempt_output
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactRef
@@ -682,3 +682,4 @@ class ReplaySourceService:
             documents.append(document)
             offset += len(expected)
         return tuple(documents)
+

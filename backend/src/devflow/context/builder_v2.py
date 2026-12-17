@@ -9,7 +9,7 @@ from typing import Any
 
 from contracts.tools_v2 import tool_fact_to_json
 from contracts.validation import ContractError, loads
-from devflow.infrastructure.models.documents_v2 import validate_model_input
+from devflow.application.models.documents_v2 import validate_model_input
 from devflow.context.ports import ContextUnit, PreparedContext, RequestMeter, Role, ToolExposureSnapshot
 from devflow.context.historical import HistoricalRunResult
 
@@ -98,3 +98,4 @@ class GenericContextBuilder(DeterministicContextBuilder):
 
     def _validate_prepared(self, prepared: PreparedContext) -> None:
         validate_prepared_context(prepared)
+

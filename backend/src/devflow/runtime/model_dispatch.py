@@ -16,8 +16,8 @@ from devflow.context.builder import canonical_bytes
 from devflow.context.documents import encode_context_document
 from devflow.context.meter import ByteEstimatePolicy
 from devflow.context.meter_v2 import GenericRequestMeter
-from devflow.infrastructure.models.documents import validate_model_binding
-from devflow.infrastructure.models.documents_v2 import validate_model_document
+from devflow.application.models.documents import validate_model_binding
+from devflow.application.models.documents_v2 import validate_model_document
 from devflow.infrastructure.models.generic_providers import GenericDeepSeekProvider, GenericOpenAIProvider
 from devflow.infrastructure.models.attempt_providers import (
     ADAPTER_VERSION as ATTEMPT_ADAPTER_VERSION, AttemptDeepSeekProvider, AttemptLangChainTransport,
@@ -436,3 +436,4 @@ class FallbackModelDispatch(GenericModelDispatch):
                 or request["contract_version"] != model_attempt_v1.CONTRACT_VERSION
                 or value["model_binding"]["profile"]["adapter_version"] != ATTEMPT_ADAPTER_VERSION):
             raise AdmissionDenied("COMPACTION_FALLBACK_PROTOCOL_MISMATCH")
+

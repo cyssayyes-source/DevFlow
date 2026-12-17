@@ -25,8 +25,8 @@ from devflow.agent.decisions import DecisionBasis, DecisionSource
 from devflow.agent.role_output import role_output_schema
 from devflow.context.compaction_instruction import compaction_instruction
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork, request_digest
-from devflow.infrastructure.models.documents_v2 import validate_model_document
-from devflow.infrastructure.models.attempt_documents import validate_attempt_output
+from devflow.application.models.documents_v2 import validate_model_document
+from devflow.application.models.attempt_documents import validate_attempt_output
 from devflow.infrastructure.models.retry_advice import RETRY_CODEC, decode_retry_advice
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.ports import ModelOutcome, ModelRoleRequest, PreparedModelStep
@@ -1220,3 +1220,4 @@ class ModelGateway:
             self._current(tx, identity, row, starting=False)
             return cast(Role, row["role"]), row["expected_output_schema"], DecisionSource(
                 self._basis(row), row["id"], row["accepted_attempt_id"], row["response_ref"])
+

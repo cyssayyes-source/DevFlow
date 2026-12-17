@@ -19,7 +19,7 @@ from devflow.agent.decisions import (
     AcceptanceCriterion, DecisionBasis, DecisionSource, PlanPointer, PlanRequirements,
     RoleDecision,
 )
-from devflow.infrastructure.models.attempt_documents import validate_attempt_output
+from devflow.application.models.attempt_documents import validate_attempt_output
 from devflow.agent.ports import ToolGroup
 from devflow.context.ports import Role
 
@@ -69,3 +69,4 @@ def bind_attempt_role_output(
     return generic.bind_generic_role_output(
         candidate, registered_ref=registered_ref, source=source, tool_group=tool_group,
     )
+

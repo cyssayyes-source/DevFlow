@@ -13,7 +13,7 @@ from contracts.validation import loads
 from devflow.agent.decisions import DecisionBasis
 from devflow.agent.dispatch import require_dispatch_position
 from devflow.context.builder import canonical_bytes
-from devflow.infrastructure.models.documents_v2 import validate_model_input
+from devflow.application.models.documents_v2 import validate_model_input
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.repositories.graph_segments import unsettled_segments
 from devflow.application.context.compaction import require_reserved_segment
@@ -222,3 +222,4 @@ def load_successor_dispatch(sources: AgentSourceService, scheduler: RunScheduler
         raise
     except (ValueError, TypeError, KeyError, AttributeError, OverflowError) as error:
         raise StorageError(CORRUPT) from error
+

@@ -19,7 +19,7 @@ from devflow.agent.agent_documents import decode_agent_document
 from devflow.context.builder import canonical_bytes, freeze_tool_exposure
 from devflow.context.documents import encode_context_document, decode_context_document as decode_common
 from devflow.context.documents_v2 import decode_context_document, validate_prepared_context
-from devflow.infrastructure.models.documents_v2 import validate_model_document
+from devflow.application.models.documents_v2 import validate_model_document
 from devflow.infrastructure.models.attempt_providers import ADAPTER_VERSION as ATTEMPT_ADAPTER_VERSION
 from devflow.infrastructure.models.tool_projection import FixedToolProjection
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
@@ -705,3 +705,4 @@ class GenericContextSourceService(ContextSourceService):
         if (exposure["catalog"] != request["tool_catalog"] or exposure["role"] != request["role"]
                 or exposure["profile_digest"] != sha256(canonical_bytes(request["model_profile"])).hexdigest()):
             raise AdmissionDenied("CONTEXT_MODEL_EXPOSURE_MISMATCH")
+

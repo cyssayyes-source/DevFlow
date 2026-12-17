@@ -10,7 +10,7 @@ from contracts.validation import ContractError, loads
 from devflow.infrastructure.sqlite.repositories import agent_context, compaction
 from devflow.context.builder import canonical_bytes
 from devflow.context.documents_v2 import validate_prepared_context
-from devflow.infrastructure.models.documents_v2 import validate_model_input
+from devflow.application.models.documents_v2 import validate_model_input
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.memory.short_term_context import HistoryMismatch, check_history, history_interval
 from devflow.runtime.agent_runtime import AgentRuntimeService
@@ -268,3 +268,4 @@ class CompactionReplacementService:
 
     async def evaluate(self, expected: GraphPosition) -> MeasuredCompaction:
         return await self.coordinator.at_compaction_result(expected, self._evaluate)
+

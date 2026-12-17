@@ -28,7 +28,7 @@ from devflow.agent.role_output_v2 import (
     prepare_generic_role_output,
 )
 from devflow.infrastructure.artifacts import LocalArtifactStore
-from devflow.infrastructure.models.documents_v2 import encode_model_document, validate_model_document
+from devflow.application.models.documents_v2 import encode_model_document, validate_model_document
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.application.common.errors import AdmissionDenied
@@ -538,3 +538,4 @@ class RoleCandidateService:
             group = ToolGroup(group_ref, tuple(call["call_id"] for call in loads(document)["calls"]))
             self.original_group(tx, identity, group)
             return group
+

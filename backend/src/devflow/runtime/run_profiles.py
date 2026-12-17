@@ -16,7 +16,7 @@ from devflow.agent.role_instructions import role_instruction
 from devflow.context.documents import encode_context_document
 from devflow.context.meter import ByteEstimatePolicy
 from devflow.context.compaction_instruction import compaction_instruction
-from devflow.infrastructure.models.documents import MODEL_SCHEMA_URI, validate_model_binding
+from devflow.application.models.documents import MODEL_SCHEMA_URI, validate_model_binding
 from devflow.application.context.compaction_automatic import CompactionPolicy
 from devflow.runtime.compaction_versions import COMPACTION_GRAPHS
 from devflow.application.common.errors import AdmissionDenied
@@ -321,3 +321,4 @@ class TrustedRunProfiles:
             raise AdmissionDenied("RUN_PROFILE_AMBIGUOUS")
         matches[0].require_current_instructions()
         return matches[0]
+

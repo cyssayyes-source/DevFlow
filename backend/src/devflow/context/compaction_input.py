@@ -13,8 +13,8 @@ from typing import Any
 
 from contracts.model_attempt_v1 import encode_attempt_document
 from contracts.validation import ContractError, loads
-from devflow.infrastructure.models.documents import MAX_DOCUMENT_BYTES
-from devflow.infrastructure.models.documents_v2 import (
+from devflow.application.models.documents import MAX_DOCUMENT_BYTES
+from devflow.application.models.documents_v2 import (
     decode_model_document, encode_model_document, validate_model_input,
 )
 from devflow.application.common.artifacts import ArtifactRef
@@ -134,3 +134,4 @@ def parse_compaction_input(
         return _parse(protocol, request, input_bytes, material, facts)
     except (ContractError, ValueError, TypeError, KeyError, AttributeError, RecursionError):
         raise CompactionInputError() from None
+

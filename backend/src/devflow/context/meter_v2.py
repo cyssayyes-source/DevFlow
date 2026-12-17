@@ -16,7 +16,7 @@ from devflow.context.builder import ContextError, ValidatedRequestOverflow, cano
 from devflow.context.documents import ContextDocumentError, encode_context_document
 from devflow.context.meter import ByteEstimatePolicy
 from devflow.context.projected_request import projected_request_bytes
-from devflow.infrastructure.models.documents_v2 import encode_model_document
+from devflow.application.models.documents_v2 import encode_model_document
 from devflow.infrastructure.models.request_projection import project_wire_request
 from devflow.context.ports import InputMeasurement, Role, ToolExposureSnapshot
 
@@ -155,3 +155,4 @@ class GenericRequestMeter:
         ):
             raise ContextError("CONTEXT_EXPOSURE_INVALID", "Exposure belongs to a different role, catalog or profile")
         return dict(document)
+

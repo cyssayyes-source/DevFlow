@@ -13,7 +13,7 @@ from devflow.agent.decisions import (
     AcceptanceCriterion, DecisionBasis, DecisionSource, PlanPointer, PlanRequirements,
     RoleDecision, ToolDecision, require_current_basis, validate_role_decision,
 )
-from devflow.infrastructure.models.documents_v2 import (
+from devflow.application.models.documents_v2 import (
     decode_model_document, encode_model_document, validate_model_output,
 )
 from devflow.agent.ports import ToolGroup
@@ -167,3 +167,4 @@ def bind_generic_role_output(
         return result
     except (ContractError, ValueError, TypeError, KeyError, AttributeError, UnicodeError, RecursionError):
         raise common.RoleOutputError() from None
+

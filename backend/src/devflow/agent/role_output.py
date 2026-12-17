@@ -23,7 +23,7 @@ from devflow.agent.decisions import (
     QuestionProposal, ReplanDecision, ReplanRequest, RoleDecision, StepCandidate,
     ToolDecision, require_current_basis, validate_plan, validate_role_decision,
 )
-from devflow.infrastructure.models.documents import (
+from devflow.application.models.documents import (
     decode_model_document, encode_model_document,
 )
 from devflow.agent.ports import ToolGroup
@@ -319,3 +319,4 @@ def bind_role_output(
         return result
     except (ContractError, ValueError, TypeError, KeyError, AttributeError, UnicodeError, RecursionError):
         raise RoleOutputError() from None
+

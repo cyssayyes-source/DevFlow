@@ -9,7 +9,7 @@ from hashlib import sha256
 from typing import Any, cast
 
 from contracts.validation import ContractError, loads, validate
-from devflow.infrastructure.models.documents_v2 import validate_model_input
+from devflow.application.models.documents_v2 import validate_model_input
 from devflow.context.ports import PreparedContext
 from devflow.context.ports import SourceVersion
 from devflow.context.historical import HistoricalRunResult
@@ -115,3 +115,4 @@ def validate_prepared_context(prepared: PreparedContext) -> None:
     )
     for field in _BINDING_FIELDS:
         common._require(common._bytes(manifest[field]) == common._bytes(assembly["bundle"][field]))
+

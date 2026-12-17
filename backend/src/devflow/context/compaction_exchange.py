@@ -8,7 +8,7 @@ from typing import Any
 
 from contracts.model_attempt_v1 import encode_attempt_document
 from contracts.validation import ContractError, loads
-from devflow.infrastructure.models.documents_v2 import encode_model_document
+from devflow.application.models.documents_v2 import encode_model_document
 from devflow.context.compaction_contracts import ParsedCompactionExchange
 from devflow.context.compaction_fact_ports import LoadedCompactionFact
 from devflow.context.compaction_contracts import CompactionAttemptProtocol
@@ -59,3 +59,4 @@ def parse_compaction_exchange(
         return ParsedCompactionExchange(parsed_input, parsed_response, sha256(binding).hexdigest())
     except (ContractError, ValueError, TypeError, KeyError, AttributeError, RecursionError):
         raise CompactionExchangeError() from None
+

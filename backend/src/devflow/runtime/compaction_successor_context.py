@@ -11,7 +11,7 @@ from devflow.agent.logical_model import preparation
 from devflow.context.builder import canonical_bytes
 from devflow.context.documents import _bytes as bounded_document
 from devflow.context.documents_v2 import validate_prepared_context
-from devflow.infrastructure.models.documents_v2 import validate_model_input
+from devflow.application.models.documents_v2 import validate_model_input
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.memory.short_term_context import HistoryMismatch, check_history, history_interval
 from devflow.runtime.agent_runtime import AgentRuntimeService
@@ -225,3 +225,4 @@ class SuccessorContextVerifier:
     def inspect(self, identity: GraphIdentity, request: ModelRoleRequest) -> InspectedSuccessorContext:
         with self.inspector.material._operation():
             return self._inspect(identity, request)
+
