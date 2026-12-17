@@ -60,6 +60,15 @@ subprocess boundary remain unchanged.
   the plan repository. Evidence authorization remains in the runtime ledger.
 - Generic context exposure, provider binding, tool definition, model step,
   and assembly reads and writes use their SQLite repository adapters.
+- Approval and question wait persistence is grouped in `approvals.py` and
+  `human_waits.py`. Tool group verification, closures, receipts, artifact facts,
+  and progress evidence use domain repositories. The runtime SQL guard scans
+  every Python module under `runtime` and permits only the four native executor
+  `execute` calls that are not database operations.
+- `application/tool_execution/settle.py` owns the rule that a denied approval
+  is consumable only after its graph intent has settled. The runtime coordinates
+  the database query and calls that rule rather than encoding a positional row
+  comparison.
 - The replay repository stores original model and tool group evidence in the
   caller's transaction. Replay authorization and revocation checks are owned
   by the runtime service.
