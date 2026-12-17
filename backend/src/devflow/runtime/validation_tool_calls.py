@@ -54,7 +54,7 @@ def verify_validation_mapping(tx: SqliteUnitOfWork, request: dict[str, Any], val
 
 class ValidationToolCalls:
     def __init__(self, policies: WorkspaceValidationPolicies, gateway: ReadOnlyToolGateway) -> None:
-        if policies.scheduler is not gateway._scheduler or policies.store is not gateway._store:
+        if not gateway.uses_runtime(policies.scheduler, policies.store):
             raise ValueError("Validation requires the original Gateway and policy store")
         self.policies, self.gateway = policies, gateway
 

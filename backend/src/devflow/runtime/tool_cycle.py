@@ -91,7 +91,7 @@ class ToolCycleService:
                  gateway: ReadOnlyToolGateway, human: HumanWaitService, store: LocalArtifactStore,
                  *, verifier: ToolCallVerifier, display: ApprovalDisplayService,
                  patch: PatchJournal | None = None) -> None:
-        if verifier.roles is not roles or gateway._call_check is not verifier:
+        if verifier.roles is not roles or not gateway.verifies_calls_with(verifier):
             raise ValueError("ToolCycle requires its verifier inside the actual Gateway")
         self.scheduler, self.database, self.roles = scheduler, scheduler.database, roles
         self.gateway, self.human, self.store = gateway, human, store

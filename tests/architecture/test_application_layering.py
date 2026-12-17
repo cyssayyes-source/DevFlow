@@ -12,12 +12,21 @@ SOURCE_ROOT = APPLICATION_ROOT.parent
 class ApplicationLayeringTests(unittest.TestCase):
     def test_tool_cycle_uses_public_gateway_capabilities(self):
         runtime = SOURCE_ROOT / "runtime"
-        forbidden = ("gateway._process", "gateway._document", "gateway._observations")
         violations = []
-        for name in ("tool_cycle.py", "validation_tool_calls.py"):
+        for name, protected in (
+            ("tool_cycle.py", {"gateway"}),
+            ("validation_tool_calls.py", {"gateway"}),
+            ("desktop_controls.py", {"owner", "driver", "inputs", "human"}),
+        ):
             source = runtime / name
-            text = source.read_text(encoding="utf-8")
-            violations.extend(f"{name}: {attribute}" for attribute in forbidden if attribute in text)
+            tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.Attribute) or not node.attr.startswith("_"):
+                    continue
+                receiver = node.value
+                if ((isinstance(receiver, ast.Name) and receiver.id in protected)
+                        or (isinstance(receiver, ast.Attribute) and receiver.attr in protected)):
+                    violations.append(f"{name}:{node.lineno}: {ast.unparse(node)}")
         self.assertEqual(violations, [])
 
     def test_controlled_transport_has_canonical_entrypoints(self):

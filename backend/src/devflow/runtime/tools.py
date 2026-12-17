@@ -129,6 +129,12 @@ class ReadOnlyToolGateway:
         scheduler.health.lifecycle.register_execution_owner(self)
         scheduler.health.register_fault_handler(self.stop_all)
 
+    def verifies_calls_with(self, verifier: Callable[[SqliteUnitOfWork, dict[str, Any], bool], None]) -> bool:
+        return self._call_check is verifier
+
+    def uses_runtime(self, scheduler: RunScheduler, store: LocalArtifactStore) -> bool:
+        return self._scheduler is scheduler and self._store is store
+
     def capture_idle(self) -> None:
         with self._ownership_lock:
             if (any(not task.done() for task in self._tasks) or self._cleanup_pending
