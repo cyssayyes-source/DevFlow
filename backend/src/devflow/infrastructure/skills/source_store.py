@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-from pathlib import Path, PureWindowsPath
+from pathlib import PureWindowsPath
 import re
 import sqlite3
 
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.workspaces.models import FileIdentity
-from devflow.application.common.errors import StorageError
 from devflow.application.skills.errors import SkillSourceConflict
 from devflow.application.skills.models import SkillSourceRegistration
 
@@ -51,6 +50,9 @@ class SkillSourceStore:
         volume, file_id = (int(part) for part in row["root_identity"].split(":"))
         return SkillSourceRegistration(row["source_id"], row["scope"], row["workspace_id"],
             row["root_path"], FileIdentity(volume, file_id), bool(row["enabled"]), row["config_version"])
+
+    def database_identity(self) -> object:
+        return self.database
 
     def get(self, source_id: str) -> SkillSourceRegistration | None:
         if _SOURCE_ID.fullmatch(source_id) is None:

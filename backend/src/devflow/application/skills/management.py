@@ -14,7 +14,7 @@ class SkillSourceManagement:
         self._identify_root = identify_root
 
     def uses_database(self, database: object) -> bool:
-        return database is not None and getattr(self.store, "database", None) is database
+        return database is not None and self.store.database_identity() is database
 
     def list_sources(
         self, workspace_id: str | None, *, include_disabled: bool,
