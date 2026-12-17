@@ -12,6 +12,7 @@ from devflow.context.compaction_exchange import CompactionExchangeError, parse_c
 from devflow.context.compaction_input import parse_compaction_input
 from devflow.context.documents_v2 import decode_context_document
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
+from devflow.infrastructure.sqlite.repositories import compaction, model_steps
 from devflow.runtime.agent_runtime import AgentRuntimeService
 from devflow.runtime.compaction_records import load_compaction_record, require_compaction_record
 from devflow.runtime.compaction_attempts import compaction_step_request, require_compaction_preparation
@@ -91,11 +92,10 @@ class ActiveCompactionPreparation:
             if limited is not None:
                 tx.commit()
                 return limited
-            row = tx.execute("SELECT manifest FROM generic_context_assemblies WHERE run_id=? AND assembly_id=?",
-                             (identity.run_id, request.summary_request.request_id)).fetchone()
+            row = compaction.context_assembly(tx, identity.run_id, request.summary_request.request_id)
             if row is None:
                 raise StorageError("COMPACTION_MODEL_REQUEST_CORRUPT")
-            manifest = decode_context_document("ContextManifest", row[0].encode())
+            manifest = decode_context_document("ContextManifest", row["manifest"].encode())
         step = compaction_step_request(record, manifest)
         measurement = manifest["measurement"]
         return runtime.gateway.register_logical_step(identity, request.summary_request, step,
@@ -136,23 +136,20 @@ class StoppedCompactionExchange:
                 current = retries._request(proof.position, preparation.step, resolution.original_outcome)
                 retries._history(tx, current, facts)
                 key = resolution.decision_ref.removeprefix("retry_decision_")
-                row = tx.execute("SELECT response_body FROM command_receipts WHERE scope=? AND idempotency_key=?",
-                                  ("model_retry:" + previous["id"], key)).fetchone()
+                row = model_steps.retry_receipt(tx, previous["id"], key)
                 try:
                     if row is None or retries._prior(tx, loads(row[0])["request"], facts) != resolution:
                         raise StorageError("COMPACTION_RETRY_RECEIPT_CORRUPT")
                 except (ValueError, TypeError, KeyError, AttributeError) as error:
                     raise StorageError("COMPACTION_RETRY_RECEIPT_CORRUPT") from error
             gateway._current(tx, identity, step, starting=True)
-            attempt = tx.execute("SELECT * FROM model_attempts WHERE id=? AND run_id=? AND model_step_id=?",
-                (outcome.attempt_id, identity.run_id, step["id"])).fetchone()
+            attempt = model_steps.attempt_for_step(tx, identity.run_id, step["id"], outcome.attempt_id)
             if (attempt is None or step["status"] != "completed" or step["current_attempt_id"] is not None
                     or step["accepted_attempt_id"] != outcome.attempt_id or step["response_ref"] != outcome.response_ref
                     or attempt["status"] != "completed" or attempt["response_ref"] != outcome.response_ref
                     or attempt["local_finished_at"] is None):
                 raise AdmissionDenied("COMPACTION_ACCEPTED_RESULT_REQUIRED")
-            retirement = tx.execute("SELECT * FROM model_retirements WHERE id=?",
-                                    (attempt["local_retirement_ref"],)).fetchone()
+            retirement = model_steps.retirement(tx, attempt["local_retirement_ref"])
             if (retirement is None or (retirement["attempt_id"], retirement["execution_epoch"], retirement["worker_id"],
                     retirement["request_task_done"], retirement["provider_closed"]) != (
                     attempt["id"], identity.execution_epoch, self.runtime.scheduler.worker_id, 1, 1)

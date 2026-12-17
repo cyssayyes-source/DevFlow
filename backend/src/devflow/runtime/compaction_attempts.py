@@ -8,11 +8,13 @@ from typing import Any, cast
 from contracts.validation import loads
 from devflow.agent.agent_documents import decode_agent_document
 from devflow.agent.decisions import DecisionBasis
-from devflow.agent.graph_documents import decode_graph_document
 from devflow.context.builder import canonical_bytes
 from devflow.context.compaction_instruction import compaction_instruction
 from devflow.context.documents_v2 import decode_context_document
-from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
+from devflow.application.context.compaction_dispatch import require_compaction_origin
+from devflow.infrastructure.sqlite import SqliteUnitOfWork
+from devflow.infrastructure.sqlite.repositories import compaction
+from devflow.infrastructure.sqlite.repositories.graph_segments import latest_segment_evidence
 from devflow.runtime.compaction_records import CompactionRecord, require_compaction_record
 from devflow.runtime.compaction_versions import COMPACTION_GRAPHS
 from devflow.runtime.logical_steps import LogicalModelSteps
@@ -40,18 +42,16 @@ def require_compaction_preparation(tx: SqliteUnitOfWork, scheduler: RunScheduler
                                    ) -> tuple[CompactionRecord, PreparedLogicalModel]:
     """Bind the immutable receipt and complete original input, including after retry."""
     try:
-        row = tx.execute("SELECT request FROM compaction_model_requests WHERE id=? AND run_id=?",
-                         (step["request_id"], identity.run_id)).fetchone()
+        row = compaction.model_request(tx, identity.run_id, step["request_id"])
         if row is None:
             raise StorageError("COMPACTION_MODEL_PREPARATION_CORRUPT")
-        request = cast(ModelRoleRequest, decode_agent_document(row[0].encode(), expected_type=ModelRoleRequest))
+        request = cast(ModelRoleRequest, decode_agent_document(row["request"].encode(), expected_type=ModelRoleRequest))
         record = require_compaction_record(tx, identity, request)
         preparation = LogicalModelSteps(scheduler).prior(tx, identity, request)
-        assembly = tx.execute("SELECT manifest FROM generic_context_assemblies WHERE assembly_id=? AND run_id=?",
-                              (request.request_id, identity.run_id)).fetchone()
+        assembly = compaction.context_assembly(tx, identity.run_id, request.request_id)
         if assembly is None or not isinstance(preparation, PreparedLogicalModel):
             raise StorageError("COMPACTION_MODEL_PREPARATION_CORRUPT")
-        manifest = decode_context_document("ContextManifest", assembly[0].encode())
+        manifest = decode_context_document("ContextManifest", assembly["manifest"].encode())
         expected = compaction_step_request(record, manifest)
         schema = "urn:devflow:compaction-output:candidate:v1:sha256:" + sha256(
             compaction_instruction().schema_bytes).hexdigest()
@@ -77,22 +77,6 @@ def require_compaction_dispatch_position(tx: SqliteUnitOfWork, scheduler: RunSch
     """Match the original reserved segment; actual saver ownership is checked separately."""
     if (identity.graph_version, identity.state_schema_version) not in COMPACTION_GRAPHS:
         raise AdmissionDenied("COMPACTION_GRAPH_REQUIRED")
-    row = tx.execute("SELECT * FROM graph_segments WHERE run_id=? ORDER BY rowid DESC LIMIT 1",
-                     (identity.run_id,)).fetchone()
-    if (row is None or (row["status"], row["operation"], row["execution_epoch"], row["worker_id"]) !=
-            ("reserved", "advance", identity.execution_epoch, scheduler.worker_id)):
-        raise AdmissionDenied("COMPACTION_GRAPH_ORIGIN_REQUIRED")
-    try:
-        request = loads(row["request"])
-        position = cast(GraphPosition, decode_graph_document(canonical_bytes(request["expected"]),
-                                                             expected_type=GraphPosition))
-        if (set(request) != {"expected"} or row["request_hash"] != request_digest({
-                "identity": asdict(identity), "operation": "advance", "request": request})):
-            raise StorageError("COMPACTION_GRAPH_ORIGIN_CORRUPT")
-    except (ValueError, TypeError, KeyError, AttributeError) as error:
-        raise StorageError("COMPACTION_GRAPH_ORIGIN_CORRUPT") from error
-    if (position.identity != identity or position.kind != "boundary" or position.waits
-            or not position.tasks or position.tasks[-1].node != node
-            or expected is not None and position != expected):
-        raise AdmissionDenied("COMPACTION_GRAPH_ORIGIN_REQUIRED")
-    return position
+    return require_compaction_origin(
+        latest_segment_evidence(tx, identity.run_id), identity, scheduler.worker_id, node=node, expected=expected,
+    )
