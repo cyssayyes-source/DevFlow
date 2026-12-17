@@ -410,6 +410,14 @@ class ApplicationLayeringTests(unittest.TestCase):
                         violations.append(f"{source.relative_to(root)}: {marker}")
         self.assertEqual(violations, [])
 
+    def test_runtime_reuses_injected_artifact_registry(self):
+        violations = []
+        for source in (SOURCE_ROOT / "runtime").rglob("*.py"):
+            for line_number, line in enumerate(source.read_text(encoding="utf-8").splitlines(), 1):
+                if "SqliteArtifactRegistry(" in line:
+                    violations.append(f"{source.relative_to(SOURCE_ROOT)}:{line_number}")
+        self.assertEqual(violations, [])
+
 
 if __name__ == "__main__":
     unittest.main()
