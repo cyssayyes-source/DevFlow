@@ -7,6 +7,7 @@ from typing import Any
 from contracts.validation import loads
 from devflow.context.builder import canonical_bytes
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
+from devflow.infrastructure.sqlite.repositories import compaction, model_steps
 from devflow.runtime.agent_runtime import AgentRuntimeService
 from devflow.runtime.compaction_candidate_rejection import (
     RejectedCompactionCandidate, inspect_candidate_or_rejection,
@@ -51,11 +52,9 @@ class CompactionFallbackService:
         if result.disposition not in {"no_benefit", "capacity_exceeded"}:
             raise AdmissionDenied("COMPACTION_NON_USEFUL_RESULT_REQUIRED")
         identity, request = proof.position.identity, proof.request
-        if tx.execute("SELECT 1 FROM compaction_successors WHERE ready_id=? OR original_request_id=?",
-            (request.summary_request.request_id, request.original_request.request_id)).fetchone():
+        if compaction.has_successor_route(tx, request.summary_request.request_id, request.original_request.request_id):
             raise AdmissionDenied("COMPACTION_SUCCESSOR_ALREADY_REGISTERED")
-        if tx.execute("SELECT 1 FROM model_steps WHERE run_id=? AND request_id=?",
-            (identity.run_id, request.original_request.request_id)).fetchone():
+        if model_steps.has_request(tx, identity.run_id, request.original_request.request_id):
             raise AdmissionDenied("COMPACTION_MODEL_ALREADY_PREPARED")
         record = require_compaction_record(tx, identity, request.summary_request)
         original = original_binding(tx, record)
@@ -106,14 +105,17 @@ class CompactionFallbackService:
                 existing = load_fallback_record(tx, identity, proof.request.summary_request)
                 if existing is None:
                     now = utc_timestamp(self.runtime.scheduler.clock())
-                    tx.execute("INSERT INTO compaction_fallbacks VALUES(?,?,?,?,?,?,?,?,?,?,?)", (
-                        proof.request.summary_request.request_id, identity.run_id,
-                        proof.request.summary_request.request_id, proof.request.original_request.request_id,
-                        prepared.material.original.input_ref.artifact_id, result.evaluation_ref.artifact_id,
-                        sha256(suppression).hexdigest(), suppression.decode(), encoded.decode(), digest, now))
-                    tx.store_receipt("compaction_fallback:" + identity.run_id, proof.request.summary_request.request_id,
-                        fallback_command(proof), 201, loads(canonical_bytes({"binding": binding, "sha256": digest,
-                            "decision_ref": "compaction_fallback_" + digest})), now)
+                    write = compaction.FallbackWrite(
+                        summary_id=proof.request.summary_request.request_id, run_id=identity.run_id,
+                        original_id=proof.request.original_request.request_id,
+                        original_input_ref=prepared.material.original.input_ref.artifact_id,
+                        suppression_key=sha256(suppression).hexdigest(), suppression=suppression.decode(),
+                        binding=encoded.decode(), digest=digest, now=now,
+                    )
+                    write.insert_evaluated(tx, result.evaluation_ref.artifact_id)
+                    write.store_receipt(tx, fallback_command(proof), loads(canonical_bytes({
+                        "binding": binding, "sha256": digest, "decision_ref": "compaction_fallback_" + digest,
+                    })))
                     existing = load_fallback_record(tx, identity, proof.request.summary_request)
                 if existing is None or existing.binding != encoded:
                     raise StorageError(CORRUPT)
@@ -189,11 +191,9 @@ class CompactionFallbackService:
             self.sources.source_check(tx, record.basis, self.runtime.scheduler.clock())
             self.runtime.scheduler.admit(tx, identity)
             self.ready._open(identity)
-            if (tx.execute("SELECT 1 FROM compaction_ready WHERE id=?", (request.summary_request.request_id,)).fetchone()
-                    or tx.execute("SELECT 1 FROM command_receipts WHERE scope=? AND idempotency_key=?",
-                        ("compaction_replacement:" + identity.run_id, request.summary_request.request_id)).fetchone()
-                    or tx.execute("SELECT 1 FROM model_steps WHERE run_id=? AND request_id=?",
-                        (identity.run_id, request.original_request.request_id)).fetchone()):
+            if (compaction.has_ready_result(tx, request.summary_request.request_id)
+                    or compaction.has_receipt(tx, "compaction_replacement:" + identity.run_id, request.summary_request.request_id)
+                    or model_steps.has_request(tx, identity.run_id, request.original_request.request_id)):
                 raise AdmissionDenied("COMPACTION_FALLBACK_CONFLICT")
             value = self._candidate_rejection_binding(publication.reference, evidence, record.selection)
             encoded = canonical_bytes(value)
@@ -203,14 +203,16 @@ class CompactionFallbackService:
             if existing is None:
                 now = utc_timestamp(self.runtime.scheduler.clock())
                 self.sources.registry.register(tx, publication, kind="compaction_candidate_rejection", created_at=now)
-                tx.execute("INSERT INTO compaction_candidate_fallbacks VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", (
-                    request.summary_request.request_id, identity.run_id, request.original_request.request_id,
-                    record.selection.input_ref.artifact_id, response_ref.artifact_id, rejected.error_code,
-                    publication.reference.artifact_id,
-                    sha256(suppression).hexdigest(), suppression.decode(), encoded.decode(), digest, now))
-                tx.store_receipt("compaction_fallback:" + identity.run_id, request.summary_request.request_id,
-                    fallback_command(proof), 201, loads(canonical_bytes({"binding": value, "sha256": digest,
-                        "decision_ref": "compaction_fallback_" + digest})), now)
+                write = compaction.FallbackWrite(
+                    summary_id=request.summary_request.request_id, run_id=identity.run_id,
+                    original_id=request.original_request.request_id, original_input_ref=record.selection.input_ref.artifact_id,
+                    suppression_key=sha256(suppression).hexdigest(), suppression=suppression.decode(),
+                    binding=encoded.decode(), digest=digest, now=now,
+                )
+                write.insert_candidate(tx, response_ref.artifact_id, rejected.error_code, publication.reference.artifact_id)
+                write.store_receipt(tx, fallback_command(proof), loads(canonical_bytes({
+                    "binding": value, "sha256": digest, "decision_ref": "compaction_fallback_" + digest,
+                })))
                 existing = load_fallback_record(tx, identity, request.summary_request)
             if (existing is None or existing.disposition != "candidate_invalid"
                     or existing.binding != encoded):

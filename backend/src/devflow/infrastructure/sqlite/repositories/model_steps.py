@@ -85,3 +85,9 @@ def retry_receipts(tx: SqliteUnitOfWork, attempt_id: str) -> list[sqlite3.Row]:
     return tx.execute(
         "SELECT idempotency_key,response_body FROM command_receipts WHERE scope=?", ("model_retry:" + attempt_id,)
     ).fetchall()
+
+
+def has_request(tx: SqliteUnitOfWork, run_id: str, request_id: str) -> bool:
+    return tx.execute(
+        "SELECT 1 FROM model_steps WHERE run_id=? AND request_id=?", (run_id, request_id)
+    ).fetchone() is not None

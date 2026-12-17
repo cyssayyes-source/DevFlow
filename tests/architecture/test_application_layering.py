@@ -100,7 +100,7 @@ class ApplicationLayeringTests(unittest.TestCase):
     def test_migrated_services_delegate_sql_to_repositories(self):
         services = (
             "agent_sources", "cancellation", "compaction_adoption", "compaction_adoption_records",
-            "compaction_context", "compaction_fallback_records", "compaction_failure", "compaction_failure_fallback", "compaction_failure_records", "compaction_records",
+            "compaction_context", "compaction_fallback", "compaction_fallback_records", "compaction_failure", "compaction_failure_fallback", "compaction_failure_records", "compaction_records",
             "compaction_requests", "compaction_selection", "compaction_successor_authority",
             "compaction_successor_dispatch", "compaction_successor", "compaction_successor_records", "queued_cancellation", "run_authorization",
             "run_authorization_service", "run_creation_intents", "scheduler", "termination",

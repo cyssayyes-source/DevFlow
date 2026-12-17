@@ -275,9 +275,13 @@ def failure_fallback(tx: SqliteUnitOfWork, request_id: str) -> sqlite3.Row | Non
     return row
 
 
+def has_ready_result(tx: SqliteUnitOfWork, summary_id: str) -> bool:
+    return tx.execute("SELECT 1 FROM compaction_ready WHERE id=?", (summary_id,)).fetchone() is not None
+
+
 def has_replacement_route(tx: SqliteUnitOfWork, run_id: str, summary_id: str, original_id: str) -> bool:
     return (
-        tx.execute("SELECT 1 FROM compaction_ready WHERE id=?", (summary_id,)).fetchone() is not None
+        has_ready_result(tx, summary_id)
         or has_receipt(tx, "compaction_replacement:" + run_id, summary_id)
         or has_successor_route(tx, summary_id, original_id)
     )
@@ -381,3 +385,62 @@ def fallback_ids(tx: SqliteUnitOfWork, run_id: str) -> list[str]:
         (run_id, run_id, run_id),
     ).fetchall()
     return [row["id"] for row in rows]
+
+
+@dataclass(frozen=True, slots=True)
+class FallbackWrite:
+    summary_id: str
+    run_id: str
+    original_id: str
+    original_input_ref: str
+    suppression_key: str
+    suppression: str
+    binding: str
+    digest: str
+    now: str
+
+    def store_receipt(self, tx: SqliteUnitOfWork, command: dict[str, Any], response: dict[str, Any]) -> None:
+        tx.store_receipt("compaction_fallback:" + self.run_id, self.summary_id, command, 201, response, self.now)
+
+    def insert_evaluated(self, tx: SqliteUnitOfWork, evaluation_ref: str) -> None:
+        tx.execute(
+            "INSERT INTO compaction_fallbacks VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+            (
+                self.summary_id,
+                self.run_id,
+                self.summary_id,
+                self.original_id,
+                self.original_input_ref,
+                evaluation_ref,
+                self.suppression_key,
+                self.suppression,
+                self.binding,
+                self.digest,
+                self.now,
+            ),
+        )
+
+    def insert_candidate(
+        self,
+        tx: SqliteUnitOfWork,
+        response_ref: str,
+        error_code: str,
+        evidence_ref: str,
+    ) -> None:
+        tx.execute(
+            "INSERT INTO compaction_candidate_fallbacks VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+            (
+                self.summary_id,
+                self.run_id,
+                self.original_id,
+                self.original_input_ref,
+                response_ref,
+                error_code,
+                evidence_ref,
+                self.suppression_key,
+                self.suppression,
+                self.binding,
+                self.digest,
+                self.now,
+            ),
+        )
