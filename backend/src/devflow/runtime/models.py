@@ -52,6 +52,7 @@ from devflow.runtime.compaction_attempts import require_compaction_preparation, 
 from devflow.runtime.compaction_successor_authority import require_adopted_successor
 from devflow.application.runs.limits import RunLimits
 from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
+from devflow.infrastructure.sqlite.repositories import model_steps
 from devflow.runtime.model_telemetry import publish_model_evidence
 from devflow.integrations.telemetry.ports import TelemetrySink
 from devflow.infrastructure.sqlite.repositories import providers
@@ -294,15 +295,11 @@ class ModelGateway:
                     or any(owner == identity and not task.done() for task, owner in self._task_owners.items())):
                 raise AdmissionDenied("MODEL_RETIREMENT_UNVERIFIED")
             owned = frozenset(self._owned_attempts.get(identity, ()))
-        run = tx.execute("SELECT r.graph_thread_id,r.execution_epoch,r.worker_id,c.graph_version,c.state_schema_version "
-                         "FROM runs r JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?", (identity.run_id,)).fetchone()
+        run = model_steps.execution_identity(tx, identity.run_id)
         if run is None or tuple(run) != (identity.graph_thread_id, identity.execution_epoch, self.scheduler.worker_id,
                                         identity.graph_version, identity.state_schema_version):
             raise AdmissionDenied("EXECUTION_EPOCH_CONFLICT")
-        rows = tx.execute("SELECT a.id,a.execution_epoch,a.worker_id,a.status,a.local_retirement_ref,a.charged_tokens,"
-                          "a.local_finished_at,r.attempt_id,r.execution_epoch AS retired_epoch,r.worker_id AS retired_worker,"
-                          "r.request_task_done,r.provider_closed FROM model_attempts a LEFT JOIN model_retirements r "
-                          "ON r.id=a.local_retirement_ref WHERE a.run_id=? ORDER BY a.id", (identity.run_id,)).fetchall()
+        rows = model_steps.retirement_facts(tx, identity.run_id)
         for row in rows:
             if (row["id"] not in owned or row["execution_epoch"] != identity.execution_epoch
                     or row["worker_id"] != self.scheduler.worker_id or row["status"] in {"reserved", "requesting"}

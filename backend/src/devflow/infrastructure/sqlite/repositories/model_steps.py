@@ -19,6 +19,24 @@ def find(tx: SqliteUnitOfWork, run_id: str, step_id: str) -> sqlite3.Row | None:
     return row
 
 
+def execution_identity(reader: sqlite3.Connection | SqliteUnitOfWork, run_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = reader.execute(
+        "SELECT r.graph_thread_id,r.execution_epoch,r.worker_id,c.graph_version,c.state_schema_version "
+        "FROM runs r JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?", (run_id,)
+    ).fetchone()
+    return row
+
+
+def retirement_facts(tx: sqlite3.Connection | SqliteUnitOfWork, run_id: str) -> list[sqlite3.Row]:
+    rows: list[sqlite3.Row] = tx.execute(
+        "SELECT a.id,a.execution_epoch,a.worker_id,a.status,a.local_retirement_ref,a.charged_tokens,"
+        "a.local_finished_at,r.attempt_id,r.execution_epoch AS retired_epoch,r.worker_id AS retired_worker,"
+        "r.request_task_done,r.provider_closed FROM model_attempts a LEFT JOIN model_retirements r "
+        "ON r.id=a.local_retirement_ref WHERE a.run_id=? ORDER BY a.id", (run_id,)
+    ).fetchall()
+    return rows
+
+
 def find_attempt(tx: SqliteUnitOfWork, attempt_id: str) -> sqlite3.Row | None:
     row: sqlite3.Row | None = tx.execute("SELECT * FROM model_attempts WHERE id=?", (attempt_id,)).fetchone()
     return row
