@@ -53,7 +53,7 @@ class ModelRetryService:
                                                       Awaitable[GraphPosition]] | None = None,
                  fallback_checkpoint_check: Callable[[GraphIdentity, PreparedCompactionFallback, ModelOutcome],
                                                      Awaitable[GraphPosition]] | None = None) -> None:
-        if gateway.scheduler is not sources.scheduler or gateway._sources != sources.source_check:
+        if gateway.scheduler is not sources.scheduler or gateway.source_check != sources.source_check:
             raise ValueError("Retry decisions require the original model and source services")
         self.gateway, self.sources = gateway, sources
         self.scheduler, self.database = gateway.scheduler, gateway.database
