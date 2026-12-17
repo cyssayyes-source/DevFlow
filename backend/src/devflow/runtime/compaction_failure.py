@@ -146,7 +146,7 @@ class StoppedCompactionFailure:
                 usage = canonical_bytes(result["usage"])
                 _require(initial["revision"] == 1 and canonical_bytes(loads(initial["usage"])) == usage
                     and initial["usage_hash"] == sha256(usage).hexdigest()
-                    and initial["charged_tokens"] == gateway._charge(result["usage"], attempt["reserved_tokens"]))
+                    and initial["charged_tokens"] == gateway.charge(result["usage"], attempt["reserved_tokens"]))
                 return {"request": request, "result": result, "retirement": dict(retirement),
                     "initial_usage": dict(initial), "reserved_tokens": attempt["reserved_tokens"],
                     "step_request_hash": step["request_hash"], "registration_sha256": record.request_sha256,

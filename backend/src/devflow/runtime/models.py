@@ -1081,6 +1081,11 @@ class ModelGateway:
             raise ValueError("Token accounting exceeds supported range")
         return cast(int, amount)
 
+    @staticmethod
+    def charge(usage: dict[str, Any], reservation: int) -> int:
+        """Calculate bounded token usage for trusted runtime collaborators."""
+        return ModelGateway._charge(usage, reservation)
+
     def _settle(self, identity: GraphIdentity, request: dict[str, Any], result: dict[str, Any], *,
                 elapsed: float, allow_adoption: bool, allow_retry: bool = False,
                 retry_after: RetryAfter | None = None) -> ModelOutcome:
