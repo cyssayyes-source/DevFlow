@@ -16,7 +16,6 @@ from devflow.agent.agent_documents import decode_agent_document
 from devflow.agent.decisions import DecisionBasis, ToolDecision
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
-from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime.approval_display import ApprovalDisplayService
 from devflow.runtime.human import HumanWaitService
 from devflow.runtime.local_index_progress import build_progress
@@ -97,7 +96,9 @@ class ToolCycleService:
         self.scheduler, self.database, self.roles = scheduler, scheduler.database, roles
         self.gateway, self.human, self.store = gateway, human, store
         self.verifier, self.display, self.patch = verifier, display, patch
-        self.registry = SqliteArtifactRegistry(self.database)
+        # The store owns the committed artifact registry. Reuse its capability
+        # instead of constructing a concrete SQLite adapter in the runtime.
+        self.registry = store.registry
         self._progress_material: ContextVar[dict[str, bytes] | None] = ContextVar("tool_progress_material", default=None)
 
     def _mapping(self, tx: SqliteUnitOfWork, identity: GraphIdentity, group: ToolGroup, call_id: str) -> ToolCallMapping:
