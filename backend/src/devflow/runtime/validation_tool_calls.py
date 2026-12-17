@@ -6,7 +6,10 @@ from dataclasses import asdict
 from typing import Any
 
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
-from devflow.application.tool_execution.validation import selector_arguments as selector_arguments
+from devflow.application.tool_execution.validation import (
+    select_validation_request,
+    selector_arguments as selector_arguments,
+)
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.state.ports import GraphIdentity
 from devflow.tools.types import ArtifactRef as WireRef
@@ -22,11 +25,7 @@ def _selected_request(tx: SqliteUnitOfWork, run_id: str, arguments: dict[str, An
     frozen = WorkspaceValidationPolicies.frozen_for(tx, run_id)
     if frozen is None:
         return None
-    selected = [request for scope, request in zip(frozen.scopes, frozen.requests(), strict=True)
-                if arguments == selector_arguments(scope)]
-    if len(selected) > 1:
-        raise AdmissionDenied("VALIDATION_SELECTOR_AMBIGUOUS")
-    return selected[0] if selected else None
+    return select_validation_request(frozen.scopes, frozen.requests(), arguments)
 
 
 def verify_validation_mapping(tx: SqliteUnitOfWork, request: dict[str, Any], value: dict[str, Any],

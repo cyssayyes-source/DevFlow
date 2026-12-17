@@ -1,6 +1,12 @@
 """Pure validation request shaping for controlled process execution."""
 
-from typing import Any, Protocol
+from collections.abc import Sequence
+from typing import Any, Protocol, TypeVar
+
+from devflow.application.common.errors import AdmissionDenied
+
+
+_Request = TypeVar("_Request")
 
 
 class ValidationScope(Protocol):
@@ -24,3 +30,13 @@ def selector_arguments(scope: ValidationScope) -> dict[str, Any]:
         "argv": ["-m", "unittest", "discover", "-s", scope.start_directory,
                  "-t", scope.top_level_directory, "-p", scope.pattern]},
         "cwd": ".", "timeout_seconds": scope.timeout_seconds, "max_output_bytes": scope.max_output_bytes}
+
+
+def select_validation_request(scopes: Sequence[ValidationScope], requests: Sequence[_Request],
+                              arguments: dict[str, Any]) -> _Request | None:
+    """Resolve one exact selector against the frozen validation requests."""
+    selected = [request for scope, request in zip(scopes, requests, strict=True)
+                if arguments == selector_arguments(scope)]
+    if len(selected) > 1:
+        raise AdmissionDenied("VALIDATION_SELECTOR_AMBIGUOUS")
+    return selected[0] if selected else None
