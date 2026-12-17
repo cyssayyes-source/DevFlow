@@ -68,9 +68,7 @@ class CompactionReadyService:
         self.database, self.sources = runtime.database, runtime.sources
 
     def _open(self, identity: GraphIdentity) -> None:
-        state = self.coordinator._runs.get(identity)
-        if self.coordinator._closed or state is None or state.closed:
-            raise AdmissionDenied("GRAPH_DISPATCH_STOPPED")
+        self.coordinator.require_open(identity)
         self.runtime.gateway.require_open(identity)
 
     @staticmethod
