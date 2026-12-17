@@ -29,6 +29,13 @@ def artifact(tx: SqliteUnitOfWork, artifact_id: str) -> sqlite3.Row | None:
     return row
 
 
+def step_candidates(tx: SqliteUnitOfWork, run_id: str) -> list[sqlite3.Row]:
+    return tx.execute(
+        "SELECT source,candidate_ref FROM role_candidates "
+        "WHERE run_id=? AND kind='step_candidate' ORDER BY model_step_id", (run_id,)
+    ).fetchall()
+
+
 def find(tx: SqliteUnitOfWork, step_id: str) -> sqlite3.Row | None:
     row: sqlite3.Row | None = tx.execute("SELECT * FROM role_candidates WHERE model_step_id=?", (step_id,)).fetchone()
     return row

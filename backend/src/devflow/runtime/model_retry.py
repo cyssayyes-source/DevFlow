@@ -14,6 +14,9 @@ from devflow.agent.agent_documents import decode_agent_document, encode_agent_do
 from devflow.agent.decisions import DecisionBasis, DecisionSource, PlanDocument
 from devflow.agent.graph_documents import decode_graph_document, encode_graph_document
 from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
+from devflow.infrastructure.sqlite.repositories import (
+    accounting, agent_ledger, agent_plans, compaction, graph_segments, model_steps, role_candidates,
+)
 from devflow.runtime.agent_sources import AgentSourceService
 from devflow.runtime.models import ModelGateway, ModelProtocol, _MAX, _RETRYABLE
 from devflow.runtime.compaction_attempts import require_compaction_preparation
@@ -73,13 +76,11 @@ class ModelRetryService:
                 or logical != (self.gateway.protocol is ModelProtocol.ATTEMPT_V1)):
             raise AdmissionDenied("MODEL_RETRY_GRAPH_UNSUPPORTED")
         self.scheduler.lease.require_held()
-        run = tx.execute("SELECT r.execution_epoch,r.worker_id,r.graph_thread_id,c.graph_version,c.state_schema_version "
-            "FROM runs r JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?", (identity.run_id,)).fetchone()
+        run = graph_segments.execution_identity(tx, identity.run_id)
         if run is None or tuple(run) != (identity.execution_epoch, self.scheduler.worker_id,
                 identity.graph_thread_id, identity.graph_version, identity.state_schema_version):
             raise AdmissionDenied("MODEL_RETRY_IDENTITY_CONFLICT")
-        row = tx.execute("SELECT * FROM graph_segments WHERE run_id=? ORDER BY rowid DESC LIMIT 1",
-                         (identity.run_id,)).fetchone()
+        row = graph_segments.latest_segment_evidence(tx, identity.run_id)
         if (row is None or (row["execution_epoch"], row["worker_id"]) != (
                 identity.execution_epoch, self.scheduler.worker_id)
                 or row["status"] != ("reserved" if active else "settled")
@@ -105,8 +106,7 @@ class ModelRetryService:
         except (ValueError, TypeError, KeyError, AttributeError) as error:
             raise StorageError("MODEL_RETRY_STEP_CORRUPT") from error
         self.gateway._attempt_limits(tx, identity, step, require_preparation=True)
-        attempt = tx.execute("SELECT * FROM model_attempts WHERE id=? AND model_step_id=? AND run_id=?",
-            (outcome.attempt_id, prepared.model_step_id, identity.run_id)).fetchone()
+        attempt = model_steps.attempt_for_step(tx, identity.run_id, prepared.model_step_id, outcome.attempt_id)
         if (outcome.kind != "retry_wait" or outcome.model_step_id != prepared.model_step_id
                 or step["run_id"] != identity.run_id or attempt is None
                 or (attempt["execution_epoch"], attempt["worker_id"]) != (
@@ -116,7 +116,7 @@ class ModelRetryService:
                 or attempt["status"] not in {"failed", "unknown"} or attempt["retry_at"] is None
                 or attempt["result"] is None or attempt["local_finished_at"] is None):
             raise AdmissionDenied("MODEL_RETRY_BINDING_MISMATCH")
-        retirement = tx.execute("SELECT * FROM model_retirements WHERE id=?", (attempt["local_retirement_ref"],)).fetchone()
+        retirement = model_steps.retirement(tx, attempt["local_retirement_ref"])
         if (retirement is None or (retirement["attempt_id"], retirement["execution_epoch"], retirement["worker_id"],
                 retirement["request_task_done"], retirement["provider_closed"]) != (
                 attempt["id"], identity.execution_epoch, self.scheduler.worker_id, 1, 1)):
@@ -191,8 +191,7 @@ class ModelRetryService:
 
     def _history(self, tx: SqliteUnitOfWork, request: dict[str, Any], facts: dict[str, Any]) -> bool:
         """A later checkpoint retains every original decision and its attempt facts."""
-        rows = tx.execute("SELECT idempotency_key,response_body FROM command_receipts WHERE scope=?",
-                          ("model_retry:" + request["outcome"]["attempt_id"],)).fetchall()
+        rows = model_steps.retry_receipts(tx, request["outcome"]["attempt_id"])
         for row in rows:
             try:
                 previous = loads(row["response_body"])["request"]
@@ -224,8 +223,7 @@ class ModelRetryService:
         if original_plan is not None:
             original = cast(PlanDocument, decode_agent_document(
                 canonical_bytes(original_plan), expected_type=PlanDocument))
-            row = tx.execute("SELECT document FROM agent_plans WHERE run_id=? AND plan_id=? AND version=?",
-                (basis.run_id, original.pointer.plan_id, original.pointer.version)).fetchone()
+            row = agent_plans.plan(tx, basis.run_id, original.pointer.plan_id, original.pointer.version)
             if row is None or canonical_bytes(loads(row[0])) != canonical_bytes(original_plan):
                 raise AdmissionDenied("AGENT_PLAN_UNAVAILABLE")
             evidence = self.sources._evidence(tx, basis.run_id, original, now,
@@ -234,22 +232,17 @@ class ModelRetryService:
             if any(item["evidence_id"] not in by_id or canonical_bytes(by_id[item["evidence_id"]]) != canonical_bytes(item)
                    for item in snapshot["evidence"]):
                 raise AdmissionDenied("AGENT_EVIDENCE_UNAVAILABLE")
-        head = tx.execute("SELECT plan_id,plan_version FROM agent_plan_heads WHERE run_id=?",
-                          (basis.run_id,)).fetchone()
+        head = agent_ledger.plan_head(tx, basis.run_id)
         if head is None:
             raise AdmissionDenied("AGENT_PLAN_UNAVAILABLE")
         plan = self.sources._plan(tx, basis.run_id)
         if plan is None:
             if code == "AGENT_PLAN_SUPERSEDED" and original_plan is not None and tuple(head) == (None, None):
-                invalidation = tx.execute("SELECT reason FROM agent_plan_invalidations "
-                    "WHERE run_id=? AND plan_id=? AND plan_version=?",
-                    (basis.run_id, original.pointer.plan_id, original.pointer.version)).fetchone()
-                if invalidation is not None and invalidation[0] == "replan_requested":
+                if agent_plans.invalidation_reason(tx, basis.run_id, original.pointer) == "replan_requested":
                     return
             raise AdmissionDenied("AGENT_PLAN_UNAVAILABLE")
-        if tuple(head) != (plan.pointer.plan_id, plan.pointer.version) or tx.execute(
-                "SELECT 1 FROM agent_plan_invalidations WHERE run_id=? AND plan_id=? AND plan_version=?",
-                (basis.run_id, plan.pointer.plan_id, plan.pointer.version)).fetchone():
+        if (tuple(head) != (plan.pointer.plan_id, plan.pointer.version)
+                or agent_plans.invalidation_reason(tx, basis.run_id, plan.pointer) is not None):
             raise AdmissionDenied("AGENT_PLAN_UNAVAILABLE")
         self.sources.ledger_source_check(tx, plan.basis, now)
         try:
@@ -262,8 +255,7 @@ class ModelRetryService:
             raise AdmissionDenied("AGENT_PLAN_STATE_UNCHANGED")
         if snapshot["plan"] != current_plan:
             raise AdmissionDenied("AGENT_PLAN_SUPERSEDED")
-        rows = tx.execute("SELECT source,candidate_ref FROM role_candidates "
-            "WHERE run_id=? AND kind='step_candidate' ORDER BY model_step_id", (basis.run_id,)).fetchall()
+        rows = role_candidates.step_candidates(tx, basis.run_id)
         expected_refs = set()
         for row in rows:
             try:
@@ -298,15 +290,13 @@ class ModelRetryService:
                   attempt: sqlite3.Row) -> tuple[Disposition, str | None]:
         self.gateway._require_open(identity)
         run = self.gateway._current(tx, identity, step, starting=True, current_context=False)
-        latest = tx.execute("SELECT id FROM model_attempts WHERE model_step_id=? ORDER BY attempt_no DESC LIMIT 1",
-                            (step["id"],)).fetchone()
+        latest = model_steps.latest_attempt(tx, step["id"])
         if (step["status"] != "retry_wait" or step["current_attempt_id"] is not None
-                or step["accepted_attempt_id"] is not None or latest is None or latest[0] != attempt["id"]
-                or tx.execute("SELECT 1 FROM model_attempts WHERE run_id=? AND local_retirement_ref IS NULL",
-                              (identity.run_id,)).fetchone()):
+                or step["accepted_attempt_id"] is not None or latest != attempt["id"]
+                or model_steps.has_unretired_attempts(tx, identity.run_id)):
             raise AdmissionDenied("MODEL_RETRY_NOT_AUTHORIZED")
         limits = self.gateway._attempt_limits(tx, identity, step)
-        account = tx.execute("SELECT * FROM budget_accounts WHERE run_id=?", (identity.run_id,)).fetchone()
+        account = accounting.budget_account(tx, identity.run_id)
         if account is None:
             raise StorageError("MODEL_RETRY_BUDGET_MISSING")
         request = loads(step["request"])
@@ -327,8 +317,7 @@ class ModelRetryService:
         if step["role"] == "compactor":
             record, _ = require_compaction_preparation(tx, self.scheduler, identity, step)
             source_basis = record.original_basis
-        elif tx.execute("SELECT 1 FROM compaction_successors WHERE id=? AND run_id=?",
-                        (step["request_id"], identity.run_id)).fetchone() is not None:
+        elif compaction.successor(tx, identity.run_id, step["request_id"]) is not None:
             adopted = require_adopted_successor(tx, self.scheduler, identity, step)
             successor = require_successor_record(tx, identity, adopted.proof.link.successor.request)
             source_basis = successor.original.original_basis
@@ -381,8 +370,7 @@ class ModelRetryService:
                     fallback = (require_fallback_preparation(tx, self.scheduler, identity, row)
                         if fallback_for_step(tx, identity, row) is not None else None)
                     successor = (require_adopted_successor(tx, self.scheduler, identity, row).proof.link
-                        if tx.execute("SELECT 1 FROM compaction_successors WHERE id=? AND run_id=?",
-                                      (row["request_id"], identity.run_id)).fetchone() is not None else None)
+                        if compaction.successor(tx, identity.run_id, row["request_id"]) is not None else None)
                 if fallback is not None:
                     if self._fallback_checkpoint is None:
                         raise AdmissionDenied("MODEL_RETRY_VERIFIER_REQUIRED")
@@ -420,7 +408,7 @@ class ModelRetryService:
                         {"format": _FORMAT, "request": request, "facts": facts,
                          "resolution": asdict(resolution), "reason": reason}, utc_timestamp(self.gateway.clock()))
                     if disposition == "superseded":
-                        tx.execute("UPDATE model_steps SET status='superseded',version=version+1 WHERE id=?", (step["id"],))
+                        model_steps.supersede(tx, step["id"])
                     tx.commit()
                     return resolution
             except IdempotencyConflict:

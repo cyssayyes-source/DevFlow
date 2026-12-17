@@ -29,11 +29,16 @@ def read_run_limits(reader: AccountingReader, run_id: str) -> RunLimits:
     return verified_limits(_configuration(reader, run_id), run_id)
 
 
+def budget_account(reader: AccountingReader, run_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = reader.execute("SELECT * FROM budget_accounts WHERE run_id=?", (run_id,)).fetchone()
+    return row
+
+
 def read_budget(reader: AccountingReader, run_id: str) -> dict[str, Any]:
     config = reader.execute(
         "SELECT budget_limits,deadline_at FROM run_configurations WHERE run_id=?", (run_id,)
     ).fetchone()
-    account = reader.execute("SELECT * FROM budget_accounts WHERE run_id=?", (run_id,)).fetchone()
+    account = budget_account(reader, run_id)
     if config is None:
         raise AdmissionDenied("MODEL_BUDGET_UNAVAILABLE")
     unknown = reader.execute(
@@ -60,7 +65,7 @@ def read_loop_accounting(reader: AccountingReader, run_id: str) -> dict[str, Any
     if limits.mode != "loop_only.v1":
         raise AdmissionDenied("LOOP_ACCOUNTING_REQUIRED")
     try:
-        account = reader.execute("SELECT * FROM budget_accounts WHERE run_id=?", (run_id,)).fetchone()
+        account = budget_account(reader, run_id)
         steps = reader.execute("SELECT count(*) FROM model_steps WHERE run_id=?", (run_id,)).fetchone()[0]
         attempts = reader.execute(
             "SELECT count(*) AS attempts,coalesce(sum(charged_tokens),0) AS tokens,"

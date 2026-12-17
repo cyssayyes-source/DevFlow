@@ -103,6 +103,10 @@ def retirement_for_attempt(tx: SqliteUnitOfWork, run_id: str, attempt_id: str | 
     return row
 
 
+def supersede(tx: SqliteUnitOfWork, step_id: str) -> None:
+    tx.execute("UPDATE model_steps SET status='superseded',version=version+1 WHERE id=?", (step_id,))
+
+
 def count_for_run(tx: SqliteUnitOfWork, run_id: str) -> int:
     return int(tx.execute("SELECT count(*) FROM model_steps WHERE run_id=?", (run_id,)).fetchone()[0])
 

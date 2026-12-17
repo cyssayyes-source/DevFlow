@@ -7,6 +7,14 @@ from devflow.agent.decisions import PlanPointer
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 
 
+def invalidation_reason(tx: SqliteUnitOfWork, run_id: str, pointer: PlanPointer) -> str | None:
+    row = tx.execute(
+        "SELECT reason FROM agent_plan_invalidations WHERE run_id=? AND plan_id=? AND plan_version=?",
+        (run_id, pointer.plan_id, pointer.version),
+    ).fetchone()
+    return None if row is None else str(row["reason"])
+
+
 def plan(tx: SqliteUnitOfWork, run_id: str, plan_id: str, version: int) -> sqlite3.Row | None:
     return cast(
         sqlite3.Row | None,
