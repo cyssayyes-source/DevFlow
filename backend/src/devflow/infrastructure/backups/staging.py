@@ -16,8 +16,9 @@ from pathlib import Path
 import re
 from typing import Any, Iterator
 
+from devflow.application.common.errors import PrivateDirectoryError
 from devflow.infrastructure.private_directory import (
-    PrivateDirectoryError, _IoStatus, _ObjectAttributes, _UnicodeString,
+    _IoStatus, _ObjectAttributes, _UnicodeString,
     _WindowsSecurity, _path,
 )
 

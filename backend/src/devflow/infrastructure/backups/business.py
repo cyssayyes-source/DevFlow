@@ -18,8 +18,8 @@ import time
 from typing import TypeVar
 
 from devflow.infrastructure.sqlite.database import SqliteDatabase
-from devflow.infrastructure.write_barrier import WriteBarrierError, WriteFreeze, storage_write_barrier
-from devflow.application.common.errors import StorageError
+from devflow.infrastructure.write_barrier import WriteFreeze, storage_write_barrier
+from devflow.application.common.errors import StorageError, WriteBarrierError
 
 from .manifest import MAX_DATABASE_BYTES
 

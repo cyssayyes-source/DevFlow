@@ -175,7 +175,7 @@ class SqliteWorkspaceProtectionRepository:
         if stale_ids:
             placeholders = ",".join("?" for _ in stale_ids)
             revisions = [item[0] for item in transaction.execute(
-                f"SELECT id FROM protection_checkpoints WHERE run_id IN ({placeholders})", stale_ids
+                f"SELECT id FROM protection_checkpoints WHERE run_id IN ({placeholders})", tuple(stale_ids)
             ).fetchall()]
         for run_id in stale_ids:
             transaction.execute("DELETE FROM protection_tasks WHERE run_id=?", (run_id,))

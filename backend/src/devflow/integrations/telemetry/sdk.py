@@ -12,7 +12,7 @@ from importlib.metadata import version
 import ipaddress
 import json
 import math
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
 from devflow.integrations.telemetry.ports import TelemetryEvent
@@ -20,7 +20,7 @@ from devflow.runtime.telemetry import event_bytes, event_id, observation_id, tra
 
 if TYPE_CHECKING:
     import httpx
-    from langfuse.api.opentelemetry import OtelResourceSpan
+    OtelResourceSpan = Any
 
 
 SDK_VERSION = "5.3.0"
@@ -144,7 +144,7 @@ def _bounded_transport(transport: httpx.AsyncBaseTransport) -> httpx.AsyncBaseTr
 
 
 def _resource(event: TelemetryEvent) -> OtelResourceSpan:
-    from langfuse.api.opentelemetry import (
+    from langfuse.api.opentelemetry import (  # type: ignore[import-not-found]
         OtelAttribute, OtelAttributeValue, OtelResource, OtelResourceSpan,
         OtelScope, OtelScopeSpan, OtelSpan,
     )
@@ -224,7 +224,7 @@ class LangfuseSdkExporter:
         if version("langfuse") != SDK_VERSION:
             raise ValueError("Unsupported Langfuse SDK version")
         import httpx
-        from langfuse.api.client import AsyncLangfuseAPI
+        from langfuse.api.client import AsyncLangfuseAPI  # type: ignore[import-not-found]
 
         limits = httpx.Limits(max_connections=1, max_keepalive_connections=1)
         transport = http_transport if http_transport is not None else httpx.AsyncHTTPTransport(

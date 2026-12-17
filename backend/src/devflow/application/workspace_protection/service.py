@@ -8,7 +8,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
-from typing import Any
+from typing import Any, cast
 from uuid import uuid4
 
 from contracts.execution_v2 import execution_from_wire
@@ -235,7 +235,9 @@ class WorkspaceProtectionService:
                 return "INTERVENING_FILE_CHANGE"
             evidence = json.loads(self._artifact(step["evidence_ref"], run_id))
             result = execution_from_wire("FileWriteResult", evidence["result"])
-            expected_post = _wire_state(result["observation"]) if result["observation"] is not None else None
+            if result["observation"] is None:
+                return "FILE_WRITE_UNVERIFIED"
+            expected_post = _wire_state(result["observation"])
             if expected_post[0] != plan["after_sha256"]:
                 return "FILE_WRITE_UNVERIFIED"
         path = steps[-1]["path"]
@@ -252,8 +254,8 @@ class WorkspaceProtectionService:
         if digest == current.sha256 and content is not None:
             return "unchanged"
         guard = _RollbackGuard(FileWritePlan(current, digest, 0 if content is None else len(content)))
-        result = self.workspace_factory(workspace.root, write_guard=guard).write_file(current, content)
-        return "restored" if result.status == "applied" else result.error_code or "FILE_WRITE_UNVERIFIED"
+        write_result = self.workspace_factory(workspace.root, write_guard=guard).write_file(current, content)
+        return "restored" if write_result.status == "applied" else write_result.error_code or "FILE_WRITE_UNVERIFIED"
 
     def rollback(self, workspace_id: str, run_id: str, target: str, root_identity: str, operation: str) -> dict[str, Any]:
         with self.transactions.transaction() as tx:
@@ -275,7 +277,7 @@ class WorkspaceProtectionService:
                     raise protection_error("PROTECTION_OPERATION_CONFLICT")
                 if previous["status"] != "completed":
                     raise protection_error("PROTECTION_ROLLBACK_UNVERIFIED")
-                return json.loads(previous["result"])
+                return cast(dict[str, Any], json.loads(previous["result"]))
             if row["finished_at"] is None or row["phase"] == "rollback" or state.busy:
                 raise protection_error("WORKSPACE_BUSY")
             if state.checkpoint_count >= self.max_checkpoints:
@@ -297,7 +299,13 @@ class WorkspaceProtectionService:
             last_files = self._latest_files(run_id)
             for path_key in sorted(set(changed_paths) | set(target_files) | set(last_files)):
                 steps = changed_paths.get(path_key, [])
-                path = steps[-1]["path"] if steps else (last_files.get(path_key) or target_files.get(path_key))["path"]
+                checkpoint_file = last_files.get(path_key) or target_files.get(path_key)
+                if steps:
+                    path = steps[-1]["path"]
+                else:
+                    if checkpoint_file is None:
+                        raise protection_error("PROTECTION_CHECKPOINT_NOT_FOUND")
+                    path = checkpoint_file["path"]
                 try:
                     if steps:
                         disposition = self._reverse_file(workspace, run_id, steps)

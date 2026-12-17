@@ -9,7 +9,7 @@ from typing import Literal
 
 from devflow.application.common.errors import StorageError
 from devflow.application.common.ports import BusinessUnitOfWork
-from devflow.application.memory.ports import MemoryCandidateReader, MemoryCandidateWriter, MemoryReader, MemoryWriter, MemoryCandidateStore
+from devflow.application.memory.ports import MemoryCandidateReader, MemoryCandidateWriter, MemoryReader, MemoryWriter
 from devflow.application.memory.models import WorkspaceVersion
 from devflow.application.memory.policy import MemoryConflict
 from devflow.infrastructure.sqlite import SqliteDatabase
@@ -177,8 +177,8 @@ def origin(reader: SqlReader, scope: MemoryScope, memory_id: str, revision: int)
     return None if row is None else _candidate(row).source
 
 
-def get(tx: SqliteUnitOfWork, scope: MemoryScope, candidate_id: str) -> MemoryCandidate:
-    row = tx.execute(
+def get(reader: SqlReader, scope: MemoryScope, candidate_id: str) -> MemoryCandidate:
+    row = reader.execute(
         _CANDIDATES + "WHERE c.workspace_id=? AND c.id=?", (scope.id, candidate_id),
     ).fetchone()
     if row is None:
