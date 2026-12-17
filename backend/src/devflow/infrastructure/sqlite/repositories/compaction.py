@@ -275,23 +275,69 @@ def failure_fallback(tx: SqliteUnitOfWork, request_id: str) -> sqlite3.Row | Non
     return row
 
 
-def has_conflicting_failure_route(
-    tx: SqliteUnitOfWork,
-    run_id: str,
-    summary_id: str,
-    original_id: str,
-) -> bool:
-    if (
+def has_replacement_route(tx: SqliteUnitOfWork, run_id: str, summary_id: str, original_id: str) -> bool:
+    return (
         tx.execute("SELECT 1 FROM compaction_ready WHERE id=?", (summary_id,)).fetchone() is not None
         or has_receipt(tx, "compaction_replacement:" + run_id, summary_id)
         or tx.execute(
             "SELECT 1 FROM compaction_successors WHERE ready_id=? OR original_request_id=?", (summary_id, original_id)
         ).fetchone()
         is not None
-    ):
+    )
+
+
+def has_conflicting_failure_route(
+    tx: SqliteUnitOfWork,
+    run_id: str,
+    summary_id: str,
+    original_id: str,
+) -> bool:
+    if has_replacement_route(tx, run_id, summary_id, original_id):
         return True
     return any(
         tx.execute(f"SELECT 1 FROM {table} WHERE id=? OR original_request_id=?", (summary_id, original_id)).fetchone()
         is not None
         for table in ("compaction_fallbacks", "compaction_candidate_fallbacks")
     )
+
+
+def insert_failure_fallback(
+    tx: SqliteUnitOfWork,
+    *,
+    summary_id: str,
+    run_id: str,
+    original_id: str,
+    original_input_ref: str,
+    attempt_id: str | None,
+    retirement_ref: str,
+    response_ref: str | None,
+    error_code: str,
+    evidence_ref: str,
+    suppression_key: str,
+    suppression: str,
+    binding: str,
+    digest: str,
+    now: str,
+    command: dict[str, Any],
+    response: dict[str, Any],
+) -> None:
+    tx.execute(
+        "INSERT INTO compaction_failure_fallbacks VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (
+            summary_id,
+            run_id,
+            original_id,
+            original_input_ref,
+            attempt_id,
+            retirement_ref,
+            response_ref,
+            error_code,
+            evidence_ref,
+            suppression_key,
+            suppression,
+            binding,
+            digest,
+            now,
+        ),
+    )
+    tx.store_receipt("compaction_fallback:" + run_id, summary_id, command, 201, response, now)

@@ -41,6 +41,14 @@ subprocess boundary remain unchanged.
 - `application/models/retry.py` and `retry_resolution.py` own provider timing
   and retry decision facts. Their runtime port modules remain compatibility
   exports.
+- `application/context` owns role evidence selection, snapshot binding, and
+  compaction selection, failure eligibility, and adoption policy.
+- Agent context and compaction repositories own the SQLite reads used to
+  verify stored evidence. Context, request, successor, adoption, and failed
+  fallback registration use the caller's transaction for domain rows,
+  artifact metadata, and any associated command receipt. The runtime keeps
+  the current owner and graph checks, including the checks made after
+  artifact I/O and immediately before commit.
 - `context/ports.py` owns context units, source guards, measurements, and
   builder capabilities. `runtime/ports/context.py` is a compatibility export.
 - `context/historical.py` owns immutable historical Run result facts, while
