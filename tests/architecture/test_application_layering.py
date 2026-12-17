@@ -39,6 +39,29 @@ class ApplicationLayeringTests(unittest.TestCase):
                     violations.append(f"{name}:{node.lineno}: {ast.unparse(node)}")
         self.assertEqual(violations, [])
 
+    def test_model_gateway_collaborators_use_public_capabilities(self):
+        runtime = SOURCE_ROOT / "runtime"
+        collaborators = (runtime / "agent_runtime.py", runtime / "model_retry.py",
+                         *runtime.glob("compaction_*.py"))
+        violations = []
+        for source in collaborators:
+            tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.Attribute) or not node.attr.startswith("_"):
+                    continue
+                receiver = node.value
+                if ((isinstance(receiver, ast.Name) and receiver.id in {"gateway", "coordinator"})
+                        or isinstance(receiver, ast.Attribute) and receiver.attr in {"gateway", "coordinator"}):
+                    violations.append(f"{source.name}:{node.lineno}: {ast.unparse(node)}")
+        self.assertEqual(violations, [])
+
+        models = ast.parse((runtime / "models.py").read_text(encoding="utf-8"))
+        gateway = next(node for node in models.body if isinstance(node, ast.ClassDef) and node.name == "ModelGateway")
+        public_capabilities = {node.name for node in gateway.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}
+        self.assertTrue({"source_check", "tool_check", "checkpoint_check", "require_open", "read_step", "basis",
+                         "check_tools", "current", "verify_result", "artifact", "charge", "validate_document",
+                         "attempt_limits", "prepared", "track"} <= public_capabilities)
+
     def test_controlled_transport_has_canonical_entrypoints(self):
         from devflow.api.server import DesktopHttpServer as LegacyServer
         from devflow.api.transport.server import DesktopHttpServer
