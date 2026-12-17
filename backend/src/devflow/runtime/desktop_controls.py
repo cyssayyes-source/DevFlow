@@ -11,6 +11,7 @@ from contracts.api import validate_http_request
 from contracts.logical_observation_v2 import validate_control_response
 from contracts.validation import ContractError, loads
 from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
+from devflow.infrastructure.sqlite.repositories import run_control
 from devflow.runtime.execution_owner import AgentExecutionOwner
 from devflow.runtime.execution_shutdown import ExecutionShutdown
 from devflow.application.common.errors import AdmissionDenied
@@ -40,11 +41,10 @@ class DesktopControls:
         self.scheduler, self.database = owner.scheduler, owner.scheduler.database
 
     def _run(self, tx: SqliteUnitOfWork, run_id: str) -> sqlite3.Row:
-        row = tx.execute("SELECT r.*,c.config_snapshot,c.graph_version,c.state_schema_version FROM runs r "
-            "JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?", (run_id,)).fetchone()
+        row = run_control.configured_run(tx, run_id)
         if row is None:
             raise AdmissionDenied("RUN_NOT_FOUND")
-        return cast(sqlite3.Row, row)
+        return row
 
     @staticmethod
     def _identity(row: sqlite3.Row) -> GraphIdentity:
@@ -101,8 +101,7 @@ class DesktopControls:
         A public replay cannot turn a malformed internal receipt into a fresh
         HTTP projection. Valid caller validation errors remain ContractError.
         """
-        row = tx.execute("SELECT request_hash,response_status,response_body FROM command_receipts "
-                         "WHERE scope=? AND idempotency_key=?", (scope, key)).fetchone()
+        row = run_control.internal_receipt(tx, scope, key)
         if row is None:
             return
         if row["request_hash"] != request_digest(request):
@@ -134,8 +133,7 @@ class DesktopControls:
                     run_id=run_id, resource_id=run_id)
             internal_scope = ("pause:" + run_id if operation in {"pauseRun", "continueRun"}
                              else "cancel:" + run_id)
-            if tx.execute("SELECT 1 FROM command_receipts WHERE scope=? AND idempotency_key=?",
-                          (internal_scope, key)).fetchone() is not None:
+            if run_control.has_internal_receipt(tx, internal_scope, key):
                 raise IdempotencyConflict("Idempotency key is already bound to an internal control")
             row = self._fresh(tx, run_id, stopping=operation == "cancelRun")
             if operation == "cancelRun":
@@ -167,8 +165,7 @@ class DesktopControls:
                 run_id, binding = resource, None
             else:
                 kind: Literal["question", "approval"] = "question" if operation == "answerQuestion" else "approval"
-                table = "questions" if kind == "question" else "approvals"
-                wait = tx.execute(f"SELECT run_id,revision FROM {table} WHERE id=?", (resource,)).fetchone()
+                wait = run_control.wait_revision(tx, kind, resource)
                 if wait is None:
                     raise AdmissionDenied(kind.upper() + "_NOT_FOUND")
                 run_id = wait["run_id"]
