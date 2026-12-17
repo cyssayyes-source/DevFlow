@@ -86,16 +86,39 @@ class ApplicationLayeringTests(unittest.TestCase):
                 if isinstance(node, ast.ImportFrom) and module == "devflow.runtime.scheduler":
                     if any(alias.name.startswith("_") for alias in node.names):
                         violations.append(f"{source.relative_to(root)}:{node.lineno}: private scheduler import")
-                if isinstance(node, ast.Attribute) and node.attr == "_ready":
+                if isinstance(node, ast.Attribute) and node.attr.startswith("_"):
                     owner = node.value
                     if ((isinstance(owner, ast.Name) and owner.id == "scheduler")
                             or (isinstance(owner, ast.Attribute) and owner.attr in {"scheduler", "_scheduler"})):
-                        violations.append(f"{source.relative_to(root)}:{node.lineno}: private scheduler readiness")
+                        violations.append(f"{source.relative_to(root)}:{node.lineno}: private scheduler access {node.attr}")
                 if module and module.startswith("devflow.runtime.ports."):
                     name = module.rsplit(".", 1)[-1]
                     if name in migrated:
                         violations.append(f"{source.relative_to(root)}:{node.lineno}: {module}")
         self.assertEqual(violations, [])
+
+    def test_migrated_run_services_delegate_sql_to_repositories(self):
+        services = ("scheduler", "cancellation", "run_creation_intents", "run_authorization", "run_authorization_service")
+        for name in services:
+            source = SOURCE_ROOT / "runtime" / f"{name}.py"
+            tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
+            direct_sql = [
+                node.lineno for node in ast.walk(tree)
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                and node.func.attr in {"execute", "executemany", "executescript"}
+            ]
+            with self.subTest(service=name):
+                self.assertEqual(direct_sql, [])
+
+    def test_graph_port_compatibility_preserves_concrete_types(self):
+        from devflow.agent.state import ports
+        from devflow.application.runs import graph
+        from devflow.runtime.ports import graph as legacy
+
+        for name in legacy.__all__:
+            with self.subTest(name=name):
+                self.assertIs(getattr(ports, name), getattr(graph, name))
+                self.assertIs(getattr(legacy, name), getattr(graph, name))
 
     def test_legacy_ports_reexport_canonical_errors_and_workspace_facts(self):
         from devflow.application.common.errors import AdmissionDenied, ArtifactError, StorageError

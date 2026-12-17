@@ -149,7 +149,7 @@ class DesktopControls:
                 status = 200 if row["status"] in _TERMINAL else 202
             else:
                 action: Literal["pause", "continue"] = "pause" if operation == "pauseRun" else "continue"
-                receipt = self.scheduler._set_pause_in(tx, PauseCommand(run_id,
+                receipt = self.scheduler.set_pause_in(tx, PauseCommand(run_id,
                     request["expected_pause_generation"], key, action))
                 status = 202 if receipt.pause_status == "requested" else 200
             row = self._run(tx, run_id)
