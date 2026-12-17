@@ -25,6 +25,7 @@ from devflow.agent.state.ports import (
 from devflow.application.approvals.stage import require_current_basis, validate_proposal
 from devflow.infrastructure.sqlite.repositories import approvals
 from devflow.infrastructure.sqlite.repositories import graph_segments
+from devflow.infrastructure.sqlite.repositories import human_waits
 from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
 from devflow.agent.state.graph_recovery import UnenteredWaitProof
 from devflow.application.runs.projections import run_projection
@@ -242,8 +243,9 @@ class HumanWaitService:
             if reason:
                 self._invalidate(tx, identity, row, reason)
             outcome = "withdrawn_unentered" if reason or row["status"] in ("invalidated", "withdrawn", "expired") else "enter"
-            tx.execute(f"UPDATE {self.wait_table} SET entry_dispatch_id=?,entry_origin=?,entry_outcome=? WHERE id=?",
-                       ("entry_" + uuid4().hex, _graph(position), outcome, binding.wait_id))
+            human_waits.set_entry(
+                tx, self.wait_kind, binding.wait_id, "entry_" + uuid4().hex, _graph(position), outcome,
+            )
             entry = self._entry(self._approval(tx, identity, binding))
             tx.commit()
             return entry
@@ -262,8 +264,7 @@ class HumanWaitService:
             if self._entry(row) != entry:
                 raise AdmissionDenied("WAIT_ENTRY_CONFLICT")
             self._parked(tx, identity, position)
-            retirement = tx.execute("SELECT * FROM human_entry_retirements WHERE dispatch_id=?",
-                                    (entry.dispatch_id,)).fetchone()
+            retirement = human_waits.entry(tx, entry.dispatch_id)
             if retirement is not None:
                 if retirement["position"] != _graph(position) or position.waits:
                     raise AdmissionDenied("WAIT_ORIGINAL_POSITION_REQUIRED")
@@ -275,16 +276,14 @@ class HumanWaitService:
 
     def _effective_entry(self, tx: SqliteUnitOfWork, row: sqlite3.Row) -> WaitEntry:
         original = self._entry(row)
-        retirement = tx.execute("SELECT id FROM human_entry_retirements WHERE dispatch_id=?",
-                                (original.dispatch_id,)).fetchone()
+        retirement = human_waits.entry(tx, original.dispatch_id)
         return original if retirement is None else WaitEntry(original.binding, original.dispatch_id,
                                                               "withdrawn_unentered", retirement["id"])
 
     def _unentered_recorded(self, tx: SqliteUnitOfWork, row: sqlite3.Row) -> bool:
         if row["unentered_recorded"]:
             return True
-        return tx.execute("SELECT 1 FROM human_entry_retirements r JOIN human_unentered_receipts u "
-                          "ON u.retirement_id=r.id WHERE r.dispatch_id=?", (row["entry_dispatch_id"],)).fetchone() is not None
+        return human_waits.has_unentered_receipt(tx, row["entry_dispatch_id"])
 
     def retire_unentered(self, identity: GraphIdentity, proof: UnenteredWaitProof, segment_id: str) -> WaitEntry:
         """Consume a stopped adapter proof; do not release the slot before graph receipt."""
@@ -302,8 +301,7 @@ class HumanWaitService:
                 raise AdmissionDenied("WAIT_GRAPH_UNSETTLED")
             if row["wait_position"] is not None or approvals.resume_intent(tx, row["id"]) is not None:
                 raise AdmissionDenied("WAIT_UNENTERED_UNVERIFIED")
-            prior = tx.execute("SELECT * FROM human_entry_retirements WHERE dispatch_id=?",
-                               (proof.entry.dispatch_id,)).fetchone()
+            prior = human_waits.entry(tx, proof.entry.dispatch_id)
             if prior is not None:
                 if prior["proof"] != encoded or prior["segment_id"] != segment_id:
                     raise AdmissionDenied("WAIT_RETIREMENT_CONFLICT")
@@ -316,12 +314,12 @@ class HumanWaitService:
             elif row["status"] not in ("invalidated", "withdrawn", "expired"):
                 raise AdmissionDenied("WAIT_WITHDRAWAL_REQUIRED")
             retirement_id = "retirement_" + uuid4().hex
-            tx.execute("INSERT INTO human_entry_retirements VALUES (?,?,?,?,?,?,?,?)",
-                       (retirement_id, proof.entry.dispatch_id,
-                        row["id"] if self.wait_kind == "approval" else None,
-                        row["id"] if self.wait_kind == "question" else None, segment_id, encoded,
-                        _graph(proof.position), utc_timestamp(self.scheduler.clock())))
-            tx.execute(f"UPDATE {self.wait_table} SET confirmed_segment_id=? WHERE id=?", (segment_id, row["id"]))
+            human_waits.record_entry_retirement(
+                tx, retirement_id=retirement_id, dispatch_id=proof.entry.dispatch_id,
+                kind=self.wait_kind, wait_id=row["id"], segment_id=segment_id, proof=encoded,
+                position=_graph(proof.position), created_at=utc_timestamp(self.scheduler.clock()),
+            )
+            human_waits.confirm_entry(tx, self.wait_kind, row["id"], segment_id)
             result = self._effective_entry(tx, row)
             tx.commit()
             return result
@@ -334,9 +332,9 @@ class HumanWaitService:
             if self._effective_entry(tx, row) != entry or entry.outcome != "withdrawn_unentered" or row["wait_position"] is not None:
                 raise AdmissionDenied("WAIT_UNENTERED_UNVERIFIED")
             if row["entry_outcome"] == "withdrawn_unentered":
-                tx.execute(f"UPDATE {self.wait_table} SET unentered_recorded=1 WHERE id=?", (entry.binding.wait_id,))
+                human_waits.mark_unentered(tx, self.wait_kind, entry.binding.wait_id)
             elif not self._unentered_recorded(tx, row):
-                tx.execute("INSERT INTO human_unentered_receipts VALUES (?,?)", (entry.evidence_ref, utc_timestamp(self.scheduler.clock())))
+                human_waits.record_unentered_receipt(tx, entry.evidence_ref, utc_timestamp(self.scheduler.clock()))
             tx.commit()
 
     def _intent(self, tx: SqliteUnitOfWork, row: sqlite3.Row, kind: str, payload: dict[str, Any]) -> str:
@@ -402,8 +400,8 @@ class HumanWaitService:
                 raise AdmissionDenied("WAIT_ALREADY_SETTLED")
             run = self._run(tx, identity)
             if evidence.status == "entered":
-                if (row["entry_outcome"] != "enter" or evidence.target is None or tx.execute(
-                        "SELECT 1 FROM human_entry_retirements WHERE dispatch_id=?", (row["entry_dispatch_id"],)).fetchone()):
+                if (row["entry_outcome"] != "enter" or evidence.target is None
+                        or human_waits.has_retirement(tx, row["entry_dispatch_id"])):
                     raise AdmissionDenied("WAIT_ENTRY_UNVERIFIED")
                 if row["wait_position"] is None and (segment["operation"] != "advance"
                         or loads(segment["request"]).get("expected") != loads(row["entry_origin"])):
@@ -411,8 +409,7 @@ class HumanWaitService:
                 target = _graph(evidence.target)
                 if row["wait_position"] is not None and row["wait_position"] != target:
                     raise AdmissionDenied("WAIT_ORIGINAL_POSITION_REQUIRED")
-                tx.execute(f"UPDATE {self.wait_table} SET wait_position=?,confirmed_segment_id=? WHERE id=?",
-                           (target, segment_id, binding.wait_id))
+                human_waits.set_wait_position(tx, self.wait_kind, binding.wait_id, target, segment_id)
                 row = self._approval(tx, identity, binding)
                 reason = self._reason(tx, identity, run, row)
                 if reason or row["status"] in ("invalidated", "withdrawn", "expired"):
@@ -443,8 +440,7 @@ class HumanWaitService:
     def _confirm_retirement_boundary(self, tx: SqliteUnitOfWork, row: sqlite3.Row,
                                      position: GraphPosition, segment: sqlite3.Row) -> None:
         """The retired await node stops before its separate receipt node."""
-        retirement = tx.execute("SELECT position FROM human_entry_retirements WHERE dispatch_id=?",
-                                (row["entry_dispatch_id"],)).fetchone()
+        retirement = human_waits.entry_position(tx, row["entry_dispatch_id"])
         if retirement is None:
             raise AdmissionDenied("WAIT_UNENTERED_UNVERIFIED")
         origin = cast(GraphPosition, decode_graph_document(retirement["position"].encode(), expected_type=GraphPosition))
@@ -458,7 +454,7 @@ class HumanWaitService:
             raise AdmissionDenied("WAIT_UNENTERED_UNVERIFIED")
         # This permits only the receipt node's next bounded segment. The slot
         # remains held until settle_unentered_wait writes its durable receipt.
-        tx.execute(f"UPDATE {self.wait_table} SET confirmed_segment_id=? WHERE id=?", (segment["id"], row["id"]))
+        human_waits.confirm_entry(tx, self.wait_kind, row["id"], segment["id"])
 
     def _publish_wait(self, tx: SqliteUnitOfWork, identity: GraphIdentity, binding: WaitBinding,
                       row: sqlite3.Row, run: sqlite3.Row) -> None:
@@ -475,11 +471,9 @@ class HumanWaitService:
                "approval_id": binding.wait_id}, now)
 
     def _release(self, tx: SqliteUnitOfWork, identity: GraphIdentity, binding: WaitBinding, segment_id: str) -> None:
-        changed = tx.execute(f"UPDATE runs SET {self.slot_column}=NULL,version=version+1 WHERE id=? AND {self.slot_column}=?",
-                             (identity.run_id, binding.wait_id))
-        if changed.rowcount != 1:
+        if not human_waits.release_slot(tx, self.wait_kind, identity.run_id, binding.wait_id):
             raise AdmissionDenied("RUN_WAIT_SLOT_CONFLICT")
-        tx.execute(f"UPDATE {self.wait_table} SET settled=1,confirmed_segment_id=? WHERE id=?", (segment_id, binding.wait_id))
+        human_waits.mark_settled(tx, self.wait_kind, binding.wait_id, segment_id)
 
     def _projection(self, row: sqlite3.Row) -> dict[str, Any]:
         request = loads(row["request"])
