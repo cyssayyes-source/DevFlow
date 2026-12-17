@@ -29,6 +29,8 @@ from devflow.application.common.artifacts import ArtifactRef
 from devflow.context.ports import ContextUnit, SourceVersion
 from devflow.agent.state.ports import GraphIdentity
 from devflow.runtime.sources import RegisteredContext, _Fact, _time
+from devflow.infrastructure.sqlite.repositories import agent_context as agent_context_repository
+from devflow.infrastructure.sqlite.repositories import replay as replay_repository
 from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
 from devflow.tools.validation import canonical_bytes, validate_harness
 
@@ -137,7 +139,7 @@ class ReplaySourceService:
     @staticmethod
     def _reference(tx: SqliteUnitOfWork, run_id: str, reference: dict[str, Any]) -> ArtifactRef:
         validate_harness("ArtifactRef", reference)
-        row = tx.execute("SELECT * FROM artifacts WHERE id=? AND run_id=?", (reference["artifact_id"], run_id)).fetchone()
+        row = agent_context_repository.artifact_reference(tx, run_id, reference["artifact_id"])
         if (row is None or reference != {"artifact_id": row["id"], "sha256": row["content_hash"],
                 "size_bytes": row["size"], "classification": row["classification"]}
                 or reference["classification"] != "restricted_raw" or reference["size_bytes"] > _MAX_ARTIFACT_BYTES):
@@ -146,8 +148,7 @@ class ReplaySourceService:
 
     @staticmethod
     def _by_id(tx: SqliteUnitOfWork, run_id: str, identifier: str) -> ArtifactRef:
-        row = tx.execute("SELECT id,content_hash,size,classification FROM artifacts WHERE id=? AND run_id=?",
-                         (identifier, run_id)).fetchone()
+        row = agent_context_repository.artifact_reference(tx, run_id, identifier)
         if row is None:
             raise AdmissionDenied("CONTEXT_REPLAY_ARTIFACT_MISMATCH")
         return ReplaySourceService._reference(tx, run_id, dict(zip(
@@ -163,14 +164,7 @@ class ReplaySourceService:
 
     def _binding(self, tx: SqliteUnitOfWork, run: sqlite3.Row, step_id: str, now: datetime | None, *,
                  materialized: dict[str, Any] | None = None) -> dict[str, Any]:
-        row = tx.execute("SELECT s.*,a.request AS attempt_request,a.result AS attempt_result,"
-            "a.attempt_no AS attempt_no,a.request_id AS attempt_request_id,"
-            "a.status AS attempt_status,a.response_ref AS attempt_response,a.execution_epoch AS attempt_epoch,"
-            "a.worker_id AS attempt_worker,a.local_finished_at,r.id AS retirement_id,r.execution_epoch AS retirement_epoch,"
-            "r.worker_id AS retirement_worker,r.request_task_done,r.provider_closed FROM model_steps s "
-            "JOIN model_attempts a ON a.id=s.accepted_attempt_id "
-            "LEFT JOIN model_retirements r ON r.id=a.local_retirement_ref AND r.attempt_id=a.id "
-            "WHERE s.id=? AND s.run_id=?", (step_id, run["id"])).fetchone()
+        row = replay_repository.accepted_attempt(tx, step_id, run["id"])
         if (row is None or row["status"] != "completed" or row["attempt_status"] != "completed"
                 or row["response_ref"] != row["attempt_response"] or row["retirement_id"] is None
                 or row["local_finished_at"] is None or row["request_task_done"] != 1 or row["provider_closed"] != 1
@@ -207,14 +201,11 @@ class ReplaySourceService:
         if now is not None:
             self.sources.replay_source_check(tx, basis, now)
         response = self._reference(tx, run["id"], result["response_ref"])
-        group = tx.execute("SELECT * FROM role_tool_groups WHERE model_step_id=? AND run_id=?",
-                           (step_id, run["id"])).fetchone()
+        group = replay_repository.tool_group(tx, step_id, run["id"])
         group_facts: dict[str, Any] | None = None
         if group is not None:
-            mappings = tx.execute("SELECT * FROM role_tool_mappings WHERE group_ref=? ORDER BY ordinal",
-                                  (group["group_ref"],)).fetchall()
-            group_result = tx.execute("SELECT * FROM tool_group_results WHERE group_ref=? AND run_id=?",
-                                     (group["group_ref"], run["id"])).fetchone()
+            mappings = replay_repository.mappings(tx, group["group_ref"])
+            group_result = replay_repository.group_result(tx, group["group_ref"], run["id"])
             if group_result is None:
                 raise AdmissionDenied("CONTEXT_REPLAY_GROUP_INCOMPLETE")
             original = loads(group["document"])
@@ -234,9 +225,8 @@ class ReplaySourceService:
                             mapping["provider_call_id"], mapping["provider_name"]) != (run["id"], step_id,
                             row["accepted_attempt_id"], call["call_id"], call["provider_call_id"], call["provider_name"])):
                     raise AdmissionDenied("CONTEXT_REPLAY_MAPPING_MISMATCH")
-                closure = tx.execute("SELECT * FROM tool_group_closures WHERE call_id=?", (mapping["call_id"],)).fetchone()
-                physical = tx.execute("SELECT status,result,adopted,request,reservation_id FROM tool_calls WHERE id=? AND run_id=?",
-                                      (mapping["call_id"], run["id"])).fetchone()
+                closure = replay_repository.closure(tx, mapping["call_id"])
+                physical = replay_repository.physical_result(tx, mapping["call_id"], run["id"])
                 if physical is not None and physical["status"] in {"started", "unknown"}:
                     raise AdmissionDenied("CONTEXT_REPLAY_GROUP_INCOMPLETE")
                 if physical is not None:
@@ -251,10 +241,7 @@ class ReplaySourceService:
                     if "validation_request_hash" in invocation:
                         from devflow.runtime.validation_tool_calls import verify_validation_mapping
 
-                        validation = tx.execute(
-                            "SELECT v.document,v.request_ref,v.request_hash FROM validation_requests v "
-                            "JOIN artifacts a ON a.id=v.request_ref AND a.run_id=v.run_id AND a.kind='validation_request' "
-                            "WHERE v.call_id=? AND v.run_id=?", (mapping["call_id"], run["id"])).fetchone()
+                        validation = replay_repository.validation_request(tx, mapping["call_id"], run["id"])
                         if validation is None:
                             raise AdmissionDenied("CONTEXT_REPLAY_MAPPING_MISMATCH")
                         binding = self._by_id(tx, run["id"], validation["request_ref"])
@@ -407,8 +394,7 @@ class ReplaySourceService:
         with self.database.transaction() as tx, self.verification(tx, server_now):
             run = self.sources._run(tx, identity.run_id)
             self.sources._identity(run, identity)
-            prior = tx.execute("SELECT response_ref FROM model_replay_sources WHERE run_id=? AND model_step_id=?",
-                               (identity.run_id, model_step_id)).fetchone()
+            prior = replay_repository.response_for_step(tx, identity.run_id, model_step_id)
             if prior is not None:
                 document = self._stored(tx, run, prior["response_ref"], server_now)
                 assert document is not None
@@ -421,8 +407,7 @@ class ReplaySourceService:
             run = self.sources._run(tx, identity.run_id)
             self.sources._identity(run, identity)
             binding = self._binding(tx, run, model_step_id, server_now)
-            prior = tx.execute("SELECT document,binding_hash FROM model_replay_sources WHERE model_step_id=?",
-                               (model_step_id,)).fetchone()
+            prior = replay_repository.registered_step(tx, model_step_id)
         document = loads(prior["document"]) if prior is not None else self._document(identity.run_id, binding)
         if document["binding"] != binding or prior is not None and prior["binding_hash"] != _hash(binding):
             raise AdmissionDenied("CONTEXT_REPLAY_BINDING_MISMATCH")
@@ -433,15 +418,23 @@ class ReplaySourceService:
             self.sources._identity(run, identity)
             if self._binding(tx, run, model_step_id, server_now) != binding:
                 raise AdmissionDenied("CONTEXT_REPLAY_BINDING_MISMATCH")
-            prior = tx.execute("SELECT document FROM model_replay_sources WHERE response_ref=?", (response_id,)).fetchone()
+            prior = replay_repository.registered_response(tx, response_id)
             content = canonical_bytes(document).decode()
             if prior is not None and prior[0] != content:
                 raise AdmissionDenied("CONTEXT_REPLAY_BINDING_MISMATCH")
             if prior is None:
-                tx.execute("INSERT INTO model_replay_sources VALUES (?,?,?,?,?,?,?,?,?)", (
-                    response_id, identity.run_id, model_step_id, binding["request"]["attempt_id"],
+                replay_repository.insert(
+                    tx,
+                    response_id,
+                    identity.run_id,
+                    model_step_id,
+                    binding["request"]["attempt_id"],
                     None if group is None else group["results"]["group_ref"],
-                    None if group is None else group["result_ref"]["artifact_id"], content, _hash(binding), _time(server_now)))
+                    None if group is None else group["result_ref"]["artifact_id"],
+                    content,
+                    _hash(binding),
+                    _time(server_now),
+                )
             tx.commit()
         sources = tuple(self.sources.acquire(identity.run_id, identifier, kind="artifact", server_now=server_now).source
                         for identifier in document["source_ids"])
@@ -501,8 +494,7 @@ class ReplaySourceService:
 
     def _load_stored(self, tx: SqliteUnitOfWork, run: sqlite3.Row, source_id: str,
                      now: datetime | None) -> dict[str, Any] | None:
-        row = tx.execute("SELECT * FROM model_replay_sources WHERE run_id=? AND (response_ref=? OR result_ref=?)",
-                         (run["id"], source_id, source_id)).fetchone()
+        row = replay_repository.find(tx, run["id"], source_id)
         if row is None:
             return None
         document = self._materialized_document(run["id"], row)
@@ -557,7 +549,7 @@ class ReplaySourceService:
         assert scope is not None
         identifiers = scope.replay_source_ids.get(run_id)
         if identifiers is None:
-            rows = tx.execute("SELECT response_ref,result_ref FROM model_replay_sources WHERE run_id=?", (run_id,)).fetchall()
+            rows = replay_repository.references_for_run(tx, run_id)
             identifiers = frozenset(identifier for row in rows for identifier in row if identifier is not None)
             scope.replay_source_ids[run_id] = identifiers
         return identifiers
@@ -679,8 +671,7 @@ class ReplaySourceService:
                 offset += 1
                 continue
             step_id = wrapper["provenance"]["source_model_step_id"]
-            row = tx.execute("SELECT response_ref FROM model_replay_sources WHERE run_id=? AND model_step_id=?",
-                             (run["id"], step_id)).fetchone()
+            row = replay_repository.response_for_step(tx, run["id"], step_id)
             if row is None:
                 raise AdmissionDenied("CONTEXT_REPLAY_NOT_REGISTERED")
             document = self._stored(tx, run, row[0], server_now)

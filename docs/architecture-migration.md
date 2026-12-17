@@ -49,6 +49,9 @@ subprocess boundary remain unchanged.
   artifact metadata, and any associated command receipt. The runtime keeps
   the current owner and graph checks, including the checks made after
   artifact I/O and immediately before commit.
+- The replay repository stores original model and tool group evidence in the
+  caller's transaction. Replay authorization and revocation checks are owned
+  by the runtime service.
 - `context/ports.py` owns context units, source guards, measurements, and
   builder capabilities. `runtime/ports/context.py` is a compatibility export.
 - `context/historical.py` owns immutable historical Run result facts, while
