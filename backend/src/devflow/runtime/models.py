@@ -420,6 +420,14 @@ class ModelGateway:
             activity.ledger.require_available(tx, identity)
         return row
 
+    def current(self, tx: SqliteUnitOfWork, identity: GraphIdentity, step: sqlite3.Row, *,
+                starting: bool, current_context: bool = True,
+                preparation_check: Callable[[SqliteUnitOfWork, GraphIdentity], None] | None = None,
+                successor_preparation: SuccessorStepPreparation | None = None) -> sqlite3.Row:
+        """Validate and return the current model run for collaborators."""
+        return self._current(tx, identity, step, starting=starting, current_context=current_context,
+                             preparation_check=preparation_check, successor_preparation=successor_preparation)
+
     def _check_tools(self, tx: SqliteUnitOfWork, request: dict[str, Any], config: dict[str, Any]) -> None:
         if self.protocol is not ModelProtocol.FROZEN_V2 or request["tools"]:
             if self._tools is None:

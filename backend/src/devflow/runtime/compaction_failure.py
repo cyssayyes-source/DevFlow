@@ -100,7 +100,7 @@ class StoppedCompactionFailure:
                 record, original_preparation = require_compaction_preparation(tx, runtime.scheduler, identity, step)
                 if record.request != proof.request or original_preparation != prepared:
                     raise AdmissionDenied("COMPACTION_REQUEST_CHANGED")
-                gateway._current(tx, identity, step, starting=True)
+                gateway.current(tx, identity, step, starting=True)
                 attempt = model_steps.attempt_for_step(tx, identity.run_id, step["id"], outcome.attempt_id)
                 latest = model_steps.latest_attempt(tx, step["id"])
                 if (attempt is None or latest is None or latest != outcome.attempt_id

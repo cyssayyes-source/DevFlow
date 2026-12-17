@@ -142,7 +142,7 @@ class StoppedCompactionExchange:
                         raise StorageError("COMPACTION_RETRY_RECEIPT_CORRUPT")
                 except (ValueError, TypeError, KeyError, AttributeError) as error:
                     raise StorageError("COMPACTION_RETRY_RECEIPT_CORRUPT") from error
-            gateway._current(tx, identity, step, starting=True)
+            gateway.current(tx, identity, step, starting=True)
             attempt = model_steps.attempt_for_step(tx, identity.run_id, step["id"], outcome.attempt_id)
             if (attempt is None or step["status"] != "completed" or step["current_attempt_id"] is not None
                     or step["accepted_attempt_id"] != outcome.attempt_id or step["response_ref"] != outcome.response_ref
