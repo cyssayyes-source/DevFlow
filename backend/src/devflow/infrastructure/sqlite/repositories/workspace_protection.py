@@ -258,8 +258,8 @@ class SqliteWorkspaceProtectionRepository:
     def rollback_steps(self, run_id: str, target_ordinal: int) -> list[Any]:
         with self.database.snapshot() as db:
             return db.execute(
-                "SELECT f.path,f.plan,f.status,f.evidence_ref,f.before_ref FROM file_changes f "
-                "JOIN change_sets s ON s.id=f.change_set_id JOIN protection_checkpoints c ON c.call_id=s.call_id "
+                "SELECT f.id,f.path,f.plan,f.status,f.evidence_ref,f.before_ref FROM file_changes f "
+                "JOIN change_sets s ON s.id=f.change_set_id JOIN protection_checkpoints c ON c.call_id=s.call_id AND c.run_id=s.run_id "
                 "WHERE s.run_id=? AND c.phase='before' AND c.ordinal>=? "
                 "AND f.status IN ('applied','started','unknown') ORDER BY c.ordinal,f.ordinal",
                 (run_id, target_ordinal),

@@ -4,20 +4,18 @@ from __future__ import annotations
 
 from collections import defaultdict
 from datetime import datetime, timezone
-import hashlib
 import json
 from pathlib import Path
 from typing import Any, cast
 from uuid import uuid4
 
-from contracts.execution_v2 import execution_from_wire
 from devflow.application.common.errors import ArtifactError
 from devflow.application.common.ports import ArtifactRegistry, InternalArtifactReader
 from devflow.application.workspace_protection.errors import protection_error
 from devflow.application.workspace_protection.rollback import (
     checkpoint_file_state,
     classify_unattributed_file,
-    file_state,
+    reverse_file,
     identity_key,
 )
 from devflow.application.workspace_protection.retention import WorkspaceProtectionRetention
@@ -30,33 +28,11 @@ from devflow.application.workspace_protection.ports import (
     WorkspaceProtectionRepository,
     WorkspaceProtectionWorkspace,
 )
-from devflow.workspaces.models import FileIdentity, FileSnapshot, FileWritePlan, WorkspaceError
+from devflow.workspaces.models import WorkspaceError
 
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
-
-
-def _state(snapshot: FileSnapshot) -> tuple[str | None, str | None, str | None]:
-    return file_state(snapshot)
-
-
-def _wire_state(item: dict[str, Any]) -> tuple[str | None, str | None, str | None]:
-    def identity(name: str) -> str | None:
-        value = item[name]
-        return identity_key(FileIdentity(**value)) if value is not None else None
-    return item["sha256"], identity("identity"), identity("parent_identity")
-
-
-class _RollbackGuard:
-    def __init__(self, plan: FileWritePlan) -> None:
-        self.plan = plan
-        self.used = False
-
-    def verify(self, plan: FileWritePlan) -> None:
-        if self.used or plan != self.plan:
-            raise protection_error("PROTECTION_ROLLBACK_PLAN_CHANGED")
-        self.used = True
 
 
 class WorkspaceProtectionService:
@@ -202,39 +178,6 @@ class WorkspaceProtectionService:
             raise protection_error("PROTECTION_EVIDENCE_MISSING")
         return self.store.read_internal(item.reference, run_id=run_id)
 
-    def _reverse_file(self, workspace: WorkspaceProtectionWorkspace, run_id: str, steps: list[Any]) -> str:
-        if any(step["status"] != "applied" for step in steps):
-            return "FILE_WRITE_UNVERIFIED"
-        expected_post = None
-        for step in steps:
-            plan = execution_from_wire("FileWritePlan", json.loads(step["plan"]))
-            before = _wire_state(plan["expected"])
-            if expected_post is not None and expected_post != before:
-                return "INTERVENING_FILE_CHANGE"
-            evidence = json.loads(self._artifact(step["evidence_ref"], run_id))
-            result = execution_from_wire("FileWriteResult", evidence["result"])
-            if result["observation"] is None:
-                return "FILE_WRITE_UNVERIFIED"
-            expected_post = _wire_state(result["observation"])
-            if expected_post[0] != plan["after_sha256"]:
-                return "FILE_WRITE_UNVERIFIED"
-        path = steps[-1]["path"]
-        current = workspace.inspect_file(path).snapshot
-        if _state(current) != expected_post:
-            return "FILE_PRECONDITION_CHANGED"
-        first = steps[0]
-        source = first["before_ref"]
-        content = None if source is None else self._artifact(source, run_id)
-        digest = None if content is None else hashlib.sha256(content).hexdigest()
-        before_plan = execution_from_wire("FileWritePlan", json.loads(first["plan"]))
-        if digest != before_plan["expected"]["sha256"]:
-            return "FILE_WRITE_UNVERIFIED"
-        if digest == current.sha256 and content is not None:
-            return "unchanged"
-        guard = _RollbackGuard(FileWritePlan(current, digest, 0 if content is None else len(content)))
-        write_result = self.workspace_factory(workspace.root, write_guard=guard).write_file(current, content)
-        return "restored" if write_result.status == "applied" else write_result.error_code or "FILE_WRITE_UNVERIFIED"
-
     def rollback(self, workspace_id: str, run_id: str, target: str, root_identity: str, operation: str) -> dict[str, Any]:
         with self.transactions.transaction() as tx:
             state = self.repository.rollback_context(
@@ -286,7 +229,9 @@ class WorkspaceProtectionService:
                     path = checkpoint_file["path"]
                 try:
                     if steps:
-                        disposition = self._reverse_file(workspace, run_id, steps)
+                        disposition = reverse_file(
+                            workspace, run_id, steps, artifact=self._artifact, workspace_factory=self.workspace_factory,
+                        )
                     else:
                         before = target_files.get(path_key)
                         after = last_files.get(path_key)
@@ -294,7 +239,7 @@ class WorkspaceProtectionService:
                         latest_state = checkpoint_file_state(after)
                         live = workspace.inspect_file(path).snapshot
                         disposition = classify_unattributed_file(target_state, latest_state, live)
-                except (OSError, ArtifactError, WorkspaceError):
+                except (OSError, ArtifactError, WorkspaceError, ValueError, KeyError, TypeError):
                     disposition = "FILE_OR_EVIDENCE_UNAVAILABLE"
                 if disposition == "restored":
                     result["restored"].append(path)
