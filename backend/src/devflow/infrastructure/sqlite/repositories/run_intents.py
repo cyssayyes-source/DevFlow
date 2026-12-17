@@ -75,6 +75,14 @@ def has_receipt(tx: Reader, scope: str, key: str) -> bool:
     )
 
 
+def generation_receipt(reader: Reader, intent_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = reader.execute(
+        "SELECT * FROM command_receipts WHERE scope=? AND idempotency_key='receive'",
+        ("generation_confirm:" + intent_id,),
+    ).fetchone()
+    return row
+
+
 def insert(tx: SqliteUnitOfWork, document: dict[str, Any], encoded: str, digest: str) -> None:
     tx.execute(
         """INSERT INTO run_creation_intents(id,session_id,idempotency_key,worker_id,

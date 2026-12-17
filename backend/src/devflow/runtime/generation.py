@@ -14,7 +14,7 @@ from contracts import desktop_generation_v1, desktop_generation_v2, desktop_gene
 from contracts.logical_run_v1 import CONTRACT_VERSION as LOGICAL_RUN_CONTRACT
 from contracts.validation import loads
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
-from devflow.infrastructure.sqlite.repositories import run_revocations
+from devflow.infrastructure.sqlite.repositories import run_intents, run_revocations
 from devflow.infrastructure.sqlite.database import request_digest
 from devflow.runtime.execution_owner import AgentExecutionOwner
 from devflow.runtime.execution_shutdown import ExecutionShutdown
@@ -115,8 +115,7 @@ class GenerationService:
 
     def _received(self, reader: SqliteUnitOfWork | sqlite3.Connection,
                   reference: dict[str, Any]) -> dict[str, Any] | None:
-        receipt = reader.execute("SELECT * FROM command_receipts WHERE scope=? AND idempotency_key='receive'",
-            ("generation_confirm:" + reference["intent_id"],)).fetchone()
+        receipt = run_intents.generation_receipt(reader, reference["intent_id"])
         if receipt is None:
             return None
         try:
