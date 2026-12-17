@@ -1094,28 +1094,31 @@ class ModelGateway:
                     retry_time = max(retry_time, retry_after.received_at + timedelta(seconds=retry_after.delay_seconds))
                     delay = (retry_time - settled_at).total_seconds()
                 retry_ref, retry_at = _new("retry_"), utc_timestamp(retry_time)
-            tx.execute("UPDATE model_attempts SET status=?,charged_tokens=?,measurement_quality=?,usage=?,response_ref=?,"
-                       "result=?,error_code=?,local_finished_at=?,local_retirement_ref=?,retry_at=?,retry_ref=? WHERE id=?", (
-                           status, amount, result["usage"]["measurement_quality"], _encode(result["usage"]),
-                           result["response_ref"]["artifact_id"] if result["response_ref"] else None,
-                           _encode(result), result["error_code"], now, retirement, retry_at, retry_ref, attempt["id"]))
-            tx.execute("INSERT INTO model_usage_evidence VALUES(?,?,1,?,?,?,?)", (
-                attempt["id"], "initial", _encode(result["usage"]), _digest(_encode(result["usage"])), amount, now))
+            encoded_usage = _encode(result["usage"])
+            response_ref = result["response_ref"]["artifact_id"] if result["response_ref"] else None
+            model_steps.settle_attempt(
+                tx, attempt_id=attempt["id"], status=status, charged_tokens=amount,
+                measurement_quality=result["usage"]["measurement_quality"], usage=encoded_usage,
+                response_ref=response_ref, result=_encode(result), error_code=result["error_code"],
+                finished_at=now, retirement_id=retirement, retry_at=retry_at, retry_ref=retry_ref,
+            )
+            model_steps.insert_initial_usage(
+                tx, attempt["id"], encoded_usage, _digest(encoded_usage), amount, now
+            )
             activity = self.scheduler.activity_for(tx, identity)
             if activity is not None:
                 activity.ledger.checkpoint(tx, identity)
             time_charge = max(0.0, elapsed) + delay if activity is None else 0.0
-            tx.execute("UPDATE budget_accounts SET version=version+1,consumed_tokens=consumed_tokens+?,"
-                       "reserved_tokens=reserved_tokens-?,active_seconds=active_seconds+?,"
-                       "reserved_seconds=reserved_seconds-? WHERE run_id=?", (
-                           amount, attempt["reserved_tokens"], time_charge,
-                           attempt["reserved_seconds"], identity.run_id))
+            model_steps.settle_budget(
+                tx, identity.run_id, amount, attempt["reserved_tokens"], time_charge, attempt["reserved_seconds"]
+            )
             next_status = "completed" if adopted else "superseded" if not current else "retry_wait" if retryable else "failed"
             if step["current_attempt_id"] == attempt["id"]:
-                tx.execute("UPDATE model_steps SET status=?,version=version+1,current_attempt_id=NULL,"
-                           "accepted_attempt_id=?,response_ref=? WHERE id=?", (
-                               next_status, attempt["id"] if adopted else step["accepted_attempt_id"],
-                               result["response_ref"]["artifact_id"] if adopted else step["response_ref"], step["id"]))
+                model_steps.settle_step(
+                    tx, step["id"], next_status,
+                    attempt["id"] if adopted else step["accepted_attempt_id"],
+                    result["response_ref"]["artifact_id"] if adopted else step["response_ref"],
+                )
             context = request["step"]["context"]
             payload = {"model_step_id": step["id"], "attempt_id": attempt["id"], "status": status,
                        "measurement_quality": result["usage"]["measurement_quality"],

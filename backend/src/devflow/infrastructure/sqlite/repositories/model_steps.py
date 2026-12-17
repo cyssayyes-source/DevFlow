@@ -150,6 +150,52 @@ def insert_retirement(
     )
 
 
+def settle_attempt(
+    tx: SqliteUnitOfWork, *, attempt_id: str, status: str, charged_tokens: int,
+    measurement_quality: str, usage: str, response_ref: str | None, result: str,
+    error_code: str | None, finished_at: str, retirement_id: str,
+    retry_at: str | None, retry_ref: str | None,
+) -> None:
+    tx.execute(
+        "UPDATE model_attempts SET status=?,charged_tokens=?,measurement_quality=?,usage=?,response_ref=?,"
+        "result=?,error_code=?,local_finished_at=?,local_retirement_ref=?,retry_at=?,retry_ref=? WHERE id=?",
+        (status, charged_tokens, measurement_quality, usage, response_ref, result, error_code,
+         finished_at, retirement_id, retry_at, retry_ref, attempt_id),
+    )
+
+
+def insert_initial_usage(
+    tx: SqliteUnitOfWork, attempt_id: str, usage: str, usage_hash: str, charged_tokens: int, now: str,
+) -> None:
+    tx.execute(
+        "INSERT INTO model_usage_evidence VALUES(?,?,1,?,?,?,?)",
+        (attempt_id, "initial", usage, usage_hash, charged_tokens, now),
+    )
+
+
+def settle_budget(
+    tx: SqliteUnitOfWork, run_id: str, charged_tokens: int, reserved_tokens: int,
+    active_seconds: float, reserved_seconds: int,
+) -> None:
+    tx.execute(
+        "UPDATE budget_accounts SET version=version+1,consumed_tokens=consumed_tokens+?,"
+        "reserved_tokens=reserved_tokens-?,active_seconds=active_seconds+?,"
+        "reserved_seconds=reserved_seconds-? WHERE run_id=?",
+        (charged_tokens, reserved_tokens, active_seconds, reserved_seconds, run_id),
+    )
+
+
+def settle_step(
+    tx: SqliteUnitOfWork, step_id: str, status: str,
+    accepted_attempt_id: str | None, response_ref: str | None,
+) -> None:
+    tx.execute(
+        "UPDATE model_steps SET status=?,version=version+1,current_attempt_id=NULL,"
+        "accepted_attempt_id=?,response_ref=? WHERE id=?",
+        (status, accepted_attempt_id, response_ref, step_id),
+    )
+
+
 def reserve_attempt(
     tx: SqliteUnitOfWork, *, attempt_id: str, run_id: str, step_id: str, step_version: int,
     attempt_no: int, epoch: int, worker_id: str, request_id: str, request: str,
