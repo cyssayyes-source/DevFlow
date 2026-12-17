@@ -155,8 +155,7 @@ class RunFailureService:
             SqliteArtifactRegistry(self.database).register(tx, publication, kind="run_validation_failure",
                 created_at=utc_timestamp(self.scheduler.clock()))
             now = utc_timestamp(self.scheduler.clock())
-            tx.execute("UPDATE runs SET stop_reason=?,status='recovering',recovery_reason=?,version=version+1 WHERE id=?",
-                (_VALIDATION_FAILED, _VALIDATION_FAILED, identity.run_id))
+            recovery.record_failure_intent(tx, identity.run_id, _VALIDATION_FAILED)
             append_run_event(tx, identity.run_id, "run.status_changed",
                 {"from": run["status"], "to": "recovering"}, now)
             response = {"identity": asdict(identity), "origin": origin, "run_version": run["version"] + 1}
@@ -178,7 +177,7 @@ class RunFailureService:
                             or run["cancel_requested_at"] is not None or run["stop_reason"] not in {None, origin["error_code"]}):
                         raise AdmissionDenied("FAILURE_INTENT_CONFLICT")
                     now = utc_timestamp(self.scheduler.clock())
-                    tx.execute("UPDATE runs SET stop_reason=?,version=version+1 WHERE id=?", (origin["error_code"], identity.run_id))
+                    recovery.request_stop(tx, identity.run_id, origin["error_code"])
                     response = {"identity": asdict(identity), "origin": origin, "run_version": run["version"] + 1}
                     tx.store_receipt("failure:" + identity.run_id, identity.run_id, request, 202, response, now)
                     tx.commit()
@@ -237,11 +236,9 @@ class RunFailureService:
                         raise AdmissionDenied("RUN_DEADLINE_NOT_DUE")
                     origin = {"error_code": "RUN_DEADLINE_EXCEEDED", "deadline_at": run["deadline_at"], "observed_at": now}
                     request = {"identity": asdict(identity), "origin": origin}
-                    tx.execute("UPDATE runs SET stop_reason='RUN_DEADLINE_EXCEEDED',version=version+1 WHERE id=?",
-                        (identity.run_id,))
+                    recovery.request_stop(tx, identity.run_id, "RUN_DEADLINE_EXCEEDED")
                     if run["status"] not in {"recovering", "recovery_required"}:
-                        tx.execute("UPDATE runs SET status='recovering',recovery_reason='RUN_DEADLINE_EXCEEDED' WHERE id=?",
-                            (identity.run_id,))
+                        recovery.request_recovery(tx, identity.run_id, "RUN_DEADLINE_EXCEEDED")
                         append_run_event(tx, identity.run_id, "run.status_changed", {"from": run["status"], "to": "recovering"}, now)
                     response = {"identity": asdict(identity), "origin": origin, "run_version": run["version"] + 1}
                     tx.store_receipt("failure:" + identity.run_id, identity.run_id, request, 202, response, now)
@@ -379,8 +376,7 @@ class RunFailureService:
                                       "position": loads(encode_graph_document(expected)), "limit": asdict(proof.limit)}
                             self._loop_origin(tx, identity, origin)
                             now = utc_timestamp(self.scheduler.clock())
-                            tx.execute("UPDATE runs SET stop_reason=?,status='recovering',recovery_reason=?,version=version+1 WHERE id=?",
-                                       (_LOOP_LIMIT, _LOOP_LIMIT, identity.run_id))
+                            recovery.record_failure_intent(tx, identity.run_id, _LOOP_LIMIT)
                             append_run_event(tx, identity.run_id, "run.status_changed", {"from": run["status"], "to": "recovering"}, now)
                             response = {"identity": asdict(identity), "origin": origin, "run_version": run["version"] + 1}
                             tx.store_receipt("failure:" + identity.run_id, identity.run_id,
@@ -411,9 +407,7 @@ class RunFailureService:
                     "ledger_version", "high_water_ns", "total_ns", "limit_ns"))
                 or origin["limit_ns"] == 0 or origin["total_ns"] < origin["limit_ns"]):
             raise AdmissionDenied("FAILURE_CAUSE_UNVERIFIED")
-        state = tx.execute("SELECT * FROM active_time_runs WHERE run_id=?", (identity.run_id,)).fetchone()
-        interval = tx.execute("SELECT * FROM active_time_intervals WHERE run_id=? ORDER BY ordinal DESC LIMIT 1",
-                              (identity.run_id,)).fetchone()
+        state, interval = recovery.active_time_facts(tx, identity.run_id)
         if (state is None or interval is None or state["mode"] != origin["mode"]
                 or state["limit_ns"] != origin["limit_ns"] or state["version"] < origin["ledger_version"]
                 or interval["id"] != origin["interval_id"] or interval["owner_token"] != origin["owner_token"]
@@ -472,11 +466,9 @@ class RunFailureService:
                         "owner_token": interval["owner_token"], "high_water_ns": interval["high_water_ns"],
                         "total_ns": measured["total_ns"], "limit_ns": measured["limit_ns"], "observed_at": now}
                     self._active_origin(tx, identity, origin)
-                    tx.execute("UPDATE runs SET stop_reason='RUN_ACTIVE_TIME_EXCEEDED',version=version+1 WHERE id=?",
-                        (identity.run_id,))
+                    recovery.request_stop(tx, identity.run_id, "RUN_ACTIVE_TIME_EXCEEDED")
                     if run["status"] not in {"recovering", "recovery_required"}:
-                        tx.execute("UPDATE runs SET status='recovering',recovery_reason='RUN_ACTIVE_TIME_EXCEEDED' WHERE id=?",
-                            (identity.run_id,))
+                        recovery.request_recovery(tx, identity.run_id, "RUN_ACTIVE_TIME_EXCEEDED")
                         append_run_event(tx, identity.run_id, "run.status_changed", {"from": run["status"], "to": "recovering"}, now)
                     request = {"identity": asdict(identity), "origin": origin}
                     response = {**request, "run_version": run["version"] + 1}
@@ -596,8 +588,7 @@ class RunFailureService:
                     if (run["status"] == "recovering" and run["cancel_requested_at"] is None
                             and run["stop_reason"] in _CAUSES
                             and code != "FAILURE_BASIS_CHANGED"):
-                        tx.execute("UPDATE runs SET status='recovery_required',recovery_reason=?,version=version+1 WHERE id=?",
-                            (code, identity.run_id))
+                        recovery.require_recovery(tx, identity.run_id, code)
                         append_run_event(tx, identity.run_id, "run.status_changed", {"from": "recovering", "to": "recovery_required"},
                             utc_timestamp(self.scheduler.clock()))
                         tx.commit()

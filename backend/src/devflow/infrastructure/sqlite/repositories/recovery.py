@@ -104,6 +104,32 @@ def planned_tool_calls(connection: sqlite3.Connection, run_id: str) -> list[sqli
     return rows
 
 
+def active_time_facts(tx: SqliteUnitOfWork, run_id: str) -> tuple[sqlite3.Row | None, sqlite3.Row | None]:
+    state: sqlite3.Row | None = tx.execute("SELECT * FROM active_time_runs WHERE run_id=?", (run_id,)).fetchone()
+    interval: sqlite3.Row | None = tx.execute(
+        "SELECT * FROM active_time_intervals WHERE run_id=? ORDER BY ordinal DESC LIMIT 1", (run_id,)
+    ).fetchone()
+    return state, interval
+
+
+def request_stop(tx: SqliteUnitOfWork, run_id: str, reason: str) -> None:
+    tx.execute("UPDATE runs SET stop_reason=?,version=version+1 WHERE id=?", (reason, run_id))
+
+
+def request_recovery(tx: SqliteUnitOfWork, run_id: str, reason: str) -> None:
+    tx.execute("UPDATE runs SET status='recovering',recovery_reason=? WHERE id=?", (reason, run_id))
+
+
+def record_failure_intent(tx: SqliteUnitOfWork, run_id: str, reason: str) -> None:
+    tx.execute("UPDATE runs SET stop_reason=?,status='recovering',recovery_reason=?,version=version+1 WHERE id=?",
+               (reason, reason, run_id))
+
+
+def require_recovery(tx: SqliteUnitOfWork, run_id: str, reason: str) -> None:
+    tx.execute("UPDATE runs SET status='recovery_required',recovery_reason=?,version=version+1 WHERE id=?",
+               (reason, run_id))
+
+
 def has_history(tx: SqliteUnitOfWork, identity: GraphIdentity) -> bool:
     for table in _HISTORY:
         if tx.execute(f"SELECT 1 FROM {table} WHERE run_id=? LIMIT 1", (identity.run_id,)).fetchone():
