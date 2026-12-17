@@ -7,7 +7,7 @@ from devflow.infrastructure.sqlite import SqliteUnitOfWork
 
 def artifact(tx: SqliteUnitOfWork | sqlite3.Connection, artifact_id: str, run_id: str) -> sqlite3.Row | None:
     result: sqlite3.Row | None = tx.execute(
-        "SELECT content_hash,size,classification,id FROM artifacts WHERE id=? AND run_id=?",
+        "SELECT content_hash,size,classification,id,kind FROM artifacts WHERE id=? AND run_id=?",
         (artifact_id, run_id),
     ).fetchone()
     return result
@@ -187,3 +187,35 @@ def history(db: sqlite3.Connection, run_id: str, scopes: tuple[str, ...]) -> lis
         (run_id, *scopes),
     ).fetchall()
     return result
+
+
+def record(db: sqlite3.Connection, record_id: str, run_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = db.execute(
+        "SELECT * FROM validation_records WHERE id=? AND run_id=?", (record_id, run_id)
+    ).fetchone()
+    return row
+
+
+def request(db: sqlite3.Connection, call_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = db.execute("SELECT * FROM validation_requests WHERE call_id=?", (call_id,)).fetchone()
+    return row
+
+
+def precapture(db: sqlite3.Connection, call_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = db.execute("SELECT * FROM validation_precaptures WHERE call_id=?", (call_id,)).fetchone()
+    return row
+
+
+def tool_call(db: sqlite3.Connection, call_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = db.execute("SELECT * FROM tool_calls WHERE id=?", (call_id,)).fetchone()
+    return row
+
+
+def related_records(db: sqlite3.Connection, run_id: str, scope_id: str, *, limit: int) -> list[sqlite3.Row]:
+    rows: list[sqlite3.Row] = db.execute(
+        "SELECT v.call_id,v.supersedes_id,r.id FROM validation_requests v "
+        "LEFT JOIN validation_records r ON r.call_id=v.call_id WHERE v.run_id=? AND v.scope_id=? "
+        "ORDER BY v.rowid LIMIT ?",
+        (run_id, scope_id, limit),
+    ).fetchall()
+    return rows

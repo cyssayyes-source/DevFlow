@@ -244,6 +244,7 @@ files = [
     "backend/src/devflow/infrastructure/sqlite/repositories/role_candidates.py",
     "backend/src/devflow/infrastructure/sqlite/repositories/validation.py",
     "backend/src/devflow/runtime/validation_requirements.py",
+    "backend/src/devflow/runtime/validation_applicability.py",
     "backend/src/devflow/runtime/sources_v2.py",
     "backend/src/devflow/runtime/compaction_selection.py",
     "backend/src/devflow/runtime/compaction_preparation.py",

@@ -101,7 +101,7 @@ class ApplicationLayeringTests(unittest.TestCase):
         runtime = SOURCE_ROOT / "runtime"
         services = (
             "approval_arguments", "approval_display", "dispatch",
-            "role_candidates", "validation_records", "validation_requirements",
+            "role_candidates", "validation_records", "validation_requirements", "validation_applicability",
             "agent_ledger", "agent_sources", "replay_sources", "sources", "sources_v2", "cancellation", "queued_cancellation", "run_authorization",
             "run_authorization_service", "run_creation_intents", "scheduler", "termination",
             "unstarted_cancellation", "unstarted_recovery",

@@ -10,6 +10,7 @@ import time
 from typing import Any, Literal
 
 from contracts.validation import loads, validate
+from devflow.infrastructure.sqlite.repositories import validation
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.application.common.errors import AdmissionDenied
@@ -66,10 +67,10 @@ class ValidationApplicabilityService:
             self.scheduler.lease.require_held()
             with self.database.snapshot() as db:
                 state = self._state(db, identity, validation_id)
-                if db.execute("SELECT 1 FROM artifacts WHERE id=? AND run_id=? AND classification='restricted_raw'",
-                              (requirements_ref.artifact_id, identity.run_id)).fetchone() is None:
-                    raise AdmissionDenied("VALIDATION_REQUIREMENTS_INVALID")
-                requested = self._reference(db, identity.run_id, requirements_ref.artifact_id)
+                try:
+                    requested = self._reference(db, identity.run_id, requirements_ref.artifact_id)
+                except StorageError:
+                    raise AdmissionDenied("VALIDATION_REQUIREMENTS_INVALID") from None
                 if requested != requirements_ref:
                     raise AdmissionDenied("VALIDATION_REQUIREMENTS_INVALID")
             if requirements_ref.size_bytes > 16 * 1024 * 1024:
@@ -86,23 +87,19 @@ class ValidationApplicabilityService:
             raise StorageError("VALIDATION_RECORD_CORRUPT") from error
 
     def _state(self, db: sqlite3.Connection, identity: GraphIdentity, validation_id: str) -> dict[str, Any]:
-        run = db.execute("SELECT r.*,c.config_snapshot,c.graph_version,c.state_schema_version FROM runs r "
-            "JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?", (identity.run_id,)).fetchone()
+        run = validation.configured_run(db, identity.run_id)
         if run is None or identity != GraphIdentity(run["id"], run["graph_thread_id"], run["execution_epoch"],
                                                     run["graph_version"], run["state_schema_version"]):
             raise AdmissionDenied("VALIDATION_IDENTITY_CONFLICT")
-        record = db.execute("SELECT * FROM validation_records WHERE id=? AND run_id=?",
-                            (validation_id, identity.run_id)).fetchone()
+        record = validation.record(db, validation_id, identity.run_id)
         if record is None:
             raise AdmissionDenied("VALIDATION_RECORD_UNAVAILABLE")
-        request = db.execute("SELECT * FROM validation_requests WHERE call_id=?", (record["call_id"],)).fetchone()
-        capture = db.execute("SELECT * FROM validation_precaptures WHERE call_id=?", (record["call_id"],)).fetchone()
-        call = db.execute("SELECT * FROM tool_calls WHERE id=?", (record["call_id"],)).fetchone()
+        request = validation.request(db, record["call_id"])
+        capture = validation.precapture(db, record["call_id"])
+        call = validation.tool_call(db, record["call_id"])
         if request is None or capture is None or call is None:
             raise StorageError("VALIDATION_RECORD_INCOMPLETE")
-        related = db.execute("SELECT v.call_id,v.supersedes_id,r.id FROM validation_requests v "
-            "LEFT JOIN validation_records r ON r.call_id=v.call_id WHERE v.run_id=? AND v.scope_id=? "
-            "ORDER BY v.rowid LIMIT 129", (identity.run_id, request["scope_id"])).fetchall()
+        related = validation.related_records(db, identity.run_id, request["scope_id"], limit=129)
         if len(related) > 128:
             raise AdmissionDenied("VALIDATION_HISTORY_LIMIT")
         # Accounting events can advance while validation samples the project.
@@ -114,7 +111,7 @@ class ValidationApplicabilityService:
 
     @staticmethod
     def _reference(db: sqlite3.Connection, run_id: str, identifier: str, kind: str | None = None) -> ArtifactRef:
-        row = db.execute("SELECT * FROM artifacts WHERE id=? AND run_id=?", (identifier, run_id)).fetchone()
+        row = validation.artifact(db, identifier, run_id)
         if row is None or row["classification"] != "restricted_raw" or kind is not None and row["kind"] != kind:
             raise StorageError("VALIDATION_ARTIFACT_MISSING")
         return ArtifactRef(row["id"], row["content_hash"], row["size"], row["classification"])
