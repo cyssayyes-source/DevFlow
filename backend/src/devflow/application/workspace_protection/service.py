@@ -7,7 +7,6 @@ from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
-import re
 from typing import Any, cast
 from uuid import uuid4
 
@@ -21,6 +20,7 @@ from devflow.application.workspace_protection.rollback import (
     file_state,
     identity_key,
 )
+from devflow.application.workspace_protection.retention import WorkspaceProtectionRetention
 from devflow.application.workspace_protection.ports import (
     ProtectionObjectStore,
     ProtectionTransactionFactory,
@@ -74,6 +74,9 @@ class WorkspaceProtectionService:
         self.workspace_factory = workspace_factory
         self.retain_tasks, self.max_checkpoints = retain_tasks, max_checkpoints
         self.scanner = scanner
+        self.retention = WorkspaceProtectionRetention(
+            transactions, objects, shadow_git, repository, retain_tasks=retain_tasks,
+        )
 
     def _workspace(self, row: Any) -> WorkspaceProtectionWorkspace:
         root = Path(row["canonical_root"])
@@ -142,34 +145,7 @@ class WorkspaceProtectionService:
             self._capture_run(run_id, row, "terminal")
 
     def prune(self, workspace_id: str) -> None:
-        """Retire completed, unclaimed task history beyond configured retention."""
-        operation = "cleanup_" + uuid4().hex
-        with self.transactions.transaction() as tx:
-            cleanup = self.repository.begin_cleanup(
-                tx,
-                workspace_id=workspace_id,
-                operation_id=operation,
-                retain_tasks=self.retain_tasks,
-            )
-            if cleanup is None:
-                return
-            tx.commit()
-        try:
-            directory = self.objects.directory(workspace_id)
-            self.shadow_git.prune_revisions(directory, list(cleanup.revisions))
-            objects = directory / "objects"
-            if objects.exists():
-                info = objects.lstat()
-                if objects.is_symlink() or getattr(info, "st_file_attributes", 0) & 0x400:
-                    raise protection_error("PROTECTION_STORE_UNSAFE")
-                for path in objects.iterdir():
-                    if (path.is_file() and re.fullmatch(r"[0-9a-f]{64}", path.name)
-                            and path.name not in cleanup.referenced_objects):
-                        path.unlink(missing_ok=True)
-        finally:
-            with self.transactions.transaction() as tx:
-                self.repository.finish_maintenance(tx, workspace_id, operation)
-                tx.commit()
+        self.retention.prune(workspace_id)
 
     def _capture(self, run_id: str, row: Any, phase: str, call_id: str | None = None, *,
                  paths: tuple[str, ...] = ()) -> str:

@@ -1,0 +1,54 @@
+"""Retention orchestration for workspace checkpoint data."""
+
+from __future__ import annotations
+
+from uuid import uuid4
+
+from devflow.application.workspace_protection.errors import protection_error
+from devflow.application.workspace_protection.ports import (
+    ProtectionObjectStore,
+    ProtectionTransactionFactory,
+    ShadowGitCheckpoints,
+    WorkspaceProtectionRepository,
+)
+
+
+class WorkspaceProtectionRetention:
+    def __init__(
+        self,
+        transactions: ProtectionTransactionFactory,
+        objects: ProtectionObjectStore,
+        shadow_git: ShadowGitCheckpoints,
+        repository: WorkspaceProtectionRepository,
+        *,
+        retain_tasks: int,
+    ) -> None:
+        self.transactions = transactions
+        self.objects = objects
+        self.shadow_git = shadow_git
+        self.repository = repository
+        self.retain_tasks = retain_tasks
+
+    def prune(self, workspace_id: str) -> None:
+        """Retire completed task history only while holding its maintenance claim."""
+        operation = "cleanup_" + uuid4().hex
+        with self.transactions.transaction() as tx:
+            cleanup = self.repository.begin_cleanup(
+                tx,
+                workspace_id=workspace_id,
+                operation_id=operation,
+                retain_tasks=self.retain_tasks,
+            )
+            if cleanup is None:
+                return
+            tx.commit()
+        try:
+            directory = self.objects.directory(workspace_id)
+            self.shadow_git.prune_revisions(directory, list(cleanup.revisions))
+            self.objects.prune_unreferenced(directory, cleanup.referenced_objects)
+        except OSError as error:
+            raise protection_error("PROTECTION_CLEANUP_FAILED") from error
+        finally:
+            with self.transactions.transaction() as tx:
+                self.repository.finish_maintenance(tx, workspace_id, operation)
+                tx.commit()

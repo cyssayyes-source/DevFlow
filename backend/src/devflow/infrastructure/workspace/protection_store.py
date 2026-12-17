@@ -6,6 +6,7 @@ import hashlib
 import os
 from pathlib import Path
 import re
+import stat
 from uuid import uuid4
 
 from devflow.application.workspace_protection.errors import protection_error
@@ -58,3 +59,18 @@ class ProtectionObjects:
         if len(data) != size or hashlib.sha256(data).hexdigest() != digest:
             raise protection_error("PROTECTION_STORE_CORRUPT")
         return data
+
+    def prune_unreferenced(self, directory: Path, referenced: frozenset[str]) -> None:
+        objects = directory / "objects"
+        if not objects.exists():
+            return
+        info = objects.lstat()
+        if objects.is_symlink() or getattr(info, "st_file_attributes", 0) & 0x400 or not stat.S_ISDIR(info.st_mode):
+            raise protection_error("PROTECTION_STORE_UNSAFE")
+        for path in objects.iterdir():
+            if not re.fullmatch(r"[0-9a-f]{64}", path.name) or path.name in referenced:
+                continue
+            item = path.lstat()
+            if path.is_symlink() or getattr(item, "st_file_attributes", 0) & 0x400 or not stat.S_ISREG(item.st_mode):
+                raise protection_error("PROTECTION_STORE_UNSAFE")
+            path.unlink()

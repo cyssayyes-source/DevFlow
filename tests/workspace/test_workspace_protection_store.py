@@ -34,6 +34,21 @@ class ProtectionObjectTests(unittest.TestCase):
         self.assertIsNone(shadow_git.commit(directory, "checkpoint_" + "1" * 32, []))
         self.assertFalse((self.root / ".git").exists())
 
+    def test_snapshot_retention_removes_only_unreferenced_objects(self):
+        objects = ProtectionObjects(self.root)
+        directory = objects.directory("workspace_fixture")
+        retained = b"still referenced"
+        expired = b"not referenced"
+        retained_digest = hashlib.sha256(retained).hexdigest()
+        expired_digest = hashlib.sha256(expired).hexdigest()
+        objects.put(directory, retained_digest, retained)
+        objects.put(directory, expired_digest, expired)
+
+        objects.prune_unreferenced(directory, frozenset({retained_digest}))
+
+        self.assertEqual(objects.read(directory, retained_digest, len(retained)), retained)
+        self.assertFalse((directory / "objects" / expired_digest).exists())
+
     @unittest.skipUnless(which("git"), "Git executable is unavailable")
     def test_shadow_git_commit_contains_raw_worktree_bytes(self):
         objects = ProtectionObjects(self.root)

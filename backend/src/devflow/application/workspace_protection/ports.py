@@ -45,6 +45,8 @@ class ProtectionObjectStore(Protocol):
 
     def read(self, directory: Path, digest: str, size: int) -> bytes: ...
 
+    def prune_unreferenced(self, directory: Path, referenced: frozenset[str]) -> None: ...
+
 
 class WorkspaceProtectionWorkspace(WorkspacePort, Protocol):
     root: Path
