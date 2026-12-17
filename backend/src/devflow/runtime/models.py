@@ -317,16 +317,13 @@ class ModelGateway:
                 return False
             await asyncio.wait(pending, timeout=remaining)
         with self.database.snapshot() as connection:
-            unresolved = connection.execute("SELECT 1 FROM model_attempts WHERE worker_id=? "
-                                             "AND local_retirement_ref IS NULL LIMIT 1",
-                                             (self.scheduler.worker_id,)).fetchone()
-        return unresolved is None
+            unresolved = model_steps.unresolved_attempt_for_worker(connection, self.scheduler.worker_id)
+        return not unresolved
 
     @staticmethod
     def _artifact(tx: SqliteUnitOfWork, run_id: str, reference: dict[str, Any]) -> None:
         validate("tools.schema.json", reference, "ArtifactRef")
-        row = tx.execute("SELECT * FROM artifacts WHERE id=? AND run_id=?",
-                         (reference["artifact_id"], run_id)).fetchone()
+        row = model_steps.artifact_for_run(tx, run_id, reference["artifact_id"])
         if row is None or reference["classification"] != "restricted_raw" or (
             row["content_hash"], row["size"], row["classification"],
         ) != (reference["sha256"], reference["size_bytes"], reference["classification"]):
@@ -537,15 +534,15 @@ class ModelGateway:
                     raise IdempotencyConflict("Model request already has different immutable input")
                 return self._prepared(existing)
             self._artifact(tx, identity.run_id, request["input_ref"])
-            tx.execute("INSERT INTO model_steps(id,run_id,request_id,role,expected_output_schema,request,request_hash,"
-                       "basis,input_artifact_id,input_hash,input_bound,counter_version,status,created_at) "
-                       "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'prepared',?)", (
-                           request["model_step_id"], identity.run_id, request_id, role, expected_output_schema,
-                           encoded, fingerprint, encoded_basis, request["input_ref"]["artifact_id"],
-                           request["input_hash"], input_token_bound, counter_version, utc_timestamp(self.clock())))
-            row = tx.execute("SELECT * FROM model_steps WHERE id=?", (request["model_step_id"],)).fetchone()
-            assert row is not None
-            run = self._current(tx, identity, row, starting=True, preparation_check=preparation_check,
+            model_steps.insert_step(
+                tx, step_id=request["model_step_id"], run_id=identity.run_id, request_id=request_id, role=role,
+                schema=expected_output_schema, request=encoded, request_hash=fingerprint, basis=encoded_basis,
+                input_ref=request["input_ref"]["artifact_id"], input_hash=request["input_hash"],
+                input_bound=input_token_bound, counter_version=counter_version, now=utc_timestamp(self.clock()),
+            )
+            inserted_step = model_steps.find_by_id(tx, request["model_step_id"])
+            assert inserted_step is not None
+            run = self._current(tx, identity, inserted_step, starting=True, preparation_check=preparation_check,
                                 successor_preparation=successor_preparation)
             config = loads(run["config_snapshot"])
             profile = request["model_profile"]
@@ -555,8 +552,8 @@ class ModelGateway:
                 raise AdmissionDenied("MODEL_PROFILE_BINDING_MISMATCH")
             if limits.budget is not None and request["max_output_tokens"] > limits.budget.max_output_tokens_per_attempt:
                 raise AdmissionDenied("MODEL_OUTPUT_LIMIT")
-            tx.execute("INSERT INTO budget_accounts(run_id) VALUES(?) ON CONFLICT DO NOTHING", (identity.run_id,))
-            prepared = self._prepared(row)
+            model_steps.ensure_budget_account(tx, identity.run_id)
+            prepared = self._prepared(inserted_step)
             result: PreparedModelStep | PreparedLogicalModel = prepared
             if logical_request is not None:
                 result = self.logical_steps.prepared(tx, identity, logical_request, prepared)
@@ -609,11 +606,11 @@ class ModelGateway:
                 raise
 
     def _read_step(self, tx: SqliteUnitOfWork, step: PreparedModelStep) -> sqlite3.Row:
-        row = tx.execute("SELECT * FROM model_steps WHERE id=?", (step.model_step_id,)).fetchone()
+        row = model_steps.find_by_id(tx, step.model_step_id)
         if row is None or self._prepared(row) != step:
             raise AdmissionDenied("MODEL_STEP_BINDING_MISMATCH")
         self._step_protocol(row)
-        return cast(sqlite3.Row, row)
+        return row
 
     def _attempt_limits(self, tx: SqliteUnitOfWork, identity: GraphIdentity, step: sqlite3.Row, *,
                         require_preparation: bool = False) -> RunLimits:
@@ -626,8 +623,7 @@ class ModelGateway:
                     raise AdmissionDenied("COMPACTION_FALLBACK_DISPATCH_NOT_ENABLED")
                 require_fallback_preparation(tx, self.scheduler, identity, step, current_owner=require_preparation)
                 return limits
-        if tx.execute("SELECT 1 FROM compaction_successors WHERE run_id=? AND id=?",
-                      (identity.run_id, step["request_id"])).fetchone() is not None:
+        if model_steps.successor_registered(tx, identity.run_id, step["request_id"]):
             if self._successor_checkpoint is None or self.protocol is not ModelProtocol.ATTEMPT_V1:
                 raise AdmissionDenied("COMPACTION_SUCCESSOR_NOT_ADOPTED")
             require_adopted_successor(tx, self.scheduler, identity, step, current_owner=require_preparation)
@@ -636,8 +632,7 @@ class ModelGateway:
             if step["role"] == "compactor":
                 require_compaction_preparation(tx, self.scheduler, identity, step)
                 return limits
-            role = tx.execute("SELECT role,purpose_ref FROM agent_role_requests WHERE run_id=? AND id=?",
-                              (identity.run_id, step["request_id"])).fetchone()
+            role = model_steps.role_request_for_step(tx, identity.run_id, step["request_id"])
             if role is None:
                 raise StorageError("LOGICAL_MODEL_RECEIPT_CORRUPT")
             original = ModelRoleRequest(step["request_id"], role["role"], role["purpose_ref"])
@@ -687,8 +682,7 @@ class ModelGateway:
             self._attempt_limits(tx, identity, row)
             if fallback_for_step(tx, identity, row) is not None:
                 fallback = require_fallback_preparation(tx, self.scheduler, identity, row)
-            if tx.execute("SELECT 1 FROM compaction_successors WHERE id=? AND run_id=?",
-                          (row["request_id"], identity.run_id)).fetchone() is not None:
+            if model_steps.successor_registered(tx, identity.run_id, row["request_id"]):
                 successor = require_adopted_successor(tx, self.scheduler, identity, row).proof.link
             known = self._existing(tx, identity, row)
             if known is not None:
@@ -761,8 +755,7 @@ class ModelGateway:
             limits = self._attempt_limits(tx, identity, step, require_preparation=True)
             if fallback_for_step(tx, identity, step) is not None:
                 require_fallback_origin(tx, self.scheduler, identity, step)
-            if tx.execute("SELECT 1 FROM compaction_successors WHERE id=? AND run_id=?",
-                          (step["request_id"], identity.run_id)).fetchone() is not None:
+            if model_steps.successor_registered(tx, identity.run_id, step["request_id"]):
                 self._successor_origin(tx, identity, step)
             if step["role"] == "compactor":
                 if self._compaction_checkpoint is None:
@@ -772,8 +765,7 @@ class ModelGateway:
             if known is not None:
                 return known
             run = self._current(tx, identity, step, starting=True)
-            previous = tx.execute("SELECT * FROM model_attempts WHERE model_step_id=? ORDER BY attempt_no DESC LIMIT 1",
-                                  (step["id"],)).fetchone()
+            previous = model_steps.step_attempts(tx, step["id"])
             attempt_no = 1 if previous is None else previous["attempt_no"] + 1
             if previous is not None:
                 if (step["status"] != "retry_wait" or previous["local_retirement_ref"] is None
@@ -782,13 +774,12 @@ class ModelGateway:
                 if self.clock() < datetime.fromisoformat(previous["retry_at"].replace("Z", "+00:00")):
                     return ModelOutcome(step["id"], "retry_wait", previous["id"], retry_ref=previous["retry_ref"],
                                         error_code=previous["error_code"])
-            if tx.execute("SELECT 1 FROM model_attempts WHERE run_id=? AND local_retirement_ref IS NULL",
-                          (identity.run_id,)).fetchone() is not None:
+            if model_steps.has_unretired_attempts(tx, identity.run_id):
                 raise AdmissionDenied("MODEL_ATTEMPT_UNSETTLED")
             activity = self.scheduler.activity_for(tx, identity)
             if activity is not None:
                 activity.before_reservation(tx, identity)
-            account = tx.execute("SELECT * FROM budget_accounts WHERE run_id=?", (identity.run_id,)).fetchone()
+            account = model_steps.budget_account_for_reservation(tx, identity.run_id)
             assert account is not None
             request = loads(step["request"])
             tokens = step["input_bound"] + request["max_output_tokens"]
@@ -808,19 +799,15 @@ class ModelGateway:
             if self.protocol is not ModelProtocol.FROZEN_V2:
                 actual["contract_version"] = self.protocol.value
             self._validate("ModelAttemptRequest", actual)
-            tx.execute("INSERT INTO model_attempts(id,run_id,model_step_id,attempt_no,execution_epoch,worker_id,"
-                       "request_id,request,status,reserved_tokens,reserved_seconds,reserved_at) "
-                       "VALUES(?,?,?,?,?,?,?,?,'reserved',?,?,?)", (
-                           attempt_id, identity.run_id, step["id"], attempt_no, identity.execution_epoch,
-                           self.scheduler.worker_id, actual["request_id"], _encode(actual), tokens, seconds, utc_timestamp(self.clock())))
-            updated = tx.execute("UPDATE model_steps SET status='requesting',current_attempt_id=?,version=version+1 "
-                                 "WHERE id=? AND version=? AND current_attempt_id IS NULL AND accepted_attempt_id IS NULL",
-                                 (attempt_id, step["id"], step["version"]))
-            if updated.rowcount != 1:
+            reserved = model_steps.reserve_attempt(
+                tx, attempt_id=attempt_id, run_id=identity.run_id, step_id=step["id"],
+                step_version=step["version"], attempt_no=attempt_no, epoch=identity.execution_epoch,
+                worker_id=self.scheduler.worker_id, request_id=actual["request_id"], request=_encode(actual),
+                tokens=tokens, seconds=seconds, now=utc_timestamp(self.clock()),
+            )
+            if not reserved:
                 raise AdmissionDenied("MODEL_STEP_VERSION_CONFLICT")
-            tx.execute("UPDATE budget_accounts SET version=version+1,model_attempts=model_attempts+1,"
-                       "reserved_tokens=reserved_tokens+?,reserved_seconds=reserved_seconds+? WHERE run_id=?",
-                       (tokens, seconds, identity.run_id))
+            model_steps.reserve_budget(tx, identity.run_id, tokens, seconds)
             self._budget_event(tx, identity.run_id)
             self._require_open(identity)
             tx.commit()
@@ -841,8 +828,7 @@ class ModelGateway:
                     or row["worker_id"] != self.scheduler.worker_id):
                 raise AdmissionDenied("MODEL_SEND_FENCED")
             if (read_run_limits(tx, identity.run_id).deadline_exceeded(self.clock())
-                    or tx.execute("SELECT 1 FROM workspace_claims WHERE run_id=? AND workspace_id=?",
-                                  (identity.run_id, row["workspace_id"])).fetchone() is None):
+                    or not model_steps.has_workspace_claim(tx, identity.run_id, row["workspace_id"])):
                 raise AdmissionDenied("MODEL_SEND_FENCED")
             binding = loads(row["config_snapshot"])["provider_binding"]
             if providers.provider_configuration(tx, binding["config_id"], binding["config_version"]) is None:
@@ -853,8 +839,7 @@ class ModelGateway:
             self._attempt_limits(tx, identity, step, require_preparation=True)
             if fallback_for_step(tx, identity, step) is not None:
                 require_fallback_origin(tx, self.scheduler, identity, step)
-            if tx.execute("SELECT 1 FROM compaction_successors WHERE id=? AND run_id=?",
-                          (step["request_id"], identity.run_id)).fetchone() is not None:
+            if model_steps.successor_registered(tx, identity.run_id, step["request_id"]):
                 self._successor_origin(tx, identity, step)
             if step["role"] == "compactor":
                 if self._compaction_checkpoint is None:

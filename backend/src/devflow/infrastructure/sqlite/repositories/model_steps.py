@@ -71,16 +71,84 @@ def request_step(tx: SqliteUnitOfWork, run_id: str, request_id: str) -> sqlite3.
     return row
 
 
+def artifact_for_run(tx: SqliteUnitOfWork, run_id: str, artifact_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT * FROM artifacts WHERE id=? AND run_id=?", (artifact_id, run_id)
+    ).fetchone()
+    return row
+
+
+def unresolved_attempt_for_worker(connection: sqlite3.Connection, worker_id: str) -> bool:
+    return connection.execute(
+        "SELECT 1 FROM model_attempts WHERE worker_id=? AND local_retirement_ref IS NULL LIMIT 1", (worker_id,)
+    ).fetchone() is not None
+
+
+def role_request_for_step(tx: SqliteUnitOfWork, run_id: str, request_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT role,purpose_ref FROM agent_role_requests WHERE run_id=? AND id=?", (run_id, request_id)
+    ).fetchone()
+    return row
+
+
 def insert_step(
     tx: SqliteUnitOfWork, *, step_id: str, run_id: str, request_id: str, role: str, schema: str,
     request: str, request_hash: str, basis: str, input_ref: str, input_hash: str, input_bound: int,
-    counter_version: int, now: str,
+    counter_version: str, now: str,
 ) -> None:
     tx.execute(
         "INSERT INTO model_steps(id,run_id,request_id,role,expected_output_schema,request,request_hash,"
         "basis,input_artifact_id,input_hash,input_bound,counter_version,status,created_at) "
         "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'prepared',?)",
         (step_id,run_id,request_id,role,schema,request,request_hash,basis,input_ref,input_hash,input_bound,counter_version,now),
+    )
+
+
+def find_by_id(tx: SqliteUnitOfWork, step_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute("SELECT * FROM model_steps WHERE id=?", (step_id,)).fetchone()
+    return row
+
+
+def ensure_budget_account(tx: SqliteUnitOfWork, run_id: str) -> None:
+    tx.execute("INSERT INTO budget_accounts(run_id) VALUES(?) ON CONFLICT DO NOTHING", (run_id,))
+
+
+def step_attempts(tx: SqliteUnitOfWork, step_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT * FROM model_attempts WHERE model_step_id=? ORDER BY attempt_no DESC LIMIT 1", (step_id,)
+    ).fetchone()
+    return row
+
+
+def budget_account_for_reservation(tx: SqliteUnitOfWork, run_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute("SELECT * FROM budget_accounts WHERE run_id=?", (run_id,)).fetchone()
+    return row
+
+
+def reserve_attempt(
+    tx: SqliteUnitOfWork, *, attempt_id: str, run_id: str, step_id: str, step_version: int,
+    attempt_no: int, epoch: int, worker_id: str, request_id: str, request: str,
+    tokens: int, seconds: int, now: str,
+) -> bool:
+    tx.execute(
+        "INSERT INTO model_attempts(id,run_id,model_step_id,attempt_no,execution_epoch,worker_id,"
+        "request_id,request,status,reserved_tokens,reserved_seconds,reserved_at) "
+        "VALUES(?,?,?,?,?,?,?,?,'reserved',?,?,?)",
+        (attempt_id,run_id,step_id,attempt_no,epoch,worker_id,request_id,request,tokens,seconds,now),
+    )
+    changed = tx.execute(
+        "UPDATE model_steps SET status='requesting',current_attempt_id=?,version=version+1 "
+        "WHERE id=? AND version=? AND current_attempt_id IS NULL AND accepted_attempt_id IS NULL",
+        (attempt_id,step_id,step_version),
+    )
+    return changed.rowcount == 1
+
+
+def reserve_budget(tx: SqliteUnitOfWork, run_id: str, tokens: int, seconds: int) -> None:
+    tx.execute(
+        "UPDATE budget_accounts SET version=version+1,model_attempts=model_attempts+1,"
+        "reserved_tokens=reserved_tokens+?,reserved_seconds=reserved_seconds+? WHERE run_id=?",
+        (tokens, seconds, run_id),
     )
 
 
