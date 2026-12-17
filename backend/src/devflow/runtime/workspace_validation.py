@@ -12,6 +12,7 @@ from typing import Any, cast
 
 from contracts.validation import loads, validate
 from devflow.infrastructure.artifacts import LocalArtifactStore
+from devflow.infrastructure.sqlite.repositories import validation
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.application.common.errors import AdmissionDenied
@@ -179,11 +180,6 @@ class WorkspaceValidationPolicies:
             raise StorageError("VALIDATION_POLICY_RECORD_CORRUPT")
         return _encoded(asdict(record))
 
-    @staticmethod
-    def _latest(db: sqlite3.Connection | SqliteUnitOfWork, workspace_id: str) -> sqlite3.Row | None:
-        return cast(sqlite3.Row | None, db.execute("SELECT * FROM workspace_validation_policies "
-            "WHERE workspace_id=? ORDER BY version DESC LIMIT 1", (workspace_id,)).fetchone())
-
     def configure(self, workspace_id: str, scopes: tuple[UnittestScope, ...], *,
                   expected_version: int | None, idempotency_key: str) -> WorkspaceValidationPolicy:
         validate("common.schema.json", workspace_id, "Id", version=2)
@@ -199,8 +195,7 @@ class WorkspaceValidationPolicies:
                     prior = tx.find_receipt("workspace_validation:" + workspace_id, idempotency_key, request)
                     if prior is not None:
                         version = prior.response_body["version"]
-                        row = tx.execute("SELECT * FROM workspace_validation_policies WHERE workspace_id=? AND version=?",
-                                         (workspace_id, version)).fetchone()
+                        row = validation.policy(tx, workspace_id, version)
                         if row is None:
                             raise StorageError("VALIDATION_POLICY_RECEIPT_MISMATCH")
                         record = self._record(row)
@@ -208,15 +203,14 @@ class WorkspaceValidationPolicies:
                                                    "sha256": record.sha256}:
                             raise StorageError("VALIDATION_POLICY_RECEIPT_MISMATCH")
                         return record
-                    if tx.execute("SELECT 1 FROM workspaces WHERE id=?", (workspace_id,)).fetchone() is None:
+                    if not validation.workspace_exists(tx, workspace_id):
                         raise AdmissionDenied("WORKSPACE_NOT_AVAILABLE")
-                    current = self._latest(tx, workspace_id)
+                    current = validation.latest_policy(tx, workspace_id)
                     if (current["version"] if current else None) != expected_version:
                         raise AdmissionDenied("VALIDATION_POLICY_VERSION_CONFLICT")
                     version, now = (expected_version or 0) + 1, utc_timestamp(self.scheduler.clock())
                     digest = sha256(content).hexdigest()
-                    tx.execute("INSERT INTO workspace_validation_policies VALUES (?,?,?,?,?)",
-                               (workspace_id, version, content.decode(), digest, now))
+                    validation.insert_policy(tx, workspace_id, version, content.decode(), digest, now)
                     tx.store_receipt("workspace_validation:" + workspace_id, idempotency_key, request, 200,
                                      {"workspace_id": workspace_id, "version": version, "sha256": digest}, now)
                     tx.commit()
@@ -238,9 +232,9 @@ class WorkspaceValidationPolicies:
             try:
                 self.scheduler.require_ready()
                 with self.database.snapshot() as db:
-                    if db.execute("SELECT 1 FROM workspaces WHERE id=?", (workspace_id,)).fetchone() is None:
+                    if not validation.workspace_exists(db, workspace_id):
                         raise AdmissionDenied("WORKSPACE_NOT_AVAILABLE")
-                    row = self._latest(db, workspace_id)
+                    row = validation.latest_policy(db, workspace_id)
                 return self._record(row) if row else None
             except (StorageError, sqlite3.DatabaseError, ArtifactError, OSError):
                 self._fault()
@@ -248,23 +242,21 @@ class WorkspaceValidationPolicies:
 
     @staticmethod
     def _frozen(db: sqlite3.Connection | SqliteUnitOfWork, run_id: str) -> FrozenRunValidation | None:
-        row = db.execute("SELECT * FROM run_validation_policies WHERE run_id=?", (run_id,)).fetchone()
+        row = validation.frozen_policy(db, run_id)
         if row is None:
             return None
         scopes = _decode(row["document"], row["policy_hash"])
         reference = None
         if row["requirements_ref"] is not None:
-            ref = db.execute("SELECT * FROM artifacts WHERE id=? AND run_id=? AND kind='validation_requirements'",
-                             (row["requirements_ref"], run_id)).fetchone()
-            if ref is None or ref["classification"] != "restricted_raw":
+            ref = validation.artifact(db, row["requirements_ref"], run_id)
+            if ref is None or ref["kind"] != "validation_requirements" or ref["classification"] != "restricted_raw":
                 raise StorageError("VALIDATION_REQUIREMENTS_MISSING")
             reference = ArtifactRef(ref["id"], ref["content_hash"], ref["size"], ref["classification"])
         if bool(scopes) != (reference is not None):
             raise StorageError("VALIDATION_POLICY_CORRUPT")
         if row["policy_version"] is not None:
-            original = db.execute("SELECT document,policy_hash FROM workspace_validation_policies "
-                "WHERE workspace_id=? AND version=?", (row["workspace_id"], row["policy_version"])).fetchone()
-            if original is None or tuple(original) != (row["document"], row["policy_hash"]):
+            original = validation.policy(db, row["workspace_id"], row["policy_version"])
+            if original is None or (original["document"], original["policy_hash"]) != (row["document"], row["policy_hash"]):
                 raise StorageError("VALIDATION_POLICY_CORRUPT")
         elif row["document"].encode() != _EMPTY_POLICY:
             raise StorageError("VALIDATION_POLICY_CORRUPT")
@@ -280,11 +272,10 @@ class WorkspaceValidationPolicies:
                     prior = self._frozen(db, run_id)
                     if prior is not None:
                         return prior
-                    run = db.execute("SELECT r.*,i.trigger_message_id FROM runs r JOIN run_inputs i ON i.run_id=r.id "
-                                     "WHERE r.id=?", (run_id,)).fetchone()
+                    run = validation.freeze_source(db, run_id)
                     if run is None or run["status"] != "queued" or run["execution_epoch"] != 0:
                         raise AdmissionDenied("VALIDATION_POLICY_FREEZE_REQUIRES_NEW_RUN")
-                    policy = self._latest(db, run["workspace_id"])
+                    policy = validation.latest_policy(db, run["workspace_id"])
                     content = policy["document"].encode() if policy else _EMPTY_POLICY
                     digest = policy["policy_hash"] if policy else sha256(content).hexdigest()
                     scopes = _decode(content.decode(), digest)
@@ -296,8 +287,8 @@ class WorkspaceValidationPolicies:
                     prior = self._frozen(tx, run_id)
                     if prior is not None:
                         return prior
-                    current = tx.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
-                    latest = self._latest(tx, run["workspace_id"])
+                    current = validation.run_basis(tx, run_id)
+                    latest = validation.latest_policy(tx, run["workspace_id"])
                     if (current is None or current["status"] != "queued" or current["execution_epoch"] != 0
                             or current["version"] != run["version"]
                             or (dict(latest) if latest else None) != (dict(policy) if policy else None)):
@@ -305,9 +296,10 @@ class WorkspaceValidationPolicies:
                     now = utc_timestamp(self.scheduler.clock())
                     if publication is not None:
                         self.registry.register(tx, publication, kind="validation_requirements", created_at=now)
-                    tx.execute("INSERT INTO run_validation_policies VALUES (?,?,?,?,?,?,?)", (
-                        run_id, run["workspace_id"], policy["version"] if policy else None,
-                        content.decode(), digest, publication.reference.artifact_id if publication else None, now))
+                    validation.freeze_policy(
+                        tx, run_id, run["workspace_id"], policy["version"] if policy else None,
+                        content.decode(), digest, publication.reference.artifact_id if publication else None, now,
+                    )
                     result = self._frozen(tx, run_id)
                     if result is None:
                         raise StorageError("VALIDATION_POLICY_FREEZE_MISSING")
@@ -337,10 +329,10 @@ class WorkspaceValidationPolicies:
         if current != frozen:
             raise AdmissionDenied("VALIDATION_POLICY_CHANGED")
         if frozen is None or not frozen.scopes:
-            run = db.execute("SELECT workspace_id FROM runs WHERE id=?", (identity.run_id,)).fetchone()
+            run = validation.run_basis(db, identity.run_id)
             if run is None:
                 raise AdmissionDenied("VALIDATION_IDENTITY_CONFLICT")
-            if frozen is None and self._latest(db, run["workspace_id"]) is not None:
+            if frozen is None and validation.latest_policy(db, run["workspace_id"]) is not None:
                 raise AdmissionDenied("VALIDATION_POLICY_NOT_FROZEN")
             return _encoded({"frozen": asdict(current) if current else None})
         selected = self.requirements._selection(frozen.requests(), cast(ArtifactRef, frozen.requirements_ref))

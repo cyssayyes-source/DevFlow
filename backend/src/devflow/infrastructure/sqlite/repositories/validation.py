@@ -219,3 +219,63 @@ def related_records(db: sqlite3.Connection, run_id: str, scope_id: str, *, limit
         (run_id, scope_id, limit),
     ).fetchall()
     return rows
+
+
+def latest_policy(db: sqlite3.Connection | SqliteUnitOfWork, workspace_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = db.execute(
+        "SELECT * FROM workspace_validation_policies WHERE workspace_id=? ORDER BY version DESC LIMIT 1",
+        (workspace_id,),
+    ).fetchone()
+    return row
+
+
+def policy(db: sqlite3.Connection | SqliteUnitOfWork, workspace_id: str, version: int) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = db.execute(
+        "SELECT * FROM workspace_validation_policies WHERE workspace_id=? AND version=?", (workspace_id, version)
+    ).fetchone()
+    return row
+
+
+def frozen_policy(db: sqlite3.Connection | SqliteUnitOfWork, run_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = db.execute("SELECT * FROM run_validation_policies WHERE run_id=?", (run_id,)).fetchone()
+    return row
+
+
+def freeze_source(db: sqlite3.Connection | SqliteUnitOfWork, run_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = db.execute(
+        "SELECT r.*,i.trigger_message_id FROM runs r JOIN run_inputs i ON i.run_id=r.id WHERE r.id=?", (run_id,)
+    ).fetchone()
+    return row
+
+
+def run_basis(db: sqlite3.Connection | SqliteUnitOfWork, run_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = db.execute(
+        "SELECT workspace_id,status,execution_epoch,version FROM runs WHERE id=?", (run_id,)
+    ).fetchone()
+    return row
+
+
+def workspace_exists(db: sqlite3.Connection | SqliteUnitOfWork, workspace_id: str) -> bool:
+    return db.execute("SELECT 1 FROM workspaces WHERE id=?", (workspace_id,)).fetchone() is not None
+
+
+def insert_policy(tx: SqliteUnitOfWork, workspace_id: str, version: int, document: str, digest: str, now: str) -> None:
+    tx.execute(
+        "INSERT INTO workspace_validation_policies VALUES (?,?,?,?,?)", (workspace_id, version, document, digest, now)
+    )
+
+
+def freeze_policy(
+    tx: SqliteUnitOfWork,
+    run_id: str,
+    workspace_id: str,
+    version: int | None,
+    document: str,
+    digest: str,
+    requirements_ref: str | None,
+    now: str,
+) -> None:
+    tx.execute(
+        "INSERT INTO run_validation_policies VALUES (?,?,?,?,?,?,?)",
+        (run_id, workspace_id, version, document, digest, requirements_ref, now),
+    )
