@@ -31,6 +31,29 @@ def step_acceptances(tx: SqliteUnitOfWork, plan: PlanDocument, limit: int) -> li
     ).fetchall()
 
 
+def adopted_actor_read_target(
+    tx: SqliteUnitOfWork, run_id: str, execution_epoch: int, based_input_seq: int,
+    context_revision: str, plan_step_id: str,
+) -> str | None:
+    row = tx.execute(
+        "SELECT json_extract(c.request, '$.arguments.path') "
+        "FROM tool_calls c "
+        "JOIN role_tool_mappings m ON m.call_id=c.id AND m.run_id=c.run_id "
+        "JOIN model_steps s ON s.id=m.model_step_id AND s.run_id=c.run_id AND s.accepted_attempt_id=m.attempt_id "
+        "JOIN model_replay_sources r ON r.run_id=s.run_id AND r.model_step_id=s.id AND r.group_ref=m.group_ref "
+        "JOIN agent_plan_heads p ON p.run_id=c.run_id "
+        "WHERE c.run_id=? AND c.execution_epoch=? AND c.based_input_seq=? AND c.context_revision=? "
+        "AND s.role='actor' AND c.tool_id='native.read_file' AND c.operation='read_file' "
+        "AND c.status='succeeded' AND c.adopted=1 "
+        "AND json_extract(s.basis, '$.value.step_id')=? "
+        "AND json_extract(s.basis, '$.value.plan.plan_id')=p.plan_id "
+        "AND json_extract(s.basis, '$.value.plan.version')=p.plan_version "
+        "ORDER BY c.rowid DESC LIMIT 1",
+        (run_id, execution_epoch, based_input_seq, context_revision, plan_step_id),
+    ).fetchone()
+    return row[0] if row is not None and isinstance(row[0], str) else None
+
+
 def has_snapshot(tx: SqliteUnitOfWork, run_id: str, source_ref: str) -> bool:
     return (
         tx.execute(

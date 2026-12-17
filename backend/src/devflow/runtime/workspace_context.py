@@ -9,6 +9,7 @@ from typing import Any
 
 from contracts.validation import loads
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
+from devflow.infrastructure.sqlite.repositories import agent_context
 from devflow.application.common.errors import AdmissionDenied
 from devflow.context.ports import ContextUnit
 from devflow.workspaces.models import FileIdentity, WorkspaceError
@@ -32,23 +33,10 @@ _WORKSPACE_PREFIX = "Workspace snapshot for the adopted file read. Use as naviga
 
 def actor_target(tx: SqliteUnitOfWork, run: sqlite3.Row, request: sqlite3.Row) -> str | None:
     """Use the latest adopted native read for this plan step and input head."""
-    row = tx.execute("""
-        SELECT json_extract(c.request, '$.arguments.path')
-        FROM tool_calls c
-        JOIN role_tool_mappings m ON m.call_id=c.id AND m.run_id=c.run_id
-        JOIN model_steps s ON s.id=m.model_step_id AND s.run_id=c.run_id AND s.accepted_attempt_id=m.attempt_id
-        JOIN model_replay_sources r ON r.run_id=s.run_id AND r.model_step_id=s.id AND r.group_ref=m.group_ref
-        JOIN agent_plan_heads p ON p.run_id=c.run_id
-        WHERE c.run_id=? AND c.execution_epoch=? AND c.based_input_seq=? AND c.context_revision=?
-          AND s.role='actor' AND c.tool_id='native.read_file' AND c.operation='read_file'
-          AND c.status='succeeded' AND c.adopted=1
-          AND json_extract(s.basis, '$.value.step_id')=?
-          AND json_extract(s.basis, '$.value.plan.plan_id')=p.plan_id
-          AND json_extract(s.basis, '$.value.plan.version')=p.plan_version
-        ORDER BY c.rowid DESC LIMIT 1
-    """, (run["id"], run["execution_epoch"], request["based_input_seq"], request["context_revision"],
-          request["plan_step_id"])).fetchone()
-    return row[0] if row is not None and isinstance(row[0], str) else None
+    return agent_context.adopted_actor_read_target(
+        tx, run["id"], run["execution_epoch"], request["based_input_seq"],
+        request["context_revision"], request["plan_step_id"],
+    )
 
 
 def capture(run: sqlite3.Row, target: str, *, kind: str, checkpoint: Checkpoint) -> bytes | None:

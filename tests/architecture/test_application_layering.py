@@ -106,7 +106,7 @@ class ApplicationLayeringTests(unittest.TestCase):
             "run_authorization_service", "run_creation_intents", "scheduler", "termination", "failure",
             "unstarted_cancellation", "unstarted_recovery", "logical_steps", "run_credentials", "model_retry", "run_driver", "active_time",
             "models", "activity", "owners", "local_index_management", "desktop_runtime", "execution_shutdown", "capture",
-            "generation",
+            "generation", "workspace_context",
         )
         sources = [runtime / f"{name}.py" for name in services]
         sources.extend(sorted(runtime.glob("compaction_*.py")))
