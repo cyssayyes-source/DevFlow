@@ -113,7 +113,7 @@ class AgentRuntimeService:
             fallback_checkpoint_check=fallback_retry_check)
         self.registry = cast(ArtifactRegistrar, store.registry)
         self.inputs = inputs if inputs is not None else InputService(scheduler, store, tools.human)
-        self.ledger = AgentLedger(scheduler, store, current_basis=sources._latest_basis,
+        self.ledger = AgentLedger(scheduler, store, current_basis=sources.latest_basis,
             source_check=sources.ledger_source_check, decision_check=roles.decision_check,
             acceptance_check=sources.acceptance_check, tool_progress_check=tools.progress_check,
             tool_progress_prepare=tools.progress_prepare,

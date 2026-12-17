@@ -730,6 +730,10 @@ class AgentSourceService(GenericContextSourceService):
         self.ledger_source_check(tx, basis, self.scheduler.clock())
         return basis
 
+    def latest_basis(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> DecisionBasis:
+        """Resolve the persisted basis for ledger composition checks."""
+        return self._latest_basis(tx, identity)
+
     def _latest_basis(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> DecisionBasis:
         """Resolve the persisted identity and head for the Ledger's source check."""
         run = self._run(tx, identity.run_id)
