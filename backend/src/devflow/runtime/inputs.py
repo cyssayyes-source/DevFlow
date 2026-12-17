@@ -57,11 +57,10 @@ class InputService:
 
     def _run(self, tx: SqliteUnitOfWork, run_id: str) -> sqlite3.Row:
         self.scheduler.lease.require_held()
-        row = tx.execute('SELECT r.*,c.config_snapshot,c.graph_version,c.state_schema_version FROM runs r '
-                         'JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?', (run_id,)).fetchone()
+        row = question_repository.input_run(tx, run_id)
         if row is None:
             raise AdmissionDenied('RUN_NOT_FOUND')
-        return cast(sqlite3.Row, row)
+        return row
 
     def _receive(self, tx: SqliteUnitOfWork, run: sqlite3.Row, payload: dict[str, Any], *,
                  question: sqlite3.Row | None = None) -> dict[str, Any]:
@@ -479,7 +478,7 @@ class QuestionWaitService(HumanWaitService):
     def _running(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> None:
         run = self._run(tx, identity)
         if run['status'] == 'waiting_input':
-            tx.execute("UPDATE runs SET status='running',version=version+1 WHERE id=?", (identity.run_id,))
+            question_repository.mark_run_running(tx, identity.run_id)
             append_run_event(tx, identity.run_id, 'run.status_changed', {'from': 'waiting_input', 'to': 'running'},
                    utc_timestamp(self.scheduler.clock()))
 
@@ -490,9 +489,8 @@ class QuestionWaitService(HumanWaitService):
         if row['status'] in ('preparing', 'pending'):
             status = 'expired' if reason == 'QUESTION_EXPIRED' else 'withdrawn'
             now = utc_timestamp(self.scheduler.clock())
-            tx.execute('UPDATE questions SET status=?,invalidation_reason=?,version=version+1 WHERE id=?',
-                       (status, reason, row['id']))
-            tx.execute('UPDATE runs SET version=version+1 WHERE id=?', (identity.run_id,))
+            question_repository.invalidate_wait(tx, row['id'], status, reason)
+            question_repository.increment_run_version(tx, identity.run_id)
             payload = {'question_id': row['id'], 'question_revision': row['revision'],
                        'version': row['version'] + 1, 'status': status}
             payload.update({'expiry_action': question['expiry_action']} if status == 'expired' else {'reason': reason})
@@ -501,8 +499,7 @@ class QuestionWaitService(HumanWaitService):
             reason == 'QUESTION_EXPIRED' and question['expiry_action'] == 'fail_run')
         if fail:
             code = 'QUESTION_EXPIRED' if reason == 'QUESTION_EXPIRED' else reason
-            tx.execute('UPDATE runs SET stop_reason=coalesce(stop_reason,?),version=version+1 WHERE id=?',
-                       (code, identity.run_id))
+            question_repository.request_stop(tx, identity.run_id, code)
         elif row['wait_position'] is not None and not row['settled']:
             self._intent(tx, row, 'withdraw', {'reason': reason})
             self._running(tx, identity)
@@ -512,8 +509,7 @@ class QuestionWaitService(HumanWaitService):
         if run['status'] != 'running':
             raise AdmissionDenied('WAIT_RUN_STATE_CONFLICT')
         validate_question_publishability(self._projection(row))
-        tx.execute("UPDATE questions SET status='pending',version=version+1 WHERE id=?", (binding.wait_id,))
-        tx.execute("UPDATE runs SET status='waiting_input',version=version+1 WHERE id=?", (identity.run_id,))
+        question_repository.publish_wait(tx, identity.run_id, binding.wait_id)
         now = utc_timestamp(self.scheduler.clock())
         append_run_event(tx, identity.run_id, 'question.requested', self._projection(self._approval(tx, identity, binding)), now)
         append_run_event(tx, identity.run_id, 'run.status_changed', {'from': 'running', 'to': 'waiting_input',
@@ -555,8 +551,7 @@ class QuestionWaitService(HumanWaitService):
             validate_answer(self._projection(row), request, run['status'], now=now)
             entry = InputService(self.scheduler, self.store, self)._receive(tx, run, request, question=row)
             status = 'answered' if request['disposition'] == 'submitted' else 'skipped'
-            tx.execute('UPDATE questions SET status=?,answer_input_id=?,version=version+1 WHERE id=?',
-                       (status, entry['id'], binding.wait_id))
+            question_repository.answer_wait(tx, binding.wait_id, status, entry['id'])
             intent_id = self._intent(tx, row, 'answer', {'input_id': entry['id'], 'input_seq': entry['input_seq'],
                                                        'disposition': request['disposition']})
             self._running(tx, identity)

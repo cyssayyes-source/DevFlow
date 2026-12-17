@@ -79,3 +79,42 @@ def insert_wait(tx: SqliteUnitOfWork, wait_id: str, request_id: str, run_id: str
 
 def set_blocking_question(tx: SqliteUnitOfWork, wait_id: str, run_id: str) -> None:
     tx.execute("UPDATE runs SET blocking_question_id=?,version=version+1 WHERE id=?", (wait_id, run_id))
+
+
+def input_run(tx: SqliteUnitOfWork, run_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT r.*,c.config_snapshot,c.graph_version,c.state_schema_version FROM runs r "
+        "JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?", (run_id,)
+    ).fetchone()
+    return row
+
+
+def mark_run_running(tx: SqliteUnitOfWork, run_id: str) -> None:
+    tx.execute("UPDATE runs SET status='running',version=version+1 WHERE id=?", (run_id,))
+
+
+def invalidate_wait(tx: SqliteUnitOfWork, wait_id: str, status: str, reason: str) -> None:
+    tx.execute(
+        "UPDATE questions SET status=?,invalidation_reason=?,version=version+1 WHERE id=?",
+        (status, reason, wait_id),
+    )
+
+
+def increment_run_version(tx: SqliteUnitOfWork, run_id: str) -> None:
+    tx.execute("UPDATE runs SET version=version+1 WHERE id=?", (run_id,))
+
+
+def request_stop(tx: SqliteUnitOfWork, run_id: str, reason: str) -> None:
+    tx.execute("UPDATE runs SET stop_reason=coalesce(stop_reason,?),version=version+1 WHERE id=?", (reason, run_id))
+
+
+def publish_wait(tx: SqliteUnitOfWork, run_id: str, wait_id: str) -> None:
+    tx.execute("UPDATE questions SET status='pending',version=version+1 WHERE id=?", (wait_id,))
+    tx.execute("UPDATE runs SET status='waiting_input',version=version+1 WHERE id=?", (run_id,))
+
+
+def answer_wait(tx: SqliteUnitOfWork, wait_id: str, status: str, input_id: str) -> None:
+    tx.execute(
+        "UPDATE questions SET status=?,answer_input_id=?,version=version+1 WHERE id=?",
+        (status, input_id, wait_id),
+    )
