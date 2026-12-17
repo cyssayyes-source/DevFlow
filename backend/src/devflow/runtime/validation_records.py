@@ -19,7 +19,6 @@ from devflow.infrastructure.sqlite.repositories import validation
 from contracts.validation import ContractError, loads, validate
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
-from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.workspaces.policy import validate_relative_path
 from devflow.application.common.errors import AdmissionDenied
@@ -124,7 +123,7 @@ class ValidationJournal:
                  artifact_limits: ValidationArtifactLimits | None = None) -> None:
         self.scheduler, self.store = scheduler, store
         self.database = scheduler.database
-        self.registry = SqliteArtifactRegistry(self.database)
+        self.registry = store.registry
         self.artifact_limits = artifact_limits or ValidationArtifactLimits()
         self._lock = threading.RLock()
         self._requests: dict[str, tuple[bytes, dict[str, Any]]] = {}

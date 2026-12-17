@@ -30,7 +30,6 @@ from devflow.agent.role_output_v2 import (
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.application.models.documents_v2 import encode_model_document, validate_model_document
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
-from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.ports import ModelOutcome, ToolGroup
 from devflow.application.common.artifacts import ArtifactIntegrityError, ArtifactRecord, ArtifactRef
@@ -162,7 +161,7 @@ class RoleCandidateService:
         if not callable(context) or not callable(source_check):
             raise TypeError("Trusted role context and source verifier are required")
         self.scheduler, self.database, self.store = scheduler, scheduler.database, store
-        self.registry = SqliteArtifactRegistry(self.database)
+        self.registry = store.registry
         self._context, self._sources = context, source_check
         self._question_sources = question_source_check
         self._issuer, self._key = object(), secrets.token_bytes(32)

@@ -18,7 +18,6 @@ from devflow.infrastructure.sqlite.repositories.messages import MessageRepositor
 from devflow.infrastructure.sqlite.repositories import agent_ledger, graph_segments, run_cancellation, runs
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
-from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime.agent_ledger import AgentLedger
 from devflow.runtime.approval_display import ApprovalRedactionPolicy
 from devflow.application.common.errors import AdmissionDenied
@@ -54,7 +53,7 @@ class RunFinalizer:
         if ledger.scheduler is not scheduler or not isinstance(projection_policy, ApprovalRedactionPolicy):
             raise ValueError("Finalization requires the same scheduler and trusted projection policy")
         self.scheduler, self.ledger, self.store = scheduler, ledger, store
-        self.database, self.registry = scheduler.database, SqliteArtifactRegistry(scheduler.database)
+        self.database, self.registry = scheduler.database, store.registry
         self.messages = MessageRepository(self.database)
         self._verify, self._policy = verify_completion, projection_policy
         self.validation = validation or WorkspaceValidationPolicies(scheduler, store)

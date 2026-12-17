@@ -157,7 +157,7 @@ class WorkspaceValidationPolicies:
 
     def __init__(self, scheduler: RunScheduler, store: LocalArtifactStore) -> None:
         self.scheduler, self.store, self.database = scheduler, store, scheduler.database
-        self.registry = SqliteArtifactRegistry(self.database)
+        self.registry = store.registry
         self.requirements = ValidationRequirementsService(ValidationApplicabilityService(scheduler, store))
 
     def owns_artifacts(self, directory: Path) -> bool:

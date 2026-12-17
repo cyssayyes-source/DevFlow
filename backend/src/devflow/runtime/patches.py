@@ -19,7 +19,6 @@ from devflow.application.tool_execution.boundary import protected_workspace_writ
 from devflow.application.tool_execution.settle import patch_status
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
-from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.infrastructure.sqlite.tool_metadata import SqliteToolMetadata
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.runtime.human import HumanWaitService
@@ -104,7 +103,7 @@ class PatchJournal:
                  additional_bindings: tuple[NativePatchBinding, ...] = ()) -> None:
         self.scheduler, self.runs, self.metadata, self.store = scheduler, runs, metadata, store
         self.database = scheduler.database
-        self.registry = SqliteArtifactRegistry(self.database)
+        self.registry = store.registry
         self.binding = binding
         if (type(additional_bindings) is not tuple or len(additional_bindings) > 127
                 or any(type(item) is not NativePatchBinding for item in (binding, *additional_bindings))):
