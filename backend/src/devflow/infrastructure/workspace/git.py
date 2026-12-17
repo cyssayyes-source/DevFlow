@@ -10,7 +10,8 @@ import time
 from typing import Callable
 
 from devflow.workspaces.models import WorkspaceError
-from .windows import WindowsWorkspace, validate_relative_path
+from .windows import WindowsWorkspace
+from devflow.workspaces.policy import validate_relative_path
 from devflow.application.tool_execution.ports import GitCommand, GitCommandResult, GitObservation
 
 

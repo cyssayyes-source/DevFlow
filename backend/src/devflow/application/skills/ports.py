@@ -31,7 +31,8 @@ class SkillSourceStore(Protocol):
 
 
 class SkillCatalogDiscovery(Protocol):
-    catalogs: tuple[SkillCatalog, ...]
+    @property
+    def catalogs(self) -> tuple[SkillCatalog, ...]: ...
 
 
 class SkillCatalogSource(Protocol):
