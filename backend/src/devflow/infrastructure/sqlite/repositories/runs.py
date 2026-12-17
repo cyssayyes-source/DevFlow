@@ -107,6 +107,30 @@ class TerminalLedger:
     tx: SqliteUnitOfWork
     run_id: str
 
+    def claim(self, workspace_id: str) -> sqlite3.Row | None:
+        row: sqlite3.Row | None = self.tx.execute(
+            "SELECT * FROM workspace_claims WHERE run_id=? AND workspace_id=?", (self.run_id, workspace_id)
+        ).fetchone()
+        return row
+
+    def processes(self) -> list[sqlite3.Row]:
+        return self.tx.execute(
+            "SELECT p.call_id,c.reservation_id,c.status,r.* FROM process_plans p "
+            "JOIN tool_calls c ON c.id=p.call_id LEFT JOIN process_results r ON r.call_id=p.call_id "
+            "WHERE p.run_id=? ORDER BY p.call_id",
+            (self.run_id,),
+        ).fetchall()
+
+    def files(self) -> list[sqlite3.Row]:
+        return self.tx.execute(
+            "SELECT f.* FROM file_changes f JOIN change_sets c ON c.id=f.change_set_id WHERE c.run_id=? ORDER BY f.id",
+            (self.run_id,),
+        ).fetchall()
+
+    def account(self) -> sqlite3.Row | None:
+        row: sqlite3.Row | None = self.tx.execute("SELECT * FROM budget_accounts WHERE run_id=?", (self.run_id,)).fetchone()
+        return row
+
     def advance_version(self) -> None:
         self.tx.execute("UPDATE runs SET version=version+1 WHERE id=?", (self.run_id,))
 

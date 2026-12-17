@@ -9,7 +9,7 @@ import sqlite3
 from typing import Any, Literal
 from uuid import uuid4
 
-from devflow.application.runs.finalize import intermediate_status, result_message
+from devflow.application.runs.finalize import intermediate_status, require_settled, result_message
 from devflow.infrastructure.sqlite.repositories.runs import TerminalLedger
 from devflow.infrastructure.sqlite.repositories.messages import MessageRepository
 from devflow.infrastructure.artifacts import LocalArtifactStore
@@ -32,8 +32,8 @@ def execution_basis(tx: SqliteUnitOfWork, identity: GraphIdentity, run: sqlite3.
                     coordinator: GraphCoordinator, models: ModelGateway, tools: ReadOnlyToolGateway,
                     reason: Literal["RUN_CANCELLED", "RUN_FAILED"], terminal_graph: bool = False) -> dict[str, Any]:
     prefix = "CANCELLATION" if reason == "RUN_CANCELLED" else "FAILURE"
-    claim = tx.execute("SELECT * FROM workspace_claims WHERE run_id=? AND workspace_id=?",
-                       (identity.run_id, run["workspace_id"])).fetchone()
+    ledger = TerminalLedger(tx, identity.run_id)
+    claim = ledger.claim(run["workspace_id"])
     if claim is None:
         raise AdmissionDenied("WORKSPACE_CLAIM_REQUIRED")
     graph = (coordinator.terminal_retirement_check(tx, identity) if terminal_graph
@@ -41,19 +41,8 @@ def execution_basis(tx: SqliteUnitOfWork, identity: GraphIdentity, run: sqlite3.
     facts: dict[str, Any] = {"identity": asdict(identity), "worker_id": run["worker_id"],
         "run": dict(run), "claim": dict(claim), "graph": graph,
         "models": models.retirement_check(tx, identity), "tools": tools.retirement_check(tx, identity)}
-    processes = tx.execute("SELECT p.call_id,c.reservation_id,c.status,r.* FROM process_plans p "
-        "JOIN tool_calls c ON c.id=p.call_id LEFT JOIN process_results r ON r.call_id=p.call_id "
-        "WHERE p.run_id=? ORDER BY p.call_id", (identity.run_id,)).fetchall()
-    if any(row["reservation_id"] is not None and (row["disposed"] != 1 or row["outcome"] in {None, "unknown"})
-           for row in processes):
-        raise AdmissionDenied(prefix + "_PROCESS_UNSETTLED")
-    files = tx.execute("SELECT f.* FROM file_changes f JOIN change_sets c ON c.id=f.change_set_id "
-        "WHERE c.run_id=? ORDER BY f.id", (identity.run_id,)).fetchall()
-    if any(row["status"] in {"planned", "started", "unknown"} for row in files):
-        raise AdmissionDenied(prefix + "_FILE_UNSETTLED")
-    account = tx.execute("SELECT * FROM budget_accounts WHERE run_id=?", (identity.run_id,)).fetchone()
-    if account is not None and (account["reserved_tokens"] != 0 or account["reserved_seconds"] != 0):
-        raise AdmissionDenied(prefix + "_BUDGET_UNSETTLED")
+    processes, files, account = ledger.processes(), ledger.files(), ledger.account()
+    require_settled(prefix, processes, files, account)
     facts.update(processes=[dict(row) for row in processes], files=[dict(row) for row in files],
         budget=None if account is None else dict(account), dispositions=snapshot_dispositions(tx, identity, reason=reason))
     if len(canonical_bytes(facts)) > 8 * 1024 * 1024:
