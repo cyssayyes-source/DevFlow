@@ -335,7 +335,7 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
             from shutil import which
             from devflow.application.workspace_protection.service import WorkspaceProtectionService
             from devflow.infrastructure.sqlite.repositories.workspace_protection import SqliteWorkspaceProtectionRepository
-            from devflow.infrastructure.workspace.protection_store import ProtectionObjects
+            from devflow.infrastructure.workspace.protection.snapshots import ProtectionObjects
             from devflow.infrastructure.workspace.protection.scanner import WorkspaceScanner
             from devflow.infrastructure.workspace.protection.shadow_git import ShadowGitRepository
             from devflow.infrastructure.workspace.windows import WindowsWorkspace

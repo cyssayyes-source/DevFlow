@@ -7,7 +7,8 @@ from shutil import which
 import tempfile
 import unittest
 
-from devflow.infrastructure.workspace.protection_store import ProtectionObjects
+from devflow.infrastructure.workspace.protection.snapshots import ProtectionObjects
+from devflow.workspaces.models import WorkspaceError
 from devflow.infrastructure.workspace.protection.shadow_git import ShadowGitRepository
 
 
@@ -20,6 +21,19 @@ class ProtectionObjectTests(unittest.TestCase):
 
     def tearDown(self):
         self.temp.cleanup()
+
+    def test_invalid_content_address_is_rejected_before_publication(self):
+        objects = ProtectionObjects(self.root)
+        directory = objects.directory("workspace_fixture")
+        with self.assertRaises(WorkspaceError) as error:
+            objects.put(directory, "0" * 64, b"mismatched content")
+        self.assertEqual(error.exception.code, "PROTECTION_STORE_CORRUPT")
+        self.assertFalse((directory / "objects").exists())
+
+    def test_legacy_store_is_the_same_adapter(self):
+        from devflow.infrastructure.workspace.protection_store import ProtectionObjects as LegacyStore
+
+        self.assertIs(LegacyStore, ProtectionObjects)
 
     def test_snapshot_fallback_verifies_object_content(self):
         objects = ProtectionObjects(self.root)
