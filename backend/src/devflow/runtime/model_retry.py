@@ -106,7 +106,7 @@ class ModelRetryService:
             raise
         except (ValueError, TypeError, KeyError, AttributeError) as error:
             raise StorageError("MODEL_RETRY_STEP_CORRUPT") from error
-        self.gateway._attempt_limits(tx, identity, step, require_preparation=True)
+        self.gateway.attempt_limits(tx, identity, step, require_preparation=True)
         attempt = model_steps.attempt_for_step(tx, identity.run_id, prepared.model_step_id, outcome.attempt_id)
         if (outcome.kind != "retry_wait" or outcome.model_step_id != prepared.model_step_id
                 or step["run_id"] != identity.run_id or attempt is None
@@ -126,8 +126,8 @@ class ModelRetryService:
             request, result = loads(attempt["request"]), loads(attempt["result"])
             if not isinstance(request, dict) or not isinstance(result, dict):
                 raise ValueError("Original retry attempt documents must be objects")
-            self.gateway._validate("ModelAttemptRequest", request)
-            self.gateway._validate("ModelAttemptResult", result, request=request)
+            self.gateway.validate_document("ModelAttemptRequest", request)
+            self.gateway.validate_document("ModelAttemptResult", result, request=request)
             original = loads(step["request"])
             fingerprint = request_digest({"request": original, "basis": loads(step["basis"]),
                 "role": step["role"], "schema": step["expected_output_schema"],
@@ -296,7 +296,7 @@ class ModelRetryService:
                 or step["accepted_attempt_id"] is not None or latest != attempt["id"]
                 or model_steps.has_unretired_attempts(tx, identity.run_id)):
             raise AdmissionDenied("MODEL_RETRY_NOT_AUTHORIZED")
-        limits = self.gateway._attempt_limits(tx, identity, step)
+        limits = self.gateway.attempt_limits(tx, identity, step)
         account = accounting.budget_account(tx, identity.run_id)
         if account is None:
             raise StorageError("MODEL_RETRY_BUDGET_MISSING")

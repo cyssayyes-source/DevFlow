@@ -224,6 +224,10 @@ class ModelGateway:
         else:
             _validate(kind, value, request=request)
 
+    def validate_document(self, kind: str, value: dict[str, Any], *, request: dict[str, Any] | None = None) -> None:
+        """Validate a model document for trusted runtime collaborators."""
+        self._validate(kind, value, request=request)
+
     def _step_protocol(self, step: sqlite3.Row) -> None:
         self._validate("ModelStepRequest", loads(step["request"]))
 
@@ -688,6 +692,11 @@ class ModelGateway:
             if not isinstance(preparation, PreparedLogicalModel) or preparation.step != self._prepared(step):
                 raise StorageError("LOGICAL_MODEL_RECEIPT_CORRUPT")
         return limits
+
+    def attempt_limits(self, tx: SqliteUnitOfWork, identity: GraphIdentity, step: sqlite3.Row, *,
+                       require_preparation: bool = False) -> RunLimits:
+        """Validate and return model attempt limits for collaborators."""
+        return self._attempt_limits(tx, identity, step, require_preparation=require_preparation)
 
     def _existing(self, tx: SqliteUnitOfWork, identity: GraphIdentity, row: sqlite3.Row) -> ModelOutcome | None:
         self._step_protocol(row)

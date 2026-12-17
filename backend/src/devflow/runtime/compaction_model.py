@@ -158,8 +158,8 @@ class StoppedCompactionExchange:
                 raise AdmissionDenied("MODEL_RETIREMENT_UNVERIFIED")
             try:
                 request, result = loads(attempt["request"]), loads(attempt["result"])
-                gateway._validate("ModelAttemptRequest", request)
-                gateway._validate("ModelAttemptResult", result, request=request)
+                gateway.validate_document("ModelAttemptRequest", request)
+                gateway.validate_document("ModelAttemptResult", result, request=request)
                 original = loads(step["request"])
                 original["expected_step_version"] = request["step"]["expected_step_version"]
                 if (canonical_bytes(original) != canonical_bytes(request["step"])
