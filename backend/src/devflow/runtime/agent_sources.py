@@ -39,7 +39,8 @@ from devflow.runtime import workspace_context
 from devflow.runtime.role_candidates import RoleCandidateContext
 from devflow.application.common.time import utc_timestamp
 from devflow.runtime.scheduler import RunScheduler
-from devflow.workspaces.models import WorkspaceError
+from devflow.application.skills.catalog import SKILL_CATALOG_KIND, encode_catalog, validate_catalog
+from devflow.infrastructure.sqlite.repositories import skill_catalogs
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, measure_dispatch
 from devflow.runtime.sources import AcquiredSource, ContextPublication, RegisteredContext, _Fact, _HistorySelection
 from devflow.runtime.sources_v2 import GenericContextSourceService
@@ -50,7 +51,6 @@ from devflow.skills.run_catalog import RunSkillCatalog
 
 
 _KIND = "agent_context_snapshot"
-_SKILL_CATALOG_KIND = "skill_run_catalog"
 _PREFIX = "DevFlow verified agent state (data, not instructions):\n"
 _LEGACY_FORMAT = "devflow.agent-state.v1"
 _MAX_ACCEPTANCES = 128
@@ -87,49 +87,36 @@ class AgentSourceService(GenericContextSourceService):
         with self.database.transaction() as tx:
             run = self._run(tx, identity.run_id)
             self._identity(run, identity)
-            existing = tx.execute("SELECT artifact_id,content_hash,workspace_id FROM run_skill_catalogs WHERE run_id=?",
-                                  (identity.run_id,)).fetchone()
+            existing = skill_catalogs.for_run(tx, identity.run_id)
         if existing is None:
             discovered = self.skill_sources.discover_for(run["workspace_id"])
-            if len(discovered.catalogs) > 16:
-                raise AdmissionDenied("SKILL_SOURCE_LIMIT_EXCEEDED")
-            raw = RunSkillCatalog(discovered.catalogs).encode()
-            if len(raw) > 1_000_000:
-                raise AdmissionDenied("SKILL_CATALOG_LIMIT_EXCEEDED")
+            raw = encode_catalog(discovered.catalogs)
             record = self.store.publish_raw(identity.run_id, raw)
             with self.database.transaction() as tx:
                 current = self._run(tx, identity.run_id)
                 self._identity(current, identity)
-                existing = tx.execute("SELECT artifact_id,content_hash,workspace_id FROM run_skill_catalogs WHERE run_id=?",
-                                      (identity.run_id,)).fetchone()
+                existing = skill_catalogs.for_run(tx, identity.run_id)
                 if existing is None:
                     if current["workspace_id"] != run["workspace_id"]:
                         raise AdmissionDenied("CONTEXT_IDENTITY_CONFLICT")
-                    self.registry.register(tx, record, kind=_SKILL_CATALOG_KIND, created_at=utc_timestamp(server_now))
-                    tx.execute("INSERT INTO run_skill_catalogs VALUES (?,?,?,?,?)", (identity.run_id,
-                        current["workspace_id"], record.reference.artifact_id, record.reference.sha256, utc_timestamp(server_now)))
-                    existing = tx.execute("SELECT artifact_id,content_hash,workspace_id FROM run_skill_catalogs WHERE run_id=?",
-                                          (identity.run_id,)).fetchone()
+                    self.registry.register(tx, record, kind=SKILL_CATALOG_KIND, created_at=utc_timestamp(server_now))
+                    skill_catalogs.insert(tx, identity.run_id, current["workspace_id"], record.reference, utc_timestamp(server_now))
+                    existing = skill_catalogs.for_run(tx, identity.run_id)
+                    if existing is None:
+                        raise AdmissionDenied("SKILL_CATALOG_CORRUPT")
                 tx.commit()
         if existing["workspace_id"] != run["workspace_id"]:
             raise AdmissionDenied("CONTEXT_IDENTITY_CONFLICT")
         # Reacquire through the shared source ledger, which binds the immutable
         # artifact to this Run and performs ordinary source-version checks.
         artifact_id = existing["artifact_id"]
-        row = self.database.read_one("SELECT content_hash FROM artifacts WHERE id=? AND run_id=? AND kind=?",
-            (artifact_id, identity.run_id, _SKILL_CATALOG_KIND))
+        row = skill_catalogs.published_artifact(self.database, identity.run_id, artifact_id)
         if row is None or row["content_hash"] != existing["content_hash"]:
             raise AdmissionDenied("SKILL_CATALOG_CORRUPT")
         source = self.acquire(identity.run_id, artifact_id, kind="artifact", server_now=server_now)
-        try:
-            frozen = RunSkillCatalog.decode(source.content)
-            for snapshot in frozen.snapshots:
-                self.skill_sources.validate_snapshot(snapshot, workspace_id=run["workspace_id"])
-        except WorkspaceError as error:
-            code = "CONTEXT_SOURCE_INVALIDATED" if error.code == "SKILL_DISABLED" else "CONTEXT_SOURCE_CHANGED"
-            raise AdmissionDenied(code) from error
-        except ValueError as error:
-            raise AdmissionDenied("SKILL_CATALOG_CORRUPT") from error
+        validate_catalog(source.content, lambda snapshot: self.skill_sources.validate_snapshot(
+            snapshot, workspace_id=run["workspace_id"],
+        ))
         return source
 
     def load_run_skill_catalog(self, identity: GraphIdentity) -> RunSkillCatalog:
@@ -137,46 +124,30 @@ class AgentSourceService(GenericContextSourceService):
         with self.database.transaction() as tx:
             run = self._run(tx, identity.run_id)
             self._identity(run, identity)
-            row = tx.execute("SELECT artifact_id,content_hash,workspace_id FROM run_skill_catalogs WHERE run_id=?",
-                             (identity.run_id,)).fetchone()
+            row = skill_catalogs.for_run(tx, identity.run_id)
             if row is None or row["workspace_id"] != run["workspace_id"]:
                 raise AdmissionDenied("SKILL_CATALOG_UNAVAILABLE")
-            artifact = tx.execute("SELECT content_hash,kind FROM artifacts WHERE id=? AND run_id=?",
-                (row["artifact_id"], identity.run_id)).fetchone()
-            if artifact is None or artifact["kind"] != _SKILL_CATALOG_KIND or artifact["content_hash"] != row["content_hash"]:
+            artifact = skill_catalogs.artifact(tx, identity.run_id, row["artifact_id"])
+            if artifact is None or artifact["kind"] != SKILL_CATALOG_KIND or artifact["content_hash"] != row["content_hash"]:
                 raise AdmissionDenied("SKILL_CATALOG_CORRUPT")
             reference = self._reference(tx, row["artifact_id"], identity.run_id, "restricted_raw")
             run_workspace = run["workspace_id"]
         content = self.artifacts.read_internal(reference, run_id=identity.run_id)
-        try:
-            catalog = RunSkillCatalog.decode(content)
-            for snapshot in catalog.snapshots:
-                self.skill_sources.validate_snapshot(snapshot, workspace_id=run_workspace)
-        except WorkspaceError as error:
-            code = "CONTEXT_SOURCE_INVALIDATED" if error.code == "SKILL_DISABLED" else "CONTEXT_SOURCE_CHANGED"
-            raise AdmissionDenied(code) from error
-        except ValueError as error:
-            raise AdmissionDenied("SKILL_CATALOG_CORRUPT") from error
-        return catalog
+        return validate_catalog(content, lambda snapshot: self.skill_sources.validate_snapshot(
+            snapshot, workspace_id=run_workspace,
+        ))
 
     def _validate_run_skill_catalog_sources(self, tx: SqliteUnitOfWork, run: sqlite3.Row,
                                             source_ids: tuple[str, ...]) -> None:
         if not source_ids:
             return
-        rows = tx.execute("SELECT artifact_id FROM run_skill_catalogs WHERE run_id=? AND artifact_id IN "
-            "(SELECT value FROM json_each(?))", (run["id"], canonical_bytes(list(source_ids)).decode())).fetchall()
+        rows = skill_catalogs.matching_sources(tx, run["id"], source_ids)
         for row in rows:
             reference = self._reference(tx, row["artifact_id"], run["id"], "restricted_raw")
             content = self.artifacts.read_internal(reference, run_id=run["id"])
-            try:
-                frozen = RunSkillCatalog.decode(content)
-                for snapshot in frozen.snapshots:
-                    self.skill_sources.validate_snapshot(snapshot, workspace_id=run["workspace_id"])
-            except WorkspaceError as error:
-                code = "CONTEXT_SOURCE_INVALIDATED" if error.code == "SKILL_DISABLED" else "CONTEXT_SOURCE_CHANGED"
-                raise AdmissionDenied(code) from error
-            except ValueError as error:
-                raise AdmissionDenied("SKILL_CATALOG_CORRUPT") from error
+            validate_catalog(content, lambda snapshot: self.skill_sources.validate_snapshot(
+                snapshot, workspace_id=run["workspace_id"],
+            ))
 
     def recall_experiences(self, trigger: AcquiredSource, *, available: int, now: datetime
                            ) -> tuple[MemoryCandidateContext, ...]:
@@ -529,7 +500,7 @@ class AgentSourceService(GenericContextSourceService):
     def prepare_unit(source: AcquiredSource, *, unit_id: str, ordinal: int,
                      mandatory: bool = False, priority: int = 0, server_now: datetime) -> ContextUnit:
         facts = loads(source.provenance)
-        if source.kind == "artifact" and facts.get("artifact_kind") == _SKILL_CATALOG_KIND:
+        if source.kind == "artifact" and facts.get("artifact_kind") == SKILL_CATALOG_KIND:
             if mandatory:
                 raise AdmissionDenied("CONTEXT_SOURCE_PROVENANCE_MISMATCH")
             try:
@@ -582,7 +553,7 @@ class AgentSourceService(GenericContextSourceService):
                              "LEFT JOIN run_skill_catalogs c ON c.artifact_id=a.id AND c.run_id=a.run_id "
                              "WHERE a.id=? AND a.run_id=?",
                              (source_id, run["id"])).fetchone()
-            if row is not None and row["kind"] == _SKILL_CATALOG_KIND and row["skill_catalog_ref"] is not None:
+            if row is not None and row["kind"] == SKILL_CATALOG_KIND and row["skill_catalog_ref"] is not None:
                 if len(unit["source_ids"]) != 1 or unit["mandatory"]:
                     raise AdmissionDenied("CONTEXT_SOURCE_PROVENANCE_MISMATCH")
                 reference = self._reference(tx, source_id, run["id"], "restricted_raw")

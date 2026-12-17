@@ -286,6 +286,7 @@ files = [
     "backend/src/devflow/runtime/validation_records.py",
     "backend/src/devflow/runtime/native_process_catalog.py",
     "backend/src/devflow/runtime/tool_cycle.py",
+    "backend/src/devflow/infrastructure/sqlite/repositories/skill_catalogs.py",
     "backend/src/devflow/runtime/agent_sources.py",
     "backend/src/devflow/runtime/finalization.py",
     "backend/src/devflow/runtime/cancellation.py",

@@ -26,6 +26,7 @@ from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import ModelOutcome, ModelRoleRequest
 from devflow.runtime.role_candidates import RoleCandidateService
 from devflow.runtime.scheduler import _stamp
+from devflow.skills.run_catalog import RunSkillCatalog
 from devflow.tools.validation import canonical_bytes
 from tests.models.test_generic_source_sdk import GenericSourceSDKChecks
 from tests.runtime.support import RuntimeFixture
@@ -63,6 +64,15 @@ class AgentSourceTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
         self.requirements = PlanRequirements(frozenset({"explain"}), (self.criterion,), frozenset(), frozenset(), 3)
         self.ledger.configure(self.identity, self.requirements, LoopPolicy("basic", 1, 20, 3, 3, 3, 3, 3, 3))
         self.serial, self.payload = 0, {}
+
+    async def test_run_skill_catalog_is_persisted_and_reused(self):
+        first = self.sources.prepare_run_skill_catalog(self.identity, server_now=self.now)
+        restarted = AgentSourceService(self.scheduler, self.store, catalog=self.native.metadata)
+        second = restarted.prepare_run_skill_catalog(self.identity, server_now=self.now)
+
+        self.assertEqual(first.source, second.source)
+        self.assertEqual(first.content, second.content)
+        self.assertEqual(restarted.load_run_skill_catalog(self.identity), RunSkillCatalog.decode(first.content))
 
     async def http_handler(self, request):
         self.http_calls.append(request)
