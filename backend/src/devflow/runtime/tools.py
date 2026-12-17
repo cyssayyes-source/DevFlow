@@ -138,6 +138,11 @@ class ReadOnlyToolGateway:
         """Artifact store identity used by trusted composition checks."""
         return self._store
 
+    @property
+    def process(self) -> ProcessJournal | None:
+        """Native process capability bound to this gateway."""
+        return self._process
+
     def verifies_calls_with(self, verifier: Callable[[SqliteUnitOfWork, dict[str, Any], bool], None]) -> bool:
         return self._call_check is verifier
 

@@ -626,7 +626,7 @@ class AgentExecutionOwner:
                 elif driver is not None and driver.supervisor.started:
                     current = await driver.supervisor.stop_and_drain(timeout=remaining)
                     drained = current and drained
-            if not drained and self.tools._process is None:
+            if not drained and self.tools.process is None:
                 return False
             with self.scheduler.database.transaction() as tx:
                 self.coordinator.shutdown_check(tx)
@@ -634,7 +634,7 @@ class AgentExecutionOwner:
             self.tools.capture_idle()
             # Only retired original tasks may yield their process backend to
             # close; physical cleanup does not rewrite an unknown tool result.
-            if self.tools._process is not None:
+            if self.tools.process is not None:
                 if not await self._close_process(max(0.001, expires - self._loop.time())):
                     return False
             if not drained:
@@ -651,7 +651,7 @@ class AgentExecutionOwner:
             return False
 
     async def _close_process(self, timeout: float) -> bool:
-        process = self.tools._process
+        process = self.tools.process
         assert process is not None
         prior = self._process_close
         if prior is None or (prior.done() and (prior.cancelled() or prior.exception() is not None)):
