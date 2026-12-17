@@ -18,11 +18,11 @@ CORE_SUITES = ("unit/application", "runtime", "storage", "integration", "api")
 # likely to regress during a refactor without importing the full runtime or
 # starting process/model fixtures.
 SMOKE_TESTS = (
-    "tests.architecture.test_application_layering",
-    "tests.api.test_pipe",
-    "tests.api.test_server",
-    "tests.api.test_router",
-    "tests.unit.application.test_tool_execution",
+    "tests/architecture/test_application_layering.py",
+    "tests/api/test_pipe.py",
+    "tests/api/test_server.py",
+    "tests/api/test_router.py",
+    "tests/unit/application/test_tool_execution.py",
 )
 
 
@@ -45,7 +45,7 @@ def main() -> int:
     if not (root / "tests").is_dir() or not (root / "contracts").is_dir():
         parser.error("Run this command from the DevFlow repository root")
     if not (arguments.core or arguments.all or arguments.suite or arguments.quick):
-        command = [sys.executable, "-m", "unittest", *SMOKE_TESTS, "-q", *timing]
+        command = [sys.executable, "-m", "pytest", *SMOKE_TESTS, "-q", *timing]
         print("Running smoke tests (--core for core regression, --all for all suites)", flush=True)
         return subprocess.run(command, cwd=root, check=False).returncode
     suites = ("architecture",) if arguments.quick else (
@@ -56,7 +56,7 @@ def main() -> int:
         directory = root / "tests" / name
         if not directory.is_dir() or not list(directory.glob("test_*.py")):
             parser.error(f"Suite has no tests: {name}")
-        commands.append([sys.executable, "-m", "unittest", "discover", "-s", str(directory), "-p", "test_*.py", "-v", *timing])
+        commands.append([sys.executable, "-m", "pytest", str(directory), "-q", *timing])
     if not commands:
         parser.error("No tests found")
     for command in commands:
