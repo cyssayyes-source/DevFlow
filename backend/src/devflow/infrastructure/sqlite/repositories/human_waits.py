@@ -14,10 +14,48 @@ _RUN_SLOTS: dict[WaitKind, str] = {
     "approval": "blocking_approval_id",
     "question": "blocking_question_id",
 }
+_INTENT_TABLES: dict[WaitKind, tuple[str, str]] = {
+    "approval": ("human_resume_intents", "approval_id"),
+    "question": ("question_resume_intents", "question_id"),
+}
 
 
 def _wait_table(kind: WaitKind) -> tuple[str, str]:
     return _WAIT_TABLES[kind]
+
+
+def _intent_table(kind: WaitKind) -> tuple[str, str]:
+    return _INTENT_TABLES[kind]
+
+
+def resume_intent(tx: SqliteUnitOfWork, kind: WaitKind, wait_id: str) -> sqlite3.Row | None:
+    table, column = _intent_table(kind)
+    row = tx.execute(f"SELECT * FROM {table} WHERE {column}=?", (wait_id,)).fetchone()
+    return None if row is None else cast(sqlite3.Row, row)
+
+
+def insert_resume_intent(
+    tx: SqliteUnitOfWork, *, kind: WaitKind, intent_id: str, wait_id: str,
+    intent_kind: str, target: str, payload: str, created_at: str,
+) -> None:
+    table, column = _intent_table(kind)
+    tx.execute(
+        f"INSERT INTO {table} (id,{column},kind,target,payload,status,created_at) "
+        "VALUES (?,?,?,?,?,'pending',?)",
+        (intent_id, wait_id, intent_kind, target, payload, created_at),
+    )
+
+
+def settle_resume_intent(tx: SqliteUnitOfWork, kind: WaitKind, intent_id: str, settled_at: str) -> None:
+    table, _ = _intent_table(kind)
+    tx.execute(f"UPDATE {table} SET status='settled',settled_at=? WHERE id=?", (settled_at, intent_id))
+
+
+def dispatch_resume_intent(tx: SqliteUnitOfWork, kind: WaitKind, intent_id: str, segment_id: str) -> None:
+    table, _ = _intent_table(kind)
+    tx.execute(
+        f"UPDATE {table} SET status='dispatched',dispatch_segment_id=? WHERE id=?", (segment_id, intent_id)
+    )
 
 
 def entry(tx: SqliteUnitOfWork, dispatch_id: str) -> sqlite3.Row | None:
@@ -105,3 +143,33 @@ def release_slot(tx: SqliteUnitOfWork, kind: WaitKind, run_id: str, wait_id: str
         f"UPDATE runs SET {slot}=NULL,version=version+1 WHERE id=? AND {slot}=?", (run_id, wait_id)
     )
     return changed.rowcount == 1
+
+
+def pending_bindings(tx: SqliteUnitOfWork, kind: WaitKind, run_id: str, epoch: int) -> list[sqlite3.Row]:
+    table, _ = _wait_table(kind)
+    rows: list[sqlite3.Row] = tx.execute(
+        f"SELECT id,revision FROM {table} WHERE run_id=? AND execution_epoch=? AND settled=0 "
+        "AND (entry_outcome='enter' OR unentered_recorded=1)", (run_id, epoch),
+    ).fetchall()
+    return rows
+
+
+def confirmed_entry(
+    tx: SqliteUnitOfWork, kind: WaitKind, run_id: str, epoch: int,
+) -> sqlite3.Row | None:
+    table, _ = _wait_table(kind)
+    row = tx.execute(
+        f"SELECT entry_dispatch_id,confirmed_segment_id FROM {table} "
+        "WHERE run_id=? AND execution_epoch=? AND settled=0", (run_id, epoch),
+    ).fetchone()
+    return None if row is None else cast(sqlite3.Row, row)
+
+
+def receipt_binding(tx: SqliteUnitOfWork, kind: WaitKind, wait_id: str) -> sqlite3.Row | None:
+    table, _ = _wait_table(kind)
+    row = tx.execute(
+        f"SELECT w.run_id,w.revision,r.graph_thread_id,c.graph_version,c.state_schema_version "
+        f"FROM {table} w JOIN runs r ON r.id=w.run_id "
+        "JOIN run_configurations c ON c.run_id=r.id WHERE w.id=?", (wait_id,),
+    ).fetchone()
+    return None if row is None else cast(sqlite3.Row, row)

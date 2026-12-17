@@ -69,33 +69,6 @@ def reserve_run_slot(tx: SqliteUnitOfWork, run_id: str, wait_id: str) -> None:
     tx.execute("UPDATE runs SET blocking_approval_id=?,version=version+1 WHERE id=?", (wait_id, run_id))
 
 
-def resume_intent(tx: SqliteUnitOfWork, approval_id: str) -> sqlite3.Row | None:
-    row = tx.execute("SELECT * FROM human_resume_intents WHERE approval_id=?", (approval_id,)).fetchone()
-    return None if row is None else cast(sqlite3.Row, row)
-
-
-def insert_resume_intent(
-    tx: SqliteUnitOfWork, *, intent_id: str, approval_id: str, kind: str,
-    target: str, payload: str, created_at: str,
-) -> None:
-    tx.execute(
-        "INSERT INTO human_resume_intents "
-        "(id,approval_id,kind,target,payload,status,created_at) VALUES (?,?,?,?,?,'pending',?)",
-        (intent_id, approval_id, kind, target, payload, created_at),
-    )
-
-
-def settle_resume_intent(tx: SqliteUnitOfWork, intent_id: str, settled_at: str) -> None:
-    tx.execute("UPDATE human_resume_intents SET status='settled',settled_at=? WHERE id=?", (settled_at, intent_id))
-
-
-def dispatch_resume_intent(tx: SqliteUnitOfWork, intent_id: str, segment_id: str) -> None:
-    tx.execute(
-        "UPDATE human_resume_intents SET status='dispatched',dispatch_segment_id=? WHERE id=?",
-        (segment_id, intent_id),
-    )
-
-
 def record_decision(tx: SqliteUnitOfWork, approval_id: str, status: str, decision: str, decided_at: str) -> None:
     tx.execute(
         "UPDATE approvals SET status=?,decision=?,decided_at=?,version=version+1 WHERE id=?",

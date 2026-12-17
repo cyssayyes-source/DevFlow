@@ -299,7 +299,7 @@ class HumanWaitService:
                 raise AdmissionDenied("WAIT_ORIGINAL_POSITION_REQUIRED")
             if graph_segments.unsettled_segments(tx, identity.run_id):
                 raise AdmissionDenied("WAIT_GRAPH_UNSETTLED")
-            if row["wait_position"] is not None or approvals.resume_intent(tx, row["id"]) is not None:
+            if row["wait_position"] is not None or human_waits.resume_intent(tx, self.wait_kind, row["id"]) is not None:
                 raise AdmissionDenied("WAIT_UNENTERED_UNVERIFIED")
             prior = human_waits.entry(tx, proof.entry.dispatch_id)
             if prior is not None:
@@ -338,14 +338,14 @@ class HumanWaitService:
             tx.commit()
 
     def _intent(self, tx: SqliteUnitOfWork, row: sqlite3.Row, kind: str, payload: dict[str, Any]) -> str:
-        prior = approvals.resume_intent(tx, row["id"])
+        prior = human_waits.resume_intent(tx, self.wait_kind, row["id"])
         if prior is not None:
             return cast(str, prior["id"])
         if row["wait_position"] is None:
             raise AdmissionDenied("WAIT_INTERRUPT_REQUIRED")
         intent_id = "intent_" + uuid4().hex
-        approvals.insert_resume_intent(
-            tx, intent_id=intent_id, approval_id=row["id"], kind=kind,
+        human_waits.insert_resume_intent(
+            tx, kind=self.wait_kind, intent_id=intent_id, wait_id=row["id"], intent_kind=kind,
             target=row["wait_position"], payload=_json(payload),
             created_at=utc_timestamp(self.scheduler.clock()),
         )
@@ -417,13 +417,15 @@ class HumanWaitService:
                 elif row["status"] == "preparing":
                     self._publish_wait(tx, identity, binding, row, run)
             elif evidence.status == "consumed":
-                intent = approvals.resume_intent(tx, binding.wait_id)
+                intent = human_waits.resume_intent(tx, self.wait_kind, binding.wait_id)
                 if intent is None or intent["id"] != evidence.intent_id or intent["status"] != "dispatched" or intent["dispatch_segment_id"] != segment_id or segment["operation"] != "resume":
                     raise AdmissionDenied("WAIT_CONSUMPTION_UNVERIFIED")
                 reason = self._reason(tx, identity, run, row)
                 if reason:
                     self._invalidate(tx, identity, row, reason)
-                approvals.settle_resume_intent(tx, intent["id"], utc_timestamp(self.scheduler.clock()))
+                human_waits.settle_resume_intent(
+                    tx, self.wait_kind, intent["id"], utc_timestamp(self.scheduler.clock()),
+                )
                 self._release(tx, identity, binding, segment_id)
             elif evidence.status in ("not_entered", "unverified"):
                 if row["wait_position"] is not None or evidence.position.waits or segment["operation"] != "advance":
@@ -497,9 +499,9 @@ class HumanWaitService:
         """Only dispatched entries need coordinator inspection at the next stop."""
         with self.database.transaction() as tx:
             self._run(tx, identity)
-            rows = tx.execute(f"SELECT id,revision FROM {self.wait_table} WHERE run_id=? AND execution_epoch=? AND settled=0 "
-                              "AND (entry_outcome='enter' OR unentered_recorded=1)",
-                              (identity.run_id, identity.execution_epoch)).fetchall()
+            rows = human_waits.pending_bindings(
+                tx, self.wait_kind, identity.run_id, identity.execution_epoch,
+            )
             bindings = tuple(WaitBinding(self.wait_kind, row["id"], row["revision"]) for row in rows)
         return bindings + self._questions().pending_bindings(identity) if self.wait_kind == "approval" else bindings
 
@@ -507,9 +509,9 @@ class HumanWaitService:
         """Do not reserve another segment across unconfirmed human evidence."""
         self._run(tx, identity)
         segment = self._parked(tx, identity, expected)
-        row = tx.execute(f"SELECT entry_dispatch_id,confirmed_segment_id FROM {self.wait_table} "
-                         "WHERE run_id=? AND execution_epoch=? AND settled=0",
-                         (identity.run_id, identity.execution_epoch)).fetchone()
+        row = human_waits.confirmed_entry(
+            tx, self.wait_kind, identity.run_id, identity.execution_epoch,
+        )
         if row is not None and row["entry_dispatch_id"] is not None and row["confirmed_segment_id"] != segment["id"]:
             raise AdmissionDenied("WAIT_CONFIRMATION_REQUIRED")
         if self.wait_kind == "approval":
@@ -518,9 +520,7 @@ class HumanWaitService:
     def _receipt_binding(self, tx: SqliteUnitOfWork, identity: GraphIdentity, binding: WaitBinding) -> None:
         """A historical receipt retains its scope after execution ownership changes."""
         self.scheduler.lease.require_held()
-        row = tx.execute(f"SELECT w.run_id,w.revision,r.graph_thread_id,c.graph_version,c.state_schema_version "
-                         f"FROM {self.wait_table} w JOIN runs r ON r.id=w.run_id "
-                         "JOIN run_configurations c ON c.run_id=r.id WHERE w.id=?", (binding.wait_id,)).fetchone()
+        row = human_waits.receipt_binding(tx, self.wait_kind, binding.wait_id)
         if row is None or binding.kind != self.wait_kind or tuple(row) != (
                 identity.run_id, binding.revision, identity.graph_thread_id,
                 identity.graph_version, identity.state_schema_version):
@@ -578,7 +578,7 @@ class HumanWaitService:
             return self._questions().pending_intent(identity, binding)
         with self.database.transaction() as tx:
             self._approval(tx, identity, binding)
-            row = approvals.resume_intent(tx, binding.wait_id)
+            row = human_waits.resume_intent(tx, self.wait_kind, binding.wait_id)
             if row is None or row["status"] == "settled":
                 raise AdmissionDenied("WAIT_INTENT_UNAVAILABLE")
             return self._resume(row)
@@ -597,12 +597,12 @@ class HumanWaitService:
         self.scheduler.require_ready()
         self.scheduler.admit(tx, identity)
         self._parked(tx, identity, expected)
-        prior = approvals.resume_intent(tx, row["id"])
+        prior = human_waits.resume_intent(tx, self.wait_kind, row["id"])
         if prior is None or self._resume(prior) != intent or intent.target not in expected.waits or row["wait_position"] != _graph(intent.target):
             raise AdmissionDenied("WAIT_INTENT_CONFLICT")
         if prior["status"] != "pending":
             raise AdmissionDenied("WAIT_INTENT_ALREADY_DISPATCHED")
-        approvals.dispatch_resume_intent(tx, intent.intent_id, segment_id)
+        human_waits.dispatch_resume_intent(tx, self.wait_kind, intent.intent_id, segment_id)
 
     async def after_wait(self, identity: GraphIdentity, request: WaitRequest,
                          consumption: WaitConsumption | None, entry: WaitEntry) -> WaitRoute:
@@ -616,7 +616,7 @@ class HumanWaitService:
                 if not self._unentered_recorded(tx, row):
                     raise AdmissionDenied("WAIT_CONSUMPTION_UNCONFIRMED")
             else:
-                intent = approvals.resume_intent(tx, row["id"])
+                intent = human_waits.resume_intent(tx, self.wait_kind, row["id"])
                 if intent is None or intent["status"] != "settled" or consumption != WaitConsumption(
                         entry.binding, intent["id"], intent["kind"], intent["id"]):
                     raise AdmissionDenied("WAIT_CONSUMPTION_UNCONFIRMED")
