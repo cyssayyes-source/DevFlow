@@ -158,9 +158,9 @@ class ToolCycleService:
             prepared = await self.verifier.validation.prepare_async(identity, mapping, source)
             if prepared is not None:
                 return prepared
-        return cast(PreparedToolCall, self.gateway.prepare(identity, mapping.call_id, invocation["tool"], invocation["arguments"],
+        return self.gateway.prepare(identity, mapping.call_id, invocation["tool"], invocation["arguments"],
             based_input_seq=mapping.source.basis.applied_input_seq,
-            context_revision=mapping.source.basis.context_revision, source_ref=source))
+            context_revision=mapping.source.basis.context_revision, source_ref=source)
 
     def _approval(self, identity: GraphIdentity, mapping: ToolCallMapping, prepared: PreparedToolCall) -> WaitRequest:
         with self.database.transaction() as tx:
@@ -170,8 +170,8 @@ class ToolCycleService:
         arguments = self.gateway.plan(prepared)
         doc = self.gateway.document(prepared)
         if doc["request"]["operation"] == "execute_process":
-            return cast(WaitRequest, self.gateway.stage_process_approval(self.human, self.display, identity,
-                mapping.call_id, request_id="approve_" + mapping.call_id))
+            return self.gateway.stage_process_approval(self.human, self.display, identity,
+                mapping.call_id, request_id="approve_" + mapping.call_id)
         if doc["request"]["operation"] != "apply_patch" or self.patch is None:
             raise AdmissionDenied("EXECUTION_CAPABILITY_UNAVAILABLE")
         publication = self.display.prepare(identity.run_id, arguments.reference)
