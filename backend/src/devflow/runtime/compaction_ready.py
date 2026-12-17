@@ -10,6 +10,7 @@ from contracts.validation import loads
 from devflow.context.builder import canonical_bytes
 from devflow.context.compaction_candidate import CompactionCandidateError, prepare_compaction_candidate
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
+from devflow.infrastructure.sqlite.repositories import agent_context, compaction, model_steps
 from devflow.runtime.agent_runtime import AgentRuntimeService
 from devflow.runtime.compaction_model import StoppedCompactionExchange
 from devflow.runtime.compaction_records import require_compaction_record
@@ -96,9 +97,7 @@ class CompactionReadyService:
         identity = proof.position.identity
         record = require_compaction_record(tx, identity, proof.request.summary_request)
         assert proof.outcome is not None
-        row = tx.execute("SELECT r.* FROM model_retirements r JOIN model_attempts a "
-            "ON a.local_retirement_ref=r.id WHERE a.id=? AND a.run_id=?",
-            (proof.outcome.attempt_id, identity.run_id)).fetchone()
+        row = model_steps.retirement_for_attempt(tx, identity.run_id, proof.outcome.attempt_id)
         if row is None:
             raise StorageError(_CORRUPT)
         return {"format": "devflow.compaction-ready-evidence.v1", "policy_id": _POLICY,
@@ -126,7 +125,7 @@ class CompactionReadyService:
     def _existing(self, tx: SqliteUnitOfWork, proof: StoppedCompactionResult, evidence: dict[str, Any],
                   contents: tuple[bytes, ...]) -> ReadyCompaction | None:
         identity, request = proof.position.identity, proof.request
-        row = tx.execute("SELECT * FROM compaction_ready WHERE id=?", (request.summary_request.request_id,)).fetchone()
+        row = compaction.ready_by_id(tx, request.summary_request.request_id)
         try:
             prior = tx.find_receipt("compaction_ready:" + identity.run_id, request.summary_request.request_id, self._command(proof))
         except IdempotencyConflict as error:
@@ -151,7 +150,7 @@ class CompactionReadyService:
             raise AdmissionDenied("COMPACTION_READY_POSITION_CHANGED")
         references = []
         for field, kind, content in zip(("candidate_ref", "history_ref", "evidence_ref"), _KINDS, contents, strict=True):
-            artifact = tx.execute("SELECT * FROM artifacts WHERE id=? AND run_id=?", (row[field], identity.run_id)).fetchone()
+            artifact = agent_context.registered_artifact(tx, identity.run_id, row[field])
             if artifact is None or artifact["kind"] != kind or artifact["classification"] != "restricted_raw":
                 raise StorageError(_CORRUPT)
             ref = ArtifactRef(artifact["id"], artifact["content_hash"], artifact["size"], artifact["classification"])
@@ -211,14 +210,17 @@ class CompactionReadyService:
                     encoded = canonical_bytes(binding)
                     digest = sha256(encoded).hexdigest()
                     assert isinstance(proof.preparation, PreparedLogicalModel) and proof.outcome is not None
-                    tx.execute("INSERT INTO compaction_ready VALUES(?,?,?,?,?,?,?,?,?,?,?)", (
-                        proof.request.summary_request.request_id, proof.position.identity.run_id,
-                        proof.preparation.step.model_step_id, proof.outcome.attempt_id, evidence["retirement"]["id"],
-                        *(item.reference.artifact_id for item in publications), encoded.decode(), digest, now))
-                    tx.store_receipt("compaction_ready:" + proof.position.identity.run_id,
-                        proof.request.summary_request.request_id, self._command(proof), 201,
-                        loads(canonical_bytes({"binding": binding, "sha256": digest,
-                                               "ready_ref": "compaction_ready_" + digest})), now)
+                    candidate, history, evidence_artifact = publications
+                    compaction.insert_ready(
+                        tx, summary_id=proof.request.summary_request.request_id, run_id=proof.position.identity.run_id,
+                        step_id=proof.preparation.step.model_step_id, attempt_id=proof.outcome.attempt_id,
+                        retirement_id=evidence["retirement"]["id"],
+                        artifacts=(candidate.reference.artifact_id, history.reference.artifact_id,
+                                   evidence_artifact.reference.artifact_id),
+                        binding=encoded.decode(), digest=digest, now=now, command=self._command(proof),
+                        response=loads(canonical_bytes({"binding": binding, "sha256": digest,
+                                                        "ready_ref": "compaction_ready_" + digest})),
+                    )
                     existing = self._existing(tx, proof, evidence, contents)
                 self._open(proof.position.identity)
                 self.runtime.scheduler.require_ready()

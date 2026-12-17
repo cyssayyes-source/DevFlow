@@ -88,6 +88,16 @@ def retry_receipts(tx: SqliteUnitOfWork, attempt_id: str) -> list[sqlite3.Row]:
 
 
 def has_request(tx: SqliteUnitOfWork, run_id: str, request_id: str) -> bool:
-    return tx.execute(
-        "SELECT 1 FROM model_steps WHERE run_id=? AND request_id=?", (run_id, request_id)
-    ).fetchone() is not None
+    return (
+        tx.execute("SELECT 1 FROM model_steps WHERE run_id=? AND request_id=?", (run_id, request_id)).fetchone()
+        is not None
+    )
+
+
+def retirement_for_attempt(tx: SqliteUnitOfWork, run_id: str, attempt_id: str | None) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT r.* FROM model_retirements r JOIN model_attempts a "
+        "ON a.local_retirement_ref=r.id WHERE a.id=? AND a.run_id=?",
+        (attempt_id, run_id),
+    ).fetchone()
+    return row

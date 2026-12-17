@@ -444,3 +444,30 @@ class FallbackWrite:
                 self.now,
             ),
         )
+
+
+def ready_by_id(tx: SqliteUnitOfWork, summary_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute("SELECT * FROM compaction_ready WHERE id=?", (summary_id,)).fetchone()
+    return row
+
+
+def insert_ready(
+    tx: SqliteUnitOfWork,
+    *,
+    summary_id: str,
+    run_id: str,
+    step_id: str,
+    attempt_id: str | None,
+    retirement_id: str,
+    artifacts: tuple[str, str, str],
+    binding: str,
+    digest: str,
+    now: str,
+    command: dict[str, Any],
+    response: dict[str, Any],
+) -> None:
+    tx.execute(
+        "INSERT INTO compaction_ready VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+        (summary_id, run_id, step_id, attempt_id, retirement_id, *artifacts, binding, digest, now),
+    )
+    tx.store_receipt("compaction_ready:" + run_id, summary_id, command, 201, response, now)
