@@ -40,9 +40,7 @@ class CompactionAdoptionService:
 
     def _open(self, proof: StoppedCompactionLink) -> None:
         identity = proof.position.identity
-        state = self.coordinator._runs.get(identity)
-        if self.coordinator._closed or state is None or state.closed:
-            raise AdmissionDenied("GRAPH_DISPATCH_STOPPED")
+        self.coordinator.require_open(identity)
         self.runtime.gateway._require_open(identity)
 
     def _current(self, tx: SqliteUnitOfWork, proof: StoppedCompactionLink,

@@ -195,6 +195,12 @@ class GraphCoordinator:
         """Shared scheduler identity used by trusted composition checks."""
         return self._scheduler
 
+    def require_open(self, identity: GraphIdentity) -> None:
+        """Require that the original graph owner still accepts this Run."""
+        state = self._runs.get(identity)
+        if self._closed or state is None or state.closed:
+            raise AdmissionDenied("GRAPH_DISPATCH_STOPPED")
+
     def shutdown_tasks(self) -> tuple[asyncio.Task[Any], ...]:
         return tuple(self._cleanup)
 
