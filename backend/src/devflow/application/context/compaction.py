@@ -9,7 +9,7 @@ from contracts.validation import loads
 from devflow.agent.ports import ModelRoleRequest
 from devflow.application.common.errors import AdmissionDenied, StorageError
 from devflow.application.common.ports import CommandReceipt
-from devflow.application.runs.ports import GraphIdentity
+from devflow.application.runs.ports import GraphIdentity, RunRow
 from devflow.context.builder import canonical_bytes
 from devflow.context.compaction_selection_port import CompactionSourceSelection
 
@@ -48,3 +48,8 @@ def selection_response(selection: CompactionSourceSelection) -> tuple[str, dict[
 def require_matching_selection_receipt(receipt: CommandReceipt, response: dict[str, Any]) -> None:
     if receipt.response_status != 201 or canonical_bytes(receipt.response_body) != canonical_bytes(response):
         raise StorageError(SELECTION_CORRUPT)
+
+
+def require_reserved_segment(rows: Sequence[RunRow], error_code: str) -> None:
+    if len(rows) != 1 or rows[0]["status"] != "reserved" or rows[0]["finished_at"] is not None:
+        raise AdmissionDenied(error_code)

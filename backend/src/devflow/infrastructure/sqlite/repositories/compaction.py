@@ -83,3 +83,10 @@ def adopted_successor(tx: SqliteUnitOfWork, run_id: str, assembly_id: str) -> sq
         (assembly_id, run_id),
     ).fetchone()
     return successor
+
+
+def successor_binding(tx: SqliteUnitOfWork, run_id: str, successor_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT binding FROM compaction_successors WHERE id=? AND run_id=?", (successor_id, run_id)
+    ).fetchone()
+    return row

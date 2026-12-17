@@ -4,7 +4,7 @@ from dataclasses import replace
 
 from devflow.application.common.errors import AdmissionDenied, StorageError
 from devflow.application.common.ports import CommandReceipt
-from devflow.application.context.compaction import contiguous_indices, require_matching_selection_receipt
+from devflow.application.context.compaction import contiguous_indices, require_matching_selection_receipt, require_reserved_segment
 
 
 class CompactionSelectionPolicyTests(TestCase):
@@ -29,3 +29,12 @@ class CompactionSelectionPolicyTests(TestCase):
         ):
             with self.subTest(tampered=tampered), self.assertRaisesRegex(StorageError, "COMPACTION_SELECTION_CORRUPT"):
                 require_matching_selection_receipt(tampered, response)
+
+
+    def test_dispatch_requires_a_single_live_reservation(self):
+        live = {"status": "reserved", "finished_at": None}
+        code = "COMPACTION_DISPATCH_SEGMENT_REQUIRED"
+        require_reserved_segment([live], code)
+        for rows in ([], [live, live], [live | {"status": "unknown"}], [live | {"finished_at": "now"}]):
+            with self.subTest(rows=rows), self.assertRaisesRegex(AdmissionDenied, code):
+                require_reserved_segment(rows, code)

@@ -4,7 +4,7 @@ import sqlite3
 
 from contracts.validation import loads
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
-from devflow.infrastructure.sqlite.repositories import model_steps
+from devflow.infrastructure.sqlite.repositories import compaction, model_steps
 from devflow.runtime.compaction_adoption_records import AdoptedSuccessor, CORRUPT, load_adoption_record
 from devflow.runtime.compaction_versions import ADOPTED_SUCCESSOR_GRAPHS
 from devflow.runtime.logical_steps import LogicalModelSteps
@@ -25,8 +25,7 @@ def require_adopted_successor(tx: SqliteUnitOfWork, scheduler: RunScheduler, ide
     """
     if (identity.graph_version, identity.state_schema_version) not in ADOPTED_SUCCESSOR_GRAPHS:
         raise AdmissionDenied("COMPACTION_ADOPTED_GRAPH_REQUIRED")
-    registered = tx.execute("SELECT binding FROM compaction_successors WHERE id=? AND run_id=?",
-        (step["request_id"], identity.run_id)).fetchone()
+    registered = compaction.successor_binding(tx, identity.run_id, step["request_id"])
     if registered is None:
         raise AdmissionDenied("COMPACTION_SUCCESSOR_REQUIRED")
     try:

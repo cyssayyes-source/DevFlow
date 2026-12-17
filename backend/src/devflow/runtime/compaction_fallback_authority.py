@@ -8,6 +8,8 @@ from devflow.agent.agent_documents import encode_agent_document
 from devflow.agent.dispatch import require_dispatch_position
 from devflow.context.builder import canonical_bytes
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
+from devflow.infrastructure.sqlite.repositories.graph_segments import unsettled_segments
+from devflow.application.context.compaction import require_reserved_segment
 from devflow.runtime.compaction_attempts import require_compaction_dispatch_position
 from devflow.runtime.compaction_fallback_records import RegisteredCompactionFallback, load_original_fallback
 from devflow.runtime.compaction_records import require_compaction_record
@@ -104,9 +106,7 @@ def fallback_dispatch_facts(tx: SqliteUnitOfWork, scheduler: RunScheduler, ident
                 request["request_id"], request["attempt_no"], step["input_bound"] + value["max_output_tokens"],
                 value["timeout_seconds"])):
         raise AdmissionDenied("MODEL_DISPATCH_STEP_MISMATCH")
-    segments = tx.execute("SELECT * FROM graph_segments WHERE run_id=? AND status IN ('reserved','unknown')",
-                          (identity.run_id,)).fetchall()
-    if len(segments) != 1 or segments[0]["status"] != "reserved" or segments[0]["finished_at"] is not None:
-        raise AdmissionDenied("COMPACTION_FALLBACK_DISPATCH_REQUIRED")
+    segments = unsettled_segments(tx, identity.run_id)
+    require_reserved_segment(segments, "COMPACTION_FALLBACK_DISPATCH_REQUIRED")
     return canonical_bytes({"prepared": asdict(prepared), "step": dict(step),
                             "attempt": dict(attempt), "segment": dict(segments[0])})

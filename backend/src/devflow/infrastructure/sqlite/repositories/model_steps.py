@@ -17,3 +17,8 @@ def find(tx: SqliteUnitOfWork, run_id: str, step_id: str) -> sqlite3.Row | None:
         "SELECT * FROM model_steps WHERE id=? AND run_id=?", (step_id, run_id)
     ).fetchone()
     return row
+
+
+def find_attempt(tx: SqliteUnitOfWork, attempt_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute("SELECT * FROM model_attempts WHERE id=?", (attempt_id,)).fetchone()
+    return row

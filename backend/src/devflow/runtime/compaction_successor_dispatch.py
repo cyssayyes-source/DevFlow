@@ -15,7 +15,9 @@ from devflow.agent.dispatch import require_dispatch_position
 from devflow.context.builder import canonical_bytes
 from devflow.infrastructure.models.documents_v2 import validate_model_input
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
-from devflow.infrastructure.sqlite.repositories import model_steps
+from devflow.infrastructure.sqlite.repositories.graph_segments import unsettled_segments
+from devflow.application.context.compaction import require_reserved_segment
+from devflow.infrastructure.sqlite.repositories import compaction, model_steps
 from devflow.memory.short_term_context import check_history
 from devflow.runtime.compaction_adoption_records import load_adoption_record
 from devflow.runtime.compaction_attempts import require_compaction_dispatch_position
@@ -40,8 +42,7 @@ CORRUPT = "COMPACTION_SUCCESSOR_SOURCE_CORRUPT"
 
 def adopted_source(tx: SqliteUnitOfWork, basis: DecisionBasis) -> SuccessorRecord | None:
     """Resolve immutable lineage only; callers still choose current or historical checks."""
-    row = tx.execute("SELECT binding FROM compaction_successors WHERE id=? AND run_id=?",
-                     (basis.sources.assembly_id, basis.run_id)).fetchone()
+    row = compaction.successor_binding(tx, basis.run_id, basis.sources.assembly_id)
     if row is None:
         return None
     try:
@@ -68,11 +69,12 @@ def check_successor_step(tx: SqliteUnitOfWork, record: SuccessorRecord, step: sq
     """Check the distinct immutable step against its original measured registration."""
     try:
         successor = record.successor
-        original = tx.execute("SELECT manifest FROM generic_context_assemblies WHERE assembly_id=? AND run_id=?",
-            (successor.compaction.original_request.request_id, successor.compaction.identity.run_id)).fetchone()
+        original = compaction.context_assembly(
+            tx, successor.compaction.identity.run_id, successor.compaction.original_request.request_id,
+        )
         if original is None:
             raise StorageError(CORRUPT)
-        manifest = loads(original[0])
+        manifest = loads(original["manifest"])
         value = record.dispatch.document()
         expected = {"contract_version": "model.v2", "context": manifest["context"],
             "model_profile": value["model_binding"]["profile"], "role": successor.request.role,
@@ -106,7 +108,7 @@ def _facts(sources: AgentSourceService, scheduler: RunScheduler, tx: SqliteUnitO
     scheduler.require_ready()
     scheduler.authorize_run(tx, identity.run_id)
     step = model_steps.find(tx, identity.run_id, step_request["model_step_id"])
-    attempt = tx.execute("SELECT * FROM model_attempts WHERE id=?", (request["attempt_id"],)).fetchone()
+    attempt = model_steps.find_attempt(tx, request["attempt_id"])
     if step is None or attempt is None:
         raise AdmissionDenied("MODEL_DISPATCH_STEP_MISMATCH")
     adopted = require_adopted_successor(tx, scheduler, identity, step)
@@ -136,10 +138,8 @@ def _facts(sources: AgentSourceService, scheduler: RunScheduler, tx: SqliteUnitO
             or position.tasks[-1].checkpoint_namespace != "successor:" + position.tasks[0].task_id):
         raise AdmissionDenied("COMPACTION_SUCCESSOR_SEGMENT_REQUIRED")
     require_compaction_dispatch_position(tx, scheduler, identity, node="request_once", expected=position)
-    segments = tx.execute("SELECT * FROM graph_segments WHERE run_id=? AND status IN ('reserved','unknown')",
-                          (identity.run_id,)).fetchall()
-    if len(segments) != 1 or segments[0]["status"] != "reserved" or segments[0]["finished_at"] is not None:
-        raise AdmissionDenied("COMPACTION_SUCCESSOR_SEGMENT_REQUIRED")
+    segments = unsettled_segments(tx, identity.run_id)
+    require_reserved_segment(segments, "COMPACTION_SUCCESSOR_SEGMENT_REQUIRED")
     sources.source_check(tx, record.basis, scheduler.clock())
     sources._dispatch_facts(tx, run, record.dispatch)
     return record, canonical_bytes({"step": dict(step), "attempt": dict(attempt), "segment": dict(segments[0]),

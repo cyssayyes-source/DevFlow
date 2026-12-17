@@ -116,3 +116,9 @@ def read_segment(reader: sqlite3.Connection | SqliteUnitOfWork, segment_id: str)
         (segment_id,),
     ).fetchone()
     return row
+
+
+def unsettled_segments(tx: SqliteUnitOfWork, run_id: str) -> list[sqlite3.Row]:
+    return tx.execute(
+        "SELECT * FROM graph_segments WHERE run_id=? AND status IN ('reserved','unknown')", (run_id,)
+    ).fetchall()

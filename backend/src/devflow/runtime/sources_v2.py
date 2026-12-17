@@ -23,6 +23,8 @@ from devflow.infrastructure.models.documents_v2 import validate_model_document
 from devflow.infrastructure.models.attempt_providers import ADAPTER_VERSION as ATTEMPT_ADAPTER_VERSION
 from devflow.infrastructure.models.tool_projection import FixedToolProjection
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
+from devflow.infrastructure.sqlite.repositories.graph_segments import unsettled_segments
+from devflow.application.context.compaction import require_reserved_segment
 from devflow.infrastructure.sqlite.tool_metadata import SqliteToolMetadata, _definition_references
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactRecord, ArtifactRef, ArtifactWriter, InternalArtifactReader
@@ -614,13 +616,9 @@ class GenericContextSourceService(ContextSourceService):
                 or position.tasks[-1].checkpoint_namespace != "compactor:" + position.tasks[0].task_id):
             raise AdmissionDenied("COMPACTION_DISPATCH_SEGMENT_REQUIRED")
         require_compaction_dispatch_position(tx, scheduler, identity, node="request_once", expected=position)
-        segments = tx.execute("SELECT * FROM graph_segments WHERE run_id=? AND status IN ('reserved','unknown')",
-                              (identity.run_id,)).fetchall()
-        if len(segments) != 1:
-            raise AdmissionDenied("COMPACTION_DISPATCH_SEGMENT_REQUIRED")
+        segments = unsettled_segments(tx, identity.run_id)
+        require_reserved_segment(segments, "COMPACTION_DISPATCH_SEGMENT_REQUIRED")
         segment = segments[0]
-        if segment["status"] != "reserved" or segment["finished_at"] is not None:
-            raise AdmissionDenied("COMPACTION_DISPATCH_SEGMENT_REQUIRED")
         self._basis_facts(tx, basis, scheduler.clock())
         return canonical_bytes({"step": dict(row), "attempt": dict(attempt), "segment": dict(segment),
                                 "request": asdict(record.request), "preparation": asdict(prepared)})
