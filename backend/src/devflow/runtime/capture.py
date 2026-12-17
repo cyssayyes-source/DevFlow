@@ -160,7 +160,7 @@ class RuntimeCapture:
         self.scheduler.lease.require_held()
         if (Path(self.checkpoints.store_path) != binding.checkpoints
                 or self.checkpoints.store_instance_id != binding.store_instance_id
-                or self.database.path != binding.business or self.artifacts._root != binding.artifacts
+                or self.database.path != binding.business or self.artifacts.root != binding.artifacts
                 or self.scheduler.lease.directory.resolve() != binding.directory
                 or binding.identities != (
                     _file_identity(binding.directory, directory=True), _file_identity(binding.business),
