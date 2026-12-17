@@ -15,7 +15,7 @@ from devflow.agent.agent_documents import decode_agent_document
 from devflow.agent.decisions import DecisionBasis, FinalReport
 from devflow.agent.graph_documents import decode_graph_document
 from devflow.infrastructure.sqlite.repositories.messages import MessageRepository
-from devflow.infrastructure.sqlite.repositories import agent_ledger, graph_segments, run_cancellation
+from devflow.infrastructure.sqlite.repositories import agent_ledger, graph_segments, run_cancellation, runs
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
@@ -222,8 +222,7 @@ class RunFinalizer:
                 tx, identity.run_id, validation_evidence.reference.artifact_id, observation.status,
                 observation.frozen.policy_sha256 if observation.frozen else None, now,
             )
-            tx.execute("UPDATE runs SET status='succeeded',finished_at=?,validation_status=?,version=version+1 "
-                       "WHERE id=?", (now, observation.status, identity.run_id))
+            runs.finish_success(tx, identity.run_id, now, observation.status)
             self.messages.create(tx, {"id": message_id, "session_id": current_run["session_id"], "run_id": identity.run_id,
                 "role": "assistant", "status": "final", "version": 1,
                 "content_ref": projection.reference.artifact_id, "content_hash": hashlib.sha256(text.encode()).hexdigest(),
@@ -235,9 +234,7 @@ class RunFinalizer:
             _event(tx, identity.run_id, "run.status_changed", {"from": current_run["status"], "to": "succeeded"}, now)
             _event(tx, identity.run_id, "run.finished", {"status": "succeeded", "validation_status": observation.status,
                 "finished_at": now, "result_message_id": message_id}, now)
-            removed = tx.execute("DELETE FROM workspace_claims WHERE run_id=? AND workspace_id=?",
-                                 (identity.run_id, current_run["workspace_id"])).rowcount
-            if removed != 1:
+            if not runs.release_workspace_claim(tx, identity.run_id, current_run["workspace_id"]):
                 raise AdmissionDenied("WORKSPACE_CLAIM_CONFLICT")
             response = {"run_id": identity.run_id, "status": "succeeded", "result_message_id": message_id,
                         "evidence_ref": evidence.reference.artifact_id}

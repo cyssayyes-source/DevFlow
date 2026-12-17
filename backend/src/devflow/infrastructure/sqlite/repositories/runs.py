@@ -135,6 +135,19 @@ def request_cancellation(tx: SqliteUnitOfWork, run_id: str, now: str) -> None:
     )
 
 
+def finish_success(tx: SqliteUnitOfWork, run_id: str, now: str, validation_status: str) -> None:
+    tx.execute(
+        "UPDATE runs SET status='succeeded',finished_at=?,validation_status=?,version=version+1 WHERE id=?",
+        (now, validation_status, run_id),
+    )
+
+
+def release_workspace_claim(tx: SqliteUnitOfWork, run_id: str, workspace_id: str) -> bool:
+    return tx.execute(
+        "DELETE FROM workspace_claims WHERE run_id=? AND workspace_id=?", (run_id, workspace_id)
+    ).rowcount == 1
+
+
 def has_execution_history(tx: SqliteUnitOfWork, run_id: str) -> bool:
     tables = (
         "graph_segments", "model_steps", "model_attempts", "tool_calls", "human_proposals",
