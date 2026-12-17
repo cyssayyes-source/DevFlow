@@ -101,3 +101,7 @@ def retirement_for_attempt(tx: SqliteUnitOfWork, run_id: str, attempt_id: str | 
         (attempt_id, run_id),
     ).fetchone()
     return row
+
+
+def count_for_run(tx: SqliteUnitOfWork, run_id: str) -> int:
+    return int(tx.execute("SELECT count(*) FROM model_steps WHERE run_id=?", (run_id,)).fetchone()[0])

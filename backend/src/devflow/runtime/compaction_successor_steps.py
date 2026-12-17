@@ -4,6 +4,8 @@ from dataclasses import asdict, dataclass
 from typing import Any
 
 from contracts.validation import loads
+from devflow.infrastructure.sqlite.repositories.graph_segments import latest_segment_id
+from devflow.infrastructure.sqlite.repositories import compaction
 from devflow.agent.decisions import DecisionBasis
 from devflow.context.builder import canonical_bytes
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
@@ -28,10 +30,9 @@ def _origin(tx: SqliteUnitOfWork, runtime: AgentRuntimeService, identity: GraphI
     if (identity.graph_version, identity.state_schema_version) not in SUCCESSOR_GRAPHS:
         raise AdmissionDenied("COMPACTION_SUCCESSOR_GRAPH_REQUIRED")
     require_compaction_dispatch_position(tx, runtime.scheduler, identity, node=node, expected=position)
-    row = tx.execute("SELECT id FROM graph_segments WHERE run_id=? ORDER BY rowid DESC LIMIT 1",
-                     (identity.run_id,)).fetchone()
-    assert row is not None
-    return str(row[0])
+    segment_id = latest_segment_id(tx, identity.run_id)
+    assert segment_id is not None
+    return segment_id
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,8 +85,7 @@ class ActiveSuccessorPreparation:
                 _origin(tx, self.runtime, identity, position, "compaction_ready")
                 self.runtime.gateway._require_open(identity)
                 self.runtime.scheduler.admit(tx, identity)
-                row = tx.execute("SELECT id FROM compaction_successors WHERE run_id=? AND ready_id=?",
-                    (identity.run_id, request.summary_request.request_id)).fetchone()
+                row = next(iter(compaction.successors_for_ready(tx, identity.run_id, request.summary_request.request_id)), None)
                 if row is None:
                     raise AdmissionDenied("COMPACTION_SUCCESSOR_REQUIRED")
                 original = ModelRoleRequest(row[0], request.original_request.role, request.original_request.purpose_ref)
@@ -110,8 +110,7 @@ class ActiveSuccessorPreparation:
                   position: GraphPosition) -> PreparedLogicalModel | ModelLoopLimit:
         with self.runtime.database.transaction() as tx:
             segment_id = _origin(tx, self.runtime, identity, position, "prepare_successor_step")
-            if tx.execute("SELECT 1 FROM compaction_successors WHERE id=? AND run_id=?",
-                          (successor.request.request_id, identity.run_id)).fetchone() is None:
+            if compaction.successor(tx, identity.run_id, successor.request.request_id) is None:
                 raise AdmissionDenied("COMPACTION_SUCCESSOR_REQUIRED")
             record = require_successor_record(tx, identity, successor.request)
             if record.successor != successor:

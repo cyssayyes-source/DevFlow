@@ -4,6 +4,7 @@ from dataclasses import asdict, dataclass
 from typing import Any
 
 from contracts.validation import loads
+from devflow.infrastructure.sqlite.repositories.graph_segments import latest_segment_id
 from devflow.agent.decisions import DecisionBasis
 from devflow.context.builder import canonical_bytes
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
@@ -29,10 +30,9 @@ def _origin(tx: SqliteUnitOfWork, runtime: AgentRuntimeService, identity: GraphI
         raise AdmissionDenied("COMPACTION_FALLBACK_GRAPH_REQUIRED")
     require_compaction_dispatch_position(tx, runtime.scheduler, identity,
                                          node="prepare_fallback_step", expected=position)
-    row = tx.execute("SELECT id FROM graph_segments WHERE run_id=? ORDER BY rowid DESC LIMIT 1",
-                     (identity.run_id,)).fetchone()
-    assert row is not None
-    return str(row[0])
+    segment_id = latest_segment_id(tx, identity.run_id)
+    assert segment_id is not None
+    return segment_id
 
 
 @dataclass(frozen=True, slots=True)

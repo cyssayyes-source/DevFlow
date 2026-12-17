@@ -5,6 +5,7 @@ from hashlib import sha256
 from typing import Any
 
 from contracts.validation import loads
+from devflow.infrastructure.sqlite.repositories import model_steps
 from devflow.agent.compaction_documents import compaction_request, compaction_retry
 from devflow.agent.logical_model import preparation
 from devflow.context.builder import canonical_bytes
@@ -121,7 +122,7 @@ class SuccessorContextVerifier:
         with self.runtime.database.transaction() as tx:
             self._current(tx, record, proof)
             attempt_request, attempt_result = self.inspector._facts(proof, transaction=tx)
-            retirement = tx.execute("SELECT * FROM model_retirements WHERE id=?", (ready["retirement_ref"],)).fetchone()
+            retirement = model_steps.retirement(tx, ready["retirement_ref"])
             if retirement is None:
                 raise StorageError(_CORRUPT)
             _same(evidence["retirement"], dict(retirement))

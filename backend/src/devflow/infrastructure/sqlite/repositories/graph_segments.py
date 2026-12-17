@@ -135,3 +135,8 @@ def latest_segment_evidence(tx: SqliteUnitOfWork, run_id: str) -> sqlite3.Row | 
         "SELECT * FROM graph_segments WHERE run_id=? ORDER BY rowid DESC LIMIT 1", (run_id,)
     ).fetchone()
     return row
+
+
+def latest_segment_id(tx: SqliteUnitOfWork, run_id: str) -> str | None:
+    row = tx.execute("SELECT id FROM graph_segments WHERE run_id=? ORDER BY rowid DESC LIMIT 1", (run_id,)).fetchone()
+    return None if row is None else str(row["id"])

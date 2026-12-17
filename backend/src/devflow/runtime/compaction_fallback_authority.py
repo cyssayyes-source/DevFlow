@@ -4,6 +4,8 @@ from dataclasses import asdict
 import sqlite3
 from typing import Any
 
+from devflow.infrastructure.sqlite.repositories import compaction
+from devflow.infrastructure.sqlite.repositories.runs import configuration
 from devflow.agent.agent_documents import encode_agent_document
 from devflow.agent.dispatch import require_dispatch_position
 from devflow.context.builder import canonical_bytes
@@ -31,8 +33,7 @@ CORRUPT = "COMPACTION_FALLBACK_PREPARATION_CORRUPT"
 
 def fallback_for_step(tx: SqliteUnitOfWork, identity: GraphIdentity,
                       step: sqlite3.Row) -> RegisteredCompactionFallback | None:
-    role = tx.execute("SELECT role,purpose_ref FROM agent_role_requests WHERE run_id=? AND id=?",
-                      (identity.run_id, step["request_id"])).fetchone()
+    role = compaction.role_request(tx, identity.run_id, step["request_id"])
     if role is None:
         return None
     return load_original_fallback(tx, identity, ModelRoleRequest(step["request_id"], role["role"], role["purpose_ref"]))
@@ -52,8 +53,7 @@ def require_fallback_preparation(tx: SqliteUnitOfWork, scheduler: RunScheduler, 
             preparation = LogicalModelSteps(scheduler).prior(tx, identity, original)
         else:
             limits = read_run_limits(tx, identity.run_id)
-            config = tx.execute("SELECT config_hash FROM run_configurations WHERE run_id=?",
-                                (identity.run_id,)).fetchone()
+            config = configuration(tx, identity.run_id)
             if config is None or limits.max_loops is None:
                 raise StorageError(CORRUPT)
             document = ordinary_preparation_command(tx, identity, original, config["config_hash"])

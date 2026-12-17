@@ -1,6 +1,7 @@
 """Register original task context before any compaction or task step is counted."""
 
 from __future__ import annotations
+from devflow.infrastructure.sqlite.repositories import compaction, model_steps
 from devflow.application.common.errors import ArtifactError
 
 import sqlite3
@@ -54,8 +55,7 @@ class CompactionPreparationService:
         self.selections._scope(tx, identity, request)
         original = self.runtime._request(tx, identity, request)
         spec, instruction = self.runtime._settings(tx, identity, request.role)
-        if tx.execute("SELECT 1 FROM model_steps WHERE run_id=? AND request_id=?",
-                      (identity.run_id, request.request_id)).fetchone():
+        if model_steps.has_request(tx, identity.run_id, request.request_id):
             raise AdmissionDenied("COMPACTION_MODEL_ALREADY_PREPARED")
         self.runtime.gateway._require_open(identity)
         run = self.runtime.sources._run(tx, identity.run_id)
@@ -65,7 +65,7 @@ class CompactionPreparationService:
         if (state["based_input_seq"], state["context_revision"]) != (
                 original["based_input_seq"], original["context_revision"]):
             raise AdmissionDenied("COMPACTION_CONTEXT_CHANGED")
-        count = tx.execute("SELECT count(*) FROM model_steps WHERE run_id=?", (identity.run_id,)).fetchone()[0]
+        count = model_steps.count_for_run(tx, identity.run_id)
         return original, spec, instruction, count
 
     def prepare_original_context(self, identity: GraphIdentity, request: ModelRoleRequest,
@@ -120,8 +120,7 @@ class CompactionPreparationService:
                 if limited is not None:
                     tx.commit()
                     return limited
-            exists = tx.execute("SELECT 1 FROM generic_context_assemblies WHERE assembly_id=? AND run_id=?",
-                                (request.request_id, identity.run_id)).fetchone() is not None
+            exists = compaction.context_assembly(tx, identity.run_id, request.request_id) is not None
         if not exists:
             self.runtime._build(identity, original, spec, instruction)
         with self.database.transaction() as tx:
@@ -129,8 +128,7 @@ class CompactionPreparationService:
             if (tuple(current) != tuple(original) or current_spec != spec or current_instruction != instruction
                     or current_count != count):
                 raise AdmissionDenied("COMPACTION_CONTEXT_CHANGED")
-            row = tx.execute("SELECT * FROM generic_context_assemblies WHERE assembly_id=? AND run_id=?",
-                             (request.request_id, identity.run_id)).fetchone()
+            row = compaction.context_assembly(tx, identity.run_id, request.request_id)
             if row is None or row["dispatch_spec"].encode() != spec.content:
                 raise StorageError("COMPACTION_CONTEXT_CORRUPT")
             basis = self.runtime.sources.basis_for(tx, request.request_id, identity)

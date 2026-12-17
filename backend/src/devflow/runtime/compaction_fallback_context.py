@@ -3,6 +3,7 @@
 from dataclasses import replace
 from hashlib import sha256
 from contracts.validation import loads
+from devflow.infrastructure.sqlite.repositories import model_steps
 from devflow.context.builder import canonical_bytes
 from devflow.context.compaction_candidate import CompactionCandidateError, prepare_compaction_candidate
 from devflow.context.compaction_input import parse_compaction_input
@@ -58,8 +59,7 @@ class FallbackContextVerifier:
         spec, _ = self.runtime._settings(tx, identity, proof.request.original_request.role)
         if original_binding(tx, record)["dispatch_sha256"] != spec.sha256:
             raise StorageError(CORRUPT)
-        if not allow_prepared and tx.execute("SELECT 1 FROM model_steps WHERE run_id=? AND request_id=?",
-                      (identity.run_id, proof.request.original_request.request_id)).fetchone():
+        if not allow_prepared and model_steps.has_request(tx, identity.run_id, proof.request.original_request.request_id):
             raise AdmissionDenied("COMPACTION_MODEL_ALREADY_PREPARED")
         return record, spec
 

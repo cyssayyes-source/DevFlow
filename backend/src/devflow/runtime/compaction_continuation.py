@@ -1,6 +1,8 @@
 """Select a committed continuation under the original active state12 route."""
 
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
+from devflow.infrastructure.sqlite.repositories import compaction
+from devflow.infrastructure.sqlite.repositories import model_steps
 from devflow.runtime.agent_runtime import AgentRuntimeService
 from devflow.runtime.compaction_attempts import require_compaction_dispatch_position
 from devflow.runtime.compaction_fallback_context import FallbackContextVerifier
@@ -40,17 +42,14 @@ class ActiveCompactionContinuation:
         if original.request != request:
             raise AdmissionDenied("COMPACTION_REQUEST_CHANGED")
         self.runtime.sources.source_check(tx, original.basis, self.runtime.scheduler.clock())
-        if tx.execute("SELECT 1 FROM model_steps WHERE run_id=? AND request_id=?",
-                      (identity.run_id, request.original_request.request_id)).fetchone():
+        if model_steps.has_request(tx, identity.run_id, request.original_request.request_id):
             raise AdmissionDenied("COMPACTION_MODEL_ALREADY_PREPARED")
         fallback = load_fallback_record(tx, identity, request.summary_request)
-        rows = tx.execute("SELECT id FROM compaction_successors WHERE run_id=? AND ready_id=?",
-                          (identity.run_id, request.summary_request.request_id)).fetchall()
+        rows = compaction.successors_for_ready(tx, identity.run_id, request.summary_request.request_id)
         if len(rows) > 1 or rows and fallback is not None:
             raise StorageError(_CORRUPT)
         if not rows:
-            if tx.execute("SELECT 1 FROM command_receipts WHERE scope=? AND idempotency_key=?",
-                          ("compaction_successor:" + identity.run_id, request.summary_request.request_id)).fetchone():
+            if compaction.has_receipt(tx, "compaction_successor:" + identity.run_id, request.summary_request.request_id):
                 raise StorageError(_CORRUPT)
             if fallback is None:
                 raise AdmissionDenied("COMPACTION_CONTINUATION_REQUIRED")

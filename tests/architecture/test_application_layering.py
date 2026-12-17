@@ -98,23 +98,22 @@ class ApplicationLayeringTests(unittest.TestCase):
         self.assertEqual(violations, [])
 
     def test_migrated_services_delegate_sql_to_repositories(self):
+        runtime = SOURCE_ROOT / "runtime"
         services = (
-            "agent_sources", "cancellation", "compaction_adoption", "compaction_adoption_records",
-            "compaction_attempts", "compaction_context", "compaction_model", "compaction_fallback", "compaction_fallback_records", "compaction_failure", "compaction_failure_fallback", "compaction_failure_records", "compaction_records",
-            "compaction_ready", "compaction_requests", "compaction_selection", "compaction_successor_authority",
-            "compaction_successor_dispatch", "compaction_successor", "compaction_successor_records", "queued_cancellation", "run_authorization",
+            "agent_sources", "cancellation", "queued_cancellation", "run_authorization",
             "run_authorization_service", "run_creation_intents", "scheduler", "termination",
             "unstarted_cancellation", "unstarted_recovery",
         )
-        for name in services:
-            source = SOURCE_ROOT / "runtime" / f"{name}.py"
+        sources = [runtime / f"{name}.py" for name in services]
+        sources.extend(sorted(runtime.glob("compaction_*.py")))
+        for source in sources:
             tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
             direct_sql = [
                 node.lineno for node in ast.walk(tree)
                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
                 and node.func.attr in {"execute", "executemany", "executescript"}
             ]
-            with self.subTest(service=name):
+            with self.subTest(service=source.stem):
                 self.assertEqual(direct_sql, [])
 
     def test_graph_port_compatibility_preserves_concrete_types(self):

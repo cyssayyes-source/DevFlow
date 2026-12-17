@@ -7,6 +7,7 @@ from hashlib import sha256
 from typing import Any, Literal
 
 from contracts.validation import ContractError, loads
+from devflow.infrastructure.sqlite.repositories import agent_context, compaction
 from devflow.context.builder import canonical_bytes
 from devflow.context.documents_v2 import validate_prepared_context
 from devflow.infrastructure.models.documents_v2 import validate_model_input
@@ -79,8 +80,7 @@ class CompactionReplacementService:
             raise StorageError(_CORRUPT)
         selection = prepared.material.original
         _, spec, _, _ = self.ready.inspector.material._original(tx, selection.identity, selection.requested_role)
-        row = tx.execute("SELECT * FROM generic_context_assemblies WHERE run_id=? AND assembly_id=?",
-            (selection.identity.run_id, selection.requested_role.request_id)).fetchone()
+        row = compaction.context_assembly(tx, selection.identity.run_id, selection.requested_role.request_id)
         if (row is None or row["dispatch_spec"].encode() != spec.content
                 or self.sources._registered(tx, row).input_ref != selection.input_ref):
             raise StorageError(_CORRUPT)
@@ -200,8 +200,7 @@ class CompactionReplacementService:
         if prior.response_status != 201 or canonical_bytes(prior.response_body) != canonical_bytes(self._response(ready, measured, refs)):
             raise StorageError(_CORRUPT)
         for ref, kind, content in zip(refs, _KINDS, (measured.input_bytes, measured.evaluation), strict=True):
-            row = tx.execute("SELECT * FROM artifacts WHERE id=? AND run_id=?",
-                             (ref.artifact_id, proof.position.identity.run_id)).fetchone()
+            row = agent_context.registered_artifact(tx, proof.position.identity.run_id, ref.artifact_id)
             if (row is None or (row["content_hash"], row["size"], row["classification"], row["kind"]) != (
                     ref.sha256, ref.size_bytes, "restricted_raw", kind)
                     or ref.classification != "restricted_raw" or ref.sha256 != sha256(content).hexdigest()

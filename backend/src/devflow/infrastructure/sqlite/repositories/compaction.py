@@ -471,3 +471,9 @@ def insert_ready(
         (summary_id, run_id, step_id, attempt_id, retirement_id, *artifacts, binding, digest, now),
     )
     tx.store_receipt("compaction_ready:" + run_id, summary_id, command, 201, response, now)
+
+
+def successors_for_ready(tx: SqliteUnitOfWork, run_id: str, ready_id: str) -> list[sqlite3.Row]:
+    return tx.execute(
+        "SELECT id FROM compaction_successors WHERE run_id=? AND ready_id=?", (run_id, ready_id)
+    ).fetchall()

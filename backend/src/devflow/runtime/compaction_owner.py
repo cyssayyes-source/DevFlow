@@ -2,6 +2,7 @@
 
 from typing import Any
 
+from devflow.infrastructure.sqlite.repositories import compaction, model_steps
 from devflow.runtime.agent_runtime import AgentRuntimeService
 from devflow.runtime.compaction_continuation import ActiveCompactionContinuation
 from devflow.runtime.compaction_fallback_authority import fallback_for_step
@@ -64,12 +65,10 @@ class CompactionModelRouter:
             run = self.sources._run(tx, step["context"]["run_id"])
             identity = GraphIdentity(run["id"], run["graph_thread_id"], run["execution_epoch"],
                                      run["graph_version"], run["state_schema_version"])
-            row = tx.execute("SELECT * FROM model_steps WHERE run_id=? AND id=?",
-                             (identity.run_id, step["model_step_id"])).fetchone()
+            row = model_steps.find(tx, identity.run_id, step["model_step_id"])
             if row is None or row["role"] != step["role"]:
                 raise AdmissionDenied("MODEL_DISPATCH_STEP_MISMATCH")
-            successor = tx.execute("SELECT 1 FROM compaction_successors WHERE run_id=? AND id=?",
-                                   (identity.run_id, row["request_id"])).fetchone() is not None
+            successor = compaction.successor(tx, identity.run_id, row["request_id"]) is not None
             fallback = fallback_for_step(tx, identity, row) is not None
             summary = row["role"] == "compactor"
             if sum((successor, fallback, summary)) > 1:
