@@ -119,7 +119,9 @@ def apply_set(tx: SqliteUnitOfWork, call_id: str) -> bool:
     )
 
 
-def finish_set(tx: SqliteUnitOfWork, status: str, change_set_id: str, now: str) -> None:
-    tx.execute(
-        "UPDATE change_sets SET status=?,finished_at=? WHERE id=? AND status='applying'", (status, now, change_set_id)
+def finish_set(tx: SqliteUnitOfWork, status: str, change_set_id: str, now: str) -> bool:
+    changed = tx.execute(
+        "UPDATE change_sets SET status=?,finished_at=? WHERE id=? AND status='applying'",
+        (status, now, change_set_id),
     )
+    return changed.rowcount == 1

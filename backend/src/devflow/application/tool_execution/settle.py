@@ -99,3 +99,17 @@ class AdoptionBasis:
             and self.blocking_approval_id is None
             and self.blocking_question_id is None
         )
+
+
+def patch_status(
+    expected_ids: tuple[str, ...], results: tuple[tuple[str, str], ...]
+) -> Literal["unknown", "applied", "partial", "failed"]:
+    """Require every planned file in manifest order before reporting a known outcome."""
+    if not expected_ids or tuple(identifier for identifier, _ in results) != expected_ids:
+        return "unknown"
+    statuses = {status for _, status in results}
+    if not statuses <= {"applied", "not_applied", "failed"}:
+        return "unknown"
+    if statuses == {"applied"}:
+        return "applied"
+    return "partial" if "applied" in statuses else "failed"

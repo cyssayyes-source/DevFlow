@@ -16,6 +16,7 @@ from devflow.application.approvals.consume import require_consumed
 from devflow.infrastructure.sqlite.repositories import approvals, patches as patch_ledger, runs, tools
 from contracts.validation import ContractError, loads, validate
 from devflow.application.tool_execution.boundary import protected_workspace_write
+from devflow.application.tool_execution.settle import patch_status
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
@@ -433,13 +434,14 @@ class PatchJournal:
             self._finish_file(doc, item, status=status, result=result, code=result.error_code)
             if status != "applied":
                 stop_code = result.error_code or "PATCH_INCOMPLETE"
-        with self.database.snapshot() as connection:
-            rows = patch_ledger.files(connection, manifest["change_set_id"])
-        statuses = [row["status"] for row in rows]
-        set_status = ("unknown" if "unknown" in statuses else "applied" if all(value == "applied" for value in statuses)
-                  else "partial" if "applied" in statuses else "failed")
         with self.database.transaction() as tx:
-            patch_ledger.finish_set(tx, set_status, manifest["change_set_id"], utc_timestamp(self.scheduler.clock()))
+            rows = patch_ledger.files(tx, manifest["change_set_id"])
+            set_status = patch_status(
+                tuple(file["id"] for file in manifest["files"]),
+                tuple((row["id"], row["status"]) for row in rows),
+            )
+            if not patch_ledger.finish_set(tx, set_status, manifest["change_set_id"], utc_timestamp(self.scheduler.clock())):
+                raise AdmissionDenied("PATCH_CALL_UNSETTLED")
             append_run_event(tx, request["identity"]["run_id"], "change_set.updated", {"change_set_id": manifest["change_set_id"],
                    "call_id": request["call_id"], "status": set_status}, utc_timestamp(self.scheduler.clock()))
             tx.commit()
