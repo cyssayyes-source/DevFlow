@@ -107,6 +107,13 @@ def transition_with_version(tx: SqliteUnitOfWork, run_id: str, status: str) -> N
     tx.execute("UPDATE runs SET status=?,version=version+1 WHERE id=?", (status, run_id))
 
 
+def execution_policy(tx: SqliteUnitOfWork, run_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT config_snapshot,execution_policy_digest FROM run_configurations WHERE run_id=?", (run_id,)
+    ).fetchone()
+    return row
+
+
 def active_run_summaries(connection: sqlite3.Connection) -> list[sqlite3.Row]:
     return connection.execute(
         "SELECT id,status,pause_status FROM runs "

@@ -374,9 +374,7 @@ class ToolCycleService:
     def progress_check(self, tx: SqliteUnitOfWork, identity: GraphIdentity, group_ref: str,
                        evidence_ref: str) -> tuple[str, ObservationProgress]:
         """Recheck original complete facts and current authority in the caller's UoW."""
-        row = tx.execute("SELECT g.model_step_id,g.document,d.document AS decision FROM role_tool_groups g "
-                         "JOIN agent_decisions d ON d.model_step_id=g.model_step_id AND d.run_id=g.run_id "
-                         "WHERE g.group_ref=? AND g.run_id=?", (group_ref, identity.run_id)).fetchone()
+        row = role_repository.group_decision(tx, identity.run_id, group_ref)
         if row is None:
             raise AdmissionDenied("AGENT_REGISTERED_DECISION_REQUIRED")
         decision = decode_agent_document(row["decision"].encode())
@@ -390,10 +388,7 @@ class ToolCycleService:
         # exact mappings. This is completed-result accounting, not a new action.
         self._fresh(tx, mappings[0])
         content = self._group_document(tx, identity, group)
-        registered = tx.execute("SELECT r.document,a.kind,a.content_hash,a.size,a.classification "
-            "FROM tool_group_results r JOIN artifacts a ON a.id=r.evidence_ref AND a.run_id=r.run_id "
-            "WHERE r.group_ref=? AND r.run_id=? AND r.evidence_ref=?",
-            (group_ref, identity.run_id, evidence_ref)).fetchone()
+        registered = tool_repository.registered_group_result(tx, group_ref, identity.run_id, evidence_ref)
         digest = sha256(content).hexdigest()
         if registered is None:
             raise AdmissionDenied("AGENT_TOOL_GROUP_RESULT_REQUIRED")
@@ -407,8 +402,7 @@ class ToolCycleService:
                 raise AdmissionDenied("AGENT_TOOL_GROUP_NOT_CURRENT")
         results = [self._semantic_result(tx, identity, mapping, call["value"])
                    for mapping, call in zip(mappings, calls, strict=True)]
-        config = tx.execute("SELECT config_snapshot,execution_policy_digest FROM run_configurations WHERE run_id=?",
-                            (identity.run_id,)).fetchone()
+        config = run_repository.execution_policy(tx, identity.run_id)
         if config is None:
             raise AdmissionDenied("AGENT_TOOL_GROUP_RESULT_CONFLICT")
         snapshot, basis = loads(config["config_snapshot"]), decision.source.basis

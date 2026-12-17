@@ -78,6 +78,15 @@ def call_group_mapping(tx: SqliteUnitOfWork, call_id: str, run_id: str) -> sqlit
     return row
 
 
+def group_decision(tx: SqliteUnitOfWork, run_id: str, group_ref: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT g.model_step_id,g.document,d.document AS decision FROM role_tool_groups g "
+        "JOIN agent_decisions d ON d.model_step_id=g.model_step_id AND d.run_id=g.run_id "
+        "WHERE g.group_ref=? AND g.run_id=?", (group_ref, run_id),
+    ).fetchone()
+    return row
+
+
 def insert(
     tx: SqliteUnitOfWork,
     run_id: str,

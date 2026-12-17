@@ -162,6 +162,18 @@ def insert_group_result(
     )
 
 
+def registered_group_result(
+    tx: SqliteUnitOfWork, group_ref: str, run_id: str, evidence_ref: str,
+) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT r.document,a.kind,a.content_hash,a.size,a.classification "
+        "FROM tool_group_results r JOIN artifacts a ON a.id=r.evidence_ref AND a.run_id=r.run_id "
+        "WHERE r.group_ref=? AND r.run_id=? AND r.evidence_ref=?",
+        (group_ref, run_id, evidence_ref),
+    ).fetchone()
+    return row
+
+
 def insert_group_closure(
     tx: SqliteUnitOfWork, *, call_id: str, group_ref: str, run_id: str,
     reason: str, evidence_ref: str, created_at: str,
