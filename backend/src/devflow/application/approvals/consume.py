@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import Any, Literal
 
 from contracts.validation import loads
+from devflow.application.approvals.stage import expired
 from devflow.application.common.errors import AdmissionDenied
 
 
@@ -51,11 +52,12 @@ def require_consumed(
         or evidence.intent_status != "settled"
         or evidence.segment_status != "settled"
         or evidence.segment_operation != "resume"
+        or not evidence.confirmed_segment_id
         or evidence.confirmed_segment_id != evidence.dispatch_segment_id
         or evidence.arguments_ref != evidence.arguments_artifact_id
         or evidence.payload is None
         or loads(evidence.payload) != {"decision": "approve", "binding_hash": evidence.binding_hash}
-        or (evidence.expires_at is not None and clock() >= datetime.fromisoformat(evidence.expires_at))
+        or expired(evidence.expires_at, clock)
     ):
         raise AdmissionDenied(refusal)
     original = loads(evidence.request)

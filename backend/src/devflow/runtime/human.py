@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import asdict
-from datetime import datetime
 import sqlite3
 from typing import TYPE_CHECKING, Any, Literal, cast
 from uuid import uuid4
@@ -22,7 +21,7 @@ from devflow.application.common.artifacts import ArtifactRef
 from devflow.agent.state.ports import (
     DrainEvidence, GraphIdentity, GraphPosition, ResumeIntent, WaitBinding, WaitEvidence, WaitPosition,
 )
-from devflow.application.approvals.stage import require_current_basis, validate_proposal
+from devflow.application.approvals.stage import invalidation_reason, require_current_basis, validate_proposal
 from devflow.application.approvals.decide import ApprovalDecision
 from devflow.infrastructure.sqlite.repositories import approvals
 from devflow.infrastructure.sqlite.repositories import graph_segments
@@ -135,9 +134,7 @@ class HumanWaitService:
             run = self._run(tx, identity)
             checked_arguments.recheck(tx, run)
             require_current_basis(
-                received=run["received_input_seq"], applied=run["applied_input_seq"],
-                revision=run["context_revision"], policy=run["execution_policy_digest"],
-                based_input_seq=based_input_seq, context_revision=context_revision,
+                run, based_input_seq=based_input_seq, context_revision=context_revision,
                 reviewed_policy=review["execution_policy_digest"], expires_at=expires_at, clock=self.scheduler.clock,
             )
             prior = approvals.proposal(tx, request_id)
@@ -165,19 +162,10 @@ class HumanWaitService:
 
     def _reason(self, tx: SqliteUnitOfWork, identity: GraphIdentity,
                 run: sqlite3.Row, row: sqlite3.Row) -> str | None:
-        request = loads(row["request"])
-        if run["cancel_requested_at"] is not None or run["stop_reason"] is not None or run["status"] == "cancelling":
-            return "RUN_STOPPING"
-        if read_run_limits(tx, identity.run_id).deadline_exceeded(self.scheduler.clock()):
-            return "RUN_DEADLINE_EXCEEDED"
-        if row["expires_at"] and self.scheduler.clock() >= datetime.fromisoformat(row["expires_at"].replace("Z", "+00:00")):
-            return "APPROVAL_EXPIRED"
-        if (run["received_input_seq"], run["applied_input_seq"], run["context_revision"]) != (
-                request["based_input_seq"], request["based_input_seq"], request["context_revision"]):
-            return "CONTEXT_SUPERSEDED"
-        if loads(row["review"])["execution_policy_digest"] != run["execution_policy_digest"]:
-            return "POLICY_CHANGED"
-        return None
+        return invalidation_reason(
+            run, row, clock=self.scheduler.clock,
+            deadline_exceeded=lambda: read_run_limits(tx, identity.run_id).deadline_exceeded(self.scheduler.clock()),
+        )
 
     async def prepare_wait(self, identity: GraphIdentity, request: WaitRequest) -> WaitBinding:
         if request.kind != "approval":

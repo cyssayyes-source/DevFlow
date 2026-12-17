@@ -6,6 +6,7 @@ import unittest
 
 from devflow.application.approvals.consume import ApprovalEvidence, require_consumed
 from devflow.application.approvals.decide import ApprovalDecision
+from devflow.application.approvals.stage import invalidation_reason, require_current_basis
 from devflow.application.common.errors import AdmissionDenied
 
 
@@ -65,7 +66,40 @@ class ApprovalTests(unittest.TestCase):
             with self.subTest(field=key), self.assertRaisesRegex(AdmissionDenied, "PATCH_APPROVAL_NOT_CONSUMED"):
                 self.check(replace(self.evidence, **{key: value}))
 
+    def test_missing_resume_cannot_prove_consumption(self):
+        for missing in (None, ""):
+            with self.subTest(value=missing), self.assertRaisesRegex(AdmissionDenied, "PATCH_APPROVAL_NOT_CONSUMED"):
+                self.check(replace(self.evidence, confirmed_segment_id=missing, dispatch_segment_id=missing))
+
     def test_context_change_has_distinct_refusal(self):
         self.request["context_revision"] += 1
         with self.assertRaisesRegex(AdmissionDenied, "CONTEXT_SUPERSEDED"):
             self.check(self.evidence)
+
+
+class ApprovalValidityTests(unittest.TestCase):
+    def test_reasons_follow_lifecycle_order(self):
+        run = dict(status="cancelling", cancel_requested_at=None, stop_reason=None, received_input_seq=2,
+                   applied_input_seq=1, context_revision=1, execution_policy_digest="new")
+        proposal = dict(request='{"based_input_seq":1,"context_revision":1}',
+                        review='{"execution_policy_digest":"old"}', expires_at="2026-01-01T00:00:00Z")
+
+        def clock():
+            return datetime(2026, 1, 1, tzinfo=UTC)
+
+        def reason(deadline=False):
+            return invalidation_reason(run, proposal, deadline_exceeded=lambda: deadline, clock=clock)
+
+        self.assertEqual(reason(True), "RUN_STOPPING")
+        run["status"] = "waiting_approval"
+        self.assertEqual(reason(True), "RUN_DEADLINE_EXCEEDED")
+        self.assertEqual(reason(), "APPROVAL_EXPIRED")
+        with self.assertRaisesRegex(AdmissionDenied, "CONTEXT_SUPERSEDED"):
+            require_current_basis(run, based_input_seq=1, context_revision=1, reviewed_policy="old",
+                                  expires_at=proposal["expires_at"], clock=clock)
+        proposal["expires_at"] = None
+        self.assertEqual(reason(), "CONTEXT_SUPERSEDED")
+        run["received_input_seq"] = 1
+        self.assertEqual(reason(), "POLICY_CHANGED")
+        run["execution_policy_digest"] = "old"
+        self.assertIsNone(reason())
