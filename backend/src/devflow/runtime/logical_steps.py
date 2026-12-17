@@ -10,6 +10,7 @@ from devflow.agent.agent_documents import encode_agent_document
 from devflow.agent.graph_documents import encode_graph_document
 from devflow.agent.logical_model import preparation
 from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
+from devflow.infrastructure.sqlite.repositories import agent_roles, compaction, model_steps
 from devflow.infrastructure.sqlite.repositories.events import append_accounting_update
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.ports import ModelRoleRequest, PreparedModelStep
@@ -45,8 +46,7 @@ def successor_preparation_command(successor: CompactionSuccessor, limits_ref: st
 def ordinary_preparation_command(tx: SqliteUnitOfWork, identity: GraphIdentity,
                                  request: ModelRoleRequest, limits_ref: str) -> dict[str, Any]:
     """Original role and fallback command, independent of the current owner."""
-    original = tx.execute("SELECT * FROM agent_role_requests WHERE id=? AND run_id=?",
-                          (request.request_id, identity.run_id)).fetchone()
+    original = agent_roles.role_request(tx, identity.run_id, request.request_id)
     if original is None or (original["role"], original["purpose_ref"], original["identity"]) != (
             request.role, request.purpose_ref, canonical_bytes(asdict(identity)).decode()):
         raise AdmissionDenied("AGENT_ROLE_REQUEST_MISMATCH")
@@ -75,9 +75,7 @@ class LogicalModelSteps:
                 *COMPACTION_GRAPHS}:
             raise AdmissionDenied("LOGICAL_MODEL_GRAPH_REQUIRED")
         self.scheduler.lease.require_held()
-        run = tx.execute("SELECT r.graph_thread_id,r.execution_epoch,r.worker_id,c.graph_version,"
-            "c.state_schema_version,c.config_hash FROM runs r JOIN run_configurations c ON c.run_id=r.id "
-            "WHERE r.id=?", (identity.run_id,)).fetchone()
+        run = model_steps.execution_basis(tx, identity.run_id)
         if run is None or tuple(run)[:5] != (identity.graph_thread_id, identity.execution_epoch,
                 self.scheduler.worker_id, identity.graph_version, identity.state_schema_version):
             raise AdmissionDenied("LOGICAL_MODEL_IDENTITY_CONFLICT")
@@ -91,8 +89,7 @@ class LogicalModelSteps:
             return {"identity": asdict(identity), "request": asdict(request), "limits_ref": run["config_hash"],
                     "compaction_request_ref": record.request.decision_ref,
                     "compaction_binding_sha256": record.request.binding_sha256}, limits.max_loops
-        if tx.execute("SELECT 1 FROM compaction_successors WHERE id=? AND run_id=?",
-                      (request.request_id, identity.run_id)).fetchone() is not None:
+        if compaction.successor(tx, identity.run_id, request.request_id) is not None:
             if (identity.graph_version, identity.state_schema_version) not in SUCCESSOR_GRAPHS:
                 raise AdmissionDenied("COMPACTION_SUCCESSOR_GRAPH_REQUIRED")
             successor = require_successor_record(tx, identity, request).successor
@@ -105,7 +102,7 @@ class LogicalModelSteps:
 
     @staticmethod
     def _steps(tx: SqliteUnitOfWork, run_id: str) -> int:
-        return int(tx.execute("SELECT count(*) FROM model_steps WHERE run_id=?", (run_id,)).fetchone()[0])
+        return model_steps.count_for_run(tx, run_id)
 
     @staticmethod
     def _step_fingerprint(row: sqlite3.Row) -> str:
@@ -128,8 +125,7 @@ class LogicalModelSteps:
         """
         try:
             receipt = tx.find_receipt("logical_step:" + identity.run_id, request.request_id, document)
-            row = tx.execute("SELECT rowid AS original_rowid,* FROM model_steps WHERE run_id=? AND request_id=?",
-                             (identity.run_id, request.request_id)).fetchone()
+            row = model_steps.original_step(tx, identity.run_id, request.request_id)
             if receipt is None:
                 if row is not None:
                     raise StorageError(_CORRUPT)
@@ -148,8 +144,7 @@ class LogicalModelSteps:
             if isinstance(result, PreparedLogicalModel):
                 if row is None:
                     raise StorageError(_CORRUPT)
-                ordinal = tx.execute("SELECT count(*) FROM model_steps WHERE run_id=? AND rowid<=?",
-                                      (identity.run_id, row["original_rowid"])).fetchone()[0]
+                ordinal = model_steps.original_ordinal(tx, identity.run_id, row["original_rowid"])
                 expected = PreparedModelStep(row["request_id"], row["id"], row["role"], row["input_artifact_id"], row["input_hash"])
                 if (receipt.response_status != 201 or result.step != expected or result.ordinal != ordinal
                         or not ordinal <= count <= maximum or LogicalModelSteps._step_fingerprint(row) != row["request_hash"]
@@ -186,10 +181,9 @@ class LogicalModelSteps:
         document, maximum = self._request(tx, identity, request)
         if request.role == "compactor":
             require_summary_not_suppressed(tx, require_compaction_record(tx, identity, request).selection)
-        row = tx.execute("SELECT * FROM model_steps WHERE run_id=? AND request_id=? AND id=?",
-                          (identity.run_id, request.request_id, step.model_step_id)).fetchone()
+        row = model_steps.find(tx, identity.run_id, step.model_step_id)
         count = self._steps(tx, identity.run_id)
-        if row is None or not 1 <= count <= maximum:
+        if row is None or row["request_id"] != request.request_id or not 1 <= count <= maximum:
             raise StorageError(_CORRUPT)
         expected = PreparedModelStep(row["request_id"], row["id"], row["role"], row["input_artifact_id"], row["input_hash"])
         if step != expected or self._step_fingerprint(row) != row["request_hash"]:

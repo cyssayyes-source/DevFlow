@@ -105,3 +105,26 @@ def retirement_for_attempt(tx: SqliteUnitOfWork, run_id: str, attempt_id: str | 
 
 def count_for_run(tx: SqliteUnitOfWork, run_id: str) -> int:
     return int(tx.execute("SELECT count(*) FROM model_steps WHERE run_id=?", (run_id,)).fetchone()[0])
+
+
+def execution_basis(tx: SqliteUnitOfWork, run_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT r.graph_thread_id,r.execution_epoch,r.worker_id,c.graph_version,"
+        "c.state_schema_version,c.config_hash FROM runs r JOIN run_configurations c ON c.run_id=r.id "
+        "WHERE r.id=?", (run_id,)
+    ).fetchone()
+    return row
+
+
+def original_step(tx: SqliteUnitOfWork, run_id: str, request_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT rowid AS original_rowid,* FROM model_steps WHERE run_id=? AND request_id=?",
+        (run_id, request_id),
+    ).fetchone()
+    return row
+
+
+def original_ordinal(tx: SqliteUnitOfWork, run_id: str, rowid: int) -> int:
+    return int(tx.execute(
+        "SELECT count(*) FROM model_steps WHERE run_id=? AND rowid<=?", (run_id, rowid)
+    ).fetchone()[0])
