@@ -53,6 +53,13 @@ def credential_state(tx: SqliteUnitOfWork, run_id: str) -> sqlite3.Row | None:
     return row
 
 
+def trigger_message(tx: SqliteUnitOfWork, run_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT trigger_message_id FROM run_inputs WHERE run_id=?", (run_id,)
+    ).fetchone()
+    return row
+
+
 def credential_receipt(reader: Reader, run_id: str) -> sqlite3.Row | None:
     row: sqlite3.Row | None = reader.execute(
         "SELECT * FROM command_receipts WHERE scope=? AND idempotency_key='install'",

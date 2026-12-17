@@ -30,6 +30,8 @@ from devflow.agent.state.ports import GraphIdentity, GraphPosition
 from devflow.agent.state.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
+from devflow.infrastructure.sqlite.repositories import run_intents
+from devflow.infrastructure.sqlite.repositories import runs as run_repository
 from devflow.runtime.runs import RunCreationError, RunService
 from devflow.runtime.supervision import RunSupervisor
 from devflow.runtime.workspace_validation import WorkspaceValidationPolicies
@@ -124,8 +126,7 @@ class RunDriver:
                     run = self.cancellation._run(tx, self.identity)
                     if run["status"] != "running" or run["applied_input_seq"] != 0 or run["context_revision"] != 0:
                         raise AdmissionDenied("RUN_DRIVER_NEW_EXECUTION_REQUIRED")
-                    trigger = tx.execute("SELECT trigger_message_id FROM run_inputs WHERE run_id=?",
-                                         (self.identity.run_id,)).fetchone()
+                    trigger = run_intents.trigger_message(tx, self.identity.run_id)
                     if trigger is None:
                         raise AdmissionDenied("RUN_TRIGGER_REQUIRED")
                     self._initial = {"identity": asdict(self.identity), "trigger_ref": trigger[0],
@@ -183,8 +184,7 @@ class RunDriver:
 
     def _cancel_command(self) -> str:
         with self.scheduler.database.transaction() as tx:
-            rows = tx.execute("SELECT idempotency_key,response_body FROM command_receipts "
-                "WHERE scope=? ORDER BY rowid", ("cancel:" + self.identity.run_id,)).fetchall()
+            rows = run_repository.cancel_receipts(tx, self.identity.run_id)
             for row in rows:
                 body = loads(row["response_body"])
                 if body.get("identity") == asdict(self.identity) and body.get("status") == "cancelling":

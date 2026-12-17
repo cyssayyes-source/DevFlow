@@ -103,6 +103,14 @@ def cancellation_intent(tx: SqliteUnitOfWork, run_id: str, command_id: str) -> s
     return None if row is None else str(row[0])
 
 
+def cancel_receipts(tx: SqliteUnitOfWork, run_id: str) -> list[sqlite3.Row]:
+    rows: list[sqlite3.Row] = tx.execute(
+        "SELECT idempotency_key,response_body FROM command_receipts WHERE scope=? ORDER BY rowid",
+        ("cancel:" + run_id,),
+    ).fetchall()
+    return rows
+
+
 @dataclass(frozen=True, slots=True)
 class TerminalLedger:
     tx: SqliteUnitOfWork
