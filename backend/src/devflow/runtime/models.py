@@ -356,6 +356,11 @@ class ModelGateway:
         return cast(DecisionBasis, decode_agent_document(row["basis"].encode(), expected_type=DecisionBasis))
 
     @staticmethod
+    def basis(row: sqlite3.Row) -> DecisionBasis:
+        """Decode the verified decision basis for trusted collaborators."""
+        return ModelGateway._basis(row)
+
+    @staticmethod
     def _prepared(row: sqlite3.Row) -> PreparedModelStep:
         return PreparedModelStep(row["request_id"], row["id"], cast(Role, row["role"]),
                                  row["input_artifact_id"], row["input_hash"])

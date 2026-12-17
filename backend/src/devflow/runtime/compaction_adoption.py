@@ -61,7 +61,7 @@ class CompactionAdoptionService:
             request = loads(step["request"])
             bundle = loads(inspected.input_bytes)
             record.dispatch.check_prepared_step(request)
-            if (gateway._basis(step) != record.basis
+            if (gateway.basis(step) != record.basis
                     or canonical_bytes(request["context"]) != canonical_bytes(bundle["context"])
                     or request["expected_step_version"] != 1
                     or request["model_step_id"] != link.successor.request.request_id

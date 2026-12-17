@@ -309,7 +309,7 @@ class ModelRetryService:
             tokens=tokens, consumed_tokens=account["consumed_tokens"], reserved_tokens=account["reserved_tokens"],
             seconds=seconds, active_seconds=account["active_seconds"], reserved_seconds=account["reserved_seconds"],
         )
-        basis = self.gateway._basis(step)
+        basis = self.gateway.basis(step)
         source_basis = basis
         if step["role"] == "compactor":
             record, _ = require_compaction_preparation(tx, self.scheduler, identity, step)
