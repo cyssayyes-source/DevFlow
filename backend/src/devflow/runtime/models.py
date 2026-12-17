@@ -249,6 +249,10 @@ class ModelGateway:
             if self._closed or identity in self._stopped:
                 raise AdmissionDenied("MODEL_LOCAL_STOPPING")
 
+    def require_open(self, identity: GraphIdentity) -> None:
+        """Require that the model owner still accepts this Run."""
+        self._require_open(identity)
+
     def signal_stop(self, identity: GraphIdentity) -> None:
         """Close this identity's local gate even when durable intent cannot be saved."""
         with self._ownership_lock:

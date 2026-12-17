@@ -95,7 +95,7 @@ class StoppedCompactionFailure:
         runtime, gateway = self.runtime, self.runtime.gateway
         try:
             with (runtime.database.transaction() if transaction is None else nullcontext(transaction)) as tx:
-                gateway._require_open(identity)
+                gateway.require_open(identity)
                 step = gateway._read_step(tx, prepared.step)
                 record, original_preparation = require_compaction_preparation(tx, runtime.scheduler, identity, step)
                 if record.request != proof.request or original_preparation != prepared:

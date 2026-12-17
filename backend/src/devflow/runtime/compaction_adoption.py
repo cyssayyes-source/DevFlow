@@ -41,7 +41,7 @@ class CompactionAdoptionService:
     def _open(self, proof: StoppedCompactionLink) -> None:
         identity = proof.position.identity
         self.coordinator.require_open(identity)
-        self.runtime.gateway._require_open(identity)
+        self.runtime.gateway.require_open(identity)
 
     def _current(self, tx: SqliteUnitOfWork, proof: StoppedCompactionLink,
                  inspected: InspectedSuccessorContext, check_graph: GraphCheck) -> tuple[dict[str, Any], sqlite3.Row]:

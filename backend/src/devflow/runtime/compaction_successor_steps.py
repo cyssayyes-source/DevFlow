@@ -83,7 +83,7 @@ class ActiveSuccessorPreparation:
         def load(position: GraphPosition) -> CompactionSuccessor:
             with self.runtime.database.transaction() as tx:
                 _origin(tx, self.runtime, identity, position, "compaction_ready")
-                self.runtime.gateway._require_open(identity)
+                self.runtime.gateway.require_open(identity)
                 self.runtime.scheduler.admit(tx, identity)
                 row = next(iter(compaction.successors_for_ready(tx, identity.run_id, request.summary_request.request_id)), None)
                 if row is None:

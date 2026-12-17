@@ -57,7 +57,7 @@ class CompactionPreparationService:
         spec, instruction = self.runtime._settings(tx, identity, request.role)
         if model_steps.has_request(tx, identity.run_id, request.request_id):
             raise AdmissionDenied("COMPACTION_MODEL_ALREADY_PREPARED")
-        self.runtime.gateway._require_open(identity)
+        self.runtime.gateway.require_open(identity)
         run = self.runtime.sources._run(tx, identity.run_id)
         self.runtime.sources._dispatch_facts(tx, run, spec)
         state = self.runtime.sources._state(tx, identity, request.request_id, request.role,

@@ -63,7 +63,7 @@ class FallbackStepPreparation:
         if identity != self.record.result.position.identity:
             raise AdmissionDenied("COMPACTION_FALLBACK_PREPARATION_MISMATCH")
         runtime = self.verifier.runtime
-        runtime.gateway._require_open(identity)
+        runtime.gateway.require_open(identity)
         if _origin(tx, runtime, identity, self.position) != self.segment_id:
             raise AdmissionDenied("COMPACTION_FALLBACK_ORIGIN_CHANGED")
         if self.verifier._current(tx, self.record, allow_prepared=True) != (self.compaction, self.spec):

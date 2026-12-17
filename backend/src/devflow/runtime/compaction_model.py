@@ -58,7 +58,7 @@ class ActiveCompactionPreparation:
             runtime = self.runtime
             with runtime.database.transaction() as tx:
                 runtime._request(tx, identity, original_request)
-                runtime.gateway._require_open(identity)
+                runtime.gateway.require_open(identity)
                 runtime.scheduler.admit(tx, identity)
                 record = load_compaction_record(tx, identity, original_request)
                 if record is None:
@@ -82,7 +82,7 @@ class ActiveCompactionPreparation:
             record = require_compaction_record(tx, identity, request.summary_request)
             if record.request != request:
                 raise AdmissionDenied("COMPACTION_REQUEST_CHANGED")
-            runtime.gateway._require_open(identity)
+            runtime.gateway.require_open(identity)
             runtime.sources.source_check(tx, record.basis, runtime.scheduler.clock())
             prior = runtime.gateway.logical_steps.prior(tx, identity, request.summary_request)
             if prior is not None:

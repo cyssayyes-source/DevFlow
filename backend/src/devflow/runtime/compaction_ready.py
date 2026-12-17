@@ -71,7 +71,7 @@ class CompactionReadyService:
         state = self.coordinator._runs.get(identity)
         if self.coordinator._closed or state is None or state.closed:
             raise AdmissionDenied("GRAPH_DISPATCH_STOPPED")
-        self.runtime.gateway._require_open(identity)
+        self.runtime.gateway.require_open(identity)
 
     @staticmethod
     def _prepare(request: dict[str, Any], result: dict[str, Any], content: bytes,

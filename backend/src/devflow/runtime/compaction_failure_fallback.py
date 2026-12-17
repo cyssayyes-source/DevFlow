@@ -63,7 +63,7 @@ class FailedCompactionFallbackService:
         if compaction.has_replacement_route(tx, identity.run_id, summary_id, original_id):
             raise AdmissionDenied("COMPACTION_FALLBACK_CONFLICT")
         self.runtime.scheduler.admit(tx, identity)
-        self.runtime.gateway._require_open(identity)
+        self.runtime.gateway.require_open(identity)
         return record, spec, original
 
     @staticmethod
@@ -145,7 +145,7 @@ class FailedCompactionFallbackService:
                     existing = load_fallback_record(tx, identity, request.summary_request)
                 if existing is None or existing.binding != encoded or existing.disposition != "summary_failed":
                     raise StorageError(CORRUPT)
-                self.runtime.gateway._require_open(identity)
+                self.runtime.gateway.require_open(identity)
                 self.runtime.scheduler.require_ready()
                 tx.commit()
             return existing

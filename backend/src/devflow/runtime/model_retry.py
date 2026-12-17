@@ -289,7 +289,7 @@ class ModelRetryService:
 
     def _decision(self, tx: SqliteUnitOfWork, identity: GraphIdentity, step: sqlite3.Row,
                   attempt: sqlite3.Row) -> tuple[Disposition, str | None]:
-        self.gateway._require_open(identity)
+        self.gateway.require_open(identity)
         run = self.gateway._current(tx, identity, step, starting=True, current_context=False)
         latest = model_steps.latest_attempt(tx, step["id"])
         if (step["status"] != "retry_wait" or step["current_attempt_id"] is not None

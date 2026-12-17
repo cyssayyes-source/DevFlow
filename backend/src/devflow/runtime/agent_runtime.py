@@ -493,7 +493,7 @@ class AgentRuntimeService:
                 with self.database.transaction() as tx:
                     self._request(tx, identity, request)
                     if not agent_roles.has_logical_step(tx, identity.run_id, request.request_id):
-                        self.gateway._require_open(identity)
+                        self.gateway.require_open(identity)
                         self.scheduler.require_ready()
                         self.scheduler.admit(tx, identity)
                         retained = True
@@ -535,7 +535,7 @@ class AgentRuntimeService:
                     if isinstance(prior, PreparedLogicalModel) and self._read_step(tx, identity, request, spec) != prior.step:
                         raise StorageError("LOGICAL_MODEL_RECEIPT_CORRUPT")
                     return prior
-                self.gateway._require_open(identity)
+                self.gateway.require_open(identity)
                 self.sources._dispatch_facts(tx, self.sources._run(tx, identity.run_id), spec)
                 state = self.sources._state(tx, identity, request.request_id, request.role,
                     original["plan_step_id"], self.scheduler.clock(), preparation_check=preparation_check)

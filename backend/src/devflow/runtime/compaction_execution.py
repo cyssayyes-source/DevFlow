@@ -23,7 +23,7 @@ class ActiveSuccessorAdoption:
     def _current(self, tx: SqliteUnitOfWork, identity: GraphIdentity, link: PreparedCompactionLink,
                  position: GraphPosition, inspected: InspectedSuccessorContext) -> None:
         _origin(tx, self.runtime, identity, position, "successor_adoption_gate")
-        self.runtime.gateway._require_open(identity)
+        self.runtime.gateway.require_open(identity)
         step = self.runtime.gateway._read_step(tx, link.preparation.step)
         adopted = require_adopted_successor(tx, self.runtime.scheduler, identity, step)
         if (adopted.proof.link != link or adopted.proof.position != position
@@ -34,7 +34,7 @@ class ActiveSuccessorAdoption:
     def _check(self, identity: GraphIdentity, link: PreparedCompactionLink, position: GraphPosition) -> None:
         with self.runtime.database.transaction() as tx:
             _origin(tx, self.runtime, identity, position, "successor_adoption_gate")
-            self.runtime.gateway._require_open(identity)
+            self.runtime.gateway.require_open(identity)
             step = self.runtime.gateway._read_step(tx, link.preparation.step)
             adopted = require_adopted_successor(tx, self.runtime.scheduler, identity, step)
             if adopted.proof.link != link or adopted.proof.position != position:
