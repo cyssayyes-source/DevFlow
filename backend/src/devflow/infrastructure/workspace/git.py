@@ -1,7 +1,6 @@
 """Fail-closed Git observation profile with an injected supervised command port."""
 
 import configparser
-from dataclasses import dataclass
 import hashlib
 import io
 from pathlib import Path
@@ -12,6 +11,7 @@ from typing import Callable
 
 from devflow.workspaces.models import WorkspaceError
 from .windows import WindowsWorkspace, validate_relative_path
+from devflow.application.tool_execution.ports import GitCommand, GitCommandResult, GitObservation
 
 
 GIT_ENVIRONMENT = {
@@ -20,37 +20,6 @@ GIT_ENVIRONMENT = {
     "GIT_LITERAL_PATHSPECS": "1", "GIT_PAGER": "cat", "LC_ALL": "C",
 }
 VERIFIED_GIT_VERSIONS = frozenset({"git version 2.53.0.windows.1"})
-
-
-@dataclass(frozen=True)
-class GitCommand:
-    argv: tuple[str, ...]
-    cwd: str
-    environment_profile: str
-    max_output_bytes: int
-    timeout_seconds: int
-
-
-@dataclass(frozen=True)
-class GitCommandResult:
-    stdout: bytes
-    stderr: bytes
-    exit_code: int | None
-    tree_stopped: bool
-    writers_drained: bool
-    truncated: bool = False
-
-
-@dataclass(frozen=True)
-class GitObservation:
-    observation: str
-    profile_version: int
-    git_version: str
-    output: str
-    head: str | None
-    truncated: bool
-    index_before_sha256: str | None
-    index_after_sha256: str | None
 
 
 def _validate_config(content: bytes) -> None:

@@ -10,7 +10,8 @@ import stat
 from typing import Any, Protocol
 
 from contracts.validation import validate
-from devflow.infrastructure.workspace.git import GitObservation, GitObserver
+from devflow.infrastructure.workspace.git import GitObserver
+from devflow.application.tool_execution.ports import GitObservation
 from devflow.workspaces.policy import validate_relative_path
 from devflow.application.tool_execution.ports import ExecutionReservation, ExecutionSpec, ExecutionWorkspace
 from devflow.tools.types import ArtifactRef

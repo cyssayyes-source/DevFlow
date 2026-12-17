@@ -92,6 +92,37 @@ class ExecutionOutput:
     truncated: bool
 
 
+@dataclass(frozen=True)
+class GitCommand:
+    argv: tuple[str, ...]
+    cwd: str
+    environment_profile: str
+    max_output_bytes: int
+    timeout_seconds: int
+
+
+@dataclass(frozen=True)
+class GitCommandResult:
+    stdout: bytes
+    stderr: bytes
+    exit_code: int | None
+    tree_stopped: bool
+    writers_drained: bool
+    truncated: bool = False
+
+
+@dataclass(frozen=True)
+class GitObservation:
+    observation: str
+    profile_version: int
+    git_version: str
+    output: str
+    head: str | None
+    truncated: bool
+    index_before_sha256: str | None
+    index_after_sha256: str | None
+
+
 class ExecutionError(RuntimeError):
     def __init__(self, code: str):
         super().__init__(code)

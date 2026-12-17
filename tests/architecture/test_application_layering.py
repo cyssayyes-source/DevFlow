@@ -47,6 +47,11 @@ class ApplicationLayeringTests(unittest.TestCase):
         self.assertIs(LegacyServer, DesktopHttpServer)
         self.assertTrue(callable(HandshakeDecoder))
 
+    def test_tools_use_application_git_fact_types(self):
+        for name in ("process.py", "terminal.py"):
+            text = (SOURCE_ROOT / "tools" / name).read_text(encoding="utf-8")
+            self.assertNotIn("import GitCommand", text.split("from devflow.infrastructure.workspace.git", 1)[-1].split("\n", 1)[0], name)
+
     def test_tools_use_workspace_policy_for_text_decoding(self):
         for source in (SOURCE_ROOT / "tools").glob("*.py"):
             text = source.read_text(encoding="utf-8")
