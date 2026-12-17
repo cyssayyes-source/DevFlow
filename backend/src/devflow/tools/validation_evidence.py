@@ -9,8 +9,8 @@ import threading
 from typing import Any
 
 from contracts.execution_v2 import execution_to_wire, validate_execution_binding
-from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.workspaces.policy import validate_relative_path
+from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.application.tool_execution.ports import (
     ExecutionCapabilities, ExecutionReservation, ExecutionSpec, ExecutionWorkspace, ProcessIdentity,
 )
@@ -19,7 +19,7 @@ from devflow.tools.validation_facts import (
     EvidenceDocument, InputManifest, UnittestReport, ValidationEvidence,
     ValidationFactsError, ValidationLimits,
 )
-from devflow.workspaces.models import FileSnapshot, WorkspaceError
+from devflow.workspaces.models import FileSnapshot, WorkspaceError, WorkspaceReader
 from .input_manifest import validate_input_manifest
 from .native_types import Checkpoint, FileAccessGuard
 from .process import ProcessFacts
@@ -116,7 +116,7 @@ class ValidationEvidenceCollector:
     process can alter its own runner under controlled_local privileges.
     """
 
-    def __init__(self, workspace: WindowsWorkspace, *, access_guard: FileAccessGuard,
+    def __init__(self, workspace: WorkspaceReader, *, access_guard: FileAccessGuard,
                  checkpoint: Checkpoint, limits: ValidationLimits | None = None) -> None:
         if not callable(access_guard) or not callable(checkpoint):
             raise TypeError("Trusted access and cancellation callbacks are required")

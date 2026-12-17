@@ -14,9 +14,8 @@ import stat
 from typing import Any, Iterator, Literal
 
 from contracts.tools import validate_tool_arguments
-from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.workspaces.policy import decode_text, validate_relative_path
-from devflow.workspaces.models import FileObservation, WorkspaceError
+from devflow.workspaces.models import FileObservation, WorkspaceError, WorkspaceReader
 from devflow.tools.native_types import Checkpoint, FileAccessGuard, NativeObservation
 
 
@@ -55,7 +54,7 @@ class ReadOnlyTools:
     instance-bound and invalidated by inventory changes; they confer no access.
     """
 
-    def __init__(self, workspace: WindowsWorkspace, *, access_guard: FileAccessGuard,
+    def __init__(self, workspace: WorkspaceReader, *, access_guard: FileAccessGuard,
                  checkpoint: Checkpoint, limits: ReadOnlyLimits | None = None) -> None:
         if not callable(access_guard) or not callable(checkpoint):
             raise TypeError("An access guard and cancellation checkpoint are required.")

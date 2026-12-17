@@ -1,7 +1,7 @@
 """Framework-independent workspace facts and write capabilities."""
 
 from dataclasses import dataclass
-from typing import Literal, Protocol
+from typing import Any, Literal, Protocol
 
 
 class WorkspaceError(RuntimeError):
@@ -59,3 +59,14 @@ class WorkspacePort(Protocol):
     def inspect_file(self, path: str) -> FileObservation: ...
 
     def write_file(self, expected: FileSnapshot, content: bytes | None) -> FileWriteResult: ...
+
+
+class WorkspaceReader(Protocol):
+    """Read-only workspace capability supplied by the infrastructure adapter."""
+
+    @property
+    def root_identity(self) -> FileIdentity: ...
+    @property
+    def max_file_bytes(self) -> int: ...
+    def inspect_file(self, path: str) -> FileObservation: ...
+    def scandir(self, path: str = ".") -> Any: ...

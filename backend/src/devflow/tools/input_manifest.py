@@ -7,13 +7,12 @@ import stat
 import threading
 from typing import Any, Literal
 
-from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.workspaces.policy import validate_relative_path
 from devflow.tools.validation_facts import (
     CANONICAL_VERSION, SELECTION_VERSION, InputManifest, ManifestEntry,
     ManifestSelection, ValidationFactsError, ValidationLimits,
 )
-from devflow.workspaces.models import FileIdentity, WorkspaceError
+from devflow.workspaces.models import FileIdentity, WorkspaceError, WorkspaceReader
 from .native_types import Checkpoint, FileAccessGuard
 from .validation_documents import canonical_document, read_document
 
@@ -83,7 +82,7 @@ class ManifestCollector:
     collector across a validation window to preserve its sticky uncertainty.
     """
 
-    def __init__(self, workspace: WindowsWorkspace, *, selection: ManifestSelection,
+    def __init__(self, workspace: WorkspaceReader, *, selection: ManifestSelection,
                  access_guard: FileAccessGuard, checkpoint: Checkpoint,
                  limits: ValidationLimits | None = None) -> None:
         self.limits = limits or ValidationLimits()
