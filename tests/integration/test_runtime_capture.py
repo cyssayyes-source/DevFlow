@@ -1,7 +1,7 @@
 """Original runtime owners and all three storage freezes, without an exporter."""
 
 import asyncio
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, closing
 import gc
 import sqlite3
 import threading
@@ -54,7 +54,7 @@ class RuntimeCaptureTests(SupervisorFixture, unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(WriteBarrierError):
                 self.store.publish_raw(self.identity.run_id, b"blocked")
             await proof.backup_checkpoints_to(target)
-            with sqlite3.connect(target) as copied:
+            with closing(sqlite3.connect(target)) as copied:
                 self.assertEqual(copied.execute("PRAGMA quick_check").fetchall(), [("ok",)])
                 for table in ("checkpoints", "writes"):
                     original = await self.saver.conn.execute_fetchall("SELECT * FROM " + table)
