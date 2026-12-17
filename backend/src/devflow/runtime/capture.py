@@ -136,7 +136,7 @@ class RuntimeCapture:
         self.activity, self.artifacts, self.checkpoints = activity, artifacts, checkpoints
         self.scheduler = activity.scheduler
         self.database, self.health = self.scheduler.database, self.scheduler.health
-        if activity.tools._store is not artifacts:
+        if activity.tools.store is not artifacts:
             raise ValueError("Capture requires the original artifact store")
         if (artifacts.registry.database is not self.database
                 or artifacts.catalog_registry is None

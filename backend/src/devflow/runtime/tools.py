@@ -128,6 +128,16 @@ class ReadOnlyToolGateway:
         scheduler.health.lifecycle.register_execution_owner(self)
         scheduler.health.register_fault_handler(self.stop_all)
 
+    @property
+    def scheduler(self) -> RunScheduler:
+        """Shared scheduler identity used by trusted composition checks."""
+        return self._scheduler
+
+    @property
+    def store(self) -> LocalArtifactStore:
+        """Artifact store identity used by trusted composition checks."""
+        return self._store
+
     def verifies_calls_with(self, verifier: Callable[[SqliteUnitOfWork, dict[str, Any], bool], None]) -> bool:
         return self._call_check is verifier
 

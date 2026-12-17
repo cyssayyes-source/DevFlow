@@ -32,8 +32,8 @@ class RunActivityService:
 
     def __init__(self, scheduler: RunScheduler, ledger: RunActiveTime, *,
                  coordinator: GraphCoordinator, models: ModelGateway, tools: ReadOnlyToolGateway) -> None:
-        if (ledger.scheduler is not scheduler or coordinator._scheduler is not scheduler
-                or models.scheduler is not scheduler or tools._scheduler is not scheduler
+        if (ledger.scheduler is not scheduler or coordinator.scheduler is not scheduler
+                or models.scheduler is not scheduler or tools.scheduler is not scheduler
                 or scheduler.activity is not None):
             raise ValueError("Run activity requires the unique shared execution owners")
         self.scheduler, self.ledger = scheduler, ledger

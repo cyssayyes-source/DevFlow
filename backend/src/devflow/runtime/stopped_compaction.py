@@ -14,7 +14,7 @@ class StoppedCompactionPreparation:
     """Internal composition only; returned registrations never authorize a send."""
 
     def __init__(self, coordinator: GraphCoordinator, contexts: CompactionContextService) -> None:
-        if coordinator._scheduler is not contexts.scheduler:
+        if coordinator.scheduler is not contexts.scheduler:
             raise ValueError("Compaction requires the original coordinator and runtime scheduler")
         self.coordinator, self.contexts = coordinator, contexts
 

@@ -17,7 +17,7 @@ from devflow.application.common.errors import StorageError
 class AutomaticCompactionPreparation:
     def __init__(self, coordinator: GraphCoordinator, contexts: CompactionContextService,
                  policy: CompactionPolicy) -> None:
-        if coordinator._scheduler is not contexts.scheduler or type(policy) is not CompactionPolicy:
+        if coordinator.scheduler is not contexts.scheduler or type(policy) is not CompactionPolicy:
             raise ValueError("Automatic compaction requires the original owner and frozen policy")
         self.coordinator, self.contexts, self.policy = coordinator, contexts, policy
 

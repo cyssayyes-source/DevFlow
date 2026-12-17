@@ -37,7 +37,7 @@ T = TypeVar("T")
 
 class ActiveCompactionPreparation:
     def __init__(self, coordinator: GraphCoordinator, runtime: AgentRuntimeService) -> None:
-        if coordinator._scheduler is not runtime.scheduler:
+        if coordinator.scheduler is not runtime.scheduler:
             raise ValueError("Compactor preparation requires the original coordinator and scheduler")
         self.coordinator, self.runtime = coordinator, runtime
 

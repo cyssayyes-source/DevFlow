@@ -54,8 +54,8 @@ class RunFailureService:
                  coordinator: GraphCoordinator, models: ModelGateway, tools: ReadOnlyToolGateway,
                  projection_policy: ApprovalRedactionPolicy,
                  validation: WorkspaceValidationPolicies | None = None) -> None:
-        if (coordinator._scheduler is not scheduler or models.scheduler is not scheduler
-                or tools._scheduler is not scheduler or tools._store is not store
+        if (coordinator.scheduler is not scheduler or models.scheduler is not scheduler
+                or tools.scheduler is not scheduler or tools.store is not store
                 or not isinstance(projection_policy, ApprovalRedactionPolicy)):
             raise ValueError("Failure settlement requires the actual shared execution owners")
         self.scheduler, self.store, self.database = scheduler, store, scheduler.database

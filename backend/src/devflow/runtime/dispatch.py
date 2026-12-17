@@ -190,6 +190,11 @@ class GraphCoordinator:
         scheduler.health.lifecycle.register_execution_owner(self)
         scheduler.health.register_fault_handler(self.stop_all)
 
+    @property
+    def scheduler(self) -> RunScheduler:
+        """Shared scheduler identity used by trusted composition checks."""
+        return self._scheduler
+
     def shutdown_tasks(self) -> tuple[asyncio.Task[Any], ...]:
         return tuple(self._cleanup)
 

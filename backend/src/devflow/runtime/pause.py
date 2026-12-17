@@ -25,8 +25,8 @@ from devflow.tools.validation import canonical_bytes
 class RunPauseService:
     def __init__(self, scheduler: RunScheduler, *, coordinator: GraphCoordinator,
                  models: ModelGateway, tools: ReadOnlyToolGateway) -> None:
-        if (coordinator._scheduler is not scheduler or models.scheduler is not scheduler
-                or tools._scheduler is not scheduler):
+        if (coordinator.scheduler is not scheduler or models.scheduler is not scheduler
+                or tools.scheduler is not scheduler):
             raise ValueError("Pause confirmation requires the actual shared execution owners")
         self.scheduler, self.database = scheduler, scheduler.database
         self.coordinator, self.models, self.tools = coordinator, models, tools

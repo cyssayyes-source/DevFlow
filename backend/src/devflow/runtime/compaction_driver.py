@@ -21,7 +21,7 @@ class CompactionRunBoundary:
 
     def __init__(self, coordinator: GraphCoordinator, runtime: AgentRuntimeService, *,
                  policy: CompactionPolicy | None = None) -> None:
-        if coordinator._scheduler is not runtime.scheduler:
+        if coordinator.scheduler is not runtime.scheduler:
             raise ValueError("Compaction boundary requires the original coordinator and runtime")
         self.coordinator, self.runtime = coordinator, runtime
         self.ready = CompactionReadyService(coordinator, runtime)
