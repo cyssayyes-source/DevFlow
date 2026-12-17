@@ -69,6 +69,15 @@ def mappings(tx: SqliteUnitOfWork, group_ref: str) -> list[sqlite3.Row]:
     return rows
 
 
+def call_group_mapping(tx: SqliteUnitOfWork, call_id: str, run_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT g.document,g.group_ref FROM role_tool_groups g "
+        "JOIN role_tool_mappings m USING(group_ref) WHERE m.call_id=? AND m.run_id=?",
+        (call_id, run_id),
+    ).fetchone()
+    return row
+
+
 def insert(
     tx: SqliteUnitOfWork,
     run_id: str,

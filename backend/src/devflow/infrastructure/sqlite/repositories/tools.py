@@ -94,6 +94,14 @@ def source_artifact(
     return row
 
 
+def artifact_reference(reader: sqlite3.Connection | SqliteUnitOfWork, run_id: str, artifact_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = reader.execute(
+        "SELECT content_hash,size,classification FROM artifacts WHERE id=? AND run_id=?",
+        (artifact_id, run_id),
+    ).fetchone()
+    return row
+
+
 def run(reader: sqlite3.Connection | SqliteUnitOfWork, run_id: str) -> sqlite3.Row | None:
     row: sqlite3.Row | None = reader.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
     return row
@@ -102,6 +110,19 @@ def run(reader: sqlite3.Connection | SqliteUnitOfWork, run_id: str) -> sqlite3.R
 def policy(tx: SqliteUnitOfWork, run_id: str) -> sqlite3.Row | None:
     row: sqlite3.Row | None = tx.execute(
         "SELECT config_hash,execution_policy_digest FROM run_configurations WHERE run_id=?", (run_id,)
+    ).fetchone()
+    return row
+
+
+def group_is_closed(tx: SqliteUnitOfWork, call_id: str, run_id: str) -> bool:
+    return tx.execute(
+        "SELECT 1 FROM tool_group_closures WHERE call_id=? AND run_id=?", (call_id, run_id)
+    ).fetchone() is not None
+
+
+def group_closure(tx: SqliteUnitOfWork, call_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT reason,evidence_ref FROM tool_group_closures WHERE call_id=?", (call_id,)
     ).fetchone()
     return row
 

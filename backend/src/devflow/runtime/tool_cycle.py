@@ -29,6 +29,7 @@ from devflow.agent.ports import WaitConsumption, WaitEntry, WaitRoute
 from devflow.tools.types import ArtifactRef as WireRef
 from devflow.runtime.role_candidates import RoleCandidateService, ToolCallMapping
 from devflow.infrastructure.sqlite.repositories.events import append_run_event
+from devflow.infrastructure.sqlite.repositories import role_candidates as role_repository, tools as tool_repository
 from devflow.application.common.time import utc_timestamp
 from devflow.runtime.scheduler import RunScheduler
 from devflow.runtime.tools import PreparedToolCall, ReadOnlyToolGateway
@@ -58,17 +59,14 @@ class ToolCallVerifier:
     def __call__(self, tx: SqliteUnitOfWork, doc: dict[str, Any], reserved: bool) -> None:
         request = doc["request"]
         identity = GraphIdentity(**request["identity"])
-        if tx.execute("SELECT 1 FROM tool_group_closures WHERE call_id=? AND run_id=?",
-                      (request["call_id"], identity.run_id)).fetchone():
+        if tool_repository.group_is_closed(tx, request["call_id"], identity.run_id):
             raise AdmissionDenied("TOOL_CALL_CLOSED")
-        row = tx.execute("SELECT g.document,g.group_ref FROM role_tool_groups g JOIN role_tool_mappings m "
-                         "USING(group_ref) WHERE m.call_id=? AND m.run_id=?", (request["call_id"], identity.run_id)).fetchone()
+        row = role_repository.call_group_mapping(tx, request["call_id"], identity.run_id)
         if row is None:
             raise AdmissionDenied("TOOL_ORIGINAL_MAPPING_REQUIRED")
         group = ToolGroup(row["group_ref"], tuple(item["call_id"] for item in loads(row["document"])["calls"]))
         mapping = next((item for item in self.mappings(tx, identity, group) if item.call_id == request["call_id"]), None)
-        artifact = tx.execute("SELECT content_hash,size,classification FROM artifacts WHERE id=? AND run_id=?",
-                              (group.group_ref, identity.run_id)).fetchone()
+        artifact = tool_repository.artifact_reference(tx, identity.run_id, group.group_ref)
         matches = mapping is not None and (mapping.invocation == {"tool": request["tool"], "arguments": request["arguments"]}
             or self.validation is not None and self.validation.verify(tx, doc, mapping))
         if (mapping is None or artifact is None or request["source_ref"] != asdict(ArtifactRef(group.group_ref, *artifact))
@@ -120,7 +118,7 @@ class ToolCycleService:
     def _result(self, identity: GraphIdentity, group: ToolGroup, call_id: str) -> ToolObservation | None:
         with self.database.transaction() as tx:
             mapping = self._mapping(tx, identity, group, call_id)
-            closed = tx.execute("SELECT reason,evidence_ref FROM tool_group_closures WHERE call_id=?", (call_id,)).fetchone()
+            closed = tool_repository.group_closure(tx, call_id)
         if closed is not None:
             self._release_unstarted(identity, call_id)
             return ToolObservation(call_id, "known" if closed["reason"] == "denied" else "stale", closed["evidence_ref"])
