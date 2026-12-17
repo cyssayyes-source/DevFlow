@@ -55,6 +55,7 @@ from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.application.common.time import utc_timestamp
 from devflow.runtime.scheduler import RunScheduler
 from devflow.runtime.runs import RunCreationError, RunService
+from devflow.infrastructure.sqlite.repositories import agent_roles, context_v2, graph_segments, model_steps
 from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
 from devflow.runtime.sources import AcquiredSource
 from devflow.runtime.tool_cycle import ToolCycleService
@@ -146,8 +147,7 @@ class AgentRuntimeService:
             self._profile_configuration(tx, identity, requirements, loop_policy, specs)
         self.ledger.configure(identity, requirements, loop_policy)
         with self.database.snapshot() as connection:
-            existing = {row["role"] for row in connection.execute(
-                "SELECT role FROM agent_role_configurations WHERE run_id=?", (identity.run_id,)).fetchall()}
+            existing = agent_roles.configured_roles(connection, identity.run_id)
         publications = {role: self.store.publish_raw(identity.run_id, role_instruction(role).content)
                         for role in _ROLES if role not in existing}
         with self.database.transaction() as tx:
@@ -164,9 +164,7 @@ class AgentRuntimeService:
                 if exposure["role"] != role or role not in {"planner", "actor"} and exposure["entries"]:
                     raise AdmissionDenied("AGENT_ROLE_TOOL_EXPOSURE")
                 values = (spec.content.decode(), spec.sha256, instruction.sha256, instruction.version, instruction.expected_schema)
-                prior = tx.execute("SELECT dispatch_spec,dispatch_hash,instruction_ref,instruction_hash,"
-                    "instruction_version,expected_output_schema FROM agent_role_configurations WHERE run_id=? AND role=?",
-                    (identity.run_id, role)).fetchone()
+                prior = agent_roles.configuration(tx, identity.run_id, role)
                 if prior is not None:
                     if (prior["dispatch_spec"], prior["dispatch_hash"], prior["instruction_hash"],
                             prior["instruction_version"], prior["expected_output_schema"]) != values:
@@ -175,8 +173,7 @@ class AgentRuntimeService:
                     continue
                 publication = publications[role]
                 self.registry.register(tx, publication, kind="context_instruction", created_at=now)
-                tx.execute("INSERT INTO agent_role_configurations VALUES (?,?,?,?,?,?,?,?,?)",
-                    (identity.run_id, role, *values[:2], publication.reference.artifact_id, *values[2:], now))
+                agent_roles.configure(tx, identity.run_id, role, values, publication.reference.artifact_id, now)
             self.scheduler.require_ready()
             tx.commit()
 
@@ -246,16 +243,14 @@ class AgentRuntimeService:
             self.scheduler.require_ready()
             self.scheduler.admit(tx, identity)
             existing = {row["role"]: FrozenModelDispatchSpec(row["dispatch_spec"].encode())
-                for row in tx.execute("SELECT role,dispatch_spec FROM agent_role_configurations WHERE run_id=?",
-                                      (identity.run_id,)).fetchall()}
+                for row in agent_roles.dispatches(tx, identity.run_id)}
             if existing and set(existing) != set(_ROLES):
                 raise AdmissionDenied("AGENT_ROLE_CONFIGURATION_REQUIRED")
-            if not existing and tx.execute("SELECT 1 FROM graph_segments WHERE run_id=? LIMIT 1", (identity.run_id,)).fetchone():
+            if not existing and graph_segments.latest_segment_id(tx, identity.run_id) is not None:
                 raise AdmissionDenied("AGENT_CONFIGURATION_TOO_LATE")
             # A failed configuration attempt may already have registered exposures.
             # Reuse their original references instead of minting new dispatch specs.
-            exposures = tx.execute("SELECT exposure_id,profile,exposure FROM context_tool_exposures WHERE run_id=? ORDER BY rowid",
-                                   (identity.run_id,)).fetchall() if not existing else []
+            exposures = agent_roles.exposures(tx, identity.run_id) if not existing else []
         specs: list[FrozenModelDispatchSpec] = []
         for role in _ROLES:
             if existing:
@@ -296,7 +291,7 @@ class AgentRuntimeService:
 
     def _settings(self, tx: SqliteUnitOfWork, identity: GraphIdentity, role: Role) -> tuple[FrozenModelDispatchSpec, ArtifactRef]:
         self.ledger._identity(tx, identity)
-        row = tx.execute("SELECT * FROM agent_role_configurations WHERE run_id=? AND role=?", (identity.run_id, role)).fetchone()
+        row = agent_roles.configuration(tx, identity.run_id, role)
         if row is None:
             raise AdmissionDenied("AGENT_ROLE_CONFIGURATION_REQUIRED")
         spec = FrozenModelDispatchSpec(row["dispatch_spec"].encode())
@@ -310,8 +305,7 @@ class AgentRuntimeService:
         return spec, reference
 
     def _origin(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> str:
-        rows = tx.execute("SELECT operation,request FROM graph_segments WHERE run_id=? AND execution_epoch=? "
-            "AND worker_id=? AND status='reserved'", (identity.run_id, identity.execution_epoch, self.scheduler.worker_id)).fetchall()
+        rows = agent_roles.reserved(tx, identity.run_id, identity.execution_epoch, self.scheduler.worker_id)
         if len(rows) != 1 or rows[0]["operation"] != "advance":
             raise AdmissionDenied("AGENT_ROLE_GRAPH_ORIGIN_REQUIRED")
         request = loads(rows[0]["request"])
@@ -322,13 +316,7 @@ class AgentRuntimeService:
         return canonical_bytes(request["expected"]).decode()
 
     def _purpose(self, tx: SqliteUnitOfWork, identity: GraphIdentity, trigger_ref: str) -> None:
-        references = (
-            ("run_inputs", "trigger_message_id"), ("model_steps", "response_ref"),
-            ("agent_plans", "proposal_ref"), ("agent_replans", "reason_ref"),
-            ("agent_step_acceptances", "id"), ("tool_group_results", "evidence_ref"),
-        )
-        if not any(tx.execute(f"SELECT 1 FROM {table} WHERE run_id=? AND {column}=?",
-                   (identity.run_id, trigger_ref)).fetchone() for table, column in references):
+        if not agent_roles.has_purpose(tx, identity.run_id, trigger_ref):
             raise AdmissionDenied("AGENT_ROLE_PURPOSE_REQUIRED")
 
     async def prepare_role_request(self, identity: GraphIdentity, role: Role,
@@ -341,8 +329,7 @@ class AgentRuntimeService:
         with self.database.transaction() as tx:
             self._settings(tx, identity, role)
             origin = self._origin(tx, identity)
-            prior = tx.execute("SELECT * FROM agent_role_requests WHERE run_id=? AND origin=?",
-                               (identity.run_id, origin)).fetchone()
+            prior = agent_roles.by_origin(tx, identity.run_id, origin)
             if prior is not None:
                 if (prior["role"], prior["purpose_ref"], prior["plan_step_id"], prior["identity"]) != (
                         role, trigger_ref, step_id, canonical_bytes(asdict(identity)).decode()):
@@ -357,23 +344,24 @@ class AgentRuntimeService:
             self.scheduler.require_ready()
             self.scheduler.admit(tx, identity)
             self.sources._state(tx, identity, request_id, role, step_id, self.scheduler.clock())
-            tx.execute("INSERT INTO agent_role_requests VALUES (?,?,?,?,?,?,?,?,?,?)", (
-                request_id, identity.run_id, role, canonical_bytes(asdict(identity)).decode(), origin,
-                trigger_ref, step_id, document["based_input_seq"], document["context_revision"], utc_timestamp(self.scheduler.clock())))
+            agent_roles.insert_request(
+                tx, request_id, identity.run_id, role, canonical_bytes(asdict(identity)).decode(), origin,
+                trigger_ref, step_id, document["based_input_seq"], document["context_revision"], utc_timestamp(self.scheduler.clock()),
+            )
             tx.commit()
             return ModelRoleRequest(request_id, role, trigger_ref)
 
     def _request(self, tx: SqliteUnitOfWork, identity: GraphIdentity, request: ModelRoleRequest) -> sqlite3.Row:
         self.ledger._identity(tx, identity)
-        row = tx.execute("SELECT * FROM agent_role_requests WHERE id=? AND run_id=?", (request.request_id, identity.run_id)).fetchone()
+        row = agent_roles.role_request(tx, identity.run_id, request.request_id)
         if row is None or (row["role"], row["purpose_ref"], row["identity"]) != (
                 request.role, request.purpose_ref, canonical_bytes(asdict(identity)).decode()):
             raise AdmissionDenied("AGENT_ROLE_REQUEST_MISMATCH")
-        return cast(sqlite3.Row, row)
+        return row
 
     def _read_step(self, tx: SqliteUnitOfWork, identity: GraphIdentity, request: ModelRoleRequest,
                    spec: FrozenModelDispatchSpec) -> PreparedModelStep | None:
-        row = tx.execute("SELECT * FROM model_steps WHERE run_id=? AND request_id=?", (identity.run_id, request.request_id)).fetchone()
+        row = agent_roles.model_request(tx, identity.run_id, request.request_id)
         if row is None:
             return None
         if row["id"] != request.request_id or row["role"] != request.role:
@@ -389,12 +377,9 @@ class AgentRuntimeService:
             if (run["received_input_seq"], run["applied_input_seq"], run["context_revision"]) != (
                     request["based_input_seq"], request["based_input_seq"], request["context_revision"]):
                 raise AdmissionDenied("AGENT_CONTEXT_SUPERSEDED")
-            trigger = tx.execute("SELECT trigger_message_id FROM run_inputs WHERE run_id=?", (identity.run_id,)).fetchone()
-            inputs = tx.execute("SELECT message_id FROM run_input_entries WHERE run_id=? AND status='applied' "
-                "AND input_seq<=? ORDER BY input_seq", (identity.run_id, request["based_input_seq"])).fetchall()
-            history = tx.execute("SELECT s.source_message_id,m.role FROM run_source_messages s JOIN messages m "
-                "ON m.id=s.source_message_id WHERE s.run_id=? ORDER BY s.ordinal",
-                (identity.run_id,)).fetchall()
+            trigger = agent_roles.trigger(tx, identity.run_id)
+            inputs = agent_roles.applied_inputs(tx, identity.run_id, request["based_input_seq"])
+            history = agent_roles.history(tx, identity.run_id)
         if trigger is None or 3 + len(inputs) + len(history) > 128:
             raise AdmissionDenied("AGENT_CONTEXT_SOURCE_LIMIT")
         acquired = [self.sources.acquire(identity.run_id, instruction.artifact_id, kind="artifact", server_now=now)]
@@ -409,9 +394,7 @@ class AgentRuntimeService:
     def _replays(self, identity: GraphIdentity, now: datetime) -> tuple[AcquiredReplay, ...]:
         with self.database.transaction() as tx:
             self.ledger._identity(tx, identity)
-            rows = tx.execute("SELECT s.id FROM model_steps s JOIN model_attempts a ON a.id=s.accepted_attempt_id "
-                "WHERE s.run_id=? AND a.execution_epoch=? AND s.role<>'compactor' ORDER BY a.rowid",
-                (identity.run_id, identity.execution_epoch)).fetchall()
+            rows = agent_roles.adopted_steps(tx, identity.run_id, identity.execution_epoch)
         if len(rows) > 128:
             raise AdmissionDenied("AGENT_CONTEXT_SOURCE_LIMIT")
         return tuple(self.sources.replay.acquire(identity, row["id"], server_now=now) for row in rows)
@@ -510,11 +493,7 @@ class AgentRuntimeService:
                 # their original checks; only new preparation needs admission.
                 with self.database.transaction() as tx:
                     self._request(tx, identity, request)
-                    prior = tx.execute("SELECT 1 FROM command_receipts WHERE scope=? AND idempotency_key=? "
-                        "UNION ALL SELECT 1 FROM model_steps WHERE run_id=? AND request_id=? LIMIT 1",
-                        ("logical_step:" + identity.run_id, request.request_id,
-                         identity.run_id, request.request_id)).fetchone()
-                    if prior is None:
+                    if not agent_roles.has_logical_step(tx, identity.run_id, request.request_id):
                         self.gateway._require_open(identity)
                         self.scheduler.require_ready()
                         self.scheduler.admit(tx, identity)
@@ -574,15 +553,13 @@ class AgentRuntimeService:
                 known = self._read_step(tx, identity, request, spec)
                 if known is not None:
                     return known
-            assembly = tx.execute("SELECT 1 FROM generic_context_assemblies WHERE assembly_id=? AND run_id=?",
-                                  (request.request_id, identity.run_id)).fetchone()
+            assembly = context_v2.assembly(tx, request.request_id, identity.run_id)
         if assembly is None:
             self._build(identity, original, spec, instruction, preparation_check=preparation_check)
         with self.database.transaction() as tx:
             self._request(tx, identity, request)
             basis = self.sources.basis_for(tx, request.request_id, identity)
-            row = tx.execute("SELECT * FROM generic_context_assemblies WHERE assembly_id=? AND run_id=?",
-                             (request.request_id, identity.run_id)).fetchone()
+            row = context_v2.assembly(tx, request.request_id, identity.run_id)
             if row is None or row["dispatch_spec"].encode() != spec.content:
                 raise AdmissionDenied("AGENT_ROLE_ASSEMBLY_MISMATCH")
             registered = self.sources._registered(tx, row)
@@ -618,8 +595,7 @@ class AgentRuntimeService:
                 with self.database.read_session(), self.database.write_session():
                     decision = self.roles.load_role_decision_sync(identity, outcome)
                     with self.database.transaction() as tx:
-                        row = tx.execute("SELECT role FROM model_steps WHERE id=? AND run_id=?",
-                                         (outcome.model_step_id, identity.run_id)).fetchone()
+                        row = model_steps.find(tx, identity.run_id, outcome.model_step_id)
                         if row is None:
                             raise AdmissionDenied("AGENT_ROLE_MODEL_MISMATCH")
                     self.ledger.register_decision(identity, decision, role=row["role"])
@@ -654,10 +630,7 @@ class AgentRuntimeService:
             else:
                 return current
             state = self.sources._state(tx, identity, "control_seed", "planner", None, self.scheduler.clock())
-            versions = [list(row) for row in tx.execute("SELECT v.source_id,v.validity_version,v.status,v.content_hash "
-                "FROM context_source_versions v LEFT JOIN artifacts a ON a.id=v.source_id "
-                "WHERE v.run_id=? AND (a.kind IS NULL OR a.kind<>'agent_context_snapshot') "
-                "ORDER BY v.source_id,v.validity_version", (identity.run_id,)).fetchall()]
+            versions = [list(row) for row in agent_roles.source_versions(tx, identity.run_id)]
             request_id = "selection_" + sha256(canonical_bytes([state, versions])).hexdigest()
         return self.sources.refresh_control_context(identity, request_id, dispatch=spec)
 

@@ -314,6 +314,7 @@ files = [
     "backend/src/devflow/infrastructure/sqlite/repositories/replay.py",
     "backend/src/devflow/runtime/replay_sources.py",
     "backend/src/devflow/runtime/agent_runtime.py",
+    "backend/src/devflow/infrastructure/sqlite/repositories/agent_roles.py",
     "backend/src/devflow/bootstrap.py",
     "backend/src/devflow/__main__.py",
     "backend/src/devflow/api",

@@ -14,7 +14,7 @@ from typing import Any, Protocol, TypeVar, cast, runtime_checkable
 from contracts.validation import loads
 from devflow.agent.graph_documents import encode_graph_document
 from devflow.context.builder import ContextError, canonical_bytes
-from devflow.infrastructure.sqlite.repositories import compaction, graph_segments, model_steps, validation
+from devflow.infrastructure.sqlite.repositories import agent_roles, graph_segments, model_steps, validation
 from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.ports import ModelOutcome, ModelRoleRequest, PreparedModelStep
@@ -672,7 +672,7 @@ class GraphCoordinator:
                                                                  "request": command})
                     or segment["position"] != encode_graph_document(expected).decode()):
                 raise AdmissionDenied("GRAPH_ROLE_PREPARATION_CHANGED")
-            role = compaction.role_request(tx, identity.run_id, facts.request.request_id)
+            role = agent_roles.role_request(tx, identity.run_id, facts.request.request_id)
             if role is None or (
                     role["identity"], role["origin"], role["role"], role["purpose_ref"],
                     role["plan_step_id"], role["based_input_seq"], role["context_revision"]) != (

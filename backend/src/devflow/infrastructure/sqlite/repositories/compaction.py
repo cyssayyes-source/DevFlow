@@ -7,13 +7,7 @@ from typing import Any
 from devflow.application.common.ports import CommandReceipt
 
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
-
-
-def role_request(tx: SqliteUnitOfWork, run_id: str, request_id: str) -> sqlite3.Row | None:
-    role: sqlite3.Row | None = tx.execute(
-        "SELECT * FROM agent_role_requests WHERE run_id=? AND id=?", (run_id, request_id)
-    ).fetchone()
-    return role
+from devflow.infrastructure.sqlite.repositories.agent_roles import role_request as role_request
 
 
 def has_unsettled_history(tx: SqliteUnitOfWork, run_id: str) -> bool:

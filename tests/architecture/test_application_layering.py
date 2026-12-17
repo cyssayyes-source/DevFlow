@@ -102,7 +102,7 @@ class ApplicationLayeringTests(unittest.TestCase):
         services = (
             "approval_arguments", "approval_display", "dispatch", "workspace_validation",
             "role_candidates", "validation_records", "validation_requirements", "validation_applicability",
-            "agent_ledger", "agent_sources", "replay_sources", "sources", "sources_v2", "cancellation", "queued_cancellation", "run_authorization",
+            "agent_runtime", "agent_ledger", "agent_sources", "replay_sources", "sources", "sources_v2", "cancellation", "queued_cancellation", "run_authorization",
             "run_authorization_service", "run_creation_intents", "scheduler", "termination",
             "unstarted_cancellation", "unstarted_recovery",
         )
