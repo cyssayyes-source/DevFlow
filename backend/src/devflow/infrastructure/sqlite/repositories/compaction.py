@@ -279,10 +279,7 @@ def has_replacement_route(tx: SqliteUnitOfWork, run_id: str, summary_id: str, or
     return (
         tx.execute("SELECT 1 FROM compaction_ready WHERE id=?", (summary_id,)).fetchone() is not None
         or has_receipt(tx, "compaction_replacement:" + run_id, summary_id)
-        or tx.execute(
-            "SELECT 1 FROM compaction_successors WHERE ready_id=? OR original_request_id=?", (summary_id, original_id)
-        ).fetchone()
-        is not None
+        or has_successor_route(tx, summary_id, original_id)
     )
 
 
@@ -341,3 +338,46 @@ def insert_failure_fallback(
         ),
     )
     tx.store_receipt("compaction_fallback:" + run_id, summary_id, command, 201, response, now)
+
+
+def has_successor_route(tx: SqliteUnitOfWork, summary_id: str, original_id: str) -> bool:
+    return (
+        tx.execute(
+            "SELECT 1 FROM compaction_successors WHERE ready_id=? OR original_request_id=?", (summary_id, original_id)
+        ).fetchone()
+        is not None
+    )
+
+
+def evaluated_fallback(tx: SqliteUnitOfWork, summary_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute("SELECT * FROM compaction_fallbacks WHERE id=?", (summary_id,)).fetchone()
+    return row
+
+
+def candidate_fallback(tx: SqliteUnitOfWork, summary_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT * FROM compaction_candidate_fallbacks WHERE id=?", (summary_id,)
+    ).fetchone()
+    return row
+
+
+def has_fallback_for_original(tx: SqliteUnitOfWork, run_id: str, original_id: str) -> bool:
+    return (
+        tx.execute(
+            "SELECT 1 FROM compaction_fallbacks WHERE run_id=? AND original_request_id=? "
+            "UNION ALL SELECT 1 FROM compaction_candidate_fallbacks WHERE run_id=? AND original_request_id=? "
+            "UNION ALL SELECT 1 FROM compaction_failure_fallbacks WHERE run_id=? AND original_request_id=?",
+            (run_id, original_id, run_id, original_id, run_id, original_id),
+        ).fetchone()
+        is not None
+    )
+
+
+def fallback_ids(tx: SqliteUnitOfWork, run_id: str) -> list[str]:
+    rows = tx.execute(
+        "SELECT id FROM compaction_fallbacks WHERE run_id=? UNION "
+        "SELECT id FROM compaction_candidate_fallbacks WHERE run_id=? UNION "
+        "SELECT id FROM compaction_failure_fallbacks WHERE run_id=? ORDER BY id",
+        (run_id, run_id, run_id),
+    ).fetchall()
+    return [row["id"] for row in rows]

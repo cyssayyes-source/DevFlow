@@ -14,7 +14,7 @@ from devflow.context.builder import canonical_bytes
 from devflow.context.compaction_instruction import compaction_instruction
 from devflow.context.documents_v2 import decode_context_document
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
-from devflow.infrastructure.sqlite.repositories import model_steps, compaction
+from devflow.infrastructure.sqlite.repositories import agent_context, compaction, model_steps
 from devflow.runtime.compaction_records import (
     CompactionRecord, _agent, _graph, _object, _reference, require_compaction_record,
 )
@@ -78,8 +78,7 @@ def fallback_command(proof: StoppedCompactionResult) -> dict[str, Any]:
 
 def original_binding(tx: SqliteUnitOfWork, record: CompactionRecord) -> dict[str, Any]:
     selection = record.selection
-    row = tx.execute("SELECT * FROM generic_context_assemblies WHERE assembly_id=? AND run_id=?",
-        (selection.requested_role.request_id, selection.identity.run_id)).fetchone()
+    row = compaction.context_assembly(tx, selection.identity.run_id, selection.requested_role.request_id)
     _require(row is not None)
     assert row is not None
     manifest = decode_context_document("ContextManifest", row["manifest"].encode())
@@ -105,7 +104,7 @@ def _proof(value: Any) -> StoppedCompactionResult:
 
 def _load(tx: SqliteUnitOfWork, identity: GraphIdentity, summary: ModelRoleRequest
           ) -> RegisteredCompactionFallback | None:
-    row = tx.execute("SELECT * FROM compaction_fallbacks WHERE id=?", (summary.request_id,)).fetchone()
+    row = compaction.evaluated_fallback(tx, summary.request_id)
     if row is None:
         return None
     record = require_compaction_record(tx, identity, summary)
@@ -144,15 +143,14 @@ def _load(tx: SqliteUnitOfWork, identity: GraphIdentity, summary: ModelRoleReque
     _require(canonical_bytes(_receipt(tx, "compaction_fallback:" + identity.run_id, summary.request_id,
         fallback_command(proof))) == canonical_bytes({"binding": expected, "sha256": row["binding_hash"],
                                                      "decision_ref": decision}))
-    _require(tx.execute("SELECT 1 FROM compaction_successors WHERE ready_id=? OR original_request_id=?",
-        (summary.request_id, record.request.original_request.request_id)).fetchone() is None)
+    _require(not compaction.has_successor_route(tx, summary.request_id, record.request.original_request.request_id))
     return RegisteredCompactionFallback(proof, record.selection.input_ref, evaluation, disposition,
         decision, row["suppression_key"], row["binding"].encode())
 
 
 def _load_candidate_rejection(tx: SqliteUnitOfWork, identity: GraphIdentity, summary: ModelRoleRequest
                               ) -> RegisteredCompactionFallback | None:
-    row = tx.execute("SELECT * FROM compaction_candidate_fallbacks WHERE id=?", (summary.request_id,)).fetchone()
+    row = compaction.candidate_fallback(tx, summary.request_id)
     if row is None:
         return None
     record = require_compaction_record(tx, identity, summary)
@@ -176,8 +174,7 @@ def _load_candidate_rejection(tx: SqliteUnitOfWork, identity: GraphIdentity, sum
     assert isinstance(proof.preparation, PreparedLogicalModel)
     assert proof.outcome is not None
     step = model_steps.find(tx, identity.run_id, proof.preparation.step.model_step_id)
-    attempt = tx.execute("SELECT * FROM model_attempts WHERE id=? AND run_id=? AND model_step_id=?",
-        (proof.outcome.attempt_id, identity.run_id, proof.preparation.step.model_step_id)).fetchone()
+    attempt = model_steps.attempt_for_step(tx, identity.run_id, proof.preparation.step.model_step_id, proof.outcome.attempt_id)
     _require(step is not None and attempt is not None)
     assert step is not None and attempt is not None
     try:
@@ -202,7 +199,7 @@ def _load_candidate_rejection(tx: SqliteUnitOfWork, identity: GraphIdentity, sum
         and result.get("response_ref") == asdict(response)
         and evidence["request_sha256"] == sha256(canonical_bytes(request)).hexdigest()
         and evidence["result_sha256"] == sha256(canonical_bytes(result)).hexdigest())
-    retirement = tx.execute("SELECT * FROM model_retirements WHERE id=?", (attempt["local_retirement_ref"],)).fetchone()
+    retirement = model_steps.retirement(tx, attempt["local_retirement_ref"])
     _require(retirement is not None)
     assert retirement is not None
     _require((retirement["attempt_id"], retirement["execution_epoch"], retirement["worker_id"],
@@ -218,8 +215,7 @@ def _load_candidate_rejection(tx: SqliteUnitOfWork, identity: GraphIdentity, sum
         and evidence["response_size_bytes"] == response.size_bytes
         and canonical_bytes(evidence["original"]) == canonical_bytes(original_binding(tx, record)))
     evidence_ref = _reference(tx, identity.run_id, value["evidence_ref"])
-    evidence_row = tx.execute("SELECT kind FROM artifacts WHERE id=? AND run_id=?",
-        (evidence_ref.artifact_id, identity.run_id)).fetchone()
+    evidence_row = agent_context.artifact_kind(tx, identity.run_id, evidence_ref.artifact_id)
     _require(evidence_row is not None and evidence_row["kind"] == "compaction_candidate_rejection"
         and evidence_ref.classification == "restricted_raw"
         and row["evidence_ref"] == evidence_ref.artifact_id
@@ -232,11 +228,9 @@ def _load_candidate_rejection(tx: SqliteUnitOfWork, identity: GraphIdentity, sum
              row["suppression_key"], row["suppression"]) ==
         (identity.run_id, record.request.original_request.request_id, record.selection.input_ref.artifact_id,
          response.artifact_id, sha256(suppression).hexdigest(), suppression.decode()))
-    _require(tx.execute("SELECT 1 FROM compaction_ready WHERE id=?", (summary.request_id,)).fetchone() is None
-        and tx.execute("SELECT 1 FROM command_receipts WHERE scope=? AND idempotency_key=?",
-            ("compaction_replacement:" + identity.run_id, summary.request_id)).fetchone() is None
-        and tx.execute("SELECT 1 FROM compaction_successors WHERE ready_id=? OR original_request_id=?",
-            (summary.request_id, record.request.original_request.request_id)).fetchone() is None)
+    _require(not compaction.has_replacement_route(
+        tx, identity.run_id, summary.request_id, record.request.original_request.request_id,
+    ))
     decision = "compaction_fallback_" + row["binding_hash"]
     _require(canonical_bytes(_receipt(tx, "compaction_fallback:" + identity.run_id, summary.request_id,
         fallback_command(proof))) == canonical_bytes({"binding": value, "sha256": row["binding_hash"],
@@ -258,9 +252,7 @@ def load_fallback_record(tx: SqliteUnitOfWork, identity: GraphIdentity, summary:
         _require(len(results) <= 1)
         result = results[0] if results else None
         if result is None:
-            orphan = tx.execute("SELECT 1 FROM command_receipts WHERE scope=? AND idempotency_key=?",
-                ("compaction_fallback:" + identity.run_id, summary.request_id)).fetchone()
-            _require(orphan is None)
+            _require(not compaction.has_receipt(tx, "compaction_fallback:" + identity.run_id, summary.request_id))
         return result
     except (ValueError, TypeError, KeyError, AttributeError, OverflowError) as error:
         raise StorageError(CORRUPT) from error
@@ -270,15 +262,9 @@ def load_original_fallback(tx: SqliteUnitOfWork, identity: GraphIdentity,
                            original: ModelRoleRequest) -> RegisteredCompactionFallback | None:
     """Resolve the original role request through its immutable summary registration."""
     try:
-        row = tx.execute("SELECT id,request FROM compaction_model_requests WHERE run_id=? AND task_request_id=?",
-                         (identity.run_id, original.request_id)).fetchone()
+        row = compaction.summary_for_task(tx, identity.run_id, original.request_id)
         if row is None:
-            orphan = tx.execute("SELECT 1 FROM compaction_fallbacks WHERE run_id=? AND original_request_id=? "
-                "UNION ALL SELECT 1 FROM compaction_candidate_fallbacks WHERE run_id=? AND original_request_id=? "
-                "UNION ALL SELECT 1 FROM compaction_failure_fallbacks WHERE run_id=? AND original_request_id=?",
-                (identity.run_id, original.request_id, identity.run_id, original.request_id,
-                 identity.run_id, original.request_id)).fetchone()
-            _require(orphan is None)
+            _require(not compaction.has_fallback_for_original(tx, identity.run_id, original.request_id))
             return None
         summary = _agent(ModelRoleRequest, loads(row["request"])["value"])
         _require(summary.request_id == row["id"] and summary.role == "compactor")
@@ -293,12 +279,8 @@ def _check_suppression(tx: SqliteUnitOfWork, selection: CompactionSourceSelectio
     key = sha256(suppression_binding(selection)).hexdigest()
     # Validate retained index projections before filtering: a damaged key must
     # not make an existing suppression decision disappear.
-    rows = tx.execute("SELECT id FROM compaction_fallbacks WHERE run_id=? UNION "
-                      "SELECT id FROM compaction_candidate_fallbacks WHERE run_id=? UNION "
-                      "SELECT id FROM compaction_failure_fallbacks WHERE run_id=? ORDER BY id",
-                      (selection.identity.run_id, selection.identity.run_id, selection.identity.run_id)).fetchall()
-    for row in rows:
-        request = compaction.model_request(tx, selection.identity.run_id, row[0])
+    for fallback_id in compaction.fallback_ids(tx, selection.identity.run_id):
+        request = compaction.model_request(tx, selection.identity.run_id, fallback_id)
         _require(request is not None)
         assert request is not None
         recorded_identity = _graph(GraphIdentity, loads(request["identity"]))
