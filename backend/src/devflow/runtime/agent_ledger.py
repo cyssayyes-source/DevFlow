@@ -22,7 +22,8 @@ from devflow.agent.decisions import (
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.repositories import agent_context
-from devflow.infrastructure.sqlite.repositories import agent_plans
+from devflow.infrastructure.sqlite.repositories import agent_plans, model_steps, runs
+from devflow.infrastructure.sqlite.repositories import agent_ledger as ledger
 from devflow.application.context.plans import require_next_plan, semantic_evidence
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.application.common.errors import AdmissionDenied
@@ -85,14 +86,13 @@ class AgentLedger:
 
     def _identity(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> sqlite3.Row:
         self.scheduler.lease.require_held()
-        row = tx.execute("SELECT r.*,c.graph_version,c.state_schema_version,c.deadline_at FROM runs r JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?",
-                         (identity.run_id,)).fetchone()
+        row = ledger.run_identity(tx, identity.run_id)
         if row is None or (row["execution_epoch"], row["worker_id"], row["graph_thread_id"],
                            row["graph_version"], row["state_schema_version"]) != (
                 identity.execution_epoch, self.scheduler.worker_id, identity.graph_thread_id,
                 identity.graph_version, identity.state_schema_version):
             raise AdmissionDenied("AGENT_IDENTITY_CONFLICT")
-        return cast(sqlite3.Row, row)
+        return row
 
     def _basis(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> DecisionBasis:
         row = self._identity(tx, identity)
@@ -107,7 +107,7 @@ class AgentLedger:
                 identity.run_id, identity.execution_epoch, row["applied_input_seq"], row["context_revision"]):
             raise AdmissionDenied("AGENT_BASIS_CONFLICT")
         self._sources(tx, current, self.scheduler.clock())
-        head = tx.execute("SELECT plan_id,plan_version FROM agent_plan_heads WHERE run_id=?", (identity.run_id,)).fetchone()
+        head = ledger.plan_head(tx, identity.run_id)
         pointer = None if head is None or head["plan_id"] is None else PlanPointer(head["plan_id"], head["plan_version"])
         return replace(current, plan=pointer, step_id=current.step_id if pointer else None)
 
@@ -123,8 +123,7 @@ class AgentLedger:
         if row["cancel_requested_at"] is not None or row["stop_reason"] is not None:
             raise AdmissionDenied("RUN_STOPPING")
         read_run_limits(tx, identity.run_id).require_time(self.scheduler.clock())
-        if tx.execute("SELECT 1 FROM workspace_claims WHERE workspace_id=? AND run_id=?",
-                      (row["workspace_id"], identity.run_id)).fetchone() is None:
+        if not runs.has_claim(tx, row["workspace_id"], identity.run_id):
             raise AdmissionDenied("WORKSPACE_CLAIM_CONFLICT")
         activity = self.scheduler.activity_for(tx, identity)
         if activity is not None:
@@ -142,24 +141,23 @@ class AgentLedger:
                         (LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION),
                         (FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION)}):
                     raise AdmissionDenied("AGENT_LOOP_MODE_MISMATCH")
-                config_hash = tx.execute("SELECT config_hash FROM run_configurations WHERE run_id=?",
-                                         (identity.run_id,)).fetchone()[0]
+                config = runs.configuration(tx, identity.run_id)
+                if config is None:
+                    raise AdmissionDenied("AGENT_CONFIGURATION_REQUIRED")
+                config_hash = config["config_hash"]
                 policy_json = canonical_bytes({"mode": "loop_only.v1", "limits_ref": config_hash,
                                                "max_loops": limits.max_loops}).decode()
             else:
                 policy_json = _encoded(policy)
-            prior = tx.execute("SELECT requirements,loop_policy FROM agent_configurations WHERE run_id=?", (identity.run_id,)).fetchone()
+            prior = ledger.configuration(tx, identity.run_id)
             if prior is not None:
                 if tuple(prior) != (requirements_json, policy_json):
                     raise IdempotencyConflict("Run agent policy is already fixed")
                 return
             self.scheduler.require_ready()
             self.scheduler.admit(tx, identity)
-            tx.execute("INSERT INTO agent_configurations VALUES (?,?,?,?)",
-                       (identity.run_id, requirements_json, policy_json, utc_timestamp(self.scheduler.clock())))
-            tx.execute("INSERT INTO agent_plan_heads(run_id) VALUES (?)", (identity.run_id,))
-            if state is not None:
-                tx.execute("INSERT INTO agent_loop_states(run_id,document) VALUES (?,?)", (identity.run_id, state))
+            ledger.configure(tx, identity.run_id, requirements_json, policy_json, state,
+                             utc_timestamp(self.scheduler.clock()))
             self.scheduler.require_ready()
             tx.commit()
 
@@ -179,9 +177,7 @@ class AgentLedger:
                         role: Role, current: DecisionBasis) -> None:
         validate_role_decision(role, decision, current)
         source = decision.source
-        row = tx.execute("SELECT s.*,a.status AS attempt_status,a.response_ref AS attempt_response,"
-                         "a.local_retirement_ref FROM model_steps s JOIN model_attempts a ON a.id=s.accepted_attempt_id WHERE s.id=?",
-                         (source.model_step_id,)).fetchone()
+        row = ledger.adoption(tx, source.model_step_id)
         if (row is None or row["run_id"] != identity.run_id or row["role"] != role or row["status"] != "completed"
                 or row["accepted_attempt_id"] != source.attempt_id or row["response_ref"] != source.response_ref
                 or row["attempt_status"] != "completed" or row["attempt_response"] != source.response_ref
@@ -211,7 +207,7 @@ class AgentLedger:
         candidate_document = canonical_bytes(loads(content)).decode()
         with self.database.transaction() as tx:
             self._identity(tx, identity)
-            prior = tx.execute("SELECT document,candidate_hash FROM agent_decisions WHERE model_step_id=?", (decision.source.model_step_id,)).fetchone()
+            prior = ledger.decision_receipt(tx, decision.source.model_step_id)
             if prior is not None:
                 if tuple(prior) != (document, candidate.reference.sha256):
                     raise IdempotencyConflict("Adopted model response is already bound to another decision")
@@ -219,9 +215,10 @@ class AgentLedger:
             current = self._basis(tx, identity)
             self._adopted(tx, identity, decision, role, current)
             self._requirements(tx, identity.run_id)
-            tx.execute("INSERT INTO agent_decisions VALUES (?,?,?,?,?,?,?,?,?,?)", (
-                decision.source.model_step_id, identity.run_id, decision.source.attempt_id, decision.source.response_ref,
-                role, document, candidate.reference.artifact_id, candidate.reference.sha256, candidate_document, utc_timestamp(self.scheduler.clock())))
+            ledger.insert_decision(
+                tx, identity.run_id, decision.source, role, document, candidate.reference,
+                candidate_document, utc_timestamp(self.scheduler.clock()),
+            )
             tx.commit()
 
     def _decision(self, tx: SqliteUnitOfWork, identity: GraphIdentity, decision: RoleDecision,
@@ -232,10 +229,10 @@ class AgentLedger:
 
     @staticmethod
     def _stored_decision(tx: SqliteUnitOfWork, identity: GraphIdentity, decision: RoleDecision) -> sqlite3.Row:
-        row = tx.execute("SELECT * FROM agent_decisions WHERE model_step_id=? AND run_id=?", (decision.source.model_step_id, identity.run_id)).fetchone()
+        row = ledger.decision(tx, identity.run_id, decision.source.model_step_id)
         if row is None or row["document"] != _encoded(decision, role=cast(Role, row["role"])):
             raise AdmissionDenied("AGENT_REGISTERED_DECISION_REQUIRED")
-        return cast(sqlite3.Row, row)
+        return row
 
     def _invalidate_plan(self, tx: SqliteUnitOfWork, run_id: str, pointer: PlanPointer, reason: str) -> None:
         now = utc_timestamp(self.scheduler.clock())
@@ -402,8 +399,7 @@ class AgentLedger:
 
     def _replan_receipt(self, tx: SqliteUnitOfWork, identity: GraphIdentity,
                         decision: ReplanDecision | ReplanRequest) -> str | None:
-        prior = tx.execute("SELECT run_id,reason_ref FROM agent_replans WHERE model_step_id=?",
-                           (decision.source.model_step_id,)).fetchone()
+        prior = ledger.replan(tx, decision.source.model_step_id)
         if prior is None:
             return None
         if (prior["run_id"] != identity.run_id or (decision.source.basis.run_id,
@@ -420,9 +416,10 @@ class AgentLedger:
             self._identity(tx, identity)
             receipt = self._replan_receipt(tx, identity, decision)
             if receipt is not None:
-                row = tx.execute("SELECT request_id,id,role,input_artifact_id,input_hash FROM model_steps "
-                                 "WHERE id=? AND run_id=?", (decision.source.model_step_id, identity.run_id)).fetchone()
-                if row is None or tuple(row) != (step.request_id, step.model_step_id, step.role, step.input_ref, step.input_sha256):
+                row = model_steps.find(tx, identity.run_id, decision.source.model_step_id)
+                if row is None or (row["request_id"], row["id"], row["role"], row["input_artifact_id"],
+                                   row["input_hash"]) != (step.request_id, step.model_step_id, step.role,
+                                                         step.input_ref, step.input_sha256):
                     raise AdmissionDenied("AGENT_ROLE_MODEL_MISMATCH")
             return receipt
 
@@ -436,7 +433,8 @@ class AgentLedger:
             self._decision(tx, identity, decision, current)
             if current.plan is not None:
                 self._invalidate_plan(tx, identity.run_id, current.plan, "replan_requested")
-            tx.execute("INSERT INTO agent_replans VALUES (?,?,?,?)", (decision.source.model_step_id, identity.run_id, decision.reason_ref, utc_timestamp(self.scheduler.clock())))
+            ledger.insert_replan(tx, identity.run_id, decision.source.model_step_id,
+                                 decision.reason_ref, utc_timestamp(self.scheduler.clock()))
             tx.commit()
             return decision.reason_ref
 
@@ -451,9 +449,9 @@ class AgentLedger:
             return None
         if any(item.kind != "semantic" for item in requirements.acceptance):
             return None
-        if tx.execute("SELECT 1 FROM tool_calls WHERE run_id=? AND status IN ('planned','started','unknown')", (identity.run_id,)).fetchone():
+        if ledger.has_pending_tools(tx, identity.run_id):
             return None
-        if tx.execute("SELECT 1 FROM model_attempts WHERE run_id=? AND local_retirement_ref IS NULL", (identity.run_id,)).fetchone():
+        if model_steps.has_unretired_attempts(tx, identity.run_id):
             return None
         return plan
 
@@ -470,21 +468,15 @@ class AgentLedger:
             return False
         if any(item.kind != "semantic" for item in self._requirements(tx, identity.run_id).acceptance):
             return False
-        for query in (
-            "SELECT 1 FROM agent_plans WHERE run_id=?",
-            "SELECT 1 FROM tool_calls WHERE run_id=? AND status IN ('planned','started','unknown')",
-            "SELECT 1 FROM model_attempts WHERE run_id=? AND local_retirement_ref IS NULL",
-            "SELECT 1 FROM approvals WHERE run_id=? AND settled=0",
-            "SELECT 1 FROM questions WHERE run_id=? AND settled=0",
-        ):
-            if tx.execute(query + " LIMIT 1", (identity.run_id,)).fetchone():
-                return False
-        return True
+        return not (ledger.has_plan_history(tx, identity.run_id)
+                    or ledger.has_pending_tools(tx, identity.run_id)
+                    or model_steps.has_unretired_attempts(tx, identity.run_id)
+                    or ledger.has_open_waits(tx, identity.run_id))
 
     async def stage_completion(self, identity: GraphIdentity, decision: FinalReport) -> str:
         with self.database.transaction() as tx:
             self._identity(tx, identity)
-            prior = tx.execute("SELECT id,report_ref FROM agent_completion_candidates WHERE model_step_id=?", (decision.source.model_step_id,)).fetchone()
+            prior = ledger.completion(tx, decision.source.model_step_id)
             if prior is not None:
                 self._stored_decision(tx, identity, decision)
                 if prior[1] != decision.report_ref:
@@ -496,17 +488,17 @@ class AgentLedger:
             if plan is None and (registered["role"] != "planner" or not self._direct_complete(tx, identity, current)):
                 raise AdmissionDenied("AGENT_COMPLETION_NOT_READY")
             identifier = "completion_" + uuid4().hex
-            tx.execute("INSERT INTO agent_completion_candidates VALUES (?,?,?,?,?,?,?,?)", (identifier, identity.run_id,
-                None if plan is None else plan.pointer.plan_id, None if plan is None else plan.pointer.version,
-                decision.source.model_step_id, decision.report_ref,
-                _encoded(current), utc_timestamp(self.scheduler.clock())))
+            ledger.insert_completion(
+                tx, identifier, identity.run_id, None if plan is None else plan.pointer,
+                decision.source.model_step_id, decision.report_ref, _encoded(current),
+                utc_timestamp(self.scheduler.clock()),
+            )
             tx.commit()
             return identifier
 
     def _loop(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> tuple[LoopState, LoopPolicy, int]:
         self._identity(tx, identity)
-        row = tx.execute("SELECT s.document,s.version,c.loop_policy FROM agent_loop_states s JOIN agent_configurations c USING(run_id) WHERE run_id=?",
-                         (identity.run_id,)).fetchone()
+        row = ledger.loop_state(tx, identity.run_id)
         if row is None:
             raise AdmissionDenied("AGENT_CONFIGURATION_REQUIRED")
         return cast(LoopState, _decode(row[0], LoopState)), cast(LoopPolicy, _decode(row[2], LoopPolicy)), row[1]
@@ -519,8 +511,7 @@ class AgentLedger:
     def _loop_source(self, tx: SqliteUnitOfWork, identity: GraphIdentity, event: LoopEvent) -> str:
         step_id, separator, suffix = event.event_id.rpartition(":")
         if separator and suffix == "observation":
-            row = tx.execute("SELECT evidence_ref FROM tool_group_results WHERE group_ref=? AND run_id=?",
-                             (step_id, identity.run_id)).fetchone()
+            row = ledger.group_evidence(tx, identity.run_id, step_id)
             if row is None:
                 raise AdmissionDenied("AGENT_TOOL_GROUP_RESULT_REQUIRED")
             model_step_id, step, progress = self._observation(tx, identity, step_id, row["evidence_ref"])
@@ -531,7 +522,7 @@ class AgentLedger:
             return model_step_id
         if not separator or suffix not in {"actor", "question", "replan", "plan-revision"}:
             raise AdmissionDenied("AGENT_LOOP_SOURCE_UNAVAILABLE")
-        row = tx.execute("SELECT * FROM agent_decisions WHERE model_step_id=? AND run_id=?", (step_id, identity.run_id)).fetchone()
+        row = ledger.decision(tx, identity.run_id, step_id)
         if row is None:
             raise AdmissionDenied("AGENT_REGISTERED_DECISION_REQUIRED")
         decision = cast(RoleDecision, decode_agent_document(row["document"].encode()))
@@ -580,16 +571,14 @@ class AgentLedger:
         if event.kind == "observation" and event.event_id.endswith(":observation"):
             group_ref = event.event_id.removesuffix(":observation")
             with self.database.snapshot() as connection:
-                committed = connection.execute("SELECT 1 FROM agent_loop_events WHERE run_id=? AND event_id=?",
-                    (identity.run_id, event.event_id)).fetchone()
-                result = connection.execute("SELECT evidence_ref FROM tool_group_results WHERE group_ref=? AND run_id=?",
-                    (group_ref, identity.run_id)).fetchone()
+                committed = ledger.loop_receipt(connection, identity.run_id, event.event_id)
+                result = ledger.group_evidence(connection, identity.run_id, group_ref)
             if committed is None and result is not None:
                 progress_scope = self._progress_scope(identity, group_ref, result["evidence_ref"])
         with progress_scope, self.database.transaction() as tx:
             state, policy, version = self._loop(tx, identity)
             verify_loop_update(update, previous=previous, event=event, policy=policy)
-            prior = tx.execute("SELECT event,previous_state,update_document FROM agent_loop_events WHERE run_id=? AND event_id=?", (identity.run_id, event.event_id)).fetchone()
+            prior = ledger.loop_receipt(tx, identity.run_id, event.event_id)
             if prior is not None:
                 if prior[0] != _encoded(event) or (not update.replayed and tuple(prior)[1:] != (previous_json, update_json)):
                     raise IdempotencyConflict("Loop event already recorded with different content")
@@ -600,11 +589,10 @@ class AgentLedger:
             expected = record_loop_event(state, event, policy)
             if expected != update:
                 raise AdmissionDenied("AGENT_LOOP_EVENT_CONFLICT")
-            tx.execute("INSERT INTO agent_loop_events VALUES (?,?,?,?,?,?,?,?)", (identity.run_id, event.event_id, version + 1,
-                _encoded(event), previous_json, update_json, source, utc_timestamp(self.scheduler.clock())))
-            changed = tx.execute("UPDATE agent_loop_states SET document=?,version=version+1 WHERE run_id=? AND version=?",
-                                 (_encoded(update.state), identity.run_id, version))
-            if changed.rowcount != 1:
+            if not ledger.append_event(
+                tx, identity.run_id, event.event_id, version, _encoded(event), previous_json,
+                update_json, source, utc_timestamp(self.scheduler.clock()), _encoded(update.state),
+            ):
                 raise AdmissionDenied("AGENT_LOOP_VERSION_CONFLICT")
             tx.commit()
 
@@ -622,8 +610,7 @@ class AgentLedger:
             raise AdmissionDenied("AGENT_TOOL_GROUP_LEDGER_REQUIRED")
         current = self._observation_basis(tx, identity)
         model_step_id, progress = self._tool_progress(tx, identity, group_ref, evidence_ref)
-        row = tx.execute("SELECT document FROM agent_decisions WHERE model_step_id=? AND run_id=?",
-                         (model_step_id, identity.run_id)).fetchone()
+        row = ledger.decision(tx, identity.run_id, model_step_id)
         if row is None:
             raise AdmissionDenied("AGENT_REGISTERED_DECISION_REQUIRED")
         decision = decode_agent_document(row["document"].encode())

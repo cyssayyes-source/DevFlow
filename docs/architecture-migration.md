@@ -49,6 +49,9 @@ subprocess boundary remain unchanged.
   artifact metadata, and any associated command receipt. The runtime keeps
   the current owner and graph checks, including the checks made after
   artifact I/O and immediately before commit.
+- The Agent ledger repository stores decision receipts, completion candidates,
+  and loop history. The runtime owns the transaction so a failed version check
+  rolls back the event insert together with its state change.
 - Agent plan, plan-head, invalidation, and step-acceptance SQL is owned by
   the plan repository. Evidence authorization remains in the runtime ledger.
 - Generic context exposure, provider binding, tool definition, model step,
