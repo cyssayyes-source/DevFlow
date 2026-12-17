@@ -333,6 +333,8 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
                                                                           logical=logical_agent)
         if execution_options is not None:
             from shutil import which
+            from devflow.infrastructure.execution.git_runner import GitCommandRunner
+            from devflow.infrastructure.workspace.git import VERIFIED_GIT_VERSIONS
             from devflow.application.workspace_protection.service import WorkspaceProtectionService
             from devflow.infrastructure.sqlite.repositories.workspace_protection import SqliteWorkspaceProtectionRepository
             from devflow.infrastructure.workspace.protection.snapshots import ProtectionObjects
@@ -353,7 +355,8 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
                 store=store,
                 objects=protection_objects,
                 shadow_git=ShadowGitRepository(
-                    None if git_path is None else Path(git_path).resolve(), protection_objects,
+                    GitCommandRunner.discover(None if git_path is None else Path(git_path).resolve(),
+                                              VERIFIED_GIT_VERSIONS), protection_objects,
                 ),
                 repository=SqliteWorkspaceProtectionRepository(database),
                 registry=SqliteArtifactRegistry(database),

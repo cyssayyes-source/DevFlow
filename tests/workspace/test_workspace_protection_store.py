@@ -10,9 +10,23 @@ import unittest
 from devflow.infrastructure.workspace.protection.snapshots import ProtectionObjects
 from devflow.workspaces.models import WorkspaceError
 from devflow.infrastructure.workspace.protection.shadow_git import ShadowGitRepository
+from devflow.infrastructure.execution.git_runner import GitCommandRunner
 
 
 class ProtectionObjectTests(unittest.TestCase):
+    def runner(self):
+        executable = Path(which("git")).resolve()
+        version = subprocess.check_output([str(executable), "--version"], timeout=5, text=True).strip()
+        return GitCommandRunner(executable, versions=frozenset({version}))
+
+    @unittest.skipUnless(which("git"), "Git executable is unavailable")
+    def test_unverified_version_falls_back_before_repository_initialization(self):
+        objects = ProtectionObjects(self.root)
+        directory = objects.directory("workspace_fixture")
+        runner = GitCommandRunner(Path(which("git")).resolve(), versions=frozenset())
+        self.assertIsNone(ShadowGitRepository(runner, objects).commit(directory, "checkpoint_" + "0" * 32, []))
+        self.assertFalse((directory / "git").exists())
+
     def setUp(self):
         self.fixture_root = Path("build/test-workspace-protection").resolve()
         self.fixture_root.mkdir(parents=True, exist_ok=True)
@@ -66,7 +80,7 @@ class ProtectionObjectTests(unittest.TestCase):
     @unittest.skipUnless(which("git"), "Git executable is unavailable")
     def test_shadow_git_commit_contains_raw_worktree_bytes(self):
         objects = ProtectionObjects(self.root)
-        shadow_git = ShadowGitRepository(Path(which("git")).resolve(), objects)
+        shadow_git = ShadowGitRepository(self.runner(), objects)
         directory = objects.directory("workspace_fixture")
         content = b"original bytes\r\nwith no filters\n"
         digest = hashlib.sha256(content).hexdigest()
@@ -87,7 +101,7 @@ class ProtectionObjectTests(unittest.TestCase):
     def test_retention_removes_only_expired_checkpoint_reference(self):
         git = Path(which("git")).resolve()
         objects = ProtectionObjects(self.root)
-        shadow_git = ShadowGitRepository(git, objects)
+        shadow_git = ShadowGitRepository(self.runner(), objects)
         directory = objects.directory("workspace_fixture")
         content = b"retained checkpoint\n"
         digest = hashlib.sha256(content).hexdigest()

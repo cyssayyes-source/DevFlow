@@ -13,6 +13,8 @@ from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
 from devflow.infrastructure.sqlite.repositories.workspace_protection import SqliteWorkspaceProtectionRepository
 from devflow.infrastructure.workspace.protection_store import ProtectionObjects
+from devflow.infrastructure.execution.git_runner import GitCommandRunner
+from devflow.infrastructure.workspace.git import VERIFIED_GIT_VERSIONS
 from devflow.infrastructure.workspace.protection.scanner import WorkspaceScanner
 from devflow.infrastructure.workspace.protection.shadow_git import ShadowGitRepository
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
@@ -45,7 +47,8 @@ class RuntimeFixture:
             transactions=self.db,
             store=self.store,
             objects=protection_objects,
-            shadow_git=ShadowGitRepository(None if git is None else Path(git).resolve(), protection_objects),
+            shadow_git=ShadowGitRepository(GitCommandRunner.discover(
+                None if git is None else Path(git).resolve(), VERIFIED_GIT_VERSIONS), protection_objects),
             repository=SqliteWorkspaceProtectionRepository(self.db),
             registry=SqliteArtifactRegistry(self.db),
             workspace_factory=WindowsWorkspace,
