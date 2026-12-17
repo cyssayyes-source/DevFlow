@@ -11,6 +11,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from contracts.validation import loads
+from tests.support.skills import skill_registry
 from devflow.agent.graph_adapter import DurableGraphAdapter
 from devflow.context.meter import ByteEstimatePolicy
 from devflow.conversations.service import ConversationService
@@ -56,7 +57,8 @@ def native_fixture(case, provider):
     f.repo = Path(repository.name)
     (f.repo / "hello.txt").write_text("first\nneedle second\n", encoding="utf-8")
     f.arguments = {"path": "hello.txt", "start_line": 1, "max_lines": 20}
-    observe = lambda path: WorkspaceRoot(str(Path(path).absolute()), WindowsWorkspace(path).root_identity)
+    def observe(path):
+        return WorkspaceRoot(str(Path(path).absolute()), WindowsWorkspace(path).root_identity)
     workspace = WorkspaceService(f.db, observe_root=observe).create(name="actual", root=str(f.repo))
     session = ConversationService(f.db).create_session(workspace_id=workspace["id"], title="actual")
     f.native = NativeReadCatalog(f.db, f.store)
@@ -629,7 +631,8 @@ class AgentHistoricalReplayTests(unittest.IsolatedAsyncioTestCase):
                 "input_cursor": {"applied_input_seq": 0, "context_revision": 0}})
             batch = inputs.prepare_application(f.identity, origin)
             await coordinator.apply_inputs(origin, "history-input-apply", batch)
-        reopened = AgentSourceService(f.scheduler, f.store, catalog=f.native.metadata)
+        reopened = AgentSourceService(f.scheduler, f.store,
+            skill_sources=skill_registry(f.scheduler.database), catalog=f.native.metadata)
         with f.db.transaction() as tx:
             run = reopened._run(tx, f.run["id"])
             self.assertEqual((run["applied_input_seq"], run["context_revision"]), (1, 1))

@@ -12,6 +12,7 @@ from unittest.mock import patch
 import httpx
 
 from contracts.validation import loads
+from tests.support.skills import skill_registry
 from devflow.agent.decisions import AcceptanceCriterion, LoopPolicy, PlanRequirements
 from devflow.context.meter import ByteEstimatePolicy
 from devflow.conversations.service import ConversationService
@@ -86,7 +87,8 @@ class ExecutionOwnerTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
             tx.commit()
         self.repo = self.root / "workspace"
         self.repo.mkdir()
-        observe = lambda value: WorkspaceRoot(str(Path(value).absolute()), WindowsWorkspace(value).root_identity)
+        def observe(value):
+            return WorkspaceRoot(str(Path(value).absolute()), WindowsWorkspace(value).root_identity)
         workspace = WorkspaceService(self.db, observe_root=observe).create(name="owner workspace", root=str(self.repo))
         self.session = ConversationService(self.db).create_session(workspace_id=workspace["id"], title="Owner Run")["id"]
         self.runs = RunService(self.db, self.catalog_manager.metadata, observe_root=observe, health=self.health)
@@ -141,7 +143,7 @@ class ExecutionOwnerTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
         return transport
 
     def construct(self, **kwargs):
-        options = {"bindings": self.bindings, "secret_reader": self.secret,
+        options = {"skill_sources": skill_registry(self.db), "bindings": self.bindings, "secret_reader": self.secret,
             "projection_policy": ApprovalRedactionPolicy("execution_owner_test_v1", 1),
             "http_transport_factory": self.transport, "poll_interval": 0.05, "drain_timeout": 0.05}
         options.update(kwargs)
@@ -235,10 +237,12 @@ class ExecutionOwnerTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
     async def test_composition_rejects_other_store_and_unregistered_or_missing_original_owner(self):
         before = self.durable()
         other = await self.enterAsyncContext(open_checkpoint_store(self.root / "unrelated.sqlite3"))
-        options = {"bindings": self.bindings, "secret_reader": self.secret,
+        options = {"skill_sources": skill_registry(self.db), "bindings": self.bindings, "secret_reader": self.secret,
             "projection_policy": ApprovalRedactionPolicy("execution_owner_test_v1", 1)}
         with self.assertRaisesRegex(ValueError, "original stores"):
             AgentExecutionOwner(self.scheduler, self.runs, self.store, other, **options)
+        with self.assertRaisesRegex(ValueError, "Skill sources"):
+            self.construct(skill_sources=skill_registry(SqliteDatabase(self.db.path)))
         foreign_runs = RunService(SqliteDatabase(self.db.path), self.catalog_manager.metadata,
             observe_root=self.runs._observe_root, health=self.health)
         with self.assertRaisesRegex(ValueError, "original stores"):

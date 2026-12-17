@@ -21,7 +21,6 @@ from devflow.context.working_memory import FORMAT, project_working_memory
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.tool_metadata import SqliteToolMetadata
-from devflow.infrastructure.skills import SkillSourceStore
 from devflow.memory.context_source import MAX_WORKSPACE_REFERENCES, MemoryCandidateContext, WorkspaceExperienceSource
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.ports import PreparedModelStep
@@ -74,13 +73,16 @@ class AgentSourceService(GenericContextSourceService):
     """
 
     def __init__(self, scheduler: RunScheduler, store: LocalArtifactStore, *,
-                 catalog: SqliteToolMetadata, experiences: WorkspaceExperienceSource | None = None) -> None:
+                 catalog: SqliteToolMetadata, skill_sources: SkillSourceRegistry,
+                 experiences: WorkspaceExperienceSource | None = None) -> None:
+        if not skill_sources.uses_database(scheduler.database):
+            raise ValueError("Skill sources require the original business database")
         if experiences is not None and experiences.database is not scheduler.database:
             raise ValueError("Workspace experiences require the original business database")
         super().__init__(scheduler.database, store, store, catalog=catalog)
         self.scheduler, self.store = scheduler, store
         self._experiences = experiences
-        self.skill_sources = SkillSourceRegistry(SkillSourceStore(scheduler.database))
+        self.skill_sources = skill_sources
         self._workspace_context_kind = (workspace_context.ARTIFACT_KIND if environ.get("DEVFLOW_WORKSPACE_SNAPSHOT") == "1"
                                         else workspace_context.LEGACY_ARTIFACT_KIND)
 

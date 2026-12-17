@@ -3,6 +3,7 @@
 import unittest
 
 from contracts.validation import loads
+from tests.support.skills import skill_registry
 from devflow.agent.decisions import AcceptanceCriterion, LoopPolicy, PlanRequirements
 from devflow.runtime.agent_ledger import AgentLedger
 from devflow.runtime.agent_sources import _PREFIX
@@ -23,7 +24,7 @@ class ValidationAgentPreparationTests(RuntimeFixture, unittest.TestCase):
         self.run = self.new_run()
         self.frozen = self.policies.freeze_run(self.run["id"])
         self.identity = self.scheduler.schedule(self.run["id"])
-        self.sources = ValidationAgentSources(self.scheduler, self.store,
+        self.sources = ValidationAgentSources(self.scheduler, self.store, skill_sources=skill_registry(self.scheduler.database),
             catalog=self.catalog_manager.metadata, validation_policies=self.policies)
         roles = RoleCandidateService(self.scheduler, self.store,
             context=self.sources.role_context, source_check=self.sources.source_check)

@@ -16,6 +16,7 @@ import unittest
 from unittest.mock import patch
 
 from contracts.validation import loads
+from tests.support.skills import skill_registry
 from devflow.agent.graph_adapter import DurableGraphAdapter
 from devflow.agent.graph_documents import decode_graph_document
 from devflow.agent.run_graph import compile_tool_control_run_graph
@@ -94,7 +95,8 @@ class ToolControlRuntimeTests(AgentRuntimeFixture, unittest.IsolatedAsyncioTestC
             self.catalog_manager.metadata.set_availability(tx, installed.tool, expected_revision=1,
                 status="enabled", evidence_ref=self.catalog["manifest_ref"], occurred_at=self.now.isoformat())
             tx.commit()
-        observe = lambda path: WorkspaceRoot(str(Path(path).absolute()), WindowsWorkspace(path).root_identity)
+        def observe(path):
+            return WorkspaceRoot(str(Path(path).absolute()), WindowsWorkspace(path).root_identity)
         workspace = WorkspaceService(self.db, observe_root=observe).create(name="Candidate patch", root=str(self.repo))
         self.session_id = ConversationService(self.db).create_session(workspace_id=workspace["id"], title="Original approval")["id"]
         self.service = CandidateRunService(self.db, self.catalog_manager.metadata,
@@ -105,7 +107,8 @@ class ToolControlRuntimeTests(AgentRuntimeFixture, unittest.IsolatedAsyncioTestC
         self.profile = {**self.profile, "adapter_version": ADAPTER_VERSION}
         self.model = replace(self.model, profile=self.profile)
         self.policy = replace(self.policy, profile_sha256=sha256(canonical_bytes(self.profile)).hexdigest())
-        self.sources = AgentSourceService(self.scheduler, self.store, catalog=self.catalog_manager.metadata)
+        self.sources = AgentSourceService(self.scheduler, self.store,
+            skill_sources=skill_registry(self.scheduler.database), catalog=self.catalog_manager.metadata)
         self.roles = RoleCandidateService(self.scheduler, self.store, context=self.sources.role_context,
             source_check=self.sources.source_check, question_source_check=self.sources.question_source_check)
         self.verifier = ToolCallVerifier(self.roles, self.sources.source_check)

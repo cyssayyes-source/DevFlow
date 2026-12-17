@@ -11,6 +11,7 @@ from unittest.mock import patch
 import httpx
 
 from contracts.validation import loads
+from tests.support.skills import skill_registry
 from devflow.agent.decisions import AcceptanceCriterion, LoopEvent, LoopPolicy, PlanRequirements, record_loop_event
 from devflow.agent.role_output import role_output_schema
 from devflow.context.builder_v2 import GenericContextBuilder
@@ -80,7 +81,8 @@ class ToolProgressTests(tool_support.ToolCycleFixture, unittest.IsolatedAsyncioT
     def setUp(self):
         super().setUp()
         f = self.fixture
-        f.sources = AgentSourceService(f.scheduler, f.store, catalog=f.native.metadata)
+        f.sources = AgentSourceService(f.scheduler, f.store,
+            skill_sources=skill_registry(f.scheduler.database), catalog=f.native.metadata)
         f.roles = RoleCandidateService(f.scheduler, f.store,
             context=f.sources.role_context, source_check=f.sources.source_check)
         f.ledger = AgentLedger(f.scheduler, f.store, current_basis=f.sources.current_basis,

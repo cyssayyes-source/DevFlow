@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 from contracts.model_attempt_v1 import validate_attempt_request, validate_attempt_result
 from contracts.validation import loads
+from tests.support.skills import skill_registry
 from devflow.agent.graph_adapter import DurableGraphAdapter
 from devflow.agent.graph_documents import decode_graph_document
 from devflow.agent.logical_model import preparation
@@ -181,7 +182,8 @@ class AttemptAgentRuntimeTests(AgentRuntimeFixture, unittest.IsolatedAsyncioTest
 
     def test_new_protocol_still_requires_original_shared_services(self):
         self.assertIs(self.runtime.gateway, self.gateway)
-        other = AgentSourceService(self.scheduler, self.store, catalog=self.catalog_manager.metadata)
+        other = AgentSourceService(self.scheduler, self.store,
+            skill_sources=skill_registry(self.scheduler.database), catalog=self.catalog_manager.metadata)
         with self.assertRaisesRegex(ValueError, "actual shared"):
             AgentRuntimeService(self.scheduler, self.store, sources=other, gateway=self.gateway, tools=self.tools)
         with patch.object(self.gateway, "protocol", ModelProtocol.FROZEN_V2):

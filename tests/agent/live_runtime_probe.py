@@ -20,6 +20,7 @@ from uuid import uuid4
 import httpx
 
 from contracts.validation import loads
+from tests.support.skills import skill_registry
 from devflow.agent.decisions import AcceptanceCriterion, LoopPolicy, PlanRequirements
 from devflow.agent.graph_adapter import DurableGraphAdapter
 from devflow.agent.run_graph import compile_run_graph
@@ -93,7 +94,8 @@ class ProbeRuntime:
         configurations = SqliteProviderConfigurations(self.db)
         configurations.register(self.binding, expected_version=None)
         self.credentials_resolver = PersistentCredentialResolver(configurations, secret_reader=lambda _: self._secret)
-        observe = lambda path: WorkspaceRoot(str(Path(path).absolute()), WindowsWorkspace(path).root_identity)
+        def observe(path):
+            return WorkspaceRoot(str(Path(path).absolute()), WindowsWorkspace(path).root_identity)
         workspace = WorkspaceService(self.db, observe_root=observe).create(name="Runtime probe", root=str(self.workspace))
         session = ConversationService(self.db).create_session(workspace_id=workspace["id"], title="Read marker")
         service = RunService(self.db, native.metadata, observe_root=observe)
@@ -114,7 +116,8 @@ class ProbeRuntime:
             raise RuntimeError("Fresh probe directory was not reconciled")
         self.scheduler = RunScheduler(self.db, health, lease, worker_id="probe_worker")
         self.identity = self.scheduler.schedule(self.run["id"])
-        self.sources = AgentSourceService(self.scheduler, self.store, catalog=native.metadata)
+        self.sources = AgentSourceService(self.scheduler, self.store,
+            skill_sources=skill_registry(self.scheduler.database), catalog=native.metadata)
         roles = RoleCandidateService(self.scheduler, self.store, context=self.sources.role_context,
             source_check=self.sources.source_check, question_source_check=self.sources.question_source_check)
         verifier = ToolCallVerifier(roles, self.sources.source_check)

@@ -12,6 +12,7 @@ import unittest
 import httpx
 
 from contracts.validation import loads
+from tests.support.skills import skill_registry
 from devflow.infrastructure.execution.windows import WindowsExecutionBackend
 from devflow.conversations.service import ConversationService
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
@@ -67,7 +68,7 @@ class DesktopAgentCompositionTests(RuntimeFixture, unittest.IsolatedAsyncioTestC
             tx.commit()
 
     def compose(self, options=None, **kwargs):
-        return compose_desktop_execution(options or self.options,
+        return compose_desktop_execution(options or self.options, skill_sources=skill_registry(self.db),
             backend_factory=lambda verifier: WindowsExecutionBackend(verify_reservation=verifier), database=self.db, health=self.health,
             lease=self.lease, store=self.store, protection=self.protection, saver=self.saver, probe=self.probe,
             observe_root=self.observe, instance_id="combined_original", http_transport_factory=self.transport, **kwargs)

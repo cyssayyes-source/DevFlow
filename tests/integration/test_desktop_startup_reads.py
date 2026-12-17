@@ -48,7 +48,9 @@ class DesktopStartupReadTests(unittest.IsolatedAsyncioTestCase):
                 return connection
 
             with patch.object(database, "_connect", tracked):
-                return compose_desktop_execution(*args, **kwargs)
+                execution = compose_desktop_execution(*args, **kwargs)
+                self.assertIs(execution.owner.sources.skill_sources, kwargs["skill_sources"])
+                return execution
 
         def listening(*args, **kwargs):
             self.assertGreater(len(connections), 0)

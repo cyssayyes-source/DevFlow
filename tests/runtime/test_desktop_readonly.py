@@ -2,6 +2,7 @@
 
 import unittest
 
+from tests.support.skills import skill_registry
 from devflow.runtime.desktop_profiles import DesktopProfileProposal
 from devflow.runtime.desktop_readonly import prepare_desktop_readonly
 from devflow.runtime.ports.admission import AdmissionDenied
@@ -61,7 +62,8 @@ class DesktopReadonlyTests(RuntimeFixture, unittest.TestCase):
         from devflow.runtime.desktop_execution import compose_desktop_execution
         options, _ = self.prepare()
         with self.assertRaisesRegex(ValueError, "Empty profiles require"):
-            compose_desktop_execution(options, database=self.db, health=self.health, lease=self.lease,
+            compose_desktop_execution(options,
+                skill_sources=skill_registry(self.db), database=self.db, health=self.health, lease=self.lease,
                 store=self.store, protection=self.protection, saver=None, probe=None, observe_root=None,
                 instance_id="instance")
 

@@ -363,12 +363,16 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
                 workspace_factory=WindowsWorkspace,
                 scanner=WorkspaceScanner(protection_objects),
             )
+            from devflow.infrastructure.skills import SkillSourceStore
+            from devflow.skills.registry import SkillSourceRegistry
+
+            skill_registry = SkillSourceRegistry(SkillSourceStore(database))
             # Composition re-verifies the original catalog and profile snapshot.
             # Reuse only idle read connections, closing the scope before Listening.
             with database.read_session():
                 execution = compose_desktop_execution(execution_options, database=database, health=health,
                     lease=lease, store=store, saver=saver, probe=probe, observe_root=workspace_observer,
-                    protection=protection,
+                    protection=protection, skill_sources=skill_registry,
                     backend_factory=lambda verifier: WindowsExecutionBackend(verify_reservation=verifier),
                     instance_id=lifecycle._instance_id, profile_registry=profile_registry,
                     http_transport_factory=http_transport_factory, index_runtime=index_runtime, telemetry=telemetry,
@@ -418,17 +422,12 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
             from devflow.api.controls import DesktopControlsApi
             from devflow.runtime.desktop_controls import DesktopControls
             generation = GenerationApi(session, GenerationService(execution.owner, execution.intents,
-                execution.shutdown, instance_id=session._instance_id,
+                execution.shutdown, instance_id=session.instance_id,
                 contract_version="desktop-generation.v2" if logical_execution else "desktop-generation.v1"))
             controls = DesktopControlsApi(session, DesktopControls(execution.owner, execution.shutdown))
             workspace_protection = WorkspaceProtectionApi(session, execution.protection)
             from devflow.api.skill_sources import SkillSourcesApi
-            from devflow.infrastructure.skills import SkillSourceStore
-            from devflow.application.skills.management import SkillSourceManagement
-            from devflow.infrastructure.workspace.windows import WindowsWorkspace
-            skill_sources = SkillSourcesApi(session, SkillSourceManagement(
-                SkillSourceStore(database), lambda path: WindowsWorkspace(path).root_identity,
-            ))
+            skill_sources = SkillSourcesApi(session, skill_registry)
             from devflow.api.workspace_validation import WorkspaceValidationApi
             workspace_validation = WorkspaceValidationApi(session, execution.owner.validation_policies,
                 owner=execution.owner)

@@ -7,6 +7,7 @@ import unittest
 import httpx
 
 from contracts.validation import loads
+from tests.support.skills import skill_registry
 from devflow.agent.decisions import AcceptanceCriterion, LoopPolicy, PlanRequirements
 from devflow.agent.role_output import role_output_schema
 from devflow.agent.graph_adapter import DurableGraphAdapter
@@ -55,7 +56,8 @@ class AgentSourceTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
 
     def setUp(self):
         GenericSourceSDKChecks.setUp(self)
-        self.sources = AgentSourceService(self.scheduler, self.store, catalog=self.native.metadata)
+        self.sources = AgentSourceService(self.scheduler, self.store,
+            skill_sources=skill_registry(self.scheduler.database), catalog=self.native.metadata)
         self.roles = RoleCandidateService(self.scheduler, self.store,
             context=self.sources.role_context, source_check=self.sources.source_check)
         self.ledger = AgentLedger(self.scheduler, self.store, current_basis=self.sources.current_basis,
@@ -68,7 +70,8 @@ class AgentSourceTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
 
     async def test_run_skill_catalog_is_persisted_and_reused(self):
         first = self.sources.prepare_run_skill_catalog(self.identity, server_now=self.now)
-        restarted = AgentSourceService(self.scheduler, self.store, catalog=self.native.metadata)
+        restarted = AgentSourceService(self.scheduler, self.store,
+            skill_sources=skill_registry(self.scheduler.database), catalog=self.native.metadata)
         second = restarted.prepare_run_skill_catalog(self.identity, server_now=self.now)
 
         self.assertEqual(first.source, second.source)
@@ -177,7 +180,8 @@ class AgentSourceTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
         memory = self.working_memory()
         self.assertEqual(memory["plan"]["value"]["steps"][0]["acceptance_ref"], receipt)
         self.assertNotIn("basis", memory["plan"]["value"])
-        restarted = AgentSourceService(self.scheduler, self.store, catalog=self.native.metadata)
+        restarted = AgentSourceService(self.scheduler, self.store,
+            skill_sources=skill_registry(self.scheduler.database), catalog=self.native.metadata)
         state = restarted.prepare_role_state(self.identity, self.role_request_id, role="reporter")
         unit = restarted.prepare_unit(state, unit_id="agent_state", ordinal=1, mandatory=True, server_now=self.now)
         self.assertEqual(loads(unit.messages[0]["message"]["content"].removeprefix(_PREFIX)), memory)

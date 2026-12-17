@@ -3,6 +3,7 @@
 import unittest
 from dataclasses import asdict
 
+from tests.support.skills import skill_registry
 from devflow.agent.graph_adapter import DurableGraphAdapter
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.runtime.dispatch import GraphCoordinator
@@ -48,7 +49,8 @@ class AgentReplayLineageTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(tuple(connection.execute(
                 "SELECT received_input_seq,applied_input_seq,context_revision FROM runs WHERE id=?",
                 (f.run["id"],)).fetchone()), (1, 1, 1))
-        reopened = AgentSourceService(f.scheduler, f.store, catalog=f.native.metadata)
+        reopened = AgentSourceService(f.scheduler, f.store,
+            skill_sources=skill_registry(f.scheduler.database), catalog=f.native.metadata)
         for label, sources in (("existing", f.sources), ("reopened", reopened)):
             with self.subTest(service=label):
                 self.assertEqual(sources.replay.acquire(f.identity, actor.source.model_step_id, server_now=f.now), acquired)
@@ -88,7 +90,8 @@ class AgentReplayLineageTests(unittest.IsolatedAsyncioTestCase):
                 f.sources.ledger_source_check(tx, actor.source.basis, f.now)
         with f.db.snapshot() as connection:
             before = [tuple(row) for row in connection.execute("SELECT * FROM model_replay_sources")]
-        reopened = AgentSourceService(f.scheduler, f.store, catalog=f.native.metadata)
+        reopened = AgentSourceService(f.scheduler, f.store,
+            skill_sources=skill_registry(f.scheduler.database), catalog=f.native.metadata)
         for label, sources in (("existing", f.sources), ("reopened", reopened)):
             service = sources.replay
             with self.subTest(service=label, boundary="acquire"), self.assertRaises(AdmissionDenied):

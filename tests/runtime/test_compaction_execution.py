@@ -10,6 +10,7 @@ from unittest.mock import patch
 import httpx
 
 from contracts.validation import loads
+from tests.support.skills import skill_registry
 from devflow.runtime.agent_runtime import AgentRuntimeService
 from devflow.runtime.agent_sources import AgentSourceService
 from devflow.runtime.approval_display import ApprovalDisplayService, ApprovalRedactionPolicy
@@ -52,7 +53,8 @@ class CompactionExecutionTests(source_support._StoppedCompactionFixture, unittes
             self.assertTrue(await gateway.drain(timeout=5))
 
     def rebuild_runtime(self):
-        self.sources = AgentSourceService(self.scheduler, self.store, catalog=self.catalog_manager.metadata)
+        self.sources = AgentSourceService(self.scheduler, self.store,
+            skill_sources=skill_registry(self.scheduler.database), catalog=self.catalog_manager.metadata)
         self.roles = RoleCandidateService(self.scheduler, self.store,
             context=self.sources.role_context, source_check=self.sources.source_check,
             question_source_check=self.sources.question_source_check)

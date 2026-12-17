@@ -12,6 +12,7 @@ from time import perf_counter_ns
 import unittest
 from unittest.mock import patch
 
+from tests.support.skills import skill_registry
 from devflow.application.memory.candidates import MemoryCandidateService
 from devflow.infrastructure.sqlite.repositories.memory_candidates import SqliteMemoryCandidateStore
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
@@ -109,7 +110,8 @@ class RetrievalEvaluation(CandidateRunFixture, RuntimeFixture, unittest.TestCase
                 self.labels[saved.memory_id] = (workspace, label)
         self.source = WorkspaceExperienceSource(self.db, versions)
         self.planners = {
-            enabled: AgentSourceService(self.scheduler, self.store, catalog=self.catalog_manager.metadata,
+            enabled: AgentSourceService(self.scheduler, self.store,
+                skill_sources=skill_registry(self.scheduler.database), catalog=self.catalog_manager.metadata,
                                         experiences=self.source if enabled else None)
             for enabled in (False, True)
         }
@@ -456,7 +458,8 @@ class RetrievalEvaluation(CandidateRunFixture, RuntimeFixture, unittest.TestCase
             idempotency_key="confirm_inspection", user_intent=True, version=version)
 
         def reconstruct(enabled):
-            planner = AgentSourceService(self.scheduler, self.store, catalog=self.catalog_manager.metadata,
+            planner = AgentSourceService(self.scheduler, self.store,
+                skill_sources=skill_registry(self.scheduler.database), catalog=self.catalog_manager.metadata,
                                          experiences=self.source if enabled else None)
             now = self.scheduler.clock()
             trigger = planner.acquire(run_id, trigger_id, kind="trigger", server_now=now)

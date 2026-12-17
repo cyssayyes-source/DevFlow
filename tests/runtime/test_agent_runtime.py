@@ -12,6 +12,7 @@ from unittest.mock import patch
 import httpx
 
 from contracts.validation import loads
+from tests.support.skills import skill_registry
 from devflow.agent.decisions import AcceptanceCriterion, LoopPolicy, PlanRequirements
 from devflow.agent.graph_adapter import DurableGraphAdapter
 from devflow.agent.run_graph import compile_run_graph
@@ -129,7 +130,8 @@ class AgentRuntimeFixture(RuntimeFixture):
                     expected_revision=1, status="enabled", evidence_ref=self.catalog["manifest_ref"],
                     occurred_at=self.now.isoformat())
             tx.commit()
-        observe = lambda path: WorkspaceRoot(str(Path(path).absolute()), WindowsWorkspace(path).root_identity)
+        def observe(path):
+            return WorkspaceRoot(str(Path(path).absolute()), WindowsWorkspace(path).root_identity)
         workspace = WorkspaceService(self.db, observe_root=observe).create(name="agent workspace", root=str(self.repo))
         self.session_id = ConversationService(self.db).create_session(workspace_id=workspace["id"], title="Agent read")["id"]
         self.service = RunService(self.db, self.catalog_manager.metadata, observe_root=observe)
@@ -209,7 +211,8 @@ class AgentRuntimeFixture(RuntimeFixture):
         await self.driver.verify_prepared_step(identity, step)
 
     def rebuild_runtime(self):
-        self.sources = AgentSourceService(self.scheduler, self.store, catalog=self.catalog_manager.metadata)
+        self.sources = AgentSourceService(self.scheduler, self.store,
+            skill_sources=skill_registry(self.scheduler.database), catalog=self.catalog_manager.metadata)
         self.roles = RoleCandidateService(self.scheduler, self.store,
             context=self.sources.role_context, source_check=self.sources.source_check,
             question_source_check=self.sources.question_source_check)
