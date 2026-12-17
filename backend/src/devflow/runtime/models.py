@@ -426,6 +426,10 @@ class ModelGateway:
                 raise AdmissionDenied("MODEL_TOOL_CATALOG_BINDING_REQUIRED")
             self._tools(tx, request, config)
 
+    def check_tools(self, tx: SqliteUnitOfWork, request: dict[str, Any], config: dict[str, Any]) -> None:
+        """Verify model tool bindings for trusted runtime collaborators."""
+        self._check_tools(tx, request, config)
+
     def register_step(
         self, identity: GraphIdentity, request_id: str, request: dict[str, Any], *,
         role: Role, expected_output_schema: str, basis: DecisionBasis,

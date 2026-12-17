@@ -76,7 +76,7 @@ class CompactionAdoptionService:
         row = configuration(tx, identity.run_id)
         if row is None:
             raise StorageError(CORRUPT)
-        gateway._check_tools(tx, request, loads(row["config_snapshot"]))
+        gateway.check_tools(tx, request, loads(row["config_snapshot"]))
         segment = read_segment_evidence(tx, original_segment["segment_id"])
         if segment is None:
             raise StorageError(CORRUPT)
