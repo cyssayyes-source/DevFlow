@@ -75,6 +75,19 @@ class RunService:
     def health(self) -> HealthGate | None:
         return self._health
 
+    @property
+    def metadata(self) -> SqliteToolMetadata:
+        """Read-only tool metadata capability owned by this Run service."""
+        return self._metadata
+
+    @property
+    def patch_tools(self) -> frozenset[str]:
+        return self._patch_tools
+
+    @property
+    def process_tools(self) -> frozenset[str]:
+        return self._process_tools
+
     def require_ready(self) -> None:
         if self._health is not None:
             state = self._health.snapshot()

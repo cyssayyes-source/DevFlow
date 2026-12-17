@@ -129,7 +129,7 @@ class AgentExecutionOwner:
             raise ValueError("Credentials require the original Run and execution services")
         if (scheduler.owner is None or scheduler.owner.checkpoints is not saver
                 or scheduler.activity is not None or runs.database is not scheduler.database
-                or runs.health is not scheduler.health or runs._metadata._database is not scheduler.database
+                or runs.health is not scheduler.health or runs.metadata.database is not scheduler.database
                 or store.registry.database is not scheduler.database
                 or store.catalog_registry is None
                 or store.catalog_registry.database is not scheduler.database
@@ -144,17 +144,17 @@ class AgentExecutionOwner:
                 or text_bindings and patch_binding is None):
             raise ValueError("Additional tools require the original logical execution owner")
         for item in text_bindings:
-            if canonical_bytes(loads(item.tool)).decode() not in runs._patch_tools:
+            if canonical_bytes(loads(item.tool)).decode() not in runs.patch_tools:
                 raise ValueError("The original Run service must admit each exact text binding")
         if patch_binding is not None:
             if type(patch_binding) is not NativePatchBinding or model_protocol != ModelProtocol.ATTEMPT_V1:
                 raise ValueError("An exact native patch binding requires the logical execution owner")
-            if canonical_bytes(loads(patch_binding.tool)).decode() not in runs._patch_tools:
+            if canonical_bytes(loads(patch_binding.tool)).decode() not in runs.patch_tools:
                 raise ValueError("The original Run service must admit the exact native patch binding")
         if process_binding is not None:
             if type(process_binding) is not NativeProcessBinding or model_protocol != ModelProtocol.ATTEMPT_V1:
                 raise ValueError("An exact native process binding requires the logical execution owner")
-            if canonical_bytes(loads(process_binding.tool)).decode() not in runs._process_tools:
+            if canonical_bytes(loads(process_binding.tool)).decode() not in runs.process_tools:
                 raise ValueError("The original Run service must admit the exact native process binding")
         self.scheduler, self.runs, self.store, self.saver = scheduler, runs, store, saver
         self.validation_policies = WorkspaceValidationPolicies(scheduler, store)
@@ -200,7 +200,7 @@ class AgentExecutionOwner:
             self.configurations = SqliteProviderConfigurations(scheduler.database)
             self.resolver = (None if secret_reader is None else
                 PersistentCredentialResolver(self.configurations, secret_reader=secret_reader))
-            metadata = runs._metadata
+            metadata = runs.metadata
             process = None
             if process_binding is not None:
                 if backend_factory is None:
@@ -276,7 +276,7 @@ class AgentExecutionOwner:
     def _require_original(self) -> None:
         self.require_loop()
         self.scheduler.require_ready()
-        self.saver._require_open()
+        self.saver.require_open()
         assert self.scheduler.owner is not None
         with self.scheduler.database.transaction() as tx:
             self.scheduler.owner.require_current(tx)
@@ -296,7 +296,7 @@ class AgentExecutionOwner:
             self.configurations.require_current(ProviderBinding(**value["provider_binding"]))
         except (ValueError, TypeError, KeyError) as error:
             raise StorageError("EXECUTION_CONFIGURATION_CORRUPT") from error
-        registry = ToolRegistry(self.runs._metadata.read_artifact, self.runs._metadata.availability)
+        registry = ToolRegistry(self.runs.metadata.read_artifact, self.runs.metadata.availability)
         tools = tuple(entry["tool"] for entry in value["actor_tools"])
         if tools:
             registry.require_catalog_tools(value["tool_catalog"], tools)

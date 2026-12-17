@@ -90,6 +90,11 @@ class SqliteToolMetadata:
         # compiled validators while read_artifact still verifies bytes each time.
         self._schemas = SchemaCatalog(self.read_artifact)
 
+    @property
+    def database(self) -> SqliteDatabase:
+        """Database identity owned by this metadata adapter."""
+        return self._database
+
     def _require_transaction(self, transaction: SqliteUnitOfWork) -> None:
         databases = transaction.execute("PRAGMA database_list").fetchall()
         main = next((row["file"] for row in databases if row["name"] == "main"), None)
