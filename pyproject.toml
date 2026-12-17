@@ -239,6 +239,7 @@ files = [
     "backend/src/devflow/infrastructure/sqlite/repositories/context_v2.py",
     "backend/src/devflow/infrastructure/sqlite/repositories/providers.py",
     "backend/src/devflow/infrastructure/sqlite/repositories/tool_catalog.py",
+    "backend/src/devflow/infrastructure/sqlite/repositories/tools.py",
     "backend/src/devflow/infrastructure/sqlite/repositories/agent_plans.py",
     "backend/src/devflow/infrastructure/sqlite/repositories/agent_ledger.py",
     "backend/src/devflow/infrastructure/sqlite/repositories/role_candidates.py",

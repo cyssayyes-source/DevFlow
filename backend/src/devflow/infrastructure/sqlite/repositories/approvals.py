@@ -6,22 +6,7 @@ from typing import Literal
 from devflow.application.approvals.consume import ApprovalEvidence
 from devflow.application.approvals.stage import StoredProposal
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
-
-
-def tool_call(reader: sqlite3.Connection | SqliteUnitOfWork, call_id: str) -> sqlite3.Row | None:
-    # An ID owned by a different Run must not appear absent to review-only callers.
-    row: sqlite3.Row | None = reader.execute("SELECT * FROM tool_calls WHERE id=?", (call_id,)).fetchone()
-    return row
-
-
-def source_artifact(
-    reader: sqlite3.Connection | SqliteUnitOfWork, run_id: str, artifact_id: str
-) -> sqlite3.Row | None:
-    row: sqlite3.Row | None = reader.execute(
-        "SELECT content_hash,size,classification,kind FROM artifacts WHERE id=? AND run_id=?",
-        (artifact_id, run_id),
-    ).fetchone()
-    return row
+from devflow.infrastructure.sqlite.repositories.tools import source_artifact as source_artifact, tool_call as tool_call
 
 
 def latest_evidence(tx: SqliteUnitOfWork, call_id: str, run_id: str) -> ApprovalEvidence | None:

@@ -36,7 +36,7 @@ from devflow.application.tool_execution.settle import (
     TERMINAL as _TERMINAL, CallResult as CallResult, InputSupersededResult as InputSupersededResult,
     NotStartedResult as NotStartedResult, ToolCallResult as ToolCallResult, replay,
 )
-from devflow.infrastructure.sqlite.repositories import tools as tool_ledger
+from devflow.infrastructure.sqlite.repositories import graph_segments, runs, tool_catalog, tools as tool_ledger
 from devflow.runtime.runs import RunService
 from devflow.application.runs.limits import RunLimits
 from devflow.infrastructure.sqlite.repositories.accounting import AccountingReader as LimitsReader, read_run_limits
@@ -318,14 +318,13 @@ class ReadOnlyToolGateway:
         else:
             self._scheduler.require_ready()
             self._scheduler.admit(tx, identity)
-        row = tx.execute("SELECT * FROM runs WHERE id=?", (identity.run_id,)).fetchone()
+        row = tool_ledger.run(tx, identity.run_id)
         if row is None:
             raise AdmissionDenied("RUN_NOT_READY")
         if reserved:
-            claim = tx.execute("SELECT 1 FROM workspace_claims WHERE run_id=? AND workspace_id=?",
-                               (identity.run_id, config["workspace_id"])).fetchone()
+            claim = runs.has_claim(tx, config["workspace_id"], identity.run_id)
             if (row["execution_epoch"] != identity.execution_epoch or row["worker_id"] != self._scheduler.worker_id
-                    or row["graph_thread_id"] != identity.graph_thread_id or claim is None):
+                    or row["graph_thread_id"] != identity.graph_thread_id or not claim):
                 raise AdmissionDenied("EXECUTION_EPOCH_CONFLICT")
             if row["cancel_requested_at"] is not None or row["stop_reason"] is not None or row["status"] != "running":
                 raise AdmissionDenied("RUN_STOPPING")
@@ -334,19 +333,16 @@ class ReadOnlyToolGateway:
                 or row["context_revision"] != request["context_revision"]
                 or row["blocking_approval_id"] is not None or row["blocking_question_id"] is not None):
             raise AdmissionDenied("CONTEXT_SUPERSEDED")
-        current = tx.execute("SELECT config_hash,execution_policy_digest FROM run_configurations WHERE run_id=?", (identity.run_id,)).fetchone()
+        current = tool_ledger.policy(tx, identity.run_id)
         if current is None or current["config_hash"] != digest(config) or current["execution_policy_digest"] != config["execution_policy_digest"]:
             raise AdmissionDenied("POLICY_CHANGED")
         source = request["source_ref"]
-        found = tx.execute("SELECT content_hash,size,classification FROM artifacts WHERE id=? AND run_id=?",
-                           (source["artifact_id"], identity.run_id)).fetchone()
-        if found is None or tuple(found) != (source["sha256"], source["size_bytes"], source["classification"]):
+        found = tool_ledger.source_artifact(tx, identity.run_id, source["artifact_id"])
+        if found is None or (found["content_hash"], found["size"], found["classification"]) != (source["sha256"], source["size_bytes"], source["classification"]):
             raise AdmissionDenied("TOOL_SOURCE_INVALID")
         tool = request["tool"]
         entry = next((item for item in config["tools"] if item["tool"] == tool), None)
-        available = tx.execute("SELECT d.tool_ref,a.status,a.revision FROM tool_definitions d JOIN tool_availability a "
-                               "USING(tool_id,version,owner_id) WHERE d.tool_id=? AND d.version=? AND d.owner_id=?",
-                               (tool["tool_id"], tool["version"], config["catalog_owner_id"])).fetchone()
+        available = tool_catalog.tool_definition(tx, tool["tool_id"], tool["version"], config["catalog_owner_id"])
         if (entry is None or available is None or loads(available["tool_ref"]) != tool
                 or available["status"] != "enabled" or available["revision"] != entry["availability_revision"]):
             raise AdmissionDenied("TOOL_AVAILABILITY_CHANGED")
@@ -355,7 +351,7 @@ class ReadOnlyToolGateway:
         activity = self._scheduler.activity_for(tx, identity)
         if activity is not None:
             activity.ledger.require_available(tx, identity)
-        return cast(sqlite3.Row, row)
+        return row
 
     def _run_limits(self, reader: LimitsReader, run_id: str) -> RunLimits:
         try:
@@ -507,13 +503,11 @@ class ReadOnlyToolGateway:
             owned = frozenset(self._owned_calls.get(identity, ()))
             if owned & self._cleanup_pending:
                 raise AdmissionDenied("TOOL_RETIREMENT_UNVERIFIED")
-        run = tx.execute("SELECT r.graph_thread_id,r.execution_epoch,r.worker_id,c.graph_version,c.state_schema_version "
-                         "FROM runs r JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?", (identity.run_id,)).fetchone()
-        if run is None or tuple(run) != (identity.graph_thread_id, identity.execution_epoch, self._scheduler.worker_id,
+        run = graph_segments.execution_identity(tx, identity.run_id)
+        if run is None or tuple(run) != (identity.execution_epoch, self._scheduler.worker_id, identity.graph_thread_id,
                                         identity.graph_version, identity.state_schema_version):
             raise AdmissionDenied("EXECUTION_EPOCH_CONFLICT")
-        rows = tx.execute("SELECT id,execution_epoch,worker_id,request_hash,reservation_id,status,result,result_projection_id,"
-                          "adopted,finished_at FROM tool_calls WHERE run_id=? ORDER BY id", (identity.run_id,)).fetchall()
+        rows = tool_ledger.retirement_calls(tx, identity.run_id)
         for row in rows:
             if (quiescent and row["id"] in owned and row["execution_epoch"] == identity.execution_epoch
                     and row["worker_id"] == self._scheduler.worker_id and row["status"] == "planned"
@@ -556,9 +550,7 @@ class ReadOnlyToolGateway:
     async def _cancel_planned(self, identity: GraphIdentity, call_id: str) -> ToolCallResult:
         self._scheduler.lease.require_held()
         with self._db.snapshot() as connection:
-            row = connection.execute("SELECT c.*,k.config_snapshot,r.worker_id AS current_worker,"
-                "r.execution_epoch AS current_epoch FROM tool_calls c JOIN runs r ON r.id=c.run_id "
-                "JOIN run_configurations k ON k.run_id=c.run_id WHERE c.id=?", (call_id,)).fetchone()
+            row = tool_ledger.cancellation_basis(connection, call_id)
         if (row is None or loads(row["request"])["identity"] != asdict(identity)
                 or row["current_worker"] != self._scheduler.worker_id or row["worker_id"] != self._scheduler.worker_id
                 or row["current_epoch"] != identity.execution_epoch or row["reservation_id"] is not None
@@ -616,7 +608,7 @@ class ReadOnlyToolGateway:
         raw = self._store.publish_raw(request["identity"]["run_id"], canonical_bytes(request["arguments"]))
         now = utc_timestamp(self._scheduler.clock())
         with self._db.transaction() as tx:
-            existing = tx.execute("SELECT * FROM tool_calls WHERE id=?", (request["call_id"],)).fetchone()
+            existing = tool_ledger.tool_call(tx, request["call_id"])
             if existing is not None:
                 if existing["request_hash"] != digest(request):
                     raise IdempotencyConflict("Tool call is bound to another request")
@@ -626,14 +618,16 @@ class ReadOnlyToolGateway:
             else:
                 self._basis(tx, doc)
                 self._register(tx, [(raw, "tool_arguments")])
-                tx.execute("INSERT INTO tool_calls (id,run_id,execution_epoch,worker_id,request_hash,request,tool_id,tool_version,tool_ref,"
-                           "operation,based_input_seq,context_revision,arguments_artifact_id,source_artifact_id,status,created_at) "
-                           "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,'planned',?)", (
-                               request["call_id"], request["identity"]["run_id"], request["identity"]["execution_epoch"], self._scheduler.worker_id,
-                               digest(request), canonical_bytes(request).decode(), request["tool"]["tool_id"], request["tool"]["version"],
-                               canonical_bytes(request["tool"]).decode(), request["operation"], request["based_input_seq"], request["context_revision"],
-                               raw.reference.artifact_id, request["source_ref"]["artifact_id"], now))
-                tx.execute("UPDATE runs SET version=version+1 WHERE id=?", (raw.run_id,))
+                tool_ledger.plan(
+                    tx, call_id=request["call_id"], run_id=request["identity"]["run_id"],
+                    epoch=request["identity"]["execution_epoch"], worker_id=self._scheduler.worker_id,
+                    request_hash=digest(request), request=canonical_bytes(request).decode(),
+                    tool_id=request["tool"]["tool_id"], version=request["tool"]["version"],
+                    tool_ref=canonical_bytes(request["tool"]).decode(), operation=request["operation"],
+                    input_seq=request["based_input_seq"], revision=request["context_revision"],
+                    arguments_id=raw.reference.artifact_id, source_id=request["source_ref"]["artifact_id"], now=now,
+                )
+                tool_ledger.advance_version(tx, raw.run_id)
                 append_run_event(tx, raw.run_id, "tool.planned", {"call_id": request["call_id"], "tool_name": request["tool"]["tool_id"], "tool_version": request["tool"]["version"],
                        "arguments_hash": raw.reference.sha256, "context_revision": request["context_revision"], "based_input_seq": request["based_input_seq"]}, now)
                 raw_id = raw.reference.artifact_id
@@ -659,8 +653,8 @@ class ReadOnlyToolGateway:
 
     def _audit(self, tx: SqliteUnitOfWork, call_id: str, name: str, phase: str, outcome: str,
                reason: str | None = None, evidence: WireRef | None = None) -> None:
-        tx.execute("INSERT INTO tool_hook_audit (call_id,hook_id,phase,outcome,reason_code,evidence_ref,occurred_at) VALUES (?,?,?,?,?,?,?)",
-                   (call_id, name, phase, outcome, reason, None if evidence is None else canonical_bytes(evidence).decode(), utc_timestamp(self._scheduler.clock())))
+        tool_ledger.audit_hook(tx, call_id, name, phase, outcome, reason,
+                               None if evidence is None else canonical_bytes(evidence).decode(), utc_timestamp(self._scheduler.clock()))
 
     async def _execute(self, doc: dict[str, Any], stop: threading.Event) -> ToolCallResult:
         request = doc["request"]
@@ -693,14 +687,14 @@ class ReadOnlyToolGateway:
         dispatch.planned = True
         projection = await asyncio.to_thread(self._projection, raw, {"call_id": call_id, "operation": request["operation"], "arguments_sha256": raw.reference.sha256})
         with self._db.transaction() as tx:
-            row = tx.execute("SELECT arguments_projection_id,status FROM tool_calls WHERE id=?", (call_id,)).fetchone()
+            row = tool_ledger.tool_call(tx, call_id)
             if row is None or row["status"] != "planned":
                 raise AdmissionDenied("TOOL_CALL_UNSETTLED")
-            if row[0] is None:
+            if row["arguments_projection_id"] is None:
                 self._register(tx, [(projection, "tool_arguments_projection")])
-                tx.execute("UPDATE tool_calls SET arguments_projection_id=? WHERE id=?", (projection.reference.artifact_id, call_id))
+                tool_ledger.set_projection(tx, call_id, projection.reference.artifact_id)
             else:
-                existing = self._artifacts.get_artifact(row[0])
+                existing = self._artifacts.get_artifact(row["arguments_projection_id"])
                 assert existing is not None
                 projection = existing
             tx.commit()
@@ -769,7 +763,7 @@ class ReadOnlyToolGateway:
                 reservation_id=reservation_id, invocation=canonical_bytes(invocation).decode(),
                 stopped=stop.is_set, before_start=before_start, timestamp=lambda: utc_timestamp(self._scheduler.clock()),
             )
-            tx.execute("UPDATE runs SET version=version+1 WHERE id=?", (run_id,))
+            tool_ledger.advance_version(tx, run_id)
             append_run_event(tx, run_id, "tool.started", {"call_id": call_id, "execution_epoch": invocation["execution_epoch"]}, utc_timestamp(self._scheduler.clock()))
             self._require_open(GraphIdentity(**request["identity"]))
             tx.commit()
@@ -819,7 +813,7 @@ class ReadOnlyToolGateway:
                     return False
                 with gateway._db.transaction() as tx:
                     gateway._basis(tx, doc, reserved=True)
-                    row = tx.execute("SELECT invocation,status FROM tool_calls WHERE id=?", (call_id,)).fetchone()
+                    row = tool_ledger.tool_call(tx, call_id)
                     valid = row is not None and row["status"] == "started" and loads(row["invocation"]) == candidate
                 self.claimed = valid
                 return valid
@@ -832,7 +826,7 @@ class ReadOnlyToolGateway:
                     if gateway._scheduler.health.snapshot().status != "healthy":
                         return True
                     with gateway._db.snapshot() as connection:
-                        row = connection.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
+                        row = tool_ledger.run(connection, run_id)
                     return row is None or row["execution_epoch"] != invocation["execution_epoch"] or row["worker_id"] != gateway._scheduler.worker_id or row["cancel_requested_at"] is not None or row["status"] != "running" or row["stop_reason"] is not None
                 except Exception:
                     return True
@@ -1001,8 +995,8 @@ class ReadOnlyToolGateway:
         """Retry only the original owner's cached post-execution publication."""
         self._scheduler.lease.require_held()
         with self._db.snapshot() as connection:
-            current = connection.execute("SELECT graph_thread_id,execution_epoch,worker_id FROM runs WHERE id=?", (identity.run_id,)).fetchone()
-        if current is None or tuple(current) != (identity.graph_thread_id, identity.execution_epoch, self._scheduler.worker_id):
+            current = tool_ledger.run(connection, identity.run_id)
+        if current is None or (current["graph_thread_id"], current["execution_epoch"], current["worker_id"]) != (identity.graph_thread_id, identity.execution_epoch, self._scheduler.worker_id):
             raise AdmissionDenied("EXECUTION_EPOCH_CONFLICT")
         with self._ownership_lock:
             if call_id in self._stops:
@@ -1091,7 +1085,7 @@ class ReadOnlyToolGateway:
         except StorageError:
             lease_held = False
         with self._db.transaction() as tx:
-            row = tx.execute("SELECT * FROM tool_calls WHERE id=?", (call_id,)).fetchone()
+            row = tool_ledger.tool_call(tx, call_id)
             if (not_started is not None and not_started.reservation_id is None and row is not None
                     and row["request_hash"] == digest(request) and row["status"] == "cancelled"
                     and loads(row["result"]).get("kind") == "input_superseded"):
@@ -1103,7 +1097,9 @@ class ReadOnlyToolGateway:
                 or row["reservation_id"] != not_started.reservation_id
             ):
                 raise AdmissionDenied("TOOL_CALL_CONFLICT")
-            current = tx.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
+            current = tool_ledger.run(tx, run_id)
+            if current is None:
+                raise AdmissionDenied("RUN_NOT_READY")
             adopted = (result["kind"] == "completed" and result["outcome"] == "succeeded" and current["status"] == "running"
                        and current["execution_epoch"] == request["identity"]["execution_epoch"]
                        and current["worker_id"] == self._scheduler.worker_id and current["cancel_requested_at"] is None
@@ -1114,13 +1110,11 @@ class ReadOnlyToolGateway:
             limits = self._run_limits(tx, run_id)
             adopted = bool(adopted and lease_held and health.status == "healthy"
                            and not limits.deadline_exceeded(self._scheduler.clock()))
-            availability = tx.execute("SELECT status,revision FROM tool_availability WHERE tool_id=? AND version=?",
-                                      (request["tool"]["tool_id"], request["tool"]["version"])).fetchone()
+            availability = tool_ledger.availability(tx, request["tool"]["tool_id"], request["tool"]["version"])
             original = next(entry for entry in doc["config"]["tools"] if entry["tool"] == request["tool"])
-            claim = tx.execute("SELECT 1 FROM workspace_claims WHERE workspace_id=? AND run_id=?",
-                               (doc["config"]["workspace_id"], run_id)).fetchone()
+            claim = runs.has_claim(tx, doc["config"]["workspace_id"], run_id)
             adopted = bool(adopted and availability is not None and availability["status"] == "enabled"
-                           and availability["revision"] == original["availability_revision"] and claim is not None)
+                           and availability["revision"] == original["availability_revision"] and claim)
             with self._ownership_lock:
                 adopted = adopted and not self._closed and GraphIdentity(**request["identity"]) not in self._stopped
             identity = GraphIdentity(**request["identity"])
@@ -1174,7 +1168,7 @@ class ReadOnlyToolGateway:
                     evidence_id=result["evidence_ref"]["artifact_id"], truncated=result["truncated"],
                     adopted=adopted, created_at=now,
                 )
-            tx.execute("UPDATE runs SET version=version+1 WHERE id=?", (run_id,))
+            tool_ledger.advance_version(tx, run_id)
             payload = {"call_id": call_id, "status": status, "result_ref": projection.reference.artifact_id}
             error = result.get("error_code", result.get("reason_code"))
             if error is not None:

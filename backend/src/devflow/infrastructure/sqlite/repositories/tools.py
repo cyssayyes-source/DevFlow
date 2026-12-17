@@ -59,3 +59,83 @@ class ToolLedger:
             (observation_id, call_id, run_id, epoch, input_seq, revision,
              data_id, evidence_id, int(truncated), int(adopted), created_at),
         )
+
+
+def tool_call(reader: sqlite3.Connection | SqliteUnitOfWork, call_id: str) -> sqlite3.Row | None:
+    # An ID owned by a different Run must not appear absent to review-only callers.
+    row: sqlite3.Row | None = reader.execute("SELECT * FROM tool_calls WHERE id=?", (call_id,)).fetchone()
+    return row
+
+
+def source_artifact(
+    reader: sqlite3.Connection | SqliteUnitOfWork, run_id: str, artifact_id: str
+) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = reader.execute(
+        "SELECT content_hash,size,classification,kind FROM artifacts WHERE id=? AND run_id=?",
+        (artifact_id, run_id),
+    ).fetchone()
+    return row
+
+
+def run(reader: sqlite3.Connection | SqliteUnitOfWork, run_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = reader.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
+    return row
+
+
+def policy(tx: SqliteUnitOfWork, run_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT config_hash,execution_policy_digest FROM run_configurations WHERE run_id=?", (run_id,)
+    ).fetchone()
+    return row
+
+
+def retirement_calls(reader: sqlite3.Connection | SqliteUnitOfWork, run_id: str) -> list[sqlite3.Row]:
+    rows: list[sqlite3.Row] = reader.execute(
+        "SELECT id,execution_epoch,worker_id,request_hash,reservation_id,status,result,result_projection_id,"
+        "adopted,finished_at FROM tool_calls WHERE run_id=? ORDER BY id", (run_id,)
+    ).fetchall()
+    return rows
+
+
+def cancellation_basis(connection: sqlite3.Connection, call_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = connection.execute(
+        "SELECT c.*,k.config_snapshot,r.worker_id AS current_worker,"
+        "r.execution_epoch AS current_epoch FROM tool_calls c JOIN runs r ON r.id=c.run_id "
+        "JOIN run_configurations k ON k.run_id=c.run_id WHERE c.id=?", (call_id,)
+    ).fetchone()
+    return row
+
+
+def plan(tx: SqliteUnitOfWork, *, call_id: str, run_id: str, epoch: int, worker_id: str, request_hash: str,
+         request: str, tool_id: str, version: int, tool_ref: str, operation: str, input_seq: int, revision: int,
+         arguments_id: str, source_id: str, now: str) -> None:
+    tx.execute(
+        "INSERT INTO tool_calls (id,run_id,execution_epoch,worker_id,request_hash,request,tool_id,tool_version,tool_ref,"
+        "operation,based_input_seq,context_revision,arguments_artifact_id,source_artifact_id,status,created_at) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,'planned',?)",
+        (call_id, run_id, epoch, worker_id, request_hash, request, tool_id, version, tool_ref, operation,
+         input_seq, revision, arguments_id, source_id, now),
+    )
+
+
+def advance_version(tx: SqliteUnitOfWork, run_id: str) -> None:
+    tx.execute("UPDATE runs SET version=version+1 WHERE id=?", (run_id,))
+
+
+def audit_hook(tx: SqliteUnitOfWork, call_id: str, name: str, phase: str, outcome: str, reason: str | None,
+               evidence: str | None, now: str) -> None:
+    tx.execute(
+        "INSERT INTO tool_hook_audit (call_id,hook_id,phase,outcome,reason_code,evidence_ref,occurred_at) VALUES (?,?,?,?,?,?,?)",
+        (call_id, name, phase, outcome, reason, evidence, now),
+    )
+
+
+def set_projection(tx: SqliteUnitOfWork, call_id: str, projection_id: str) -> None:
+    tx.execute("UPDATE tool_calls SET arguments_projection_id=? WHERE id=?", (projection_id, call_id))
+
+
+def availability(tx: SqliteUnitOfWork, tool_id: str, version: int) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT status,revision FROM tool_availability WHERE tool_id=? AND version=?", (tool_id, version)
+    ).fetchone()
+    return row
