@@ -52,6 +52,10 @@ subprocess boundary remain unchanged.
 - The Agent ledger repository stores decision receipts, completion candidates,
   and loop history. The runtime owns the transaction so a failed version check
   rolls back the event insert together with its state change.
+- Loop append and replay rules are tested without a database in
+  `tests/unit/application/test_loop_policy.py`. Role candidates and ordered
+  tool mappings share a transaction. Validation requests, captures and
+  assessments use the validation repository with caller-owned commits.
 - Agent plan, plan-head, invalidation, and step-acceptance SQL is owned by
   the plan repository. Evidence authorization remains in the runtime ledger.
 - Generic context exposure, provider binding, tool definition, model step,
