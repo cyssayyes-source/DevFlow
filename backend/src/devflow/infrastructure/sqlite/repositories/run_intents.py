@@ -46,7 +46,22 @@ def existing(tx: SqliteUnitOfWork, session_id: str, key: str) -> sqlite3.Row | N
     return row
 
 
-def has_receipt(tx: SqliteUnitOfWork, scope: str, key: str) -> bool:
+def credential_state(tx: SqliteUnitOfWork, run_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT status,execution_epoch,cancel_requested_at FROM runs WHERE id=?", (run_id,)
+    ).fetchone()
+    return row
+
+
+def credential_receipt(reader: Reader, run_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = reader.execute(
+        "SELECT * FROM command_receipts WHERE scope=? AND idempotency_key='install'",
+        ("run_credential:" + run_id,),
+    ).fetchone()
+    return row
+
+
+def has_receipt(tx: Reader, scope: str, key: str) -> bool:
     return (
         tx.execute("SELECT 1 FROM command_receipts WHERE scope=? AND idempotency_key=?", (scope, key)).fetchone()
         is not None

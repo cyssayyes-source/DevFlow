@@ -208,6 +208,7 @@ files = [
     "backend/src/devflow/runtime/run_authorization.py",
     "backend/src/devflow/runtime/run_authorization_service.py",
     "backend/src/devflow/runtime/run_credentials.py",
+    "backend/src/devflow/infrastructure/sqlite/repositories/run_intents.py",
     "backend/src/devflow/runtime/generation.py",
     "backend/src/devflow/runtime/desktop_controls.py",
     "backend/src/devflow/runtime/model_retry.py",

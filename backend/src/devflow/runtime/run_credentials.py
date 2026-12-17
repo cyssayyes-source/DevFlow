@@ -11,6 +11,7 @@ from contracts.validation import loads
 from devflow.infrastructure.credentials.persistent import PersistentCredentialResolver, SqliteProviderConfigurations
 from devflow.infrastructure.models.runtime_bindings import BoundModelCredentials
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
+from devflow.infrastructure.sqlite.repositories import run_intents
 from devflow.infrastructure.sqlite.database import request_digest
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec
 from devflow.application.common.errors import AdmissionDenied
@@ -91,12 +92,11 @@ class RunCredentialStore:
                     run_id = row["run_id"]
                     assert run_id is not None
                     self.scheduler.authorize_run(tx, run_id, require_native=True)
-                    run = tx.execute("SELECT status,execution_epoch FROM runs WHERE id=?", (run_id,)).fetchone()
+                    run = run_intents.credential_state(tx, run_id)
                     if run is None or run["status"] != "queued" or run["execution_epoch"] != 0:
                         raise AdmissionDenied("RUN_CREDENTIAL_ALREADY_STARTED")
                     scope = "run_credential:" + run_id
-                    if tx.execute("SELECT 1 FROM command_receipts WHERE scope=? AND idempotency_key='install'",
-                                  (scope,)).fetchone() is not None:
+                    if run_intents.has_receipt(tx, scope, "install"):
                         raise AdmissionDenied("RUN_CREDENTIAL_ALREADY_INSTALLED")
                     profile = document["configuration"]["runtime_profile"]
                     try:
@@ -160,7 +160,7 @@ class RunCredentialStore:
             with self.scheduler.health.lifecycle.operation(), self.scheduler.database.transaction() as tx:
                 self.scheduler.require_ready()
                 self.scheduler.authorize_run(tx, run_id, require_native=True)
-                run = tx.execute("SELECT status,cancel_requested_at FROM runs WHERE id=?", (run_id,)).fetchone()
+                run = run_intents.credential_state(tx, run_id)
                 if run is None or run["status"] in _TERMINAL or run["cancel_requested_at"] is not None:
                     raise AdmissionDenied("RUN_CREDENTIAL_NOT_EXECUTABLE")
                 configuration = self.intents.runs.configuration(run_id)
@@ -184,8 +184,7 @@ class RunCredentialStore:
 
     @staticmethod
     def _verify_receipt(reader: SqliteUnitOfWork | sqlite3.Connection, run_id: str, entry: _Entry) -> None:
-        row = reader.execute("SELECT * FROM command_receipts WHERE scope=? AND idempotency_key='install'",
-                             ("run_credential:" + run_id,)).fetchone()
+        row = run_intents.credential_receipt(reader, run_id)
         if (row is None or row["response_status"] != 201
                 or row["request_hash"] != request_digest(loads(entry.request))
                 or row["response_body"].encode() != entry.response):
@@ -202,9 +201,8 @@ class RunCredentialStore:
                 if entry is not None:
                     self._verify_receipt(reader, run_id, entry)
                     return "blocked" if closed else "installed"
-                row = reader.execute("SELECT 1 FROM command_receipts WHERE scope=? AND idempotency_key='install'",
-                                     ("run_credential:" + run_id,)).fetchone()
-                return "unavailable" if row is not None else "absent"
+                installed = run_intents.has_receipt(reader, "run_credential:" + run_id, "install")
+                return "unavailable" if installed else "absent"
         except (StorageError, sqlite3.DatabaseError):
             self._fault()
             raise
