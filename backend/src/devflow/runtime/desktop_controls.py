@@ -185,17 +185,17 @@ class DesktopControls:
         try:
             if operation == "submitGuidance":
                 status = 201
-                response = self.owner.inputs._guidance(run_id, request, idempotency_key=key, admit=admit)
+                response = self.owner.inputs.guidance(run_id, request, idempotency_key=key, admit=admit)
             elif operation == "answerQuestion":
                 assert binding is not None
                 assert identity is not None
                 status = 202
-                response = self.owner.human._questions()._answer(identity, binding, request, idempotency_key=key, admit=admit)
+                response = self.owner.human.answer(identity, binding, request, idempotency_key=key, admit=admit)
             else:
                 assert binding is not None
                 assert identity is not None
                 status = 202
-                response = self.owner.human._decide(identity, binding, request, idempotency_key=key, admit=admit)
+                response = self.owner.human.decide(identity, binding, request, idempotency_key=key, admit=admit)
         except (AdmissionDenied, IdempotencyConflict):
             raise
         except ContractError:

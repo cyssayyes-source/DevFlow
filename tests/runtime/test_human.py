@@ -132,6 +132,19 @@ class HumanTests(HumanFixture, unittest.IsolatedAsyncioTestCase):
             self.assertEqual(connection.execute("SELECT count(*) FROM human_resume_intents").fetchone()[0], 1)
         self.assertEqual(self.service.get(self.identity.run_id)["blocking_approval_id"], binding.wait_id)
 
+    async def test_public_decision_admission_is_only_required_for_new_receipts(self):
+        binding, _, _ = await self.pending()
+        request = self.decision(binding)
+
+        def deny(tx):
+            raise AdmissionDenied("CONTROL_DENIED")
+
+        with self.assertRaisesRegex(AdmissionDenied, "CONTROL_DENIED"):
+            self.human.decide(self.identity, binding, request, idempotency_key="decision", admit=deny)
+        response = self.human.decide(self.identity, binding, request, idempotency_key="decision")
+        self.assertEqual(self.human.decide(self.identity, binding, request, idempotency_key="decision", admit=deny),
+                         response)
+
     async def test_paused_decision_persists_but_resume_rejected(self):
         binding, _, waiting = await self.pending()
         self.scheduler.set_pause(PauseCommand(self.identity.run_id, 0, "pause", "pause"))

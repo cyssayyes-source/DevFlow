@@ -82,8 +82,8 @@ class HumanWaitService:
             expires_at=expires_at, expiry_action=expiry_action, source=source)
 
     def answer(self, identity: GraphIdentity, binding: WaitBinding, request: dict[str, Any], *,
-               idempotency_key: str) -> dict[str, Any]:
-        return self._questions().answer(identity, binding, request, idempotency_key=idempotency_key)
+               idempotency_key: str, admit: Callable[[SqliteUnitOfWork], None] | None = None) -> dict[str, Any]:
+        return self._questions().answer(identity, binding, request, idempotency_key=idempotency_key, admit=admit)
 
     def _run(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> sqlite3.Row:
         self.scheduler.lease.require_held()
@@ -529,9 +529,9 @@ class HumanWaitService:
             raise AdmissionDenied("WAIT_BINDING_CONFLICT")
 
     def decide(self, identity: GraphIdentity, binding: WaitBinding, request: dict[str, Any], *,
-               idempotency_key: str) -> dict[str, Any]:
+               idempotency_key: str, admit: Callable[[SqliteUnitOfWork], None] | None = None) -> dict[str, Any]:
         with self.scheduler.health.lifecycle.operation():
-            return self._decide(identity, binding, request, idempotency_key=idempotency_key)
+            return self._decide(identity, binding, request, idempotency_key=idempotency_key, admit=admit)
 
     def _decide(self, identity: GraphIdentity, binding: WaitBinding, request: dict[str, Any], *,
                 idempotency_key: str, admit: Callable[[SqliteUnitOfWork], None] | None = None) -> dict[str, Any]:

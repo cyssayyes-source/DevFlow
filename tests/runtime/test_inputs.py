@@ -107,6 +107,26 @@ class InputTests(InputFixture, unittest.IsolatedAsyncioTestCase):
         with self.db.snapshot() as connection:
             self.assertIsNone(connection.execute('SELECT * FROM workspace_claims WHERE run_id=?', (queued['id'],)).fetchone())
 
+    async def test_public_input_commands_gate_fresh_writes_only(self):
+        _, binding, _, _ = await self.pending()
+        request = self.command(binding)
+
+        def deny(tx):
+            raise AdmissionDenied("CONTROL_DENIED")
+
+        def answer(admit):
+            return self.human.answer(self.identity, binding, request, idempotency_key="a", admit=admit)
+
+        def guidance(admit):
+            return self.inputs.guidance(self.identity.run_id, {"kind": "guidance", "text": "test"},
+                                        idempotency_key="g", admit=admit)
+
+        for command in (answer, guidance):
+            with self.assertRaisesRegex(AdmissionDenied, "CONTROL_DENIED"):
+                command(deny)
+            receipt = command(None)
+            self.assertEqual(command(deny), receipt)
+
     async def test_answer_preserves_pause_and_guidance_preserves_answer_intent(self):
         _, binding, _, waiting = await self.pending()
         self.scheduler.set_pause(PauseCommand(self.identity.run_id, 0, 'pause', 'pause'))

@@ -109,9 +109,10 @@ class InputService:
             raise StorageError('INPUT_RECEIPT_MISSING')
         return _input(receipt)
 
-    def guidance(self, run_id: str, request: dict[str, Any], *, idempotency_key: str) -> dict[str, Any]:
+    def guidance(self, run_id: str, request: dict[str, Any], *, idempotency_key: str,
+                 admit: Callable[[SqliteUnitOfWork], None] | None = None) -> dict[str, Any]:
         with self.scheduler.health.lifecycle.operation():
-            return self._guidance(run_id, request, idempotency_key=idempotency_key)
+            return self._guidance(run_id, request, idempotency_key=idempotency_key, admit=admit)
 
     def _guidance(self, run_id: str, request: dict[str, Any], *, idempotency_key: str,
                   admit: Callable[[SqliteUnitOfWork], None] | None = None) -> dict[str, Any]:
@@ -516,9 +517,9 @@ class QuestionWaitService(HumanWaitService):
                                                           'question_id': binding.wait_id}, now)
 
     def answer(self, identity: GraphIdentity, binding: WaitBinding, request: dict[str, Any], *,
-               idempotency_key: str) -> dict[str, Any]:
+               idempotency_key: str, admit: Callable[[SqliteUnitOfWork], None] | None = None) -> dict[str, Any]:
         with self.scheduler.health.lifecycle.operation():
-            return self._answer(identity, binding, request, idempotency_key=idempotency_key)
+            return self._answer(identity, binding, request, idempotency_key=idempotency_key, admit=admit)
 
     def _answer(self, identity: GraphIdentity, binding: WaitBinding, request: dict[str, Any], *,
                 idempotency_key: str, admit: Callable[[SqliteUnitOfWork], None] | None = None) -> dict[str, Any]:
