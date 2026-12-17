@@ -137,6 +137,14 @@ def latest_segment_evidence(tx: sqlite3.Connection | SqliteUnitOfWork, run_id: s
     return row
 
 
+def latest_settled_segment(tx: SqliteUnitOfWork, run_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT * FROM graph_segments WHERE run_id=? AND status='settled' ORDER BY rowid DESC LIMIT 1",
+        (run_id,),
+    ).fetchone()
+    return row
+
+
 def latest_segment_id(tx: SqliteUnitOfWork, run_id: str) -> str | None:
     row = tx.execute("SELECT id FROM graph_segments WHERE run_id=? ORDER BY rowid DESC LIMIT 1", (run_id,)).fetchone()
     return None if row is None else str(row["id"])

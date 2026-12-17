@@ -24,6 +24,7 @@ from devflow.agent.state.ports import (
 )
 from devflow.application.approvals.stage import require_current_basis, validate_proposal
 from devflow.infrastructure.sqlite.repositories import approvals
+from devflow.infrastructure.sqlite.repositories import graph_segments
 from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
 from devflow.agent.state.graph_recovery import UnenteredWaitProof
 from devflow.application.runs.projections import run_projection
@@ -210,8 +211,7 @@ class HumanWaitService:
                 segment_id: str | None = None) -> sqlite3.Row:
         if position.identity != identity:
             raise AdmissionDenied("GRAPH_IDENTITY_CONFLICT")
-        row = tx.execute("SELECT * FROM graph_segments WHERE run_id=? AND status='settled' ORDER BY rowid DESC LIMIT 1",
-                         (identity.run_id,)).fetchone()
+        row = graph_segments.latest_settled_segment(tx, identity.run_id)
         if row is None or row["execution_epoch"] != identity.execution_epoch or row["position"] != _graph(position):
             raise AdmissionDenied("WAIT_STOPPED_POSITION_REQUIRED")
         if segment_id is not None and row["id"] != segment_id:
@@ -220,7 +220,7 @@ class HumanWaitService:
                                                          expected_identity=identity))
         if not drain.driver_stopped or not drain.writers_stopped or drain.pending_writes or drain.write_failures or drain.checkpoint_id != position.checkpoint_id:
             raise AdmissionDenied("WAIT_STOPPED_POSITION_REQUIRED")
-        return cast(sqlite3.Row, row)
+        return row
 
     async def recheck_wait_entry(self, identity: GraphIdentity, request: WaitRequest, binding: WaitBinding,
                                  position: GraphPosition) -> WaitEntry:
@@ -298,8 +298,7 @@ class HumanWaitService:
             segment = self._parked(tx, identity, proof.position, segment_id)
             if segment["operation"] != "advance" or loads(segment["request"]).get("expected") != loads(row["entry_origin"]):
                 raise AdmissionDenied("WAIT_ORIGINAL_POSITION_REQUIRED")
-            if tx.execute("SELECT 1 FROM graph_segments WHERE run_id=? AND status IN ('reserved','unknown')",
-                          (identity.run_id,)).fetchone():
+            if graph_segments.unsettled_segments(tx, identity.run_id):
                 raise AdmissionDenied("WAIT_GRAPH_UNSETTLED")
             if row["wait_position"] is not None or tx.execute(
                     f"SELECT 1 FROM {self.intent_table} WHERE {self.intent_column}=?", (row["id"],)).fetchone():
@@ -395,8 +394,7 @@ class HumanWaitService:
         with self.database.transaction() as tx:
             row = self._approval(tx, identity, binding)
             segment = self._parked(tx, identity, evidence.position, segment_id)
-            if tx.execute("SELECT 1 FROM graph_segments WHERE run_id=? AND status IN ('reserved','unknown')",
-                          (identity.run_id,)).fetchone():
+            if graph_segments.unsettled_segments(tx, identity.run_id):
                 raise AdmissionDenied("WAIT_GRAPH_UNSETTLED")
             if row["settled"]:
                 if row["confirmed_segment_id"] == segment_id:
