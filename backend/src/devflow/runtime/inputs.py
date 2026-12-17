@@ -17,7 +17,7 @@ from devflow.agent.agent_documents import decode_agent_document
 from devflow.agent.decisions import QuestionProposal
 from devflow.agent.graph_documents import decode_graph_document, encode_graph_document
 from devflow.infrastructure.sqlite.repositories.messages import MessageRepository
-from devflow.infrastructure.sqlite.repositories import input_applications as input_repository, run_control
+from devflow.infrastructure.sqlite.repositories import input_applications as input_repository, questions as question_repository, run_control
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
@@ -332,8 +332,9 @@ class QuestionWaitService(HumanWaitService):
         source_document = None
         if source is not None:
             with self.database.snapshot() as connection:
-                candidate = connection.execute('SELECT decision FROM role_candidates WHERE model_step_id=? AND run_id=?',
-                    (source.source.model_step_id, identity.run_id)).fetchone()
+                candidate = question_repository.candidate_decision(
+                    connection, identity.run_id, source.source.model_step_id
+                )
             if candidate is None or decode_agent_document(candidate['decision'].encode(), expected_type=QuestionProposal) != source:
                 raise AdmissionDenied('ROLE_CANDIDATE_BINDING_MISMATCH')
             source_document = candidate['decision']
@@ -343,7 +344,7 @@ class QuestionWaitService(HumanWaitService):
             raise AdmissionDenied('QUESTION_SOURCE_REQUIRED')
         binding_hash = request_digest(proposal)
         with self.database.snapshot() as connection:
-            prior = connection.execute('SELECT * FROM question_proposals WHERE request_id=?', (request_id,)).fetchone()
+            prior = question_repository.proposal(connection, request_id)
             if prior is not None:
                 if prior['binding_hash'] != binding_hash:
                     raise IdempotencyConflict('Question request binds a different immutable proposal')
@@ -361,30 +362,30 @@ class QuestionWaitService(HumanWaitService):
                 raise AdmissionDenied('QUESTION_EXPIRED')
             if source is not None:
                 self._check_candidate(tx, identity, source, question)
-            prior = tx.execute('SELECT * FROM question_proposals WHERE request_id=?', (request_id,)).fetchone()
+            prior = question_repository.proposal(tx, request_id)
             if prior is not None:
                 if prior['binding_hash'] != binding_hash:
                     raise IdempotencyConflict('Question request binds a different immutable proposal')
                 return WaitRequest(**loads(prior['request']))
             now = utc_timestamp(self.scheduler.clock())
             self.registry.register(tx, record, kind='question_proposal', created_at=now)
-            tx.execute('INSERT INTO question_proposals VALUES (?,?,?,?,?,?,?,?,?)',
-                       (request_id, identity.run_id, identity.execution_epoch, question_key, request.proposal_ref,
-                        _json(asdict(request)), _json(question), binding_hash, now))
+            question_repository.insert_proposal(
+                tx, request_id, identity.run_id, identity.execution_epoch, question_key, request.proposal_ref,
+                _json(asdict(request)), _json(question), binding_hash, now,
+            )
             if source is not None:
-                tx.execute('INSERT INTO question_candidate_sources VALUES (?,?,?)',
-                           (request_id, source.source.model_step_id, source_document))
+                assert source_document is not None
+                question_repository.insert_candidate_source(tx, request_id, source.source.model_step_id, source_document)
             tx.commit()
         return request
 
     def _approval(self, tx: SqliteUnitOfWork, identity: GraphIdentity, binding: WaitBinding) -> sqlite3.Row:
         self._run(tx, identity)
-        row = tx.execute('SELECT q.*,p.question,p.request,p.binding_hash FROM questions q '
-                         'JOIN question_proposals p USING(request_id) WHERE q.id=?', (binding.wait_id,)).fetchone()
+        row = question_repository.wait(tx, binding.wait_id)
         if row is None or binding.kind != 'question' or (row['run_id'], row['execution_epoch'], row['revision']) != (
                 identity.run_id, identity.execution_epoch, binding.revision):
             raise AdmissionDenied('WAIT_BINDING_CONFLICT')
-        return cast(sqlite3.Row, row)
+        return row
 
     def _check_candidate(self, tx: SqliteUnitOfWork, identity: GraphIdentity,
                          source: QuestionProposal, question: dict[str, Any]) -> None:
@@ -393,8 +394,7 @@ class QuestionWaitService(HumanWaitService):
         self.question_source_check(tx, identity, source, question)
 
     def _source(self, tx: SqliteUnitOfWork, identity: GraphIdentity, row: sqlite3.Row) -> None:
-        source = tx.execute('SELECT decision FROM question_candidate_sources WHERE request_id=?',
-                            (row['request_id'],)).fetchone()
+        source = question_repository.candidate_source(tx, row['request_id'])
         if source is not None:
             decision = decode_agent_document(source['decision'].encode(), expected_type=QuestionProposal)
             self._check_candidate(tx, identity, decision, loads(row['question']))
@@ -429,11 +429,12 @@ class QuestionWaitService(HumanWaitService):
         with self.database.transaction() as tx:
             self.scheduler.require_ready()
             run = self._run(tx, identity)
-            proposal = tx.execute('SELECT * FROM question_proposals WHERE request_id=? AND run_id=? AND execution_epoch=?',
-                                  (request.request_id, identity.run_id, identity.execution_epoch)).fetchone()
+            proposal = question_repository.proposal_for_execution(
+                tx, request.request_id, identity.run_id, identity.execution_epoch
+            )
             if proposal is None or proposal['request'] != _json(asdict(request)):
                 raise AdmissionDenied('QUESTION_PROPOSAL_REQUIRED')
-            prior = tx.execute('SELECT id,revision FROM questions WHERE request_id=?', (request.request_id,)).fetchone()
+            prior = question_repository.wait_for_request(tx, request.request_id)
             if prior is not None:
                 return WaitBinding('question', prior['id'], prior['revision'])
             if run['blocking_approval_id'] is not None or run['blocking_question_id'] is not None:
@@ -445,13 +446,13 @@ class QuestionWaitService(HumanWaitService):
                     request.based_input_seq, request.based_input_seq, request.context_revision):
                 raise AdmissionDenied('CONTEXT_SUPERSEDED')
             self._source(tx, identity, proposal)
-            revision = tx.execute('SELECT coalesce(max(revision),0)+1 FROM questions WHERE run_id=? AND question_key=?',
-                                  (identity.run_id, proposal['question_key'])).fetchone()[0]
+            revision = question_repository.next_revision(tx, identity.run_id, proposal['question_key'])
             wait_id = 'question_' + uuid4().hex
-            tx.execute('INSERT INTO questions (id,request_id,run_id,execution_epoch,question_key,revision,status,created_at) '
-                       "VALUES (?,?,?,?,?,?,'preparing',?)", (wait_id, request.request_id, identity.run_id,
-                        identity.execution_epoch, proposal['question_key'], revision, utc_timestamp(self.scheduler.clock())))
-            tx.execute('UPDATE runs SET blocking_question_id=?,version=version+1 WHERE id=?', (wait_id, identity.run_id))
+            question_repository.insert_wait(
+                tx, wait_id, request.request_id, identity.run_id, identity.execution_epoch,
+                proposal['question_key'], revision, utc_timestamp(self.scheduler.clock()),
+            )
+            question_repository.set_blocking_question(tx, wait_id, identity.run_id)
             binding = WaitBinding('question', wait_id, revision)
             row = self._approval(tx, identity, binding)
             reason = self._reason(tx, identity, run, row)
