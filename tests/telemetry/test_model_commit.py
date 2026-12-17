@@ -106,7 +106,8 @@ class ModelCommitTelemetryTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase
         self.assertEqual(result.kind, "accepted")
         usage = {"input_tokens": 30, "output_tokens": 4, "cached_input_tokens": 10,
                  "measurement_quality": "measured"}
-        with patch.object(self.db, "read_one", side_effect=RuntimeError("observer read unavailable")):
+        with patch("devflow.runtime.model_telemetry.model_attempt_evidence",
+                   side_effect=RuntimeError("observer read unavailable")):
             self.gateway.record_usage(result.attempt_id, "bill", revision=2, usage=usage)
         self.assertEqual(self.gateway.budget(self.run["id"])["consumed"]["tokens"], 34)
         with patch("devflow.runtime.model_telemetry.project_model_attempt", side_effect=ValueError("unapproved token")):

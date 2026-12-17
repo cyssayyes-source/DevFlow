@@ -107,7 +107,7 @@ class ApplicationLayeringTests(unittest.TestCase):
             "unstarted_cancellation", "unstarted_recovery", "logical_steps", "run_credentials", "model_retry", "run_driver", "active_time",
             "models", "activity", "owners", "local_index_management", "desktop_runtime", "execution_shutdown", "capture",
             "generation", "workspace_context", "native_catalog", "finalization", "desktop_controls", "desktop_profiles",
-            "cancellation_dispositions", "telemetry_consumer", "pause", "inputs",
+            "cancellation_dispositions", "telemetry_consumer", "pause", "inputs", "model_telemetry",
         )
         sources = [runtime / f"{name}.py" for name in services]
         sources.extend(sorted(runtime.glob("compaction_*.py")))
@@ -116,7 +116,7 @@ class ApplicationLayeringTests(unittest.TestCase):
             direct_sql = [
                 node.lineno for node in ast.walk(tree)
                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-                and node.func.attr in {"execute", "executemany", "executescript"}
+                and node.func.attr in {"execute", "executemany", "executescript", "read_one", "read_all"}
                 and not (
                     (source.stem == "tools" and ast.unparse(node.func) in {"executor.execute", "self._process.execute"})
                     or (source.stem == "processes" and ast.unparse(node.func) == "self.process.execute")
