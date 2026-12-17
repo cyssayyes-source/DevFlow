@@ -7,7 +7,6 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 
 from contracts.validation import loads
-from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.runtime.local_index_bindings import LocalIndexContext
 from devflow.runtime.local_index_management import LocalIndexReceiptReader
@@ -47,7 +46,7 @@ class LocalIndexRuntime:
                 or invocation["execution_epoch"] != identity.execution_epoch):
             raise AdmissionDenied("INDEX_CONTEXT_MISMATCH")
         reference = ArtifactRef(**invocation["execution_workspace_ref"])
-        record = SqliteArtifactRegistry(self.service.database).get_artifact(reference.artifact_id)
+        record = self.service.registry.get_artifact(reference.artifact_id)
         raw = self.service.store.read_internal(reference, run_id=identity.run_id)
         expected = {"workspace_id": invocation["workspace_id"],
             "root_identity": f"{workspace.root_identity.volume}:{workspace.root_identity.file_id}",

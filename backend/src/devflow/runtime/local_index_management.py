@@ -16,7 +16,6 @@ from uuid import uuid4
 from contracts.validation import ContractError, loads
 from devflow.infrastructure.private_directory import verify_private_directory
 from devflow.infrastructure.sqlite import SqliteDatabase
-from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.workspaces.policy import validate_relative_path
 from devflow.runtime.local_index_bindings import IndexContextProvider, LocalIndexContext
@@ -236,7 +235,7 @@ class LocalIndexReceiptReader:
         if database is not service.database:
             raise ValueError("The original index artifact and receipt data domain is required")
         self._database, self._service = database, service
-        self._artifacts = SqliteArtifactRegistry(database)
+        self._artifacts = service.registry
         self._tool = canonical_bytes(build_tool)
 
     @staticmethod

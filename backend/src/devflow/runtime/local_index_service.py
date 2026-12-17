@@ -15,10 +15,9 @@ from typing import Any, Literal, TypeVar
 from contracts.validation import ContractError, loads, validate
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
-from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.workspaces.policy import validate_relative_path
 from devflow.application.common.errors import AdmissionDenied
-from devflow.application.common.artifacts import ArtifactRecord, ArtifactRef
+from devflow.application.common.artifacts import ArtifactRecord, ArtifactRef, ArtifactRegistry
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import StorageError
 from devflow.workspaces.models import FileSnapshot, WorkspaceError, WorkspacePort
@@ -93,13 +92,18 @@ class LocalIndexService:
 
     def __init__(self, database: SqliteDatabase, store: LocalArtifactStore) -> None:
         self.database, self.store = database, store
-        self._artifacts = SqliteArtifactRegistry(database)
+        self._artifacts = store.registry
         self._lock = RLock()
         self._key = secrets.token_bytes(32)
         self._revision = 0
         self._enabled = False
         self._model: LocalEmbeddings | None = None
         self._model_error: str | None = None
+
+    @property
+    def registry(self) -> ArtifactRegistry:
+        """Committed artifact registration capability for index records."""
+        return self._artifacts
 
     def configure(self, settings: SemanticSearchSettings) -> dict[str, Any]:
         """Trusted management input; run file verification in the retained worker."""
