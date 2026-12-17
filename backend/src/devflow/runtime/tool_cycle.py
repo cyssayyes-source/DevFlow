@@ -326,9 +326,8 @@ class ToolCycleService:
     def _group_document(self, tx: SqliteUnitOfWork, identity: GraphIdentity, group: ToolGroup) -> bytes:
         calls = []
         for mapping in self.verifier.mappings(tx, identity, group):
-            closure = tx.execute("SELECT reason,evidence_ref FROM tool_group_closures WHERE call_id=?", (mapping.call_id,)).fetchone()
-            row = tx.execute("SELECT status,result,adopted FROM tool_calls WHERE id=? AND run_id=?",
-                             (mapping.call_id, identity.run_id)).fetchone()
+            closure = tool_repository.group_closure(tx, mapping.call_id)
+            row = tool_repository.tool_call_for_run(tx, mapping.call_id, identity.run_id)
             if closure is not None:
                 value = {"kind": "not_executed", "reason": closure["reason"], "evidence_ref": closure["evidence_ref"]}
             elif row is None or row["status"] in {"planned", "started", "unknown"}:
@@ -343,7 +342,7 @@ class ToolCycleService:
     async def verify_tool_group(self, identity: GraphIdentity, group: ToolGroup) -> str:
         with self.database.transaction() as tx:
             content = self._group_document(tx, identity, group)
-            prior = tx.execute("SELECT evidence_ref,document FROM tool_group_results WHERE group_ref=?", (group.group_ref,)).fetchone()
+            prior = tool_repository.group_result(tx, group.group_ref)
             if prior is not None:
                 if prior["document"].encode() != content:
                     raise AdmissionDenied("TOOL_GROUP_RESULT_CONFLICT")
@@ -352,15 +351,17 @@ class ToolCycleService:
         with self.database.transaction() as tx:
             if self._group_document(tx, identity, group) != content:
                 raise AdmissionDenied("TOOL_GROUP_RESULT_CONFLICT")
-            prior = tx.execute("SELECT evidence_ref,document FROM tool_group_results WHERE group_ref=?", (group.group_ref,)).fetchone()
+            prior = tool_repository.group_result(tx, group.group_ref)
             if prior is not None:
                 if prior["document"].encode() != content:
                     raise AdmissionDenied("TOOL_GROUP_RESULT_CONFLICT")
                 return cast(str, prior["evidence_ref"])
             now = utc_timestamp(self.scheduler.clock())
             self.registry.register(tx, evidence, kind="tool_group_result", created_at=now)
-            tx.execute("INSERT INTO tool_group_results VALUES (?,?,?,?,?)",
-                       (group.group_ref, identity.run_id, evidence.reference.artifact_id, content.decode(), now))
+            tool_repository.insert_group_result(
+                tx, group_ref=group.group_ref, run_id=identity.run_id,
+                evidence_ref=evidence.reference.artifact_id, document=content.decode(), created_at=now,
+            )
             tx.commit()
         return evidence.reference.artifact_id
 

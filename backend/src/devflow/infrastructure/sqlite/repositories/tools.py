@@ -136,6 +136,22 @@ def group_closure(tx: SqliteUnitOfWork, call_id: str) -> sqlite3.Row | None:
     return row
 
 
+def group_result(tx: SqliteUnitOfWork, group_ref: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT evidence_ref,document FROM tool_group_results WHERE group_ref=?", (group_ref,)
+    ).fetchone()
+    return row
+
+
+def insert_group_result(
+    tx: SqliteUnitOfWork, *, group_ref: str, run_id: str, evidence_ref: str, document: str, created_at: str,
+) -> None:
+    tx.execute(
+        "INSERT INTO tool_group_results VALUES (?,?,?,?,?)",
+        (group_ref, run_id, evidence_ref, document, created_at),
+    )
+
+
 def retirement_calls(reader: sqlite3.Connection | SqliteUnitOfWork, run_id: str) -> list[sqlite3.Row]:
     rows: list[sqlite3.Row] = reader.execute(
         "SELECT id,execution_epoch,worker_id,request_hash,reservation_id,status,result,result_projection_id,"
