@@ -20,6 +20,11 @@ class SqliteCatalogArtifactRegistry:
     def __init__(self, database: SqliteDatabase) -> None:
         self._database = database
 
+    @property
+    def database(self) -> SqliteDatabase:
+        """Database identity owned by this catalog adapter."""
+        return self._database
+
     def get_catalog_artifact(self, artifact_id: str) -> CatalogArtifactRecord | None:
         validate_artifact_id(artifact_id)
         row = self._database.read_one("SELECT c.*, EXISTS(SELECT 1 FROM artifacts WHERE id=c.id) AS run_owned "

@@ -132,11 +132,11 @@ class AgentExecutionOwner:
         if (scheduler.owner is None or scheduler.owner.checkpoints is not saver
                 or scheduler.activity is not None or runs.database is not scheduler.database
                 or runs.health is not scheduler.health or runs._metadata._database is not scheduler.database
-                or not isinstance(store._registry, SqliteArtifactRegistry)
-                or store._registry._database is not scheduler.database
-                or not isinstance(store._catalog_registry, SqliteCatalogArtifactRegistry)
-                or store._catalog_registry._database is not scheduler.database
-                or store._root.resolve() != scheduler.lease.directory.resolve() / "artifacts"):
+                or not isinstance(store.registry, SqliteArtifactRegistry)
+                or store.registry.database is not scheduler.database
+                or not isinstance(store.catalog_registry, SqliteCatalogArtifactRegistry)
+                or store.catalog_registry.database is not scheduler.database
+                or store.root.resolve() != scheduler.lease.directory.resolve() / "artifacts"):
             raise ValueError("Execution owner requires the original stores, registered owner and shared health")
         if type(bindings) is not tuple or any(type(binding) is not NativeReadBinding for binding in bindings):
             raise ValueError("Only explicit immutable native read bindings are supported")

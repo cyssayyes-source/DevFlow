@@ -88,6 +88,11 @@ class LocalArtifactStore:
         """Application-owned artifact directory identity."""
         return self._root
 
+    @property
+    def catalog_registry(self) -> CatalogArtifactRegistry | None:
+        """Committed catalog ownership capability used by composition checks."""
+        return self._catalog_registry
+
     def _path(self, artifact_id: str) -> Path:
         validate_artifact_id(artifact_id)
         return self._root / (artifact_id + ".blob")

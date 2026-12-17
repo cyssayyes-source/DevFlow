@@ -140,13 +140,13 @@ class RuntimeCapture:
         self.database, self.health = self.scheduler.database, self.scheduler.health
         if activity.tools._store is not artifacts:
             raise ValueError("Capture requires the original artifact store")
-        if (not isinstance(artifacts._registry, SqliteArtifactRegistry)
-                or artifacts._registry._database is not self.database
-                or not isinstance(artifacts._catalog_registry, SqliteCatalogArtifactRegistry)
-                or artifacts._catalog_registry._database is not self.database):
+        if (not isinstance(artifacts.registry, SqliteArtifactRegistry)
+                or artifacts.registry.database is not self.database
+                or not isinstance(artifacts.catalog_registry, SqliteCatalogArtifactRegistry)
+                or artifacts.catalog_registry.database is not self.database):
             raise AdmissionDenied("CAPTURE_ARTIFACT_DATABASE_REQUIRED")
         directory = self.scheduler.lease.directory.resolve()
-        business, root, checkpoint = self.database.path, artifacts._root, Path(checkpoints.store_path)
+        business, root, checkpoint = self.database.path, artifacts.root, Path(checkpoints.store_path)
         if (any(path != path.resolve() or path.parent != directory for path in (business, root, checkpoint))
                 or len({business, root, checkpoint}) != 3
                 or self.database.write_barrier.path != business or artifacts.write_barrier.path != root):
