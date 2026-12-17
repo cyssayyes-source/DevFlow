@@ -37,6 +37,7 @@ from devflow.agent.state.compaction_request import CompactionRequest
 from devflow.agent.state.compaction_link import PreparedCompactionLink
 from devflow.agent.state.compaction_fallback import PreparedCompactionFallback
 from devflow.application.models.ports import ModelProvider, ProviderCancelled
+from devflow.application.models.budget import require_attempt_capacity
 from devflow.application.models.protocol import ModelProtocol as ModelProtocol
 from devflow.application.models.retry import RetryAfter
 from devflow.agent.state.logical_model import ModelLoopLimit, PreparedLogicalModel
@@ -801,15 +802,11 @@ class ModelGateway:
             tokens = step["input_bound"] + request["max_output_tokens"]
             seconds = request["timeout_seconds"]
             budget = limits.budget
-            if budget is not None and (account["model_attempts"] >= budget.max_model_attempts
-                    or attempt_no > min(100, budget.max_attempts_per_step)
-                    or tokens + account["consumed_tokens"] + account["reserved_tokens"] > budget.max_total_tokens
-                    or seconds + account["active_seconds"] + account["reserved_seconds"] > budget.max_active_seconds):
-                raise AdmissionDenied("MODEL_BUDGET_EXHAUSTED")
-            if (attempt_no > _MAX or account["model_attempts"] >= _MAX
-                    or tokens + account["consumed_tokens"] + account["reserved_tokens"] > _MAX
-                    or seconds + account["active_seconds"] + account["reserved_seconds"] > _MAX):
-                raise AdmissionDenied("MODEL_ACCOUNTING_CAPACITY_EXCEEDED")
+            require_attempt_capacity(
+                budget=budget, attempt_no=attempt_no, model_attempts=account["model_attempts"],
+                tokens=tokens, consumed_tokens=account["consumed_tokens"], reserved_tokens=account["reserved_tokens"],
+                seconds=seconds, active_seconds=account["active_seconds"], reserved_seconds=account["reserved_seconds"],
+            )
             attempt_id = _new("attempt_")
             config = loads(run["config_snapshot"])
             actual = {"step": request, "attempt_id": attempt_id, "attempt_no": attempt_no,

@@ -18,7 +18,7 @@ from devflow.infrastructure.sqlite.repositories import (
     accounting, agent_ledger, agent_plans, compaction, graph_segments, model_steps, role_candidates,
 )
 from devflow.runtime.agent_sources import AgentSourceService
-from devflow.runtime.models import ModelGateway, ModelProtocol, _MAX, _RETRYABLE
+from devflow.runtime.models import ModelGateway, ModelProtocol, _RETRYABLE
 from devflow.runtime.compaction_attempts import require_compaction_preparation
 from devflow.runtime.compaction_successor_authority import require_adopted_successor
 from devflow.runtime.compaction_successor_records import require_successor_record
@@ -33,6 +33,7 @@ from devflow.agent.state.compaction_fallback import PreparedCompactionFallback
 from devflow.agent.state.ports import GraphIdentity, GraphPosition
 from devflow.agent.state.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.application.models.retry_resolution import ModelRetryResolution
+from devflow.application.models.budget import require_attempt_capacity
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.application.common.time import utc_timestamp
 from devflow.tools.validation import canonical_bytes
@@ -303,15 +304,11 @@ class ModelRetryService:
         tokens = step["input_bound"] + request["max_output_tokens"]
         seconds = request["timeout_seconds"]
         budget = limits.budget
-        if budget is not None and (account["model_attempts"] >= budget.max_model_attempts
-                or attempt["attempt_no"] >= min(100, budget.max_attempts_per_step)
-                or tokens + account["consumed_tokens"] + account["reserved_tokens"] > budget.max_total_tokens
-                or seconds + account["active_seconds"] + account["reserved_seconds"] > budget.max_active_seconds):
-            raise AdmissionDenied("MODEL_BUDGET_EXHAUSTED")
-        if (attempt["attempt_no"] >= _MAX or account["model_attempts"] >= _MAX
-                or tokens + account["consumed_tokens"] + account["reserved_tokens"] > _MAX
-                or seconds + account["active_seconds"] + account["reserved_seconds"] > _MAX):
-            raise AdmissionDenied("MODEL_ACCOUNTING_CAPACITY_EXCEEDED")
+        require_attempt_capacity(
+            budget=budget, attempt_no=attempt["attempt_no"] + 1, model_attempts=account["model_attempts"],
+            tokens=tokens, consumed_tokens=account["consumed_tokens"], reserved_tokens=account["reserved_tokens"],
+            seconds=seconds, active_seconds=account["active_seconds"], reserved_seconds=account["reserved_seconds"],
+        )
         basis = self.gateway._basis(step)
         source_basis = basis
         if step["role"] == "compactor":

@@ -149,6 +149,7 @@ files = [
     "backend/src/devflow/application/workspace_validation/ports.py",
     "backend/src/devflow/application/models/retry.py",
     "backend/src/devflow/application/models/retry_resolution.py",
+    "backend/src/devflow/application/models/budget.py",
     "backend/src/devflow/application/workspace_protection/errors.py",
     "backend/src/devflow/application/workspace_protection/models.py",
     "backend/src/devflow/application/workspace_protection/ports.py",
