@@ -1,82 +1,36 @@
 """Immutable successor adoption facts, never a live graph or sending permit."""
 
-from dataclasses import asdict, dataclass
 from hashlib import sha256
-import sqlite3
-from typing import Any, cast
+from typing import cast
 
 from contracts.validation import loads, validate
 from devflow.agent.agent_documents import encode_agent_document
 from devflow.agent.compaction_link_documents import decode_compaction_link_document, encode_compaction_link_document
-from devflow.agent.graph_documents import decode_graph_document, encode_graph_document
+from devflow.agent.graph_documents import decode_graph_document
 from devflow.context.builder import canonical_bytes
+from devflow.application.context.adoption import (
+    AdoptedSuccessor as AdoptedSuccessor, CORRUPT as CORRUPT, FORMAT as FORMAT,
+    adoption_binding as adoption_binding, adoption_command as adoption_command, segment_binding as segment_binding,
+)
+from devflow.infrastructure.sqlite.repositories import compaction, model_steps
+from devflow.infrastructure.sqlite.repositories.graph_segments import read_segment_evidence
+from devflow.infrastructure.sqlite.repositories.runs import configuration
 from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
 from devflow.runtime.compaction_records import _object
 from devflow.runtime.compaction_successor_records import require_successor_record
 from devflow.runtime.logical_steps import LogicalModelSteps, successor_preparation_command
 from devflow.agent.ports import ModelRoleRequest
 from devflow.agent.state.compaction_link import PreparedCompactionLink, StoppedCompactionLink
-from devflow.agent.state.ports import DrainEvidence, GraphIdentity, GraphPosition
+from devflow.agent.state.ports import GraphIdentity, GraphPosition
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
 
 
-FORMAT = "devflow.compaction-adoption.v1"
-CORRUPT = "COMPACTION_ADOPTION_CORRUPT"
-
-
-@dataclass(frozen=True, slots=True)
-class AdoptedSuccessor:
-    proof: StoppedCompactionLink
-    segment_id: str
-    binding_sha256: str
-    adoption_ref: str
-
-
-def adoption_command(link: PreparedCompactionLink) -> dict[str, Any]:
-    return {"format": FORMAT, "link": loads(encode_compaction_link_document(link))}
-
-
-def segment_binding(row: sqlite3.Row, proof: StoppedCompactionLink) -> dict[str, Any]:
-    """Validate one original settled segment without requiring it to be latest."""
-    identity = proof.position.identity
-    request = {"expected": loads(encode_graph_document(proof.origin))}
-    position = encode_graph_document(proof.position)
-    try:
-        drain_bytes = row["drain"].encode()
-        drain = cast(DrainEvidence, decode_graph_document(drain_bytes,
-            expected_type=DrainEvidence, expected_identity=identity))
-        if (row["run_id"] != identity.run_id or row["execution_epoch"] != identity.execution_epoch
-                or row["operation"] != "advance" or row["status"] != "settled"
-                or row["request"] != canonical_bytes(request).decode()
-                or row["request_hash"] != request_digest({"operation": "advance", "identity": asdict(identity),
-                                                          "request": request})
-                or row["position"].encode() != position or encode_graph_document(drain) != drain_bytes
-                or proof.origin.identity != identity or proof.link.preparation.identity != identity
-                or not drain.driver_stopped or not drain.writers_stopped
-                or drain.pending_writes != 0 or drain.write_failures != 0
-                or drain.checkpoint_id != proof.position.checkpoint_id):
-            raise StorageError(CORRUPT)
-        return {"id": row["id"], "worker_id": row["worker_id"], "execution_epoch": row["execution_epoch"],
-            "request_hash": row["request_hash"], "position_sha256": sha256(position).hexdigest(),
-            "drain_sha256": sha256(drain_bytes).hexdigest()}
-    except (ValueError, TypeError, KeyError, AttributeError, OverflowError) as error:
-        raise StorageError(CORRUPT) from error
-
-
-def adoption_binding(proof: StoppedCompactionLink, segment: dict[str, Any],
-                     step_request_hash: str) -> dict[str, Any]:
-    return {**adoption_command(proof.link), "origin": loads(encode_graph_document(proof.origin)),
-        "position": loads(encode_graph_document(proof.position)), "segment": segment,
-        "step_request_hash": step_request_hash}
-
-
 def _load(tx: SqliteUnitOfWork, identity: GraphIdentity, request: ModelRoleRequest) -> AdoptedSuccessor | None:
-    row = tx.execute("SELECT * FROM compaction_adoptions WHERE successor_id=?", (request.request_id,)).fetchone()
+    row = compaction.adoption_by_successor(tx, request.request_id)
     scope = "compaction_adoption:" + identity.run_id
     if row is None:
-        if tx.execute("SELECT 1 FROM command_receipts WHERE scope=? AND idempotency_key=?",
-                      (scope, request.request_id)).fetchone():
+        if compaction.has_receipt(tx, scope, request.request_id):
             raise StorageError(CORRUPT)
         return None
     validate("common.schema.json", row["created_at"], "Timestamp", version=2)
@@ -95,22 +49,21 @@ def _load(tx: SqliteUnitOfWork, identity: GraphIdentity, request: ModelRoleReque
             or link.preparation.request != request or row["model_step_id"] != link.preparation.step.model_step_id
             or sha256(link_bytes).hexdigest() != row["link_hash"]):
         raise StorageError(CORRUPT)
-    configuration = tx.execute("SELECT config_hash FROM run_configurations WHERE run_id=?", (identity.run_id,)).fetchone()
-    if configuration is None:
+    config = configuration(tx, identity.run_id)
+    if config is None:
         raise StorageError(CORRUPT)
     maximum = read_run_limits(tx, identity.run_id).max_loops
     if maximum is None:
         raise StorageError(CORRUPT)
     try:
         original_preparation = LogicalModelSteps.read_receipt(tx, identity, request,
-            document=successor_preparation_command(record.successor, configuration[0]), maximum=maximum)
+            document=successor_preparation_command(record.successor, config["config_hash"]), maximum=maximum)
     except StorageError as error:
         raise StorageError(CORRUPT) from error
     if original_preparation != link.preparation:
         raise StorageError(CORRUPT)
-    segment = tx.execute("SELECT * FROM graph_segments WHERE id=?", (row["graph_segment_id"],)).fetchone()
-    step = tx.execute("SELECT * FROM model_steps WHERE run_id=? AND id=?",
-                      (identity.run_id, row["model_step_id"])).fetchone()
+    segment = read_segment_evidence(tx, row["graph_segment_id"])
+    step = model_steps.find(tx, identity.run_id, row["model_step_id"])
     if segment is None or step is None:
         raise StorageError(CORRUPT)
     prepared = link.preparation.step

@@ -22,3 +22,7 @@ def find(tx: SqliteUnitOfWork, run_id: str, step_id: str) -> sqlite3.Row | None:
 def find_attempt(tx: SqliteUnitOfWork, attempt_id: str) -> sqlite3.Row | None:
     row: sqlite3.Row | None = tx.execute("SELECT * FROM model_attempts WHERE id=?", (attempt_id,)).fetchone()
     return row
+
+
+def has_attempt(tx: SqliteUnitOfWork, step_id: str) -> bool:
+    return tx.execute("SELECT 1 FROM model_attempts WHERE model_step_id=? LIMIT 1", (step_id,)).fetchone() is not None

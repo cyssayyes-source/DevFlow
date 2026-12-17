@@ -122,3 +122,9 @@ def unsettled_segments(tx: SqliteUnitOfWork, run_id: str) -> list[sqlite3.Row]:
     return tx.execute(
         "SELECT * FROM graph_segments WHERE run_id=? AND status IN ('reserved','unknown')", (run_id,)
     ).fetchall()
+
+
+def read_segment_evidence(tx: SqliteUnitOfWork, segment_id: str) -> sqlite3.Row | None:
+    """Read the persisted request and result required to verify historical evidence."""
+    row: sqlite3.Row | None = tx.execute("SELECT * FROM graph_segments WHERE id=?", (segment_id,)).fetchone()
+    return row

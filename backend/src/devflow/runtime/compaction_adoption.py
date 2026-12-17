@@ -11,9 +11,13 @@ from devflow.agent.compaction_link_documents import encode_compaction_link_docum
 from devflow.context.builder import canonical_bytes
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.agent_runtime import AgentRuntimeService
-from devflow.runtime.compaction_adoption_records import (
-    AdoptedSuccessor, CORRUPT, adoption_binding, adoption_command, load_adoption_record, segment_binding,
+from devflow.application.context.adoption import (
+    AdoptedSuccessor, CORRUPT, adoption_binding, adoption_command, require_unsent_successor, segment_binding,
 )
+from devflow.infrastructure.sqlite.repositories import compaction, model_steps
+from devflow.infrastructure.sqlite.repositories.graph_segments import read_segment_evidence
+from devflow.infrastructure.sqlite.repositories.runs import configuration
+from devflow.runtime.compaction_adoption_records import load_adoption_record
 from devflow.runtime.compaction_successor_context import InspectedSuccessorContext, SuccessorContextVerifier
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.models import _ROLE_SCHEMAS
@@ -71,11 +75,11 @@ class CompactionAdoptionService:
                 raise StorageError(CORRUPT)
         except (AdmissionDenied, ValueError, TypeError, KeyError, AttributeError, OverflowError) as error:
             raise StorageError(CORRUPT) from error
-        row = tx.execute("SELECT config_snapshot FROM run_configurations WHERE run_id=?", (identity.run_id,)).fetchone()
+        row = configuration(tx, identity.run_id)
         if row is None:
             raise StorageError(CORRUPT)
-        gateway._check_tools(tx, request, loads(row[0]))
-        segment = tx.execute("SELECT * FROM graph_segments WHERE id=?", (original_segment["segment_id"],)).fetchone()
+        gateway._check_tools(tx, request, loads(row["config_snapshot"]))
+        segment = read_segment_evidence(tx, original_segment["segment_id"])
         if segment is None:
             raise StorageError(CORRUPT)
         binding = segment_binding(segment, proof)
@@ -97,19 +101,15 @@ class CompactionAdoptionService:
                 if existing.proof != proof or existing.binding_sha256 != digest:
                     raise StorageError(CORRUPT)
                 return existing
-            if (step["status"] != "prepared" or step["current_attempt_id"] is not None
-                    or step["accepted_attempt_id"] is not None or step["response_ref"] is not None
-                    or tx.execute("SELECT 1 FROM model_attempts WHERE model_step_id=? LIMIT 1",
-                                  (step["id"],)).fetchone() is not None):
-                raise AdmissionDenied("COMPACTION_SUCCESSOR_ALREADY_SENT")
+            require_unsent_successor(step, lambda: model_steps.has_attempt(tx, step["id"]))
             now = utc_timestamp(self.runtime.scheduler.clock())
             reference = "compaction_adoption_" + digest
-            tx.execute("INSERT INTO compaction_adoptions VALUES(?,?,?,?,?,?,?,?)", (
-                request.request_id, identity.run_id, step["id"], binding["segment"]["id"],
-                sha256(encode_compaction_link_document(proof.link)).hexdigest(), encoded.decode(), digest, now))
-            tx.store_receipt("compaction_adoption:" + identity.run_id, request.request_id,
-                adoption_command(proof.link), 201,
-                {"binding": binding, "sha256": digest, "adoption_ref": reference}, now)
+            compaction.insert_adoption(
+                tx, successor_id=request.request_id, run_id=identity.run_id, step_id=step["id"],
+                segment_id=binding["segment"]["id"], link_hash=sha256(encode_compaction_link_document(proof.link)).hexdigest(),
+                encoded=encoded.decode(), digest=digest, command=adoption_command(proof.link),
+                response={"binding": binding, "sha256": digest, "adoption_ref": reference}, now=now,
+            )
             existing = load_adoption_record(tx, identity, request)
             if existing is None:
                 raise StorageError(CORRUPT)

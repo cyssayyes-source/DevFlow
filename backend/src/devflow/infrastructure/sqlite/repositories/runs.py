@@ -21,7 +21,7 @@ def creation_intent(tx: SqliteUnitOfWork, session_id: str, key: str) -> tuple[st
     return None if row is None else (row["id"], row["status"])
 
 
-def configuration(connection: sqlite3.Connection, run_id: str) -> sqlite3.Row | None:
+def configuration(connection: sqlite3.Connection | SqliteUnitOfWork, run_id: str) -> sqlite3.Row | None:
     row: sqlite3.Row | None = connection.execute(
         "SELECT config_snapshot, config_hash FROM run_configurations WHERE run_id=?", (run_id,)
     ).fetchone()

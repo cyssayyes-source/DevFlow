@@ -5,7 +5,8 @@ import sqlite3
 from contracts.validation import loads
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.repositories import compaction, model_steps
-from devflow.runtime.compaction_adoption_records import AdoptedSuccessor, CORRUPT, load_adoption_record
+from devflow.application.context.adoption import AdoptedSuccessor, CORRUPT
+from devflow.runtime.compaction_adoption_records import load_adoption_record
 from devflow.runtime.compaction_versions import ADOPTED_SUCCESSOR_GRAPHS
 from devflow.runtime.logical_steps import LogicalModelSteps
 from devflow.application.common.errors import AdmissionDenied

@@ -175,3 +175,38 @@ def insert_request(
         "INSERT INTO compaction_model_requests VALUES(?,?,?,?,?,?,?,?,?)",
         (request_id, run_id, task_id, identity, origin, request, binding, binding_hash, now),
     )
+
+
+def adoption_by_successor(tx: SqliteUnitOfWork, successor_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT * FROM compaction_adoptions WHERE successor_id=?", (successor_id,)
+    ).fetchone()
+    return row
+
+
+def has_receipt(tx: SqliteUnitOfWork, scope: str, key: str) -> bool:
+    return (
+        tx.execute("SELECT 1 FROM command_receipts WHERE scope=? AND idempotency_key=?", (scope, key)).fetchone()
+        is not None
+    )
+
+
+def insert_adoption(
+    tx: SqliteUnitOfWork,
+    *,
+    successor_id: str,
+    run_id: str,
+    step_id: str,
+    segment_id: str,
+    link_hash: str,
+    encoded: str,
+    digest: str,
+    command: dict[str, Any],
+    response: dict[str, Any],
+    now: str,
+) -> None:
+    tx.execute(
+        "INSERT INTO compaction_adoptions VALUES(?,?,?,?,?,?,?,?)",
+        (successor_id, run_id, step_id, segment_id, link_hash, encoded, digest, now),
+    )
+    tx.store_receipt("compaction_adoption:" + run_id, successor_id, command, 201, response, now)
