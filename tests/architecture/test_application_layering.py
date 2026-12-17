@@ -10,6 +10,16 @@ SOURCE_ROOT = APPLICATION_ROOT.parent
 
 
 class ApplicationLayeringTests(unittest.TestCase):
+    def test_tool_cycle_uses_public_gateway_capabilities(self):
+        runtime = SOURCE_ROOT / "runtime"
+        forbidden = ("gateway._process", "gateway._document", "gateway._observations")
+        violations = []
+        for name in ("tool_cycle.py", "validation_tool_calls.py"):
+            source = runtime / name
+            text = source.read_text(encoding="utf-8")
+            violations.extend(f"{name}: {attribute}" for attribute in forbidden if attribute in text)
+        self.assertEqual(violations, [])
+
     def test_controlled_transport_has_canonical_entrypoints(self):
         from devflow.api.server import DesktopHttpServer as LegacyServer
         from devflow.api.transport.server import DesktopHttpServer
