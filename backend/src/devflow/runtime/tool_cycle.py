@@ -33,6 +33,7 @@ from devflow.infrastructure.sqlite.repositories import role_candidates as role_r
 from devflow.infrastructure.sqlite.repositories import approvals as approval_repository
 from devflow.infrastructure.sqlite.repositories import patches as patch_repository
 from devflow.infrastructure.sqlite.repositories import processes as process_repository
+from devflow.infrastructure.sqlite.repositories import runs as run_repository
 from devflow.application.common.time import utc_timestamp
 from devflow.runtime.scheduler import RunScheduler
 from devflow.runtime.tools import PreparedToolCall, ReadOnlyToolGateway
@@ -292,20 +293,23 @@ class ToolCycleService:
                             tx, identity.run_id, group.group_ref):
                         raise AdmissionDenied("TOOL_GROUP_STILL_CURRENT")
             now = utc_timestamp(self.scheduler.clock())
-            tx.execute("INSERT INTO tool_group_closures VALUES (?,?,?,?,?,?)",
-                       (call_id, group.group_ref, identity.run_id, reason, evidence.reference.artifact_id, now))
+            tool_repository.insert_group_closure(
+                tx, call_id=call_id, group_ref=group.group_ref, run_id=identity.run_id,
+                reason=reason, evidence_ref=evidence.reference.artifact_id, created_at=now,
+            )
             if row is not None:
                 status = "denied" if reason == "denied" else "cancelled"
                 result = {"kind": "not_started", "call_id": call_id, "tool": mapping.invocation["tool"],
                     "status": status, "reason_code": "APPROVAL_DENIED" if reason == "denied" else "CONTEXT_SUPERSEDED",
                     "evidence_ref": asdict(evidence.reference)}
                 self.registry.register(tx, projection, kind="tool_result_projection", created_at=now)
-                tx.execute("UPDATE tool_calls SET status=?,result=?,result_projection_id=?,finished_at=? "
-                           "WHERE id=? AND status='planned'",
-                           (status, canonical_bytes(result).decode(), projection.reference.artifact_id, now, call_id))
+                if not tool_repository.complete_unstarted_call(
+                        tx, call_id=call_id, status=status, result=canonical_bytes(result).decode(),
+                        projection_id=projection.reference.artifact_id, finished_at=now):
+                    raise AdmissionDenied("TOOL_CALL_CLOSED")
                 if row["operation"] == "apply_patch":
                     retire_patch_plan(tx, call_id, now=now)
-                tx.execute("UPDATE runs SET version=version+1 WHERE id=?", (identity.run_id,))
+                run_repository.bump_version(tx, identity.run_id)
                 append_run_event(tx, identity.run_id, "tool.completed", {"call_id": call_id, "status": status,
                     "result_ref": projection.reference.artifact_id, "error_code": "TOOL_NOT_EXECUTED"}, now)
             tx.commit()

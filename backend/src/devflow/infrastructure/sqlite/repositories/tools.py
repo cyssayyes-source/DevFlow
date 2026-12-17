@@ -162,6 +162,28 @@ def insert_group_result(
     )
 
 
+def insert_group_closure(
+    tx: SqliteUnitOfWork, *, call_id: str, group_ref: str, run_id: str,
+    reason: str, evidence_ref: str, created_at: str,
+) -> None:
+    tx.execute(
+        "INSERT INTO tool_group_closures VALUES (?,?,?,?,?,?)",
+        (call_id, group_ref, run_id, reason, evidence_ref, created_at),
+    )
+
+
+def complete_unstarted_call(
+    tx: SqliteUnitOfWork, *, call_id: str, status: str, result: str,
+    projection_id: str, finished_at: str,
+) -> bool:
+    changed = tx.execute(
+        "UPDATE tool_calls SET status=?,result=?,result_projection_id=?,finished_at=? "
+        "WHERE id=? AND status='planned'",
+        (status, result, projection_id, finished_at, call_id),
+    )
+    return changed.rowcount == 1
+
+
 def retirement_calls(reader: sqlite3.Connection | SqliteUnitOfWork, run_id: str) -> list[sqlite3.Row]:
     rows: list[sqlite3.Row] = reader.execute(
         "SELECT id,execution_epoch,worker_id,request_hash,reservation_id,status,result,result_projection_id,"
