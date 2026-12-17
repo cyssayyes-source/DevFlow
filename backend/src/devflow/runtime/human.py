@@ -83,18 +83,15 @@ class HumanWaitService:
 
     def _run(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> sqlite3.Row:
         self.scheduler.lease.require_held()
-        row = tx.execute("SELECT r.*,c.graph_version,c.state_schema_version,c.execution_policy_digest,"
-                         "c.deadline_at,c.config_snapshot FROM runs r JOIN run_configurations c ON c.run_id=r.id "
-                         "WHERE r.id=?", (identity.run_id,)).fetchone()
+        row = approvals.execution_run(tx, identity.run_id)
         if row is None or (row["graph_thread_id"], row["execution_epoch"], row["graph_version"],
                            row["state_schema_version"], row["worker_id"]) != (
                                identity.graph_thread_id, identity.execution_epoch, identity.graph_version,
                                identity.state_schema_version, self.scheduler.worker_id):
             raise AdmissionDenied("EXECUTION_IDENTITY_CONFLICT")
-        if not tx.execute("SELECT 1 FROM workspace_claims WHERE run_id=? AND workspace_id=?",
-                          (identity.run_id, row["workspace_id"])).fetchone():
+        if not approvals.has_workspace_claim(tx, identity.run_id, row["workspace_id"]):
             raise AdmissionDenied("WORKSPACE_CLAIM_REQUIRED")
-        return cast(sqlite3.Row, row)
+        return row
 
     def stage_approval(self, identity: GraphIdentity, *, request_id: str, call_id: str,
                        arguments_ref: ArtifactRef, review: dict[str, Any],
@@ -155,13 +152,12 @@ class HumanWaitService:
 
     def _approval(self, tx: SqliteUnitOfWork, identity: GraphIdentity, binding: WaitBinding) -> sqlite3.Row:
         self._run(tx, identity)
-        row = tx.execute("SELECT a.*,p.request,p.proposal_ref,p.binding_hash,p.review,p.expires_at "
-                         "FROM approvals a JOIN human_proposals p USING(request_id) WHERE a.id=?", (binding.wait_id,)).fetchone()
+        row = approvals.wait_with_proposal(tx, binding.wait_id)
         if row is None or binding.kind != "approval" or (
                 row["run_id"], row["execution_epoch"], row["revision"]) != (
                     identity.run_id, identity.execution_epoch, binding.revision):
             raise AdmissionDenied("WAIT_BINDING_CONFLICT")
-        return cast(sqlite3.Row, row)
+        return row
 
     def _reason(self, tx: SqliteUnitOfWork, identity: GraphIdentity,
                 run: sqlite3.Row, row: sqlite3.Row) -> str | None:
@@ -185,11 +181,12 @@ class HumanWaitService:
         with self.database.transaction() as tx:
             self.scheduler.require_ready()
             run = self._run(tx, identity)
-            proposal = tx.execute("SELECT * FROM human_proposals WHERE request_id=? AND run_id=? AND execution_epoch=?",
-                                  (request.request_id, identity.run_id, identity.execution_epoch)).fetchone()
+            proposal = approvals.proposal_for_execution(
+                tx, request.request_id, identity.run_id, identity.execution_epoch,
+            )
             if proposal is None or proposal["request"] != _json(asdict(request)):
                 raise AdmissionDenied("APPROVAL_PROPOSAL_REQUIRED")
-            prior = tx.execute("SELECT id,revision FROM approvals WHERE request_id=?", (request.request_id,)).fetchone()
+            prior = approvals.wait_for_request(tx, request.request_id)
             if prior is not None:
                 return WaitBinding("approval", prior["id"], prior["revision"])
             if run["blocking_approval_id"] is not None or run["blocking_question_id"] is not None:
@@ -198,13 +195,14 @@ class HumanWaitService:
             reason = self._reason(tx, identity, run, proposal)
             if reason:
                 raise AdmissionDenied(reason)
-            revision = tx.execute("SELECT coalesce(max(revision),0)+1 FROM approvals WHERE run_id=? AND call_id=?",
-                                  (identity.run_id, proposal["call_id"])).fetchone()[0]
+            revision = approvals.next_revision(tx, identity.run_id, proposal["call_id"])
             wait_id = "approval_" + uuid4().hex
-            tx.execute("INSERT INTO approvals (id,request_id,run_id,execution_epoch,call_id,revision,status,created_at) "
-                       "VALUES (?,?,?,?,?,?,'preparing',?)", (wait_id, request.request_id, identity.run_id,
-                        identity.execution_epoch, proposal["call_id"], revision, utc_timestamp(self.scheduler.clock())))
-            tx.execute("UPDATE runs SET blocking_approval_id=?,version=version+1 WHERE id=?", (wait_id, identity.run_id))
+            approvals.insert_wait(
+                tx, wait_id=wait_id, request_id=request.request_id, run_id=identity.run_id,
+                epoch=identity.execution_epoch, call_id=proposal["call_id"], revision=revision,
+                created_at=utc_timestamp(self.scheduler.clock()),
+            )
+            approvals.reserve_run_slot(tx, identity.run_id, wait_id)
             tx.commit()
             return WaitBinding("approval", wait_id, revision)
 

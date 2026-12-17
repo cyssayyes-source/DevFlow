@@ -1,12 +1,72 @@
 """Approval evidence and authorization writes within the caller's unit of work."""
 
 import sqlite3
-from typing import Literal
+from typing import Literal, cast
 
 from devflow.application.approvals.consume import ApprovalEvidence
 from devflow.application.approvals.stage import StoredProposal
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.repositories.tools import source_artifact as source_artifact, tool_call as tool_call
+
+
+def execution_run(tx: SqliteUnitOfWork, run_id: str) -> sqlite3.Row | None:
+    row = tx.execute(
+        "SELECT r.*,c.graph_version,c.state_schema_version,c.execution_policy_digest,"
+        "c.deadline_at,c.config_snapshot FROM runs r "
+        "JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?", (run_id,),
+    ).fetchone()
+    return None if row is None else cast(sqlite3.Row, row)
+
+
+def has_workspace_claim(tx: SqliteUnitOfWork, run_id: str, workspace_id: str) -> bool:
+    return tx.execute(
+        "SELECT 1 FROM workspace_claims WHERE run_id=? AND workspace_id=?", (run_id, workspace_id)
+    ).fetchone() is not None
+
+
+def wait_with_proposal(tx: SqliteUnitOfWork, wait_id: str) -> sqlite3.Row | None:
+    row = tx.execute(
+        "SELECT a.*,p.request,p.proposal_ref,p.binding_hash,p.review,p.expires_at "
+        "FROM approvals a JOIN human_proposals p USING(request_id) WHERE a.id=?", (wait_id,),
+    ).fetchone()
+    return None if row is None else cast(sqlite3.Row, row)
+
+
+def proposal_for_execution(
+    tx: SqliteUnitOfWork, request_id: str, run_id: str, epoch: int,
+) -> sqlite3.Row | None:
+    row = tx.execute(
+        "SELECT * FROM human_proposals WHERE request_id=? AND run_id=? AND execution_epoch=?",
+        (request_id, run_id, epoch),
+    ).fetchone()
+    return None if row is None else cast(sqlite3.Row, row)
+
+
+def wait_for_request(tx: SqliteUnitOfWork, request_id: str) -> sqlite3.Row | None:
+    row = tx.execute("SELECT id,revision FROM approvals WHERE request_id=?", (request_id,)).fetchone()
+    return None if row is None else cast(sqlite3.Row, row)
+
+
+def next_revision(tx: SqliteUnitOfWork, run_id: str, call_id: str) -> int:
+    row = tx.execute(
+        "SELECT coalesce(max(revision),0)+1 FROM approvals WHERE run_id=? AND call_id=?", (run_id, call_id)
+    ).fetchone()
+    return int(row[0])
+
+
+def insert_wait(
+    tx: SqliteUnitOfWork, *, wait_id: str, request_id: str, run_id: str,
+    epoch: int, call_id: str, revision: int, created_at: str,
+) -> None:
+    tx.execute(
+        "INSERT INTO approvals (id,request_id,run_id,execution_epoch,call_id,revision,status,created_at) "
+        "VALUES (?,?,?,?,?,?,'preparing',?)",
+        (wait_id, request_id, run_id, epoch, call_id, revision, created_at),
+    )
+
+
+def reserve_run_slot(tx: SqliteUnitOfWork, run_id: str, wait_id: str) -> None:
+    tx.execute("UPDATE runs SET blocking_approval_id=?,version=version+1 WHERE id=?", (wait_id, run_id))
 
 
 def latest_evidence(tx: SqliteUnitOfWork, call_id: str, run_id: str) -> ApprovalEvidence | None:
