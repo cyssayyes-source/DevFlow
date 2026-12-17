@@ -3,6 +3,10 @@
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import Mock
+
+from devflow.application.workspace_protection.retention import WorkspaceProtectionRetention
+from devflow.workspaces.models import WorkspaceError
 
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.repositories.workspace_protection import SqliteWorkspaceProtectionRepository
@@ -124,6 +128,39 @@ class WorkspaceProtectionRepositoryTests(unittest.TestCase):
             self.assertIsNone(db.execute(
                 "SELECT 1 FROM protection_maintenance WHERE operation_id='cleanup_test'"
             ).fetchone())
+
+    def test_cleanup_failure_releases_claim_and_retries_retired_git_refs(self):
+        checkpoint = "checkpoint_" + "3" * 32
+        with self.database.transaction() as tx:
+            tx.execute("UPDATE runs SET status='cancelled',finished_at=? WHERE id='run'", (NOW,))
+            tx.execute(
+                "INSERT INTO runs (id,session_id,workspace_id,status,graph_thread_id,created_at,finished_at) "
+                "VALUES ('z','session','workspace','cancelled','devflow:run:z',?,?)", (NOW, NOW),
+            )
+            for run in ("run", "z"):
+                self.repository.register_task(tx, workspace_id="workspace", root_identity="volume:1",
+                                              run_id=run, created_at=NOW)
+            self.repository.insert_checkpoint(tx, checkpoint_id=checkpoint, run_id="run", ordinal=0,
+                                              phase="baseline", call_id=None, backend="git", revision="1" * 40,
+                                              created_at=NOW, exclusions={}, files=[])
+            tx.commit()
+
+        objects, git = Mock(), Mock()
+        objects.prune_unreferenced.side_effect = [OSError("fixture"), None]
+        retention = WorkspaceProtectionRetention(self.database, objects, git, self.repository, retain_tasks=1)
+        with self.assertRaises(WorkspaceError):
+            retention.prune("workspace")
+        with self.database.snapshot() as db:
+            self.assertEqual(tuple(db.execute("SELECT status,error_code FROM protection_cleanups").fetchone()),
+                             ("failed", "PROTECTION_CLEANUP_FAILED"))
+            self.assertIsNone(db.execute("SELECT 1 FROM protection_maintenance").fetchone())
+        self.assertFalse(self.repository.has_task("run"))
+        self.assertTrue(self.repository.has_task("z"))
+        retention.prune("workspace")
+        self.assertEqual([call.args[1] for call in git.prune_revisions.call_args_list], [[checkpoint], [checkpoint]])
+        with self.database.snapshot() as db:
+            self.assertIsNone(db.execute("SELECT 1 FROM protection_pending_refs").fetchone())
+            self.assertIsNotNone(db.execute("SELECT 1 FROM protection_cleanups WHERE status='completed'").fetchone())
 
     def test_rollback_claim_is_persisted_and_settled_idempotently(self):
         checkpoint = "checkpoint_" + "2" * 32

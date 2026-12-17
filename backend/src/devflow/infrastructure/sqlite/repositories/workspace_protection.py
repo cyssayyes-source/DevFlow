@@ -164,30 +164,50 @@ class SqliteWorkspaceProtectionRepository:
         transaction.execute(
             "INSERT INTO protection_maintenance VALUES (?,?,'cleanup')", (workspace_id, operation_id)
         )
+        transaction.execute(
+            "INSERT INTO protection_cleanups(operation_id,workspace_id) VALUES (?,?)", (operation_id, workspace_id)
+        )
         stale = transaction.execute(
             "SELECT t.run_id FROM protection_tasks t JOIN runs r ON r.id=t.run_id "
             "WHERE t.workspace_id=? AND r.finished_at IS NOT NULL "
             "ORDER BY r.finished_at DESC,t.run_id DESC LIMIT -1 OFFSET ?",
             (workspace_id, retain_tasks),
         ).fetchall()
-        stale_ids = [item["run_id"] for item in stale]
-        revisions: list[str] = []
-        if stale_ids:
-            placeholders = ",".join("?" for _ in stale_ids)
-            revisions = [item[0] for item in transaction.execute(
-                f"SELECT id FROM protection_checkpoints WHERE run_id IN ({placeholders})", tuple(stale_ids)
-            ).fetchall()]
-        for run_id in stale_ids:
+        for task in stale:
+            run_id = task["run_id"]
+            transaction.execute(
+                "INSERT INTO protection_pending_refs SELECT ?,id FROM protection_checkpoints "
+                "WHERE run_id=? AND backend='git'", (workspace_id, run_id),
+            )
             transaction.execute("DELETE FROM protection_tasks WHERE run_id=?", (run_id,))
+        revisions = transaction.execute(
+            "SELECT checkpoint_id FROM protection_pending_refs WHERE workspace_id=? ORDER BY checkpoint_id",
+            (workspace_id,),
+        ).fetchall()
         referenced = frozenset(
             item[0] for item in transaction.execute(
-                "SELECT DISTINCT object_id FROM protection_file_states"
+                "SELECT DISTINCT f.object_id FROM protection_tasks t "
+                "JOIN protection_checkpoints c ON c.run_id=t.run_id "
+                "JOIN protection_file_states f ON f.checkpoint_id=c.id WHERE t.workspace_id=?", (workspace_id,),
             ).fetchall()
         )
-        return WorkspaceProtectionCleanup(tuple(revisions), referenced)
+        return WorkspaceProtectionCleanup(tuple(item[0] for item in revisions), referenced)
 
     @staticmethod
-    def finish_maintenance(transaction: ProtectionTransaction, workspace_id: str, operation_id: str) -> None:
+    def finish_maintenance(transaction: ProtectionTransaction, workspace_id: str, operation_id: str,
+                           error_code: str | None = None) -> None:
+        if transaction.execute(
+            "SELECT 1 FROM protection_maintenance WHERE workspace_id=? AND operation_id=? AND kind='cleanup'",
+            (workspace_id, operation_id),
+        ).fetchone() is None:
+            return
+        transaction.execute(
+            "UPDATE protection_cleanups SET finished_at=CURRENT_TIMESTAMP,status=?,error_code=? "
+            "WHERE operation_id=? AND workspace_id=? AND status='started'",
+            ("completed" if error_code is None else "failed", error_code, operation_id, workspace_id),
+        )
+        if error_code is None:
+            transaction.execute("DELETE FROM protection_pending_refs WHERE workspace_id=?", (workspace_id,))
         transaction.execute(
             "DELETE FROM protection_maintenance WHERE workspace_id=? AND operation_id=?",
             (workspace_id, operation_id),

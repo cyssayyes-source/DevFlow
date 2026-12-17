@@ -111,6 +111,7 @@ class WorkspaceProtectionRepository(Protocol):
 
     def finish_maintenance(
         self, transaction: ProtectionTransaction, workspace_id: str, operation_id: str,
+        error_code: str | None = None,
     ) -> None: ...
 
     def rollback_context(

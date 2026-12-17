@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from uuid import uuid4
 
+from devflow.workspaces.models import WorkspaceError
+
 from devflow.application.workspace_protection.errors import protection_error
 from devflow.application.workspace_protection.ports import (
     ProtectionObjectStore,
@@ -53,13 +55,18 @@ class WorkspaceProtectionRetention:
             if cleanup is None:
                 return
             tx.commit()
+        failure: str | None = "PROTECTION_CLEANUP_FAILED"
         try:
             directory = self.objects.directory(workspace_id)
             self.shadow_git.prune_revisions(directory, list(cleanup.revisions))
             self.objects.prune_unreferenced(directory, cleanup.referenced_objects)
+            failure = None
+        except WorkspaceError as error:
+            failure = error.code
+            raise
         except OSError as error:
             raise protection_error("PROTECTION_CLEANUP_FAILED") from error
         finally:
             with self.transactions.transaction() as tx:
-                self.repository.finish_maintenance(tx, workspace_id, operation)
+                self.repository.finish_maintenance(tx, workspace_id, operation, failure)
                 tx.commit()

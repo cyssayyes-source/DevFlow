@@ -19,11 +19,13 @@ class ShadowGitRepository:
         self.objects = objects
 
     def prune_revisions(self, directory: Path, checkpoints: list[str]) -> None:
-        if self.runner is None or not checkpoints:
+        if not checkpoints:
             return
         repository = directory / "git"
         if not repository.exists():
             return
+        if self.runner is None:
+            raise protection_error("PROTECTION_CLEANUP_FAILED")
         try:
             self.runner.verify(directory)
             for checkpoint in checkpoints:
