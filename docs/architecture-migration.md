@@ -113,13 +113,20 @@ python -m devflow.check --quick
 # Architecture plus controlled HTTP transport smoke tests, usually under 20s
 python -m devflow.check --smoke
 
+# Pure policies and application use cases
+python -m devflow.check --suite unit/application --durations 3
+
+# One integration method without collecting inherited fixtures
+python -m unittest -q tests.integration.test_graph_retirement.GraphRetirementTests.test_stopped_boundary_retires_exact_segments_without_new_writes
+
 # One domain after a change
 python -m devflow.check --suite workspace
 python -m devflow.check --suite tools --suite execution
 ```
 
-`--smoke` is intentionally limited to architecture, pipe protocol, and the
-controlled HTTP server. It does not start Electron, a model provider, an
-indexer, or a project test process. The default command and `--all` remain
-available for release validation. Full integration tests remain required
-before a release.
+`--smoke` is the default. It covers architecture, pipe protocol, controlled
+HTTP, routing, and tool execution boundaries. The pipe tests start a child
+process. For local work on a single policy use its unit test module.
+Use `--core` for the core regression suites and `--all` for all registered
+backend suites. Release verification also requires the separate contract,
+type, and build checks in the backend workflow.
