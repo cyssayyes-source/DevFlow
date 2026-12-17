@@ -18,6 +18,7 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.application.tool_execution.backend_process import BackendProcessIdentity, BackendProcessProbe
 from devflow.application.workspace_protection.checkpoint import CheckpointAbsencePort
 from devflow.agent.state.ports import GraphIdentity
+from devflow.infrastructure.sqlite.repositories import backend_owners
 
 
 def _json(value: Any) -> str:
@@ -64,22 +65,23 @@ class BackendOwner:
         with self.database.transaction() as tx:
             if self._storage() != self.storage_binding or self.probe.capture_current() != self.identity:
                 raise AdmissionDenied("BACKEND_OWNER_CHANGED")
-            row = tx.execute("SELECT * FROM backend_owners WHERE worker_id=?", (self.worker_id,)).fetchone()
+            row = backend_owners.owner(tx, self.worker_id)
             if row is not None:
                 self.require_current(tx)
                 return
             # Registration after acquiring an unbound claim would guess its origin.
-            if tx.execute("SELECT 1 FROM runs WHERE worker_id=? LIMIT 1", (self.worker_id,)).fetchone():
+            if backend_owners.worker_has_run(tx, self.worker_id):
                 raise AdmissionDenied("BACKEND_OWNER_REGISTRATION_TOO_LATE")
-            tx.execute("INSERT INTO backend_owners VALUES(?,?,?,?,?)", (
-                self.worker_id, self.instance_id, _json(asdict(self.identity)),
-                _json(self.storage_binding), utc_timestamp(now)))
+            backend_owners.insert_owner(
+                tx, self.worker_id, self.instance_id, _json(asdict(self.identity)),
+                _json(self.storage_binding), utc_timestamp(now),
+            )
             tx.commit()
 
     def require_current(self, tx: SqliteUnitOfWork) -> None:
         if self._storage() != self.storage_binding or self.probe.capture_current() != self.identity:
             raise AdmissionDenied("BACKEND_OWNER_CHANGED")
-        row = tx.execute("SELECT * FROM backend_owners WHERE worker_id=?", (self.worker_id,)).fetchone()
+        row = backend_owners.owner(tx, self.worker_id)
         if (row is None or row["instance_id"] != self.instance_id
                 or loads(row["process_identity"]) != asdict(self.identity)
                 or loads(row["storage_binding"]) != self.storage_binding):
@@ -87,8 +89,7 @@ class BackendOwner:
 
     def bind_run(self, tx: SqliteUnitOfWork, identity: GraphIdentity, *, now: str) -> None:
         self.require_current(tx)
-        tx.execute("INSERT INTO run_backend_owners VALUES(?,?,?,?)", (
-            identity.run_id, identity.execution_epoch, self.worker_id, now))
+        backend_owners.bind_run(tx, identity, self.worker_id, now)
 
     @staticmethod
     def registered_identity(value: str) -> BackendProcessIdentity:

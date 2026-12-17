@@ -105,7 +105,7 @@ class ApplicationLayeringTests(unittest.TestCase):
             "agent_runtime", "agent_ledger", "agent_sources", "replay_sources", "sources", "sources_v2", "cancellation", "queued_cancellation", "run_authorization",
             "run_authorization_service", "run_creation_intents", "scheduler", "termination", "failure",
             "unstarted_cancellation", "unstarted_recovery", "logical_steps", "run_credentials", "model_retry", "run_driver", "active_time",
-            "models", "activity",
+            "models", "activity", "owners",
         )
         sources = [runtime / f"{name}.py" for name in services]
         sources.extend(sorted(runtime.glob("compaction_*.py")))
