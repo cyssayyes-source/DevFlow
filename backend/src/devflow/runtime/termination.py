@@ -9,7 +9,7 @@ import sqlite3
 from typing import Any, Literal
 from uuid import uuid4
 
-from devflow.application.runs.finalize import intermediate_status, require_settled, result_message
+from devflow.application.runs.finalize import require_settled, stage_terminal
 from devflow.infrastructure.sqlite.repositories.runs import TerminalLedger
 from devflow.infrastructure.sqlite.repositories.messages import MessageRepository
 from devflow.infrastructure.artifacts import LocalArtifactStore
@@ -21,7 +21,6 @@ from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.models import ModelGateway
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.state.ports import GraphIdentity
-from devflow.infrastructure.sqlite.repositories.events import append_run_event
 from devflow.application.common.time import utc_timestamp
 from devflow.runtime.scheduler import RunScheduler
 from devflow.runtime.tools import ReadOnlyToolGateway
@@ -83,34 +82,20 @@ async def commit_terminal(scheduler: RunScheduler, store: LocalArtifactStore, *,
         now, message_id = utc_timestamp(scheduler.clock()), "message_" + uuid4().hex
         registry.register(tx, evidence, kind="run_terminal_evidence", created_at=now)
         registry.register(tx, projection, kind="run_result", created_at=now)
-        ledger = TerminalLedger(tx, identity.run_id)
-        ledger.advance_version()
         run = basis["run"]
-        origin = run["status"]
-        intermediate = intermediate_status(origin, outcome)
-        if intermediate is not None:
-            ledger.transition(intermediate)
-            append_run_event(tx, identity.run_id, "run.status_changed", {"from": origin, "to": intermediate}, now)
-            origin = intermediate
-        apply_dispositions(tx, identity, basis["dispositions"], evidence.reference.artifact_id, now, reason=reason)
-        ledger.finish(outcome, now, validation_status)
-        messages.create(tx, result_message(
-            message_id=message_id, session_id=run["session_id"], run_id=identity.run_id,
-            projection_id=projection.reference.artifact_id, summary=summary, now=now,
-            applied_input_seq=run["applied_input_seq"], context_revision=run["context_revision"],
-        ))
-        ledger.bind_result(message_id)
-        if terminal_graph:
+        evidence_id = evidence.reference.artifact_id
+
+        def retire() -> None:
             assert coordinator is not None
-            coordinator.record_terminal_retirement(tx, identity, evidence.reference.artifact_id, message_id, now)
-        append_run_event(tx, identity.run_id, "run.status_changed", {"from": origin, "to": outcome}, now)
-        append_run_event(tx, identity.run_id, "run.finished", {"status": outcome, "validation_status": validation_status,
-            "finished_at": now, "result_message_id": message_id}, now)
-        if not ledger.release_claim(run["workspace_id"]):
-            raise AdmissionDenied("WORKSPACE_CLAIM_CONFLICT")
-        response = {"run_id": identity.run_id, "status": outcome, "result_message_id": message_id,
-                    "evidence_ref": evidence.reference.artifact_id}
-        tx.store_receipt(outcome + ":" + identity.run_id, identity.run_id, {"identity": asdict(identity)}, 200, response, now)
+            coordinator.record_terminal_retirement(tx, identity, evidence_id, message_id, now)
+
+        response = stage_terminal(
+            TerminalLedger(tx, identity.run_id), identity=asdict(identity), run=run, outcome=outcome,
+            validation_status=validation_status, now=now, evidence_id=evidence_id,
+            projection_id=projection.reference.artifact_id, summary=summary, message_id=message_id,
+            dispose=lambda: apply_dispositions(tx, identity, basis["dispositions"], evidence_id, now, reason=reason),
+            create_message=lambda message: messages.create(tx, message), retire=retire if terminal_graph else None,
+        )
         tx.commit()
     if scheduler.protection is not None:
         scheduler.protection.prune(run["workspace_id"])

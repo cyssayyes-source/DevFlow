@@ -3,6 +3,9 @@
 from dataclasses import dataclass
 from datetime import datetime
 import sqlite3
+from typing import Any
+
+from devflow.infrastructure.sqlite.repositories.events import append_run_event
 
 from devflow.application.runs.schedule import SchedulingFacts
 
@@ -150,3 +153,10 @@ class TerminalLedger:
         return self.tx.execute(
             "DELETE FROM workspace_claims WHERE run_id=? AND workspace_id=?", (self.run_id, workspace_id),
         ).rowcount == 1
+
+    def event(self, kind: str, payload: dict[str, Any], now: str) -> None:
+        append_run_event(self.tx, self.run_id, kind, payload, now)
+
+    def receipt(self, identity: dict[str, Any], response: dict[str, Any], now: str) -> None:
+        self.tx.store_receipt(response["status"] + ":" + self.run_id, self.run_id,
+                              {"identity": identity}, 200, response, now)
