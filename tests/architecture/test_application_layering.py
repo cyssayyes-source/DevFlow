@@ -47,6 +47,14 @@ class ApplicationLayeringTests(unittest.TestCase):
         self.assertIs(LegacyServer, DesktopHttpServer)
         self.assertTrue(callable(HandshakeDecoder))
 
+    def test_agent_depends_on_checkpoint_port(self):
+        violations = []
+        for source in (SOURCE_ROOT / "agent").rglob("*.py"):
+            text = source.read_text(encoding="utf-8")
+            if "devflow.infrastructure.checkpoints" in text:
+                violations.append(str(source.relative_to(SOURCE_ROOT)))
+        self.assertEqual(violations, [])
+
     def test_agent_uses_canonical_state_ports_for_migrated_contracts(self):
         agent_root = SOURCE_ROOT / "agent"
         forbidden = (

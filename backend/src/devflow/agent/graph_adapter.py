@@ -22,7 +22,7 @@ from langgraph.types import Command, StateSnapshot
 from devflow.agent.agent_documents import encode_agent_document
 from devflow.agent.dispatch import graph_dispatch, require_dispatch_position
 from devflow.agent.graph_documents import encode_graph_document
-from devflow.infrastructure.checkpoints.sqlite import TrackedSqliteSaver
+from devflow.application.workspace_protection.checkpoint import CheckpointSaver
 from devflow.agent.ports import ModelOutcome, ModelRoleRequest, PreparedModelStep, WaitConsumption, WaitEntry
 from devflow.application.workspace_protection.checkpoint import CheckpointStoreBinding
 from devflow.agent.state.controlled_run import (
@@ -69,7 +69,7 @@ class GraphConflict(ValueError):
 
 
 class DurableGraphAdapter:
-    def __init__(self, graph: CompiledStateGraph[Any, Any, Any, Any], saver: TrackedSqliteSaver, identity: GraphIdentity, *, recursion_limit: int = 64) -> None:
+    def __init__(self, graph: CompiledStateGraph[Any, Any, Any, Any], saver: CheckpointSaver, identity: GraphIdentity, *, recursion_limit: int = 64) -> None:
         if type(recursion_limit) is not int or recursion_limit < 1:
             raise ValueError("Invalid recursion limit")
         if graph.checkpointer is not saver:
@@ -129,7 +129,7 @@ class DurableGraphAdapter:
         if (self.saver is not saver or self.graph.checkpointer is not saver
                 or CheckpointStoreBinding(saver.store_path, saver.store_instance_id) != self._store_binding):
             raise GraphConflict("Graph checkpoint store binding changed")
-        saver._require_open()
+        saver.require_open()
         return self._store_binding
 
     async def _owned(self, action: Callable[[], Awaitable[T]], *, passive: bool = False) -> T:

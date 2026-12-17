@@ -26,7 +26,7 @@ from devflow.agent.model_call import (
 )
 from devflow.agent.tool_cycle import ToolCycleState, _compile_tool_cycle_graph
 from devflow.agent.logical_model import preparation
-from devflow.infrastructure.checkpoints.sqlite import TrackedSqliteSaver
+from devflow.application.workspace_protection.checkpoint import CheckpointSaver
 from devflow.agent.ports import (
     AcceptanceEvidence as AcceptanceEvidence, AgentRuntime as AgentRuntime,
     ObservationProgress as ObservationProgress, PlanSnapshot as PlanSnapshot,
@@ -124,18 +124,18 @@ def select_ready_step(snapshot: PlanSnapshot) -> str | None:
     return next((step_id for step_id in ordered if step_id in required and step_id not in accepted and set(steps[step_id].depends_on) <= accepted), None)
 
 
-def compile_run_graph(runtime: AgentRuntime, saver: TrackedSqliteSaver, *, max_tool_calls: int) -> CompiledStateGraph[RunState, None, RunState, RunState]:
+def compile_run_graph(runtime: AgentRuntime, saver: CheckpointSaver, *, max_tool_calls: int) -> CompiledStateGraph[RunState, None, RunState, RunState]:
     return _compile_run_graph(runtime, saver, max_tool_calls=max_tool_calls)
 
 
-def compile_tool_control_run_graph(runtime: AgentRuntime, saver: TrackedSqliteSaver, *,
+def compile_tool_control_run_graph(runtime: AgentRuntime, saver: CheckpointSaver, *,
                                    max_tool_calls: int) -> CompiledStateGraph[RunState, None, RunState, RunState]:
     """Candidate version 4 retains the original group through approval control."""
     return _compile_run_graph(runtime, saver, max_tool_calls=max_tool_calls, retain_tool_control=True)
 
 
 def compile_retry_resolution_run_graph(
-    runtime: AgentRuntime, saver: TrackedSqliteSaver, *,
+    runtime: AgentRuntime, saver: CheckpointSaver, *,
     retry_resolver: ModelRetryResolver, max_tool_calls: int,
 ) -> CompiledStateGraph[RunState, None, RunState, RunState]:
     """Candidate version 4 state; requires explicit runtime retry decisions."""
@@ -145,7 +145,7 @@ def compile_retry_resolution_run_graph(
 
 
 def compile_controlled_run_graph(
-    runtime: AgentRuntime, saver: TrackedSqliteSaver, *,
+    runtime: AgentRuntime, saver: CheckpointSaver, *,
     retry_resolver: ModelRetryResolver, max_tool_calls: int,
 ) -> CompiledStateGraph[RunState, None, RunState, RunState]:
     """Candidate version 5 combines explicit retries and retained approvals."""
@@ -156,7 +156,7 @@ def compile_controlled_run_graph(
 
 
 def _compile_run_graph(
-    runtime: AgentRuntime, saver: TrackedSqliteSaver, *, max_tool_calls: int,
+    runtime: AgentRuntime, saver: CheckpointSaver, *, max_tool_calls: int,
     resolver: ModelRetryResolver | None = None,
     retain_tool_control: bool = False,
     logical_runtime: LogicalModelRuntime | None = None,

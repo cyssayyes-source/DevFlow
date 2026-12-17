@@ -15,7 +15,7 @@ from devflow.agent.successor_run import (
     SUCCESSOR_OUTPUT_FIELDS, SuccessorPreparation, SuccessorRunState, SuccessorState,
     prepared_link, successor,
 )
-from devflow.infrastructure.checkpoints.sqlite import TrackedSqliteSaver
+from devflow.application.workspace_protection.checkpoint import CheckpointSaver
 from devflow.agent.ports import AgentRuntime, ModelCallRuntime, ModelGraphError, ModelOutcome, RunGraphError
 from devflow.agent.state.compaction_adopted import ADOPTED_PROTOCOL, CompactionAdoptionRuntime
 from devflow.agent.state.compaction_link import CompactionSuccessorRuntime
@@ -123,7 +123,7 @@ def compile_adopted_successor_child(
 
 
 def compile_compaction_adopted_run_graph(
-    runtime: AgentRuntime, saver: TrackedSqliteSaver, *, logical_runtime: LogicalModelRuntime,
+    runtime: AgentRuntime, saver: CheckpointSaver, *, logical_runtime: LogicalModelRuntime,
     retry_resolver: ModelRetryResolver, compaction_runtime: CompactionRuntime,
     successor_runtime: CompactionSuccessorRuntime, adoption_runtime: CompactionAdoptionRuntime,
     max_tool_calls: int,

@@ -13,7 +13,7 @@ from devflow.agent.graph_documents import encode_graph_document
 from devflow.agent.run_graph import RunState, _compile_run_graph
 from devflow.agent.stopped_boundary import _unstarted_child
 from devflow.agent.tool_interrupt_history import _previous, _transition
-from devflow.infrastructure.checkpoints.sqlite import TrackedSqliteSaver
+from devflow.application.workspace_protection.checkpoint import CheckpointSaver
 from devflow.agent.ports import AgentRuntime, ModelRoleRequest, RunGraphError
 from devflow.agent.state.ports import GraphPosition
 from devflow.agent.state.logical_model import LogicalModelRuntime
@@ -32,7 +32,7 @@ from devflow.agent.state.compaction_fallback import FALLBACK_GRAPH_VERSION, FALL
 
 
 def compile_role_preparation_run_graph(
-    runtime: AgentRuntime, saver: TrackedSqliteSaver, *,
+    runtime: AgentRuntime, saver: CheckpointSaver, *,
     logical_runtime: LogicalModelRuntime, retry_resolver: ModelRetryResolver,
     max_tool_calls: int,
 ) -> CompiledStateGraph[RunState, None, RunState, RunState]:

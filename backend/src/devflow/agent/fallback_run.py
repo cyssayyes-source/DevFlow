@@ -18,7 +18,7 @@ from devflow.agent.model_actions import ModelCallActions
 from devflow.agent.run_graph import RunState, _compile_run_graph
 from devflow.agent.successor_run import document as successor_document
 from devflow.context.documents import _bytes
-from devflow.infrastructure.checkpoints.sqlite import TrackedSqliteSaver
+from devflow.application.workspace_protection.checkpoint import CheckpointSaver
 from devflow.agent.ports import AgentRuntime, ModelCallRuntime, ModelGraphError, ModelOutcome, RunGraphError
 from devflow.agent.state.compaction_adopted import CompactionAdoptionRuntime
 from devflow.agent.state.compaction_fallback import (
@@ -185,7 +185,7 @@ def compile_fallback_child(runtime: ModelCallRuntime, fallback_runtime: Compacti
 
 
 def compile_compaction_fallback_run_graph(
-    runtime: AgentRuntime, saver: TrackedSqliteSaver, *, logical_runtime: LogicalModelRuntime,
+    runtime: AgentRuntime, saver: CheckpointSaver, *, logical_runtime: LogicalModelRuntime,
     retry_resolver: ModelRetryResolver, compaction_runtime: CompactionRuntime,
     successor_runtime: CompactionSuccessorRuntime, adoption_runtime: CompactionAdoptionRuntime,
     fallback_runtime: CompactionFallbackRuntime, max_tool_calls: int,

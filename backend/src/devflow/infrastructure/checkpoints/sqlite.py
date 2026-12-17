@@ -106,6 +106,9 @@ class TrackedSqliteSaver(AsyncSqliteSaver):
             raise RuntimeError("Checkpoint store connection path has not been bound")
         return self._store_path
 
+    def require_open(self) -> None:
+        self._require_open()
+
     def _require_open(self) -> None:
         if self._close_task is not None or self._closed:
             raise RuntimeError("Checkpoint store is closed")
